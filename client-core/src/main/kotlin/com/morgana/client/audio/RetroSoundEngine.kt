@@ -91,6 +91,34 @@ class RetroSoundEngine(
         return runCatching { loader.loadEncodedTrack(id, bytes, "ogg") }.getOrNull()?.also { customSounds[id] = it }
     }
 
+    /** Encoded (OGG) sound effects a realm ships, by lowercase id; take precedence over built-in chiptune SFX. */
+    private val customSfxBytes = mutableMapOf<String, ByteArray>()
+    private val customSfxSounds = mutableMapOf<String, Sound>()
+    private val attemptedCustomSfx = mutableSetOf<String>()
+
+    /** Makes [bytes] (an OGG file) playable as sound effect [sfxId] (decoded lazily on first play). */
+    fun registerCustomSfx(sfxId: String, bytes: ByteArray) {
+        val id = sfxId.trim().lowercase().replace('-', '_')
+        if (id.isEmpty()) return
+        customSfxBytes[id] = bytes
+        attemptedCustomSfx.remove(id)
+    }
+
+    /** Forgets every realm-shipped sound effect so the next realm starts from built-in SFX. */
+    fun clearCustomSfx() {
+        customSfxSounds.values.forEach { runCatching { it.dispose() } }
+        customSfxSounds.clear()
+        customSfxBytes.clear()
+        attemptedCustomSfx.clear()
+    }
+
+    private fun loadCustomSfx(id: String): Sound? {
+        customSfxSounds[id]?.let { return it }
+        val bytes = customSfxBytes[id] ?: return null
+        if (!attemptedCustomSfx.add(id)) return null
+        return runCatching { loader.loadEncodedTrack("sfx_$id", bytes, "ogg") }.getOrNull()?.also { customSfxSounds[id] = it }
+    }
+
     private val voices = mutableListOf<Voice>()
 
     /** The music currently playing (or fading in), ignoring a track that is fading out. */
@@ -181,15 +209,38 @@ class RetroSoundEngine(
 
     fun play(sfx: Sfx, volumeScale: Float = 1.0f) {
         if (muted || sfxMuted || masterVolume <= 0f || sfxVolume <= 0f) return
-        val sound = sounds[sfx] ?: loadOneSfx(sfx) ?: return
         val vol = (masterVolume * sfxVolume * volumeScale).coerceIn(0f, 1f)
+        val customId = sfx.name.lowercase()
+        if (customId in customSfxBytes) {
+            loadCustomSfx(customId)?.let { it.play(vol); return }
+        }
+        val sound = sounds[sfx] ?: loadOneSfx(sfx) ?: return
         sound.play(vol)
     }
 
-    /** Plays a sound effect by string id (case-insensitive [Sfx] name); ignores unknown ids cleanly. */
+    /** Plays a realm-shipped sound effect [sfxId] if available, otherwise falls back to [fallback]. */
+    fun playCustomOrFallback(sfxId: String, fallback: Sfx, volumeScale: Float = 1.0f) {
+        if (muted || sfxMuted || masterVolume <= 0f || sfxVolume <= 0f) return
+        val id = sfxId.trim().lowercase().replace('-', '_')
+        if (id in customSfxBytes) {
+            val vol = (masterVolume * sfxVolume * volumeScale).coerceIn(0f, 1f)
+            loadCustomSfx(id)?.let { it.play(vol); return }
+        }
+        play(fallback, volumeScale)
+    }
+
+    /** Plays a sound effect by string id (custom realm SFX first, then case-insensitive [Sfx] name). */
     fun playById(soundId: String, volumeScale: Float = 1.0f) {
-        val norm = soundId.trim().uppercase().replace('-', '_')
-        if (norm.isEmpty()) return
+        val id = soundId.trim().lowercase().replace('-', '_')
+        if (id.isEmpty()) return
+        if (id in customSfxBytes) {
+            if (!muted && !sfxMuted && masterVolume > 0f && sfxVolume > 0f) {
+                val vol = (masterVolume * sfxVolume * volumeScale).coerceIn(0f, 1f)
+                loadCustomSfx(id)?.let { it.play(vol); return }
+            }
+            return
+        }
+        val norm = id.uppercase()
         val sfx = Sfx.entries.firstOrNull { it.name == norm || it.name.replace("_", "") == norm.replace("_", "") }
         if (sfx != null) play(sfx, volumeScale)
     }

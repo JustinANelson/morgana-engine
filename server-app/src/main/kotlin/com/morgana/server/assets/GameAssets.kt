@@ -76,7 +76,7 @@ class GameAssets private constructor(
         private val KINDS = listOf(
             "tilesets" to AssetKind.TILESET, "sprites" to AssetKind.SPRITE, "icons" to AssetKind.ICON,
             "paperdolls" to AssetKind.PAPERDOLL, "projectiles" to AssetKind.PROJECTILE, "animations" to AssetKind.ANIMATION,
-            "pictures" to AssetKind.MISC, "music" to AssetKind.MUSIC
+            "pictures" to AssetKind.MISC, "music" to AssetKind.MUSIC, "sounds" to AssetKind.SOUND
         )
         private val MUSIC_NAME_PATTERN = Regex("[a-z0-9_]{1,48}")
         private val OGG_SIGNATURE = byteArrayOf(0x4F, 0x67, 0x67, 0x53) // "OggS"
@@ -120,9 +120,9 @@ class GameAssets private constructor(
                     val rel = "$folder/$name"
                     val label = "$FOLDER/$rel"
                     if (!Files.isRegularFile(file)) { errors += "$label: not a file"; continue }
-                    if (kind == AssetKind.MUSIC) {
+                    if (kind == AssetKind.MUSIC || kind == AssetKind.SOUND) {
                         if (!name.endsWith(".ogg") || !MUSIC_NAME_PATTERN.matches(name.removeSuffix(".ogg"))) {
-                            errors += "$label: name must be <track id>.ogg (lower-case letters, digits, '_'), for example $folder/town_theme.ogg"; continue
+                            errors += "$label: name must be <id>.ogg (lower-case letters, digits, '_'), for example $folder/swing.ogg"; continue
                         }
                         val musicSize = Files.size(file)
                         if (musicSize > MAX_FILE_BYTES) { errors += "$label: $musicSize bytes exceeds the $MAX_FILE_BYTES byte limit"; continue }
@@ -287,7 +287,7 @@ class GameAssets private constructor(
             bytes: ByteArray,
             sprites: SpriteProfile? = null
         ): ImportOutcome {
-            val folder = KINDS.firstOrNull { it.second == kind && kind != AssetKind.MUSIC }?.first
+            val folder = KINDS.firstOrNull { it.second == kind && kind != AssetKind.MUSIC && kind != AssetKind.SOUND }?.first
                 ?: return ImportOutcome.Rejected("Unsupported asset kind $kind")
             val trimmed = assetId.trim().removeSuffix(".png")
             val fileName = if (kind == AssetKind.MISC) {

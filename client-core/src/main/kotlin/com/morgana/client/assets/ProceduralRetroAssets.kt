@@ -403,7 +403,7 @@ class ProceduralRetroAssets : Disposable {
     fun applyManifest(manifest: com.morgana.protocol.realms.AssetManifest, cache: AssetCache) {
         val toPack = linkedMapOf<String, Pair<com.morgana.protocol.realms.AssetManifestEntry, Pixmap>>()
         for ((_, entry) in manifest.assets) {
-            if (entry.kind == com.morgana.protocol.realms.AssetKind.MUSIC) continue // played by the sound engine, not drawn
+            if (entry.kind == com.morgana.protocol.realms.AssetKind.MUSIC || entry.kind == com.morgana.protocol.realms.AssetKind.SOUND) continue // played by the sound engine, not drawn
             val bytes = cache.load(entry.sha256) ?: continue
             if (entry.kind == com.morgana.protocol.realms.AssetKind.TILESET) {
                 applyAssetEntry(entry, bytes)

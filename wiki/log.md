@@ -2,6 +2,10 @@
 
 ## 2026-11-28
 
+* **Add** - **Realm-shipped OGG sound effect streaming & contextual SFX playback** (`server-app`, `client-core`):
+  - `server-app` (`GameAssets.kt`): Added `assets/sounds/<id>.ogg` (`AssetKind.SOUND`) scanning and OGG validation alongside `assets/music/*.ogg`.
+  - `client-core` (`RetroSoundEngine.kt`, `ProceduralRetroAssets.kt`, `MorganaGame.kt`): Added `registerCustomSfx` / `clearCustomSfx` / `playCustomOrFallback` so realm-shipped OGG SFX stream via the manifest and override built-in chiptune SFX on both Desktop and Browser (Howler.js); wired contextual SFX for bow shots (`bow_attack`), sword swings (`swing`), woodcutting (`chop`), mining (`mine`), and elemental spells (`fireball`, `ice_cast`, `rock_cast`, `water_cast`, `spell`).
+
 * **Fix** - **Paperdoll `SHOOT` attack alignment** (`tilegen`):
   - `tilegen` (`LpcPaperDollRenderer.kt`): Synced `PaperDollAction.SHOOT` horizontal `bodyDx` (`+2, -1, -4, -3, -2, 0` on side directions) and `bodyDy` cadence with `PaperDollAction.SLASH` so bow, quiver, tunic, and bracer paperdolls stay pixel-locked to the base character sprite when shooting left or right.
 

@@ -181,15 +181,23 @@ class MorganaGame(
         Gdx.app?.postRunnable(block) ?: block()
     }
 
-    /** Shows the realm's art and hands its music to the sound engine, then re-picks the current map's music in case it shipped a track for it. */
+    /** Shows the realm's art and hands its music and sound effects to the sound engine, then re-picks the current map's music. */
     private fun applyRealmArt(manifest: com.morgana.protocol.realms.AssetManifest) {
         assets.applyManifest(manifest, assetCache)
         var music = false
         for (entry in manifest.assets.values) {
-            if (entry.kind != com.morgana.protocol.realms.AssetKind.MUSIC) continue
-            val bytes = assetCache.load(entry.sha256) ?: continue
-            audio.registerCustomTrack(entry.path.substringAfterLast('/').substringBeforeLast('.'), bytes)
-            music = true
+            when (entry.kind) {
+                com.morgana.protocol.realms.AssetKind.MUSIC -> {
+                    val bytes = assetCache.load(entry.sha256) ?: continue
+                    audio.registerCustomTrack(entry.path.substringAfterLast('/').substringBeforeLast('.'), bytes)
+                    music = true
+                }
+                com.morgana.protocol.realms.AssetKind.SOUND -> {
+                    val bytes = assetCache.load(entry.sha256) ?: continue
+                    audio.registerCustomSfx(entry.path.substringAfterLast('/').substringBeforeLast('.'), bytes)
+                }
+                else -> {}
+            }
         }
         if (music) worldState.activeMap?.bgmTrackId?.takeIf { it.isNotBlank() }?.let { audio.playBgm(it) }
     }
@@ -388,7 +396,7 @@ class MorganaGame(
                         com.morgana.client.access.GameAction.ATTACK -> if (worldState.swingReady(System.currentTimeMillis())) {
                             netClient.send(ClientPacket.Attack)
                             worldState.triggerLocalAttackOrHarvest()
-                            audio.play(RetroSoundEngine.Sfx.SWING)
+                            playContextualAttackSfx()
                         }
                         com.morgana.client.access.GameAction.JUMP -> {
                             if (hud.jumpEnabled) {
@@ -643,8 +651,8 @@ class MorganaGame(
         val token = com.morgana.client.input.ActionCombatInput.token(key, shift, moveX, moveY, facing)
         netClient.send(com.morgana.client.input.ActionCombatInput.packet(token, resolveAim(key, aim, moveX, moveY)))
         if (swingAudible(key)) {
-            audio.play(RetroSoundEngine.Sfx.SWING)
             val skill = hud.skillForToken(key)
+            playContextualAttackSfx(skillName = skill?.name, isSpell = skill?.costs?.containsKey("mp") == true)
             val animState = when {
                 key == "SPACE" -> com.morgana.domain.game.SpriteState.JUMP
                 skill != null && skill.costs.containsKey("mp") -> com.morgana.domain.game.SpriteState.CAST
@@ -656,6 +664,65 @@ class MorganaGame(
                 0.36f
             }
             worldState.triggerLocalAction(animState, duration)
+        }
+    }
+
+    /** Picks a context-aware realm SFX (bow, chop, mine, elemental spell, or sword swing) with built-in fallback. */
+    private fun playContextualAttackSfx(skillName: String? = null, isSpell: Boolean = false) {
+        val ch = worldState.localCharacter
+        if (skillName == null && ch != null) {
+            val map = worldState.activeMap
+            val facingCoord = ch.position.tileCoord.step(ch.position.direction)
+            val attr = map?.getCell(facingCoord.x, facingCoord.y)?.attribute
+            if (attr is com.morgana.domain.map.TileAttribute.ResourceNode) {
+                val res = worldState.catalog.resources.firstOrNull { it.id == attr.resourceId }
+                when (res?.requiredTool) {
+                    com.morgana.domain.item.ToolType.HATCHET -> {
+                        audio.playCustomOrFallback("chop", RetroSoundEngine.Sfx.HIT)
+                        return
+                    }
+                    com.morgana.domain.item.ToolType.PICKAXE -> {
+                        audio.playCustomOrFallback("mine", RetroSoundEngine.Sfx.HIT)
+                        return
+                    }
+                    else -> {
+                        audio.playCustomOrFallback("pickup", RetroSoundEngine.Sfx.PICKUP)
+                        return
+                    }
+                }
+            }
+        }
+        val lowerSkill = skillName?.lowercase().orEmpty()
+        if (lowerSkill.isNotEmpty()) {
+            when {
+                "fire" in lowerSkill || "flame" in lowerSkill || "burn" in lowerSkill -> {
+                    audio.playCustomOrFallback("fireball", RetroSoundEngine.Sfx.SPELL); return
+                }
+                "ice" in lowerSkill || "frost" in lowerSkill || "freeze" in lowerSkill -> {
+                    audio.playCustomOrFallback("ice_cast", RetroSoundEngine.Sfx.SPELL); return
+                }
+                "rock" in lowerSkill || "earth" in lowerSkill || "meteor" in lowerSkill || "quake" in lowerSkill -> {
+                    audio.playCustomOrFallback("rock_cast", RetroSoundEngine.Sfx.SPELL); return
+                }
+                "water" in lowerSkill || "wave" in lowerSkill || "hydro" in lowerSkill -> {
+                    audio.playCustomOrFallback("water_cast", RetroSoundEngine.Sfx.SPELL); return
+                }
+                "arrow" in lowerSkill || "shot" in lowerSkill || "volley" in lowerSkill || "pierc" in lowerSkill || "bow" in lowerSkill -> {
+                    audio.playCustomOrFallback("bow_attack", RetroSoundEngine.Sfx.SWING); return
+                }
+                isSpell -> {
+                    audio.playCustomOrFallback("spell", RetroSoundEngine.Sfx.SPELL); return
+                }
+            }
+        }
+        val weaponId = ch?.equipment?.getEquipped(com.morgana.domain.item.EquipmentSlot.WEAPON)?.itemId
+        val weaponDef = weaponId?.let { id -> worldState.catalog.items.firstOrNull { it.id == id } }
+        val isBow = weaponDef?.weaponType.equals("bow", ignoreCase = true) ||
+            weaponDef?.name?.contains("bow", ignoreCase = true) == true
+        if (isBow) {
+            audio.playCustomOrFallback("bow_attack", RetroSoundEngine.Sfx.SWING)
+        } else {
+            audio.playCustomOrFallback("swing", RetroSoundEngine.Sfx.SWING)
         }
     }
 
@@ -1224,6 +1291,7 @@ class MorganaGame(
                     activeSyncHandle = null
                     assets.resetCustomArt(packet.gameDefinition?.sprites)
                     audio.clearCustomTracks()
+                    audio.clearCustomSfx()
                     // Synthesize every sound and music track now, while nothing is on screen: left lazy, the first visit to a
                     // town (its theme) or the first warp built them mid-frame and the game visibly hitched. No-op after the first login.
                     audio.loadAll()
