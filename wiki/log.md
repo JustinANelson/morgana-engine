@@ -2,6 +2,13 @@
 
 ## 2026-11-28
 
+* **Fix** - **Map generation autotiling, 1-tile ridges, multi-tile resource stamping & water shadow suppression** (`client-core`, `map-builder`):
+  - `client-core` (`TileShadowModel.kt`, `MorganaWorldRenderer.kt`, `TileShadowModelTest.kt`): Added `TileShadowModel.isFlatSurface(placement)` so flat water (`A1` / `ANIMATED_3_FRAME`), ground overlays (`A2`), and floor overlays (`A5`) on `MASK_1`/`MASK_2` never cast vertical shadows across oceans/streams and never Y-sort in front of standing entities.
+  - `map-builder` (`MapCompiler.kt`):
+    - Updated `groundWithAlpha` so walkable land never feathers into blocked water (preventing water from bleeding under walkable banks) and adjacent alpha-autotiled terrains feather strictly in one direction (`self > other`) instead of double-feathering into recessed seams.
+    - Updated `worldTerrace` to emit crisp 1-tile-tall ledges with `minRun >= 14` (preventing narrow 2-tile-tall freestanding cliff walls in flat meadows).
+    - Updated `ResourceOp` so 2-wide multi-tile resources anchor consistently on the right-bottom tile with their bottom-left tile walkable (preventing invisible walls after depletion).
+
 * **Fix** - **Multi-tile resource depletion rendering** (`client-core`):
   - `client-core` (`DepletedResourceFootprint.kt`, `MorganaWorldRenderer.kt`, `DepletedResourceFootprintTest.kt`): Added `DepletedResourceFootprint` to detect and suppress all contiguous tiles (`MASK_1`, `MASK_2`, `FRINGE_1`, `FRINGE_2`, and tile cast shadows) belonging to depleted multi-tile resources (such as 3x3 tree canopies and 2x2 ore boulders/bushes), eliminating floating canopies left behind when trees or multi-tile nodes are harvested.
 

@@ -389,8 +389,10 @@ object MapCompiler {
                         if (c.occupied || c.blocked || c.terrain !in allowed || c.attribute != null) { ok = false; break@scan }
                     }
                     if (!ok) continue
-                    placeProp(name, px, py, emptyList(), false)
-                    at(px + p.w / 2, py + p.h - 1).attribute = TileAttribute.ResourceNode(op.resourceId)
+                    val anchorCol = if (p.w == 3 && p.passableCols == listOf(0, 2)) 1 else p.w - 1
+                    val extraOpen = if (p.w == 2) listOf(0) else emptyList()
+                    placeProp(name, px, py, extraOpen, false)
+                    at(px + anchorCol, py + p.h - 1).attribute = TileAttribute.ResourceNode(op.resourceId)
                     placed += x to y
                 }
             }
@@ -635,27 +637,25 @@ object MapCompiler {
             }
             if (!changed) break
         }
-        // Detect south-facing 2-row cliff faces
+        // Detect south-facing 1-row cliff ledges (crisp single-step elevation rather than tall freestanding walls)
         val face = HashMap<Int, String>()
         for (gy in 1 until ph - 1) for (gx in 0 until pw) {
             val l = lv(gx, gy)
             if (l > 0 && lv(gx, gy + 1) < l) {
-                face[gy * pw + gx] = "bot"
-                if (lv(gx, gy - 1) >= l) face[(gy - 1) * pw + gx] = "top"
+                face[gy * pw + gx] = "top"
             }
         }
-        // Remove short isolated cliff runs (< 4 tiles) so diagonal slopes never leave 1-2 tile floating stubs
-        val minRun = maxOf(4, op.rampWidth + 1)
+        // Remove short isolated cliff runs (< 14 tiles) so slopes never leave awkward narrow freestanding walls
+        val minRun = maxOf(14, op.rampWidth + 4)
         for (gy in 1 until ph - 1) {
             var gx = 0
             while (gx < pw) {
-                if (face[gy * pw + gx] != "bot") { gx++; continue }
+                if (face[gy * pw + gx] != "top") { gx++; continue }
                 var end = gx
-                while (end + 1 < pw && face[gy * pw + end + 1] == "bot" && lv(end + 1, gy) == lv(gx, gy)) end++
+                while (end + 1 < pw && face[gy * pw + end + 1] == "top" && lv(end + 1, gy) == lv(gx, gy)) end++
                 if (end - gx + 1 < minRun) {
                     for (cx in gx..end) {
                         face.remove(gy * pw + cx)
-                        if (face[(gy - 1) * pw + cx] == "top") face.remove((gy - 1) * pw + cx)
                     }
                 }
                 gx = end + 1
@@ -668,9 +668,9 @@ object MapCompiler {
             for (gy in 1 until ph - 1) {
                 var gx = 0
                 while (gx < pw) {
-                    if (face[gy * pw + gx] != "bot") { gx++; continue }
+                    if (face[gy * pw + gx] != "top") { gx++; continue }
                     var end = gx
-                    while (end + 1 < pw && face[gy * pw + end + 1] == "bot" && lv(end + 1, gy) == lv(gx, gy)) end++
+                    while (end + 1 < pw && face[gy * pw + end + 1] == "top" && lv(end + 1, gy) == lv(gx, gy)) end++
                     val run = end - gx + 1
                     if (run >= rw + 2) {
                         val slots = maxOf(1, run / op.rampEvery.coerceAtLeast(rw + 2))
@@ -688,7 +688,6 @@ object MapCompiler {
                                     else -> "center"
                                 }
                                 ramp[gy * pw + cx] = side
-                                ramp[(gy - 1) * pw + cx] = side
                             }
                         }
                     }
@@ -707,15 +706,14 @@ object MapCompiler {
         for (gy in 1 until ph - 1) {
             var gx = 0
             while (gx < pw) {
-                if (face[gy * pw + gx] != "bot") { gx++; continue }
+                if (face[gy * pw + gx] != "top") { gx++; continue }
                 var end = gx
-                while (end + 1 < pw && face[gy * pw + end + 1] == "bot" && lv(end + 1, gy) == lv(gx, gy)) end++
+                while (end + 1 < pw && face[gy * pw + end + 1] == "top" && lv(end + 1, gy) == lv(gx, gy)) end++
                 val midX = ((gx + end) / 2 - pad).coerceIn(0, w - 1)
                 val midY = (gy - pad).coerceIn(0, h - 1)
                 val chosen = op.sets[names[at(midX, midY).terrain]] ?: op.defaultSet
                 for (cx in gx..end) {
                     runSet[gy * pw + cx] = chosen
-                    runSet[(gy - 1) * pw + cx] = chosen
                 }
                 gx = end + 1
             }
@@ -734,7 +732,7 @@ object MapCompiler {
                 val belowWalkable = y + 1 >= h || names[at(x, y + 1).terrain] !in skipSet
                 if (belowWalkable) {
                     val st = tile(setName, "stair_${kind}_$stairSide")
-                    cell.groundOverride = TilePlacement(st.tilesetId, st.x, st.y)
+                    cell.layers[MapLayer.MASK_1] = TilePlacement(st.tilesetId, st.x, st.y)
                     cell.open = true
                     cell.blocked = false
                     cell.occupied = true
@@ -750,11 +748,11 @@ object MapCompiler {
                 else -> "center"
             }
             val t = tile(setName, "${kind}_$side")
-            cell.groundOverride = TilePlacement(t.tilesetId, t.x, t.y)
+            cell.layers[MapLayer.MASK_1] = TilePlacement(t.tilesetId, t.x, t.y)
             cell.blocked = true
             cell.occupied = true
-            // Place soft drop shadow on the walkable row directly south of the cliff base
-            if (kind == "bot" && y + 1 < h) {
+            // Place soft drop shadow on the walkable row directly south of the 1-tile cliff base
+            if (y + 1 < h) {
                 val below = at(x, y + 1)
                 val belowName = names[below.terrain]
                 if (belowName !in skipSet && face[(gy + 1) * pw + gx] == null && below.groundOverride == null) {
@@ -798,7 +796,14 @@ object MapCompiler {
         fun joined(nx: Int, ny: Int): Boolean {
             if (nx !in 0 until w || ny !in 0 until h) return true
             val t = terrains[ny * w + nx]
-            return t == self || names[t] in def.joins
+            if (t == self || names[t] in def.joins) return true
+            val other = recipe.terrains.getValue(names[t])
+            // Walkable land never feathers into blocked water (water's own alpha autotile feathers over the land bank).
+            if (!def.blocked && other.blocked) return true
+            // Between two alpha-autotiled terrains of the same walkability, only the higher-index terrain feathers over the lower one
+            // so adjacent alpha terrains never double-feather into a recessed double-border seam.
+            if (def.alphaAutotile && other.alphaAutotile && def.blocked == other.blocked && self < t) return true
+            return false
         }
         val auto = index.autotiles[def.autotile!!] ?: throw RecipeException("Map ${recipe.id}: unknown autotile '${def.autotile}'")
         val mask = AutotileBitmask.blobMask(
@@ -814,7 +819,9 @@ object MapCompiler {
             val nx = x + dx; val ny = y + dy
             if (nx !in 0 until w || ny !in 0 until h) continue
             val nt = terrains[ny * w + nx]
-            if (nt == self || names[nt] in def.joins) continue
+            if (joined(nx, ny)) continue
+            val ntDef = recipe.terrains.getValue(names[nt])
+            if (!def.blocked && ntDef.blocked) continue
             val weight = if (dx == 0 || dy == 0) 2 else 1
             val c = (counts[nt] ?: 0) + weight
             counts[nt] = c

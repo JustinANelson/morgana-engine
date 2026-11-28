@@ -1,8 +1,10 @@
 package com.morgana.client.render
 
+import com.morgana.domain.map.AutotileMode
 import com.morgana.domain.map.MapDefinition
 import com.morgana.domain.map.MapLayer
 import com.morgana.domain.map.TileAttribute
+import com.morgana.domain.map.TilePlacement
 
 /**
  * Which tiles cast a sun or moon shadow, and where it falls. Pure maths over the map, unit-tested, no GL.
@@ -15,11 +17,29 @@ object TileShadowModel {
     /** Tallest column treated as one caster, in tiles. Anything taller is cut off (towers, walls). */
     const val MAX_STACK = 8
 
+    /**
+     * True when [placement] is a flat ground, floor, or water surface overlay (animated water, or RPG Maker
+     * pack sheets A1 water `id % 10 == 0`, A2 ground `id % 10 == 1`, A5 floor `id % 10 == 4`) that lies flat
+     * on the terrain and should never cast a vertical shadow or Y-sort in front of standing entities.
+     */
+    fun isFlatSurface(placement: TilePlacement): Boolean {
+        if (placement.autotileMode == AutotileMode.ANIMATED_3_FRAME) return true
+        if (placement.tilesetId >= 100) {
+            val slot = placement.tilesetId % 10
+            if (slot == 0 || slot == 1 || slot == 4) return true
+        }
+        return false
+    }
+
     /** True when the tile at ([tx], [ty]) is the bottom of a standing prop and so roots a shadow. */
     fun isBase(map: MapDefinition, tx: Int, ty: Int): Boolean {
         val cell = map.getCell(tx, ty) ?: return false
-        if (MapLayer.MASK_1 !in cell.layers && MapLayer.MASK_2 !in cell.layers) return false
+        val m1 = cell.layers[MapLayer.MASK_1]
+        val m2 = cell.layers[MapLayer.MASK_2]
+        if (m1 == null && m2 == null) return false
         if (cell.attribute is TileAttribute.LightSource) return false
+        val hasStandingMask = (m1 != null && !isFlatSurface(m1)) || (m2 != null && !isFlatSurface(m2))
+        if (!hasStandingMask) return false
         if (cell.attribute is TileAttribute.Blocked) return true
         // A doorway or archway base is passable, but it still has the rest of the prop above it.
         return hasUpper(map, tx, ty - 1)

@@ -61,6 +61,21 @@ class TileShadowModelTest {
     }
 
     @Test
+    fun `blocked water or flat ground overlay on MASK_1 never casts a shadow`() {
+        val waterTile = TilePlacement(tilesetId = 100, srcTileX = 12, srcTileY = 17)
+        val groundAlpha = TilePlacement(tilesetId = 121, srcTileX = 10, srcTileY = 7)
+        val standingProp = TilePlacement(tilesetId = 105, srcTileX = 1, srcTileY = 2)
+        val m = map(
+            (2 to 2) to MapCell(mapOf(MapLayer.MASK_1 to waterTile), TileAttribute.Blocked),
+            (3 to 2) to MapCell(mapOf(MapLayer.MASK_1 to groundAlpha), TileAttribute.Blocked),
+            (4 to 2) to MapCell(mapOf(MapLayer.MASK_1 to standingProp), TileAttribute.Blocked)
+        )
+        assertFalse(TileShadowModel.isBase(m, 2, 2))
+        assertFalse(TileShadowModel.isBase(m, 3, 2))
+        assertTrue(TileShadowModel.isBase(m, 4, 2))
+    }
+
+    @Test
     fun `shadows fall down the screen and lean away from the light`() {
         val p = TileShadowModel.project(32f, sky)
         assertTrue(p[1] < 0f)

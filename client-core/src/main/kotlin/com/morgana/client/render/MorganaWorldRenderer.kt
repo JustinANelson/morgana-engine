@@ -333,9 +333,9 @@ class MorganaWorldRenderer(
                 val ry = offsetY + toRenderY(map.height, ty, ts)
                 for (tx in firstCol until lastCol) {
                     val cell = map.getCell(tx, ty) ?: continue
-                    if (skipBlockedMask && isMaskLayer && cell.attribute is TileAttribute.Blocked) continue
-                    if (checkHiddenResources && DepletedResourceFootprint.pack(tx, ty, layer) in hiddenResourceTiles) continue
                     val placement = cell.layers[layer] ?: continue
+                    if (skipBlockedMask && isMaskLayer && cell.attribute is TileAttribute.Blocked && !TileShadowModel.isFlatSurface(placement)) continue
+                    if (checkHiddenResources && DepletedResourceFootprint.pack(tx, ty, layer) in hiddenResourceTiles) continue
                     val (srcX, srcY) = if (placement.autotileMode == AutotileMode.ANIMATED_3_FRAME) {
                         waterFrames[waterAnimIdx]
                     } else {
@@ -461,6 +461,7 @@ class MorganaWorldRenderer(
                 if (cell.attribute !is TileAttribute.Blocked) continue
                 if (checkHidden && DepletedResourceFootprint.pack(tx, row.ty, layer) in depletedResourceTiles) continue
                 val placement = cell.layers[layer] ?: continue
+                if (TileShadowModel.isFlatSurface(placement)) continue
                 val (srcX, srcY) = if (placement.autotileMode == AutotileMode.ANIMATED_3_FRAME) {
                     waterFrames[waterAnimIdx]
                 } else {
@@ -1246,6 +1247,7 @@ class MorganaWorldRenderer(
                     for (layer in layers) {
                         if (checkHidden && DepletedResourceFootprint.pack(tx, sampleY, layer) in hiddenResourceTiles) continue
                         val placement = cell.layers[layer] ?: continue
+                        if (k == 0 && TileShadowModel.isFlatSurface(placement)) continue
                         val (srcX, srcY) = com.morgana.domain.map.TileAnimation.sourceAt(placement, animationClockMs())
                         val region = assets.getTileRegion(placement.tilesetId, srcX, srcY)
                         val v = shadowVertices
