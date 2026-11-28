@@ -2,6 +2,9 @@
 
 ## 2026-11-28
 
+* **Fix** - **Paperdoll `SHOOT` attack alignment** (`tilegen`):
+  - `tilegen` (`LpcPaperDollRenderer.kt`): Synced `PaperDollAction.SHOOT` horizontal `bodyDx` (`+2, -1, -4, -3, -2, 0` on side directions) and `bodyDy` cadence with `PaperDollAction.SLASH` so bow, quiver, tunic, and bracer paperdolls stay pixel-locked to the base character sprite when shooting left or right.
+
 * **Improve** - **Citadel castle tileset visual upgrade** (`tilegen`):
   - `tilegen` (`CastleWalls.kt`, `CitadelProps.kt`, `CastleKit.kt`): Upgraded castle stone to cool blue-slate masonry with crisp dark navy-indigo outlines (`#262b44`), beveled flagstone walkways, 3D lit merlon caps, arched arrow-slit embrasures with lit sills, a paved crenellated open-topped corner bastion (`TURRET` replacing the dark hollow crown), and vibrant coral-crimson conical roofs on `GREAT_GATE` and `GREAT_KEEP` towers.
 

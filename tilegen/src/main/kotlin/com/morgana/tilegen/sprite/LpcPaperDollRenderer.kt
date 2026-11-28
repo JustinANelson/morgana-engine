@@ -225,18 +225,31 @@ internal object LpcPaperDollRenderer {
             }
             PaperDollAction.SHOOT -> {
                 // 6-frame bow draw & release: 0=raise, 1=half-draw, 2=full-draw, 3=hold, 4=release, 5=recover
+                // Share the exact same horizontal bodyDx / bodyDy cadence as SLASH so archer paperdolls
+                // (bows, quivers, ranger tunics, bracers) stay pixel-locked to the base character body.
                 val phase = f % 6
                 val drawn = phase in 1..3
+                val dx = when {
+                    !isSide -> 0
+                    phase == 0 -> 2
+                    phase == 1 -> -1
+                    phase == 2 -> -4
+                    phase == 3 -> -3
+                    phase == 4 -> -2
+                    else -> 0
+                }
+                val bob = if (phase in 1..3) 1 else 0
                 Pose(
-                    bodyDy = if (phase in 2..3) 1 else 0,
+                    bodyDy = bob,
+                    bodyDx = dx,
                     leftLegStride = if (phase in 1..4) 0.45f else 0f,
                     rightLegStride = if (phase in 1..4) -0.45f else 0f,
                     bowDrawn = drawn,
                     swingPhase = phase,
-                    mainHandX = if (isSide) CX - 9 else CX - 10,
-                    mainHandY = 34,
-                    offHandX = if (isSide) (if (drawn) CX + 2 else CX - 2) else CX + 8,
-                    offHandY = 34
+                    mainHandX = if (isSide) CX - 9 + dx else CX - 10,
+                    mainHandY = 34 + bob,
+                    offHandX = if (isSide) (if (drawn) CX + 2 else CX - 2) + dx else CX + 8,
+                    offHandY = 34 + bob
                 )
             }
             PaperDollAction.CAST -> {
