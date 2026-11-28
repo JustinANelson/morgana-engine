@@ -2,6 +2,9 @@
 
 ## 2026-11-28
 
+* **Improve** - **Citadel castle tileset visual upgrade** (`tilegen`):
+  - `tilegen` (`CastleWalls.kt`, `CitadelProps.kt`, `CastleKit.kt`): Upgraded castle stone to cool blue-slate masonry with crisp dark navy-indigo outlines (`#262b44`), beveled flagstone walkways, 3D lit merlon caps, arched arrow-slit embrasures with lit sills, a paved crenellated open-topped corner bastion (`TURRET` replacing the dark hollow crown), and vibrant coral-crimson conical roofs on `GREAT_GATE` and `GREAT_KEEP` towers.
+
 * **Fix** - **Map generation autotiling, 1-tile ridges, multi-tile resource stamping & water shadow suppression** (`client-core`, `map-builder`):
   - `client-core` (`TileShadowModel.kt`, `MorganaWorldRenderer.kt`, `TileShadowModelTest.kt`): Added `TileShadowModel.isFlatSurface(placement)` so flat water (`A1` / `ANIMATED_3_FRAME`), ground overlays (`A2`), and floor overlays (`A5`) on `MASK_1`/`MASK_2` never cast vertical shadows across oceans/streams and never Y-sort in front of standing entities.
   - `map-builder` (`MapCompiler.kt`):

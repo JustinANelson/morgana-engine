@@ -248,14 +248,14 @@ object CastleKit {
             }
         }
         for (y in base - 30..base) { c.px(cx - 32, y, tone(stone, 0)); c.px(cx + 32, y, tone(stone, 0)) }
-        // Flanking towers with slate cones.
+        // Flanking towers with coral-crimson conical roofs.
         for (side in intArrayOf(0, 1)) {
             val x0 = if (side == 0) 2 else w - 76
             val x1 = x0 + 74
             val mid = (x0 + x1) / 2
             CitadelProps.cylinder(c, x0 + 4, x1 - 4, 74, base)
             c.rect(x0, 70, x1, 76, tone(stone, 3)); c.rect(x0, 76, x1, 77, tone(stone, 1))
-            hipRoof(c, mid, 8, 72, 0, 38, roof)
+            hipRoof(c, mid, 8, 72, 0, 38, banner)
             finial(c, mid, 6)
             c.rect(mid - 1, 92, mid, 108, tone(dark, 1))
             c.rect(mid - 1, 122, mid, 134, tone(dark, 1))
@@ -288,11 +288,11 @@ object CastleKit {
         for (wx in intArrayOf(96, 224)) c.rect(wx - 1, 190, wx, 206, tone(dark, 1))
         CitadelProps.pointedDoor(c, 160, base, 14, 50)
         for (k in 0..2) c.rect(160 - 26 - k * 4, base + k - 1, 160 + 26 + k * 4, base + k - 1, tone(stone, 4 - k))
-        // Four corner towers in slate cones (the outer two here, the inner pair flank the door).
+        // Corner towers with coral-crimson conical roofs.
         for (cxT in intArrayOf(40, 280)) {
             CitadelProps.cylinder(c, cxT - 34, cxT + 34, 96, base)
             c.rect(cxT - 38, 90, cxT + 38, 97, tone(stone, 3)); c.rect(cxT - 38, 97, cxT + 38, 98, tone(stone, 1))
-            hipRoof(c, cxT, 18, 94, 0, 40, roof)
+            hipRoof(c, cxT, 18, 94, 0, 40, banner)
             finial(c, cxT, 16)
             c.rect(cxT - 1, 120, cxT, 138, tone(dark, 1))
             c.rect(cxT - 1, 170, cxT, 188, tone(dark, 1))

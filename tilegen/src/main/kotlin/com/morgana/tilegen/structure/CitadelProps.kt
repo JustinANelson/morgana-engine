@@ -21,14 +21,14 @@ object CitadelProps {
 
     internal fun ramp(vararg h: String) = PaletteRamp(IntArray(h.size) { hex(h[it]) })
 
-    internal val stone = ramp("#3a3d48", "#5d6270", "#818999", "#a9b0bc", "#cdd3dc")
+    internal val stone = ramp("#262b44", "#505d7b", "#7486a8", "#a6b7d4", "#dce6f5")
     internal val slate = ramp("#1f2840", "#324270", "#4a62a0", "#6a86c6", "#98b4e6")
     internal val gold = ramp("#6a4a14", "#b98a24", "#e8b83c", "#f8d868", "#fff0a8")
     internal val wood = ramp("#2e1c10", "#4e3320", "#704c30", "#946840", "#b88a58")
     internal val glassBlue = ramp("#1c2c52", "#2e4a86", "#4a72b8", "#7aa2dc", "#b4d0f2")
     internal val glassWarm = ramp("#7a2c1c", "#c0502c", "#e8883c", "#ffc060", "#fff0b0")
     internal val dark = ramp("#0e0f16", "#1a1c28", "#2a2d3c", "#3c4054", "#52586c")
-    internal val banner = ramp("#4a1c1c", "#7e2a26", "#a83c30", "#cc5a46", "#e88a68")
+    internal val banner = ramp("#3e1b2c", "#9c2d42", "#d44456", "#f0676e", "#ff9894")
 
     internal fun tone(r: PaletteRamp, i: Int): Int = r.colors[i.coerceIn(0, r.colors.lastIndex)]
 
@@ -346,34 +346,140 @@ object CitadelProps {
         }
     }
 
+    /**
+     * Open-topped crenellated cylindrical stone bastion tower (3x4 tiles, 96x128 px) with a paved circular
+     * parapet floor, chunky 3D merlons around the crown, corbel overhang shadow, arched arrow slits, and a
+     * flared battered stone plinth sitting flush on 3-tile-thick castle curtain walls.
+     */
     private fun turret(c: Cv, w: Int, h: Int) {
-        val base = h - 5
-        c.shadow(w / 2, h - 3, w / 2 - 4, 3)
-        cylinder(c, 8, w - 8, 32, base)
-        // Open top: a rim ellipse with an inner well and merlons.
-        val cx = w / 2f
-        for (y in 12..48) for (x in 3..w - 4) {
-            val nx = (x + 0.5f - cx) / (w / 2f - 3)
-            val ny = (y + 0.5f - 30f) / 17f
-            val d = nx * nx + ny * ny
-            if (d <= 1f) {
+        val base = h - 3
+        val cx = w / 2
+        val cxf = w / 2f
+        val shaftX0 = 8
+        val shaftX1 = w - 9
+        val plinthTop = base - 14
+        val crownBot = 46
+
+        // Subtle contact shadow under the rounded plinth.
+        c.shadow(cx, h - 2, w / 2 - 4, 3)
+
+        // Coursed cylindrical masonry shaft.
+        cylinder(c, shaftX0, shaftX1, crownBot, plinthTop)
+
+        // Subtle stone stringcourse band mid-shaft.
+        for (x in shaftX0..shaftX1) {
+            val t = (x - cxf) / (w / 2f)
+            c.px(x, 82, tone(stone, if (t < 0.1f) 4 else 3))
+            c.px(x, 83, tone(stone, 1))
+        }
+
+        // Flared battered stone plinth at the base.
+        for (y in plinthTop..base) {
+            val flare = ((y - plinthTop) / 4).coerceAtMost(3)
+            val px0 = (shaftX0 - flare).coerceAtLeast(3)
+            val px1 = (shaftX1 + flare).coerceAtMost(w - 4)
+            for (x in px0..px1) {
+                val t = (x - cxf) / (w / 2f)
+                val course = (y - plinthTop) / 5
+                val joint = (y - plinthTop) % 5 == 0 || (x + course * 6) % 12 == 0
+                val i = if (t < -0.3f) 3 else if (t < 0.25f) 2 else 1
+                c.px(x, y, when {
+                    x == px0 || x == px1 || y == base -> tone(stone, 0)
+                    y == plinthTop -> tone(stone, 4)
+                    joint -> tone(stone, maxOf(0, i - 1))
+                    else -> tone(stone, i)
+                })
+            }
+        }
+
+        // Corbel overhang shadow cast onto the top of the shaft.
+        for (y in crownBot..crownBot + 4) {
+            for (x in shaftX0 + 1 until shaftX1) {
+                if (y == crownBot) c.px(x, y, tone(stone, 0))
+                else c.px(x, y, tone(stone, 1))
+            }
+        }
+
+        // Corbelled stone crown drum (slightly wider than the shaft, x = 3..w-4).
+        val crownX0 = 3
+        val crownX1 = w - 4
+        val crownTop = 30
+        cylinder(c, crownX0, crownX1, crownTop, crownBot)
+        // Crisp underside corbel brackets along the bottom of the crown.
+        for (x in crownX0 + 3..crownX1 - 5 step 8) {
+            c.rect(x, crownBot - 3, x + 3, crownBot - 1, tone(stone, 1))
+            c.px(x + 1, crownBot - 3, tone(stone, 3))
+        }
+
+        // Light flagstone-paved circular parapet floor (NO dark hollow hole!).
+        val rimCy = 29f
+        val rxOuter = w / 2f - 3f
+        val ryOuter = 16f
+        val rxInner = rxOuter - 7f
+        val ryInner = ryOuter - 6f
+        for (y in 10..46) for (x in crownX0..crownX1) {
+            val nx = (x + 0.5f - cxf) / rxOuter
+            val ny = (y + 0.5f - rimCy) / ryOuter
+            val dOuter = nx * nx + ny * ny
+            if (dOuter <= 1f) {
+                val inx = (x + 0.5f - cxf) / rxInner
+                val iny = (y + 0.5f - rimCy) / ryInner
+                val dInner = inx * inx + iny * iny
                 val col = when {
-                    d > 0.9f -> tone(stone, 0)
-                    d > 0.55f -> tone(stone, if (nx < 0f) 4 else 3)
-                    d > 0.5f -> tone(stone, 1)
-                    else -> tone(dark, if (ny < 0f) 3 else 2)
+                    dOuter > 0.90f -> tone(stone, 0)
+                    dInner > 1f -> tone(stone, if (nx < 0.1f) 4 else 3)
+                    dInner > 0.78f && ny < 0f -> tone(stone, 1) // inner north parapet shadow
+                    else -> {
+                        val joint = (x % 10 == 0) || (y % 8 == 0)
+                        if (joint) tone(stone, 2) else tone(stone, if (ny < -0.2f) 3 else 4)
+                    }
                 }
                 c.px(x, y, col)
             }
         }
-        for (k in 0 until 7) {
-            val a = Math.PI * (0.1 + k * 0.13)
-            val mx = (cx - Math.cos(a) * (w / 2f - 6)).toInt()
-            val my = (30 + 14 * Math.sin(a) * 0.9).toInt()
-            if (my < 44) { c.rect(mx - 2, my - 6, mx + 2, my, tone(stone, 4)); c.rect(mx - 2, my - 6, mx + 2, my - 6, tone(stone, 0)); c.rect(mx + 2, my - 6, mx + 2, my, tone(stone, 1)) }
+
+        // Chunky 3D stone merlons around the circular crown (back half first, then front half).
+        fun drawMerlon(mx: Int, my: Int, mw: Int, mh: Int, lit: Boolean) {
+            val x0 = mx - mw / 2
+            val x1 = mx + mw / 2
+            val y0 = my - mh
+            val y1 = my
+            for (y in y0..y1) for (x in x0..x1) {
+                val edge = x == x0 || x == x1 || y == y0 || y == y1
+                c.px(x, y, when {
+                    edge -> tone(stone, 0)
+                    y <= y0 + 3 -> tone(stone, 4) // bright top cap
+                    x <= x0 + 2 -> tone(stone, if (lit) 4 else 3)
+                    x >= x1 - 2 -> tone(stone, 2)
+                    else -> tone(stone, if (lit) 3 else 2)
+                })
+            }
         }
-        c.rect(w / 2 - 1, 60, w / 2, 76, tone(dark, 1))
-        c.rect(w / 2 - 9, 84, w / 2 - 8, 98, tone(dark, 1)); c.rect(w / 2 + 8, 84, w / 2 + 9, 98, tone(dark, 1))
+        // Back merlons (upper arc)
+        val backAngles = doubleArrayOf(Math.PI * 1.15, Math.PI * 1.38, Math.PI * 1.62, Math.PI * 1.85)
+        for (a in backAngles) {
+            val mx = (cxf + Math.cos(a) * (rxOuter - 4.5f)).toInt()
+            val my = (rimCy + Math.sin(a) * (ryOuter - 3.5f)).toInt()
+            drawMerlon(mx, my + 3, 12, 10, lit = mx <= cx)
+        }
+        // Front merlons (lower arc, prominent 3D teeth)
+        val frontAngles = doubleArrayOf(Math.PI * 0.08, Math.PI * 0.30, Math.PI * 0.50, Math.PI * 0.70, Math.PI * 0.92)
+        for (a in frontAngles) {
+            val mx = (cxf + Math.cos(a) * (rxOuter - 4.5f)).toInt()
+            val my = (rimCy + Math.sin(a) * (ryOuter - 2.5f)).toInt()
+            drawMerlon(mx, my + 5, 12, 11, lit = mx <= cx)
+        }
+
+        // Arched dark arrow-slit embrasures with lit stone sills.
+        fun slit(sx: Int, sy: Int, sh: Int) {
+            c.rect(sx - 1, sy, sx + 1, sy + sh, tone(dark, 1))
+            c.rect(sx - 2, sy, sx - 2, sy + sh, tone(stone, 1))
+            c.rect(sx + 2, sy, sx + 2, sy + sh, tone(stone, 4))
+            c.rect(sx - 2, sy + sh + 1, sx + 2, sy + sh + 1, tone(stone, 4))
+        }
+        slit(cx, 58, 16)
+        slit(cx - 18, 88, 14)
+        slit(cx + 18, 88, 14)
     }
 
     private fun grandStairs(c: Cv, w: Int, h: Int) {
