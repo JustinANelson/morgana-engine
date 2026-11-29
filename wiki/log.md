@@ -2,6 +2,11 @@
 
 ## 2026-11-29
 
+* **Fix** - **Melee attack cooldown sync, seamless quest pathing & shop/craft toasts with double-buy guard** (`core-domain`, `client-core`):
+  - `client-core` (`MorganaGame.kt`, `input/ActionCombatInput.kt`): Matched client-side `LMB` action-combat attack & hold-repeat cooldown (`attackCooldownSeconds()`) to the server's equipped weapon `attackSpeedTicks` and `LMB` skill cycle (`maxOf(skillTicks, weaponTicks) * 0.05f`), eliminating rapid-fire client swing/SFX spam while holding or mashing Attack.
+  - `core-domain` (`map/QuestGuides.kt`, `QuestGuidesTest.kt`) & `client-core` (`ui/QuestTracker.kt`, `render/MorganaWorldRenderer.kt`): Upgraded `QuestGuides.compute` to search the entire contiguous seamless world grid (`seamlessComponent`) using world-space coordinates `(worldX + tileX, worldY + tileY)` — picking the globally nearest target or warp entrance across seamless neighbors so quest waypoints never jump when crossing map borders — and upgraded offscreen quest diamonds to ray-project along the exact compass angle instead of corner-clamping.
+  - `client-core` (`ui/Toasts.kt`, `ui/bag/ShopWindow.kt`, `ui/bag/CraftingWindow.kt`): Added `600ms` click-debounce on Buy, Sell, Quick Sell, and Craft actions to prevent accidental rapid double-purchases, classified purchase/sale/craft/upgrade/repair system notices as `ToastKind.GOOD`, added immediate Craft confirmation toasts, and included `equipSlot` in `CraftingWindow` search matching (so searching `"gloves"` finds Mitts, Wraps, Bracers, and Gauntlets).
+
 * **Improve** - **Station-filtered & smart-sorted Crafting Window** (`client-core`):
   - `client-core` (`PlayerHudAndWindows.kt`, `ui/bag/CraftingWindow.kt`): Passed `ServerPacket.OpenUiWindow.stationType` through `openCraftingWindow(stationType)` so opening Crafting at an Anvil, Workbench, or Cooking Fire strictly displays only recipes craftable at that station (with station-specific title), sorted **Ready/Craftable first → Has ingredients → Unlocked → Level ascending**.
 

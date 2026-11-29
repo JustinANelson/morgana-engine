@@ -105,8 +105,8 @@ class HoldAttackRepeat(private val intervalSeconds: Float = 0.15f) {
     private var timer: Float = 0f
 
     /** Call when the initial press fired an attack so the repeat starts after a full interval. */
-    fun markFired() {
-        timer = intervalSeconds
+    fun markFired(intervalOverrideSeconds: Float = intervalSeconds) {
+        timer = intervalOverrideSeconds.coerceAtLeast(0.05f)
     }
 
     /** Call when the button/key is released or combat is inactive. */
@@ -115,14 +115,15 @@ class HoldAttackRepeat(private val intervalSeconds: Float = 0.15f) {
     }
 
     /** Advance by [deltaSeconds] while [held] is true; returns true when another attack should fire. */
-    fun update(held: Boolean, deltaSeconds: Float): Boolean {
+    fun update(held: Boolean, deltaSeconds: Float, intervalOverrideSeconds: Float = intervalSeconds): Boolean {
         if (!held) {
             timer = 0f
             return false
         }
+        val effectiveInterval = intervalOverrideSeconds.coerceAtLeast(0.05f)
         timer -= deltaSeconds
         if (timer <= 0f) {
-            timer = if (timer > -intervalSeconds) timer + intervalSeconds else intervalSeconds
+            timer = if (timer > -effectiveInterval) timer + effectiveInterval else effectiveInterval
             return true
         }
         return false

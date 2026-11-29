@@ -88,7 +88,8 @@ object ToastClassifier {
                 m.contains("too far") || m.contains("inventory is full") || m.contains("bag is full") || m.contains("cooldown") -> ToastKind.WARNING
             m.contains("quest") || m.contains("you receive") || m.contains("you received") || m.contains("you pick") ||
                 m.contains("picked up") || m.contains("you learn") || m.contains("learned") || m.contains("you gain") ||
-                m.contains("you found") -> ToastKind.GOOD
+                m.contains("you found") || m.contains("bought ") || m.contains("sold ") || m.contains("crafted") ||
+                m.contains("upgraded") || m.contains("repaired") -> ToastKind.GOOD
             else -> null
         }
     }

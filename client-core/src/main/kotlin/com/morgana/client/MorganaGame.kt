@@ -292,7 +292,7 @@ class MorganaGame(
             uiScaleText = ::uiScaleText,
             accessibility = accessibility,
             onCombatInput = { button ->
-                if (button == com.morgana.client.input.ActionCombatInput.Button.ATTACK) holdAttackRepeat.markFired()
+                if (button == com.morgana.client.input.ActionCombatInput.Button.ATTACK) holdAttackRepeat.markFired(attackCooldownSeconds())
                 sendActionInput(button.token, null)
             },
             onCombatRelease = { netClient.send(com.morgana.client.input.ActionCombatInput.release()) }
@@ -517,7 +517,7 @@ class MorganaGame(
                     tapCandidate = false
                     if (button == Input.Buttons.LEFT) {
                         lmbHeldOnWorld = true
-                        holdAttackRepeat.markFired()
+                        holdAttackRepeat.markFired(attackCooldownSeconds())
                     }
                     // Clicking or tapping an enemy locks on to it.
                     cursorAim(screenX, screenY)?.let { a ->
@@ -619,9 +619,26 @@ class MorganaGame(
 
     // ---- action combat ----
 
-    private val holdAttackRepeat = com.morgana.client.input.HoldAttackRepeat(0.15f)
+    private val holdAttackRepeat = com.morgana.client.input.HoldAttackRepeat(0.50f)
+    private var lastActionAttackMs: Long = 0L
     private var lmbHeldOnWorld: Boolean = false
     private var pendingLootTile: com.morgana.domain.spatial.TileCoord? = null
+
+    /** Client-side basic attack interval matching the server's weapon attackSpeedTicks and LMB skill cycle. */
+    private fun attackCooldownSeconds(): Float {
+        val skill = hud.skillForToken("LMB")
+        val skillTicks = if (skill != null) {
+            maxOf(skill.startupTicks + skill.activeTicks + skill.recoveryTicks, skill.cooldownTicks)
+        } else 0
+        val ch = worldState.localCharacter
+        val weaponId = ch?.equipment?.getActive(com.morgana.domain.item.EquipmentSlot.WEAPON)?.itemId
+        val weaponTicks = weaponId?.let { id -> worldState.catalog.items.firstOrNull { it.id == id }?.attackSpeedTicks }
+            ?.takeIf { it > 0 }
+            ?: worldState.gameDefinition?.combat?.defaultAttackSpeedTicks
+            ?: 12
+        val effectiveTicks = maxOf(skillTicks, weaponTicks).coerceAtLeast(6)
+        return effectiveTicks * 0.05f
+    }
 
     private fun actionCombatActive(): Boolean =
         worldState.authenticated && !worldState.mapEditorActive && com.morgana.client.input.ActionCombatInput.isActive(worldState.gameDefinition)
@@ -636,6 +653,12 @@ class MorganaGame(
 
     /** Sends an action-combat input token for [key] with the Shift and movement keys currently held. */
     private fun sendActionInput(key: String, aim: Pair<Float, Float>?) {
+        if (key == "LMB") {
+            val nowMs = System.currentTimeMillis()
+            val cooldownMs = (attackCooldownSeconds() * 1000f).toLong()
+            if (nowMs - lastActionAttackMs < cooldownMs) return
+            lastActionAttackMs = nowMs
+        }
         val keys = com.morgana.client.access.Accessibility.keys
         fun held(action: com.morgana.client.access.GameAction) = keys.isDown(action) { Gdx.input.isKeyPressed(it) }
         var moveX = (if (held(com.morgana.client.access.GameAction.MOVE_RIGHT)) 1 else 0) - (if (held(com.morgana.client.access.GameAction.MOVE_LEFT)) 1 else 0)
@@ -818,7 +841,7 @@ class MorganaGame(
     /** The action-combat keys (see [com.morgana.client.input.ActionCombatInput.buttonForKey]). Returns true when [keycode] was one. */
     private fun actionCombatKey(keycode: Int): Boolean {
         val button = com.morgana.client.input.ActionCombatInput.buttonForKey(keycode, jumpEnabled = worldState.gameDefinition?.jump?.enabled == true) ?: return false
-        if (button == com.morgana.client.input.ActionCombatInput.Button.ATTACK) holdAttackRepeat.markFired()
+        if (button == com.morgana.client.input.ActionCombatInput.Button.ATTACK) holdAttackRepeat.markFired(attackCooldownSeconds())
         sendActionInput(button.token, cursorAim(Gdx.input.x, Gdx.input.y))
         return true
     }
@@ -1400,7 +1423,7 @@ class MorganaGame(
         }
         if (actionCombatActive() && !isTypingInTextField() && !adminPanel.isPanelFinderOpen()) {
             val heldAttack = lmbHeldOnWorld || hud.touchAttackHeld || Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT) || Gdx.input.isKeyPressed(Input.Keys.CONTROL_RIGHT)
-            if (holdAttackRepeat.update(heldAttack, delta)) {
+            if (holdAttackRepeat.update(heldAttack, delta, attackCooldownSeconds())) {
                 // The cursor aims a repeat only while the mouse is held on the world (or with Ctrl); a held ring button has the finger
                 // or pointer on the button, not on the map, so it auto-targets like its first press did.
                 val aimAtCursor = !hud.touchAttackHeld && (lmbHeldOnWorld || Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT) || Gdx.input.isKeyPressed(Input.Keys.CONTROL_RIGHT))
@@ -1413,7 +1436,7 @@ class MorganaGame(
                 if ((attackHeld || hud.touchAttackHeld) && worldState.swingReady(nowMs)) {
                     netClient.send(ClientPacket.Attack)
                     worldState.triggerLocalAttackOrHarvest()
-                    audio.play(RetroSoundEngine.Sfx.SWING)
+                    playContextualAttackSfx()
                 }
             }
         }

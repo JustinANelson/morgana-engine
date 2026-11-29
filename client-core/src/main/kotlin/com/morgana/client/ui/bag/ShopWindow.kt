@@ -41,6 +41,8 @@ class ShopWindow(
     private var selectedBuyback: Int? = null
     /** Chosen quantity for the selected item; clamped to what is possible whenever the window redraws. */
     private var quantity = 1
+    /** Prevents accidental rapid double-buy or double-sell clicks. */
+    private var lastShopActionMs: Long = 0L
 
     private val cell = BagUi.cellSize
     private val grid = ItemGrid(assets, BagUi.font, cell)
@@ -264,6 +266,9 @@ class ShopWindow(
             val total = price * quantity
             detail.add(BagUi.label("Total $total ${currencyName(itemMap, currencyId)}", Tone.NEUTRAL)).left().padLeft(4f).padTop(4f).row()
             detail.add(BagUi.primaryButton("Buy ${if (quantity > 1) "$quantity" else ""}".trim()) {
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastShopActionMs < 600L) return@primaryButton
+                lastShopActionMs = nowMs
                 netClient.send(ClientPacket.ShopBuy(shop.id, index, quantity))
             }).height(BagUi.buttonHeight).left().padLeft(4f).padTop(4f).row()
         } else {
@@ -325,6 +330,9 @@ class ShopWindow(
         addQuantityRow(TradeMath.sellChoices(stack.amount), "All")
         detail.add(BagUi.label("You get ${each * quantity} ${currencyName(itemMap)}", Tone.GOOD)).left().padLeft(4f).padTop(4f).row()
         detail.add(BagUi.primaryButton("Sell ${if (quantity > 1) "$quantity" else ""}".trim()) {
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastShopActionMs < 600L) return@primaryButton
+            lastShopActionMs = nowMs
             netClient.send(ClientPacket.ShopSell(shop.id, slot, quantity))
         }).height(BagUi.buttonHeight).left().padLeft(4f).padTop(4f).row()
         addBulkSellButtons(ch, itemMap)
@@ -337,6 +345,9 @@ class ShopWindow(
         detail.add(BagUi.label("Quick sell", Tone.MUTED)).left().padLeft(4f).padTop(8f).row()
         for (group in groups) {
             val btn = BagUi.button(group.label) {
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastShopActionMs < 600L) return@button
+                lastShopActionMs = nowMs
                 netClient.send(ClientPacket.ShopSell(shopId = shop.id, slotIndices = group.slots))
             }
             BagUi.hexColor(group.color)?.let { btn.label.color = it }

@@ -53,6 +53,7 @@ class CraftingWindow(
     private var query = ""
     private var selectedRecipeId: Int? = null
     private var lastProfessions: List<String> = emptyList()
+    private var lastCraftMs: Long = 0L
 
     private val cell = BagUi.cellSize
     private val grid = ItemGrid(assets, BagUi.font, cell)
@@ -182,7 +183,8 @@ class CraftingWindow(
             val matchesReady = !readyOnly || canCraft(ch, recipe)
             val matchesQuery = q.isEmpty() ||
                 recipe.name.lowercase().contains(q) ||
-                (outDef?.name?.lowercase()?.contains(q) == true)
+                (outDef?.name?.lowercase()?.contains(q) == true) ||
+                (outDef?.equipSlot?.lowercase()?.contains(q) == true)
             matchesFilter && matchesReady && matchesQuery
         }.sortedWith(
             compareByDescending<RecipeDefinition> { canCraft(ch, it) }
@@ -388,7 +390,12 @@ class CraftingWindow(
 
         val craftable = canCraft(ch, recipe)
         val craftBtn = BagUi.primaryButton("Craft", enabled = craftable) {
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastCraftMs < 600L) return@primaryButton
+            lastCraftMs = nowMs
             netClient.send(ClientPacket.CraftRecipe(recipe.id))
+            val outName = outDef?.name ?: recipe.name
+            worldState.toasts.add("Crafted $outName", com.morgana.client.ui.ToastKind.GOOD, com.morgana.client.ui.ToastClock.now())
         }
         detail.add(craftBtn).height(BagUi.buttonHeight).padLeft(6f).padTop(8f).left().row()
     }

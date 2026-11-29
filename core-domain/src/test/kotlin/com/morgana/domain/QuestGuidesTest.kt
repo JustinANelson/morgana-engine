@@ -70,4 +70,27 @@ class QuestGuidesTest {
         val g = QuestGuides.compute(maps, 1, 2, 5, active(), mapOf(1 to quest(QuestObjectiveType.VISIT_MAP, 3))).single()
         assertEquals("Cave", g.targetMapName)
     }
+
+    @Test
+    fun `seamless world grid picks globally nearest target across borders without jumping`() {
+        val west = MapDefinition(
+            id = 10, name = "West", width = 10, height = 10, worldX = 0, worldY = 0,
+            neighbors = MapNeighborLinks(eastMapId = 11),
+            npcSpawns = listOf(MapNpcSpawnSlot(0, npcId = 99, spawnX = 8, spawnY = 2)),
+            cells = MutableList(100) { MapCell() }
+        )
+        val east = MapDefinition(
+            id = 11, name = "East", width = 10, height = 10, worldX = 10, worldY = 0,
+            neighbors = MapNeighborLinks(westMapId = 10),
+            npcSpawns = listOf(MapNpcSpawnSlot(0, npcId = 99, spawnX = 9, spawnY = 9)),
+            cells = MutableList(100) { MapCell() }
+        )
+        val world = mapOf(10 to west, 11 to east)
+        val defs = mapOf(1 to quest(QuestObjectiveType.KILL_NPC, 99))
+        // Standing at (1, 2) on East (world 11, 2): West's spawn at (8, 2) (world 8, 2) is only 3 tiles away,
+        // while East's own spawn at (9, 9) (world 19, 9) is 15 tiles away.
+        val g = QuestGuides.compute(world, 11, 1, 2, active(), defs).single()
+        assertEquals(-2 to 2, g.tileX to g.tileY, "points directly across seamless seam to West's closer spawn")
+        assertEquals("West", g.targetMapName)
+    }
 }

@@ -1645,8 +1645,15 @@ class MorganaWorldRenderer(
                 drawCenteredText(batch, wp.label, cx, cy + ts * 1.45f + bob, Color.GOLD)
             } else {
                 val margin = 16f
-                val ex = cx.coerceIn(left + margin, right - margin)
-                val ey = cy.coerceIn(bottom + margin, top - margin)
+                val dx = cx - camera.position.x
+                val dy = cy - camera.position.y
+                val maxRx = (halfW - margin).coerceAtLeast(1f)
+                val maxRy = (halfH - margin).coerceAtLeast(1f)
+                val sx = if (kotlin.math.abs(dx) > 0.001f) maxRx / kotlin.math.abs(dx) else Float.POSITIVE_INFINITY
+                val sy = if (kotlin.math.abs(dy) > 0.001f) maxRy / kotlin.math.abs(dy) else Float.POSITIVE_INFINITY
+                val scale = minOf(sx, sy).coerceAtMost(1f)
+                val ex = (camera.position.x + dx * scale).coerceIn(left + margin, right - margin)
+                val ey = (camera.position.y + dy * scale).coerceIn(bottom + margin, top - margin)
                 drawQuestDiamond(batch, ex, ey, 5f)
                 val labelY = if (ey > top - 28f) ey - 10f else ey + 14f
                 drawCenteredText(batch, wp.label, ex.coerceIn(left + 44f, right - 44f), labelY, Color.GOLD)
