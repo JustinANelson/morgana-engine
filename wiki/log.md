@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-11-29
+
+* **Improve** - **Audio immersion pass & Crafting / Mobile HUD polish** (`client-core`):
+  - `client-core` (`MorganaGame.kt`, `PlayerHudAndWindows.kt`): Wired terrain-matched footsteps (`footstep_dirt`, `footstep_stone`, `footstep_wood`), `bow_hit` on ranged damage, `door_open` on non-seamless map warps, and `chest_open` when opening Bank/Vault windows. Shortened the Quest Tracker window title to `"Quests"` so collapsed mobile headers (`Quests (N)`) never truncate.
+  - `client-core` (`ui/bag/CraftingWindow.kt`): Replaced generic bag chips with dynamic **Profession filter chips** (`All` + each recipe `professionId`) when recipes declare professions, added a **`Ready`** craftable-only toggle chip, and displayed live profession/branch/level requirements in the recipe detail pane.
+
 ## 2026-11-28
 
 * **Add** - **Realm-shipped OGG sound effect streaming & contextual SFX playback** (`server-app`, `client-core`):

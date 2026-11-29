@@ -36,8 +36,11 @@ class CraftingWindow(
 ) : HudWindow("Crafting") {
 
     private var filter = BagFilter.ALL
+    private var selectedProfessionId: String? = null
+    private var readyOnly = false
     private var query = ""
     private var selectedRecipeId: Int? = null
+    private var lastProfessions: List<String> = emptyList()
 
     private val cell = BagUi.cellSize
     private val grid = ItemGrid(assets, BagUi.font, cell)
@@ -79,12 +82,25 @@ class CraftingWindow(
     override fun act(delta: Float) {
         super.act(delta)
         val ch = worldState.localCharacter ?: return
-        val signature = listOf(ch.inventory, ch.level, worldState.catalog.recipes, worldState.catalog.items.size)
+        val profs = availableProfessions()
+        if (profs != lastProfessions) {
+            lastProfessions = profs
+            rebuildBody()
+            lastSignature = null
+        }
+        val signature = listOf(ch.inventory, ch.level, ch.lifeskillState, worldState.catalog.recipes, worldState.catalog.items.size)
         if (signature != lastSignature) {
             lastSignature = signature
             refresh()
         }
     }
+
+    private fun availableProfessions(): List<String> =
+        worldState.catalog.recipes.mapNotNull { it.professionId.trim().takeIf { id -> id.isNotEmpty() } }.distinct()
+
+    private fun professionLabel(profId: String): String =
+        worldState.gameDefinition?.lifeskillMastery?.findLifeskill(profId)?.name
+            ?: profId.replaceFirstChar { it.uppercase() }
 
     private fun items(): Map<Int, ItemDefinition> = worldState.catalog.items.associateBy { it.id }
 
@@ -101,35 +117,88 @@ class CraftingWindow(
         return WearerInfo(ch.level, ch.effectiveAttributes(game, items()), ch.classId)
     }
 
+    private fun lifeskillRequirementError(ch: CharacterState, recipe: RecipeDefinition): String? {
+        val cfg = worldState.gameDefinition?.lifeskillMastery?.takeIf { it.enabled } ?: return null
+        if (recipe.professionId.isBlank() && recipe.branchId.isBlank()) return null
+        val ls = cfg.findLifeskill(recipe.professionId) ?: return null
+        val state = ch.lifeskillState
+        if (recipe.branchId.isNotBlank()) {
+            val branch = ls.branches.firstOrNull { it.id.equals(recipe.branchId, ignoreCase = true) }
+            val branchName = branch?.name ?: recipe.branchId
+            if (recipe.branchId !in state.journeymanBranches && recipe.branchId !in state.grandmasterBranches) {
+                return "Unlock $branchName specialization"
+            }
+            if (recipe.requiredProfessionLevel > cfg.journeymanMaxLevel && recipe.branchId !in state.grandmasterBranches) {
+                return "Requires $branchName Grandmaster"
+            }
+        }
+        val curLv = state.levelOf(ls.id)
+        if (recipe.requiredProfessionLevel > 1 && curLv < recipe.requiredProfessionLevel) {
+            return "Requires ${ls.name} Lv ${recipe.requiredProfessionLevel} (have Lv $curLv)"
+        }
+        return null
+    }
+
     private fun canCraft(ch: CharacterState, recipe: RecipeDefinition): Boolean =
         ch.level >= recipe.levelReq &&
+            lifeskillRequirementError(ch, recipe) == null &&
             recipe.ingredients.all { ing -> ch.inventory.totalCountOf(ing.itemId) >= ing.amount }
 
-    private fun filteredRecipes(itemMap: Map<Int, ItemDefinition>): List<RecipeDefinition> {
+    private fun filteredRecipes(ch: CharacterState, itemMap: Map<Int, ItemDefinition>): List<RecipeDefinition> {
         val q = query.trim().lowercase()
+        val hasProfessions = availableProfessions().isNotEmpty()
         return worldState.catalog.recipes.filter { recipe ->
             val outDef = itemMap[recipe.outputItemId]
-            val matchesFilter = filter == BagFilter.ALL || (outDef != null && filter.matches(outDef.type))
+            val matchesFilter = if (hasProfessions) {
+                selectedProfessionId == null || recipe.professionId.equals(selectedProfessionId, ignoreCase = true)
+            } else {
+                filter == BagFilter.ALL || (outDef != null && filter.matches(outDef.type))
+            }
+            val matchesReady = !readyOnly || canCraft(ch, recipe)
             val matchesQuery = q.isEmpty() ||
                 recipe.name.lowercase().contains(q) ||
                 (outDef?.name?.lowercase()?.contains(q) == true)
-            matchesFilter && matchesQuery
+            matchesFilter && matchesReady && matchesQuery
         }
     }
 
     private fun rebuildBody() {
         body.clearChildren()
         val toolbar = VisTable()
+        val profs = availableProfessions()
+        lastProfessions = profs
         val group = ButtonGroup<VisTextButton>().also { it.setMinCheckCount(1); it.setMaxCheckCount(1) }
-        for (f in BagFilter.entries) {
-            val chip = BagUi.chip(f.label, filter == f) {
-                filter = f
+        if (profs.isNotEmpty()) {
+            val allChip = BagUi.chip("All", selectedProfessionId == null) {
+                selectedProfessionId = null
                 refresh()
             }
-            group.add(chip)
-            toolbar.add(chip).height(BagUi.buttonHeight).padRight(3f)
+            group.add(allChip)
+            toolbar.add(allChip).height(BagUi.buttonHeight).padRight(3f)
+            for (pid in profs) {
+                val chip = BagUi.chip(professionLabel(pid), selectedProfessionId == pid) {
+                    selectedProfessionId = pid
+                    refresh()
+                }
+                group.add(chip)
+                toolbar.add(chip).height(BagUi.buttonHeight).padRight(3f)
+            }
+        } else {
+            for (f in BagFilter.entries) {
+                val chip = BagUi.chip(f.label, filter == f) {
+                    filter = f
+                    refresh()
+                }
+                group.add(chip)
+                toolbar.add(chip).height(BagUi.buttonHeight).padRight(3f)
+            }
         }
-        toolbar.add(searchField).width(if (winW < 560f) 80f else 120f).height(BagUi.buttonHeight).padLeft(4f).padRight(4f)
+        val readyChip = BagUi.chip("Ready", readyOnly) {
+            readyOnly = !readyOnly
+            refresh()
+        }
+        toolbar.add(readyChip).height(BagUi.buttonHeight).padLeft(2f).padRight(3f)
+        toolbar.add(searchField).width(if (winW < 560f) 76f else 110f).height(BagUi.buttonHeight).padLeft(2f).padRight(4f)
         toolbar.add().growX()
         body.add(toolbar).growX().colspan(2).padBottom(4f).row()
 
@@ -154,7 +223,7 @@ class CraftingWindow(
     private fun refresh() {
         val ch = worldState.localCharacter ?: return
         val itemMap = items()
-        val recipes = filteredRecipes(itemMap)
+        val recipes = filteredRecipes(ch, itemMap)
         val loot = worldState.gameDefinition?.loot
 
         if (selectedRecipeId == null || recipes.none { it.id == selectedRecipeId }) {
@@ -252,6 +321,22 @@ class CraftingWindow(
             val lvOk = ch.level >= recipe.levelReq
             detail.add(BagUi.wrapped("Requires Lv ${recipe.levelReq}", if (lvOk) Tone.MUTED else Tone.BAD))
                 .width(textW).padLeft(6f).padTop(4f).left().row()
+        }
+        val lsErr = lifeskillRequirementError(ch, recipe)
+        if (recipe.professionId.isNotBlank()) {
+            val profName = professionLabel(recipe.professionId)
+            val branchName = recipe.branchId.takeIf { it.isNotBlank() }?.let { bid ->
+                worldState.gameDefinition?.lifeskillMastery?.findLifeskill(recipe.professionId)
+                    ?.branches?.firstOrNull { it.id.equals(bid, ignoreCase = true) }?.name ?: bid
+            }
+            val reqText = buildString {
+                append(profName)
+                if (branchName != null) append(" ($branchName)")
+                if (recipe.requiredProfessionLevel > 1) append(" Lv ${recipe.requiredProfessionLevel}")
+                if (lsErr != null) append(" — $lsErr")
+            }
+            detail.add(BagUi.wrapped(reqText, if (lsErr == null) Tone.GOOD else Tone.BAD))
+                .width(textW).padLeft(6f).padTop(2f).left().row()
         }
 
         detail.add(BagUi.label("Required Materials:", Tone.NEUTRAL)).padLeft(6f).padTop(8f).padBottom(4f).left().row()

@@ -1230,6 +1230,7 @@ class PlayerHudAndWindows(
     }
 
     private fun openBankWindow(guildVault: Boolean = false) {
+        audio.playCustomOrFallback("chest_open", RetroSoundEngine.Sfx.CLICK)
         bankWindow?.remove()
         val win = com.morgana.client.ui.bag.BankWindow(stage, worldState, netClient, assets, guildVault)
         stage.addActor(win)
@@ -1719,7 +1720,7 @@ class PlayerHudAndWindows(
             ((topFrameWindow?.y ?: (stage.height - 230f)) - 12f).coerceAtLeast(160f)
         }
         val createdNow = trackerWindow == null
-        val win = trackerWindow ?: HudWindow("Quest Tracker").also { w ->
+        val win = trackerWindow ?: HudWindow("Quests").also { w ->
             w.addCloseButton()
             w.isMovable = true
             w.setPosition(12f + insetLeft, defaultTop)

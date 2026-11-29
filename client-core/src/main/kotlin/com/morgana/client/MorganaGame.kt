@@ -726,6 +726,38 @@ class MorganaGame(
         }
     }
 
+    private var lastFootstepMapId: Int = -1
+    private var lastFootstepTile: com.morgana.domain.spatial.TileCoord? = null
+    private var lastFootstepMs: Long = 0L
+
+    /** Plays a subtle terrain-matched footstep when the local player steps onto a new tile. */
+    private fun maybePlayFootstep() {
+        val ch = worldState.localCharacter ?: return
+        val map = worldState.activeMap ?: return
+        val coord = ch.position.tileCoord
+        if (map.id != lastFootstepMapId) {
+            lastFootstepMapId = map.id
+            lastFootstepTile = coord
+            return
+        }
+        if (coord == lastFootstepTile) return
+        lastFootstepTile = coord
+        val now = System.currentTimeMillis()
+        if (now - lastFootstepMs < 310L) return
+        lastFootstepMs = now
+        val cell = map.getCell(coord.x, coord.y) ?: return
+        val ground = cell.layers[com.morgana.domain.map.MapLayer.GROUND]
+        val mask = cell.layers[com.morgana.domain.map.MapLayer.MASK_1]
+        val sfxId = when {
+            mask?.tilesetId == 104 || ground?.tilesetId == 104 -> "footstep_wood"
+            ground != null && ground.tilesetId >= 100 && ground.tilesetId % 10 == 4 -> "footstep_stone"
+            mask != null && mask.tilesetId == 101 && mask.srcTileY >= 25 -> "footstep_stone"
+            ground != null && ground.tilesetId == 101 && ground.srcTileY in 7..12 -> "footstep_stone"
+            else -> "footstep_dirt"
+        }
+        audio.playById(sfxId, volumeScale = 0.26f)
+    }
+
     /**
      * Whether pressing the action input [key] should make its swing sound: not while the skill is still cooling down or in its
      * swing, and not when the character cannot pay its cost, so a mashed or refused button stays silent. The press is still sent
@@ -1223,7 +1255,14 @@ class MorganaGame(
             if (packet is ServerPacket.FloatingText) {
                 when (packet.category) {
                     FloatingTextCategory.CRIT_DAMAGE -> audio.play(RetroSoundEngine.Sfx.CRIT)
-                    FloatingTextCategory.DAMAGE -> audio.play(RetroSoundEngine.Sfx.HIT)
+                    FloatingTextCategory.DAMAGE -> {
+                        val weaponId = worldState.localCharacter?.equipment?.getEquipped(com.morgana.domain.item.EquipmentSlot.WEAPON)?.itemId
+                        val weaponDef = weaponId?.let { id -> worldState.catalog.items.firstOrNull { it.id == id } }
+                        val isBow = weaponDef?.weaponType.equals("bow", ignoreCase = true) ||
+                            weaponDef?.name?.contains("bow", ignoreCase = true) == true
+                        if (isBow) audio.playCustomOrFallback("bow_hit", RetroSoundEngine.Sfx.HIT)
+                        else audio.play(RetroSoundEngine.Sfx.HIT)
+                    }
                     FloatingTextCategory.HEAL -> audio.play(RetroSoundEngine.Sfx.HEAL)
                     FloatingTextCategory.LEVEL_UP -> audio.play(RetroSoundEngine.Sfx.LEVEL_UP)
                     else -> {}
@@ -1257,7 +1296,7 @@ class MorganaGame(
                         if (prevMap != null) {
                             hud.closeMapWindows()
                         }
-                        audio.play(RetroSoundEngine.Sfx.WARP)
+                        audio.playCustomOrFallback("door_open", RetroSoundEngine.Sfx.WARP)
                     }
                 }
                 if (snapshotMap != null) {
@@ -1470,6 +1509,7 @@ class MorganaGame(
         }
 
         audio.update(delta)
+        maybePlayFootstep()
         worldState.updateVisualTimers(delta)
         applyWorldZoom()
         // Docked editor panels cover part of the screen; show the world in the rest (stage units -> screen pixels).
