@@ -2,6 +2,9 @@
 
 ## 2026-11-29
 
+* **Improve** - **Station-filtered & smart-sorted Crafting Window** (`client-core`):
+  - `client-core` (`PlayerHudAndWindows.kt`, `ui/bag/CraftingWindow.kt`): Passed `ServerPacket.OpenUiWindow.stationType` through `openCraftingWindow(stationType)` so opening Crafting at an Anvil, Workbench, or Cooking Fire strictly displays only recipes craftable at that station (with station-specific title), sorted **Ready/Craftable first → Has ingredients → Unlocked → Level ascending**.
+
 * **Improve** - **Audio immersion pass & Crafting / Mobile HUD polish** (`client-core`):
   - `client-core` (`MorganaGame.kt`, `PlayerHudAndWindows.kt`): Wired terrain-matched footsteps (`footstep_dirt`, `footstep_stone`, `footstep_wood`), `bow_hit` on ranged damage, `door_open` on non-seamless map warps, and `chest_open` when opening Bank/Vault windows. Shortened the Quest Tracker window title to `"Quests"` so collapsed mobile headers (`Quests (N)`) never truncate.
   - `client-core` (`ui/bag/CraftingWindow.kt`): Replaced generic bag chips with dynamic **Profession filter chips** (`All` + each recipe `professionId`) when recipes declare professions, added a **`Ready`** craftable-only toggle chip, and displayed live profession/branch/level requirements in the recipe detail pane.

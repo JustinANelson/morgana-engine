@@ -32,8 +32,20 @@ class CraftingWindow(
     private val stage: Stage,
     private val worldState: ClientWorldState,
     private val netClient: ClientTransport,
-    private val assets: ProceduralRetroAssets
-) : HudWindow("Crafting") {
+    private val assets: ProceduralRetroAssets,
+    private val stationType: com.morgana.domain.content.CraftingStationType? = null
+) : HudWindow(windowTitleFor(stationType)) {
+
+    companion object {
+        private fun windowTitleFor(station: com.morgana.domain.content.CraftingStationType?): String = when (station) {
+            null, com.morgana.domain.content.CraftingStationType.ANYWHERE -> "Crafting"
+            com.morgana.domain.content.CraftingStationType.ANVIL -> "Crafting — Anvil"
+            com.morgana.domain.content.CraftingStationType.WORKBENCH -> "Crafting — Workbench"
+            com.morgana.domain.content.CraftingStationType.COOKING_FIRE -> "Crafting — Cooking Fire"
+            com.morgana.domain.content.CraftingStationType.ALCHEMY_TABLE -> "Crafting — Alchemy Table"
+            else -> "Crafting — ${station.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }}"
+        }
+    }
 
     private var filter = BagFilter.ALL
     private var selectedProfessionId: String? = null
@@ -95,8 +107,18 @@ class CraftingWindow(
         }
     }
 
+    private fun stationRecipes(): List<RecipeDefinition> {
+        val active = stationType
+        if (active == null || active == com.morgana.domain.content.CraftingStationType.ANYWHERE) {
+            return worldState.catalog.recipes
+        }
+        return worldState.catalog.recipes.filter {
+            it.stationType == active || it.stationType == com.morgana.domain.content.CraftingStationType.ANYWHERE
+        }
+    }
+
     private fun availableProfessions(): List<String> =
-        worldState.catalog.recipes.mapNotNull { it.professionId.trim().takeIf { id -> id.isNotEmpty() } }.distinct()
+        stationRecipes().mapNotNull { it.professionId.trim().takeIf { id -> id.isNotEmpty() } }.distinct()
 
     private fun professionLabel(profId: String): String =
         worldState.gameDefinition?.lifeskillMastery?.findLifeskill(profId)?.name
@@ -146,20 +168,30 @@ class CraftingWindow(
 
     private fun filteredRecipes(ch: CharacterState, itemMap: Map<Int, ItemDefinition>): List<RecipeDefinition> {
         val q = query.trim().lowercase()
-        val hasProfessions = availableProfessions().isNotEmpty()
-        return worldState.catalog.recipes.filter { recipe ->
+        val profs = availableProfessions()
+        val hasMultiProfessions = profs.size > 1
+        return stationRecipes().filter { recipe ->
             val outDef = itemMap[recipe.outputItemId]
-            val matchesFilter = if (hasProfessions) {
+            val matchesFilter = if (hasMultiProfessions) {
                 selectedProfessionId == null || recipe.professionId.equals(selectedProfessionId, ignoreCase = true)
-            } else {
+            } else if (profs.isEmpty()) {
                 filter == BagFilter.ALL || (outDef != null && filter.matches(outDef.type))
+            } else {
+                true
             }
             val matchesReady = !readyOnly || canCraft(ch, recipe)
             val matchesQuery = q.isEmpty() ||
                 recipe.name.lowercase().contains(q) ||
                 (outDef?.name?.lowercase()?.contains(q) == true)
             matchesFilter && matchesReady && matchesQuery
-        }
+        }.sortedWith(
+            compareByDescending<RecipeDefinition> { canCraft(ch, it) }
+                .thenByDescending { r -> r.ingredients.any { ing -> ch.inventory.totalCountOf(ing.itemId) > 0 } }
+                .thenBy { r -> if (ch.level >= r.levelReq && lifeskillRequirementError(ch, r) == null) 0 else 1 }
+                .thenBy { it.levelReq }
+                .thenBy { it.requiredProfessionLevel }
+                .thenBy { it.name }
+        )
     }
 
     private fun rebuildBody() {
@@ -168,7 +200,7 @@ class CraftingWindow(
         val profs = availableProfessions()
         lastProfessions = profs
         val group = ButtonGroup<VisTextButton>().also { it.setMinCheckCount(1); it.setMaxCheckCount(1) }
-        if (profs.isNotEmpty()) {
+        if (profs.size > 1) {
             val allChip = BagUi.chip("All", selectedProfessionId == null) {
                 selectedProfessionId = null
                 refresh()
@@ -183,7 +215,7 @@ class CraftingWindow(
                 group.add(chip)
                 toolbar.add(chip).height(BagUi.buttonHeight).padRight(3f)
             }
-        } else {
+        } else if (profs.isEmpty()) {
             for (f in BagFilter.entries) {
                 val chip = BagUi.chip(f.label, filter == f) {
                     filter = f

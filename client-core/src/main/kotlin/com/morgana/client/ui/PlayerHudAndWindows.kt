@@ -1012,7 +1012,7 @@ class PlayerHudAndWindows(
             ServerUiWindowType.SHOP -> openShopWindow(req.shopId)
             ServerUiWindowType.BANK -> openBankWindow()
             ServerUiWindowType.GUILD_BANK -> openBankWindow(guildVault = true)
-            ServerUiWindowType.CRAFTING -> openCraftingWindow()
+            ServerUiWindowType.CRAFTING -> openCraftingWindow(req.stationType)
             ServerUiWindowType.DIALOGUE -> openDialogueWindow(req)
             ServerUiWindowType.F1_ADMIN_PANEL -> onToggleF1Admin()
         }
@@ -1185,13 +1185,13 @@ class PlayerHudAndWindows(
         questWindow = win
     }
 
-    fun openCraftingWindow() {
-        if (craftingWindow == null || craftingWindow?.stage == null) {
-            craftingWindow = null
-            toggleCraftingWindow()
-        } else {
-            craftingWindow?.toFront()
-        }
+    fun openCraftingWindow(stationType: com.morgana.domain.content.CraftingStationType? = null) {
+        openOrNull(craftingWindow)?.remove()
+        craftingWindow = null
+        if (worldState.localCharacter == null) return
+        val win = com.morgana.client.ui.bag.CraftingWindow(stage, worldState, netClient, assets, stationType)
+        stage.addActor(win)
+        craftingWindow = win
     }
 
     fun toggleCraftingWindow() {
