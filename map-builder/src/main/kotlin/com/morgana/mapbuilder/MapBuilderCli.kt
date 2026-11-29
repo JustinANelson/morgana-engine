@@ -19,8 +19,11 @@ object MapBuilderCli {
     private val json = Json { classDiscriminator = "op"; ignoreUnknownKeys = false }
 
     fun run(args: Array<String>, out: PrintStream = System.out, err: PrintStream = System.err): Int {
-        if (args.firstOrNull() != "build") {
-            err.println("Usage: build --game <game folder> --recipes <folder|a.json,b.json> [--index <file>] [--only <id,id>] [--force true] [--analysis <folder>]")
+        val cmd = args.firstOrNull()
+        if (cmd != "build" && cmd != "heatmap") {
+            err.println("Usage:")
+            err.println("  build   --game <game folder> --recipes <folder|a.json,b.json> [--index <file>] [--only <id,id>] [--force true] [--analysis <folder>] [--heatmap <folder>]")
+            err.println("  heatmap --game <game folder> --recipes <folder|a.json,b.json> --out <file.png> [--index <file>] [--only <id,id>] [--field height] [--overlay-resources true]")
             return 1
         }
         val flags = args.drop(1).chunked(2).associate { it[0].removePrefix("--") to (it.getOrNull(1) ?: "") }
@@ -31,6 +34,37 @@ object MapBuilderCli {
         val only = flags["only"]?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.toSet()
         val files = recipeArg.split(',').map { Paths.get(it.trim()) }.flatMap { p ->
             if (Files.isDirectory(p)) Files.list(p).use { s -> s.filter { it.toString().endsWith(".json") }.sorted().toList() } else listOf(p)
+        }
+        if (cmd == "heatmap") {
+            val outPath = flags["out"]?.takeIf { it.isNotBlank() }?.let { Paths.get(it) }
+                ?: run { err.println("Missing --out"); return 1 }
+            val fieldName = flags["field"]?.takeIf { it.isNotBlank() } ?: "height"
+            val overlay = flags["overlay-resources"]?.lowercase() != "false"
+            val builts = ArrayList<MapCompiler.Built>()
+            for (file in files) {
+                val recipe = try {
+                    json.decodeFromString(MapRecipe.serializer(), Files.readString(file))
+                } catch (e: Exception) {
+                    err.println("${file.fileName}: ${e.message}")
+                    return 1
+                }
+                if (only != null && recipe.id !in only) continue
+                val built = try {
+                    MapCompiler.build(recipe, index, file.parent)
+                } catch (e: RecipeException) {
+                    err.println("${file.fileName}: ${e.message}")
+                    return 1
+                }
+                builts += built
+            }
+            if (builts.isEmpty()) {
+                err.println("No recipes matched for heatmap export.")
+                return 1
+            }
+            val img = ElevationHeatmap.renderWorld(builts, fieldName = fieldName, overlayResources = overlay, drawGrid = builts.size > 1)
+            ElevationHeatmap.writePng(img, outPath)
+            out.println("Wrote ${img.width}x${img.height} elevation heatmap for ${builts.size} map(s) to $outPath")
+            return 0
         }
         val repo = WorldContentRepository(game.resolve("data"))
         var written = 0
@@ -43,7 +77,7 @@ object MapBuilderCli {
             }
             if (only != null && recipe.id !in only) continue
             val built = try {
-                MapCompiler.build(recipe, index)
+                MapCompiler.build(recipe, index, file.parent)
             } catch (e: RecipeException) {
                 err.println("${file.fileName}: ${e.message}")
                 return 1
@@ -58,6 +92,10 @@ object MapBuilderCli {
             flags["analysis"]?.takeIf { it.isNotBlank() }?.let { dir ->
                 Files.createDirectories(Paths.get(dir))
                 Files.writeString(Paths.get(dir).resolve("map_%03d.json".format(map.id)), json.encodeToString(MapAnalysis.serializer(), built.analysis))
+            }
+            flags["heatmap"]?.takeIf { it.isNotBlank() }?.let { dir ->
+                val img = ElevationHeatmap.renderSingle(built)
+                ElevationHeatmap.writePng(img, Paths.get(dir).resolve("map_%03d_heatmap.png".format(map.id)))
             }
             written++
             out.println("map ${map.id} ${map.name}: ${map.width}x${map.height}, ${map.npcSpawns.size} spawns")

@@ -29,14 +29,19 @@ object MapCompiler {
         var attribute: TileAttribute? = null
     }
 
-    fun compile(recipe: MapRecipe, index: TileIndex): MapDefinition = build(recipe, index).map
+    fun compile(recipe: MapRecipe, index: TileIndex, baseDir: java.nio.file.Path? = null): MapDefinition = build(recipe, index, baseDir).map
 
     /** The compiled map together with what the compiler knew while making it, for tools that read a map (see [MapAnalysis]). */
-    fun build(recipe: MapRecipe, index: TileIndex): Built = buildInternal(recipe, index)
+    fun build(recipe: MapRecipe, index: TileIndex, baseDir: java.nio.file.Path? = null): Built = buildInternal(recipe, index, baseDir)
 
-    class Built(val map: MapDefinition, val analysis: MapAnalysis)
+    class Built(
+        val map: MapDefinition,
+        val analysis: MapAnalysis,
+        val fields: Map<String, FloatArray> = emptyMap(),
+        val terraceThresholds: List<Float> = emptyList()
+    )
 
-    private fun buildInternal(recipe: MapRecipe, index: TileIndex): Built {
+    private fun buildInternal(recipe: MapRecipe, index: TileIndex, baseDir: java.nio.file.Path?): Built {
         val w = recipe.width
         val h = recipe.height
         if (w !in 5..256 || h !in 5..256) throw RecipeException("Map ${recipe.id}: size ${w}x$h is outside 5..256")
@@ -49,6 +54,7 @@ object MapCompiler {
         val spawns = ArrayList<MapNpcSpawnSlot>()
         val campSlots = HashSet<Int>()
         val fields = HashMap<String, FloatArray>()
+        val terraceThresholds = ArrayList<Float>()
         var lastWorldGen: WorldGenOp? = null
 
         fun paint(t: Int, x: Int, y: Int) {
@@ -188,21 +194,58 @@ object MapCompiler {
                     }
                 }
             }
-            is TerraceOp -> terrace(recipe, op, index, w, h, fields, ::terrain, ::at)
-            is WorldTerraceOp -> worldTerrace(recipe, op, lastWorldGen, index, w, h, names, ::at)
+            is TerraceOp -> {
+                terraceThresholds += op.thresholds
+                terrace(recipe, op, index, w, h, fields, ::terrain, ::at)
+            }
+            is WorldTerraceOp -> {
+                terraceThresholds += op.thresholds
+                worldTerrace(recipe, op, lastWorldGen, index, w, h, names, ::at)
+            }
+            is ElevationMapOp -> {
+                val raw = ElevationHeatmap.sampleImageField(
+                    path = op.path,
+                    w = w,
+                    h = h,
+                    worldX = recipe.worldX,
+                    worldY = recipe.worldY,
+                    worldMapped = op.worldMapped,
+                    worldWidth = op.worldWidth,
+                    worldHeight = op.worldHeight,
+                    baseDir = baseDir
+                )
+                val blended = if (op.noiseWeight > 0f) {
+                    val nw = op.noiseWeight.coerceIn(0f, 1f)
+                    val ox = recipe.worldX ?: 0
+                    val oy = recipe.worldY ?: 0
+                    val scale = op.noiseScale.coerceAtLeast(1f)
+                    val seed = recipe.seed + op.salt * 7919L
+                    FloatArray(w * h) { idx ->
+                        val x = idx % w
+                        val y = idx / w
+                        val n = (0.5f + NoiseField.fbm((ox + x) / scale, (oy + y) / scale, seed, op.noiseOctaves, op.noisePersistence)).coerceIn(0f, 1f)
+                        (raw[idx] * (1f - nw) + n * nw).coerceIn(0f, 1f)
+                    }
+                } else raw
+                fields[op.store] = if (op.smooth > 0) NoiseField.smooth(blended, w, h, op.smooth) else blended
+            }
             is WorldGenOp -> {
                 lastWorldGen = op
                 val region = op.region ?: listOf(0, 0, w, h)
                 val rules = op.rules.map { r -> terrain(r.terrain) to r.ranges }
                 val ox = recipe.worldX ?: 0
                 val oy = recipe.worldY ?: 0
+                val stored = op.fields.keys.associateWith { FloatArray(w * h) }
                 for (y in maxOf(0, region[1]) until minOf(region[1] + region[3], h)) for (x in maxOf(0, region[0]) until minOf(region[0] + region[2], w)) {
                     val values = WorldNoise.sample(op, ox + x, oy + y)
+                    val idx = y * w + x
+                    for ((k, v) in values) stored[k]?.set(idx, v)
                     val hit = rules.firstOrNull { (_, ranges) ->
                         ranges.all { (field, r) -> (values[field] ?: return@all false).let { v -> v >= r[0] && (v < r[1] || r[1] >= 1f) } }
                     }
                     if (hit != null) at(x, y).terrain = hit.first
                 }
+                fields.putAll(stored)
             }
             is BlobOp -> {
                 val t = terrain(op.terrain)
@@ -367,15 +410,52 @@ object MapCompiler {
                 val allowed = op.terrains.map { terrain(it) }.toSet()
                 val rnd = Random(recipe.seed * 41 + op.salt)
                 val region = op.region ?: listOf(0, 0, w, h)
+                val elevField = op.elevationField?.let { name ->
+                    fields[name] ?: throw RecipeException("Map ${recipe.id}: nodes references unknown elevationField '$name'")
+                }
                 val pool = ArrayList<Pair<Int, Int>>()
                 for (y in region[1] until minOf(region[1] + region[3], h)) for (x in region[0] until minOf(region[0] + region[2], w)) {
                     val c = at(x, y)
-                    if (c.terrain in allowed && !c.occupied && !c.blocked && c.attribute == null) pool += x to y
+                    if (c.terrain !in allowed || c.occupied || c.blocked || c.attribute != null) continue
+                    if (elevField != null) {
+                        val ev = elevField[y * w + x]
+                        if (ev < op.elevationMin || ev > op.elevationMax) continue
+                    }
+                    pool += x to y
                 }
                 val wanted = op.count ?: (pool.size / op.perTiles.coerceAtLeast(1))
-                pool.shuffle(rnd)
+                val ordered: List<Pair<Int, Int>> = if (op.noiseScale > 0f) {
+                    val ox = recipe.worldX ?: 0
+                    val oy = recipe.worldY ?: 0
+                    val baseSeed = (lastWorldGen?.seed ?: recipe.seed) + op.salt * 7919L + op.resourceId * 131L
+                    val scale = op.noiseScale.coerceAtLeast(1f)
+                    val bias = op.noiseBias.coerceIn(0f, 1f)
+                    val scored = ArrayList<Pair<Pair<Int, Int>, Float>>(pool.size)
+                    for (pt in pool) {
+                        val wx = (ox + pt.first).toFloat()
+                        val wy = (oy + pt.second).toFloat()
+                        var sx = wx / scale
+                        var sy = wy / scale
+                        if (op.noiseWarp > 0f) {
+                            val k = scale * 1.7f
+                            sx += NoiseField.gradient(wx / k + 31.7f, wy / k + 11.3f, baseSeed + 101L) * op.noiseWarp / scale
+                            sy += NoiseField.gradient(wx / k - 17.9f, wy / k + 47.1f, baseSeed + 202L) * op.noiseWarp / scale
+                        }
+                        val raw = NoiseField.fbm(sx, sy, baseSeed, op.noiseOctaves, op.noisePersistence)
+                        val nv = (if (op.ridged) 1f - abs(raw * 2.4f) else 0.5f + raw * 1.3f).coerceIn(0f, 1f)
+                        if (nv >= op.noiseThreshold) {
+                            val score = nv * bias + rnd.nextFloat() * (1f - bias)
+                            scored += pt to score
+                        }
+                    }
+                    scored.sortByDescending { it.second }
+                    scored.map { it.first }
+                } else {
+                    pool.shuffle(rnd)
+                    pool
+                }
                 val placed = ArrayList<Pair<Int, Int>>()
-                for ((x, y) in pool) {
+                for ((x, y) in ordered) {
                     if (placed.size >= wanted) break
                     if (placed.any { abs(it.first - x) < op.spacing && abs(it.second - y) < op.spacing }) continue
                     val name = op.props[rnd.nextInt(op.props.size)]
@@ -487,7 +567,12 @@ object MapCompiler {
         val blockedRows = (0 until h).map { y -> (0 until w).joinToString("") { x -> if (cells[y * w + x].attribute == TileAttribute.Blocked) "#" else "." } }
         // 'o' marks a cell something sits on (a prop, a cliff face, a ramp, a reserved landing): no camp or prop was allowed there.
         val occupiedRows = (0 until h).map { y -> (0 until w).joinToString("") { x -> if (at(x, y).occupied) "o" else "." } }
-        return Built(map, MapAnalysis(recipe.id, recipe.name, w, h, legend, terrainRows, blockedRows, occupiedRows, finalSpawns.map { listOf(it.npcId, it.spawnX, it.spawnY) }))
+        return Built(
+            map = map,
+            analysis = MapAnalysis(recipe.id, recipe.name, w, h, legend, terrainRows, blockedRows, occupiedRows, finalSpawns.map { listOf(it.npcId, it.spawnX, it.spawnY) }),
+            fields = fields,
+            terraceThresholds = terraceThresholds.distinct().sorted()
+        )
     }
 
 

@@ -287,4 +287,63 @@ class MapCompilerTest {
         assertEquals(a, MapCompiler.build(recipe(worldOp, 64, 32), index).analysis.terrain)
         assertNotEquals(a, MapCompiler.build(recipe(worldOp.replace("\"seed\": 77", "\"seed\": 78"), 64, 32), index).analysis.terrain)
     }
+
+    @Test
+    fun `noise-driven nodes respect elevation bands and stay deterministic`() {
+        val ops = """$worldOp,
+            {"op": "nodes", "resourceId": 1, "props": ["tree"], "terrains": ["grass"],
+             "count": 20, "spacing": 2, "noiseScale": 14, "noiseThreshold": 0.45,
+             "elevationField": "height", "elevationMin": 0.50, "elevationMax": 1.0, "salt": 9}"""
+        val builtA = MapCompiler.build(recipe(ops, 64, 32), index)
+        val builtB = MapCompiler.build(recipe(ops, 64, 32), index)
+        val height = builtA.fields["height"]!!
+        val nodesA = builtA.map.cells.withIndex().filter { it.value.attribute is TileAttribute.ResourceNode }.map { it.index }
+        val nodesB = builtB.map.cells.withIndex().filter { it.value.attribute is TileAttribute.ResourceNode }.map { it.index }
+        assertTrue(nodesA.isNotEmpty(), "expected noise-clustered nodes to spawn")
+        assertEquals(nodesA, nodesB, "noise-clustered nodes must be deterministic")
+        for (idx in nodesA) {
+            assertTrue(height[idx] >= 0.45f, "node at $idx should sit inside high-elevation band (got ${height[idx]})")
+        }
+    }
+
+    @Test
+    fun `ridged noise nodes form mineral seams`() {
+        val ops = """{"op": "nodes", "resourceId": 2, "props": ["tree"], "terrains": ["grass"],
+            "count": 18, "spacing": 2, "noiseScale": 16, "noiseThreshold": 0.55, "ridged": true, "noiseBias": 0.85, "salt": 4}"""
+        val built = MapCompiler.build(recipe(ops, 48, 48), index)
+        val count = built.map.cells.count { it.attribute is TileAttribute.ResourceNode }
+        assertTrue(count in 1..18, "expected ridged mineral vein nodes, got $count")
+    }
+
+    @Test
+    fun `elevationMap loads a PNG heightmap and drives terracing`() {
+        val tmpDir = java.nio.file.Files.createTempDirectory("elev-test")
+        val png = tmpDir.resolve("elev.png")
+        val img = java.awt.image.BufferedImage(32, 32, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        for (y in 0 until 32) for (x in 0 until 32) {
+            // West half low (0.2), East half high plateau (0.85)
+            val v = if (x >= 16) 217 else 51
+            img.setRGB(x, y, (v shl 16) or (v shl 8) or v)
+        }
+        javax.imageio.ImageIO.write(img, "png", png.toFile())
+        val ops = """{"op": "elevationMap", "path": "elev.png", "store": "height", "worldMapped": false},
+            {"op": "terrace", "field": "height", "set": "w", "thresholds": [0.6], "terrains": ["rock"]}"""
+        val built = MapCompiler.build(recipe(ops, 32, 32), index, tmpDir)
+        val field = built.fields["height"]!!
+        assertTrue(field[16 * 32 + 4] < 0.3f, "west side should be low")
+        assertTrue(field[16 * 32 + 26] > 0.75f, "east side should be high")
+        assertEquals(listOf(0.6f), built.terraceThresholds)
+    }
+
+    @Test
+    fun `ElevationHeatmap renders stitched multi-map PNG with contours and resource dots`() {
+        val left = MapCompiler.build(recipe("""$worldOp, {"op": "nodes", "resourceId": 1, "props": ["tree"], "terrains": ["grass"], "count": 6, "spacing": 2, "noiseScale": 12, "noiseThreshold": 0.35}""", 32, 32, "\"worldX\": 0, \"worldY\": 0,"), index)
+        val right = MapCompiler.build(recipe(worldOp, 32, 32, "\"worldX\": 32, \"worldY\": 0,"), index)
+        val img = ElevationHeatmap.renderWorld(listOf(left, right), fieldName = "height", overlayResources = true, drawGrid = true)
+        assertEquals(64, img.width)
+        assertEquals(32, img.height)
+        val tmp = java.nio.file.Files.createTempFile("heatmap-test", ".png")
+        ElevationHeatmap.writePng(img, tmp)
+        assertTrue(java.nio.file.Files.size(tmp) > 100L)
+    }
 }

@@ -294,10 +294,35 @@ data class WarpOp(val x: Int, val y: Int, val toMap: Int, val toX: Int, val toY:
 data class ReserveOp(val x: Int, val y: Int, val w: Int, val h: Int) : MapOp
 
 /**
+ * Loads an external PNG elevation heatmap (grayscale or luminance 0..1) into a stored field (default `"height"`), optionally
+ * blended with procedural fBm noise ([noiseWeight]) so hand-painted elevation maps keep organic coastlines and ridges.
+ * When [worldMapped] is true and the recipe defines `worldX`/`worldY`, samples the sub-rectangle of the image matching this map's
+ * position inside [worldWidth] x [worldHeight] so adjacent maps align seamlessly along borders.
+ */
+@Serializable @SerialName("elevationMap")
+data class ElevationMapOp(
+    val path: String,
+    val store: String = "height",
+    val worldMapped: Boolean = true,
+    val worldWidth: Int = 720,
+    val worldHeight: Int = 720,
+    val noiseWeight: Float = 0f,
+    val noiseScale: Float = 32f,
+    val noiseOctaves: Int = 3,
+    val noisePersistence: Float = 0.5f,
+    val smooth: Int = 0,
+    val salt: Int = 0
+) : MapOp
+
+/**
  * Gathering nodes: scatters the prop [props] (it is the node's picture) over cells of [terrains] and makes the middle of its bottom row
  * a `resource_node` for [resourceId] (see `ResourceDefinition`), so the player harvests it by facing that tile; the rest of the prop
  * stays an ordinary blocked body. Candidate cells follow [region]; the count is [count] or one node per [perTiles] eligible tiles;
  * nodes keep [spacing] tiles apart and never sit on other props or reserved ground.
+ *
+ * When [noiseScale] > 0, candidate tiles are filtered and weighted by a world-space gradient noise field (forming organic groves,
+ * herb meadows, or [ridged] mineral veins/seams that flow across seamless map borders). When [elevationField] is set (e.g. `"height"`),
+ * nodes only spawn where that field falls within [[elevationMin], [elevationMax]].
  */
 @Serializable @SerialName("nodes")
 data class NodesOp(
@@ -308,7 +333,23 @@ data class NodesOp(
     val count: Int? = null,
     val perTiles: Int = 400,
     val spacing: Int = 5,
-    val salt: Int = 0
+    val salt: Int = 0,
+    /** Feature size in tiles for noise-clustered resource placement (0 = legacy uniform scatter). */
+    val noiseScale: Float = 0f,
+    val noiseOctaves: Int = 3,
+    val noisePersistence: Float = 0.5f,
+    /** Domain warp in tiles for winding groves/veins. */
+    val noiseWarp: Float = 0f,
+    /** Minimum 0..1 noise value required to spawn a node inside a cluster. */
+    val noiseThreshold: Float = 0.5f,
+    /** 0 = pure threshold filter; 1 = strongly prioritize the densest noise peaks of each cluster. */
+    val noiseBias: Float = 0.7f,
+    /** When true, converts noise into thin ridged seams (ideal for ore veins along geological faults). */
+    val ridged: Boolean = false,
+    /** Optional stored elevation/noise field name (e.g. `"height"`) to gate spawns by altitude. */
+    val elevationField: String? = null,
+    val elevationMin: Float = 0f,
+    val elevationMax: Float = 1f
 ) : MapOp
 
 /** One NPC (a spawn slot) at a cell. */
