@@ -2,6 +2,9 @@
 
 ## 2026-11-29
 
+* **Add** - **High-level monster suppression & damage amplification (`levelGapDamageScaling`)** (`core-domain`):
+  - `core-domain` (`game/GameDefinition.kt`, `sim/LevelOffsetRules.kt`, `sim/CombatSystem.kt`, `sim/NpcAiSystem.kt`): Added `CombatDefinition.levelGapDamageScaling` (opt-in via `game.json`) plus `LevelOffsetRules.scalePlayerDamageToNpc` (`-8%/lv` beyond `+3` gap, floor `15%`) and `scaleNpcDamageToPlayer` (`+15%/lv` beyond `+3` gap, cap `300%`) wired into `applyDamageToNpc` and `npcStrike`.
+
 * **Improve** - **Mobile/indie MMO QoL pass: auto-loot default, Global chat default, zone level banners & socket-aware gear comparisons** (`client-core`):
   - `client-core` (`access/AccessibilitySettings.kt`, `AccessibilityTest.kt`): Defaulted `autoLoot` to `true` (persisting `false` only if explicitly disabled) so mobile/web players automatically pick up nearby drops out of the box.
   - `client-core` (`ui/ChatViews.kt`, `ui/PlayerHudAndWindows.kt`): Switched `ChatView.ALL` and the default chat channel dropdown from `ChatChannel.MAP` to `ChatChannel.GLOBAL` so players across adjacent seamless maps immediately hear each other.

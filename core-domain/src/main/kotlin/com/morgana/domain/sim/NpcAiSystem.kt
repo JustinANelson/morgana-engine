@@ -599,9 +599,14 @@ private fun WorldSimulation.npcStrike(npc: MapNpcInstance, npcDef: com.morgana.d
     val playerAttrs = target.effectiveAttributes(game, items)
     val playerArmor = armorOf(target)
     val npcAttrs = game.definition.attributes.associate { a -> a.id to (npcDef.attributes[a.id] ?: a.base) }
-    val dmg = actionDefence(target, cur.tileX, cur.tileY, game.meleeDamage(
+    val baseHit = game.meleeDamage(
         attacker = npcAttrs, defender = playerAttrs, weapon = attackDamage.toLong(), armor = playerArmor.toLong(), crit = false
-    ).toInt().coerceAtLeast(1), out)
+    ).toInt().coerceAtLeast(1)
+    val scaledHit = if (game.definition.combat.levelGapDamageScaling) {
+        val effLevel = (rolledVariant(cur)?.effectiveLevel(npcDef.level) ?: npcDef.level) + npcLevelShift(cur)
+        LevelOffsetRules.scaleNpcDamageToPlayer(baseHit, target.level, effLevel)
+    } else baseHit
+    val dmg = actionDefence(target, cur.tileX, cur.tileY, scaledHit, out)
     val lifeId = game.lifeVitalId
     val curLife = target.vitals[lifeId]?.cur ?: 0
     val newLife = (curLife - dmg).coerceAtLeast(0)

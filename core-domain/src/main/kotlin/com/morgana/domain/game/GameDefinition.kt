@@ -343,6 +343,8 @@ data class CombatDefinition(
     val partyXpBonusPercent: Int = 20,
     /** When true, monster XP and nameplate colors scale by level difference (Green 20%, White 100% / same-level 200%, Red 150%, Black 200%). */
     val levelOffsetXpScaling: Boolean = false,
+    /** When true, monsters 4+ levels above the player deal amplified damage (up to 300%) and take reduced damage (down to 15%). */
+    val levelGapDamageScaling: Boolean = false,
     /** Optional spawn-time monster variants (e.g. Feral/aggro, Elite, Swift, Golden) rolled for non-boss monsters. */
     val enemyVariants: List<EnemyVariantDefinition> = emptyList(),
     /** Optional PK points, Red/Black name thresholds, equipped-gear drop risk, decay, and PK Jail rules. */

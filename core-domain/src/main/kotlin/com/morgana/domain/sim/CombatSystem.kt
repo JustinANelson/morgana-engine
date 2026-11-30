@@ -1278,12 +1278,16 @@ internal fun WorldSimulation.applyDamageToNpc(
     isCrit: Boolean,
     out: MutableList<WorldSimulationEvent>
 ) {
-    val damage = withClassDamage(attacker, rawDamage)
+    val npcDef = npcs[npc.npcId] ?: return
+    val baseDamage = withClassDamage(attacker, rawDamage)
+    val damage = if (game.definition.combat.levelGapDamageScaling) {
+        val effLevel = (rolledVariant(npc)?.effectiveLevel(npcDef.level) ?: npcDef.level) + npcLevelShift(npc)
+        LevelOffsetRules.scalePlayerDamageToNpc(baseDamage, attacker.level, effLevel)
+    } else baseDamage
     val list = mapNpcs[npc.mapId] ?: return
     val idx = list.indexOfFirst { it.instanceId == npc.instanceId }
     if (idx < 0) return
 
-    val npcDef = npcs[npc.npcId] ?: return
     if (hitOnNpcTakenOver(attacker, npc, npcDef, damage, out)) return
 
     // Life leech from rolled gear affixes and boons

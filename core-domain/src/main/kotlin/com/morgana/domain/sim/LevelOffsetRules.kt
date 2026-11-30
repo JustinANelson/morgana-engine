@@ -39,4 +39,28 @@ object LevelOffsetRules {
         val pct = xpPercent(playerLevel, npcLevel)
         return max(1L, baseXp * pct / 100L)
     }
+
+    /**
+     * Suppresses player damage against monsters 4+ levels higher (-8% per level beyond +3, floor 15%)
+     * so under-leveled characters cannot easily kill high-level frontier/dungeon monsters.
+     */
+    fun scalePlayerDamageToNpc(baseDamage: Int, playerLevel: Int, npcLevel: Int): Int {
+        if (baseDamage <= 0) return 0
+        val over = (npcLevel - playerLevel) - 3
+        if (over <= 0) return baseDamage
+        val pct = (100 - over * 8).coerceAtLeast(15)
+        return max(1, baseDamage * pct / 100)
+    }
+
+    /**
+     * Amplifies monster damage against under-leveled players (+15% per level beyond +3, cap 300%)
+     * so wandering far above your level carries real danger.
+     */
+    fun scaleNpcDamageToPlayer(baseDamage: Int, playerLevel: Int, npcLevel: Int): Int {
+        if (baseDamage <= 0) return 0
+        val over = (npcLevel - playerLevel) - 3
+        if (over <= 0) return baseDamage
+        val pct = (100 + over * 15).coerceAtMost(300)
+        return max(1, baseDamage * pct / 100)
+    }
 }
