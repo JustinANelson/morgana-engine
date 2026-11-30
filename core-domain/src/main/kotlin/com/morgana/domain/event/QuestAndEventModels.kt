@@ -395,6 +395,23 @@ sealed interface EventCommand {
     ) : EventCommand
 
     /**
+     * Donates materials from the player's bag to their guild (see `GuildDonationsDefinition`): every accepted stack when
+     * [itemId] is 0, else up to [amount] of that item (0 = all carried). Refused with a chat notice when the game has no
+     * `guildDonations`, the player has no guild or carries nothing the guild accepts.
+     */
+    @Serializable
+    @SerialName("guild_donate")
+    data class GuildDonate(
+        val itemId: Int = 0,
+        val amount: Int = 0
+    ) : EventCommand
+
+    /** Lists the guild's level, its progress to the next level and its top contributors in the player's chat. */
+    @Serializable
+    @SerialName("guild_contributions")
+    data object GuildContributions : EventCommand
+
+    /**
      * Promotes the player one tier (see `PromotionDefinition`): needs the next tier's minimum level, then grants its
      * attribute points and spells. Refused with a chat notice if the game has no promotions, they are at the top or too low.
      */

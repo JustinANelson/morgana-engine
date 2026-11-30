@@ -314,6 +314,16 @@
                         }
                     ]
                 },
+                "guildDonations": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.GuildDonationsDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "guildWar": {
                     "anyOf": [
                         {
@@ -651,6 +661,9 @@
                     "type": "integer"
                 },
                 "levelOffsetXpScaling": {
+                    "type": "boolean"
+                },
+                "levelGapDamageScaling": {
                     "type": "boolean"
                 },
                 "enemyVariants": {
@@ -1204,7 +1217,16 @@
                 "hitsPerLevel": {
                     "type": "integer"
                 },
+                "levelCurveExponent": {
+                    "type": "number"
+                },
                 "damageBonusPercentPerLevel": {
+                    "type": "integer"
+                },
+                "softCapLevel": {
+                    "type": "integer"
+                },
+                "tailDamagePermillePerLevel": {
                     "type": "integer"
                 },
                 "weaponTypes": {
@@ -1245,7 +1267,37 @@
                 "usesPerLevel": {
                     "type": "integer"
                 },
+                "levelCurveExponent": {
+                    "type": "number"
+                },
                 "damagePercentPerLevel": {
+                    "type": "integer"
+                },
+                "softCapLevel": {
+                    "type": "integer"
+                },
+                "tailDamagePermillePerLevel": {
+                    "type": "integer"
+                },
+                "progressMode": {
+                    "type": "string"
+                },
+                "progressPerTargetLife": {
+                    "type": "integer"
+                },
+                "levelGapBonusPercentPerLevel": {
+                    "type": "integer"
+                },
+                "maxLevelGapBonusPercent": {
+                    "type": "integer"
+                },
+                "levelGapPenaltyPercentPerLevel": {
+                    "type": "integer"
+                },
+                "trivialLevelGap": {
+                    "type": "integer"
+                },
+                "trainingProgressPerHit": {
                     "type": "integer"
                 }
             },
@@ -1832,6 +1884,65 @@
                 "cost",
                 "extraSlots"
             ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.GuildDonationsDefinition": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "itemPoints": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "materialPricePercent": {
+                    "type": "integer"
+                },
+                "excludedItemIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "rewardItemId": {
+                    "type": "integer"
+                },
+                "pointsPerReward": {
+                    "type": "integer"
+                },
+                "levels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.GuildLevelDefinition"
+                    }
+                },
+                "leaderboardSize": {
+                    "type": "integer"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.GuildLevelDefinition": {
+            "type": "object",
+            "properties": {
+                "points": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "xpPercent": {
+                    "type": "integer"
+                },
+                "masteryPercent": {
+                    "type": "integer"
+                }
+            },
+            "required": [],
             "additionalProperties": false
         },
         "com.morgana.domain.game.GuildWarDefinition": {

@@ -36,6 +36,7 @@ import com.morgana.domain.systems.InstancingSystem
 import com.morgana.domain.systems.PetSystem
 import com.morgana.domain.systems.PromotionSystem
 import com.morgana.domain.systems.RebirthSystem
+import com.morgana.domain.systems.GuildDonationSystem
 import com.morgana.domain.access.AccessLevel
 import com.morgana.domain.access.PermissionFlag
 import com.morgana.domain.combat.CombatModule
@@ -375,7 +376,7 @@ class WorldSimulation(
         // The engine's own systems; the order is the order they run in within a seam.
         listOf(
             RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem,
-            StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem,
+            StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
             ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, CombatStanceSystem,
             ScriptedWarps, // before instancing: a plugin sees a warp as it was made, and its redirect is routed again
             InstancingSystem,

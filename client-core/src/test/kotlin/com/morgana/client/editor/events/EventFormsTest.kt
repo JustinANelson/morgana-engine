@@ -47,7 +47,7 @@ class EventFormsTest {
         EventCommand.AddVariable("visits", -2, VariableScope.WORLD), EventCommand.StartQuest(6), EventCommand.CompleteQuest(7), EventCommand.WarpPlayer(2, 8, 9),
         EventCommand.HealPlayerFull, EventCommand.OpenShop(3), EventCommand.OpenBank, EventCommand.OpenCrafting(CraftingStationType.COOKING_FIRE),
         EventCommand.PlayAnimation(11), EventCommand.RunCommonEvent(2), EventCommand.InvokeKotlinHook("festival", mapOf("stage" to "2", "who" to "all")),
-        EventCommand.Stop, EventCommand.SetVariable("visits", 7, VariableScope.WORLD), EventCommand.ShowMessage("The door creaks."), EventCommand.TeachSpell(4), EventCommand.RepairGear(1), EventCommand.RespecAttributes(1, 25), EventCommand.ArenaQueue(ArenaQueueAction.JOIN, 2), EventCommand.Rebirth(2), EventCommand.Promote, EventCommand.UpgradeGear(GearUpgradeKind.UPGRADE_QUALITY, EquipmentSlot.ARMOR, 8, 2, 50),
+        EventCommand.Stop, EventCommand.SetVariable("visits", 7, VariableScope.WORLD), EventCommand.ShowMessage("The door creaks."), EventCommand.TeachSpell(4), EventCommand.RepairGear(1), EventCommand.GuildDonate(21, 5), EventCommand.GuildContributions, EventCommand.RespecAttributes(1, 25), EventCommand.ArenaQueue(ArenaQueueAction.JOIN, 2), EventCommand.Rebirth(2), EventCommand.Promote, EventCommand.UpgradeGear(GearUpgradeKind.UPGRADE_QUALITY, EquipmentSlot.ARMOR, 8, 2, 50),
         EventCommand.Wait(40), EventCommand.PlaySound("heal"), EventCommand.ShowPicture("banner", "Town Notice", 60),
         EventCommand.MoveNpc(5, Direction.UP, 3, faceOnly = true),
         EventCommand.TextInput("How many?", "qty", VariableScope.WORLD, isNumeric = true, defaultValue = "2", maxLength = 12),

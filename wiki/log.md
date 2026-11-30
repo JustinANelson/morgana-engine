@@ -1,5 +1,15 @@
 # Directory Update Log
 
+## 2026-11-30
+
+* **Add** - **Mastery level curves, soft caps & damage-based skill mastery** (`core-domain`, `client-core`):
+  - `core-domain` (`game/MasteryAndTraining.kt`, `game/GameDefinition.kt`): New `MasteryCurve` (`perLevel * L^levelCurveExponent`; exponent `1.0` keeps the old linear curve) and a soft-capped bonus (`softCapLevel`, `tailDamagePermillePerLevel`) on both `weaponProficiency` and `skillMastery`. `skillMastery.progressMode: "DAMAGE"` earns points from life actually taken (`progressPerTargetLife` for a whole even-level target) scaled by the level gap (`levelGapBonusPercentPerLevel`, `maxLevelGapBonusPercent`, `levelGapPenaltyPercentPerLevel`, `trivialLevelGap`). Offline/AFK training hits convert at `trainingProgressPerHit`. All new fields default to the old behaviour.
+  - `core-domain` (`sim/MasteryTrainingSystem.kt`, `sim/CombatSystem.kt`, `combat/ActionCombatModule.kt`): `onActionCombatHitLanded` takes the target as it was before the hit. Proficiency and mastery use the shared curve. Validator checks the new fields.
+  - `client-core` (`ui/mastery/MasteryAndTrainingWindow.kt`, `ui/bag/CharacterPanel.kt`): Progress and bonus labels use the shared curve and show the soft cap.
+* **Add** - **Guild donations system (`guildDonations`)** (`core-domain`, `client-core`):
+  - `core-domain` (`systems/GuildDonationSystem.kt`, `sim/GuildPerks.kt`, `entity/EntityAndPlayerModels.kt`, `event/QuestAndEventModels.kt`): New optional system `guildDonations`. The `guild_donate` event step sinks accepted materials (`itemPoints`, or `price * materialPricePercent / 100` for tradable non-gem `MATERIAL`s) into the player's guild. `GuildDocument` gains `contributionPoints`, `memberContributions` and `contributorNames`. Guild levels grant `xpPercent` (kill XP) and `masteryPercent` (skill points, and the same chance of a bonus weapon hit). Donors earn `rewardItemId` per `pointsPerReward`. The `guild_contributions` step lists the top contributors. New text tokens: `{guildlevel}`, `{guildpoints}`, `{mycontribution}`.
+  - `client-core` (`editor/events/EventForms.kt`): Editor forms for both new steps. Schemas regenerated (`docs/schemas`). Tests: `MasteryCurveAndGuildDonationTest` (9).
+
 ## 2026-11-29
 
 * **Add** - **High-level monster suppression & damage amplification (`levelGapDamageScaling`)** (`core-domain`):

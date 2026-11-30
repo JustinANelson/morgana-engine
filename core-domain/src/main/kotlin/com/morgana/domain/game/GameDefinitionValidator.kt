@@ -87,6 +87,8 @@ object GameDefinitionValidator {
         checkFormulas(definition, maxLevel, ::error)
         checkLoot(definition, ::error)
         checkWeaponProficiency(definition, ::error)
+        checkSkillMastery(definition, ::error)
+        checkGuildDonations(definition, ::error)
         checkNobilityAndBattlePower(definition, ::error)
         definition.gearUpgrade?.let { g ->
             if (g.maxSockets !in 1..6) error("/gearUpgrade/maxSockets", "must be 1 to 6 (got ${g.maxSockets})")
@@ -297,6 +299,7 @@ object GameDefinitionValidator {
         if (wp.damageBonusPercentPerLevel !in 0..100) {
             error("/weaponProficiency/damageBonusPercentPerLevel", "must be 0 to 100 (got ${wp.damageBonusPercentPerLevel})")
         }
+        checkMasteryCurve("/weaponProficiency", wp.levelCurveExponent, wp.softCapLevel, wp.maxLevel, wp.tailDamagePermillePerLevel, error)
         if (wp.weaponTypes.size > 32) error("/weaponProficiency/weaponTypes", "has ${wp.weaponTypes.size} types; the limit is 32")
         wp.weaponTypes.forEachIndexed { i, wt ->
             val at = "/weaponProficiency/weaponTypes/$i"
@@ -310,6 +313,47 @@ object GameDefinitionValidator {
                 error("$at/name", "must be 1 to 32 characters")
             }
         }
+    }
+
+    private fun checkMasteryCurve(at: String, exponent: Double, softCapLevel: Int, maxLevel: Int, tailPermille: Int, error: (String, String) -> Unit) {
+        if (exponent.isNaN() || exponent < 0.5 || exponent > 3.0) error("$at/levelCurveExponent", "must be 0.5 to 3.0 (got $exponent)")
+        if (softCapLevel < 0 || softCapLevel > maxLevel) error("$at/softCapLevel", "must be 0 (none) to maxLevel $maxLevel (got $softCapLevel)")
+        if (tailPermille !in 0..1000) error("$at/tailDamagePermillePerLevel", "must be 0 to 1000 (got $tailPermille)")
+    }
+
+    private fun checkGuildDonations(definition: GameDefinition, error: (String, String) -> Unit) {
+        val gd = definition.guildDonations ?: return
+        if (gd.materialPricePercent !in 0..10_000) error("/guildDonations/materialPricePercent", "must be 0 to 10000 (got ${gd.materialPricePercent})")
+        gd.itemPoints.forEach { (id, pts) -> if (pts !in 0..1_000_000) error("/guildDonations/itemPoints/$id", "must be 0 to 1000000 (got $pts)") }
+        if (gd.pointsPerReward < 0) error("/guildDonations/pointsPerReward", "must be 0 or more")
+        if (gd.rewardItemId > 0 && gd.pointsPerReward <= 0) error("/guildDonations/pointsPerReward", "must be above 0 when rewardItemId is set")
+        if (gd.leaderboardSize !in 1..50) error("/guildDonations/leaderboardSize", "must be 1 to 50")
+        if (gd.levels.size > 100) error("/guildDonations/levels", "has ${gd.levels.size} levels; the limit is 100")
+        gd.levels.forEachIndexed { i, lv ->
+            val at = "/guildDonations/levels/$i"
+            if (lv.points < 0) error("$at/points", "must be 0 or more")
+            if (i > 0 && lv.points <= gd.levels[i - 1].points) error("$at/points", "must be above the previous level's points")
+            if (lv.xpPercent !in 0..500) error("$at/xpPercent", "must be 0 to 500")
+            if (lv.masteryPercent !in 0..100) error("$at/masteryPercent", "must be 0 to 100")
+            if (lv.name.length > 32) error("$at/name", "must be at most 32 characters")
+        }
+    }
+
+    private fun checkSkillMastery(definition: GameDefinition, error: (String, String) -> Unit) {
+        val sm = definition.skillMastery ?: return
+        if (sm.maxLevel !in 1..100) error("/skillMastery/maxLevel", "must be 1 to 100 (got ${sm.maxLevel})")
+        if (sm.usesPerLevel !in 1..1_000_000) error("/skillMastery/usesPerLevel", "must be 1 to 1000000 (got ${sm.usesPerLevel})")
+        if (sm.damagePercentPerLevel !in 0..100) error("/skillMastery/damagePercentPerLevel", "must be 0 to 100 (got ${sm.damagePercentPerLevel})")
+        checkMasteryCurve("/skillMastery", sm.levelCurveExponent, sm.softCapLevel, sm.maxLevel, sm.tailDamagePermillePerLevel, error)
+        if (sm.progressMode != SkillMasteryProgressMode.USES && sm.progressMode != SkillMasteryProgressMode.DAMAGE) {
+            error("/skillMastery/progressMode", "must be USES or DAMAGE (got '${sm.progressMode}')")
+        }
+        if (sm.progressPerTargetLife !in 1..1_000_000) error("/skillMastery/progressPerTargetLife", "must be 1 to 1000000 (got ${sm.progressPerTargetLife})")
+        if (sm.levelGapBonusPercentPerLevel !in 0..100) error("/skillMastery/levelGapBonusPercentPerLevel", "must be 0 to 100")
+        if (sm.maxLevelGapBonusPercent !in 0..1000) error("/skillMastery/maxLevelGapBonusPercent", "must be 0 to 1000")
+        if (sm.levelGapPenaltyPercentPerLevel !in 0..100) error("/skillMastery/levelGapPenaltyPercentPerLevel", "must be 0 to 100")
+        if (sm.trivialLevelGap !in 0..100) error("/skillMastery/trivialLevelGap", "must be 0 (never trivial) to 100")
+        if (sm.trainingProgressPerHit !in 1..1_000_000) error("/skillMastery/trainingProgressPerHit", "must be 1 to 1000000")
     }
 
     private fun checkLoot(definition: GameDefinition, error: (String, String) -> Unit) {

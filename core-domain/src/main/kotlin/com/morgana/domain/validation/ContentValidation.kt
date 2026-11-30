@@ -647,6 +647,10 @@ object ContentValidator {
                     is EventCommand.Rebirth ->
                         if (cmd.classId != 0) ref(col, id, "$p/classId", ContentCollection.CLASSES, cmd.classId, cmd.classId in cat.classes, optional = false)
                     is EventCommand.RepairGear -> itemRef(col, id, "$p/currencyItemId", cmd.currencyItemId, optional = false)
+                    is EventCommand.GuildDonate -> {
+                        if (cmd.amount < 0) error(col, id, "$p/amount", "out_of_range", "guild_donate amount must be 0 (all) or more")
+                        itemRef(col, id, "$p/itemId", cmd.itemId, optional = cmd.itemId == 0)
+                    }
                     is EventCommand.RespecAttributes -> {
                         if (cmd.pricePerPoint < 0) error(col, id, "$p/pricePerPoint", "out_of_range", "pricePerPoint must be 0 or more")
                         if (cmd.pricePerPoint > 0) itemRef(col, id, "$p/currencyItemId", cmd.currencyItemId, optional = false)

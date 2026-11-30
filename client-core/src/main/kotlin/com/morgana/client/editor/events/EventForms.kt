@@ -51,6 +51,8 @@ enum class EventCommandKind(val label: String, val group: String, val explain: S
     REBIRTH("Rebirth the player", "Player", "Sends a max-level player back to the rebirth start level, optionally as another class (0 = keep their class). Refused if they are too low or have no rebirths left."),
     PROMOTE("Promote the player", "Player", "Raises the player one promotion tier if they have reached its level, granting the tier's attribute points and spells."),
     REPAIR_GEAR("Repair gear", "Items", "Repairs all worn and carried gear for a price in the chosen currency item, or repairs nothing if the player cannot pay."),
+    GUILD_DONATE("Donate to guild", "Items", "Sinks materials from the bag into the player's guild for contribution points (item 0 = every accepted material; amount 0 = all carried)."),
+    GUILD_CONTRIBUTIONS("Show guild contributions", "Player", "Lists the guild's level, progress and top contributors in the player's chat."),
     RESPEC_ATTRIBUTES("Reset attributes", "Player", "Takes back every attribute point the player has spent so they can place them again, for a price per point (0 is free)."),
     ARENA_QUEUE("Arena queue", "Player", "Queues the player for the arena (or leaves the queue, shows their rating, or lists the top ratings online), like the /arena command."),
     TEACH_SPELL("Teach a spell", "Player", "The player learns a spell, if they do not know it yet."),
@@ -194,6 +196,8 @@ object EventForms {
         is EventCommand.Rebirth -> EventCommandKind.REBIRTH
         EventCommand.Promote -> EventCommandKind.PROMOTE
         is EventCommand.RepairGear -> EventCommandKind.REPAIR_GEAR
+        is EventCommand.GuildDonate -> EventCommandKind.GUILD_DONATE
+        EventCommand.GuildContributions -> EventCommandKind.GUILD_CONTRIBUTIONS
         is EventCommand.RespecAttributes -> EventCommandKind.RESPEC_ATTRIBUTES
         is EventCommand.ArenaQueue -> EventCommandKind.ARENA_QUEUE
         is EventCommand.TeachSpell -> EventCommandKind.TEACH_SPELL
@@ -382,6 +386,10 @@ object EventForms {
         )
         EventCommandKind.REBIRTH -> listOf(FormField("classId", "Class id (0 = keep class)", FormFieldType.INT, "0", min = 0))
         EventCommandKind.REPAIR_GEAR -> listOf(FormField("currency", "Currency item", FormFieldType.INT, "1", min = 1, ref = FieldRef.ITEM))
+        EventCommandKind.GUILD_DONATE -> listOf(
+            FormField("item", "Item (0 = all accepted)", FormFieldType.INT, "0", min = 0, ref = FieldRef.ITEM),
+            FormField("amount", "Amount (0 = all carried)", FormFieldType.INT, "0", min = 0)
+        )
         EventCommandKind.RESPEC_ATTRIBUTES -> listOf(
             FormField("currency", "Currency item", FormFieldType.INT, "1", min = 1, ref = FieldRef.ITEM),
             FormField("price", "Price per point returned", FormFieldType.INT, "0", min = 0)
@@ -411,7 +419,7 @@ object EventForms {
         )
         EventCommandKind.LABEL -> listOf(FormField("name", "Label name", FormFieldType.TEXT, required = true))
         EventCommandKind.JUMP_TO_LABEL -> listOf(FormField("name", "Target label", FormFieldType.TEXT, required = true))
-        EventCommandKind.HEAL, EventCommandKind.OPEN_BANK, EventCommandKind.STOP, EventCommandKind.PROMOTE, EventCommandKind.LOOP, EventCommandKind.BREAK_LOOP -> emptyList()
+        EventCommandKind.HEAL, EventCommandKind.OPEN_BANK, EventCommandKind.STOP, EventCommandKind.PROMOTE, EventCommandKind.GUILD_CONTRIBUTIONS, EventCommandKind.LOOP, EventCommandKind.BREAK_LOOP -> emptyList()
     }
 
     fun valuesOf(cmd: EventCommand): Map<String, String> = when (cmd) {
@@ -443,6 +451,7 @@ object EventForms {
         )
         is EventCommand.Rebirth -> mapOf("classId" to cmd.classId.toString())
         is EventCommand.RepairGear -> mapOf("currency" to cmd.currencyItemId.toString())
+        is EventCommand.GuildDonate -> mapOf("item" to cmd.itemId.toString(), "amount" to cmd.amount.toString())
         is EventCommand.RespecAttributes -> mapOf("currency" to cmd.currencyItemId.toString(), "price" to cmd.pricePerPoint.toString())
         is EventCommand.ArenaQueue -> mapOf("action" to cmd.action.name, "size" to cmd.size.toString())
         is EventCommand.TeachSpell -> mapOf("spell" to cmd.spellId.toString())
@@ -466,7 +475,7 @@ object EventForms {
         )
         is EventCommand.Label -> mapOf("name" to cmd.name)
         is EventCommand.JumpToLabel -> mapOf("name" to cmd.name)
-        EventCommand.HealPlayerFull, EventCommand.OpenBank, EventCommand.Stop, EventCommand.Promote, is EventCommand.Loop, EventCommand.BreakLoop -> emptyMap()
+        EventCommand.HealPlayerFull, EventCommand.OpenBank, EventCommand.Stop, EventCommand.Promote, EventCommand.GuildContributions, is EventCommand.Loop, EventCommand.BreakLoop -> emptyMap()
     }
 
     /** [cmd] with the typed [v] applied. Forgiving: a bad or missing value keeps the step's current setting. A dialogue keeps its choices. */
@@ -520,6 +529,7 @@ object EventForms {
         )
         is EventCommand.Rebirth -> cmd.copy(classId = FormRules.int(v, "classId", cmd.classId).coerceAtLeast(0))
         is EventCommand.RepairGear -> cmd.copy(currencyItemId = FormRules.int(v, "currency", cmd.currencyItemId))
+        is EventCommand.GuildDonate -> cmd.copy(itemId = FormRules.int(v, "item", cmd.itemId).coerceAtLeast(0), amount = FormRules.int(v, "amount", cmd.amount).coerceAtLeast(0))
         is EventCommand.RespecAttributes -> cmd.copy(currencyItemId = FormRules.int(v, "currency", cmd.currencyItemId), pricePerPoint = FormRules.int(v, "price", cmd.pricePerPoint))
         is EventCommand.ArenaQueue -> cmd.copy(action = ArenaQueueAction.entries.firstOrNull { it.name == v["action"] } ?: cmd.action, size = FormRules.int(v, "size", cmd.size).coerceAtLeast(0))
         is EventCommand.TeachSpell -> cmd.copy(spellId = FormRules.int(v, "spell", cmd.spellId))
@@ -547,7 +557,7 @@ object EventForms {
         )
         is EventCommand.Label -> cmd.copy(name = FormRules.text(v, "name", cmd.name).ifBlank { cmd.name })
         is EventCommand.JumpToLabel -> cmd.copy(name = FormRules.text(v, "name", cmd.name).ifBlank { cmd.name })
-        EventCommand.HealPlayerFull, EventCommand.OpenBank, EventCommand.Stop, EventCommand.Promote, is EventCommand.Loop, EventCommand.BreakLoop -> cmd
+        EventCommand.HealPlayerFull, EventCommand.OpenBank, EventCommand.Stop, EventCommand.Promote, EventCommand.GuildContributions, is EventCommand.Loop, EventCommand.BreakLoop -> cmd
     }
 
     /** `key=value` lines as a map, and a problem for each line that is not one. Blank lines are ignored. */
@@ -586,6 +596,8 @@ object EventForms {
         EventCommandKind.UPGRADE_GEAR -> EventCommand.UpgradeGear()
         EventCommandKind.REBIRTH -> EventCommand.Rebirth()
         EventCommandKind.REPAIR_GEAR -> EventCommand.RepairGear(catalog.items.minOfOrNull { it.id } ?: 1)
+        EventCommandKind.GUILD_DONATE -> EventCommand.GuildDonate()
+        EventCommandKind.GUILD_CONTRIBUTIONS -> EventCommand.GuildContributions
         EventCommandKind.RESPEC_ATTRIBUTES -> EventCommand.RespecAttributes(catalog.items.minOfOrNull { it.id } ?: 1, 0)
         EventCommandKind.ARENA_QUEUE -> EventCommand.ArenaQueue()
         EventCommandKind.TEACH_SPELL -> EventCommand.TeachSpell(catalog.spells.minOfOrNull { it.id } ?: 1)
@@ -639,6 +651,9 @@ object EventForms {
             (if (cmd.successPercent < 100) " (${cmd.successPercent}%)" else "")
         is EventCommand.Rebirth -> if (cmd.classId == 0) "Rebirth (keep class)" else "Rebirth as class ${cmd.classId}"
         is EventCommand.RepairGear -> "Repair gear (pay with ${named(catalog, FieldRef.ITEM, cmd.currencyItemId)})"
+        is EventCommand.GuildDonate -> if (cmd.itemId == 0) "Donate all accepted materials to the guild"
+            else "Donate ${if (cmd.amount == 0) "all" else cmd.amount.toString()} x ${named(catalog, FieldRef.ITEM, cmd.itemId)} to the guild"
+        EventCommand.GuildContributions -> "Show guild contributions"
         is EventCommand.RespecAttributes -> "Reset attributes" + if (cmd.pricePerPoint > 0) " (${cmd.pricePerPoint} x ${named(catalog, FieldRef.ITEM, cmd.currencyItemId)} per point)" else " (free)"
         is EventCommand.ArenaQueue -> "Arena: ${cmd.action.name.lowercase()}" + if (cmd.action == ArenaQueueAction.JOIN && cmd.size > 0) " ${cmd.size}v${cmd.size}" else ""
         is EventCommand.TeachSpell -> "Teach ${named(catalog, FieldRef.SPELL, cmd.spellId)}"
@@ -744,6 +759,7 @@ object EventForms {
                     commandProblems(cmd.otherwise, catalog, "$here, otherwise", out, depth + 1)
                 }
                 is EventCommand.RepairGear -> if (missing(catalog.items.map { it.id }, cmd.currencyItemId)) out += "$here: item ${cmd.currencyItemId} does not exist"
+                is EventCommand.GuildDonate -> if (cmd.itemId != 0 && missing(catalog.items.map { it.id }, cmd.itemId)) out += "$here: item ${cmd.itemId} does not exist"
                 is EventCommand.RespecAttributes -> if (cmd.pricePerPoint > 0 && missing(catalog.items.map { it.id }, cmd.currencyItemId)) out += "$here: item ${cmd.currencyItemId} does not exist"
                 is EventCommand.TeachSpell -> if (missing(catalog.spells.map { it.id }, cmd.spellId)) out += "$here: spell ${cmd.spellId} does not exist"
                 is EventCommand.GiveItem -> if (missing(catalog.items.map { it.id }, cmd.itemId)) out += "$here: item ${cmd.itemId} does not exist"

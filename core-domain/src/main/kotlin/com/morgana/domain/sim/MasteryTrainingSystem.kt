@@ -1,6 +1,7 @@
 package com.morgana.domain.sim
 
 import com.morgana.domain.entity.CharacterState
+import com.morgana.domain.entity.MapNpcInstance
 import com.morgana.domain.game.TrainingFocusKind
 import com.morgana.domain.item.EquipmentSlot
 import kotlin.math.max
@@ -8,31 +9,68 @@ import kotlin.math.min
 
 private const val MILLIS_PER_DAY = 86_400_000L
 
-/** Flat damage multiplier percent for an action skill's mastery level (`100` = base). */
+/** Damage multiplier percent for an action skill's mastery level (`100` = base). */
 fun WorldSimulation.skillMasteryDamageMultiplierPercent(player: CharacterState, skillId: Int): Long {
     val cfg = game.definition.skillMastery ?: return 100L
     if (!cfg.enabled || skillId <= 0) return 100L
-    val lv = player.skillMasteryLevel(skillId)
-    return 100L + (lv - 1).toLong() * cfg.damagePercentPerLevel.toLong()
+    val lv = player.skillMasteryLevel(skillId).coerceAtMost(cfg.maxLevel)
+    return 100L + cfg.bonusPermille(lv) / 10
 }
 
 /**
- * Shared post-hit mastery hook for action combat: advances equipped weapon proficiency (+1)
- * and the used action skill's mastery (+1).
+ * Shared post-hit mastery hook for action combat: advances equipped weapon proficiency (+1 per hit) and the used
+ * action skill's mastery: +1 per hit in `USES` mode, or by the damage dealt to [target] and the level gap in
+ * `DAMAGE` mode. [target] is the monster as it was before the hit (used to measure the life actually taken).
  */
 internal fun WorldSimulation.onActionCombatHitLanded(
     characterId: String,
     actionSkillId: Int,
-    out: MutableList<WorldSimulationEvent>
+    out: MutableList<WorldSimulationEvent>,
+    target: MapNpcInstance? = null
 ) {
     val player = players[characterId] ?: return
+    // Guild level perk: +masteryPercent on skill points, and the same percent chance of a bonus weapon hit.
+    val guildPct = guildLevelPerks(player)?.masteryPercent ?: 0
     val weaponDef = player.equipment.getActive(EquipmentSlot.WEAPON, game.definition.gearRules)?.let { items[it.itemId] }
     if (weaponDef != null && weaponDef.weaponType.isNotBlank()) {
-        awardWeaponMasteryHits(characterId, weaponDef.weaponType, 1, out, announce = true)
+        val hits = if (guildPct > 0 && rng.nextIntInclusive(1, 100) <= guildPct) 2 else 1
+        awardWeaponMasteryHits(characterId, weaponDef.weaponType, hits, out, announce = true)
     }
-    if (actionSkillId > 0) {
-        awardSkillMasteryHits(characterId, actionSkillId, 1, out, announce = true)
-    }
+    if (actionSkillId <= 0) return
+    val sm = game.definition.skillMastery
+    val base = if (sm != null && sm.isDamageMode) {
+        if (target == null) return
+        skillProgressForHit(players[characterId] ?: player, target, sm)
+    } else 1
+    val points = if (guildPct > 0 && base > 0) (base.toLong() * (100 + guildPct) / 100).toInt().coerceAtLeast(base) else base
+    if (points > 0) awardSkillMasteryHits(characterId, actionSkillId, points, out, announce = true)
+}
+
+/**
+ * DAMAGE-mode skill mastery points for the hit that just landed on [before]: the life it actually took (overkill does
+ * not count) as a share of its maximum, scaled by the level gap between [player] and the monster's effective level.
+ */
+private fun WorldSimulation.skillProgressForHit(
+    player: CharacterState,
+    before: MapNpcInstance,
+    cfg: com.morgana.domain.game.SkillMasteryConfig
+): Int {
+    val npcDef = npcs[before.npcId] ?: return 0
+    val lifeId = game.lifeVitalId
+    val beforeLife = before.vitals[lifeId] ?: return 0
+    val now = mapNpcs[before.mapId]?.firstOrNull { it.instanceId == before.instanceId }
+    val afterCur = now?.vitals?.get(lifeId)?.cur?.takeIf { now.isAlive } ?: 0
+    val dealt = (beforeLife.cur - afterCur).coerceAtLeast(0)
+    if (dealt <= 0) return 0
+    val targetLevel = (rolledVariant(before)?.effectiveLevel(npcDef.level) ?: npcDef.level) + npcLevelShift(before)
+    return cfg.damageProgress(dealt, beforeLife.max, player.level, targetLevel)
+}
+
+/** Skill mastery points that [hits] offline/AFK training hits are worth. */
+private fun WorldSimulation.trainingSkillPoints(hits: Int): Int {
+    val sm = game.definition.skillMastery ?: return hits
+    if (!sm.isDamageMode) return hits
+    return (hits.toLong() * sm.trainingProgressPerHit.coerceAtLeast(1)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }
 
 /**
@@ -71,7 +109,7 @@ internal fun WorldSimulation.applyWeaponMasteryHits(
 
     var remaining = hits
     while (remaining > 0 && curLv < cfg.maxLevel) {
-        val needed = max(1, cfg.hitsPerLevel) * curLv
+        val needed = cfg.toNext(curLv)
         val toNext = (needed - curHits).coerceAtLeast(1)
         if (remaining >= toNext) {
             remaining -= toNext
@@ -143,7 +181,7 @@ internal fun WorldSimulation.applySkillMasteryHits(
 
     var remaining = hits
     while (remaining > 0 && curLv < cfg.maxLevel) {
-        val needed = max(1, cfg.usesPerLevel) * curLv
+        val needed = cfg.toNext(curLv)
         val toNext = (needed - curProgress).coerceAtLeast(1)
         if (remaining >= toNext) {
             remaining -= toNext
@@ -392,7 +430,7 @@ internal fun WorldSimulation.resolveOfflineTrainingOnLogin(
     var updated = character.copy(trainingState = nextState)
     val (afterHits, startLv, endLv) = when (st.focusKind) {
         TrainingFocusKind.WEAPON -> applyWeaponMasteryHits(updated, st.focusId, hits, out, announce = false)
-        TrainingFocusKind.SKILL -> applySkillMasteryHits(updated, st.focusId.toIntOrNull() ?: 0, hits, out, announce = false)
+        TrainingFocusKind.SKILL -> applySkillMasteryHits(updated, st.focusId.toIntOrNull() ?: 0, trainingSkillPoints(hits), out, announce = false)
         else -> Triple(updated, 1, 1)
     }
     updated = afterHits
@@ -472,7 +510,7 @@ internal fun WorldSimulation.tickOnlineAfkTraining(out: MutableList<WorldSimulat
         )
         val (afterHits, _, _) = when (st.focusKind) {
             TrainingFocusKind.WEAPON -> applyWeaponMasteryHits(updated, st.focusId, hitsPerGrant, out, announce = true)
-            TrainingFocusKind.SKILL -> applySkillMasteryHits(updated, st.focusId.toIntOrNull() ?: 0, hitsPerGrant, out, announce = true)
+            TrainingFocusKind.SKILL -> applySkillMasteryHits(updated, st.focusId.toIntOrNull() ?: 0, trainingSkillPoints(hitsPerGrant), out, announce = true)
             else -> Triple(updated, 1, 1)
         }
         updated = afterHits

@@ -506,6 +506,12 @@ data class GuildDocument(
     val bankWithdrawn: Map<String, BankWithdrawal> = emptyMap(),
     /** How many Guild Wars the guild has won or successfully defended (shown as `{guildwins}` in event text). */
     val warWins: Int = 0,
+    /** Lifetime donation points (see `GuildDonationsDefinition`); sets the guild's level. */
+    val contributionPoints: Long = 0,
+    /** Lifetime donation points by member character id (kept when a member leaves, so a rejoin resumes it). */
+    val memberContributions: Map<String, Long> = emptyMap(),
+    /** Each contributor's name as of their last donation, for the contributor list while they are offline. */
+    val contributorNames: Map<String, String> = emptyMap(),
     val schemaVersion: Int = 1
 )
 

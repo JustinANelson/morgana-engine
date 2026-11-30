@@ -256,7 +256,7 @@ class CharacterPanel(
         for (wt in wp.weaponTypes) {
             val lv = ch.weaponProficiencyLevel(wt.id)
             val hits = ch.weaponProficiencyHitsFor(wt.id)
-            val progress = if (lv >= wp.maxLevel) "MAX" else "$hits/${wp.hitsPerLevel * lv}"
+            val progress = if (lv >= wp.maxLevel) "MAX" else "$hits/${wp.toNext(lv)}"
             content.add(BagUi.label(wt.name)).width(110f)
             content.add(BagUi.label("Lv.$lv", if (lv > 1) Tone.GOOD else Tone.NEUTRAL)).width(50f)
             content.add(BagUi.label(progress, Tone.MUTED)).row()

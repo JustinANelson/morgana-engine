@@ -79,6 +79,8 @@ data class GameDefinition(
     val onboarding: com.morgana.domain.onboarding.OnboardingConfig? = null,
     /** Optional shared guild vault, opened at a `GUILD_BANKER` NPC; null means guilds have no bank. See [GuildBankDefinition]. */
     val guildBank: GuildBankDefinition? = null,
+    /** Optional guild donations (materials into guild levels and perks); null means none. See [GuildDonationsDefinition]. */
+    val guildDonations: GuildDonationsDefinition? = null,
     /** Optional Guild War (a timed contest for a guild-held area); null means no war. See [GuildWarDefinition]. */
     val guildWar: GuildWarDefinition? = null,
     /** Per-monster kill counts and the Bestiary window; null means no bestiary. See [BestiaryDefinition]. */
@@ -188,6 +190,55 @@ data class GuildBankDefinition(
 @Serializable
 data class GuildBankUpgrade(val cost: Int, val extraSlots: Int)
 
+/**
+ * Guild donations: members sink crafting materials into their guild (the `guild_donate` event step) instead of
+ * selling them. Each unit earns contribution points: [itemPoints] when listed, else `price * materialPricePercent / 100`
+ * for any tradable `MATERIAL` that is not a gem. Points raise the guild's level (see [levels], whose perks apply to every
+ * member), count on the member's contribution record, and pay one [rewardItemId] per [pointsPerReward] points.
+ */
+@Serializable
+data class GuildDonationsDefinition(
+    /** Kill-switch: false disables donations without removing the section. */
+    val enabled: Boolean = true,
+    /** Contribution points per unit, by item id. Listed items are accepted whatever their type. */
+    val itemPoints: Map<Int, Int> = emptyMap(),
+    /** Points for unlisted tradable `MATERIAL` items as a percent of their shop price; `0` accepts only [itemPoints]. */
+    val materialPricePercent: Int = 0,
+    /** Item ids never accepted (e.g. a material that must stay scarce). */
+    val excludedItemIds: Set<Int> = emptySet(),
+    /** Personal reward item (`0` = none), one per [pointsPerReward] lifetime points donated to the current guild. */
+    val rewardItemId: Int = 0,
+    val pointsPerReward: Int = 0,
+    /** Guild levels in ascending [GuildLevelDefinition.points]; level 1 is the first entry (normally 0 points). */
+    val levels: List<GuildLevelDefinition> = emptyList(),
+    /** How many contributors the `guild_contributions` step lists. */
+    val leaderboardSize: Int = 5
+) {
+    /** Contribution points one unit of [item] is worth, or 0 when it is not accepted. */
+    fun pointsFor(item: com.morgana.domain.item.ItemDefinition): Int {
+        if (item.id in excludedItemIds || item.boundOnPickup) return 0
+        itemPoints[item.id]?.let { return it.coerceAtLeast(0) }
+        if (materialPricePercent <= 0 || item.type != com.morgana.domain.item.ItemType.MATERIAL || item.gem != null) return 0
+        return (item.price.toLong() * materialPricePercent / 100).toInt().coerceAtLeast(1)
+    }
+
+    /** 1-based level for [points] (0 when there are no levels). */
+    fun levelFor(points: Long): Int = levels.indexOfLast { points >= it.points } + 1
+
+    fun level(levelNumber: Int): GuildLevelDefinition? = levels.getOrNull(levelNumber - 1)
+}
+
+/** One guild level: reached at [points] lifetime contribution; its perks apply to every member while they are in the guild. */
+@Serializable
+data class GuildLevelDefinition(
+    val points: Long = 0,
+    val name: String = "",
+    /** Extra percent on the XP the member earns from kills. */
+    val xpPercent: Int = 0,
+    /** Extra percent on skill mastery progress earned in combat, and the same percent chance of a bonus weapon proficiency hit. */
+    val masteryPercent: Int = 0
+)
+
 /** One town a Town Portal item can land in. */
 @Serializable
 data class TownGateTown(val name: String, val mapId: Int, val x: Int, val y: Int)
@@ -249,13 +300,22 @@ data class WeaponProficiencyConfig(
     val enabled: Boolean = true,
     /** Maximum proficiency level. */
     val maxLevel: Int = 20,
-    /** Hits required to advance from level `L` to `L + 1` (`hitsPerLevel * L`). */
+    /** Hits required to advance from level `L` to `L + 1` (`hitsPerLevel * L ^ levelCurveExponent`). */
     val hitsPerLevel: Int = 25,
+    /** Exponent of the level curve; `1.0` keeps the classic linear `hitsPerLevel * L`. */
+    val levelCurveExponent: Double = 1.0,
     /** Bonus percentage applied to attack damage per proficiency level above 1 (e.g. `5` = +5% per level). */
     val damageBonusPercentPerLevel: Int = 5,
+    /** Last level that earns the full [damageBonusPercentPerLevel]; `0` = no soft cap. */
+    val softCapLevel: Int = 0,
+    /** Bonus damage in permille (`5` = +0.5%) per level above [softCapLevel]. */
+    val tailDamagePermillePerLevel: Int = 0,
     /** Declared weapon types (e.g. `blade`, `sword`, `club`, `bow`, `katana`). */
     val weaponTypes: List<WeaponTypeDefinition> = emptyList()
-)
+) {
+    fun toNext(level: Int): Int = MasteryCurve.toNext(hitsPerLevel, levelCurveExponent, level)
+    fun bonusPermille(level: Int): Int = MasteryCurve.bonusPermille(level, damageBonusPercentPerLevel, softCapLevel, tailDamagePermillePerLevel)
+}
 
 @Serializable
 data class WeaponTypeDefinition(

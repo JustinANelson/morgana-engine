@@ -77,7 +77,7 @@ class ModuleRegistryTest {
         assertTrue(OptionalModule.unmetRequirements(listOf("trading", "typo")).isEmpty())
         // Guild War and the guild bank need guilds.
         assertEquals(
-            listOf(OptionalModule.GUILD_WAR to OptionalModule.GUILDS, OptionalModule.GUILD_BANK to OptionalModule.GUILDS),
+            listOf(OptionalModule.GUILD_WAR to OptionalModule.GUILDS, OptionalModule.GUILD_BANK to OptionalModule.GUILDS, OptionalModule.GUILD_DONATIONS to OptionalModule.GUILDS),
             OptionalModule.unmetRequirements(listOf("guilds"))
         )
     }

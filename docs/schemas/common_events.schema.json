@@ -203,6 +203,36 @@
                     "type": "object",
                     "properties": {
                         "_type": {
+                            "const": "guild_contributions"
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "guild_donate"
+                        },
+                        "itemId": {
+                            "type": "integer"
+                        },
+                        "amount": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
                             "const": "heal_player"
                         }
                     },

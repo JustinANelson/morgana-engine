@@ -41,6 +41,7 @@ import com.morgana.domain.systems.GuildWarSystem
 import com.morgana.domain.systems.InstancingSystem
 import com.morgana.domain.systems.ScriptedWarps
 import com.morgana.domain.systems.RespecSystem
+import com.morgana.domain.systems.GuildDonationSystem
 import com.morgana.domain.systems.ScriptedSystem
 import com.morgana.domain.systems.Stall
 import com.morgana.domain.systems.StallSystem
@@ -87,15 +88,15 @@ class SystemSeamsTest {
         // come last: the system itself, then one tick participant per stage.
         assertEquals(
             listOf(
-                RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem,
+                RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
                 ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, CombatStanceSystem, ScriptedWarps, InstancingSystem, ScriptedSystem
             ),
-            s.systems.take(21)
+            s.systems.take(22)
         )
-        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.systems.drop(21)))
+        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.systems.drop(22)))
         assertEquals(listOf(ScriptedWarps, InstancingSystem), s.warpRouters)
         assertEquals(listOf(RebirthSystem, PromotionSystem, ScriptedSystem), s.requirementGates)
-        assertEquals(listOf(RebirthSystem, PromotionSystem, ArenaSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem), s.eventCommandHandlers)
+        assertEquals(listOf(RebirthSystem, PromotionSystem, ArenaSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem), s.eventCommandHandlers)
         assertEquals(listOf(ArenaSystem, GuildWarSystem, PetSystem, StallSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, CombatStanceSystem), s.chatCommandHandlers)
         assertEquals(listOf(SchedulerSystem), s.wallClockListeners)
         assertEquals(listOf(TerritorySystem, ScriptedSystem), s.scheduleHandlers)

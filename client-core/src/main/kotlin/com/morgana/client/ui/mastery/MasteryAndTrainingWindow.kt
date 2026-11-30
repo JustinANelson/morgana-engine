@@ -19,6 +19,14 @@ import com.morgana.protocol.ClientPacket
 import com.morgana.protocol.ServerPacket
 import kotlin.math.max
 
+/** A permille bonus as a percent label: `380` -> `38`, `385` -> `38.5`. */
+private fun permilleText(permille: Int): String =
+    if (permille % 10 == 0) (permille / 10).toString() else "${permille / 10}.${permille % 10}"
+
+/** Header suffix describing the slower bonus above a soft cap, or empty when there is none. */
+private fun softCapNote(softCapLevel: Int, tailPermille: Int): String =
+    if (softCapLevel <= 1) "" else ", +${permilleText(tailPermille)}% after Lv $softCapLevel"
+
 /**
  * Dedicated RPG-themed window for Weapon Mastery, Skill Mastery, Single-Tier Food Offline Training,
  * and Daily-Capped Online AFK Training.
@@ -234,7 +242,7 @@ class MasteryAndTrainingWindow(
                 pad(8f)
                 defaults().left().padBottom(4f)
             }
-            wpCard.add(VisLabel("Weapon Mastery (+${wpCfg.damageBonusPercentPerLevel}% dmg / level)").apply {
+            wpCard.add(VisLabel("Weapon Mastery (+${wpCfg.damageBonusPercentPerLevel}% dmg / level${softCapNote(wpCfg.softCapLevel, wpCfg.tailDamagePermillePerLevel)})").apply {
                 color = Color(0.95f, 0.82f, 0.45f, 1f)
             }).growX().row()
 
@@ -246,8 +254,8 @@ class MasteryAndTrainingWindow(
             for ((typeId, typeName) in types) {
                 val lv = ch.weaponProficiencyLevel(typeId)
                 val hits = ch.weaponProficiencyHitsFor(typeId)
-                val need = max(1, wpCfg.hitsPerLevel) * lv
-                val bonus = (lv - 1) * wpCfg.damageBonusPercentPerLevel
+                val need = wpCfg.toNext(lv)
+                val bonus = permilleText(wpCfg.bonusPermille(lv))
                 val focused = ts.focusKind == TrainingFocusKind.WEAPON && ts.focusId == typeId
                 val row = VisTable()
                 val prog = if (lv >= wpCfg.maxLevel) "MAX" else "$hits / $need"
@@ -277,7 +285,7 @@ class MasteryAndTrainingWindow(
                 pad(8f)
                 defaults().left().padBottom(4f)
             }
-            smCard.add(VisLabel("Skill Mastery (+${smCfg.damagePercentPerLevel}% dmg / level)").apply {
+            smCard.add(VisLabel("Skill Mastery (+${smCfg.damagePercentPerLevel}% dmg / level${softCapNote(smCfg.softCapLevel, smCfg.tailDamagePermillePerLevel)})").apply {
                 color = Color(0.95f, 0.82f, 0.45f, 1f)
             }).growX().row()
 
@@ -290,8 +298,8 @@ class MasteryAndTrainingWindow(
                 for (sk in skills) {
                     val lv = ch.skillMasteryLevel(sk.id)
                     val progVal = ch.skillMasteryProgressFor(sk.id)
-                    val need = max(1, smCfg.usesPerLevel) * lv
-                    val bonus = (lv - 1) * smCfg.damagePercentPerLevel
+                    val need = smCfg.toNext(lv)
+                    val bonus = permilleText(smCfg.bonusPermille(lv))
                     val focused = ts.focusKind == TrainingFocusKind.SKILL && ts.focusId == sk.id.toString()
                     val row = VisTable()
                     val prog = if (lv >= smCfg.maxLevel) "MAX" else "$progVal / $need"

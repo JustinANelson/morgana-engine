@@ -104,6 +104,9 @@ internal fun WorldSimulation.formatEventText(player: CharacterState, raw: String
                 "guildtag" -> player.guildId?.let { guilds[it]?.tag }.orEmpty()
                 "guildmotd" -> player.guildId?.let { guilds[it]?.motd }.orEmpty()
                 "guildwins" -> (player.guildId?.let { guilds[it]?.warWins } ?: 0).toString()
+                "guildlevel" -> (player.guildId?.let { guilds[it] }?.let { g -> game.definition.guildDonations?.levelFor(g.contributionPoints) } ?: 0).toString()
+                "guildpoints" -> (player.guildId?.let { guilds[it]?.contributionPoints } ?: 0L).toString()
+                "mycontribution" -> (player.guildId?.let { guilds[it]?.memberContributions?.get(player.id) } ?: 0L).toString()
                 else -> player.stringVariables[token]
                     ?: worldStringVariables[token]
                     ?: player.variables[token]?.toString()
@@ -482,7 +485,8 @@ internal fun WorldSimulation.runEventSteps(
                 )
             }
             is EventCommand.Rebirth, EventCommand.Promote, is EventCommand.ArenaQueue,
-            is EventCommand.UpgradeGear, is EventCommand.RepairGear, is EventCommand.RespecAttributes -> runSystemCommand(characterId, cmd, out)
+            is EventCommand.UpgradeGear, is EventCommand.RepairGear, is EventCommand.RespecAttributes,
+            is EventCommand.GuildDonate, EventCommand.GuildContributions -> runSystemCommand(characterId, cmd, out)
             is EventCommand.TeachSpell -> {
                 val spell = spells[cmd.spellId]
                 if (spell != null && cmd.spellId !in player.knownSpellIds && player.level >= spell.levelReq && (spell.classReqIds.isEmpty() || player.classId in spell.classReqIds) && spellRefusal(player, spell) == null) {

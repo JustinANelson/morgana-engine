@@ -205,7 +205,7 @@ private fun WorldSimulation.stepFreeProjectile(proj: MapProjectile, mapId: Int, 
             if (segmentDistance2(proj.px, proj.py, nx, ny, npc.bodyX(ts) + reachNpc.shiftTilesX * ts + ts / 2f, npc.bodyY(ts) + reachNpc.shiftTilesY * ts + ts / 2f) > reach2) continue
             applyDamageToNpc(attacker, npc, proj.damage, isCrit = proj.crit, out = out)
             if (proj.crit) actionCrit(attacker, out)
-            if (proj.actionSkillId > 0) onActionCombatHitLanded(attacker.id, proj.actionSkillId, out)
+            if (proj.actionSkillId > 0) onActionCombatHitLanded(attacker.id, proj.actionSkillId, out, target = npc)
             hitSomething = true
             hitIds = hitIds + npc.instanceId
             if (!proj.pierce) break
@@ -1056,9 +1056,9 @@ internal fun WorldSimulation.weaponProficiencyDamageMultiplierPercent(
     weaponType: String
 ): Int {
     val cfg = game.definition.weaponProficiency ?: return 100
-    if (!cfg.enabled || weaponType.isBlank() || cfg.damageBonusPercentPerLevel <= 0) return 100
+    if (!cfg.enabled || weaponType.isBlank()) return 100
     val lv = player.weaponProficiencyLevel(weaponType).coerceAtMost(cfg.maxLevel)
-    return 100 + (lv - 1).coerceAtLeast(0) * cfg.damageBonusPercentPerLevel
+    return 100 + cfg.bonusPermille(lv) / 10
 }
 
 /** One landed weapon hit: wears the weapon (when `durability` is configured), then advances weapon proficiency. */
@@ -1081,7 +1081,7 @@ internal fun WorldSimulation.awardWeaponProficiencyHit(
     val player = players[characterId] ?: return
     val curLv = player.weaponProficiencyLevel(weaponType)
     if (curLv >= cfg.maxLevel) return
-    val needed = max(1, cfg.hitsPerLevel) * curLv
+    val needed = cfg.toNext(curLv)
     val nextHits = player.weaponProficiencyHitsFor(weaponType) + 1
     val typeName = cfg.weaponTypes.firstOrNull { it.id == weaponType }?.name
         ?: weaponType.replaceFirstChar { it.uppercase() }
@@ -1550,9 +1550,11 @@ internal fun WorldSimulation.awardPartyOrSoloExperience(
     }
 }
 
-/** [xp] plus the percent bonus from the gems socketed into [player]'s worn gear. */
+/** [xp] plus the percent bonuses from the gems socketed into [player]'s worn gear and from their guild's level. */
 internal fun WorldSimulation.withGemXpBonus(player: CharacterState, xp: Long): Long {
-    val pct = (players[player.id] ?: player).equipment.totalGemXpPercent(items, game.definition.gearRules)
+    val live = players[player.id] ?: player
+    val pct = live.equipment.totalGemXpPercent(items, game.definition.gearRules) +
+        (guildLevelPerks(live)?.xpPercent ?: 0)
     return if (pct <= 0) xp else xp * (100 + pct) / 100
 }
 

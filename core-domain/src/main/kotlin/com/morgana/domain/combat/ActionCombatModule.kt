@@ -547,7 +547,7 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
         val result = HitResult(crit, electric)
         if (damage > 0) {
             sim.applyDamageToNpc(player, npc, damage, crit, out)
-            sim.onActionCombatHitLanded(player.id, st.skillId, out)
+            sim.onActionCombatHitLanded(player.id, st.skillId, out, target = npc)
         }
         if (damage > 0 && hit.chainTargets > 0 && hit.chainRadiusPixels > 0) chainLightning(sim, player, npc, damage * hit.chainDamagePercent / 100, hit, out)
         // Dual-wielding works under action combat as it does under realtime: each landed melee hit may be followed by a second
