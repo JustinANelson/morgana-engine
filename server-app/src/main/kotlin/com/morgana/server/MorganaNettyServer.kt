@@ -23,6 +23,7 @@ import io.netty.handler.codec.http.HttpObjectAggregator
 import io.netty.handler.codec.http.HttpServerCodec
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame
 import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler
+import io.netty.handler.codec.http.websocketx.extensions.compression.WebSocketServerCompressionHandler
 import io.netty.handler.ssl.OptionalSslHandler
 import io.netty.handler.ssl.SslHandler
 import io.netty.handler.timeout.IdleStateEvent
@@ -177,6 +178,10 @@ class MorganaNettyServer(
             // The browser client's own page and scripts when this server hosts it, and a 404 for any other plain request
             // (the WebSocket upgrade passes through).
             pipeline.addLast("webClient", webClientHandler)
+            // permessage-deflate: only used when the client offers it (every browser does). The text frames are JSON, and a map is
+            // about 500 KB of it on the wire but about 25 KB deflated, so this is what keeps map loads and border crossings quick.
+            // It must sit before the protocol handler so it can negotiate the extension during the upgrade.
+            pipeline.addLast("wsCompression", WebSocketServerCompressionHandler())
             pipeline.addLast("websocket", WebSocketServerProtocolHandler("/", null, true, WEBSOCKET_MAX_BYTES))
             pipeline.addLast("textFrames", TextFrameCodec())
         } else {

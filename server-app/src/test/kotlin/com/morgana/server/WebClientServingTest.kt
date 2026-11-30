@@ -99,6 +99,42 @@ class WebClientServingTest {
         }
     }
 
+    /** The upgrade response headers for a handshake that sends [extensionHeader] (or none). */
+    private fun handshake(port: Int, extensionHeader: String?): String {
+        java.net.Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 5000
+            val request = buildString {
+                append("GET / HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n")
+                append("Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n")
+                if (extensionHeader != null) append("Sec-WebSocket-Extensions: $extensionHeader\r\n")
+                append("\r\n")
+            }
+            socket.getOutputStream().write(request.toByteArray())
+            socket.getOutputStream().flush()
+            val head = StringBuilder()
+            val input = socket.getInputStream()
+            while (!head.endsWith("\r\n\r\n")) {
+                val b = input.read()
+                if (b < 0) break
+                head.append(b.toChar())
+            }
+            return head.toString()
+        }
+    }
+
+    @Test
+    fun `a client that offers permessage-deflate gets compression, one that does not still connects`(@TempDir dir: Path) {
+        MorganaServerRuntime.start(dir, port = 0, watchContent = false, webSocketPort = 0).use { server ->
+            val port = server.webSocketPort!!
+            val offered = handshake(port, "permessage-deflate; client_max_window_bits")
+            assertTrue(offered.startsWith("HTTP/1.1 101"), offered)
+            assertTrue(offered.contains("permessage-deflate", ignoreCase = true), "maps are about 25x smaller deflated:\n$offered")
+            val plain = handshake(port, null)
+            assertTrue(plain.startsWith("HTTP/1.1 101"), plain)
+            assertTrue(!plain.contains("permessage-deflate", ignoreCase = true), "no extension unless the client asks:\n$plain")
+        }
+    }
+
     @Test
     fun `a server without a web folder does not serve pages`(@TempDir dir: Path) {
         MorganaServerRuntime.start(dir, port = 0, watchContent = false, webSocketPort = 0).use { server ->
