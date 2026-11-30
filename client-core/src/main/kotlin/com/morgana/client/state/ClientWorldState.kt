@@ -579,11 +579,29 @@ class ClientWorldState {
     /** What the quest tracker needs to know about where the player is and what stands around them, or null before login. */
     fun questTrackerWorld(): com.morgana.client.ui.QuestTracker.World? {
         val ch = localCharacter ?: return null
+        val map = activeMap
+        val ts = (map?.tileSize ?: 32).coerceAtLeast(1)
+        val liveNpcs = ArrayList<com.morgana.client.ui.QuestTracker.Sighting>(npcsOnMap.size + 8)
+        for (npc in npcsOnMap.values) {
+            if (npc.isAlive) liveNpcs.add(com.morgana.client.ui.QuestTracker.Sighting(npc.npcId, npc.tileX, npc.tileY))
+        }
+        if (map != null && seamMaps.isNotEmpty()) {
+            for (seam in seamMaps) {
+                val offset = seamOffsetOf(seam.mapId) ?: continue
+                val offTilesX = kotlin.math.round(offset.first / ts.toFloat()).toInt()
+                val offTilesY = kotlin.math.round(offset.second / ts.toFloat()).toInt()
+                for (npc in seam.npcs) {
+                    if (npc.isAlive) {
+                        liveNpcs.add(com.morgana.client.ui.QuestTracker.Sighting(npc.npcId, npc.tileX + offTilesX, npc.tileY + offTilesY))
+                    }
+                }
+            }
+        }
         return com.morgana.client.ui.QuestTracker.World(
-            mapId = activeMap?.id ?: ch.position.mapId,
+            mapId = map?.id ?: ch.position.mapId,
             playerX = ch.position.tileX,
             playerY = ch.position.tileY,
-            npcs = npcsOnMap.values.filter { it.isAlive }.map { com.morgana.client.ui.QuestTracker.Sighting(it.npcId, it.tileX, it.tileY) },
+            npcs = liveNpcs,
             resources = resourcesOnMap.values.filter { !it.depleted }.map { com.morgana.client.ui.QuestTracker.Sighting(it.resourceId, it.tileX, it.tileY) },
             names = questNames(),
             guides = questGuides

@@ -94,9 +94,9 @@ object QuestTracker {
     }
 
     private fun located(text: String, current: Int, obj: QuestObjective, at: Sighting?, label: String, guide: QuestGuide?, world: World): Line =
-        if (at != null && (guide == null ||
-                abs(at.tileX - world.playerX) + abs(at.tileY - world.playerY) <= abs(guide.tileX - world.playerX) + abs(guide.tileY - world.playerY))
-        ) {
+        if (at != null) {
+            // Always prefer a live, alive AOI sighting over a server guide so a stale/respawning guide
+            // tile never overrides a real living target nearby.
             val dir = compassDirection(world.playerX, world.playerY, at.tileX, at.tileY)
             Line(text, current, obj.requiredCount, Waypoint(at.tileX, at.tileY, label), dir)
         } else if (guide != null) {

@@ -1644,7 +1644,7 @@ class MorganaWorldRenderer(
                 drawQuestDiamond(batch, cx, cy + ts * 0.85f + bob, 7f)
                 drawCenteredText(batch, wp.label, cx, cy + ts * 1.45f + bob, Color.GOLD)
             } else {
-                val margin = 16f
+                val margin = 22f
                 val dx = cx - camera.position.x
                 val dy = cy - camera.position.y
                 val maxRx = (halfW - margin).coerceAtLeast(1f)
@@ -1654,12 +1654,28 @@ class MorganaWorldRenderer(
                 val scale = minOf(sx, sy).coerceAtMost(1f)
                 val ex = (camera.position.x + dx * scale).coerceIn(left + margin, right - margin)
                 val ey = (camera.position.y + dy * scale).coerceIn(bottom + margin, top - margin)
-                drawQuestDiamond(batch, ex, ey, 5f)
-                val labelY = if (ey > top - 28f) ey - 10f else ey + 14f
-                drawCenteredText(batch, wp.label, ex.coerceIn(left + 44f, right - 44f), labelY, Color.GOLD)
+                val angleDeg = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
+                drawQuestPointer(batch, ex, ey, angleDeg)
+                val labelY = if (ey > top - 34f) ey - 12f else ey + 16f
+                drawCenteredText(batch, wp.label, ex.coerceIn(left + 52f, right - 52f), labelY, Color.GOLD)
             }
         }
         font.color = Color.WHITE
+    }
+
+    /** Draws a gold directional chevron pointing toward an off-screen quest objective at [angleDeg]. */
+    private fun drawQuestPointer(batch: SpriteBatch, cx: Float, cy: Float, angleDeg: Float) {
+        val len = 10f
+        val thick = 3f
+        val arm1 = angleDeg + 145f
+        val arm2 = angleDeg - 145f
+        batch.setColor(0f, 0f, 0f, 0.75f)
+        batch.draw(assets.whitePixel, cx - 1f, cy - (thick + 2f) * 0.5f, 1f, (thick + 2f) * 0.5f, len + 2f, thick + 2f, 1f, 1f, arm1)
+        batch.draw(assets.whitePixel, cx - 1f, cy - (thick + 2f) * 0.5f, 1f, (thick + 2f) * 0.5f, len + 2f, thick + 2f, 1f, 1f, arm2)
+        batch.setColor(1f, 0.84f, 0.2f, 1f)
+        batch.draw(assets.whitePixel, cx, cy - thick * 0.5f, 0f, thick * 0.5f, len, thick, 1f, 1f, arm1)
+        batch.draw(assets.whitePixel, cx, cy - thick * 0.5f, 0f, thick * 0.5f, len, thick, 1f, 1f, arm2)
+        batch.color = Color.WHITE
     }
 
     private fun drawQuestDiamond(batch: SpriteBatch, cx: Float, cy: Float, half: Float) {

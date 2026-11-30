@@ -93,4 +93,31 @@ class QuestGuidesTest {
         assertEquals(-2 to 2, g.tileX to g.tileY, "points directly across seamless seam to West's closer spawn")
         assertEquals("West", g.targetMapName)
     }
+
+    @Test
+    fun `liveTargets skips dead spawns right next to player and picks nearest living target`() {
+        val west = MapDefinition(
+            id = 10, name = "West", width = 10, height = 10, worldX = 0, worldY = 0,
+            neighbors = MapNeighborLinks(eastMapId = 11),
+            npcSpawns = listOf(MapNpcSpawnSlot(0, npcId = 99, spawnX = 8, spawnY = 2)),
+            cells = MutableList(100) { MapCell() }
+        )
+        val east = MapDefinition(
+            id = 11, name = "East", width = 10, height = 10, worldX = 10, worldY = 0,
+            neighbors = MapNeighborLinks(westMapId = 10),
+            npcSpawns = listOf(
+                MapNpcSpawnSlot(0, npcId = 99, spawnX = 2, spawnY = 2),
+                MapNpcSpawnSlot(1, npcId = 99, spawnX = 9, spawnY = 9)
+            ),
+            cells = MutableList(100) { MapCell() }
+        )
+        val world = mapOf(10 to west, 11 to east)
+        val defs = mapOf(1 to quest(QuestObjectiveType.KILL_NPC, 99))
+        // The spawn at East (2, 2) right next to player (1, 2) is dead; only West (8, 2) is alive at (7, 3).
+        val g = QuestGuides.compute(world, 11, 1, 2, active(), defs) { mid, _, _ ->
+            if (mid == 10) listOf(7 to 3) else emptyList()
+        }.single()
+        assertEquals(-3 to 3, g.tileX to g.tileY, "skips dead local spawn and points to live mob on West")
+        assertEquals("West", g.targetMapName)
+    }
 }

@@ -2,6 +2,10 @@
 
 ## 2026-11-29
 
+* **Fix** - **End-to-end live quest pathing, seamless border tracking & directional off-screen pointers** (`core-domain`, `server-app`, `client-core`):
+  - `core-domain` (`map/QuestGuides.kt`, `QuestGuidesTest.kt`) & `server-app` (`MorganaWorldCoordinator.kt`): Added `liveTargets` callback to `QuestGuides.compute` backed by live `simulation.mapNpcs` (`isAlive`) and `simulation.mapResources` (`!depleted`), and wired `sendQuestGuides` into `PlayerMoved` (refreshing on map border crossings and every 6 tiles walked) so guides never point at dead mob spawn tiles or go stale while walking across seamless maps (`QuestGuidesTest` `6/6` passed).
+  - `client-core` (`ui/QuestTracker.kt`, `state/ClientWorldState.kt`, `render/MorganaWorldRenderer.kt`): Prioritized live AOI sightings over server guides, included living `seamMaps` NPCs across seamless borders in `questTrackerWorld()`, and replaced off-screen edge diamonds with gold directional chevrons pointing along the exact objective heading (`QuestTrackerTest` `9/9` passed).
+
 * **Add** - **Noise-clustered resource generation & topographic elevation heatmap pipeline** (`map-builder`):
   - `map-builder` (`MapRecipe.kt`, `MapCompiler.kt`, `MapCompilerTest.kt`): Extended `NodesOp` with optional world-space fBm noise clustering (`noiseScale`, `noiseOctaves`, `noisePersistence`, `noiseWarp`, `noiseThreshold`, `noiseBias`), `ridged` mineral vein seams, and elevation-band gating (`elevationField`, `elevationMin`, `elevationMax`) backed by stored `WorldGenOp` / `NoiseOp` / `ElevationMapOp` fields.
   - `map-builder` (`ElevationHeatmap.kt`, `MapRecipe.kt`, `MapBuilderCli.kt`): Added `ElevationMapOp` (`@SerialName("elevationMap")`) to load external PNG elevation heightmaps (with bilinear world-space sampling and optional fBm noise blending) into a stored terrain field, plus `ElevationHeatmap.renderSingle`/`renderWorld` and the `heatmap` CLI command (`--out`, `--field`, `--overlay-resources`) and `build --heatmap <dir>` flag to export color-coded topographic elevation heatmaps with terrace contour lines and resource-node overlays (`MapCompilerTest` `22/22` passed).

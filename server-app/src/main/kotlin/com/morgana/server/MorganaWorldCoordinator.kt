@@ -3106,17 +3106,36 @@ class MorganaWorldCoordinator(
     /** What each online character's quest guides were last worked out from (map and quest progress), so they are re-sent only on a change. */
     private val questGuideKeys = HashMap<String, Int>()
 
-    /** Sends [character] directions to quest targets on other maps when their map or quest progress changed since the last send. */
-    private fun sendQuestGuides(character: CharacterState) {
+    /** Sends [character] directions to quest targets when their map, coarse position, or quest progress changed. */
+    private fun sendQuestGuides(character: CharacterState, force: Boolean = false) {
         val session = sessionByCharacterId[character.id] ?: return
         val active = character.quests.values.filter { it.status == com.morgana.domain.event.QuestStatus.IN_PROGRESS }
-        val key = 31 * character.position.mapId + active.map { it.questId to it.objectiveCounts }.hashCode()
-        if (questGuideKeys[character.id] == key) return
+        val pos = character.position
+        val bucketX = pos.tileX / 6
+        val bucketY = pos.tileY / 6
+        val key = listOf(pos.mapId, bucketX, bucketY, active.map { it.questId to it.objectiveCounts }).hashCode()
+        if (!force && questGuideKeys[character.id] == key) return
         questGuideKeys[character.id] = key
         val fixed = simulation.maps.filterKeys { !com.morgana.domain.sim.MapInstances.isInstanceId(it) }
         val guides = com.morgana.domain.map.QuestGuides.compute(
-            fixed, character.position.mapId, character.position.tileX, character.position.tileY, active.associateBy { it.questId }, simulation.quests
-        )
+            fixed, pos.mapId, pos.tileX, pos.tileY, active.associateBy { it.questId }, simulation.quests
+        ) { mid, type, targetId ->
+            when (type) {
+                com.morgana.domain.event.QuestObjectiveType.KILL_NPC,
+                com.morgana.domain.event.QuestObjectiveType.TALK_TO_NPC ->
+                    simulation.mapNpcs[mid]
+                        ?.filter { it.isAlive && it.npcId == targetId }
+                        ?.map { it.tileX to it.tileY }
+                        ?: emptyList()
+                com.morgana.domain.event.QuestObjectiveType.HARVEST_RESOURCE ->
+                    simulation.mapResources[mid]
+                        ?.entries
+                        ?.filter { !it.value.depleted && it.value.resourceId == targetId }
+                        ?.map { it.key.x to it.key.y }
+                        ?: emptyList()
+                else -> emptyList()
+            }
+        }
         session.send(ServerPacket.QuestGuides(guides))
     }
 
@@ -3132,13 +3151,15 @@ class MorganaWorldCoordinator(
                     tips.onCharacterUpdated(ev.character.id)
                 }
                 is WorldSimulationEvent.PlayerMoved -> {
-                    if (ev.previousMapId != ev.currentMapId) {
+                    val changedMap = ev.previousMapId != ev.currentMapId
+                    if (changedMap) {
                         broadcastToMap(ev.previousMapId, ServerPacket.PlayerLeftMap(ev.character.id, ev.previousMapId))
                         lastEntityTile.remove("p:${ev.character.id}")
                         lastPlayerSent.remove(ev.character.id)
                         sessionByCharacterId[ev.character.id]?.let { sendFullMapSnapshotTo(it, ev.currentMapId) }
                         viewerAreas[ev.character.id] = Triple(ev.currentMapId, ev.character.position.tileX, ev.character.position.tileY)
                     }
+                    sendQuestGuides(ev.character, force = changedMap)
                     if (index !in superseded) broadcastPlayerUpdate(ev.character)
                     syncViewerArea(ev.character)
                 }

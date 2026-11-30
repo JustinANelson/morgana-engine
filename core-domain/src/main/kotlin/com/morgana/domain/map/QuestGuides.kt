@@ -24,7 +24,8 @@ object QuestGuides {
         tileX: Int,
         tileY: Int,
         quests: Map<Int, PlayerQuestState>,
-        definitions: Map<Int, QuestDefinition>
+        definitions: Map<Int, QuestDefinition>,
+        liveTargets: ((mapId: Int, type: QuestObjectiveType, targetId: Int) -> List<Pair<Int, Int>>)? = null
     ): List<QuestGuide> {
         val here = maps[mapId] ?: return emptyList()
         val seamless = seamlessComponent(maps, here)
@@ -45,24 +46,30 @@ object QuestGuides {
                 if (targets.isEmpty()) continue
 
                 // 1. If any target map is in the same contiguous seamless world grid, pick the globally nearest
-                //    target in world-space so the waypoint never jumps when crossing seamless map borders.
+                //    LIVE target in world-space so the waypoint never jumps on borders or points at dead/depleted spawns.
                 val seamlessTargets = targets.filter { it in seamless }
                 if (seamlessTargets.isNotEmpty() && seamless.size > 1) {
-                    val best = seamlessTargets.asSequence().flatMap { tid ->
-                        val m = maps.getValue(tid)
-                        val mWX = m.worldX ?: return@flatMap emptySequence()
-                        val mWY = m.worldY ?: return@flatMap emptySequence()
-                        val pts = if (obj.type == QuestObjectiveType.VISIT_MAP) {
-                            if (tid == mapId) emptyList() else listOf(m.width / 2 to m.height / 2)
-                        } else {
-                            localTiles(m, obj.type, obj.targetId)
-                        }
-                        pts.asSequence().map { (tx, ty) ->
-                            val wx = mWX + tx
-                            val wy = mWY + ty
-                            Triple(m, wx - hereWX to wy - hereWY, abs(wx - playerWX) + abs(wy - playerWY))
-                        }
-                    }.minWithOrNull(compareBy<Triple<MapDefinition, Pair<Int, Int>, Int>>({ it.third }, { it.first.id }, { it.second.second }, { it.second.first }))
+                    fun pickBestSeamless(useLive: Boolean): Triple<MapDefinition, Pair<Int, Int>, Int>? =
+                        seamlessTargets.asSequence().flatMap { tid ->
+                            val m = maps.getValue(tid)
+                            val mWX = m.worldX ?: return@flatMap emptySequence()
+                            val mWY = m.worldY ?: return@flatMap emptySequence()
+                            val pts = if (obj.type == QuestObjectiveType.VISIT_MAP) {
+                                if (tid == mapId) emptyList() else listOf(m.width / 2 to m.height / 2)
+                            } else if (useLive && liveTargets != null) {
+                                liveTargets(tid, obj.type, obj.targetId)
+                            } else {
+                                localTiles(m, obj.type, obj.targetId)
+                            }
+                            pts.asSequence().map { (tx, ty) ->
+                                val wx = mWX + tx
+                                val wy = mWY + ty
+                                Triple(m, wx - hereWX to wy - hereWY, abs(wx - playerWX) + abs(wy - playerWY))
+                            }
+                        }.minWithOrNull(compareBy<Triple<MapDefinition, Pair<Int, Int>, Int>>({ it.third }, { it.first.id }, { it.second.second }, { it.second.first }))
+
+                    val best = (if (liveTargets != null) pickBestSeamless(useLive = true) else null)
+                        ?: pickBestSeamless(useLive = false)
                     if (best != null) {
                         val (targetMap, rel, _) = best
                         out.add(QuestGuide(state.questId, index, mapId, rel.first, rel.second, targetMap.name, targetMap.name))
@@ -71,7 +78,9 @@ object QuestGuides {
                 }
 
                 if (mapId in targets) {
-                    val local = localTiles(here, obj.type, obj.targetId)
+                    val livePts = liveTargets?.invoke(mapId, obj.type, obj.targetId).orEmpty()
+                    val candidates = livePts.ifEmpty { localTiles(here, obj.type, obj.targetId) }
+                    val local = candidates
                         .minWithOrNull(compareBy<Pair<Int, Int>>({ abs(it.first - tileX) + abs(it.second - tileY) }, { it.second }, { it.first }))
                         ?: continue
                     out.add(QuestGuide(state.questId, index, mapId, local.first, local.second, here.name, here.name))
