@@ -103,7 +103,9 @@ object DungeonHudModel {
         mapName: String,
         hasGenerator: Boolean,
         hasAliveBoss: Boolean,
-        hasGeneratorBoss: Boolean = false
+        hasGeneratorBoss: Boolean = false,
+        levelRange: Pair<Int, Int>? = null,
+        moralLabel: String? = null
     ): ToastNotice {
         val badge = floorBadge(mapName, hasGenerator, hasAliveBoss, hasGeneratorBoss)
         if (badge != null) {
@@ -114,7 +116,16 @@ object DungeonHudModel {
             }
         }
         val clean = mapName.trim().ifEmpty { "Unknown Area" }
-        return ToastNotice("Entered $clean", ToastKind.INFO)
+        val meta = buildList {
+            if (levelRange != null) {
+                val (lo, hi) = levelRange
+                add(if (lo == hi) "Lv $lo" else "Lv $lo-$hi")
+            }
+            if (!moralLabel.isNullOrBlank()) add(moralLabel)
+        }
+        val suffix = if (meta.isNotEmpty()) " (${meta.joinToString(" · ")})" else ""
+        val kind = if (moralLabel == "PvP") ToastKind.WARNING else ToastKind.INFO
+        return ToastNotice("Entered $clean$suffix", kind)
     }
 
     fun bossDefeatedToast(

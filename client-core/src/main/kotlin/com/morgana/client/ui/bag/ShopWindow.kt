@@ -372,7 +372,7 @@ class ShopWindow(
         if (def.description.isNotBlank()) detail.add(BagUi.wrapped(def.description, Tone.MUTED)).width(textW).left().padLeft(4f).padBottom(4f).row()
         val slot = def.equipmentSlotOrNull()
         val worn = slot?.let { ch.equipment.getEquipped(it) }?.let { itemMap[it.itemId] }
-        val compare = ItemInfo.wornFor(def, ch.equipment, itemMap)?.let { ItemInfo.compareLines(def, null, 0, it, names()) }.orEmpty()
+        val compare = ItemInfo.wornFor(def, ch.equipment, itemMap)?.let { ItemInfo.compareLines(def, null, 0, it, names(), items = itemMap) }.orEmpty()
         for (line in ItemInfo.describe(def, worn, itemMap, names(), wearer(ch), spells = spells()) + compare) {
             detail.add(BagUi.wrapped(line.text, line.tone)).width(textW).left().padLeft(4f).row()
         }

@@ -193,8 +193,16 @@ object ItemInfo {
         return WornGear(stack, stack?.let { items[it.itemId] })
     }
 
-    /** The stats a piece of gear adds, in display order, with rolled affixes and plus levels counted (the base-only view hides them). */
-    private fun gearStats(def: ItemDefinition, rolls: ItemRolls?, plus: Int, names: StatNames, rules: GearRules = GearRules.DEFAULT): LinkedHashMap<String, Int> {
+    /** The stats a piece of gear adds, in display order, with rolled affixes, plus levels, and socketed gems counted. */
+    private fun gearStats(
+        def: ItemDefinition,
+        rolls: ItemRolls?,
+        plus: Int,
+        names: StatNames,
+        rules: GearRules = GearRules.DEFAULT,
+        sockets: List<Int> = emptyList(),
+        items: Map<Int, ItemDefinition> = emptyMap()
+    ): LinkedHashMap<String, Int> {
         val out = LinkedHashMap<String, Int>()
         var damage = def.attackDamage
         var defense = def.armorDefense
@@ -217,6 +225,13 @@ object ItemInfo {
             AffixStat.LIFE_LEECH_PERCENT,
             AffixStat.MAGIC_FIND_PERCENT -> {}
         }
+        for (gemId in sockets) {
+            if (gemId <= 0) continue
+            val gem = items[gemId]?.gem ?: continue
+            damage += gem.attackDamage
+            defense += gem.armorDefense
+            gem.attributeBonuses.forEach { (k, v) -> attrs[k] = (attrs[k] ?: 0) + v }
+        }
         out["Damage"] = damage
         out["Defense"] = defense
         attrs.forEach { (k, v) -> out[names.attribute(k)] = v }
@@ -225,8 +240,8 @@ object ItemInfo {
     }
 
     /**
-     * "What changes if I wear this": the net change in every stat against what is worn now, rolled affixes and plus levels
-     * included. Empty when [def] is not gear.
+     * "What changes if I wear this": the net change in every stat against what is worn now, rolled affixes, plus levels,
+     * and socketed gems/runes included. Empty when [def] is not gear.
      */
     fun compareLines(
         def: ItemDefinition,
@@ -234,15 +249,17 @@ object ItemInfo {
         plus: Int,
         worn: WornGear,
         names: StatNames,
-        rules: GearRules = GearRules.DEFAULT
+        rules: GearRules = GearRules.DEFAULT,
+        sockets: List<Int> = emptyList(),
+        items: Map<Int, ItemDefinition> = emptyMap()
     ): List<InfoLine> {
-        val mine = gearStats(def, rolls, plus, names, rules)
+        val mine = gearStats(def, rolls, plus, names, rules, sockets, items)
         val wornStack = worn.stack
         val wornDef = worn.def
         if (wornStack == null || wornDef == null) {
             return listOf(InfoLine("Nothing worn in this slot: wearing this adds all of the above.", Tone.GOOD))
         }
-        val theirs = gearStats(wornDef, wornStack.rolls, wornStack.plus, names, rules)
+        val theirs = gearStats(wornDef, wornStack.rolls, wornStack.plus, names, rules, wornStack.sockets, items)
         val out = ArrayList<InfoLine>()
         for (key in (mine.keys + theirs.keys).distinct()) {
             val delta = (mine[key] ?: 0) - (theirs[key] ?: 0)
@@ -274,7 +291,7 @@ object ItemInfo {
             kind = rolledKind(def, rolls, loot) + if (amount > 1) "  x$amount" else "",
             description = def.description,
             lines = describe(def, equipped, items, names, wearer, rolls, plus, spells, rules) +
-                (worn?.let { compareLines(def, rolls, plus, it, names, rules) } ?: emptyList()) +
+                (worn?.let { compareLines(def, rolls, plus, it, names, rules, sockets, items) } ?: emptyList()) +
                 durabilityLines(durability, rules.brokenPercent) +
                 socketLines(sockets, items, names) +
                 gemLines(def, names) +

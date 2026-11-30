@@ -2,6 +2,12 @@
 
 ## 2026-11-29
 
+* **Improve** - **Mobile/indie MMO QoL pass: auto-loot default, Global chat default, zone level banners & socket-aware gear comparisons** (`client-core`):
+  - `client-core` (`access/AccessibilitySettings.kt`, `AccessibilityTest.kt`): Defaulted `autoLoot` to `true` (persisting `false` only if explicitly disabled) so mobile/web players automatically pick up nearby drops out of the box.
+  - `client-core` (`ui/ChatViews.kt`, `ui/PlayerHudAndWindows.kt`): Switched `ChatView.ALL` and the default chat channel dropdown from `ChatChannel.MAP` to `ChatChannel.GLOBAL` so players across adjacent seamless maps immediately hear each other.
+  - `client-core` (`ui/DungeonHudModel.kt`, `state/ClientWorldState.kt`): Enabled zone-entry toasts on seamless overland map crossings too, formatting hostile spawn level ranges (`Lv X-Y`) and `PvP`/`Arena` badges (`Entered Amberwood Weald (Lv 2-5)`).
+  - `client-core` (`ui/bag/BagModels.kt`, `ui/bag/ShopWindow.kt`): Included socketed gem/rune bonuses (`ItemStack.sockets`) in `gearStats` and `compareLines` so equipped-gear stat diffs account for base stats, `+` enhancement, rolled affixes, and socketed runes (`48/48` `client-core` tests passed).
+
 * **Fix** - **End-to-end live quest pathing, seamless border tracking & directional off-screen pointers** (`core-domain`, `server-app`, `client-core`):
   - `core-domain` (`map/QuestGuides.kt`, `QuestGuidesTest.kt`) & `server-app` (`MorganaWorldCoordinator.kt`): Added `liveTargets` callback to `QuestGuides.compute` backed by live `simulation.mapNpcs` (`isAlive`) and `simulation.mapResources` (`!depleted`), and wired `sendQuestGuides` into `PlayerMoved` (refreshing on map border crossings and every 6 tiles walked) so guides never point at dead mob spawn tiles or go stale while walking across seamless maps (`QuestGuidesTest` `6/6` passed).
   - `client-core` (`ui/QuestTracker.kt`, `state/ClientWorldState.kt`, `render/MorganaWorldRenderer.kt`): Prioritized live AOI sightings over server guides, included living `seamMaps` NPCs across seamless borders in `questTrackerWorld()`, and replaced off-screen edge diamonds with gold directional chevrons pointing along the exact objective heading (`QuestTrackerTest` `9/9` passed).

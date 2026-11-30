@@ -412,14 +412,14 @@ class AccessibilityControllerTest {
     }
 
     @Test
-    fun `auto-loot is off by default, saved when chosen and reported as its own change`() {
+    fun `auto-loot is on by default, saved when toggled and reported as its own change`() {
         val store = MemoryKeyValueStore()
         val (c, changes) = controller(store = store)
-        assertFalse(c.current.autoLoot)
-        c.setAutoLoot(true)
+        assertTrue(c.current.autoLoot)
+        c.setAutoLoot(false)
         assertEquals(listOf(com.morgana.client.access.AccessibilityController.Change.AUTO_LOOT), changes)
-        assertTrue(controller(store = store).first.current.autoLoot)
-        c.setAutoLoot(true)
+        assertFalse(controller(store = store).first.current.autoLoot)
+        c.setAutoLoot(false)
         assertEquals(1, changes.size)
     }
 

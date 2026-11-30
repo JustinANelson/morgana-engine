@@ -7,7 +7,7 @@ import com.morgana.protocol.ChatChannel
  * (the views that only read, like All, Whisper and System, send to Local). A new channel in the protocol (trade, say) is one more entry here.
  */
 enum class ChatView(val label: String, private val channels: Set<ChatChannel>?, val sendTo: ChatChannel) {
-    ALL("All", null, ChatChannel.MAP),
+    ALL("All", null, ChatChannel.GLOBAL),
     LOCAL("Local", setOf(ChatChannel.MAP, ChatChannel.EMOTE), ChatChannel.MAP),
     GLOBAL("Global", setOf(ChatChannel.GLOBAL, ChatChannel.BROADCAST), ChatChannel.GLOBAL),
     PARTY("Party", setOf(ChatChannel.PARTY), ChatChannel.PARTY),

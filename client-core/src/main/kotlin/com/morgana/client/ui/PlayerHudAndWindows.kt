@@ -411,7 +411,7 @@ class PlayerHudAndWindows(
         scroll.setFadeScrollBars(false)
         scroll.setScrollingDisabled(true, false)
         chatChannelBox.setItems(*ChatChannel.entries.toTypedArray())
-        chatChannelBox.selected = ChatChannel.MAP
+        chatChannelBox.selected = ChatChannel.GLOBAL
 
         // Top-Center Staff/GM Quick-Bar (hidden for non-staff and touch)
         gmQuickBar?.remove()

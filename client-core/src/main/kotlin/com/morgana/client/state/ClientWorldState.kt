@@ -1089,9 +1089,10 @@ class ClientWorldState {
                 if (mapChanged) {
                     val floorBossNpcId = snapshotMap.generator?.bossNpcId ?: 0
                     val lifeVitalId = lifeVitalId()
+                    val npcDefsById = catalog.npcs.associateBy { it.id }
                     val hasAliveBoss = com.morgana.client.ui.DungeonHudModel.activeBoss(
                         npcsOnMap = npcsOnMap.values,
-                        npcDefsById = catalog.npcs.associateBy { it.id },
+                        npcDefsById = npcDefsById,
                         lifeVitalId = lifeVitalId,
                         floorBossNpcId = floorBossNpcId
                     ) != null
@@ -1105,12 +1106,24 @@ class ClientWorldState {
                     )?.let { summary ->
                         pendingRunSummary = summary
                     }
-                    if (previousMap != null && (shift == null || snapshotMap.generator != null)) {
+                    if (previousMap != null && previousMap.id != snapshotMap.id) {
+                        val hostileLevels = snapshotMap.npcSpawns
+                            .mapNotNull { npcDefsById[it.npcId] }
+                            .filter { it.attackDamage > 0 && it.eventId == 0 && it.shopId == 0 }
+                            .map { it.level.coerceAtLeast(1) }
+                        val levelRange = if (hostileLevels.isNotEmpty()) hostileLevels.min() to hostileLevels.max() else null
+                        val moralLabel = when (snapshotMap.moral) {
+                            com.morgana.domain.map.MapMoral.OPEN_PVP -> "PvP"
+                            com.morgana.domain.map.MapMoral.ARENA -> "Arena"
+                            else -> null
+                        }
                         val notice = com.morgana.client.ui.DungeonHudModel.floorEntryToast(
                             mapName = snapshotMap.name,
                             hasGenerator = snapshotMap.generator != null,
                             hasAliveBoss = hasAliveBoss,
-                            hasGeneratorBoss = floorBossNpcId > 0
+                            hasGeneratorBoss = floorBossNpcId > 0,
+                            levelRange = levelRange,
+                            moralLabel = moralLabel
                         )
                         toasts.add(notice.text, notice.kind, com.morgana.client.ui.ToastClock.now())
                     }

@@ -71,7 +71,7 @@ data class AccessibilitySettings(
     val palette: ColourPalette = ColourPalette.DEFAULT,
     val reduceMotion: Boolean = false,
     val keys: KeyBindings = KeyBindings.DEFAULT,
-    val autoLoot: Boolean = false
+    val autoLoot: Boolean = true
 )
 
 class AccessibilityStore(private val store: KeyValueStore) {
@@ -81,7 +81,7 @@ class AccessibilityStore(private val store: KeyValueStore) {
         palette = ColourPalette.fromName(store.get(PALETTE)),
         reduceMotion = store.get(MOTION)?.let { it == "true" } ?: defaultReduceMotion,
         keys = KeyBindings.decode(store.get(KEYS)),
-        autoLoot = store.get(AUTO_LOOT) == "true"
+        autoLoot = store.get(AUTO_LOOT) != "false"
     )
 
     fun save(settings: AccessibilitySettings) {
