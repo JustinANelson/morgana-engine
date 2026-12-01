@@ -14,12 +14,28 @@ object WindowPlacement {
     /** How close (in stage units) an edge must be to another edge before it snaps to it. */
     const val SNAP_DISTANCE = 10f
 
-    /** [rect] moved the least amount needed to lie inside the stage; a window larger than the stage is pinned to its top-left. */
+    /**
+     * [rect] moved the least amount needed to lie inside the stage. A window larger than the stage is pinned to its top-right
+     * corner, so the title bar and the close button at its right end stay on screen (the part that overflows is the left and
+     * the bottom), whatever else is cut off.
+     */
     fun clamp(rect: WindowRect, stageWidth: Float, stageHeight: Float): WindowRect {
-        val x = if (rect.width >= stageWidth) 0f else rect.x.coerceIn(0f, stageWidth - rect.width)
+        val x = if (rect.width >= stageWidth) stageWidth - rect.width else rect.x.coerceIn(0f, stageWidth - rect.width)
         val y = if (rect.height >= stageHeight) stageHeight - rect.height else rect.y.coerceIn(0f, stageHeight - rect.height)
         return rect.copy(x = x, y = y)
     }
+
+    /** Whether [rect] is larger than the stage in either direction, so some of it cannot be on screen. */
+    fun isOversized(rect: WindowRect, stageWidth: Float, stageHeight: Float): Boolean =
+        rect.width > stageWidth || rect.height > stageHeight
+
+    /**
+     * The size a scrolling area inside a window may have so the whole window fits the stage: [wanted] but no more than the stage
+     * leaves after [margin] on both sides and the window's own [chrome] (title bar, buttons and padding around the area), and
+     * never below [minimum] so a tiny stage still gets a usable list.
+     */
+    fun fit(wanted: Float, stageSize: Float, chrome: Float, margin: Float = 12f, minimum: Float = 120f): Float =
+        wanted.coerceAtMost(stageSize - chrome - margin * 2f).coerceAtLeast(minimum.coerceAtMost(wanted))
 
     /**
      * [rect] after snapping: its edges jump to the stage's edges and to the edges of [others] that lie within [distance].

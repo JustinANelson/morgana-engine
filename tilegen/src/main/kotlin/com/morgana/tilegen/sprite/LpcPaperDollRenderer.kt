@@ -126,7 +126,10 @@ internal object LpcPaperDollRenderer {
         val offHandX: Int = 41,
         val offHandY: Int = 40,
         val swingPhase: Int = -1, // -1=none, 0=windup, 1=upper-sweep, 2=strike, 3=low-sweep, 4=follow, 5=recover
+        val harvestPhase: Int = -1, // -1=none, 0=overhead-windup, 1=down-drive, 2=impact, 3=recoil-recover
+        val isHarvest: Boolean = false,
         val castRaised: Boolean = false,
+        val castPhase: Int = -1, // -1=none, 0=gather, 1=spread-raise, 2=surge-thrust, 3=settle
         val bowDrawn: Boolean = false,
         val pickupDepth: Int = 0, // 0=none, 1..7 crouch pixels (feet stay grounded at FOOT_Y)
         val isRiding: Boolean = false
@@ -140,9 +143,9 @@ internal object LpcPaperDollRenderer {
                 val bob = if (f % 2 == 1) 1 else 0
                 Pose(
                     bodyDy = bob,
-                    mainHandX = if (isSide) CX - 2 else CX - 10,
+                    mainHandX = if (isSide) CX - 2 else CX - 11,
                     mainHandY = 41 + bob,
-                    offHandX = if (isSide) CX + 2 else CX + 9,
+                    offHandX = if (isSide) CX + 2 else CX + 10,
                     offHandY = 41 + bob
                 )
             }
@@ -151,9 +154,9 @@ internal object LpcPaperDollRenderer {
                 val beat = f % 4
                 val bob = if (beat == 1 || beat == 3) -1 else 0
                 val lStride = when (beat) {
-                    0 -> -0.8f
+                    0 -> -0.85f
                     1 -> 0f
-                    2 -> 0.8f
+                    2 -> 0.85f
                     else -> 0f
                 }
                 val rStride = -lStride
@@ -167,13 +170,13 @@ internal object LpcPaperDollRenderer {
                     rightLegStride = rStride,
                     leftArmSwing = -lStride,
                     rightArmSwing = -rStride,
-                    mainHandX = (if (isSide) CX - 2 + handDxL else CX - 10),
+                    mainHandX = (if (isSide) CX - 2 + handDxL else CX - 11),
                     mainHandY = 41 + bob + handDyL,
-                    offHandX = (if (isSide) CX + 2 + handDxR else CX + 9),
+                    offHandX = (if (isSide) CX + 2 + handDxR else CX + 10),
                     offHandY = 41 + bob + handDyR
                 )
             }
-            PaperDollAction.SLASH, PaperDollAction.THRUST, PaperDollAction.HARVEST -> {
+            PaperDollAction.SLASH, PaperDollAction.THRUST -> {
                 val phase = f % 6
                 val dx = when {
                     !isSide -> 0
@@ -187,24 +190,24 @@ internal object LpcPaperDollRenderer {
                 val bob = if (phase in 1..3) 1 else 0
                 val (mhx, mhy) = when (dir) {
                     Direction8.S -> when (phase) {
-                        0 -> (CX - 11) to (28 + bob)
-                        1 -> (CX - 12) to (34 + bob)
-                        2 -> (CX - 5) to (42 + bob)
-                        3 -> (CX - 2) to (43 + bob)
-                        4 -> (CX - 7) to (42 + bob)
-                        else -> (CX - 10) to (40 + bob)
+                        0 -> (CX - 12) to (27 + bob)
+                        1 -> (CX - 13) to (33 + bob)
+                        2 -> (CX - 4) to (42 + bob)
+                        3 -> (CX + 1) to (43 + bob)
+                        4 -> (CX - 6) to (42 + bob)
+                        else -> (CX - 11) to (40 + bob)
                     }
                     Direction8.N -> when (phase) {
-                        0 -> (CX - 11) to (28 + bob)
-                        1 -> (CX - 12) to (31 + bob)
-                        2 -> (CX - 8) to (29 + bob)
-                        3 -> (CX - 6) to (32 + bob)
+                        0 -> (CX - 12) to (27 + bob)
+                        1 -> (CX - 13) to (30 + bob)
+                        2 -> (CX - 7) to (28 + bob)
+                        3 -> (CX - 5) to (31 + bob)
                         4 -> (CX - 9) to (36 + bob)
-                        else -> (CX - 10) to (39 + bob)
+                        else -> (CX - 11) to (39 + bob)
                     }
                     else -> when (phase) {
                         0 -> (CX + 4 + dx) to (22 + bob)
-                        1 -> (CX - 6 + dx) to (30 + bob)
+                        1 -> (CX - 6 + dx) to (29 + bob)
                         2 -> (CX - 11 + dx) to (35 + bob)
                         3 -> (CX - 10 + dx) to (38 + bob)
                         4 -> (CX - 7 + dx) to (41 + bob)
@@ -214,19 +217,71 @@ internal object LpcPaperDollRenderer {
                 Pose(
                     bodyDy = bob,
                     bodyDx = dx,
-                    leftLegStride = if (phase in 1..3) 0.65f else if (phase == 0) -0.3f else 0.1f,
-                    rightLegStride = if (phase in 1..3) -0.55f else if (phase == 0) 0.25f else -0.1f,
+                    leftLegStride = if (phase in 1..3) 0.7f else if (phase == 0) -0.35f else 0.1f,
+                    rightLegStride = if (phase in 1..3) -0.6f else if (phase == 0) 0.3f else -0.1f,
                     swingPhase = phase,
                     mainHandX = mhx,
                     mainHandY = mhy,
-                    offHandX = if (isSide) CX + 3 + dx else CX + 9,
+                    offHandX = if (isSide) CX + 3 + dx else CX + 10,
                     offHandY = 40 + bob
+                )
+            }
+            PaperDollAction.HARVEST -> {
+                // Dedicated 4-frame overhead mining/woodcutting/farming swing
+                val phase = f % 4
+                val dx = when {
+                    !isSide -> 0
+                    phase == 0 -> 2
+                    phase == 1 -> -1
+                    phase == 2 -> -3
+                    else -> -1
+                }
+                val bob = when (phase) {
+                    0 -> -1
+                    1 -> 1
+                    2 -> 2
+                    else -> 0
+                }
+                val (mhx, mhy) = when (dir) {
+                    Direction8.S -> when (phase) {
+                        0 -> (CX - 7) to (20 + bob)
+                        1 -> (CX - 9) to (31 + bob)
+                        2 -> (CX - 5) to (46 + bob)
+                        else -> (CX - 9) to (37 + bob)
+                    }
+                    Direction8.N -> when (phase) {
+                        0 -> (CX - 7) to (19 + bob)
+                        1 -> (CX - 9) to (26 + bob)
+                        2 -> (CX - 6) to (35 + bob)
+                        else -> (CX - 9) to (33 + bob)
+                    }
+                    else -> when (phase) {
+                        0 -> (CX + 3 + dx) to (19 + bob)
+                        1 -> (CX - 7 + dx) to (29 + bob)
+                        2 -> (CX - 10 + dx) to (44 + bob)
+                        else -> (CX - 5 + dx) to (36 + bob)
+                    }
+                }
+                Pose(
+                    bodyDy = bob,
+                    bodyDx = dx,
+                    leftLegStride = if (phase == 2) 0.6f else if (phase == 0) -0.25f else 0.2f,
+                    rightLegStride = if (phase == 2) -0.55f else if (phase == 0) 0.25f else -0.2f,
+                    harvestPhase = phase,
+                    isHarvest = true,
+                    mainHandX = mhx,
+                    mainHandY = mhy,
+                    offHandX = if (isSide) CX + 2 + dx else CX + 9,
+                    offHandY = when (phase) {
+                        0 -> 25 + bob
+                        1 -> 33 + bob
+                        2 -> 42 + bob
+                        else -> 39 + bob
+                    }
                 )
             }
             PaperDollAction.SHOOT -> {
                 // 6-frame bow draw & release: 0=raise, 1=half-draw, 2=full-draw, 3=hold, 4=release, 5=recover
-                // Share the exact same horizontal bodyDx / bodyDy cadence as SLASH so archer paperdolls
-                // (bows, quivers, ranger tunics, bracers) stay pixel-locked to the base character body.
                 val phase = f % 6
                 val drawn = phase in 1..3
                 val dx = when {
@@ -246,23 +301,37 @@ internal object LpcPaperDollRenderer {
                     rightLegStride = if (phase in 1..4) -0.45f else 0f,
                     bowDrawn = drawn,
                     swingPhase = phase,
-                    mainHandX = if (isSide) CX - 9 + dx else CX - 10,
+                    mainHandX = if (isSide) CX - 9 + dx else CX - 11,
                     mainHandY = 34 + bob,
-                    offHandX = if (isSide) (if (drawn) CX + 2 else CX - 2) + dx else CX + 8,
+                    offHandX = if (isSide) (if (drawn) CX + 2 else CX - 2) + dx else CX + 9,
                     offHandY = 34 + bob
                 )
             }
             PaperDollAction.CAST -> {
                 val phase = f % 4
-                val raise = if (phase in 1..2) -6 else -3
+                val bob = if (phase == 1) -1 else if (phase == 2) 1 else 0
+                val (mhx, mhy, ohx, ohy) = when (dir) {
+                    Direction8.S, Direction8.N -> when (phase) {
+                        0 -> listOf(CX - 9, 35 + bob, CX + 8, 35 + bob)
+                        1 -> listOf(CX - 13, 25 + bob, CX + 12, 25 + bob)
+                        2 -> listOf(CX - 11, 28 + bob, CX + 10, 28 + bob)
+                        else -> listOf(CX - 11, 36 + bob, CX + 10, 36 + bob)
+                    }
+                    else -> when (phase) {
+                        0 -> listOf(CX - 5, 34 + bob, CX + 1, 34 + bob)
+                        1 -> listOf(CX - 7, 25 + bob, CX - 1, 27 + bob)
+                        2 -> listOf(CX - 12, 31 + bob, CX - 5, 33 + bob)
+                        else -> listOf(CX - 5, 36 + bob, CX + 1, 37 + bob)
+                    }
+                }
                 Pose(
-                    bodyDy = if (phase == 1) -1 else 0,
+                    bodyDy = bob,
                     castRaised = true,
-                    swingPhase = phase,
-                    mainHandX = CX - 11,
-                    mainHandY = 33 + raise,
-                    offHandX = CX + 10,
-                    offHandY = 33 + raise
+                    castPhase = phase,
+                    mainHandX = mhx,
+                    mainHandY = mhy,
+                    offHandX = ohx,
+                    offHandY = ohy
                 )
             }
             PaperDollAction.PICKUP -> {
@@ -280,15 +349,15 @@ internal object LpcPaperDollRenderer {
                     2 -> 54
                     else -> 46
                 }
-                val dx = if (isSide && phase in 1..2) -2 else 0
+                val dx = if (isSide && phase in 1..2) -3 else 0
                 Pose(
                     bodyDy = crouch,
                     bodyDx = dx,
-                    leftLegStride = if (phase in 1..2) 0.55f else 0.15f,
-                    rightLegStride = if (phase in 1..2) -0.55f else -0.15f,
-                    mainHandX = if (isSide) CX - 7 + dx else CX - 6,
+                    leftLegStride = if (phase in 1..2) 0.6f else 0.15f,
+                    rightLegStride = if (phase in 1..2) -0.6f else -0.15f,
+                    mainHandX = if (isSide) CX - 8 + dx else CX - 6,
                     mainHandY = reachY,
-                    offHandX = if (isSide) CX + 2 + dx else CX + 8,
+                    offHandX = if (isSide) CX + 3 + dx else CX + 10,
                     offHandY = 40 + crouch,
                     pickupDepth = crouch
                 )
@@ -300,9 +369,9 @@ internal object LpcPaperDollRenderer {
                 val dy = -7 + rideBob
                 Pose(
                     bodyDy = dy,
-                    mainHandX = if (isSide) CX - 7 else CX - 9,
+                    mainHandX = if (isSide) CX - 7 else CX - 10,
                     mainHandY = 33 + rideBob,
-                    offHandX = if (isSide) CX - 2 else CX + 8,
+                    offHandX = if (isSide) CX - 2 else CX + 9,
                     offHandY = 33 + rideBob,
                     isRiding = true
                 )
@@ -311,20 +380,21 @@ internal object LpcPaperDollRenderer {
                 val lift = if (f == 1) -4 else if (f == 2) -2 else 0
                 Pose(
                     bodyDy = lift,
-                    mainHandX = if (isSide) CX - 2 else CX - 10,
+                    mainHandX = if (isSide) CX - 2 else CX - 11,
                     mainHandY = 39 + lift,
-                    offHandX = if (isSide) CX + 2 else CX + 9,
+                    offHandX = if (isSide) CX + 2 else CX + 10,
                     offHandY = 39 + lift
                 )
             }
             PaperDollAction.HURT, PaperDollAction.KO -> {
+                val recoil = if (f % 2 == 0) 2 else 1
                 Pose(
-                    bodyDy = 2,
-                    bodyDx = if (isSide) 2 else 0,
-                    mainHandX = if (isSide) CX else CX - 11,
-                    mainHandY = 42,
-                    offHandX = if (isSide) CX + 4 else CX + 10,
-                    offHandY = 42
+                    bodyDy = recoil,
+                    bodyDx = if (isSide) recoil else 0,
+                    mainHandX = if (isSide) CX + recoil else CX - 12,
+                    mainHandY = 41 + recoil,
+                    offHandX = if (isSide) CX + 4 + recoil else CX + 11,
+                    offHandY = 41 + recoil
                 )
             }
             else -> Pose()
@@ -361,47 +431,47 @@ internal object LpcPaperDollRenderer {
         when (dir) {
             Direction8.S -> {
                 if (pose.isRiding) {
-                    drawFrontBackSeatedLeg(raw, cx - 7, 42 + dy, skin, isBack = false)
-                    drawFrontBackSeatedLeg(raw, cx + 3, 42 + dy, skin, isBack = false)
+                    drawFrontBackSeatedLeg(raw, cx - 9, 42 + dy, skin, isBack = false)
+                    drawFrontBackSeatedLeg(raw, cx + 4, 42 + dy, skin, isBack = false)
                 } else {
-                    drawFrontBackLeg(raw, cx - 4, 43 + dy, pose.leftLegStride, skin, isBack = false)
-                    drawFrontBackLeg(raw, cx + 1, 43 + dy, pose.rightLegStride, skin, isBack = false)
+                    drawFrontBackLeg(raw, cx - 6, 43 + dy, pose.leftLegStride, skin, isBack = false, isLeftLeg = true, crouch = pose.pickupDepth)
+                    drawFrontBackLeg(raw, cx + 1, 43 + dy, pose.rightLegStride, skin, isBack = false, isLeftLeg = false, crouch = pose.pickupDepth)
                 }
                 drawContouredTorsoFront(raw, cx, 28 + dy, skin, darkBias = 0f)
-                fillShadedEllipse(raw, cx, 26 + dy, 2, 2, skin, darkBias = 0.2f) // neck
-                drawFrontArm(raw, cx - 10, 29 + dy, pose.leftArmSwing, pose.swingPhase, isLeft = true, skin = skin, castRaised = pose.castRaised, pickupDepth = pose.pickupDepth, bowDrawn = pose.bowDrawn)
-                drawFrontArm(raw, cx + 7, 29 + dy, pose.rightArmSwing, -1, isLeft = false, skin = skin, castRaised = pose.castRaised, pickupDepth = 0, bowDrawn = pose.bowDrawn)
+                fillShadedEllipse(raw, cx, 26 + dy, 3, 2, skin, darkBias = 0.18f) // neck
+                drawFrontArm(raw, cx - 11, 29 + dy, pose.leftArmSwing, pose, isLeft = true, skin = skin)
+                drawFrontArm(raw, cx + 7, 29 + dy, pose.rightArmSwing, pose, isLeft = false, skin = skin)
                 drawHeadFront(raw, cx, 11 + dy, skin, theme.ancestry)
             }
             Direction8.N -> {
                 if (pose.isRiding) {
-                    drawFrontBackSeatedLeg(raw, cx - 7, 42 + dy, skin, isBack = true)
-                    drawFrontBackSeatedLeg(raw, cx + 3, 42 + dy, skin, isBack = true)
+                    drawFrontBackSeatedLeg(raw, cx - 9, 42 + dy, skin, isBack = true)
+                    drawFrontBackSeatedLeg(raw, cx + 4, 42 + dy, skin, isBack = true)
                 } else {
-                    drawFrontBackLeg(raw, cx - 4, 43 + dy, pose.leftLegStride, skin, isBack = true)
-                    drawFrontBackLeg(raw, cx + 1, 43 + dy, pose.rightLegStride, skin, isBack = true)
+                    drawFrontBackLeg(raw, cx - 6, 43 + dy, pose.leftLegStride, skin, isBack = true, isLeftLeg = true, crouch = pose.pickupDepth)
+                    drawFrontBackLeg(raw, cx + 1, 43 + dy, pose.rightLegStride, skin, isBack = true, isLeftLeg = false, crouch = pose.pickupDepth)
                 }
                 drawContouredTorsoFront(raw, cx, 28 + dy, skin, darkBias = 0.14f)
-                fillShadedEllipse(raw, cx, 26 + dy, 2, 2, skin, darkBias = 0.25f)
-                drawFrontArm(raw, cx - 10, 29 + dy, pose.leftArmSwing, pose.swingPhase, isLeft = true, skin = skin, castRaised = pose.castRaised, pickupDepth = pose.pickupDepth, bowDrawn = pose.bowDrawn)
-                drawFrontArm(raw, cx + 7, 29 + dy, pose.rightArmSwing, -1, isLeft = false, skin = skin, castRaised = pose.castRaised, pickupDepth = 0, bowDrawn = pose.bowDrawn)
+                fillShadedEllipse(raw, cx, 26 + dy, 3, 2, skin, darkBias = 0.24f)
+                drawFrontArm(raw, cx - 11, 29 + dy, pose.leftArmSwing, pose, isLeft = true, skin = skin)
+                drawFrontArm(raw, cx + 7, 29 + dy, pose.rightArmSwing, pose, isLeft = false, skin = skin)
                 drawHeadBack(raw, cx, 11 + dy, skin, theme.ancestry)
             }
             else -> {
                 // Side view (W; E is mirrored)
                 if (!pose.isRiding) {
-                    drawSideLeg(raw, cx, 43 + dy, pose.rightLegStride, skin, darkBias = 0.24f)
+                    drawSideLeg(raw, cx, 43 + dy, pose.rightLegStride, skin, darkBias = 0.22f, crouch = pose.pickupDepth)
                 }
-                drawSideArm(raw, cx, 29 + dy, pose.rightArmSwing, -1, skin, darkBias = 0.24f, castRaised = pose.castRaised, pickupDepth = 0, bowDrawn = false, isRiding = pose.isRiding)
+                drawSideArm(raw, cx, 29 + dy, pose.rightArmSwing, pose, isNearArm = false, ramp = skin, darkBias = 0.22f)
                 drawContouredTorsoSide(raw, cx, 28 + dy, skin)
-                fillShadedBox(raw, cx - 2, 25 + dy, 4, 4, skin, darkBias = 0.2f)
+                fillShadedBox(raw, cx - 2, 25 + dy, 5, 4, skin, darkBias = 0.18f)
                 if (pose.isRiding) {
                     drawSideSeatedLeg(raw, cx, 42 + dy, skin, darkBias = 0f)
                 } else {
-                    drawSideLeg(raw, cx, 43 + dy, pose.leftLegStride, skin, darkBias = 0f)
+                    drawSideLeg(raw, cx, 43 + dy, pose.leftLegStride, skin, darkBias = 0f, crouch = pose.pickupDepth)
                 }
                 drawHeadSide(raw, cx, 11 + dy, skin, theme.ancestry)
-                drawSideArm(raw, cx, 29 + dy, pose.leftArmSwing, pose.swingPhase, skin, darkBias = 0f, castRaised = pose.castRaised, pickupDepth = pose.pickupDepth, bowDrawn = pose.bowDrawn, isRiding = pose.isRiding)
+                drawSideArm(raw, cx, 29 + dy, pose.leftArmSwing, pose, isNearArm = true, ramp = skin, darkBias = 0f)
             }
         }
 
@@ -409,43 +479,45 @@ internal object LpcPaperDollRenderer {
     }
 
     private fun drawContouredTorsoFront(img: TileImage, cx: Int, topY: Int, ramp: PaletteRamp, darkBias: Float) {
-        // Tapered LPC torso: shoulders 14px -> chest 13px -> waist 11px -> hips 13px
+        // Athletic LPC torso: shoulders 16px -> chest 14px -> waist 12px -> hips 14px
         for (ry in 0 until 16) {
             val halfW = when (ry) {
-                0 -> 5
-                1, 2 -> 7
+                0 -> 6
+                1, 2 -> 8
                 3, 4 -> 7
-                5, 6, 7 -> 6
-                8, 9, 10 -> 5
+                5, 6, 7 -> 7
+                8, 9, 10 -> 6
                 11, 12 -> 6
-                else -> 6
+                else -> 7
             }
             for (dx in -halfW until halfW) {
-                val nx = (dx + halfW) / (2f * halfW).coerceAtLeast(1f)
+                // Cylindrical shading: brighter toward front-left, deeper at edges
+                val u = (dx + 0.5f) / halfW.toFloat().coerceAtLeast(1f)
+                val cyl = 1f - abs(u + 0.12f) * 0.52f
                 val ny = ry / 15f
-                // Slight pectoral/rib shading
-                val centerHighlight = if (ry in 3..7 && abs(dx) in 1..4) 0.08f else 0f
-                val t = (0.9f - (nx * 0.4f + ny * 0.42f) + centerHighlight - darkBias).coerceIn(0.1f, 0.96f)
+                val pecHighlight = if (ry in 3..6 && abs(dx) in 1..4) 0.08f else 0f
+                val waistShade = if (ry in 9..11) -0.05f else 0f
+                val t = (0.56f + cyl * 0.42f - ny * 0.24f + pecHighlight + waistShade - darkBias).coerceIn(0.12f, 0.96f)
                 img.setPixel(cx + dx, topY + ry, ramp.sample(t))
             }
         }
     }
 
     private fun drawContouredTorsoSide(img: TileImage, cx: Int, topY: Int, ramp: PaletteRamp) {
-        // Side torso facing left: chest curves forward (-5), back curves slightly (+4)
+        // Side torso facing left: rounded chest (-6) and contoured back (+4)
         for (ry in 0 until 16) {
             val (minX, maxX) = when (ry) {
                 0 -> -3 to 3
-                1, 2 -> -4 to 4
-                3, 4, 5 -> -5 to 4
-                6, 7, 8 -> -4 to 4
-                9, 10, 11 -> -3 to 4
-                else -> -4 to 4
+                1, 2 -> -5 to 4
+                3, 4, 5 -> -6 to 4
+                6, 7, 8 -> -5 to 4
+                9, 10, 11 -> -4 to 4
+                else -> -5 to 4
             }
             for (dx in minX..maxX) {
                 val nx = (dx - minX) / (maxX - minX).toFloat().coerceAtLeast(1f)
                 val ny = ry / 15f
-                val t = (0.92f - (nx * 0.45f + ny * 0.42f)).coerceIn(0.12f, 0.96f)
+                val t = (0.94f - (nx * 0.48f + ny * 0.36f)).coerceIn(0.14f, 0.96f)
                 img.setPixel(cx + dx, topY + ry, ramp.sample(t))
             }
         }
@@ -457,45 +529,53 @@ internal object LpcPaperDollRenderer {
         hipY: Int,
         stride: Float,
         ramp: PaletteRamp,
-        isBack: Boolean
+        isBack: Boolean,
+        isLeftLeg: Boolean = true,
+        crouch: Int = 0
     ) {
-        // In front/back walk, positive stride = leg lifted/stepping forward (shorter by 3px, brighter knee); planted & neutral stay grounded at FOOT_Y
-        val lift = if (stride > 0.35f) 3 else 0
+        // Muscular LPC front/back leg: 5px thigh -> 5px knee -> 5px contoured calf -> 4px ankle
+        val lift = if (crouch == 0 && stride > 0.35f) 3 else 0
         val dark = when {
             isBack && stride > 0.35f -> 0.04f
             isBack -> 0.16f
             stride < -0.35f -> 0.18f
-            stride > 0.35f -> -0.05f
+            stride > 0.35f -> -0.06f
             else -> 0f
         }
         val maxH = (FOOT_Y - hipY).coerceIn(8, 18)
         val totalH = (maxH - lift).coerceAtLeast(6)
         for (ry in 0 until totalH) {
-            val w = if (ry < 7) 4 else 3 // thigh 4px, shin 3px
-            val xOff = if (ry < 7) 0 else 0
-            for (rx in 0 until w) {
-                val nx = rx / (w - 1).coerceAtLeast(1).toFloat()
-                val ny = ry / totalH.toFloat()
-                val t = (0.88f - (nx * 0.42f + ny * 0.38f) - dark).coerceIn(0.1f, 0.95f)
-                img.setPixel(x0 + xOff + rx, hipY + ry, ramp.sample(t))
+            val frac = ry / totalH.toFloat()
+            // Thigh 5px, knee 5px, calf 5px, ankle 4px (indented away from inner gap)
+            val isAnkle = frac > 0.72f
+            val rxStart = if (isAnkle && !isLeftLeg) 1 else 0
+            val w = if (isAnkle) 4 else 5
+            val kneeFlare = if (stride > 0.35f && ry in 5..8) 0.10f else 0f
+            for (i in 0 until w) {
+                val rx = rxStart + i
+                // Cylindrical shading across leg width: bright outer/front, darker inner seam
+                val u = (i / (w - 1).coerceAtLeast(1).toFloat())
+                val cyl = if (isLeftLeg) 0.90f - u * 0.42f else 0.78f - abs(u - 0.35f) * 0.45f
+                val t = (cyl - frac * 0.24f + kneeFlare - dark).coerceIn(0.10f, 0.95f)
+                img.setPixel(x0 + rx, hipY + ry, ramp.sample(t))
             }
         }
     }
 
     private fun drawFrontBackSeatedLeg(img: TileImage, x0: Int, hipY: Int, ramp: PaletteRamp, isBack: Boolean) {
         val dark = if (isBack) 0.16f else 0f
-        // Foreshortened straddling thigh + knee + shin resting toward stirrups
-        fillShadedBox(img, x0, hipY, 4, 5, ramp, darkBias = dark)
-        fillShadedBox(img, x0 + (if (x0 < CX) 0 else 1), hipY + 5, 3, 4, ramp, darkBias = dark + 0.08f)
+        // Straddling thigh + knee + shin framing horse flanks cleanly
+        fillShadedBox(img, x0, hipY, 5, 5, ramp, darkBias = dark)
+        fillShadedBox(img, x0 + (if (x0 < CX) 0 else 1), hipY + 5, 4, 4, ramp, darkBias = dark + 0.08f)
     }
 
     private fun drawSideSeatedLeg(img: TileImage, cx: Int, hipY: Int, ramp: PaletteRamp, darkBias: Float) {
-        // Seated in saddle facing LEFT: thigh angles forward-down, shin drops vertically into stirrup
+        // Seated in saddle facing LEFT: muscular thigh angles forward-down, calf drops into stirrup
         for (ry in 0 until 5) {
             val xOff = -(ry * 3) / 4
-            fillShadedBox(img, cx + xOff - 2, hipY + ry, 4, 1, ramp, darkBias)
+            fillShadedBox(img, cx + xOff - 3, hipY + ry, 5, 1, ramp, darkBias)
         }
-        fillShadedBox(img, cx - 5, hipY + 5, 3, 6, ramp, darkBias + 0.06f)
+        fillShadedBox(img, cx - 6, hipY + 5, 4, 6, ramp, darkBias + 0.06f)
     }
 
     private fun drawSideLeg(
@@ -504,32 +584,39 @@ internal object LpcPaperDollRenderer {
         hipY: Int,
         stride: Float,
         ramp: PaletteRamp,
-        darkBias: Float
+        darkBias: Float,
+        crouch: Int = 0
     ) {
-        // Articulated thigh (hip -> knee) + shin (knee -> ankle), clamped to FOOT_Y so crouch/pickup never clips below boots
+        // Articulated LPC side leg: 6px thigh -> 5px knee -> 4-5px contoured calf, grounded to FOOT_Y
         val maxTotalH = (FOOT_Y - hipY).coerceIn(8, 17)
-        val thighH = (maxTotalH * 0.47f).roundToInt().coerceAtLeast(4)
+        val thighH = (maxTotalH * 0.48f).roundToInt().coerceAtLeast(4)
         val shinBaseH = (maxTotalH - thighH).coerceAtLeast(4)
-        val kneeDx = (stride * 3.5f).roundToInt()
-        val footDx = (stride * 5.0f).roundToInt()
-        val footLift = if (maxTotalH < 15) 0 else if (stride > 0.3f) -2 else 0
+        val kneeDx = if (crouch > 2) -3 else (stride * 3.8f).roundToInt()
+        val footDx = if (crouch > 2) 0 else (stride * 5.2f).roundToInt()
+        val footLift = if (crouch > 0 || maxTotalH < 15) 0 else if (stride > 0.3f) -2 else 0
 
-        // Thigh
+        // Thigh (6px wide tapering to 5px at knee)
         for (ry in 0 until thighH) {
             val frac = ry / (thighH - 1).coerceAtLeast(1).toFloat()
             val xCenter = cx + (kneeDx * frac).roundToInt()
-            for (dx in -2..1) {
-                val t = (0.88f - ((dx + 2) / 3f) * 0.4f - frac * 0.25f - darkBias).coerceIn(0.1f, 0.94f)
+            val minDx = -3
+            val maxDx = if (ry < thighH - 1) 2 else 1
+            for (dx in minDx..maxDx) {
+                val u = (dx - minDx) / (maxDx - minDx).toFloat().coerceAtLeast(1f)
+                val t = (0.90f - u * 0.44f - frac * 0.20f - darkBias).coerceIn(0.10f, 0.95f)
                 img.setPixel(xCenter + dx, hipY + ry, ramp.sample(t))
             }
         }
-        // Shin
+        // Calf/Shin (5px upper calf tapering to 4px ankle)
         val shinH = (shinBaseH + footLift).coerceAtLeast(4)
         for (ry in 0 until shinH) {
             val frac = ry / shinH.coerceAtLeast(1).toFloat()
             val xCenter = cx + kneeDx + ((footDx - kneeDx) * frac).roundToInt()
-            for (dx in -1..1) {
-                val t = (0.85f - ((dx + 1) / 2f) * 0.4f - frac * 0.3f - darkBias).coerceIn(0.1f, 0.92f)
+            val minDx = -2
+            val maxDx = if (ry < shinH - 2) 2 else 1
+            for (dx in minDx..maxDx) {
+                val u = (dx - minDx) / (maxDx - minDx).toFloat().coerceAtLeast(1f)
+                val t = (0.87f - u * 0.42f - frac * 0.26f - darkBias).coerceIn(0.10f, 0.93f)
                 img.setPixel(xCenter + dx, hipY + thighH + ry, ramp.sample(t))
             }
         }
@@ -540,40 +627,61 @@ internal object LpcPaperDollRenderer {
         x0: Int,
         shoulderY: Int,
         swing: Float,
-        swingPhase: Int,
+        pose: Pose,
         isLeft: Boolean,
-        skin: PaletteRamp,
-        castRaised: Boolean,
-        pickupDepth: Int = 0,
-        bowDrawn: Boolean = false
+        skin: PaletteRamp
     ) {
-        if (pickupDepth > 0 && isLeft) {
-            // Reach forward and down toward the ground
-            fillShadedBox(img, x0 + 1, shoulderY + 1, 3, 7, skin)
-            fillShadedBox(img, x0 + 2, shoulderY + 8, 3, 9, skin, darkBias = 0.08f)
+        if (pose.pickupDepth > 0 && isLeft) {
+            fillShadedBox(img, x0 + 1, shoulderY + 1, 4, 7, skin)
+            fillShadedBox(img, x0 + 2, shoulderY + 8, 4, 9, skin, darkBias = 0.08f)
             return
         }
-        if (bowDrawn) {
-            // Hold bow / draw string
-            fillShadedBox(img, x0, shoulderY, 3, 7, skin)
+        if (pose.bowDrawn) {
+            fillShadedBox(img, x0, shoulderY, 4, 7, skin)
             return
         }
-        if (castRaised || (isLeft && swingPhase == 0)) {
-            fillShadedBox(img, x0, shoulderY - 6, 3, 9, skin)
+        if (pose.castRaised) {
+            when (pose.castPhase) {
+                0 -> {
+                    val inward = if (isLeft) 2 else -2
+                    fillShadedBox(img, x0 + inward, shoulderY + 1, 4, 7, skin)
+                }
+                1 -> {
+                    val outward = if (isLeft) -2 else 2
+                    fillShadedBox(img, x0 + outward, shoulderY - 6, 4, 9, skin)
+                }
+                2 -> {
+                    fillShadedBox(img, x0, shoulderY - 4, 4, 8, skin)
+                }
+                else -> {
+                    fillShadedBox(img, x0, shoulderY + 1, 4, 7, skin)
+                }
+            }
             return
         }
-        if (isLeft && swingPhase == 1) {
+        if (pose.isHarvest && isLeft) {
+            when (pose.harvestPhase) {
+                0 -> fillShadedBox(img, x0 + 2, shoulderY - 9, 4, 10, skin)
+                1 -> fillShadedBox(img, x0 + 1, shoulderY - 1, 4, 8, skin)
+                2 -> fillShadedBox(img, x0 + 3, shoulderY + 4, 5, 9, skin)
+                else -> fillShadedBox(img, x0 + 1, shoulderY + 2, 4, 8, skin)
+            }
+            return
+        }
+        if (isLeft && pose.swingPhase == 0) {
+            fillShadedBox(img, x0 - 1, shoulderY - 6, 4, 9, skin)
+            return
+        }
+        if (isLeft && pose.swingPhase == 1) {
             fillShadedBox(img, x0 - 2, shoulderY, 4, 8, skin)
             return
         }
-        if (isLeft && (swingPhase == 2 || swingPhase == 3)) {
-            // Extended across front for strike & low sweep
-            val xShift = if (swingPhase == 3) 3 else 1
+        if (isLeft && (pose.swingPhase == 2 || pose.swingPhase == 3)) {
+            val xShift = if (pose.swingPhase == 3) 4 else 2
             fillShadedBox(img, x0 + xShift, shoulderY + 3, 5, 8, skin)
             return
         }
-        if (isLeft && swingPhase == 4) {
-            // Follow-through arm angled down-out
+        if (isLeft && pose.swingPhase == 4) {
             fillShadedBox(img, x0 - 1, shoulderY + 2, 4, 9, skin)
             return
         }
@@ -582,7 +690,7 @@ internal object LpcPaperDollRenderer {
         val armDark = if (swing < -0.35f) 0.18f else 0f
         val forearmH = if (swing < -0.35f) 5 else if (swing > 0.35f) 8 else 7
         val forearmFlare = if (swing > 0.35f) flare * 2 else flare
-        fillShadedBox(img, x0, shoulderY + dy, 3, 5, skin, darkBias = armDark)
+        fillShadedBox(img, x0, shoulderY + dy, 4, 5, skin, darkBias = armDark)
         fillShadedBox(img, x0 + forearmFlare, shoulderY + 5 + dy, 3, forearmH, skin, darkBias = armDark + 0.08f)
     }
 
@@ -591,47 +699,79 @@ internal object LpcPaperDollRenderer {
         cx: Int,
         shoulderY: Int,
         swing: Float,
-        swingPhase: Int,
+        pose: Pose,
+        isNearArm: Boolean,
         ramp: PaletteRamp,
-        darkBias: Float,
-        castRaised: Boolean,
-        pickupDepth: Int = 0,
-        bowDrawn: Boolean = false,
-        isRiding: Boolean = false
+        darkBias: Float
     ) {
-        if (isRiding && swingPhase < 0 && !castRaised && !bowDrawn) {
+        if (pose.isRiding && pose.swingPhase < 0 && !pose.isHarvest && !pose.castRaised && !pose.bowDrawn) {
             // Reins grip: upper arm down, forearm angled forward toward horse's neck/reins
-            fillShadedBox(img, cx - 1, shoulderY, 3, 6, ramp, darkBias)
-            fillShadedBox(img, cx - 6, shoulderY + 5, 7, 3, ramp, darkBias + 0.05f)
+            fillShadedBox(img, cx - 1, shoulderY, 4, 6, ramp, darkBias)
+            fillShadedBox(img, cx - 7, shoulderY + 5, 8, 3, ramp, darkBias + 0.05f)
             return
         }
-        if (pickupDepth > 0) {
-            // Reach forward & down toward the ground (meets hand at cx - 7, reachY)
+        if (pose.pickupDepth > 0 && isNearArm) {
+            // Reach forward & down toward the ground
             for (ry in 0 until 15) {
-                val xOff = -(ry * 7) / 15
-                fillShadedBox(img, cx + xOff - 1, shoulderY + 2 + ry, 3, 2, ramp, darkBias)
+                val xOff = -(ry * 8) / 15
+                fillShadedBox(img, cx + xOff - 1, shoulderY + 2 + ry, 4, 2, ramp, darkBias)
             }
             return
         }
-        if (bowDrawn) {
-            // Extended forward holding bow horizontally
+        if (pose.bowDrawn && isNearArm) {
             fillShadedBox(img, cx - 9, shoulderY + 3, 10, 3, ramp, darkBias)
             return
         }
-        if (castRaised || swingPhase == 0) {
-            fillShadedBox(img, cx, shoulderY - 6, 3, 8, ramp, darkBias)
+        if (pose.castRaised) {
+            when (pose.castPhase) {
+                0 -> fillShadedBox(img, cx - 5, shoulderY + 3, 6, 4, ramp, darkBias)
+                1 -> fillShadedBox(img, cx - 6, shoulderY - 5, 5, 7, ramp, darkBias)
+                2 -> fillShadedBox(img, cx - 12, shoulderY + 1, 12, 3, ramp, darkBias)
+                else -> fillShadedBox(img, cx - 5, shoulderY + 4, 6, 4, ramp, darkBias)
+            }
             return
         }
-        if (swingPhase == 1 || swingPhase == 2 || swingPhase == 3) {
-            val reach = if (swingPhase == 2) 11 else 9
-            val yOff = when (swingPhase) { 1 -> 1; 2 -> 4; else -> 6 }
+        if (pose.isHarvest && isNearArm) {
+            when (pose.harvestPhase) {
+                0 -> {
+                    // High overhead windup
+                    fillShadedBox(img, cx - 1, shoulderY - 10, 4, 11, ramp, darkBias)
+                }
+                1 -> {
+                    // Forward-down power drive
+                    for (ry in 0 until 7) {
+                        fillShadedBox(img, cx - 2 - ry, shoulderY - 3 + ry, 4, 2, ramp, darkBias)
+                    }
+                }
+                2 -> {
+                    // Ground/node impact extension
+                    for (ry in 0 until 12) {
+                        val xOff = -(ry * 9) / 12
+                        fillShadedBox(img, cx + xOff - 1, shoulderY + 2 + ry, 4, 2, ramp, darkBias)
+                    }
+                }
+                else -> {
+                    // Recoil recovery
+                    fillShadedBox(img, cx - 6, shoulderY + 4, 7, 3, ramp, darkBias)
+                }
+            }
+            return
+        }
+        val activePhase = if (isNearArm) pose.swingPhase else -1
+        if (activePhase == 0) {
+            fillShadedBox(img, cx, shoulderY - 6, 4, 8, ramp, darkBias)
+            return
+        }
+        if (activePhase == 1 || activePhase == 2 || activePhase == 3) {
+            val reach = if (activePhase == 2) 11 else 9
+            val yOff = when (activePhase) { 1 -> 1; 2 -> 4; else -> 6 }
             fillShadedBox(img, cx - reach, shoulderY + yOff, reach + 2, 3, ramp, darkBias)
             return
         }
-        if (swingPhase == 4) {
+        if (activePhase == 4) {
             for (ry in 0 until 10) {
                 val xOff = -(ry * 7) / 10
-                fillShadedBox(img, cx + xOff - 1, shoulderY + ry, 3, 2, ramp, darkBias)
+                fillShadedBox(img, cx + xOff - 1, shoulderY + ry, 4, 2, ramp, darkBias)
             }
             return
         }
@@ -639,15 +779,15 @@ internal object LpcPaperDollRenderer {
         for (ry in 0 until 12) {
             val frac = ry / 11f
             val xOff = (handDx * frac).roundToInt()
-            for (dx in -1..1) {
-                val t = (0.88f - ((dx + 1) / 2f) * 0.4f - frac * 0.3f - darkBias).coerceIn(0.1f, 0.94f)
+            for (dx in -1..2) {
+                val t = (0.88f - ((dx + 1) / 3f) * 0.4f - frac * 0.28f - darkBias).coerceIn(0.10f, 0.94f)
                 img.setPixel(cx + xOff + dx, shoulderY + ry, ramp.sample(t))
             }
         }
     }
 
     private fun drawHeadFront(img: TileImage, cx: Int, topY: Int, skin: PaletteRamp, ancestry: BodyAncestry) {
-        // 16x16 rounded LPC head
+        // 16x16 rounded LPC head with soft jaw taper
         for (ry in 0 until 16) {
             val y = topY + ry
             val halfW = when (ry) {
@@ -661,20 +801,23 @@ internal object LpcPaperDollRenderer {
                 else -> 2
             }
             for (dx in -halfW until halfW) {
-                val nx = (dx + halfW) / (2f * halfW).coerceAtLeast(1f)
+                val u = (dx + 0.5f) / halfW.toFloat().coerceAtLeast(1f)
+                val cyl = 1f - abs(u + 0.1f) * 0.45f
                 val ny = ry / 15f
-                val light = (0.96f - (nx * 0.42f + ny * 0.48f)).coerceIn(0.16f, 0.96f)
+                val light = (0.58f + cyl * 0.40f - ny * 0.34f).coerceIn(0.16f, 0.96f)
                 img.setPixel(cx + dx, y, skin.sample(light))
             }
         }
-        // Subtle nose & mouth shadow
+        // Subtle nose, cheeks & mouth shadow
+        img.setPixel(cx - 5, topY + 11, skin.sample(0.76f))
+        img.setPixel(cx + 4, topY + 11, skin.sample(0.72f))
         img.setPixel(cx, topY + 11, skin.sample(0.45f))
         img.setPixel(cx - 1, topY + 13, skin.sample(0.36f))
         img.setPixel(cx, topY + 13, skin.sample(0.36f))
 
         // Ears
         val earY = topY + 8
-        img.setPixel(cx - 9, earY, skin.sample(0.45f))
+        img.setPixel(cx - 9, earY, skin.sample(0.48f))
         img.setPixel(cx - 9, earY + 1, skin.shadow)
         img.setPixel(cx + 8, earY, skin.sample(0.45f))
         img.setPixel(cx + 8, earY + 1, skin.shadow)
@@ -750,7 +893,6 @@ internal object LpcPaperDollRenderer {
         val brow = outlineColorFor(theme.hairPalette)
 
         if (dir == Direction8.S) {
-            // Left eye (x = cx - 5..-4), Right eye (x = cx + 3..+4)
             img.setPixel(cx - 5, 19 + dy, brow)
             img.setPixel(cx - 4, 19 + dy, brow)
             img.setPixel(cx - 5, 20 + dy, sclera)
@@ -765,7 +907,6 @@ internal object LpcPaperDollRenderer {
             img.setPixel(cx + 3, 21 + dy, iris)
             img.setPixel(cx + 4, 21 + dy, sclera)
         } else {
-            // Facing W
             img.setPixel(cx - 5, 19 + dy, brow)
             img.setPixel(cx - 4, 19 + dy, brow)
             img.setPixel(cx - 5, 20 + dy, iris)
@@ -795,18 +936,18 @@ internal object LpcPaperDollRenderer {
 
         when (dir) {
             Direction8.S -> {
-                // Cohesive hair cap + bangs (no outline gaps between strands)
                 fillShadedEllipse(rawFront, cx, topY + 5, 9, 5, palette)
-                // Side temples
                 fillShadedBox(rawFront, cx - 8, topY + 6, 2, 6, palette)
                 fillShadedBox(rawFront, cx + 6, topY + 6, 2, 6, palette)
-                // Cohesive brow bangs
                 for (dx in -6..5) {
                     val bangH = if (dx in -1..0) 1 else if (abs(dx) % 3 == 0) 3 else 2
                     for (by in 0 until bangH) {
                         val shade = if (dx % 2 == 0) 0.55f else 0.78f
                         rawFront.setPixel(cx + dx, topY + 7 + by, palette.sample(shade))
                     }
+                }
+                for (dx in -5..4) {
+                    rawFront.setPixel(cx + dx, topY + 3, palette.highlight)
                 }
                 if (style == HairStyle.LONG_FLOWING || style == HairStyle.TWIN_TAILS) {
                     fillShadedBox(rawBack, cx - 9, topY + 9, 3, 15, palette, darkBias = 0.25f)
@@ -817,7 +958,6 @@ internal object LpcPaperDollRenderer {
                 fillShadedEllipse(rawBack, cx, topY + 6, 9, 6, palette)
                 val backLen = if (style == HairStyle.LONG_FLOWING) 17 else 10
                 fillShadedBox(rawBack, cx - 8, topY + 6, 16, backLen, palette)
-                // Subtle hair sheen highlight band on back of head
                 for (dx in -5..4) {
                     rawBack.setPixel(cx + dx, topY + 5, palette.highlight)
                 }
@@ -826,6 +966,9 @@ internal object LpcPaperDollRenderer {
                 fillShadedEllipse(rawFront, cx + 1, topY + 5, 7, 5, palette)
                 fillShadedBox(rawFront, cx + 1, topY + 6, 6, 8, palette)
                 fillShadedBox(rawFront, cx - 5, topY + 6, 4, 3, palette)
+                for (dx in -2..4) {
+                    rawFront.setPixel(cx + dx, topY + 3, palette.highlight)
+                }
                 if (style == HairStyle.LONG_FLOWING) {
                     fillShadedBox(rawBack, cx + 2, topY + 9, 5, 15, palette)
                 }
@@ -855,33 +998,37 @@ internal object LpcPaperDollRenderer {
         when (dir) {
             Direction8.S, Direction8.N -> {
                 if (pose.isRiding) {
-                    fillShadedBox(raw, cx - 6, 41 + dy, 12, 3, palette)
-                    drawFrontBackSeatedLeg(raw, cx - 7, 42 + dy, palette, isBack = dir == Direction8.N)
-                    drawFrontBackSeatedLeg(raw, cx + 3, 42 + dy, palette, isBack = dir == Direction8.N)
+                    fillShadedBox(raw, cx - 7, 41 + dy, 14, 3, palette)
+                    drawFrontBackSeatedLeg(raw, cx - 9, 42 + dy, palette, isBack = dir == Direction8.N)
+                    drawFrontBackSeatedLeg(raw, cx + 4, 42 + dy, palette, isBack = dir == Direction8.N)
                 } else if (style == LegsStyle.ROBE_SKIRT) {
                     for (ry in 0 until 16) {
-                        val halfW = 6 + ry / 8
+                        val halfW = 7 + ry / 8
                         fillShadedBox(raw, cx - halfW, 41 + dy + ry, halfW * 2, 1, palette)
                     }
                 } else {
-                    fillShadedBox(raw, cx - 6, 41 + dy, 12, 3, palette)
-                    drawFrontBackLeg(raw, cx - 4, 43 + dy, pose.leftLegStride, palette, isBack = dir == Direction8.N)
-                    drawFrontBackLeg(raw, cx + 1, 43 + dy, pose.rightLegStride, palette, isBack = dir == Direction8.N)
+                    fillShadedBox(raw, cx - 7, 41 + dy, 14, 3, palette)
+                    drawFrontBackLeg(raw, cx - 6, 43 + dy, pose.leftLegStride, palette, isBack = dir == Direction8.N, isLeftLeg = true, crouch = pose.pickupDepth)
+                    drawFrontBackLeg(raw, cx + 1, 43 + dy, pose.rightLegStride, palette, isBack = dir == Direction8.N, isLeftLeg = false, crouch = pose.pickupDepth)
+                    if (style == LegsStyle.GREAVES) {
+                        raw.setPixel(cx - 4, 49 + dy, palette.highlight)
+                        raw.setPixel(cx + 3, 49 + dy, palette.highlight)
+                    }
                 }
             }
             else -> {
                 if (pose.isRiding) {
-                    fillShadedBox(raw, cx - 4, 41 + dy, 8, 3, palette)
+                    fillShadedBox(raw, cx - 5, 41 + dy, 9, 3, palette)
                     drawSideSeatedLeg(raw, cx, 42 + dy, palette, darkBias = 0f)
                 } else if (style == LegsStyle.ROBE_SKIRT) {
                     for (ry in 0 until 16) {
-                        val halfW = 4 + ry / 7
+                        val halfW = 5 + ry / 7
                         fillShadedBox(raw, cx - halfW, 41 + dy + ry, halfW * 2, 1, palette)
                     }
                 } else {
-                    drawSideLeg(raw, cx, 43 + dy, pose.rightLegStride, palette, darkBias = 0.24f)
-                    fillShadedBox(raw, cx - 4, 41 + dy, 8, 3, palette)
-                    drawSideLeg(raw, cx, 43 + dy, pose.leftLegStride, palette, darkBias = 0f)
+                    drawSideLeg(raw, cx, 43 + dy, pose.rightLegStride, palette, darkBias = 0.22f, crouch = pose.pickupDepth)
+                    fillShadedBox(raw, cx - 5, 41 + dy, 9, 3, palette)
+                    drawSideLeg(raw, cx, 43 + dy, pose.leftLegStride, palette, darkBias = 0f, crouch = pose.pickupDepth)
                 }
             }
         }
@@ -906,39 +1053,41 @@ internal object LpcPaperDollRenderer {
             Direction8.S, Direction8.N -> {
                 if (pose.isRiding) {
                     val stirrupY = 49 + dy
-                    fillShadedBox(raw, cx - 7, stirrupY, 4, bootH, palette)
-                    fillShadedBox(raw, cx + 3, stirrupY, 4, bootH, palette)
+                    fillShadedBox(raw, cx - 9, stirrupY, 5, bootH, palette)
+                    fillShadedBox(raw, cx + 4, stirrupY, 5, bootH, palette)
                     if (style == FeetStyle.SABATONS) {
-                        raw.setPixel(cx - 6, stirrupY, accent.highlight)
-                        raw.setPixel(cx + 4, stirrupY, accent.highlight)
+                        raw.setPixel(cx - 7, stirrupY + 1, accent.highlight)
+                        raw.setPixel(cx + 6, stirrupY + 1, accent.highlight)
                     }
                 } else {
-                    // Planted & neutral feet stay anchored at FOOT_Y during idle/walk bob (-1..1); only lift on JUMP (bodyDy < -1) or active stride (3px)
                     val jumpDy = if (pose.bodyDy < -1) pose.bodyDy else 0
                     val liftL = if (pose.leftLegStride > 0.35f) 3 else 0
                     val liftR = if (pose.rightLegStride > 0.35f) 3 else 0
                     val darkL = if (pose.leftLegStride < -0.35f) 0.18f else 0f
                     val darkR = if (pose.rightLegStride < -0.35f) 0.18f else 0f
-                    fillShadedBox(raw, cx - 4, FOOT_Y - bootH - liftL + jumpDy, 4, bootH, palette, darkBias = darkL)
-                    fillShadedBox(raw, cx + 1, FOOT_Y - bootH - liftR + jumpDy, 4, bootH, palette, darkBias = darkR)
-                    // On back view (N), show a crisp dark boot-sole band on the lifted heel so the step reads clearly
+                    fillShadedBox(raw, cx - 6, FOOT_Y - bootH - liftL + jumpDy, 5, bootH, palette, darkBias = darkL)
+                    fillShadedBox(raw, cx + 1, FOOT_Y - bootH - liftR + jumpDy, 5, bootH, palette, darkBias = darkR)
+                    // Dark sole band
+                    fillShadedBox(raw, cx - 6, FOOT_Y - 1 - liftL + jumpDy, 5, 1, palette, darkBias = 0.40f + darkL)
+                    fillShadedBox(raw, cx + 1, FOOT_Y - 1 - liftR + jumpDy, 5, 1, palette, darkBias = 0.40f + darkR)
                     if (dir == Direction8.N) {
-                        if (liftL > 0) fillShadedBox(raw, cx - 4, FOOT_Y - liftL - 2 + jumpDy, 4, 2, palette, darkBias = 0.45f)
-                        if (liftR > 0) fillShadedBox(raw, cx + 1, FOOT_Y - liftR - 2 + jumpDy, 4, 2, palette, darkBias = 0.45f)
+                        if (liftL > 0) fillShadedBox(raw, cx - 6, FOOT_Y - liftL - 2 + jumpDy, 5, 2, palette, darkBias = 0.45f)
+                        if (liftR > 0) fillShadedBox(raw, cx + 1, FOOT_Y - liftR - 2 + jumpDy, 5, 2, palette, darkBias = 0.45f)
                     }
                     if (style == FeetStyle.SABATONS) {
-                        raw.setPixel(cx - 3, FOOT_Y - bootH - liftL + jumpDy, accent.highlight)
-                        raw.setPixel(cx + 2, FOOT_Y - bootH - liftR + jumpDy, accent.highlight)
+                        raw.setPixel(cx - 4, FOOT_Y - bootH - liftL + 1 + jumpDy, accent.highlight)
+                        raw.setPixel(cx + 3, FOOT_Y - bootH - liftR + 1 + jumpDy, accent.highlight)
                     }
                 }
             }
             else -> {
                 if (pose.isRiding) {
-                    fillShadedBox(raw, cx - 6, 51 + dy, 5, bootH, palette)
+                    fillShadedBox(raw, cx - 7, 50 + dy, 6, bootH, palette)
                 } else {
                     val jumpDy = if (pose.bodyDy < -1) pose.bodyDy else 0
-                    drawSideBoot(raw, cx, FOOT_Y - bootH + jumpDy, pose.rightLegStride, bootH, palette, darkBias = 0.22f)
-                    drawSideBoot(raw, cx, FOOT_Y - bootH + jumpDy, pose.leftLegStride, bootH, palette, darkBias = 0f)
+                    val crouch = pose.pickupDepth > 0
+                    drawSideBoot(raw, cx, FOOT_Y - bootH + jumpDy, if (crouch) 0f else pose.rightLegStride, bootH, palette, darkBias = 0.22f, crouch = crouch)
+                    drawSideBoot(raw, cx, FOOT_Y - bootH + jumpDy, if (crouch) 0f else pose.leftLegStride, bootH, palette, darkBias = 0f, crouch = crouch)
                 }
             }
         }
@@ -953,11 +1102,15 @@ internal object LpcPaperDollRenderer {
         stride: Float,
         bootH: Int,
         palette: PaletteRamp,
-        darkBias: Float
+        darkBias: Float,
+        crouch: Boolean = false
     ) {
-        val footDx = (stride * 5.0f).roundToInt()
-        val footLift = if (stride > 0.3f) -2 else 0
-        fillShadedBox(img, cx + footDx - 3, baseY + footLift, 5, bootH, palette, darkBias)
+        val footDx = (stride * 5.2f).roundToInt()
+        val footLift = if (!crouch && stride > 0.3f) -2 else 0
+        fillShadedBox(img, cx + footDx - 4, baseY + footLift, 6, bootH, palette, darkBias)
+        // Extended toe & dark sole
+        fillShadedBox(img, cx + footDx - 5, baseY + footLift + bootH - 2, 7, 1, palette, darkBias)
+        fillShadedBox(img, cx + footDx - 5, baseY + footLift + bootH - 1, 7, 1, palette, darkBias + 0.38f)
     }
 
     private fun drawTorso(
@@ -976,23 +1129,31 @@ internal object LpcPaperDollRenderer {
             Direction8.S, Direction8.N -> {
                 drawContouredTorsoFront(raw, cx, 28 + dy, palette, darkBias = if (dir == Direction8.N) 0.12f else 0f)
                 // Sleeves
-                drawFrontArm(raw, cx - 10, 29 + dy, pose.leftArmSwing, pose.swingPhase, isLeft = true, skin = palette, castRaised = pose.castRaised, pickupDepth = pose.pickupDepth, bowDrawn = pose.bowDrawn)
-                drawFrontArm(raw, cx + 7, 29 + dy, pose.rightArmSwing, -1, isLeft = false, skin = palette, castRaised = pose.castRaised, pickupDepth = 0, bowDrawn = pose.bowDrawn)
+                drawFrontArm(raw, cx - 11, 29 + dy, pose.leftArmSwing, pose, isLeft = true, skin = palette)
+                drawFrontArm(raw, cx + 7, 29 + dy, pose.rightArmSwing, pose, isLeft = false, skin = palette)
+                // Collar & chest detail
+                if (dir == Direction8.S) {
+                    fillShadedBox(raw, cx - 3, 28 + dy, 6, 2, accent, darkBias = 0.05f)
+                    if (style == TorsoStyle.TRAVELER) {
+                        raw.setPixel(cx, 31 + dy, accent.mid)
+                        raw.setPixel(cx, 33 + dy, accent.mid)
+                    }
+                }
                 // Belt & buckle
-                fillShadedBox(raw, cx - 6, 39 + dy, 12, 2, accent, darkBias = 0.1f)
+                fillShadedBox(raw, cx - 7, 39 + dy, 14, 2, accent, darkBias = 0.1f)
                 if (dir == Direction8.S) {
                     raw.setPixel(cx - 1, 39 + dy, accent.highlight)
                     raw.setPixel(cx, 39 + dy, accent.highlight)
                 }
                 if (style == TorsoStyle.BRIGANDINE || style == TorsoStyle.SKYRENDER) {
-                    fillShadedEllipse(raw, cx - 7, 30 + dy, 3, 2, accent)
+                    fillShadedEllipse(raw, cx - 8, 30 + dy, 3, 2, accent)
                     fillShadedEllipse(raw, cx + 7, 30 + dy, 3, 2, accent)
                 }
             }
             else -> {
                 drawContouredTorsoSide(raw, cx, 28 + dy, palette)
-                fillShadedBox(raw, cx - 4, 39 + dy, 8, 2, accent, darkBias = 0.1f)
-                drawSideArm(raw, cx, 29 + dy, pose.leftArmSwing, pose.swingPhase, palette, darkBias = 0f, castRaised = pose.castRaised, pickupDepth = pose.pickupDepth, bowDrawn = pose.bowDrawn, isRiding = pose.isRiding)
+                fillShadedBox(raw, cx - 5, 39 + dy, 9, 2, accent, darkBias = 0.1f)
+                drawSideArm(raw, cx, 29 + dy, pose.leftArmSwing, pose, isNearArm = true, ramp = palette, darkBias = 0f)
                 if (style == TorsoStyle.BRIGANDINE || style == TorsoStyle.SKYRENDER) {
                     fillShadedEllipse(raw, cx, 30 + dy, 3, 2, accent)
                 }
@@ -1252,6 +1413,93 @@ internal object LpcPaperDollRenderer {
             WeaponKind.ARCANE_STAFF, WeaponKind.HOLY_ROD -> {
                 fillShadedBox(raw, hx - 1, hy - 14, 2, 20, hilt)
                 fillShadedEllipse(raw, hx, hy - 15, 3, 3, palette)
+                raw.setPixel(hx - 1, hy - 16, rgba(255, 255, 255, 220))
+            }
+            WeaponKind.PICKAXE, WeaponKind.HEAVY_AXE -> {
+                val isPick = kind == WeaponKind.PICKAXE
+                if (pose.isHarvest) {
+                    when (pose.harvestPhase) {
+                        0 -> {
+                            // High overhead windup
+                            fillShadedBox(raw, hx - 1, hy - 12, 2, 12, hilt)
+                            if (isPick) {
+                                fillShadedBox(raw, hx - 6, hy - 13, 12, 2, palette)
+                                raw.setPixel(hx - 7, hy - 12, palette.highlight)
+                                raw.setPixel(hx + 6, hy - 12, palette.highlight)
+                            } else {
+                                fillShadedBox(raw, hx - 6, hy - 14, 6, 5, palette)
+                                fillShadedBox(raw, hx - 7, hy - 13, 1, 3, palette, darkBias = -0.15f)
+                            }
+                        }
+                        1 -> {
+                            // Forward-down power drive
+                            if (dir == Direction8.S || dir == Direction8.N) {
+                                fillShadedBox(raw, hx - 1, hy - 2, 2, 12, hilt)
+                                if (isPick) {
+                                    fillShadedBox(raw, hx - 6, hy + 8, 12, 2, palette)
+                                } else {
+                                    fillShadedBox(raw, hx - 6, hy + 6, 6, 5, palette)
+                                }
+                            } else {
+                                for (i in 0..11) {
+                                    raw.setPixel(hx - i, hy - i / 3, hilt.highlight)
+                                    raw.setPixel(hx - i, hy - i / 3 + 1, hilt.mid)
+                                }
+                                if (isPick) {
+                                    fillShadedBox(raw, hx - 13, hy - 8, 3, 9, palette)
+                                } else {
+                                    fillShadedBox(raw, hx - 14, hy - 7, 5, 6, palette)
+                                }
+                            }
+                        }
+                        2 -> {
+                            // Impact strike
+                            if (dir == Direction8.S || dir == Direction8.N) {
+                                val sign = if (dir == Direction8.S) 1 else -1
+                                fillShadedBox(raw, hx - 1, if (sign > 0) hy else hy - 11, 2, 12, hilt)
+                                val headY = if (sign > 0) hy + 9 else hy - 11
+                                if (isPick) {
+                                    fillShadedBox(raw, hx - 6, headY, 12, 2, palette)
+                                    raw.setPixel(hx - 7, headY + sign, palette.highlight)
+                                    raw.setPixel(hx + 6, headY + sign, palette.highlight)
+                                } else {
+                                    fillShadedBox(raw, hx - 5, headY - 1, 5, 5, palette)
+                                }
+                            } else {
+                                for (i in 0..11) {
+                                    raw.setPixel(hx - i, hy + i / 2, hilt.highlight)
+                                    raw.setPixel(hx - i, hy + i / 2 + 1, hilt.mid)
+                                }
+                                if (isPick) {
+                                    fillShadedBox(raw, hx - 12, hy + 1, 3, 9, palette)
+                                    raw.setPixel(hx - 13, hy + 9, palette.highlight)
+                                } else {
+                                    fillShadedBox(raw, hx - 13, hy + 2, 5, 6, palette)
+                                }
+                            }
+                        }
+                        else -> {
+                            // Recoil / lift recovery
+                            fillShadedBox(raw, hx - 1, hy - 10, 2, 12, hilt)
+                            if (isPick) {
+                                fillShadedBox(raw, hx - 5, hy - 11, 10, 2, palette)
+                            } else {
+                                fillShadedBox(raw, hx - 5, hy - 12, 5, 5, palette)
+                            }
+                        }
+                    }
+                } else {
+                    // Idle / walk / slash carry
+                    fillShadedBox(raw, hx - 1, hy - 12, 2, 14, hilt)
+                    if (isPick) {
+                        fillShadedBox(raw, hx - 6, hy - 13, 12, 2, palette)
+                        raw.setPixel(hx - 7, hy - 12, palette.highlight)
+                        raw.setPixel(hx + 6, hy - 12, palette.highlight)
+                    } else {
+                        fillShadedBox(raw, hx - 6, hy - 14, 6, 5, palette)
+                        fillShadedBox(raw, hx - 7, hy - 13, 1, 3, palette, darkBias = -0.15f)
+                    }
+                }
             }
             else -> {
                 when (pose.swingPhase) {
@@ -1331,24 +1579,36 @@ internal object LpcPaperDollRenderer {
         }
 
         applyOutline(raw, img, outlineColorFor(palette))
-        // Bold 2-px crescent slash arc on strike (phase 2) & fading trail on phase 3
-        if (kind != WeaponKind.COMPOSITE_BOW && kind != WeaponKind.ARCANE_STAFF && kind != WeaponKind.HOLY_ROD && pose.swingPhase in 2..3) {
-            val alpha = if (pose.swingPhase == 2) 220 else 130
+        // Clean sweeping crescent slash smear on strike (phase 2) & fading trail on phase 3
+        val isSword = kind != WeaponKind.COMPOSITE_BOW && kind != WeaponKind.ARCANE_STAFF &&
+            kind != WeaponKind.HOLY_ROD && kind != WeaponKind.PICKAXE && kind != WeaponKind.HEAVY_AXE
+        if (isSword && !pose.isHarvest && pose.swingPhase in 2..3) {
+            val alpha = if (pose.swingPhase == 2) 210 else 115
             val arc = rgba(242, 248, 255, alpha)
-            val glow = rgba(196, 224, 255, (alpha * 0.7f).roundToInt())
+            val glow = rgba(196, 224, 255, (alpha * 0.6f).roundToInt())
             if (dir == Direction8.S) {
-                for (dx in -8..8) {
-                    val ay = hy + 13 - (dx * dx) / 10
-                    img.drawPixel(hx + dx, ay, arc)
-                    img.drawPixel(hx + dx, ay + 1, glow)
+                for (i in -6..10) {
+                    val ax = hx + i
+                    val ay = hy + 11 - (i * i) / 14
+                    img.drawPixel(ax, ay, arc)
+                    img.drawPixel(ax, ay + 1, glow)
                 }
             } else if (dir != Direction8.N) {
-                for (dy in -8..7) {
-                    val ax = hx - 16 + (dy * dy) / 10
+                for (dy in -10..8) {
+                    val ax = hx - 15 + (dy * dy) / 14
                     img.drawPixel(ax, hy + dy, arc)
                     img.drawPixel(ax + 1, hy + dy, glow)
                 }
             }
+        }
+        // Subtle impact spark on HARVEST impact frame (phase 2)
+        if ((kind == WeaponKind.PICKAXE || kind == WeaponKind.HEAVY_AXE) && pose.isHarvest && pose.harvestPhase == 2) {
+            val spark = rgba(255, 240, 170, 220)
+            val sx = if (dir == Direction8.S || dir == Direction8.N) hx else hx - 13
+            val sy = if (dir == Direction8.S) hy + 11 else if (dir == Direction8.N) hy - 12 else hy + 8
+            img.drawPixel(sx - 2, sy - 1, spark)
+            img.drawPixel(sx + 2, sy - 1, spark)
+            img.drawPixel(sx, sy + 2, spark)
         }
     }
 

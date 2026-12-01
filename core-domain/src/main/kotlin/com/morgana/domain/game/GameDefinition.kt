@@ -85,6 +85,8 @@ data class GameDefinition(
     val guildWar: GuildWarDefinition? = null,
     /** Per-monster kill counts and the Bestiary window; null means no bestiary. See [BestiaryDefinition]. */
     val bestiary: BestiaryDefinition? = null,
+    /** Extra exploration rules, such as towns revealed whole on entry; null means the world is revealed only by walking. See [ExplorationDefinition]. */
+    val exploration: ExplorationDefinition? = null,
     /** Arena matchmaking and instanced team fights; null means no arena queue. See [ArenaDefinition]. */
     val arena: ArenaDefinition? = null,
     /** Optional player stalls (`/stall`); null means none. See [StallDefinition]. */

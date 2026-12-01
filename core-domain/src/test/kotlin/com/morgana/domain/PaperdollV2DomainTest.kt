@@ -182,4 +182,31 @@ class PaperdollV2DomainTest {
             PaperdollComposer.composeLayers(layers, Direction.DOWN).map { it.slot }
         )
     }
+
+    @Test
+    fun `gathering tool swaps with main-hand weapon during HARVEST`() {
+        assertEquals(PaperdollSlot.TOOL, EquipmentSlot.TOOL.defaultPaperdollSlot())
+        val both = listOf(
+            PaperdollLayer(PaperdollSlot.TORSO, spriteId = 11),
+            PaperdollLayer(PaperdollSlot.MAIN_HAND, spriteId = 4),
+            PaperdollLayer(PaperdollSlot.TOOL, spriteId = 26)
+        )
+        assertEquals(
+            listOf(PaperdollSlot.TORSO, PaperdollSlot.TOOL),
+            PaperdollComposer.layersForState(both, com.morgana.domain.game.SpriteState.HARVEST).map { it.slot }
+        )
+        assertEquals(
+            listOf(PaperdollSlot.TORSO, PaperdollSlot.MAIN_HAND),
+            PaperdollComposer.layersForState(both, com.morgana.domain.game.SpriteState.IDLE).map { it.slot }
+        )
+        assertEquals(
+            listOf(PaperdollSlot.TORSO, PaperdollSlot.MAIN_HAND),
+            PaperdollComposer.layersForState(both, com.morgana.domain.game.SpriteState.ATTACK).map { it.slot }
+        )
+        val toolOnly = listOf(PaperdollLayer(PaperdollSlot.TOOL, spriteId = 26))
+        assertEquals(
+            listOf(PaperdollSlot.TOOL),
+            PaperdollComposer.layersForState(toolOnly, com.morgana.domain.game.SpriteState.IDLE).map { it.slot }
+        )
+    }
 }

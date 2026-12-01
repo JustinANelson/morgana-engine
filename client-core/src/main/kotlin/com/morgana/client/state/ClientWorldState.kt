@@ -555,6 +555,11 @@ class ClientWorldState {
     /** Picture and enemy spawns of each explored map, as last sent for the world map window ([ServerPacket.WorldMapDetail]). */
     var worldMapDetail: Map<Int, com.morgana.protocol.WorldMapDetailEntry> = emptyMap()
 
+    /** A place the player picked in the Services window to walk to: pinned on the minimap and the world map until reached or cleared. */
+    data class TrackedPlace(val mapId: Int, val x: Int, val y: Int, val name: String)
+
+    var trackedPlace: TrackedPlace? = null
+
     /** Quests the player stopped tracking in this session; the tracker shows every other quest in progress. */
     val untrackedQuests: MutableSet<Int> = linkedSetOf()
 
@@ -950,6 +955,7 @@ class ClientWorldState {
         untrackedQuests.clear()
         explored = emptyMap()
         worldMapDetail = emptyMap()
+        trackedPlace = null
         friends = emptyList()
         guildRoster = emptyList()
         ignored = emptyList()

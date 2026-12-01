@@ -157,7 +157,11 @@ object GameArtCli {
                 "lpc-rpg" -> {
                     val gameDir = Paths.get(flags["game"] ?: throw IllegalArgumentException("--game <dir> is required"))
                     val seed = flags["seed"]?.toLong() ?: 1337L
-                    val written = LpcRpgArtExporter.exportAll(gameDir, seed)
+                    val parts = flags["only"]?.split(',')
+                        ?.map { LpcRpgArtExporter.Part.valueOf(it.trim().uppercase()) }
+                        ?.toSet()
+                        ?: LpcRpgArtExporter.Part.entries.toSet()
+                    val written = LpcRpgArtExporter.exportAll(gameDir, seed, parts)
                     out.println("Exported ${written.size} LPC RPG sprite/paperdoll/icon assets to $gameDir/assets")
                     0
                 }

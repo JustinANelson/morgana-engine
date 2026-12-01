@@ -42,7 +42,8 @@ value class EquipmentSlot(val id: String) {
 
     /** Default Paperdolling v2 visual slot when an item does not override [ItemDefinition.paperdollSlot]; custom slots draw as accessories. */
     fun defaultPaperdollSlot(): PaperdollSlot = when (id) {
-        "WEAPON", "TOOL" -> PaperdollSlot.MAIN_HAND
+        "WEAPON" -> PaperdollSlot.MAIN_HAND
+        "TOOL" -> PaperdollSlot.TOOL
         "SHIELD" -> PaperdollSlot.OFF_HAND
         "HELMET" -> PaperdollSlot.HEAD
         "ARMOR" -> PaperdollSlot.TORSO
@@ -93,6 +94,9 @@ enum class PaperdollSlot {
     /** Gloves and gauntlets: drawn over the body's skin hands and the torso's sleeves, under hair, headgear and held weapons. */
     HANDS,
 
+    /** Gathering tools (pickaxe, hatchet, etc.): shown in place of [MAIN_HAND] during [com.morgana.domain.game.SpriteState.HARVEST]. */
+    TOOL,
+
     /** Mounts (horses, etc.): drawn underneath the seated rider and all worn gear in every direction. */
     MOUNT
 }
@@ -128,7 +132,8 @@ object PaperdollComposer {
         PaperdollSlot.ACCESSORY to 8,
         PaperdollSlot.HEAD to 9,
         PaperdollSlot.OFF_HAND to 10,
-        PaperdollSlot.MAIN_HAND to 11
+        PaperdollSlot.MAIN_HAND to 11,
+        PaperdollSlot.TOOL to 12
     )
 
     // Facing LEFT the main hand is the far hand, so it sits behind the body; RIGHT mirrors it with the off-hand.
@@ -136,15 +141,16 @@ object PaperdollComposer {
         PaperdollSlot.MOUNT to 0,
         PaperdollSlot.BACK to 1,
         PaperdollSlot.MAIN_HAND to 2,
-        PaperdollSlot.BODY to 3,
-        PaperdollSlot.FEET to 4,
-        PaperdollSlot.LEGS to 5,
-        PaperdollSlot.TORSO to 6,
-        PaperdollSlot.HANDS to 7,
-        PaperdollSlot.HAIR to 8,
-        PaperdollSlot.ACCESSORY to 9,
-        PaperdollSlot.HEAD to 10,
-        PaperdollSlot.OFF_HAND to 11
+        PaperdollSlot.TOOL to 3,
+        PaperdollSlot.BODY to 4,
+        PaperdollSlot.FEET to 5,
+        PaperdollSlot.LEGS to 6,
+        PaperdollSlot.TORSO to 7,
+        PaperdollSlot.HANDS to 8,
+        PaperdollSlot.HAIR to 9,
+        PaperdollSlot.ACCESSORY to 10,
+        PaperdollSlot.HEAD to 11,
+        PaperdollSlot.OFF_HAND to 12
     )
 
     private val DRAW_ORDER_RIGHT: Map<PaperdollSlot, Int> = mapOf(
@@ -159,23 +165,25 @@ object PaperdollComposer {
         PaperdollSlot.HAIR to 8,
         PaperdollSlot.ACCESSORY to 9,
         PaperdollSlot.HEAD to 10,
-        PaperdollSlot.MAIN_HAND to 11
+        PaperdollSlot.MAIN_HAND to 11,
+        PaperdollSlot.TOOL to 12
     )
 
     // When facing UP, held gear draws behind the body/torso while capes/quivers (BACK) draw over the back.
     private val DRAW_ORDER_UP: Map<PaperdollSlot, Int> = mapOf(
         PaperdollSlot.MOUNT to 0,
         PaperdollSlot.MAIN_HAND to 1,
-        PaperdollSlot.OFF_HAND to 2,
-        PaperdollSlot.BODY to 3,
-        PaperdollSlot.FEET to 4,
-        PaperdollSlot.LEGS to 5,
-        PaperdollSlot.TORSO to 6,
-        PaperdollSlot.HANDS to 7,
-        PaperdollSlot.HAIR to 8,
-        PaperdollSlot.ACCESSORY to 9,
-        PaperdollSlot.HEAD to 10,
-        PaperdollSlot.BACK to 11
+        PaperdollSlot.TOOL to 2,
+        PaperdollSlot.OFF_HAND to 3,
+        PaperdollSlot.BODY to 4,
+        PaperdollSlot.FEET to 5,
+        PaperdollSlot.LEGS to 6,
+        PaperdollSlot.TORSO to 7,
+        PaperdollSlot.HANDS to 8,
+        PaperdollSlot.HAIR to 9,
+        PaperdollSlot.ACCESSORY to 10,
+        PaperdollSlot.HEAD to 11,
+        PaperdollSlot.BACK to 12
     )
 
     /** Returns draw order rank (`0` drawn first / furthest back) for [slot] when facing [direction]. */
@@ -216,6 +224,29 @@ object PaperdollComposer {
     ): List<PaperdollLayer> {
         val eqLayers = equipment.resolvedPaperdollLayers(itemCatalog, classId, topRarityId)
         return composeLayers(baseLayers + eqLayers, direction)
+    }
+
+    /**
+     * Resolves held-slot visibility for the entity's current animation [state]:
+     * - During [com.morgana.domain.game.SpriteState.HARVEST], if a [PaperdollSlot.TOOL] layer is present, it is shown
+     *   in place of [PaperdollSlot.MAIN_HAND].
+     * - Outside [com.morgana.domain.game.SpriteState.HARVEST], if [PaperdollSlot.MAIN_HAND] is present, [PaperdollSlot.TOOL]
+     *   is hidden so weapons and gathering tools never overlap in the same hand.
+     */
+    fun layersForState(
+        layers: List<PaperdollLayer>,
+        state: com.morgana.domain.game.SpriteState?
+    ): List<PaperdollLayer> {
+        if (layers.isEmpty()) return layers
+        val hasTool = layers.any { it.slot == PaperdollSlot.TOOL }
+        val hasMainHand = layers.any { it.slot == PaperdollSlot.MAIN_HAND }
+        if (!hasTool || !hasMainHand) return layers
+        val hidden = if (state == com.morgana.domain.game.SpriteState.HARVEST) {
+            PaperdollSlot.MAIN_HAND
+        } else {
+            PaperdollSlot.TOOL
+        }
+        return layers.filter { it.slot != hidden }
     }
 }
 

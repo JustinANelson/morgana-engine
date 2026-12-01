@@ -24,8 +24,11 @@ object CastleKit {
     private fun tone(r: PaletteRamp, i: Int) = CitadelProps.tone(r, i)
 
     private val slateRoof = CitadelProps.ramp("#232733", "#3a4152", "#566077", "#78839b", "#9ea9c0")
-    private val russetRoof = CitadelProps.ramp("#3a1c1a", "#5e2a24", "#8a3e30", "#b0583e", "#d27c5a")
+    private val coralRoof = CitadelProps.ramp("#4a1628", "#8c283e", "#d4485c", "#f06a72", "#ff9c98")
+    private val russetRoof = coralRoof
     private val mossRoof = CitadelProps.ramp("#1e2e2c", "#2f4a44", "#476a60", "#68907f", "#90b8a4")
+    private val ivy = CitadelProps.ramp("#16381c", "#265a2a", "#3c8038", "#5ea84c", "#88cc68")
+    private val pennant = CitadelProps.ramp("#5a647a", "#98a4bc", "#ced8ea", "#eaf0fa", "#ffffff")
 
     /** The roof colour of the prop being drawn: slate, or russet (`_r`) or moss (`_g`) when the prop name ends that way. */
     private var roof = slateRoof
@@ -56,10 +59,73 @@ object CastleKit {
         }
     }
 
-    private fun finial(c: Cv, cx: Int, y: Int) {
-        c.rect(cx, y - 8, cx, y, tone(wood, 1))
-        c.rect(cx - 1, y - 2, cx + 1, y, tone(gold, 2))
-        for (k in 0..3) c.rect(cx + 1, y - 8 + k, cx + 7 - k, y - 8 + k, tone(banner, if (k == 0) 4 else 3))
+    /** A curved, ribbed onion/dome turret roof inspired by samplecastle.png. */
+    private fun domeRoof(c: Cv, cx: Int, topY: Int, botY: Int, halfBot: Int, ramp: PaletteRamp) {
+        val span = (botY - topY).coerceAtLeast(1)
+        for (y in topY..botY) {
+            val frac = (y - topY).toFloat() / span
+            val curve = kotlin.math.sin(Math.pow(frac.toDouble(), 0.62) * Math.PI / 2.0).toFloat()
+            val half = (halfBot * curve).toInt().coerceAtLeast(2)
+            val row = (y - topY) / 8
+            val courseLine = (y - topY) % 8 == 7
+            for (x in cx - half..cx + half) {
+                val rel = (x - (cx - half)).toFloat() / (2 * half).coerceAtLeast(1)
+                val rib = abs(x - cx) == 0 ||
+                    abs(abs(x - cx) - (half * 0.48f).toInt()) == 0 ||
+                    abs(abs(x - cx) - (half * 0.86f).toInt()) == 0
+                val i = when {
+                    rel < 0.28f -> 4
+                    rel < 0.56f -> 3
+                    rel < 0.80f -> 2
+                    else -> 1
+                }
+                c.px(x, y, when {
+                    x == cx - half || x == cx + half || y == topY || y >= botY - 1 -> tone(ramp, 0)
+                    y == topY + 1 -> tone(ramp, 4)
+                    rib || courseLine -> tone(ramp, maxOf(0, i - 2))
+                    else -> tone(ramp, i)
+                })
+            }
+        }
+        // Dark eave shadow under the dome rim.
+        c.rect(cx - halfBot, botY, cx + halfBot, botY + 1, tone(ramp, 0))
+    }
+
+    /** A fluttering white/gold pennant or crimson heraldic flag on a gold finial. */
+    private fun whitePennant(c: Cv, cx: Int, y: Int) {
+        c.rect(cx - 1, y - 2, cx + 1, y, tone(gold, 3))
+        c.rect(cx, y - 14, cx, y - 2, tone(wood, 1))
+        for (k in 0..7) {
+            val wave = if (k in 2..5) 1 else 0
+            c.rect(cx + 1, y - 13 + k, cx + 12 - k / 2 + wave, y - 13 + k, tone(pennant, if (k < 2) 4 else if (k < 6) 3 else 2))
+            c.px(cx + 12 - k / 2 + wave + 1, y - 13 + k, tone(pennant, 0))
+        }
+        c.rect(cx + 1, y - 14, cx + 12, y - 14, tone(pennant, 0))
+    }
+
+    /** Climbing green ivy cluster on stone walls. */
+    private fun ivyPatch(c: Cv, x0: Int, y0: Int, w: Int, h: Int, salt: Long) {
+        for (dy in 0 until h) for (dx in 0 until w) {
+            val nx = (dx - w / 2f) / (w / 2f).coerceAtLeast(1f)
+            val ny = (dy - h / 2f) / (h / 2f).coerceAtLeast(1f)
+            val n = c.hash(x0 + dx, y0 + dy, salt)
+            if (nx * nx + ny * ny <= 0.85f + n * 0.35f && n > 0.32f) {
+                val toneIdx = if (n > 0.82f) 4 else if (n > 0.62f) 3 else if (n > 0.45f) 2 else 1
+                c.px(x0 + dx, y0 + dy, tone(ivy, toneIdx))
+            }
+        }
+    }
+
+    /** Hanging red-and-gold heraldic banner. */
+    private fun heraldBanner(c: Cv, x: Int, yTop: Int, w: Int, h: Int) {
+        c.rect(x - 1, yTop, x + w + 1, yTop + 1, tone(gold, 3))
+        c.rect(x, yTop + 2, x + w, yTop + h, tone(banner, 2))
+        c.rect(x, yTop + 2, x + 1, yTop + h, tone(banner, 3))
+        c.rect(x + w - 1, yTop + 2, x + w, yTop + h, tone(banner, 1))
+        c.rect(x + w / 2 - 1, yTop + h / 3, x + w / 2 + 1, yTop + h / 3 + 3, tone(gold, 3))
+        for (k in 0..w / 2) {
+            c.rect(x + k, yTop + h + k, x + w - k, yTop + h + k, tone(banner, if (k == 0) 1 else 2))
+        }
     }
 
     private fun window(c: Cv, cx: Int, top: Int, hw: Int, hh: Int, lit: Boolean, shutters: Boolean) {
@@ -96,44 +162,69 @@ object CastleKit {
         c.rect(x + 3, y0 - 2, x + 8, y0, tone(dark, 1))
     }
 
-    /** One house wing: walls (stone, or plaster in a timber frame on a stone course), a hip roof, windows, a door. */
+    private fun finial(c: Cv, cx: Int, y: Int) {
+        c.rect(cx, y - 8, cx, y, tone(wood, 1))
+        c.rect(cx - 1, y - 2, cx + 1, y, tone(gold, 2))
+        for (k in 0..3) c.rect(cx + 1, y - 8 + k, cx + 7 - k, y - 8 + k, tone(banner, if (k == 0) 4 else 3))
+    }
+
+    /** Fortified citadel stone block: ashlar masonry, stepped plinth, corner quoins, arched windows, and optional battlements. */
     private fun block(c: Cv, x0: Int, x1: Int, roofTop: Int, wallTop: Int, base: Int, stoneWalls: Boolean, hasDoor: Boolean, ramp: PaletteRamp) {
         val wx0 = x0 + 6
         val wx1 = x1 - 6
         val mid = (wx0 + wx1) / 2
-        if (stoneWalls) {
-            CitadelProps.masonry(c, wx0, wx1, wallTop, base)
-        } else {
-            val footTop = base - 11
-            for (y in wallTop..base) for (x in wx0..wx1) {
-                val t = (x - wx0).toFloat() / (wx1 - wx0)
-                if (y >= footTop) {
-                    val course = (y - footTop) / 6
-                    val joint = (y - footTop) % 6 == 0 || (x + course * 5) % 11 == 0
-                    c.px(x, y, if (joint) tone(stone, 1) else tone(stone, if (t < 0.4f) 3 else 2))
-                } else {
-                    c.px(x, y, tone(plaster, if (t < 0.4f) 3 else if (t > 0.85f) 1 else 2))
-                }
+        val plinthTop = base - 8
+
+        // Main cool blue-slate ashlar masonry (even for _s/_m/_l variants inside the citadel).
+        CitadelProps.masonry(c, wx0, wx1, wallTop, plinthTop)
+        // Stepped stone plinth at base.
+        for (y in plinthTop..base) {
+            for (x in wx0 - 1..wx1 + 1) {
+                val t = (x - wx0).toFloat() / (wx1 - wx0).coerceAtLeast(1)
+                c.px(x, y, when {
+                    x == wx0 - 1 || x == wx1 + 1 || y == base -> tone(stone, 0)
+                    y == plinthTop -> tone(stone, 4)
+                    else -> tone(stone, if (t < 0.45f) 2 else 1)
+                })
             }
-            val n = maxOf(2, (wx1 - wx0) / 36)
-            for (i in 0..n) {
-                val px = wx0 + i * (wx1 - wx0 - 2) / n
-                c.rect(px, wallTop, px + 2, footTop - 1, tone(wood, 2))
-            }
-            c.rect(wx0, wallTop, wx1, wallTop + 2, tone(wood, 1))
-            c.rect(wx0, footTop - 3, wx1, footTop - 1, tone(wood, 1))
-            c.rect(wx0, wallTop + (footTop - wallTop) / 2, wx1, wallTop + (footTop - wallTop) / 2 + 1, tone(wood, 2))
-            for (y in wallTop..base) { c.px(wx0, y, tone(stone, 0)); c.px(wx1, y, tone(stone, 0)) }
         }
-        hipRoof(c, (x0 + x1) / 2, roofTop, wallTop + 8, (x1 - x0) / 4, (x1 - x0) / 2 + 2, ramp)
-        for (y in wallTop + 9..wallTop + 12) for (x in wx0..wx1) c.blend(x, y, PaletteRamp.rgba(0, 0, 0, 70))
-        val n = maxOf(1, (wx1 - wx0) / 46)
+        // Corner stone quoins / buttress pilasters.
+        for (bx in intArrayOf(wx0, wx1 - 4)) {
+            for (y in wallTop..base) {
+                val q = ((y - wallTop) / 6) % 2 == 0
+                c.rect(bx, y, bx + 4, y, tone(stone, if (bx == wx0) (if (q) 4 else 3) else (if (q) 2 else 1)))
+            }
+            c.rect(bx, wallTop, bx, base, tone(stone, 0))
+            c.rect(bx + 4, wallTop, bx + 4, base, tone(stone, 0))
+        }
+
+        if (stoneWalls) {
+            // Fortified flat-crenellated parapet roof with recessed slate walk.
+            val paraTop = wallTop - 10
+            c.rect(wx0 - 2, paraTop, wx1 + 2, wallTop + 2, tone(stone, 3))
+            c.rect(wx0 - 2, paraTop, wx1 + 2, paraTop + 1, tone(stone, 4))
+            c.rect(wx0 - 2, wallTop + 2, wx1 + 2, wallTop + 3, tone(stone, 1))
+            for (x in wx0 + 2..wx1 - 6 step 12) c.rect(x, paraTop + 4, x + 4, wallTop + 1, tone(dark, 1))
+            CitadelProps.merlons(c, wx0 - 2, wx1 + 2, paraTop)
+        } else {
+            // Steep citadel hipped shingle roof with stone cornice & eave shadow.
+            hipRoof(c, (x0 + x1) / 2, roofTop, wallTop + 8, (x1 - x0) / 4, (x1 - x0) / 2 + 2, ramp)
+            for (y in wallTop + 9..wallTop + 12) for (x in wx0..wx1) c.blend(x, y, PaletteRamp.rgba(0, 0, 0, 70))
+        }
+
+        // Lancet / arched fortress windows.
+        val n = maxOf(1, (wx1 - wx0) / 42)
         for (i in 0 until n) {
             val cx = wx0 + ((i + 0.5f) * (wx1 - wx0) / n).toInt()
-            if (hasDoor && abs(cx - mid) < 24) continue
-            window(c, cx, wallTop + 15, 6, 15, c.hash(cx, wallTop, 5L) > 0.6f, !stoneWalls)
+            if (hasDoor && abs(cx - mid) < 22) continue
+            CitadelProps.lancet(c, cx, wallTop + 14, wallTop + 32, 4, if (c.hash(cx, wallTop, 5L) > 0.45f) glassWarm else glassBlue)
         }
-        if (hasDoor) door(c, mid, base, 10, minOf(32, base - wallTop - 6))
+        if (hasDoor) {
+            CitadelProps.pointedDoor(c, mid, base, 10, minOf(30, base - wallTop - 8))
+            heraldBanner(c, mid - 20, wallTop + 12, 6, 18)
+            heraldBanner(c, mid + 14, wallTop + 12, 6, 18)
+        }
+        ivyPatch(c, wx0 + 8, base - 22, 16, 16, 77L)
     }
 
     private fun house(c: Cv, w: Int, h: Int, wings: Int, stoneWalls: Boolean) {
@@ -141,14 +232,15 @@ object CastleKit {
         c.shadow(w / 2, h - 5, w / 2 - 4, 4)
         when (wings) {
             2 -> {
-                block(c, 4, w * 55 / 100, h * 26 / 100, h * 58 / 100, base, false, false, roof)
-                block(c, w * 40 / 100, w - 4, h * 8 / 100, h * 44 / 100, base, true, true, roof)
+                // Two-wing fortified garrison: crenellated bastion wing + coral-roofed hall wing.
+                block(c, 4, w * 55 / 100, h * 26 / 100, h * 54 / 100, base, true, false, roof)
+                block(c, w * 40 / 100, w - 4, h * 8 / 100, h * 44 / 100, base, false, true, coralRoof)
                 chimney(c, w * 78 / 100, h * 8 / 100 - 2, h * 8 / 100 + 26)
             }
             else -> {
                 val roofTop = h * 12 / 100
-                block(c, 4, w - 4, roofTop, h * 55 / 100, base, stoneWalls, true, roof)
-                chimney(c, w * 70 / 100, roofTop - 2, roofTop + 22)
+                block(c, 4, w - 4, roofTop, h * 52 / 100, base, stoneWalls, true, if (roof == slateRoof) coralRoof else roof)
+                if (!stoneWalls) chimney(c, w * 70 / 100, roofTop - 2, roofTop + 22)
             }
         }
     }
@@ -156,12 +248,11 @@ object CastleKit {
     private fun longHall(c: Cv, w: Int, h: Int) {
         val base = h - 7
         c.shadow(w / 2, h - 5, w / 2 - 4, 4)
-        block(c, 4, w - 4, 20, 78, base, true, true, roof)
+        block(c, 4, w - 4, 20, 74, base, false, true, coralRoof)
         chimney(c, 54, 12, 40)
         chimney(c, w - 70, 12, 40)
-        // Dormers.
         for (dx in intArrayOf(w / 2 - 64, w / 2 + 64)) {
-            hipRoof(c, dx, 44, 66, 6, 17, roof)
+            hipRoof(c, dx, 44, 66, 6, 17, coralRoof)
             c.rect(dx - 5, 54, dx + 5, 66, tone(dark, 2)); c.rect(dx - 5, 54, dx - 5, 66, tone(wood, 1)); c.rect(dx + 5, 54, dx + 5, 66, tone(wood, 1))
         }
     }
@@ -169,16 +260,22 @@ object CastleKit {
     private fun slateTower(c: Cv, w: Int, h: Int) {
         val base = h - 6
         c.shadow(w / 2, h - 4, w / 2 - 8, 4)
-        CitadelProps.cylinder(c, 16, w - 16, 90, base)
-        for (x in 16..w - 16) c.px(x, base + 1, tone(stone, 0))
-        c.rect(12, 84, w - 12, 91, tone(stone, 3)); c.rect(12, 91, w - 12, 92, tone(stone, 1)); c.rect(12, 84, w - 12, 84, tone(stone, 0))
-        for (x in 14..w - 14 step 8) c.rect(x, 92, x + 3, 95, tone(dark, 2))
-        hipRoof(c, w / 2, 12, 88, 0, w / 2 - 4, roof)
-        c.rect(w / 2 - 1, 5, w / 2, 14, tone(gold, 2))
-        finial(c, w / 2, 8)
-        c.rect(w / 2 - 1, 108, w / 2, 124, tone(dark, 1))
-        CitadelProps.lancet(c, w / 2, 132, 154, 4, glassWarm)
-        door(c, w / 2, base, 8, 22)
+        CitadelProps.cylinder(c, 16, w - 16, 86, base - 10)
+        // Stepped stone plinth.
+        for (y in base - 10..base) {
+            val flare = (y - (base - 10)) / 4
+            for (x in 16 - flare..w - 16 + flare) {
+                c.px(x, y, if (x == 16 - flare || x == w - 16 + flare || y == base) tone(stone, 0) else tone(stone, if (x < w / 2) 3 else 1))
+            }
+        }
+        c.rect(12, 80, w - 12, 87, tone(stone, 3)); c.rect(12, 87, w - 12, 88, tone(stone, 1)); c.rect(12, 80, w - 12, 80, tone(stone, 0))
+        for (x in 14..w - 14 step 8) c.rect(x, 88, x + 3, 91, tone(dark, 2))
+        domeRoof(c, w / 2, 16, 84, w / 2 - 6, coralRoof)
+        whitePennant(c, w / 2, 16)
+        c.rect(w / 2 - 1, 104, w / 2, 120, tone(dark, 1))
+        CitadelProps.lancet(c, w / 2, 128, 150, 4, glassWarm)
+        CitadelProps.pointedDoor(c, w / 2, base, 8, 22)
+        ivyPatch(c, 20, base - 30, 14, 18, 91L)
     }
 
     private fun squareTower(c: Cv, w: Int, h: Int) {
@@ -209,20 +306,21 @@ object CastleKit {
         }
         c.rect(x0 - 2, plinthTop - 2, x1 + 2, plinthTop - 1, tone(stone, 4))
         c.rect(x0 - 2, plinthTop, x1 + 2, plinthTop, tone(stone, 1))
-        // Corbelled parapet and crenellation.
-        c.rect(3, 34, w - 4, 46, tone(stone, 3))
-        c.rect(3, 34, w - 4, 35, tone(stone, 4))
+        // Open crenellated watchtower deck: visible recessed slate floor + chunky 3D-beveled merlon crown.
+        c.rect(4, 24, w - 5, 42, tone(stone, 3))
+        c.rect(8, 26, w - 9, 36, tone(stone, 4)) // recessed top stone walkway
+        c.rect(8, 26, w - 9, 27, tone(stone, 2))
+        c.rect(3, 38, w - 4, 46, tone(stone, 3))
+        c.rect(3, 38, w - 4, 39, tone(stone, 4))
         c.rect(3, 46, w - 4, 47, tone(stone, 1))
         for (x in 8..w - 12 step 10) c.rect(x, 40, x + 4, 45, tone(dark, 1))
-        CitadelProps.merlons(c, 3, w - 4, 34)
+        CitadelProps.merlons(c, 3, w - 4, 38)
+        CitadelProps.merlons(c, 5, w - 6, 24)
         c.rect(cx - 20, 58, cx - 19, 72, tone(dark, 1))
         c.rect(cx + 19, 58, cx + 20, 72, tone(dark, 1))
         CitadelProps.lancet(c, cx, 88, 108, 5, glassWarm)
         c.rect(cx - 1, 118, cx, 132, tone(dark, 1))
-        // Centered banner on pole.
-        c.rect(cx, 6, cx, 24, tone(wood, 1))
-        for (k in 0..8) c.rect(cx + 1, 7 + k, cx + 14 - k / 2, 7 + k, tone(banner, if (k == 0) 4 else 3))
-        c.rect(cx + 1, 7, cx + 14, 7, tone(banner, 0))
+        ivyPatch(c, x1 - 16, plinthTop - 20, 14, 18, 53L)
     }
 
     private fun greatGate(c: Cv, w: Int, h: Int) {
@@ -248,23 +346,21 @@ object CastleKit {
             }
         }
         for (y in base - 30..base) { c.px(cx - 32, y, tone(stone, 0)); c.px(cx + 32, y, tone(stone, 0)) }
-        // Flanking towers with coral-crimson conical roofs.
+        // Flanking towers with curved coral-red domed roofs & white pennants.
         for (side in intArrayOf(0, 1)) {
             val x0 = if (side == 0) 2 else w - 76
             val x1 = x0 + 74
             val mid = (x0 + x1) / 2
             CitadelProps.cylinder(c, x0 + 4, x1 - 4, 74, base)
             c.rect(x0, 70, x1, 76, tone(stone, 3)); c.rect(x0, 76, x1, 77, tone(stone, 1))
-            hipRoof(c, mid, 8, 72, 0, 38, banner)
-            finial(c, mid, 6)
-            c.rect(mid - 1, 92, mid, 108, tone(dark, 1))
+            domeRoof(c, mid, 14, 72, 37, coralRoof)
+            whitePennant(c, mid, 14)
+            CitadelProps.lancet(c, mid, 88, 108, 4, glassWarm)
             c.rect(mid - 1, 122, mid, 134, tone(dark, 1))
         }
         // Banners down either side of the arch.
         for (bx in intArrayOf(cx - 52, cx + 44)) {
-            c.rect(bx, 70, bx + 8, 110, tone(banner, 2)); c.rect(bx, 70, bx, 110, tone(banner, 3)); c.rect(bx, 70, bx + 8, 71, tone(gold, 2))
-            for (k in 0..3) c.rect(bx + k, 111 + k, bx + 8 - k, 111 + k, tone(banner, 2))
-            c.rect(bx + 3, 88, bx + 5, 94, tone(gold, 3))
+            heraldBanner(c, bx, 70, 8, 38)
         }
     }
 
@@ -287,16 +383,20 @@ object CastleKit {
         for (wx in intArrayOf(96, 126, 194, 224)) CitadelProps.lancet(c, wx, 126, 168, 5, glassWarm)
         for (wx in intArrayOf(96, 224)) c.rect(wx - 1, 190, wx, 206, tone(dark, 1))
         CitadelProps.pointedDoor(c, 160, base, 14, 50)
+        heraldBanner(c, 134, 152, 8, 28)
+        heraldBanner(c, 178, 152, 8, 28)
         for (k in 0..2) c.rect(160 - 26 - k * 4, base + k - 1, 160 + 26 + k * 4, base + k - 1, tone(stone, 4 - k))
-        // Corner towers with coral-crimson conical roofs.
+        // Corner towers with curved coral-red domed roofs & white pennants.
         for (cxT in intArrayOf(40, 280)) {
             CitadelProps.cylinder(c, cxT - 34, cxT + 34, 96, base)
             c.rect(cxT - 38, 90, cxT + 38, 97, tone(stone, 3)); c.rect(cxT - 38, 97, cxT + 38, 98, tone(stone, 1))
-            hipRoof(c, cxT, 18, 94, 0, 40, banner)
-            finial(c, cxT, 16)
-            c.rect(cxT - 1, 120, cxT, 138, tone(dark, 1))
-            c.rect(cxT - 1, 170, cxT, 188, tone(dark, 1))
+            domeRoof(c, cxT, 22, 94, 38, coralRoof)
+            whitePennant(c, cxT, 22)
+            CitadelProps.lancet(c, cxT, 114, 134, 4, glassWarm)
+            c.rect(cxT - 1, 168, cxT, 186, tone(dark, 1))
         }
+        ivyPatch(c, 74, base - 34, 24, 28, 31L)
+        ivyPatch(c, 222, base - 26, 20, 22, 67L)
         c.rect(159, 4, 160, 30, tone(wood, 1))
         for (k in 0..9) c.rect(161, 5 + k, 178 - k, 5 + k, tone(banner, if (k == 0) 4 else 3))
     }
@@ -408,14 +508,14 @@ object CastleKit {
         c.rect(cx - 15, 106, cx - 14, 118, tone(dark, 1)); c.rect(cx + 14, 106, cx + 15, 118, tone(dark, 1))
         CitadelProps.lancet(c, cx, 126, 150, 5, glassWarm)
         c.rect(cx - 1, 168, cx, 182, tone(dark, 1))
-        // Cone roof with a deep eave, scalloped courses and a finial.
-        hipRoof(c, cx, 14, 84, 0, w / 2 - 2, roof)
-        c.rect(cx - (w / 2 - 2), 83, cx + (w / 2 - 2), 84, tone(roof, 0))
+        // Curved coral-red dome roof with deep eave, finial & pennant.
+        domeRoof(c, cx, 18, 84, w / 2 - 4, if (roof == slateRoof) coralRoof else roof)
+        c.rect(cx - (w / 2 - 2), 83, cx + (w / 2 - 2), 84, tone(coralRoof, 0))
         for (x in cx - (w / 2 - 4)..cx + (w / 2 - 4) step 6) c.rect(x, 85, x + 2, 87, tone(dark, 2))
-        c.rect(cx - 1, 7, cx, 16, tone(gold, 2))
-        finial(c, cx, 9)
-        // A hanging pennant on the lit flank.
-        c.rect(x0 + 8, 100, x0 + 14, 104, tone(banner, 3))
+        whitePennant(c, cx, 18)
+        // A hanging heraldic banner on the lit flank & climbing ivy below.
+        heraldBanner(c, x0 + 7, 100, 7, 22)
+        ivyPatch(c, x1 - 16, base - 26, 14, 20, 42L)
     }
 
     /** Draws [kind] at 32 px per tile. */

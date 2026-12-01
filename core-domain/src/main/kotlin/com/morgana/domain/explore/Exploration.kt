@@ -69,6 +69,33 @@ object Exploration {
         return ExploredMap(words.toList())
     }
 
+    /**
+     * [existing] plus every chunk that has a tile inside the rectangle ([x], [y], [rectWidth] x [rectHeight] tiles) on a map of
+     * [width] x [height] tiles, or null when that adds nothing. Used to reveal a whole town the moment it is entered.
+     */
+    fun revealRect(existing: ExploredMap?, width: Int, height: Int, x: Int, y: Int, rectWidth: Int, rectHeight: Int): ExploredMap? {
+        if (width <= 0 || height <= 0 || rectWidth <= 0 || rectHeight <= 0) return null
+        val across = chunksAcross(width)
+        val down = chunksAcross(height)
+        val words = LongArray((across * down + 63) / 64)
+        existing?.chunkBits?.forEachIndexed { i, w -> if (i < words.size) words[i] = w }
+        var changed = false
+        val firstX = Math.floorDiv(x, CHUNK).coerceAtLeast(0)
+        val lastX = Math.floorDiv(x + rectWidth - 1, CHUNK).coerceAtMost(across - 1)
+        val firstY = Math.floorDiv(y, CHUNK).coerceAtLeast(0)
+        val lastY = Math.floorDiv(y + rectHeight - 1, CHUNK).coerceAtMost(down - 1)
+        for (cy in firstY..lastY) for (cx in firstX..lastX) {
+            val index = cy * across + cx
+            val bit = 1L shl (index % 64)
+            if (words[index / 64] and bit == 0L) {
+                words[index / 64] = words[index / 64] or bit
+                changed = true
+            }
+        }
+        if (!changed) return null
+        return ExploredMap(words.toList())
+    }
+
     /** How many chunks are seen. */
     fun exploredChunks(map: ExploredMap?): Int = map?.chunkBits?.sumOf { java.lang.Long.bitCount(it) } ?: 0
 

@@ -360,11 +360,14 @@ class MorganaGame(
                     if (worldState.authenticated || adminPanel.isEditorOpen()) adminPanel.toggle()
                     return true
                 }
-                if (keycode == Input.Keys.ESCAPE) {
+                if (keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK) {
                     if (worldState.pendingGroundSpellId != null) {
                         worldState.pendingGroundSpellId = null
                         return true
                     }
+                    // Esc (and a phone's Back) closes the window on top; while typing in a text field it only leaves the field first.
+                    if (!isTypingInTextField() && hud.closeTopWindow()) return true
+                    if (keycode == Input.Keys.BACK) return false
                     adminPanel.dismissPanelFinder()
                     stage.keyboardFocus = null
                     return true
@@ -1569,6 +1572,8 @@ class MorganaGame(
         }
 
         hud.refreshHud()
+        // The phone's Back key closes the window on top while one is open; with none open it is left alone and leaves the app as usual.
+        Gdx.input.setCatchKey(Input.Keys.BACK, hud.hasDismissibleWindow())
         stage.act(delta)
         textEntrySync?.sync()
         stage.draw()

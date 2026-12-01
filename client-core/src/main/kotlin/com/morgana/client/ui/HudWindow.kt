@@ -26,6 +26,19 @@ open class HudWindow(private val windowTitle: String, private val rememberAs: St
     var collapsed: Boolean = false
         private set
 
+    /** True once [addCloseButton] has put an X in the title bar. */
+    var hasCloseButton: Boolean = false
+        private set
+
+    /**
+     * True for a window that is part of the always-on HUD (the quest tracker): Esc, the phone's Back key and the Close chip leave it
+     * alone, so they only ever dismiss the windows the player opened.
+     */
+    var persistent: Boolean = false
+
+    /** Whether Esc, Back and the touch Close chip may close this window right now. */
+    val dismissible: Boolean get() = hasCloseButton && !persistent && !closedByUser && isVisible && stage != null
+
     private val minimizeButton = VisTextButton("-", GameTheme.shared.titleButtonStyle)
 
     /** Actors that stay on screen while the window is minimized (the vitals of the status window); empty = everything hides. */
@@ -107,12 +120,16 @@ open class HudWindow(private val windowTitle: String, private val rememberAs: St
         }
         stopDragOnPress(closeButton)
         titleTable.add(closeButton).size(btnWidth, side)
+        hasCloseButton = true
     }
 
     override fun close() {
         closedByUser = true
         super.close()
     }
+
+    /** Closes the window the way its X does (fade out, then remove), for buttons and keys outside the title bar. */
+    fun dismiss() = close()
 
     /** Fades in each time the window is added to a stage, so panels ease in instead of popping. */
     override fun setStage(stage: com.badlogic.gdx.scenes.scene2d.Stage?) {
@@ -163,6 +180,21 @@ open class HudWindow(private val windowTitle: String, private val rememberAs: St
         val dragging = isDragging
         if (wasDragging && !dragging) positionKey?.let { positionStore.put(it, WindowPlacement.format(WindowRect(x, y, width, height))) }
         wasDragging = dragging
+        keepTitleBarReachable(dragging)
+    }
+
+    /**
+     * A window with a close button never leaves its title bar (and so its X) off screen. On a touch device it is held fully on screen
+     * after a drag or whenever it grows; anywhere, a window too big for the screen is pinned to the top-right corner. Dragging is
+     * left alone while it lasts, so a desktop player can still park a window half off the edge.
+     */
+    private fun keepTitleBarReachable(dragging: Boolean) {
+        val st = stage ?: return
+        if (!hasCloseButton || dragging) return
+        val rect = WindowRect(x, y, width, height)
+        if (!touchMode && !WindowPlacement.isOversized(rect, st.width, st.height)) return
+        val fixed = WindowPlacement.clamp(rect, st.width, st.height)
+        if (fixed.x != x || fixed.y != y) super.setPosition(fixed.x, fixed.y)
     }
 
     /** While collapsed the window reports only its title bar as its preferred height, so [pack] shrinks it. */
@@ -262,11 +294,31 @@ open class HudWindow(private val windowTitle: String, private val rememberAs: St
             }
         }
 
+        /**
+         * The window on top that Esc, Back or the Close chip would close: the most recently raised one with a close button that is
+         * not part of the always-on HUD. Null when there is none.
+         */
+        fun topDismissible(stage: com.badlogic.gdx.scenes.scene2d.Stage): HudWindow? =
+            stage.actors.filterIsInstance<HudWindow>().lastOrNull { it.dismissible }
+
+        /** Closes [topDismissible]; false when no window was open to close. */
+        fun closeTopDismissible(stage: com.badlogic.gdx.scenes.scene2d.Stage): Boolean {
+            val top = topDismissible(stage) ?: return false
+            top.dismiss()
+            return true
+        }
+
         /** Set once at startup by the platform (touch devices get larger hit areas). */
         var touchMode: Boolean = false
         private const val FADE_IN_SECONDS = 0.14f
         private const val DESKTOP_BUTTON_SIZE = 20f
-        private const val TOUCH_BUTTON_SIZE = 34f
-        private const val TOUCH_BUTTON_WIDTH = 44f
+
+        /**
+         * Title-bar buttons on a touch screen. The interface is laid out in about 720 units across a phone's short side, so a unit is
+         * roughly a tenth of a millimetre: 44 x 64 is about 4.5 x 6.5 mm, which is what a thumb can hit reliably (34 x 44 was about
+         * 3.5 x 4.5 mm and easy to miss).
+         */
+        private const val TOUCH_BUTTON_SIZE = 44f
+        private const val TOUCH_BUTTON_WIDTH = 64f
     }
 }

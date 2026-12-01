@@ -83,7 +83,7 @@ class GameTheme private constructor(initial: EditorPalette) : Disposable {
         fill(base, palette)
     }
 
-    private fun titleHeight(): Int = if (HudWindow.touchMode) 40 else 28
+    private fun titleHeight(): Int = if (HudWindow.touchMode) 50 else 28
 
     private fun titleColor(p: EditorPalette): Color = Color(
         (p.text.r * 0.62f + p.accent.r * 0.38f).coerceIn(0f, 1f),

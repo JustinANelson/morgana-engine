@@ -102,10 +102,18 @@ object LpcRpgArtExporter {
         Gear(21, PaperDollSlot.LEGS, extraSlot = PaperDollSlot.FEET) { it.copy(legsStyle = LegsStyle.GREAVES, feetStyle = FeetStyle.SABATONS) },
         Gear(22, PaperDollSlot.LEGS, extraSlot = PaperDollSlot.FEET) { it.copy(legsStyle = LegsStyle.TROUSERS, feetStyle = FeetStyle.BOOTS) },
         Gear(23, PaperDollSlot.LEGS, extraSlot = PaperDollSlot.FEET) { it.copy(legsStyle = LegsStyle.ROBE_SKIRT, feetStyle = FeetStyle.SANDALS) },
-        Gear(24, PaperDollSlot.CAPE) { it.copy(includeCape = true) }
+        Gear(24, PaperDollSlot.CAPE) { it.copy(includeCape = true) },
+        Gear(26, PaperDollSlot.MAIN_HAND) { it.copy(weapon = WeaponKind.PICKAXE) },
+        Gear(27, PaperDollSlot.MAIN_HAND) { it.copy(weapon = WeaponKind.HEAVY_AXE) }
     )
 
-    fun exportAll(gameDir: Path, seed: Long = 1337L): List<Path> {
+    enum class Part { SPRITES, PAPERDOLLS, ICONS, PROJECTILES, ANIMATIONS }
+
+    fun exportAll(
+        gameDir: Path,
+        seed: Long = 1337L,
+        parts: Set<Part> = Part.entries.toSet()
+    ): List<Path> {
         val assetsDir = gameDir.resolve("assets")
         val written = mutableListOf<Path>()
 
@@ -158,18 +166,20 @@ object LpcRpgArtExporter {
             attachments = emptyList(),
             theme = baseTheme
         )
-        val playerSheet = sheet(shoot = false) { dir, action, f ->
-            val (layers, _) = doll.generateLayeredFrame(playerBase, dir, action, f, PixelStyle.MORGANA)
-            doll.compositeLayers(layers.filterKeys { it !in GEAR_LAYERS }, dir, action, includeShadow = false)
-        }
-        writePng("sprites", 1, playerSheet)
+        if (Part.SPRITES in parts) {
+            val playerSheet = sheet(shoot = false) { dir, action, f ->
+                val (layers, _) = doll.generateLayeredFrame(playerBase, dir, action, f, PixelStyle.MORGANA)
+                doll.compositeLayers(layers.filterKeys { it !in GEAR_LAYERS }, dir, action, includeShadow = false)
+            }
+            writePng("sprites", 1, playerSheet)
 
-        // 11.png: Ranger player base body (uses SHOOT pose on attack frames to sync with bows)
-        val rangerSheet = sheet(shoot = true) { dir, action, f ->
-            val (layers, _) = doll.generateLayeredFrame(playerBase, dir, action, f, PixelStyle.MORGANA)
-            doll.compositeLayers(layers.filterKeys { it !in GEAR_LAYERS }, dir, action, includeShadow = false)
+            // 11.png: Ranger player base body (uses SHOOT pose on attack frames to sync with bows)
+            val rangerSheet = sheet(shoot = true) { dir, action, f ->
+                val (layers, _) = doll.generateLayeredFrame(playerBase, dir, action, f, PixelStyle.MORGANA)
+                doll.compositeLayers(layers.filterKeys { it !in GEAR_LAYERS }, dir, action, includeShadow = false)
+            }
+            writePng("sprites", 11, rangerSheet)
         }
-        writePng("sprites", 11, rangerSheet)
 
         // 2.png..8.png: LPC 64x64 NPCs & humanoid enemies
         val npcSpecs: List<Pair<Int, PaperDollLoadout>> = listOf(
@@ -255,58 +265,68 @@ object LpcRpgArtExporter {
                 )
             )
         )
-        for ((id, loadout) in npcSpecs) {
-            val npcSheet = sheet(shoot = false) { dir, action, f ->
-                val (layers, _) = doll.generateLayeredFrame(loadout, dir, action, f, PixelStyle.MORGANA)
-                doll.compositeLayers(layers, dir, action, includeShadow = false)
+        if (Part.SPRITES in parts) {
+            for ((id, loadout) in npcSpecs) {
+                val npcSheet = sheet(shoot = false) { dir, action, f ->
+                    val (layers, _) = doll.generateLayeredFrame(loadout, dir, action, f, PixelStyle.MORGANA)
+                    doll.compositeLayers(layers, dir, action, includeShadow = false)
+                }
+                writePng("sprites", id, npcSheet)
             }
-            writePng("sprites", id, npcSheet)
-        }
 
-        // 9.png (Forest Wolf) & 10.png (Training Dummy) at native 64x64
-        writePng("sprites", 9, sheet(shoot = false) { dir, action, f ->
-            drawWolfFrame(dir, action, f)
-        })
-        writePng("sprites", 10, sheet(shoot = false) { dir, action, f ->
-            drawDummyFrame(dir, action, f)
-        })
+            // 9.png (Forest Wolf) & 10.png (Training Dummy) at native 64x64
+            writePng("sprites", 9, sheet(shoot = false) { dir, action, f ->
+                drawWolfFrame(dir, action, f)
+            })
+            writePng("sprites", 10, sheet(shoot = false) { dir, action, f ->
+                drawDummyFrame(dir, action, f)
+            })
+        }
 
         // Icons, Projectiles, and Skill/Spell Animations
-        RoguelikeIconArt.allIcons().forEach { (id, img) -> writePng("icons", id, img) }
-        ProceduralRpgIconArt.generateAllItemIcons(gameDir).forEach { (id, img) -> writePng("icons", id, img) }
-        ProceduralRpgIconArt.generateAllSkillIcons().forEach { (id, img) -> writePng("icons", id, img) }
-        writePng("icons", 340, ProceduralRpgIconArt.horseMountIcon())
-        RoguelikeIconArt.allProjectiles().forEach { (id, img) -> writePng("projectiles", id, img) }
-        writePng("projectiles", 5, ProceduralRpgIconArt.emberArrowProjectile())
-        RoguelikeIconArt.allAnimations().forEach { (id, img) -> writePng("animations", id, img) }
-        writePng("animations", 7, ProceduralRpgIconArt.swordSlashStrip())
-
-        // Paperdoll gear layers (neutral white/greyscale so paperdollTintHex tints cleanly)
-        val neutralBase = neutralLoadout()
-        for (gear in GEAR) {
-            val loadout = gear.wear(neutralBase)
-            val img = sheet(gear.shoot) { dir, action, f ->
-                val (layers, _) = doll.generateLayeredFrame(loadout, dir, action, f, PixelStyle.MORGANA)
-                val primary = layers[gear.slot] ?: TileImage(CELL_W, CELL_H)
-                val extra = gear.extraSlot?.let { layers[it] }
-                if (extra == null) {
-                    primary
-                } else {
-                    doll.compositeLayers(
-                        mapOf(gear.slot to primary, gear.extraSlot to extra),
-                        dir,
-                        action,
-                        includeShadow = false
-                    )
-                }
-            }
-            writePng("paperdolls", gear.id, img)
+        if (Part.ICONS in parts) {
+            RoguelikeIconArt.allIcons().forEach { (id, img) -> writePng("icons", id, img) }
+            ProceduralRpgIconArt.generateAllItemIcons(gameDir).forEach { (id, img) -> writePng("icons", id, img) }
+            ProceduralRpgIconArt.generateAllSkillIcons().forEach { (id, img) -> writePng("icons", id, img) }
+            writePng("icons", 340, ProceduralRpgIconArt.horseMountIcon())
+        }
+        if (Part.PROJECTILES in parts) {
+            RoguelikeIconArt.allProjectiles().forEach { (id, img) -> writePng("projectiles", id, img) }
+            writePng("projectiles", 5, ProceduralRpgIconArt.emberArrowProjectile())
+        }
+        if (Part.ANIMATIONS in parts) {
+            RoguelikeIconArt.allAnimations().forEach { (id, img) -> writePng("animations", id, img) }
+            writePng("animations", 7, ProceduralRpgIconArt.swordSlashStrip())
         }
 
-        // Mount paperdoll sheets (drawn underneath the seated rider)
-        writePng("paperdolls", 25, sheet(shoot = false) { dir, action, f ->
-            LpcMountRenderer.renderHorseFrame(MountPalette.BAY_HORSE, dir, f, action)
-        })
+        // Paperdoll gear layers (neutral white/greyscale so paperdollTintHex tints cleanly)
+        if (Part.PAPERDOLLS in parts) {
+            val neutralBase = neutralLoadout()
+            for (gear in GEAR) {
+                val loadout = gear.wear(neutralBase)
+                val img = sheet(gear.shoot) { dir, action, f ->
+                    val (layers, _) = doll.generateLayeredFrame(loadout, dir, action, f, PixelStyle.MORGANA)
+                    val primary = layers[gear.slot] ?: TileImage(CELL_W, CELL_H)
+                    val extra = gear.extraSlot?.let { layers[it] }
+                    if (extra == null) {
+                        primary
+                    } else {
+                        doll.compositeLayers(
+                            mapOf(gear.slot to primary, gear.extraSlot to extra),
+                            dir,
+                            action,
+                            includeShadow = false
+                        )
+                    }
+                }
+                writePng("paperdolls", gear.id, img)
+            }
+
+            // Mount paperdoll sheets (drawn underneath the seated rider)
+            writePng("paperdolls", 25, sheet(shoot = false) { dir, action, f ->
+                LpcMountRenderer.renderHorseFrame(MountPalette.BAY_HORSE, dir, f, action)
+            })
+        }
 
         return written
     }

@@ -133,7 +133,7 @@ class PlayerHudAndWindows(
     private var guildWindow: VisWindow? = null
     private var guildShownGuild: GuildDocument? = null
     private var guildShownRoster: List<GuildMemberEntry>? = null
-    private var ignoreWindow: VisWindow? = null
+    private var ignoreWindow: VisWindow? = null // the Friends window while the ignore module is on
     private var ignoreListTable: VisTable? = null
     private var ignoreShown: List<String>? = null
     private var trackerWindow: HudWindow? = null
@@ -222,6 +222,7 @@ class PlayerHudAndWindows(
     private var f1AdminTopButton: VisTextButton? = null
     private var stallTopButton: VisTextButton? = null
     private val bestiaryWindow by lazy { BestiaryWindow(stage, worldState) }
+    private val servicesWindow by lazy { ServicesWindow(stage, worldState) { netClient.send(ClientPacket.RequestWorldMap) } }
     private val petsWindow by lazy { PetsWindow(stage, worldState) { netClient.send(ClientPacket.AdminSlashCommand(it)) } }
     private val stallWindow by lazy { StallWindow(stage, worldState) { netClient.send(ClientPacket.AdminSlashCommand(it)) } }
     /** Chat lines that arrived while the chat window was minimized, shown in its title. */
@@ -361,6 +362,8 @@ class PlayerHudAndWindows(
         dungeonHudOverlay?.let { it.remove(); it.dispose() }
         partyFramesOverlay?.let { it.remove(); it.dispose() }
         menuButton?.remove()
+        closeChip?.remove()
+        closeChip = null
         compactStatus = null
         dungeonHudOverlay = null
         partyFramesOverlay = null
@@ -377,6 +380,16 @@ class PlayerHudAndWindows(
                 b.setSize(78f, 42f)
                 b.addListener(object : ChangeListener() {
                     override fun changed(event: ChangeEvent?, actor: Actor?) { toggleMenuWindow() }
+                })
+                stage.addActor(b)
+            }
+            // One big, always-in-the-same-place way to dismiss whatever window is open: the X in a window's title bar is small and
+            // moves with the window, and a phone has no Esc key. Hidden until a window is open (see refreshHud).
+            closeChip = VisTextButton("Close").also { b ->
+                b.setSize(150f, 56f)
+                b.isVisible = false
+                b.addListener(object : ChangeListener() {
+                    override fun changed(event: ChangeEvent?, actor: Actor?) { closeTopWindow() }
                 })
                 stage.addActor(b)
             }
@@ -521,11 +534,21 @@ class PlayerHudAndWindows(
     fun keepWindowsOnScreen() {
         stage.actors.forEach { a ->
             if (a is com.badlogic.gdx.scenes.scene2d.ui.Window) {
-                a.x = a.x.coerceIn(0f, (stage.width - a.width).coerceAtLeast(0f))
-                a.y = a.y.coerceIn(0f, (stage.height - a.height).coerceAtLeast(0f))
+                // A window too big for the screen keeps its top-right corner (title bar and X) in view instead of its bottom-left.
+                val fixed = WindowPlacement.clamp(WindowRect(a.x, a.y, a.width, a.height), stage.width, stage.height)
+                a.setPosition(fixed.x, fixed.y)
             }
         }
     }
+
+    /** Closes the window on top that the player opened (Esc, the phone's Back key, the Close chip); false when there was none. */
+    fun closeTopWindow(): Boolean = HudWindow.closeTopDismissible(stage)
+
+    /** Whether [closeTopWindow] has something to close, so the Back key is only taken over while it does. */
+    fun hasDismissibleWindow(): Boolean = HudWindow.topDismissible(stage) != null
+
+    /** The big touch "Close" button at the top centre of the screen, shown while any window the player opened is on screen. */
+    private var closeChip: VisTextButton? = null
 
     /** True while the F1 editor is on screen: the game's own windows (status, chat, hotbar, minimap) step aside so the map is clear. */
     var editorOpen = false
@@ -857,6 +880,12 @@ class PlayerHudAndWindows(
 
     fun refreshHud() {
         toastOverlay.update()
+        closeChip?.let { chip ->
+            val show = worldState.authenticated && hasDismissibleWindow()
+            chip.isVisible = show
+            // New windows are added on top, so lift the chip above them every time rather than letting one cover it.
+            if (show && stage.actors.peek() !== chip) chip.toFront()
+        }
         syncTipWindow()
         refreshPkModeButton()
         if (worldState.authenticated && !editorOpen) {
@@ -1721,6 +1750,7 @@ class PlayerHudAndWindows(
         }
         val createdNow = trackerWindow == null
         val win = trackerWindow ?: HudWindow("Quests").also { w ->
+            w.persistent = true // always-on HUD: Esc, Back and the Close chip must not dismiss it
             w.addCloseButton()
             w.isMovable = true
             w.setPosition(12f + insetLeft, defaultTop)
@@ -2069,14 +2099,55 @@ class PlayerHudAndWindows(
         val content = VisTable()
         worldMapContent = content
         worldMapShown = null
-        win.add(VisScrollPane(content)).width(560f).height(440f)
+        val scroll = VisScrollPane(content).apply { setFadeScrollBars(false) }
+        worldMapScroll = scroll
+        // Sized to the screen: the title bar (with its X) and the button row below must fit, whatever the interface zoom. The 560 x 440
+        // it used to be fixed at is taller than a phone's stage at a high zoom, which pushed the X off the top of the screen.
+        val buttonH = if (touchDevice) 52f else 28f
+        val chrome = (if (touchDevice) 50f else 28f) + buttonH + 40f
+        win.add(scroll).width(WindowPlacement.fit(560f, stage.width, chrome = 24f)).height(WindowPlacement.fit(440f, stage.height, chrome = chrome)).colspan(3).row()
+        win.add(VisLabel("Tap a dot to name it: gold shop, blue bank, green service. Gold ring: where you are headed.", theme.mutedLabelStyle).apply { setWrap(true) })
+            .colspan(3).growX().padTop(4f).row()
+        // Big buttons along the bottom, where a thumb rests: back to the map you stand in, the vendor finder, and a second way to close.
+        win.add(VisTextButton("My location", theme.buttonStyle).apply {
+            addListener(object : ChangeListener() {
+                override fun changed(event: ChangeEvent?, actor: Actor?) { worldMapScrollPending = true }
+            })
+        }).height(buttonH).growX().pad(4f)
+        win.add(VisTextButton("Find vendors", theme.buttonStyle).apply {
+            addListener(object : ChangeListener() {
+                override fun changed(event: ChangeEvent?, actor: Actor?) { servicesWindow.toggle() }
+            })
+        }).height(buttonH).growX().pad(4f)
+        win.add(VisTextButton("Close", theme.buttonStyle).apply {
+            addListener(object : ChangeListener() {
+                override fun changed(event: ChangeEvent?, actor: Actor?) { win.dismiss() }
+            })
+        }).height(buttonH).growX().pad(4f)
         stage.addActor(win)
         worldMapWindow = win
         // The terrain and enemy spawns of the explored maps come from the server (the client only holds the maps it has visited).
         netClient.send(ClientPacket.RequestWorldMap)
+        worldMapScrollPending = true
         syncWorldMapWindow()
         win.pack()
         win.centerWindow()
+    }
+
+    /** The scrolling area of the world map window, and the card of the map the player stands in (the window opens centred on it). */
+    private var worldMapScroll: VisScrollPane? = null
+    private var worldMapCurrentCard: Actor? = null
+    private var worldMapScrollPending = false
+
+    /** Scrolls the world map so the map the player is on is in the middle of the window. Needs the window laid out, so it waits for that. */
+    private fun scrollWorldMapToCurrent() {
+        val scroll = worldMapScroll ?: return
+        val card = worldMapCurrentCard ?: run { worldMapScrollPending = false; return }
+        if (scroll.width <= 0f || scroll.height <= 0f) return // not laid out yet: try again next frame
+        scroll.validate()
+        scroll.scrollTo(card.x, card.y, card.width, card.height, true, true)
+        scroll.updateVisualScroll()
+        worldMapScrollPending = false
     }
 
     /** Rebuilds the map cards when the server sent new exploration; the cards themselves redraw every frame. */
@@ -2090,8 +2161,12 @@ class PlayerHudAndWindows(
         val content = worldMapContent ?: return
         val explored = worldState.explored
         val key = listOf(explored, worldState.localCharacter?.level, worldState.activeMap?.id, worldState.worldMapDetail)
-        if (key == worldMapShown) return
+        if (key == worldMapShown) {
+            if (worldMapScrollPending) scrollWorldMapToCurrent()
+            return
+        }
         worldMapShown = key
+        worldMapCurrentCard = null
         content.clearChildren()
         if (explored.isEmpty()) {
             content.add(emptyHint("Nothing explored yet. Walk around and the maps you discover appear here.", 380f)).width(380f).row()
@@ -2127,6 +2202,7 @@ class PlayerHudAndWindows(
                 }
                 card.add(WorldMapCard(assets, worldState, id, info, worldState.worldMapDetail[id])).size(WORLD_MAP_CARD_W - 12f, WORLD_MAP_CARD_H - if (summary != null) 46f else 30f).pad(2f)
                 content.add(card).size(WORLD_MAP_CARD_W, WORLD_MAP_CARD_H)
+                if (id == (worldState.localCharacter?.position?.mapId ?: worldState.activeMap?.id)) worldMapCurrentCard = card
             }
             content.row()
         }
@@ -2211,37 +2287,9 @@ class PlayerHudAndWindows(
         win.add(VisScrollPane(table)).width(360f).height(300f)
     }
 
+    /** The ignore list lives in the Friends window (two lists of people, one door); this opens it. */
     fun toggleIgnoreWindow() {
-        openOrNull(ignoreWindow)?.let {
-            it.remove()
-            ignoreWindow = null
-            ignoreListTable = null
-            return
-        }
-        ignoreWindow = null
-        ignoreListTable = null
-        val win = HudWindow("Ignore list")
-        win.addCloseButton()
-        win.defaults().pad(4f).left()
-        val list = VisTable().apply { defaults().pad(2f).left() }
-        ignoreListTable = list
-        ignoreShown = null
-        netClient.send(ClientPacket.IgnoreAction(IgnoreActionType.REFRESH))
-        val name = VisTextField("")
-        val add = VisTable().apply { defaults().pad(2f) }
-        add.add(name).width(190f)
-        add.add(actionButton("Ignore") {
-            val n = name.text.trim()
-            if (n.isNotEmpty()) { netClient.send(ClientPacket.IgnoreAction(IgnoreActionType.ADD, n)); name.text = "" }
-        })
-        win.add(VisLabel("Chat, whispers, mail and invitations from these players are hidden. Staff cannot be ignored.").apply { setWrap(true) }).width(300f).row()
-        win.add(VisScrollPane(list)).width(300f).height(160f).row()
-        win.add(add).padTop(6f).row()
-        stage.addActor(win)
-        ignoreWindow = win
-        syncIgnoreWindow()
-        win.pack()
-        win.centerWindow()
+        if (openOrNull(friendsWindow) == null) toggleFriendsWindow()
     }
 
     private fun syncIgnoreWindow() {
@@ -2354,10 +2402,15 @@ class PlayerHudAndWindows(
             it.remove()
             friendsWindow = null
             friendsListTable = null
+            ignoreWindow = null
+            ignoreListTable = null
             return
         }
         friendsWindow = null
         friendsListTable = null
+        ignoreWindow = null
+        ignoreListTable = null
+        val ignoreOn = worldState.isModuleEnabled("ignore")
         val win = HudWindow("Friends")
         win.addCloseButton()
         win.defaults().pad(4f).left()
@@ -2375,11 +2428,31 @@ class PlayerHudAndWindows(
                 name.text = ""
             }
         })
-        win.add(VisScrollPane(list)).width(320f).height(200f).row()
+        win.add(VisScrollPane(list)).width(320f).height(if (ignoreOn) 130f else 200f).row()
         win.add(add).padTop(6f).row()
+        if (ignoreOn) {
+            // Ignored players: hidden chat, whispers, mail and invitations. The same window, so there is one social list to open.
+            val ignoreList = VisTable().apply { defaults().pad(2f).left() }
+            ignoreListTable = ignoreList
+            ignoreShown = null
+            netClient.send(ClientPacket.IgnoreAction(IgnoreActionType.REFRESH))
+            val ignoreName = VisTextField("")
+            val ignoreAdd = VisTable().apply { defaults().pad(2f) }
+            ignoreAdd.add(ignoreName).width(190f)
+            ignoreAdd.add(actionButton("Ignore") {
+                val n = ignoreName.text.trim()
+                if (n.isNotEmpty()) { netClient.send(ClientPacket.IgnoreAction(IgnoreActionType.ADD, n)); ignoreName.text = "" }
+            })
+            win.add(VisLabel("Ignored players", theme.accentLabelStyle)).padTop(10f).row()
+            win.add(VisLabel("Chat, whispers, mail and invitations from these players are hidden. Staff cannot be ignored.", theme.mutedLabelStyle).apply { setWrap(true) }).width(320f).row()
+            win.add(VisScrollPane(ignoreList)).width(320f).height(90f).row()
+            win.add(ignoreAdd).padTop(4f).row()
+            ignoreWindow = win
+        }
         stage.addActor(win)
         friendsWindow = win
         syncFriendsWindow()
+        syncIgnoreWindow()
         win.pack()
         win.centerWindow()
     }
@@ -3287,6 +3360,7 @@ class PlayerHudAndWindows(
     private fun layoutCompactHud() {
         compactStatus?.let { it.setPosition(10f + insetLeft, stage.height - it.height - 8f - insetTop) }
         menuButton?.let { it.setPosition(stage.width - it.width - 8f - insetRight, stage.height - it.height - 8f - insetTop) }
+        closeChip?.let { it.setPosition((stage.width - it.width) / 2f, stage.height - it.height - 8f - insetTop) }
     }
 
     private var insetLeft = 0f
@@ -3328,27 +3402,64 @@ class PlayerHudAndWindows(
                 }
             })
         }
-        val entries = buildList<Pair<String, () -> Unit>> {
-            add(withKey("Character", GameAction.CHARACTER) to { toggleCharacterWindow() })
-            add(withKey("Inventory", GameAction.INVENTORY) to { toggleCharacterAndInventoryWindow() })
-            if (worldState.showSpellsUi()) add(withKey(worldState.abilityTerminology().pluralLabel, GameAction.SPELLBOOK) to { toggleSpellbookWindow() })
-            add(withKey("Quests", GameAction.QUESTS) to { toggleQuestWindow() })
-            if (worldState.gameDefinition?.bestiary?.enabled == true) add("Bestiary" to { bestiaryWindow.toggle() })
-            if (PetsModel.gameHasPets(worldState.catalog.npcs)) add("Pets" to { petsWindow.toggle() })
-            if (worldState.showCraftingUi()) add(withKey("Crafting", GameAction.CRAFTING) to { toggleCraftingWindow() })
-            val def = worldState.gameDefinition
-            if (def?.weaponProficiency?.enabled == true || def?.skillMastery?.enabled == true || def?.training?.enabled == true) {
-                add("Mastery & Training" to { toggleMasteryWindow() })
-            }
-            if (worldState.showPartyUi()) add(withKey("Party", GameAction.PARTY) to { togglePartyWindow() })
-            if (worldState.isModuleEnabled("guilds")) add("Guild" to { toggleGuildWindow() })
-            if (worldState.isModuleEnabled("ignore")) add("Ignore" to { toggleIgnoreWindow() })
-            if (worldState.isModuleEnabled("friends")) add("Friends" to { toggleFriendsWindow() })
-            if (worldState.isModuleEnabled("market")) add("Market" to { toggleMarketWindow() })
-            if (worldState.isModuleEnabled("mail")) add("Mail" to { toggleMailWindow() })
-            if (worldState.showMinimapUi()) add(withKey("Map", GameAction.MINIMAP) to { toggleMinimap() })
-            if (worldState.isModuleEnabled("exploration")) add(withKey("World map", GameAction.WORLD_MAP) to { toggleWorldMapWindow() })
-            if (worldState.showChatUi()) add("Chat" to {
+        val def = worldState.gameDefinition
+        val ctx = HudMenuModel.Context(
+            spells = worldState.showSpellsUi(),
+            crafting = worldState.showCraftingUi(),
+            mastery = def?.weaponProficiency?.enabled == true || def?.skillMastery?.enabled == true || def?.training?.enabled == true,
+            bestiary = def?.bestiary?.enabled == true,
+            pets = PetsModel.gameHasPets(worldState.catalog.npcs),
+            party = worldState.showPartyUi(),
+            guild = worldState.isModuleEnabled("guilds"),
+            friends = worldState.isModuleEnabled("friends"),
+            ignore = worldState.isModuleEnabled("ignore"),
+            mail = worldState.isModuleEnabled("mail"),
+            market = worldState.isModuleEnabled("market"),
+            stall = StallCommands.availableOn(def?.stall, worldState.localCharacter?.position?.mapId ?: -1),
+            minimap = worldState.showMinimapUi(),
+            exploration = worldState.isModuleEnabled("exploration"),
+            chat = worldState.showChatUi(),
+            staff = (worldState.localCharacter?.accessLevel?.rank ?: 0) > 0
+        )
+        fun label(d: HudMenuModel.Destination): String = when (d) {
+            HudMenuModel.Destination.CHARACTER -> withKey("Character", GameAction.CHARACTER)
+            HudMenuModel.Destination.INVENTORY -> withKey("Inventory", GameAction.INVENTORY)
+            HudMenuModel.Destination.ABILITIES -> withKey(worldState.abilityTerminology().pluralLabel, GameAction.SPELLBOOK)
+            HudMenuModel.Destination.CRAFTING -> withKey("Crafting", GameAction.CRAFTING)
+            HudMenuModel.Destination.MASTERY -> "Mastery"
+            HudMenuModel.Destination.QUESTS -> withKey("Quests", GameAction.QUESTS)
+            HudMenuModel.Destination.BESTIARY -> "Bestiary"
+            HudMenuModel.Destination.PETS -> "Pets"
+            HudMenuModel.Destination.MINIMAP -> withKey("Minimap", GameAction.MINIMAP)
+            HudMenuModel.Destination.WORLD_MAP -> withKey("World map", GameAction.WORLD_MAP)
+            HudMenuModel.Destination.PARTY -> withKey("Party", GameAction.PARTY)
+            HudMenuModel.Destination.GUILD -> "Guild"
+            HudMenuModel.Destination.FRIENDS -> "Friends"
+            HudMenuModel.Destination.MAIL -> "Mail"
+            HudMenuModel.Destination.MARKET -> "Market"
+            HudMenuModel.Destination.STALL -> "Stall"
+            HudMenuModel.Destination.CHAT -> "Chat"
+            HudMenuModel.Destination.SETTINGS -> "Settings"
+            HudMenuModel.Destination.ADMIN -> "Admin (F1)"
+        }
+        fun open(d: HudMenuModel.Destination) { when (d) {
+            HudMenuModel.Destination.CHARACTER -> toggleCharacterWindow()
+            HudMenuModel.Destination.INVENTORY -> toggleCharacterAndInventoryWindow()
+            HudMenuModel.Destination.ABILITIES -> toggleSpellbookWindow()
+            HudMenuModel.Destination.CRAFTING -> toggleCraftingWindow()
+            HudMenuModel.Destination.MASTERY -> toggleMasteryWindow()
+            HudMenuModel.Destination.QUESTS -> toggleQuestWindow()
+            HudMenuModel.Destination.BESTIARY -> bestiaryWindow.toggle()
+            HudMenuModel.Destination.PETS -> petsWindow.toggle()
+            HudMenuModel.Destination.MINIMAP -> toggleMinimap()
+            HudMenuModel.Destination.WORLD_MAP -> toggleWorldMapWindow()
+            HudMenuModel.Destination.PARTY -> togglePartyWindow()
+            HudMenuModel.Destination.GUILD -> toggleGuildWindow()
+            HudMenuModel.Destination.FRIENDS -> toggleFriendsWindow()
+            HudMenuModel.Destination.MAIL -> toggleMailWindow()
+            HudMenuModel.Destination.MARKET -> toggleMarketWindow()
+            HudMenuModel.Destination.STALL -> stallWindow.toggle()
+            HudMenuModel.Destination.CHAT -> {
                 val c = chatWindow as? HudWindow
                 if (c != null) {
                     c.setCollapsed(!c.collapsed)
@@ -3358,18 +3469,25 @@ class PlayerHudAndWindows(
                 } else {
                     toggleChatShown()
                 }
-            })
-            add(withKey("Controls", GameAction.CONTROLS) to { toggleControlsWindow() })
-            add("Accessibility" to { toggleAccessibilityWindow() })
-            add("Settings" to { toggleSettingsWindow() })
-            add("Admin (F1)" to { onToggleF1Admin() })
+            }
+            HudMenuModel.Destination.SETTINGS -> toggleSettingsWindow()
+            HudMenuModel.Destination.ADMIN -> onToggleF1Admin()
+        } }
+        // Three columns of equal buttons under a heading per group; a short screen scrolls instead of pushing the X off.
+        val columns = 3
+        val buttonW = 116f
+        val body = VisTable().apply { top().left(); defaults().pad(3f) }
+        for (section in HudMenuModel.sections(ctx)) {
+            body.add(VisLabel(section.category.label, theme.accentLabelStyle)).colspan(columns).left().padTop(6f).row()
+            section.destinations.forEachIndexed { i, d ->
+                body.add(item(label(d)) { open(d) }).width(buttonW).height(46f)
+                if (i % columns == columns - 1 || i == section.destinations.lastIndex) body.row()
+            }
         }
-        // Two columns while the menu is short; three once the social entries (guild, friends, mail, market, ...) make it tall.
-        val columns = if (entries.size > 8) 3 else 2
-        entries.forEachIndexed { i, (label, action) ->
-            win.add(item(label, action)).width(if (columns == 3) 118f else 130f).height(46f)
-            if (i % columns == columns - 1) win.row()
-        }
+        body.pack()
+        val scroll = VisScrollPane(body).apply { setScrollingDisabled(true, false); setFadeScrollBars(false) }
+        win.add(scroll).width(columns * (buttonW + 6f) + 16f)
+            .height(minOf(body.prefHeight + 4f, WindowPlacement.fit(520f, stage.height, 24f)))
         win.pack()
         win.centerWindow()
         stage.addActor(win)
@@ -3628,6 +3746,11 @@ class MinimapCanvas(
     override fun act(delta: Float) {
         super.act(delta)
         blinkTimer += delta
+        // Arriving within a couple of tiles of the place picked in the Services window ends the guidance.
+        val t = worldState.trackedPlace
+        val me = worldState.localCharacter
+        if (t != null && me != null && me.position.mapId == t.mapId &&
+            Math.abs(me.position.tileX - t.x) <= 2 && Math.abs(me.position.tileY - t.y) <= 2) worldState.trackedPlace = null
     }
 
     private fun ensureBezel(size: Int): com.badlogic.gdx.graphics.Texture {
@@ -3770,6 +3893,38 @@ class MinimapCanvas(
             batch.setColor(blip.r, blip.g, blip.b, 1f * parentAlpha)
             val blipSize = if (variant != null) 6.5f else if (isHostile) 5f else 3.5f
             batch.draw(assets.whitePixel, nx - blipSize * 0.5f, ny - blipSize * 0.5f, blipSize, blipSize)
+        }
+
+        // The place picked in the Services window: a pulsing pin, or a short trail at the rim pointing toward it when it is out of view.
+        worldState.trackedPlace?.let { t ->
+            val off = if (t.mapId == map.id) com.morgana.domain.map.TileOffset(0, 0) else worldState.neighborOffsets[t.mapId]
+            if (off != null) {
+                var px = cx + (t.x + off.x + 0.5f - centerTx) * pxPerTile
+                var py = cy + (centerTy - (t.y + off.y + 0.5f)) * pxPerTile
+                val gold = if (Accessibility.reduceMotion || ((blinkTimer * 3f).toInt() % 2) == 0) 1f else 0.55f
+                if (insideCircle(px, py)) {
+                    batch.setColor(0f, 0f, 0f, 0.9f * parentAlpha)
+                    batch.draw(assets.whitePixel, px - 5.5f, py - 5.5f, 11f, 11f)
+                    batch.setColor(1f, 0.84f, 0.2f, gold * parentAlpha)
+                    batch.draw(assets.whitePixel, px - 4f, py - 4f, 8f, 8f)
+                } else {
+                    val dx = px - cx
+                    val dy = py - cy
+                    val len = kotlin.math.sqrt((dx * dx + dy * dy).toDouble()).toFloat().coerceAtLeast(1f)
+                    val ux = dx / len
+                    val uy = dy / len
+                    val rim = radiusPx - 9f
+                    // Three squares, big at the rim and shrinking inward: an arrow head made of pixels.
+                    for ((back, size) in listOf(0f to 9f, 7f to 6f, 13f to 4f)) {
+                        px = cx + ux * (rim - back)
+                        py = cy + uy * (rim - back)
+                        batch.setColor(0f, 0f, 0f, 0.9f * parentAlpha)
+                        batch.draw(assets.whitePixel, px - size / 2f - 1f, py - size / 2f - 1f, size + 2f, size + 2f)
+                        batch.setColor(1f, 0.84f, 0.2f, gold * parentAlpha)
+                        batch.draw(assets.whitePixel, px - size / 2f, py - size / 2f, size, size)
+                    }
+                }
+            }
         }
 
         // Draw Other Players

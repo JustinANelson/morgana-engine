@@ -344,6 +344,16 @@
                         }
                     ]
                 },
+                "exploration": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.ExplorationDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "arena": {
                     "anyOf": [
                         {
@@ -1987,6 +1997,51 @@
                 }
             },
             "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.ExplorationDefinition": {
+            "type": "object",
+            "properties": {
+                "revealAreas": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.RevealAreaDefinition"
+                    }
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.RevealAreaDefinition": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "mapId": {
+                    "type": "integer"
+                },
+                "x": {
+                    "type": "integer"
+                },
+                "y": {
+                    "type": "integer"
+                },
+                "width": {
+                    "type": "integer"
+                },
+                "height": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "name",
+                "mapId",
+                "x",
+                "y",
+                "width",
+                "height"
+            ],
             "additionalProperties": false
         },
         "com.morgana.domain.game.ArenaDefinition": {

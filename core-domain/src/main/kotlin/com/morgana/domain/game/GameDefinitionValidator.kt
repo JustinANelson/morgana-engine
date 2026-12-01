@@ -205,6 +205,15 @@ object GameDefinitionValidator {
             if (b.statsAfterKills !in 1..10_000) error("/bestiary/statsAfterKills", "must be 1 to 10000 (got ${b.statsAfterKills})")
             if (b.dropsAfterKills !in 1..10_000) error("/bestiary/dropsAfterKills", "must be 1 to 10000 (got ${b.dropsAfterKills})")
         }
+        definition.exploration?.let { e ->
+            e.revealAreas.forEachIndexed { i, a ->
+                if (a.name.isBlank()) error("/exploration/revealAreas/$i/name", "must not be blank")
+                if (a.mapId < 1) error("/exploration/revealAreas/$i/mapId", "must be a map id of 1 or more (got ${a.mapId})")
+                if (a.x < 0 || a.y < 0) error("/exploration/revealAreas/$i/x", "the top left corner must be 0 or more (got ${a.x}, ${a.y})")
+                if (a.width < 1 || a.height < 1) error("/exploration/revealAreas/$i/width", "must cover at least one tile (got ${a.width} x ${a.height})")
+            }
+            if (e.revealAreas.map { it.name }.distinct().size != e.revealAreas.size) error("/exploration/revealAreas", "two areas share a name")
+        }
         definition.guildWar?.let { w ->
             if (w.durationTicks !in 1..10_000_000) error("/guildWar/durationTicks", "must be 1 to 10000000 (got ${w.durationTicks})")
             if (w.intervalTicks != 0 && w.intervalTicks <= w.durationTicks) error("/guildWar/intervalTicks", "must be 0 (staff start only) or longer than durationTicks (got ${w.intervalTicks})")

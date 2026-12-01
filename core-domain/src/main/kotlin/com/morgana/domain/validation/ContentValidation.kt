@@ -247,6 +247,11 @@ object ContentValidator {
             if (m.instanceOwner == com.morgana.domain.map.InstanceOwner.GUILD && !m.instanced) {
                 error(col, m.id, "/instanceOwner", "guild_owner_not_instanced", "instanceOwner GUILD only means something on an instanced map")
             }
+            game.exploration?.revealAreas?.forEachIndexed { i, a ->
+                if (a.mapId == m.id && (a.x >= m.width || a.y >= m.height)) {
+                    error(col, m.id, "/exploration/revealAreas/$i", "reveal_area_outside_map", "Reveal area '${a.name}' starts at (${a.x}, ${a.y}), outside this ${m.width} x ${m.height} map")
+                }
+            }
             if (game.arena?.mapId == m.id && !m.instanced) {
                 error(col, m.id, "/instanced", "arena_not_instanced", "The arena map must be instanced so every match gets its own copy")
             }

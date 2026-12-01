@@ -1,7 +1,10 @@
 package com.morgana.server
 
 import com.morgana.domain.explore.Exploration
+import com.morgana.domain.game.ExplorationDefinition
+import com.morgana.domain.game.RevealAreaDefinition
 import com.morgana.domain.sim.OptionalModule
+import com.morgana.persistence.GameDefinitionLoader
 import com.morgana.domain.spatial.Direction
 import com.morgana.domain.spatial.WorldPosition
 import com.morgana.persistence.MorganaDataStore
@@ -70,6 +73,44 @@ class ExplorationServerTest {
         val a2 = login(c, "Alpha")
         assertEquals(after.explored, a2.full().single().maps.single { it.mapId == first.mapId }.explored)
         assertEquals(map.name, a2.full().single().maps.single { it.mapId == first.mapId }.name)
+    }
+
+    /** A coordinator for a throwaway game whose `game.json` reveals the whole starting map as "Testville". */
+    private fun townCoordinator(dir: Path): MorganaWorldCoordinator {
+        val gameDir = TestGames.blank(dir)
+        val definition = GameDefinitionLoader.load(gameDir).game.definition.copy(
+            exploration = ExplorationDefinition(listOf(RevealAreaDefinition("Testville", mapId = 1, x = 0, y = 0, width = 20, height = 20)))
+        )
+        java.nio.file.Files.writeString(GameDefinitionLoader.fileIn(gameDir), GameDefinitionLoader.encode(definition))
+        return MorganaWorldCoordinator(MorganaDataStore(rootDir = dir, gameDir = gameDir), ownerPolicy = OwnerPolicy(dir) { null })
+    }
+
+    @Test
+    fun `stepping into a reveal area shows the whole town once, says so, and keeps it`(@TempDir dir: Path) {
+        val c = townCoordinator(dir)
+        assertEquals("Testville", c.simulation.game.definition.exploration?.revealAreas?.singleOrNull()?.name, "game.json was read")
+        val a = login(c, "Alpha")
+        assertEquals(1, player(c, "Alpha").position.mapId, "the character starts on the town's map")
+        tick(c)
+        c.flushPersistence()
+
+        val map = c.simulation.maps.getValue(1)
+        val everything = Exploration.chunkCount(map.width, map.height)
+        assertEquals(everything, Exploration.exploredChunks(a.updates().last().map.explored), "the whole 20 x 20 map, not just what is within sight")
+        val welcomes = a.outbox.filterIsInstance<ServerPacket.ChatBroadcast>().filter { it.message.contains("Testville") }
+        assertEquals(1, welcomes.size, "told once")
+        assertTrue(welcomes.single().message.contains("Services"), "and told where to find the shops")
+
+        val updates = a.updates().size
+        tick(c, 30)
+        assertEquals(updates, a.updates().size, "standing in town again sends nothing")
+        assertEquals(1, a.outbox.filterIsInstance<ServerPacket.ChatBroadcast>().count { it.message.contains("Testville") }, "and does not repeat the greeting")
+
+        c.onSessionDisconnected(a)
+        val again = login(c, "Alpha")
+        assertEquals(everything, Exploration.exploredChunks(again.full().single().maps.single { it.mapId == 1 }.explored), "a new login keeps the town")
+        tick(c, 20)
+        assertTrue(again.outbox.filterIsInstance<ServerPacket.ChatBroadcast>().none { it.message.contains("Testville") }, "already discovered, no second welcome")
     }
 
     @Test

@@ -9,10 +9,29 @@ class WindowPlacementTest {
     private val stageH = 600f
 
     @Test
-    fun `clamp pulls a window back on screen and pins an oversized one to the top left`() {
+    fun `clamp pulls a window back on screen and pins an oversized one to the top right`() {
         assertEquals(WindowRect(0f, 0f, 200f, 100f), WindowPlacement.clamp(WindowRect(-50f, -20f, 200f, 100f), stageW, stageH))
         assertEquals(WindowRect(800f, 500f, 200f, 100f), WindowPlacement.clamp(WindowRect(900f, 580f, 200f, 100f), stageW, stageH))
-        assertEquals(WindowRect(0f, -100f, 1200f, 700f), WindowPlacement.clamp(WindowRect(40f, 30f, 1200f, 700f), stageW, stageH))
+        // Too big for the stage: the top-right corner (title bar and its close button) stays on screen.
+        val pinned = WindowPlacement.clamp(WindowRect(40f, 30f, 1200f, 700f), stageW, stageH)
+        assertEquals(WindowRect(-200f, -100f, 1200f, 700f), pinned)
+        assertEquals(stageW, pinned.right, "the right end of the title bar is at the screen edge")
+        assertEquals(stageH, pinned.top, "and the title bar is at the top")
+    }
+
+    @Test
+    fun `a window larger than the stage is reported as oversized`() {
+        assertEquals(false, WindowPlacement.isOversized(WindowRect(0f, 0f, 1000f, 600f), stageW, stageH))
+        assertEquals(true, WindowPlacement.isOversized(WindowRect(0f, 0f, 1001f, 600f), stageW, stageH))
+        assertEquals(true, WindowPlacement.isOversized(WindowRect(0f, 0f, 400f, 640f), stageW, stageH))
+    }
+
+    @Test
+    fun `a scrolling area shrinks to what the stage leaves, but never below a usable size`() {
+        assertEquals(440f, WindowPlacement.fit(440f, 720f, chrome = 100f), "plenty of room: the wanted size")
+        assertEquals(256f, WindowPlacement.fit(440f, 380f, chrome = 100f), "380 - 100 - 2 x 12 left over")
+        assertEquals(120f, WindowPlacement.fit(440f, 200f, chrome = 100f), "a tiny stage still gets a usable list")
+        assertEquals(80f, WindowPlacement.fit(80f, 150f, chrome = 100f), "never bigger than wanted, even when the minimum is larger")
     }
 
     @Test

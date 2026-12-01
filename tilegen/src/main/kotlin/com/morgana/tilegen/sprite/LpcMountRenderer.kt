@@ -100,20 +100,20 @@ object LpcMountRenderer {
         }
 
         // Barrel (chest + belly + hindquarters)
-        fillShadedEllipse(img, CX - 8, 41 + bob, 6, 5, p.coat)
-        fillShadedEllipse(img, CX + 8, 40 + bob, 6, 6, p.coat)
-        fillShadedBox(img, CX - 9, 36 + bob, 18, 10, p.coat)
+        fillShadedEllipse(img, CX - 9, 41 + bob, 7, 5, p.coat)
+        fillShadedEllipse(img, CX + 9, 40 + bob, 7, 6, p.coat)
+        fillShadedBox(img, CX - 10, 36 + bob, 20, 10, p.coat)
 
         // Arched neck (facing LEFT)
         for (ry in 0 until 14) {
             val frac = ry / 13f
             val nx = (CX - 17 + (frac * 5f)).roundToInt()
-            val w = 5 + (frac * 3f).roundToInt()
+            val w = 6 + (frac * 3f).roundToInt()
             fillShadedBox(img, nx, 24 + bob + ry, w, 2, p.coat)
         }
         // Mane along crest of neck
         for (ry in 0 until 12) {
-            val mx = CX - 13 + (ry * 4) / 12
+            val mx = CX - 12 + (ry * 4) / 12
             val wave = if ((beat == 1 || beat == 3) && ry % 3 == 0) 1 else 0
             fillShadedBox(img, mx + wave, 22 + bob + ry, 3, 2, p.mane)
         }
@@ -147,9 +147,9 @@ object LpcMountRenderer {
         fillShadedBox(img, CX - 5, 34 + bob, 10, 4, p.saddle)
         fillShadedBox(img, CX - 5, 33 + bob, 2, 2, p.saddle, darkBias = -0.1f) // pommel
         fillShadedBox(img, CX + 3, 33 + bob, 2, 2, p.saddle, darkBias = -0.1f) // cantle
-        // Stirrup leather & iron stirrup
-        fillShadedBox(img, CX - 3, 38 + bob, 1, 7, p.saddle)
-        fillShadedBox(img, CX - 4, 45 + bob, 3, 2, p.metal)
+        // Stirrup leather & iron stirrup aligned with rider's boot
+        fillShadedBox(img, CX - 3, 38 + bob, 1, 8, p.saddle)
+        fillShadedBox(img, CX - 5, 46 + bob, 4, 2, p.metal)
 
         // Near legs (brighter)
         drawSideHorseLeg(img, CX - 10, 44 + bob, flStride, p.coat, p.hoof, darkBias = 0f)
@@ -175,14 +175,14 @@ object LpcMountRenderer {
         for (ry in 0 until upperH) {
             val frac = ry / upperH.coerceAtLeast(1).toFloat()
             val x = hipX + (kneeDx * frac).roundToInt()
-            fillShadedBox(img, x - 1, hipY + ry, 3, 1, coat, darkBias)
+            fillShadedBox(img, x - 2, hipY + ry, 4, 1, coat, darkBias)
         }
         val effLower = (lowerH + lift).coerceAtLeast(4)
         for (ry in 0 until effLower) {
             val frac = ry / effLower.coerceAtLeast(1).toFloat()
             val x = hipX + kneeDx + ((hoofDx - kneeDx) * frac).roundToInt()
             val ramp = if (ry >= effLower - 2) hoof else coat
-            fillShadedBox(img, x - 1, hipY + upperH + ry, 2, 1, ramp, darkBias)
+            fillShadedBox(img, x - 1, hipY + upperH + ry, 3, 1, ramp, darkBias)
         }
     }
 
@@ -192,44 +192,44 @@ object LpcMountRenderer {
         val liftR = if (beat == 3) 3 else 0
 
         // Hind legs peeking slightly wider behind chest
-        fillShadedBox(img, CX - 9, 47 + bob, 3, (FOOT_Y - (47 + bob) - liftR).coerceAtLeast(6), p.coat, darkBias = 0.25f)
-        fillShadedBox(img, CX + 6, 47 + bob, 3, (FOOT_Y - (47 + bob) - liftL).coerceAtLeast(6), p.coat, darkBias = 0.25f)
+        fillShadedBox(img, CX - 10, 47 + bob, 4, (FOOT_Y - (47 + bob) - liftR).coerceAtLeast(6), p.coat, darkBias = 0.25f)
+        fillShadedBox(img, CX + 6, 47 + bob, 4, (FOOT_Y - (47 + bob) - liftL).coerceAtLeast(6), p.coat, darkBias = 0.25f)
 
         // Chest & shoulders + saddle blanket flanks
-        fillShadedEllipse(img, CX, 43 + bob, 10, 6, p.coat)
-        fillShadedBox(img, CX - 9, 38 + bob, 18, 4, p.blanket)
-        fillShadedBox(img, CX - 7, 37 + bob, 14, 3, p.saddle)
+        fillShadedEllipse(img, CX, 43 + bob, 11, 6, p.coat)
+        fillShadedBox(img, CX - 10, 38 + bob, 20, 4, p.blanket)
+        fillShadedBox(img, CX - 8, 37 + bob, 16, 3, p.saddle)
 
         // Front legs + hooves
         val flH = (FOOT_Y - (47 + bob) - liftL).coerceAtLeast(6)
         val frH = (FOOT_Y - (47 + bob) - liftR).coerceAtLeast(6)
-        fillShadedBox(img, CX - 6, 47 + bob, 3, flH - 2, p.coat)
-        fillShadedBox(img, CX - 6, 47 + bob + flH - 2, 3, 2, p.hoof)
-        fillShadedBox(img, CX + 3, 47 + bob, 3, frH - 2, p.coat)
-        fillShadedBox(img, CX + 3, 47 + bob + frH - 2, 3, 2, p.hoof)
+        fillShadedBox(img, CX - 7, 47 + bob, 4, flH - 2, p.coat)
+        fillShadedBox(img, CX - 7, 47 + bob + flH - 2, 4, 2, p.hoof)
+        fillShadedBox(img, CX + 3, 47 + bob, 4, frH - 2, p.coat)
+        fillShadedBox(img, CX + 3, 47 + bob + frH - 2, 4, 2, p.hoof)
 
-        // Horse head & muzzle centered below rider's waist so face, blaze, eyes & bridle read clearly
-        fillShadedBox(img, CX - 4, 41 + bob, 8, 7, p.coat)
-        fillShadedBox(img, CX - 3, 47 + bob, 6, 6, p.coat, darkBias = 0.04f)
+        // Horse head & muzzle centered cleanly between rider's straddling legs (cx-9..-5 and cx+4..+8)
+        fillShadedBox(img, CX - 4, 42 + bob, 8, 7, p.coat)
+        fillShadedBox(img, CX - 3, 48 + bob, 6, 6, p.coat, darkBias = 0.04f)
         // White blaze stripe on forehead/nose
-        img.setPixel(CX, 43 + bob, rgba(242, 238, 228, 255))
         img.setPixel(CX, 44 + bob, rgba(242, 238, 228, 255))
         img.setPixel(CX, 45 + bob, rgba(242, 238, 228, 255))
         img.setPixel(CX, 46 + bob, rgba(242, 238, 228, 255))
+        img.setPixel(CX, 47 + bob, rgba(242, 238, 228, 255))
         // Ears
-        fillShadedBox(img, CX - 5, 38 + bob, 2, 3, p.coat)
-        fillShadedBox(img, CX + 3, 38 + bob, 2, 3, p.coat)
+        fillShadedBox(img, CX - 4, 39 + bob, 2, 3, p.coat)
+        fillShadedBox(img, CX + 2, 39 + bob, 2, 3, p.coat)
         // Forelock mane
-        fillShadedBox(img, CX - 2, 39 + bob, 4, 3, p.mane)
+        fillShadedBox(img, CX - 2, 40 + bob, 4, 3, p.mane)
         // Eyes & nostrils
-        img.setPixel(CX - 3, 44 + bob, rgba(24, 18, 16, 255))
-        img.setPixel(CX + 2, 44 + bob, rgba(24, 18, 16, 255))
-        img.setPixel(CX - 2, 51 + bob, p.coat.shadow)
-        img.setPixel(CX + 1, 51 + bob, p.coat.shadow)
+        img.setPixel(CX - 3, 45 + bob, rgba(24, 18, 16, 255))
+        img.setPixel(CX + 2, 45 + bob, rgba(24, 18, 16, 255))
+        img.setPixel(CX - 2, 52 + bob, p.coat.shadow)
+        img.setPixel(CX + 1, 52 + bob, p.coat.shadow)
         // Bridle & bit
-        fillShadedBox(img, CX - 3, 49 + bob, 6, 1, p.saddle)
-        img.setPixel(CX - 3, 49 + bob, p.metal.highlight)
-        img.setPixel(CX + 2, 49 + bob, p.metal.highlight)
+        fillShadedBox(img, CX - 3, 50 + bob, 6, 1, p.saddle)
+        img.setPixel(CX - 3, 50 + bob, p.metal.highlight)
+        img.setPixel(CX + 2, 50 + bob, p.metal.highlight)
     }
 
     private fun drawHorseBack(img: TileImage, p: MountPalette, beat: Int) {
@@ -243,21 +243,21 @@ object LpcMountRenderer {
         fillShadedBox(img, CX + 6, 26 + bob, 2, 4, p.coat, darkBias = 0.12f)
 
         // Hindquarters + saddle blanket
-        fillShadedEllipse(img, CX, 43 + bob, 10, 6, p.coat, darkBias = 0.1f)
-        fillShadedBox(img, CX - 9, 38 + bob, 18, 4, p.blanket, darkBias = 0.08f)
-        fillShadedBox(img, CX - 7, 37 + bob, 14, 3, p.saddle, darkBias = 0.08f)
+        fillShadedEllipse(img, CX, 43 + bob, 11, 6, p.coat, darkBias = 0.1f)
+        fillShadedBox(img, CX - 10, 38 + bob, 20, 4, p.blanket, darkBias = 0.08f)
+        fillShadedBox(img, CX - 8, 37 + bob, 16, 3, p.saddle, darkBias = 0.08f)
 
         // Hind legs + hooves
         val hlH = (FOOT_Y - (47 + bob) - liftL).coerceAtLeast(6)
         val hrH = (FOOT_Y - (47 + bob) - liftR).coerceAtLeast(6)
-        fillShadedBox(img, CX - 6, 47 + bob, 3, hlH - 2, p.coat, darkBias = 0.12f)
-        fillShadedBox(img, CX - 6, 47 + bob + hlH - 2, 3, 2, p.hoof)
-        fillShadedBox(img, CX + 3, 47 + bob, 3, hrH - 2, p.coat, darkBias = 0.12f)
-        fillShadedBox(img, CX + 3, 47 + bob + hrH - 2, 3, 2, p.hoof)
+        fillShadedBox(img, CX - 7, 47 + bob, 4, hlH - 2, p.coat, darkBias = 0.12f)
+        fillShadedBox(img, CX - 7, 47 + bob + hlH - 2, 4, 2, p.hoof)
+        fillShadedBox(img, CX + 3, 47 + bob, 4, hrH - 2, p.coat, darkBias = 0.12f)
+        fillShadedBox(img, CX + 3, 47 + bob + hrH - 2, 4, 2, p.hoof)
 
         // Flowing dark tail over the croup
         fillShadedBox(img, CX - 2 + tailSway, 41 + bob, 4, 11, p.mane)
-        fillShadedBox(img, CX - 1 + tailSway * 2, 51 + bob, 2, 4, p.mane)
+        fillShadedBox(img, CX - 1 + tailSway * 2, 51 + bob, 3, 4, p.mane)
     }
 
     private fun fillShadedBox(img: TileImage, x0: Int, y0: Int, w: Int, h: Int, ramp: PaletteRamp, darkBias: Float = 0f) {

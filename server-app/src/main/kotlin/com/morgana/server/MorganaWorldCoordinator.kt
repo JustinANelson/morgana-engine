@@ -2910,6 +2910,17 @@ class MorganaWorldCoordinator(
                 persistenceWriter.enqueueExploration(doc)
                 session.send(ServerPacket.ExplorationUpdate(exploredInfo(m, revealed)))
             }
+            // Towns and other revealAreas show up whole the moment the character steps into them, so their shops and services
+            // appear on the minimap, the world map and the Services list without walking every street.
+            for (area in simulation.game.definition.exploration?.revealAreas.orEmpty()) {
+                if (!area.contains(mapId, player.position.tileX, player.position.tileY)) continue
+                val revealed = Exploration.revealRect(doc.maps[map.id], map.width, map.height, area.x, area.y, area.width, area.height) ?: continue
+                doc = doc.copy(maps = doc.maps + (map.id to revealed))
+                exploration[player.id] = doc
+                persistenceWriter.enqueueExploration(doc)
+                session.send(ServerPacket.ExplorationUpdate(exploredInfo(map, revealed)))
+                sendSystemMessage(session, "You arrive at ${area.name}. It is added to your map; open Menu > Services to find its shops and trainers.")
+            }
         }
     }
 

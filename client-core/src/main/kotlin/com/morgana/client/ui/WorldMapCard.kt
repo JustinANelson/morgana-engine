@@ -41,6 +41,14 @@ class WorldMapCard(
         }
     }
 
+    /** Shops, banks and trainers on the ground that has been seen (the vendor finder's list, drawn as dots). */
+    private val services: List<WorldMapServices.Service> by lazy {
+        if (info == null || detail == null) emptyList()
+        else WorldMapServices.services(listOf(detail), worldState.catalog.npcs.associateBy { it.id }) { _, tx, ty ->
+            Exploration.isTileExplored(info.explored, info.width, tx.coerceIn(0, info.width - 1), ty.coerceIn(0, info.height - 1))
+        }
+    }
+
     override fun act(delta: Float) {
         super.act(delta)
         blink += delta
@@ -59,6 +67,7 @@ class WorldMapCard(
             val oy = y + (height - tilePx * info.height) * 0.5f
             if (detail != null) drawTerrain(batch, parentAlpha, detail, ox, oy, tilePx) else drawChunks(batch, parentAlpha)
             drawMarkers(batch, parentAlpha, ox, oy, tilePx)
+            drawServices(batch, parentAlpha, ox, oy, tilePx)
             val me = worldState.localCharacter
             if (current && me != null) {
                 val bx = ox + (me.position.tileX + 0.5f) * tilePx
@@ -177,6 +186,73 @@ class WorldMapCard(
             font.draw(batch, layout, bx + 4f, by + bh - 3f)
         }
 
+        font.data.setScale(oldScaleX, oldScaleY)
+        font.color = oldColour
+    }
+
+    /**
+     * Dots for the shops, banks and trainers (gold, blue, green), the place picked in the Services window ringed and named, and a
+     * caption for the one under the pointer.
+     */
+    private fun drawServices(batch: Batch, parentAlpha: Float, ox: Float, oy: Float, tilePx: Float) {
+        val info = info ?: return
+        val tracked = worldState.trackedPlace?.takeIf { it.mapId == mapId }
+        if (services.isEmpty() && tracked == null) return
+        val font = VisUI.getSkin().getFont("default-font")
+        val oldScaleX = font.data.scaleX
+        val oldScaleY = font.data.scaleY
+        val oldColour = font.color.cpy()
+        font.data.setScale(0.8f)
+        stage?.let { st ->
+            mouse.set(Gdx.input.x.toFloat(), Gdx.input.y.toFloat())
+            st.screenToStageCoordinates(mouse)
+            stageToLocalCoordinates(mouse)
+        }
+        var hovered: WorldMapServices.Service? = null
+        var hoveredDistance = HOVER_RADIUS
+        for (s in services) {
+            val sx = ox + (s.x + 0.5f) * tilePx
+            val sy = oy + (info.height - s.y - 0.5f) * tilePx
+            batch.setColor(0f, 0f, 0f, 0.9f * parentAlpha)
+            batch.draw(assets.whitePixel, sx - 3.5f, sy - 3.5f, 7f, 7f)
+            when (s.kind) {
+                WorldMapServices.Kind.SHOP -> batch.setColor(1f, 0.84f, 0.25f, parentAlpha)
+                WorldMapServices.Kind.BANK -> batch.setColor(0.55f, 0.85f, 1f, parentAlpha)
+                WorldMapServices.Kind.SERVICE -> batch.setColor(0.5f, 0.95f, 0.6f, parentAlpha)
+            }
+            batch.draw(assets.whitePixel, sx - 2.5f, sy - 2.5f, 5f, 5f)
+            val dist = Math.hypot((mouse.x - (sx - x)).toDouble(), (mouse.y - (sy - y)).toDouble()).toFloat()
+            if (dist < hoveredDistance) { hoveredDistance = dist; hovered = s }
+        }
+        if (tracked != null) {
+            val tx = ox + (tracked.x + 0.5f) * tilePx
+            val ty = oy + (info.height - tracked.y - 0.5f) * tilePx
+            val grow = if (Accessibility.reduceMotion) 0f else ((blink * 3f) % 1f) * 5f
+            val r = 7f + grow
+            batch.setColor(1f, 0.84f, 0.2f, parentAlpha)
+            batch.draw(assets.whitePixel, tx - r, ty - r, r * 2f, 1.5f)
+            batch.draw(assets.whitePixel, tx - r, ty + r - 1.5f, r * 2f, 1.5f)
+            batch.draw(assets.whitePixel, tx - r, ty - r, 1.5f, r * 2f)
+            batch.draw(assets.whitePixel, tx + r - 1.5f, ty - r, 1.5f, r * 2f)
+            layout.setText(font, tracked.name)
+            val lx = (tx - layout.width / 2f).coerceIn(x + 2f, (x + width - layout.width - 2f).coerceAtLeast(x + 2f))
+            val ly = (ty + r + layout.height + 3f).coerceAtMost(y + height - 2f)
+            font.setColor(0f, 0f, 0f, parentAlpha)
+            font.draw(batch, layout, lx + 1f, ly - 1f)
+            font.setColor(1f, 0.9f, 0.4f, parentAlpha)
+            font.draw(batch, layout, lx, ly)
+        }
+        hovered?.let { s ->
+            layout.setText(font, s.caption)
+            val bw = layout.width + 8f
+            val bh = layout.height + 6f
+            val bx = x + (width - bw) * 0.5f
+            val by = y + 3f
+            batch.setColor(0f, 0f, 0f, 0.88f * parentAlpha)
+            batch.draw(assets.whitePixel, bx, by, bw, bh)
+            font.setColor(1f, 1f, 1f, parentAlpha)
+            font.draw(batch, layout, bx + 4f, by + bh - 3f)
+        }
         font.data.setScale(oldScaleX, oldScaleY)
         font.color = oldColour
     }

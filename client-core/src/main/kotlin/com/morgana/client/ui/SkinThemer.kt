@@ -56,7 +56,7 @@ object SkinThemer {
             (palette.text.b * 0.62f + palette.accent.b * 0.38f).coerceIn(0f, 1f),
             1f
         )
-        val titleHeight = if (HudWindow.touchMode) 40 else 28
+        val titleHeight = if (HudWindow.touchMode) 50 else 28
         val winBg = t.windowFrame(fill = palette.panel, highlight = rim, titleHeight = titleHeight, padX = 8f, padY = 8f)
         val btnUp = t.beveledPanel(palette.panelRaised, highlight = rim, padX = 10f, padY = 4f)
         val btnOver = t.beveledPanel(palette.hover, highlight = palette.accent, cornerAccent = palette.strong, padX = 10f, padY = 4f)

@@ -88,12 +88,13 @@ class GameAssetsTest {
         put(dir, "tilesets/01.png", png(32, 32))
         put(dir, "tilesets/0.png", png(32, 32))
         put(dir, "tilesets/3.png", "not a png at all, definitely not".toByteArray())
-        put(dir, "sounds/boom.ogg", ByteArray(4))
+        // `sounds/` became a real asset folder (realm-shipped OGG effects), so an unknown folder needs another name.
+        put(dir, "videos/boom.ogg", ByteArray(4))
         val assets = GameAssets.scan(dir, "demo")
         assertTrue(assets.isEmpty)
         assertEquals(5, assets.errors.size, assets.errors.toString())
         assertTrue(assets.errors.any { "not a valid PNG" in it })
-        assertTrue(assets.errors.any { "sounds" in it && "unknown" in it })
+        assertTrue(assets.errors.any { "videos" in it && "unknown" in it })
     }
 
     @Test

@@ -1296,10 +1296,11 @@ class MorganaWorldRenderer(
         entity.aura?.let { drawVariantAura(batch, entity.box, tileSizePx, it) }
         batch.color = entity.tint
         if (entity.paperdollLayers.isNotEmpty()) {
+            val activeLayers = PaperdollComposer.layersForState(entity.paperdollLayers, entity.state)
             val composed = assets.getOrComposeCharacterRegion(
                 characterId = entity.characterId,
                 spriteId = entity.spriteId,
-                layers = entity.paperdollLayers,
+                layers = activeLayers,
                 direction = entity.direction,
                 walkFrame = entity.walkFrame,
                 state = entity.state,
@@ -1311,7 +1312,7 @@ class MorganaWorldRenderer(
                 batch.draw(composed, entity.box.drawX, entity.box.drawY, entity.box.drawWidth, entity.box.drawHeight)
                 return
             }
-            val ordered = PaperdollComposer.composeLayers(entity.paperdollLayers, entity.direction)
+            val ordered = PaperdollComposer.composeLayers(activeLayers, entity.direction)
             var bodyDrawn = ordered.any { it.slot == PaperdollSlot.BODY }
             for (layer in ordered) {
                 if (!bodyDrawn && PaperdollComposer.drawOrderRank(PaperdollSlot.BODY, entity.direction) < PaperdollComposer.drawOrderRank(layer.slot, entity.direction)) {
