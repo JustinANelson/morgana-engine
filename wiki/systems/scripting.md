@@ -80,7 +80,7 @@ Modules register hooks during initialization via the global `register` table:
 Exposed on the sandboxed `world` table:
 * **Calendar**: `world.clock` is nil unless the game's `game.json` has a [`clock`](/domain/game_definition.md); otherwise a table with `day`, `day_of_season`, `season`, `season_index` (1-based), `year`, `time_of_day` (0..999 permille), `phase` (`night`, `dawn`, `day`, `dusk`), `light` (150..1000) and `text` ("08:24").
 * **State Queries**: `world.tick`, `world.random(min, max)`, `world.get_player(id)`, `world.get_npc(mapId, instanceId)`, `world.get_map(mapId)`, `world.get_entities_in_range(mapId, x, y, radius)`.
-* **Side-Effect Emission**: `world.damage_player`, `world.damage_npc`, `world.heal_player`, `world.heal_npc`, `world.give_item`, `world.remove_item`, `world.warp_player`, `world.broadcast`, `world.send_message`, `world.floating_text`, `world.animation`, `world.spawn_projectile`, `world.award_xp`, `world.consume_vital`, `world.set_state`.
+* **Side-Effect Emission**: `world.damage_player`, `world.damage_npc`, `world.heal_player`, `world.heal_npc`, `world.give_item`, `world.remove_item`, `world.warp_player`, `world.broadcast`, `world.send_message`, `world.floating_text`, `world.animation`, `world.spawn_projectile`, `world.award_xp`, `world.set_variable` (a player's integer variable, `progression` capability; read back as `player.variables`), `world.consume_vital`, `world.set_state`.
 
 ## Content, State and Pixels (action combat)
 Script hooks run in a fresh Lua state every call, so a script cannot keep anything in a variable. Phase A2 of [ADR 0017](/decisions/0017_white_river_online.md) added the pieces a stateful rule such as a combo needs:

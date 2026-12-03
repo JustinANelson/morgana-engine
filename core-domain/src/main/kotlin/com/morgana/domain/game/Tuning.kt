@@ -26,6 +26,10 @@ data class GameplayTuning(
     val plusRingHp: Int = GearRules.DEFAULT_PLUS_RING_HP,
     /** Percent of a weapon's own damage or armour's own defence each `+` level adds, on top of the flat amounts (3 means +3% per level). 0 is off. */
     val plusPercentPerLevel: Int = 0,
+    /** The least each `+` level adds to a stat the piece has, when the percent would round to less. 0 is off. */
+    val plusMinPerLevel: Int = 0,
+    /** When true, `+` levels also raise attribute and vital bonuses (by [plusPercentPerLevel] and [plusMinPerLevel]). */
+    val plusAllStats: Boolean = false,
     /** Most members a guild may have. */
     val maxGuildMembers: Int = DEFAULT_MAX_GUILD_MEMBERS,
     /** Most members a party may have; 0 means no limit. */

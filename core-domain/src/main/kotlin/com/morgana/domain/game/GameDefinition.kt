@@ -33,6 +33,8 @@ data class GameDefinition(
     val weather: WeatherDefinition? = null,
     /** Which HUD controls the client shows; null means the default [UiProfile] (everything on). */
     val ui: UiProfile? = null,
+    /** The game's own readouts and buttons, and which built-in HUD pieces to hide; null keeps the built-in HUD. See [HudDefinition]. */
+    val hud: HudDefinition? = null,
     /** Opt-in character/NPC sprite sheet geometry & animation states; null keeps classic `32 x 32`, `3 x 4` sheets. */
     val sprites: SpriteProfile? = null,
     /** How many slots a character's bag has (8..200). Existing characters' bags grow to this at login, never shrink. */
@@ -137,7 +139,9 @@ data class GameDefinition(
             val t = gameplayTuning
             return com.morgana.domain.item.GearRules(
                 brokenPercent = brokenGearStatPercent, unarmedDamage = t.unarmedDamage, plusWeaponDamage = t.plusWeaponDamage,
-                plusArmorDefense = t.plusArmorDefense, plusRingHp = t.plusRingHp, plusPercentPerLevel = t.plusPercentPerLevel
+                plusArmorDefense = t.plusArmorDefense, plusRingHp = t.plusRingHp, plusPercentPerLevel = t.plusPercentPerLevel,
+                plusMinPerLevel = t.plusMinPerLevel, plusAllStats = t.plusAllStats,
+                rarityStatPercent = loot?.rarities.orEmpty().filter { it.statPercent > 0 }.associate { it.id to it.statPercent }
             )
         }
 

@@ -31,6 +31,8 @@ class ToastOverlay(private val stage: Stage, private val queue: ToastQueue) {
     }
     private val cards = LinkedHashMap<String, Actor>()
     private var installed = false
+    /** The game switched toasts off (`hud.hide`); the queue still drains and expires. */
+    var hidden = false
 
     /** Call every frame: starts cards for new toasts and retires expired ones. */
     fun update() {
@@ -44,6 +46,7 @@ class ToastOverlay(private val stage: Stage, private val queue: ToastQueue) {
         // A card whose toast expired or was pushed out of the queue fades away; a restarted toast keeps its card.
         val live = queue.visible.mapTo(HashSet()) { it.text }
         for ((text, card) in cards.entries.toList()) if (text !in live) retire(text, card)
+        root.isVisible = !hidden
         if (root.stage != null) root.toFront()
     }
 

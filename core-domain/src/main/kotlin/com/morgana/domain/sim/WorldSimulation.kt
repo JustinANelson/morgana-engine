@@ -1168,7 +1168,8 @@ class WorldSimulation(
                 weaponItemId = p.equipment.getEquipped(EquipmentSlot.WEAPON)?.itemId,
                 ammoItemId = p.equipment.getEquipped(EquipmentSlot.AMMO)?.itemId,
                 pixelX = (p.position.pixelX + com.morgana.domain.script.PIXELS_PER_TILE / 2).toInt(),
-                pixelY = (p.position.pixelY + com.morgana.domain.script.PIXELS_PER_TILE / 2).toInt()
+                pixelY = (p.position.pixelY + com.morgana.domain.script.PIXELS_PER_TILE / 2).toInt(),
+                variables = p.variables
             )
         }
 

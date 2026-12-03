@@ -157,6 +157,7 @@ class ScriptedSystemTest {
         ScriptEffect.ApplyStatus("tank", com.morgana.domain.stats.ActiveStatusEffect(id = "s", type = com.morgana.domain.stats.StatusEffectType.TAUNT, sourceEntityId = "healer", magnitude = 0, remainingTicks = 50, tickInterval = 10)),
         ScriptEffect.RemoveStatus("tank", com.morgana.domain.stats.StatusEffectType.TAUNT),
         ScriptEffect.AwardExperience("tank", 100),
+        ScriptEffect.SetPlayerVariable("tank", "ammo", 3),
         ScriptEffect.ConsumeVital("tank", "hp", 3)
     )
 

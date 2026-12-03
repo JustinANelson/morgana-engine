@@ -26,7 +26,9 @@ data class ScriptPlayerSnapshot(
     val ammoItemId: Int? = null,
     /** Centre of the character in world pixels (a tile is 32). Action combat measures hitboxes in pixels. */
     val pixelX: Int = x * PIXELS_PER_TILE + PIXELS_PER_TILE / 2,
-    val pixelY: Int = y * PIXELS_PER_TILE + PIXELS_PER_TILE / 2
+    val pixelY: Int = y * PIXELS_PER_TILE + PIXELS_PER_TILE / 2,
+    /** The character's saved variables (written by `set_variable` events and `world.set_variable`). */
+    val variables: Map<String, Int> = emptyMap()
 )
 
 /** Pixels in a tile, as scripts see the world. */

@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "seed": 4208861222,
-    "contentFingerprint": "4090088516d0e8b6",
+    "contentFingerprint": "a100d52a62f2f3de",
     "inputs": [
         {
             "_type": "com.morgana.domain.replay.SimInput.SpawnPlayer",
@@ -238,6 +238,12 @@
                     "afkActive": false,
                     "afkDayIndex": 0,
                     "afkUsedSecondsToday": 0
+                },
+                "lifeskillState": {
+                    "levels": {},
+                    "progress": {},
+                    "journeymanBranches": [],
+                    "grandmasterBranches": []
                 },
                 "schemaVersion": 2
             }
@@ -1242,39 +1248,39 @@
     "checkpoints": [
         {
             "tick": 25,
-            "hash": "045f4e04cd942bb0"
+            "hash": "ebb793bf922f5d81"
         },
         {
             "tick": 50,
-            "hash": "8b2f1a8e3d3bd8f3"
+            "hash": "a3c26e25d7a0aea4"
         },
         {
             "tick": 75,
-            "hash": "d5189f3bb63db776"
+            "hash": "c318ac37666a5917"
         },
         {
             "tick": 100,
-            "hash": "de052b09b288279f"
+            "hash": "2429283a6a79220e"
         },
         {
             "tick": 125,
-            "hash": "9177722da89e6780"
+            "hash": "ec317b0690ee08d3"
         },
         {
             "tick": 150,
-            "hash": "3a41923a065a1d27"
+            "hash": "b4807a1a18e72f38"
         },
         {
             "tick": 175,
-            "hash": "df2617cf62028102"
+            "hash": "140bc3e859364f2d"
         },
         {
             "tick": 200,
-            "hash": "cfd0a2bba512f412"
+            "hash": "47b328c1f0c5ce6b"
         }
     ],
     "finalTick": 217,
-    "finalHash": "51dd063d4f3212ab",
+    "finalHash": "f863efa2f8d8001c",
     "gaps": [],
     "startingEpochTicks": 0,
     "startingWorldSwitches": {},

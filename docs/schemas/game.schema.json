@@ -88,6 +88,16 @@
                         }
                     ]
                 },
+                "hud": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.HudDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "sprites": {
                     "anyOf": [
                         {
@@ -944,6 +954,172 @@
             "required": [],
             "additionalProperties": false
         },
+        "com.morgana.domain.game.HudDefinition": {
+            "type": "object",
+            "properties": {
+                "hide": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "panels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.HudPanel"
+                    }
+                },
+                "readouts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.HudReadout"
+                    }
+                },
+                "buttons": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.HudButton"
+                    }
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.HudPanel": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "anchor": {
+                    "type": "string"
+                },
+                "x": {
+                    "type": "integer"
+                },
+                "y": {
+                    "type": "integer"
+                },
+                "direction": {
+                    "type": "string"
+                },
+                "wrap": {
+                    "type": "integer"
+                },
+                "spacing": {
+                    "type": "integer"
+                },
+                "background": {
+                    "type": "boolean"
+                },
+                "showOn": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "id"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.HudReadout": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "panel": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "style": {
+                    "type": "string"
+                },
+                "max": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "maxSource": {
+                    "type": "string"
+                },
+                "color": {
+                    "type": "string"
+                },
+                "width": {
+                    "type": "integer"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "showWhen": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "id",
+                "panel",
+                "source"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.HudButton": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "panel": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "action": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "icon": {
+                    "type": "integer"
+                },
+                "badge": {
+                    "type": "string"
+                },
+                "showWhen": {
+                    "type": "string"
+                },
+                "enableWhen": {
+                    "type": "string"
+                },
+                "width": {
+                    "type": "integer"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "color": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "id",
+                "panel",
+                "label",
+                "action"
+            ],
+            "additionalProperties": false
+        },
         "com.morgana.domain.game.SpriteProfile": {
             "type": "object",
             "properties": {
@@ -1034,6 +1210,9 @@
                     "type": "boolean"
                 },
                 "socketChanceBasisPoints": {
+                    "type": "integer"
+                },
+                "statPercent": {
                     "type": "integer"
                 }
             },
@@ -1546,6 +1725,12 @@
                             "type": "null"
                         }
                     ]
+                },
+                "socketCosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.SocketCost"
+                    }
                 }
             },
             "required": [],
@@ -1637,11 +1822,27 @@
                 },
                 "materialAmount": {
                     "type": "integer"
+                },
+                "materialItemId": {
+                    "type": "integer"
                 }
             },
             "required": [
                 "rarityId"
             ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.SocketCost": {
+            "type": "object",
+            "properties": {
+                "materials": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "required": [],
             "additionalProperties": false
         },
         "com.morgana.domain.game.XpGaugeDefinition": {
@@ -2398,6 +2599,12 @@
                 },
                 "plusPercentPerLevel": {
                     "type": "integer"
+                },
+                "plusMinPerLevel": {
+                    "type": "integer"
+                },
+                "plusAllStats": {
+                    "type": "boolean"
                 },
                 "maxGuildMembers": {
                     "type": "integer"

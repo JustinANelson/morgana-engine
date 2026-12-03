@@ -60,7 +60,9 @@ data class RarityDefinition(
      * Chance in basis points (10000 = always) that a piece of gear of this rarity drops with one empty socket, when the game's
      * `gearUpgrade.maxSockets` allows any. Only drops roll this; 0 means this rarity never drops with a socket.
      */
-    val socketChanceBasisPoints: Int = 0
+    val socketChanceBasisPoints: Int = 0,
+    /** Percent of a piece's own damage, armour, attribute and vital bonuses this rarity adds on top, rounded down (0 = none). */
+    val statPercent: Int = 0
 )
 
 /** Whether an affix's name goes before the item's name ("Cruel Sword") or after it ("Sword of the Bear"). */

@@ -150,16 +150,24 @@ object ItemInfo {
         // Rolled affixes (Diablo-style loot): the item's own extra bonuses, after the ones every copy of it has.
         val affixLines = ItemRollText.affixLines(rolls) { stat, id -> if (stat == AffixStat.VITAL_MAX) names.vital(id) else names.attribute(id) }
         rolls?.affixes.orEmpty().zip(affixLines).forEach { (r, text) -> out += InfoLine(text, if (r.value >= 0) Tone.GOOD else Tone.BAD) }
+        // What this copy's + level and quality add on top of the item's own stats.
+        fun gain(n: Number, stat: String, source: String) {
+            if (n.toLong() > 0) out += InfoLine("+$n $stat ($source)", Tone.GOOD)
+        }
         if (plus > 0) {
             when {
-                def.type == ItemType.WEAPON || def.attackDamage > 0 ->
-                    out += InfoLine("+${rules.plusDamage(def.attackDamage, plus)} damage (+$plus)", Tone.GOOD)
+                def.type == ItemType.WEAPON || def.attackDamage > 0 -> gain(rules.plusDamage(def.attackDamage, plus), "damage", "+$plus")
                 def.type in setOf(ItemType.ARMOR, ItemType.SHIELD, ItemType.HELMET, ItemType.BOOTS) ->
-                    out += InfoLine("+${rules.plusDefense(def.armorDefense, plus)} defense (+$plus)", Tone.GOOD)
-                def.type in setOf(ItemType.RING, ItemType.AMULET) ->
-                    out += InfoLine("+${rules.plusHp(plus)} max ${names.vital("hp")} (+$plus)", Tone.GOOD)
+                    gain(rules.plusDefense(def.armorDefense, plus), "defense", "+$plus")
+                def.type in setOf(ItemType.RING, ItemType.AMULET) -> gain(rules.plusHp(plus), "max ${names.vital("hp")}", "+$plus")
             }
+            for ((id, n) in def.attributeBonuses.entries.sortedBy { it.key }) gain(rules.plusStat(n, plus), names.attribute(id), "+$plus")
+            for ((id, n) in def.vitalMaxBonuses.entries.sortedBy { it.key }) gain(rules.plusStat(n, plus), "max ${names.vital(id)}", "+$plus")
         }
+        gain(rules.qualityBonus(def.attackDamage, rolls), "damage", "quality")
+        gain(rules.qualityBonus(def.armorDefense, rolls), "defense", "quality")
+        for ((id, n) in def.attributeBonuses.entries.sortedBy { it.key }) gain(rules.qualityBonus(n, rolls), names.attribute(id), "quality")
+        for ((id, n) in def.vitalMaxBonuses.entries.sortedBy { it.key }) gain(rules.qualityBonus(n, rolls), "max ${names.vital(id)}", "quality")
         if (rolls != null) out += InfoLine("Item level ${rolls.itemLevel}", Tone.MUTED)
         for ((id, n) in def.restore.entries.sortedBy { it.key }) if (n != 0) {
             out += InfoLine((if (n > 0) "Restores $n " else "Drains ${-n} ") + names.vital(id), if (n > 0) Tone.GOOD else Tone.BAD)
@@ -208,8 +216,10 @@ object ItemInfo {
         var defense = def.armorDefense
         val attrs = sortedMapOf<String, Int>()
         val vitals = sortedMapOf<String, Int>()
-        def.attributeBonuses.forEach { (k, v) -> attrs[k] = (attrs[k] ?: 0) + v }
-        def.vitalMaxBonuses.forEach { (k, v) -> vitals[k] = (vitals[k] ?: 0) + v }
+        def.attributeBonuses.forEach { (k, v) -> attrs[k] = (attrs[k] ?: 0) + v + rules.plusStat(v, plus) + rules.qualityBonus(v, rolls) }
+        def.vitalMaxBonuses.forEach { (k, v) -> vitals[k] = (vitals[k] ?: 0) + v + rules.plusStat(v, plus) + rules.qualityBonus(v, rolls) }
+        damage += rules.qualityBonus(def.attackDamage, rolls)
+        defense += rules.qualityBonus(def.armorDefense, rolls)
         when {
             def.type == ItemType.WEAPON || def.attackDamage > 0 -> damage += rules.plusDamage(def.attackDamage, plus)
             def.type in setOf(ItemType.ARMOR, ItemType.SHIELD, ItemType.HELMET, ItemType.BOOTS) -> defense += rules.plusDefense(def.armorDefense, plus)

@@ -57,6 +57,8 @@ internal fun WorldSimulation.upgradeGear(characterId: String, cmd: EventCommand.
         materialId = player.inventory.slots.firstOrNull { s -> s != null && items[s.itemId]?.gem != null }?.itemId ?: 0
         if (materialId <= 0) return warn("You are not carrying a gem.")
     }
+    val socketCost = if (cmd.kind == GearUpgradeKind.ADD_SOCKET) cfg.socketCosts.getOrNull(stack.sockets.size) else null
+    if (socketCost != null) materialId = socketCost.materials.keys.first()
     val materialDef = items[materialId] ?: return warn("That upgrade needs a material that does not exist.")
 
     // Everything that can refuse is checked before any material is taken.
@@ -83,8 +85,10 @@ internal fun WorldSimulation.upgradeGear(characterId: String, cmd: EventCommand.
             if (nextRarityOf(stack, def.levelReq) == null) return warn("$name is already of the best quality.")
         }
     }
-    val paid = player.inventory.removeByItemId(materialId, amount)
-        ?: return warn("You need $amount ${materialDef.name} for that.")
+    val cost = socketCost?.materials ?: mapOf(materialId to amount)
+    val costText = cost.entries.joinToString(" and ") { (id, n) -> "$n ${items[id]?.name ?: "item $id"}" }
+    var paid = player.inventory
+    for ((id, n) in cost) paid = paid.removeByItemId(id, n) ?: return warn("You need $costText for that.")
 
     var updatedPlayer = player.copy(inventory = paid)
     val roll = if (cmd.successPercent >= 100) 1 else rng.nextIntInclusive(1, 100)
@@ -251,8 +255,9 @@ private fun WorldSimulation.raiseQuality(
     if (loot == null || !ItemRoller.canRoll(def)) return warn("$name cannot change quality.")
     val next = nextRarityOf(stack, def.levelReq) ?: return warn("$name is already of the best quality.")
     val step = rules.steps.firstOrNull { it.rarityId == next.id } ?: return warn("$name cannot be raised to ${next.name} this way.")
-    val materialDef = items[cmd.materialItemId] ?: return warn("That upgrade needs a material that does not exist.")
-    val paid = player.inventory.removeByItemId(cmd.materialItemId, step.materialAmount)
+    val materialId = if (step.materialItemId > 0) step.materialItemId else cmd.materialItemId
+    val materialDef = items[materialId] ?: return warn("That upgrade needs a material that does not exist.")
+    val paid = player.inventory.removeByItemId(materialId, step.materialAmount)
         ?: return warn("Raising $name to ${next.name} needs ${step.materialAmount} ${materialDef.name}.")
 
     val chancy = step.chanceBasisPoints < 10_000

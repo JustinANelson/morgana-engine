@@ -21,6 +21,7 @@ Every game project must contain a `game.json` file in its root directory. This d
 | `vitals` | `List<Vital>` | Resource pools (HP, MP, Stamina). Up to 8 vitals. Exactly one must have `role: "life"`. |
 | `progression` | `Progression` | Level cap and experience progression curve. |
 | `combat` | `Combat` | Mathematical formulas for physical, ranged, and magical combat. |
+| `hud` | `Hud?` | The game's own HUD: any number of readouts and buttons, and which built-in pieces to hide. See [GAME_DEFINITION.md](GAME_DEFINITION.md#12-the-games-own-hud-hud). |
 
 ---
 
@@ -38,7 +39,7 @@ When `capabilities` is specified in `game.json`, any script that attempts an ung
 | `"message"` | `BroadcastMessage`, `SendPlayerMessage` |
 | `"visual"` | `EmitFloatingText`, `TriggerAnimation` |
 | `"projectile"` | `SpawnProjectile` |
-| `"progression"` | `AwardExperience` |
+| `"progression"` | `AwardExperience`, `SetPlayerVariable` |
 | `"vital"` | `ConsumeVital` |
 | `"state"` | `SetState` |
 
@@ -358,7 +359,7 @@ Other registrations that already took part in the engine before plugins: `regist
 
 ### World Query Functions
 
-- `world.get_player(characterId)`: Returns snapshot table `{ id, name, map_id, tile_x, tile_y, vitals, stats, level }` or `nil`.
+- `world.get_player(characterId)`: Returns snapshot table `{ id, name, map_id, tile_x, tile_y, vitals, stats, level, variables }` or `nil`.
 - `world.get_npc(mapId, instanceId)`: Returns snapshot table `{ id, npc_id, name, tile_x, tile_y, vitals }` or `nil`.
 - `world.get_map(mapId)`: Returns snapshot table `{ id, name, width, height, moral }` or `nil`.
 - `world.random(min, max)`: Returns a deterministic pseudo-random integer between `min` and `max` (inclusive) using the simulation's tick seed.
@@ -384,6 +385,7 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.trigger_animation` | `(mapId, x, y, animId, [soundId])` | Spawns visual animation effect on a tile. |
 | `world.spawn_projectile` | `(mapId, sourceId, isPlayer, x, y, dir, range, spriteId, dmg, speed, spellId)` | Launches physical or magical projectile. |
 | `world.award_xp` | `(playerId, amount)` | Grants experience points to a player. |
+| `world.set_variable` | `(playerId, name, value)` | Sets one of the player's integer variables (the ones events use, and a `var:name` HUD source shows). Needs the `progression` capability. |
 | `world.consume_vital` | `(playerId, vitalId, amount)` | Deducts points from a player's vital pool. |
 | `world.schedule_once` | `(id, atMs, [{ name, warnings = {seconds...}, data = {k = v}, warning_message, fire_message }])` | Books a one-off with the scheduler, `atMs` in epoch milliseconds (use `world.now_ms + ...`). Ignored if the scheduler is off, the time is not in the future, or `id` belongs to a `game.json` schedule. Needs the `state` capability. |
 | `world.cancel_schedule` | `(id)` | Cancels a one-off booked with `world.schedule_once`. Needs the `state` capability. |

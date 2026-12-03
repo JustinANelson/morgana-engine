@@ -49,6 +49,9 @@
                 "requiredProfessionLevel": {
                     "type": "integer"
                 },
+                "bonusEligible": {
+                    "type": "boolean"
+                },
                 "schemaVersion": {
                     "type": "integer"
                 }

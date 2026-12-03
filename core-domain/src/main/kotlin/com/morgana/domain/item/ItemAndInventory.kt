@@ -709,7 +709,7 @@ data class EquipmentLoadout(
         for (stack in counted(rules)) {
             val def = itemCatalog[stack.itemId] ?: continue
             val piece = mutableMapOf<String, Int>()
-            for ((attr, bonus) in def.attributeBonuses) piece[attr] = (piece[attr] ?: 0) + bonus
+            for ((attr, bonus) in def.attributeBonuses) piece[attr] = (piece[attr] ?: 0) + bonus + rules.qualityBonus(bonus, stack) + rules.plusStat(bonus, stack.plus)
             for (r in rolledOf(stack, AffixStat.ATTRIBUTE)) piece[r.statId] = (piece[r.statId] ?: 0) + r.value
             for (gem in gemsOf(stack, itemCatalog)) {
                 for ((attr, bonus) in gem.attributeBonuses) piece[attr] = (piece[attr] ?: 0) + bonus
@@ -737,7 +737,7 @@ data class EquipmentLoadout(
                 rules.plusDefense(def.armorDefense, stack.plus)
             } else 0
             scaled(
-                def.armorDefense + plusBonus + rolledOf(stack, AffixStat.ARMOR_DEFENSE).sumOf { it.value } +
+                def.armorDefense + rules.qualityBonus(def.armorDefense, stack) + plusBonus + rolledOf(stack, AffixStat.ARMOR_DEFENSE).sumOf { it.value } +
                     gemsOf(stack, itemCatalog).sumOf { it.armorDefense },
                 stack, rules
             )
@@ -751,6 +751,8 @@ data class EquipmentLoadout(
             } else 0L
             scaledLong(
                 (def.vitalMaxBonuses[vitalId] ?: 0).toLong() +
+                    rules.qualityBonus(def.vitalMaxBonuses[vitalId] ?: 0, stack) +
+                    rules.plusStat(def.vitalMaxBonuses[vitalId] ?: 0, stack.plus) +
                     plusBonus +
                     rolledOf(stack, AffixStat.VITAL_MAX).filter { it.statId == vitalId }.sumOf { it.value.toLong() },
                 stack, rules
@@ -779,7 +781,7 @@ data class EquipmentLoadout(
         val plusBonus = if (def.type == ItemType.WEAPON || def.attackDamage > 0) {
             rules.plusDamage(def.attackDamage, stack.plus)
         } else 0
-        return plusBonus + rolledOf(stack, AffixStat.ATTACK_DAMAGE).sumOf { it.value } + gemsOf(stack, itemCatalog).sumOf { it.attackDamage }
+        return rules.qualityBonus(def.attackDamage, stack) + plusBonus + rolledOf(stack, AffixStat.ATTACK_DAMAGE).sumOf { it.value } + gemsOf(stack, itemCatalog).sumOf { it.attackDamage }
     }
 
     /** Sum of all worn, unbroken rolled affixes matching [stat]. */

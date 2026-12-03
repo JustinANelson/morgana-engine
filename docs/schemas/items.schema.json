@@ -239,6 +239,7 @@
                                 "OFF_HAND",
                                 "ACCESSORY",
                                 "HANDS",
+                                "TOOL",
                                 "MOUNT"
                             ]
                         },
@@ -279,6 +280,7 @@
                             "OFF_HAND",
                             "ACCESSORY",
                             "HANDS",
+                            "TOOL",
                             "MOUNT"
                         ]
                     }

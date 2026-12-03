@@ -542,6 +542,14 @@ object LuakSandbox {
             }
         })
 
+        // world.set_variable(player_id, name, value): a saved per-character number that HUD readouts can show.
+        world.set("set_variable", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                effectsOut.add(ScriptEffect.SetPlayerVariable(args.checkjstring(1), args.checkjstring(2), args.checkint(3)))
+                return LuaValue.NIL
+            }
+        })
+
         world.set("award_xp", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 val playerId = args.checkjstring(1)
@@ -645,6 +653,10 @@ object LuakSandbox {
         val ammo = p.ammoItemId
         t.set("ammo_item_id", if (ammo != null) LuaValue.valueOf(ammo) else LuaValue.NIL)
         t.set("access_level", LuaValue.valueOf(p.accessLevel))
+
+        val variables = LuaValue.tableOf()
+        for ((k, v) in p.variables) variables.set(k, LuaValue.valueOf(v))
+        t.set("variables", variables)
 
         val attrs = LuaValue.tableOf()
         for ((k, v) in p.attributes) {

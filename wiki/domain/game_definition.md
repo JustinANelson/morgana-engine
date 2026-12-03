@@ -3,8 +3,8 @@ type: Concept
 title: "Game Definition (game.json) and the Formula Language"
 description: "Data-defined attributes, vitals, progression and combat formulas in game.json, written in an integer-only expression language; the rules every game runs on."
 tags: [domain, game-definition, formulas, scripting]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinition.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/WorldWeather.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/Formula.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinitionValidator.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/CompiledGame.kt", "core-domain/src/testFixtures/kotlin/com/morgana/domain/game/MorganaClassic.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/BlankGame.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/GameDefinitionLoader.kt"]
-symbols: ["GameDefinition", "WorldWeather", "WeatherZone", "Formula", "GameDefinitionValidator", "CompiledGame", "MorganaClassic", "BlankGame", "GameDefinitionLoader"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinition.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/WorldWeather.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/HudDefinition.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/Formula.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinitionValidator.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/CompiledGame.kt", "core-domain/src/testFixtures/kotlin/com/morgana/domain/game/MorganaClassic.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/BlankGame.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/GameDefinitionLoader.kt"]
+symbols: ["GameDefinition", "HudDefinition", "WorldWeather", "WeatherZone", "Formula", "GameDefinitionValidator", "CompiledGame", "MorganaClassic", "BlankGame", "GameDefinitionLoader"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-08T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
@@ -25,6 +25,9 @@ A `GameDefinition` declares what the engine used to hard-wire:
 `GameDefinitionLoader` (`:server-persistence`) reads `<data dir>/game.json` strictly (unknown fields are errors, like `server.json`), validates it, and falls back to the
 engine default `BlankGame` when the file is absent. Tool: `.\gradlew.bat :server-app:gameDefinition` validates and summarizes; with `-PcontentArgs="--write"` it creates an
 editable `game.json` from the built-in definition. Schema: `docs/schemas/game.schema.json` (drift-tested).
+
+## The game's own HUD (`hud`, optional)
+Any number of panels, readouts and buttons, plus which built-in HUD pieces to hide. It is top-level, not under `ui`, so adding it does not change the genre's default layout. See [input and HUD](/client/input_and_hud.md).
 
 ## New-player tips (`onboarding`, optional)
 `"onboarding": { "enabled": true, "defaults": true, "tips": [ ... ] }`: rewrite, remove or add the short hints shown once per account (welcome, equip, stat points, skills, repairs, ghosts, low health, level milestones). Without the section the built-in tips apply. Format, triggers and delivery: [new-player tips](/systems/onboarding.md).
@@ -67,6 +70,8 @@ Gameplay numbers a game sets without engine code (mandate 12 in `AGENTS.md`). Ev
 | `unarmedDamage` (0..100000) | Damage of a bare-handed swing. |
 | `plusWeaponDamage`, `plusArmorDefense`, `plusRingHp` | What each `+` level adds, flat (weapons, armour/shields/helmets/boots, rings/amulets). |
 | `plusPercentPerLevel` (0..100) | Percent of a weapon's own damage or armour's own defence each `+` level adds on top of the flat amounts (`3` is +3% per level; `0` is off). Integer maths, rounded down. Set the flat values to 0 for a purely percentage system. |
+| `plusMinPerLevel` (0..100) | The least each `+` level adds to a stat the piece has, when the percent rounds to less |
+| `plusAllStats` | When true, `+` levels also raise a piece's attribute and vital bonuses |
 | `maxGuildMembers` (1..1000) | Guild size. |
 | `maxPartySize` (0..1000) | Party size; **0 means no limit** (the engine used to have none). Enforced when inviting and when accepting, so a stale invitation cannot overfill a party. |
 | `actionTargetRadiusPixels` (0..200) | How big a body counts for action-combat hitboxes. |

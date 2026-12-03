@@ -233,6 +233,13 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
         is ScriptEffect.SetState -> {
             if (effect.values.isEmpty()) scriptState.remove(effect.key) else scriptState[effect.key] = effect.values.toSortedMap()
         }
+        is ScriptEffect.SetPlayerVariable -> {
+            val player = players[effect.playerId] ?: return emptyList()
+            if (effect.name.isBlank() || player.variables[effect.name] == effect.value) return emptyList()
+            val updated = player.copy(variables = player.variables + (effect.name to effect.value))
+            players[player.id] = updated
+            out.add(WorldSimulationEvent.CharacterUpdated(updated))
+        }
         is ScriptEffect.ConsumeVital -> {
             val player = players[effect.playerId] ?: return emptyList()
             val cur = player.vitals[effect.vitalId] ?: return emptyList()

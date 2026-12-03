@@ -80,24 +80,34 @@ object GameDefinitionValidator {
         checkPopulationScaling(definition, ::error)
         checkWeather(definition, ::error)
         checkSprites(definition, ::error)
+        checkHud(definition, ::error)
         checkOnboarding(definition, ::error)
         checkAttributes(definition, ::error)
         checkVitals(definition, ::error)
         val maxLevel = checkProgression(definition, ::error)
         checkFormulas(definition, maxLevel, ::error)
         checkLoot(definition, ::error)
+        definition.loot?.rarities.orEmpty().forEachIndexed { i, r ->
+            if (r.statPercent !in 0..1_000) error("/loot/rarities/$i/statPercent", "must be 0 to 1000 (got ${r.statPercent})")
+        }
         checkWeaponProficiency(definition, ::error)
         checkSkillMastery(definition, ::error)
         checkGuildDonations(definition, ::error)
         checkNobilityAndBattlePower(definition, ::error)
         definition.gearUpgrade?.let { g ->
             if (g.maxSockets !in 1..6) error("/gearUpgrade/maxSockets", "must be 1 to 6 (got ${g.maxSockets})")
+            g.socketCosts.forEachIndexed { i, c ->
+                if (c.materials.isEmpty() || c.materials.any { (id, n) -> id < 1 || n !in 1..9_999 }) {
+                    error("/gearUpgrade/socketCosts/$i/materials", "must name items with amounts of 1 to 9999")
+                }
+            }
             g.quality?.let { q ->
                 val rarityIds = definition.loot?.rarities.orEmpty().map { it.id }.toSet()
                 if (q.steps.isEmpty()) error("/gearUpgrade/quality/steps", "needs at least one step")
                 q.steps.forEachIndexed { i, st ->
                     if (st.rarityId !in rarityIds) error("/gearUpgrade/quality/steps/$i/rarityId", "must be a rarity of loot.rarities (got \"${st.rarityId}\")")
                     if (st.chanceBasisPoints !in 1..10_000) error("/gearUpgrade/quality/steps/$i/chanceBasisPoints", "must be 1 to 10000 (got ${st.chanceBasisPoints})")
+                    if (st.materialItemId < 0) error("/gearUpgrade/quality/steps/$i/materialItemId", "must be 0 (the event's material) or an item id")
                     if (st.materialAmount !in 1..9_999) error("/gearUpgrade/quality/steps/$i/materialAmount", "must be 1 to 9999 (got ${st.materialAmount})")
                 }
                 if (q.steps.map { it.rarityId }.toSet().size != q.steps.size) error("/gearUpgrade/quality/steps", "each rarity may appear once")
@@ -565,6 +575,7 @@ object GameDefinitionValidator {
         range("plusArmorDefense", t.plusArmorDefense, 0, GameplayTuning.MAX_DAMAGE)
         range("plusRingHp", t.plusRingHp, 0, GameplayTuning.MAX_DAMAGE)
         range("plusPercentPerLevel", t.plusPercentPerLevel, 0, GameplayTuning.MAX_PLUS_PERCENT)
+        range("plusMinPerLevel", t.plusMinPerLevel, 0, GameplayTuning.MAX_PLUS_PERCENT)
         range("maxGuildMembers", t.maxGuildMembers, 1, GameplayTuning.MAX_GUILD_MEMBERS)
         range("maxPartySize", t.maxPartySize, 0, GameplayTuning.MAX_PARTY_SIZE)
         range("actionTargetRadiusPixels", t.actionTargetRadiusPixels, 0, GameplayTuning.MAX_TARGET_RADIUS_PIXELS)
@@ -612,6 +623,98 @@ object GameDefinitionValidator {
             // Blank text removes a built-in tip; for anything else it would be a tip that says nothing.
             if (tip.text.isBlank() && tip.id !in builtIn) error("$at/text", "is blank; blank text only removes a built-in tip, and '${tip.id}' is not one")
             if (tip.trigger == TipTrigger.LEVEL && tip.level !in 1..100000) error("$at/level", "a LEVEL tip needs a level of 1 or more")
+        }
+    }
+
+    /** Every name in `hud` must resolve, so a typo is reported when the game loads and not as a silent blank on screen. */
+    private fun checkHud(definition: GameDefinition, error: (String, String) -> Unit) {
+        val hud = definition.hud ?: return
+        hud.hide.forEach { name ->
+            if (name !in HudBuiltin.NAMES) error("/hud/hide", "unknown HUD piece '$name'; valid: ${HudBuiltin.NAMES.joinToString()}")
+        }
+        fun oneOf(pointer: String, value: String, allowed: List<String>) {
+            if (value !in allowed) error(pointer, "'$value' must be one of ${allowed.joinToString()}")
+        }
+        fun size(pointer: String, value: Int, range: IntRange) {
+            if (value !in range) error(pointer, "must be ${range.first} to ${range.last} (got $value)")
+        }
+        fun color(pointer: String, value: String) {
+            if (value.isNotEmpty() && !GameDefinition.COLOR_PATTERN.matches(value)) error(pointer, "must look like #rrggbb")
+        }
+        fun source(pointer: String, value: String, required: Boolean = false) {
+            if (value.isEmpty() && !required) return
+            val parsed = HudSource.parse(value)
+            when {
+                parsed == null -> error(pointer, "'$value' is not a data source; use ${HudSource.PLAIN.joinToString()} or ${HudSource.NAMED.joinToString { "$it:<name>" }}")
+                parsed.kind == "vital" && definition.vitals.none { it.id == parsed.name } -> error(pointer, "no vital '${parsed.name}'")
+                parsed.kind == "attribute" && definition.attributes.none { it.id == parsed.name } -> error(pointer, "no attribute '${parsed.name}'")
+            }
+        }
+        fun ids(list: String, values: List<String>) {
+            values.forEachIndexed { i, id ->
+                if (!GameDefinition.ID_PATTERN.matches(id)) error("/hud/$list/$i/id", "'$id' must be lowercase letters, digits and '_' and start with a letter")
+                if (values.indexOf(id) != i) error("/hud/$list/$i/id", "'$id' is used twice")
+            }
+        }
+        ids("panels", hud.panels.map { it.id })
+        ids("readouts", hud.readouts.map { it.id })
+        ids("buttons", hud.buttons.map { it.id })
+        val panelIds = hud.panels.map { it.id }.toSet()
+
+        hud.panels.forEachIndexed { i, p ->
+            val at = "/hud/panels/$i"
+            oneOf("$at/anchor", p.anchor, HudAnchor.ALL)
+            oneOf("$at/direction", p.direction, HudFlow.ALL)
+            oneOf("$at/showOn", p.showOn, HudPlatform.NAMES)
+            size("$at/x", p.x, -4000..4000)
+            size("$at/y", p.y, -4000..4000)
+            size("$at/wrap", p.wrap, 0..1000)
+            size("$at/spacing", p.spacing, 0..100)
+        }
+        hud.readouts.forEachIndexed { i, r ->
+            val at = "/hud/readouts/$i"
+            if (r.panel !in panelIds) error("$at/panel", "no panel '${r.panel}'")
+            source("$at/source", r.source, required = true)
+            source("$at/maxSource", r.maxSource)
+            source("$at/showWhen", r.showWhen)
+            oneOf("$at/style", r.style, HudStyleName.ALL)
+            val ownMax = r.source.startsWith("vital:") || r.source == "xp"
+            if (r.style != HudStyleName.TEXT && !ownMax && r.max == null && r.maxSource.isEmpty()) {
+                error("$at/max", "a ${r.style} of '${r.source}' needs 'max' or 'maxSource'")
+            }
+            r.max?.let { size("$at/max", it, 1..1_000_000_000) }
+            if (r.label.length > 60) error("$at/label", "must be at most 60 characters")
+            color("$at/color", r.color)
+            size("$at/width", r.width, 8..2000)
+            size("$at/height", r.height, 4..400)
+        }
+        val keys = HashSet<String>()
+        hud.buttons.forEachIndexed { i, b ->
+            val at = "/hud/buttons/$i"
+            if (b.panel !in panelIds) error("$at/panel", "no panel '${b.panel}'")
+            if (HudAction.parse(b.action) == null) {
+                error("$at/action", "'${b.action}' is not an action; use command:/..., do:${HudAction.DO.joinToString("|")}, open:${HudAction.OPEN.joinToString("|")}, spell:<id>, item:<id>, hotbar:1-10 or input:${HudAction.INPUTS.joinToString("|")}")
+            }
+            if (b.key.isNotEmpty()) {
+                val key = HudKeys.canonical(b.key)
+                if (key == null) error("$at/key", "'${b.key}' is not a usable key (F1 and Esc belong to the engine)")
+                else if (!keys.add(key)) error("$at/key", "'$key' is already used by another button")
+            }
+            if (b.label.length > 40) error("$at/label", "must be at most 40 characters")
+            if (b.icon < 0) error("$at/icon", "must be 0 or an item icon id")
+            source("$at/badge", b.badge)
+            source("$at/showWhen", b.showWhen)
+            source("$at/enableWhen", b.enableWhen)
+            color("$at/color", b.color)
+            size("$at/width", b.width, 24..2000)
+            size("$at/height", b.height, 24..400)
+        }
+        // Hiding a way into the Menu must not leave a player unable to reach Settings and Log out.
+        if (HudBuiltin.MENU_PIECES.any { hud.hides(it) }) {
+            val everywhere = hud.panels.filter { it.showOn == HudPlatform.ALL }.map { it.id }.toSet()
+            if (hud.buttons.none { it.action == "open:menu" && it.panel in everywhere && it.showWhen.isEmpty() && it.enableWhen.isEmpty() }) {
+                error("/hud/hide", "hiding ${HudBuiltin.MENU_PIECES.joinToString(" or ")} needs a button with action 'open:menu' on a panel shown on all platforms, with no showWhen or enableWhen")
+            }
         }
     }
 

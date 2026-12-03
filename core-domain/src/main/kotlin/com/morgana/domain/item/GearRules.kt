@@ -17,13 +17,30 @@ data class GearRules(
     /** Maximum health one `+` level adds to rings and amulets. */
     val plusRingHp: Int = DEFAULT_PLUS_RING_HP,
     /** Percent of a weapon's own damage, or armour's own defence, one `+` level adds on top of the flat amount (3 = +3% per level). */
-    val plusPercentPerLevel: Int = 0
+    val plusPercentPerLevel: Int = 0,
+    /** Percent of its own stats each rarity adds, by rarity id ([RarityDefinition.statPercent]). */
+    val rarityStatPercent: Map<String, Int> = emptyMap(),
+    /** The least each `+` level adds to a stat the piece has, however the percent rounds (0 = no floor). */
+    val plusMinPerLevel: Int = 0,
+    /** When true, `+` levels also raise a piece's own attribute and vital bonuses, not only its damage and armour. */
+    val plusAllStats: Boolean = false
 ) {
+    /** What `+` levels add to an attribute or vital bonus [base] the piece has; 0 unless [plusAllStats]. */
+    fun plusStat(base: Int, plus: Int): Int = if (plusAllStats) scaledPlus(base, plus) else 0
+
+    private fun scaledPlus(base: Int, plus: Int): Int =
+        maxOf(percentOf(base, plus), if (base > 0) plus * plusMinPerLevel else 0)
+
+    /** What the quality of [stack] adds to a piece's own stat [base]. */
+    fun qualityBonus(base: Int, stack: ItemStack): Int = qualityBonus(base, stack.rolls)
+
+    fun qualityBonus(base: Int, rolls: ItemRolls?): Int = base * (rolls?.let { rarityStatPercent[it.rarity] } ?: 0) / 100
+
     /** Damage the `+` levels of a weapon with [baseDamage] add. */
-    fun plusDamage(baseDamage: Int, plus: Int): Int = plus * plusWeaponDamage + percentOf(baseDamage, plus)
+    fun plusDamage(baseDamage: Int, plus: Int): Int = plus * plusWeaponDamage + scaledPlus(baseDamage, plus)
 
     /** Defence the `+` levels of armour with [baseDefense] add. */
-    fun plusDefense(baseDefense: Int, plus: Int): Int = plus * plusArmorDefense + percentOf(baseDefense, plus)
+    fun plusDefense(baseDefense: Int, plus: Int): Int = plus * plusArmorDefense + scaledPlus(baseDefense, plus)
 
     /** Maximum health the `+` levels of a ring or amulet add. */
     fun plusHp(plus: Int): Long = plus.toLong() * plusRingHp

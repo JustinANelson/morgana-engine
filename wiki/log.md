@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-12-02
+
+* **Add** - **`+` levels that always count** (`core-domain`, `client-core`): `tuning.plusMinPerLevel` (the least each level adds to a stat) and `tuning.plusAllStats` (levels also raise attribute and vital bonuses), both off by default. Item tooltips and comparisons now also show the quality bonus. Test: `CatalystUpgradeTest`. Page: [game definition](/domain/game_definition.md).
+* **Add** - **Catalyst upgrade costs and quality stat bonuses** (`core-domain`): `loot.rarities[].statPercent`, `gearUpgrade.quality.steps[].materialItemId`, `gearUpgrade.socketCosts` and recipe `bonusEligible`; every default keeps the old behaviour. Regenerated `game.schema.json` and `recipes.schema.json`. Test: `CatalystUpgradeTest`. Page: [loot](/systems/loot_and_affixes.md).
+* **Add** - **A HUD each game defines** (`core-domain`, `client-core`, `script-luak`): optional `hud` in `game.json` with any number of panels, readouts and buttons, kept as separate lists (data and actions), keyed buttons, conditions and badges, and `hud.hide` for the built-in pieces (including toasts, tips, the ping indicator, the low-health edge and the movement stick). Scripts gain `world.set_variable` and `player.variables`. Games without `hud` are unchanged. Also regenerated `docs/schemas/items.schema.json`, which was stale. Tests: `HudDefinitionTest`, `CustomHudModelTest`, `PlayerVariableScriptTest`, `ScriptedSystemTest`. Pages: [input and HUD](/client/input_and_hud.md), [game definition](/domain/game_definition.md), [scripting](/systems/scripting.md).
+
 ## 2026-12-01
 
 * **Improve** - **Citadel towers, keep, and fortified garrison buildings** (`tilegen`):

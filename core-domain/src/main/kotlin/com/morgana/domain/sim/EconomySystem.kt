@@ -285,7 +285,7 @@ internal fun WorldSimulation.craftRecipeImpl(characterId: String, recipeId: Int)
     val craftBonusPct = resolveLifeskillForRecipe(recipe)?.let { (ls, branch) ->
         onLifeskillActionCompleted(characterId, ls, branch?.id.orEmpty(), out)
     } ?: 0
-    if (craftBonusPct > 0 && rng.rollBasisPoints(craftBonusPct * 100)) {
+    if (recipe.bonusEligible && craftBonusPct > 0 && rng.rollBasisPoints(craftBonusPct * 100)) {
         val latest = players[characterId] ?: updated
         if (outputDef.isEffectivelyStackable) {
             val bonusAdd = latest.inventory.addItem(outputDef, 1)

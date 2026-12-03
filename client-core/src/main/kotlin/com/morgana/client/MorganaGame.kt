@@ -384,6 +384,8 @@ class MorganaGame(
                     if (command != null && adminPanel.runShortcut(command)) return true
                 }
                 if (isTypingInTextField() || adminPanel.isPanelFinderOpen()) return false
+                // A key the game's own HUD binds (`hud.buttons[].key`) comes before the engine's bindings.
+                if (!worldState.mapEditorActive && hud.hudKeyDown(keycode)) return true
                 if (actionCombatActive() && actionCombatKey(keycode)) return true
                 val gameAction = com.morgana.client.access.Accessibility.keys.actionFor(keycode)
                 if (gameAction != null) {
@@ -433,6 +435,7 @@ class MorganaGame(
             }
 
             override fun keyUp(keycode: Int): Boolean {
+                if (hud.hudKeyUp(keycode)) return true
                 // A guard is held for as long as its key is down.
                 if (actionCombatActive() && com.morgana.client.input.ActionCombatInput.buttonForKey(keycode, jumpEnabled = true)?.holdToRelease == true) {
                     netClient.send(com.morgana.client.input.ActionCombatInput.release())
@@ -663,7 +666,7 @@ class MorganaGame(
             lastActionAttackMs = nowMs
         }
         val keys = com.morgana.client.access.Accessibility.keys
-        fun held(action: com.morgana.client.access.GameAction) = keys.isDown(action) { Gdx.input.isKeyPressed(it) }
+        fun held(action: com.morgana.client.access.GameAction) = keys.isDown(action) { hud.engineKeyPressed(it) }
         var moveX = (if (held(com.morgana.client.access.GameAction.MOVE_RIGHT)) 1 else 0) - (if (held(com.morgana.client.access.GameAction.MOVE_LEFT)) 1 else 0)
         var moveY = (if (held(com.morgana.client.access.GameAction.MOVE_DOWN)) 1 else 0) - (if (held(com.morgana.client.access.GameAction.MOVE_UP)) 1 else 0)
         if (moveX == 0 && moveY == 0) {
@@ -1435,7 +1438,7 @@ class MorganaGame(
         } else {
             holdAttackRepeat.reset()
             if (worldState.authenticated && !worldState.mapEditorActive && !isTypingInTextField() && !adminPanel.isPanelFinderOpen()) {
-                val attackHeld = com.morgana.client.access.Accessibility.keys.isDown(com.morgana.client.access.GameAction.ATTACK) { Gdx.input.isKeyPressed(it) }
+                val attackHeld = com.morgana.client.access.Accessibility.keys.isDown(com.morgana.client.access.GameAction.ATTACK) { hud.engineKeyPressed(it) }
                 if ((attackHeld || hud.touchAttackHeld) && worldState.swingReady(nowMs)) {
                     netClient.send(ClientPacket.Attack)
                     worldState.triggerLocalAttackOrHarvest()
@@ -1480,7 +1483,7 @@ class MorganaGame(
 
         worldState.latestRttMs = sendGate.rttMs
         linkIndicator.update(
-            if (worldState.authenticated) com.morgana.client.net.LinkQuality.of(
+            if (worldState.authenticated && !hud.hudHides(com.morgana.domain.game.HudBuiltin.LINK_QUALITY)) com.morgana.client.net.LinkQuality.of(
                 sendGate.rttMs, sendGate.isStalled(nowMs), netClient.isConnected && !reconnect.isReconnecting
             ) else null
         )
@@ -1488,9 +1491,9 @@ class MorganaGame(
         // Poll continuous movement keys if authenticated and not actively typing in a TextField
         // A movement key that types nothing (an arrow, a modifier) also works while a text field has focus and takes the focus away.
         val moveKeys = com.morgana.client.access.Accessibility.keys
-        fun held(action: com.morgana.client.access.GameAction) = moveKeys.isDown(action) { Gdx.input.isKeyPressed(it) }
+        fun held(action: com.morgana.client.access.GameAction) = moveKeys.isDown(action) { hud.engineKeyPressed(it) }
         val arrowPressed = com.morgana.client.access.GameAction.entries.any { a ->
-            a.isMovement && moveKeys.keysFor(a).any { k -> com.morgana.client.access.KeyBindings.isNonTextKey(k) && Gdx.input.isKeyPressed(k) }
+            a.isMovement && moveKeys.keysFor(a).any { k -> com.morgana.client.access.KeyBindings.isNonTextKey(k) && hud.engineKeyPressed(k) }
         }
         val touchDir = if (worldState.authenticated) hud.heldTouchDirection() else null
         if (worldState.authenticated && (!isTypingInTextField() || arrowPressed || touchDir != null)) {

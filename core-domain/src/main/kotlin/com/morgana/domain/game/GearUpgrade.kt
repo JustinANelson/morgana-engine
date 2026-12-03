@@ -15,8 +15,17 @@ data class GearUpgradeDefinition(
     /** The `+` enhancement ladder (the `ENHANCE` upgrade): guaranteed steps, then chancy steps with pity. Null = no enhancing. */
     val enhancement: EnhancementDefinition? = null,
     /** Chance, pity and socket rules for raising an item's quality (the `UPGRADE_QUALITY` upgrade). Null = the event's own `successPercent`. */
-    val quality: QualityUpgradeDefinition? = null
+    val quality: QualityUpgradeDefinition? = null,
+    /**
+     * What opening each socket costs, in order: the first entry opens a piece's first socket, the second its next. A socket
+     * with no entry here costs the event step's own material.
+     */
+    val socketCosts: List<SocketCost> = emptyList()
 )
+
+/** The items (id to amount) one socket takes; all are used up together. */
+@Serializable
+data class SocketCost(val materials: Map<Int, Int> = emptyMap())
 
 /**
  * Raising an item to the next rarity (the `UPGRADE_QUALITY` step) can fail. Each [QualityStep] names the rarity it reaches, its
@@ -41,8 +50,10 @@ data class QualityStep(
     val rarityId: String,
     /** Chance of success in basis points; 10000 never fails. */
     val chanceBasisPoints: Int = 10_000,
-    /** How many of the event's material one try uses up. */
-    val materialAmount: Int = 1
+    /** How many of the material one try uses up. */
+    val materialAmount: Int = 1,
+    /** The item this step uses up; 0 = the event step's own material. */
+    val materialItemId: Int = 0
 )
 
 /**

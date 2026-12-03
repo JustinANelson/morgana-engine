@@ -164,6 +164,13 @@ sealed interface ScriptEffect {
         val ownerId: String? = null, val data: Map<String, String> = emptyMap()
     ) : ScriptEffect
 
+    /**
+     * Sets a character variable (the same store `set_variable` event commands write). It is saved with the character and
+     * sent to their client, so a `var:<name>` HUD readout can show it.
+     */
+    @Serializable
+    data class SetPlayerVariable(val playerId: String, val name: String, val value: Int) : ScriptEffect
+
     /** Takes a world object away, with [reason] for observers. */
     @Serializable
     data class RemoveObject(val id: String, val reason: String = "removed") : ScriptEffect

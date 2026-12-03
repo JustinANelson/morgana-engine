@@ -15,6 +15,8 @@ import com.morgana.client.state.ChatFormatting
 import com.morgana.client.state.ClientWorldState
 import com.morgana.client.state.HotbarSlotAction
 import com.morgana.domain.game.BlankGame
+import com.morgana.domain.game.HudAction
+import com.morgana.domain.game.HudBuiltin
 import com.morgana.domain.map.MapLayer
 import com.morgana.domain.map.TileAttribute
 import com.morgana.domain.spatial.Direction
@@ -175,6 +177,10 @@ class PlayerHudAndWindows(
     private var lowHpVignetteOverlay: LowHpVignetteOverlay? = null
     private var runSummaryWindow: HudWindow? = null
     private var menuButton: VisTextButton? = null
+    /** The game's own readouts and buttons (`hud` in game.json). */
+    private var customHud: CustomHud? = null
+    private var customAttackHeld = false
+    private var customRun = false
 
     /** Tapping or clicking a tile walks the player there. On by default; Settings can turn it off. */
     var tapToMoveEnabled: Boolean = true
@@ -243,13 +249,13 @@ class PlayerHudAndWindows(
     private val touchVisible: Boolean get() = touchControls?.isVisible == true
 
     /** Sprint asked for from the touch pad: Run latched, or the modifier held (as holding Shift sprints and chords). */
-    val touchSprint: Boolean get() = touchVisible && (touchRun || touchModHeld)
+    val touchSprint: Boolean get() = (touchVisible && (touchRun || touchModHeld)) || customRun
 
     /** The touch modifier (the keyboard's Shift) is held: action inputs get `SHIFT+`. */
     val touchShift: Boolean get() = touchVisible && touchModHeld
 
     /** The on-screen attack button is held down: the game repeats the attack while it is. */
-    val touchAttackHeld: Boolean get() = touchVisible && touchAttackPressed
+    val touchAttackHeld: Boolean get() = (touchVisible && touchAttackPressed) || customAttackHeld
 
     private fun actionCombatOn(): Boolean =
         worldState.authenticated && !worldState.mapEditorActive && com.morgana.client.input.ActionCombatInput.isActive(worldState.gameDefinition)
@@ -409,6 +415,15 @@ class PlayerHudAndWindows(
         chatToggle?.remove()
         chatToggle = ChatToggleButton(shapes, { VisUI.getSkin().getFont("default-font") }, { if (chatAlpha < 0.5f) chatMissed else 0 }) { toggleChatShown() }
             .also { it.setPosition(12f, 10f); stage.addActor(it) }
+
+        customHud?.let { it.releaseAll(); it.remove() }
+        customHud = CustomHud(
+            theme, shapes, touchDevice,
+            icon = { assets.getItemIconRegion(it) },
+            onPress = { runHudAction(it) },
+            onRelease = { releaseHudAction(it) },
+            isOn = { it.kind == "do" && it.argument == "run" && customRun }
+        ).also { stage.addActor(it) }
 
         // Top-Right Minimap Radar Window
         if (worldState.showMinimap && worldState.authenticated) {
@@ -604,6 +619,141 @@ class PlayerHudAndWindows(
             tc.isVisible = showTouch
         }
         applyRingHud()
+        applyHudHides()
+    }
+
+    /**
+     * Switches off the built-in pieces the game's `hud.hide` names. It runs after everything that shows them, so it has the
+     * last word; pieces nothing else re-shows are set both ways, so a reloaded game definition can bring them back.
+     */
+    private fun applyHudHides() {
+        val hud = worldState.gameDefinition?.hud
+        fun hidden(name: String) = hudHides(name)
+        toastOverlay.hidden = hidden(HudBuiltin.TOASTS)
+        lowHpVignetteOverlay?.isVisible = !hidden(HudBuiltin.LOW_HP_WARNING)
+        val ring = actionRing
+        if (ring != null) {
+            if (hidden(HudBuiltin.ACTION_RING) && ring.isVisible) ring.releaseAll()
+            ring.isVisible = !hidden(HudBuiltin.ACTION_RING)
+        }
+        if (hud == null) return
+        if (hidden(HudBuiltin.STATUS)) {
+            topFrameWindow?.isVisible = false
+            playerFrame?.isVisible = false
+            compactStatus?.isVisible = false
+        }
+        if (hidden(HudBuiltin.MENU_DOCK)) menuDockWindow?.isVisible = false
+        if (hidden(HudBuiltin.CORNER_BUTTONS)) cornerButtons?.isVisible = false
+        if (hidden(HudBuiltin.MENU_BUTTON)) menuButton?.isVisible = false
+        if (hidden(HudBuiltin.HOTBAR)) hotbarWindow?.isVisible = false
+        if (hidden(HudBuiltin.MINIMAP)) minimapWindow?.isVisible = false
+        if (hidden(HudBuiltin.CHAT)) {
+            chatWindow?.isVisible = false
+            chatToggle?.isVisible = false
+            chatPanel?.isVisible = false
+        }
+        if (hidden(HudBuiltin.TARGET_FRAME)) targetFrame?.isVisible = false
+        if (hidden(HudBuiltin.QUEST_TRACKER)) trackerWindow?.isVisible = false
+        if (hidden(HudBuiltin.PARTY_FRAMES)) partyFramesOverlay?.isVisible = false
+        if (hidden(HudBuiltin.DUNGEON_HUD)) dungeonHudOverlay?.isVisible = false
+        if (hidden(HudBuiltin.GM_BAR)) gmQuickBar?.isVisible = false
+    }
+
+    /** Whether the game switched the built-in HUD piece [name] off. */
+    fun hudHides(name: String): Boolean = worldState.gameDefinition?.hud?.hides(name) == true
+
+    /** Feeds the game's own HUD this frame's values; null data hides it (not in the world, loading, or editing). */
+    private fun syncCustomHud() {
+        val view = customHud ?: return
+        val def = worldState.gameDefinition?.hud
+        val ch = worldState.localCharacter
+        val playing = worldState.authenticated && !holdBack && !editorOpen && !worldState.mapEditorActive
+        val data = if (def != null && ch != null && playing) {
+            HudData(
+                character = ch,
+                xp = worldState.visualXp(ch.xp),
+                xpToNext = (worldState.compiledGame ?: BlankGame.COMPILED).xpToNext(ch) ?: 0L,
+                mapName = worldState.activeMap?.name ?: "Map #${ch.position.mapId}",
+                ping = worldState.latestRttMs,
+                fps = Gdx.graphics.framesPerSecond
+            )
+        } else null
+        if (data == null) customRun = false
+        view.sync(def, data, stage.width, stage.height)
+    }
+
+    /** A key the game's HUD binds; true when it took the key from the engine's bindings. */
+    fun hudKeyDown(keycode: Int): Boolean = customHud?.keyDown(keycode) == true
+
+    /** [Gdx.input]'s "is this key down", for the engine's own bindings: a key the game's HUD took reads as up. */
+    fun engineKeyPressed(keycode: Int): Boolean = Gdx.input.isKeyPressed(keycode) && customHud?.owns(keycode) != true
+
+    fun hudKeyUp(keycode: Int): Boolean = customHud?.keyUp(keycode) == true
+
+    private fun runHudAction(action: HudAction) {
+        when (action.kind) {
+            "command" -> netClient.send(ClientPacket.AdminSlashCommand(action.argument))
+            "hotbar" -> triggerHotbar(action.argument.toInt() - 1)
+            "spell" -> {
+                val id = action.argument.toInt()
+                if (worldState.localCharacter?.knownSpellIds?.contains(id) != true) return
+                val spell = worldState.catalog.spells.firstOrNull { it.id == id } ?: return
+                useQuickAction(HotbarSlotAction.CastSpell(id, spell.name, spell.iconId), fromKeyboard = false)
+            }
+            "item" -> {
+                val id = action.argument.toInt()
+                useQuickAction(HotbarSlotAction.UseItem(id, "", 0), fromKeyboard = false)
+            }
+            "input" -> if (actionCombatOn()) {
+                com.morgana.client.input.ActionCombatInput.Button.entries.firstOrNull { it.token == action.argument }?.let(onCombatInput)
+            }
+            "do" -> when (action.argument) {
+                "attack" -> {
+                    pressAttack()
+                    // pressAttack also latches the touch pad's flag; this button keeps its own.
+                    touchAttackPressed = false
+                    customAttackHeld = true
+                }
+                "interact" -> pressInteract()
+                "pickup" -> pressPickup()
+                "jump" -> if (jumpAvailable()) pressJump()
+                "run" -> customRun = !customRun
+                "potion" -> useHealthPotion()
+                "target" -> cycleTarget()
+                "stance" -> cycleStance()
+                "more" -> toggleActionList()
+            }
+            "open" -> when (action.argument) {
+                "menu" -> toggleMenuWindow()
+                "character" -> toggleCharacterWindow()
+                "inventory" -> toggleCharacterAndInventoryWindow()
+                "spells" -> toggleSpellbookWindow()
+                "quests" -> toggleQuestWindow()
+                "crafting" -> toggleCraftingWindow()
+                "party" -> togglePartyWindow()
+                "guild" -> toggleGuildWindow()
+                "friends" -> toggleFriendsWindow()
+                "mail" -> toggleMailWindow()
+                "market" -> toggleMarketWindow()
+                "mastery" -> toggleMasteryWindow()
+                "bestiary" -> bestiaryWindow.toggle()
+                "pets" -> petsWindow.toggle()
+                "minimap" -> toggleMinimap()
+                "world_map" -> toggleWorldMapWindow()
+                "settings" -> toggleSettingsWindow()
+                "controls" -> toggleControlsWindow()
+                "chat" -> if (touchDevice) openChatPanel() else toggleChatShown()
+            }
+        }
+    }
+
+    private fun releaseHudAction(action: HudAction) {
+        when {
+            action.kind == "do" && action.argument == "attack" -> customAttackHeld = false
+            action.kind == "input" -> if (com.morgana.client.input.ActionCombatInput.Button.entries.any { it.token == action.argument && it.holdToRelease }) {
+                onCombatRelease()
+            }
+        }
     }
 
     private fun buildHotbar() {
@@ -672,6 +822,7 @@ class PlayerHudAndWindows(
             btn.setText("")
         }
         hotbarWindow?.isVisible = worldState.authenticated && !touchDevice && !ringOn() && worldState.showAnyHotbarSlot()
+        applyHudHides()
         // The Controls window's quickbar rows show what each slot holds: rebuild it only when that changed (this runs every
         // frame, and rebuilding every frame would replace a button between the press and the release of a click).
         val slots = worldState.hotbarSlots.toList()
@@ -693,6 +844,11 @@ class PlayerHudAndWindows(
     fun triggerHotbar(index: Int, fromKeyboard: Boolean = false) {
         if (index !in 0..9) return
         val action = worldState.hotbarSlots.getOrNull(index) ?: return
+        useQuickAction(action, fromKeyboard)
+    }
+
+    /** Casts or uses [action], whether it sits on a quickbar slot or on a button of the game's own HUD. */
+    private fun useQuickAction(action: HotbarSlotAction, fromKeyboard: Boolean) {
         when (action) {
             is HotbarSlotAction.CastSpell -> {
                 val ch = worldState.localCharacter ?: return
@@ -862,7 +1018,7 @@ class PlayerHudAndWindows(
         val showing = openOrNull(tipWindow)
         if (showing != null) return
         tipWindow = null
-        if (!worldState.authenticated || editorOpen) return
+        if (!worldState.authenticated || editorOpen || hudHides(HudBuiltin.TIPS)) return
         val tip = worldState.tips.current ?: return
         val abilities = worldState.abilityTerminology().pluralLabel
         val keyName = { action: String -> GameAction.entries.firstOrNull { it.name == action }?.let { keyHint(it) } }
@@ -1000,6 +1156,7 @@ class PlayerHudAndWindows(
         syncIgnoreWindow()
         syncFriendsWindow()
         syncPluginWindows()
+        syncCustomHud()
         updateHudVisibility()
         layoutCompactHud()
     }
@@ -3236,7 +3393,8 @@ class PlayerHudAndWindows(
             hotkeys = keys,
             allowDiagonals = { worldState.movementMode == com.morgana.domain.spatial.MovementMode.SUB_TILE },
             modifierButton = modifier,
-            clusterHidden = { ringOn() }
+            clusterHidden = { ringOn() || hudHides(HudBuiltin.TOUCH_BUTTONS) },
+            stickHidden = { hudHides(HudBuiltin.MOVEMENT_STICK) }
         )
     }
 

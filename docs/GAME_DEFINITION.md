@@ -184,3 +184,65 @@ Existing local `server-data/` worlds stop loading until recreated (`seedWorld`);
 5. `level` and XP stay engine concepts; gold stays an item. *(default: yes)*
 6. Operators and functions in section 4 are the full set for now; adding one later is a compatible change. *(default: yes)*
 7. Whether a second, different test game belongs in the repository permanently as a fixture for the engine. *(default: yes, small)*
+
+## 12. The game's own HUD (`hud`)
+
+Optional. Without it the built-in HUD is unchanged. With it a game adds any number of panels, **readouts** (what the player
+sees) and **buttons** (what the player does), and switches off the built-in pieces it replaces. Readouts and buttons are
+separate lists: a readout never reacts to input, and a button shows data only by naming a source. The schema is
+`HudDefinition`; every name is checked at startup.
+
+```json
+"hud": {
+  "hide": ["hotbar", "action_ring", "touch_buttons"],
+  "panels": [
+    { "id": "gun", "anchor": "bottom_right", "x": 8, "y": 90 },
+    { "id": "keys", "anchor": "bottom", "direction": "row", "wrap": 5 }
+  ],
+  "readouts": [
+    { "id": "ammo", "panel": "gun", "source": "var:ammo", "label": "Ammo", "style": "pips", "max": 6 },
+    { "id": "life", "panel": "gun", "source": "vital:hp", "style": "bar", "color": "#c03030" }
+  ],
+  "buttons": [
+    { "id": "fire", "panel": "keys", "label": "Fire", "action": "command:/fire", "key": "G",
+      "badge": "var:ammo", "enableWhen": "var:ammo" },
+    { "id": "bag", "panel": "keys", "label": "Bag", "action": "open:inventory", "key": "B" }
+  ]
+}
+```
+
+**Panels**: `id`; `anchor` (`top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`,
+`bottom_right`); `x`, `y` offsets; `direction` (`column` or `row`); `wrap` (widgets per line, 0 never wraps); `spacing`;
+`background`; `showOn` (`all`, `desktop`, `touch`). A panel lists its readouts first, then its buttons, each in file order.
+
+**Readouts**: `id`, `panel`, `source`, `label`, `style` (`text`, `bar`, `pips`), `max` or `maxSource` (needed by `bar` and
+`pips` unless the source is `xp` or a vital), `color`, `width`, `height`, `showWhen`. Pips draw at most 60.
+
+**Buttons**: `id`, `panel`, `label`, `action`, `key`, `icon` (item icon id), `badge` (a source), `showWhen`, `enableWhen`,
+`width`, `height`, `color`.
+
+**Sources**: `level`, `xp`, `points`, `name`, `map`, `position`, `ping`, `fps`, `vital:<id>`, `attribute:<id>`,
+`var:<name>`, `switch:<name>`, `text:<name>`, `item:<item id>` (how many are carried). `showWhen` and `enableWhen` hold
+while the source is above zero (or on).
+
+**Actions**: `command:/...` (a slash command, normally one a script registered with `register.command`);
+`do:` `attack`, `interact`, `pickup`, `jump`, `run`, `potion`, `target`, `stance`, `more`; `open:` `menu`, `character`,
+`inventory`, `spells`, `quests`, `crafting`, `party`, `guild`, `friends`, `mail`, `market`, `mastery`, `bestiary`, `pets`,
+`minimap`, `world_map`, `settings`, `controls`, `chat`; `spell:<id>`; `item:<id>`; `hotbar:1` to `hotbar:10`; `input:`
+`LMB`, `RMB`, `SPACE`, `Q`, `TAB`, `F` (action combat).
+
+**Keys**: `A`-`Z`, `0`-`9`, `F2`-`F12`, `SPACE`, `TAB`, `ENTER`, `BACKSPACE`, `INSERT`, `DELETE`, `HOME`, `END`, `PAGE_UP`,
+`PAGE_DOWN`, `MINUS`, `EQUALS`, `COMMA`, `PERIOD`, `SLASH`, `SEMICOLON`. `F1` and `Esc` stay with the engine. A key works
+whatever the panel's `showOn`, takes priority over the engine's binding while its button's `showWhen` holds, and does
+nothing (without falling through) while `enableWhen` does not.
+
+**Hiding**: `status`, `menu_dock`, `corner_buttons`, `menu_button`, `hotbar`, `action_ring`, `touch_buttons`, `minimap`,
+`chat`, `target_frame`, `quest_tracker`, `party_frames`, `dungeon_hud`, `gm_bar`, `toasts`, `tips`, `link_quality`,
+`low_hp_warning`, `movement_stick`, or `all` (everything except `movement_stick`, which a phone needs to walk). Hiding
+`menu_dock`, `corner_buttons` or `menu_button` requires an unconditional `open:menu` button on a panel shown everywhere.
+
+**Custom data**: a script command changes what a readout shows with `world.set_variable(player.id, name, value)` (needs the
+`progression` capability) and reads it back as `player.variables.name`.
+
+Not covered: the contents of the built-in windows (inventory, quests and so on), world-space markers (name plates, health
+bars over heads) and the lost-connection banner. There is no `F1` form for `hud`; it is edited as JSON.

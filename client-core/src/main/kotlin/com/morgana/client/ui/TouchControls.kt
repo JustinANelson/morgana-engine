@@ -163,7 +163,9 @@ class TouchControls(
     /** Space kept clear at the bottom-left for the minimized chat bar. */
     private val bottomLeftInset: Float = DEFAULT_BOTTOM_LEFT_INSET,
     /** True when the action ring replaces the button cluster and the hotkey column: only the joystick (and the modifier) remain. */
-    private val clusterHidden: () -> Boolean = { false }
+    private val clusterHidden: () -> Boolean = { false },
+    /** True when the game does without the movement stick. */
+    private val stickHidden: () -> Boolean = { false }
 ) : Group() {
 
     /** The direction currently held on the joystick, or null. Polled each frame by the game loop. */
@@ -242,6 +244,9 @@ class TouchControls(
         zone.setSize(w * 0.5f, (h - joystickTopInset).coerceAtLeast(0f))
         zone.setPosition(0f, 0f)
         zone.baseRadius = d * 0.95f
+        val noStick = stickHidden()
+        if (noStick && zone.isVisible) zone.release()
+        zone.isVisible = !noStick
     }
 
     /** Y coordinate of the top edge of the highest visible side hotkey (for layout verification). */

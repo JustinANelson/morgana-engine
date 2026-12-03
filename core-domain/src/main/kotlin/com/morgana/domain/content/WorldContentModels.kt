@@ -347,6 +347,8 @@ data class RecipeDefinition(
     val branchId: String = "",
     /** Optional minimum lifeskill/branch level required to craft this recipe (`0` = no requirement). */
     val requiredProfessionLevel: Int = 0,
+    /** False = lifeskill mastery never adds a bonus copy or refund to this recipe (for catalysts and merges that must not be duplicated). */
+    val bonusEligible: Boolean = true,
     /** On-disk document schema version; see [ContentSchema]. */
     val schemaVersion: Int = ContentSchema.CURRENT_VERSION
 )
