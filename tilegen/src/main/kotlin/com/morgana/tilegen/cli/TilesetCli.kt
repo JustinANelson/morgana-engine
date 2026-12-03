@@ -416,12 +416,17 @@ object TilesetCli {
                         val baseTheme = PaperDollThemes.resolve(themeName)
                             ?: error("Unknown paper-doll theme '$themeName'")
                         val ancestry = flags["ancestry"]?.let { BodyAncestry.valueOf(it.uppercase()) } ?: baseTheme.ancestry
+                        val proportions = when {
+                            size == 64 && height == 64 -> PaperDollProportions.LPC_64X64
+                            height == 48 && size == 32 -> PaperDollProportions.RMXP_32X48
+                            else -> baseTheme.proportions
+                        }
                         val theme = baseTheme.copy(
                             ancestry = ancestry,
                             skinPalette = if (flags["ancestry"] != null) PaperDollTheme.defaultSkinFor(ancestry) else baseTheme.skinPalette,
                             eyeColor = if (flags["ancestry"] != null) PaperDollTheme.defaultEyeFor(ancestry) else baseTheme.eyeColor,
                             style = style,
-                            proportions = if (height == 48 && size == 32) com.morgana.tilegen.sprite.PaperDollProportions.RMXP_32X48 else baseTheme.proportions
+                            proportions = proportions
                         )
                         val actions = parsePaperDollActions(flags["actions"])
                             ?: listOf(PaperDollAction.IDLE, PaperDollAction.WALK, PaperDollAction.SLASH)
@@ -452,29 +457,62 @@ object TilesetCli {
                         val effectiveW = if ("size" in flags) size else spec.tileSize
                         val specGen = PaperDollSpriteGenerator(seed = spec.seed, tileSize = effectiveW, tileHeight = effectiveH)
                         val loadout = spec.toLoadout()
-                        val uni = specGen.generateUniversalSheet(
-                            name = spec.name,
-                            loadout = loadout,
-                            actions = spec.actions,
-                            directions = spec.resolvedDirections(),
-                            style = loadout.effectiveTheme().style,
-                            includeShadow = spec.includeShadow
-                        )
-                        val res = PaperDollExporter.exportUniversal(uni, outRoot, exportLayers = spec.exportLayers)
-                        out.println("Exported paper-doll '${spec.name}' -> ${res.compositePng} (${res.layerPngs.size} layers, manifest=${res.manifestJson})")
+                        if (flags["layout"]?.lowercase() == "strip") {
+                            Files.createDirectories(outRoot)
+                            val comp = specGen.generateEngineStripSheet(
+                                loadout = loadout,
+                                style = loadout.effectiveTheme().style,
+                                includeShadow = spec.includeShadow
+                            )
+                            val compPath = outRoot.resolve("${spec.name}_strip.png")
+                            com.morgana.tilegen.export.PngEncoder.writeToFile(comp, compPath)
+                            if (spec.exportLayers) {
+                                val layersDir = outRoot.resolve("layers")
+                                Files.createDirectories(layersDir)
+                                for (slot in com.morgana.tilegen.sprite.PaperDollSlot.entries) {
+                                    if (!spec.includeShadow && slot == com.morgana.tilegen.sprite.PaperDollSlot.SHADOW) continue
+                                    val layerImg = specGen.generateEngineStripSheet(
+                                        loadout = loadout,
+                                        style = loadout.effectiveTheme().style,
+                                        includeShadow = false,
+                                        slots = setOf(slot)
+                                    )
+                                    com.morgana.tilegen.export.PngEncoder.writeToFile(layerImg, layersDir.resolve("${slot.layerName}.png"))
+                                }
+                            }
+                            out.println("Exported strip paper-doll '${spec.name}' -> $compPath (${comp.width}x${comp.height})")
+                        } else {
+                            val uni = specGen.generateUniversalSheet(
+                                name = spec.name,
+                                loadout = loadout,
+                                actions = spec.actions,
+                                directions = spec.resolvedDirections(),
+                                style = loadout.effectiveTheme().style,
+                                includeShadow = spec.includeShadow
+                            )
+                            val res = PaperDollExporter.exportUniversal(uni, outRoot, exportLayers = spec.exportLayers)
+                            out.println("Exported paper-doll '${spec.name}' -> ${res.compositePng} (${res.layerPngs.size} layers, manifest=${res.manifestJson})")
+                        }
                     } else if (target !in setOf("jobs", "monsters", "all")) {
                         val job = PaperDollJob.valueOf(target.uppercase())
-                        val universalMode = "layers" in flags || "actions" in flags || "theme" in flags || "ancestry" in flags || "attachments" in flags
+                        val stripLayout = flags["layout"]?.lowercase() == "strip"
+                        val universalMode = stripLayout || "layers" in flags || "actions" in flags || "theme" in flags || "ancestry" in flags || "attachments" in flags
                         if (universalMode) {
                             val baseTheme = flags["theme"]?.let {
                                 PaperDollThemes.resolve(it) ?: error("Unknown paper-doll theme '$it'")
                             } ?: PaperDollTheme.fromJob(job)
                             val ancestry = flags["ancestry"]?.let { BodyAncestry.valueOf(it.uppercase()) } ?: baseTheme.ancestry
+                            val proportions = when {
+                                size == 64 && height == 64 -> PaperDollProportions.LPC_64X64
+                                height == 48 && size == 32 -> PaperDollProportions.RMXP_32X48
+                                else -> baseTheme.proportions
+                            }
                             val theme = baseTheme.copy(
                                 ancestry = ancestry,
                                 skinPalette = if (flags["ancestry"] != null && flags["theme"] == null) PaperDollTheme.defaultSkinFor(ancestry) else baseTheme.skinPalette,
                                 eyeColor = if (flags["ancestry"] != null && flags["theme"] == null) PaperDollTheme.defaultEyeFor(ancestry) else baseTheme.eyeColor,
-                                style = style
+                                style = style,
+                                proportions = proportions
                             )
                             val attachments = flags["attachments"]?.split(',')
                                 ?.map { it.trim() }?.filter { it.isNotEmpty() }
@@ -485,17 +523,31 @@ object TilesetCli {
                                 theme = theme,
                                 attachments = attachments
                             )
-                            val actions = parsePaperDollActions(flags["actions"]) ?: PaperDollAction.ALL
-                            val dirs = if (directions8) Direction8.entries else listOf(Direction8.S, Direction8.W, Direction8.E, Direction8.N)
-                            val uni = gen.generateUniversalSheet(
-                                name = job.name.lowercase(),
-                                loadout = loadout,
-                                actions = actions,
-                                directions = dirs,
-                                style = style
-                            )
-                            val res = PaperDollExporter.exportUniversal(uni, outRoot, exportLayers = true)
-                            out.println("Exported paper-doll '${job.name.lowercase()}' -> ${res.compositePng} (${res.layerPngs.size} layers, manifest=${res.manifestJson})")
+                            if (stripLayout) {
+                                Files.createDirectories(outRoot)
+                                val comp = gen.generateEngineStripSheet(loadout = loadout, style = style)
+                                val compPath = outRoot.resolve("${job.name.lowercase()}_strip.png")
+                                com.morgana.tilegen.export.PngEncoder.writeToFile(comp, compPath)
+                                val layersDir = outRoot.resolve("layers")
+                                Files.createDirectories(layersDir)
+                                for (slot in com.morgana.tilegen.sprite.PaperDollSlot.entries) {
+                                    val layerImg = gen.generateEngineStripSheet(loadout = loadout, style = style, slots = setOf(slot))
+                                    com.morgana.tilegen.export.PngEncoder.writeToFile(layerImg, layersDir.resolve("${slot.layerName}.png"))
+                                }
+                                out.println("Exported strip paper-doll '${job.name.lowercase()}' -> $compPath (${comp.width}x${comp.height})")
+                            } else {
+                                val actions = parsePaperDollActions(flags["actions"]) ?: PaperDollAction.ALL
+                                val dirs = if (directions8) Direction8.entries else listOf(Direction8.S, Direction8.W, Direction8.E, Direction8.N)
+                                val uni = gen.generateUniversalSheet(
+                                    name = job.name.lowercase(),
+                                    loadout = loadout,
+                                    actions = actions,
+                                    directions = dirs,
+                                    style = style
+                                )
+                                val res = PaperDollExporter.exportUniversal(uni, outRoot, exportLayers = true)
+                                out.println("Exported paper-doll '${job.name.lowercase()}' -> ${res.compositePng} (${res.layerPngs.size} layers, manifest=${res.manifestJson})")
+                            }
                         } else {
                             val loadout = PaperDollLoadout.forJob(job)
                             val dirs = if (directions8) Direction8.entries else listOf(Direction8.S)

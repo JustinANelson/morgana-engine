@@ -349,24 +349,20 @@ class StructureGenerator(
     ): TileImage {
         val out = face.copy()
         val corniceStart = unit
-        val corniceEnd = 4 * unit
+        val corniceEnd = 3 * unit
         val overhangEnd = 5 * unit
         for (y in 0 until tileSize) {
             for (x in 0 until tileSize) {
                 var px = out.getPixel(x, y)
                 if (y < corniceStart) {
-                    px = shadePixel(px, 0.48f)
+                    px = shadePixel(px, 0.56f)
                 } else if (y in corniceStart until corniceEnd) {
-                    val col = trimColor ?: px
-                    val isDentil = (y >= corniceEnd - unit) && ((x / unit) % 2 == 1)
-                    px = when {
-                        y < corniceStart + unit -> shadePixel(col, 1.15f)
-                        isDentil -> shadePixel(col, 0.65f)
-                        y >= corniceEnd - unit -> shadePixel(col, 0.75f)
-                        else -> col
-                    }
+                    val baseCol = if (trimColor != null) blendColor(px, trimColor, 0.55f) else px
+                    px = if (y < corniceStart + unit) shadePixel(baseCol, 1.14f) else shadePixel(baseCol, 0.88f)
+                } else if (y < corniceEnd + unit) {
+                    px = shadePixel(px, 0.72f)
                 } else if (y < overhangEnd) {
-                    px = shadePixel(px, 0.70f)
+                    px = shadePixel(px, 0.86f)
                 }
                 if (leftEdge && x < unit) {
                     px = shadePixel(px, 1.14f)
@@ -394,25 +390,19 @@ class StructureGenerator(
         style: PixelStyle
     ): TileImage {
         val out = face.copy()
-        val plinthTop = tileSize - 5 * unit
-        val fluteStart = tileSize - 4 * unit
+        val plinthTop = tileSize - 4 * unit
         val baseOutline = tileSize - unit
         for (y in 0 until tileSize) {
             for (x in 0 until tileSize) {
                 var px = out.getPixel(x, y)
                 if (y >= baseOutline) {
-                    px = if (castShadow) voidColor else shadePixel(px, 0.45f)
-                } else if (y >= fluteStart) {
-                    val isRidge = (x / unit) % 2 == 0
-                    px = if (isRidge) {
-                        trimColor ?: shadePixel(px, 1.08f)
-                    } else {
-                        shadePixel(px, 0.78f)
-                    }
+                    px = if (castShadow) voidColor else shadePixel(px, 0.54f)
                 } else if (y >= plinthTop) {
-                    px = shadePixel(trimColor ?: px, 1.12f)
+                    val t = (y - plinthTop).toFloat() / (baseOutline - plinthTop).coerceAtLeast(1)
+                    val baseCol = if (trimColor != null) blendColor(px, trimColor, 0.35f) else px
+                    px = shadePixel(baseCol, 0.88f - t * 0.26f)
                 } else if (castShadow && y >= plinthTop - unit) {
-                    px = shadePixel(px, 0.84f)
+                    px = shadePixel(px, 0.88f)
                 }
                 if (leftEdge && x < unit) {
                     px = shadePixel(px, 1.14f)
@@ -427,6 +417,15 @@ class StructureGenerator(
         } else {
             out
         }
+    }
+
+    private fun blendColor(a: Int, b: Int, t: Float): Int {
+        val inv = 1f - t
+        val r = (((a ushr 24) and 0xFF) * inv + ((b ushr 24) and 0xFF) * t).toInt().coerceIn(0, 255)
+        val g = (((a ushr 16) and 0xFF) * inv + ((b ushr 16) and 0xFF) * t).toInt().coerceIn(0, 255)
+        val bl = (((a ushr 8) and 0xFF) * inv + ((b ushr 8) and 0xFF) * t).toInt().coerceIn(0, 255)
+        val al = ((a and 0xFF) * inv + (b and 0xFF) * t).toInt().coerceIn(0, 255)
+        return PaletteRamp.rgba(r, g, bl, al)
     }
 
     /**

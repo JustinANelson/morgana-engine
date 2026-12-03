@@ -247,7 +247,7 @@ object TilesetSpecJson {
             "rimWidth": { "type": "number", "minimum": 0, "default": 2.0 },
             "wobbleAmplitude": { "type": "number", "minimum": 0, "default": 3.5 },
             "rimColor": { "type": "string" },
-            "edge": { "type": "string", "enum": [$edgeEnums], "default": "SOFT", "description": "OUTLINED = hard silhouette with a dark outline, lit and shaded inner bands and a background shadow; LUSH = the same plus grass-like tufts jutting over the edge." },
+            "edge": { "type": "string", "enum": [$edgeEnums], "default": "SOFT", "description": "OUTLINED = hard silhouette with a dark outline, lit and shaded inner bands and a background shadow; LUSH = the same plus grass-like tufts jutting over the edge; SHORE = recessed water/lava shoreline with bank overhang shadow and inner shallow highlight." },
             "shadow": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.25 }
           }
         }

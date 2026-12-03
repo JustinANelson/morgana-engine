@@ -153,7 +153,7 @@ enum class PaperDollAction(
     RUN(defaultFrames = 4, defaultFrameDurationMs = 95, looping = true),
     SLASH(defaultFrames = 6, defaultFrameDurationMs = 75, looping = false),
     THRUST(defaultFrames = 4, defaultFrameDurationMs = 90, looping = false),
-    SHOOT(defaultFrames = 4, defaultFrameDurationMs = 100, looping = false),
+    SHOOT(defaultFrames = 6, defaultFrameDurationMs = 95, looping = false),
     CAST(defaultFrames = 4, defaultFrameDurationMs = 115, looping = false),
     HARVEST(defaultFrames = 4, defaultFrameDurationMs = 115, looping = false),
     PICKUP(defaultFrames = 4, defaultFrameDurationMs = 95, looping = false),

@@ -624,6 +624,11 @@ class PaperDollSpriteGenerator(
                 renderSlotPack("feet_${feet.name.lowercase()}", PaperDollSlot.FEET, baseLoadout.copy(feetStyle = feet))
             }
         }
+        for (gl in GloveStyle.entries) {
+            if (gl != GloveStyle.NONE) {
+                renderSlotPack("gloves_${gl.name.lowercase()}", PaperDollSlot.HANDS, baseLoadout.copy(gloves = gl))
+            }
+        }
         for (hg in HeadgearKind.entries.filter { it != HeadgearKind.NONE }) {
             renderSlotPack("headgear_${hg.name.lowercase()}", PaperDollSlot.HEADGEAR, baseLoadout.copy(headgear = hg))
         }
@@ -644,6 +649,55 @@ class PaperDollSpriteGenerator(
         }
 
         return pack
+    }
+
+    /**
+     * State descriptor for horizontal Morgana Engine strip sheets (`totalFrames` columns x `4` direction rows).
+     */
+    data class EngineStripState(
+        val name: String,
+        val action: PaperDollAction,
+        val frames: Int = action.defaultFrames
+    )
+
+    /**
+     * Renders a horizontal Morgana Engine sprite/paperdoll strip sheet (`columns * tileSize` by `4 * tileHeight`)
+     * with rows ordered `S, W, E, N` (`DOWN, LEFT, RIGHT, UP`).
+     *
+     * When [slots] is non-null, only those [PaperDollSlot]s are composited (for equipment paperdoll layers);
+     * when [slots] is null, all slots except [excludeSlots] are composited (for base/NPC character sheets).
+     */
+    fun generateEngineStripSheet(
+        loadout: PaperDollLoadout,
+        states: List<EngineStripState> = DEFAULT_ENGINE_STRIP_STATES,
+        directions: List<Direction8> = listOf(Direction8.S, Direction8.W, Direction8.E, Direction8.N),
+        style: PixelStyle = loadout.effectiveTheme().style,
+        shoot: Boolean = false,
+        includeShadow: Boolean = false,
+        slots: Set<PaperDollSlot>? = null,
+        excludeSlots: Set<PaperDollSlot> = emptySet()
+    ): TileImage {
+        require(states.isNotEmpty()) { "states must not be empty" }
+        val columns = states.sumOf { it.frames.coerceAtLeast(0) }.coerceAtLeast(1)
+        val out = TileImage(columns * tileSize, directions.size * tileHeight)
+        for ((row, dir) in directions.withIndex()) {
+            var col = 0
+            for (st in states) {
+                val action = if (shoot && st.action == PaperDollAction.SLASH) PaperDollAction.SHOOT else st.action
+                for (f in 0 until st.frames) {
+                    val (layers, _) = generateLayeredFrame(loadout, dir, action, f, style)
+                    val filtered = when {
+                        slots != null -> layers.filterKeys { it in slots }
+                        excludeSlots.isNotEmpty() -> layers.filterKeys { it !in excludeSlots }
+                        else -> layers
+                    }
+                    val cell = compositeLayers(filtered, dir, action, includeShadow = includeShadow)
+                    out.drawImage(cell, 0, 0, tileSize, tileHeight, col * tileSize, row * tileHeight)
+                    col++
+                }
+            }
+        }
+        return out
     }
 
     /**
@@ -2594,5 +2648,19 @@ class PaperDollSpriteGenerator(
             }
         }
         return out
+    }
+
+    companion object {
+        val DEFAULT_ENGINE_STRIP_STATES: List<EngineStripState> = listOf(
+            EngineStripState("idle", PaperDollAction.IDLE, 2),
+            EngineStripState("walk", PaperDollAction.WALK, 4),
+            EngineStripState("attack", PaperDollAction.SLASH, 6),
+            EngineStripState("cast", PaperDollAction.CAST, 4),
+            EngineStripState("harvest", PaperDollAction.HARVEST, 4),
+            EngineStripState("jump", PaperDollAction.JUMP, 3),
+            EngineStripState("hurt", PaperDollAction.HURT, 2),
+            EngineStripState("pickup", PaperDollAction.PICKUP, 4),
+            EngineStripState("ride", PaperDollAction.RIDE, 4)
+        )
     }
 }

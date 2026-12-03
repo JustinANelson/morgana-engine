@@ -96,5 +96,58 @@ class AutotileEdgeFinishTest {
         assertEquals(0.4f, style.shadow)
         assertEquals(style, TilesetSpecJson.parse(TilesetSpecJson.toJson(spec)).autotiles.single().style)
         assertTrue(TilesetSpecJson.jsonSchema().contains("LUSH"))
+        assertTrue(TilesetSpecJson.jsonSchema().contains("SHORE"))
+    }
+
+    @Test
+    fun `shore edge renders recessed overhang shadow and round-trips in spec json`() {
+        val gen = AutotileGenerator(5L, 32)
+        val water = PaletteRamp.fromBaseColor(PaletteRamp.rgba(60, 100, 180))
+        val fg = MaterialTileGenerator(1L, 32).generateTile(MaterialSpec("w", MaterialPattern.FLAT_WATER, water))
+        val bg = tile(dirt, "bg")
+        val shore = gen.renderAutotileTile(fg, bg, 0, AutotileMode.BLOB_47, AutotileStyle(margin = 6f, edge = AutotileEdge.SHORE))
+        val out = gen.renderAutotileTile(fg, bg, 0, AutotileMode.BLOB_47, AutotileStyle(margin = 6f, edge = AutotileEdge.OUTLINED))
+        assertNotEquals(out.pixels.toList(), shore.pixels.toList())
+        // North-west water edge is darker than interior water due to recessed bank overhang shadow.
+        assertTrue(luma(shore.getPixel(16, 6)) < luma(shore.getPixel(16, 16)))
+
+        val json = """
+            {"name":"s","tileSize":32,"palettes":{"w":{"colors":["#203060","#305090","#4070b0","#6090d0","#90b8e8"]},"d":{"colors":["#331a0a","#552a12","#774020","#996030","#bb8040"]}},
+             "materials":[{"name":"w","pattern":"FLAT_WATER","palette":"w"},{"name":"d","pattern":"TUFTED_GROUND","palette":"d"}],
+             "autotiles":[{"name":"a","foregroundMaterial":"w","backgroundMaterial":"d","style":{"edge":"SHORE"}}]}
+        """.trimIndent()
+        val parsed = TilesetSpecJson.parse(json)
+        assertEquals(AutotileEdge.SHORE, parsed.autotiles.single().style!!.edge)
+    }
+
+    @Test
+    fun `finished edges have rounded outer corners and seamless connected seams`() {
+        val gen = AutotileGenerator(7L, 32)
+        val fg = TileImage(32, 32).apply {
+            for (y in 0 until 32) for (x in 0 until 32) setPixel(x, y, PaletteRamp.rgba(100, 150, 80))
+        }
+        val bg = TileImage(32, 32).apply {
+            for (y in 0 until 32) for (x in 0 until 32) setPixel(x, y, PaletteRamp.rgba(140, 100, 60))
+        }
+        val isolated = gen.renderAutotileTile(
+            fg, bg, 0, AutotileMode.BLOB_47,
+            AutotileStyle(margin = 5f, wobbleAmplitude = 0f, edge = AutotileEdge.OUTLINED, shadow = 0f)
+        )
+        // Sharp corner (5, 5) is outside the rounded corner arc -> background; interior (16, 16) -> foreground.
+        assertEquals(bg.getPixel(5, 5), isolated.getPixel(5, 5))
+        assertEquals(fg.getPixel(16, 16), isolated.getPixel(16, 16))
+
+        // Connected seams stay foreground for OUTLINED, LUSH, and SHORE.
+        val leftMask = AutotileBitmask.blobMask(n = true, ne = true, e = true, se = true, s = true, sw = false, w = false, nw = false)
+        val rightMask = AutotileBitmask.blobMask(n = true, ne = false, e = false, se = false, s = true, sw = true, w = true, nw = true)
+        for (edge in listOf(AutotileEdge.OUTLINED, AutotileEdge.LUSH, AutotileEdge.SHORE)) {
+            val st = AutotileStyle(margin = 4f, wobbleAmplitude = 2.4f, edge = edge)
+            val left = gen.renderAutotileTile(fg, bg, leftMask, AutotileMode.BLOB_47, st)
+            val right = gen.renderAutotileTile(fg, bg, rightMask, AutotileMode.BLOB_47, st)
+            for (y in 0 until 32) {
+                assertEquals(fg.getPixel(31, y), left.getPixel(31, y), "Left seam at y=$y for $edge")
+                assertEquals(fg.getPixel(0, y), right.getPixel(0, y), "Right seam at y=$y for $edge")
+            }
+        }
     }
 }

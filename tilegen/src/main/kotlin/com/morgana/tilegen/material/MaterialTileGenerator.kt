@@ -378,13 +378,15 @@ class MaterialTileGenerator(
                 val col = sx / cw
                 val lx = sx % cw
                 val tint = TileNoise.hash(col, row, s)
-                val base = if (tint > 0.66f) hi - 2 else if (tint > 0.30f) hi - 3 else hi - 3
+                val base = if (tint > 0.62f) hi - 2 else hi - 3
                 val color = when {
-                    lx == 0 || ly == 0 -> tone(0)
-                    lx == 1 || ly == 1 -> tone(if (tint > 0.5f) hi else hi - 1)
-                    lx == cw - 1 || ly == cw - 1 -> tone(1)
+                    lx == 0 && ly == 0 -> tone(0)
+                    lx == 0 || ly == 0 -> if (TileNoise.hash(px, py, s + 11L) > 0.82f) tone(0) else tone(1)
+                    lx == 1 && ly == 1 && tint > 0.55f -> tone(hi)
+                    lx == 1 || ly == 1 -> tone(hi - 1)
+                    lx == cw - 1 || ly == cw - 1 -> tone(2.coerceAtMost(hi - 2))
                     TileNoise.hash(px, py, s + 17L) > 0.965f -> tone(hi - 1)
-                    TileNoise.hash(px / 2, py / 2, s + 29L) > 0.93f -> tone(base - 1)
+                    TileNoise.hash(px / 2, py / 2, s + 29L) > 0.93f -> tone((base - 1).coerceAtLeast(1))
                     else -> tone(base)
                 }
                 pm.setPixel(px, py, color)
@@ -477,32 +479,39 @@ class MaterialTileGenerator(
         fun tone(i: Int) = c[i.coerceIn(0, c.lastIndex)]
         val size = tileSize
         val mid = c.lastIndex / 2
-        val lattice = (3 * spec.scale).roundToInt().coerceIn(2, size / 4)
+        val lattice = (4 * spec.scale).roundToInt().coerceIn(2, size / 4)
         for (py in 0 until size) {
             for (px in 0 until size) {
-                val n = TileNoise.wrappedNoise2D(px * lattice / size.toFloat(), py * lattice / size.toFloat(), lattice, s) * 0.6f +
-                    TileNoise.wrappedNoise2D(px * lattice * 2 / size.toFloat(), py * lattice * 2 / size.toFloat(), lattice * 2, s + 3L) * 0.4f
-                pm.setPixel(px, py, tone(if (n < 0.36f) mid - 1 else mid))
+                val n = TileNoise.wrappedNoise2D(px * lattice / size.toFloat(), py * lattice / size.toFloat(), lattice, s) * 0.55f +
+                    TileNoise.wrappedNoise2D(px * lattice * 2 / size.toFloat(), py * lattice * 2 / size.toFloat(), lattice * 2, s + 3L) * 0.30f +
+                    TileNoise.wrappedNoise2D(px * lattice * 4 / size.toFloat(), py * lattice * 4 / size.toFloat(), lattice * 4, s + 7L) * 0.15f
+                val idx = when {
+                    n < 0.28f -> mid - 1
+                    n > 0.76f -> mid + 1
+                    else -> mid
+                }
+                pm.setPixel(px, py, tone(idx))
             }
         }
         // Light streaks drift one quarter of the tile per frame, so four frames loop exactly.
         val shift = spec.frameIndex * (size / 4)
-        val rowStep = (size / 10).coerceAtLeast(3)
+        val rowStep = (size / 8).coerceAtLeast(3)
         val seg = (size / 5).coerceAtLeast(4)
         for (y in 1 until size step rowStep) {
             val row = y / rowStep
             for (k in 0 until size / seg) {
-                if (TileNoise.hash(k, row, s + 17L) < 0.45f - 0.2f * spec.detail) continue
+                if (TileNoise.hash(k, row, s + 17L) < 0.50f - 0.2f * spec.detail) continue
                 val start = k * seg + (TileNoise.hash(k, row, s + 18L) * (seg / 2)).toInt()
                 val len = (seg / 2) + (TileNoise.hash(k, row, s + 19L) * (seg / 2)).toInt()
+                val yJitter = if (TileNoise.hash(k, row, s + 23L) > 0.5f) 1 else 0
+                val sy = (y + yJitter).coerceAtMost(size - 1)
                 for (i in 0 until len) {
                     val x = (start + i + shift).mod(size)
-                    pm.setPixel(x, y, tone(mid + 1))
-                    if (i in 1 until len - 1 && TileNoise.hash(k, row, s + 20L) > 0.6f) pm.setPixel(x, y, tone(c.lastIndex))
+                    val isGlint = len >= 4 && i in (len / 2 - 1)..(len / 2) && TileNoise.hash(k, row, s + 20L) > 0.65f
+                    pm.setPixel(x, sy, tone(if (isGlint) c.lastIndex else mid + 1))
                 }
-                // A darker trailing pixel under the streak gives it a little depth.
                 val tail = (start + len + shift).mod(size)
-                pm.setPixel(tail, (y + 1).coerceAtMost(size - 1), tone(mid - 1))
+                pm.setPixel(tail, (sy + 1).coerceAtMost(size - 1), tone(mid - 1))
             }
         }
     }

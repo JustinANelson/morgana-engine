@@ -31,9 +31,11 @@ enum class TerrainPair {
  * [SOFT] is the original look (a wobbly cut with an optional one-pixel rim). [OUTLINED] and [LUSH] aim at the hand-pixelled
  * look of commercial terrain sheets: a hard-edged silhouette, a dark outline taken from the fill itself, a lit
  * inner band on the upper-left edges and a shaded one on the lower-right ones, and a translucent shadow on the
- * background. [LUSH] also breaks the silhouette into grass-like tufts that jut over the edge.
+ * background. [LUSH] also breaks the silhouette into grass-like tufts that jut over the edge. [SHORE] renders
+ * recessed water or lava shorelines where the land bank overhangs and casts shadow into the liquid, with pale
+ * shallow-water foam/highlight along the inner shore.
  */
-enum class AutotileEdge { SOFT, OUTLINED, LUSH }
+enum class AutotileEdge { SOFT, OUTLINED, LUSH, SHORE }
 
 /**
  * Visual parameters controlling how a foreground terrain transitions onto a background terrain.
@@ -216,29 +218,42 @@ class AutotileGenerator(
         val (n, ne, e, se, s, sw, w, nw) = unpackNeighbors(mask, mode)
         val sizeF = tileSize.toFloat()
         val finished = style.edge != AutotileEdge.SOFT
+        val cornerRadius = if (finished) {
+            (4.5f * (tileSize / 32f)).coerceAtMost((sizeF * 0.44f - style.margin).coerceAtLeast(0f))
+        } else {
+            0f
+        }
 
-        // Foreground coverage, computed once so a finished edge can look at neighbouring pixels.
-        val inside = BooleanArray(tileSize * tileSize)
+        // Padded coverage grid eliminates tile-boundary clamping artifacts on finished edges.
+        val pad = 3
+        val gridW = tileSize + pad * 2
+        val inside = BooleanArray(gridW * gridW)
         val effective = FloatArray(tileSize * tileSize)
-        for (py in 0 until tileSize) {
+        for (py in -pad until tileSize + pad) {
             val y = py + 0.5f
-            for (px in 0 until tileSize) {
+            val wpy = py.mod(tileSize)
+            for (px in -pad until tileSize + pad) {
                 val x = px + 0.5f
-                val dist = distanceToEmpty(x, y, sizeF, n, ne, e, se, s, sw, w, nw)
-                val rawWobble = (TileNoise.wrappedFbm(px.toFloat(), py.toFloat(), period = tileSize, octaves = 2, seed = seed + 4100L) - 0.5f) *
+                val wpx = px.mod(tileSize)
+                val dist = distanceToEmpty(x, y, sizeF, n, ne, e, se, s, sw, w, nw, cornerRadius, style.margin)
+                val rawWobble = (TileNoise.wrappedFbm(wpx.toFloat(), wpy.toFloat(), period = tileSize, octaves = 2, seed = seed + 4100L) - 0.5f) *
                     style.wobbleAmplitude
                 var wobble = when (style.pixelStyle) {
                     PixelStyle.RETRO_8BIT -> round(rawWobble)
-                    PixelStyle.CLASSIC_RPG, PixelStyle.JRPG_32BIT -> rawWobble + PixelDither.threshold(px, py, 4) * 0.75f
+                    PixelStyle.CLASSIC_RPG, PixelStyle.JRPG_32BIT ->
+                        if (!finished) rawWobble + PixelDither.threshold(wpx, wpy, 4) * 0.75f else rawWobble
                     PixelStyle.PAINTED_25D, PixelStyle.MORGANA, PixelStyle.STANDARD -> rawWobble
                 }
-                if (style.edge == AutotileEdge.LUSH) wobble += tuft(px, py)
-                effective[py * tileSize + px] = dist + wobble
-                inside[py * tileSize + px] = dist + wobble >= style.margin
+                if (style.edge == AutotileEdge.LUSH) wobble += tuft(wpx, wpy)
+                val eff = dist + wobble
+                inside[(py + pad) * gridW + (px + pad)] = eff >= style.margin
+                if (px in 0 until tileSize && py in 0 until tileSize) {
+                    effective[py * tileSize + px] = eff
+                }
             }
         }
         fun covered(px: Int, py: Int): Boolean =
-            inside[py.coerceIn(0, tileSize - 1) * tileSize + px.coerceIn(0, tileSize - 1)]
+            inside[(py + pad).coerceIn(0, gridW - 1) * gridW + (px + pad).coerceIn(0, gridW - 1)]
 
         if (!finished) {
             for (py in 0 until tileSize) {
@@ -251,6 +266,11 @@ class AutotileGenerator(
                     }
                 }
             }
+            return out
+        }
+
+        if (style.edge == AutotileEdge.SHORE) {
+            renderShoreFinish(out, foreground, style.rimColor, ::covered)
             return out
         }
 
@@ -268,6 +288,9 @@ class AutotileGenerator(
                 }
             }
         }
+        val outlineShade = if (lush) 0.68f else 0.58f
+        val litShade = if (lush) 1.18f else 1.16f
+        val darkShade = if (lush) 0.86f else 0.84f
         for (py in 0 until tileSize) {
             for (px in 0 until tileSize) {
                 if (!covered(px, py)) continue
@@ -278,9 +301,9 @@ class AutotileGenerator(
                 out.setPixel(
                     px, py,
                     when {
-                        ring1 -> style.rimColor ?: shade(color, if (lush) 0.62f else 0.5f)
-                        lit && !dark -> shade(color, if (lush) 1.28f else 1.18f)
-                        dark && !lit -> shade(color, 0.82f)
+                        ring1 -> style.rimColor ?: shade(color, outlineShade)
+                        lit && !dark -> shade(color, litShade)
+                        dark && !lit -> shade(color, darkShade)
                         else -> color
                     }
                 )
@@ -289,14 +312,74 @@ class AutotileGenerator(
         return out
     }
 
-    /** Pixel-pair offset (in pixels of edge distance) that turns a smooth edge into jutting blades and notches. */
+    private inline fun renderShoreFinish(
+        out: TileImage,
+        foreground: TileImage,
+        rimColor: Int?,
+        covered: (Int, Int) -> Boolean
+    ) {
+        val transBank = rgba(28, 32, 42, 165)
+        for (py in 0 until tileSize) {
+            for (px in 0 until tileSize) {
+                if (!covered(px, py)) {
+                    val adj1 = covered(px, py - 1) || covered(px - 1, py) || covered(px, py + 1) || covered(px + 1, py)
+                    val adj2 = !adj1 && (
+                        covered(px, py - 2) || covered(px - 2, py) || covered(px, py + 2) || covered(px + 2, py) ||
+                            covered(px - 1, py - 1) || covered(px + 1, py - 1) || covered(px - 1, py + 1) || covered(px + 1, py + 1)
+                        )
+                    val cur = out.getPixel(px, py)
+                    val opaque = (cur and 0xFF) > 0
+                    if (adj1) {
+                        val bank = when {
+                            opaque && rimColor != null -> blendRgba(shade(cur, 0.72f), rimColor, 0.65f)
+                            opaque -> shade(cur, 0.62f)
+                            else -> rimColor ?: transBank
+                        }
+                        out.setPixel(px, py, bank)
+                    } else if (adj2 && opaque && rimColor != null) {
+                        out.setPixel(px, py, blendRgba(cur, rimColor, 0.45f))
+                    }
+                    continue
+                }
+                val color = foreground.getPixel(px, py)
+                val nw1 = !covered(px, py - 1) || !covered(px - 1, py)
+                val nw2 = !nw1 && (!covered(px, py - 2) || !covered(px - 2, py) || !covered(px - 1, py - 1))
+                val se1 = !covered(px, py + 1) || !covered(px + 1, py)
+                val nw3 = !nw1 && !nw2 && (!covered(px, py - 3) || !covered(px - 3, py))
+                val shaded = when {
+                    nw1 -> shade(color, 0.66f)
+                    nw2 -> shade(color, 0.82f)
+                    se1 || nw3 -> {
+                        val foam = TileNoise.hash(px, py, seed + 8801L) > 0.72f
+                        shade(color, if (foam) 1.34f else 1.24f)
+                    }
+                    else -> color
+                }
+                out.setPixel(px, py, shaded)
+            }
+        }
+    }
+
+    /** Organic periodic scallop/tuft offset (in pixels) that avoids blocky 2x2 stair-stepping. */
     private fun tuft(px: Int, py: Int): Float {
-        val h = TileNoise.hash(px / 2, py / 2, seed + 7700L)
-        return when {
-            h > 0.66f -> 1.7f
-            h < 0.22f -> -1.3f
+        val period = (tileSize / 4).coerceAtLeast(4)
+        val wave = TileNoise.wrappedNoise2D(px * period / tileSize.toFloat(), py * period / tileSize.toFloat(), period, seed + 7700L)
+        val blade = TileNoise.hash(px, py / 2, seed + 7711L)
+        val tip = when {
+            blade > 0.80f -> 1.1f
+            blade < 0.14f -> -0.8f
             else -> 0f
         }
+        return (wave - 0.5f) * 2.0f + tip
+    }
+
+    private fun blendRgba(a: Int, b: Int, t: Float): Int {
+        val inv = 1f - t
+        val r = (((a ushr 24) and 0xFF) * inv + ((b ushr 24) and 0xFF) * t).toInt().coerceIn(0, 255)
+        val g = (((a ushr 16) and 0xFF) * inv + ((b ushr 16) and 0xFF) * t).toInt().coerceIn(0, 255)
+        val bl = (((a ushr 8) and 0xFF) * inv + ((b ushr 8) and 0xFF) * t).toInt().coerceIn(0, 255)
+        val al = ((a and 0xFF) * inv + (b and 0xFF) * t).toInt().coerceIn(0, 255)
+        return rgba(r, g, bl, al)
     }
 
     /** Scales the colour towards black ([factor] < 1, cooled) or white ([factor] > 1, warmed), keeping alpha. */
@@ -327,13 +410,22 @@ class AutotileGenerator(
         s: Boolean,
         sw: Boolean,
         w: Boolean,
-        nw: Boolean
+        nw: Boolean,
+        cornerRadius: Float = 0f,
+        margin: Float = 0f
     ): Float {
         var minDist = size
         if (!n) minDist = minOf(minDist, y)
         if (!s) minDist = minOf(minDist, size - y)
         if (!w) minDist = minOf(minDist, x)
         if (!e) minDist = minOf(minDist, size - x)
+        if (cornerRadius > 0f) {
+            val inset = margin + cornerRadius
+            if (!n && !w && x < inset && y < inset) minDist = minOf(minDist, inset - hypot(inset - x, inset - y))
+            if (!n && !e && x > size - inset && y < inset) minDist = minOf(minDist, inset - hypot(x - (size - inset), inset - y))
+            if (!s && !w && x < inset && y > size - inset) minDist = minOf(minDist, inset - hypot(inset - x, y - (size - inset)))
+            if (!s && !e && x > size - inset && y > size - inset) minDist = minOf(minDist, inset - hypot(x - (size - inset), y - (size - inset)))
+        }
         if (n && e && !ne) minDist = minOf(minDist, hypot(size - x, y))
         if (e && s && !se) minDist = minOf(minDist, hypot(size - x, size - y))
         if (s && w && !sw) minDist = minOf(minDist, hypot(x, size - y))

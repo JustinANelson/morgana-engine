@@ -132,7 +132,8 @@ internal object LpcPaperDollRenderer {
         val castPhase: Int = -1, // -1=none, 0=gather, 1=spread-raise, 2=surge-thrust, 3=settle
         val bowDrawn: Boolean = false,
         val pickupDepth: Int = 0, // 0=none, 1..7 crouch pixels (feet stay grounded at FOOT_Y)
-        val isRiding: Boolean = false
+        val isRiding: Boolean = false,
+        val isHurt: Boolean = false
     )
 
     private fun computePose(action: PaperDollAction, frameIndex: Int, dir: Direction8): Pose {
@@ -377,24 +378,41 @@ internal object LpcPaperDollRenderer {
                 )
             }
             PaperDollAction.JUMP -> {
-                val lift = if (f == 1) -4 else if (f == 2) -2 else 0
+                val jf = f % 3
+                val lift = if (jf == 1) -4 else if (jf == 2) -2 else 0
+                val flare = if (jf == 1) 2 else 0
                 Pose(
                     bodyDy = lift,
-                    mainHandX = if (isSide) CX - 2 else CX - 11,
-                    mainHandY = 39 + lift,
-                    offHandX = if (isSide) CX + 2 else CX + 10,
-                    offHandY = 39 + lift
+                    leftLegStride = if (jf == 1) 0.55f else 0f,
+                    rightLegStride = if (jf == 1) -0.45f else 0f,
+                    mainHandX = (if (isSide) CX - 2 - flare else CX - 11 - flare),
+                    mainHandY = 39 + lift - (if (jf == 1) 2 else 0),
+                    offHandX = (if (isSide) CX + 2 + flare else CX + 10 + flare),
+                    offHandY = 39 + lift - (if (jf == 1) 2 else 0)
                 )
             }
-            PaperDollAction.HURT, PaperDollAction.KO -> {
+            PaperDollAction.HURT -> {
                 val recoil = if (f % 2 == 0) 2 else 1
                 Pose(
                     bodyDy = recoil,
-                    bodyDx = if (isSide) recoil else 0,
-                    mainHandX = if (isSide) CX + recoil else CX - 12,
-                    mainHandY = 41 + recoil,
-                    offHandX = if (isSide) CX + 4 + recoil else CX + 11,
-                    offHandY = 41 + recoil
+                    bodyDx = if (isSide) recoil else if (f % 2 == 0) 1 else 0,
+                    mainHandX = if (isSide) CX + recoil else CX - 13,
+                    mainHandY = 38 + recoil,
+                    offHandX = if (isSide) CX + 4 + recoil else CX + 12,
+                    offHandY = 38 + recoil,
+                    isHurt = true
+                )
+            }
+            PaperDollAction.KO -> {
+                val slump = 6 + (f % 2) * 2
+                Pose(
+                    bodyDy = slump,
+                    bodyDx = if (isSide) 2 else 0,
+                    mainHandX = if (isSide) CX + 3 else CX - 14,
+                    mainHandY = 42 + slump,
+                    offHandX = if (isSide) CX + 6 else CX + 13,
+                    offHandY = 42 + slump,
+                    isHurt = true
                 )
             }
             else -> Pose()
@@ -1349,6 +1367,12 @@ internal object LpcPaperDollRenderer {
 
         when (kind) {
             WeaponKind.COMPOSITE_BOW -> {
+                val pull = when (pose.swingPhase) {
+                    1 -> 3
+                    2, 3 -> 6
+                    else -> 0
+                }
+                val isRelease = pose.swingPhase == 4
                 if ((dir == Direction8.S || dir == Direction8.N) && pose.swingPhase >= 0) {
                     // Aiming DOWN (S) or UP (N): hold the recurve bow horizontally in front of the character with arrow pointing along facing
                     val sign = if (dir == Direction8.S) 1 else -1
@@ -1360,15 +1384,15 @@ internal object LpcPaperDollRenderer {
                         raw.setPixel(cx + dx, by - sign * (curve + 1), hilt.mid)
                         raw.setPixel(cx + dx, by - sign * (curve + 2), hilt.shadow)
                     }
-                    val pull = if (pose.bowDrawn) 5 else 0
+                    val stringPull = (pull * 5) / 6
                     val stringBase = by - sign * 6
                     for (dx in -9..9) {
-                        val sy = stringBase - sign * if (pull > 0) ((9 - abs(dx)) * pull) / 9 else 0
+                        val sy = stringBase - sign * if (stringPull > 0) ((9 - abs(dx)) * stringPull) / 9 else 0
                         raw.setPixel(cx + dx, sy, rgba(228, 228, 236, 225))
                     }
-                    if (pose.bowDrawn) {
+                    if (pull > 0) {
                         val tipY = by + sign * 5
-                        val nockY = stringBase - sign * pull
+                        val nockY = stringBase - sign * stringPull
                         val minY = minOf(tipY, nockY)
                         val maxY = maxOf(tipY, nockY)
                         for (ay in minY..maxY) {
@@ -1379,6 +1403,19 @@ internal object LpcPaperDollRenderer {
                         raw.setPixel(cx + 1, tipY, palette.mid)
                         raw.setPixel(cx - 1, nockY, rgba(240, 240, 245, 255))
                         raw.setPixel(cx + 1, nockY, rgba(240, 240, 245, 255))
+                    } else if (isRelease) {
+                        // Released arrow in flight ahead of the bow
+                        val tailY = by + sign * 4
+                        val tipY = (by + sign * 12).coerceIn(2, H - 3)
+                        val minY = minOf(tailY, tipY)
+                        val maxY = maxOf(tailY, tipY)
+                        for (ay in minY..maxY) {
+                            raw.setPixel(cx, ay, hilt.highlight)
+                        }
+                        raw.setPixel(cx, tipY, palette.highlight)
+                        raw.setPixel(cx - 1, tipY - sign, palette.mid)
+                        raw.setPixel(cx + 1, tipY - sign, palette.mid)
+                        raw.setPixel(cx, tailY - sign, rgba(220, 235, 255, 160))
                     }
                 } else {
                     // Side view (W; E is mirrored) or relaxed carry in idle/walk
@@ -1389,13 +1426,12 @@ internal object LpcPaperDollRenderer {
                         raw.setPixel(bx + curve + 1, hy + dy, hilt.mid)
                         raw.setPixel(bx + curve + 2, hy + dy, hilt.shadow)
                     }
-                    val pull = if (pose.bowDrawn) 6 else 0
                     val stringBase = bx + 6
                     for (dy in -10..10) {
                         val sx = stringBase + if (pull > 0) ((10 - abs(dy)) * pull) / 10 else 0
                         raw.setPixel(sx, hy + dy, rgba(228, 228, 236, 225))
                     }
-                    if (pose.bowDrawn && dir != Direction8.N) {
+                    if (pull > 0 && dir != Direction8.N) {
                         // Visible nocked arrow pointing forward
                         val tipX = bx - 5
                         val nockX = stringBase + pull
@@ -1407,18 +1443,111 @@ internal object LpcPaperDollRenderer {
                         raw.setPixel(tipX, hy + 1, palette.mid)
                         raw.setPixel(nockX, hy - 1, rgba(240, 240, 245, 255))
                         raw.setPixel(nockX, hy + 1, rgba(240, 240, 245, 255))
+                    } else if (isRelease && dir != Direction8.N) {
+                        // Released arrow in flight ahead of the bow
+                        val tipX = (bx - 12).coerceAtLeast(2)
+                        val tailX = bx - 3
+                        for (ax in tipX..tailX) {
+                            raw.setPixel(ax, hy, hilt.highlight)
+                        }
+                        raw.setPixel(tipX, hy, palette.highlight)
+                        raw.setPixel(tipX + 1, hy - 1, palette.mid)
+                        raw.setPixel(tipX + 1, hy + 1, palette.mid)
+                        raw.setPixel(tailX + 2, hy, rgba(220, 235, 255, 160))
                     }
                 }
             }
             WeaponKind.ARCANE_STAFF, WeaponKind.HOLY_ROD -> {
-                fillShadedBox(raw, hx - 1, hy - 14, 2, 20, hilt)
-                fillShadedEllipse(raw, hx, hy - 15, 3, 3, palette)
-                raw.setPixel(hx - 1, hy - 16, rgba(255, 255, 255, 220))
+                val isWand = kind == WeaponKind.HOLY_ROD
+                val shaftLen = if (isWand) 11 else 20
+                val orbR = if (isWand) 2 else 3
+                val topOffset = if (isWand) 9 else 14
+                if (pose.castRaised) {
+                    when (pose.castPhase) {
+                        1 -> {
+                            // Raised invocation
+                            val tipY = hy - topOffset - 2
+                            fillShadedBox(raw, hx - 1, tipY + 1, 2, shaftLen, hilt)
+                            fillShadedEllipse(raw, hx, tipY, orbR, orbR, palette)
+                            raw.setPixel(hx - 1, tipY - 1, rgba(255, 255, 255, 235))
+                        }
+                        2 -> {
+                            // Surge thrust forward
+                            if (dir == Direction8.S || dir == Direction8.N) {
+                                val sign = if (dir == Direction8.S) 1 else -1
+                                val tipY = (hy + sign * (topOffset - 2)).coerceIn(3, H - 4)
+                                val minY = minOf(hy, tipY)
+                                fillShadedBox(raw, hx - 1, minY, 2, abs(tipY - hy).coerceAtLeast(6), hilt)
+                                fillShadedEllipse(raw, hx, tipY, orbR, orbR, palette)
+                                raw.setPixel(hx, tipY, rgba(255, 255, 255, 240))
+                            } else {
+                                val tipX = (hx - topOffset + 2).coerceAtLeast(3)
+                                fillShadedBox(raw, tipX, hy - 1, (hx - tipX + 3).coerceAtLeast(6), 2, hilt)
+                                fillShadedEllipse(raw, tipX, hy, orbR, orbR, palette)
+                                raw.setPixel(tipX, hy - 1, rgba(255, 255, 255, 240))
+                            }
+                        }
+                        else -> {
+                            fillShadedBox(raw, hx - 1, hy - topOffset, 2, shaftLen, hilt)
+                            fillShadedEllipse(raw, hx, hy - topOffset - 1, orbR, orbR, palette)
+                            raw.setPixel(hx - 1, hy - topOffset - 2, rgba(255, 255, 255, 220))
+                        }
+                    }
+                } else if (pose.swingPhase >= 0) {
+                    when (pose.swingPhase) {
+                        0 -> {
+                            // Windup back-up
+                            for (i in 0 until shaftLen.coerceAtMost(13)) {
+                                raw.setPixel(hx + i / 3, hy - i, hilt.mid)
+                                raw.setPixel(hx + i / 3 + 1, hy - i, hilt.shadow)
+                            }
+                            fillShadedEllipse(raw, hx + 3, hy - shaftLen.coerceAtMost(13), orbR, orbR, palette)
+                        }
+                        1, 2 -> {
+                            // Forward strike thrust
+                            if (dir == Direction8.S || dir == Direction8.N) {
+                                val sign = if (dir == Direction8.S) 1 else -1
+                                val tipY = (hy + sign * (topOffset - 2)).coerceIn(3, H - 4)
+                                fillShadedBox(raw, hx - 1, minOf(hy, tipY), 2, abs(tipY - hy).coerceAtLeast(6), hilt)
+                                fillShadedEllipse(raw, hx, tipY, orbR, orbR, palette)
+                            } else {
+                                val tipX = (hx - topOffset + 2).coerceAtLeast(3)
+                                fillShadedBox(raw, tipX, hy - 1, (hx - tipX + 3).coerceAtLeast(6), 2, hilt)
+                                fillShadedEllipse(raw, tipX, hy, orbR, orbR, palette)
+                            }
+                        }
+                        3, 4 -> {
+                            // Low follow-through
+                            val len = shaftLen.coerceAtMost(12)
+                            for (i in 0 until len) {
+                                raw.setPixel(hx - i, hy + i / 3, hilt.highlight)
+                                raw.setPixel(hx - i, hy + i / 3 + 1, hilt.mid)
+                            }
+                            fillShadedEllipse(raw, (hx - len).coerceAtLeast(3), hy + len / 3, orbR, orbR, palette)
+                        }
+                        else -> {
+                            fillShadedBox(raw, hx - 1, hy - topOffset, 2, shaftLen, hilt)
+                            fillShadedEllipse(raw, hx, hy - topOffset - 1, orbR, orbR, palette)
+                        }
+                    }
+                } else {
+                    fillShadedBox(raw, hx - 1, hy - topOffset, 2, shaftLen, hilt)
+                    fillShadedEllipse(raw, hx, hy - topOffset - 1, orbR, orbR, palette)
+                    raw.setPixel(hx - 1, hy - topOffset - 2, rgba(255, 255, 255, 220))
+                }
             }
             WeaponKind.PICKAXE, WeaponKind.HEAVY_AXE -> {
                 val isPick = kind == WeaponKind.PICKAXE
-                if (pose.isHarvest) {
-                    when (pose.harvestPhase) {
+                val effectiveSwingPhase = when {
+                    pose.isHarvest -> pose.harvestPhase
+                    pose.swingPhase == 0 -> 0
+                    pose.swingPhase == 1 -> 1
+                    pose.swingPhase == 2 -> 2
+                    pose.swingPhase in 3..5 -> 3
+                    else -> -1
+                }
+                if (effectiveSwingPhase >= 0) {
+                    when (effectiveSwingPhase) {
                         0 -> {
                             // High overhead windup
                             fillShadedBox(raw, hx - 1, hy - 12, 2, 12, hilt)
@@ -1601,6 +1730,23 @@ internal object LpcPaperDollRenderer {
                 }
             }
         }
+        // Subtle arcane burst ring on CAST (phases 1..2) for staff/wand
+        if ((kind == WeaponKind.ARCANE_STAFF || kind == WeaponKind.HOLY_ROD) && pose.castRaised && pose.castPhase in 1..2) {
+            val isWand = kind == WeaponKind.HOLY_ROD
+            val topOffset = if (isWand) 9 else 14
+            val (gx, gy) = if (pose.castPhase == 1) {
+                hx to (hy - topOffset - 2)
+            } else if (dir == Direction8.S || dir == Direction8.N) {
+                val sign = if (dir == Direction8.S) 1 else -1
+                hx to (hy + sign * (topOffset - 2)).coerceIn(3, H - 4)
+            } else {
+                (hx - topOffset + 2).coerceAtLeast(3) to hy
+            }
+            val glow = rgba(210, 238, 255, if (pose.castPhase == 2) 220 else 150)
+            for (d in listOf(-4 to 0, 4 to 0, 0 to -4, 0 to 4, -3 to -3, 3 to -3, -3 to 3, 3 to 3)) {
+                img.drawPixel((gx + d.first).coerceIn(0, W - 1), (gy + d.second).coerceIn(0, H - 1), glow)
+            }
+        }
         // Subtle impact spark on HARVEST impact frame (phase 2)
         if ((kind == WeaponKind.PICKAXE || kind == WeaponKind.HEAVY_AXE) && pose.isHarvest && pose.harvestPhase == 2) {
             val spark = rgba(255, 240, 170, 220)
@@ -1617,30 +1763,62 @@ internal object LpcPaperDollRenderer {
         kind: ShieldKind,
         palette: PaletteRamp,
         trim: PaletteRamp,
-        @Suppress("UNUSED_PARAMETER") dir: Direction8,
+        dir: Direction8,
         pose: Pose
     ) {
         val raw = TileImage(W, H)
-        val sx = pose.offHandX
-        val sy = pose.offHandY
+        val isProfile = dir == Direction8.W || dir == Direction8.E
+        val braceDx = if (pose.swingPhase in 1..3 || pose.isHurt) (if (isProfile) -2 else -1) else 0
+        val braceDy = if (pose.swingPhase in 1..3 || pose.isHurt) -2 else 0
+        val sx = pose.offHandX + braceDx
+        val sy = pose.offHandY + braceDy
 
         when (kind) {
             ShieldKind.ROUND_BUCKLER -> {
-                fillShadedEllipse(raw, sx, sy - 2, 4, 5, palette)
+                val rx = if (isProfile) 2 else 4
+                fillShadedEllipse(raw, sx, sy - 2, rx, 5, palette)
                 raw.setPixel(sx, sy - 2, trim.highlight)
             }
             ShieldKind.SPELLBOOK -> {
-                fillShadedBox(raw, sx - 3, sy - 4, 6, 7, palette)
-                fillShadedBox(raw, sx - 2, sy - 3, 4, 5, trim)
+                val lift = if (pose.castRaised && pose.castPhase in 1..2) -3 else 0
+                fillShadedBox(raw, sx - 3, sy - 4 + lift, 6, 7, palette)
+                fillShadedBox(raw, sx - 2, sy - 3 + lift, 4, 5, trim)
+                if (pose.castRaised && pose.castPhase in 1..2) {
+                    raw.setPixel(sx, sy - 2 + lift, rgba(235, 248, 255, 240))
+                    raw.setPixel(sx - 1, sy - 1 + lift, rgba(180, 224, 255, 220))
+                    raw.setPixel(sx + 1, sy - 1 + lift, rgba(180, 224, 255, 220))
+                }
             }
             ShieldKind.OFFHAND_BLADE, ShieldKind.OFFHAND_SWORD, ShieldKind.OFFHAND_KATANA -> {
-                fillShadedBox(raw, sx - 1, sy - 8, 2, 8, palette)
-                fillShadedBox(raw, sx - 2, sy, 4, 2, trim)
+                when (pose.swingPhase) {
+                    1, 2 -> {
+                        if (isProfile) {
+                            fillShadedBox(raw, sx - 9, sy - 1, 9, 2, palette)
+                            fillShadedBox(raw, sx - 1, sy - 2, 2, 4, trim)
+                        } else {
+                            fillShadedBox(raw, sx - 1, sy, 2, 8, palette)
+                            fillShadedBox(raw, sx - 2, sy - 1, 4, 2, trim)
+                        }
+                    }
+                    3, 4 -> {
+                        for (i in 0..7) {
+                            raw.setPixel(sx - i, sy + i / 2, palette.highlight)
+                            raw.setPixel(sx - i, sy + i / 2 + 1, palette.mid)
+                        }
+                        fillShadedBox(raw, sx - 1, sy - 1, 3, 2, trim)
+                    }
+                    else -> {
+                        fillShadedBox(raw, sx - 1, sy - 8, 2, 8, palette)
+                        fillShadedBox(raw, sx - 2, sy, 4, 2, trim)
+                    }
+                }
             }
             else -> {
-                fillShadedBox(raw, sx - 4, sy - 6, 8, 10, palette)
+                val w = if (isProfile) 5 else 8
+                val halfW = w / 2
+                fillShadedBox(raw, sx - halfW, sy - 6, w, 10, palette)
                 fillShadedBox(raw, sx - 1, sy - 5, 2, 8, trim)
-                fillShadedBox(raw, sx - 3, sy - 2, 6, 2, trim)
+                fillShadedBox(raw, sx - halfW + 1, sy - 2, (w - 2).coerceAtLeast(2), 2, trim)
             }
         }
 

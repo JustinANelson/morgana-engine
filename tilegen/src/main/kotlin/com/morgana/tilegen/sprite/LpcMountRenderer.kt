@@ -47,19 +47,45 @@ object LpcMountRenderer {
         frameIndex: Int,
         action: PaperDollAction
     ): TileImage {
-        val beat = if (action == PaperDollAction.RIDE) frameIndex.mod(4) else 0
         if (dir == Direction8.E) {
-            return mirrorHorizontal(renderHorseFrame(palette, Direction8.W, beat, PaperDollAction.RIDE))
+            return mirrorHorizontal(renderHorseFrame(palette, Direction8.W, frameIndex, action))
         }
+        val beat = when (action) {
+            PaperDollAction.RIDE, PaperDollAction.WALK, PaperDollAction.RUN -> frameIndex.mod(4)
+            else -> 0
+        }
+        val leapDy = if (action == PaperDollAction.JUMP) {
+            val f = frameIndex.mod(3)
+            if (f == 1) -4 else if (f == 2) -2 else 0
+        } else {
+            0
+        }
+        val recoilDx = if (action == PaperDollAction.HURT && frameIndex.mod(2) == 0 && dir != Direction8.S && dir != Direction8.N) 2 else 0
+        val recoilDy = if (action == PaperDollAction.HURT && frameIndex.mod(2) == 0) 1 else 0
+
         val out = TileImage(W, H)
         drawShadow(out, dir)
         val raw = TileImage(W, H)
         when (dir) {
             Direction8.S -> drawHorseFront(raw, palette, beat)
             Direction8.N -> drawHorseBack(raw, palette, beat)
-            else -> drawHorseSide(raw, palette, beat)
+            else -> drawHorseSide(raw, palette, beat, leaping = action == PaperDollAction.JUMP && frameIndex.mod(3) == 1)
         }
-        applyOutline(raw, out, outlineColorFor(palette.coat))
+        if (leapDy != 0 || recoilDx != 0 || recoilDy != 0) {
+            val shifted = TileImage(W, H)
+            val totalDy = leapDy + recoilDy
+            for (y in 0 until H) {
+                val sy = y - totalDy
+                if (sy !in 0 until H) continue
+                for (x in 0 until W) {
+                    val sx = x - recoilDx
+                    if (sx in 0 until W) shifted.setPixel(x, y, raw.getPixel(sx, sy))
+                }
+            }
+            applyOutline(shifted, out, outlineColorFor(palette.coat))
+        } else {
+            applyOutline(raw, out, outlineColorFor(palette.coat))
+        }
         return out
     }
 
@@ -79,13 +105,13 @@ object LpcMountRenderer {
         }
     }
 
-    private fun drawHorseSide(img: TileImage, p: MountPalette, beat: Int) {
+    private fun drawHorseSide(img: TileImage, p: MountPalette, beat: Int, leaping: Boolean = false) {
         val bob = if (beat == 1 || beat == 3) -1 else 0
         // 4-beat gallop leg strides (negative = forward/left, positive = back/right)
-        val flStride = when (beat) { 0 -> 0f; 1 -> -0.95f; 2 -> 0.2f; else -> 0.8f }
-        val frStride = when (beat) { 0 -> 0f; 1 -> 0.65f; 2 -> -0.25f; else -> -0.9f }
-        val hlStride = when (beat) { 0 -> 0f; 1 -> 0.9f; 2 -> -0.2f; else -> -0.75f }
-        val hrStride = when (beat) { 0 -> 0f; 1 -> -0.65f; 2 -> 0.25f; else -> 0.85f }
+        val flStride = if (leaping) -0.95f else when (beat) { 0 -> 0f; 1 -> -0.95f; 2 -> 0.2f; else -> 0.8f }
+        val frStride = if (leaping) -0.75f else when (beat) { 0 -> 0f; 1 -> 0.65f; 2 -> -0.25f; else -> -0.9f }
+        val hlStride = if (leaping) 0.9f else when (beat) { 0 -> 0f; 1 -> 0.9f; 2 -> -0.2f; else -> -0.75f }
+        val hrStride = if (leaping) 0.7f else when (beat) { 0 -> 0f; 1 -> -0.65f; 2 -> 0.25f; else -> 0.85f }
 
         // Far legs (darker)
         drawSideHorseLeg(img, CX - 9, 44 + bob, frStride, p.coat, p.hoof, darkBias = 0.24f)
