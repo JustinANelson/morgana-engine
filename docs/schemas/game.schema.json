@@ -497,6 +497,16 @@
                 },
                 "maxBankSlots": {
                     "type": "integer"
+                },
+                "appearance": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.CharacterAppearanceCatalog"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -2984,6 +2994,98 @@
             "required": [
                 "id",
                 "name"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.CharacterAppearanceCatalog": {
+            "type": "object",
+            "properties": {
+                "bodySpriteId": {
+                    "type": "integer"
+                },
+                "skinTones": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.AppearanceColorOption"
+                    }
+                },
+                "hairStyles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.AppearanceLayerOption"
+                    }
+                },
+                "hairColors": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.AppearanceColorOption"
+                    }
+                },
+                "shirtStyles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.AppearanceLayerOption"
+                    }
+                },
+                "shirtColors": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.AppearanceColorOption"
+                    }
+                },
+                "pantsStyles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.AppearanceLayerOption"
+                    }
+                },
+                "pantsColors": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.AppearanceColorOption"
+                    }
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.AppearanceColorOption": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "hex": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "id",
+                "name",
+                "hex"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.AppearanceLayerOption": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "spriteId": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "id",
+                "name",
+                "spriteId"
             ],
             "additionalProperties": false
         }
