@@ -278,7 +278,17 @@ class EditorTheme(
                     y == topH - 1 && x in 2..(w - 3) -> shadow
                     y < topH - 2 -> headerFill
                     x == 2 || x == w - 3 || y == h - 3 -> innerLine
-                    else -> fill
+                    else -> {
+                        val bodySpan = (h - 4 - topH).coerceAtLeast(1)
+                        val tGrad = ((y - topH).toFloat() / bodySpan).coerceIn(0f, 1f)
+                        val k = 1.08f - 0.20f * tGrad
+                        Color(
+                            (fill.r * k).coerceIn(0f, 1f),
+                            (fill.g * k).coerceIn(0f, 1f),
+                            (fill.b * k).coerceIn(0f, 1f),
+                            fill.a
+                        )
+                    }
                 }
                 pm.drawPixel(x, y, Color.rgba8888(color))
             }

@@ -65,9 +65,15 @@ class ToastOverlay(private val stage: Stage, private val queue: ToastQueue) {
             card.background = theme.dynamic { t, _ ->
                 t.bordered(Color(0.16f, 0.11f, 0.03f, 0.86f), BROADCAST_ACCENT, padX = 16f, padY = 8f)
             }
-        } else if (!isLootDrop) {
+        } else if (isLootDrop) {
             card.background = theme.dynamic { t, p ->
-                val bg = Color(p.panelRaised.r, p.panelRaised.g, p.panelRaised.b, 0.68f)
+                val bg = Color(0.05f, 0.08f, 0.06f, 0.80f)
+                val border = Color(p.success.r, p.success.g, p.success.b, 0.55f)
+                t.bordered(bg, border, padX = 8f, padY = 3f)
+            }
+        } else {
+            card.background = theme.dynamic { t, p ->
+                val bg = Color(p.panelRaised.r, p.panelRaised.g, p.panelRaised.b, 0.82f)
                 val b = accent(toast.kind, p)
                 val border = Color(b.r, b.g, b.b, 0.85f)
                 t.bordered(bg, border, padX = 10f, padY = 4f)

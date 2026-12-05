@@ -23,6 +23,8 @@ import com.morgana.domain.event.CommonEventDefinition
 import com.morgana.domain.event.EventCommand
 import com.morgana.domain.event.EventDefinition
 import com.morgana.domain.event.QuestDefinition
+import com.morgana.domain.game.CharacterAppearanceCatalog
+import com.morgana.domain.game.CharacterAppearanceChoice
 import com.morgana.domain.game.GameDefinition
 import com.morgana.domain.item.EquipmentSlot
 import com.morgana.domain.item.PaperdollLayer
@@ -151,6 +153,19 @@ data class WorldMapDetailEntry(
     val rows: Int,
     val terrain: String,
     val spawns: List<WorldMapSpawn> = emptyList()
+)
+
+/** Summary of one overworld map tile in the full world grid (level band, hub badge, dungeon links), even before explored. */
+@Serializable
+data class WorldMapOverviewEntry(
+    val mapId: Int,
+    val name: String,
+    val gridX: Int,
+    val gridY: Int,
+    val minLevel: Int = 0,
+    val maxLevel: Int = 0,
+    val hubName: String? = null,
+    val dungeons: List<String> = emptyList()
 )
 
 /** What a player does with their ignore list. */
@@ -759,7 +774,17 @@ sealed interface ClientPacket {
     /** After [ServerPacket.CharacterList]: make a new character (see [CharacterNames] for the name rules) and play it. */
     @Serializable
     @SerialName("c_create_character")
-    data class CreateCharacter(val name: String, val classId: Int = 1, val spriteId: Int = 0) : ClientPacket
+    data class CreateCharacter(
+        val name: String,
+        val classId: Int = 1,
+        val spriteId: Int = 0,
+        val appearance: CharacterAppearanceChoice? = null
+    ) : ClientPacket
+
+    /** Updates the active character's base appearance (skin tone, hair, basic shirt & pants) in-game. */
+    @Serializable
+    @SerialName("c_update_appearance")
+    data class UpdateAppearance(val appearance: CharacterAppearanceChoice) : ClientPacket
 
     /** After [ServerPacket.CharacterList]: delete a character for good. [confirmName] must be the character's name. */
     @Serializable
@@ -1069,7 +1094,8 @@ sealed interface ServerPacket {
         val characters: List<CharacterSlot>,
         val maxCharacters: Int,
         val classes: List<com.morgana.protocol.realms.RealmClassSummary> = emptyList(),
-        val message: String = ""
+        val message: String = "",
+        val appearance: CharacterAppearanceCatalog? = null
     ) : ServerPacket
 
     /**
@@ -1180,10 +1206,13 @@ sealed interface ServerPacket {
     @SerialName("s_explored")
     data class Exploration(val maps: List<ExploredMapInfo>) : ServerPacket
 
-    /** Answer to [ClientPacket.RequestWorldMap]: terrain and spawns of the explored maps only (empty when exploration is off). */
+    /** Answer to [ClientPacket.RequestWorldMap]: terrain and spawns of the explored maps, plus the overworld grid overview. */
     @Serializable
     @SerialName("s_world_map")
-    data class WorldMapDetail(val maps: List<WorldMapDetailEntry>) : ServerPacket
+    data class WorldMapDetail(
+        val maps: List<WorldMapDetailEntry>,
+        val overview: List<WorldMapOverviewEntry> = emptyList()
+    ) : ServerPacket
 
     /** One map's exploration changed (the character saw new ground, or entered a new map). */
     @Serializable

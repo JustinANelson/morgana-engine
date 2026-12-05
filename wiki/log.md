@@ -1,5 +1,19 @@
 # Directory Update Log
 
+## 2026-12-05
+
+* **Add** - **Character creation & in-game appearance customization** (`core-domain`, `shared-protocol`, `server-app`, `client-core`, `game-art`):
+  - `core-domain` (`CharacterAppearance.kt`, `GameDefinition.kt`, `ItemAndInventory.kt`): Added `CharacterAppearanceCatalog`, `CharacterAppearanceChoice`, `GameDefinition.appearance`, and updated `PaperdollComposer.resolveCharacterLayers` so equipped armor replaces base clothes (`TORSO`, `LEGS`, `FEET`) while preserving `BODY` and `HAIR`. Test: `CharacterAppearanceTest`.
+  - `shared-protocol` / `server-app` (`Packets.kt`, `PacketLimits.kt`, `MorganaWorldCoordinator.kt`): Added `CreateCharacter.appearance`, `CharacterList.appearance`, and `ClientPacket.UpdateAppearance` (`c_update_appearance`) with live player snapshot broadcast and persistence.
+  - `game-art` (`LpcRpgArtExporter.kt`): Added `Part.APPEARANCE` (`--only appearance`) to export neutral tintable body (`70.png`), 6 hairstyles (`40..45.png`), 3 shirts (`50..52.png`), and 3 pants/skirts (`60..62.png`).
+  - `client-core` (`AppearancePickerPanel.kt`, `CharacterSelectWindow.kt`, `CharacterMenu.kt`, `MorganaGame.kt`): Added reusable `AppearancePickerPanel` with colour swatches and Randomize, embedded it in character creation, and added a **Style** tab in `CharacterMenu` with a rotatable 2x live preview and **Apply Look**.
+* **Improve** - **RPG Maker XP vertical-slice tilegen & console post-processing** (`tilegen`, `client-core`):
+  - `tilegen` (`MaterialTileGenerator.kt`): `drawTuftedGround` uses a tight 3-tone center band so large meadows/roads tile seamlessly without 32x32 grid blotches, with subtler tufts; `drawFlatWater` adds two-tier animated specular glints across looping water frames.
+  - `tilegen` (`NatureProps.kt`, `CitadelProps.kt`, `HouseProps.kt`): Added light-aware selective outlining (`sel-out`) on foliage crowns and masonry/wall edges, deeper inter-lobe canopy shadows, subtler base grass skirts, and stronger 2px roof eave drop-shadows on buildings.
+  - `tilegen` (`AutotileGenerator.kt`, `SpriteFinish.kt`): Added light-aware selective outlining on autotile outer borders (`ring1`) and raised sprite saturation scale/cap (`1.04f` / `0.94f`) + lit rim (`0.15f`) so characters stay vibrant over 7-step RMXP terrain.
+  - `client-core` (`EditorPalette.kt`, `EditorTheme.kt`, `WorldZoom.kt`, `WorldPostProcessor.kt`): Added `ROYAL` ("Royal Blue", classic RPG Maker deep-indigo windowskin palette), vertical gradient body fill in `windowFrame()`, `3x` integer auto-zoom for 1440p/4K console displays in `WorldZoom.auto()`, and restrained bloom/split-toning/vignette in `WorldPostProcessor.kt`.
+  - Tests: `:tilegen:test` and `:client-core:test` passed.
+
 ## 2026-12-02
 
 * **Add** - **`+` levels that always count** (`core-domain`, `client-core`): `tuning.plusMinPerLevel` (the least each level adds to a stat) and `tuning.plusAllStats` (levels also raise attribute and vital bonuses), both off by default. Item tooltips and comparisons now also show the quality bonus. Test: `CatalystUpgradeTest`. Page: [game definition](/domain/game_definition.md).

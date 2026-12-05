@@ -89,8 +89,16 @@ class EditorPalette(
             danger = c("ff6b6b"), success = c("5cff9a"), warning = c("ffb020"), strong = c("ffffff")
         )
 
+        val ROYAL = EditorPalette(
+            "royal", "Royal Blue", "Classic RPG Maker deep-indigo windowskin with crisp silver-gold trim",
+            background = c("0b1224"), panel = c("111b36"), panelRaised = c("19274d"), hover = c("233666"), pressed = c("0a1020"),
+            border = c("445c8a"), accent = c("f2c94c"), accentDim = c("1e3566"),
+            text = c("f4f7ff"), textMuted = c("a8b8d8"), textDisabled = c("5c6e91"),
+            danger = c("ff7676"), success = c("6ee698"), warning = c("ffd166"), strong = c("ffffff")
+        )
+
         /** Every scheme, in the order the settings list shows them. */
-        val SCHEMES: List<EditorPalette> = listOf(EMBER, PARCHMENT, MOSS, PLUM, SLATE, HIGH_CONTRAST)
+        val SCHEMES: List<EditorPalette> = listOf(EMBER, ROYAL, PARCHMENT, MOSS, PLUM, SLATE, HIGH_CONTRAST)
 
         val DEFAULT: EditorPalette = EMBER
 

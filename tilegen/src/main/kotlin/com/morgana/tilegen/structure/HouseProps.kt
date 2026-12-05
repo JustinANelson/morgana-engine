@@ -241,9 +241,12 @@ object HouseProps {
             if (look.storeys > 1) c.rect(x0, top + wallH / 2 - 2, x1, top + wallH / 2, tone(timber, 2))
             c.rect(x0, top + 6, x1, top + 8, tone(timber, 2))
         }
-        // Outline sides and the eave shadow under the roof.
-        for (y in top..yBase) { c.px(x0, y, tone(timber, 0)); c.px(x1, y, tone(timber, 0)) }
-        for (x in x0..x1) for (y in top + 5..top + 9) c.px(x, y, tone(wr, 1))
+        // Outline sides (sel-out: lit left edge, dark right edge) and the eave shadow under the roof.
+        for (y in top..yBase) { c.px(x0, y, tone(timber, 1)); c.px(x1, y, tone(timber, 0)) }
+        for (x in x0..x1) {
+            for (y in top + 5..top + 7) c.px(x, y, tone(wr, 0))
+            for (y in top + 8..top + 10) c.px(x, y, tone(wr, 1))
+        }
     }
 
     private fun house(c: Cv, x0: Int, x1: Int, yBase: Int, wallH: Int, roofH: Int, look: Look, stoneWalls: Boolean = false) {

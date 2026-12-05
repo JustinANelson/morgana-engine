@@ -19,11 +19,16 @@ object WorldZoom {
     fun resolve(setting: Int, screenWidth: Int, screenHeight: Int, density: Float): Int =
         if (setting in MIN..MAX) setting else auto(screenWidth, screenHeight, density)
 
-    /** Picks a scale from screen density and resolution (2x on 900p+ screens), never showing fewer than ~10 tiles. */
+    /** Picks a scale from screen density and resolution (2x on 1080p, 3x on 1440p/4K), never showing fewer than ~10 tiles. */
     fun auto(screenWidth: Int, screenHeight: Int, density: Float): Int {
         val densityScale = floor(density.coerceAtLeast(1f) + 0.25f).toInt()
         val shortSide = max(1, min(screenWidth, screenHeight))
-        val wanted = max(densityScale, if (shortSide >= 900) 2 else 1).coerceIn(MIN, MAX)
+        val resolutionScale = when {
+            shortSide >= 1440 -> 3
+            shortSide >= 900 -> 2
+            else -> 1
+        }
+        val wanted = max(densityScale, resolutionScale).coerceIn(MIN, MAX)
         val fits = max(MIN, shortSide / MIN_VISIBLE_SHORT_SIDE)
         return min(wanted, fits).coerceIn(MIN, MAX)
     }

@@ -289,19 +289,22 @@ class AutotileGenerator(
             }
         }
         val outlineShade = if (lush) 0.68f else 0.58f
+        val litOutlineShade = (outlineShade + 0.14f).coerceAtMost(0.86f)
         val litShade = if (lush) 1.18f else 1.16f
         val darkShade = if (lush) 0.86f else 0.84f
         for (py in 0 until tileSize) {
             for (px in 0 until tileSize) {
                 if (!covered(px, py)) continue
                 val color = foreground.getPixel(px, py)
-                val ring1 = !covered(px, py - 1) || !covered(px - 1, py) || !covered(px, py + 1) || !covered(px + 1, py)
+                val openTopOrLeft = !covered(px, py - 1) || !covered(px - 1, py)
+                val openBotOrRight = !covered(px, py + 1) || !covered(px + 1, py)
+                val ring1 = openTopOrLeft || openBotOrRight
                 val lit = !covered(px, py - 2) || !covered(px - 2, py) || !covered(px - 1, py - 1)
                 val dark = !covered(px, py + 2) || !covered(px + 2, py) || !covered(px + 1, py + 1)
                 out.setPixel(
                     px, py,
                     when {
-                        ring1 -> style.rimColor ?: shade(color, outlineShade)
+                        ring1 -> style.rimColor ?: shade(color, if (openTopOrLeft && !openBotOrRight) litOutlineShade else outlineShade)
                         lit && !dark -> shade(color, litShade)
                         dark && !lit -> shade(color, darkShade)
                         else -> color

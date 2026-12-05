@@ -213,7 +213,8 @@ object PaperdollComposer {
             .sortedBy { drawOrderRank(it.slot, direction) }
     }
 
-    /** Combines base character layers (body/hair) with equipped items in canonical composition order. */
+    /** Combines base character layers (body/hair/basic clothes) with equipped items in canonical composition order.
+     *  Equipped armor for TORSO, LEGS, or FEET replaces any base clothing layer in the same slot. */
     fun resolveCharacterLayers(
         baseLayers: List<PaperdollLayer>,
         equipment: EquipmentLoadout,
@@ -223,7 +224,10 @@ object PaperdollComposer {
         topRarityId: String? = null
     ): List<PaperdollLayer> {
         val eqLayers = equipment.resolvedPaperdollLayers(itemCatalog, classId, topRarityId)
-        return composeLayers(baseLayers + eqLayers, direction)
+        val effectiveBase = baseLayers.filter { b ->
+            b.slot == PaperdollSlot.BODY || b.slot == PaperdollSlot.HAIR || eqLayers.none { it.slot == b.slot }
+        }
+        return composeLayers(effectiveBase + eqLayers, direction)
     }
 
     /**

@@ -555,6 +555,9 @@ class ClientWorldState {
     /** Picture and enemy spawns of each explored map, as last sent for the world map window ([ServerPacket.WorldMapDetail]). */
     var worldMapDetail: Map<Int, com.morgana.protocol.WorldMapDetailEntry> = emptyMap()
 
+    /** Full overworld grid overview (level bands, hubs, dungeons), even for unexplored maps ([ServerPacket.WorldMapDetail]). */
+    var worldMapOverview: List<com.morgana.protocol.WorldMapOverviewEntry> = emptyList()
+
     /** A place the player picked in the Services window to walk to: pinned on the minimap and the world map until reached or cleared. */
     data class TrackedPlace(val mapId: Int, val x: Int, val y: Int, val name: String)
 
@@ -955,6 +958,7 @@ class ClientWorldState {
         untrackedQuests.clear()
         explored = emptyMap()
         worldMapDetail = emptyMap()
+        worldMapOverview = emptyList()
         trackedPlace = null
         friends = emptyList()
         guildRoster = emptyList()
@@ -1473,7 +1477,10 @@ class ClientWorldState {
             is ServerPacket.FriendList -> friends = packet.friends
             is ServerPacket.GuildRoster -> guildRoster = packet.members
             is ServerPacket.Exploration -> explored = packet.maps.associateBy { it.mapId }
-            is ServerPacket.WorldMapDetail -> worldMapDetail = packet.maps.associateBy { it.mapId }
+            is ServerPacket.WorldMapDetail -> {
+                worldMapDetail = packet.maps.associateBy { it.mapId }
+                worldMapOverview = packet.overview
+            }
             is ServerPacket.ExplorationUpdate -> explored = explored + (packet.map.mapId to packet.map)
             is ServerPacket.IgnoreList -> ignored = packet.names
             is ServerPacket.ShopBuyback -> { shopBuybackShopId = packet.shopId; shopBuyback = packet.entries }

@@ -47,11 +47,13 @@ object NatureProps {
     }
 
     /** Lit grass blades scattered inside an ellipse, drawn under the prop so only a fringe shows. */
-    private fun skirt(img: TileImage, cx: Float, cy: Float, rx: Float, ry: Float, ramp: PaletteRamp, s: Long, density: Float = 0.5f) {
-        for (y in (cy - ry - 3).toInt()..(cy + ry + 2).toInt()) {
-            for (x in (cx - rx - 2).toInt()..(cx + rx + 2).toInt()) {
-                val nx = (x - cx) / rx
-                val ny = (y - cy) / ry
+    private fun skirt(img: TileImage, cx: Float, cy: Float, rx: Float, ry: Float, ramp: PaletteRamp, s: Long, density: Float = 0.34f) {
+        val srX = rx * 0.85f
+        val srY = ry * 0.85f
+        for (y in (cy - srY - 3).toInt()..(cy + srY + 2).toInt()) {
+            for (x in (cx - srX - 2).toInt()..(cx + srX + 2).toInt()) {
+                val nx = (x - cx) / srX
+                val ny = (y - cy) / srY
                 val d = hypot(nx, ny) + (h(x, y, s) - 0.5f) * 0.45f
                 if (d > 1f) continue
                 if (h(x, y, s + 5L) > density * (1.15f - d * 0.5f)) continue
@@ -122,9 +124,14 @@ object NatureProps {
             for (x in 0 until w) {
                 if (!inside[y][x]) continue
                 var v = t[y][x]
-                if (x > 0 && y > 0 && inside[y - 1][x - 1] && id[y - 1][x - 1] != id[y][x]) v -= 0.14f
+                if (x > 0 && y > 0 && inside[y - 1][x - 1] && id[y - 1][x - 1] != id[y][x]) v -= 0.18f
                 if (!edge[y][x] && ((x > 0 && edge[y][x - 1]) || (y > 0 && edge[y - 1][x]))) v += 0.12f
-                val c = if (edge[y][x]) tone(ramp, 0) else ramp.sample(v.coerceIn(0.06f, 0.97f))
+                val c = if (edge[y][x]) {
+                    val litEdge = (y == 0 || !inside[y - 1][x]) || (x == 0 || !inside[y][x - 1])
+                    tone(ramp, if (litEdge) 1 else 0)
+                } else {
+                    ramp.sample(v.coerceIn(0.06f, 0.97f))
+                }
                 img.setPixel(x, y, c)
             }
         }

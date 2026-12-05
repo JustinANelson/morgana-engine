@@ -43,6 +43,8 @@ class WorldZoomAndTransportPolicyTest {
     fun `auto zoom follows density but keeps about ten tiles on the short side`() {
         assertEquals(1, WorldZoom.auto(1280, 720, 1f))
         assertEquals(2, WorldZoom.auto(1920, 1080, 1f))
+        assertEquals(3, WorldZoom.auto(2560, 1440, 1f))
+        assertEquals(3, WorldZoom.auto(3840, 2160, 1f))
         assertEquals(2, WorldZoom.auto(1080, 2400, 2f))
         assertEquals(3, WorldZoom.auto(1440, 3200, 3f))
         assertEquals(1, WorldZoom.auto(400, 800, 3f)) // 400 px short side: too small to zoom

@@ -126,8 +126,8 @@ class WorldPostProcessor {
         sh.setUniformf("u_tone", if (VisualFx.lighting) 1f else 0f)
         sh.setUniformf("u_tilt", if (VisualFx.hd2d && VisualFx.tiltShift) 1f else 0f)
         sh.setUniformf("u_hd", if (VisualFx.hd2d) 1f else 0f)
-        // Bloom is stronger at night, when lit windows and fires are the brightest things on screen.
-        sh.setUniformf("u_bloom", if (VisualFx.hd2d) 0.9f + 0.9f * (1f - (sky?.daylight ?: 1f)) else 0f)
+        // Bloom is restrained so RMXP pixel art stays crisp; stronger at night for lit windows and fires.
+        sh.setUniformf("u_bloom", if (VisualFx.hd2d) 0.35f + 0.55f * (1f - (sky?.daylight ?: 1f)) else 0f)
         val warm = sky?.warmth ?: 0f
         val ambientLum = if (sky != null) (sky.ambientR + sky.ambientG + sky.ambientB) / 3f else 1f
         sh.setUniformf("u_mist", if (VisualFx.lighting && sky != null) 0.05f + 0.14f * warm else 0f)
@@ -292,13 +292,13 @@ void main() {
         c += glow * (u_bloom / 8.0);
     }
 
-    // Split-toned palette: shadows lean cool blue-violet, highlights lean warm yellow.
+    // Split-toned palette: restrained so RMXP ramps keep their intended hues.
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
     vec3 tone = mix(vec3(0.90, 0.94, 1.08), vec3(1.07, 1.03, 0.91), smoothstep(0.12, 0.85, lum));
-    c = mix(c, c * tone, 0.6 * u_tone);
+    c = mix(c, c * tone, 0.25 * u_tone);
 
-    // Slightly punchier colour for the HD-2D look.
-    c = mix(vec3(lum), c, 1.0 + 0.16 * u_hd);
+    // Subtle colour lift without clipping bright RMXP highlights.
+    c = mix(vec3(lum), c, 1.0 + 0.08 * u_hd);
 
     // Drifting mist, thickest toward the top (the far side of a tilted view).
     if (u_mist > 0.001) {
@@ -310,7 +310,7 @@ void main() {
 
     // Vignette.
     float v = distance(uv, vec2(0.5)) * 1.25;
-    c *= 1.0 - u_hd * 0.30 * smoothstep(0.45, 1.0, v);
+    c *= 1.0 - u_hd * 0.12 * smoothstep(0.45, 1.0, v);
 
     gl_FragColor = vec4(c, 1.0);
 }

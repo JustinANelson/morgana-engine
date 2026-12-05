@@ -120,7 +120,9 @@ data class GameDefinition(
     /** Maximum inventory slots reachable via bag expansion consumables. */
     val maxInventorySlots: Int = 48,
     /** Maximum bank vault slots reachable via vault expansion consumables. */
-    val maxBankSlots: Int = 96
+    val maxBankSlots: Int = 96,
+    /** Optional character creation & in-game styling catalog (skin, hair, basic shirt & pants); null disables customization. */
+    val appearance: CharacterAppearanceCatalog? = null
 ) {
     /** The passive of class [classId], or none. */
     fun passiveOf(classId: Int): ClassPassive = classPassives[classId] ?: ClassPassive.NONE

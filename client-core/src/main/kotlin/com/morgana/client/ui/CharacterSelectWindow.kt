@@ -14,6 +14,7 @@ import com.kotcrab.vis.ui.widget.VisTextButton
 import com.kotcrab.vis.ui.widget.VisTextField
 import com.kotcrab.vis.ui.widget.VisWindow
 import com.morgana.client.realms.CharacterSelectModel
+import com.morgana.domain.game.CharacterAppearanceChoice
 import com.morgana.protocol.CharacterSlot
 import com.morgana.protocol.ServerPacket
 
@@ -25,7 +26,7 @@ import com.morgana.protocol.ServerPacket
 class CharacterSelectWindow(
     private val stage: Stage,
     private val onChoose: (CharacterSlot) -> Unit,
-    private val onCreate: (name: String, classId: Int) -> Unit,
+    private val onCreate: (name: String, classId: Int, appearance: CharacterAppearanceChoice?) -> Unit,
     private val onDelete: (slot: CharacterSlot, confirmName: String) -> Unit,
     private val onBack: () -> Unit
 ) {
@@ -36,6 +37,7 @@ class CharacterSelectWindow(
     private var nameDraft = ""
     private var confirmDraft = ""
     private var classIndex = 0
+    private var appearanceDraft: CharacterAppearanceChoice? = null
     private var localMessage: String? = null
 
     fun isOpen(): Boolean = window?.stage != null
@@ -48,7 +50,13 @@ class CharacterSelectWindow(
         // A deletion that went through (or any refusal) ends the confirmation step.
         confirmingDelete = false
         confirmDraft = ""
-        if (previous == null || !isOpen()) { nameDraft = ""; classIndex = 0 }
+        if (previous == null || !isOpen()) {
+            nameDraft = ""
+            classIndex = 0
+            appearanceDraft = newList.appearance?.defaultChoice()
+        } else if (appearanceDraft == null && newList.appearance != null) {
+            appearanceDraft = newList.appearance!!.defaultChoice()
+        }
         if (selectedId == null || newList.characters.none { it.id == selectedId }) {
             selectedId = CharacterSelectModel.initialSelection(newList, null)?.id
         }
@@ -175,7 +183,7 @@ class CharacterSelectWindow(
                 val problem = CharacterSelectModel.createProblem(l, nameField.text)
                     ?: if (l.classes.isEmpty()) "This realm has no classes to choose from." else null
                 if (problem != null) { localMessage = problem; rebuild(); return }
-                onCreate(nameField.text.trim(), l.classes[classBox.selectedIndex.coerceAtLeast(0)].id)
+                onCreate(nameField.text.trim(), l.classes[classBox.selectedIndex.coerceAtLeast(0)].id, appearanceDraft)
             }
             nameField.setTextFieldListener { f, c -> nameDraft = f.text; if (c == '\r' || c == '\n') create() }
             val row = VisTable()
@@ -184,6 +192,14 @@ class CharacterSelectWindow(
             row.add(button("Create") { create() })
             win.add(row).row()
             if (l.classes.isNotEmpty()) win.add(classDescLabel).width(width).row()
+            val appCatalog = l.appearance
+            if (appCatalog != null) {
+                val picker = AppearancePickerPanel(
+                    catalog = appCatalog,
+                    initial = appearanceDraft ?: appCatalog.defaultChoice()
+                ) { appearanceDraft = it }
+                win.add(picker).width(width).padTop(4f).row()
+            }
             if (l.characters.isEmpty()) stage.keyboardFocus = nameField
         }
 

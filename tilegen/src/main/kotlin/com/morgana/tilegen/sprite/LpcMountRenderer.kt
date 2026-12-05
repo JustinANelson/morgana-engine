@@ -25,6 +25,22 @@ data class MountPalette(
             metal = PaletteRamp.fromBaseColor(PaletteRamp.rgba(182, 190, 202), steps = 6),
             hoof = PaletteRamp.fromBaseColor(PaletteRamp.rgba(52, 46, 44), steps = 6)
         )
+        val WARHORSE = MountPalette(
+            coat = PaletteRamp.fromBaseColor(PaletteRamp.rgba(86, 92, 106), steps = 6),
+            mane = PaletteRamp.fromBaseColor(PaletteRamp.rgba(32, 34, 42), steps = 6),
+            saddle = PaletteRamp.fromBaseColor(PaletteRamp.rgba(68, 46, 36), steps = 6),
+            blanket = PaletteRamp.fromBaseColor(PaletteRamp.rgba(52, 86, 158), steps = 6),
+            metal = PaletteRamp.fromBaseColor(PaletteRamp.rgba(212, 220, 234), steps = 6),
+            hoof = PaletteRamp.fromBaseColor(PaletteRamp.rgba(38, 36, 40), steps = 6)
+        )
+        val FROST_STEED = MountPalette(
+            coat = PaletteRamp.fromBaseColor(PaletteRamp.rgba(212, 224, 238), steps = 6),
+            mane = PaletteRamp.fromBaseColor(PaletteRamp.rgba(116, 178, 224), steps = 6),
+            saddle = PaletteRamp.fromBaseColor(PaletteRamp.rgba(48, 62, 92), steps = 6),
+            blanket = PaletteRamp.fromBaseColor(PaletteRamp.rgba(72, 176, 214), steps = 6),
+            metal = PaletteRamp.fromBaseColor(PaletteRamp.rgba(196, 232, 248), steps = 6),
+            hoof = PaletteRamp.fromBaseColor(PaletteRamp.rgba(68, 86, 112), steps = 6)
+        )
     }
 }
 

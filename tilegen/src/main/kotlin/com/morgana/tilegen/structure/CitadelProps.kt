@@ -70,7 +70,7 @@ object CitadelProps {
             val h = c.hash((x + off) / 12, course, 11L)
             c.px(x, y, if (joint) tone(stone, 1) else tone(stone, (i + (if (h > 0.75f) 1 else 0)).coerceIn(1, 4)))
         }
-        for (y in top..bot) { c.px(x0, y, tone(stone, 0)); c.px(x1, y, tone(stone, 0)) }
+        for (y in top..bot) { c.px(x0, y, tone(stone, 1)); c.px(x1, y, tone(stone, 0)) }
     }
 
     /** A pointed (lancet) window: frame, glass, mullion. */

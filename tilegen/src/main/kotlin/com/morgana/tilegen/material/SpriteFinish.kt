@@ -25,9 +25,9 @@ object SpriteFinish {
     /** Dark, slightly blue-green anchor the shadow-side outline is pulled toward (the trees' outline is the same kind of colour). */
     private val OUTLINE_ANCHOR = PaletteRamp.rgba(26, 34, 44)
 
-    /** Saturation is multiplied by this and then capped, so reds and golds sit with the muted ground. */
-    private const val SATURATION_SCALE = 0.90f
-    private const val SATURATION_CAP = 0.80f
+    /** Saturation is scaled to keep characters vibrant and readable over 7-step RMXP terrain. */
+    private const val SATURATION_SCALE = 1.04f
+    private const val SATURATION_CAP = 0.94f
 
     private const val OPAQUE = 160
 
@@ -49,7 +49,7 @@ object SpriteFinish {
                 val lit = min(run(source, x, y, -1, 0), run(source, x, y, 0, -1))
                 val dark = min(run(source, x, y, 1, 0), run(source, x, y, 0, 1))
                 var amount = 0f
-                if (lit == 1) amount += 0.13f else if (lit == 2) amount += 0.05f
+                if (lit == 1) amount += 0.15f else if (lit == 2) amount += 0.05f
                 if (dark == 1) amount -= 0.15f else if (dark == 2) amount -= 0.06f
                 // A part that is both lit and shaded at the same step is thin: keep its own colour.
                 if (lit <= 2 && dark <= 2 && lit == dark) amount = 0f

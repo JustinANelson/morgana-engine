@@ -320,7 +320,9 @@ class MorganaGame(
         characterSelect = CharacterSelectWindow(
             stage = stage,
             onChoose = { sendCharacterRequest(ClientPacket.ChooseCharacter(it.id), "would play ${it.name}") },
-            onCreate = { name, classId -> sendCharacterRequest(ClientPacket.CreateCharacter(name, classId), "would create $name") },
+            onCreate = { name, classId, appearance ->
+                sendCharacterRequest(ClientPacket.CreateCharacter(name, classId, appearance = appearance), "would create $name")
+            },
             onDelete = { slot, confirm -> sendCharacterRequest(ClientPacket.DeleteCharacter(slot.id, confirm), "would delete ${slot.name}") },
             onBack = { returnToLogin("") }
         )

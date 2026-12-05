@@ -805,7 +805,15 @@ class MorganaWorldCoordinator(
         val slots = account.characterIds.mapNotNull { dataStore.characters.findById(it) }.map {
             com.morgana.protocol.CharacterSlot(it.id, it.name, it.classId, simulation.classes[it.classId]?.name ?: "Adventurer", it.level, it.spriteId)
         }
-        session.send(ServerPacket.CharacterList(slots, sessionConfig.maxCharacters, realmClassSummaries(), message))
+        session.send(
+            ServerPacket.CharacterList(
+                characters = slots,
+                maxCharacters = sessionConfig.maxCharacters,
+                classes = realmClassSummaries(),
+                message = message,
+                appearance = simulation.game.definition.appearance
+            )
+        )
     }
 
     /** Choose, create or delete a character of the account this connection just signed in to. */
@@ -846,7 +854,9 @@ class MorganaWorldCoordinator(
                     return
                 }
                 val newId = "char-${UUID.randomUUID().toString().take(8)}"
+                val baseLayers = simulation.game.definition.appearance?.resolveBaseLayers(packet.appearance).orEmpty()
                 val character = buildNewCharacter(newId, account.id, name, classDef, packet.spriteId, account.accessLevel)
+                    .let { if (baseLayers.isNotEmpty()) it.copy(paperdollBaseLayers = baseLayers) else it }
                 val updated = account.copy(characterIds = account.characterIds + newId)
                 dataStore.inTransaction {
                     dataStore.characters.save(character)
@@ -1128,6 +1138,16 @@ class MorganaWorldCoordinator(
             is ClientPacket.UnequipSlot -> dispatchEvents(runInput(SimInput.UnequipSlot(charId, packet.slot)))
             is ClientPacket.AllocateStatPoint -> dispatchEvents(runInput(SimInput.AllocateStatPoint(charId, packet.attributeId)))
             is ClientPacket.SetPkMode -> dispatchEvents(runInput(SimInput.SetPkMode(charId, packet.mode)))
+            is ClientPacket.UpdateAppearance -> {
+                val cur = simulation.players[charId] ?: return
+                val catalog = simulation.game.definition.appearance ?: return
+                val baseLayers = catalog.resolveBaseLayers(packet.appearance)
+                val updated = cur.copy(paperdollBaseLayers = baseLayers)
+                setPlayerState(updated)
+                broadcastPlayerUpdate(updated)
+                session.send(characterSync(updated))
+                session.send(ServerPacket.ChatBroadcast(channel = ChatChannel.BROADCAST, senderEntityId = "", senderName = "System", message = "Appearance updated."))
+            }
             is ClientPacket.JumpTo -> dispatchEvents(runInput(SimInput.JumpTo(charId, packet.targetX, packet.targetY)))
             is ClientPacket.SetHotbarSlot -> {
                 val cur = simulation.players[charId] ?: return
@@ -2869,11 +2889,11 @@ class MorganaWorldCoordinator(
         session.send(ServerPacket.Exploration(doc.maps.mapNotNull { (mapId, explored) -> simulation.maps[mapId]?.let { exploredInfo(it, explored) } }))
     }
 
-    /** Answers [ClientPacket.RequestWorldMap]: a picture and the spawn points of each map the character has explored. */
+    /** Answers [ClientPacket.RequestWorldMap]: a picture and the spawn points of each map the character has explored, plus the overworld grid overview. */
     private fun sendWorldMapDetail(session: ClientSession) {
         val charId = session.characterId ?: return
         if (!simulation.modules.isEnabled(OptionalModule.EXPLORATION)) {
-            session.send(ServerPacket.WorldMapDetail(emptyList()))
+            session.send(ServerPacket.WorldMapDetail(emptyList(), emptyList()))
             return
         }
         val doc = exploration[charId] ?: dataStore.social.exploration.findById(charId) ?: ExplorationDocument(charId)
@@ -2885,7 +2905,42 @@ class MorganaWorldCoordinator(
                 map.npcSpawns.map { com.morgana.protocol.WorldMapSpawn(it.npcId, it.spawnX, it.spawnY) }
             )
         }
-        session.send(ServerPacket.WorldMapDetail(entries))
+        val overworld = simulation.maps.values.filter { m ->
+            simulation.layout.isPlaced(m.id) && (m.worldX ?: -1) in 0 until 1000 && (m.worldY ?: -1) in 0 until 1000
+        }
+        val overview = if (overworld.isEmpty()) {
+            emptyList()
+        } else {
+            val minX = overworld.minOf { it.worldX ?: 0 }
+            val minY = overworld.minOf { it.worldY ?: 0 }
+            val overworldIds = overworld.map { it.id }.toSet()
+            val npcsById = simulation.npcs
+            val hubByMapId = simulation.game.definition.townGate?.towns.orEmpty().associateBy { it.mapId }
+            overworld.sortedBy { it.id }.map { map ->
+                val enemyLevels = map.npcSpawns.mapNotNull { slot ->
+                    val def = npcsById[slot.npcId] ?: return@mapNotNull null
+                    val isEnemy = (def.behavior == com.morgana.domain.content.NpcBehavior.PASSIVE ||
+                        def.behavior == com.morgana.domain.content.NpcBehavior.ATTACK_ON_SIGHT) && def.xpReward > 0L
+                    if (isEnemy) def.level else null
+                }
+                val dungeons = map.cells.mapNotNull { cell ->
+                    val warp = cell.attribute as? com.morgana.domain.map.TileAttribute.Warp ?: return@mapNotNull null
+                    if (warp.targetMapId in overworldIds) return@mapNotNull null
+                    simulation.maps[warp.targetMapId]?.name
+                }.distinct()
+                com.morgana.protocol.WorldMapOverviewEntry(
+                    mapId = map.id,
+                    name = map.name,
+                    gridX = ((map.worldX ?: 0) - minX) / map.width.coerceAtLeast(1),
+                    gridY = ((map.worldY ?: 0) - minY) / map.height.coerceAtLeast(1),
+                    minLevel = enemyLevels.minOrNull() ?: 0,
+                    maxLevel = enemyLevels.maxOrNull() ?: 0,
+                    hubName = hubByMapId[map.id]?.name,
+                    dungeons = dungeons
+                )
+            }
+        }
+        session.send(ServerPacket.WorldMapDetail(entries, overview))
     }
 
     /** Reveals the ground around every online character; saves and sends only the maps that changed. */

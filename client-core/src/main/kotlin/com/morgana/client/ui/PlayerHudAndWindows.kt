@@ -2317,7 +2317,8 @@ class PlayerHudAndWindows(
         }
         val content = worldMapContent ?: return
         val explored = worldState.explored
-        val key = listOf(explored, worldState.localCharacter?.level, worldState.activeMap?.id, worldState.worldMapDetail)
+        val overview = worldState.worldMapOverview
+        val key = listOf(explored, worldState.localCharacter?.level, worldState.activeMap?.id, worldState.worldMapDetail, overview)
         if (key == worldMapShown) {
             if (worldMapScrollPending) scrollWorldMapToCurrent()
             return
@@ -2325,8 +2326,83 @@ class PlayerHudAndWindows(
         worldMapShown = key
         worldMapCurrentCard = null
         content.clearChildren()
-        if (explored.isEmpty()) {
+        if (explored.isEmpty() && overview.isEmpty()) {
             content.add(emptyHint("Nothing explored yet. Walk around and the maps you discover appear here.", 380f)).width(380f).row()
+            return
+        }
+        val currentMapId = worldState.localCharacter?.position?.mapId ?: worldState.activeMap?.id
+        val playerLevel = worldState.localCharacter?.level
+        if (overview.isNotEmpty()) {
+            val byGrid = overview.associateBy { GridPos(it.gridX, it.gridY) }
+            val overworldIds = overview.map { it.mapId }.toSet()
+            val columns = overview.maxOf { it.gridX }
+            val rows = overview.maxOf { it.gridY }
+            for (gy in 0..rows) {
+                for (gx in 0..columns) {
+                    val entry = byGrid[GridPos(gx, gy)]
+                    if (entry == null) {
+                        content.add().size(WORLD_MAP_CARD_W, WORLD_MAP_CARD_H)
+                        continue
+                    }
+                    val info = explored[entry.mapId]
+                    val card = VisTable()
+                    val headerText = if (info != null) "${entry.name} ${Exploration.percent(info.explored, info.width, info.height)}%" else entry.name
+                    val headerStyle = if (info != null) theme.labelStyle else theme.mutedLabelStyle
+                    card.add(VisLabel(headerText, headerStyle)).center().row()
+                    val subRow = VisTable()
+                    val lvLabel = when {
+                        entry.minLevel > 0 && entry.maxLevel > entry.minLevel -> "Lv.${entry.minLevel}-${entry.maxLevel}"
+                        entry.minLevel > 0 -> "Lv.${entry.minLevel}"
+                        entry.hubName != null -> "Safe"
+                        else -> ""
+                    }
+                    if (lvLabel.isNotEmpty()) {
+                        val lvHex = if (entry.maxLevel > 0) WorldMapMarkers.colourHex(playerLevel, entry.maxLevel) else "86EFAC"
+                        subRow.add(VisLabel(lvLabel, theme.mutedLabelStyle).also { it.color = Color.valueOf(lvHex) }).padRight(4f)
+                    }
+                    if (entry.hubName != null) {
+                        subRow.add(VisLabel("[Hub]", theme.mutedLabelStyle).also { it.color = Color.valueOf("FACC15") }).padRight(4f)
+                    }
+                    if (entry.dungeons.isNotEmpty()) {
+                        val dText = if (entry.dungeons.size == 1) "[${entry.dungeons.first()}]" else "[${entry.dungeons.size} Dungeons]"
+                        subRow.add(VisLabel(dText, theme.mutedLabelStyle).also { it.color = Color.valueOf("38BDF8") })
+                    }
+                    val hasSub = lvLabel.isNotEmpty() || entry.hubName != null || entry.dungeons.isNotEmpty()
+                    if (hasSub) card.add(subRow).center().row()
+                    card.add(WorldMapCard(assets, worldState, entry.mapId, info, worldState.worldMapDetail[entry.mapId]))
+                        .size(WORLD_MAP_CARD_W - 12f, WORLD_MAP_CARD_H - if (hasSub) 46f else 30f)
+                        .pad(2f)
+                    content.add(card).size(WORLD_MAP_CARD_W, WORLD_MAP_CARD_H)
+                    if (entry.mapId == currentMapId) worldMapCurrentCard = card
+                }
+                content.row()
+            }
+            val extraExplored = explored.values.filter { it.mapId !in overworldIds }.sortedBy { it.mapId }
+            if (extraExplored.isNotEmpty()) {
+                content.add(VisLabel("Dungeons & Interiors", theme.labelStyle)).colspan(columns + 1).left().padTop(8f).padBottom(4f).row()
+                var col = 0
+                for (info in extraExplored) {
+                    val card = VisTable()
+                    card.add(VisLabel("${info.name} ${Exploration.percent(info.explored, info.width, info.height)}%")).center().row()
+                    val summary = com.morgana.client.render.TargetVisualModel.mapLevelSummary(
+                        worldState.cachedMap(info.mapId),
+                        worldState.catalog.npcs,
+                        playerLevel
+                    )
+                    if (summary != null) {
+                        val (lvText, lvHex) = summary
+                        card.add(VisLabel(lvText, theme.mutedLabelStyle).also { it.color = Color.valueOf(lvHex) }).center().row()
+                    }
+                    card.add(WorldMapCard(assets, worldState, info.mapId, info, worldState.worldMapDetail[info.mapId]))
+                        .size(WORLD_MAP_CARD_W - 12f, WORLD_MAP_CARD_H - if (summary != null) 46f else 30f)
+                        .pad(2f)
+                    content.add(card).size(WORLD_MAP_CARD_W, WORLD_MAP_CARD_H)
+                    if (info.mapId == currentMapId) worldMapCurrentCard = card
+                    col++
+                    if (col > columns) { col = 0; content.row() }
+                }
+                if (col > 0) content.row()
+            }
             return
         }
         val infos = explored.values.sortedBy { it.mapId }
@@ -2350,7 +2426,7 @@ class PlayerHudAndWindows(
                     com.morgana.client.render.TargetVisualModel.mapLevelSummary(
                         worldState.cachedMap(id),
                         worldState.catalog.npcs,
-                        worldState.localCharacter?.level
+                        playerLevel
                     )
                 } else null
                 if (summary != null) {
@@ -2359,7 +2435,7 @@ class PlayerHudAndWindows(
                 }
                 card.add(WorldMapCard(assets, worldState, id, info, worldState.worldMapDetail[id])).size(WORLD_MAP_CARD_W - 12f, WORLD_MAP_CARD_H - if (summary != null) 46f else 30f).pad(2f)
                 content.add(card).size(WORLD_MAP_CARD_W, WORLD_MAP_CARD_H)
-                if (id == (worldState.localCharacter?.position?.mapId ?: worldState.activeMap?.id)) worldMapCurrentCard = card
+                if (id == currentMapId) worldMapCurrentCard = card
             }
             content.row()
         }

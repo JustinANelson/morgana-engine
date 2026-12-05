@@ -8,11 +8,15 @@ import com.morgana.client.assets.ProceduralRetroAssets
 import com.morgana.client.net.ClientTransport
 import com.morgana.client.state.ClientWorldState
 import com.morgana.client.state.HotbarSlotAction
+import com.morgana.client.ui.AppearancePickerPanel
 import com.morgana.client.ui.GameTheme
 import com.morgana.client.ui.HudWindow
+import com.morgana.domain.game.CharacterAppearanceChoice
+import com.morgana.domain.item.PaperdollComposer
+import com.morgana.protocol.ClientPacket
 
 /** The tabs of the [CharacterMenu], in the order they are shown. Inventory sits next to Equipment. */
-enum class MenuSection { STATS, EQUIPMENT, INVENTORY, SKILLS, PROFICIENCY }
+enum class MenuSection { STATS, EQUIPMENT, INVENTORY, SKILLS, PROFICIENCY, APPEARANCE }
 
 /**
  * One window for everything about the hero: a single tab bar (Stats, Equipment, Inventory, Skills, Proficiency) over
@@ -70,6 +74,7 @@ class CharacterMenu(
                 MenuSection.INVENTORY -> true
                 MenuSection.SKILLS -> CharacterTab.SKILLS in tabs
                 MenuSection.PROFICIENCY -> CharacterTab.PROFICIENCY in tabs
+                MenuSection.APPEARANCE -> worldState.gameDefinition?.appearance != null
             }
         }
     }
@@ -81,12 +86,51 @@ class CharacterMenu(
         section = target
         rebuildTabs()
         body.clearChildren()
-        if (target == MenuSection.INVENTORY) {
-            body.add(inventoryPanel).grow()
-        } else {
-            characterPanel.showTab(characterTab(target))
-            body.add(characterPanel).grow()
+        when (target) {
+            MenuSection.INVENTORY -> body.add(inventoryPanel).grow()
+            MenuSection.APPEARANCE -> body.add(buildStylePane()).grow()
+            else -> {
+                characterPanel.showTab(characterTab(target))
+                body.add(characterPanel).grow()
+            }
         }
+    }
+
+    private fun buildStylePane(): VisTable {
+        val pane = VisTable()
+        val catalog = worldState.gameDefinition?.appearance ?: return pane
+        val ch = worldState.localCharacter ?: return pane
+        val activeLayers = worldState.playersOnMap[ch.id]?.paperdollLayers.orEmpty()
+        var draft: CharacterAppearanceChoice = catalog.choiceFromLayers(activeLayers)
+        val previewKeyId = "style_preview_${ch.id}"
+        val picker = AppearancePickerPanel(
+            catalog = catalog,
+            initial = draft,
+            previewRenderer = { choice, dir ->
+                val baseLayers = catalog.resolveBaseLayers(choice)
+                val eqLayers = PaperdollComposer.resolveCharacterLayers(
+                    baseLayers = baseLayers,
+                    equipment = ch.equipment,
+                    itemCatalog = worldState.catalog.items.associateBy { it.id },
+                    direction = dir,
+                    classId = ch.classId,
+                    topRarityId = worldState.gameDefinition?.loot?.topRarityId
+                )
+                assets.getOrComposeCharacterRegion(
+                    characterId = previewKeyId,
+                    spriteId = ch.spriteId,
+                    layers = eqLayers,
+                    direction = dir,
+                    walkFrame = 0
+                )
+            }
+        ) { draft = it }
+        pane.defaults().pad(4f)
+        pane.add(picker).top().row()
+        pane.add(BagUi.primaryButton("Apply Look") {
+            netClient.send(ClientPacket.UpdateAppearance(draft))
+        }).padTop(6f).row()
+        return pane
     }
 
     private fun characterTab(s: MenuSection): CharacterTab = when (s) {
@@ -94,11 +138,12 @@ class CharacterMenu(
         MenuSection.EQUIPMENT -> CharacterTab.EQUIPMENT
         MenuSection.SKILLS -> CharacterTab.SKILLS
         MenuSection.PROFICIENCY -> CharacterTab.PROFICIENCY
-        MenuSection.INVENTORY -> CharacterTab.STATS
+        MenuSection.INVENTORY, MenuSection.APPEARANCE -> CharacterTab.STATS
     }
 
     private fun label(s: MenuSection): String = when (s) {
         MenuSection.INVENTORY -> "Inventory"
+        MenuSection.APPEARANCE -> "Style"
         else -> characterPanel.tabLabel(characterTab(s))
     }
 
