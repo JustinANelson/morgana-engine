@@ -19,6 +19,7 @@ stale_after: 2027-05-06T00:00:00Z
 | `:server-app:stressTest` | Benchmark 20 TPS tick times across ramping player counts (`-PstressArgs="--counts 25,50,100,200 --ticks 400 --layout spread --aoi --sqlite"`) |
 | `:client-desktop:run` | Run the desktop client |
 | `:client-android:assembleDebug` | Build the debug APK |
+| `:server-app:tiledExport` / `:server-app:tiledImport` | Write maps as Tiled `.tmj` files / validate a Tiled map and save it: `-PcontentArgs="--game games/my-game --file <map.tmj>"` ([Tiled](/content/tiled_conversion.md)) |
 | `:server-app:gameDefinition` | Validate `game.json` (or show the built-in Morgana Classic); `-PcontentArgs="--write"` creates `game.json` from the built-in one ([game definition](/domain/game_definition.md)) |
 | `:verifyThirdParty` | Check the vendored files in `third-party/` against `third-party/checksums.sha256` (runs before `:script-luak` compiles and in `check`) |
 | `:script-luak:test` | Smoke tests for the vendored Luak runtime (loads from `third-party/`, sandbox limits work) |

@@ -93,7 +93,7 @@ class HardeningPersistenceTest {
     fun `cells edited in Tiled take the new simple code while untouched cells keep their parameters`() {
         val doc = TiledMapConverter.exportToTiled(everythingMap())
         val collision = doc.layers.first { it.name == "COLLISION" }
-        val edited = collision.data.toMutableList()
+        val edited = collision.data!!.toMutableList()
         edited[0] = 0 // Blocked -> cleared
         edited[5] = 6 // KeyDoor -> Bank by hand
         edited[9] = 3 // HealTrap -> Warp code, but a hand-typed Warp has no parameters

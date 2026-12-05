@@ -58,6 +58,8 @@ private val reportJson = Json { prettyPrint = true; encodeDefaults = true }
  * - `tls [--dir server-data] [--host <public address>] [--port 7001]`: show TLS mode, certificate fingerprint and an invite code (creates the certificate if needed)
  * - `owner --user <name> [--dir server-data]`: list a username as a server Owner (see OwnerPolicy)
  * - `game-wiki --game <dir> [--out build/game-wiki/<id>]`: write a browsable, cross-linked wiki of the game's items, monsters, spells, quests, maps and more, plus a balance report, as static files
+ * - `tiled-export --game <dir> [--map 1,2] [--out <dir>]`: write maps as Tiled .tmj files (default `<game>/tiled/`)
+ * - `tiled-import --game <dir> --file <map.tmj> [--map <id>] [--force]`: validate a Tiled map and save it as a map of the game
  * - `game [--dir server-data] [--write]`: validate `game.json` (or show the built-in Morgana Classic); `--write` creates `game.json` from the built-in one so it can be edited
  */
 fun main(args: Array<String>) {
@@ -116,6 +118,12 @@ fun main(args: Array<String>) {
         "game" -> gameCommand(resolveGameDir(), "write" in options)
         "new-game" -> newGameCommand(options["name"].orEmpty(), options["dir"], options["id"])
         "game-wiki" -> gameWikiCommand(resolveGameDir(), options["out"])
+        "tiled-export" -> tiledExportCommand(
+            resolveGameDir(),
+            options["map"].orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() },
+            options["out"]?.let { Paths.get(it) }
+        )
+        "tiled-import" -> tiledImportCommand(resolveGameDir(), Paths.get(options["file"].orEmpty()), options["map"]?.toIntOrNull(), "force" in options)
         "validate-art" -> validateArt(if (gameOpt != null) listOf(gameOpt) else listOf(Paths.get("games")).filter { Files.isDirectory(it) }
             .flatMap { root -> Files.list(root).use { s -> s.filter { Files.exists(it.resolve("game.json")) }.sorted().toList() } })
         "validate-scripts" -> {
@@ -128,7 +136,7 @@ fun main(args: Array<String>) {
             if (codes.any { it != 0 }) 1 else 0
         }
         else -> {
-            System.err.println("Usage: validate-art [--game <dir>] | validate [--game <dir> | --dir <world dir>] [--json] | schema [--out <dir>] | seed [--game <dir> | --dir <data dir>] | new-game --name <n> [--dir <dir>] [--id <id>] | pack-export --out <pack> --name <n> | pack-import --file <pack> [--mode new|merge|replace] | worlds | world-new --name <n> [--pack <pack>] | modules [--enable a,b] [--disable c] | plugins [--dir <data dir>] | storage [--migrate json|sqlite] | tls [--host <address>] | replay --file <log> [--dir <data dir>] | owner --user <name> [--dir <data dir>] | dev-ticket --user <name> [--ttl <seconds>] [--dir <data dir>]")
+            System.err.println("Usage: tiled-export --game <dir> [--map 1,2] [--out <dir>] | tiled-import --game <dir> --file <map.tmj> [--map <id>] [--force] | validate-art [--game <dir>] | validate [--game <dir> | --dir <world dir>] [--json] | schema [--out <dir>] | seed [--game <dir> | --dir <data dir>] | new-game --name <n> [--dir <dir>] [--id <id>] | pack-export --out <pack> --name <n> | pack-import --file <pack> [--mode new|merge|replace] | worlds | world-new --name <n> [--pack <pack>] | modules [--enable a,b] [--disable c] | plugins [--dir <data dir>] | storage [--migrate json|sqlite] | tls [--host <address>] | replay --file <log> [--dir <data dir>] | owner --user <name> [--dir <data dir>] | dev-ticket --user <name> [--ttl <seconds>] [--dir <data dir>]")
             2
         }
     }

@@ -67,6 +67,8 @@ registerContentTool("storage", "Show or migrate the player-data backend: -Pconte
 registerContentTool("gameDefinition", "Validate game.json (or show the built-in Morgana Classic): -PcontentArgs=\"--write\" creates game.json from the built-in one", "game")
 registerContentTool("newGame", "Generate a new custom game project template: -PcontentArgs=\"--name 'My Game' [--dir games/my-game]\"", "new-game")
 registerContentTool("gameWiki", "Build the browsable game wiki: -PcontentArgs=\"--game games/roguelike [--out build/game-wiki/roguelike]\"", "game-wiki")
+registerContentTool("tiledExport", "Write maps as Tiled .tmj files: -PcontentArgs=\"--game games/my-game [--map 1,2] [--out <dir>]\"", "tiled-export")
+registerContentTool("tiledImport", "Validate a Tiled map and save it: -PcontentArgs=\"--game games/my-game --file games/my-game/tiled/map_001.tmj [--force]\"", "tiled-import")
 registerContentTool("validateArt", "Check a game's art folder: -PcontentArgs=\"--game games/my-game\" (all games when omitted)", "validate-art")
 registerContentTool("validateScripts", "Validate all Lua script files: -PcontentArgs=\"--dir <scripts dir>\"", "validate-scripts")
 registerContentTool("tlsInfo", "Show TLS mode, certificate fingerprint and an invite code: -PcontentArgs=\"--host play.example.com\"", "tls")
