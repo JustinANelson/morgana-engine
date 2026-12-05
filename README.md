@@ -68,6 +68,7 @@ For remote/shared servers, grant Owner explicitly:
 ## Documentation
 - **[docs/GETTING_STARTED.md](./docs/GETTING_STARTED.md)** — Make your first game in 15 minutes using only the `F1` editors
 - **[docs/BUILD_A_ROGUELIKE_IN_F1.md](./docs/BUILD_A_ROGUELIKE_IN_F1.md)** — Build a co-op roguelike dungeon crawler in `F1` (floors, bosses, loot, runs, permadeath, boons, skill trees, action combat)
+- **[docs/MAKE_A_TILE_GAME.md](./docs/MAKE_A_TILE_GAME.md)** — Make a tile-based game: tile size, tileset art and documents, autotiles, maps in F1, Tiled, recipes or text, and tile rules in Lua
 - **[docs/CREATOR_GUIDE.md](./docs/CREATOR_GUIDE.md)** — CLI, JSON, and Lua workflow for building and distributing independent games
 - **[docs/API_REFERENCE.md](./docs/API_REFERENCE.md)** — Sandboxed Lua scripting & plugin seam reference
 - **[docs/GENRES_AND_MODULES.md](./docs/GENRES_AND_MODULES.md)** — Core, Systems, Templates, and Plugins overview

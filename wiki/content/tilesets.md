@@ -11,6 +11,8 @@ stale_after: 2027-06-05T00:00:00Z
 
 # Tileset Documents
 
+*Creator walkthrough: [Make a tile-based game](../../docs/MAKE_A_TILE_GAME.md).*
+
 A tileset's pixels are `assets/tilesets/<id>.png` (or the built-in art). A **tileset document**, `data/tilesets/tileset_<id>.json` (collection `TILESETS`, model `TilesetDefinition`, schema `docs/schemas/tilesets.schema.json`), says what those tiles *are*. It is optional: a game without any behaves as before. Added 2026-12-05 to replace guesses from tileset ids hard-coded in the client.
 
 ```json
@@ -45,7 +47,7 @@ Since 2026-12-05 a tileset document can declare **autotiles**: families of tiles
 ```json
 "autotiles": [
   { "name": "water", "x": 0, "y": 4 },
-  { "name": "path", "layout": "CARDINAL_16", "x": 0, "y": 10, "columns": 4, "edgesJoin": false, "joins": ["bridge"] }
+  { "name": "path", "layout": "CARDINAL_16", "x": 0, "y": 10, "edgesJoin": false, "joins": ["bridge"] }
 ]
 ```
 
@@ -53,12 +55,12 @@ Since 2026-12-05 a tileset document can declare **autotiles**: families of tiles
 | :--- | :--- |
 | `name` | Lowercase letters, digits and `_`; unique in the tileset. |
 | `layout` | `BLOB_47` (default; eight neighbours, bits N 1, NE 2, E 4, SE 8, S 16, SW 32, W 64, NW 128, a corner only with both its sides) or `CARDINAL_16` (four sides, N 1, E 2, S 4, W 8). Same bits as `tilegen`. |
-| `x`, `y`, `columns` | Where the pieces start on the sheet. In the **standard order** the layout's masks run in ascending order, row by row, `columns` (default 8) to a row: what `tilegen` writes. |
+| `x`, `y`, `columns` | Where the pieces start on the sheet. In the **standard order** the layout's masks run in ascending order, row by row, `columns` to a row (default 8 for a blob, 4 for cardinal): what `tilegen` writes. |
 | `cells` | `{ "mask", "x", "y" }` entries that put a mask's piece elsewhere; a sheet laid out another way lists all of them. |
 | `joins` | Other autotile names (in any tileset) that count as more of this one. |
 | `edgesJoin` | Past the map's edge counts as joined (default `true`, right for water and ground). |
 
-A neighbour joins when its tile on the same layer is a piece of the same autotile or of one it `joins`. A missing blob piece falls back to the piece of its four sides. Only the tile's sheet position changes: animation, flips and turn are kept, and tiles that are not pieces are never touched. The [F1 map editor](/client/f1_editor.md) re-picks after every brush, rectangle, fill, erase and stamp (`MapEditSession.autotiled`, one undo step with the edit); `Autotiler.retileAll` repairs a whole map for tools. Validation: `invalid_autotile` (name, negative positions, `columns` outside 1..64, a mask the layout does not have, two masks on one tile) and `duplicate_autotile`. `TilesetDefinition.toString` leaves `autotiles` out while it is empty, so replay fingerprints did not change. Tests: `AutotilerTest`, `MapEditSessionTest`.
+A neighbour joins when its tile on the same layer is a piece of the same autotile or of one it `joins`. A missing blob piece falls back to the piece of its four sides. Only the tile's sheet position changes: animation, flips and turn are kept, and tiles that are not pieces are never touched. The [F1 map editor](/client/f1_editor.md) re-picks after every brush, rectangle, fill, erase and stamp (`MapEditSession.autotiled`, one undo step with the edit); `Autotiler.retileAll` repairs a whole map for tools. Validation: `invalid_autotile` (name, negative positions, `columns` outside 0..64, a mask the layout does not have, two masks on one tile) and `duplicate_autotile`. `TilesetDefinition.toString` leaves `autotiles` out while it is empty, so replay fingerprints did not change. Tests: `AutotilerTest`, `MapEditSessionTest`.
 
 The older `TilePlacement.autotileMode` (`RMXP_47`, `RMVX_16`...) is a per-placement drawing flag for packed RPG Maker sheets and is unrelated.
 

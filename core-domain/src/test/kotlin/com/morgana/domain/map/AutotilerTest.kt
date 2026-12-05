@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test
 /** Autotiles declared in a tileset document pick their pieces from the neighbouring tiles. */
 class AutotilerTest {
     private val water = AutotileDefinition(name = "water", x = 0, y = 4)
-    private val path = AutotileDefinition(name = "path", layout = AutotileLayout.CARDINAL_16, x = 0, y = 10, columns = 4, edgesJoin = false)
+    private val path = AutotileDefinition(name = "path", layout = AutotileLayout.CARDINAL_16, x = 0, y = 10, edgesJoin = false)
     private val catalog = TilesetCatalog(listOf(TilesetDefinition(id = 1, name = "Terrain", autotiles = listOf(water, path))))
 
     private fun piece(a: AutotileDefinition, mask: Int) = a.pieces.getValue(mask)
@@ -36,6 +36,7 @@ class AutotilerTest {
         assertEquals(0 to 5, piece(water, Autotiler.BLOB_47_MASKS[8]))
         val moved = water.copy(cells = listOf(AutotileCell(255, 20, 20)))
         assertEquals(20 to 20, piece(moved, 255))
+        assertEquals(0 to 11, piece(path, 4), "a cardinal sheet is 4 pieces wide unless it says otherwise")
         assertEquals(255, moved.maskAt[20 to 20])
     }
 
@@ -86,7 +87,7 @@ class AutotilerTest {
         val bad = TilesetDefinition(
             id = 2, name = "Bad",
             autotiles = listOf(
-                AutotileDefinition(name = "Water!", columns = 0),
+                AutotileDefinition(name = "Water!", columns = -1),
                 AutotileDefinition(name = "lava", cells = listOf(AutotileCell(mask = 3, x = 0, y = 0))),
                 AutotileDefinition(name = "lava", layout = AutotileLayout.CARDINAL_16, cells = listOf(AutotileCell(mask = 0, x = 1, y = 0)))
             )

@@ -1,6 +1,6 @@
 # Make your first game in 15 minutes
 
-*Building a dungeon crawler? After this guide, read [Build a co-op roguelike in the F1 editor](BUILD_A_ROGUELIKE_IN_F1.md).*
+*Building a dungeon crawler? After this guide, read [Build a co-op roguelike in the F1 editor](BUILD_A_ROGUELIKE_IN_F1.md). Making a game with your own tile art? Read [Make a tile-based game](MAKE_A_TILE_GAME.md).*
 
 You will build a tiny online game without writing any code: a village, a gardener called Mara who asks for help, a few pests to chase out of her garden, and a charm as the reward. When you finish you will have a game you can play, edit and share with friends.
 

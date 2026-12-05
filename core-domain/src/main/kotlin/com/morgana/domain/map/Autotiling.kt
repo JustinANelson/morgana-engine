@@ -30,7 +30,8 @@ data class AutotileDefinition(
     val layout: AutotileLayout = AutotileLayout.BLOB_47,
     val x: Int = 0,
     val y: Int = 0,
-    val columns: Int = 8,
+    /** Pieces to a row in the standard order; 0 for the layout's own (8 for a blob, 4 for cardinal, as `tilegen` writes). */
+    val columns: Int = 0,
     val cells: List<AutotileCell> = emptyList(),
     /** Other autotiles (by name, in any tileset of the game) that count as more of this one. */
     val joins: List<String> = emptyList(),
@@ -42,7 +43,7 @@ data class AutotileDefinition(
     /** Sheet position of each mask's piece. */
     val pieces: Map<Int, Pair<Int, Int>> by lazy {
         val out = LinkedHashMap<Int, Pair<Int, Int>>()
-        val cols = columns.coerceAtLeast(1)
+        val cols = if (columns <= 0) (if (layout == AutotileLayout.BLOB_47) 8 else 4) else columns
         masks.forEachIndexed { i, m -> out[m] = (x + i % cols) to (y + i / cols) }
         for (c in cells) out[c.mask] = c.x to c.y
         out
@@ -151,7 +152,7 @@ object Autotiler {
         val out = mutableListOf<Pair<String, String>>()
         if (!TilesetDefinition.NAME_PATTERN.matches(a.name)) out += "name" to "name must be lowercase letters, digits and _ (1..32), got '${a.name}'"
         if (a.x < 0 || a.y < 0) out += "x" to "x and y must be >= 0 (got ${a.x}, ${a.y})"
-        if (a.columns !in 1..64) out += "columns" to "columns must be 1..64 (got ${a.columns})"
+        if (a.columns !in 0..64) out += "columns" to "columns must be 0 (the layout's own) to 64 (got ${a.columns})"
         val valid = masksOf(a.layout).toSet()
         a.cells.forEachIndexed { i, c ->
             if (c.mask !in valid) out += "cells/$i/mask" to "mask ${c.mask} is not one of the ${valid.size} masks of ${a.layout}"
