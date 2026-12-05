@@ -8,320 +8,45 @@
     "moral": "INSTANCED_DUNGEON",
     "bgmTrackId": "dungeon",
     "weather": "NONE",
+    "weatherIntensity": 0.5,
     "ambientLightHex": "#b8c0d4",
     "isIndoors": true,
     "zoneId": 2,
     "instanced": true,
     "instanceOwner": "PARTY",
-    "cells": [
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
+    "neighbors": {
+        "northMapId": 0,
+        "southMapId": 0,
+        "eastMapId": 0,
+        "westMapId": 0
+    },
+    "tiles": {
+        "palette": [
+            {
+                "tilesetId": 7,
+                "srcTileX": 0,
+                "srcTileY": 0
             }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
-        },
-        {
-            "layers": {
-                "GROUND": {
-                    "tilesetId": 7,
-                    "srcTileX": 0,
-                    "srcTileY": 0
-                }
-            },
-            "attribute": {
-                "_type": "none"
-            }
+        ],
+        "layers": {
+            "GROUND": [
+                "1,1,1,1,1",
+                "1,1,1,1,1",
+                "1,1,1,1,1",
+                "1,1,1,1,1",
+                "1,1,1,1,1"
+            ]
         }
-    ],
+    },
     "npcSpawns": [],
     "eventIds": [],
+    "schemaVersion": 1,
     "generator": {
         "width": 44,
         "height": 34,
         "algorithm": "BSP_DUNGEON",
         "corridorWidth": 2,
+        "caveFillPercent": 45,
         "roomsMin": 7,
         "roomsMax": 11,
         "roomSizeMin": 5,
@@ -329,29 +54,44 @@
         "floorTile": {
             "tilesetId": 7,
             "srcTileX": 0,
-            "srcTileY": 0
+            "srcTileY": 0,
+            "autotileMode": "NONE",
+            "animationFrames": 1,
+            "animationSpeedMs": 250,
+            "roofGroupId": 0,
+            "animationFrameStep": 1
         },
         "wallTile": {
             "tilesetId": 7,
             "srcTileX": 2,
-            "srcTileY": 0
+            "srcTileY": 0,
+            "autotileMode": "NONE",
+            "animationFrames": 1,
+            "animationSpeedMs": 250,
+            "roofGroupId": 0,
+            "animationFrameStep": 1
         },
         "wallFaceTile": {
             "tilesetId": 7,
             "srcTileX": 3,
-            "srcTileY": 0
-        },
-        "stairsTile": {
-            "tilesetId": 7,
-            "srcTileX": 4,
-            "srcTileY": 0
+            "srcTileY": 0,
+            "autotileMode": "NONE",
+            "animationFrames": 1,
+            "animationSpeedMs": 250,
+            "roofGroupId": 0,
+            "animationFrameStep": 1
         },
         "decorations": [
             {
                 "tile": {
                     "tilesetId": 7,
                     "srcTileX": 5,
-                    "srcTileY": 0
+                    "srcTileY": 0,
+                    "autotileMode": "NONE",
+                    "animationFrames": 1,
+                    "animationSpeedMs": 250,
+                    "roofGroupId": 0,
+                    "animationFrameStep": 1
                 },
                 "weight": 30
             },
@@ -359,7 +99,12 @@
                 "tile": {
                     "tilesetId": 7,
                     "srcTileX": 6,
-                    "srcTileY": 0
+                    "srcTileY": 0,
+                    "autotileMode": "NONE",
+                    "animationFrames": 1,
+                    "animationSpeedMs": 250,
+                    "roofGroupId": 0,
+                    "animationFrameStep": 1
                 },
                 "weight": 25
             },
@@ -367,7 +112,12 @@
                 "tile": {
                     "tilesetId": 7,
                     "srcTileX": 7,
-                    "srcTileY": 0
+                    "srcTileY": 0,
+                    "autotileMode": "NONE",
+                    "animationFrames": 1,
+                    "animationSpeedMs": 250,
+                    "roofGroupId": 0,
+                    "animationFrameStep": 1
                 },
                 "weight": 15
             },
@@ -375,7 +125,12 @@
                 "tile": {
                     "tilesetId": 7,
                     "srcTileX": 0,
-                    "srcTileY": 1
+                    "srcTileY": 1,
+                    "autotileMode": "NONE",
+                    "animationFrames": 1,
+                    "animationSpeedMs": 250,
+                    "roofGroupId": 0,
+                    "animationFrameStep": 1
                 },
                 "weight": 20
             },
@@ -383,7 +138,12 @@
                 "tile": {
                     "tilesetId": 7,
                     "srcTileX": 2,
-                    "srcTileY": 1
+                    "srcTileY": 1,
+                    "autotileMode": "NONE",
+                    "animationFrames": 1,
+                    "animationSpeedMs": 250,
+                    "roofGroupId": 0,
+                    "animationFrameStep": 1
                 },
                 "weight": 10
             },
@@ -391,12 +151,27 @@
                 "tile": {
                     "tilesetId": 7,
                     "srcTileX": 4,
-                    "srcTileY": 1
+                    "srcTileY": 1,
+                    "autotileMode": "NONE",
+                    "animationFrames": 1,
+                    "animationSpeedMs": 250,
+                    "roofGroupId": 0,
+                    "animationFrameStep": 1
                 },
                 "weight": 10
             }
         ],
         "decorationChanceBp": 450,
+        "stairsTile": {
+            "tilesetId": 7,
+            "srcTileX": 4,
+            "srcTileY": 0,
+            "autotileMode": "NONE",
+            "animationFrames": 1,
+            "animationSpeedMs": 250,
+            "roofGroupId": 0,
+            "animationFrameStep": 1
+        },
         "monsters": [
             {
                 "npcId": 10,
@@ -502,7 +277,8 @@
         "nextMapId": 0,
         "exitMapId": 1,
         "exitX": 17,
-        "exitY": 6
+        "exitY": 6,
+        "fixedSeed": 0
     },
     "scaling": {
         "hpPercentPerMember": 45,
@@ -512,7 +288,6 @@
         "levelFollowsMembers": true,
         "percentPerLevel": 15,
         "maxLevelShift": 10,
-        "tierVariable": "dungeon_tier",
         "tiers": [
             {
                 "name": "Normal",
@@ -538,7 +313,9 @@
                 "dropRatePercent": 220,
                 "minLevel": 6
             }
-        ]
+        ],
+        "tierVariable": "dungeon_tier"
     },
-    "schemaVersion": 1
+    "worldX": null,
+    "worldY": null
 }

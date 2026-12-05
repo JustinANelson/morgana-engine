@@ -13,7 +13,24 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-LAYER_ORDER = ["GROUND", "MASK_1", "MASK_2", "MASK_3", "FRINGE_1", "FRINGE_2", "FRINGE_3"]
+LAYER_ORDER = ["GROUND", "MASK_1", "MASK_2", "FRINGE_1", "FRINGE_2", "ROOF"]
+
+
+def map_cells(m):
+    """The map's cells as a row-major list of {"layers", "attribute"}, from the compact `tiles` block or the old `cells` list."""
+    if "cells" in m:
+        return m["cells"]
+    w, h = m["width"], m["height"]
+    tiles = m.get("tiles", {})
+    palette, attributes = tiles.get("palette", []), tiles.get("attributes", [])
+
+    def grid(rows):
+        return [int(n) for row in rows for n in row.split(",")]
+
+    layers = {name: grid(rows) for name, rows in tiles.get("layers", {}).items()}
+    attr = grid(tiles["attributeRows"]) if "attributeRows" in tiles else [0] * (w * h)
+    return [{"layers": {name: palette[g[i] - 1] for name, g in layers.items() if g[i]},
+             "attribute": attributes[attr[i] - 1] if attr[i] else {"_type": "none"}} for i in range(w * h)]
 
 
 def main(argv):
@@ -27,6 +44,7 @@ def main(argv):
     src, out = Path(args[0]), Path(args[1])
     game = src.parent.parent.parent  # game/data/maps/map_NNN.json -> game
     m = json.loads(src.read_text(encoding="utf-8"))
+    cells = map_cells(m)
     w, h, ts = m["width"], m["height"], m.get("tileSize", 32)
     crop = [int(v) for v in opt["--crop"].split(",")] if "--crop" in opt else [0, 0, w, h]
     scale = float(opt.get("--scale", 1))
@@ -41,21 +59,22 @@ def main(argv):
     img = Image.new("RGBA", (cw * ts, ch * ts), (0, 0, 0, 255))
     for y in range(cy, min(cy + ch, h)):
         for x in range(cx, min(cx + cw, w)):
-            cell = m["cells"][y * w + x]
+            cell = cells[y * w + x]
             layers = cell["layers"]
             for name in LAYER_ORDER:
                 p = layers.get(name)
                 if not p:
                     continue
-                s = sheet(p["tilesetId"])
-                tile = s.crop((p["srcTileX"] * ts, p["srcTileY"] * ts, p["srcTileX"] * ts + ts, p["srcTileY"] * ts + ts))
+                s = sheet(p.get("tilesetId", 1))
+                sx, sy = p.get("srcTileX", 0), p.get("srcTileY", 0)
+                tile = s.crop((sx * ts, sy * ts, sx * ts + ts, sy * ts + ts))
                 img.alpha_composite(tile, ((x - cx) * ts, (y - cy) * ts))
     overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay, "RGBA")
     if "--blocked" in flags:
         for y in range(cy, min(cy + ch, h)):
             for x in range(cx, min(cx + cw, w)):
-                if m["cells"][y * w + x].get("attribute", {}).get("_type") == "blocked":
+                if cells[y * w + x].get("attribute", {}).get("_type") == "blocked":
                     draw.rectangle([(x - cx) * ts, (y - cy) * ts, (x - cx + 1) * ts - 1, (y - cy + 1) * ts - 1], fill=(255, 0, 0, 70))
     if "--spawns" in flags:
         draw = ImageDraw.Draw(img, "RGBA")

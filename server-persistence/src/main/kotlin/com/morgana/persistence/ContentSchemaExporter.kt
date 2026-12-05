@@ -39,9 +39,10 @@ import kotlinx.serialization.json.put
 @OptIn(ExperimentalSerializationApi::class)
 object ContentSchemaExporter {
     const val DISCRIMINATOR = "_type"
+    private val MAP_SERIAL_NAME = MapDefinition.serializer().descriptor.serialName
 
     fun serializerFor(col: ContentCollection): KSerializer<*> = when (col) {
-        ContentCollection.MAPS -> MapDefinition.serializer()
+        ContentCollection.MAPS -> MapFileSerializer
         ContentCollection.CLASSES -> ClassDefinition.serializer()
         ContentCollection.ITEMS -> ItemDefinition.serializer()
         ContentCollection.NPCS -> NpcDefinition.serializer()
@@ -144,6 +145,16 @@ object ContentSchemaExporter {
             }
             for (i in 0 until d.elementsCount) {
                 val name = d.getElementName(i)
+                if (d.serialName == MAP_SERIAL_NAME && name == "cells") {
+                    // Map files store their cells in the compact `tiles` block (MapFileSerializer); `cells` is the old form, still read.
+                    properties["tiles"] = schema(MapFileTiles.serializer().descriptor)
+                    properties[name] = buildJsonObject {
+                        put("description", "Old form of the map's tiles, one object per cell; still read, written as 'tiles'.")
+                        put("type", "array")
+                        put("items", schema(d.getElementDescriptor(i).getElementDescriptor(0)))
+                    }
+                    continue
+                }
                 properties[name] = schema(d.getElementDescriptor(i))
                 if (!d.isElementOptional(i)) required += name
             }

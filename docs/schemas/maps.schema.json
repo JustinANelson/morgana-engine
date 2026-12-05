@@ -71,7 +71,11 @@
                 "neighbors": {
                     "$ref": "#/$defs/com.morgana.domain.map.MapNeighborLinks"
                 },
+                "tiles": {
+                    "$ref": "#/$defs/com.morgana.persistence.MapFileTiles"
+                },
                 "cells": {
+                    "description": "Old form of the map's tiles, one object per cell; still read, written as 'tiles'.",
                     "type": "array",
                     "items": {
                         "$ref": "#/$defs/com.morgana.domain.map.MapCell"
@@ -158,17 +162,35 @@
             "required": [],
             "additionalProperties": false
         },
-        "com.morgana.domain.map.MapCell": {
+        "com.morgana.persistence.MapFileTiles": {
             "type": "object",
             "properties": {
-                "layers": {
-                    "type": "object",
-                    "additionalProperties": {
+                "palette": {
+                    "type": "array",
+                    "items": {
                         "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
                     }
                 },
-                "attribute": {
-                    "$ref": "#/$defs/com.morgana.domain.map.TileAttribute"
+                "layers": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "attributes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.map.TileAttribute"
+                    }
+                },
+                "attributeRows": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             },
             "required": [],
@@ -511,6 +533,22 @@
                     "additionalProperties": false
                 }
             ]
+        },
+        "com.morgana.domain.map.MapCell": {
+            "type": "object",
+            "properties": {
+                "layers": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                    }
+                },
+                "attribute": {
+                    "$ref": "#/$defs/com.morgana.domain.map.TileAttribute"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
         },
         "com.morgana.domain.map.MapNpcSpawnSlot": {
             "type": "object",

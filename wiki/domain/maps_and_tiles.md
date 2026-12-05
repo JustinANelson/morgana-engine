@@ -3,8 +3,8 @@ type: Concept
 title: "Maps, Layers, Tile Attributes, and Morals"
 description: "The map data model: size limits, six layers, neighbor links, tile attribute types, and map rulesets."
 tags: [maps, tiles]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/map/MapModels.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/TileAnimation.kt", "core-domain/src/main/kotlin/com/morgana/domain/spatial/SpatialTypes.kt"]
-symbols: ["MapDefinition", "TileAnimation", "animationFrameStep", "TileAttribute", "MapMoral", "MapLayer", "MapNeighborLinks", "OPEN_PVP", "safeRespawnInPlace"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/map/MapModels.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/MapFileFormat.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/TileAnimation.kt", "core-domain/src/main/kotlin/com/morgana/domain/spatial/SpatialTypes.kt"]
+symbols: ["MapDefinition", "MapFileSerializer", "MapFileTiles", "MapFileMigration", "TileAnimation", "animationFrameStep", "TileAttribute", "MapMoral", "MapLayer", "MapNeighborLinks", "OPEN_PVP", "safeRespawnInPlace"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
@@ -13,7 +13,29 @@ stale_after: 2027-05-06T00:00:00Z
 
 ## MapDefinition
 - Width/height must be 5..256; `cells.size == width*height` (enforced in `init`). Default tile size 32 px. Fields include `revision`, `moral`, `weather`, `ambientLightHex`, `bgmTrackId`, `neighbors`, `npcSpawns`, `eventIds`.
-- On the wire a map is sent as a palette plus run-length indices ([wire format](/protocol/wire_format.md)); in memory and on disk it is the plain cell list.
+- On the wire a map is sent as a palette plus run-length indices ([wire format](/protocol/wire_format.md)); in memory it is the plain cell list; on disk it is the compact `tiles` block below.
+
+## Map files (`tiles`)
+Since 2026-12-05 a map file (`data/maps/map_NNN.json`) stores its cells as a `tiles` block instead of a `cells` list with one JSON object per cell (`MapFileSerializer`, used by `WorldContentRepository.maps`, `ContentLoader` and the schema export):
+
+```json
+"tiles": {
+  "palette": [ { "tilesetId": 2, "srcTileX": 0, "srcTileY": 0 }, { "tilesetId": 3, "srcTileX": 5, "srcTileY": 1 } ],
+  "layers": {
+    "GROUND":   [ "1,1,1,1,1", "1,1,1,1,1", ... one string per map row ],
+    "FRINGE_1": [ "0,2,0,0,0", ... ]
+  },
+  "attributes": [ { "_type": "blocked" }, { "_type": "warp", "targetMapId": 2, "targetX": 1, "targetY": 1 } ],
+  "attributeRows": [ "1,1,0,0,2", ... ]
+}
+```
+
+* `palette` lists each distinct tile placement once (fields at their default left out, but always the tileset and tile position); a layer row holds `width` comma-separated numbers, **1-based** palette positions, `0` for nothing. Layers with nothing on them are left out.
+* `attributes` and `attributeRows` work the same for tile attributes (`0` = none); both are left out when no tile has one.
+* A pretty-printed file shows the map as a grid and a one-tile change is a one-line diff. Sizes: White River maps went from about 800 KB to 35 KB each, a private 42-map game from 190 MB to 7.3 MB.
+* Reading also accepts the old `cells` list, so old files load unchanged; a file with both is refused. Rows with the wrong count, a number outside the palette or a non-number fail with a message naming the layer, row and column. Validation pointers still use the cell index (`/cells/<y * width + x>/...`).
+* `.\gradlew.bat :server-app:migrateMaps "-PcontentArgs=--game games/mine [--dry-run]"` rewrites a game's old map files (`MapFileMigration`: each file is decoded, written, read back and compared before it replaces the original; compact files are left alone). Any save (F1, Tiled import, map builder) also writes the new form. `ContentSchema.CURRENT_VERSION` did not change: the model is the same, only its file form. `docs/schemas/maps.schema.json` describes `tiles` (and the old `cells`). `tools/map-tools/render_map.py` reads both.
+* Tests: `MapFileFormatTest` (round trip, layout, legacy files, bad rows, repository save and load, migration, every map of the games in the repository).
 - `revision` is bumped on every live edit or hot reload so clients can refresh.
 - `neighbors` holds N/S/E/W map ids; `0` means none. Linked maps should be reciprocal (the validator warns otherwise).
 

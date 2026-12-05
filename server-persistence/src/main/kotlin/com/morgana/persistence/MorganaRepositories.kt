@@ -107,7 +107,7 @@ class CharacterRepository(
 class WorldContentRepository(baseDir: Path) {
     val maps: DocumentCollection<Int, MapDefinition> = JsonFileDocumentCollection(
         directory = baseDir.resolve("maps"),
-        serializer = MapDefinition.serializer(),
+        serializer = MapFileSerializer, // compact `tiles` form; old `cells` files still load
         idToFileStem = { "map_%03d".format(it) }
     )
     val classes: DocumentCollection<Int, ClassDefinition> = JsonFileDocumentCollection(

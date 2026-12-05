@@ -53,6 +53,7 @@ fun registerContentTool(taskName: String, taskDescription: String, command: Stri
 
 registerContentTool("validateContent", "Validate all world content files (exit 1 on errors)", "validate")
 registerContentTool("exportContentSchemas", "Export JSON Schemas for all content collections to docs/schemas", "schema")
+registerContentTool("migrateMaps", "Rewrite a game's map files in the compact tiles form: -PcontentArgs=\"--game games/mine [--dry-run]\"", "migrate-maps")
 registerContentTool("seedWorld", "Write the blank game's content into server-data/ if it has none", "seed")
 registerContentTool("grantOwner", "List a username as a server Owner: -PcontentArgs=\"--user Alice\"", "owner")
 registerContentTool("devTicket", "Mint a one-time login ticket for automation (server needs --dev-login): -PcontentArgs=\"--user Alice [--ttl 600] [--dir server-data]\"", "dev-ticket")

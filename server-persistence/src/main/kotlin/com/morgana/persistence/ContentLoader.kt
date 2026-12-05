@@ -59,7 +59,7 @@ object ContentLoader {
             readCollection(worldDir, col, ser, idOf, issues)
 
         val catalog = ContentCatalog(
-            maps = read(ContentCollection.MAPS, MapDefinition.serializer()) { it.id },
+            maps = read(ContentCollection.MAPS, MapFileSerializer) { it.id },
             classes = read(ContentCollection.CLASSES, ClassDefinition.serializer()) { it.id },
             items = read(ContentCollection.ITEMS, ItemDefinition.serializer()) { it.id },
             npcs = read(ContentCollection.NPCS, NpcDefinition.serializer()) { it.id },
