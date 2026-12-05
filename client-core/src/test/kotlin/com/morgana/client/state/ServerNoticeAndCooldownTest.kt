@@ -42,7 +42,8 @@ class ServerNoticeAndCooldownTest {
         assertTrue(state.spellCooldowns.remaining(3, ToastClock.now()) <= 3f, "the guess is about a 2 s estimate")
 
         state.applyServerPacket(ServerPacket.SpellCooldown(spellId = 3, durationTicks = 600)) // really 30 s (the bound stays loose: a loaded machine can lose seconds between the two calls)
-        assertTrue(state.spellCooldowns.remaining(3, ToastClock.now()) in 5f..30f, "far more than the 2 s guess")
+        // Not exactly 30f at the top: `startedAt + 30 - now` is Float arithmetic on a clock that keeps growing, so it can round to 30.0001.
+        assertTrue(state.spellCooldowns.remaining(3, ToastClock.now()) in 5f..30.5f, "far more than the 2 s guess")
 
         state.noteSpellCast(4) // the server reports cooldowns now, so no guess for another spell
         assertEquals(0f, state.spellCooldowns.remaining(4, ToastClock.now()))
