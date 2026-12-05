@@ -103,8 +103,12 @@ data class TilesetGrid(val tilesetId: Int, val columns: Int, val rows: Int, val 
     }
 }
 
-/** A map read from Tiled, plus everything the importer had to drop or guess, for the person running it. */
-data class TiledImportResult(val map: MapDefinition, val warnings: List<String>)
+/**
+ * A map read from Tiled, plus everything the importer had to drop or guess, for the person running it. [authoredInTiled]
+ * is true when the file carries no `morganaAttributes` (it was not exported by Morgana), so its collision can only come
+ * from the `COLLISION` layer or the tileset documents.
+ */
+data class TiledImportResult(val map: MapDefinition, val warnings: List<String>, val authoredInTiled: Boolean = false)
 
 /**
  * Bi-directional converter between Morgana [MapDefinition] and standard Tiled maps (.tmj / .json).
@@ -465,7 +469,7 @@ object TiledMapConverter {
             npcSpawns = npcSpawns,
             eventIds = eventIds
         )
-        return TiledImportResult(map, warnings)
+        return TiledImportResult(map, warnings, authoredInTiled = PROP_ATTRIBUTES !in propMap)
     }
 
     fun importFromTiledJson(jsonStr: String, tilesetColumns: Int = DEFAULT_TILESET_COLS): MapDefinition =

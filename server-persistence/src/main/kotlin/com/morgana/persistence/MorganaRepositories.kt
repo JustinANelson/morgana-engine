@@ -175,6 +175,11 @@ class WorldContentRepository(baseDir: Path) {
         serializer = com.morgana.domain.content.WeaponSetDefinition.serializer(),
         idToFileStem = { "weapon_set_%03d".format(it) }
     )
+    val tilesets: DocumentCollection<Int, com.morgana.domain.map.TilesetDefinition> = JsonFileDocumentCollection(
+        directory = baseDir.resolve("tilesets"),
+        serializer = com.morgana.domain.map.TilesetDefinition.serializer(),
+        idToFileStem = { "tileset_%03d".format(it) }
+    )
 
     fun isEmpty(): Boolean = maps.count() == 0
 
@@ -192,6 +197,7 @@ class WorldContentRepository(baseDir: Path) {
         animations.findAll().sortedBy { it.id }.forEach { sim.animations[it.id] = it }
         actionSkills.findAll().sortedBy { it.id }.forEach { sim.actionSkills[it.id] = it }
         weaponSets.findAll().sortedBy { it.id }.forEach { sim.weaponSets[it.id] = it }
+        tilesets.findAll().sortedBy { it.id }.forEach { sim.tilesets[it.id] = it }
         // Register maps last so NPC spawns and resource nodes resolve against loaded catalogs
         maps.findAll().sortedBy { it.id }.forEach { sim.registerMap(it) }
     }

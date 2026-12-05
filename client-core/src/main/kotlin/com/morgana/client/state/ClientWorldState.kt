@@ -199,6 +199,14 @@ class ClientWorldState {
     var statusMessage: String = "Disconnected"
     var localCharacter: CharacterState? = null
     var catalog: WorldContentCatalogDto = WorldContentCatalogDto()
+        set(value) {
+            field = value
+            tilesetCatalog = com.morgana.domain.map.TilesetCatalog(value.tilesets)
+        }
+
+    /** Lookup over the [catalog]'s tileset documents (tile materials, blocking, flat tiles). */
+    var tilesetCatalog: com.morgana.domain.map.TilesetCatalog = com.morgana.domain.map.TilesetCatalog.EMPTY
+        private set
     var compiledGame: CompiledGame? = null
         private set
     var gameDefinition: GameDefinition? = null
@@ -803,7 +811,10 @@ class ClientWorldState {
     var editingEventDraft: EventDefinition? = null
 
     /** The map editor's model: draft, tool, brush, layers and undo/redo. Every change shows live as the active map. */
-    val editor: MapEditSession = MapEditSession().also { session -> session.onDraftChanged = { activeMap = it } }
+    val editor: MapEditSession = MapEditSession().also { session ->
+        session.onDraftChanged = { activeMap = it }
+        session.tilesets = { tilesetCatalog }
+    }
 
     var selectedTool: MapEditorTool
         get() = editor.tool

@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "Content Collections"
-description: "All fourteen content types: directory, file name, model class, JSON Schema, and reference rules."
+description: "All fifteen content types: directory, file name, model class, JSON Schema, and reference rules."
 tags: [content, schema]
 code: ["docs/schemas", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ContentSchemaExporter.kt"]
-symbols: ["ContentCollection", "fileStem", "schemaFor", "MapDefinition", "AnimationDefinition", "ACTION_SKILLS", "WEAPON_SETS"]
+symbols: ["ContentCollection", "fileStem", "schemaFor", "MapDefinition", "AnimationDefinition", "ACTION_SKILLS", "WEAPON_SETS", "TILESETS", "TilesetDefinition"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
@@ -30,6 +30,7 @@ JSON Schemas (generated, drift-tested): `docs/schemas/<directory>.schema.json`.
 | `animations` | `anim_` | `AnimationDefinition` | none |
 | `action_skills` | `action_skill_` | `ActionSkillDefinition` | `animationId`; cost vitals ([action-combat content](/domain/action_combat_content.md)) |
 | `weapon_sets` | `weapon_set_` | `WeaponSetDefinition` | `skillIds`, entries and edges -> action_skills; `classIds` |
+| `tilesets` | `tileset_` | `TilesetDefinition` | none; the id is the `tilesetId` placements use ([tileset documents](/content/tilesets.md)) |
 
 Polymorphic values carry `"_type"`: tile attributes (`warp`, `blocked`, ...) and event commands (`dialogue`, `give_item`, ...). Unknown fields are reported as warnings (typos).
 The last two are files only for now (no F1 editor tab, not sent to clients) and are read by no combat module yet.

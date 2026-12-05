@@ -230,6 +230,15 @@ class RetroSoundEngine(
     }
 
     /** Plays a sound effect by string id (custom realm SFX first, then case-insensitive [Sfx] name). */
+    /** True when [playById] would find a sound for [soundId] (one the game ships, or a built-in effect). */
+    fun hasSound(soundId: String): Boolean {
+        val id = soundId.trim().lowercase().replace('-', '_')
+        if (id.isEmpty()) return false
+        if (id in customSfxBytes) return true
+        val norm = id.uppercase()
+        return Sfx.entries.any { it.name == norm || it.name.replace("_", "") == norm.replace("_", "") }
+    }
+
     fun playById(soundId: String, volumeScale: Float = 1.0f) {
         val id = soundId.trim().lowercase().replace('-', '_')
         if (id.isEmpty()) return

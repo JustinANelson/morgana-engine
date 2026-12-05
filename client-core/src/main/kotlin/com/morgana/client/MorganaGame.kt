@@ -777,15 +777,7 @@ class MorganaGame(
         if (now - lastFootstepMs < 310L) return
         lastFootstepMs = now
         val cell = map.getCell(coord.x, coord.y) ?: return
-        val ground = cell.layers[com.morgana.domain.map.MapLayer.GROUND]
-        val mask = cell.layers[com.morgana.domain.map.MapLayer.MASK_1]
-        val sfxId = when {
-            mask?.tilesetId == 104 || ground?.tilesetId == 104 -> "footstep_wood"
-            ground != null && ground.tilesetId >= 100 && ground.tilesetId % 10 == 4 -> "footstep_stone"
-            mask != null && mask.tilesetId == 101 && mask.srcTileY >= 25 -> "footstep_stone"
-            ground != null && ground.tilesetId == 101 && ground.srcTileY in 7..12 -> "footstep_stone"
-            else -> "footstep_dirt"
-        }
+        val sfxId = com.morgana.client.audio.FootstepSurface.soundIdFor(cell, worldState.tilesetCatalog, audio::hasSound)
         audio.playById(sfxId, volumeScale = 0.26f)
     }
 

@@ -18,5 +18,6 @@ fun WorldSimulation.toContentCatalog(): ContentCatalog = ContentCatalog(
     commonEvents = commonEvents.toMap(),
     animations = animations.toMap(),
     actionSkills = actionSkills.toMap(),
-    weaponSets = weaponSets.toMap()
+    weaponSets = weaponSets.toMap(),
+    tilesets = tilesets.toMap()
 )

@@ -139,6 +139,8 @@ class WorldSimulation(
 
     val actionSkills: MutableMap<Int, com.morgana.domain.content.ActionSkillDefinition> = linkedMapOf()
     val weaponSets: MutableMap<Int, com.morgana.domain.content.WeaponSetDefinition> = linkedMapOf()
+    /** Tileset documents (what each sheet's tiles are). Content only: no rule of the simulation reads them, so replays ignore them. */
+    val tilesets: MutableMap<Int, com.morgana.domain.map.TilesetDefinition> = linkedMapOf()
 
     /**
      * Each character's action-combat state (skill in progress, buffered input, cooldowns), kept by `ActionCombatModule`. Sorted by id

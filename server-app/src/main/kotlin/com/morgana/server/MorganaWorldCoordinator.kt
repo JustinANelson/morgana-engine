@@ -2260,7 +2260,7 @@ class MorganaWorldCoordinator(
             maps = simulation.maps, classes = simulation.classes, items = simulation.items, npcs = simulation.npcs, spells = simulation.spells,
             shops = simulation.shops, resources = simulation.resources, recipes = simulation.recipes, quests = simulation.quests,
             events = simulation.events, commonEvents = simulation.commonEvents, animations = simulation.animations,
-            actionSkills = simulation.actionSkills, weaponSets = simulation.weaponSets
+            actionSkills = simulation.actionSkills, weaponSets = simulation.weaponSets, tilesets = simulation.tilesets
         )
         val salvage = com.morgana.domain.validation.ContentSalvage.salvage(loaded.catalog, loaded.fileIssues, liveCatalog, simulation.game.definition)
         val report = salvage.report
@@ -2292,6 +2292,7 @@ class MorganaWorldCoordinator(
         sync("animation", simulation.animations, c.animations)
         sync("actionSkill", simulation.actionSkills, c.actionSkills)
         sync("weaponSet", simulation.weaponSets, c.weaponSets)
+        sync("tileset", simulation.tilesets, c.tilesets)
 
         simulation.scripts.reset()
         loadScripts()
@@ -3623,6 +3624,7 @@ class MorganaWorldCoordinator(
         animations = simulation.animations.values.toList(),
         actionSkills = simulation.actionSkills.values.toList(),
         weaponSets = simulation.weaponSets.values.toList(),
+        tilesets = simulation.tilesets.values.toList(),
         maps = simulation.contentMaps().values.sortedBy { it.id }.map { MapSummary(it.id, it.name, it.width, it.height, it.revision) }
     )
 

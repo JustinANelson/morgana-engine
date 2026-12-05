@@ -366,6 +366,8 @@ data class WorldContentCatalogDto(
     val animations: List<AnimationDefinition> = emptyList(),
     val actionSkills: List<com.morgana.domain.content.ActionSkillDefinition> = emptyList(),
     val weaponSets: List<com.morgana.domain.content.WeaponSetDefinition> = emptyList(),
+    /** What each tileset's tiles are (blocking, material, flat, tags): footsteps, shadows and the map editor read it. */
+    val tilesets: List<com.morgana.domain.map.TilesetDefinition> = emptyList(),
     /** One line per map in the world, for the editor's map list. */
     val maps: List<MapSummary> = emptyList()
 )

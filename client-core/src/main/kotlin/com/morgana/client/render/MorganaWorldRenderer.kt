@@ -85,6 +85,9 @@ class MorganaWorldRenderer(
         return TileCoord(tx, ty)
     }
 
+    /** The game's tileset documents (which tiles lie flat), refreshed every frame from the world state. */
+    private var tilesets: com.morgana.domain.map.TilesetCatalog = com.morgana.domain.map.TilesetCatalog.EMPTY
+
     fun renderWorld(
         batch: SpriteBatch,
         camera: OrthographicCamera,
@@ -92,6 +95,7 @@ class MorganaWorldRenderer(
         deltaSeconds: Float
     ) {
         elapsedSeconds += deltaSeconds
+        tilesets = worldState.tilesetCatalog
         val activeMap = worldState.activeMap ?: return
         val tileSize = activeMap.tileSize
 
@@ -461,7 +465,7 @@ class MorganaWorldRenderer(
                 if (cell.attribute !is TileAttribute.Blocked) continue
                 if (checkHidden && DepletedResourceFootprint.pack(tx, row.ty, layer) in depletedResourceTiles) continue
                 val placement = cell.layers[layer] ?: continue
-                if (TileShadowModel.isFlatSurface(placement)) continue
+                if (TileShadowModel.isFlatSurface(placement, tilesets)) continue
                 val (srcX, srcY) = if (placement.autotileMode == AutotileMode.ANIMATED_3_FRAME) {
                     waterFrames[waterAnimIdx]
                 } else {
@@ -1235,7 +1239,7 @@ class MorganaWorldRenderer(
         val checkHidden = hiddenResourceTiles.isNotEmpty()
         for (ty in firstRow until lastRow) {
             for (tx in firstCol until lastCol) {
-                if (!TileShadowModel.isBase(map, tx, ty)) continue
+                if (!TileShadowModel.isBase(map, tx, ty, tilesets)) continue
                 val rootY = offsetY + toRenderY(map.height, ty, ts) + tsf * 0.04f
                 val left = offsetX + tx * tsf
                 val right = left + tsf
@@ -1247,7 +1251,7 @@ class MorganaWorldRenderer(
                     for (layer in layers) {
                         if (checkHidden && DepletedResourceFootprint.pack(tx, sampleY, layer) in hiddenResourceTiles) continue
                         val placement = cell.layers[layer] ?: continue
-                        if (k == 0 && TileShadowModel.isFlatSurface(placement)) continue
+                        if (k == 0 && TileShadowModel.isFlatSurface(placement, tilesets)) continue
                         val (srcX, srcY) = com.morgana.domain.map.TileAnimation.sourceAt(placement, animationClockMs())
                         val region = assets.getTileRegion(placement.tilesetId, srcX, srcY)
                         val v = shadowVertices

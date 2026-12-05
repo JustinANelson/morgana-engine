@@ -26,6 +26,9 @@ An instanced map with a `generator` recipe is a template for procedurally genera
 ## Animated tiles (`TileAnimation`)
 Any tile on any layer can animate (added 2026-11-13, owner feedback). A `TilePlacement` with `animationFrames` above 1 cycles through that many frames, each shown for `animationSpeedMs`; the frames are tiles of the same sheet row starting at `srcTileX` and going right, `animationFrameStep` tiles apart (1 for a single tile, the object's width for a multi-tile one). The frame depends only on the placement and the elapsed time (`TileAnimation.frameAt`, `sourceAt`), so it is deterministic and every client shows the same frame. Validation (`invalid_tile_animation`, pointer `/cells/<i>/layers/<LAYER>/<field>`): frames 1..32, speed 16..60000 ms for an animated tile, step 1..64. The legacy `AutotileMode.ANIMATED_3_FRAME` water tile of the built-in tileset keeps its own fixed frames. Authoring in JSON: set the three fields on a placement; in the editor: the Tileset editor's **Anim** controls ([F1 editor](/client/f1_editor.md)). Tile attributes do not animate on their own; the `heal_trap` attribute's `animationId` plays an [animation](/client/rendering.md) when it fires.
 
+## Tileset documents
+What a sheet's tiles *are* (blocking, footstep material, flat, default animation, tags) lives in optional `data/tilesets/tileset_<id>.json` files; see [tileset documents](/content/tilesets.md). The cell's attribute stays the only thing movement reads.
+
 ## Tile attributes (`TileAttribute`, JSON `_type`)
 `none`, `blocked`, `dir_block`, `warp`, `item_spawn`, `npc_avoid`, `key_door`, `resource_node`, `shop`, `bank`, `heal_trap`, `slide`, `light_source`, `sound_emitter`.
 Movement semantics: [movement](/systems/movement.md). To add one: [playbook](/playbooks/add_tile_attribute.md).

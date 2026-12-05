@@ -1,6 +1,7 @@
 package com.morgana.server.tools
 
 import com.morgana.domain.map.MapDefinition
+import com.morgana.domain.map.TilesetCatalog
 import com.morgana.domain.validation.ContentCollection
 import com.morgana.domain.validation.ContentValidator
 import com.morgana.domain.validation.IssueSeverity
@@ -70,6 +71,13 @@ internal fun tiledImportCommand(gameDir: Path, file: Path, mapIdOverride: Int?, 
     }
     result.warnings.forEach { println("warning: $it") }
     var map: MapDefinition = result.map.let { if (mapIdOverride != null) it.copy(id = mapIdOverride) else it }
+    val loaded = ContentLoader.load(dataDir)
+    if (result.authoredInTiled) {
+        // Drawn in Tiled from scratch: tiles the game's tileset documents mark as blocking block their cells.
+        val (blocked, count) = TilesetCatalog(loaded.catalog.tilesets.values).withTileCollision(map)
+        map = blocked
+        if (count > 0) println("$count cell(s) blocked by their tiles (tileset documents, `blocks: true`)")
+    }
 
     val repo = WorldContentRepository(dataDir)
     val existing = repo.maps.findById(map.id)
@@ -90,7 +98,6 @@ internal fun tiledImportCommand(gameDir: Path, file: Path, mapIdOverride: Int?, 
         )
     }
 
-    val loaded = ContentLoader.load(dataDir)
     val catalog = loaded.catalog.copy(maps = loaded.catalog.maps + (map.id to map))
     val issues = ContentValidator.validate(catalog, gameDefinitionFor(dataDir)).issues
         .filter { it.collection == ContentCollection.MAPS && it.id == map.id }

@@ -47,7 +47,8 @@ enum class ContentCollection(val directoryName: String, val filePrefix: String) 
     COMMON_EVENTS("common_events", "common_event"),
     ANIMATIONS("animations", "anim"),
     ACTION_SKILLS("action_skills", "action_skill"),
-    WEAPON_SETS("weapon_sets", "weapon_set");
+    WEAPON_SETS("weapon_sets", "weapon_set"),
+    TILESETS("tilesets", "tileset");
 
     /** File stem for a document id, e.g. `item_007`. */
     fun fileStem(id: Int): String = "%s_%03d".format(filePrefix, id)
@@ -103,7 +104,9 @@ data class ContentCatalog(
     /** Action-combat skills (ADR 0017); empty in a game that uses another combat module. */
     val actionSkills: Map<Int, ActionSkillDefinition> = emptyMap(),
     /** Weapon sets: the combo graphs over [actionSkills]. */
-    val weaponSets: Map<Int, WeaponSetDefinition> = emptyMap()
+    val weaponSets: Map<Int, WeaponSetDefinition> = emptyMap(),
+    /** What the tiles of each tileset sheet are (blocking, material, flat, tags); optional, keyed by tileset id. */
+    val tilesets: Map<Int, com.morgana.domain.map.TilesetDefinition> = emptyMap()
 )
 
 /**
@@ -132,6 +135,7 @@ object ContentValidator {
         catalog.animations.values.sortedBy { it.id }.forEach { c.animation(it) }
         catalog.actionSkills.values.sortedBy { it.id }.forEach { c.actionSkill(it) }
         catalog.weaponSets.values.sortedBy { it.id }.forEach { c.weaponSet(it) }
+        catalog.tilesets.values.sortedBy { it.id }.forEach { c.tileset(it) }
         game.gearUpgrade?.enhancement?.tiers?.forEach { t ->
             if (t.materialItemId !in catalog.items) c.error(ContentCollection.ITEMS, t.materialItemId, "/gearUpgrade/enhancement/tiers/${t.plus - 1}/materialItemId", "missing_reference", "Enhancement to +${t.plus} uses item ${t.materialItemId} which does not exist")
         }
@@ -730,6 +734,30 @@ object ContentValidator {
         fun weaponSet(w: WeaponSetDefinition) {
             common(ContentCollection.WEAPON_SETS, w.id, w.name, w.schemaVersion)
             actionCombat.weaponSet(w)
+        }
+
+        // ---- Tilesets -------------------------------------------------------------------------
+        fun tileset(t: com.morgana.domain.map.TilesetDefinition) {
+            val col = ContentCollection.TILESETS
+            common(col, t.id, t.name, t.schemaVersion)
+            val namePattern = com.morgana.domain.map.TilesetDefinition.NAME_PATTERN
+            val maxSpan = com.morgana.domain.map.TilesetDefinition.MAX_SPAN
+            if (t.defaultMaterial.isNotEmpty() && !namePattern.matches(t.defaultMaterial)) {
+                error(col, t.id, "/defaultMaterial", "invalid_name", "defaultMaterial must be lowercase letters, digits and _ (1..32), got '${t.defaultMaterial}'")
+            }
+            t.tiles.forEachIndexed { i, p ->
+                val at = "/tiles/$i"
+                if (p.x < 0 || p.y < 0) error(col, t.id, "$at/x", "out_of_range", "x and y must be >= 0 (got ${p.x}, ${p.y})")
+                if (p.width !in 1..maxSpan || p.height !in 1..maxSpan) error(col, t.id, "$at/width", "out_of_range", "width and height must be 1..$maxSpan (got ${p.width}x${p.height})")
+                p.material?.let { if (!namePattern.matches(it)) error(col, t.id, "$at/material", "invalid_name", "material must be lowercase letters, digits and _ (1..32), got '$it'") }
+                p.tags.forEachIndexed { j, tag -> if (!namePattern.matches(tag)) error(col, t.id, "$at/tags/$j", "invalid_name", "tag must be lowercase letters, digits and _ (1..32), got '$tag'") }
+                p.animationFrames?.let { if (it !in 1..com.morgana.domain.map.TileAnimation.MAX_FRAMES) error(col, t.id, "$at/animationFrames", "out_of_range", "animationFrames must be 1..${com.morgana.domain.map.TileAnimation.MAX_FRAMES} (got $it)") }
+                p.animationSpeedMs?.let { if (it !in com.morgana.domain.map.TileAnimation.MIN_SPEED_MS..com.morgana.domain.map.TileAnimation.MAX_SPEED_MS) error(col, t.id, "$at/animationSpeedMs", "out_of_range", "animationSpeedMs must be ${com.morgana.domain.map.TileAnimation.MIN_SPEED_MS}..${com.morgana.domain.map.TileAnimation.MAX_SPEED_MS} (got $it)") }
+                p.animationFrameStep?.let { if (it !in 1..com.morgana.domain.map.TileAnimation.MAX_FRAME_STEP) error(col, t.id, "$at/animationFrameStep", "out_of_range", "animationFrameStep must be 1..${com.morgana.domain.map.TileAnimation.MAX_FRAME_STEP} (got $it)") }
+                if (p.blocks == null && p.material == null && p.flat == null && p.animationFrames == null && p.animationSpeedMs == null && p.animationFrameStep == null && p.tags.isEmpty()) {
+                    warn(col, t.id, at, "empty_entry", "This entry sets no property")
+                }
+            }
         }
     }
 }

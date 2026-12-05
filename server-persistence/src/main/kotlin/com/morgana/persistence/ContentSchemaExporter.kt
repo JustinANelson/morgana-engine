@@ -55,6 +55,7 @@ object ContentSchemaExporter {
         ContentCollection.ANIMATIONS -> AnimationDefinition.serializer()
         ContentCollection.ACTION_SKILLS -> com.morgana.domain.content.ActionSkillDefinition.serializer()
         ContentCollection.WEAPON_SETS -> com.morgana.domain.content.WeaponSetDefinition.serializer()
+        ContentCollection.TILESETS -> com.morgana.domain.map.TilesetDefinition.serializer()
     }
 
     fun schemaFor(col: ContentCollection): JsonObject = SchemaBuilder().build("Morgana ${col.directoryName} document", serializerFor(col).descriptor)

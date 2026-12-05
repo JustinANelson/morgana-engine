@@ -72,6 +72,7 @@ object ContentLoader {
             commonEvents = read(ContentCollection.COMMON_EVENTS, CommonEventDefinition.serializer()) { it.id },
             animations = read(ContentCollection.ANIMATIONS, AnimationDefinition.serializer()) { it.id },
             actionSkills = read(ContentCollection.ACTION_SKILLS, com.morgana.domain.content.ActionSkillDefinition.serializer()) { it.id },
+            tilesets = read(ContentCollection.TILESETS, com.morgana.domain.map.TilesetDefinition.serializer()) { it.id },
             weaponSets = read(ContentCollection.WEAPON_SETS, com.morgana.domain.content.WeaponSetDefinition.serializer()) { it.id }
         )
         return ContentLoadResult(catalog, issues)

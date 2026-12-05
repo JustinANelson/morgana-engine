@@ -94,6 +94,7 @@ fun ContentCatalog.documentOf(collection: ContentCollection, id: Int): Any? = wh
     ContentCollection.ANIMATIONS -> animations[id]
     ContentCollection.ACTION_SKILLS -> actionSkills[id]
     ContentCollection.WEAPON_SETS -> weaponSets[id]
+    ContentCollection.TILESETS -> tilesets[id]
 }
 
 /** This catalog without the document [id] of [collection]. */
@@ -112,6 +113,7 @@ fun ContentCatalog.without(collection: ContentCollection, id: Int): ContentCatal
     ContentCollection.ANIMATIONS -> copy(animations = animations - id)
     ContentCollection.ACTION_SKILLS -> copy(actionSkills = actionSkills - id)
     ContentCollection.WEAPON_SETS -> copy(weaponSets = weaponSets - id)
+    ContentCollection.TILESETS -> copy(tilesets = tilesets - id)
 }
 
 /** This catalog with [document] as the document [id] of [collection] (the type must match the collection). */
@@ -131,4 +133,5 @@ fun ContentCatalog.with(collection: ContentCollection, id: Int, document: Any): 
     ContentCollection.ANIMATIONS -> copy(animations = animations + (id to document as com.morgana.domain.content.AnimationDefinition))
     ContentCollection.ACTION_SKILLS -> copy(actionSkills = actionSkills + (id to document as com.morgana.domain.content.ActionSkillDefinition))
     ContentCollection.WEAPON_SETS -> copy(weaponSets = weaponSets + (id to document as com.morgana.domain.content.WeaponSetDefinition))
+    ContentCollection.TILESETS -> copy(tilesets = tilesets + (id to document as com.morgana.domain.map.TilesetDefinition))
 }

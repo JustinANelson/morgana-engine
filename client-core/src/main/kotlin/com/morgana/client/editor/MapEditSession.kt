@@ -54,6 +54,13 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
     var attributeOnly: Boolean = false
     var npcSpawnId: Int = 4
 
+    /**
+     * The game's tileset documents. A painted tile they mark as blocking also blocks its cell (when the brush paints no
+     * attribute and the cell has none), erasing it unblocks the cell again, and a tile with a default animation is placed
+     * animated.
+     */
+    var tilesets: () -> com.morgana.domain.map.TilesetCatalog = { com.morgana.domain.map.TilesetCatalog.EMPTY }
+
     /** Layers the host should not draw (a viewing aid; editing still targets [layer]). */
     val hiddenLayers: MutableSet<MapLayer> = linkedSetOf()
 
@@ -290,17 +297,31 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
         return d.copy(cells = cells)
     }
 
-    private fun paintedCell(cell: MapCell, placement: TilePlacement): MapCell =
-        if (attributeOnly) cell.copy(attribute = attribute)
-        else cell.copy(
-            layers = cell.layers + (layer to placement),
-            attribute = if (attribute != TileAttribute.None) attribute else cell.attribute
+    private fun paintedCell(cell: MapCell, placement: TilePlacement): MapCell {
+        if (attributeOnly) return cell.copy(attribute = attribute)
+        val layers = cell.layers + (layer to placement)
+        val tileBlocks = cell.attribute == TileAttribute.None && tilesets().propertiesOf(placement)?.blocks == true
+        return cell.copy(
+            layers = layers,
+            attribute = when {
+                attribute != TileAttribute.None -> attribute
+                tileBlocks -> TileAttribute.Blocked
+                else -> cell.attribute
+            }
         )
+    }
 
-    private fun erasedCell(cell: MapCell): MapCell = cell.copy(
-        layers = cell.layers - layer,
-        attribute = if (attributeOnly || attribute != TileAttribute.None) TileAttribute.None else cell.attribute
-    )
+    private fun erasedCell(cell: MapCell): MapCell {
+        val layers = cell.layers - layer
+        val catalog = tilesets()
+        // A cell blocked only because of the tile being erased opens up again.
+        val unblock = cell.attribute == TileAttribute.Blocked && cell.layers[layer]?.let { catalog.propertiesOf(it)?.blocks } == true &&
+            !catalog.blocks(cell.copy(layers = layers))
+        return cell.copy(
+            layers = layers,
+            attribute = if (attributeOnly || attribute != TileAttribute.None || unblock) TileAttribute.None else cell.attribute
+        )
+    }
 
     private fun erase(d: MapDefinition, x: Int, y: Int): MapDefinition {
         val cells = d.cells.toMutableList()
@@ -364,7 +385,7 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
     private fun placementFor(sx: Int, sy: Int): TilePlacement {
         val water = tilesetId == 1 && sx == 3 && sy == 0
         val animated = !water && animationFrames > 1
-        return TilePlacement(
+        val placement = TilePlacement(
             tilesetId = tilesetId,
             srcTileX = sx,
             srcTileY = sy,
@@ -373,6 +394,8 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
             animationSpeedMs = if (animated) animationSpeedMs else DEFAULT_ANIMATION_SPEED_MS,
             animationFrameStep = if (animated) brushWidth else 1
         )
+        // A tile its tileset gives a default animation is placed animated unless the brush animates it itself.
+        return tilesets().propertiesOf(placement)?.applyDefaults(placement) ?: placement
     }
 
     // ---- plumbing ----

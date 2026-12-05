@@ -39,4 +39,27 @@ class TiledCommandsTest {
         assertEquals(1, tiledImportCommand(game, tmj, null, force = false))
         assertEquals(0, tiledImportCommand(game, tmj, null, force = true))
     }
+
+    @Test
+    fun `a map drawn purely in Tiled gets its collision from the tileset documents`(@TempDir root: Path) {
+        val game = GameScaffolder.scaffold(root.resolve("g"), "Tiled Test")
+        Files.createDirectories(game.resolve("data/tilesets"))
+        Files.writeString(
+            game.resolve("data/tilesets/tileset_005.json"),
+            """{"id":5,"name":"Walls","tiles":[{"x":0,"y":1,"width":4,"blocks":true}]}"""
+        )
+        val data = List(6 * 5) { i -> if (i == 7) 5 else if (i == 8) 2 else 1 } // gid 5 = tile (0,1) of a 4-column sheet
+        val tmj = root.resolve("drawn.tmj")
+        Files.writeString(
+            tmj,
+            """{"width":6,"height":5,"tilewidth":32,"tileheight":32,
+               "layers":[{"type":"tilelayer","name":"MASK_1","width":6,"height":5,"data":[${data.joinToString(",")}]}],
+               "tilesets":[{"firstgid":1,"name":"walls","columns":4,"tilecount":8,"image":"5.png"}],
+               "properties":[{"name":"morganaMapId","type":"int","value":77}]}"""
+        )
+        assertEquals(0, tiledImportCommand(game, tmj, null, force = false))
+        val map = WorldContentRepository(game.resolve("data")).maps.findById(77)!!
+        assertEquals(com.morgana.domain.map.TileAttribute.Blocked, map.cells[7].attribute)
+        assertEquals(com.morgana.domain.map.TileAttribute.None, map.cells[8].attribute)
+    }
 }
