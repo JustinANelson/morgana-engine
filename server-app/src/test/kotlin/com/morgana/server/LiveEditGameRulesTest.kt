@@ -64,6 +64,25 @@ class LiveEditGameRulesTest {
     }
 
     @Test
+    fun `a tileset document can be saved live and a bad one is rejected`(@TempDir dir: Path) {
+        val c = coordinator(dir)
+        val s = owner(c)
+        val doc = com.morgana.domain.map.TilesetDefinition(
+            id = 1, name = "Starter",
+            tiles = listOf(com.morgana.domain.map.TileProperties(0, 2, blocks = true, tags = listOf("wall"))),
+            autotiles = listOf(com.morgana.domain.map.AutotileDefinition(name = "water", x = 0, y = 8))
+        )
+        c.handleClientPacket(s, ClientPacket.SaveTilesetDefinition(doc))
+        assertTrue(s.messages().none { it.startsWith("Save rejected") }, s.messages().toString())
+        assertEquals(doc, c.simulation.tilesets.getValue(1))
+        assertTrue(Files.readString(dir.resolve("game/data/tilesets/tileset_001.json")).contains("\"water\""))
+
+        c.handleClientPacket(s, ClientPacket.SaveTilesetDefinition(doc.copy(autotiles = listOf(com.morgana.domain.map.AutotileDefinition(name = "Bad Name")))))
+        assertTrue(s.messages().any { it.startsWith("Save rejected for tilesets #1") }, s.messages().toString())
+        assertEquals(doc, c.simulation.tilesets.getValue(1))
+    }
+
+    @Test
     fun `a class can be saved live and a class with an unknown attribute is rejected`(@TempDir dir: Path) {
         val c = coordinator(dir)
         val s = owner(c)

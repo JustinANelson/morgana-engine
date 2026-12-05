@@ -173,7 +173,7 @@ class PacketLimiter(
             is ClientPacket.SaveNpcDefinition, is ClientPacket.SaveSpellDefinition, is ClientPacket.SaveShopDefinition,
             is ClientPacket.SaveResourceDefinition, is ClientPacket.SaveClassDefinition, is ClientPacket.SaveActionSkillDefinition, is ClientPacket.SaveWeaponSetDefinition, is ClientPacket.SetModules, is ClientPacket.SaveGameDefinition, is ClientPacket.SaveRecipeDefinition, is ClientPacket.SaveQuestDefinition,
             is ClientPacket.SaveEventDefinition, is ClientPacket.SaveCommonEventDefinition, is ClientPacket.TestEventCommands,
-            is ClientPacket.SaveAnimationDefinition, is ClientPacket.ImportGameArt -> PacketClass.EDIT
+            is ClientPacket.SaveAnimationDefinition, is ClientPacket.SaveTilesetDefinition, is ClientPacket.ImportGameArt -> PacketClass.EDIT
             is ClientPacket.Unknown, is ClientPacket.RequestMapResync, is ClientPacket.RequestWorldMap, is ClientPacket.PluginMessage,
             is ClientPacket.PluginAction, is ClientPacket.PluginWindowClosed, is ClientPacket.TipsControl -> PacketClass.ACTION
         }

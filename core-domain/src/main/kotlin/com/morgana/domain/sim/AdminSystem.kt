@@ -229,6 +229,13 @@ internal fun WorldSimulation.applyLiveCommonEventEditImpl(editorCharacterId: Str
     return listOf(WorldSimulationEvent.ContentCatalogHotSwapped("Saved Common Event #${commonEvent.id}: ${commonEvent.name}"))
 }
 
+internal fun WorldSimulation.applyLiveTilesetEditImpl(editorCharacterId: String, tileset: com.morgana.domain.map.TilesetDefinition): List<WorldSimulationEvent> {
+    val editor = players[editorCharacterId] ?: return emptyList()
+    if (!editor.accessLevel.hasPermission(PermissionFlag.EDIT_CONTENT)) return emptyList()
+    tilesets[tileset.id] = tileset
+    return listOf(WorldSimulationEvent.ContentCatalogHotSwapped("Saved Tileset #${tileset.id}: ${tileset.name}"))
+}
+
 internal fun WorldSimulation.applyLiveAnimationEditImpl(editorCharacterId: String, animation: AnimationDefinition): List<WorldSimulationEvent> {
     val editor = players[editorCharacterId] ?: return emptyList()
     if (!editor.accessLevel.hasPermission(PermissionFlag.EDIT_CONTENT)) return emptyList()

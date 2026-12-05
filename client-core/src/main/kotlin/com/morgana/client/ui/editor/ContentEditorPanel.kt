@@ -126,7 +126,8 @@ class ContentEditorPanel<T>(
             vitalIds = game?.vitals?.map { it.id }?.takeIf { it.isNotEmpty() } ?: FormContext.DEFAULT_VITALS,
             lifeVitalId = game?.vitals?.firstOrNull { it.role == com.morgana.domain.game.VitalRole.LIFE }?.id ?: FormContext.DEFAULT_LIFE_VITAL,
             catalog = worldState.catalog,
-            slotIds = game?.slots?.map { it.id } ?: com.morgana.domain.item.EquipmentSlot.CLASSIC.map { it.id }
+            slotIds = game?.slots?.map { it.id } ?: com.morgana.domain.item.EquipmentSlot.CLASSIC.map { it.id },
+            tilesetSheetIds = assets.artIds(com.morgana.client.editor.ArtKind.TILESETS)
         )
     }
 
@@ -201,7 +202,7 @@ class ContentEditorPanel<T>(
             pendingSwitch = NEW
             return
         }
-        val id = (form.all(worldState.catalog).maxOfOrNull { form.idOf(it) } ?: (form.firstId - 1)) + 1
+        val id = form.nextId(form.all(worldState.catalog), context())
         load(form.create(id, context()), newEntry = true)
     }
 

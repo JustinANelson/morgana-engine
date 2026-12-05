@@ -1353,6 +1353,16 @@ class MorganaWorldCoordinator(
                     dispatchEvents(events)
                 }
             }
+            is ClientPacket.SaveTilesetDefinition -> {
+                val tileset = packet.tileset
+                if (!acceptEdit(session, ContentCollection.TILESETS, tileset.id) { it.copy(tilesets = it.tilesets + (tileset.id to tileset)) }) return
+                recorder?.markGap("live Tileset edit")
+                val events = simulation.applyLiveTilesetEdit(charId, tileset)
+                if (events.isNotEmpty()) {
+                    dataStore.world.tilesets.save(tileset.id, tileset)
+                    dispatchEvents(events)
+                }
+            }
             is ClientPacket.ImportGameArt -> {
                 val admin = simulation.players[charId] ?: return
                 if (!admin.accessLevel.hasPermission(PermissionFlag.EDIT_CONTENT)) {

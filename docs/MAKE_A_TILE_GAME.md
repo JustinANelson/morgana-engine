@@ -63,7 +63,7 @@ A **tileset document**, `data/tilesets/tileset_<id>.json`, says what the tiles o
 | `animationFrames`, `animationSpeedMs`, `animationFrameStep` | The tile is placed animated; the frames are the tiles to its right. |
 | `tags` | Your own labels, for Lua rules (step 6) and tools. |
 
-Full reference: [tileset documents](../wiki/content/tilesets.md).
+You can also edit this in the game: `F1`, then the **Tilesets** panel, where each rectangle is one line such as `0,2 8x1 blocks tags=wall`. Full reference: [tileset documents](../wiki/content/tilesets.md).
 
 ## 4. Declare autotiles
 

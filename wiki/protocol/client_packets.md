@@ -40,7 +40,7 @@ stale_after: 2027-05-06T00:00:00Z
 | `c_plugin_msg`, `c_plugin_action`, `c_plugin_window_closed` | `PluginMessage`, `PluginAction`, `PluginWindowClosed` | A free-form message for a [plugin](/playbooks/write_a_server_plugin.md); a press of a plugin window's button (with the text of its inputs); closing a plugin window (capability `plugin_ui`) |
 | `c_tips` | `TipsControl` | The player turns new-player tips off, on, or has all of them shown again (`TipsAction.OFF/ON/RESET`); needs the `tips` capability. See [new-player tips](/systems/onboarding.md). |
 | `c_admin_req_catalog` | `RequestAdminCatalog` | Load content catalog for the F1 editor |
-| `c_admin_save_map/item/npc/spell/shop/resource/recipe/quest/event/common_event/animation` | `Save*Definition` | F1 live saves (validated first; [content pipeline](/content/content_pipeline.md)) |
+| `c_admin_save_map/item/npc/spell/shop/resource/recipe/quest/event/common_event/animation/tileset` | `Save*Definition` | F1 live saves (validated first; [content pipeline](/content/content_pipeline.md)) |
 | `c_admin_test_event` | `TestEventCommands` | Run unsaved event steps once for the editing admin (`EDIT_CONTENT`, validated first; [events](/systems/events_quests.md)) |
 | `c_admin_import_art` | `ImportGameArt` | Upload a PNG (`kind`, numeric `id`, Base64 bytes) to replace or add game art live (`EDIT_CONTENT`, validated by `GameAssets.importPng`) |
 

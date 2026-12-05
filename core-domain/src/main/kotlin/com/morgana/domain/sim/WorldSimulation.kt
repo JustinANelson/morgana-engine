@@ -1095,6 +1095,9 @@ class WorldSimulation(
 
     fun applyLiveAnimationEdit(editorCharacterId: String, animation: AnimationDefinition): List<WorldSimulationEvent> = applyLiveAnimationEditImpl(editorCharacterId, animation)
 
+    /** Replaces a tileset document (F1 Tilesets panel); needs EDIT_CONTENT. */
+    fun applyLiveTilesetEdit(editorCharacterId: String, tileset: com.morgana.domain.map.TilesetDefinition): List<WorldSimulationEvent> = applyLiveTilesetEditImpl(editorCharacterId, tileset)
+
     fun applyScriptEffect(effect: ScriptEffect): List<WorldSimulationEvent> = applyScriptEffectImpl(effect)
 
     /**

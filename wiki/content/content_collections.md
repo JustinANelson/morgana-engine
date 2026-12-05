@@ -33,5 +33,5 @@ JSON Schemas (generated, drift-tested): `docs/schemas/<directory>.schema.json`.
 | `tilesets` | `tileset_` | `TilesetDefinition` | none; the id is the `tilesetId` placements use ([tileset documents](/content/tilesets.md)) |
 
 Polymorphic values carry `"_type"`: tile attributes (`warp`, `blocked`, ...) and event commands (`dialogue`, `give_item`, ...). Unknown fields are reported as warnings (typos).
-The last two are files only for now (no F1 editor tab, not sent to clients) and are read by no combat module yet.
+`action_skills`, `weapon_sets` and `tilesets` are edited in F1 too (the **Action skills**, **Weapon sets** and **Tilesets** panels) and are sent to clients in the content catalog.
 Ordering tip: create referenced documents first. Rules: [validation rules](/content/validation_rules.md). Adding a type: [playbook](/playbooks/add_content_type.md).

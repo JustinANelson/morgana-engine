@@ -739,6 +739,11 @@ sealed interface ClientPacket {
     @SerialName("c_admin_save_animation")
     data class SaveAnimationDefinition(val animation: AnimationDefinition) : ClientPacket
 
+    /** Saves a tileset document (what a sheet's tiles are, its autotiles) from the F1 Tilesets panel. */
+    @Serializable
+    @SerialName("c_admin_save_tileset")
+    data class SaveTilesetDefinition(val tileset: com.morgana.domain.map.TilesetDefinition) : ClientPacket
+
     /** Uploads a PNG into the realm's `assets/` folder from the F1 Art panel, validated with `GameAssets` rules. */
     @Serializable
     @SerialName("c_admin_import_art")

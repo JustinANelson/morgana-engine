@@ -54,7 +54,9 @@ data class FormContext(
     val lifeVitalId: String = DEFAULT_LIFE_VITAL,
     val catalog: WorldContentCatalogDto = WorldContentCatalogDto(),
     /** The ids of the game's equipment slots (items name one with `equipSlot`). */
-    val slotIds: List<String> = com.morgana.domain.item.EquipmentSlot.CLASSIC.map { it.id }
+    val slotIds: List<String> = com.morgana.domain.item.EquipmentSlot.CLASSIC.map { it.id },
+    /** The tileset sheets the game has (built-in and its own), for the tileset form's next id. */
+    val tilesetSheetIds: List<Int> = emptyList()
 ) {
     /** The vitals a spell may cost: every vital except the life vital. */
     val costVitalIds: List<String> get() = vitalIds.filter { it != lifeVitalId }
@@ -89,6 +91,9 @@ interface ContentForm<T> {
 
     /** The first id to use when the catalog is empty. */
     val firstId: Int get() = 1
+
+    /** The id a new definition gets: one past the highest, or [firstId]. */
+    fun nextId(existing: List<T>, context: FormContext): Int = (existing.maxOfOrNull { idOf(it) } ?: (firstId - 1)) + 1
 
     /** A new definition with [id] and sensible defaults for the game described by [context]. */
     fun create(id: Int, context: FormContext): T
