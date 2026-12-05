@@ -27,8 +27,8 @@ object WorldMapTerrain {
     /** What one tile is: a warp, a wall or other block, water, or open ground. */
     fun classify(cell: MapCell?): Char = when {
         cell == null -> GRASS
-        cell.attribute is TileAttribute.Warp -> WARP
-        cell.attribute is TileAttribute.Blocked -> BLOCKED
+        cell.has<TileAttribute.Warp>() -> WARP
+        cell.isBlocked -> BLOCKED
         cell.layers[MapLayer.GROUND]?.srcTileX == 3 -> WATER
         else -> GRASS
     }

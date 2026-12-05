@@ -39,10 +39,10 @@ object TileShadowModel {
         val m1 = cell.layers[MapLayer.MASK_1]
         val m2 = cell.layers[MapLayer.MASK_2]
         if (m1 == null && m2 == null) return false
-        if (cell.attribute is TileAttribute.LightSource) return false
+        if (cell.has<TileAttribute.LightSource>()) return false
         val hasStandingMask = (m1 != null && !isFlatSurface(m1, tilesets)) || (m2 != null && !isFlatSurface(m2, tilesets))
         if (!hasStandingMask) return false
-        if (cell.attribute is TileAttribute.Blocked) return true
+        if (cell.isBlocked) return true
         // A doorway or archway base is passable, but it still has the rest of the prop above it.
         return hasUpper(map, tx, ty - 1)
     }

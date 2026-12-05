@@ -69,8 +69,7 @@ object WorldStateSystem : ItemUseHandler, ChatCommandHandler, GameSystem {
         val map = sim.maps[mapId] ?: return WorldObjectResult.Refused("There is no such place.")
         val tile = TileCoord(tileX, tileY)
         if (!map.isInBounds(tile)) return WorldObjectResult.Refused("That is outside the map.")
-        val attribute = map.getCell(tile)?.attribute
-        if (attribute != null && attribute != TileAttribute.None && attribute !is TileAttribute.LightSource) {
+        if (map.getCell(tile)?.attributes.orEmpty().any { it !is TileAttribute.LightSource }) {
             return WorldObjectResult.Refused("You cannot build on that.")
         }
         if (sim.worldObjectAt(mapId, tileX, tileY) != null) return WorldObjectResult.Refused("Something is already built there.")

@@ -85,7 +85,7 @@ internal fun WorldSimulation.movePlayerImpl(
         val crossing = layout.crossing(currentMap, targetCoord.x, targetCoord.y) ?: return emptyList()
         val dest = crossing.map
         val destCoord = TileCoord(crossing.tileX, crossing.tileY)
-        if (dest.getCell(destCoord)?.attribute is TileAttribute.Blocked) return emptyList()
+        if (dest.getCell(destCoord)?.isBlocked == true) return emptyList()
         if (mapNpcs[dest.id]?.any { it.isAlive && it.tileX == destCoord.x && it.tileY == destCoord.y } == true) return emptyList()
         val position = if (mode == MovementMode.SUB_TILE) {
             player.position.copy(
@@ -128,7 +128,7 @@ internal fun WorldSimulation.movePlayerImpl(
                 else -> targetCoord.y.coerceIn(0, neighborMap.height - 1)
             }
             val destCoord = TileCoord(destX, destY)
-            if (neighborMap.getCell(destCoord)?.attribute !is TileAttribute.Blocked) {
+            if (neighborMap.getCell(destCoord)?.isBlocked != true) {
                 val movedPlayer = player.copy(
                     position = WorldPosition.fromTile(
                         mapId = neighborMap.id,
@@ -204,9 +204,11 @@ internal fun WorldSimulation.movePlayerImpl(
     }
     var oldMapId = currentMap.id
 
-    // 3. Evaluate destination tile attributes (Warp, Slide, Shop, Bank)
-    val destAttr = currentMap.getCell(targetCoord)?.attribute ?: TileAttribute.None
-    when (destAttr) {
+    // 3. Evaluate destination tile attributes (Warp, Slide, Shop, Bank): each kind once, a warp first, in the tile's attribute order otherwise.
+    val destCell = currentMap.getCell(targetCoord)
+    val destAttrs = destCell?.attributes.orEmpty()
+    val destWarp = destCell?.find<TileAttribute.Warp>()
+    for (destAttr in if (destWarp != null) listOf(destWarp) else destAttrs.distinctBy { it::class }) when (destAttr) {
         is TileAttribute.Warp -> {
             val warped = warpedPlayer(updatedPlayer, destAttr.targetMapId, destAttr.targetX, destAttr.targetY, destAttr.targetDirection ?: direction, out)
             if (warped != null) {
@@ -222,7 +224,7 @@ internal fun WorldSimulation.movePlayerImpl(
         }
         is TileAttribute.Slide -> {
             val slideCoord = targetCoord.step(destAttr.direction)
-            if (currentMap.isInBounds(slideCoord) && currentMap.getCell(slideCoord)?.attribute !is TileAttribute.Blocked) {
+            if (currentMap.isInBounds(slideCoord) && currentMap.getCell(slideCoord)?.isBlocked != true) {
                 updatedPlayer = updatedPlayer.copy(
                     position = WorldPosition.fromTile(
                         mapId = currentMap.id,

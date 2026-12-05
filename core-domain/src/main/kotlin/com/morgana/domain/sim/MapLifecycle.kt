@@ -16,8 +16,7 @@ import com.morgana.domain.spatial.WorldPosition
 fun WorldSimulation.isStandable(mapId: Int, x: Int, y: Int): Boolean {
     val map = maps[mapId] ?: return false
     if (!map.isInBounds(TileCoord(x, y))) return false
-    val attribute = map.getCell(x, y)?.attribute
-    if (attribute is TileAttribute.Blocked) return false
+    if (map.getCell(x, y)?.isBlocked == true) return false
     return !isTileBlockedByObject(mapId, x, y)
 }
 

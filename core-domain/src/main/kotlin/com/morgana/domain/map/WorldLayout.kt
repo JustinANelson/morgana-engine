@@ -128,7 +128,7 @@ class WorldLayout(maps: Collection<MapDefinition>) {
         if (a.id !in byId || b.id !in byId) return emptyList()
         fun open(m: MapDefinition, wx: Int, wy: Int): Boolean {
             val c = m.getCell(wx - x0(m), wy - y0(m)) ?: return false
-            return c.attribute !is TileAttribute.Blocked
+            return !c.isBlocked
         }
         val out = ArrayList<WorldTile>()
         // Vertical border: a's east edge meets b's west edge, or the reverse.

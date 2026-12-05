@@ -30,7 +30,9 @@ import kotlin.io.path.writeText
  * * [palette]: every distinct tile placement of the map once, referred to by its **1-based** position (0 = nothing).
  * * [layers]: per layer, one string per map row of comma-separated palette numbers, `width` numbers each. A layer with
  *   nothing on it is left out.
- * * [attributes] and [attributeRows]: the same for tile attributes (0 = none); both left out when no tile has one.
+ * * [attributes] and [attributeRows]: the same for tile attributes (0 = none); both left out when no tile has one. A tile
+ *   with extra attributes ([com.morgana.domain.map.MapCell.extraAttributes]) joins their numbers with `+` after its main
+ *   one: `3+7` is attribute 3 plus attribute 7, `0+7` attribute 7 alone as an extra.
  *
  * Only the schema exporter uses this class; the serializer works on the JSON tree.
  */
@@ -82,7 +84,7 @@ object MapFileSerializer : JsonTransformingSerializer<MapDefinition>(MapDefiniti
         val attributes = ArrayList<JsonElement>()
         val attributeIndex = HashMap<JsonElement, Int>()
         val layerNumbers = MapLayer.entries.associateWith { IntArray(cells.size) }
-        val attributeNumbers = IntArray(cells.size)
+        val attributeEntries = Array(cells.size) { "0" }
         val usedLayers = HashSet<MapLayer>()
 
         cells.forEachIndexed { i, cellElement ->
@@ -94,20 +96,21 @@ object MapFileSerializer : JsonTransformingSerializer<MapDefinition>(MapDefiniti
                 layerNumbers.getValue(layer)[i] = paletteIndex.getOrPut(compact) { palette.add(compact); palette.size } // 1-based
                 usedLayers += layer
             }
+            fun number(a: JsonElement): Int = attributeIndex.getOrPut(a) { attributes.add(a); attributes.size } // 1-based
             val attribute = cell["attribute"]
-            if (attribute != null && !isNone(attribute)) {
-                attributeNumbers[i] = attributeIndex.getOrPut(attribute) { attributes.add(attribute); attributes.size }
-            }
+            val main = if (attribute != null && !isNone(attribute)) number(attribute) else 0
+            val extras = (cell["extraAttributes"] as? JsonArray).orEmpty().map { number(it) }
+            attributeEntries[i] = if (extras.isEmpty()) main.toString() else (listOf(main) + extras).joinToString("+")
         }
 
         val out = LinkedHashMap<String, JsonElement>()
         out["palette"] = JsonArray(palette)
         out["layers"] = JsonObject(
-            MapLayer.entries.filter { it in usedLayers }.associate { it.name to rows(layerNumbers.getValue(it), width) }
+            MapLayer.entries.filter { it in usedLayers }.associate { it.name to rows(layerNumbers.getValue(it).map { n -> n.toString() }, width) }
         )
         if (attributes.isNotEmpty()) {
             out["attributes"] = JsonArray(attributes)
-            out["attributeRows"] = rows(attributeNumbers, width)
+            out["attributeRows"] = rows(attributeEntries.asList(), width)
         }
         return JsonObject(out)
     }
@@ -117,10 +120,10 @@ object MapFileSerializer : JsonTransformingSerializer<MapDefinition>(MapDefiniti
         return JsonObject(obj.filter { (k, v) -> k in alwaysKept || placementDefaults[k] != v })
     }
 
-    private fun rows(numbers: IntArray, width: Int): JsonArray {
+    private fun rows(entries: List<String>, width: Int): JsonArray {
         val w = width.coerceAtLeast(1)
-        return JsonArray((numbers.indices step w).map { start ->
-            JsonPrimitive((start until minOf(start + w, numbers.size)).joinToString(",") { numbers[it].toString() })
+        return JsonArray((entries.indices step w).map { start ->
+            JsonPrimitive((start until minOf(start + w, entries.size)).joinToString(",") { entries[it] })
         })
     }
 
@@ -161,46 +164,70 @@ object MapFileSerializer : JsonTransformingSerializer<MapDefinition>(MapDefiniti
         for ((layerName, rowsElement) in layers) {
             layerGrids[layerName] = grid("tiles.layers.$layerName", rowsElement, width, height, palette.size)
         }
-        val attributeGrid = tiles["attributeRows"]?.let { grid("tiles.attributeRows", it, width, height, attributes.size) }
+        val attributeGrid = tiles["attributeRows"]?.let { stackGrid("tiles.attributeRows", it, width, height, attributes.size) }
         if (attributeGrid == null && attributes.isNotEmpty()) throw SerializationException("'tiles.attributes' without 'tiles.attributeRows'")
+        val noAttributes = intArrayOf(0)
 
         // Cells that look alike share one JsonObject, so even a 256 x 256 map costs little to expand.
         val shared = HashMap<List<Int>, JsonObject>()
         val layerNames = layerGrids.keys.toList()
         val grids = layerGrids.values.toList()
         return JsonArray(List(total) { i ->
-            val key = ArrayList<Int>(grids.size + 1)
+            val stack = attributeGrid?.get(i) ?: noAttributes
+            val key = ArrayList<Int>(grids.size + stack.size)
             for (g in grids) key.add(g[i])
-            key.add(attributeGrid?.get(i) ?: 0)
+            for (a in stack) key.add(a)
             shared.getOrPut(key) {
                 val cell = LinkedHashMap<String, JsonElement>()
                 val placed = LinkedHashMap<String, JsonElement>()
                 for (l in layerNames.indices) if (key[l] > 0) placed[layerNames[l]] = palette[key[l] - 1]
                 cell["layers"] = JsonObject(placed)
-                val a = key.last()
-                if (a > 0) cell["attribute"] = attributes[a - 1]
+                if (stack[0] > 0) cell["attribute"] = attributes[stack[0] - 1]
+                if (stack.size > 1) cell["extraAttributes"] = JsonArray((1 until stack.size).map { attributes[stack[it] - 1] })
                 JsonObject(cell)
             }
         })
     }
 
-    private fun grid(where: String, rowsElement: JsonElement, width: Int, height: Int, paletteSize: Int): IntArray {
+    /** Calls [each] with the cell index and text of every entry of a row list, checking the row count and widths. */
+    private inline fun entries(where: String, rowsElement: JsonElement, width: Int, height: Int, each: (index: Int, x: Int, y: Int, text: String) -> Unit) {
         val rows = rowsElement as? JsonArray ?: throw SerializationException("'$where' must be a list of row strings")
         if (rows.size != height) throw SerializationException("'$where' has ${rows.size} rows; the map is $height tall")
-        val out = IntArray(width * height)
         rows.forEachIndexed { y, rowElement ->
             val text = (rowElement as? JsonPrimitive)?.takeIf { it.isString }?.content
                 ?: throw SerializationException("'$where' row ${y + 1} must be a string of comma-separated numbers")
             val parts = text.split(',')
             if (parts.size != width) throw SerializationException("'$where' row ${y + 1} has ${parts.size} numbers; the map is $width wide")
-            parts.forEachIndexed { x, part ->
-                val n = part.trim().toIntOrNull()
-                    ?: throw SerializationException("'$where' row ${y + 1}, column ${x + 1}: '${part.trim()}' is not a number")
-                if (n !in 0..paletteSize) throw SerializationException("'$where' row ${y + 1}, column ${x + 1}: $n is not 0 or a number from 1 to $paletteSize")
-                out[y * width + x] = n
-            }
+            parts.forEachIndexed { x, part -> each(y * width + x, x, y, part.trim()) }
         }
+    }
+
+    private fun number(where: String, x: Int, y: Int, text: String, paletteSize: Int): Int {
+        val n = text.trim().toIntOrNull()
+            ?: throw SerializationException("'$where' row ${y + 1}, column ${x + 1}: '${text.trim()}' is not a number")
+        if (n !in 0..paletteSize) throw SerializationException("'$where' row ${y + 1}, column ${x + 1}: $n is not 0 or a number from 1 to $paletteSize")
+        return n
+    }
+
+    private fun grid(where: String, rowsElement: JsonElement, width: Int, height: Int, paletteSize: Int): IntArray {
+        val out = IntArray(width * height)
+        entries(where, rowsElement, width, height) { i, x, y, text -> out[i] = number(where, x, y, text, paletteSize) }
         return out
+    }
+
+    /** Like [grid], but an entry may stack numbers with `+` (a tile's main attribute, then its extras; only the first may be 0). */
+    private fun stackGrid(where: String, rowsElement: JsonElement, width: Int, height: Int, paletteSize: Int): Array<IntArray> {
+        val out = arrayOfNulls<IntArray>(width * height)
+        entries(where, rowsElement, width, height) { i, x, y, text ->
+            val parts = text.split('+')
+            val numbers = IntArray(parts.size) { k -> number(where, x, y, parts[k], paletteSize) }
+            for (k in 1 until numbers.size) if (numbers[k] == 0) {
+                throw SerializationException("'$where' row ${y + 1}, column ${x + 1}: an extra attribute after '+' cannot be 0")
+            }
+            out[i] = numbers
+        }
+        @Suppress("UNCHECKED_CAST")
+        return out as Array<IntArray>
     }
 
     private fun JsonObject.int(key: String, default: Int): Int =

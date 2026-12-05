@@ -35,6 +35,7 @@ class AttributePanel(stage: com.badlogic.gdx.scenes.scene2d.Stage, private val t
     private val hintLabel = theme.muted("")
     private val attributeOnly = VisCheckBox("Attribute only")
     private val overlay = VisCheckBox("Show on map")
+    private val stackAttribute = VisCheckBox("Add to the tile's attributes")
 
     private var kind: AttributeKind = AttributeKind.NONE
     private var values: MutableMap<String, String> = linkedMapOf()
@@ -62,6 +63,11 @@ class AttributePanel(stage: com.badlogic.gdx.scenes.scene2d.Stage, private val t
         attributeOnly.addListener(object : ChangeListener() {
             override fun changed(event: ChangeEvent?, actor: Actor?) { editor.attributeOnly = attributeOnly.isChecked }
         })
+        stackAttribute.isChecked = editor.stackAttribute
+        stackAttribute.addListener(object : ChangeListener() {
+            override fun changed(event: ChangeEvent?, actor: Actor?) { editor.stackAttribute = stackAttribute.isChecked }
+        })
+        theme.tip(stackAttribute, "Keep what the tile already does and add this (a light on a shop, a sound on a warp). A tile holds one of each kind; right-click with Attribute only clears them all.")
         overlay.isChecked = worldState.showAttributeOverlay
         overlay.addListener(object : ChangeListener() {
             override fun changed(event: ChangeEvent?, actor: Actor?) { worldState.showAttributeOverlay = overlay.isChecked }
@@ -77,6 +83,7 @@ class AttributePanel(stage: com.badlogic.gdx.scenes.scene2d.Stage, private val t
         problemLabel.setWrap(true)
         root.add(problemLabel).growX().minWidth(0f).row()
         root.add(attributeOnly).left().fill(false, false).row()
+        root.add(stackAttribute).left().fill(false, false).row()
         root.add(overlay).left().fill(false, false).row()
         root.add(wrapped("Left-click paints, right-click erases.")).growX().minWidth(0f).row()
         root.add(theme.heading("NPC spawn")).growX().padTop(6f).row()
@@ -104,6 +111,7 @@ class AttributePanel(stage: com.badlogic.gdx.scenes.scene2d.Stage, private val t
         }
         overlay.isChecked = worldState.showAttributeOverlay
         attributeOnly.isChecked = editor.attributeOnly
+        stackAttribute.isChecked = editor.stackAttribute
     }
 
     private fun loadFrom(attribute: com.morgana.domain.map.TileAttribute) {

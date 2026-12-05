@@ -162,7 +162,7 @@ object QuestGuides {
             val mWX = m.worldX ?: continue
             val mWY = m.worldY ?: continue
             for (y in 0 until m.height) for (x in 0 until m.width) {
-                val warp = m.cells[y * m.width + x].attribute as? TileAttribute.Warp ?: continue
+                val warp = m.cells[y * m.width + x].find<TileAttribute.Warp>() ?: continue
                 if (warp.targetMapId in seamless) continue
                 val reachedTarget = if (warp.targetMapId in targets) warp.targetMapId else firstHop(maps, warp.targetMapId, targets)?.target
                 if (reachedTarget != null) {
@@ -181,7 +181,7 @@ object QuestGuides {
     /** The maps where an objective's target can be found: spawns for NPCs, resource nodes, or the map itself. */
     fun mapsHolding(maps: Map<Int, MapDefinition>, type: QuestObjectiveType, targetId: Int): Set<Int> = when (type) {
         QuestObjectiveType.KILL_NPC, QuestObjectiveType.TALK_TO_NPC -> maps.values.filter { m -> m.npcSpawns.any { it.npcId == targetId } }.map { it.id }.toSet()
-        QuestObjectiveType.HARVEST_RESOURCE -> maps.values.filter { m -> m.cells.any { (it.attribute as? TileAttribute.ResourceNode)?.resourceId == targetId } }.map { it.id }.toSet()
+        QuestObjectiveType.HARVEST_RESOURCE -> maps.values.filter { m -> m.cells.any { (it.find<TileAttribute.ResourceNode>())?.resourceId == targetId } }.map { it.id }.toSet()
         QuestObjectiveType.VISIT_MAP -> if (targetId in maps) setOf(targetId) else emptySet()
         QuestObjectiveType.COLLECT_ITEM, QuestObjectiveType.CRAFT_RECIPE -> emptySet()
     }
@@ -191,7 +191,7 @@ object QuestGuides {
             map.npcSpawns.filter { it.npcId == targetId }.map { it.spawnX to it.spawnY }
         QuestObjectiveType.HARVEST_RESOURCE -> buildList {
             for (y in 0 until map.height) for (x in 0 until map.width) {
-                if ((map.cells[y * map.width + x].attribute as? TileAttribute.ResourceNode)?.resourceId == targetId) {
+                if ((map.cells[y * map.width + x].find<TileAttribute.ResourceNode>())?.resourceId == targetId) {
                     add(x to y)
                 }
             }
@@ -227,7 +227,7 @@ object QuestGuides {
         val n = map.neighbors
         val out = sortedSetOf<Int>()
         for (id in listOf(n.northMapId, n.southMapId, n.eastMapId, n.westMapId)) if (id != 0) out.add(id)
-        for (cell in map.cells) (cell.attribute as? TileAttribute.Warp)?.let { out.add(it.targetMapId) }
+        for (cell in map.cells) (cell.find<TileAttribute.Warp>())?.let { out.add(it.targetMapId) }
         return out.toList()
     }
 
@@ -235,9 +235,9 @@ object QuestGuides {
     private fun exits(map: MapDefinition, hop: Int): List<Pair<Int, Int>> {
         val tiles = mutableListOf<Pair<Int, Int>>()
         for (y in 0 until map.height) for (x in 0 until map.width) {
-            if ((map.cells[y * map.width + x].attribute as? TileAttribute.Warp)?.targetMapId == hop) tiles.add(x to y)
+            if ((map.cells[y * map.width + x].find<TileAttribute.Warp>())?.targetMapId == hop) tiles.add(x to y)
         }
-        fun open(x: Int, y: Int) = map.cells[y * map.width + x].attribute !is TileAttribute.Blocked
+        fun open(x: Int, y: Int) = !map.cells[y * map.width + x].isBlocked
         val n = map.neighbors
         if (n.northMapId == hop) for (x in 0 until map.width) if (open(x, 0)) tiles.add(x to 0)
         if (n.southMapId == hop) for (x in 0 until map.width) if (open(x, map.height - 1)) tiles.add(x to map.height - 1)

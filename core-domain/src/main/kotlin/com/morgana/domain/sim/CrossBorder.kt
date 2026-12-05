@@ -112,7 +112,7 @@ internal fun WorldSimulation.walkableThrough(
 ): Boolean {
     if (map.isInBounds(from) && map.isInBounds(to)) return map.canTraverse(from, to, dir, isNpc = isNpc)
     val cell = cellThrough(map, to.x, to.y) ?: return false
-    return cell.attribute !is com.morgana.domain.map.TileAttribute.Blocked
+    return !cell.isBlocked
 }
 
 /** Whether a living body (a monster, or a player) stands on tile ([tx], [ty]) of [map], counting the other side of a border. */

@@ -147,7 +147,7 @@ object TerritorySystem : WorldObjectGate, com.morgana.domain.sim.StanceForcer, c
         val map = sim.maps[mapId] ?: return false
         if (map.npcSpawns.any { maxOf(kotlin.math.abs(it.spawnX - x), kotlin.math.abs(it.spawnY - y)) <= radius }) return true
         for (dy in -radius..radius) for (dx in -radius..radius) {
-            if (map.getCell(TileCoord(x + dx, y + dy))?.attribute is TileAttribute.ResourceNode) return true
+            if (map.getCell(TileCoord(x + dx, y + dy))?.has<TileAttribute.ResourceNode>() == true) return true
         }
         return false
     }

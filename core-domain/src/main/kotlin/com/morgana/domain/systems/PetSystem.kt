@@ -191,7 +191,7 @@ private fun WorldSimulation.placePet(owner: CharacterState, def: com.morgana.dom
     val ox = owner.position.tileX
     val oy = owner.position.tileY
     val spot = listOf(-1 to 0, 1 to 0, 0 to 1, 0 to -1, -1 to 1, 1 to 1).map { (dx, dy) -> ox + dx to oy + dy }
-        .firstOrNull { (x, y) -> map.isInBounds(x, y) && map.getCell(x, y)?.attribute !is TileAttribute.Blocked } ?: (ox to oy)
+        .firstOrNull { (x, y) -> map.isInBounds(x, y) && map.getCell(x, y)?.isBlocked != true } ?: (ox to oy)
     val state = owner.pets[def.id]
     val pet = MapNpcInstance(
         instanceId = petInstanceId(owner.id), spawnSlotIndex = -1, npcId = def.id, mapId = map.id,

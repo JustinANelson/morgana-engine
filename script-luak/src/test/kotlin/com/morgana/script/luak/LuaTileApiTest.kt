@@ -86,6 +86,23 @@ class LuaTileApiTest {
     }
 
     @Test
+    fun `scripts see every attribute of a tile and set turned tiles`() {
+        val sim = world()
+        val map = sim.maps.getValue(1)
+        sim.registerMap(map.withCell(3, 3, MapCell(attribute = TileAttribute.ShopTile(4), extraAttributes = listOf(TileAttribute.LightSource(64f, "#FFAA00", 0.8f, flicker = true)))))
+        sim.load("stack.lua", """
+            register.tick{ every = 1, run = function(world)
+              if world.get_state("done") then return end
+              local t = world.get_tile(1, 3, 3)
+              world.set_tile(1, 1, 1, "ground", { tileset = 1, x = 2, y = 0, flip_x = true, rotation = 90 })
+              world.set_state("done", { main = t.attribute.type, count = tostring(#t.attributes), first = t.attributes[1].type, second = t.attributes[2].type })
+            end }""")
+        repeat(3) { sim.stepTick() }
+        assertEquals(mapOf("main" to "shop", "count" to "2", "first" to "shop", "second" to "light_source"), sim.state("done"))
+        assertEquals(TilePlacement(tilesetId = 1, srcTileX = 2, srcTileY = 0, flipX = true, rotation = 90), sim.maps.getValue(1).getCell(1, 1)!!.layers[MapLayer.GROUND])
+    }
+
+    @Test
     fun `bad tile changes are script errors, not silent`() {
         val sim = world()
         for ((name, call) in listOf(

@@ -323,8 +323,17 @@ object ContentValidator {
                         error(col, m.id, "/cells/$index/layers/${layer.name}/$field", "invalid_tile_transform", message)
                     }
                 }
-                val p = "/cells/$index/attribute"
-                when (val a = cell.attribute) {
+                // The main attribute and any extras, each checked the same way; extras are never `none` and never repeat a type.
+                val seenTypes = HashSet<kotlin.reflect.KClass<out TileAttribute>>()
+                if (cell.attribute != TileAttribute.None) seenTypes += cell.attribute::class
+                cell.extraAttributes.forEachIndexed { k, extra ->
+                    val ep = "/cells/$index/extraAttributes/$k"
+                    if (extra == TileAttribute.None) error(col, m.id, ep, "invalid_extra_attribute", "An extra attribute cannot be 'none'")
+                    else if (!seenTypes.add(extra::class)) error(col, m.id, ep, "duplicate_tile_attribute", "The tile already has a '${com.morgana.domain.script.ScriptTileAttributes.typeOf(extra)}' attribute")
+                }
+                val checked = listOf("/cells/$index/attribute" to cell.attribute) +
+                    cell.extraAttributes.mapIndexed { k, extra -> "/cells/$index/extraAttributes/$k" to extra }
+                for ((p, attr) in checked) when (val a = attr) {
                     is TileAttribute.Warp -> {
                         val dest = cat.maps[a.targetMapId]
                         if (dest == null) mapLink(col, m.id, p, a.targetMapId, "Warp")

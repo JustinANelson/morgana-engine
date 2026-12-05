@@ -94,6 +94,12 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
     /** Attribute painted along with (or, with [attributeOnly], instead of) tile graphics. */
     var attribute: TileAttribute = TileAttribute.None
     var attributeOnly: Boolean = false
+
+    /**
+     * When set, painting adds [attribute] to the tile's attributes ([MapCell.extraAttributes]) instead of replacing its main
+     * one: an attribute of the same kind already on the tile is replaced, and a tile with no attribute gets it as its main one.
+     */
+    var stackAttribute: Boolean = false
     var npcSpawnId: Int = 4
 
     /**
@@ -341,17 +347,23 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
         return d.copy(cells = cells)
     }
 
+    /** [cell] with the brush's attribute painted on it: replacing the main one, or added to the stack ([stackAttribute]). */
+    private fun withBrushAttribute(cell: MapCell): MapCell {
+        if (!stackAttribute || attribute == TileAttribute.None) return cell.copy(attribute = attribute, extraAttributes = if (attribute == TileAttribute.None) emptyList() else cell.extraAttributes.filter { it::class != attribute::class })
+        return when {
+            cell.attribute == TileAttribute.None || cell.attribute::class == attribute::class -> cell.copy(attribute = attribute)
+            else -> cell.copy(extraAttributes = cell.extraAttributes.filter { it::class != attribute::class } + attribute)
+        }
+    }
+
     private fun paintedCell(cell: MapCell, placement: TilePlacement): MapCell {
-        if (attributeOnly) return cell.copy(attribute = attribute)
+        if (attributeOnly) return withBrushAttribute(cell)
         val layers = cell.layers + (layer to placement)
         val tileBlocks = cell.attribute == TileAttribute.None && tilesets().propertiesOf(placement)?.blocks == true
+        if (attribute != TileAttribute.None) return withBrushAttribute(cell.copy(layers = layers))
         return cell.copy(
             layers = layers,
-            attribute = when {
-                attribute != TileAttribute.None -> attribute
-                tileBlocks -> TileAttribute.Blocked
-                else -> cell.attribute
-            }
+            attribute = if (tileBlocks) TileAttribute.Blocked else cell.attribute
         )
     }
 
@@ -361,9 +373,11 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
         // A cell blocked only because of the tile being erased opens up again.
         val unblock = cell.attribute == TileAttribute.Blocked && cell.layers[layer]?.let { catalog.propertiesOf(it)?.blocks } == true &&
             !catalog.blocks(cell.copy(layers = layers))
+        val clearAttributes = attributeOnly || attribute != TileAttribute.None
         return cell.copy(
             layers = layers,
-            attribute = if (attributeOnly || attribute != TileAttribute.None || unblock) TileAttribute.None else cell.attribute
+            attribute = if (clearAttributes || unblock) TileAttribute.None else cell.attribute,
+            extraAttributes = if (clearAttributes) emptyList() else cell.extraAttributes
         )
     }
 

@@ -51,7 +51,11 @@ internal fun WorldSimulation.playerInteractFacingImpl(characterId: String): List
     // 1. Check facing tile attributes (KeyDoor, ResourceNode, ShopTile, BankTile)
     val cell = fMap.getCell(fTile)
     if (cell != null) {
-        when (val attr = cell.attribute) {
+        // The first attribute of the tile that can be used (a door, a resource, a shop or a bank).
+        val usable = cell.attributes.firstOrNull {
+            it is TileAttribute.KeyDoor || it is TileAttribute.ResourceNode || it is TileAttribute.ShopTile || it is TileAttribute.BankTile
+        }
+        when (val attr = usable) {
             is TileAttribute.KeyDoor -> {
                 if (player.inventory.hasItem(attr.keyItemId, 1)) {
                     if (attr.consumeKey) {

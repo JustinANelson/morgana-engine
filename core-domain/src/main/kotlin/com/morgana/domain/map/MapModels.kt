@@ -265,13 +265,41 @@ data class MapNpcSpawnSlot(
 )
 
 /**
- * Single grid cell on a map containing layer placements and a tile attribute.
+ * Single grid cell on a map: layer placements, its main tile [attribute] and any [extraAttributes] (a light over a shop
+ * counter, a sound on a warp, `npc_avoid` on a trap). Rules read every attribute: a step needs all of them to allow it
+ * ([MapDefinition.canTraverse], [isBlocked]), and an effect uses the first attribute of its kind ([find]).
  */
 @Serializable
 data class MapCell(
     val layers: Map<MapLayer, TilePlacement> = emptyMap(),
-    val attribute: TileAttribute = TileAttribute.None
-)
+    val attribute: TileAttribute = TileAttribute.None,
+    /** More attributes on the same tile, after [attribute]; never `none`, and at most one of each type (validated). */
+    val extraAttributes: List<TileAttribute> = emptyList()
+) {
+    /** Every attribute of the tile, the main one first, without `none`. */
+    val attributes: List<TileAttribute>
+        get() = when {
+            extraAttributes.isEmpty() -> if (attribute == TileAttribute.None) emptyList() else listOf(attribute)
+            attribute == TileAttribute.None -> extraAttributes.filter { it != TileAttribute.None }
+            else -> listOf(attribute) + extraAttributes.filter { it != TileAttribute.None }
+        }
+
+    /** True when any attribute of the tile is `blocked`. */
+    val isBlocked: Boolean
+        get() = attribute == TileAttribute.Blocked || (extraAttributes.isNotEmpty() && extraAttributes.any { it == TileAttribute.Blocked })
+
+    /** The first attribute of type [T] (the main attribute first), or null. */
+    inline fun <reified T : TileAttribute> find(): T? =
+        (attribute as? T) ?: if (extraAttributes.isEmpty()) null else extraAttributes.firstNotNullOfOrNull { it as? T }
+
+    /** True when the tile has an attribute of type [T]. */
+    inline fun <reified T : TileAttribute> has(): Boolean = find<T>() != null
+
+    /** The generated text without [extraAttributes] while there are none, so replay content fingerprints of older maps do not change. */
+    override fun toString(): String =
+        if (extraAttributes.isEmpty()) "MapCell(layers=$layers, attribute=$attribute)"
+        else "MapCell(layers=$layers, attribute=$attribute, extraAttributes=$extraAttributes)"
+}
 
 /**
  * Complete authoritative map definition (serializable to JSON/MongoDB and editable live via F1).
@@ -365,19 +393,21 @@ data class MapDefinition(
         if (!isInBounds(to)) return false
         val sourceCell = getCell(from)
         if (sourceCell != null) {
-            val srcAttr = sourceCell.attribute
-            if (srcAttr is TileAttribute.DirectionalBlock && srcAttr.isExitBlocked(direction)) {
-                return false
+            for (srcAttr in sourceCell.attributes) {
+                if (srcAttr is TileAttribute.DirectionalBlock && srcAttr.isExitBlocked(direction)) return false
             }
         }
         val targetCell = getCell(to) ?: return false
-        return when (val attr = targetCell.attribute) {
-            is TileAttribute.Blocked -> false
-            is TileAttribute.DirectionalBlock -> !attr.isEntryBlockedFrom(direction)
-            is TileAttribute.NpcAvoid -> !isNpc
-            is TileAttribute.KeyDoor -> to in unlockedDoors
-            is TileAttribute.ResourceNode -> to in depletedResources
-            else -> true
+        // Every attribute of the tile must allow the step.
+        return targetCell.attributes.all { attr ->
+            when (attr) {
+                is TileAttribute.Blocked -> false
+                is TileAttribute.DirectionalBlock -> !attr.isEntryBlockedFrom(direction)
+                is TileAttribute.NpcAvoid -> !isNpc
+                is TileAttribute.KeyDoor -> to in unlockedDoors
+                is TileAttribute.ResourceNode -> to in depletedResources
+                else -> true
+            }
         }
     }
 }

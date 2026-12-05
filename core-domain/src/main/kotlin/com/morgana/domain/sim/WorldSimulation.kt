@@ -641,8 +641,8 @@ class WorldSimulation(
         for (y in 0 until map.height) {
             for (x in 0 until map.width) {
                 val cell = map.getCell(x, y) ?: continue
-                val attr = cell.attribute
-                if (attr is TileAttribute.ResourceNode) {
+                val attr = cell.find<TileAttribute.ResourceNode>()
+                if (attr != null) {
                     val resDef = resources[attr.resourceId]
                     val maxHealth = resDef?.maxHealth ?: 3
                     val coord = TileCoord(x, y)
@@ -917,7 +917,7 @@ class WorldSimulation(
         val targetCoord = TileCoord(targetX, targetY)
         if (!map.isInBounds(targetCoord)) return emptyList()
         val targetCell = map.getCell(targetX, targetY) ?: return emptyList()
-        if (targetCell.attribute is TileAttribute.Blocked) return emptyList()
+        if (targetCell.isBlocked) return emptyList()
 
         val dx = targetX - player.position.tileX
         val dy = targetY - player.position.tileY
@@ -1319,11 +1319,13 @@ class WorldSimulation(
         override fun isWalkable(mapId: Int, x: Int, y: Int): Boolean {
             val cell = maps[mapId]?.getCell(x, y) ?: return false
             val coord = com.morgana.domain.spatial.TileCoord(x, y)
-            val open = when (cell.attribute) {
-                com.morgana.domain.map.TileAttribute.Blocked -> false
-                is com.morgana.domain.map.TileAttribute.KeyDoor -> unlockedDoors[mapId]?.containsKey(coord) == true
-                is com.morgana.domain.map.TileAttribute.ResourceNode -> mapResources[mapId]?.get(coord)?.depleted == true
-                else -> true
+            val open = cell.attributes.all { attr ->
+                when (attr) {
+                    com.morgana.domain.map.TileAttribute.Blocked -> false
+                    is com.morgana.domain.map.TileAttribute.KeyDoor -> unlockedDoors[mapId]?.containsKey(coord) == true
+                    is com.morgana.domain.map.TileAttribute.ResourceNode -> mapResources[mapId]?.get(coord)?.depleted == true
+                    else -> true
+                }
             }
             return open && !isTileBlockedByObject(mapId, x, y)
         }
@@ -1341,7 +1343,7 @@ class WorldSimulation(
         override fun lineOfSight(mapId: Int, x0: Int, y0: Int, x1: Int, y1: Int): Boolean {
             val map = maps[mapId] ?: return false
             return com.morgana.domain.script.ScriptTileQueries.lineOfSight(map, x0, y0, x1, y1) { x, y ->
-                map.getCell(x, y)?.attribute == com.morgana.domain.map.TileAttribute.Blocked || isTileBlockedByObject(mapId, x, y)
+                map.getCell(x, y)?.isBlocked == true || isTileBlockedByObject(mapId, x, y)
             }
         }
 

@@ -133,6 +133,22 @@ class MapFileFormatTest {
     }
 
     @Test
+    fun `stacked attributes are written as numbers joined with a plus and read back`() {
+        val light = TileAttribute.LightSource(96f, "#FFAA00", 0.8f, flicker = false)
+        val base = MapDefinition(id = 2, name = "Stack", width = 5, height = 5)
+        val map = base
+            .withCell(0, 0, MapCell(attribute = TileAttribute.ShopTile(3), extraAttributes = listOf(light)), bumpRevision = false)
+            .withCell(1, 0, MapCell(extraAttributes = listOf(light)), bumpRevision = false)
+            .withCell(2, 0, MapCell(attribute = TileAttribute.Blocked), bumpRevision = false)
+        val text = write(map)
+        val rows = Json.parseToJsonElement(text).jsonObject.getValue("tiles").jsonObject.getValue("attributeRows").jsonArray
+        assertEquals("1+2,0+2,3,0,0", rows[0].jsonPrimitive.content)
+        assertEquals(map, read(text))
+        val bad = text.replace("\"1+2,0+2,3,0,0\"", "\"1+0,0,0,0,0\"")
+        assertTrue("cannot be 0" in assertThrows(SerializationException::class.java) { read(bad) }.message.orEmpty())
+    }
+
+    @Test
     fun `a file with both cells and tiles is refused`() {
         val root = Json.parseToJsonElement(write(sampleMap())).jsonObject.toMutableMap()
         root["cells"] = JsonArray(emptyList())

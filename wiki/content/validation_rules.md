@@ -32,6 +32,8 @@ Each issue has: `severity` (ERROR blocks, WARNING advises), `collection`, `id`, 
 | `invalid_color` | ERROR | Not `#RRGGBB`/`#RRGGBBAA` |
 | `self_reference` | ERROR | Quest requires itself |
 | `non_reciprocal_neighbor` | WARNING | Map A links to B but B does not link back |
+| `invalid_tile_animation` / `invalid_tile_transform` | ERROR | A placement's animation values out of range; a `rotation` other than 0, 90, 180 or 270 |
+| `invalid_extra_attribute` / `duplicate_tile_attribute` | ERROR | A tile's `extraAttributes` holds `none`, or a second attribute of a kind the tile already has |
 | `suspicious_stack` / `suspicious_value` | WARNING | `stackable` with `maxStack < 2`; AoE radius < 1 |
 
 Action skills and weapon sets have their own codes (`free_cycle`, `unreachable_skill`, `ambiguous_input`, `outside_active_window` and more): see [action-combat content](/domain/action_combat_content.md).

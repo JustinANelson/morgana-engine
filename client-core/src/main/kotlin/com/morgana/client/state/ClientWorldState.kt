@@ -896,11 +896,12 @@ class ClientWorldState {
             return if (behavior == NpcBehavior.ATTACK_ON_SIGHT || behavior == NpcBehavior.GUARD) FacingTarget.HOSTILE_NPC
             else FacingTarget.FRIENDLY_NPC
         }
-        return when (map.getCell(tx, ty)?.attribute) {
-            is TileAttribute.ResourceNode -> FacingTarget.RESOURCE
-            is TileAttribute.ShopTile -> FacingTarget.SHOP
-            is TileAttribute.BankTile -> FacingTarget.BANK
-            is TileAttribute.KeyDoor -> FacingTarget.DOOR
+        val cell = map.getCell(tx, ty) ?: return FacingTarget.NOTHING
+        return when {
+            cell.has<TileAttribute.ResourceNode>() -> FacingTarget.RESOURCE
+            cell.has<TileAttribute.ShopTile>() -> FacingTarget.SHOP
+            cell.has<TileAttribute.BankTile>() -> FacingTarget.BANK
+            cell.has<TileAttribute.KeyDoor>() -> FacingTarget.DOOR
             else -> FacingTarget.NOTHING
         }
     }
@@ -1812,11 +1813,11 @@ class ClientWorldState {
      * coordinates, possibly outside it) is a walkable tile of the active map or of a neighbour.
      */
     private fun openAcrossBorder(active: MapDefinition, tile: TileCoord): Boolean {
-        if (active.isInBounds(tile)) return active.getCell(tile)?.attribute !is TileAttribute.Blocked
+        if (active.isInBounds(tile)) return active.getCell(tile)?.isBlocked != true
         for ((id, offset) in neighborOffsets) {
             val other = neighborMaps[id] ?: continue
             val cell = other.getCell(tile.x - offset.x, tile.y - offset.y) ?: continue
-            return cell.attribute !is TileAttribute.Blocked
+            return !cell.isBlocked
         }
         return false
     }
@@ -2175,7 +2176,7 @@ class ClientWorldState {
         if (dir.dx == 0 && dir.dy == 0) return null
         return (jumpDef.maxRangeTiles downTo 1).firstNotNullOfOrNull { step ->
             val c = TileCoord(ch.position.tileX + dir.dx * step, ch.position.tileY + dir.dy * step)
-            if (map.isInBounds(c) && map.getCell(c.x, c.y)?.attribute !is com.morgana.domain.map.TileAttribute.Blocked) c else null
+            if (map.isInBounds(c) && map.getCell(c.x, c.y)?.isBlocked != true) c else null
         }
     }
 

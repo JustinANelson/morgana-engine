@@ -11,7 +11,7 @@ import com.morgana.domain.spatial.Direction
 import com.morgana.domain.spatial.TileCoord
 
 /**
- * One map tile as a script sees it (`world.get_tile`): the placements on each layer, the cell's attribute, and what the
+ * One map tile as a script sees it (`world.get_tile`): the placements on each layer, the cell's attribute (and [extraAttributes]), and what the
  * tileset documents say about its tiles ([tags] gathered from every layer; [material] and [blocks] as the top-most tile
  * that says gives them). [edited] is true when a script has changed the tile since the map was loaded.
  */
@@ -24,7 +24,8 @@ data class ScriptTileSnapshot(
     val tags: Set<String> = emptySet(),
     val material: String = "",
     val blocks: Boolean = false,
-    val edited: Boolean = false
+    val edited: Boolean = false,
+    val extraAttributes: List<TileAttribute> = emptyList()
 ) {
     companion object {
         /** The snapshot of [cell], with tileset properties from [propertiesOf] (null when a tile's tileset has no document). */
@@ -42,7 +43,7 @@ data class ScriptTileSnapshot(
                 if (material.isEmpty() && props.material.isNotEmpty()) material = props.material
                 if (props.blocks) blocks = true
             }
-            return ScriptTileSnapshot(mapId, x, y, cell.layers, cell.attribute, tags, material, blocks, edited)
+            return ScriptTileSnapshot(mapId, x, y, cell.layers, cell.attribute, tags, material, blocks, edited, cell.extraAttributes)
         }
     }
 }

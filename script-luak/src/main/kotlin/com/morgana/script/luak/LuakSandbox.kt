@@ -581,7 +581,7 @@ object LuakSandbox {
      * runtime (`set_tile`, `set_tile_attribute`, `restore_tile`, effects that need the `tiles` capability). Coordinates are tiles.
      */
     private fun bindTiles(world: LuaTable, worldView: ScriptWorldView, effectsOut: MutableList<ScriptEffect>) {
-        // world.get_tile(map_id, x, y): { map_id, x, y, layers = { ground = { tileset, x, y, frames, speed_ms, frame_step, roof_group }, ... },
+        // world.get_tile(map_id, x, y): { map_id, x, y, layers = { ground = { tileset, x, y, frames, speed_ms, frame_step, roof_group, flip_x, flip_y, rotation }, ... }, attributes = { ... },
         // attribute = { type = "blocked", ... }, tags = { door = true }, material, blocks, edited }, or nil off the map.
         world.set("get_tile", object : ThreeArgFunction() {
             override fun call(a: LuaValue?, b: LuaValue?, c: LuaValue?): LuaValue? =
@@ -612,7 +612,7 @@ object LuakSandbox {
             override fun invoke(args: Varargs): Varargs =
                 LuaValue.valueOf(worldView.lineOfSight(args.checkint(1), args.checkint(2), args.checkint(3), args.checkint(4), args.checkint(5))) ?: LuaValue.FALSE
         })
-        // world.set_tile(map_id, x, y, layer, { tileset =, x =, y =, frames =, speed_ms =, frame_step =, roof_group = }) or nil to clear the layer.
+        // world.set_tile(map_id, x, y, layer, { tileset =, x =, y =, frames =, speed_ms =, frame_step =, roof_group =, flip_x =, flip_y =, rotation = }) or nil to clear the layer.
         world.set("set_tile", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 val layer = layerOf(args.checkjstring(4))
@@ -652,6 +652,7 @@ object LuakSandbox {
 
     private fun placementOf(t: LuaValue): com.morgana.domain.map.TilePlacement {
         fun int(key: String, default: Int): Int = t.get(key).let { if (it != null && it.isnumber()) it.toint() else default }
+        fun bool(key: String): Boolean = t.get(key).let { it != null && it.isboolean() && it.toboolean() }
         val placement = com.morgana.domain.map.TilePlacement(
             tilesetId = int("tileset", 0),
             srcTileX = int("x", -1),
@@ -659,11 +660,15 @@ object LuakSandbox {
             animationFrames = int("frames", 1),
             animationSpeedMs = int("speed_ms", 250),
             animationFrameStep = int("frame_step", 1),
-            roofGroupId = int("roof_group", 0)
+            roofGroupId = int("roof_group", 0),
+            flipX = bool("flip_x"),
+            flipY = bool("flip_y"),
+            rotation = int("rotation", 0)
         )
         if (placement.tilesetId < 1) throw LuaError("world.set_tile: tileset must be a tileset id (1 or more)")
         if (placement.srcTileX < 0 || placement.srcTileY < 0) throw LuaError("world.set_tile: give the tile's x and y on the sheet (0 or more)")
         com.morgana.domain.map.TileAnimation.problems(placement).firstOrNull()?.let { throw LuaError("world.set_tile: ${it.second}") }
+        com.morgana.domain.map.TileTransform.problems(placement).firstOrNull()?.let { throw LuaError("world.set_tile: ${it.second}") }
         return placement
     }
 
@@ -683,10 +688,21 @@ object LuakSandbox {
             l.set("speed_ms", LuaValue.valueOf(p.animationSpeedMs))
             l.set("frame_step", LuaValue.valueOf(p.animationFrameStep))
             l.set("roof_group", LuaValue.valueOf(p.roofGroupId))
+            l.set("flip_x", LuaValue.valueOf(p.flipX))
+            l.set("flip_y", LuaValue.valueOf(p.flipY))
+            l.set("rotation", LuaValue.valueOf(p.rotation))
             layers.set(layer.name.lowercase(), l)
         }
         t.set("layers", layers)
         t.set("attribute", treeToLua(com.morgana.domain.script.ScriptTileAttributes.toTree(tile.attribute)))
+        // Every attribute of the tile in order (the main one first, `none` left out): a tile can carry several.
+        val all = LuaValue.tableOf()
+        var n = 1
+        for (a in listOf(tile.attribute) + tile.extraAttributes) {
+            if (a == com.morgana.domain.map.TileAttribute.None) continue
+            all.set(n++, treeToLua(com.morgana.domain.script.ScriptTileAttributes.toTree(a)))
+        }
+        t.set("attributes", all)
         val tags = LuaValue.tableOf()
         for (tag in tile.tags) tags.set(tag, LuaValue.TRUE)
         t.set("tags", tags)

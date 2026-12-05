@@ -86,8 +86,8 @@ class WorldPostProcessor {
                 val ry = ((map.height - 1 - ty) * ts).toFloat()
                 if (ry < worldBottom || ry > worldTop) continue
                 for (tx in x0..x1) {
-                    val attr = map.getCell(tx, ty)?.attribute
-                    if (attr is TileAttribute.LightSource) {
+                    val attr = map.getCell(tx, ty)?.find<TileAttribute.LightSource>()
+                    if (attr != null) {
                         val c = runCatching { Color.valueOf(attr.colorHex.removePrefix("#")) }.getOrDefault(Color.ORANGE)
                         val flicker = if (attr.flicker) 1f + 0.05f * kotlin.math.sin(time * 7f + tx * 1.7f + ty) else 1f
                         val r = attr.radiusPixels * 1.6f * flicker

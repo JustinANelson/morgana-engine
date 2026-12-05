@@ -2939,7 +2939,7 @@ class MorganaWorldCoordinator(
                     if (isEnemy) def.level else null
                 }
                 val dungeons = map.cells.mapNotNull { cell ->
-                    val warp = cell.attribute as? com.morgana.domain.map.TileAttribute.Warp ?: return@mapNotNull null
+                    val warp = cell.find<com.morgana.domain.map.TileAttribute.Warp>() ?: return@mapNotNull null
                     if (warp.targetMapId in overworldIds) return@mapNotNull null
                     simulation.maps[warp.targetMapId]?.name
                 }.distinct()

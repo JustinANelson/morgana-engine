@@ -58,7 +58,7 @@ internal fun WorldSimulation.tickProjectiles(out: MutableList<WorldSimulationEve
             val nextCoord = TileCoord(proj.currentTileX, proj.currentTileY).step(proj.direction)
             if (!map.isInBounds(nextCoord)) continue
             val cell = map.getCell(nextCoord)
-            if (cell?.attribute is TileAttribute.Blocked) continue
+            if (cell?.isBlocked == true) continue
 
             // Check collision with NPCs (if fired by player) or Players (if fired by player in PvP or by NPC)
             var hitSomething = false
@@ -190,8 +190,8 @@ private fun WorldSimulation.stepFreeProjectile(proj: MapProjectile, mapId: Int, 
     if (!map.isInBounds(tile)) {
         // In a seamless world the shot flies on over the border (its position stays in this map's coordinates) until the world ends or a wall stops it.
         val across = if (seamless) layout.crossing(map, tile.x, tile.y) else null
-        if (across == null || across.map.getCell(across.tileX, across.tileY)?.attribute is TileAttribute.Blocked) return null
-    } else if (map.getCell(tile)?.attribute is TileAttribute.Blocked) return null
+        if (across == null || across.map.getCell(across.tileX, across.tileY)?.isBlocked == true) return null
+    } else if (map.getCell(tile)?.isBlocked == true) return null
 
     val reach = (game.definition.gameplayTuning.actionTargetRadiusPixels + 6).toFloat()
     val reach2 = reach * reach
@@ -368,8 +368,8 @@ internal fun WorldSimulation.tickPlayers(out: MutableList<WorldSimulationEvent>)
 
         // Check HealTrap attribute on current tile
         val map = maps[player.position.mapId]
-        val cellAttr = map?.getCell(player.position.tileX, player.position.tileY)?.attribute
-        if (cellAttr is TileAttribute.HealTrap && currentTick % max(1, cellAttr.intervalTicks).toLong() == 0L) {
+        val cellAttr = map?.getCell(player.position.tileX, player.position.tileY)?.find<TileAttribute.HealTrap>()
+        if (cellAttr != null && currentTick % max(1, cellAttr.intervalTicks).toLong() == 0L) {
             val targetVitalId = when (cellAttr.vitalType) {
                 VitalType.HP -> game.lifeVitalId
                 VitalType.MP -> "mp"
@@ -638,8 +638,8 @@ internal fun WorldSimulation.playerAttackImpl(characterId: String): List<WorldSi
 
     // If facing a resource node, allow melee swing with tool/weapon to harvest it as well!
     val facingTile = player.position.tileCoord.step(player.position.direction)
-    val facingAttr = map.getCell(facingTile)?.attribute
-    if (facingAttr is TileAttribute.ResourceNode) {
+    val facingAttr = map.getCell(facingTile)?.find<TileAttribute.ResourceNode>()
+    if (facingAttr != null) {
         harvestResourceAt(player, facingTile, facingAttr.resourceId, out)
     }
 

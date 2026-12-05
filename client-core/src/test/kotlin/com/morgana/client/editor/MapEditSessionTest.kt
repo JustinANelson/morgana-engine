@@ -104,6 +104,31 @@ class MapEditSessionTest {
     }
 
     @Test
+    fun `adding an attribute keeps what the tile already does, one of each kind`() {
+        val s = session()
+        val light = TileAttribute.LightSource(96f, "#FFAA00", 0.8f, flicker = false)
+        s.attributeOnly = true
+        s.attribute = TileAttribute.ShopTile(2)
+        s.apply(1, 1)
+        s.stackAttribute = true
+        s.attribute = light
+        s.apply(1, 1)
+        s.attribute = light.copy(colorHex = "#00FF00")
+        s.apply(1, 1)
+        val cell = s.draft!!.getCell(1, 1)!!
+        assertEquals(TileAttribute.ShopTile(2), cell.attribute)
+        assertEquals(listOf(light.copy(colorHex = "#00FF00")), cell.extraAttributes, "the second light replaced the first")
+        // Without stacking, a new main attribute keeps the extras; erasing clears them all.
+        s.stackAttribute = false
+        s.attribute = TileAttribute.BankTile
+        s.apply(1, 1)
+        assertEquals(TileAttribute.BankTile, s.draft!!.getCell(1, 1)!!.attribute)
+        assertEquals(1, s.draft!!.getCell(1, 1)!!.extraAttributes.size)
+        s.apply(1, 1, secondary = true)
+        assertEquals(emptyList<TileAttribute>(), s.draft!!.getCell(1, 1)!!.attributes)
+    }
+
+    @Test
     fun `stamp sizes are limited`() {
         val s = session()
         assertThrows(IllegalArgumentException::class.java) { s.selectStamp(1, 0, 0, 0, 1) }

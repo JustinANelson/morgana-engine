@@ -29,7 +29,7 @@ object TownGates {
         if (map == null) return emptyList()
         val n = map.neighbors
         val out = mutableListOf(n.northMapId, n.southMapId, n.eastMapId, n.westMapId)
-        for (cell in map.cells) (cell.attribute as? TileAttribute.Warp)?.let { out.add(it.targetMapId) }
+        for (cell in map.cells) (cell.find<TileAttribute.Warp>())?.let { out.add(it.targetMapId) }
         return out
     }
 }

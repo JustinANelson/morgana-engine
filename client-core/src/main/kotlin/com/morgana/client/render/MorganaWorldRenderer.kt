@@ -339,7 +339,7 @@ class MorganaWorldRenderer(
                 for (tx in firstCol until lastCol) {
                     val cell = map.getCell(tx, ty) ?: continue
                     val placement = cell.layers[layer] ?: continue
-                    if (skipBlockedMask && isMaskLayer && cell.attribute is TileAttribute.Blocked && !TileShadowModel.isFlatSurface(placement)) continue
+                    if (skipBlockedMask && isMaskLayer && cell.isBlocked && !TileShadowModel.isFlatSurface(placement)) continue
                     if (checkHiddenResources && DepletedResourceFootprint.pack(tx, ty, layer) in hiddenResourceTiles) continue
                     val (srcX, srcY) = if (placement.autotileMode == AutotileMode.ANIMATED_3_FRAME) {
                         waterFrames[waterAnimIdx]
@@ -444,7 +444,7 @@ class MorganaWorldRenderer(
                 var hasBlockedMask = false
                 for (tx in vis.firstCol until vis.lastCol) {
                     val cell = m.getCell(tx, ty) ?: continue
-                    if (cell.attribute is TileAttribute.Blocked &&
+                    if (cell.isBlocked &&
                         (MapLayer.MASK_1 in cell.layers || MapLayer.MASK_2 in cell.layers)
                     ) {
                         hasBlockedMask = true
@@ -479,7 +479,7 @@ class MorganaWorldRenderer(
         for (layer in SHADOW_BASE_LAYERS) {
             for (tx in row.firstCol until row.lastCol) {
                 val cell = row.map.getCell(tx, row.ty) ?: continue
-                if (cell.attribute !is TileAttribute.Blocked) continue
+                if (!cell.isBlocked) continue
                 if (checkHidden && DepletedResourceFootprint.pack(tx, row.ty, layer) in depletedResourceTiles) continue
                 val placement = cell.layers[layer] ?: continue
                 if (TileShadowModel.isFlatSurface(placement, tilesets)) continue
@@ -1465,8 +1465,8 @@ class MorganaWorldRenderer(
                 val vis = VisibleTiles.of(m.width, m.height, mts, ox, oy, viewLeft - 192f, viewRight + 192f, viewBottom - 192f, viewTop + 192f)
                 for (ty in vis.firstRow until vis.lastRow) {
                     for (tx in vis.firstCol until vis.lastCol) {
-                        val attr = m.getCell(tx, ty)?.attribute
-                        if (attr is TileAttribute.LightSource) {
+                        val attr = m.getCell(tx, ty)?.find<TileAttribute.LightSource>()
+                        if (attr != null) {
                             val lCol = runCatching { Color.valueOf(attr.colorHex.removePrefix("#")) }.getOrDefault(Color.ORANGE)
                             val r = attr.radiusPixels * (if (attr.flicker) pulse else 1f)
                             val cx = ox + tx * mts + mts * 0.5f
@@ -1545,9 +1545,10 @@ class MorganaWorldRenderer(
         for (ty in 0 until map.height) {
             val ry = toRenderY(map.height, ty, ts)
             for (tx in 0 until map.width) {
-                val attr = map.getCell(tx, ty)?.attribute ?: TileAttribute.None
-                if (attr is TileAttribute.None) continue
-                val (badge, color) = when (attr) {
+                val debugCell = map.getCell(tx, ty) ?: continue
+                val attr = debugCell.attributes.firstOrNull() ?: continue
+                val more = debugCell.attributes.size - 1
+                val (badgeText, color) = when (attr) {
                     is TileAttribute.Blocked -> "B" to Color.RED
                     is TileAttribute.DirectionalBlock -> "D" to Color.ORANGE
                     is TileAttribute.Warp -> "W:${attr.targetMapId}" to Color.CYAN
@@ -1564,6 +1565,7 @@ class MorganaWorldRenderer(
                 batch.draw(assets.whitePixel, tx * ts.toFloat(), ry, ts.toFloat(), ts.toFloat())
                 batch.color = Color.WHITE
                 font.color = color
+                val badge = if (more > 0) "$badgeText+$more" else badgeText
                 font.draw(batch, badge, tx * ts + 3f, ry + 20f)
             }
         }

@@ -189,7 +189,7 @@ private fun WorldSimulation.summonAdd(boss: MapNpcInstance, npcId: Int, map: Map
     val spot = (1..3).asSequence().flatMap { r ->
         (-r..r).asSequence().flatMap { dx -> (-r..r).asSequence().map { dy -> boss.tileX + dx to boss.tileY + dy } }
     }.firstOrNull { (x, y) ->
-        map.isInBounds(x, y) && (x to y) !in taken && map.getCell(x, y)?.attribute !is TileAttribute.Blocked
+        map.isInBounds(x, y) && (x to y) !in taken && map.getCell(x, y)?.isBlocked != true
     } ?: return
     val add = MapNpcInstance(
         instanceId = nextId("add"), spawnSlotIndex = -1, npcId = npcId, mapId = map.id,

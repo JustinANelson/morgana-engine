@@ -4066,8 +4066,8 @@ class MinimapCanvas(
                     if (fog != null && !Exploration.isTileExplored(fog.explored, m.width, tx, ty)) continue
                     val cell = m.getCell(tx, ty)
                     val isWater = cell?.layers?.get(MapLayer.GROUND)?.srcTileX == 3
-                    val isBlocked = cell?.attribute is TileAttribute.Blocked
-                    val isWarp = cell?.attribute is TileAttribute.Warp
+                    val isBlocked = cell?.isBlocked == true
+                    val isWarp = cell?.has<TileAttribute.Warp>() == true
                     when {
                         isBlocked -> batch.setColor(0.35f, 0.38f, 0.45f, 0.9f * parentAlpha)
                         isWater -> batch.setColor(0.15f, 0.35f, 0.75f, 0.9f * parentAlpha)
