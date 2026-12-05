@@ -55,6 +55,9 @@ What a sheet's tiles *are* (blocking, footstep material, flat, default animation
 `none`, `blocked`, `dir_block`, `warp`, `item_spawn`, `npc_avoid`, `key_door`, `resource_node`, `shop`, `bank`, `heal_trap`, `slide`, `light_source`, `sound_emitter`.
 Movement semantics: [movement](/systems/movement.md). To add one: [playbook](/playbooks/add_tile_attribute.md).
 
+## Autotiles
+Tileset documents can declare autotiles whose pieces the F1 editor picks from the neighbouring tiles (47-piece blob or 16-piece cardinal, `tilegen`'s layout by default): see [tileset documents](/content/tilesets.md#autotiles). Maps store the chosen pieces as ordinary placements, so nothing changes for the server, clients or older tools.
+
 ## More than one attribute per tile
 Since 2026-12-05 a `MapCell` has `extraAttributes` besides its main `attribute`, so one tile can be a shop counter with a light, a warp with a sound, or a trap monsters avoid (`npc_avoid`). Rules read every attribute through `MapCell.attributes` (main first, `none` left out), `isBlocked`, `find<T>()` and `has<T>()`:
 * a step needs **every** attribute to allow it (`canTraverse`, `isWalkable`, standable tiles); one-way exits are checked on all of them;

@@ -129,6 +129,24 @@ class MapEditSessionTest {
     }
 
     @Test
+    fun `painting and erasing an autotile re-picks it and its neighbours`() {
+        val water = com.morgana.domain.map.AutotileDefinition(name = "water", layout = com.morgana.domain.map.AutotileLayout.CARDINAL_16, x = 0, y = 4, columns = 4, edgesJoin = false)
+        val s = session()
+        s.tilesets = { com.morgana.domain.map.TilesetCatalog(listOf(com.morgana.domain.map.TilesetDefinition(id = 1, name = "T", autotiles = listOf(water)))) }
+        s.tool = MapEditorTool.BRUSH
+        s.selectTile(1, 0, 4)
+        s.apply(2, 2)
+        s.apply(3, 2)
+        fun at(x: Int, y: Int) = s.tileAt(x, y)!!.let { it.srcTileX to it.srcTileY }
+        assertEquals(water.pieces.getValue(2), at(2, 2), "joined to the east")
+        assertEquals(water.pieces.getValue(8), at(3, 2), "joined to the west")
+        s.apply(3, 2, secondary = true)
+        assertEquals(water.pieces.getValue(0), at(2, 2), "alone again once its neighbour is erased")
+        s.undo()
+        assertEquals(water.pieces.getValue(2), at(2, 2), "undo brings back the whole edit")
+    }
+
+    @Test
     fun `stamp sizes are limited`() {
         val s = session()
         assertThrows(IllegalArgumentException::class.java) { s.selectStamp(1, 0, 0, 0, 1) }

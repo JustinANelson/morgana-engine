@@ -19,10 +19,17 @@ data class TilesetDefinition(
     /** Material of every tile no entry gives one (footstep sound `footstep_<material>`); empty for the engine's default. */
     val defaultMaterial: String = "",
     val tiles: List<TileProperties> = emptyList(),
+    /** Autotiles drawn on this sheet (see [AutotileDefinition] and [Autotiler]); empty for none. */
+    val autotiles: List<AutotileDefinition> = emptyList(),
     /** On-disk document schema version; see [ContentSchema]. */
     val schemaVersion: Int = ContentSchema.CURRENT_VERSION
 ) {
     private val resolved: Map<Long, ResolvedTileProperties> by lazy { resolveAll() }
+
+    /** Leaves [autotiles] out while it is empty, so content fingerprints from before it existed do not change. */
+    override fun toString(): String =
+        "TilesetDefinition(id=$id, name=$name, defaultMaterial=$defaultMaterial, tiles=$tiles, " +
+            (if (autotiles.isEmpty()) "" else "autotiles=$autotiles, ") + "schemaVersion=$schemaVersion)"
 
     /** Everything known about tile ([x], [y]) of the sheet; [ResolvedTileProperties.NONE] plus [defaultMaterial] when nothing is. */
     fun propertiesAt(x: Int, y: Int): ResolvedTileProperties =
@@ -112,6 +119,9 @@ class TilesetCatalog(definitions: Collection<TilesetDefinition>) {
     private val byId = definitions.associateBy { it.id }
 
     val isEmpty: Boolean get() = byId.isEmpty()
+
+    /** True when some tileset declares an autotile, so the editor has pieces to re-pick. */
+    val hasAutotiles: Boolean by lazy { byId.values.any { it.autotiles.isNotEmpty() } }
 
     fun definition(tilesetId: Int): TilesetDefinition? = byId[tilesetId]
 

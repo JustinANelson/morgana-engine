@@ -466,11 +466,24 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
         val before = draft ?: return false
         val own = strokeStart == null
         if (own) beginStroke()
-        val after = change(before)
+        val after = autotiled(before, change(before))
         val changed = after != before
         if (changed) commit(after)
         if (own) endStroke()
         return changed
+    }
+
+    /** [after] with the autotile pieces around every tile this edit changed re-picked from their neighbours. */
+    private fun autotiled(before: MapDefinition, after: MapDefinition): MapDefinition {
+        val catalog = tilesets()
+        if (!catalog.hasAutotiles || after === before || after.width != before.width || after.height != before.height) return after
+        var out = after
+        for (l in MapLayer.entries) {
+            val changed = ArrayList<Pair<Int, Int>>()
+            for (i in after.cells.indices) if (after.cells[i].layers[l] != before.cells[i].layers[l]) changed += (i % after.width) to (i / after.width)
+            if (changed.isNotEmpty()) out = com.morgana.domain.map.Autotiler.retile(out, l, changed, catalog)
+        }
+        return out
     }
 
     private fun commit(map: MapDefinition) {

@@ -21,6 +21,12 @@
                         "$ref": "#/$defs/com.morgana.domain.map.TileProperties"
                     }
                 },
+                "autotiles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.map.AutotileDefinition"
+                    }
+                },
                 "schemaVersion": {
                     "type": "integer"
                 }
@@ -114,6 +120,69 @@
                 }
             },
             "required": [
+                "x",
+                "y"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.map.AutotileDefinition": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "layout": {
+                    "type": "string",
+                    "enum": [
+                        "BLOB_47",
+                        "CARDINAL_16"
+                    ]
+                },
+                "x": {
+                    "type": "integer"
+                },
+                "y": {
+                    "type": "integer"
+                },
+                "columns": {
+                    "type": "integer"
+                },
+                "cells": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.map.AutotileCell"
+                    }
+                },
+                "joins": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "edgesJoin": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "name"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.map.AutotileCell": {
+            "type": "object",
+            "properties": {
+                "mask": {
+                    "type": "integer"
+                },
+                "x": {
+                    "type": "integer"
+                },
+                "y": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "mask",
                 "x",
                 "y"
             ],

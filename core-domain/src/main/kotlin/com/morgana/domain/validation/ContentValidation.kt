@@ -770,6 +770,11 @@ object ContentValidator {
                     warn(col, t.id, at, "empty_entry", "This entry sets no property")
                 }
             }
+            val autotileNames = HashSet<String>()
+            t.autotiles.forEachIndexed { i, a ->
+                for ((field, message) in com.morgana.domain.map.Autotiler.problems(a)) error(col, t.id, "/autotiles/$i/$field", "invalid_autotile", message)
+                if (!autotileNames.add(a.name)) error(col, t.id, "/autotiles/$i/name", "duplicate_autotile", "Two autotiles in this tileset are named '${a.name}'")
+            }
         }
     }
 }

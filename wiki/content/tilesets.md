@@ -3,8 +3,8 @@ type: Concept
 title: "Tileset Documents"
 description: "Optional data/tilesets/tileset_<id>.json files that say what a sheet's tiles are: blocking, material (footsteps), flat, default animation and tags."
 tags: [content, tiles, tilesets]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/map/TilesetDefinition.kt", "client-core/src/main/kotlin/com/morgana/client/audio/FootstepSurface.kt", "client-core/src/main/kotlin/com/morgana/client/render/TileShadowModel.kt", "client-core/src/main/kotlin/com/morgana/client/editor/MapEditSession.kt", "client-core/src/main/kotlin/com/morgana/client/state/ClientWorldState.kt"]
-symbols: ["TilesetDefinition", "TileProperties", "ResolvedTileProperties", "TilesetCatalog", "withTileCollision", "FootstepSurface", "isFlatSurface", "tilesetCatalog"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/map/TilesetDefinition.kt", "client-core/src/main/kotlin/com/morgana/client/audio/FootstepSurface.kt", "client-core/src/main/kotlin/com/morgana/client/render/TileShadowModel.kt", "client-core/src/main/kotlin/com/morgana/client/editor/MapEditSession.kt", "client-core/src/main/kotlin/com/morgana/client/state/ClientWorldState.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/Autotiling.kt"]
+symbols: ["TilesetDefinition", "TileProperties", "ResolvedTileProperties", "TilesetCatalog", "withTileCollision", "FootstepSurface", "isFlatSurface", "tilesetCatalog", "AutotileDefinition", "AutotileLayout", "AutotileCell", "Autotiler"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-05T12:00:00Z }
 stale_after: 2027-06-05T00:00:00Z
 ---
@@ -38,6 +38,29 @@ A tileset's pixels are `assets/tilesets/<id>.png` (or the built-in art). A **til
 | `tags` | Free labels for scripts and tools (`door`, `tree`, `farmable`): `world.get_tile(...).tags` is the set of every layer's tags, and `register.on_enter_tile{ tags = { "trap" } }` runs only on tiles that carry one ([scripting](/systems/scripting.md#tiles)). |
 
 Names (`material`, `defaultMaterial`, tags) are lowercase letters, digits and `_`, 1 to 32 characters. Validation (`ContentValidator`, collection `TILESETS`): `invalid_name`, `out_of_range` for negative positions, spans outside 1..256 and animation values outside the tile animation limits, and an `empty_entry` warning for an entry that sets nothing.
+
+## Autotiles
+Since 2026-12-05 a tileset document can declare **autotiles**: families of tiles (water, a cliff, a dirt path) whose pieces are picked from the neighbouring tiles, so painting any piece picks the right edge or corner for it and its eight neighbours (`AutotileDefinition`, `Autotiler`, `core-domain/.../map/Autotiling.kt`).
+
+```json
+"autotiles": [
+  { "name": "water", "x": 0, "y": 4 },
+  { "name": "path", "layout": "CARDINAL_16", "x": 0, "y": 10, "columns": 4, "edgesJoin": false, "joins": ["bridge"] }
+]
+```
+
+| Field | Meaning |
+| :--- | :--- |
+| `name` | Lowercase letters, digits and `_`; unique in the tileset. |
+| `layout` | `BLOB_47` (default; eight neighbours, bits N 1, NE 2, E 4, SE 8, S 16, SW 32, W 64, NW 128, a corner only with both its sides) or `CARDINAL_16` (four sides, N 1, E 2, S 4, W 8). Same bits as `tilegen`. |
+| `x`, `y`, `columns` | Where the pieces start on the sheet. In the **standard order** the layout's masks run in ascending order, row by row, `columns` (default 8) to a row: what `tilegen` writes. |
+| `cells` | `{ "mask", "x", "y" }` entries that put a mask's piece elsewhere; a sheet laid out another way lists all of them. |
+| `joins` | Other autotile names (in any tileset) that count as more of this one. |
+| `edgesJoin` | Past the map's edge counts as joined (default `true`, right for water and ground). |
+
+A neighbour joins when its tile on the same layer is a piece of the same autotile or of one it `joins`. A missing blob piece falls back to the piece of its four sides. Only the tile's sheet position changes: animation, flips and turn are kept, and tiles that are not pieces are never touched. The [F1 map editor](/client/f1_editor.md) re-picks after every brush, rectangle, fill, erase and stamp (`MapEditSession.autotiled`, one undo step with the edit); `Autotiler.retileAll` repairs a whole map for tools. Validation: `invalid_autotile` (name, negative positions, `columns` outside 1..64, a mask the layout does not have, two masks on one tile) and `duplicate_autotile`. `TilesetDefinition.toString` leaves `autotiles` out while it is empty, so replay fingerprints did not change. Tests: `AutotilerTest`, `MapEditSessionTest`.
+
+The older `TilePlacement.autotileMode` (`RMXP_47`, `RMVX_16`...) is a per-placement drawing flag for packed RPG Maker sheets and is unrelated.
 
 **Where it travels**: loaded with the other content (`WorldContentRepository.tilesets`, hot reload `sync("tileset", ...)`), kept on `WorldSimulation.tilesets` (no engine rule reads it, but scripts read tags and materials, so it is part of a replay's content fingerprint when a game has any) and sent to clients in `WorldContentCatalogDto.tilesets`; `ClientWorldState.tilesetCatalog` is the lookup the renderer, footsteps and map editor share.
 
