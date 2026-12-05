@@ -271,7 +271,7 @@ class TilesetPanel(
         private fun regions(sheet: com.badlogic.gdx.graphics.g2d.TextureRegion, p: PaletteStrips): List<com.badlogic.gdx.graphics.g2d.TextureRegion> {
             val key = sheet.texture to p
             if (regionsFor != key) {
-                val t = tile.toInt()
+                val t = assets.tileArtSizeOf(id)
                 stripRegions = (0 until p.strips).map { strip ->
                     com.badlogic.gdx.graphics.g2d.TextureRegion(sheet, strip * p.columns * t, 0, p.stripWidth(strip) * t, p.sheetRows * t)
                 }

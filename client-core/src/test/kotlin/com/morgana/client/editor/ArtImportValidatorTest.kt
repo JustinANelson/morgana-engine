@@ -40,6 +40,8 @@ class ArtImportValidatorTest {
     fun `validatePngUpload enforces shape and id rules per asset kind`() {
         assertNull(ArtImportValidator.validatePngUpload(AssetKind.ICON, "12", fakePng(32, 32)))
         assertNull(ArtImportValidator.validatePngUpload(AssetKind.TILESET, "1", fakePng(256, 96)))
+        assertNull(ArtImportValidator.validatePngUpload(AssetKind.TILESET, "1", fakePng(48, 16), tileArtSize = 16), "16 px tiles")
+        assertNotNull(ArtImportValidator.validatePngUpload(AssetKind.TILESET, "1", fakePng(48, 16)), "not 32 px tiles")
         assertNull(ArtImportValidator.validatePngUpload(AssetKind.ANIMATION, "3", fakePng(160, 32)))
         assertNull(ArtImportValidator.validatePngUpload(AssetKind.SPRITE, "5", fakePng(96, 128), null))
         assertNull(

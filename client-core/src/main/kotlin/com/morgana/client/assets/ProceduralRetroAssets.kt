@@ -35,6 +35,16 @@ class ProceduralRetroAssets : Disposable {
     var spriteProfile: SpriteProfile? = null
         private set
 
+    /** Pixel size of one tile in the realm's own tileset sheets (`tileArtSize` in game.json); the built-in sheets are [tileSize]. */
+    var tileArtSize: Int = tileSize
+        private set
+
+    /** The tile size each realm tileset was sliced with; built-in sheets are not listed. */
+    private val tilesetArtSizes: MutableMap<Int, Int> = mutableMapOf()
+
+    /** Pixel size of one tile of [tilesetId]'s sheet. Tiles are always drawn [tileSize] world units wide, whatever this is. */
+    fun tileArtSizeOf(tilesetId: Int): Int = tilesetArtSizes[tilesetId] ?: tileSize
+
     private val disposableTextures: MutableList<Texture> = mutableListOf()
     private val starterSpriteTextures: MutableList<Texture> = mutableListOf()
     private val tilesetRegions: MutableMap<Int, Array<Array<TextureRegion>>> = mutableMapOf()
@@ -145,7 +155,8 @@ class ProceduralRetroAssets : Disposable {
     fun tilesetSheet(tilesetId: Int): TextureRegion? {
         val grid = tilesetRegions[tilesetId] ?: return null
         val first = grid[0][0]
-        return TextureRegion(first.texture, first.regionX, first.regionY, grid[0].size * tileSize, grid.size * tileSize)
+        val s = tileArtSizeOf(tilesetId)
+        return TextureRegion(first.texture, first.regionX, first.regionY, grid[0].size * s, grid.size * s)
     }
 
     fun getSpriteRegion(
@@ -373,9 +384,11 @@ class ProceduralRetroAssets : Disposable {
      * When [newSpriteProfile] differs from the active [spriteProfile], regenerates starter character/NPC sheets to match
      * the new realm's cell dimensions and animation states.
      */
-    fun resetCustomArt(newSpriteProfile: SpriteProfile? = spriteProfile) {
+    fun resetCustomArt(newSpriteProfile: SpriteProfile? = spriteProfile, newTileArtSize: Int = tileArtSize) {
         invalidatePaperdollComposites()
         customTilesets.restore()
+        tilesetArtSizes.clear()
+        tileArtSize = newTileArtSize.coerceIn(com.morgana.domain.game.TILE_ART_MIN, com.morgana.domain.game.TILE_ART_MAX)
         customSprites.restore()
         customSpriteCells.restore()
         customIcons.restore()
@@ -557,12 +570,14 @@ class ProceduralRetroAssets : Disposable {
 
     fun registerCustomTileset(tilesetId: Int, pixmap: Pixmap, assetPath: String? = null) {
         val tex = registerCustomTexture(pixmap, assetPath)
-        val cols = (tex.width / tileSize).coerceAtLeast(1)
-        val rows = (tex.height / tileSize).coerceAtLeast(1)
+        val s = tileArtSize
+        val cols = (tex.width / s).coerceAtLeast(1)
+        val rows = (tex.height / s).coerceAtLeast(1)
         val regions = Array(rows) { y ->
-            Array(cols) { x -> insetTile(tex, x * tileSize, y * tileSize, tileSize) }
+            Array(cols) { x -> insetTile(tex, x * s, y * s, s) }
         }
         customTilesets.replace(tilesetId, regions)
+        tilesetArtSizes[tilesetId] = s
     }
 
     /**

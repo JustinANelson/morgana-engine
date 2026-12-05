@@ -22,7 +22,7 @@ This writes the tileset and the pictures your content actually uses (the charact
 ## 2. What goes where
 | Folder | One file is | Size |
 | :--- | :--- | :--- |
-| `assets/tilesets/<id>.png` | a sheet of 32 x 32 tiles | width and height multiples of 32 |
+| `assets/tilesets/<id>.png` | a sheet of square tiles, 32 x 32 unless `game.json` sets `tileArtSize` (16 for 16 px pixel art) | width and height multiples of the tile size |
 | `assets/sprites/<id>.png` | a character: 3 walking frames across, 4 directions down (down, left, right, up) | width divisible by 3, height by 4 |
 | `assets/icons/<id>.png` | an item picture | square, 8 to 256 pixels |
 | `assets/paperdolls/<id>.png` | a layer drawn over a character for worn gear | square (8..256 px) or directional sheet matching `sprites` |

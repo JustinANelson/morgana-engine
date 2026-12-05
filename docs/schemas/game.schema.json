@@ -108,6 +108,9 @@
                         }
                     ]
                 },
+                "tileArtSize": {
+                    "type": "integer"
+                },
                 "inventorySlots": {
                     "type": "integer"
                 },

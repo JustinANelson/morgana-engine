@@ -48,7 +48,8 @@ object ArtImportValidator {
         kind: AssetKind,
         assetId: String,
         bytes: ByteArray,
-        sprites: SpriteProfile? = null
+        sprites: SpriteProfile? = null,
+        tileArtSize: Int = TILE_SIZE
     ): String? {
         validateAssetId(kind, assetId)?.let { return it }
         if (bytes.isEmpty()) return "PNG file is empty"
@@ -60,7 +61,7 @@ object ArtImportValidator {
         if (w > MAX_DIMENSION || h > MAX_DIMENSION) return "PNG (${w}x$h) is larger than ${MAX_DIMENSION}x$MAX_DIMENSION"
         return when (kind) {
             AssetKind.TILESET ->
-                if (w % TILE_SIZE != 0 || h % TILE_SIZE != 0) "Tileset sides must be multiples of $TILE_SIZE (got ${w}x$h)" else null
+                if (w % tileArtSize != 0 || h % tileArtSize != 0) "Tileset sides must be multiples of the tile size, $tileArtSize (got ${w}x$h)" else null
             AssetKind.SPRITE -> when {
                 sprites != null && (w != sprites.sheetWidth || h != sprites.sheetHeight) ->
                     "Sprite sheet must be ${sprites.sheetWidth}x${sprites.sheetHeight} (${sprites.cellWidth}x${sprites.cellHeight}, ${sprites.totalFrames}x4, got ${w}x$h)"

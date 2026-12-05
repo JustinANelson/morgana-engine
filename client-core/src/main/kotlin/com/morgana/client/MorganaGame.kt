@@ -1351,7 +1351,7 @@ class MorganaGame(
                     // Art belongs to the realm just joined: drop the previous realm's before applying this one's (also on resume).
                     activeSyncHandle?.close()
                     activeSyncHandle = null
-                    assets.resetCustomArt(packet.gameDefinition?.sprites)
+                    assets.resetCustomArt(packet.gameDefinition?.sprites, packet.gameDefinition?.tileArtSize ?: com.morgana.domain.game.DEFAULT_TILE_ART_SIZE)
                     audio.clearCustomTracks()
                     audio.clearCustomSfx()
                     // Synthesize every sound and music track now, while nothing is on screen: left lazy, the first visit to a

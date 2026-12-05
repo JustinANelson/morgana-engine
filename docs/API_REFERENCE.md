@@ -21,6 +21,7 @@ Every game project must contain a `game.json` file in its root directory. This d
 | `vitals` | `List<Vital>` | Resource pools (HP, MP, Stamina). Up to 8 vitals. Exactly one must have `role: "life"`. |
 | `progression` | `Progression` | Level cap and experience progression curve. |
 | `combat` | `Combat` | Mathematical formulas for physical, ranged, and magical combat. |
+| `tileArtSize` | `Int` | Pixel size of one tile in the game's tileset PNGs, 8 to 128 (default 32). The world stays 32 units per tile; tiles are drawn scaled to fit, so 16 px art shows at 2x. |
 | `hud` | `Hud?` | The game's own HUD: any number of readouts and buttons, and which built-in pieces to hide. See [GAME_DEFINITION.md](GAME_DEFINITION.md#12-the-games-own-hud-hud). |
 
 ---

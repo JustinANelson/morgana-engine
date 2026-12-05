@@ -17,7 +17,7 @@ A game replaces the client's procedural art by putting PNGs in its own project f
 
 ```
 games/<game>/assets/
-  tilesets/<tilesetId>.png   width and height multiples of 32
+  tilesets/<tilesetId>.png   width and height multiples of the game's tileArtSize (default 32)
   sprites/<spriteId>.png     default: 3 frame columns x 4 direction rows (DOWN, LEFT, RIGHT, UP; width % 3 == 0, height % 4 == 0); or exact cellWidth * totalFrames x cellHeight * 4 when game.json defines sprites (SpriteProfile)
   icons/<iconId>.png         one square image: an item's inventory icon (`iconId`)
   paperdolls/<id>.png        square overlay (8..256 px) or directional sheet matching `sprites` geometry (for an item's `paperdollSpriteId`)

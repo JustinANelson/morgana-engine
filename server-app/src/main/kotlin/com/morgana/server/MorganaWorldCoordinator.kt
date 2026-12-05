@@ -250,7 +250,8 @@ class MorganaWorldCoordinator(
     var gameAssets: GameAssets = GameAssets.scan(
         dataStore.gameDir,
         simulation.game.definition.id,
-        sprites = simulation.game.definition.sprites
+        sprites = simulation.game.definition.sprites,
+        tileArtSize = simulation.game.definition.tileArtSize
     ).also { scan ->
         val log = org.slf4j.LoggerFactory.getLogger("GameAssets")
         scan.errors.forEach { log.warn("{}", it) }
@@ -1358,7 +1359,8 @@ class MorganaWorldCoordinator(
                     kind = packet.kind,
                     assetId = packet.assetId,
                     bytes = bytes,
-                    sprites = simulation.game.definition.sprites
+                    sprites = simulation.game.definition.sprites,
+                    tileArtSize = simulation.game.definition.tileArtSize
                 )) {
                     is GameAssets.ImportOutcome.Rejected -> {
                         sendSystemMessage(session, "Art import rejected: ${outcome.reason}")
@@ -2199,7 +2201,7 @@ class MorganaWorldCoordinator(
     @Synchronized
     fun refreshAssets(): List<String> {
         recorder?.markGap("game art refreshed")
-        val fresh = GameAssets.scan(dataStore.gameDir, simulation.game.definition.id, sprites = simulation.game.definition.sprites)
+        val fresh = GameAssets.scan(dataStore.gameDir, simulation.game.definition.id, sprites = simulation.game.definition.sprites, tileArtSize = simulation.game.definition.tileArtSize)
         val before = gameAssets.manifest.assets
         val changed = fresh.manifest.assets.values.filter { before[it.path]?.sha256 != it.sha256 }.sortedBy { it.path }
         gameAssets = fresh

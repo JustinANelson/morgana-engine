@@ -33,6 +33,9 @@ internal fun tilesetGrids(gameDir: Path, from: Path?, tileSize: Int = 32): Map<I
     }.toMap()
 }
 
+/** The game's `tileArtSize` (32 when it has no game.json). */
+private fun tileArtSizeOf(dataDir: Path): Int = gameDefinitionFor(dataDir).tileArtSize
+
 private fun dataDirOf(gameDir: Path): Path =
     listOf("data", "world").map { gameDir.resolve(it) }.firstOrNull { Files.isDirectory(it) } ?: gameDir.resolve("data")
 
@@ -45,10 +48,11 @@ internal fun tiledExportCommand(gameDir: Path, mapIds: List<Int>, outDir: Path?)
     if (maps.isEmpty()) { System.err.println("No maps in ${dataDirOf(gameDir)}"); return 1 }
     val out = outDir ?: gameDir.resolve("tiled")
     Files.createDirectories(out)
-    val grids = tilesetGrids(gameDir, out)
+    val artSize = tileArtSizeOf(dataDirOf(gameDir))
+    val grids = tilesetGrids(gameDir, out, artSize)
     for (map in maps) {
         val file = out.resolve("map_%03d.tmj".format(map.id))
-        Files.writeString(file, TiledMapConverter.exportToTiledJson(map, tilesets = grids) + "\n")
+        Files.writeString(file, TiledMapConverter.exportToTiledJson(map, tilesets = grids, tileArtSize = artSize) + "\n")
         val missing = map.cells.flatMap { it.layers.values }.map { it.tilesetId }.toSet() - grids.keys
         println("Wrote $file" + if (missing.isEmpty()) "" else "  (built-in tilesets ${missing.sorted()} have no PNG in assets/tilesets; Tiled shows them without pictures)")
     }
@@ -64,7 +68,8 @@ internal fun tiledImportCommand(gameDir: Path, file: Path, mapIdOverride: Int?, 
     if (!Files.isRegularFile(file)) { System.err.println("No such file: $file"); return 2 }
     val dataDir = dataDirOf(gameDir)
     val result = try {
-        TiledMapConverter.importFromTiledJsonDetailed(Files.readString(file), tilesets = tilesetGrids(gameDir, null))
+        val artSize = tileArtSizeOf(dataDir)
+        TiledMapConverter.importFromTiledJsonDetailed(Files.readString(file), tilesets = tilesetGrids(gameDir, null, artSize), expectedTileArtSize = artSize)
     } catch (e: Exception) {
         System.err.println("Cannot read $file: ${e.message}")
         return 1

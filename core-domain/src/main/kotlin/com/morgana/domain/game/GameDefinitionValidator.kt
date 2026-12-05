@@ -80,6 +80,9 @@ object GameDefinitionValidator {
         checkPopulationScaling(definition, ::error)
         checkWeather(definition, ::error)
         checkSprites(definition, ::error)
+        if (definition.tileArtSize !in TILE_ART_MIN..TILE_ART_MAX) {
+            error("/tileArtSize", "must be between $TILE_ART_MIN and $TILE_ART_MAX pixels (got ${definition.tileArtSize})")
+        }
         checkHud(definition, ::error)
         checkOnboarding(definition, ::error)
         checkAttributes(definition, ::error)

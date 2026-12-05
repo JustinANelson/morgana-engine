@@ -18,6 +18,7 @@ stale_after: 2027-06-05T00:00:00Z
 .\gradlew.bat :server-app:tiledExport "-PcontentArgs=--game games/my-game [--map 1,2] [--out <dir>]"
 .\gradlew.bat :server-app:tiledImport "-PcontentArgs=--game games/my-game --file games/my-game/tiled/map_001.tmj [--map <id>] [--force]"
 ```
+* **Tile size**: Tiled sees tiles of the game's `tileArtSize` (16 px art is a 16 px Tiled map); the imported map is always 32 world units per tile. An import whose tile size differs from the game's is reported.
 * **Export** writes `map_<id>.tmj` (default folder `<game>/tiled/`) for the maps named, or all of them. Each tileset points at the game's own `assets/tilesets/<id>.png` by a relative path, so Tiled shows the real art. Built-in procedural tilesets have no PNG; Tiled shows their tiles without pictures but the ids stay correct.
 * **Import** reads the file, prints what it could not keep (see below), validates the map against the rest of the game's content and saves `data/maps/map_<id>.json` only if it has no errors ([validate before apply](/decisions/0007_validate_before_apply.md)). If the map on disk has a different `revision` from the one in the file, someone edited it since the export and the import is refused unless `--force`. The saved revision is one above both. Fields Tiled has no place for (`zoneId`, `instanced`, `generator`, `scaling`, `worldX`/`worldY`, `weatherIntensity`) are kept from the map on disk.
 

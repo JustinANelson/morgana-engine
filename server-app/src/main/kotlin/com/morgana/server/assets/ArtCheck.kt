@@ -22,11 +22,12 @@ object ArtCheck {
     private val ID = field("id")
 
     fun check(gameDir: Path, gameId: String = gameDir.fileName.toString()): ArtReport {
-        val sprites = runCatching {
+        val definition = runCatching {
             val file = com.morgana.persistence.GameDefinitionLoader.fileIn(gameDir)
-            if (Files.exists(file)) com.morgana.persistence.GameDefinitionLoader.load(gameDir).game.definition.sprites else null
+            if (Files.exists(file)) com.morgana.persistence.GameDefinitionLoader.load(gameDir).game.definition else null
         }.getOrNull()
-        val scan = GameAssets.scan(gameDir, gameId, sprites = sprites)
+        val sprites = definition?.sprites
+        val scan = GameAssets.scan(gameDir, gameId, sprites = sprites, tileArtSize = definition?.tileArtSize ?: GameAssets.TILE_SIZE)
         val counts = scan.manifest.assets.values.groupingBy { it.kind }.eachCount()
         val warnings = ArrayList<String>()
         fun unused(kind: AssetKind, folder: String, label: String, used: Set<Int>) {

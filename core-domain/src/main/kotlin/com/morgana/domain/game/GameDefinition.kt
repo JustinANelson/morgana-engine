@@ -37,6 +37,12 @@ data class GameDefinition(
     val hud: HudDefinition? = null,
     /** Opt-in character/NPC sprite sheet geometry & animation states; null keeps classic `32 x 32`, `3 x 4` sheets. */
     val sprites: SpriteProfile? = null,
+    /**
+     * Size in pixels of one tile in the game's own tileset PNGs (`assets/tilesets/`), [TILE_ART_MIN]..[TILE_ART_MAX]. The
+     * world is always 32 units per tile (speeds, ranges and hitboxes keep their meaning); a game's tiles are drawn scaled to
+     * fill that cell, so 16 px pixel art shows at 2x. The engine's built-in sheets stay 32 px.
+     */
+    val tileArtSize: Int = DEFAULT_TILE_ART_SIZE,
     /** How many slots a character's bag has (8..200). Existing characters' bags grow to this at login, never shrink. */
     val inventorySlots: Int = Inventory.DEFAULT_MAX_SLOTS,
     /** Rarities and affixes that dropped gear rolls (Diablo-style loot); null means items never roll. See [LootRules]. */
@@ -697,3 +703,9 @@ data class SpriteProfile(
         )
     }
 }
+
+/** Default size of one tile in a game's tileset PNGs: the engine's world tile, 32 px. */
+const val DEFAULT_TILE_ART_SIZE = 32
+/** Smallest and largest tile art sizes a game may declare ([GameDefinition.tileArtSize]). */
+const val TILE_ART_MIN = 8
+const val TILE_ART_MAX = 128

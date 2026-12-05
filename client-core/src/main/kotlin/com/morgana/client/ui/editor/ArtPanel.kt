@@ -108,7 +108,8 @@ class ArtPanel(
                         targetKind.assetKind,
                         targetId,
                         bytes,
-                        worldState.gameDefinition?.sprites
+                        worldState.gameDefinition?.sprites,
+                        worldState.gameDefinition?.tileArtSize ?: ArtImportValidator.TILE_SIZE
                     )
                     if (problem != null) {
                         localImportStatus = problem to true

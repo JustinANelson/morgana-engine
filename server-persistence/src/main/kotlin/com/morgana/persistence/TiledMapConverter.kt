@@ -186,7 +186,8 @@ object TiledMapConverter {
     fun exportToTiled(
         map: MapDefinition,
         tilesetColumns: Int = DEFAULT_TILESET_COLS,
-        tilesets: Map<Int, TilesetGrid> = emptyMap()
+        tilesets: Map<Int, TilesetGrid> = emptyMap(),
+        tileArtSize: Int = map.tileSize
     ): TiledMapDocument {
         // 1. One Tiled tileset per Morgana tileset the map uses, laid out one after another in gid space.
         val placements = map.cells.flatMap { it.layers.values }
@@ -210,13 +211,13 @@ object TiledMapConverter {
             TiledTilesetRef(
                 firstgid = firstGids.getValue(id),
                 name = "morgana_$id",
-                tilewidth = map.tileSize,
-                tileheight = map.tileSize,
+                tilewidth = tileArtSize,
+                tileheight = tileArtSize,
                 columns = g.columns,
                 tilecount = g.columns * g.rows,
                 image = g.image ?: "$id.png",
-                imagewidth = g.columns * map.tileSize,
-                imageheight = g.rows * map.tileSize,
+                imagewidth = g.columns * tileArtSize,
+                imageheight = g.rows * tileArtSize,
                 properties = listOf(TiledProperty(PROP_TILESET_ID, "int", JsonPrimitive(id)))
             )
         }
@@ -283,8 +284,8 @@ object TiledMapConverter {
         return TiledMapDocument(
             width = map.width,
             height = map.height,
-            tilewidth = map.tileSize,
-            tileheight = map.tileSize,
+            tilewidth = tileArtSize,
+            tileheight = tileArtSize,
             layers = layers,
             tilesets = tiledTilesets,
             properties = props
@@ -310,8 +311,9 @@ object TiledMapConverter {
     fun exportToTiledJson(
         map: MapDefinition,
         tilesetColumns: Int = DEFAULT_TILESET_COLS,
-        tilesets: Map<Int, TilesetGrid> = emptyMap()
-    ): String = json.encodeToString(TiledMapDocument.serializer(), exportToTiled(map, tilesetColumns, tilesets))
+        tilesets: Map<Int, TilesetGrid> = emptyMap(),
+        tileArtSize: Int = map.tileSize
+    ): String = json.encodeToString(TiledMapDocument.serializer(), exportToTiled(map, tilesetColumns, tilesets, tileArtSize))
 
     fun importFromTiled(doc: TiledMapDocument, tilesetColumns: Int = DEFAULT_TILESET_COLS): MapDefinition =
         importFromTiledDetailed(doc, tilesetColumns).map
@@ -336,7 +338,8 @@ object TiledMapConverter {
     fun importFromTiledDetailed(
         doc: TiledMapDocument,
         tilesetColumns: Int = DEFAULT_TILESET_COLS,
-        tilesets: Map<Int, TilesetGrid> = emptyMap()
+        tilesets: Map<Int, TilesetGrid> = emptyMap(),
+        expectedTileArtSize: Int? = null
     ): TiledImportResult {
         val warnings = mutableListOf<String>()
         val propMap = doc.properties.associate { it.name to it.value }
@@ -346,6 +349,9 @@ object TiledMapConverter {
         if (doc.infinite) warnings += "the map is infinite in Tiled; only fixed-size maps can be imported (Map > Map Properties > Infinite off)"
         if (doc.orientation != "orthogonal") warnings += "orientation '${doc.orientation}' is drawn as orthogonal"
         if (doc.tilewidth != doc.tileheight) warnings += "tiles are ${doc.tilewidth}x${doc.tileheight}; Morgana tiles are square"
+        if (expectedTileArtSize != null && doc.tilewidth != expectedTileArtSize) {
+            warnings += "the map's tiles are ${doc.tilewidth} px but the game's tileArtSize is $expectedTileArtSize px"
+        }
 
         val id = int("morganaMapId") ?: 1
         val name = str("morganaMapName") ?: "Imported Tiled Map"
@@ -453,7 +459,7 @@ object TiledMapConverter {
             revision = revision,
             width = doc.width,
             height = doc.height,
-            tileSize = doc.tilewidth,
+            // The world is 32 units per tile whatever size the art is (see GameDefinition.tileArtSize).
             moral = moral,
             bgmTrackId = bgm,
             weather = weather,
@@ -479,13 +485,14 @@ object TiledMapConverter {
     fun importFromTiledJsonDetailed(
         jsonStr: String,
         tilesetColumns: Int = DEFAULT_TILESET_COLS,
-        tilesets: Map<Int, TilesetGrid> = emptyMap()
+        tilesets: Map<Int, TilesetGrid> = emptyMap(),
+        expectedTileArtSize: Int? = null
     ): TiledImportResult {
         val root = json.parseToJsonElement(jsonStr).jsonObject
         val layers = root["layers"]?.jsonArray?.let { flattenLayers(it) } ?: JsonArray(emptyList())
         val normalized = JsonObject(root + ("layers" to layers))
         val doc = json.decodeFromJsonElement(TiledMapDocument.serializer(), normalized)
-        return importFromTiledDetailed(doc, tilesetColumns, tilesets)
+        return importFromTiledDetailed(doc, tilesetColumns, tilesets, expectedTileArtSize)
     }
 
     /** Tiled group layers hold layers of their own; Morgana reads them all as one flat list, decoding encoded data. */

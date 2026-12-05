@@ -18,7 +18,7 @@ import javax.imageio.ImageIO
  *
  * Layout (all PNG, file name is the numeric id the content refers to):
  * ```
- * assets/tilesets/<tilesetId>.png    width and height multiples of 32 (columns x rows of 32 x 32 tiles)
+ * assets/tilesets/<tilesetId>.png    width and height multiples of the game's tileArtSize (32 unless game.json says otherwise)
  * assets/sprites/<spriteId>.png      3 frame columns x 4 direction rows (DOWN, LEFT, RIGHT, UP): width % 3 == 0, height % 4 == 0
  * assets/icons/<iconId>.png          one square image (item icons)
  * assets/paperdolls/<id>.png         one square image drawn over the character
@@ -93,7 +93,8 @@ class GameAssets private constructor(
             gameDir: Path,
             gameId: String,
             version: String = "1.0.0",
-            sprites: SpriteProfile? = null
+            sprites: SpriteProfile? = null,
+            tileArtSize: Int = TILE_SIZE
         ): GameAssets {
             val root = gameDir.resolve(FOLDER)
             if (!Files.isDirectory(root)) return GameAssets(AssetManifest(gameId = gameId, version = version), emptyMap(), emptyList())
@@ -147,7 +148,7 @@ class GameAssets private constructor(
                     val dims = pngSize(bytes)
                     if (dims == null) { errors += "$label: not a valid PNG"; continue }
                     val (w, h) = dims
-                    val problem = shapeProblem(kind, w, h, sprites)
+                    val problem = shapeProblem(kind, w, h, sprites, tileArtSize)
                     if (problem != null) { errors += "$label: $problem (is ${w}x$h)"; continue }
                     total += size
                     entries[rel] = AssetManifestEntry(path = rel, sha256 = sha256Hex(bytes), sizeBytes = size, kind = kind)
@@ -160,12 +161,12 @@ class GameAssets private constructor(
         }
 
         /** Why a sheet of this size cannot be sliced for [kind], or null when it can. */
-        fun shapeProblem(kind: AssetKind, width: Int, height: Int, sprites: SpriteProfile? = null): String? {
+        fun shapeProblem(kind: AssetKind, width: Int, height: Int, sprites: SpriteProfile? = null, tileArtSize: Int = TILE_SIZE): String? {
             if (width <= 0 || height <= 0) return "has no pixels"
             if (width > MAX_DIMENSION || height > MAX_DIMENSION) return "is larger than ${MAX_DIMENSION}x$MAX_DIMENSION"
             return when (kind) {
                 AssetKind.TILESET ->
-                    if (width % TILE_SIZE != 0 || height % TILE_SIZE != 0) "tileset sides must be multiples of $TILE_SIZE" else null
+                    if (width % tileArtSize != 0 || height % tileArtSize != 0) "tileset sides must be multiples of $tileArtSize (the game's tileArtSize)" else null
                 AssetKind.SPRITE -> when {
                     sprites != null && (width != sprites.sheetWidth || height != sprites.sheetHeight) ->
                         "sprite sheet must be ${sprites.cellWidth}x${sprites.cellHeight} x ${sprites.totalFrames} frames x ${SpriteProfile.DIRECTIONS} directions (${sprites.sheetWidth}x${sprites.sheetHeight})"
@@ -285,7 +286,8 @@ class GameAssets private constructor(
             kind: AssetKind,
             assetId: String,
             bytes: ByteArray,
-            sprites: SpriteProfile? = null
+            sprites: SpriteProfile? = null,
+            tileArtSize: Int = TILE_SIZE
         ): ImportOutcome {
             val folder = KINDS.firstOrNull { it.second == kind && kind != AssetKind.MUSIC && kind != AssetKind.SOUND }?.first
                 ?: return ImportOutcome.Rejected("Unsupported asset kind $kind")
@@ -308,7 +310,7 @@ class GameAssets private constructor(
             }
             val dims = pngSize(bytes) ?: return ImportOutcome.Rejected("File is not a valid PNG")
             val (w, h) = dims
-            val problem = shapeProblem(kind, w, h, sprites)
+            val problem = shapeProblem(kind, w, h, sprites, tileArtSize)
             if (problem != null) return ImportOutcome.Rejected("$problem (is ${w}x$h)")
             val decoded = runCatching { ImageIO.read(ByteArrayInputStream(bytes)) }.getOrNull()
             if (decoded == null || decoded.width != w || decoded.height != h) {
