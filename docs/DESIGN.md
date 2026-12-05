@@ -61,7 +61,7 @@ Agent-oriented affordances: generated JSON Schemas for every document type (`doc
   - `Entity / Y-Sorted Layer` (Players, NPCs, Map Items, Projectiles, Resource Nodes, Dynamic Lights)
   - `Fringe 1`, `Fringe 2`, `Roof` (rendered above entities; Roof fades when player steps underneath)
   - `Weather & Lighting Overlay` (Rain, Snow, Fog, Ash particles + dynamic 2D ambient tinting and point lights)
-  - **Autotiles & Animated Tiles**: RMXP (47-tile) and RMVX (16-tile) autotile bitmasking plus 3-frame animated and waterfall tile modes. Any tile on any layer can animate: `animationFrames`, `animationSpeedMs` and `animationFrameStep` on a placement cycle through the tiles to its right (`TileAnimation`), set in JSON or with the Tileset editor's Anim controls.
+  - **Autotiles & Animated Tiles**: RMXP (47-tile) and RMVX (16-tile) autotile bitmasking plus 3-frame animated and waterfall tile modes. Any tile on any layer can animate: `animationFrames`, `animationSpeedMs` and `animationFrameStep` on a placement cycle through the tiles to its right (`TileAnimation`), set in JSON or with the Tileset editor's Anim controls. `flipX`, `flipY` and `rotation` mirror and turn a placement (`TileTransform`; Tiled's flip flags map onto them).
 - **Classic + Extended Tile Attributes**:
   - `Blocked` (full tile collision) & `Directional Block` (per-edge N/S/E/W passability)
   - `Warp` (target map ID, X, Y, direction)

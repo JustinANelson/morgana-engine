@@ -38,6 +38,7 @@ enum class AutotileMode {
 /**
  * Visual tile placement on a specific [MapLayer]. With [animationFrames] above 1 the tile animates: see [TileAnimation]
  * (frames are the tiles to the right of [srcTileX], [animationFrameStep] apart, each shown for [animationSpeedMs]).
+ * [flipX], [flipY] and [rotation] turn how it is drawn (flips first, then a clockwise turn; see [TileTransform]).
  */
 @Serializable
 data class TilePlacement(
@@ -49,8 +50,24 @@ data class TilePlacement(
     val animationSpeedMs: Int = 250,
     val roofGroupId: Int = 0,
     /** Tiles between one frame and the next on the sheet: 1 for a single tile, the object's width for a multi-tile one. */
-    val animationFrameStep: Int = 1
-)
+    val animationFrameStep: Int = 1,
+    /** Drawn mirrored left-right. */
+    val flipX: Boolean = false,
+    /** Drawn mirrored top-bottom. */
+    val flipY: Boolean = false,
+    /** Clockwise turn in degrees after the flips: 0, 90, 180 or 270. */
+    val rotation: Int = 0
+) {
+    /**
+     * The generated text, with the transform fields only when one is set: the replay content fingerprint is built from
+     * this text, so maps without flipped or turned tiles keep the fingerprint they had before the fields existed.
+     */
+    override fun toString(): String {
+        val base = "TilePlacement(tilesetId=$tilesetId, srcTileX=$srcTileX, srcTileY=$srcTileY, autotileMode=$autotileMode, " +
+            "animationFrames=$animationFrames, animationSpeedMs=$animationSpeedMs, roofGroupId=$roofGroupId, animationFrameStep=$animationFrameStep"
+        return if (!flipX && !flipY && rotation == 0) "$base)" else "$base, flipX=$flipX, flipY=$flipY, rotation=$rotation)"
+    }
+}
 
 /**
  * Vital targeted by a [TileAttribute.HealTrap].

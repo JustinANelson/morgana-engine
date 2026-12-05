@@ -3,8 +3,8 @@ type: Concept
 title: "Maps, Layers, Tile Attributes, and Morals"
 description: "The map data model: size limits, six layers, neighbor links, tile attribute types, and map rulesets."
 tags: [maps, tiles]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/map/MapModels.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/MapFileFormat.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/TileAnimation.kt", "core-domain/src/main/kotlin/com/morgana/domain/spatial/SpatialTypes.kt"]
-symbols: ["MapDefinition", "MapFileSerializer", "MapFileTiles", "MapFileMigration", "TileAnimation", "animationFrameStep", "TileAttribute", "MapMoral", "MapLayer", "MapNeighborLinks", "OPEN_PVP", "safeRespawnInPlace"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/map/MapModels.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/TileTransform.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/MapFileFormat.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/TileAnimation.kt", "core-domain/src/main/kotlin/com/morgana/domain/spatial/SpatialTypes.kt"]
+symbols: ["MapDefinition", "TileTransform", "MapFileSerializer", "MapFileTiles", "MapFileMigration", "TileAnimation", "animationFrameStep", "TileAttribute", "MapMoral", "MapLayer", "MapNeighborLinks", "OPEN_PVP", "safeRespawnInPlace"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
@@ -54,6 +54,9 @@ What a sheet's tiles *are* (blocking, footstep material, flat, default animation
 ## Tile attributes (`TileAttribute`, JSON `_type`)
 `none`, `blocked`, `dir_block`, `warp`, `item_spawn`, `npc_avoid`, `key_door`, `resource_node`, `shop`, `bank`, `heal_trap`, `slide`, `light_source`, `sound_emitter`.
 Movement semantics: [movement](/systems/movement.md). To add one: [playbook](/playbooks/add_tile_attribute.md).
+
+## Mirrored and turned tiles
+Since 2026-12-05 a `TilePlacement` can be drawn mirrored and turned: `flipX` (left-right), `flipY` (top-bottom), then `rotation` clockwise (0, 90, 180 or 270; anything else is `invalid_tile_transform`). Only the picture changes; attributes, blocking and scripts see the same tile. `TileTransform` holds the rules: the eight results as matrices, `normalized` (the single spelling without `flipY`), and Tiled's gid flag bits (`fromTiledFlags`, `tiledFlags`), so a tile mirrored or turned in Tiled imports and exports that way ([Tiled conversion](/content/tiled_conversion.md)). The client draws it with LibGDX's scale and rotation (`MorganaWorldRenderer.drawTile`); the soft sun shadows are cast from the unturned picture. In the F1 editor **X** and **Y** mirror the brush and **Z** turns it (also the buttons beside Anim in the Tileset panel); a multi-tile stamp turns as one block (`MapEditSession.stampPlacement`), and the eyedropper picks up a tile's turn. `TilePlacement.toString` leaves the three fields out while they are unset, so replay content fingerprints of maps without turned tiles did not change. Tests: `TileTransformTest`, `MapEditSessionTest`, `TiledMultiTilesetTest`.
 
 ## Runtime tile changes
 Scripts can change tiles while the game runs: `world.set_tile`, `world.set_tile_attribute` and `world.restore_tile` (capability `tiles`), and read them with `world.get_tile`, `is_walkable`, `find_path` and `line_of_sight` ([scripting](/systems/scripting.md#tiles)). A change lives in the simulation's copy of the map (same revision) and is undone by `restore_tile`, `reset_map`, a new version of the map or a restart; the map file is never written. `item_spawn` and `resource_node` cannot be set at runtime. Clients get the new cells as `MapTilesChanged`. Caveat: an F1 map edit saved while a script's change is on the map saves it into the file.

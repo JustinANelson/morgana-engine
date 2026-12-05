@@ -68,6 +68,13 @@ def main(argv):
                 s = sheet(p.get("tilesetId", 1))
                 sx, sy = p.get("srcTileX", 0), p.get("srcTileY", 0)
                 tile = s.crop((sx * ts, sy * ts, sx * ts + ts, sy * ts + ts))
+                # Mirrored first, then turned clockwise (PIL turns counter-clockwise, hence the minus).
+                if p.get("flipX"):
+                    tile = tile.transpose(Image.FLIP_LEFT_RIGHT)
+                if p.get("flipY"):
+                    tile = tile.transpose(Image.FLIP_TOP_BOTTOM)
+                if p.get("rotation", 0):
+                    tile = tile.rotate(-p["rotation"])
                 img.alpha_composite(tile, ((x - cx) * ts, (y - cy) * ts))
     overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay, "RGBA")

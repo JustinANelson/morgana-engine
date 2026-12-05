@@ -69,6 +69,41 @@ class MapEditSessionTest {
     }
 
     @Test
+    fun `a turned stamp is painted turned as one block, each tile turned too`() {
+        val s = session()
+        s.selectStamp(1, 0, 0, width = 3, height = 2) // source tiles (0..2, 0..1)
+        s.rotateBrush()
+        assertEquals(2 to 3, s.stampWidth to s.stampHeight)
+        s.apply(0, 0)
+        // A clockwise quarter turn puts the stamp's bottom-left tile at the top-left and its top-left tile at the top-right.
+        assertEquals(TilePlacement(tilesetId = 1, srcTileX = 0, srcTileY = 1, rotation = 90), s.tileAt(0, 0))
+        assertEquals(TilePlacement(tilesetId = 1, srcTileX = 0, srcTileY = 0, rotation = 90), s.tileAt(1, 0))
+        assertEquals(TilePlacement(tilesetId = 1, srcTileX = 2, srcTileY = 0, rotation = 90), s.tileAt(1, 2))
+        assertNull(s.tileAt(2, 0), "the turned stamp is 2 wide")
+    }
+
+    @Test
+    fun `mirroring the brush mirrors the stamp and the eyedropper picks the turn up`() {
+        val s = session()
+        s.selectStamp(1, 0, 0, width = 2, height = 1)
+        s.flipBrushX()
+        s.apply(0, 0)
+        assertEquals(TilePlacement(tilesetId = 1, srcTileX = 1, srcTileY = 0, flipX = true), s.tileAt(0, 0))
+        assertEquals(TilePlacement(tilesetId = 1, srcTileX = 0, srcTileY = 0, flipX = true), s.tileAt(1, 0))
+        // Mirroring top-bottom as well is half a turn.
+        s.flipBrushX()
+        s.flipBrushY()
+        s.flipBrushX()
+        assertEquals(false to 180, s.brushFlipX to s.brushRotation)
+        // A new tile from the palette starts unturned; the eyedropper takes the tile's own turn.
+        s.selectTile(1, 5, 5)
+        assertEquals(false to 0, s.brushFlipX to s.brushRotation)
+        s.tool = MapEditorTool.EYEDROPPER
+        s.apply(0, 0)
+        assertEquals(true to 0, s.brushFlipX to s.brushRotation)
+    }
+
+    @Test
     fun `stamp sizes are limited`() {
         val s = session()
         assertThrows(IllegalArgumentException::class.java) { s.selectStamp(1, 0, 0, 0, 1) }

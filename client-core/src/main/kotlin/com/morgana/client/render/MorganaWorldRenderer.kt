@@ -22,6 +22,7 @@ import com.morgana.domain.map.AutotileMode
 import com.morgana.domain.map.MapDefinition
 import com.morgana.domain.map.MapLayer
 import com.morgana.domain.map.TileAttribute
+import com.morgana.domain.map.TilePlacement
 import com.morgana.domain.map.WeatherType
 import com.morgana.domain.spatial.Direction
 import com.morgana.domain.spatial.TileCoord
@@ -346,11 +347,27 @@ class MorganaWorldRenderer(
                         com.morgana.domain.map.TileAnimation.sourceAt(placement, animationClockMs())
                     }
                     val region = assets.getTileRegion(placement.tilesetId, srcX, srcY)
-                    batch.draw(region, offsetX + tx * ts, ry, ts.toFloat(), ts.toFloat())
+                    drawTile(batch, region, offsetX + tx * ts, ry, ts.toFloat(), placement)
                 }
             }
         }
         batch.color = Color.WHITE
+    }
+
+    /**
+     * Draws one map tile, mirrored and turned as its placement says ([com.morgana.domain.map.TileTransform]): flips first,
+     * then a clockwise turn. The world is drawn y-up, so a clockwise turn on screen is a negative LibGDX rotation.
+     */
+    private fun drawTile(batch: SpriteBatch, region: com.badlogic.gdx.graphics.g2d.TextureRegion, x: Float, y: Float, size: Float, placement: TilePlacement) {
+        if (!placement.flipX && !placement.flipY && placement.rotation == 0) {
+            batch.draw(region, x, y, size, size)
+            return
+        }
+        val half = size * 0.5f
+        batch.draw(
+            region, x, y, half, half, size, size,
+            if (placement.flipX) -1f else 1f, if (placement.flipY) -1f else 1f, -placement.rotation.toFloat()
+        )
     }
 
     /** Draws flying essence orbs homing into the local player and brief absorb pulses on impact. */
@@ -472,7 +489,7 @@ class MorganaWorldRenderer(
                     com.morgana.domain.map.TileAnimation.sourceAt(placement, animationClockMs())
                 }
                 val region = assets.getTileRegion(placement.tilesetId, srcX, srcY)
-                batch.draw(region, row.offsetX + tx * ts, row.ry, tsf, tsf)
+                drawTile(batch, region, row.offsetX + tx * ts, row.ry, tsf, placement)
             }
         }
     }
@@ -1759,7 +1776,7 @@ class MorganaWorldRenderer(
             batch.setColor(1f, 1f, 1f, 0.55f)
             for ((coord, placement) in footprint) {
                 val (sx, sy) = com.morgana.domain.map.TileAnimation.sourceAt(placement, animationClockMs())
-                batch.draw(assets.getTileRegion(placement.tilesetId, sx, sy), coord.x * ts.toFloat(), toRenderY(map.height, coord.y, ts), ts.toFloat(), ts.toFloat())
+                drawTile(batch, assets.getTileRegion(placement.tilesetId, sx, sy), coord.x * ts.toFloat(), toRenderY(map.height, coord.y, ts), ts.toFloat(), placement)
             }
         }
 

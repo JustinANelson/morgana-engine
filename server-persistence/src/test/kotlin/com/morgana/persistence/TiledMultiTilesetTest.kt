@@ -65,6 +65,23 @@ class TiledMultiTilesetTest {
     }
 
     @Test
+    fun `mirrored and turned tiles survive a Tiled round trip in the gid flag bits`() {
+        val turned = listOf(
+            TilePlacement(tilesetId = 1, srcTileX = 2, srcTileY = 0, flipX = true),
+            TilePlacement(tilesetId = 1, srcTileX = 2, srcTileY = 0, rotation = 90),
+            TilePlacement(tilesetId = 1, srcTileX = 2, srcTileY = 0, flipX = true, rotation = 270),
+            TilePlacement(tilesetId = 1, srcTileX = 2, srcTileY = 0, rotation = 180)
+        )
+        val cells = List(25) { i -> com.morgana.domain.map.MapCell(mapOf(MapLayer.GROUND to turned[i % turned.size])) }
+        val map = com.morgana.domain.map.MapDefinition(id = 3, name = "Turned", width = 5, height = 5, cells = cells)
+        val doc = TiledMapConverter.exportToTiled(map)
+        val ground = doc.layers.first { it.name == "GROUND" }.data!!
+        assertEquals(0x80000000L or 3L, ground[0], "mirrored: the horizontal bit")
+        assertEquals(0xA0000000L or 3L, ground[1], "a clockwise quarter turn: diagonal plus horizontal")
+        assertEquals(map.cells, TiledMapConverter.importFromTiled(doc).cells)
+    }
+
+    @Test
     fun `a map drawn in Tiled with flip flags, base64 zlib data and group layers imports`() {
         val gids = LongArray(6 * 5)
         gids[0] = 0x80000000L or 3L // flipped horizontally, local tile 2 of the first tileset
@@ -87,10 +104,9 @@ class TiledMultiTilesetTest {
         """.trimIndent()
         val result = TiledMapConverter.importFromTiledJsonDetailed(tmj, tilesets = mapOf(2 to TilesetGrid(2, 8, 8)))
         val map = result.map
-        assertEquals(TilePlacement(tilesetId = 4, srcTileX = 2, srcTileY = 0), map.cells[0].layers[MapLayer.GROUND])
+        assertEquals(TilePlacement(tilesetId = 4, srcTileX = 2, srcTileY = 0, flipX = true), map.cells[0].layers[MapLayer.GROUND], "the flip is kept")
         assertEquals(TilePlacement(tilesetId = 2, srcTileX = 0, srcTileY = 1), map.cells[1].layers[MapLayer.GROUND])
         val text = result.warnings.joinToString("\n")
-        assertTrue("flipped" in text, text)
         assertTrue("'Spawns'" in text, text)
         assertTrue("'Decor'" in text, text)
         assertTrue("dungeon.tsj" in text, text) // no morganaTilesetId: guessed from position

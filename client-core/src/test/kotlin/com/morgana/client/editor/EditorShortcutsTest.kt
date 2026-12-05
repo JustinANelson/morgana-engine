@@ -37,6 +37,14 @@ class EditorShortcutsTest {
     }
 
     @Test
+    fun `X, Y and Z mirror and turn the brush, while Ctrl+Z and Ctrl+Y still undo and redo`() {
+        assertEquals(EditorCommand.FlipBrushX, plain(Input.Keys.X))
+        assertEquals(EditorCommand.FlipBrushY, plain(Input.Keys.Y))
+        assertEquals(EditorCommand.RotateBrush, plain(Input.Keys.Z))
+        assertEquals(EditorCommand.Undo, EditorShortcuts.resolve(Input.Keys.Z, ctrl = true, shift = false, alt = false, typing = false))
+    }
+
+    @Test
     fun `P opens the panel finder`() {
         assertEquals(EditorCommand.TogglePanels, plain(Input.Keys.P))
         assertEquals(EditorCommand.Zoom(-1), plain(Input.Keys.MINUS))

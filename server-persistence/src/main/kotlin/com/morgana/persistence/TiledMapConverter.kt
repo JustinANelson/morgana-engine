@@ -9,6 +9,7 @@ import com.morgana.domain.map.MapNeighborLinks
 import com.morgana.domain.map.MapNpcSpawnSlot
 import com.morgana.domain.map.TileAttribute
 import com.morgana.domain.map.TilePlacement
+import com.morgana.domain.map.TileTransform
 import com.morgana.domain.map.WeatherType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -177,7 +178,8 @@ object TiledMapConverter {
 
     /** True when [p] holds nothing beyond its sheet position, so a Tiled tile id alone describes it. */
     private fun isPlain(p: TilePlacement): Boolean =
-        p == TilePlacement(tilesetId = p.tilesetId, srcTileX = p.srcTileX, srcTileY = p.srcTileY)
+        // The flip and turn travel in the gid's flag bits, so they do not make a placement need extras.
+        p.copy(flipX = false, flipY = false, rotation = 0) == TilePlacement(tilesetId = p.tilesetId, srcTileX = p.srcTileX, srcTileY = p.srcTileY)
 
     /**
      * Converts [map] to a Tiled document. [tilesets] gives each sheet's real shape (columns x rows and an image path);
@@ -234,7 +236,7 @@ object TiledMapConverter {
                 if (p == null) 0L else {
                     val g = grids.getValue(p.tilesetId)
                     val local = p.srcTileY * g.columns + p.srcTileX
-                    if (p.srcTileX in 0 until g.columns && local in 0 until g.columns * g.rows) (firstGids.getValue(p.tilesetId) + local).toLong() else 0L
+                    if (p.srcTileX in 0 until g.columns && local in 0 until g.columns * g.rows) (firstGids.getValue(p.tilesetId) + local).toLong() or TileTransform.tiledFlags(p) else 0L
                 }
             }
             layers += TiledLayer(
@@ -397,7 +399,6 @@ object TiledMapConverter {
             .filter { it.x in 0 until doc.width && it.y in 0 until doc.height }
             .associate { (it.y * doc.width + it.x to it.layer) to it.placement }
         var sawCollisionLayer = false
-        var flipped = 0
 
         for (layer in doc.layers) {
             val upperName = layer.name.uppercase()
@@ -424,15 +425,20 @@ object TiledMapConverter {
             }
             data.forEachIndexed { idx, raw ->
                 if (idx >= totalCells) return@forEachIndexed
-                if (raw and GID_FLAGS != 0L) flipped++
                 val gid = raw and GID_FLAGS.inv() and 0xFFFFFFFFL
                 if (gid <= 0L) return@forEachIndexed
                 val ts = owner(gid) ?: return@forEachIndexed
                 val local = (gid - ts.firstGid).toInt()
-                val plain = TilePlacement(tilesetId = ts.tilesetId, srcTileX = local % ts.columns, srcTileY = local / ts.columns)
+                // Tiled's flip flags become the placement's flip and turn (TileTransform), so a tile mirrored in Tiled stays mirrored.
+                val turn = TileTransform.fromTiledFlags(raw)
+                val plain = TilePlacement(
+                    tilesetId = ts.tilesetId, srcTileX = local % ts.columns, srcTileY = local / ts.columns,
+                    flipX = turn.flipX, rotation = turn.rotation
+                )
                 val stored = storedExtras[idx to mapLayer]
                 cellLayers[idx][mapLayer] = when {
-                    stored != null && stored.tilesetId == plain.tilesetId && stored.srcTileX == plain.srcTileX && stored.srcTileY == plain.srcTileY -> stored
+                    stored != null && stored.tilesetId == plain.tilesetId && stored.srcTileX == plain.srcTileX && stored.srcTileY == plain.srcTileY ->
+                        stored.copy(flipX = plain.flipX, flipY = false, rotation = plain.rotation)
                     // Exports made before per-tile extras existed: the built-in tileset's water tile was the only animated one.
                     extrasText == null && plain.tilesetId == 1 && plain.srcTileX == 3 && plain.srcTileY == 0 ->
                         plain.copy(autotileMode = AutotileMode.ANIMATED_3_FRAME, animationFrames = 3)
@@ -440,7 +446,6 @@ object TiledMapConverter {
                 }
             }
         }
-        if (flipped > 0) warnings += "$flipped flipped or rotated tiles were imported unflipped"
 
         if (!sawCollisionLayer) storedAttrs.forEach { (idx, attr) -> cellAttrs[idx] = attr }
 

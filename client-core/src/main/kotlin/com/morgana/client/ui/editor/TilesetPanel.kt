@@ -136,7 +136,8 @@ class TilesetPanel(
         val text = when {
             over != null -> "Tileset ${over.first}: tile ${over.second}, ${over.third}"
             hint.isNotEmpty() -> hint
-            else -> "Brush: ${editor.brushWidth} x ${editor.brushHeight} tile${if (editor.brushWidth * editor.brushHeight == 1) "" else "s"} from tileset ${editor.tilesetId}"
+            else -> "Brush: ${editor.brushWidth} x ${editor.brushHeight} tile${if (editor.brushWidth * editor.brushHeight == 1) "" else "s"} from tileset ${editor.tilesetId}" +
+                (if (editor.brushFlipX) ", mirrored" else "") + (if (editor.brushRotation != 0) ", turned ${editor.brushRotation} degrees" else "")
         }
         if (info.text.toString() != text) info.setText(text)
     }
@@ -157,6 +158,9 @@ class TilesetPanel(
         row.add(small("-", "Faster: each frame shows for less time") { editor.animationSpeedMs = stepSpeed(editor.animationSpeedMs, -1) }).size(20f)
         row.add(speedLabel).width(54f).center()
         row.add(small("+", "Slower: each frame shows for longer") { editor.animationSpeedMs = stepSpeed(editor.animationSpeedMs, +1) }).size(20f)
+        row.add().width(6f)
+        row.add(small("<>", "Mirror the brush left-right (X); Y mirrors it top-bottom") { editor.flipBrushX() }).height(20f)
+        row.add(small("@", "Turn the brush a quarter turn clockwise (Z)") { editor.rotateBrush() }).height(20f)
         row.add().growX()
         return row
     }

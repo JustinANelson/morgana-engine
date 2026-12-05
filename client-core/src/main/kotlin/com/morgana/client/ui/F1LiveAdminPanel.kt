@@ -189,6 +189,9 @@ class F1LiveAdminPanel(
             com.morgana.client.editor.EditorCommand.ToggleDimLayers -> editor.dimOtherLayers = !editor.dimOtherLayers
             com.morgana.client.editor.EditorCommand.TogglePanels -> panelFinder?.toggle()
             is com.morgana.client.editor.EditorCommand.Zoom -> onStepWorldZoom(command.delta)
+            com.morgana.client.editor.EditorCommand.FlipBrushX -> editor.flipBrushX()
+            com.morgana.client.editor.EditorCommand.FlipBrushY -> editor.flipBrushY()
+            com.morgana.client.editor.EditorCommand.RotateBrush -> editor.rotateBrush()
         }
         return true
     }

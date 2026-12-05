@@ -319,6 +319,9 @@ object ContentValidator {
                     for ((field, message) in TileAnimation.problems(placement)) {
                         error(col, m.id, "/cells/$index/layers/${layer.name}/$field", "invalid_tile_animation", message)
                     }
+                    for ((field, message) in com.morgana.domain.map.TileTransform.problems(placement)) {
+                        error(col, m.id, "/cells/$index/layers/${layer.name}/$field", "invalid_tile_transform", message)
+                    }
                 }
                 val p = "/cells/$index/attribute"
                 when (val a = cell.attribute) {

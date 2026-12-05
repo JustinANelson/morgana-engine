@@ -8,6 +8,7 @@ import com.morgana.domain.map.MapLayer
 import com.morgana.domain.map.MapNpcSpawnSlot
 import com.morgana.domain.map.TileAttribute
 import com.morgana.domain.map.TilePlacement
+import com.morgana.domain.map.TileTransform
 import com.morgana.domain.spatial.Direction
 import com.morgana.domain.spatial.TileCoord
 
@@ -48,6 +49,47 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
         set(value) { field = value.coerceIn(1, com.morgana.domain.map.TileAnimation.MAX_FRAMES) }
     var animationSpeedMs: Int = DEFAULT_ANIMATION_SPEED_MS
         set(value) { field = value.coerceIn(com.morgana.domain.map.TileAnimation.MIN_SPEED_MS, com.morgana.domain.map.TileAnimation.MAX_SPEED_MS) }
+
+    /**
+     * How painted tiles are mirrored and turned ([com.morgana.domain.map.TileTransform]): the brush is mirrored left-right
+     * when [brushFlipX] is set, then turned clockwise by [brushRotation] degrees. A multi-tile stamp turns as one block, so its
+     * painted size is [stampWidth] x [stampHeight].
+     */
+    var brushFlipX: Boolean = false
+    var brushRotation: Int = 0
+        set(value) { field = ((value % 360) + 360) % 360 / 90 * 90 }
+
+    /** Turns the brush a quarter turn clockwise. */
+    fun rotateBrush() { brushRotation += 90 }
+
+    /** Mirrors the brush left-right as it now looks on screen. */
+    fun flipBrushX() = setBrushTransform(TileTransform.matrix(brushFlipX, false, brushRotation).then(TileTransform.matrix(true, false, 0)))
+
+    /** Mirrors the brush top-bottom as it now looks on screen. */
+    fun flipBrushY() = setBrushTransform(TileTransform.matrix(brushFlipX, false, brushRotation).then(TileTransform.matrix(false, true, 0)))
+
+    private fun setBrushTransform(m: TileTransform.Matrix) {
+        val s = TileTransform.spellingOf(m)
+        brushFlipX = s.flipX
+        brushRotation = s.rotation
+    }
+
+    /** The painted stamp's size once turned. */
+    val stampWidth: Int get() = if (brushRotation % 180 == 0) brushWidth else brushHeight
+    val stampHeight: Int get() = if (brushRotation % 180 == 0) brushHeight else brushWidth
+
+    /** The placement painted at offset ([dx], [dy]) of the turned stamp. */
+    private fun stampPlacement(dx: Int, dy: Int): TilePlacement {
+        if (!brushFlipX && brushRotation == 0) return placementFor(brushX + dx, brushY + dy)
+        // Undo the brush's transform on the offset (from the stamp's centre, in half tiles) to find the source tile.
+        val m = TileTransform.matrix(brushFlipX, false, brushRotation)
+        val x = 2 * dx - (stampWidth - 1)
+        val y = 2 * dy - (stampHeight - 1)
+        // The transform is orthogonal, so its inverse is its transpose.
+        val sx = (m.a * x + m.c * y + (brushWidth - 1)) / 2
+        val sy = (m.b * x + m.d * y + (brushHeight - 1)) / 2
+        return placementFor(brushX + sx, brushY + sy).copy(flipX = brushFlipX, rotation = brushRotation)
+    }
 
     /** Attribute painted along with (or, with [attributeOnly], instead of) tile graphics. */
     var attribute: TileAttribute = TileAttribute.None
@@ -142,14 +184,16 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
         brushY = y
         brushWidth = width
         brushHeight = height
+        brushFlipX = false
+        brushRotation = 0
     }
 
     /** The tiles the brush would place with its top-left corner at ([x], [y]), for a hover preview. */
     fun footprint(x: Int, y: Int): List<Pair<TileCoord, TilePlacement>> {
         val d = draft ?: return emptyList()
         val out = ArrayList<Pair<TileCoord, TilePlacement>>()
-        for (dy in 0 until brushHeight) for (dx in 0 until brushWidth) {
-            if (d.isInBounds(x + dx, y + dy)) out += TileCoord(x + dx, y + dy) to placementFor(brushX + dx, brushY + dy)
+        for (dy in 0 until stampHeight) for (dx in 0 until stampWidth) {
+            if (d.isInBounds(x + dx, y + dy)) out += TileCoord(x + dx, y + dy) to stampPlacement(dx, dy)
         }
         return out
     }
@@ -265,7 +309,7 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
         for (ty in minY..maxY) for (tx in minX..maxX) {
             val i = d.cellIndex(tx, ty)
             cells[i] = if (erase) erasedCell(cells[i]) else paintedCell(
-                cells[i], placementFor(brushX + (tx - minX) % brushWidth, brushY + (ty - minY) % brushHeight)
+                cells[i], stampPlacement((tx - minX) % stampWidth, (ty - minY) % stampHeight)
             )
         }
         d.copy(cells = cells)
@@ -287,12 +331,12 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
 
     private fun paint(d: MapDefinition, x: Int, y: Int): MapDefinition {
         val cells = d.cells.toMutableList()
-        for (dy in 0 until brushHeight) for (dx in 0 until brushWidth) {
+        for (dy in 0 until stampHeight) for (dx in 0 until stampWidth) {
             val tx = x + dx
             val ty = y + dy
             if (!d.isInBounds(tx, ty)) continue
             val i = d.cellIndex(tx, ty)
-            cells[i] = paintedCell(cells[i], placementFor(brushX + dx, brushY + dy))
+            cells[i] = paintedCell(cells[i], stampPlacement(dx, dy))
         }
         return d.copy(cells = cells)
     }
@@ -332,7 +376,7 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
 
     private fun floodFill(d: MapDefinition, startX: Int, startY: Int): MapDefinition {
         val target = d.getCell(startX, startY)?.layers?.get(layer)
-        val fill = placementFor(brushX, brushY)
+        val fill = stampPlacement(0, 0)
         if (!attributeOnly && target == fill && attribute == TileAttribute.None) return d
 
         val cells = d.cells.toMutableList()
@@ -360,6 +404,9 @@ class MapEditSession(private val maxHistory: Int = DEFAULT_HISTORY) {
         val placement = cell.layers[layer] ?: cell.layers[MapLayer.GROUND]
         if (placement != null) {
             selectTile(placement.tilesetId, placement.srcTileX, placement.srcTileY)
+            val turn = TileTransform.normalized(placement)
+            brushFlipX = turn.flipX
+            brushRotation = turn.rotation
             autotileMode = placement.autotileMode
             // An animated tile is picked up with its animation (the legacy water tile animates by itself).
             val generic = com.morgana.domain.map.TileAnimation.isAnimated(placement)

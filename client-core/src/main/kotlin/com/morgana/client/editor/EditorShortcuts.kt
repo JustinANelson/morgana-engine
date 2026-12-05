@@ -15,6 +15,10 @@ sealed interface EditorCommand {
     data object TogglePanels : EditorCommand
     /** Zoom the map in (+1) or out (-1) by one editor level. */
     data class Zoom(val delta: Int) : EditorCommand
+    /** Mirror the brush left-right (X) or top-bottom (Y), or turn it a quarter turn clockwise (Z). */
+    data object FlipBrushX : EditorCommand
+    data object FlipBrushY : EditorCommand
+    data object RotateBrush : EditorCommand
 }
 
 /**
@@ -29,6 +33,7 @@ sealed interface EditorCommand {
  * | D | dim the layers you are not painting on |
  * | P | find and open editors, and save or load layouts |
  * | - / = | zoom the map out / in |
+ * | X / Y / Z | mirror the brush left-right / top-bottom, turn it clockwise |
  *
  * Shortcuts never fire while the user types in a text field ([typing]) and plain keys never fire with Ctrl, Alt or Shift held,
  * so they cannot clash with other bindings.
@@ -59,6 +64,9 @@ object EditorShortcuts {
             Input.Keys.P -> EditorCommand.TogglePanels
             Input.Keys.MINUS -> EditorCommand.Zoom(-1)
             Input.Keys.EQUALS -> EditorCommand.Zoom(+1)
+            Input.Keys.X -> EditorCommand.FlipBrushX
+            Input.Keys.Y -> EditorCommand.FlipBrushY
+            Input.Keys.Z -> EditorCommand.RotateBrush
             else -> null
         }
     }
