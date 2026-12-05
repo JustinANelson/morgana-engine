@@ -48,7 +48,12 @@ private class PackedMapSurrogate(
     val eventIds: List<Int>,
     val schemaVersion: Int,
     /** A floor template's recipe, so the editor can show and keep it (older peers ignore it). */
-    val generator: FloorGenerator? = null
+    val generator: FloorGenerator? = null,
+    /** Whose copy an instanced map is, its dungeon scaling and its place in the seamless world: carried so an F1 save keeps them. */
+    val instanceOwner: com.morgana.domain.map.InstanceOwner = com.morgana.domain.map.InstanceOwner.PARTY,
+    val scaling: com.morgana.domain.map.InstanceScaling? = null,
+    val worldX: Int? = null,
+    val worldY: Int? = null
 )
 
 /**
@@ -91,7 +96,8 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
             weatherIntensity = map.weatherIntensity, ambientLightHex = map.ambientLightHex, isIndoors = map.isIndoors,
             zoneId = map.zoneId, instanced = map.instanced,
             neighbors = map.neighbors, palette = palette, runs = runs, npcSpawns = map.npcSpawns,
-            eventIds = map.eventIds, schemaVersion = map.schemaVersion, generator = map.generator
+            eventIds = map.eventIds, schemaVersion = map.schemaVersion, generator = map.generator,
+            instanceOwner = map.instanceOwner, scaling = map.scaling, worldX = map.worldX, worldY = map.worldY
         )
     }
 
@@ -126,7 +132,8 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
                 weatherIntensity = p.weatherIntensity, ambientLightHex = p.ambientLightHex, isIndoors = p.isIndoors,
                 zoneId = p.zoneId, instanced = p.instanced,
                 neighbors = p.neighbors, cells = cells, npcSpawns = p.npcSpawns, eventIds = p.eventIds,
-                schemaVersion = p.schemaVersion, generator = p.generator
+                schemaVersion = p.schemaVersion, generator = p.generator,
+                instanceOwner = p.instanceOwner, scaling = p.scaling, worldX = p.worldX, worldY = p.worldY
             )
         } catch (e: IllegalArgumentException) {
             bad(e.message ?: "rejected by map rules")

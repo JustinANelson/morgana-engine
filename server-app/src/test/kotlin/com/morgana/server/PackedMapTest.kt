@@ -9,6 +9,7 @@ import com.morgana.domain.map.TilePlacement
 import com.morgana.protocol.PacketCodec
 import com.morgana.protocol.ServerPacket
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -89,6 +90,23 @@ class PackedMapTest {
         assertTrue(back.instanced)
         assertTrue(back.isIndoors)
         assertEquals(map, back)
+    }
+
+    @Test
+    fun `dungeon scaling, the instance owner and the world position survive the wire, so an F1 save keeps them`() {
+        val map = MapDefinition(
+            id = 8, name = "Guild Hall", instanced = true, instanceOwner = com.morgana.domain.map.InstanceOwner.GUILD,
+            scaling = com.morgana.domain.map.InstanceScaling(hpPercentPerMember = 40, tiers = listOf(com.morgana.domain.map.DifficultyTier("Hard", hpPercent = 150))),
+            worldX = 24, worldY = -18
+        )
+        assertEquals(map, roundTrip(map))
+    }
+
+    @Test
+    fun `the wire form carries every field of a map`() {
+        val mapFields = MapDefinition.serializer().descriptor.elementNames.toSet() - "cells"
+        val wireFields = com.morgana.protocol.PackedMapSerializer.descriptor.elementNames.toSet()
+        assertEquals(emptySet<String>(), mapFields - wireFields, "a MapDefinition field the packed form drops")
     }
 
     @Test
