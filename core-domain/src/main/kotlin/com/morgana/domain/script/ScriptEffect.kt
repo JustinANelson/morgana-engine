@@ -178,6 +178,7 @@ sealed interface ScriptEffect {
     /** Hurts a world object; it is destroyed when its hit points run out. */
     @Serializable
     data class DamageObject(val id: String, val amount: Int) : ScriptEffect
+    @Serializable
     data class HealObject(val id: String, val amount: Int) : ScriptEffect
 
     /** Replaces what is kept on a world object. */
@@ -201,6 +202,25 @@ sealed interface ScriptEffect {
     /** Cancels a one-off booked with [ScheduleOnce]. */
     @Serializable
     data class CancelSchedule(val id: String) : ScriptEffect
+
+    /**
+     * Puts [placement] on [layer] of the tile ([x], [y]) of [mapId], or takes the layer's tile away when it is null. A runtime
+     * change: it lasts until [RestoreTile], [ResetMap], a new version of the map or a server restart, and never touches the map file.
+     */
+    @Serializable
+    data class SetTileLayer(
+        val mapId: Int, val x: Int, val y: Int,
+        val layer: com.morgana.domain.map.MapLayer,
+        val placement: com.morgana.domain.map.TilePlacement? = null
+    ) : ScriptEffect
+
+    /** Replaces the attribute of the tile ([x], [y]) of [mapId] (a runtime change, like [SetTileLayer]). */
+    @Serializable
+    data class SetTileAttribute(val mapId: Int, val x: Int, val y: Int, val attribute: com.morgana.domain.map.TileAttribute) : ScriptEffect
+
+    /** Puts the tile ([x], [y]) of [mapId] back the way the map file has it. */
+    @Serializable
+    data class RestoreTile(val mapId: Int, val x: Int, val y: Int) : ScriptEffect
 
     /**
      * Replaces the script state stored under [key] with [values]; an empty map deletes the key. Script state is how a

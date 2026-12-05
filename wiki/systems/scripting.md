@@ -4,8 +4,8 @@ title: "Script Host and Sandbox"
 description: "Sandboxed Lua scripting runtime powered by Luak with deterministic instruction budgets, memory ceilings, world queries, and declarative effects."
 tags: [scripting, lua, luak, sandbox, simulation]
 status: stable
-code: ["core-domain/src/main/kotlin/com/morgana/domain/script/ScriptSystemHooks.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/ScriptedSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptRuntime.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptContentTree.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuakScriptRuntime.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuakSandbox.kt"]
-symbols: ["ScriptRuntime", "LuakScriptRuntime", "LuakSandbox", "ScriptEffect", "ScriptBudget", "ScriptedSystem", "ScriptMonsterHook", "ScriptRequirementHook", "ScriptFightHook", "ScriptPluginManifest", "ScriptTickHook", "ScriptItemUseHook", "ScriptActionGateHook", "ScriptInterruptHook", "ScriptCombatObserverHook", "ScriptKillHook", "ScriptedTicks", "ScriptWarpHook", "ScriptedWarps"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/script/ScriptSystemHooks.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptTiles.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/ScriptedSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptRuntime.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptContentTree.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuakScriptRuntime.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuakSandbox.kt"]
+symbols: ["ScriptRuntime", "LuakScriptRuntime", "LuakSandbox", "ScriptEffect", "ScriptBudget", "ScriptedSystem", "ScriptMonsterHook", "ScriptRequirementHook", "ScriptFightHook", "ScriptPluginManifest", "ScriptTickHook", "ScriptItemUseHook", "ScriptActionGateHook", "ScriptInterruptHook", "ScriptCombatObserverHook", "ScriptKillHook", "ScriptedTicks", "ScriptWarpHook", "ScriptedWarps", "ScriptEnterTileHook", "ScriptTileSnapshot", "ScriptTileAttributes", "ScriptTileQueries", "tileToTable"]
 generated: { by: antigravity/agent, at: 2026-11-08T15:33:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
@@ -48,6 +48,7 @@ A Lua **plugin** is a script module that takes part in the kernel's [system seam
 | `register.combat_observer{ after_attack, after_struck }` | `ScriptCombatObserverHook` | `CombatObserver` |
 | `register.on_kill(fn)` | `ScriptKillHook` | `KillObserver` |
 | `register.warp(fn)` | `ScriptWarpHook` | `WarpRouter` (`ScriptedWarps`, installed before instancing) |
+| `register.on_enter_tile(fn)` / `{ maps, tags, run }` | `ScriptEnterTileHook` | `TileEntryObserver` (after a step onto another tile of the same map) |
 
 `LuakScriptRuntime` fills `ScriptRegistry` and knows nothing about seams. `ScriptedSystem` (`core-domain/.../systems/ScriptedSystem.kt`) is the adapter: it implements `RequirementGate`, `CombatArbiter` and `MonsterBehavior`, is installed **last** in every world (so the engine's own systems give their opinion first) and does nothing when no hook is registered. A hook runs only while the systems its plugin `requires` are on (`pluginOf(moduleId).requires` against `sim.modules`). Query hooks run under the formula budget and cannot cause effects; `step` runs under the action budget and its effects go through `applyScriptEffect`, so the game's `capabilities` still limit them. Because a tick hook is re-run on replay and Lua is deterministic, `step` effects replay identically. A failing hook is "no opinion" and counts toward the module's circuit breaker (`MAX_CONSECUTIVE_FAILURES`, 5).
 
@@ -81,6 +82,14 @@ Exposed on the sandboxed `world` table:
 * **Calendar**: `world.clock` is nil unless the game's `game.json` has a [`clock`](/domain/game_definition.md); otherwise a table with `day`, `day_of_season`, `season`, `season_index` (1-based), `year`, `time_of_day` (0..999 permille), `phase` (`night`, `dawn`, `day`, `dusk`), `light` (150..1000) and `text` ("08:24").
 * **State Queries**: `world.tick`, `world.random(min, max)`, `world.get_player(id)`, `world.get_npc(mapId, instanceId)`, `world.get_map(mapId)`, `world.get_entities_in_range(mapId, x, y, radius)`.
 * **Side-Effect Emission**: `world.damage_player`, `world.damage_npc`, `world.heal_player`, `world.heal_npc`, `world.give_item`, `world.remove_item`, `world.warp_player`, `world.broadcast`, `world.send_message`, `world.floating_text`, `world.animation`, `world.spawn_projectile`, `world.award_xp`, `world.set_variable` (a player's integer variable, `progression` capability; read back as `player.variables`), `world.consume_vital`, `world.set_state`.
+
+## Tiles
+
+Added 2026-12-05 for tile-based games ([maps and tiles](/domain/maps_and_tiles.md), [tileset documents](/content/tilesets.md)); full reference in `docs/API_REFERENCE.md` (Tile Functions).
+* **Queries**: `world.get_tile(map, x, y)` (layers, attribute as a table with the map file's field names via `ScriptTileAttributes`, tileset `tags` as a set, `material`, `blocks`, `edited`; `LuakSandbox.tileToTable`), `world.is_walkable`, `world.find_path` (breadth-first, four-way, obeys `canTraverse` and blocking objects, at most 65536 tiles searched: `ScriptTileQueries`) and `world.line_of_sight` (integer Bresenham, the same both ways).
+* **Changes** (capability `tiles`): `world.set_tile(map, x, y, layer, tile|nil)`, `world.set_tile_attribute(map, x, y, attribute)` and `world.restore_tile(map, x, y)` emit `SetTileLayer`, `SetTileAttribute` and `RestoreTile`. `WorldSimulation.setTileCell` writes the cell into `maps` (so every rule sees it) without bumping the map revision, and keeps the file's cell in `tileOriginals` for `restoreTile`, `reset_map` and the replay hash (`tileEdits=`, only when non-empty). A new version of the map (`registerMap`) drops the changes; a content reload compares against `authoredMap`, so an untouched map file keeps them. Never saved.
+* **Clients**: `WorldSimulationEvent.TilesChanged` becomes `ServerPacket.MapTilesChanged` for clients with the `tile_edits` capability (they patch the active map, neighbours and map cache) and `MapDefinitionUpdated` for the players on the map whose client lacks it ([server packets](/protocol/server_packets.md)).
+* **Hook**: `register.on_enter_tile` through the `TileEntryObserver` seam ([system seams](/systems/system_seams.md)), called at the end of `movePlayer` when the character's tile changed on the same map.
 
 ## Content, State and Pixels (action combat)
 Script hooks run in a fresh Lua state every call, so a script cannot keep anything in a variable. Phase A2 of [ADR 0017](/decisions/0017_white_river_online.md) added the pieces a stateful rule such as a combo needs:

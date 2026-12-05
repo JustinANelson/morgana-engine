@@ -443,6 +443,47 @@ class LuakScriptRuntime(
             }
         })
 
+        // register.on_enter_tile(fn) or register.on_enter_tile{ maps = {3, 4}, tags = {"trap"}, run = fn }: fn(player, tile, world)
+        // runs when a character steps onto another tile of the same map; tile is what world.get_tile returns. It may cause effects.
+        reg.set("on_enter_tile", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val spec = arg ?: return LuaValue.NIL
+                val fn: LuaFunction
+                val mapIds = LinkedHashSet<Int>()
+                val tags = LinkedHashSet<String>()
+                if (spec.isfunction()) {
+                    fn = spec as LuaFunction
+                } else {
+                    val t = spec.checktable() ?: throw LuaError("register.on_enter_tile: give a function or a table")
+                    val run = t.get("run")
+                    if (run == null || !run.isfunction()) throw LuaError("register.on_enter_tile: give a run function")
+                    fn = run as LuaFunction
+                    t.get("maps").let { v ->
+                        if (v != null && !v.isnil()) {
+                            if (!v.istable()) throw LuaError("register.on_enter_tile: maps must be a list of map ids")
+                            for (i in 1..v.length()) mapIds += (v.get(i)?.checkint() ?: continue)
+                        }
+                    }
+                    t.get("tags").let { v ->
+                        if (v != null && !v.isnil()) {
+                            if (!v.istable()) throw LuaError("register.on_enter_tile: tags must be a list of tileset tags")
+                            for (i in 1..v.length()) tags += (v.get(i)?.tojstring() ?: continue)
+                        }
+                    }
+                }
+                registry.registerEnterTileHook(
+                    com.morgana.domain.script.ScriptEnterTileHook(moduleId, mapIds, tags) { player, tile, view ->
+                        val effects = mutableListOf<ScriptEffect>()
+                        runQuery(moduleId, budget.actionInstructions, emptyList(), view, effects) { w ->
+                            fn.call(LuakSandbox.playerToTable(player), LuakSandbox.tileToTable(tile), w)
+                            effects.toList()
+                        }
+                    }
+                )
+                return LuaValue.NIL
+            }
+        })
+
         reg.set("on_kill", object : OneArgFunction() {
             override fun call(arg: LuaValue?): LuaValue? {
                 val fn = arg?.checkfunction() ?: return LuaValue.NIL

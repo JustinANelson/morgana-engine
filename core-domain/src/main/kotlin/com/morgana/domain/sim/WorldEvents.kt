@@ -28,6 +28,9 @@ sealed interface WorldSimulationEvent {
     /** The monsters, loot, projectiles and resource nodes of [mapId] were removed or reset wholesale; the server resends the map to its players. */
     data class MapRuntimeReset(val mapId: Int) : WorldSimulationEvent
 
+    /** Tiles of [mapId] were changed at runtime (or put back); the server sends the new cells to everyone who holds the map. */
+    data class TilesChanged(val mapId: Int, val changes: List<com.morgana.domain.map.TileChange>) : WorldSimulationEvent
+
     data class GroundItemsChanged(
         val mapId: Int,
         val items: List<MapGroundItem>

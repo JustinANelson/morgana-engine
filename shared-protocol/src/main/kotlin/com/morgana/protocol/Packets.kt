@@ -1004,6 +1004,15 @@ sealed interface ServerPacket {
         val removedIds: List<String> = emptyList()
     ) : ServerPacket
 
+    /**
+     * Tiles of [mapId] a script changed at runtime (`world.set_tile`), or put back: each [com.morgana.domain.map.TileChange] is the
+     * whole new cell. The map keeps its revision, so a client patches the copy it holds (and its map cache). Sent to every client
+     * with the `tile_edits` capability; others get the whole map in [MapDefinitionUpdated] instead.
+     */
+    @Serializable
+    @SerialName("s_map_tiles")
+    data class MapTilesChanged(val mapId: Int, val changes: List<com.morgana.domain.map.TileChange>) : ServerPacket
+
     @Serializable
     @SerialName("s_resource_sync")
     data class ResourceNodeUpdated(val resource: MapResourceState) : ServerPacket

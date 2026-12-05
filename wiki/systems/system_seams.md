@@ -31,6 +31,7 @@ stale_after: 2027-05-20T00:00:00Z
 | `WorldObjectDamageGate` | refuse a blow on a placed object (a protected claim) | `WorldStateSystem.strike`, from melee, action hitboxes and projectiles |
 | `WorldObjectInteraction` | refuse or carry out the use of a placed object (a damaged structure refuses storage; a chest opens) | the facing interaction (`InteractFacing`), before the tile's own interaction |
 | `WorldObjectObserver` | hear every world object placed, changed or removed | the world state system |
+| `TileEntryObserver` | react to a character stepping onto another tile of the same map (a trap, a pressure plate) | the end of `movePlayer`, after slides and touch events; not warps or map crossings |
 | `ScheduleHandler` | react to a scheduled warning or start | the scheduler, for each trigger it raises |
 | `ItemUseHandler` | give an item a use of its own (a pet item adopts its pet) | using an inventory slot |
 | `KillObserver` | share in a kill's reward (a pet earns experience beside its owner) | the monster-death path, after the killer's XP |
@@ -87,6 +88,7 @@ Every seam is open to a game's Lua plugin. The plugin API is in `docs/API_REFERE
 | `ActivityInterrupter` | `register.on_interrupt` |
 | `CombatObserver` | `register.combat_observer` |
 | `KillObserver` | `register.on_kill` |
+| `TileEntryObserver` | `register.on_enter_tile` |
 | `ChatCommandHandler` | `register.command` (older, not through the adapter) |
 | `EventCommandHandler` | `register.event_command` / `register.event_condition` (older, not through the adapter) |
 

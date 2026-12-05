@@ -230,6 +230,18 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
         is ScriptEffect.DamageObject -> damageWorldObject(effect.id, effect.amount, out)
         is ScriptEffect.HealObject -> healWorldObject(effect.id, effect.amount, out)
         is ScriptEffect.SetObjectData -> setWorldObjectData(effect.id, effect.data, out)
+        is ScriptEffect.SetTileLayer -> {
+            val cell = maps[effect.mapId]?.getCell(effect.x, effect.y) ?: return emptyList()
+            val layers = if (effect.placement == null) cell.layers - effect.layer else cell.layers + (effect.layer to effect.placement)
+            setTileCell(effect.mapId, effect.x, effect.y, cell.copy(layers = layers), out)
+        }
+        is ScriptEffect.SetTileAttribute -> {
+            val cell = maps[effect.mapId]?.getCell(effect.x, effect.y) ?: return emptyList()
+            // Spawns are laid out when a map loads, so these would do nothing set later (the Lua binding refuses them too).
+            if (com.morgana.domain.script.ScriptTileAttributes.typeOf(effect.attribute) in com.morgana.domain.script.ScriptTileAttributes.NOT_SETTABLE) return emptyList()
+            setTileCell(effect.mapId, effect.x, effect.y, cell.copy(attribute = effect.attribute), out)
+        }
+        is ScriptEffect.RestoreTile -> restoreTile(effect.mapId, effect.x, effect.y, out)
         is ScriptEffect.SetState -> {
             if (effect.values.isEmpty()) scriptState.remove(effect.key) else scriptState[effect.key] = effect.values.toSortedMap()
         }

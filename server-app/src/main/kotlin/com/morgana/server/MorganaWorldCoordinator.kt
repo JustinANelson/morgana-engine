@@ -367,6 +367,17 @@ class MorganaWorldCoordinator(
         return events.any { it is WorldSimulationEvent.WorldObjectsChanged }
     }
 
+    /**
+     * Applies a script effect as a script would (recorded, limited by the game's script capabilities, announced) and returns what it
+     * caused. For tools and tests, such as changing a tile at runtime without writing a script.
+     */
+    @Synchronized
+    fun applyScriptEffect(effect: com.morgana.domain.script.ScriptEffect): List<WorldSimulationEvent> {
+        val events = runInput(SimInput.ExecuteScriptEffect(effect))
+        dispatchEvents(events)
+        return events
+    }
+
     /** Replaces a player's state wholesale (recorded so replays reproduce coordinator-side edits). */
     private fun setPlayerState(character: CharacterState) {
         runInput(SimInput.SetPlayerState(character))
@@ -2302,7 +2313,8 @@ class MorganaWorldCoordinator(
         val events = mutableListOf<WorldSimulationEvent>()
         if (changed.isNotEmpty()) events += WorldSimulationEvent.ContentCatalogHotSwapped("Content reloaded: ${changed.size} definition(s) changed.")
         for (map in c.maps.values.sortedBy { it.id }) {
-            val live = simulation.maps[map.id]
+            // Compared with the map as loaded, so tiles a script changed at runtime survive a reload that left the map file alone.
+            val live = simulation.authoredMap(map.id)
             if (live != null && live.copy(revision = 0) == map.copy(revision = 0)) continue
             val bumped = map.copy(revision = maxOf(map.revision, (live?.revision ?: 0) + 1))
             simulation.registerMap(bumped)
@@ -3238,6 +3250,7 @@ class MorganaWorldCoordinator(
                     simulation.players.values.filter { it.position.mapId == ev.mapId }
                         .forEach { p -> sessionByCharacterId[p.id]?.let { sendFullMapSnapshotTo(it, ev.mapId) } }
                 }
+                is WorldSimulationEvent.TilesChanged -> broadcastTileChanges(ev.mapId, ev.changes)
                 is WorldSimulationEvent.WorldObjectsChanged -> broadcastWorldObjects(ev.mapId, ServerPacket.WorldObjectsUpdated(ev.mapId, ev.upserted, ev.removedIds))
                 is WorldSimulationEvent.BossTelegraph -> {
                     broadcastNear(ev.mapId, ev.centerX, ev.centerY, ServerPacket.BossTelegraph(ev.mapId, ev.centerX, ev.centerY, ev.radius, ev.windUpTicks, ev.label))
@@ -3631,6 +3644,24 @@ class MorganaWorldCoordinator(
     )
 
     /** Tells the players on [mapId] whose client draws world objects (the `world_objects` capability). */
+    /**
+     * Runtime tile changes go to every connection (any of them may hold the map in its cache, and the map keeps its revision, so a
+     * later snapshot would not resend it). A client without `tile_edits` on the map gets the whole map instead.
+     */
+    private fun broadcastTileChanges(mapId: Int, changes: List<com.morgana.domain.map.TileChange>) {
+        if (changes.isEmpty()) return
+        val patch = ServerPacket.MapTilesChanged(mapId, changes)
+        val encoded = lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(patch) }
+        val whole = lazy(LazyThreadSafetyMode.NONE) { simulation.maps[mapId]?.let { ServerPacket.MapDefinitionUpdated(it) } }
+        for ((charId, session) in sessionByCharacterId) {
+            if (clientCapabilitiesBySession[session.sessionId]?.contains(ProtocolCapabilities.TILE_EDITS) == true) {
+                session.sendEncoded(patch) { encoded.value }
+            } else if (simulation.players[charId]?.position?.mapId == mapId) {
+                whole.value?.let { session.send(it) }
+            }
+        }
+    }
+
     private fun broadcastWorldObjects(mapId: Int, packet: ServerPacket) {
         val encoded = lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(packet) }
         for (p in simulation.players.values) {

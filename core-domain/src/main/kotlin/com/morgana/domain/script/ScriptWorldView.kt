@@ -142,4 +142,22 @@ interface ScriptWorldView {
 
     /** Keys of script state that start with [prefix], in sorted order. */
     fun stateKeys(prefix: String): List<String> = emptyList()
+
+    /** The tile ([x], [y]) of [mapId] as it is now (with any runtime change), or null off the map. Lua: `world.get_tile`. */
+    fun getTile(mapId: Int, x: Int, y: Int): ScriptTileSnapshot? = null
+
+    /**
+     * True when a character could stand on the tile: on the map, not blocked by its attribute (a locked door or a whole resource
+     * node blocks), and no blocking world object there. Creatures are not counted: they move. Lua: `world.is_walkable`.
+     */
+    fun isWalkable(mapId: Int, x: Int, y: Int): Boolean = false
+
+    /**
+     * A shortest four-way walking path, the tiles to step on without the start (see [ScriptTileQueries.findPath]); null when there
+     * is none within [maxNodes] tiles searched. Lua: `world.find_path`.
+     */
+    fun findPath(mapId: Int, fromX: Int, fromY: Int, toX: Int, toY: Int, maxNodes: Int): List<com.morgana.domain.spatial.TileCoord>? = null
+
+    /** True when no blocked tile or blocking world object stands between the two tiles. Lua: `world.line_of_sight`. */
+    fun lineOfSight(mapId: Int, x0: Int, y0: Int, x1: Int, y1: Int): Boolean = false
 }

@@ -77,6 +77,12 @@ object ProtocolCapabilities {
      */
     const val WORLD_OBJECTS = "world_objects"
 
+    /**
+     * The client applies runtime tile changes ([ServerPacket.MapTilesChanged]) to the maps it holds. Without it the server sends a
+     * changed map whole ([ServerPacket.MapDefinitionUpdated]) to the players on it. A new packet type, so no [PROTOCOL_VERSION] bump.
+     */
+    const val TILE_EDITS = "tile_edits"
+
     /** Default capability set advertised by standard Morgana clients. */
     val DEFAULT_CLIENT_CAPABILITIES: List<String> = listOf(
         SOFT_SEAMS,
@@ -87,7 +93,8 @@ object ProtocolCapabilities {
         PLUGIN_UI,
         RP_CHAT,
         TIPS,
-        WORLD_OBJECTS
+        WORLD_OBJECTS,
+        TILE_EDITS
     )
 }
 

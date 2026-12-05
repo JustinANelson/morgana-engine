@@ -19,6 +19,9 @@ object ScriptCapability {
     const val VITAL = "vital"
     const val STATE = "state"
 
+    /** Changing map tiles at runtime (`world.set_tile`, `set_tile_attribute`, `restore_tile`). */
+    const val TILES = "tiles"
+
     val ALL: Set<String> = setOf(
         DAMAGE,
         HEAL,
@@ -30,7 +33,8 @@ object ScriptCapability {
         PROJECTILE,
         PROGRESSION,
         VITAL,
-        STATE
+        STATE,
+        TILES
     )
 
     /** Returns the capability required by this effect. */
@@ -48,6 +52,7 @@ object ScriptCapability {
         is ScriptEffect.SetState, is ScriptEffect.ScheduleOnce, is ScriptEffect.CancelSchedule,
         is ScriptEffect.PlaceObject, is ScriptEffect.RemoveObject, is ScriptEffect.DamageObject, is ScriptEffect.HealObject, is ScriptEffect.SetObjectData,
         is ScriptEffect.DespawnNpcs, is ScriptEffect.ResetMap -> STATE
+        is ScriptEffect.SetTileLayer, is ScriptEffect.SetTileAttribute, is ScriptEffect.RestoreTile -> TILES
     }
 }
 

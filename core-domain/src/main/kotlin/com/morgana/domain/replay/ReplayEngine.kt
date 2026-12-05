@@ -21,6 +21,7 @@ object StateHasher {
         if (sim.scheduleCursorMillis != 0L) append("scheduleCursor=").append(sim.scheduleCursorMillis).append('\n')
         if (sim.scheduleLastFired.isNotEmpty()) append("scheduleLastFired=").append(sim.scheduleLastFired.toSortedMap()).append('\n')
         if (sim.scheduleOneShots.isNotEmpty()) append("scheduleOneShots=").append(sim.scheduleOneShots.toSortedMap()).append('\n')
+        if (sim.tileOriginals.isNotEmpty()) append("tileEdits=").append(sim.tileEditsSnapshot()).append('\n')
         if (sim.worldObjects.isNotEmpty()) append("worldObjects=").append(sim.worldObjects.toSortedMap().mapValues { it.value.toSortedMap() }).append('\n')
         if (sim.pendingEventWaits.isNotEmpty()) append("waits=").append(sim.pendingEventWaits).append('\n')
         if (sim.pendingTextInputs.isNotEmpty()) append("textInputs=").append(sim.pendingTextInputs).append('\n')
@@ -49,7 +50,7 @@ object StateHasher {
 
     /** Fingerprint of a loaded content set, for detecting a replay run against different data. */
     fun contentFingerprint(sim: WorldSimulation): String = fnv1a64(
-        listOf(sim.contentMaps(), sim.classes, sim.items, sim.npcs, sim.spells, sim.shops, sim.resources, sim.recipes, sim.quests, sim.events, sim.animations)
+        listOf(sim.contentMaps().let { maps -> if (sim.tileOriginals.isEmpty()) maps else maps.mapValues { sim.authoredMap(it.key) ?: it.value } }, sim.classes, sim.items, sim.npcs, sim.spells, sim.shops, sim.resources, sim.recipes, sim.quests, sim.events, sim.animations)
             .joinToString("\n") { it.toString() } +
             // Switched-off modules change the rules, so a replay must match them too. Appended only when something
             // is disabled, which keeps the fingerprint of a default server unchanged.
@@ -57,7 +58,9 @@ object StateHasher {
             (if (sim.commonEvents.isEmpty()) "" else "\ncommonEvents=${sim.commonEvents}") +
             // Action-combat content, appended only when a game has some, so other games keep their fingerprint.
             (if (sim.actionSkills.isEmpty()) "" else "\nactionSkills=${sim.actionSkills}") +
-            (if (sim.weaponSets.isEmpty()) "" else "\nweaponSets=${sim.weaponSets}")
+            (if (sim.weaponSets.isEmpty()) "" else "\nweaponSets=${sim.weaponSets}") +
+            // Scripts read tileset tags (`register.on_enter_tile`), so tileset documents are content too; appended only when present.
+            (if (sim.tilesets.isEmpty()) "" else "\ntilesets=${sim.tilesets.toSortedMap()}")
     )
 
     fun fnv1a64(text: String): String {

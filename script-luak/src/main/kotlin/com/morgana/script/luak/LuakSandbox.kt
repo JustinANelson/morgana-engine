@@ -13,6 +13,7 @@ import net.blueva.luak.LuaValue
 import net.blueva.luak.Varargs
 import net.blueva.luak.lib.LuaPlatform
 import net.blueva.luak.lib.OneArgFunction
+import net.blueva.luak.lib.ThreeArgFunction
 import net.blueva.luak.lib.TwoArgFunction
 import net.blueva.luak.lib.VarArgFunction
 
@@ -217,6 +218,8 @@ object LuakSandbox {
                 return LuaValue.NIL
             }
         })
+
+        bindTiles(world, worldView, effectsOut)
 
         world.set("cancel_schedule", object : OneArgFunction() {
             override fun call(arg: LuaValue?): LuaValue? {
@@ -571,6 +574,146 @@ object LuakSandbox {
 
         g.set("world", world)
         return world
+    }
+
+    /**
+     * The tile functions of `world`: reading tiles (`get_tile`, `is_walkable`, `find_path`, `line_of_sight`) and changing them at
+     * runtime (`set_tile`, `set_tile_attribute`, `restore_tile`, effects that need the `tiles` capability). Coordinates are tiles.
+     */
+    private fun bindTiles(world: LuaTable, worldView: ScriptWorldView, effectsOut: MutableList<ScriptEffect>) {
+        // world.get_tile(map_id, x, y): { map_id, x, y, layers = { ground = { tileset, x, y, frames, speed_ms, frame_step, roof_group }, ... },
+        // attribute = { type = "blocked", ... }, tags = { door = true }, material, blocks, edited }, or nil off the map.
+        world.set("get_tile", object : ThreeArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?, c: LuaValue?): LuaValue? =
+                worldView.getTile(a?.checkint() ?: return LuaValue.NIL, b?.checkint() ?: return LuaValue.NIL, c?.checkint() ?: return LuaValue.NIL)
+                    ?.let(::tileToTable) ?: LuaValue.NIL
+        })
+        world.set("is_walkable", object : ThreeArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?, c: LuaValue?): LuaValue? =
+                LuaValue.valueOf(worldView.isWalkable(a?.checkint() ?: return LuaValue.FALSE, b?.checkint() ?: return LuaValue.FALSE, c?.checkint() ?: return LuaValue.FALSE))
+        })
+        // world.find_path(map_id, from_x, from_y, to_x, to_y, [max_nodes]): { {x=, y=}, ... } without the start, or nil.
+        world.set("find_path", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val maxNodes = args.optint(6, com.morgana.domain.script.ScriptTileQueries.DEFAULT_PATH_NODES)
+                val path = worldView.findPath(args.checkint(1), args.checkint(2), args.checkint(3), args.checkint(4), args.checkint(5), maxNodes)
+                    ?: return LuaValue.NIL
+                val out = LuaValue.tableOf(path.size, 0)
+                path.forEachIndexed { i, step ->
+                    val t = LuaValue.tableOf()
+                    t.set("x", LuaValue.valueOf(step.x))
+                    t.set("y", LuaValue.valueOf(step.y))
+                    out.set(i + 1, t)
+                }
+                return out
+            }
+        })
+        world.set("line_of_sight", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs =
+                LuaValue.valueOf(worldView.lineOfSight(args.checkint(1), args.checkint(2), args.checkint(3), args.checkint(4), args.checkint(5))) ?: LuaValue.FALSE
+        })
+        // world.set_tile(map_id, x, y, layer, { tileset =, x =, y =, frames =, speed_ms =, frame_step =, roof_group = }) or nil to clear the layer.
+        world.set("set_tile", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val layer = layerOf(args.checkjstring(4))
+                val spec = args.arg(5)
+                val placement = if (spec == null || spec.isnil()) null else placementOf(spec.checktable() ?: throw LuaError("world.set_tile: give a tile table or nil"))
+                effectsOut.add(ScriptEffect.SetTileLayer(args.checkint(1), args.checkint(2), args.checkint(3), layer, placement))
+                return LuaValue.NIL
+            }
+        })
+        // world.set_tile_attribute(map_id, x, y, "blocked") or (..., { type = "warp", targetMapId = 2, targetX = 3, targetY = 4 }).
+        world.set("set_tile_attribute", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val attribute = try {
+                    com.morgana.domain.script.ScriptTileAttributes.fromTree(luaToTree(args.arg(4) ?: LuaValue.NIL))
+                } catch (e: IllegalArgumentException) {
+                    throw LuaError("world.set_tile_attribute: ${e.message}")
+                }
+                val type = com.morgana.domain.script.ScriptTileAttributes.typeOf(attribute)
+                if (type in com.morgana.domain.script.ScriptTileAttributes.NOT_SETTABLE) {
+                    throw LuaError("world.set_tile_attribute: $type tiles are laid out when a map loads and cannot be set by a script")
+                }
+                effectsOut.add(ScriptEffect.SetTileAttribute(args.checkint(1), args.checkint(2), args.checkint(3), attribute))
+                return LuaValue.NIL
+            }
+        })
+        world.set("restore_tile", object : ThreeArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?, c: LuaValue?): LuaValue? {
+                effectsOut.add(ScriptEffect.RestoreTile(a?.checkint() ?: return LuaValue.NIL, b?.checkint() ?: return LuaValue.NIL, c?.checkint() ?: return LuaValue.NIL))
+                return LuaValue.NIL
+            }
+        })
+    }
+
+    private fun layerOf(name: String): com.morgana.domain.map.MapLayer =
+        com.morgana.domain.map.MapLayer.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?: throw LuaError("unknown layer '$name' (use ${com.morgana.domain.map.MapLayer.entries.joinToString { it.name.lowercase() }})")
+
+    private fun placementOf(t: LuaValue): com.morgana.domain.map.TilePlacement {
+        fun int(key: String, default: Int): Int = t.get(key).let { if (it != null && it.isnumber()) it.toint() else default }
+        val placement = com.morgana.domain.map.TilePlacement(
+            tilesetId = int("tileset", 0),
+            srcTileX = int("x", -1),
+            srcTileY = int("y", -1),
+            animationFrames = int("frames", 1),
+            animationSpeedMs = int("speed_ms", 250),
+            animationFrameStep = int("frame_step", 1),
+            roofGroupId = int("roof_group", 0)
+        )
+        if (placement.tilesetId < 1) throw LuaError("world.set_tile: tileset must be a tileset id (1 or more)")
+        if (placement.srcTileX < 0 || placement.srcTileY < 0) throw LuaError("world.set_tile: give the tile's x and y on the sheet (0 or more)")
+        com.morgana.domain.map.TileAnimation.problems(placement).firstOrNull()?.let { throw LuaError("world.set_tile: ${it.second}") }
+        return placement
+    }
+
+    /** What `world.get_tile` and `register.on_enter_tile` hand a script; see [bindTiles]. */
+    fun tileToTable(tile: com.morgana.domain.script.ScriptTileSnapshot): LuaTable {
+        val t = LuaValue.tableOf()
+        t.set("map_id", LuaValue.valueOf(tile.mapId))
+        t.set("x", LuaValue.valueOf(tile.x))
+        t.set("y", LuaValue.valueOf(tile.y))
+        val layers = LuaValue.tableOf()
+        for ((layer, p) in tile.layers.toSortedMap()) {
+            val l = LuaValue.tableOf()
+            l.set("tileset", LuaValue.valueOf(p.tilesetId))
+            l.set("x", LuaValue.valueOf(p.srcTileX))
+            l.set("y", LuaValue.valueOf(p.srcTileY))
+            l.set("frames", LuaValue.valueOf(p.animationFrames))
+            l.set("speed_ms", LuaValue.valueOf(p.animationSpeedMs))
+            l.set("frame_step", LuaValue.valueOf(p.animationFrameStep))
+            l.set("roof_group", LuaValue.valueOf(p.roofGroupId))
+            layers.set(layer.name.lowercase(), l)
+        }
+        t.set("layers", layers)
+        t.set("attribute", treeToLua(com.morgana.domain.script.ScriptTileAttributes.toTree(tile.attribute)))
+        val tags = LuaValue.tableOf()
+        for (tag in tile.tags) tags.set(tag, LuaValue.TRUE)
+        t.set("tags", tags)
+        t.set("material", LuaValue.valueOf(tile.material))
+        t.set("blocks", LuaValue.valueOf(tile.blocks))
+        t.set("edited", LuaValue.valueOf(tile.edited))
+        return t
+    }
+
+    /** A Lua value as a plain tree: tables become maps keyed by text, whole numbers Ints, others Doubles, strings and booleans themselves. */
+    fun luaToTree(v: LuaValue, depth: Int = 0): Any? = when {
+        v.isnil() -> null
+        v.isboolean() -> v.toboolean()
+        v.isnumber() -> v.todouble().let { d -> if (d == Math.floor(d) && Math.abs(d) <= Int.MAX_VALUE) d.toInt() else d }
+        v.isstring() -> v.tojstring()
+        v.istable() && depth < 8 -> {
+            val out = linkedMapOf<String, Any?>()
+            var k: LuaValue = LuaValue.NIL
+            while (true) {
+                val n = v.next(k) ?: break
+                k = n.arg1() ?: break
+                if (k.isnil()) break
+                out[k.tojstring()] = luaToTree(n.arg(2) ?: LuaValue.NIL, depth + 1)
+            }
+            out
+        }
+        else -> v.tojstring()
     }
 
     /** Converts a content tree (maps, lists, numbers, strings, booleans; see ScriptContentTree) to a Lua value. */

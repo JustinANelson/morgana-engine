@@ -1495,6 +1495,7 @@ class ClientWorldState {
             is ServerPacket.ExplorationUpdate -> explored = explored + (packet.map.mapId to packet.map)
             is ServerPacket.IgnoreList -> ignored = packet.names
             is ServerPacket.ShopBuyback -> { shopBuybackShopId = packet.shopId; shopBuyback = packet.entries }
+            is ServerPacket.MapTilesChanged -> applyTileChanges(packet.mapId, packet.changes)
             is ServerPacket.MapDefinitionUpdated -> {
                 mapCache[packet.map.id] = packet.map
                 if (activeMap?.id == packet.map.id) {
@@ -1513,6 +1514,26 @@ class ClientWorldState {
                 // Forward compatibility: packet from a newer server version is safely ignored
             }
         }
+    }
+
+    /**
+     * Applies runtime tile changes to every copy of map [mapId] this client holds (cache, active map, neighbours). The editor draft
+     * follows only while it is still the server's version, so an edit in progress is never overwritten.
+     */
+    private fun applyTileChanges(mapId: Int, changes: List<com.morgana.domain.map.TileChange>) {
+        fun patched(map: MapDefinition): MapDefinition {
+            val cells = map.cells.toMutableList()
+            for (c in changes) if (map.isInBounds(c.x, c.y)) cells[map.cellIndex(c.x, c.y)] = c.cell
+            return map.copy(cells = cells)
+        }
+        mapCache[mapId]?.let { mapCache[mapId] = patched(it) }
+        val active = activeMap
+        if (active?.id == mapId) {
+            val draftUntouched = workingMapDraft == active
+            activeMap = patched(active)
+            if (draftUntouched) workingMapDraft = activeMap
+        }
+        neighborMaps[mapId]?.let { neighborMaps = neighborMaps + (mapId to patched(it)) }
     }
 
     /**

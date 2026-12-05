@@ -139,7 +139,7 @@ class WorldSimulation(
 
     val actionSkills: MutableMap<Int, com.morgana.domain.content.ActionSkillDefinition> = linkedMapOf()
     val weaponSets: MutableMap<Int, com.morgana.domain.content.WeaponSetDefinition> = linkedMapOf()
-    /** Tileset documents (what each sheet's tiles are). Content only: no rule of the simulation reads them, so replays ignore them. */
+    /** Tileset documents (what each sheet's tiles are). Read by scripts (tile tags, `register.on_enter_tile`), so part of a replay's content fingerprint. */
     val tilesets: MutableMap<Int, com.morgana.domain.map.TilesetDefinition> = linkedMapOf()
 
     /**
@@ -314,6 +314,16 @@ class WorldSimulation(
     /** Systems that hear every world object placed, changed or removed ([WorldObjectObserver]). */
     val worldObjectObservers: MutableList<WorldObjectObserver> = mutableListOf()
 
+    /** Systems that react to a character stepping onto another tile ([TileEntryObserver]). */
+    val tileEntryObservers: MutableList<TileEntryObserver> = mutableListOf()
+
+    /**
+     * Tiles changed at runtime by scripts: map id to cell index to the cell as the map was loaded. The changed cells themselves are
+     * in [maps], so every rule (movement, monsters, warps) sees them; this keeps what to put back. Hashed for replay, never saved:
+     * a restart, [resetMapRuntime] or a new version of the map ([registerMap]) undoes them.
+     */
+    val tileOriginals: MutableMap<Int, java.util.SortedMap<Int, com.morgana.domain.map.MapCell>> = sortedMapOf()
+
     /**
      * Everything placed on the maps and left there, by map id and then object id ([com.morgana.domain.entity.WorldObject]). Hashed for
      * replay and saved by the server per map. Change it only through [placeWorldObject], [removeWorldObject], [damageWorldObject]
@@ -372,6 +382,7 @@ class WorldSimulation(
         if (system is WorldObjectDamageGate) worldObjectDamageGates += system
         if (system is WorldObjectInteraction) worldObjectInteractions += system
         if (system is WorldObjectObserver) worldObjectObservers += system
+        if (system is TileEntryObserver) tileEntryObservers += system
     }
 
     init {
@@ -418,6 +429,7 @@ class WorldSimulation(
 
     /** Puts the monsters, resource nodes, loot and projectiles of [mapId] back to a fresh start (see [com.morgana.domain.script.ScriptEffect.ResetMap]). */
     fun resetMapRuntime(mapId: Int, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean {
+        restoreAllTiles(mapId, out)
         val map = maps[mapId] ?: return false
         mapNpcs[mapId]?.clear()
         mapResources[mapId]?.clear()
@@ -430,6 +442,8 @@ class WorldSimulation(
     }
 
     fun registerMap(map: MapDefinition) {
+        // A new version of the map replaces whatever scripts had changed on the old one.
+        tileOriginals.remove(map.id)
         maps[map.id] = map
         if (map.worldX != null && game.definition.worldLayout?.enabled == true) relinkWorld()
         syncMapNpcSpawns(map)
@@ -445,6 +459,74 @@ class WorldSimulation(
 
     /** Players seen across a map border while monsters act (ghost position, real position), to be put right afterwards; see [ghostOf]. Empty between ticks. */
     internal val borderGhosts: MutableMap<String, MutableSet<Pair<com.morgana.domain.spatial.WorldPosition, com.morgana.domain.spatial.WorldPosition>>> = HashMap()
+
+    /**
+     * Puts [cell] on the tile ([x], [y]) of [mapId] for the rest of the run (see [tileOriginals]) and announces it. The map keeps its
+     * revision: the change is runtime state, not a new version of the map. Returns false when the map or tile does not exist or
+     * the tile already holds [cell].
+     */
+    fun setTileCell(mapId: Int, x: Int, y: Int, cell: com.morgana.domain.map.MapCell, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean {
+        val map = maps[mapId] ?: return false
+        if (!map.isInBounds(x, y)) return false
+        val index = map.cellIndex(x, y)
+        val old = map.cells[index]
+        if (old == cell) return false
+        val originals = tileOriginals.getOrPut(mapId) { sortedMapOf() }
+        when {
+            index !in originals -> originals[index] = old
+            originals[index] == cell -> originals.remove(index)
+        }
+        if (originals.isEmpty()) tileOriginals.remove(mapId)
+        maps[mapId] = map.withCell(x, y, cell, bumpRevision = false)
+        // The seamless world keeps its own copies of the placed maps (border crossings read them).
+        if (layout.isPlaced(mapId)) relinkWorld()
+        out += WorldSimulationEvent.TilesChanged(mapId, listOf(com.morgana.domain.map.TileChange(x, y, cell)))
+        return true
+    }
+
+    /** Puts the tile ([x], [y]) of [mapId] back as the map was loaded; false when it was not changed. */
+    fun restoreTile(mapId: Int, x: Int, y: Int, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean {
+        val map = maps[mapId] ?: return false
+        if (!map.isInBounds(x, y)) return false
+        val original = tileOriginals[mapId]?.get(map.cellIndex(x, y)) ?: return false
+        return setTileCell(mapId, x, y, original, out)
+    }
+
+    /** Puts back every tile of [mapId] that scripts changed, announced as one [WorldSimulationEvent.TilesChanged]. */
+    fun restoreAllTiles(mapId: Int, out: MutableList<WorldSimulationEvent> = mutableListOf()) {
+        val originals = tileOriginals.remove(mapId) ?: return
+        val map = maps[mapId] ?: return
+        val cells = map.cells.toMutableList()
+        val changes = originals.map { (index, cell) ->
+            cells[index] = cell
+            com.morgana.domain.map.TileChange(index % map.width, index / map.width, cell)
+        }
+        maps[mapId] = map.copy(cells = cells)
+        if (layout.isPlaced(mapId)) relinkWorld()
+        out += WorldSimulationEvent.TilesChanged(mapId, changes)
+    }
+
+    /** True when a script has changed the tile ([x], [y]) of [mapId]. */
+    fun isTileEdited(mapId: Int, x: Int, y: Int): Boolean {
+        val map = maps[mapId] ?: return false
+        return map.isInBounds(x, y) && tileOriginals[mapId]?.containsKey(map.cellIndex(x, y)) == true
+    }
+
+    /** [mapId] as it was loaded, without the tiles scripts changed since; null for an unknown map. */
+    fun authoredMap(mapId: Int): MapDefinition? {
+        val map = maps[mapId] ?: return null
+        val originals = tileOriginals[mapId] ?: return map
+        val cells = map.cells.toMutableList()
+        for ((index, cell) in originals) cells[index] = cell
+        return map.copy(cells = cells)
+    }
+
+    /** The cells scripts changed, as they are now: map id to cell index to cell, in order (for the replay hash). */
+    fun tileEditsSnapshot(): Map<Int, Map<Int, com.morgana.domain.map.MapCell>> =
+        tileOriginals.mapValues { (mapId, originals) ->
+            val cells = maps[mapId]?.cells
+            originals.keys.associateWith { cells?.get(it) ?: com.morgana.domain.map.MapCell() }.toSortedMap()
+        }.toSortedMap()
 
     /** Rebuilds [layout] from the registered maps and makes each placed map's N/S/E/W links say what the geometry says. */
     private fun relinkWorld() {
@@ -1227,6 +1309,41 @@ class WorldSimulation(
         }
 
         override fun getState(key: String): Map<String, String>? = scriptState[key]
+
+        override fun getTile(mapId: Int, x: Int, y: Int): com.morgana.domain.script.ScriptTileSnapshot? {
+            val cell = maps[mapId]?.getCell(x, y) ?: return null
+            val catalog = com.morgana.domain.map.TilesetCatalog(tilesets.values)
+            return com.morgana.domain.script.ScriptTileSnapshot.of(mapId, x, y, cell, isTileEdited(mapId, x, y), catalog::propertiesOf)
+        }
+
+        override fun isWalkable(mapId: Int, x: Int, y: Int): Boolean {
+            val cell = maps[mapId]?.getCell(x, y) ?: return false
+            val coord = com.morgana.domain.spatial.TileCoord(x, y)
+            val open = when (cell.attribute) {
+                com.morgana.domain.map.TileAttribute.Blocked -> false
+                is com.morgana.domain.map.TileAttribute.KeyDoor -> unlockedDoors[mapId]?.containsKey(coord) == true
+                is com.morgana.domain.map.TileAttribute.ResourceNode -> mapResources[mapId]?.get(coord)?.depleted == true
+                else -> true
+            }
+            return open && !isTileBlockedByObject(mapId, x, y)
+        }
+
+        override fun findPath(mapId: Int, fromX: Int, fromY: Int, toX: Int, toY: Int, maxNodes: Int): List<com.morgana.domain.spatial.TileCoord>? {
+            val map = maps[mapId] ?: return null
+            val unlocked = unlockedDoors[mapId]?.keys ?: emptySet()
+            val depleted = mapResources[mapId]?.filterValues { it.depleted }?.keys ?: emptySet()
+            return com.morgana.domain.script.ScriptTileQueries.findPath(map, fromX, fromY, toX, toY, maxNodes) { from, to, direction ->
+                map.canTraverse(from, to, direction, isNpc = false, unlockedDoors = unlocked, depletedResources = depleted) &&
+                    !isTileBlockedByObject(mapId, to.x, to.y)
+            }
+        }
+
+        override fun lineOfSight(mapId: Int, x0: Int, y0: Int, x1: Int, y1: Int): Boolean {
+            val map = maps[mapId] ?: return false
+            return com.morgana.domain.script.ScriptTileQueries.lineOfSight(map, x0, y0, x1, y1) { x, y ->
+                map.getCell(x, y)?.attribute == com.morgana.domain.map.TileAttribute.Blocked || isTileBlockedByObject(mapId, x, y)
+            }
+        }
 
         override fun stateKeys(prefix: String): List<String> =
             scriptState.tailMap(prefix, true).keys.takeWhile { it.startsWith(prefix) }.toList()

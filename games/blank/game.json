@@ -16,7 +16,8 @@
         "projectile",
         "progression",
         "vital",
-        "state"
+        "state",
+        "tiles"
     ],
     "attributes": [
         {

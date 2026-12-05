@@ -139,6 +139,14 @@ interface WorldObjectDamageGate {
     fun damageRefusal(sim: WorldSimulation, attacker: CharacterState, obj: com.morgana.domain.entity.WorldObject, kind: com.morgana.domain.game.WorldObjectKind): String?
 }
 
+/**
+ * A system that reacts to a character stepping onto another tile of the same map: after the step (and after a slide tile has
+ * moved them on), not for warps or crossings onto another map. Lua plugins use `register.on_enter_tile`.
+ */
+interface TileEntryObserver {
+    fun onEnterTile(sim: WorldSimulation, player: CharacterState, out: MutableList<WorldSimulationEvent>)
+}
+
 /** A system that hears every world object placed, changed or removed (a claim tracks its pieces; a quest counts builds). */
 interface WorldObjectObserver {
     fun onWorldObject(sim: WorldSimulation, obj: com.morgana.domain.entity.WorldObject, change: WorldObjectChange, reason: String, out: MutableList<WorldSimulationEvent>)

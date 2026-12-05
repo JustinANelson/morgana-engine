@@ -37,6 +37,7 @@ import com.morgana.domain.sim.WarpRoute
 import com.morgana.domain.sim.WarpRouter
 import com.morgana.domain.sim.WorldSimulation
 import com.morgana.domain.sim.WorldSimulationEvent
+import com.morgana.domain.sim.contentMapId
 import com.morgana.domain.sim.tellPlayer
 
 /**
@@ -55,7 +56,7 @@ import com.morgana.domain.sim.tellPlayer
  */
 object ScriptedSystem :
     RequirementGate, MonsterBehavior, CombatArbiter, ActionGate, ActivityInterrupter, CombatObserver, KillObserver, ItemUseHandler,
-    ScheduleHandler, WorldObjectGate, com.morgana.domain.sim.WorldObjectInteraction, GameSystem {
+    ScheduleHandler, WorldObjectGate, com.morgana.domain.sim.WorldObjectInteraction, com.morgana.domain.sim.TileEntryObserver, GameSystem {
     override val key: String = OptionalModule.LUA_PLUGINS.configKey
 
     private fun WorldSimulation.active(moduleId: String): Boolean =
@@ -174,6 +175,21 @@ object ScriptedSystem :
         val view = sim.asScriptWorldView()
         val request = ScriptObjectRequest(kind.id, mapId, tileX, tileY, ownerCharacterId)
         return hooks.firstNotNullOfOrNull { it.check(request, view) }
+    }
+
+    // --- TileEntryObserver
+
+    override fun onEnterTile(sim: WorldSimulation, player: CharacterState, out: MutableList<WorldSimulationEvent>) {
+        val all = sim.scripts.registry.enterTileHooks()
+        if (all.isEmpty()) return
+        val mapId = player.position.mapId
+        val contentId = sim.contentMapId(mapId)
+        val hooks = all.filter { it.coversMap(mapId, contentId) && sim.active(it.moduleId) }
+        if (hooks.isEmpty()) return
+        val view = sim.asScriptWorldView()
+        val tile = view.getTile(mapId, player.position.tileX, player.position.tileY) ?: return
+        val snapshot = view.getPlayer(player.id) ?: return
+        for (hook in hooks) if (hook.coversTags(tile.tags)) sim.apply(hook.run(snapshot, tile, view), out)
     }
 
     // --- WorldObjectInteraction

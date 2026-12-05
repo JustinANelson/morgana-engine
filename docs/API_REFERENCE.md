@@ -42,7 +42,8 @@ When `capabilities` is specified in `game.json`, any script that attempts an ung
 | `"projectile"` | `SpawnProjectile` |
 | `"progression"` | `AwardExperience`, `SetPlayerVariable` |
 | `"vital"` | `ConsumeVital` |
-| `"state"` | `SetState` |
+| `"state"` | `SetState`, `ScheduleOnce`, `CancelSchedule`, `PlaceObject`, `RemoveObject`, `DamageObject`, `HealObject`, `SetObjectData`, `DespawnNpcs`, `ResetMap` |
+| `"tiles"` | `SetTileLayer`, `SetTileAttribute`, `RestoreTile` (`world.set_tile`, `set_tile_attribute`, `restore_tile`) |
 
 ---
 
@@ -335,6 +336,16 @@ register.warp(function(player, warp, world)
 end)
 ```
 
+#### `register.on_enter_tile(function(player, tile, world))` or `register.on_enter_tile{ maps, tags, run }`
+Runs when a character steps from one tile onto another of the same map: after the step, after a slide tile has moved them on and after the tile's touch event, but not for warps or crossings onto another map (use `register.warp` for those). Walking into a wall enters nothing. `tile` is the table `world.get_tile` returns. `maps` limits it to those maps (a dungeon copy counts as its template); `tags` to tiles carrying at least one of those [tileset document](../wiki/content/tilesets.md) tags. It may cause effects (action budget), so a trap, a pressure plate or a crumbling floor is a few lines:
+```lua
+register.on_enter_tile{ tags = { "spikes" }, run = function(player, tile, world)
+    world.damage_player(player.id, 10)
+    world.set_tile(tile.map_id, tile.x, tile.y, "mask_1", { tileset = 5, x = 2, y = 2 }) -- the sprung trap
+end }
+```
+It is asked on every step, so keep it cheap and narrow it with `maps` or `tags`.
+
 #### Which Lua call reaches which engine seam
 | Seam | Lua |
 | :--- | :--- |
@@ -351,6 +362,7 @@ end)
 | world object gates | `register.object_gate` |
 | world object interaction | `register.object_use` |
 | warp routers | `register.warp` |
+| tile entry observers | `register.on_enter_tile` |
 | chat commands | `register.command` |
 | event commands | `register.event_command` (and `register.event_condition`) |
 
@@ -395,7 +407,7 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.item_count` | `(playerId, itemId)` | How many of the item the player carries in the bag (equipped items are not counted); 0 for an unknown player. A query: lets a plugin check a player can pay before it calls `world.remove_item` (which is skipped when the player has too few, with no signal back to Lua). |
 | `world.npcs_on_map` | `(mapId)` | Every monster instance on the map (dead ones too: check `is_alive`), each as `world.get_npc` returns, by instance id. A query. |
 | `world.despawn_npcs` | `(mapId, [npcId])` | Removes the monsters of that kind (all when omitted) from the map, with no loot or experience; nothing respawns them until `world.reset_map` or the map is swapped. Clients get a fresh snapshot. Needs the `state` capability. |
-| `world.reset_map` | `(mapId)` | Puts the map's monsters (at their spawn slots, full vitals), resource nodes, ground loot and projectiles back to a fresh start; players and world objects are untouched. Needs the `state` capability. |
+| `world.reset_map` | `(mapId)` | Puts the map's monsters (at their spawn slots, full vitals), resource nodes, ground loot and projectiles back to a fresh start, and every tile a script changed back as the map file has it; players and world objects are untouched. Needs the `state` capability. |
 | `world.get_object` | `(id)` | The world object with that id as `{ id, kind, map_id, x, y, owner_id, guild_id, hp, data }`, or `nil`. |
 | `world.objects_on_map` | `(mapId)` | Every world object on the map, by id, each as above (`max_hp` is the most hit points its kind has). A query. |
 | `world.objects_near` | `(mapId, x, y, [radius])` | World objects within `radius` tiles (default 1, at most 64), nearest first, each as above. |
@@ -404,6 +416,22 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.damage_object` | `(id, amount)` | Hurts a world object; it is destroyed at 0 HP. Needs the `state` capability. |
 | `world.set_object_data` | `(id, table)` | Replaces what is kept on a world object (string, number and boolean values, kept as strings). Needs the `state` capability. |
 | `world.set_state` | `(key, table)` | Stores `table` (string, number and boolean values, kept as strings) under `key` in the simulation's script state; `nil` or `{}` deletes the key. Hooks are stateless, so this is how a script remembers anything between ticks. Hashed for replays, not saved. |
+
+### Tile Functions
+
+Coordinates are tiles; layers are `ground`, `mask_1`, `mask_2`, `fringe_1`, `fringe_2`, `roof`. The queries work in every hook; the three changes are effects that need the `tiles` capability and, like every effect, apply after the hook returns (a `get_tile` in the same call still sees the old tile).
+
+| Function | Parameters | Description |
+|---|---|---|
+| `world.get_tile` | `(mapId, x, y)` | The tile as `{ map_id, x, y, layers, attribute, tags, material, blocks, edited }`, or `nil` off the map. `layers.ground` is `{ tileset, x, y, frames, speed_ms, frame_step, roof_group }` (absent when the layer is empty). `attribute` is `{ type = "blocked" }`, `{ type = "warp", targetMapId, targetX, targetY }`... with the field names of a map file. `tags` is a set (`tile.tags.door == true`) gathered from the tileset documents of every layer; `material` and `blocks` come from them too. `edited` is true when a script changed the tile. |
+| `world.is_walkable` | `(mapId, x, y)` | True when a character could stand there: on the map, not blocked by its attribute (a locked key door or a whole resource node blocks) and no blocking world object. Creatures are not counted. |
+| `world.find_path` | `(mapId, fromX, fromY, toX, toY, [maxNodes])` | A shortest four-way walking path as a list of `{ x, y }`: the tiles to step on, without the start, ending on the goal (empty when start and goal are the same). It obeys walls, one-way (`dir_block`) tiles, locked doors and blocking objects, but not creatures. `nil` when there is none within `maxNodes` tiles searched (default 4096, at most 65536). |
+| `world.line_of_sight` | `(mapId, x0, y0, x1, y1)` | True when no `blocked` tile or blocking world object stands on the straight line between the two tiles (the ends are not counted). The same answer both ways round. |
+| `world.set_tile` | `(mapId, x, y, layer, tile)` | Puts `tile` (`{ tileset, x, y, [frames], [speed_ms], [frame_step], [roof_group] }`, `x`/`y` on the sheet) on that layer, or empties the layer when `tile` is `nil`. An unknown layer, a missing tileset or sheet position, or bad animation values are script errors. |
+| `world.set_tile_attribute` | `(mapId, x, y, attribute)` | Replaces the tile's attribute: a name (`"blocked"`, `"none"`, `"npc_avoid"`, `"bank"`) or a table such as `{ type = "warp", targetMapId = 2, targetX = 5, targetY = 9 }` or `{ type = "slide", direction = "left" }`. `item_spawn` and `resource_node` cannot be set (their spawns are laid out when a map loads). |
+| `world.restore_tile` | `(mapId, x, y)` | Puts the tile back as the map file has it. |
+
+Tile changes are **runtime state**: every rule sees them at once (movement, monsters, warps, paths), they are hashed for replays and sent to clients, but they are never written to the map file. They last until `world.restore_tile`, `world.reset_map`, a new version of the map (an F1 edit or a changed map file on reload) or a server restart; a script that wants a lasting change keeps it in `world.set_state` or a world object and puts it back when it runs again.
 
 ### Content and State Queries (action combat)
 

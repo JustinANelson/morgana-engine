@@ -33,6 +33,9 @@ What a sheet's tiles *are* (blocking, footstep material, flat, default animation
 `none`, `blocked`, `dir_block`, `warp`, `item_spawn`, `npc_avoid`, `key_door`, `resource_node`, `shop`, `bank`, `heal_trap`, `slide`, `light_source`, `sound_emitter`.
 Movement semantics: [movement](/systems/movement.md). To add one: [playbook](/playbooks/add_tile_attribute.md).
 
+## Runtime tile changes
+Scripts can change tiles while the game runs: `world.set_tile`, `world.set_tile_attribute` and `world.restore_tile` (capability `tiles`), and read them with `world.get_tile`, `is_walkable`, `find_path` and `line_of_sight` ([scripting](/systems/scripting.md#tiles)). A change lives in the simulation's copy of the map (same revision) and is undone by `restore_tile`, `reset_map`, a new version of the map or a restart; the map file is never written. `item_spawn` and `resource_node` cannot be set at runtime. Clients get the new cells as `MapTilesChanged`. Caveat: an F1 map edit saved while a script's change is on the map saves it into the file.
+
 ## Morals (`MapMoral`)
 | Moral | PvP | Drop items on death | Notes |
 | :--- | :--- | :--- | :--- |

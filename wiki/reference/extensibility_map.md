@@ -34,7 +34,7 @@ Written for the plugin and scripting investigation (design: `docs/PLUGIN_ARCHITE
 | Item types (15), weapon styles | enums | `ItemType` 16 / 0 / 1 / 16 |
 | Equipment slots (default 9, a game lists its own) | `equipmentSlots` in `game.json`; `EquipmentSlot` id value class | data-defined since 2026-11-16 (`WEAPON` is required; `SHIELD` and `AMMO` keep their rules) |
 | Spell target types (6), NPC behaviors, quest objective types (6), map morals | enums with behavior in the systems | 10 / 9 / 12 / 2 core-domain lines respectively |
-| Tile attributes (blocked, directional block, warp, item spawn, resource, shop, heal trap, ...) | sealed `TileAttribute` | 29 / 0 / 32 / 42 |
+| Tile attributes (blocked, directional block, warp, item spawn, resource, shop, heal trap, ...) | sealed `TileAttribute` | 29 / 0 / 32 / 42. Since 2026-12-05 Lua reads and sets them at runtime (`world.get_tile`, `world.set_tile_attribute`) and reacts to steps (`register.on_enter_tile`), so tile behaviour a game needs can be scripted without a new type ([scripting](/systems/scripting.md#tiles)). |
 | Map layers (6) | `MapLayer` enum, renderer | fixed |
 | Combat constants still written inline: the fallback respawn tile `(12, 9)` when a class is missing, death drops on `OPEN_PVP` | `CombatSystem.kt`, `InstanceSystem.kt` | not configurable. *Moved to `game.json` `combat` on 2026-11-14:* default attack speed, default NPC respawn, loot owner protection, ground item lifetime, party XP bonus (natural regeneration is a per-vital `regen`) |
 | Tick order (doors, resources, ground items, projectiles, players, NPCs) | `WorldSimulation.stepTick` | fixed |

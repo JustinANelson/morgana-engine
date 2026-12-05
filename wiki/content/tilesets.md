@@ -35,11 +35,11 @@ A tileset's pixels are `assets/tilesets/<id>.png` (or the built-in art). A **til
 | `material` (and `defaultMaterial`) | The footstep sound `footstep_<material>` when the local player steps on the tile (`FootstepSurface`: MASK_2, then MASK_1, then GROUND, first tile whose tileset names one). A game adds its own `footstep_grass` etc. as sound files; without one the step plays `footstep_dirt`. |
 | `flat` | The tile lies flat (floor, water, path): it never casts a sun shadow or roots a standing prop (`TileShadowModel.isFlatSurface`, [rendering](/client/rendering.md)). `false` makes a tile stand even where the old guess said flat. |
 | `animationFrames`, `animationSpeedMs`, `animationFrameStep` | The tile is placed animated when painted (unless the brush animates it itself); same meaning and ranges as on a placement ([maps and tiles](/domain/maps_and_tiles.md)). |
-| `tags` | Free labels for scripts and tools (`door`, `tree`, `farmable`). |
+| `tags` | Free labels for scripts and tools (`door`, `tree`, `farmable`): `world.get_tile(...).tags` is the set of every layer's tags, and `register.on_enter_tile{ tags = { "trap" } }` runs only on tiles that carry one ([scripting](/systems/scripting.md#tiles)). |
 
 Names (`material`, `defaultMaterial`, tags) are lowercase letters, digits and `_`, 1 to 32 characters. Validation (`ContentValidator`, collection `TILESETS`): `invalid_name`, `out_of_range` for negative positions, spans outside 1..256 and animation values outside the tile animation limits, and an `empty_entry` warning for an entry that sets nothing.
 
-**Where it travels**: loaded with the other content (`WorldContentRepository.tilesets`, hot reload `sync("tileset", ...)`), kept on `WorldSimulation.tilesets` (no rule reads it; replays ignore it) and sent to clients in `WorldContentCatalogDto.tilesets`; `ClientWorldState.tilesetCatalog` is the lookup the renderer, footsteps and map editor share.
+**Where it travels**: loaded with the other content (`WorldContentRepository.tilesets`, hot reload `sync("tileset", ...)`), kept on `WorldSimulation.tilesets` (no engine rule reads it, but scripts read tags and materials, so it is part of a replay's content fingerprint when a game has any) and sent to clients in `WorldContentCatalogDto.tilesets`; `ClientWorldState.tilesetCatalog` is the lookup the renderer, footsteps and map editor share.
 
 **Legacy guesses**: tiles of a tileset with no document keep the engine's old rules for its built-in sheets: tileset 104 is wood and the `x4` RPG Maker pack slots and two regions of tileset 101 are stone (`FootstepSurface.legacyMaterial`); animated water and the `x0`/`x1`/`x4` pack slots are flat. A document overrides them.
 

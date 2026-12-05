@@ -273,5 +273,13 @@ internal fun WorldSimulation.movePlayerImpl(
         }
     }
 
+    // 5. Tell the systems that listen for steps (Lua `register.on_enter_tile`), unless an event has since moved the player off this map.
+    if (tileEntryObservers.isNotEmpty()) {
+        val now = players[characterId]
+        if (now != null && now.position.mapId == oldMapId && now.position.tileCoord != player.position.tileCoord) {
+            for (observer in tileEntryObservers) observer.onEnterTile(this, now, out)
+        }
+    }
+
     return out
 }

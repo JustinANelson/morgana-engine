@@ -55,6 +55,7 @@ class ScriptRegistry {
     private val objectGateHooks = mutableListOf<ScriptObjectGateHook>()
     private val objectUseHooks = mutableListOf<ScriptObjectUseHook>()
     private val warpHooks = mutableListOf<ScriptWarpHook>()
+    private val enterTileHooks = mutableListOf<ScriptEnterTileHook>()
 
     fun registerCommand(definition: ScriptCommandDefinition) {
         commands[definition.name.lowercase()] = definition
@@ -203,6 +204,13 @@ class ScriptRegistry {
     /** The registered warp hooks, in registration order (a live read-only view: the engine asks on every warp). */
     fun warpHooks(): List<ScriptWarpHook> = warpHooks
 
+    fun registerEnterTileHook(hook: ScriptEnterTileHook) {
+        enterTileHooks += hook
+    }
+
+    /** The registered tile-entry hooks, in registration order (a live read-only view: the engine asks on every step). */
+    fun enterTileHooks(): List<ScriptEnterTileHook> = enterTileHooks
+
     fun clear() {
         commands.clear()
         formulas.clear()
@@ -225,6 +233,7 @@ class ScriptRegistry {
         objectGateHooks.clear()
         objectUseHooks.clear()
         warpHooks.clear()
+        enterTileHooks.clear()
     }
 }
 
