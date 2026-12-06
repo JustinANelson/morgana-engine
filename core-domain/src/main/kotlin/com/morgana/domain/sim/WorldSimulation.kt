@@ -1288,7 +1288,8 @@ class WorldSimulation(
                 attributes = attrs,
                 isAlive = npc.isAlive(game.lifeVitalId),
                 targetId = npc.targetEntityId,
-                threat = npc.threat
+                threat = npc.threat,
+                variant = npc.variantId
             )
         }
 

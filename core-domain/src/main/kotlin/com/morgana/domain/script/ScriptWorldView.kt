@@ -53,7 +53,9 @@ data class ScriptNpcSnapshot(
     /** The character the monster is fighting right now, or null. */
     val targetId: String? = null,
     /** Threat by character id (empty unless the game keeps a threat table). */
-    val threat: Map<String, Int> = emptyMap()
+    val threat: Map<String, Int> = emptyMap(),
+    /** The `combat.enemyVariants` id the monster spawned as (an elite, a corrupted form), or null for a plain one. */
+    val variant: String? = null
 )
 
 /**

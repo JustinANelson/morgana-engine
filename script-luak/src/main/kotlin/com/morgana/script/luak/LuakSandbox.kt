@@ -861,6 +861,7 @@ object LuakSandbox {
         t.set("direction", LuaValue.valueOf(n.direction.name))
         t.set("is_alive", LuaValue.valueOf(n.isAlive))
         t.set("target_id", if (n.targetId != null) LuaValue.valueOf(n.targetId!!) else LuaValue.NIL)
+        t.set("variant", if (n.variant != null) LuaValue.valueOf(n.variant!!) else LuaValue.NIL)
         val threat = LuaValue.tableOf()
         for ((k, v) in n.threat) threat.set(k, LuaValue.valueOf(v))
         t.set("threat", threat)

@@ -230,7 +230,7 @@ end)
 ```
 
 #### `register.monster{ npcs, holds_still, variant, retarget, step, may_be_elite, kill_lockout }`
-Changes how monsters think and fight. Give at least one function. `npcs` is a list of monster definition ids the hook applies to; leave it out and the hook applies to every monster, which costs a Lua call per monster per tick, so name the monsters you change. The `npc` snapshot has `instance_id, npc_id, name, map_id, x, y, direction, is_alive, vitals, attributes`, plus `target_id` (who it fights now, or `nil`) and `threat` (threat by character id).
+Changes how monsters think and fight. Give at least one function. `npcs` is a list of monster definition ids the hook applies to; leave it out and the hook applies to every monster, which costs a Lua call per monster per tick, so name the monsters you change. The `npc` snapshot has `instance_id, npc_id, name, map_id, x, y, direction, is_alive, vitals, attributes`, plus `target_id` (who it fights now, or `nil`), `threat` (threat by character id) and `variant` (the `combat.enemyVariants` id it spawned as, or `nil` for a plain monster). `world.npcs_on_map` and `world.get_npc` return the same snapshot.
 
 | Function | Returns | Meaning |
 | :--- | :--- | :--- |
