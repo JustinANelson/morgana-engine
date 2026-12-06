@@ -912,6 +912,8 @@ static void testClientSettingsRoundTrip() {
     s.screenShakeEnabled = false;
     s.rumbleEnabled = false;
     s.tvSafeArea = true;
+    s.colorblindPalette = true;
+    s.uiScale = 1.25f;
 
     const std::string json = core::serializeClientSettings(s);
     const core::ClientSettings loaded = core::parseClientSettings(json);
@@ -925,13 +927,15 @@ static void testClientSettingsRoundTrip() {
     assert(loaded.screenShakeEnabled == false);
     assert(loaded.rumbleEnabled == false);
     assert(loaded.tvSafeArea == true);
+    assert(loaded.colorblindPalette == true);
+    assert(std::abs(loaded.uiScale - 1.25f) < 0.001f);
 
     // Clamping and malformed JSON fallback
-    const auto clamped = core::parseClientSettings(R"({"bgmVolume": 2.5, "sfxVolume": -1.0, "zoomSetting": 99})");
-    assert(clamped.bgmVolume == 1.0f && clamped.sfxVolume == 0.0f && clamped.zoomSetting == 3);
+    const auto clamped = core::parseClientSettings(R"({"bgmVolume": 2.5, "sfxVolume": -1.0, "zoomSetting": 99, "uiScale": 3.0})");
+    assert(clamped.bgmVolume == 1.0f && clamped.sfxVolume == 0.0f && clamped.zoomSetting == 3 && clamped.uiScale == 1.5f);
 
     const auto fallback = core::parseClientSettings("{not valid json");
-    assert(std::abs(fallback.bgmVolume - 0.35f) < 0.001f && fallback.rumbleEnabled == true);
+    assert(std::abs(fallback.bgmVolume - 0.35f) < 0.001f && fallback.rumbleEnabled == true && fallback.colorblindPalette == false);
 }
 
 static void testMapLightsParsing() {

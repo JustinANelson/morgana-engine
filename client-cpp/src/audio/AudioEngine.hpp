@@ -38,6 +38,8 @@ public:
 
     void setMuted(bool muted);
     bool isMuted() const { return muted_; }
+    void setSuspended(bool suspended);
+    bool isSuspended() const { return suspended_; }
     void setBgmVolume(float v);
     float bgmVolume() const { return bgmVolume_; }
     void setSfxVolume(float v);
@@ -62,6 +64,7 @@ private:
     AudioClip uiClickClip_;
     AudioClip footstepClip_;
     bool muted_ = false;
+    bool suspended_ = false;
     float bgmVolume_ = 0.35f;
     float sfxVolume_ = 0.65f;
 };

@@ -303,6 +303,10 @@ struct AppContext {
     bool gamepadActive = false;
     bool rumbleEnabled = true;
     bool tvSafeArea = false;
+    bool colorblindPalette = false;
+    float uiScale = 1.0f;
+    bool quickChatOpen = false;
+    int quickChatIdx = 0;
     std::uint64_t gamepadDisconnectUntilMs = 0;
     int focusedDialogueChoice = 0;
     int focusedSettingIdx = 0;
@@ -1250,8 +1254,13 @@ struct AppContext {
         if (marketOpen) { marketOpen = false; return true; }
         if (characterOpen) { characterOpen = false; return true; }
         if (inventoryOpen) { inventoryOpen = false; return true; }
+        if (quickChatOpen) { quickChatOpen = false; return true; }
         return false;
     }
+
+    static constexpr const char* kQuickChatPresets[6] = {
+        "Hello!", "Thanks!", "Follow me", "Help!", "Ready!", "Wait a sec"
+    };
 
     void savePersistedSettings() const {
         core::ClientSettings s;
@@ -1267,6 +1276,8 @@ struct AppContext {
         s.screenShakeEnabled = screenShakeEnabled;
         s.rumbleEnabled = rumbleEnabled;
         s.tvSafeArea = tvSafeArea;
+        s.colorblindPalette = colorblindPalette;
+        s.uiScale = uiScale;
         const std::string json = core::serializeClientSettings(s);
 #ifdef __EMSCRIPTEN__
         EM_ASM({
@@ -1316,6 +1327,8 @@ struct AppContext {
         screenShakeEnabled = s.screenShakeEnabled;
         rumbleEnabled = s.rumbleEnabled;
         tvSafeArea = s.tvSafeArea;
+        colorblindPalette = s.colorblindPalette;
+        uiScale = s.uiScale;
     }
 
     bool toggleMute() {
@@ -1847,7 +1860,7 @@ struct AppContext {
         const float hotbarX = (static_cast<float>(sw) - hotbarW) * 0.5f;
         const float hotbarY = static_cast<float>(sh) - 58.0f;
         const bool craftOpen = !worldState.activeCraftingStation.empty();
-        const bool modalOpen = worldState.activeDialogue.has_value() || shopOpen || craftOpen || bankOpen || guildBankOpen || settingsOpen || appearanceOpen || worldMapOpen || socialOpen || marketOpen || skillsOpen || worldState.tradeSession.has_value() || worldState.activeStall.has_value() || worldState.activeTextInput.has_value() || worldState.activePluginWindow.has_value() || worldState.offlineTrainingReport.has_value();
+        const bool modalOpen = quickChatOpen || worldState.activeDialogue.has_value() || shopOpen || craftOpen || bankOpen || guildBankOpen || settingsOpen || appearanceOpen || worldMapOpen || socialOpen || marketOpen || skillsOpen || worldState.tradeSession.has_value() || worldState.activeStall.has_value() || worldState.activeTextInput.has_value() || worldState.activePluginWindow.has_value() || worldState.offlineTrainingReport.has_value();
         if (modalOpen && !prevModalOpen) {
             modalOpenMs = nowMs;
         }
@@ -2342,7 +2355,8 @@ struct AppContext {
                 const SDL_FRect rumbleBtnR{setRect.x + 176.0f, setRect.y + 226.0f, 146.0f, 28.0f};
                 const SDL_FRect safeBtnR{setRect.x + 16.0f, setRect.y + 260.0f, 146.0f, 28.0f};
                 const SDL_FRect appBtnR{setRect.x + 176.0f, setRect.y + 260.0f, 146.0f, 28.0f};
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 298.0f, setRect.w - 32.0f, 30.0f};
+                const SDL_FRect cbBtnR{setRect.x + 16.0f, setRect.y + 298.0f, 146.0f, 30.0f};
+                const SDL_FRect logoutBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 30.0f};
                 if (audioEngine && pointInRect(mx, my, bgmMinus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f); savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, bgmPlus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f); savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, sfxMinus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f); savePersistedSettings(); return; }
@@ -2356,8 +2370,27 @@ struct AppContext {
                 if (pointInRect(mx, my, shakeBtnR)) { screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; savePersistedSettings(); return; }
                 if (pointInRect(mx, my, rumbleBtnR)) { rumbleEnabled = !rumbleEnabled; savePersistedSettings(); return; }
                 if (pointInRect(mx, my, safeBtnR)) { tvSafeArea = !tvSafeArea; savePersistedSettings(); return; }
+                if (pointInRect(mx, my, cbBtnR)) { colorblindPalette = !colorblindPalette; savePersistedSettings(); return; }
                 if (appearanceCatalog.has_value() && pointInRect(mx, my, appBtnR)) { toggleAppearance(); return; }
                 if (pointInRect(mx, my, logoutBtnR)) { logout(); return; }
+            }
+            if (quickChatOpen) {
+                const float qcW = 240.0f;
+                const float qcH = 224.0f;
+                const SDL_FRect qcRect{(static_cast<float>(sw) - qcW) * 0.5f, (static_cast<float>(sh) - qcH) * 0.5f, qcW, qcH};
+                if (!pointInRect(mx, my, qcRect)) {
+                    quickChatOpen = false;
+                    return;
+                }
+                for (int qi = 0; qi < 6; ++qi) {
+                    const SDL_FRect rowR{qcRect.x + 12.0f, qcRect.y + 38.0f + static_cast<float>(qi) * 28.0f, qcW - 24.0f, 24.0f};
+                    if (pointInRect(mx, my, rowR)) {
+                        sendChatMessage(kQuickChatPresets[qi]);
+                        quickChatOpen = false;
+                        return;
+                    }
+                }
+                return;
             }
             if (appearanceOpen && appearanceCatalog.has_value()) {
                 if (pointInRect(mx, my, appCloseRect)) {
@@ -2687,6 +2720,17 @@ struct AppContext {
 
             if (ev.type == SDL_EVENT_QUIT) {
                 running = false;
+            } else if (ev.type == SDL_EVENT_WILL_ENTER_BACKGROUND || ev.type == SDL_EVENT_DID_ENTER_BACKGROUND) {
+                if (audioEngine) audioEngine->setSuspended(true);
+                touchDx = 0.0f;
+                touchDy = 0.0f;
+            } else if (ev.type == SDL_EVENT_WILL_ENTER_FOREGROUND || ev.type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+                if (audioEngine) audioEngine->setSuspended(false);
+                lastMs = SDL_GetTicks();
+                if (online && !ws.isActive() && sessionResumable && !resumeToken.empty()) {
+                    reconnectAttempts = 0;
+                    nextReconnectMs = 0;
+                }
             } else if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !gamepad) {
                 gamepad = SDL_OpenGamepad(ev.gdevice.which);
                 gamepadFamily = detectGamepadFamily(gamepad);
@@ -2941,6 +2985,20 @@ struct AppContext {
                         chatOpen = true;
                         chatDraft.clear();
                     } else if (ev.key.key == SDLK_I) toggleInventory();
+                    else if (ev.key.key == SDLK_V && !modalOpen) {
+                        quickChatOpen = true;
+                        quickChatIdx = 0;
+                    } else if (quickChatOpen) {
+                        if (ev.key.key == SDLK_UP) quickChatIdx = (quickChatIdx + 5) % 6;
+                        else if (ev.key.key == SDLK_DOWN) quickChatIdx = (quickChatIdx + 1) % 6;
+                        else if (ev.key.key >= SDLK_1 && ev.key.key <= SDLK_6) {
+                            sendChatMessage(kQuickChatPresets[ev.key.key - SDLK_1]);
+                            quickChatOpen = false;
+                        } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
+                            sendChatMessage(kQuickChatPresets[std::clamp(quickChatIdx, 0, 5)]);
+                            quickChatOpen = false;
+                        }
+                    }
                     else if (ev.key.key == SDLK_P) toggleCharacter();
                     else if (ev.key.key == SDLK_Q) toggleQuests();
                     else if (ev.key.key == SDLK_K) toggleCrafting();
@@ -3074,6 +3132,17 @@ struct AppContext {
                         inventoryOpen = false;
                         characterOpen = true;
                     }
+                } else if (quickChatOpen) {
+                    if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP) {
+                        quickChatIdx = (quickChatIdx + 5) % 6;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
+                        quickChatIdx = (quickChatIdx + 1) % 6;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) {
+                        sendChatMessage(kQuickChatPresets[std::clamp(quickChatIdx, 0, 5)]);
+                        quickChatOpen = false;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
+                        quickChatOpen = false;
+                    }
                 } else if (modalOpen) {
                     if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
                         closeActiveModal();
@@ -3112,6 +3181,7 @@ struct AppContext {
                         else if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) toggleInventory();
                         else if (btn == SDL_GAMEPAD_BUTTON_BACK) toggleCharacter();
                         else if (btn == SDL_GAMEPAD_BUTTON_START) toggleSettings();
+                        else if (btn == SDL_GAMEPAD_BUTTON_LEFT_STICK) { quickChatOpen = !quickChatOpen; quickChatIdx = 0; }
                         else if (btn == SDL_GAMEPAD_BUTTON_RIGHT_STICK) zoomSetting = core::WorldZoom::nextSetting(zoomSetting);
                     }
                 }
@@ -3715,7 +3785,10 @@ struct AppContext {
                 drawScaledDebugText(renderer, 78.0f, y + 2.0f, 1.0f, label);
             };
             if (game.vitals.empty()) {
-                drawVitalBar(34.0f, online ? worldState.localHp : 100, online ? worldState.localMaxHp : 100, localHpTrail, 208, 48, 56,
+                const Uint8 hpR = colorblindPalette ? 235 : 208;
+                const Uint8 hpG = colorblindPalette ? 138 : 48;
+                const Uint8 hpB = colorblindPalette ? 32 : 56;
+                drawVitalBar(34.0f, online ? worldState.localHp : 100, online ? worldState.localMaxHp : 100, localHpTrail, hpR, hpG, hpB,
                              "HP " + std::to_string(online ? worldState.localHp : 100) + "/" + std::to_string(online ? worldState.localMaxHp : 100));
                 drawVitalBar(50.0f, online ? worldState.localMp : 20, online ? worldState.localMaxMp : 20, 0.0f, 44, 112, 218,
                              "MP " + std::to_string(online ? worldState.localMp : 20) + "/" + std::to_string(online ? worldState.localMaxMp : 20));
@@ -3737,6 +3810,9 @@ struct AppContext {
                     }
                     Uint8 vr = 208, vg = 48, vb = 56;
                     parseHexColor(vd.colorHex, vr, vg, vb);
+                    if (colorblindPalette && vd.id == "hp") {
+                        vr = 235; vg = 138; vb = 32;
+                    }
                     const float tr = (vd.id == "hp") ? localHpTrail : 0.0f;
                     drawVitalBar(34.0f + static_cast<float>(i) * 16.0f, cur, maxV, tr, vr, vg, vb,
                                  vd.shortName + " " + std::to_string(cur) + "/" + std::to_string(maxV));
@@ -3841,7 +3917,16 @@ struct AppContext {
                     drawScaledDebugText(renderer, tfX + 10.0f, tfY + 6.0f, 1.0f, tName);
                     const float barW = tfW - 16.0f;
                     const float tRatio = std::clamp(static_cast<float>(tHp) / static_cast<float>(tMaxHp), 0.0f, 1.0f);
-                    render::ui::drawStyledBar(renderer, SDL_FRect{tfX + 8.0f, tfY + 22.0f, barW, 13.0f}, tRatio, targetHpTrail, 210, 52, 60, 240);
+                    render::ui::drawStyledBar(
+                        renderer,
+                        SDL_FRect{tfX + 8.0f, tfY + 22.0f, barW, 13.0f},
+                        tRatio,
+                        targetHpTrail,
+                        colorblindPalette ? 235 : 210,
+                        colorblindPalette ? 138 : 52,
+                        colorblindPalette ? 32 : 60,
+                        240
+                    );
                     SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
                     drawScaledDebugText(renderer, tfX + 14.0f, tfY + 24.0f, 1.0f, "HP " + std::to_string(tHp) + "/" + std::to_string(tMaxHp));
                 }
@@ -4075,7 +4160,9 @@ struct AppContext {
                             if (hasEquippedMatch && def.attackDamage != eqAtk) {
                                 const int d = def.attackDamage - eqAtk;
                                 s += (d > 0 ? " (+" : " (") + std::to_string(d) + ")";
-                                sr = (d > 0) ? 120 : 255; sg = (d > 0) ? 245 : 120; sb = (d > 0) ? 145 : 120;
+                                sr = (d > 0) ? (colorblindPalette ? 96 : 120) : (colorblindPalette ? 245 : 255);
+                                sg = (d > 0) ? (colorblindPalette ? 205 : 245) : (colorblindPalette ? 140 : 120);
+                                sb = (d > 0) ? (colorblindPalette ? 255 : 145) : (colorblindPalette ? 40 : 120);
                             }
                             statLines.push_back({s, sr, sg, sb});
                         }
@@ -4085,7 +4172,9 @@ struct AppContext {
                             if (hasEquippedMatch && def.armorDefense != eqDef) {
                                 const int d = def.armorDefense - eqDef;
                                 s += (d > 0 ? " (+" : " (") + std::to_string(d) + ")";
-                                sr = (d > 0) ? 120 : 255; sg = (d > 0) ? 245 : 120; sb = (d > 0) ? 145 : 120;
+                                sr = (d > 0) ? (colorblindPalette ? 96 : 120) : (colorblindPalette ? 245 : 255);
+                                sg = (d > 0) ? (colorblindPalette ? 205 : 245) : (colorblindPalette ? 140 : 120);
+                                sb = (d > 0) ? (colorblindPalette ? 255 : 145) : (colorblindPalette ? 40 : 120);
                             }
                             statLines.push_back({s, sr, sg, sb});
                         }
@@ -4325,9 +4414,9 @@ struct AppContext {
                     for (const auto& [_, ne] : worldState.npcs) {
                         if (!ne.alive) continue;
                         if (isHostileNpc(ne)) {
-                            SDL_SetRenderDrawColor(renderer, 235, 78, 78, 255);
+                            SDL_SetRenderDrawColor(renderer, colorblindPalette ? 245 : 235, colorblindPalette ? 132 : 78, colorblindPalette ? 32 : 78, 255);
                         } else {
-                            SDL_SetRenderDrawColor(renderer, 250, 205, 85, 255);
+                            SDL_SetRenderDrawColor(renderer, colorblindPalette ? 96 : 250, colorblindPalette ? 200 : 205, colorblindPalette ? 255 : 85, 255);
                         }
                         SDL_FRect dot{mmDst.x + ne.visX * sxScale - 1.5f, mmDst.y + ne.visY * syScale - 1.5f, 3.0f, 3.0f};
                         SDL_RenderFillRect(renderer, &dot);
@@ -4655,10 +4744,12 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
                     drawScaledDebugText(renderer, appBtnR.x + 14.0f, appBtnR.y + 8.0f, 1.0f, "Appearance [G]");
                 }
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 298.0f, setRect.w - 32.0f, 30.0f};
+                const SDL_FRect cbBtnR{setRect.x + 16.0f, setRect.y + 298.0f, 146.0f, 30.0f};
+                drawToggleBtn(cbBtnR, colorblindPalette ? "CB Mode: On" : "CB Mode: Off", -1);
+                const SDL_FRect logoutBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 30.0f};
                 drawPanel(renderer, logoutBtnR, 128, 38, 46, 245);
                 SDL_SetRenderDrawColor(renderer, 255, 232, 232, 255);
-                drawScaledDebugText(renderer, logoutBtnR.x + 124.0f, logoutBtnR.y + 9.0f, 1.0f, "Log Out");
+                drawScaledDebugText(renderer, logoutBtnR.x + 42.0f, logoutBtnR.y + 9.0f, 1.0f, "Log Out");
             }
 
             // Appearance Customizer Panel
@@ -5547,6 +5638,28 @@ struct AppContext {
                 render::ui::drawFantasyPanel(renderer, SDL_FRect{px, py, pw, 24.0f}, 12, 16, 26, 220, false);
                 SDL_SetRenderDrawColor(renderer, rtHeld ? 255 : 220, rtHeld ? 225 : 235, rtHeld ? 135 : 250, 255);
                 drawScaledDebugText(renderer, px + 14.0f, py + 7.0f, 1.0f, promptStr);
+            }
+
+            // Quick-Chat Radial / Preset Panel (L3 or V)
+            if (quickChatOpen) {
+                const float qcW = 240.0f;
+                const float qcH = 224.0f;
+                const SDL_FRect qcRect{(static_cast<float>(sw) - qcW) * 0.5f, (static_cast<float>(sh) - qcH) * 0.5f, qcW, qcH};
+                drawPanel(renderer, qcRect, 14, 18, 30, 244);
+                SDL_SetRenderDrawColor(renderer, 250, 218, 120, 255);
+                drawScaledDebugText(renderer, qcRect.x + 14.0f, qcRect.y + 12.0f, 1.0f, "Quick Chat [1-6]");
+                for (int qi = 0; qi < 6; ++qi) {
+                    const SDL_FRect rowR{qcRect.x + 12.0f, qcRect.y + 38.0f + static_cast<float>(qi) * 28.0f, qcW - 24.0f, 24.0f};
+                    const bool sel = (qi == quickChatIdx);
+                    drawPanel(renderer, rowR, sel ? 46 : 24, sel ? 68 : 34, sel ? 108 : 52, 235);
+                    if (sel) {
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
+                        SDL_RenderRect(renderer, &rowR);
+                    }
+                    SDL_SetRenderDrawColor(renderer, 236, 244, 255, 255);
+                    drawScaledDebugText(renderer, rowR.x + 10.0f, rowR.y + 6.0f, 1.0f,
+                                        std::to_string(qi + 1) + ". " + kQuickChatPresets[qi]);
+                }
             }
 
             // Controller Disconnected notice banner

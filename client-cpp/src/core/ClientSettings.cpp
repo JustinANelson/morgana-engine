@@ -16,7 +16,9 @@ std::string serializeClientSettings(const ClientSettings& s) {
         {"autoLootEnabled", s.autoLootEnabled},
         {"screenShakeEnabled", s.screenShakeEnabled},
         {"rumbleEnabled", s.rumbleEnabled},
-        {"tvSafeArea", s.tvSafeArea}
+        {"tvSafeArea", s.tvSafeArea},
+        {"colorblindPalette", s.colorblindPalette},
+        {"uiScale", std::clamp(s.uiScale, 1.0f, 1.5f)}
     };
     return j.dump(2);
 }
@@ -37,6 +39,8 @@ ClientSettings parseClientSettings(const std::string& jsonText) {
         s.screenShakeEnabled = j.value("screenShakeEnabled", s.screenShakeEnabled);
         s.rumbleEnabled = j.value("rumbleEnabled", s.rumbleEnabled);
         s.tvSafeArea = j.value("tvSafeArea", s.tvSafeArea);
+        s.colorblindPalette = j.value("colorblindPalette", s.colorblindPalette);
+        s.uiScale = std::clamp(j.value("uiScale", s.uiScale), 1.0f, 1.5f);
     } catch (...) {
         return ClientSettings{};
     }

@@ -245,6 +245,19 @@ void AudioEngine::setMuted(bool muted) {
     }
 }
 
+void AudioEngine::setSuspended(bool suspended) {
+    if (suspended_ == suspended || device_ == 0) {
+        suspended_ = suspended;
+        return;
+    }
+    suspended_ = suspended;
+    if (suspended_) {
+        SDL_PauseAudioDevice(device_);
+    } else {
+        SDL_ResumeAudioDevice(device_);
+    }
+}
+
 void AudioEngine::setBgmVolume(float v) {
     bgmVolume_ = std::clamp(v, 0.0f, 1.0f);
     if (!muted_) {

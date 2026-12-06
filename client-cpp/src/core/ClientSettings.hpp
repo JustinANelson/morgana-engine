@@ -15,6 +15,8 @@ struct ClientSettings {
     bool screenShakeEnabled = true;
     bool rumbleEnabled = true;
     bool tvSafeArea = false;
+    bool colorblindPalette = false;
+    float uiScale = 1.0f;
 };
 
 std::string serializeClientSettings(const ClientSettings& s);
