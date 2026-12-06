@@ -114,6 +114,12 @@ struct ItemSummary {
     int iconId = 0;
     int price = 0;
     std::string description;
+    int levelReq = 1;
+    int attackDamage = 0;
+    int armorDefense = 0;
+    std::string equipSlot;
+    std::unordered_map<std::string, int> attributeBonuses;
+    std::unordered_map<std::string, int> vitalMaxBonuses;
 };
 
 struct ShopEntry {

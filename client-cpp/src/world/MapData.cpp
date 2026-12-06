@@ -357,6 +357,25 @@ static void addItem(std::unordered_map<int, ItemSummary>& catalog, const nlohman
     item.iconId = j.value("iconId", 0);
     item.price = j.value("price", 0);
     item.description = j.value("description", "");
+    item.levelReq = j.value("levelReq", 1);
+    item.attackDamage = j.value("attackDamage", 0);
+    item.armorDefense = j.value("armorDefense", 0);
+    if (j.contains("equipSlot") && j["equipSlot"].is_string()) {
+        item.equipSlot = j["equipSlot"].get<std::string>();
+    }
+    if (item.equipSlot.empty() && j.contains("paperdollSlot") && j["paperdollSlot"].is_string()) {
+        item.equipSlot = j["paperdollSlot"].get<std::string>();
+    }
+    if (j.contains("attributeBonuses") && j["attributeBonuses"].is_object()) {
+        for (const auto& [k, v] : j["attributeBonuses"].items()) {
+            if (v.is_number_integer()) item.attributeBonuses[k] = v.get<int>();
+        }
+    }
+    if (j.contains("vitalMaxBonuses") && j["vitalMaxBonuses"].is_object()) {
+        for (const auto& [k, v] : j["vitalMaxBonuses"].items()) {
+            if (v.is_number_integer()) item.vitalMaxBonuses[k] = v.get<int>();
+        }
+    }
     if (item.id > 0) {
         catalog[item.id] = std::move(item);
     }

@@ -952,6 +952,32 @@ static void testMapLightsParsing() {
     assert(std::abs(map.lights[1].radiusTiles - 16.0f) < 0.01f && std::abs(map.lights[1].intensity - 1.5f) < 0.01f && map.lights[1].flicker == false);
 }
 
+static void testItemStatParsing() {
+    const auto cat = world::parseContentCatalog(nlohmann::json::parse(R"({
+        "items": [
+            {
+                "id": 11,
+                "name": "Knight's Blade",
+                "type": "WEAPON",
+                "iconId": 101,
+                "price": 120,
+                "levelReq": 5,
+                "attackDamage": 34,
+                "armorDefense": 2,
+                "paperdollSlot": "MAIN_HAND",
+                "attributeBonuses": {"STR": 4, "AGI": 1},
+                "vitalMaxBonuses": {"hp": 25}
+            }
+        ]
+    })"));
+    const auto& item = cat.items.at(11);
+    assert(item.levelReq == 5);
+    assert(item.attackDamage == 34 && item.armorDefense == 2);
+    assert(item.equipSlot == "MAIN_HAND");
+    assert(item.attributeBonuses.at("STR") == 4 && item.attributeBonuses.at("AGI") == 1);
+    assert(item.vitalMaxBonuses.at("hp") == 25);
+}
+
 int main() {
     testWorldZoom();
     testServerContent();
@@ -964,6 +990,7 @@ int main() {
     testGamepadProfile();
     testClientSettingsRoundTrip();
     testMapLightsParsing();
+    testItemStatParsing();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

@@ -308,6 +308,8 @@ struct AppContext {
     int focusedSettingIdx = 0;
     bool prevModalOpen = false;
     std::uint64_t modalOpenMs = 0;
+    float footstepTimerSec = 0.0f;
+    std::unordered_map<int, std::uint64_t> skillCooldownTotalMs;
 
     std::uint64_t lastMs = 0;
     float moveAccumSec = 0.0f;
@@ -791,6 +793,7 @@ struct AppContext {
     void toggleInventory() {
         if (screen != ClientScreen::IN_WORLD) return;
         inventoryOpen = !inventoryOpen;
+        if (audioEngine) audioEngine->playUiClick();
         if (!inventoryOpen) {
             selectedInvSlot = -1;
             hoveredInvSlot = -1;
@@ -800,6 +803,7 @@ struct AppContext {
     void toggleCharacter() {
         if (screen != ClientScreen::IN_WORLD) return;
         characterOpen = !characterOpen;
+        if (audioEngine) audioEngine->playUiClick();
         if (characterOpen) worldState.activeShopId = 0;
         else selectedEquipSlot.clear();
     }
@@ -807,23 +811,27 @@ struct AppContext {
     void toggleQuests() {
         if (screen != ClientScreen::IN_WORLD) return;
         questsOpen = !questsOpen;
+        if (audioEngine) audioEngine->playUiClick();
     }
 
     void toggleSettings() {
         if (screen != ClientScreen::IN_WORLD) return;
         settingsOpen = !settingsOpen;
+        if (audioEngine) audioEngine->playUiClick();
         if (settingsOpen) appearanceOpen = false;
     }
 
     void toggleAppearance() {
         if (screen != ClientScreen::IN_WORLD || !appearanceCatalog.has_value()) return;
         appearanceOpen = !appearanceOpen;
+        if (audioEngine) audioEngine->playUiClick();
         if (appearanceOpen) settingsOpen = false;
     }
 
     void toggleWorldMap() {
         if (screen != ClientScreen::IN_WORLD) return;
         worldMapOpen = !worldMapOpen;
+        if (audioEngine) audioEngine->playUiClick();
         if (worldMapOpen && online && ws.isConnected()) {
             ws.sendText(protocol::encodeClientJson(protocol::RequestWorldMapPacket{}));
         }
@@ -832,6 +840,7 @@ struct AppContext {
     void toggleSocial() {
         if (screen != ClientScreen::IN_WORLD) return;
         socialOpen = !socialOpen;
+        if (audioEngine) audioEngine->playUiClick();
         if (socialOpen && online && ws.isConnected()) {
             ws.sendText(protocol::encodeClientJson(protocol::GuildActionPacket{"REFRESH", "", ""}));
             ws.sendText(protocol::encodeClientJson(protocol::FriendActionPacket{"REFRESH", ""}));
@@ -3145,6 +3154,15 @@ struct AppContext {
             }
 
             localMoving = (dx != 0.0f || dy != 0.0f);
+            if (localMoving && !worldState.localIsGhost && audioEngine) {
+                footstepTimerSec += dt;
+                if (footstepTimerSec >= 0.34f) {
+                    footstepTimerSec = 0.0f;
+                    audioEngine->playFootstep();
+                }
+            } else {
+                footstepTimerSec = 0.22f;
+            }
             if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
                 if (localMoving) {
                     const int ix = (dx < -0.25f) ? -1 : (dx > 0.25f ? 1 : 0);
@@ -3746,6 +3764,36 @@ struct AppContext {
                 drawScaledDebugText(renderer, 22.0f, momY + 6.0f, 1.0f, mLabel);
             }
 
+            // Player Status / Buff Pills below Unit Frame
+            if (online) {
+                struct StatusPill { std::string text; Uint8 r; Uint8 g; Uint8 b; };
+                std::vector<StatusPill> pills;
+                if (worldState.empoweredTicks > 0) {
+                    const int sec = std::max(1, (worldState.empoweredTicks + 19) / 20);
+                    pills.push_back({"EMP " + std::to_string(sec) + "s", 250, 205, 80});
+                }
+                if (worldState.localCastingSpellId > 0) {
+                    pills.push_back({"CASTING", 165, 130, 255});
+                }
+                if (worldState.localAfkTraining) {
+                    pills.push_back({"AFK", 115, 225, 165});
+                }
+                if (worldState.localIsGhost) {
+                    pills.push_back({"GHOST", 170, 205, 245});
+                }
+                if (!pills.empty()) {
+                    const float pillY = 14.0f + unitFrameH + ((worldState.momentum > 0 || worldState.empoweredTicks > 0) ? 24.0f : 0.0f);
+                    float px = 10.0f;
+                    for (const auto& sp : pills) {
+                        const float pw = (gUiFont && gUiFont->isLoaded() ? gUiFont->measureWidth(sp.text, 1.0f) : static_cast<float>(sp.text.size()) * 8.0f) + 14.0f;
+                        render::ui::drawToastPill(renderer, SDL_FRect{px, pillY, pw, 18.0f}, sp.r, sp.g, sp.b, 0.92f);
+                        SDL_SetRenderDrawColor(renderer, sp.r, sp.g, sp.b, 255);
+                        drawScaledDebugText(renderer, px + 8.0f, pillY + 4.0f, 1.0f, sp.text);
+                        px += pw + 5.0f;
+                    }
+                }
+            }
+
             // Fading Zone Entry Banner (replaces permanent top-center debug pill)
             if (nowMs < zoneBannerUntilMs && !zoneBannerName.empty()) {
                 const std::uint64_t elapsed = (nowMs >= zoneBannerStartMs) ? (nowMs - zoneBannerStartMs) : 0ULL;
@@ -3995,6 +4043,64 @@ struct AppContext {
                         const auto& def = tipIt->second;
                         std::string tipTitle = def.name;
                         if (tipSlot.plus > 0) tipTitle += " +" + std::to_string(tipSlot.plus);
+
+                        // Resolve comparison item currently equipped in matching slot
+                        int eqAtk = 0, eqDef = 0;
+                        bool hasEquippedMatch = false;
+                        std::string cmpSlot = def.equipSlot;
+                        if (cmpSlot.empty() && def.type == "WEAPON") cmpSlot = "WEAPON";
+                        if (!cmpSlot.empty()) {
+                            auto eqIt = worldState.equipped.find(cmpSlot);
+                            if (eqIt == worldState.equipped.end() && cmpSlot == "MAIN_HAND") {
+                                eqIt = worldState.equipped.find("WEAPON");
+                            }
+                            if (eqIt != worldState.equipped.end() && eqIt->second.itemId > 0) {
+                                if (auto eqDefIt = itemCatalog.find(eqIt->second.itemId); eqDefIt != itemCatalog.end()) {
+                                    eqAtk = eqDefIt->second.attackDamage;
+                                    eqDef = eqDefIt->second.armorDefense;
+                                    hasEquippedMatch = true;
+                                }
+                            }
+                        }
+
+                        struct StatLine { std::string text; Uint8 r; Uint8 g; Uint8 b; };
+                        std::vector<StatLine> statLines;
+                        if (def.levelReq > 1) {
+                            const bool ok = worldState.localLevel >= def.levelReq;
+                            statLines.push_back({"Req Lv." + std::to_string(def.levelReq), ok ? Uint8(165) : Uint8(255), ok ? Uint8(220) : Uint8(115), ok ? Uint8(175) : Uint8(115)});
+                        }
+                        if (def.attackDamage > 0 || (hasEquippedMatch && eqAtk > 0)) {
+                            std::string s = "ATK " + std::to_string(def.attackDamage);
+                            Uint8 sr = 235, sg = 240, sb = 250;
+                            if (hasEquippedMatch && def.attackDamage != eqAtk) {
+                                const int d = def.attackDamage - eqAtk;
+                                s += (d > 0 ? " (+" : " (") + std::to_string(d) + ")";
+                                sr = (d > 0) ? 120 : 255; sg = (d > 0) ? 245 : 120; sb = (d > 0) ? 145 : 120;
+                            }
+                            statLines.push_back({s, sr, sg, sb});
+                        }
+                        if (def.armorDefense > 0 || (hasEquippedMatch && eqDef > 0)) {
+                            std::string s = "DEF " + std::to_string(def.armorDefense);
+                            Uint8 sr = 235, sg = 240, sb = 250;
+                            if (hasEquippedMatch && def.armorDefense != eqDef) {
+                                const int d = def.armorDefense - eqDef;
+                                s += (d > 0 ? " (+" : " (") + std::to_string(d) + ")";
+                                sr = (d > 0) ? 120 : 255; sg = (d > 0) ? 245 : 120; sb = (d > 0) ? 145 : 120;
+                            }
+                            statLines.push_back({s, sr, sg, sb});
+                        }
+                        int bonusCount = 0;
+                        for (const auto& [ak, av] : def.attributeBonuses) {
+                            if (av == 0 || bonusCount >= 3) continue;
+                            statLines.push_back({(av > 0 ? "+" : "") + std::to_string(av) + " " + ak, 150, 220, 255});
+                            ++bonusCount;
+                        }
+                        for (const auto& [vk, vv] : def.vitalMaxBonuses) {
+                            if (vv == 0 || bonusCount >= 3) continue;
+                            statLines.push_back({(vv > 0 ? "+" : "") + std::to_string(vv) + " Max " + vk, 150, 240, 195});
+                            ++bonusCount;
+                        }
+
                         std::vector<std::string> descLines;
                         if (!def.description.empty()) {
                             std::size_t pos = 0;
@@ -4008,8 +4114,8 @@ struct AppContext {
                                 pos = (end < def.description.size() && def.description[end] == ' ') ? (end + 1) : end;
                             }
                         }
-                        const float tipW = 224.0f;
-                        const float tipH = 54.0f + static_cast<float>(descLines.size()) * 14.0f;
+                        const float tipW = 236.0f;
+                        const float tipH = 54.0f + static_cast<float>(statLines.size() + descLines.size()) * 14.0f;
                         const float tipX = std::max(10.0f, invRect.x - tipW - 8.0f);
                         const float tipY = std::clamp(invRect.y + 34.0f, 10.0f, static_cast<float>(sh) - tipH - 10.0f);
                         drawPanel(renderer, SDL_FRect{tipX, tipY, tipW, tipH}, 12, 16, 26, 244);
@@ -4019,6 +4125,11 @@ struct AppContext {
                         drawScaledDebugText(renderer, tipX + 10.0f, tipY + 26.0f, 1.0f,
                                             (def.type.empty() ? "Item" : def.type) + "  |  " + std::to_string(def.price) + " " + currencyName);
                         float dy = tipY + 42.0f;
+                        for (const auto& sl : statLines) {
+                            SDL_SetRenderDrawColor(renderer, sl.r, sl.g, sl.b, 255);
+                            drawScaledDebugText(renderer, tipX + 10.0f, dy, 1.0f, sl.text);
+                            dy += 14.0f;
+                        }
                         SDL_SetRenderDrawColor(renderer, 214, 224, 240, 255);
                         for (const auto& dl : descLines) {
                             drawScaledDebugText(renderer, tipX + 10.0f, dy, 1.0f, dl);
@@ -5240,20 +5351,40 @@ struct AppContext {
                         const auto& entry = wset->entries[static_cast<std::size_t>(i)];
                         const SDL_FRect sr{sxBar + 6.0f + static_cast<float>(i) * stepX, syBar + 4.0f, slotSz, slotSz};
                         drawPanel(renderer, sr, 24, 32, 50, 240);
+                        bool skillLocked = false;
+                        int skillReqLv = 1;
                         if (auto sit = actionSkillCatalog.find(entry.skillId); sit != actionSkillCatalog.end()) {
+                            skillReqLv = sit->second.levelReq;
+                            skillLocked = (worldState.localLevel < skillReqLv);
                             if (SDL_Texture* iconTex = assets->getIcon(sit->second.iconId)) {
+                                if (skillLocked) SDL_SetTextureAlphaMod(iconTex, 110);
                                 SDL_FRect dst{sr.x + 4.0f, sr.y + 4.0f, slotSz - 8.0f, slotSz - 8.0f};
                                 SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                                if (skillLocked) SDL_SetTextureAlphaMod(iconTex, 255);
                             }
                         }
-                        if (auto cdIt = worldState.skillCooldownUntilMs.find(entry.skillId);
-                            cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) {
+                        if (skillLocked) {
                             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-                            SDL_SetRenderDrawColor(renderer, 8, 12, 20, 185);
+                            SDL_SetRenderDrawColor(renderer, 8, 12, 20, 140);
                             SDL_RenderFillRect(renderer, &sr);
-                            const int remSec = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                            SDL_SetRenderDrawColor(renderer, 245, 190, 95, 255);
+                            drawScaledDebugText(renderer, sr.x + 6.0f, sr.y + 15.0f, 1.0f, "Lv" + std::to_string(skillReqLv));
+                        } else if (auto cdIt = worldState.skillCooldownUntilMs.find(entry.skillId);
+                            cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) {
+                            const std::uint64_t remMs = cdIt->second - nowMs;
+                            std::uint64_t& totMs = skillCooldownTotalMs[entry.skillId];
+                            if (remMs > totMs) totMs = remMs;
+                            const float frac = (totMs > 0) ? std::clamp(static_cast<float>(remMs) / static_cast<float>(totMs), 0.0f, 1.0f) : 1.0f;
+                            const float fillH = sr.h * frac;
+                            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                            SDL_SetRenderDrawColor(renderer, 8, 12, 20, 190);
+                            SDL_FRect sweepR{sr.x, sr.y + sr.h - fillH, sr.w, fillH};
+                            SDL_RenderFillRect(renderer, &sweepR);
+                            const int remSec = static_cast<int>((remMs + 999) / 1000);
                             SDL_SetRenderDrawColor(renderer, 255, 215, 130, 255);
                             drawScaledDebugText(renderer, sr.x + 10.0f, sr.y + 13.0f, 1.0f, std::to_string(remSec) + "s");
+                        } else {
+                            skillCooldownTotalMs.erase(entry.skillId);
                         }
                         SDL_SetRenderDrawColor(renderer, 180, 205, 240, 255);
                         drawScaledDebugText(renderer, sr.x + 3.0f, sr.y + 2.0f, 1.0f, entry.input.substr(0, 3));

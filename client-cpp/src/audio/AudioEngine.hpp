@@ -30,6 +30,8 @@ public:
 
     void playMusic(const std::string& trackId);
     void playSfx(const std::string& soundId, float pitchJitter = 0.07f);
+    void playUiClick();
+    void playFootstep();
     void update();
     /** Stops everything and forgets the loaded clips: the files behind the ids have changed. */
     void reset();
@@ -43,6 +45,7 @@ public:
 
 private:
     const AudioClip* loadOgg(const std::string& fullPath);
+    void playClipInternal(const AudioClip& clip, float gainScale, float pitchJitter);
 
     std::function<std::string(const std::string&)> resolve_;
     SDL_AudioDeviceID device_ = 0;
@@ -56,6 +59,8 @@ private:
     std::vector<SDL_AudioStream*> sfxStreams_;
     std::size_t nextSfxIdx_ = 0;
     std::unordered_map<std::string, AudioClip> cache_;
+    AudioClip uiClickClip_;
+    AudioClip footstepClip_;
     bool muted_ = false;
     float bgmVolume_ = 0.35f;
     float sfxVolume_ = 0.65f;
