@@ -29,13 +29,25 @@ internal fun WorldSimulation.onActionCombatHitLanded(
     target: MapNpcInstance? = null
 ) {
     val player = players[characterId] ?: return
-    // Guild level perk: +masteryPercent on skill points, and the same percent chance of a bonus weapon hit.
     val guildPct = guildLevelPerks(player)?.masteryPercent ?: 0
+    val dealt = if (target != null) {
+        val lifeId = game.lifeVitalId
+        val beforeCur = target.vitals[lifeId]?.cur ?: 0
+        val nowNpc = mapNpcs[target.mapId]?.firstOrNull { it.instanceId == target.instanceId }
+        val afterCur = nowNpc?.vitals?.get(lifeId)?.cur?.takeIf { nowNpc.isAlive } ?: 0
+        (beforeCur - afterCur).coerceAtLeast(1)
+    } else 1
     val weaponDef = player.equipment.getActive(EquipmentSlot.WEAPON, game.definition.gearRules)?.let { items[it.itemId] }
     if (weaponDef != null && weaponDef.weaponType.isNotBlank()) {
-        val hits = if (guildPct > 0 && rng.nextIntInclusive(1, 100) <= guildPct) 2 else 1
-        awardWeaponMasteryHits(characterId, weaponDef.weaponType, hits, out, announce = true)
+        val wpCfg = game.definition.weaponProficiency
+        val weaponProgress = if (wpCfg != null && wpCfg.isDamageMode) {
+            max(1, (dealt.toLong() * (100 + guildPct) / 100).toInt())
+        } else {
+            if (guildPct > 0 && rng.nextIntInclusive(1, 100) <= guildPct) 2 else 1
+        }
+        awardWeaponMasteryHits(characterId, weaponDef.weaponType, weaponProgress, out, announce = true)
     }
+    awardEquipmentPassivesProgress(characterId, max(1, (dealt.toLong() * (100 + guildPct) / 100).toInt()), out, announce = true)
     if (actionSkillId <= 0) return
     val sm = game.definition.skillMastery
     val base = if (sm != null && sm.isDamageMode) {
@@ -136,6 +148,17 @@ internal fun WorldSimulation.applyWeaponMasteryHits(
                 colorHex = "#38BDF8"
             )
         )
+        // Announce any action skills unlocked at the new proficiency level for this weapon type.
+        val matchingSkillIds = weaponSets.values
+            .filter { ws -> ws.weaponTypes.any { it.equals(weaponType, ignoreCase = true) } }
+            .flatMap { it.entries.map { e -> e.skillId } + it.skillIds }
+            .toSet()
+        for (sid in matchingSkillIds) {
+            val skill = actionSkills[sid] ?: continue
+            if (skill.weaponProficiencyLevelReq in (startLv + 1)..curLv) {
+                out.add(tellPlayer(player, "Unlocked ${skill.name} ($typeName Proficiency Lv ${skill.weaponProficiencyLevelReq})!", "GOOD"))
+            }
+        }
     }
 
     val updated = player.copy(
@@ -143,6 +166,65 @@ internal fun WorldSimulation.applyWeaponMasteryHits(
         weaponProficiencyHits = player.weaponProficiencyHits + (weaponType to curHits)
     )
     return Triple(updated, startLv, curLv)
+}
+
+/**
+ * Advances equipment-category proficiency for equipped HELM, ARMOR, and BOOTS matching [EquipmentPassivesConfig].
+ */
+internal fun WorldSimulation.awardEquipmentPassivesProgress(
+    characterId: String,
+    points: Int,
+    out: MutableList<WorldSimulationEvent>,
+    announce: Boolean = true
+) {
+    val cfg = game.definition.equipmentPassives ?: return
+    if (!cfg.enabled || cfg.categories.isEmpty() || points <= 0) return
+    var player = players[characterId] ?: return
+    val armorSlots = listOf(EquipmentSlot.HELMET, EquipmentSlot.ARMOR, EquipmentSlot.BOOTS)
+    val equippedTypes = armorSlots.mapNotNull { slot ->
+        player.equipment.getActive(slot, game.definition.gearRules)?.itemId?.let { items[it]?.type?.name }
+    }.toSet()
+    if (equippedTypes.isEmpty()) return
+
+    var changed = false
+    for (cat in cfg.categories) {
+        if (cat.itemTypes.none { t -> equippedTypes.any { eq -> eq.equals(t, ignoreCase = true) } }) continue
+        val startLv = player.equipmentProficiencyLevel(cat.id)
+        if (startLv >= cfg.maxLevel) continue
+        var curLv = startLv
+        var curProg = player.equipmentProficiencyHitsFor(cat.id)
+        var remaining = points
+        while (remaining > 0 && curLv < cfg.maxLevel) {
+            val needed = cfg.toNext(curLv)
+            val toNext = (needed - curProg).coerceAtLeast(1)
+            if (remaining >= toNext) {
+                remaining -= toNext
+                curLv += 1
+                curProg = 0
+            } else {
+                curProg += remaining
+                remaining = 0
+            }
+        }
+        if (curLv >= cfg.maxLevel) curProg = 0
+        player = player.copy(
+            equipmentProficiencyLevels = player.equipmentProficiencyLevels + (cat.id to curLv),
+            equipmentProficiencyHits = player.equipmentProficiencyHits + (cat.id to curProg)
+        )
+        changed = true
+        if (announce && curLv > startLv) {
+            if (startLv < cat.unlockProficiencyLevel && curLv >= cat.unlockProficiencyLevel) {
+                out.add(tellPlayer(player, "Unlocked passive: ${cat.passiveName} (${cat.name} Lv $curLv)!", "GOOD"))
+                player = player.recalculateVitals(game, items)
+            } else {
+                out.add(tellPlayer(player, "${cat.name} Proficiency leveled up to Lv $curLv!", "GOOD"))
+            }
+        }
+    }
+    if (changed) {
+        players[characterId] = player
+        out.add(WorldSimulationEvent.CharacterUpdated(player))
+    }
 }
 
 /**
@@ -429,7 +511,11 @@ internal fun WorldSimulation.resolveOfflineTrainingOnLogin(
     val hits = trainedMinutes * cfg.offlineHitsPerMinute.coerceAtLeast(1)
     var updated = character.copy(trainingState = nextState)
     val (afterHits, startLv, endLv) = when (st.focusKind) {
-        TrainingFocusKind.WEAPON -> applyWeaponMasteryHits(updated, st.focusId, hits, out, announce = false)
+        TrainingFocusKind.WEAPON -> {
+            val wpCfg = game.definition.weaponProficiency
+            val prog = if (wpCfg != null && wpCfg.isDamageMode) hits * wpCfg.trainingProgressPerHit.coerceAtLeast(1) else hits
+            applyWeaponMasteryHits(updated, st.focusId, prog, out, announce = false)
+        }
         TrainingFocusKind.SKILL -> applySkillMasteryHits(updated, st.focusId.toIntOrNull() ?: 0, trainingSkillPoints(hits), out, announce = false)
         else -> Triple(updated, 1, 1)
     }
@@ -509,7 +595,11 @@ internal fun WorldSimulation.tickOnlineAfkTraining(out: MutableList<WorldSimulat
             )
         )
         val (afterHits, _, _) = when (st.focusKind) {
-            TrainingFocusKind.WEAPON -> applyWeaponMasteryHits(updated, st.focusId, hitsPerGrant, out, announce = true)
+            TrainingFocusKind.WEAPON -> {
+                val wpCfg = game.definition.weaponProficiency
+                val prog = if (wpCfg != null && wpCfg.isDamageMode) hitsPerGrant * wpCfg.trainingProgressPerHit.coerceAtLeast(1) else hitsPerGrant
+                applyWeaponMasteryHits(updated, st.focusId, prog, out, announce = true)
+            }
             TrainingFocusKind.SKILL -> applySkillMasteryHits(updated, st.focusId.toIntOrNull() ?: 0, trainingSkillPoints(hitsPerGrant), out, announce = true)
             else -> Triple(updated, 1, 1)
         }

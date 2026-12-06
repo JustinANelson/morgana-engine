@@ -118,6 +118,10 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 hotbar = msg.hotbar;
             }
             knownSpellIds = msg.knownSpellIds;
+            weaponProficiencyLevels = msg.weaponProficiencyLevels;
+            equipmentProficiencyLevels = msg.equipmentProficiencyLevels;
+            learnedUltimateSkillIds = msg.learnedUltimateSkillIds;
+            equippedUltimateSkillId = msg.equippedUltimateSkillId;
             quests = msg.quests;
             localIsGhost = msg.isGhost;
             localCastingSpellId = msg.castingSpellId;

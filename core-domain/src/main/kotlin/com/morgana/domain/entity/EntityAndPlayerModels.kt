@@ -95,6 +95,14 @@ data class CharacterState(
     val weaponProficiencyLevels: Map<String, Int> = emptyMap(),
     /** Hit progress toward the next proficiency level per weapon type id. */
     val weaponProficiencyHits: Map<String, Int> = emptyMap(),
+    /** Current equipment proficiency level (1-based) per equipment passive category id. */
+    val equipmentProficiencyLevels: Map<String, Int> = emptyMap(),
+    /** Progress toward the next equipment proficiency level per category id. */
+    val equipmentProficiencyHits: Map<String, Int> = emptyMap(),
+    /** Ultimate action skill ids learned via quests. */
+    val learnedUltimateSkillIds: List<Int> = emptyList(),
+    /** Currently equipped ultimate action skill id (0 = none). */
+    val equippedUltimateSkillId: Int = 0,
     val hotbar: List<HotbarSlot> = List(10) { HotbarSlot(it) },
     val statusEffects: List<ActiveStatusEffect> = emptyList(),
     val spellCooldowns: Map<Int, Long> = emptyMap(),
@@ -179,6 +187,12 @@ data class CharacterState(
     fun weaponProficiencyHitsFor(weaponType: String): Int =
         (weaponProficiencyHits[weaponType] ?: 0).coerceAtLeast(0)
 
+    fun equipmentProficiencyLevel(categoryId: String): Int =
+        (equipmentProficiencyLevels[categoryId] ?: 1).coerceAtLeast(1)
+
+    fun equipmentProficiencyHitsFor(categoryId: String): Int =
+        (equipmentProficiencyHits[categoryId] ?: 0).coerceAtLeast(0)
+
     fun skillMasteryLevel(skillId: Int): Int =
         (skillMasteryLevels[skillId] ?: 1).coerceAtLeast(1)
 
@@ -211,11 +225,13 @@ data class CharacterState(
      */
     fun recalculateVitals(game: CompiledGame, itemCatalog: Map<Int, ItemDefinition>, refill: Boolean = false): CharacterState {
         val eff = effectiveAttributes(game, itemCatalog)
+        val equipPassives = com.morgana.domain.game.EquipmentPassiveBonuses.resolve(this, game.definition, itemCatalog)
         val newVitals = mutableMapOf<String, VitalState>()
         for (vDef in game.definition.vitals) {
             val bonus = equipment.totalVitalMaxBonuses(vDef.id, itemCatalog, game.definition.gearRules)
             val baseMax = game.vitalMax(vDef.id, level, eff, bonus).toInt()
-            val maxVal = com.morgana.domain.game.ClassPassive.scale(baseMax, game.definition.passiveOf(classId).vitalMaxPercent[vDef.id] ?: 0)
+            val passivePct = (game.definition.passiveOf(classId).vitalMaxPercent[vDef.id] ?: 0) + equipPassives.vitalMaxPercent(vDef.id)
+            val maxVal = com.morgana.domain.game.ClassPassive.scale(baseMax, passivePct)
                 .coerceAtLeast(if (vDef.role == VitalRole.LIFE) 1 else 0)
             val existingCur = vitals[vDef.id]?.cur
             val curVal = if (refill || existingCur == null) maxVal else existingCur.coerceIn(0, maxVal)

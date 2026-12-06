@@ -147,6 +147,25 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
             if (!v.id.empty()) out.vitals.push_back(std::move(v));
         }
     }
+    if (j.contains("equipmentPassives") && j["equipmentPassives"].is_object() &&
+        j["equipmentPassives"].value("enabled", true) &&
+        j["equipmentPassives"].contains("categories") && j["equipmentPassives"]["categories"].is_array()) {
+        for (const auto& jc : j["equipmentPassives"]["categories"]) {
+            if (!jc.is_object()) continue;
+            EquipmentPassiveCategorySummary cat;
+            cat.id = jc.value("id", "");
+            cat.name = jc.value("name", cat.id);
+            cat.unlockProficiencyLevel = jc.value("unlockProficiencyLevel", 3);
+            cat.passiveName = jc.value("passiveName", cat.name);
+            cat.passiveDescription = jc.value("passiveDescription", "");
+            if (jc.contains("itemTypes") && jc["itemTypes"].is_array()) {
+                for (const auto& it : jc["itemTypes"]) {
+                    if (it.is_string()) cat.itemTypes.push_back(it.get<std::string>());
+                }
+            }
+            if (!cat.id.empty()) out.equipmentPassives.push_back(std::move(cat));
+        }
+    }
     if (j.contains("equipmentSlots") && j["equipmentSlots"].is_array()) {
         for (const auto& je : j["equipmentSlots"]) {
             EquipmentSlotDef es;
@@ -610,6 +629,8 @@ static void addActionSkill(std::unordered_map<int, ActionSkillSummary>& catalog,
     s.name = j.value("name", "");
     s.iconId = j.value("iconId", 0);
     s.levelReq = j.value("levelReq", 1);
+    s.weaponProficiencyLevelReq = j.value("weaponProficiencyLevelReq", 0);
+    s.ultimateStyle = j.value("ultimateStyle", "");
     if (j.contains("hitboxes") && j["hitboxes"].is_array() && !j["hitboxes"].empty() && j["hitboxes"][0].is_object()) {
         const auto& hb = j["hitboxes"][0];
         s.groundTarget = hb.value("groundTarget", false);

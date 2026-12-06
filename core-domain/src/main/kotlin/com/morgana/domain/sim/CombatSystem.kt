@@ -1670,13 +1670,21 @@ internal fun WorldSimulation.grantXpToCharacter(characterId: String, amount: Lon
     }
 }
 
-/** [damage] a character is about to deal, raised or lowered by their class passive (see `ClassPassive.damagePercent`). */
-internal fun WorldSimulation.withClassDamage(attacker: CharacterState, damage: Int): Int =
-    com.morgana.domain.game.ClassPassive.scale(damage, game.definition.passiveOf(attacker.classId).damagePercent).coerceAtLeast(if (damage > 0) 1 else 0)
+/** [damage] a character is about to deal, raised or lowered by their class and equipment passives. */
+internal fun WorldSimulation.withClassDamage(attacker: CharacterState, damage: Int): Int {
+    val eqDmgPct = com.morgana.domain.game.EquipmentPassiveBonuses.resolve(attacker, game.definition, items).attackDamagePercent
+    val totalPct = game.definition.passiveOf(attacker.classId).damagePercent + eqDmgPct
+    return com.morgana.domain.game.ClassPassive.scale(damage, totalPct).coerceAtLeast(if (damage > 0) 1 else 0)
+}
 
-/** The armour a character's gear gives, with their class passive applied (see `ClassPassive.armorPercent`). */
-internal fun WorldSimulation.armorOf(player: CharacterState): Int =
-    com.morgana.domain.game.ClassPassive.scale(player.equipment.totalArmorDefense(items, game.definition.gearRules), game.definition.passiveOf(player.classId).armorPercent)
+/** The armour a character's gear gives, with class and equipment passives applied. */
+internal fun WorldSimulation.armorOf(player: CharacterState): Int {
+    val eqArmorBonus = com.morgana.domain.game.EquipmentPassiveBonuses.resolve(player, game.definition, items).armorDefenseBonus
+    return com.morgana.domain.game.ClassPassive.scale(
+        player.equipment.totalArmorDefense(items, game.definition.gearRules) + eqArmorBonus,
+        game.definition.passiveOf(player.classId).armorPercent
+    )
+}
 
 internal fun WorldSimulation.applyPvpDamage(
     attacker: CharacterState,

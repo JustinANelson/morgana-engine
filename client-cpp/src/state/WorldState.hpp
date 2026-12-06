@@ -165,6 +165,10 @@ public:
     std::unordered_map<std::string, protocol::InventorySlot> equipped;
     std::vector<protocol::HotbarSlot> hotbar;
     std::vector<int> knownSpellIds;
+    std::unordered_map<std::string, int> weaponProficiencyLevels;
+    std::unordered_map<std::string, int> equipmentProficiencyLevels;
+    std::vector<int> learnedUltimateSkillIds;
+    int equippedUltimateSkillId = 0;
     std::unordered_map<int, std::uint64_t> spellCooldownUntilMs;
     std::unordered_map<int, std::uint64_t> skillCooldownUntilMs;
     std::vector<protocol::PaperdollLayer> localBaseLayers;

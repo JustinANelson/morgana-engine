@@ -1177,6 +1177,14 @@ class MorganaWorldCoordinator(
                 session.send(characterSync(updated))
                 session.send(ServerPacket.ChatBroadcast(channel = ChatChannel.BROADCAST, senderEntityId = "", senderName = "System", message = "Appearance updated."))
             }
+            is ClientPacket.EquipUltimate -> {
+                val updated = simulation.equipUltimateSkill(charId, packet.skillId) ?: return
+                setPlayerState(updated)
+                session.send(characterSync(updated))
+                val msg = if (packet.skillId == 0) "Unequipped ultimate skill."
+                else "Equipped ultimate: ${simulation.actionSkills[packet.skillId]?.name ?: "#${packet.skillId}"}."
+                session.send(ServerPacket.ChatBroadcast(channel = ChatChannel.BROADCAST, senderEntityId = "", senderName = "System", message = msg))
+            }
             is ClientPacket.JumpTo -> dispatchEvents(runInput(SimInput.JumpTo(charId, packet.targetX, packet.targetY)))
             is ClientPacket.SetHotbarSlot -> {
                 val cur = simulation.players[charId] ?: return

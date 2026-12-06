@@ -54,8 +54,18 @@ data class QuestReward(
     val xp: Long = 50L,
     val currencyAmount: Int = 25,
     val items: List<RecipeIngredient> = emptyList(),
-    val teachSpellId: Int = 0
-)
+    val teachSpellId: Int = 0,
+    val teachUltimateSkillId: Int = 0
+) {
+    override fun toString(): String = buildString {
+        append("QuestReward(xp=").append(xp)
+        append(", currencyAmount=").append(currencyAmount)
+        append(", items=").append(items)
+        append(", teachSpellId=").append(teachSpellId)
+        if (teachUltimateSkillId != 0) append(", teachUltimateSkillId=").append(teachUltimateSkillId)
+        append(')')
+    }
+}
 
 /**
  * Authoritative quest definition editable live via the F1 Quest Editor.

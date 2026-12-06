@@ -738,12 +738,39 @@ internal fun WorldSimulation.completeQuestIfEligible(
         player.knownSpellIds
     }
 
+    val taughtUlt = if (qDef.reward.teachUltimateSkillId > 0) actionSkills[qDef.reward.teachUltimateSkillId] else null
+    val nextLearnedUlts = if (taughtUlt != null && taughtUlt.id !in player.learnedUltimateSkillIds) {
+        player.learnedUltimateSkillIds + taughtUlt.id
+    } else {
+        player.learnedUltimateSkillIds
+    }
+    val nextEquippedUlt = if (taughtUlt != null && player.equippedUltimateSkillId == 0) {
+        taughtUlt.id
+    } else {
+        player.equippedUltimateSkillId
+    }
+
     player = player.copy(
         inventory = workingInv,
         knownSpellIds = nextSpells,
+        learnedUltimateSkillIds = nextLearnedUlts,
+        equippedUltimateSkillId = nextEquippedUlt,
         quests = player.quests + (questId to qState.copy(status = QuestStatus.COMPLETED, completedAtTick = effectiveWorldTick()))
     )
     players[characterId] = player
+    if (taughtUlt != null && taughtUlt.id !in (player.learnedUltimateSkillIds - taughtUlt.id)) {
+        out.add(tellPlayer(player, "Learned Ultimate Skill: ${taughtUlt.name}!", "GOOD"))
+        out.add(
+            WorldSimulationEvent.FloatingTextEmitted(
+                mapId = player.position.mapId,
+                tileX = player.position.tileX,
+                tileY = player.position.tileY,
+                text = "Ultimate: ${taughtUlt.name}!",
+                category = "LEVEL_UP",
+                colorHex = "#FBBF24"
+            )
+        )
+    }
     grantXpToCharacter(characterId, qDef.reward.xp, out)
 }
 

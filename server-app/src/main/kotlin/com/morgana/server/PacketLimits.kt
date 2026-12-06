@@ -162,7 +162,7 @@ class PacketLimiter(
             is ClientPacket.SwapInventorySlots, is ClientPacket.MergeGear, is ClientPacket.SortInventory, is ClientPacket.UnequipSlot, is ClientPacket.AllocateStatPoint,
             is ClientPacket.SetPkMode, is ClientPacket.SetHotbarSlot, is ClientPacket.SelectDialogueChoice, is ClientPacket.SubmitTextInput,
             is ClientPacket.SetTrainingFocus, is ClientPacket.FuelOfflineTraining, is ClientPacket.ClearOfflineTrainingFuel, is ClientPacket.ToggleAfkTraining,
-            is ClientPacket.LifeskillAction, is ClientPacket.UpdateAppearance -> PacketClass.ACTION
+            is ClientPacket.LifeskillAction, is ClientPacket.UpdateAppearance, is ClientPacket.EquipUltimate -> PacketClass.ACTION
             is ClientPacket.ShopBuy, is ClientPacket.ShopSell, is ClientPacket.ShopBuyback, is ClientPacket.BankDeposit, is ClientPacket.BankWithdraw,
             is ClientPacket.GuildBankDeposit, is ClientPacket.GuildBankWithdraw, is ClientPacket.GuildBankSetAccess, is ClientPacket.GuildBankUpgrade,
             is ClientPacket.CraftRecipe, is ClientPacket.PartyAction, is ClientPacket.GuildAction,

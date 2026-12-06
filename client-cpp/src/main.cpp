@@ -524,9 +524,9 @@ struct AppContext {
             return options.empty() ? std::string() : (options.front().name.empty() ? options.front().id : options.front().name);
         };
         if (row == 0) {
-            if (charList.classes.empty()) return {"Class", "Adventurer"};
+            if (charList.classes.empty()) return {"Style", "Melee"};
             const int ci = std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1);
-            return {"Class", charList.classes[static_cast<std::size_t>(ci)].name};
+            return {"Style", charList.classes[static_cast<std::size_t>(ci)].name};
         }
         if (!appearanceCatalog.has_value()) return {"", ""};
         const auto& cat = *appearanceCatalog;
@@ -773,21 +773,70 @@ struct AppContext {
         return "swing";
     }
 
+    std::string equippedWeaponType() const {
+        if (auto eqIt = worldState.equipped.find("WEAPON"); eqIt != worldState.equipped.end()) {
+            if (auto itemIt = itemCatalog.find(eqIt->second.itemId); itemIt != itemCatalog.end()) {
+                return itemIt->second.weaponType;
+            }
+        }
+        return {};
+    }
+
+    int weaponProficiencyLevel(const std::string& weaponType) const {
+        if (weaponType.empty()) return 1;
+        auto it = worldState.weaponProficiencyLevels.find(weaponType);
+        if (it != worldState.weaponProficiencyLevels.end()) return std::max(1, it->second);
+        for (const auto& [k, v] : worldState.weaponProficiencyLevels) {
+            if (k.size() == weaponType.size()) {
+                bool eq = true;
+                for (std::size_t i = 0; i < k.size(); ++i) {
+                    if (std::tolower(static_cast<unsigned char>(k[i])) != std::tolower(static_cast<unsigned char>(weaponType[i]))) {
+                        eq = false;
+                        break;
+                    }
+                }
+                if (eq) return std::max(1, v);
+            }
+        }
+        return 1;
+    }
+
+    int equipmentProficiencyLevel(const std::string& catId) const {
+        auto it = worldState.equipmentProficiencyLevels.find(catId);
+        return it != worldState.equipmentProficiencyLevels.end() ? std::max(1, it->second) : 1;
+    }
+
     bool isActionSkillUnlocked(int skillId) const {
         if (!online || skillId <= 0) return true;
         if (auto sit = actionSkillCatalog.find(skillId); sit != actionSkillCatalog.end()) {
-            return worldState.localLevel >= sit->second.levelReq;
+            if (worldState.localLevel < sit->second.levelReq) return false;
+            if (sit->second.weaponProficiencyLevelReq > 0) {
+                const std::string wt = equippedWeaponType();
+                if (wt.empty() || weaponProficiencyLevel(wt) < sit->second.weaponProficiencyLevelReq) {
+                    return false;
+                }
+            }
         }
         return true;
     }
 
     std::vector<world::WeaponSetEntry> unlockedActionEntries(const world::WeaponSetSummary* wset) const {
         std::vector<world::WeaponSetEntry> out;
-        if (!wset) return out;
-        out.reserve(wset->entries.size());
-        for (const auto& e : wset->entries) {
-            if (isActionSkillUnlocked(e.skillId)) {
-                out.push_back(e);
+        if (wset) {
+            out.reserve(wset->entries.size() + 1);
+            for (const auto& e : wset->entries) {
+                if (isActionSkillUnlocked(e.skillId)) {
+                    out.push_back(e);
+                }
+            }
+        }
+        if (worldState.equippedUltimateSkillId > 0) {
+            bool hasF = false;
+            for (const auto& e : out) {
+                if (e.input == "F") { hasF = true; break; }
+            }
+            if (!hasF) {
+                out.push_back(world::WeaponSetEntry{"F", worldState.equippedUltimateSkillId});
             }
         }
         return out;
@@ -892,6 +941,9 @@ struct AppContext {
                     }
                 }
             }
+            if (resolvedSkillId == 0 && (token == "F" || token == "ULT") && worldState.equippedUltimateSkillId > 0) {
+                resolvedSkillId = worldState.equippedUltimateSkillId;
+            }
         }
         if (resolvedSkillId > 0 && !isActionSkillUnlocked(resolvedSkillId)) {
             return;
@@ -911,13 +963,32 @@ struct AppContext {
 
     void triggerActionSkillIndex(int idx, std::uint64_t nowMs) {
         const auto* wset = activeWeaponSet();
-        if (!wset || wset->entries.empty()) return;
-        int entryIdx = idx;
         if (idx >= 1 && idx <= 5) {
-            entryIdx = assignedSkillSlots[static_cast<std::size_t>(idx - 1)];
+            if (idx == 4) {
+                if (worldState.equippedUltimateSkillId > 0) {
+                    triggerActionToken("F", nowMs, worldState.equippedUltimateSkillId);
+                }
+                return;
+            }
+            if (idx == 5) {
+                triggerActionToken("SPACE", nowMs);
+                return;
+            }
+            if (!wset) return;
+            std::vector<world::WeaponSetEntry> actives;
+            for (const auto& e : wset->entries) {
+                if (e.input != "LMB" && e.input != "SPACE" && e.input != "F") {
+                    actives.push_back(e);
+                }
+            }
+            const int actIdx = idx - 1;
+            if (actIdx >= 0 && actIdx < static_cast<int>(actives.size())) {
+                triggerActionToken(actives[static_cast<std::size_t>(actIdx)].input, nowMs, actives[static_cast<std::size_t>(actIdx)].skillId);
+            }
+            return;
         }
-        if (entryIdx < 0 || entryIdx >= static_cast<int>(wset->entries.size())) return;
-        const auto& entry = wset->entries[static_cast<std::size_t>(entryIdx)];
+        if (!wset || idx < 0 || idx >= static_cast<int>(wset->entries.size())) return;
+        const auto& entry = wset->entries[static_cast<std::size_t>(idx)];
         triggerActionToken(entry.input, nowMs, entry.skillId);
     }
 
@@ -2085,7 +2156,10 @@ struct AppContext {
             std::ostringstream skSs;
             skSs << "[";
             if (game.actionCombat) {
-                if (const auto* wset = activeWeaponSet(); wset != nullptr) {
+                const auto* wset = activeWeaponSet();
+                std::vector<world::WeaponSetEntry> actives;
+                int evadeSkillId = 0;
+                if (wset != nullptr) {
                     if (!wset->entries.empty()) {
                         const auto& pri = wset->entries[0];
                         if (auto sit = actionSkillCatalog.find(pri.skillId); sit != actionSkillCatalog.end()) {
@@ -2096,32 +2170,49 @@ struct AppContext {
                             atkCd = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
                         }
                     }
-                    const int nEntries = static_cast<int>(wset->entries.size());
-                    for (int slot = 0; slot < 5; ++slot) {
-                        const int eIdx = assignedSkillSlots[static_cast<std::size_t>(slot)];
-                        if (slot > 0) skSs << ",";
-                        if (eIdx < 0 || eIdx >= nEntries) {
-                            skSs << "{\"l\":\"\",\"icon\":0,\"cd\":0}";
-                            continue;
+                    for (const auto& e : wset->entries) {
+                        if (e.input == "SPACE") {
+                            evadeSkillId = e.skillId;
+                        } else if (e.input != "LMB" && e.input != "F") {
+                            actives.push_back(e);
                         }
-                        const auto& entry = wset->entries[static_cast<std::size_t>(eIdx)];
-                        std::string lbl = entry.input;
-                        int iconId = 0;
-                        int reqLv = 0;
-                        if (auto sit = actionSkillCatalog.find(entry.skillId); sit != actionSkillCatalog.end()) {
-                            if (!sit->second.name.empty()) lbl = sit->second.name.substr(0, 5);
-                            iconId = sit->second.iconId;
-                            if (online && worldState.localLevel < sit->second.levelReq) {
-                                reqLv = sit->second.levelReq;
-                            }
-                        }
-                        int cdSec = 0;
-                        if (auto cdIt = worldState.skillCooldownUntilMs.find(entry.skillId);
-                            cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) {
-                            cdSec = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
-                        }
-                        skSs << "{\"l\":\"" << lbl << "\",\"icon\":" << iconId << ",\"cd\":" << cdSec << ",\"req\":" << reqLv << "}";
                     }
+                }
+                for (int slot = 0; slot < 5; ++slot) {
+                    if (slot > 0) skSs << ",";
+                    int sid = 0;
+                    std::string lbl;
+                    if (slot < 3) {
+                        if (slot < static_cast<int>(actives.size())) {
+                            sid = actives[static_cast<std::size_t>(slot)].skillId;
+                            lbl = actives[static_cast<std::size_t>(slot)].input;
+                        }
+                    } else if (slot == 3) {
+                        sid = worldState.equippedUltimateSkillId;
+                        lbl = "ULT";
+                    } else {
+                        sid = evadeSkillId;
+                        lbl = "Dash";
+                    }
+                    if (sid <= 0) {
+                        skSs << "{\"l\":\"\",\"icon\":0,\"cd\":0,\"req\":0}";
+                        continue;
+                    }
+                    int iconId = 0;
+                    int reqLv = 0;
+                    if (auto sit = actionSkillCatalog.find(sid); sit != actionSkillCatalog.end()) {
+                        if (!sit->second.name.empty()) lbl = sit->second.name.substr(0, 5);
+                        iconId = sit->second.iconId;
+                        if (!isActionSkillUnlocked(sid)) {
+                            reqLv = sit->second.weaponProficiencyLevelReq > 0 ? sit->second.weaponProficiencyLevelReq : sit->second.levelReq;
+                        }
+                    }
+                    int cdSec = 0;
+                    if (auto cdIt = worldState.skillCooldownUntilMs.find(sid);
+                        cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) {
+                        cdSec = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                    }
+                    skSs << "{\"l\":\"" << lbl << "\",\"icon\":" << iconId << ",\"cd\":" << cdSec << ",\"req\":" << reqLv << "}";
                 }
             }
             skSs << "]";
@@ -2308,8 +2399,8 @@ struct AppContext {
         const float trH = 210.0f;
         const SDL_FRect trainRepRect{(static_cast<float>(sw) - trW) * 0.5f, (static_cast<float>(sh) - trH) * 0.5f, trW, trH};
 
-        const float skW = std::min(430.0f, static_cast<float>(sw) - 24.0f);
-        const float skH = 340.0f;
+        const float skW = std::min(500.0f, static_cast<float>(sw) - 24.0f);
+        const float skH = std::min(450.0f, static_cast<float>(sh) - 24.0f);
         const SDL_FRect skillsRect{(static_cast<float>(sw) - skW) * 0.5f, (static_cast<float>(sh) - skH) * 0.5f, skW, skH};
         const SDL_FRect skillsCloseRect{skillsRect.x + skillsRect.w - 66.0f, skillsRect.y + 8.0f, 56.0f, 24.0f};
 
@@ -2708,24 +2799,19 @@ struct AppContext {
                     skillsOpen = false;
                     return;
                 }
-                const float slotW = (skillsRect.w - 32.0f - 24.0f) / 5.0f;
-                for (int s = 0; s < 5; ++s) {
-                    const SDL_FRect sR{skillsRect.x + 16.0f + static_cast<float>(s) * (slotW + 6.0f), skillsRect.y + 42.0f, slotW, 42.0f};
-                    if (pointInRect(mx, my, sR)) {
-                        selectedAssignSlot = s;
-                        return;
-                    }
-                }
-                if (const auto* wset = activeWeaponSet(); wset != nullptr) {
-                    const int nEntries = std::min(8, static_cast<int>(wset->entries.size()));
-                    const float bw = (skillsRect.w - 40.0f) * 0.5f;
-                    for (int i = 0; i < nEntries; ++i) {
+                const int nUlts = std::min(6, static_cast<int>(worldState.learnedUltimateSkillIds.size()));
+                if (nUlts > 0) {
+                    const float ultStartY = skillsRect.y + 216.0f;
+                    const float uw = (skillsRect.w - 40.0f) * 0.5f;
+                    for (int i = 0; i < nUlts; ++i) {
                         const int col = i % 2;
                         const int row = i / 2;
-                        const SDL_FRect eR{skillsRect.x + 16.0f + static_cast<float>(col) * (bw + 8.0f), skillsRect.y + 102.0f + static_cast<float>(row) * 52.0f, bw, 46.0f};
-                        if (pointInRect(mx, my, eR)) {
-                            if (isActionSkillUnlocked(wset->entries[static_cast<std::size_t>(i)].skillId)) {
-                                assignSkillSlot(selectedAssignSlot, i);
+                        const SDL_FRect uR{skillsRect.x + 16.0f + static_cast<float>(col) * (uw + 8.0f), ultStartY + static_cast<float>(row) * 44.0f, uw, 38.0f};
+                        if (pointInRect(mx, my, uR)) {
+                            const int sid = worldState.learnedUltimateSkillIds[static_cast<std::size_t>(i)];
+                            const int nextSid = (worldState.equippedUltimateSkillId == sid) ? 0 : sid;
+                            if (online && ws.isConnected()) {
+                                ws.sendText(protocol::encodeClientJson(protocol::EquipUltimatePacket{nextSid}));
                             }
                             return;
                         }
@@ -6156,70 +6242,115 @@ struct AppContext {
             if (skillsOpen) {
                 drawPanel(renderer, skillsRect, 14, 18, 30, 245);
                 SDL_SetRenderDrawColor(renderer, 250, 225, 130, 255);
-                drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 14.0f, 1.0f, "Assign Skill Slots [U]");
+                drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 14.0f, 1.0f, "Skills, Ultimates & Passives [U]");
                 drawPanel(renderer, skillsCloseRect, 50, 34, 42, 235);
                 SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
                 drawScaledDebugText(renderer, skillsCloseRect.x + 10.0f, skillsCloseRect.y + 8.0f, 1.0f, "Close");
 
                 const auto* wset = activeWeaponSet();
-                const float slotW = (skillsRect.w - 32.0f - 24.0f) / 5.0f;
-                for (int s = 0; s < 5; ++s) {
-                    const SDL_FRect sR{skillsRect.x + 16.0f + static_cast<float>(s) * (slotW + 6.0f), skillsRect.y + 42.0f, slotW, 42.0f};
-                    const bool sel = (selectedAssignSlot == s);
-                    drawPanel(renderer, sR, sel ? 54 : 24, sel ? 82 : 34, sel ? 128 : 52, 242);
-                    std::string sLbl = (s == 4) ? "Dash" : ("S" + std::to_string(s + 1));
-                    if (wset) {
-                        const int eIdx = assignedSkillSlots[static_cast<std::size_t>(s)];
-                        if (eIdx >= 0 && eIdx < static_cast<int>(wset->entries.size())) {
-                            const int sid = wset->entries[static_cast<std::size_t>(eIdx)].skillId;
-                            if (auto sit = actionSkillCatalog.find(sid); sit != actionSkillCatalog.end()) {
-                                if (SDL_Texture* iconTex = assets->getIcon(sit->second.iconId)) {
-                                    SDL_FRect dst{sR.x + 4.0f, sR.y + 7.0f, 26.0f, 26.0f};
-                                    SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
-                                }
-                                if (!sit->second.name.empty()) sLbl = sit->second.name.substr(0, 5);
-                            }
-                        }
-                    }
-                    SDL_SetRenderDrawColor(renderer, sel ? 255 : 220, sel ? 240 : 232, sel ? 150 : 250, 255);
-                    drawScaledDebugText(renderer, sR.x + 33.0f, sR.y + 15.0f, 1.0f, sLbl);
-                }
+                const std::string eqWt = equippedWeaponType();
+                const int eqProfLv = weaponProficiencyLevel(eqWt);
+                std::string kitTitle = wset ? ("Weapon Kit: " + wset->name) : "Weapon Kit: Unarmed";
+                if (!eqWt.empty()) kitTitle += " (Prof Lv " + std::to_string(eqProfLv) + ")";
+                SDL_SetRenderDrawColor(renderer, 185, 215, 255, 255);
+                drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 42.0f, 1.0f, kitTitle);
 
                 if (!wset || wset->entries.empty()) {
                     SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                    drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 106.0f, 1.0f, "No weapon skills available.");
+                    drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 66.0f, 1.0f, "No weapon skills available.");
                 } else {
-                    const int nEntries = std::min(8, static_cast<int>(wset->entries.size()));
+                    const int nEntries = std::min(6, static_cast<int>(wset->entries.size()));
                     const float bw = (skillsRect.w - 40.0f) * 0.5f;
                     for (int i = 0; i < nEntries; ++i) {
                         const int col = i % 2;
                         const int row = i / 2;
-                        const SDL_FRect eR{skillsRect.x + 16.0f + static_cast<float>(col) * (bw + 8.0f), skillsRect.y + 102.0f + static_cast<float>(row) * 52.0f, bw, 46.0f};
+                        const SDL_FRect eR{skillsRect.x + 16.0f + static_cast<float>(col) * (bw + 8.0f), skillsRect.y + 60.0f + static_cast<float>(row) * 44.0f, bw, 38.0f};
                         const auto& entry = wset->entries[static_cast<std::size_t>(i)];
                         const bool unlocked = isActionSkillUnlocked(entry.skillId);
                         drawPanel(renderer, eR, unlocked ? 26 : 18, unlocked ? 36 : 22, unlocked ? 56 : 32, 238);
                         int reqLv = 1;
+                        int reqProf = 0;
                         std::string sName = "Skill #" + std::to_string(entry.skillId);
                         if (auto sit = actionSkillCatalog.find(entry.skillId); sit != actionSkillCatalog.end()) {
                             reqLv = sit->second.levelReq;
+                            reqProf = sit->second.weaponProficiencyLevelReq;
                             if (!sit->second.name.empty()) sName = sit->second.name;
                             if (SDL_Texture* iconTex = assets->getIcon(sit->second.iconId)) {
                                 if (!unlocked) SDL_SetTextureAlphaMod(iconTex, 100);
-                                SDL_FRect dst{eR.x + 6.0f, eR.y + 7.0f, 32.0f, 32.0f};
+                                SDL_FRect dst{eR.x + 5.0f, eR.y + 5.0f, 28.0f, 28.0f};
                                 SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
                                 if (!unlocked) SDL_SetTextureAlphaMod(iconTex, 255);
                             }
                         }
                         SDL_SetRenderDrawColor(renderer, unlocked ? 236 : 145, unlocked ? 244 : 155, unlocked ? 255 : 175, 255);
-                        drawScaledDebugText(renderer, eR.x + 44.0f, eR.y + 9.0f, 1.0f, sName.substr(0, 16));
+                        drawScaledDebugText(renderer, eR.x + 38.0f, eR.y + 6.0f, 1.0f, sName.substr(0, 18));
                         if (unlocked) {
                             SDL_SetRenderDrawColor(renderer, 165, 190, 225, 255);
-                            drawScaledDebugText(renderer, eR.x + 44.0f, eR.y + 25.0f, 1.0f, "Key: " + entry.input);
+                            drawScaledDebugText(renderer, eR.x + 38.0f, eR.y + 21.0f, 1.0f, "Key: " + entry.input);
                         } else {
                             SDL_SetRenderDrawColor(renderer, 245, 190, 95, 255);
-                            drawScaledDebugText(renderer, eR.x + 44.0f, eR.y + 25.0f, 1.0f, "Locked (Lv " + std::to_string(reqLv) + ")");
+                            const std::string lockMsg = reqProf > 0
+                                ? ("Locked (Prof Lv " + std::to_string(reqProf) + ")")
+                                : ("Locked (Lv " + std::to_string(reqLv) + ")");
+                            drawScaledDebugText(renderer, eR.x + 38.0f, eR.y + 21.0f, 1.0f, lockMsg);
                         }
                     }
+                }
+
+                // Learned Ultimates (Slot F)
+                SDL_SetRenderDrawColor(renderer, 250, 215, 120, 255);
+                drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 198.0f, 1.0f, "Ultimates [F] (click to equip 1):");
+                if (worldState.learnedUltimateSkillIds.empty()) {
+                    SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
+                    drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 218.0f, 1.0f, "None learned yet. Complete Master-at-Arms trials!");
+                } else {
+                    const int nUlts = std::min(6, static_cast<int>(worldState.learnedUltimateSkillIds.size()));
+                    const float uw = (skillsRect.w - 40.0f) * 0.5f;
+                    for (int i = 0; i < nUlts; ++i) {
+                        const int col = i % 2;
+                        const int row = i / 2;
+                        const SDL_FRect uR{skillsRect.x + 16.0f + static_cast<float>(col) * (uw + 8.0f), skillsRect.y + 216.0f + static_cast<float>(row) * 44.0f, uw, 38.0f};
+                        const int sid = worldState.learnedUltimateSkillIds[static_cast<std::size_t>(i)];
+                        const bool eq = (worldState.equippedUltimateSkillId == sid);
+                        drawPanel(renderer, uR, eq ? 46 : 24, eq ? 76 : 34, eq ? 118 : 52, 242);
+                        std::string uName = "Ultimate #" + std::to_string(sid);
+                        std::string uStyle;
+                        if (auto sit = actionSkillCatalog.find(sid); sit != actionSkillCatalog.end()) {
+                            if (!sit->second.name.empty()) uName = sit->second.name;
+                            uStyle = sit->second.ultimateStyle;
+                            if (SDL_Texture* iconTex = assets->getIcon(sit->second.iconId)) {
+                                SDL_FRect dst{uR.x + 5.0f, uR.y + 5.0f, 28.0f, 28.0f};
+                                SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                            }
+                        }
+                        SDL_SetRenderDrawColor(renderer, eq ? 255 : 230, eq ? 245 : 240, eq ? 170 : 252, 255);
+                        drawScaledDebugText(renderer, uR.x + 38.0f, uR.y + 6.0f, 1.0f, uName.substr(0, 18));
+                        SDL_SetRenderDrawColor(renderer, eq ? 150 : 165, eq ? 245 : 190, eq ? 175 : 225, 255);
+                        std::string sub = eq ? "EQUIPPED [F]" : (uStyle.empty() ? "Click to equip" : (uStyle + " - Click to equip"));
+                        drawScaledDebugText(renderer, uR.x + 38.0f, uR.y + 21.0f, 1.0f, sub);
+                    }
+                }
+
+                // Equipment Passives (Helm, Armor, Boots)
+                const float passStartY = skillsRect.y + 312.0f;
+                SDL_SetRenderDrawColor(renderer, 160, 235, 200, 255);
+                drawScaledDebugText(renderer, skillsRect.x + 16.0f, passStartY, 1.0f, "Equipment Passives (Helm / Armor / Boots):");
+                const int nPass = std::min(3, static_cast<int>(game.equipmentPassives.size()));
+                for (int i = 0; i < nPass; ++i) {
+                    const auto& cat = game.equipmentPassives[static_cast<std::size_t>(i)];
+                    const int pLv = equipmentProficiencyLevel(cat.id);
+                    const bool unlocked = (pLv >= cat.unlockProficiencyLevel);
+                    const float py = passStartY + 20.0f + static_cast<float>(i) * 34.0f;
+                    const SDL_FRect pR{skillsRect.x + 16.0f, py, skillsRect.w - 32.0f, 30.0f};
+                    drawPanel(renderer, pR, unlocked ? 22 : 18, unlocked ? 44 : 22, unlocked ? 36 : 32, 235);
+                    SDL_SetRenderDrawColor(renderer, unlocked ? 175 : 160, unlocked ? 250 : 170, unlocked ? 195 : 185, 255);
+                    std::string line = cat.name + " (Lv " + std::to_string(pLv) + "): " + cat.passiveName;
+                    if (!unlocked) {
+                        line += " [Unlocks Lv " + std::to_string(cat.unlockProficiencyLevel) + "]";
+                    } else if (!cat.passiveDescription.empty()) {
+                        line += " - " + cat.passiveDescription;
+                    }
+                    drawScaledDebugText(renderer, pR.x + 8.0f, pR.y + 9.0f, 1.0f, line.substr(0, 56));
                 }
             }
 

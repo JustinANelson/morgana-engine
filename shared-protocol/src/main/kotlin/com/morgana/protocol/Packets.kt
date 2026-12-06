@@ -794,6 +794,11 @@ sealed interface ClientPacket {
     @SerialName("c_update_appearance")
     data class UpdateAppearance(val appearance: CharacterAppearanceChoice) : ClientPacket
 
+    /** Equips one learned ultimate action skill (or 0 to unequip) into the character's 4th skill slot. */
+    @Serializable
+    @SerialName("c_equip_ultimate")
+    data class EquipUltimate(val skillId: Int) : ClientPacket
+
     /** After [ServerPacket.CharacterList]: delete a character for good. [confirmName] must be the character's name. */
     @Serializable
     @SerialName("c_delete_character")

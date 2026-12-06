@@ -423,6 +423,10 @@ struct UpdateAppearancePacket {
     CharacterAppearanceChoice appearance;
 };
 
+struct EquipUltimatePacket {
+    int skillId = 0;
+};
+
 struct MoveInputPacket {
     Direction direction = Direction::DOWN;
     MovementMode mode = MovementMode::GRID_LOCKED;
@@ -643,6 +647,7 @@ using ClientPacket = std::variant<
     CreateCharacterPacket,
     DeleteCharacterPacket,
     UpdateAppearancePacket,
+    EquipUltimatePacket,
     MoveInputPacket,
     FaceDirectionPacket,
     AttackPacket,
@@ -774,6 +779,10 @@ struct CharacterSyncPacket {
     std::unordered_map<std::string, InventorySlot> equipped;
     std::vector<HotbarSlot> hotbar;
     std::vector<int> knownSpellIds;
+    std::unordered_map<std::string, int> weaponProficiencyLevels;
+    std::unordered_map<std::string, int> equipmentProficiencyLevels;
+    std::vector<int> learnedUltimateSkillIds;
+    int equippedUltimateSkillId = 0;
     std::unordered_map<int, PlayerQuestState> quests;
     std::vector<PaperdollLayer> paperdollBaseLayers;
     std::vector<std::optional<InventorySlot>> inventorySlots;

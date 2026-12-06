@@ -215,6 +215,10 @@ data class ActionSkillDefinition(
     val description: String = "",
     val iconId: Int = 1,
     val levelReq: Int = 1,
+    /** Minimum weapon proficiency level required to use this skill (0 = none). */
+    val weaponProficiencyLevelReq: Int = 0,
+    /** Optional ultimate style tag (`"MELEE"`, `"RANGED"`, `"MAGIC"`, or `""` for normal skills). */
+    val ultimateStyle: String = "",
     val startupTicks: Int = 2,
     val activeTicks: Int = 2,
     val recoveryTicks: Int = 6,

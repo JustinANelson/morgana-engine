@@ -510,6 +510,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "equipmentPassives": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.EquipmentPassivesConfig"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -1436,6 +1446,12 @@
                     "items": {
                         "$ref": "#/$defs/com.morgana.domain.game.WeaponTypeDefinition"
                     }
+                },
+                "progressMode": {
+                    "type": "string"
+                },
+                "trainingProgressPerHit": {
+                    "type": "integer"
                 }
             },
             "required": [],
@@ -3130,6 +3146,81 @@
                 "id",
                 "name",
                 "spriteId"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.EquipmentPassivesConfig": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "maxLevel": {
+                    "type": "integer"
+                },
+                "progressPerLevel": {
+                    "type": "integer"
+                },
+                "levelCurveExponent": {
+                    "type": "number"
+                },
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.EquipmentPassiveCategory"
+                    }
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.EquipmentPassiveCategory": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "itemTypes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "unlockProficiencyLevel": {
+                    "type": "integer"
+                },
+                "passiveName": {
+                    "type": "string"
+                },
+                "passiveDescription": {
+                    "type": "string"
+                },
+                "maxHpPercent": {
+                    "type": "integer"
+                },
+                "maxMpPercent": {
+                    "type": "integer"
+                },
+                "armorDefenseBonus": {
+                    "type": "integer"
+                },
+                "moveSpeedPercent": {
+                    "type": "integer"
+                },
+                "critChanceBpBonus": {
+                    "type": "integer"
+                },
+                "attackDamagePercent": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "id",
+                "name",
+                "passiveName"
             ],
             "additionalProperties": false
         }

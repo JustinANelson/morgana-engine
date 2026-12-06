@@ -105,6 +105,9 @@
                 },
                 "teachSpellId": {
                     "type": "integer"
+                },
+                "teachUltimateSkillId": {
+                    "type": "integer"
                 }
             },
             "required": [],

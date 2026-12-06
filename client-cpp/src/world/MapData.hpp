@@ -47,6 +47,15 @@ struct EquipmentSlotDef {
     std::string label;
 };
 
+struct EquipmentPassiveCategorySummary {
+    std::string id;
+    std::string name;
+    std::vector<std::string> itemTypes;
+    int unlockProficiencyLevel = 3;
+    std::string passiveName;
+    std::string passiveDescription;
+};
+
 struct GameMetadata {
     std::string id;
     std::string name;
@@ -56,6 +65,7 @@ struct GameMetadata {
     std::vector<AttributeDef> attributes;
     std::vector<VitalDef> vitals;
     std::vector<EquipmentSlotDef> equipmentSlots;
+    std::vector<EquipmentPassiveCategorySummary> equipmentPassives;
 };
 
 struct TileRef {
@@ -201,6 +211,8 @@ struct ActionSkillSummary {
     std::string name;
     int iconId = 0;
     int levelReq = 1;
+    int weaponProficiencyLevelReq = 0;
+    std::string ultimateStyle;
     bool groundTarget = false;
     float radiusPixels = 96.0f;
     float maxRangePixels = 280.0f;

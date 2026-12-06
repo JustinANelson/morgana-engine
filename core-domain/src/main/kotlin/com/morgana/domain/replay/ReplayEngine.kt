@@ -10,6 +10,7 @@ import com.morgana.domain.sim.contentMaps
  */
 object StateHasher {
     private const val DEFAULT_STANCE_FIELDS = ", stance=PVE, stanceArmsAtTick=-1, lastCombatTick=-1"
+    private const val DEFAULT_EQUIP_PROF_FIELDS = ", equipmentProficiencyLevels={}, equipmentProficiencyHits={}, learnedUltimateSkillIds=[], equippedUltimateSkillId=0"
 
     fun canonicalState(sim: WorldSimulation): String = buildString {
         append("tick=").append(sim.currentTick).append('\n')
@@ -28,7 +29,11 @@ object StateHasher {
         append("entitySeq=").append(sim.entitySeqSnapshot()).append('\n')
         append("rng=").append(sim.rng.stateFingerprint).append('\n')
         // The combat-stance fields are left out while they hold their defaults, so state hashed before they existed (golden replays) is unchanged.
-        append("players=").append(sim.players.toString().replace(DEFAULT_STANCE_FIELDS, "")).append('\n')
+        append("players=").append(
+            sim.players.toString()
+                .replace(DEFAULT_STANCE_FIELDS, "")
+                .replace(DEFAULT_EQUIP_PROF_FIELDS, "")
+        ).append('\n')
         append("npcs=").append(sim.mapNpcs).append('\n')
         append("ground=").append(sim.mapGroundItems).append('\n')
         append("projectiles=").append(sim.mapProjectiles).append('\n')
@@ -61,7 +66,7 @@ object StateHasher {
             (if (sim.weaponSets.isEmpty()) "" else "\nweaponSets=${sim.weaponSets}") +
             // Scripts read tileset tags (`register.on_enter_tile`), so tileset documents are content too; appended only when present.
             (if (sim.tilesets.isEmpty()) "" else "\ntilesets=${sim.tilesets.toSortedMap()}")
-    )
+    ).let { it }
 
     fun fnv1a64(text: String): String {
         var h = -3750763034362895579L // FNV offset basis 0xcbf29ce484222325

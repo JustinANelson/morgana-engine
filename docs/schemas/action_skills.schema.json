@@ -21,6 +21,12 @@
                 "levelReq": {
                     "type": "integer"
                 },
+                "weaponProficiencyLevelReq": {
+                    "type": "integer"
+                },
+                "ultimateStyle": {
+                    "type": "string"
+                },
                 "startupTicks": {
                     "type": "integer"
                 },

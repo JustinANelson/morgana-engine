@@ -244,6 +244,8 @@ std::string encodeClientJson(const ClientPacket& packet) {
             return {{"pkt", "c_delete_character"}, {"characterId", p.characterId}, {"confirmName", p.confirmName}};
         } else if constexpr (std::is_same_v<T, UpdateAppearancePacket>) {
             return {{"pkt", "c_update_appearance"}, {"appearance", p.appearance}};
+        } else if constexpr (std::is_same_v<T, EquipUltimatePacket>) {
+            return {{"pkt", "c_equip_ultimate"}, {"skillId", p.skillId}};
         } else if constexpr (std::is_same_v<T, MoveInputPacket>) {
             return {
                 {"pkt", "c_move"},
@@ -782,6 +784,22 @@ ServerPacket decodeServerJson(const std::string& payload) {
                     if (jid.is_number_integer()) p.knownSpellIds.push_back(jid.get<int>());
                 }
             }
+            if (c.contains("weaponProficiencyLevels") && c["weaponProficiencyLevels"].is_object()) {
+                for (const auto& [k, v] : c["weaponProficiencyLevels"].items()) {
+                    if (v.is_number_integer()) p.weaponProficiencyLevels[k] = v.get<int>();
+                }
+            }
+            if (c.contains("equipmentProficiencyLevels") && c["equipmentProficiencyLevels"].is_object()) {
+                for (const auto& [k, v] : c["equipmentProficiencyLevels"].items()) {
+                    if (v.is_number_integer()) p.equipmentProficiencyLevels[k] = v.get<int>();
+                }
+            }
+            if (c.contains("learnedUltimateSkillIds") && c["learnedUltimateSkillIds"].is_array()) {
+                for (const auto& jid : c["learnedUltimateSkillIds"]) {
+                    if (jid.is_number_integer()) p.learnedUltimateSkillIds.push_back(jid.get<int>());
+                }
+            }
+            p.equippedUltimateSkillId = c.value("equippedUltimateSkillId", 0);
             if (c.contains("quests") && c["quests"].is_object()) {
                 for (const auto& [qidStr, jq] : c["quests"].items()) {
                     if (!jq.is_object()) continue;

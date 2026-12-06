@@ -61,6 +61,10 @@ internal class ActionCombatValidation(
         val col = ContentCollection.ACTION_SKILLS
         val id = s.id
         range(col, id, "/levelReq", s.levelReq, 1, game.progression.maxLevel)
+        range(col, id, "/weaponProficiencyLevelReq", s.weaponProficiencyLevelReq, 0, game.weaponProficiency?.maxLevel ?: 99)
+        if (s.ultimateStyle !in setOf("", "MELEE", "RANGED", "MAGIC")) {
+            error(col, id, "/ultimateStyle", "invalid_enum", "ultimateStyle must be '', 'MELEE', 'RANGED', or 'MAGIC'")
+        }
         val phases = range(col, id, "/startupTicks", s.startupTicks, 0, L.MAX_PHASE_TICKS) and
             range(col, id, "/activeTicks", s.activeTicks, 0, L.MAX_PHASE_TICKS) and
             range(col, id, "/recoveryTicks", s.recoveryTicks, 0, L.MAX_PHASE_TICKS)

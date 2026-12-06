@@ -128,7 +128,9 @@ data class GameDefinition(
     /** Maximum bank vault slots reachable via vault expansion consumables. */
     val maxBankSlots: Int = 96,
     /** Optional character creation & in-game styling catalog (skin, hair, basic shirt & pants); null disables customization. */
-    val appearance: CharacterAppearanceCatalog? = null
+    val appearance: CharacterAppearanceCatalog? = null,
+    /** Equipment-category proficiency & passive bonuses (Helm, Armor, Boots); null disables them. */
+    val equipmentPassives: EquipmentPassivesConfig? = null
 ) {
     /** The passive of class [classId], or none. */
     fun passiveOf(classId: Int): ClassPassive = classPassives[classId] ?: ClassPassive.NONE
@@ -325,8 +327,13 @@ data class WeaponProficiencyConfig(
     /** Bonus damage in permille (`5` = +0.5%) per level above [softCapLevel]. */
     val tailDamagePermillePerLevel: Int = 0,
     /** Declared weapon types (e.g. `blade`, `sword`, `club`, `bow`, `katana`). */
-    val weaponTypes: List<WeaponTypeDefinition> = emptyList()
+    val weaponTypes: List<WeaponTypeDefinition> = emptyList(),
+    /** `"HITS"` (1 per hit) or `"DAMAGE"` (scaled by actual damage dealt). */
+    val progressMode: String = "HITS",
+    /** Progress per offline/AFK training hit when [isDamageMode] is true. */
+    val trainingProgressPerHit: Int = 100
 ) {
+    val isDamageMode: Boolean get() = progressMode.equals("DAMAGE", ignoreCase = true)
     fun toNext(level: Int): Int = MasteryCurve.toNext(hitsPerLevel, levelCurveExponent, level)
     fun bonusPermille(level: Int): Int = MasteryCurve.bonusPermille(level, damageBonusPercentPerLevel, softCapLevel, tailDamagePermillePerLevel)
 }

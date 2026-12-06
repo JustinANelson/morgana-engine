@@ -1366,6 +1366,15 @@ class WorldSimulation(
             return list
         }
     }
+
+    /** Equips a learned ultimate action skill (or `0` to clear) into the character's single ultimate slot. */
+    fun equipUltimateSkill(characterId: String, skillId: Int): CharacterState? {
+        val player = players[characterId] ?: return null
+        if (skillId != 0 && skillId !in player.learnedUltimateSkillIds) return null
+        val updated = player.copy(equippedUltimateSkillId = skillId)
+        players[characterId] = updated
+        return updated
+    }
 }
 
 /**

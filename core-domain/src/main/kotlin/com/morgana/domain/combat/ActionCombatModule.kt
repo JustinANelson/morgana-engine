@@ -173,6 +173,12 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
         if (entry != null) {
             return startEntry(sim, player, set, state, entry, aim, out)
         }
+        if ((token.equals("F", ignoreCase = true) || token.equals("ULT", ignoreCase = true)) &&
+            player.equippedUltimateSkillId > 0 &&
+            player.equippedUltimateSkillId in player.learnedUltimateSkillIds
+        ) {
+            return startSkill(sim, player, state, player.equippedUltimateSkillId, aim, out)
+        }
         return if (state != st) state else null
     }
 
@@ -203,6 +209,14 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
         val skill = sim.actionSkills[skillId] ?: return null
         val now = sim.currentTick
         if (skill.levelReq > player.level) return null
+        if (skill.weaponProficiencyLevelReq > 0 && sim.game.definition.weaponProficiency?.enabled == true) {
+            val equippedWt = player.equipment.getActive(EquipmentSlot.WEAPON, sim.game.definition.gearRules)
+                ?.let { sim.items[it.itemId]?.weaponType }
+                .orEmpty()
+            if (equippedWt.isBlank() || player.weaponProficiencyLevel(equippedWt) < skill.weaponProficiencyLevelReq) {
+                return null
+            }
+        }
         val readyAt = st.cooldowns[skillId] ?: 0L
         if (now < readyAt) {
             out.add(WorldSimulationEvent.ActionSkillCooldownStarted(player.id, skillId, (readyAt - now).toInt()))
@@ -495,9 +509,10 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
         if (hit.damagePercent <= 0) return 0 to false
         val attrs = player.effectiveAttributes(sim.game, sim.items)
         val defender = defenderAttributes(sim, npc)
+        val eqPassives = com.morgana.domain.game.EquipmentPassiveBonuses.resolve(player, sim.game.definition, sim.items)
         // Each skill has its own chance: the agility-based one scaled by the skill, plus its flat bonus, plus gear and build.
         val critBp = (sim.game.critChanceBp(attrs).toInt() * hit.critScalePercent / 100 + player.equipment.totalCritBonusBp(sim.items, sim.game.definition.gearRules) +
-            com.morgana.domain.game.BuildBonuses.critChanceBpBonus(player, sim.game.definition) + hit.critBonusBp).coerceIn(0, 10_000)
+            com.morgana.domain.game.BuildBonuses.critChanceBpBonus(player, sim.game.definition) + eqPassives.critChanceBpBonus + hit.critBonusBp).coerceIn(0, 10_000)
         val crit = sim.rng.rollBasisPoints(critBp)
         val weapon = weaponDamage(sim, player)
         val raw = when (hit.damageKind) {
