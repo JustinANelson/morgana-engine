@@ -71,6 +71,7 @@ add_library(morgana_core STATIC
     src/core/ClientSettings.cpp
     src/core/GamepadProfile.cpp
     src/core/WorldZoom.cpp
+    src/editor/ContentFormSession.cpp
     src/editor/EventEditSession.cpp
     src/editor/MapEditSession.cpp
     src/protocol/Packets.cpp
@@ -101,6 +102,7 @@ add_executable(morgana_client
     src/assets/AssetStore.cpp
     src/audio/stb_vorbis_impl.c
     src/audio/AudioEngine.cpp
+    src/editor/ContentEditorUi.cpp
     src/editor/EventEditorUi.cpp
     src/editor/MapEditorUi.cpp
     src/net/HttpFetcher.cpp
@@ -111,7 +113,7 @@ add_executable(morgana_client
     src/main.cpp
 )
 target_compile_definitions(morgana_client PRIVATE
-    MORGANA_CLIENT_VERSION="0.27.0"
+    MORGANA_CLIENT_VERSION="0.28.0"
     MORGANA_BUILD_SHA="${MORGANA_GIT_SHA}"
 )
 target_include_directories(morgana_client PRIVATE

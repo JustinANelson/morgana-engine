@@ -165,6 +165,10 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
     return out;
 }
 
+nlohmann::json loadRawJsonFile(const std::string& jsonPath) {
+    return readJsonFile(jsonPath);
+}
+
 GameMetadata loadGameMetadata(const std::string& gameJsonPath) {
     return parseGameMetadata(readJsonFile(gameJsonPath));
 }
@@ -699,6 +703,13 @@ ContentCatalog loadContentCatalog(const std::string& gameDir) {
     };
     loadRawNormalized(out.events, "events");
     loadRawNormalized(out.commonEvents, "common_events");
+    static constexpr const char* kRawFolders[12] = {
+        "items", "npcs", "spells", "shops", "resources", "recipes",
+        "quests", "classes", "animations", "action_skills", "weapon_sets", "tilesets"
+    };
+    for (const char* folder : kRawFolders) {
+        loadRawNormalized(out.rawByFolder[folder], folder);
+    }
     return out;
 }
 
@@ -728,6 +739,24 @@ ContentCatalog parseContentCatalog(const nlohmann::json& catalog) {
     };
     loadWireNormalized(out.events, "events");
     loadWireNormalized(out.commonEvents, "commonEvents");
+    struct WireToFolder { const char* wireKey; const char* folderKey; };
+    static constexpr WireToFolder kWireMap[12] = {
+        {"items", "items"},
+        {"npcs", "npcs"},
+        {"spells", "spells"},
+        {"shops", "shops"},
+        {"resources", "resources"},
+        {"recipes", "recipes"},
+        {"quests", "quests"},
+        {"classes", "classes"},
+        {"animations", "animations"},
+        {"actionSkills", "action_skills"},
+        {"weaponSets", "weapon_sets"},
+        {"tilesets", "tilesets"}
+    };
+    for (const auto& m : kWireMap) {
+        loadWireNormalized(out.rawByFolder[m.folderKey], m.wireKey);
+    }
     return out;
 }
 

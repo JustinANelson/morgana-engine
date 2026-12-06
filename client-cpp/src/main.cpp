@@ -188,6 +188,7 @@ struct AppContext {
     std::string preferredChar;
 
     world::GameMetadata game;
+    nlohmann::json rawGameDefinition = nlohmann::json::object();
     world::MapDefinition map;
     std::unordered_map<int, world::ItemSummary> itemCatalog;
     std::unordered_map<int, world::ShopSummary> shopCatalog;
@@ -346,6 +347,8 @@ struct AppContext {
     editor::MapEditSession mapEditor;
     editor::EventEditSession eventEditor;
     bool showEventEditor = false;
+    editor::ContentFormSession contentEditor;
+    bool showContentEditor = false;
     editor::MapEditorUi editorUi;
 
     std::uint64_t lastMs = 0;
@@ -959,6 +962,7 @@ struct AppContext {
         library.useServer();
         reloadArt();
         setGame(world::parseGameMetadata(nlohmann::json::object()));
+        rawGameDefinition = nlohmann::json::object();
         setCatalog({});
         appearanceCatalog.reset();
         localBaseLayers.clear();
@@ -972,7 +976,8 @@ struct AppContext {
         library.useLocal(gameDir);
         reloadArt();
         try {
-            setGame(world::loadGameMetadata(gameDir + "/game.json"));
+            rawGameDefinition = world::loadRawJsonFile(gameDir + "/game.json");
+            setGame(world::parseGameMetadata(rawGameDefinition));
             setCatalog(world::loadContentCatalog(gameDir));
             map = world::loadMapDefinition(formatMapPath(gameDir, mapId > 0 ? mapId : world::findFirstMapId(gameDir)));
         } catch (const std::exception& ex) {
@@ -1098,7 +1103,10 @@ struct AppContext {
             mapCache.clear();
             map = {};
             clearMinimap();
-            if (auth->gameDefinition.is_object()) setGame(world::parseGameMetadata(auth->gameDefinition));
+            if (auth->gameDefinition.is_object()) {
+                rawGameDefinition = auth->gameDefinition;
+                setGame(world::parseGameMetadata(auth->gameDefinition));
+            }
             if (auth->catalog.is_object()) setCatalog(world::parseContentCatalog(auth->catalog));
             useServerArt(auth->assetManifest, auth->assetBaseUrl, auth->assetBatch);
             std::cout << "[content] " << game.name << ": " << itemCatalog.size() << " items, "
@@ -1455,6 +1463,116 @@ struct AppContext {
         if (!eventEditor.hasDraft() || !online || !ws.isConnected()) return;
         ws.sendText(eventEditor.buildTestPacket().dump());
         clientLog.info("Sent c_admin_test_event for id " + std::to_string(eventEditor.draftId()));
+    }
+
+    void selectContentRecord(editor::ContentKind kind, int id) {
+        const auto& meta = editor::contentKindMeta(kind);
+        if (kind == editor::ContentKind::GAME_RULES) {
+            if (rawGameDefinition.is_object() && !rawGameDefinition.empty()) {
+                contentEditor.load(kind, rawGameDefinition);
+            } else {
+                contentEditor.createNew(kind, 0);
+            }
+            return;
+        }
+        if (kind == editor::ContentKind::MODULES) {
+            std::vector<std::string> disabled;
+            if (rawGameDefinition.contains("disabledModules") && rawGameDefinition["disabledModules"].is_array()) {
+                for (const auto& v : rawGameDefinition["disabledModules"]) {
+                    if (v.is_string()) disabled.push_back(v.get<std::string>());
+                }
+            }
+            contentEditor.loadModules(disabled);
+            return;
+        }
+        auto mapIt = contentCatalog.rawByFolder.find(meta.folderKey);
+        if (mapIt != contentCatalog.rawByFolder.end() && !mapIt->second.empty()) {
+            if (id > 0) {
+                auto recIt = mapIt->second.find(id);
+                if (recIt != mapIt->second.end()) {
+                    contentEditor.load(kind, recIt->second);
+                    return;
+                }
+            } else {
+                int minId = 0;
+                for (const auto& [rid, _] : mapIt->second) {
+                    if (minId == 0 || rid < minId) minId = rid;
+                }
+                if (minId > 0) {
+                    contentEditor.load(kind, mapIt->second.at(minId));
+                    return;
+                }
+            }
+        }
+        contentEditor.clear();
+    }
+
+    void createContentRecord(editor::ContentKind kind) {
+        const auto& meta = editor::contentKindMeta(kind);
+        if (meta.isSingleton) {
+            selectContentRecord(kind, 0);
+            return;
+        }
+        int maxId = 0;
+        auto mapIt = contentCatalog.rawByFolder.find(meta.folderKey);
+        if (mapIt != contentCatalog.rawByFolder.end()) {
+            for (const auto& [id, _] : mapIt->second) maxId = std::max(maxId, id);
+        }
+        contentEditor.createNew(kind, maxId + 1);
+    }
+
+    void duplicateContentRecord() {
+        if (!contentEditor.hasDraft()) return;
+        const auto kind = contentEditor.kind();
+        const auto& meta = editor::contentKindMeta(kind);
+        if (meta.isSingleton) return;
+        int maxId = 0;
+        auto mapIt = contentCatalog.rawByFolder.find(meta.folderKey);
+        if (mapIt != contentCatalog.rawByFolder.end()) {
+            for (const auto& [id, _] : mapIt->second) maxId = std::max(maxId, id);
+        }
+        nlohmann::json copy = contentEditor.draft();
+        copy["id"] = maxId + 1;
+        if (copy.contains("name") && copy["name"].is_string()) {
+            copy["name"] = copy["name"].get<std::string>() + " (Copy)";
+        }
+        contentEditor.load(kind, copy);
+    }
+
+    void saveEditedContentToServer() {
+        if (!contentEditor.hasDraft() || !online || !ws.isConnected()) return;
+        const auto pkt = contentEditor.buildSavePacket();
+        ws.sendText(pkt.dump());
+        const auto kind = contentEditor.kind();
+        const auto& meta = editor::contentKindMeta(kind);
+        if (kind == editor::ContentKind::GAME_RULES) {
+            rawGameDefinition = contentEditor.draft();
+        } else if (kind == editor::ContentKind::MODULES) {
+            rawGameDefinition["disabledModules"] = contentEditor.draft().value("disabled", nlohmann::json::array());
+        } else if (contentEditor.draftId() > 0) {
+            contentCatalog.rawByFolder[meta.folderKey][contentEditor.draftId()] = contentEditor.draft();
+        }
+        contentEditor.markSaved();
+        clientLog.info(std::string("Sent ") + pkt.value("pkt", "") + " for id " + std::to_string(contentEditor.draftId()));
+    }
+
+    void saveEditedContentLocal() {
+        if (!contentEditor.hasDraft() || contentEditor.kind() == editor::ContentKind::MODULES) return;
+        const std::string outPath = contentEditor.formatDiskPath(gameDir);
+        if (outPath.empty()) return;
+        std::ofstream out(outPath, std::ios::binary);
+        if (out) {
+            out << contentEditor.toDiskJson().dump(4);
+            const auto kind = contentEditor.kind();
+            const auto& meta = editor::contentKindMeta(kind);
+            if (kind == editor::ContentKind::GAME_RULES) {
+                rawGameDefinition = contentEditor.draft();
+            } else if (contentEditor.draftId() > 0) {
+                contentCatalog.rawByFolder[meta.folderKey][contentEditor.draftId()] = contentEditor.draft();
+            }
+            contentEditor.markSaved();
+            clientLog.info("Saved local content to " + outPath);
+        }
     }
 
     bool toggleMute() {
@@ -5979,7 +6097,8 @@ struct AppContext {
         drawAssetProgress();
         if (editorMode && screen == ClientScreen::IN_WORLD) {
             const auto ea = editorUi.renderPanels(
-                renderer, mapEditor, eventEditor, showEventEditor, contentCatalog, *assets, online && ws.isConnected()
+                renderer, mapEditor, eventEditor, showEventEditor,
+                contentEditor, showContentEditor, contentCatalog, *assets, online && ws.isConnected()
             );
             SDL_SetRenderScale(renderer, dpiScaleX, dpiScaleY);
             if (ea.draftModified && mapEditor.hasDraft()) {
@@ -6020,6 +6139,16 @@ struct AppContext {
             if (ea.eventActions.saveLocal) saveEditedEventLocal();
             if (ea.eventActions.testRun) testEditedEventOnServer();
             if (ea.eventActions.revert) eventEditor.revert();
+
+            if (ea.contentActions.createNew && ea.contentActions.selectKind.has_value()) {
+                createContentRecord(*ea.contentActions.selectKind);
+            } else if (ea.contentActions.selectKind.has_value()) {
+                selectContentRecord(*ea.contentActions.selectKind, ea.contentActions.selectId);
+            }
+            if (ea.contentActions.duplicateCurrent) duplicateContentRecord();
+            if (ea.contentActions.saveServer) saveEditedContentToServer();
+            if (ea.contentActions.saveLocal) saveEditedContentLocal();
+            if (ea.contentActions.revert) contentEditor.revert();
         }
         SDL_RenderPresent(renderer);
     }

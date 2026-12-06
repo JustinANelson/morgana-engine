@@ -242,6 +242,8 @@ struct ContentCatalog {
     std::unordered_map<int, nlohmann::json> events;
     /** Raw CommonEventDefinition JSON objects normalized to use "pkt" as command discriminator. */
     std::unordered_map<int, nlohmann::json> commonEvents;
+    /** Full raw JSON objects per canonical folder key ("items", "npcs", "classes", "tilesets", etc.). */
+    std::unordered_map<std::string, std::unordered_map<int, nlohmann::json>> rawByFolder;
 };
 
 /** The maps this connection holds. The server leaves out a map it has already sent, so every one received is kept. */
@@ -268,6 +270,7 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map);
 ContentCatalog parseContentCatalog(const nlohmann::json& catalog);
 
 // Loaders for a local game folder (offline viewing and tests).
+nlohmann::json loadRawJsonFile(const std::string& jsonPath);
 GameMetadata loadGameMetadata(const std::string& gameJsonPath);
 MapDefinition loadMapDefinition(const std::string& mapJsonPath);
 int findFirstMapId(const std::string& gameDir);

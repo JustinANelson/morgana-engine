@@ -86,6 +86,8 @@ EditorActions MapEditorUi::renderPanels(
     MapEditSession& session,
     EventEditSession& eventSession,
     bool& showEventEditor,
+    ContentFormSession& contentSession,
+    bool& showContentEditor,
     const world::ContentCatalog& catalog,
     assets::AssetStore& assets,
     bool online
@@ -185,6 +187,10 @@ EditorActions MapEditorUi::renderPanels(
         ImGui::SameLine();
         if (ImGui::Button(showEventEditor ? "Events: On" : "Events: Off")) {
             showEventEditor = !showEventEditor;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(showContentEditor ? "Content: On" : "Content: Off")) {
+            showContentEditor = !showContentEditor;
         }
         ImGui::SameLine();
         if (ImGui::Button("Close (F1)")) actions.closeEditor = true;
@@ -311,6 +317,9 @@ EditorActions MapEditorUi::renderPanels(
 
     if (showEventEditor) {
         actions.eventActions = eventUi_.render(&showEventEditor, eventSession, catalog, map.id, online);
+    }
+    if (showContentEditor) {
+        actions.contentActions = contentUi_.render(&showContentEditor, contentSession, catalog, online);
     }
 
     ImGui::Render();

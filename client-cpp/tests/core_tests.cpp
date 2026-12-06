@@ -3,6 +3,7 @@
 #include "core/ClientSettings.hpp"
 #include "core/GamepadProfile.hpp"
 #include "core/WorldZoom.hpp"
+#include "editor/ContentFormSession.hpp"
 #include "editor/EventEditSession.hpp"
 #include "editor/MapEditSession.hpp"
 #include "protocol/Packets.hpp"
@@ -1166,6 +1167,65 @@ static void testEventEditSession() {
     assert(cePkt["commonEvent"]["commands"].size() == 2);
 }
 
+static void testContentFormSession() {
+    // 1. parseContentCatalog populates rawByFolder across content types
+    const auto cat = world::parseContentCatalog(nlohmann::json::parse(R"({
+        "items": [{"id": 1, "name": "Iron Blade", "type": "WEAPON", "price": 50}],
+        "npcs": [{"id": 2, "name": "Guard", "spriteId": 3}],
+        "classes": [{"id": 1, "name": "Warrior", "statPointsPerLevel": 3}],
+        "tilesets": [{"id": 1, "name": "Overworld", "tileSize": 32}]
+    })"));
+    assert(cat.rawByFolder.at("items").at(1).value("name", "") == "Iron Blade");
+    assert(cat.rawByFolder.at("npcs").at(2).value("name", "") == "Guard");
+    assert(cat.rawByFolder.at("classes").at(1).value("statPointsPerLevel", 0) == 3);
+    assert(cat.rawByFolder.at("tilesets").at(1).value("tileSize", 0) == 32);
+
+    // 2. Item create/edit/undo/redo/revert & packet/disk serialization
+    editor::ContentFormSession cs;
+    cs.createNew(editor::ContentKind::ITEM, 99);
+    assert(cs.hasDraft() && cs.isDirty() && cs.draftId() == 99);
+    assert(cs.setField("name", "Ruby Blade"));
+    assert(cs.setField("attackDamage", 42));
+    assert(cs.canUndo() && cs.undo());
+    assert(cs.draft().value("attackDamage", 0) == 0);
+    assert(cs.canRedo() && cs.redo());
+    assert(cs.draft().value("attackDamage", 0) == 42);
+    const auto itemPkt = cs.buildSavePacket();
+    assert(itemPkt["pkt"] == "c_admin_save_item");
+    assert(itemPkt["item"]["name"] == "Ruby Blade");
+    assert(cs.formatDiskPath("/game") == "/game/data/items/item_099.json");
+    cs.markSaved();
+    assert(!cs.isDirty());
+
+    // 3. Class & Action Skill payload keys match Packets.kt
+    cs.createNew(editor::ContentKind::CLASS, 4);
+    assert(cs.buildSavePacket()["pkt"] == "c_admin_save_class");
+    assert(cs.buildSavePacket().contains("classDefinition"));
+
+    cs.createNew(editor::ContentKind::ACTION_SKILL, 8);
+    assert(cs.buildSavePacket()["pkt"] == "c_admin_save_action_skill");
+    assert(cs.buildSavePacket().contains("skill"));
+
+    // 4. Game Rules singleton
+    cs.createNew(editor::ContentKind::GAME_RULES, 0);
+    assert(cs.setField("maxLevel", 120));
+    const auto gamePkt = cs.buildSavePacket();
+    assert(gamePkt["pkt"] == "c_admin_save_game");
+    assert(gamePkt["game"]["maxLevel"] == 120);
+    assert(cs.formatDiskPath("/game") == "/game/game.json");
+
+    // 5. Modules toggles
+    cs.loadModules({"arena", "housing"});
+    assert(!cs.isDirty());
+    assert(cs.isModuleDisabled("arena") && !cs.isModuleDisabled("guilds"));
+    assert(cs.setModuleDisabled("guilds", true));
+    assert(cs.setModuleDisabled("arena", false));
+    const auto modPkt = cs.buildSavePacket();
+    assert(modPkt["pkt"] == "c_admin_set_modules");
+    assert(modPkt["disabled"].size() == 2);
+    assert(cs.revert() && !cs.isDirty() && cs.isModuleDisabled("arena") && !cs.isModuleDisabled("guilds"));
+}
+
 int main() {
     testWorldZoom();
     testServerContent();
@@ -1182,6 +1242,7 @@ int main() {
     testClientLogRotation();
     testMapEditSession();
     testEventEditSession();
+    testContentFormSession();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

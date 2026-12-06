@@ -1,6 +1,8 @@
 #pragma once
 
 #include "assets/AssetStore.hpp"
+#include "editor/ContentEditorUi.hpp"
+#include "editor/ContentFormSession.hpp"
 #include "editor/EventEditSession.hpp"
 #include "editor/EventEditorUi.hpp"
 #include "editor/MapEditSession.hpp"
@@ -17,6 +19,7 @@ struct EditorActions {
     bool closeEditor = false;
     bool draftModified = false;
     EventEditorActions eventActions;
+    ContentEditorActions contentActions;
 };
 
 /**
@@ -37,12 +40,15 @@ public:
         MapEditSession& session,
         EventEditSession& eventSession,
         bool& showEventEditor,
+        ContentFormSession& contentSession,
+        bool& showContentEditor,
         const world::ContentCatalog& catalog,
         assets::AssetStore& assets,
         bool online
     );
 
     EventEditorUi& eventEditorUi() { return eventUi_; }
+    ContentEditorUi& contentEditorUi() { return contentUi_; }
 
 private:
     bool initialized_ = false;
@@ -51,6 +57,7 @@ private:
     int tsDragStartX_ = 0;
     int tsDragStartY_ = 0;
     EventEditorUi eventUi_;
+    ContentEditorUi contentUi_;
 };
 
 } // namespace morgana::editor
