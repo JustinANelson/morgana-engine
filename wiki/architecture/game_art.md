@@ -18,7 +18,7 @@ stale_after: 2027-05-21T00:00:00Z
 | `sprite` | `RpgSpriteGenerator` (with `RpgNpcKind` and `RpgEnemyKind`) and `MonsterArt`: the shared 32 x 48 NPC and monster kit that the exporters build on. |
 | `export` | `RoguelikeGameExporter` and `RoguelikeIconArt`: draw a game's sprites, paperdolls, tilesets and icons straight into its `assets/`, writing only the ids they own. |
 | `whiteriver` | Player, enemy, item and skill generators for the action RPG. |
-| `cli` | `GameArtCli`; run `.\gradlew.bat :game-art:run "--args=<command> ..."` from the repository root. Commands: `sprites <npcs|enemies|all>`, `roguelike export --game <folder>`, `whiteriver <players|enemies|items|skills|all>`. |
+| `cli` | `GameArtCli`; run `.\gradlew.bat :game-art:run "--args=<command> ..."` from the repository root. Commands: `sprites <npcs|enemies|all>`, `roguelike export --game <folder> [--only ...] [--enemies 201:ratling,202:apparition]` (`--enemies` draws any `RpgEnemyKind` at sprite ids of the game's choosing, for games built on the template), `whiteriver <players|enemies|items|skills|all>`. |
 
 Per-game tileset specs are plain JSON that tilegen's `gametilesets` command renders (`--specs <folder>`); the public games keep theirs in their own folders. A private game's own exporter, specs and tests stay local and gitignored, next to the game: run a local-only exporter with `.\gradlew.bat :game-art:runLocal -PmainClass=<its main class> --args="..."`, which runs any main class on this module's classpath. See [tilegen](/architecture/tilegen.md).
 

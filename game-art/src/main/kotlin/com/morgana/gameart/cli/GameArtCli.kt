@@ -101,7 +101,8 @@ object GameArtCli {
                     val game = flags["game"] ?: error("Missing --game <game folder> for 'roguelike export'")
                     val parts = flags["only"]?.split(',')?.map { RoguelikeGameExporter.Part.valueOf(it.trim().uppercase()) }?.toSet()
                         ?: RoguelikeGameExporter.Part.entries.toSet()
-                    val result = RoguelikeGameExporter.export(Paths.get(game), parts, flags["seed"]?.toLong() ?: 4040L)
+                    val enemies = flags["enemies"]?.let { RoguelikeGameExporter.parseEnemies(it) } ?: RoguelikeGameExporter.ENEMY_MAP
+                    val result = RoguelikeGameExporter.export(Paths.get(game), parts, flags["seed"]?.toLong() ?: 4040L, enemies)
                     out.println("Wrote ${result.written.size} files into $game/assets")
                     out.println("sprites.uiHeights: " + result.uiHeights.entries.joinToString(", ") { "\"${it.key}\": ${it.value}" })
                     0
@@ -252,7 +253,7 @@ object GameArtCli {
             Game art CLI
             Usage:
               whiteriver <players|enemies|items|skills|all> [--size 16] [--frames 2] [--directions] [--style classic_rpg] [--seed 1337] [--out <dir>] [--split]
-              roguelike export --game <game folder> [--only tilesets,bodies,gear,npcs,enemies,icons] [--seed 4040]
+              roguelike export --game <game folder> [--only tilesets,bodies,gear,npcs,enemies,icons] [--seed 4040] [--enemies 201:ratling,202:apparition]
               lpc-rpg --game <game folder> [--seed 1337] [--only sprites,icons,...] [--finish rmxp]
               finish-png --kind icon|sprite --in <folder> --out <other folder> [--files 1.png,2.png]
               sprites <npcs|enemies|all> [--size 32] [--height 48] [--actions <list>] [--out <dir>] [--split]

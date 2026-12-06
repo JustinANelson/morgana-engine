@@ -60,4 +60,14 @@ class RoguelikeGameExporterTest {
         assertEquals(7, res.written.size)
         assertFalse(Files.exists(dir.resolve("assets/sprites/1.png")))
     }
+
+    @Test
+    fun `a game can choose which enemy kinds to export and at which sprite ids`(@TempDir dir: Path) {
+        val enemies = RoguelikeGameExporter.parseEnemies("201:ratling, 260:terato_dragon")
+        val res = RoguelikeGameExporter.export(dir, setOf(RoguelikeGameExporter.Part.ENEMIES), enemies = enemies)
+        assertEquals(listOf("201.png", "260.png"), res.written.map { it.fileName.toString() })
+        assertFalse(Files.exists(dir.resolve("assets/sprites/101.png")))
+        assertTrue(res.uiHeights.getValue(260) in 26..48)
+        assertTrue(runCatching { RoguelikeGameExporter.parseEnemies("7:dragonfly") }.isFailure, "unknown kinds are refused")
+    }
 }

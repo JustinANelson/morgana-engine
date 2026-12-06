@@ -127,7 +127,7 @@ object RoguelikeGameExporter {
     )
 
     /** Dungeon enemy & boss sprite ID -> RpgEnemyKind preset. */
-    private val ENEMY_MAP: List<Pair<Int, RpgEnemyKind>> = listOf(
+    val ENEMY_MAP: List<Pair<Int, RpgEnemyKind>> = listOf(
         101 to RpgEnemyKind.RATLING,       // Crypt Gnasher
         102 to RpgEnemyKind.APPARITION,    // Crypt Wisp
         103 to RpgEnemyKind.BANDIT,        // Risen Marauder
@@ -140,7 +140,24 @@ object RoguelikeGameExporter {
 
     class Result(val written: List<Path>, val uiHeights: Map<Int, Int>)
 
-    fun export(gameDir: Path, parts: Set<Part> = Part.entries.toSet(), seed: Long = 4040L): Result {
+    /**
+     * Writes [parts] into [gameDir]`/assets`. [enemies] picks which enemy kinds the `ENEMIES` part draws and at which
+     * sprite ids (default: the reference game's six), so another game can take any [RpgEnemyKind] at ids of its own.
+     */
+    /** Parses `id:kind,id:kind` (kinds by [RpgEnemyKind.key], e.g. `201:ratling,202:apparition`). */
+    fun parseEnemies(text: String): List<Pair<Int, RpgEnemyKind>> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { entry ->
+        val (id, key) = entry.split(':').map { it.trim() }.takeIf { it.size == 2 } ?: error("Expected id:kind, got '$entry'")
+        val kind = RpgEnemyKind.entries.firstOrNull { it.key == key.lowercase() }
+            ?: error("Unknown enemy kind '$key'. Kinds: ${RpgEnemyKind.entries.joinToString { it.key }}")
+        (id.toIntOrNull() ?: error("Bad sprite id '$id'")) to kind
+    }
+
+    fun export(
+        gameDir: Path,
+        parts: Set<Part> = Part.entries.toSet(),
+        seed: Long = 4040L,
+        enemies: List<Pair<Int, RpgEnemyKind>> = ENEMY_MAP
+    ): Result {
         val assets = gameDir.resolve("assets")
         val written = ArrayList<Path>()
         val heights = linkedMapOf<Int, Int>()
@@ -182,7 +199,7 @@ object RoguelikeGameExporter {
 
         if (Part.ENEMIES in parts) {
             val gen = RpgSpriteGenerator(seed = seed, cellWidth = CELL_W, cellHeight = CELL_H)
-            for ((id, kind) in ENEMY_MAP) {
+            for ((id, kind) in enemies) {
                 writeSprite(id, sheet(shoot = false) { dir, action, f -> gen.generateEnemyFrame(kind, dir, action, f) })
             }
         }
