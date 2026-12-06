@@ -8,6 +8,8 @@ import com.morgana.tilegen.autotile.AutotileStyle
 import com.morgana.tilegen.material.MaterialSpec
 import com.morgana.tilegen.material.MaterialTileGenerator
 import com.morgana.tilegen.material.PaletteRamp
+import com.morgana.tilegen.material.RmxpFinish
+import com.morgana.tilegen.material.TileFinish
 import com.morgana.tilegen.material.TileDecals
 import com.morgana.tilegen.structure.BuildingTheme
 import com.morgana.tilegen.structure.GeneratedProp
@@ -42,6 +44,7 @@ object TilesetSpecRenderer {
      */
     fun render(spec: TilesetSpec): RenderedTileset {
         val resolvedPalettes = resolvePalettes(spec)
+        val rmxp = spec.finish == TileFinish.RMXP
         val materialGen = MaterialTileGenerator(seed = spec.seed, tileSize = spec.tileSize)
         val autotileGen = AutotileGenerator(seed = spec.seed, tileSize = spec.tileSize)
         val structureGen = StructureGenerator(tileSize = spec.tileSize)
@@ -66,8 +69,10 @@ object TilesetSpecRenderer {
                 style = effStyle
             )
 
-            fun maybeDecal(img: TileImage, variantSeed: Long): TileImage =
-                if (mat.decal != null) TileDecals.applyDecal(img, mat.decal, variantSeed, effStyle, palette) else img
+            fun maybeDecal(img: TileImage, variantSeed: Long): TileImage {
+                val decorated = if (mat.decal != null) TileDecals.applyDecal(img, mat.decal, variantSeed, effStyle, palette) else img
+                return if (rmxp) RmxpFinish.cleanTerrain(decorated, seamless = true) else decorated
+            }
 
             if (mat.frames > 1) {
                 val frames = materialGen.generateAnimatedFrames(mSpec, mat.frames)
@@ -140,6 +145,10 @@ object TilesetSpecRenderer {
             }
         }
 
+        // Materials and cliffs are graded here, after the cliffs were built from the ungraded materials, so no pixel is
+        // graded twice. Autotiles are graded below for the same reason.
+        if (rmxp) tiles.replaceAll { NamedTile(it.name, RmxpFinish.grade(it.image, RmxpFinish.TERRAIN)) }
+
         val unitTiles = mutableListOf<NamedTile>()
         unitTiles += tiles
         val multiProps = mutableListOf<GeneratedProp>()
@@ -152,7 +161,7 @@ object TilesetSpecRenderer {
             val secondary = prop.secondaryPalette?.let {
                 resolvedPalettes[it.lowercase()] ?: throw SpecException("Unknown secondaryPalette '$it'")
             }
-            val generated = propGen.generateProp(
+            val raw = propGen.generateProp(
                 name = prop.name,
                 kind = prop.kind,
                 style = prop.style ?: spec.style,
@@ -161,6 +170,7 @@ object TilesetSpecRenderer {
                 buildingRoof = prop.roof,
                 buildingTheme = prop.buildingTheme ?: BuildingTheme.DEFAULT
             )
+            val generated = if (rmxp) finishProp(raw, spec.tileSize) else raw
             renderedProps[prop.name] = generated
             tiles += generated.slicedTiles
             if (generated.widthTiles == 1 && generated.heightTiles == 1) {
@@ -193,7 +203,11 @@ object TilesetSpecRenderer {
                 val style = auto.style?.toAutotileStyle(spec.style) ?: AutotileStyle(pixelStyle = spec.style)
                 autotileGen.generateAutotile(fg, bg, auto.mode, style, cols)
             }
-            autotiles[auto.name] = renderedAuto
+            autotiles[auto.name] = if (rmxp) {
+                renderedAuto.copy(image = RmxpFinish.grade(renderedAuto.image, RmxpFinish.TERRAIN))
+            } else {
+                renderedAuto
+            }
         }
 
         return RenderedTileset(
@@ -203,6 +217,17 @@ object TilesetSpecRenderer {
             autotiles = autotiles,
             props = renderedProps
         )
+    }
+
+    /** Applies [RmxpFinish.finishObject] to the whole prop picture (so the outline follows the real silhouette) and re-slices it. */
+    private fun finishProp(prop: GeneratedProp, tileSize: Int): GeneratedProp {
+        val full = RmxpFinish.finishObject(prop.fullImage)
+        val slices = prop.slicedTiles.mapIndexed { idx, tile ->
+            val col = idx % prop.widthTiles
+            val row = idx / prop.widthTiles
+            NamedTile(tile.name, full.crop(col * tileSize, row * tileSize, tileSize, tileSize))
+        }
+        return prop.copy(fullImage = full, slicedTiles = slices)
     }
 
     private fun resolvePalettes(spec: TilesetSpec): Map<String, PaletteRamp> {

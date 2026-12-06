@@ -8,6 +8,7 @@ import com.morgana.tilegen.export.PngEncoder
 import com.morgana.tilegen.material.PalettePresets
 import com.morgana.tilegen.material.PaletteRamp
 import com.morgana.tilegen.material.PixelStyle
+import com.morgana.tilegen.material.RmxpFinish
 import com.morgana.tilegen.sprite.AttachmentKind
 import com.morgana.tilegen.sprite.BodyAncestry
 import com.morgana.tilegen.sprite.Direction8
@@ -115,10 +116,19 @@ object LpcRpgArtExporter {
 
     enum class Part { SPRITES, PAPERDOLLS, ICONS, PROJECTILES, ANIMATIONS, APPEARANCE }
 
+    /** Base bodies that worn paper-doll layers are drawn over; the finish leaves them alone. */
+    val PLAYER_BODY_SPRITES = setOf(1, 11)
+
+    /**
+     * Draws [parts] into `[gameDir]/assets`. With [finish], icons and projectiles get [RmxpFinish.finishIcon] and the
+     * NPC and monster sprites [RmxpFinish.finishSprite]; the player bodies (1, 11), paper dolls and appearance layers
+     * are left as drawn, because they are neutral layers the engine tints and lays over one another.
+     */
     fun exportAll(
         gameDir: Path,
         seed: Long = 1337L,
-        parts: Set<Part> = Part.entries.toSet()
+        parts: Set<Part> = Part.entries.toSet(),
+        finish: Boolean = false
     ): List<Path> {
         val assetsDir = gameDir.resolve("assets")
         val written = mutableListOf<Path>()
@@ -127,7 +137,13 @@ object LpcRpgArtExporter {
             val dir = assetsDir.resolve(sub)
             Files.createDirectories(dir)
             val path = dir.resolve("$id.png")
-            PngEncoder.writeToFile(img, path)
+            val finished = when {
+                !finish -> img
+                sub == "icons" || sub == "projectiles" -> RmxpFinish.finishIcon(img)
+                sub == "sprites" && id !in PLAYER_BODY_SPRITES -> RmxpFinish.finishSprite(img)
+                else -> img
+            }
+            PngEncoder.writeToFile(finished, path)
             written.add(path)
         }
 
@@ -347,7 +363,7 @@ object LpcRpgArtExporter {
             )
         )
         if (Part.SPRITES in parts) {
-            for ((id, loadout) in npcSpecs) {
+            for ((id, loadout) in npcSpecs.map { (id, l) -> id to dressed(l) }) {
                 val npcSheet = sheet(shoot = false) { dir, action, f ->
                     val (layers, _) = doll.generateLayeredFrame(loadout, dir, action, f, PixelStyle.MORGANA)
                     doll.compositeLayers(layers, dir, action, includeShadow = false)
@@ -394,8 +410,7 @@ object LpcRpgArtExporter {
             writePng("projectiles", 5, ProceduralRpgIconArt.emberArrowProjectile())
         }
         if (Part.ANIMATIONS in parts) {
-            RoguelikeIconArt.allAnimations().forEach { (id, img) -> writePng("animations", id, img) }
-            writePng("animations", 7, ProceduralRpgIconArt.swordSlashStrip())
+            VfxArt.all().forEach { (id, img) -> writePng("animations", id, img) }
         }
 
         // Paperdoll gear layers (neutral white/greyscale so paperdollTintHex tints cleanly)
@@ -512,6 +527,29 @@ object LpcRpgArtExporter {
         }
 
         return written
+    }
+
+    /**
+     * A loadout that actually wears its theme's colours. `PaperDollLoadout` keeps its own outfit, accent and hair palettes,
+     * which [PaperDollLoadout.effectiveTheme] lays over the theme; `copy(theme = ...)` keeps the old ones, so every NPC
+     * derived from the player base came out in the base's grey undercloth. This takes them from the theme, and gives the
+     * NPC trousers in a dark, muted step of its outfit colour instead of the shared grey.
+     */
+    internal fun dressed(loadout: PaperDollLoadout): PaperDollLoadout {
+        val theme = loadout.theme
+        val mid = theme.outfitPalette.mid
+        val r = (mid ushr 24) and 0xFF
+        val g = (mid ushr 16) and 0xFF
+        val b = (mid ushr 8) and 0xFF
+        val grey = (r + g + b) / 3
+        fun trouser(c: Int) = ((c * 0.6f + grey * 0.4f) * 0.62f).toInt().coerceIn(0, 255)
+        val trousers = PaletteRamp.fromBaseColor(PaletteRamp.rgba(trouser(r), trouser(g), trouser(b)), steps = 6)
+        return loadout.copy(
+            outfitPalette = theme.outfitPalette,
+            accentPalette = theme.accentPalette,
+            hairPalette = theme.hairPalette,
+            theme = theme.copy(secondaryPalette = trousers)
+        )
     }
 
     private fun neutralLoadout(): PaperDollLoadout = PaperDollLoadout(

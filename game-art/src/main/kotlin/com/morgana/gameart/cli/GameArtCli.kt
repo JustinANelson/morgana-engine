@@ -2,6 +2,7 @@ package com.morgana.gameart.cli
 
 import com.morgana.gameart.export.RoguelikeGameExporter
 import com.morgana.gameart.export.LpcRpgArtExporter
+import com.morgana.gameart.export.PngFinish
 import com.morgana.gameart.sprite.RpgEnemyKind
 import com.morgana.gameart.sprite.RpgNpcKind
 import com.morgana.gameart.sprite.RpgSpriteGenerator
@@ -161,8 +162,25 @@ object GameArtCli {
                         ?.map { LpcRpgArtExporter.Part.valueOf(it.trim().uppercase()) }
                         ?.toSet()
                         ?: LpcRpgArtExporter.Part.entries.toSet()
-                    val written = LpcRpgArtExporter.exportAll(gameDir, seed, parts)
+                    val finish = when (flags["finish"]?.lowercase()) {
+                        null, "none" -> false
+                        "rmxp" -> true
+                        else -> throw IllegalArgumentException("--finish must be rmxp or none")
+                    }
+                    val written = LpcRpgArtExporter.exportAll(gameDir, seed, parts, finish)
                     out.println("Exported ${written.size} LPC RPG sprite/paperdoll/icon assets to $gameDir/assets")
+                    0
+                }
+                "finish-png" -> {
+                    // Applies the RMXP finish to PNGs drawn elsewhere (hand-made or script-made icons and sheets). It
+                    // writes to --out, which must differ from the input folder: finishing a finished file grades it twice.
+                    val kind = (flags["kind"] ?: throw IllegalArgumentException("--kind icon|sprite is required")).lowercase()
+                    val inDir = Paths.get(flags["in"] ?: throw IllegalArgumentException("--in <folder> is required"))
+                    val outDir = Paths.get(flags["out"] ?: throw IllegalArgumentException("--out <folder> is required"))
+                    require(inDir.toAbsolutePath().normalize() != outDir.toAbsolutePath().normalize()) { "--out must not be the --in folder" }
+                    val names = flags["files"]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+                    val finished = PngFinish.finishFolder(inDir, outDir, kind, names)
+                    out.println("Finished ${finished.size} PNG(s) into $outDir")
                     0
                 }
                 else -> {
@@ -235,7 +253,8 @@ object GameArtCli {
             Usage:
               whiteriver <players|enemies|items|skills|all> [--size 16] [--frames 2] [--directions] [--style classic_rpg] [--seed 1337] [--out <dir>] [--split]
               roguelike export --game <game folder> [--only tilesets,bodies,gear,npcs,enemies,icons] [--seed 4040]
-              lpc-rpg --game <game folder> [--seed 1337]
+              lpc-rpg --game <game folder> [--seed 1337] [--only sprites,icons,...] [--finish rmxp]
+              finish-png --kind icon|sprite --in <folder> --out <other folder> [--files 1.png,2.png]
               sprites <npcs|enemies|all> [--size 32] [--height 48] [--actions <list>] [--out <dir>] [--split]
             """.trimIndent()
         )

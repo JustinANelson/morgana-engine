@@ -252,12 +252,40 @@ class MaterialTileGenerator(
             for (px in 0 until size) {
                 val n = TileNoise.wrappedNoise2D(px * lattice / size.toFloat(), py * lattice / size.toFloat(), lattice, s) * 0.65f +
                     TileNoise.wrappedNoise2D(px * lattice * 2 / size.toFloat(), py * lattice * 2 / size.toFloat(), lattice * 2, s + 5L) * 0.35f
+                // The base tone covers most of the tile; lighter and darker patches are sparse and smaller. An even
+                // three-way split of the noise read as camouflage rather than as ground.
                 val i = when {
-                    n > 0.66f -> mid + 1
-                    n < 0.34f -> mid - 1
+                    n > 0.72f -> mid + 1
+                    n < 0.27f -> mid - 1
                     else -> mid
                 }
                 pm.setPixel(px, py, tone(i))
+            }
+        }
+        // Clumps: a few three-blade tufts per tile (dark blades, a darker root, lit tips), the way hand-pixelled grass
+        // breaks up a flat fill. One candidate per 8 x 8 cell, wrapped so the tile stays seamless.
+        val clumpCell = (8 * (size / 32f)).roundToInt().coerceAtLeast(6)
+        val clumpCells = size / clumpCell
+        val clumpDensity = 0.18f + 0.3f * spec.detail
+        for (cy in 0 until clumpCells) {
+            for (cx in 0 until clumpCells) {
+                if (TileNoise.hash(cx, cy, s + 401L) > clumpDensity) continue
+                val x = cx * clumpCell + 2 + (TileNoise.hash(cx, cy, s + 402L) * (clumpCell - 4)).toInt()
+                val y = cy * clumpCell + 3 + (TileNoise.hash(cx, cy, s + 403L) * (clumpCell - 4)).toInt()
+                val tall = TileNoise.hash(cx, cy, s + 404L) > 0.5f
+                fun px(x: Int, y: Int, c: Int) = pm.setPixel(x.mod(size), y.mod(size), c)
+                px(x - 1, y + 1, tone(mid - 2))           // root shadow
+                px(x, y + 1, tone(mid - 2))
+                px(x + 1, y + 1, tone(mid - 2))
+                for (b in -1..1) {                         // three blades fanning out
+                    px(x + b, y, tone(mid - 1))
+                    px(x + b * 2, y - 1, tone(mid - 1))
+                }
+                px(x, y - 1, tone(mid - 1))
+                px(x, y - 2, tone(mid + 1))                // lit tips
+                px(x - 2, y - 2, tone(mid + 1))
+                px(x + 2, y - 2, tone(if (tall) last else mid + 1))
+                if (tall) px(x, y - 3, tone(last))
             }
         }
         // Tufts: one candidate per 4 x 4 cell, drawn with wrap-around so the tile stays seamless.

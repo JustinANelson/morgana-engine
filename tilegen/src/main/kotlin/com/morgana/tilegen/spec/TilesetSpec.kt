@@ -310,7 +310,9 @@ data class TilesetSpec(
     val materials: List<MaterialTileSpec> = emptyList(),
     val autotiles: List<AutotileLayerSpec> = emptyList(),
     val cliffs: List<CliffLayerSpec> = emptyList(),
-    val props: List<PropLayerSpec> = emptyList()
+    val props: List<PropLayerSpec> = emptyList(),
+    /** Sheet-wide finishing pass ([com.morgana.tilegen.material.RmxpFinish] for `RMXP`); `NONE` keeps the raw drawing. */
+    val finish: com.morgana.tilegen.material.TileFinish = com.morgana.tilegen.material.TileFinish.NONE
 ) {
     init {
         validate()

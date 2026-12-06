@@ -6,6 +6,7 @@ import com.morgana.tilegen.autotile.TerrainPair
 import com.morgana.tilegen.material.DecalKind
 import com.morgana.tilegen.material.MaterialPattern
 import com.morgana.tilegen.material.PixelStyle
+import com.morgana.tilegen.material.TileFinish
 import com.morgana.tilegen.structure.BuildingRoof
 import com.morgana.tilegen.structure.BuildingTheme
 import com.morgana.tilegen.structure.PropKind
@@ -28,6 +29,7 @@ object TilesetSpecJson {
         val tileSize = root.optInt("tileSize") ?: 32
         val columns = root.optInt("columns") ?: 8
         val style = root.optString("style")?.let { parseEnum<PixelStyle>(it, "root.style") } ?: PixelStyle.STANDARD
+        val finish = root.optString("finish")?.let { parseEnum<TileFinish>(it, "root.finish") } ?: TileFinish.NONE
 
         val palettes = root.optObj("palettes")?.entries?.mapValues { (pName, pVal) ->
             val pObj = pVal as? JsonValue.Obj
@@ -69,7 +71,8 @@ object TilesetSpecJson {
             materials = materials,
             autotiles = autotiles,
             cliffs = cliffs,
-            props = props
+            props = props,
+            finish = finish
         )
     }
 
@@ -84,6 +87,9 @@ object TilesetSpecJson {
         append("  \"columns\": ${spec.columns}")
         if (spec.style != PixelStyle.STANDARD) {
             append(",\n  \"style\": ${quote(spec.style.name)}")
+        }
+        if (spec.finish != TileFinish.NONE) {
+            append(",\n  \"finish\": ${quote(spec.finish.name)}")
         }
 
         if (spec.palettes.isNotEmpty()) {
@@ -144,6 +150,7 @@ object TilesetSpecJson {
         val pairEnums = TerrainPair.entries.joinToString(", ") { quote(it.name) }
         val edgeEnums = AutotileEdge.entries.joinToString(", ") { quote(it.name) }
         val styleEnums = PixelStyle.entries.joinToString(", ") { quote(it.name) }
+        val finishEnums = TileFinish.entries.joinToString(", ") { quote(it.name) }
         val propEnums = PropKind.entries.joinToString(", ") { quote(it.name) }
         val presetNames = SpecPalettes.presets.keys.sorted().joinToString(", ")
 
@@ -160,6 +167,12 @@ object TilesetSpecJson {
     "tileSize": { "type": "integer", "minimum": 8, "multipleOf": 2, "default": 32 },
     "columns": { "type": "integer", "minimum": 1, "default": 8 },
     "style": { "type": "string", "enum": [$styleEnums], "default": "STANDARD" },
+    "finish": {
+      "type": "string",
+      "enum": [$finishEnums],
+      "default": "NONE",
+      "description": "Sheet-wide finish. RMXP grades colour (deeper hue-shifted shadows, richer mid tones), removes ground speckle, and bevels, rims and outlines props, toward hand-pixelled RPG Maker XP sheets."
+    },
     "palettes": {
       "type": "object",
       "description": "Custom named palettes. Built-in presets: [$presetNames]",
