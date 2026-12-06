@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "seed": 4208861222,
-    "contentFingerprint": "f628953ba9b66ee4",
+    "contentFingerprint": "176d961b16a9f628",
     "inputs": [
         {
             "_type": "com.morgana.domain.replay.SimInput.SpawnPlayer",
@@ -135,6 +135,10 @@
                 "spellUses": {},
                 "weaponProficiencyLevels": {},
                 "weaponProficiencyHits": {},
+                "equipmentProficiencyLevels": {},
+                "equipmentProficiencyHits": {},
+                "learnedUltimateSkillIds": [],
+                "equippedUltimateSkillId": 0,
                 "hotbar": [
                     {
                         "index": 0,

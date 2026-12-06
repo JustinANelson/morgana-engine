@@ -314,6 +314,15 @@
                         }
                     ]
                 },
+                "fixedAffixes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.item.RolledAffix"
+                    }
+                },
+                "unique": {
+                    "type": "boolean"
+                },
                 "expandInventorySlots": {
                     "type": "integer"
                 },
@@ -366,6 +375,39 @@
                 }
             },
             "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.item.RolledAffix": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "stat": {
+                    "type": "string",
+                    "enum": [
+                        "ATTRIBUTE",
+                        "VITAL_MAX",
+                        "ATTACK_DAMAGE",
+                        "ARMOR_DEFENSE",
+                        "CRIT_CHANCE_BP",
+                        "DODGE_CHANCE_BP",
+                        "LIFE_LEECH_PERCENT",
+                        "MAGIC_FIND_PERCENT"
+                    ]
+                },
+                "statId": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "id",
+                "stat",
+                "value"
+            ],
             "additionalProperties": false
         }
     }

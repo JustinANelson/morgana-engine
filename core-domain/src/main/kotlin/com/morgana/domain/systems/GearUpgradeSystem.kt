@@ -46,6 +46,7 @@ internal fun WorldSimulation.upgradeGear(characterId: String, cmd: EventCommand.
     val amount = cmd.amount.coerceAtLeast(1)
     val name = ItemRollText.displayName(def, stack.rolls, game.definition.loot, stack.plus)
     if (cmd.kind == GearUpgradeKind.ENHANCE) return enhanceGear(characterId, cmd, cfg, stack, name)
+    if (def.unique && cmd.kind in UNIQUE_REFUSES) return warn("$name is a unique: it takes no sockets or gems and its quality is fixed.")
     if (cmd.kind == GearUpgradeKind.UPGRADE_QUALITY && cfg.quality != null) return raiseQuality(characterId, cmd, cfg, stack, name)
 
     if (cmd.kind == GearUpgradeKind.UPGRADE_LEVEL && cmd.materialItemId <= 0 && def.upgradeCost != null) {
@@ -290,3 +291,6 @@ private fun WorldSimulation.raiseQuality(
     players[characterId] = updated
     return listOf(tellPlayer(updated, message, "GOOD"), WorldSimulationEvent.CharacterUpdated(updated))
 }
+
+/** What a named unique ([com.morgana.domain.item.ItemDefinition.unique]) refuses: its sockets and quality are fixed. */
+private val UNIQUE_REFUSES = setOf(GearUpgradeKind.ADD_SOCKET, GearUpgradeKind.SOCKET_GEM, GearUpgradeKind.UPGRADE_QUALITY)

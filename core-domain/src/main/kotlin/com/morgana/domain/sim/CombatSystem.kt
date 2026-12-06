@@ -96,7 +96,7 @@ internal fun WorldSimulation.tickProjectiles(out: MutableList<WorldSimulationEve
                     }
                     val playersToHit = if (proj.pierce) matchingPlayers else matchingPlayers.take(1)
                     for (targetPlayer in playersToHit) {
-                        applyPvpDamage(attacker, targetPlayer, proj.damage, isCrit = false, out = out)
+                        applyPvpDamage(attacker, targetPlayer, projectileDamageOn(targetPlayer, proj.damage), isCrit = false, out = out)
                         if (proj.weaponType.isNotBlank()) {
                             registerWeaponHit(proj.sourceEntityId, proj.weaponType, out)
                         }
@@ -219,7 +219,7 @@ private fun WorldSimulation.stepFreeProjectile(proj: MapProjectile, mapId: Int, 
             for (target in players.values.toList()) {
                 if (target.id == proj.sourceEntityId || target.id in hitIds || !target.isAlive(game.lifeVitalId) || target.position.mapId != mapId || !canAttackPlayer(attacker, target)) continue
                 if (segmentDistance2(proj.px, proj.py, nx, ny, target.position.pixelX + ts / 2f, target.position.pixelY + ts / 2f) > reach2) continue
-                applyPvpDamage(attacker, target, proj.damage, isCrit = false, out = out)
+                applyPvpDamage(attacker, target, projectileDamageOn(target, proj.damage), isCrit = false, out = out)
                 hitSomething = true
                 hitIds = hitIds + target.id
                 if (!proj.pierce) break
@@ -1428,7 +1428,9 @@ internal fun WorldSimulation.handleNpcKilled(
     val playedDropSounds = mutableSetOf<String>()
     val broadcastDropIds = mutableSetOf<Int>()
     val dropPasses = if (lockout > 0 && killer == null) 0 else 1 + (variant?.bonusDropRolls ?: 0).coerceAtLeast(0)
-    val dropRateMult = (variant?.dropRatePercent ?: 100).coerceAtLeast(1)
+    // Magic find on the killer's gear raises every drop chance by that percent (none: the multiplier, and every roll, stay as they were).
+    val magicFind = killer?.equipment?.totalMagicFindPercent(items, game.definition.gearRules) ?: 0
+    val dropRateMult = ((variant?.dropRatePercent ?: 100) * (100 + magicFind) / 100).coerceAtLeast(1)
     repeat(dropPasses) {
         for (drop in npcDef.drops) {
             // Whole basis points keep the original roll (so older replays are unchanged); only per-million drops use the finer one.
@@ -1676,6 +1678,13 @@ internal fun WorldSimulation.withClassDamage(attacker: CharacterState, damage: I
     val totalPct = game.definition.passiveOf(attacker.classId).damagePercent + eqDmgPct
     return com.morgana.domain.game.ClassPassive.scale(damage, totalPct).coerceAtLeast(if (damage > 0) 1 else 0)
 }
+
+/**
+ * A projectile's [damage] once it lands on a player. The shot's damage was worked out when it was loosed, before anyone stood in
+ * its way, so the target's armour comes off here: half of it, as the game's melee and ranged formulas take it.
+ */
+internal fun WorldSimulation.projectileDamageOn(target: CharacterState, damage: Int): Int =
+    (damage - armorOf(target) / 2).coerceAtLeast(1)
 
 /** The armour a character's gear gives, with class and equipment passives applied. */
 internal fun WorldSimulation.armorOf(player: CharacterState): Int {

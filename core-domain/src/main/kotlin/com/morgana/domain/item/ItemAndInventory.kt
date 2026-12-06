@@ -407,6 +407,13 @@ data class ItemDefinition(
      * mix. Null keeps the single-material behaviour.
      */
     val upgradeCost: UpgradeCost? = null,
+    /**
+     * Affixes this item always carries, whatever rolled (a boss unique's crit, dodge, life leech or magic find). They count like
+     * rolled affixes on worn gear and grow with the item's `+` level. Give the affix ids that do not clash with the loot table's.
+     */
+    val fixedAffixes: List<RolledAffix> = emptyList(),
+    /** A named unique: it takes no sockets or gems and never changes quality (set [rollAffixes] false too); `+` levels still apply. */
+    val unique: Boolean = false,
     /** When > 0 on a consumable, permanently expands the character's bag capacity by this many slots (up to `maxInventorySlots`). */
     val expandInventorySlots: Int = 0,
     /** When > 0 on a consumable, permanently expands the character's bank vault capacity by this many slots (up to `maxBankSlots`). */
@@ -717,7 +724,7 @@ data class EquipmentLoadout(
             val def = itemCatalog[stack.itemId] ?: continue
             val piece = mutableMapOf<String, Int>()
             for ((attr, bonus) in def.attributeBonuses) piece[attr] = (piece[attr] ?: 0) + bonus + rules.qualityBonus(bonus, stack) + rules.plusStat(bonus, stack.plus)
-            for (r in rolledOf(stack, AffixStat.ATTRIBUTE)) piece[r.statId] = (piece[r.statId] ?: 0) + r.value
+            for (r in rolledOf(stack, AffixStat.ATTRIBUTE, itemCatalog)) piece[r.statId] = (piece[r.statId] ?: 0) + r.value
             for (gem in gemsOf(stack, itemCatalog)) {
                 for ((attr, bonus) in gem.attributeBonuses) piece[attr] = (piece[attr] ?: 0) + bonus
             }
@@ -744,7 +751,7 @@ data class EquipmentLoadout(
                 rules.plusDefense(def.armorDefense, stack.plus)
             } else 0
             scaled(
-                def.armorDefense + rules.qualityBonus(def.armorDefense, stack) + plusBonus + rolledOf(stack, AffixStat.ARMOR_DEFENSE).sumOf { it.value } +
+                def.armorDefense + rules.qualityBonus(def.armorDefense, stack) + plusBonus + rolledOf(stack, AffixStat.ARMOR_DEFENSE, itemCatalog).sumOf { it.value } +
                     gemsOf(stack, itemCatalog).sumOf { it.armorDefense },
                 stack, rules
             )
@@ -761,7 +768,7 @@ data class EquipmentLoadout(
                     rules.qualityBonus(def.vitalMaxBonuses[vitalId] ?: 0, stack) +
                     rules.plusStat(def.vitalMaxBonuses[vitalId] ?: 0, stack.plus) +
                     plusBonus +
-                    rolledOf(stack, AffixStat.VITAL_MAX).filter { it.statId == vitalId }.sumOf { it.value.toLong() },
+                    rolledOf(stack, AffixStat.VITAL_MAX, itemCatalog).filter { it.statId == vitalId }.sumOf { it.value.toLong() },
                 stack, rules
             )
         }
@@ -788,20 +795,21 @@ data class EquipmentLoadout(
         val plusBonus = if (def.type == ItemType.WEAPON || def.attackDamage > 0) {
             rules.plusDamage(def.attackDamage, stack.plus)
         } else 0
-        return rules.qualityBonus(def.attackDamage, stack) + plusBonus + rolledOf(stack, AffixStat.ATTACK_DAMAGE).sumOf { it.value } + gemsOf(stack, itemCatalog).sumOf { it.attackDamage }
+        return rules.qualityBonus(def.attackDamage, stack) + plusBonus + rolledOf(stack, AffixStat.ATTACK_DAMAGE, itemCatalog).sumOf { it.value } + gemsOf(stack, itemCatalog).sumOf { it.attackDamage }
     }
 
     /** Sum of all worn, unbroken rolled affixes matching [stat]. */
     fun rolledStatTotal(stat: AffixStat, itemCatalog: Map<Int, ItemDefinition>, rules: GearRules = GearRules.DEFAULT): Int =
-        counted(rules).sumOf { stack -> scaled(rolledOf(stack, stat).sumOf { it.value }, stack, rules) }
+        counted(rules).sumOf { stack -> scaled(rolledOf(stack, stat, itemCatalog).sumOf { it.value }, stack, rules) }
 
     fun totalCritBonusBp(itemCatalog: Map<Int, ItemDefinition>, rules: GearRules = GearRules.DEFAULT): Int = rolledStatTotal(AffixStat.CRIT_CHANCE_BP, itemCatalog, rules)
     fun totalDodgeBonusBp(itemCatalog: Map<Int, ItemDefinition>, rules: GearRules = GearRules.DEFAULT): Int = rolledStatTotal(AffixStat.DODGE_CHANCE_BP, itemCatalog, rules)
     fun totalLifeLeechPercent(itemCatalog: Map<Int, ItemDefinition>, rules: GearRules = GearRules.DEFAULT): Int = rolledStatTotal(AffixStat.LIFE_LEECH_PERCENT, itemCatalog, rules).coerceAtLeast(0)
     fun totalMagicFindPercent(itemCatalog: Map<Int, ItemDefinition>, rules: GearRules = GearRules.DEFAULT): Int = rolledStatTotal(AffixStat.MAGIC_FIND_PERCENT, itemCatalog, rules).coerceAtLeast(0)
 
-    private fun rolledOf(stack: ItemStack, stat: AffixStat): List<RolledAffix> =
-        stack.rolls?.affixes.orEmpty().filter { it.stat == stat }
+    /** The stack's rolled affixes plus its item's fixed ones ([ItemDefinition.fixedAffixes]) that match [stat]. */
+    private fun rolledOf(stack: ItemStack, stat: AffixStat, itemCatalog: Map<Int, ItemDefinition>): List<RolledAffix> =
+        (stack.rolls?.affixes.orEmpty() + itemCatalog[stack.itemId]?.fixedAffixes.orEmpty()).filter { it.stat == stat }
 
     /** Worn slots that are not one of the classic nine (game-defined slots), by id so the order is stable. */
     private fun customSlotsInOrder(): List<EquipmentSlot> =

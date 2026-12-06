@@ -149,4 +149,32 @@ class BuildSystemsAndAffixesTest {
         val afterHp = sim.players["h1"]!!.vitals.getValue("hp").cur
         assertTrue(afterHp > 20, "life leech affix healed attacker on landed hit (hp=$afterHp)")
     }
+
+    @Test
+    fun `a unique's fixed affixes count when worn, add to its rolled ones and need no rolls`() {
+        val items = mapOf(
+            1 to ItemDefinition(
+                id = 1, name = "Clarent", type = ItemType.WEAPON, attackDamage = 100, rollAffixes = false, unique = true,
+                fixedAffixes = listOf(
+                    RolledAffix("u_crit", AffixStat.CRIT_CHANCE_BP, value = 1000),
+                    RolledAffix("u_leech", AffixStat.LIFE_LEECH_PERCENT, value = 5),
+                    RolledAffix("u_dodge", AffixStat.DODGE_CHANCE_BP, value = 600),
+                    RolledAffix("u_mf", AffixStat.MAGIC_FIND_PERCENT, value = 20),
+                    RolledAffix("u_str", AffixStat.ATTRIBUTE, statId = "str", value = 7)
+                )
+            ),
+            2 to ItemDefinition(id = 2, name = "Keen Ring", type = ItemType.RING)
+        )
+        val plain = EquipmentLoadout(mapOf(EquipmentSlot.WEAPON to ItemStack(itemId = 1, amount = 1)))
+        assertEquals(1000, plain.totalCritBonusBp(items))
+        assertEquals(5, plain.totalLifeLeechPercent(items))
+        assertEquals(600, plain.totalDodgeBonusBp(items))
+        assertEquals(20, plain.totalMagicFindPercent(items))
+        assertEquals(7, plain.totalAttributeBonuses(items)["str"])
+
+        val ring = ItemStack(itemId = 2, amount = 1, rolls = ItemRolls(rarity = "rare", itemLevel = 5, affixes = listOf(RolledAffix("keen", AffixStat.CRIT_CHANCE_BP, value = 300))))
+        val both = EquipmentLoadout(mapOf(EquipmentSlot.WEAPON to ItemStack(itemId = 1, amount = 1), EquipmentSlot.RING to ring))
+        assertEquals(1300, both.totalCritBonusBp(items))
+        assertEquals(0, EquipmentLoadout(emptyMap()).totalCritBonusBp(items))
+    }
 }

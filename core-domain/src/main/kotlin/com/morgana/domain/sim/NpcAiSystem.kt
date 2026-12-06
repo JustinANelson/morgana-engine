@@ -609,6 +609,12 @@ private fun WorldSimulation.npcStrike(npc: MapNpcInstance, npcDef: com.morgana.d
         val effLevel = (rolledVariant(cur)?.effectiveLevel(npcDef.level) ?: npcDef.level) + npcLevelShift(cur)
         LevelOffsetRules.scaleNpcDamageToPlayer(baseHit, target.level, effLevel)
     } else baseHit
+    // Dodge from gear (rolled or a unique's fixed affix), at most half of all blows. No roll is drawn without it, so older replays are unchanged.
+    val dodgeBp = target.equipment.totalDodgeBonusBp(items, game.definition.gearRules).coerceIn(0, MAX_GEAR_DODGE_BP)
+    if (dodgeBp > 0 && rng.rollBasisPoints(dodgeBp)) {
+        out.add(WorldSimulationEvent.FloatingTextEmitted(mapId = map.id, tileX = target.position.tileX, tileY = target.position.tileY, text = "Dodge", category = "MISS_DODGE", colorHex = "#A3E635"))
+        return cur
+    }
     val dmg = actionDefence(target, cur.tileX, cur.tileY, scaledHit, out)
     val lifeId = game.lifeVitalId
     val curLife = target.vitals[lifeId]?.cur ?: 0
@@ -701,3 +707,6 @@ internal fun WorldSimulation.canNpcStepTo(map: MapDefinition, from: TileCoord, t
     } ?: false
     return !occupiedByNpc
 }
+
+/** The most a character's gear can raise their chance to dodge a monster's melee blow: 50%. */
+private const val MAX_GEAR_DODGE_BP = 5_000
