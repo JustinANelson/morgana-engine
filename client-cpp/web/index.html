@@ -407,6 +407,21 @@
       margin: 0;
       flex: 1 1 auto;
     }
+    #name-editor {
+      position: fixed;
+      display: none;
+      z-index: 40;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0 8px;
+      min-height: 0;
+      border: 2px solid #5a8cdc;
+      border-radius: 4px;
+      background: #0c0f18;
+      color: #ffffff;
+      font: 14px monospace;
+      outline: none;
+    }
   </style>
 </head>
 <body>
@@ -431,6 +446,9 @@
       <button id="touch-toggle" type="button" aria-label="Toggle touch controls">Touch</button>
       <button id="logout-btn" type="button" aria-label="Log out" style="background:rgba(130,36,44,0.88);border-color:#8f3a44;">Log Out</button>
     </div>
+
+    <!-- The character name box of the creation form: a real text box laid over the one the game draws. -->
+    <input id="name-editor" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Character name" />
 
     <form id="mobile-chat">
       <input id="mobile-chat-input" type="text" maxlength="120" placeholder="Say something..." autocomplete="off" />
@@ -880,7 +898,99 @@
       }
     }
 
-    canvas.addEventListener('click', () => canvas.focus());
+    // Character name box. The game reports where it draws the box every frame the creation form is up
+    // (__morganaNameBoxState); a tap or click there opens this text box inside the gesture itself, which
+    // phones need before they show their keyboard. Keys typed here stay here: SDL listens on the window
+    // and would otherwise type each letter a second time.
+    const nameEditor = document.getElementById('name-editor');
+    const nameBox = { visible: false, x: 0, y: 0, w: 0, h: 0, text: '' };
+    let nameEditorOpen = false;
+
+    function placeNameEditor() {
+      const r = canvas.getBoundingClientRect();
+      nameEditor.style.left = `${r.left + nameBox.x}px`;
+      nameEditor.style.top = `${r.top + nameBox.y}px`;
+      nameEditor.style.width = `${nameBox.w}px`;
+      nameEditor.style.height = `${nameBox.h}px`;
+    }
+
+    function openNameEditor(text, maxLen) {
+      if (maxLen) nameEditor.maxLength = maxLen;
+      if (!nameEditorOpen) {
+        nameEditor.value = text ?? nameBox.text;
+        nameEditorOpen = true;
+      }
+      placeNameEditor();
+      nameEditor.style.display = 'block';
+      nameEditor.focus({ preventScroll: true });
+      const end = nameEditor.value.length;
+      nameEditor.setSelectionRange?.(end, end);
+    }
+
+    function closeNameEditor(tellGame) {
+      if (!nameEditorOpen) return;
+      nameEditorOpen = false;
+      nameEditor.style.display = 'none';
+      if (document.activeElement === nameEditor) nameEditor.blur();
+      if (tellGame) wasmMod?._morgana_name_box_closed?.();
+      canvas.focus();
+    }
+
+    function inNameBox(clientX, clientY) {
+      if (!nameBox.visible) return false;
+      const r = canvas.getBoundingClientRect();
+      const x = clientX - r.left;
+      const y = clientY - r.top;
+      return x >= nameBox.x && x <= nameBox.x + nameBox.w && y >= nameBox.y && y <= nameBox.y + nameBox.h;
+    }
+
+    window.__morganaNameBoxState = (visible, x, y, w, h, text) => {
+      nameBox.visible = !!visible;
+      Object.assign(nameBox, { x, y, w, h, text });
+      if (!nameBox.visible) closeNameEditor(false);
+      else if (nameEditorOpen) placeNameEditor();
+    };
+    window.__morganaEditName = (text, maxLen, x, y, w, h) => {
+      Object.assign(nameBox, { visible: true, x, y, w, h });
+      openNameEditor(text, maxLen);
+    };
+    window.__morganaEndEditName = () => closeNameEditor(false);
+
+    nameEditor.addEventListener('input', () => {
+      if (wasmMod?.ccall) wasmMod.ccall('morgana_set_char_name', null, ['string'], [nameEditor.value]);
+    });
+    for (const type of ['keydown', 'keyup', 'keypress']) {
+      nameEditor.addEventListener(type, (e) => {
+        e.stopPropagation();
+        if (type !== 'keydown') return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (wasmMod?.ccall) {
+            wasmMod.ccall('morgana_set_char_name', null, ['string'], [nameEditor.value]);
+            wasmMod.ccall('morgana_submit_char_name', null, [], []);
+          }
+        } else if (e.key === 'Escape' || e.key === 'Tab') {
+          e.preventDefault();
+          closeNameEditor(true);
+        }
+      });
+    }
+    // Losing focus (a tap elsewhere, the phone keyboard dismissed) closes it, unless focus came straight back.
+    nameEditor.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (nameEditorOpen && document.activeElement !== nameEditor) closeNameEditor(true);
+      }, 0);
+    });
+    canvas.addEventListener('touchend', (e) => {
+      const t = e.changedTouches?.[0];
+      if (t && inNameBox(t.clientX, t.clientY)) openNameEditor();
+    });
+    window.addEventListener('resize', () => { if (nameEditorOpen) placeNameEditor(); });
+
+    canvas.addEventListener('click', (e) => {
+      if (inNameBox(e.clientX, e.clientY)) openNameEditor();
+      else canvas.focus();
+    });
     fsBtn.addEventListener('click', () => {
       const app = document.getElementById('app');
       if (!document.fullscreenElement) app.requestFullscreen?.();

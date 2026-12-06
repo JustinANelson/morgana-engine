@@ -263,6 +263,10 @@ struct AppContext {
     int selectedCharIdx = 0;
     bool creatingChar = false;
     std::string newCharName;
+    // The creation form's name box has the keyboard: typed text goes into the name and letter
+    // shortcuts are off. On the web the page shows a real text box over it instead (see __morganaEditName).
+    bool nameFocused = false;
+    bool nameBoxPublished = false;  // web: the page has been told where the name box is
     int selectedClassIdx = 0;
     std::uint64_t lastPingSentMs = 0;
     bool charSyncedOnce = false;
@@ -349,8 +353,128 @@ struct AppContext {
         }
     }
 
+    // Character names follow the server's rules (CharacterNames): 2-20 letters, digits, spaces, ' - _.
+    static constexpr std::size_t kCharNameMax = 20;
+    static bool isCharNameChar(char ch) {
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+            ch == ' ' || ch == '\'' || ch == '-' || ch == '_';
+    }
+
+    void setCharName(const std::string& text) {
+        newCharName.clear();
+        for (char ch : text) {
+            if (newCharName.size() >= kCharNameMax) break;
+            if (isCharNameChar(ch)) newCharName.push_back(ch);
+        }
+    }
+
+    void appendCharName(const std::string& text) { setCharName(newCharName + text); }
+
+    // Opens the name box for typing. On the web a real text box is laid over it, which also
+    // brings up the on-screen keyboard on phones and tablets.
+    void focusNameBox(const SDL_FRect& box) {
+        nameFocused = true;
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ window.__morganaEditName?.(UTF8ToString($0), $1, $2, $3, $4, $5); },
+            newCharName.c_str(), static_cast<int>(kCharNameMax), box.x, box.y, box.w, box.h);
+#else
+        (void)box;
+#endif
+    }
+
+    void blurNameBox() {
+        if (!nameFocused) return;
+        nameFocused = false;
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ window.__morganaEndEditName?.(); });
+#endif
+    }
+
+    void startCreating() {
+        creatingChar = true;
+        statusBanner.clear();
+        if (appearanceCatalog.has_value()) {
+            choice = appearanceCatalog->normalize(choice);
+            localBaseLayers = appearanceCatalog->resolveBaseLayers(choice);
+            clearPreview();
+        }
+    }
+
+    void stopCreating() {
+        blurNameBox();
+        creatingChar = false;
+    }
+
+    void cycleChoice(std::string& idField, const auto& options, int delta) {
+        if (options.empty()) return;
+        int cur = 0;
+        for (int i = 0; i < static_cast<int>(options.size()); ++i) {
+            if (options[static_cast<std::size_t>(i)].id == idField) { cur = i; break; }
+        }
+        const int n = static_cast<int>(options.size());
+        idField = options[static_cast<std::size_t>(((cur + delta) % n + n) % n)].id;
+        applyAppearanceChange();
+    }
+
+    // Row 0 is the class; rows 1-7 are skin, hair, hair colour, shirt, shirt colour, pants, pants colour.
+    void cycleCreateRow(int row, int delta) {
+        if (row == 0) {
+            const int n = static_cast<int>(charList.classes.size());
+            if (n > 0) selectedClassIdx = ((selectedClassIdx + delta) % n + n) % n;
+            return;
+        }
+        if (!appearanceCatalog.has_value()) return;
+        auto& cat = *appearanceCatalog;
+        switch (row) {
+            case 1: cycleChoice(choice.skinColorId, cat.skinTones, delta); break;
+            case 2: cycleChoice(choice.hairStyleId, cat.hairStyles, delta); break;
+            case 3: cycleChoice(choice.hairColorId, cat.hairColors, delta); break;
+            case 4: cycleChoice(choice.shirtStyleId, cat.shirtStyles, delta); break;
+            case 5: cycleChoice(choice.shirtColorId, cat.shirtColors, delta); break;
+            case 6: cycleChoice(choice.pantsStyleId, cat.pantsStyles, delta); break;
+            case 7: cycleChoice(choice.pantsColorId, cat.pantsColors, delta); break;
+            default: break;
+        }
+    }
+
+    // The label and current value of a creation row (see cycleCreateRow); empty label = row not shown.
+    std::pair<std::string, std::string> createRowText(int row) const {
+        auto nameOf = [](const auto& options, const std::string& id) -> std::string {
+            for (const auto& o : options) if (o.id == id) return o.name.empty() ? o.id : o.name;
+            return options.empty() ? std::string() : (options.front().name.empty() ? options.front().id : options.front().name);
+        };
+        if (row == 0) {
+            if (charList.classes.empty()) return {"Class", "Adventurer"};
+            const int ci = std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1);
+            return {"Class", charList.classes[static_cast<std::size_t>(ci)].name};
+        }
+        if (!appearanceCatalog.has_value()) return {"", ""};
+        const auto& cat = *appearanceCatalog;
+        switch (row) {
+            case 1: return cat.skinTones.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Skin"), nameOf(cat.skinTones, choice.skinColorId)};
+            case 2: return cat.hairStyles.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Hair"), nameOf(cat.hairStyles, choice.hairStyleId)};
+            case 3: return cat.hairColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Hair Color"), nameOf(cat.hairColors, choice.hairColorId)};
+            case 4: return cat.shirtStyles.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Shirt"), nameOf(cat.shirtStyles, choice.shirtStyleId)};
+            case 5: return cat.shirtColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Shirt Color"), nameOf(cat.shirtColors, choice.shirtColorId)};
+            case 6: return cat.pantsStyles.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Pants"), nameOf(cat.pantsStyles, choice.pantsStyleId)};
+            case 7: return cat.pantsColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Pants Color"), nameOf(cat.pantsColors, choice.pantsColorId)};
+            default: return {"", ""};
+        }
+    }
+
     void sendCreateCharacter() {
-        if (!online || !ws.isConnected() || newCharName.empty()) return;
+        // Trim the ends the way the server does, and say what is wrong instead of doing nothing.
+        while (!newCharName.empty() && newCharName.back() == ' ') newCharName.pop_back();
+        while (!newCharName.empty() && newCharName.front() == ' ') newCharName.erase(newCharName.begin());
+        if (newCharName.size() < 2) {
+            statusBanner = "Type a name for your character (2 to 20 letters).";
+            return;
+        }
+        if (!online || !ws.isConnected()) {
+            statusBanner = "Not connected to the server.";
+            return;
+        }
+        blurNameBox();
         int classId = 1;
         int spriteId = 0;
         if (!charList.classes.empty()) {
@@ -951,13 +1075,19 @@ struct AppContext {
                             statusBanner = "Entering world as " + matchedPreferred->name + "...";
                             screen = ClientScreen::CONNECTING;
                         } else {
+                            // A refused create comes back as a fresh list with the reason in its message:
+                            // stay on the form (keeping the name and look) so the player can fix it.
+                            const bool wasCreating = creatingChar;
                             screen = ClientScreen::CHARACTER_SELECT;
-                            selectedCharIdx = 0;
-                            creatingChar = cl.characters.empty();
-                            if (!preferredChar.empty()) {
-                                newCharName = preferredChar;
-                            } else if (newCharName.empty()) {
-                                newCharName = username;
+                            selectedCharIdx = std::clamp(selectedCharIdx, 0, std::max(0, static_cast<int>(cl.characters.size()) - 1));
+                            const bool canCreate = static_cast<int>(cl.characters.size()) < cl.maxCharacters;
+                            if (cl.characters.empty() || (wasCreating && !cl.message.empty() && canCreate)) {
+                                startCreating();
+                            } else {
+                                stopCreating();
+                            }
+                            if (!preferredChar.empty() && newCharName.empty()) {
+                                setCharName(preferredChar);
                             }
                         }
                     } else if (std::holds_alternative<protocol::ChatBroadcastPacket>(pkt)) {
@@ -1041,6 +1171,11 @@ struct AppContext {
                 }
             }
             worldState.pendingSounds.clear();
+        } else if (online && !ws.isActive() && screen == ClientScreen::CHARACTER_SELECT) {
+            // Lost while choosing: say so instead of leaving a form whose buttons can no longer do anything.
+            stopCreating();
+            screen = ClientScreen::AUTH_FAILED;
+            statusBanner = "The connection to the server was lost. Please sign in again.";
         } else if (online && !ws.isActive() && screen == ClientScreen::CONNECTING) {
             screen = ClientScreen::AUTH_FAILED;
             if (statusBanner.empty() || statusBanner.rfind("Authenticating", 0) == 0) {
@@ -1055,7 +1190,12 @@ struct AppContext {
             }
         }
 
-        const bool wantTextInput = (screen == ClientScreen::CHARACTER_SELECT && creatingChar) ||
+#ifdef __EMSCRIPTEN__
+        const bool nameTyping = false;  // the page's own text box takes the name (see __morganaEditName)
+#else
+        const bool nameTyping = nameFocused;
+#endif
+        const bool wantTextInput = (screen == ClientScreen::CHARACTER_SELECT && creatingChar && nameTyping) ||
             (screen == ClientScreen::IN_WORLD && (chatOpen || worldState.activeTextInput.has_value() ||
              (worldState.activePluginWindow.has_value() && !worldState.activePluginWindow->inputs.empty())));
         if (wantTextInput && !textInputActive) {
@@ -1165,10 +1305,12 @@ struct AppContext {
         SDL_GetWindowSizeInPixels(window, &pw, &ph);
 
         const float panelW = std::min(780.0f, static_cast<float>(sw) - 24.0f);
-        const float panelH = std::min(440.0f, static_cast<float>(sh) - 24.0f);
+        const bool createForm = screen == ClientScreen::CHARACTER_SELECT && creatingChar;
+        const float panelH = std::min(createForm ? 520.0f : 440.0f, static_cast<float>(sh) - 24.0f);
         const float panelX = std::max(12.0f, (static_cast<float>(sw) - panelW) * 0.5f);
         const float panelY = std::max(12.0f, (static_cast<float>(sh) - panelH) * 0.5f);
-        const float leftW = std::clamp((panelW - 64.0f) * 0.46f, 150.0f, 340.0f);
+        const float leftW = createForm ? std::clamp((panelW - 64.0f) * 0.3f, 150.0f, 220.0f)
+                                       : std::clamp((panelW - 64.0f) * 0.46f, 150.0f, 340.0f);
         const float rightW = std::max(140.0f, panelW - 64.0f - leftW);
         const float innerH = std::max(160.0f, panelH - 150.0f);
         const SDL_FRect leftRect{panelX + 24.0f, panelY + 76.0f, leftW, innerH};
@@ -1178,6 +1320,13 @@ struct AppContext {
         const SDL_FRect playBtnRect{panelX + 24.0f, btnY, halfBtnW, 44.0f};
         const SDL_FRect newBtnRect{panelX + 24.0f + halfBtnW + 12.0f, btnY, halfBtnW, 44.0f};
         const SDL_FRect createBtnRect{rightRect.x + 12.0f, btnY, std::min(180.0f, rightW - 24.0f), 44.0f};
+        // The creation form (inside rightRect): a name box, then rows of "<  value  >" (class, then the look).
+        const SDL_FRect nameBoxRect{rightRect.x + 16.0f, rightRect.y + 34.0f, std::min(300.0f, rightW - 32.0f), 30.0f};
+        constexpr int kCreateRows = 8;
+        auto createRowY = [&](int row) { return rightRect.y + 76.0f + static_cast<float>(row) * 30.0f; };
+        auto createPrevRect = [&](int row) { return SDL_FRect{rightRect.x + 108.0f, createRowY(row), 26.0f, 24.0f}; };
+        auto createNextRect = [&](int row) { return SDL_FRect{rightRect.x + 250.0f, createRowY(row), 26.0f, 24.0f}; };
+        const SDL_FRect randomizeBtnRect{createBtnRect.x + createBtnRect.w + 12.0f, btnY, 140.0f, 44.0f};
 
         // Precompute In-World Dialogue, Inventory, Character, Shop & Hotbar rects for click/tap hit-testing
         const float dlgW = std::min(640.0f, static_cast<float>(sw) - 24.0f);
@@ -1965,23 +2114,45 @@ struct AppContext {
         };
 
         auto handleCharSelectTap = [&](float mx, float my) {
+            if (creatingChar) {
+                if (pointInRect(mx, my, nameBoxRect)) {
+                    focusNameBox(nameBoxRect);
+                    return;
+                }
+                blurNameBox();
+                for (int row = 0; row < kCreateRows; ++row) {
+                    if (createRowText(row).first.empty()) continue;
+                    if (pointInRect(mx, my, createPrevRect(row))) { cycleCreateRow(row, -1); return; }
+                    if (pointInRect(mx, my, createNextRect(row))) { cycleCreateRow(row, +1); return; }
+                }
+                if (pointInRect(mx, my, createBtnRect)) { sendCreateCharacter(); return; }
+                if (appearanceCatalog.has_value() && pointInRect(mx, my, randomizeBtnRect)) {
+                    randomizeAppearance();
+                    return;
+                }
+            }
             if (!charList.characters.empty()) {
                 for (int i = 0; i < static_cast<int>(charList.characters.size()); ++i) {
                     SDL_FRect rowRect{leftRect.x + 8.0f, leftRect.y + 8.0f + i * 52.0f, leftRect.w - 16.0f, 44.0f};
                     if (pointInRect(mx, my, rowRect)) {
                         selectedCharIdx = i;
-                        creatingChar = false;
+                        stopCreating();
                     }
                 }
-                if (pointInRect(mx, my, playBtnRect)) {
+                if (!creatingChar && pointInRect(mx, my, playBtnRect)) {
                     sendChooseSelected();
                 }
             }
+            const bool canCreate = static_cast<int>(charList.characters.size()) < charList.maxCharacters;
             if (pointInRect(mx, my, newBtnRect)) {
-                creatingChar = !creatingChar;
-                if (creatingChar && newCharName.empty()) newCharName = username;
-            } else if (creatingChar && pointInRect(mx, my, createBtnRect)) {
-                sendCreateCharacter();
+                if (creatingChar) {
+                    if (!charList.characters.empty()) stopCreating();
+                } else if (canCreate) {
+                    startCreating();
+                    focusNameBox(nameBoxRect);
+                } else {
+                    statusBanner = "This account already has the most characters allowed.";
+                }
             }
         };
 
@@ -1995,40 +2166,47 @@ struct AppContext {
                 SDL_CloseGamepad(gamepad);
                 gamepad = nullptr;
             } else if (screen == ClientScreen::CHARACTER_SELECT) {
-                if (ev.type == SDL_EVENT_TEXT_INPUT && creatingChar) {
-                    const std::string added = ev.text.text ? ev.text.text : "";
-                    for (char ch : added) {
-                        if (ch >= 32 && ch < 127 && newCharName.size() < 16) {
-                            newCharName.push_back(ch);
-                        }
-                    }
+                if (ev.type == SDL_EVENT_TEXT_INPUT && creatingChar && nameFocused) {
+                    appendCharName(ev.text.text ? ev.text.text : "");
                 } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
                     handleCharSelectTap(ev.button.x, ev.button.y);
                 } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
                     handleCharSelectTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh));
                 } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
                     if (ev.key.key == SDLK_ESCAPE) {
-                        if (creatingChar && !charList.characters.empty()) {
-                            creatingChar = false;
+                        // Esc leaves the name box first, then the form, then (with nothing open) quits.
+                        if (creatingChar && nameFocused) {
+                            blurNameBox();
+                        } else if (creatingChar && !charList.characters.empty()) {
+                            stopCreating();
                         } else {
                             running = false;
                         }
                     } else if (creatingChar) {
-                        if (ev.key.key == SDLK_BACKSPACE && !newCharName.empty()) {
-                            newCharName.pop_back();
-                        } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
+                        if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
                             sendCreateCharacter();
+                        } else if (nameFocused) {
+                            // Typing a name: letters arrive as text input, so no letter shortcuts here.
+                            if (ev.key.key == SDLK_BACKSPACE && !newCharName.empty()) {
+                                newCharName.pop_back();
+                            } else if (ev.key.key == SDLK_TAB) {
+                                blurNameBox();
+                            } else if (ev.key.key == SDLK_V && (ev.key.mod & SDL_KMOD_CTRL)) {
+                                if (char* clip = SDL_GetClipboardText()) {
+                                    appendCharName(clip);
+                                    SDL_free(clip);
+                                }
+                            }
                         } else if ((ev.key.key == SDLK_TAB || ev.key.key == SDLK_RIGHT) && !charList.classes.empty()) {
-                            selectedClassIdx = (selectedClassIdx + 1) % static_cast<int>(charList.classes.size());
+                            cycleCreateRow(0, +1);
                         } else if (ev.key.key == SDLK_LEFT && !charList.classes.empty()) {
-                            selectedClassIdx = (selectedClassIdx + static_cast<int>(charList.classes.size()) - 1) %
-                                static_cast<int>(charList.classes.size());
-                        } else if (ev.key.key == SDLK_H && appearanceCatalog.has_value() && !appearanceCatalog->hairStyles.empty()) {
-                            hairIdx = (hairIdx + 1) % static_cast<int>(appearanceCatalog->hairStyles.size());
-                            choice.hairStyleId = appearanceCatalog->hairStyles[static_cast<std::size_t>(hairIdx)].id;
-                            applyAppearanceChange();
+                            cycleCreateRow(0, -1);
+                        } else if (ev.key.key == SDLK_H) {
+                            cycleCreateRow(2, +1);
                         } else if (ev.key.key == SDLK_C) {
                             randomizeAppearance();
+                        } else if (ev.key.key == SDLK_N) {
+                            focusNameBox(nameBoxRect);
                         }
                     } else {
                         if (ev.key.key == SDLK_UP && !charList.characters.empty()) {
@@ -2038,9 +2216,10 @@ struct AppContext {
                             selectedCharIdx = (selectedCharIdx + 1) % static_cast<int>(charList.characters.size());
                         } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
                             sendChooseSelected();
-                        } else if (ev.key.key == SDLK_N) {
-                            creatingChar = true;
-                            if (newCharName.empty()) newCharName = username;
+                        } else if (ev.key.key == SDLK_N &&
+                                   static_cast<int>(charList.characters.size()) < charList.maxCharacters) {
+                            startCreating();
+                            focusNameBox(nameBoxRect);
                         }
                     }
                 }
@@ -2390,6 +2569,16 @@ struct AppContext {
         SDL_SetRenderScale(renderer, dpiScaleX, dpiScaleY);
         SDL_SetRenderDrawColor(renderer, 16, 20, 28, 255);
         SDL_RenderClear(renderer);
+        if (!(screen == ClientScreen::CHARACTER_SELECT && creatingChar)) {
+            // The creation form is gone (character made, cancelled, signed out): close its name box.
+            nameFocused = false;
+#ifdef __EMSCRIPTEN__
+            if (nameBoxPublished) {
+                nameBoxPublished = false;
+                EM_ASM({ window.__morganaNameBoxState?.(0, 0, 0, 0, 0, ""); window.__morganaEndEditName?.(); });
+            }
+#endif
+        }
 
         if (screen == ClientScreen::CONNECTING || screen == ClientScreen::AUTH_FAILED) {
             const float boxW = 640.0f;
@@ -2424,7 +2613,7 @@ struct AppContext {
             drawPanel(renderer, leftRect, 16, 20, 30, 230);
             if (charList.characters.empty()) {
                 SDL_SetRenderDrawColor(renderer, 170, 185, 210, 255);
-                drawScaledDebugText(renderer, leftRect.x + 18.0f, leftRect.y + 24.0f, 1.0f, "No characters yet. Create one on the right!");
+                drawScaledDebugText(renderer, leftRect.x + 18.0f, leftRect.y + 24.0f, 1.0f, "No characters yet.");
             } else {
                 for (int i = 0; i < static_cast<int>(charList.characters.size()); ++i) {
                     const auto& c = charList.characters[static_cast<std::size_t>(i)];
@@ -2444,14 +2633,16 @@ struct AppContext {
                 }
             }
 
-            if (!charList.characters.empty()) {
+            if (!charList.characters.empty() && !creatingChar) {
                 drawPanel(renderer, playBtnRect, 40, 110, 72, 245);
                 SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                drawScaledDebugText(renderer, playBtnRect.x + 18.0f, playBtnRect.y + 17.0f, 1.0f, "[ Play (Enter) ]");
+                drawScaledDebugText(renderer, playBtnRect.x + 18.0f, playBtnRect.y + 17.0f, 1.0f, "Play (Enter)");
             }
-            drawPanel(renderer, newBtnRect, 45, 64, 96, 245);
-            SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-            drawScaledDebugText(renderer, newBtnRect.x + 16.0f, newBtnRect.y + 17.0f, 1.0f, "[ + New (N) ]");
+            if (!creatingChar || !charList.characters.empty()) {
+                drawPanel(renderer, newBtnRect, 45, 64, 96, 245);
+                SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                drawScaledDebugText(renderer, newBtnRect.x + 16.0f, newBtnRect.y + 17.0f, 1.0f, creatingChar ? "Cancel" : "+ New (N)");
+            }
 
             drawPanel(renderer, rightRect, 16, 20, 30, 230);
 
@@ -2459,23 +2650,59 @@ struct AppContext {
                 SDL_SetRenderDrawColor(renderer, 235, 240, 255, 255);
                 drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 14.0f, 1.0f, "Create New Character");
 
-                const SDL_FRect nameBox{rightRect.x + 16.0f, rightRect.y + 38.0f, 220.0f, 28.0f};
-                drawPanel(renderer, nameBox, 12, 15, 24, 255);
-                SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
-                drawScaledDebugText(renderer, nameBox.x + 8.0f, nameBox.y + 10.0f, 1.0f, "Name: " + newCharName + "_");
-
-                std::string classLabel = "Adventurer";
-                if (!charList.classes.empty()) {
-                    const int ci = std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1);
-                    classLabel = charList.classes[static_cast<std::size_t>(ci)].name;
+                // Name box: click to type. Shows a caret while it has the keyboard.
+                if (nameFocused) {
+                    drawPanel(renderer, SDL_FRect{nameBoxRect.x - 2.0f, nameBoxRect.y - 2.0f, nameBoxRect.w + 4.0f, nameBoxRect.h + 4.0f}, 90, 140, 220, 255);
                 }
-                SDL_SetRenderDrawColor(renderer, 185, 205, 235, 255);
-                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 82.0f, 1.0f, "Class (Tab): " + classLabel);
-                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 104.0f, 1.0f, "Hair (H) | Randomize (C)");
+                drawPanel(renderer, nameBoxRect, 12, 15, 24, 255);
+                const bool caretOn = nameFocused && ((SDL_GetTicks() / 500) % 2 == 0);
+                if (newCharName.empty() && !nameFocused) {
+                    SDL_SetRenderDrawColor(renderer, 130, 145, 170, 255);
+                    drawScaledDebugText(renderer, nameBoxRect.x + 8.0f, nameBoxRect.y + 11.0f, 1.0f, "Click here to type a name");
+                } else {
+                    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+                    drawScaledDebugText(renderer, nameBoxRect.x + 8.0f, nameBoxRect.y + 11.0f, 1.0f, newCharName + (caretOn ? "_" : ""));
+                }
+#ifdef __EMSCRIPTEN__
+                // Tell the page where the name box is (the layout changes when the form opens or the window
+                // resizes), so a tap on it can open the page's text box inside the tap itself: phones only
+                // show their keyboard for a text box focused during the user's own gesture.
+                EM_ASM({ window.__morganaNameBoxState?.(1, $0, $1, $2, $3, UTF8ToString($4)); },
+                    nameBoxRect.x, nameBoxRect.y, nameBoxRect.w, nameBoxRect.h, newCharName.c_str());
+                nameBoxPublished = true;
+#endif
+
+                // Class and look: "Label   <  value  >".
+                for (int row = 0; row < kCreateRows; ++row) {
+                    const auto [label, value] = createRowText(row);
+                    if (label.empty()) continue;
+                    const float ry = createRowY(row);
+                    SDL_SetRenderDrawColor(renderer, 185, 205, 235, 255);
+                    drawScaledDebugText(renderer, rightRect.x + 16.0f, ry + 8.0f, 1.0f, label);
+                    const SDL_FRect prevR = createPrevRect(row);
+                    const SDL_FRect nextR = createNextRect(row);
+                    drawPanel(renderer, prevR, 34, 48, 74, 235);
+                    drawPanel(renderer, nextR, 34, 48, 74, 235);
+                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                    drawScaledDebugText(renderer, prevR.x + 9.0f, prevR.y + 8.0f, 1.0f, "<");
+                    drawScaledDebugText(renderer, nextR.x + 9.0f, nextR.y + 8.0f, 1.0f, ">");
+                    const float valueW = nextR.x - (prevR.x + prevR.w);
+                    const std::string shown = value.size() > 13 ? value.substr(0, 12) + "." : value;
+                    const float tx = prevR.x + prevR.w + (valueW - static_cast<float>(shown.size()) * 8.0f) * 0.5f;
+                    drawScaledDebugText(renderer, tx, ry + 8.0f, 1.0f, shown);
+                }
+                SDL_SetRenderDrawColor(renderer, 130, 145, 170, 255);
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, createRowY(kCreateRows) + 8.0f, 1.0f,
+                    charList.characters.empty() ? "Enter: create" : "Enter: create   Esc: back");
 
                 drawPanel(renderer, createBtnRect, 48, 120, 80, 245);
                 SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                drawScaledDebugText(renderer, createBtnRect.x + 20.0f, createBtnRect.y + 13.0f, 1.0f, "[ Create (Enter) ]");
+                drawScaledDebugText(renderer, createBtnRect.x + 20.0f, createBtnRect.y + 17.0f, 1.0f, "Create Character");
+                if (appearanceCatalog.has_value()) {
+                    drawPanel(renderer, randomizeBtnRect, 45, 64, 96, 245);
+                    SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                    drawScaledDebugText(renderer, randomizeBtnRect.x + 34.0f, randomizeBtnRect.y + 17.0f, 1.0f, "Randomize");
+                }
             } else {
                 SDL_SetRenderDrawColor(renderer, 200, 215, 235, 255);
                 drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 16.0f, 1.0f, "Up/Down: Select   Enter: Play");
@@ -2515,7 +2742,7 @@ struct AppContext {
                 if (previewTex) {
                     const float pw = static_cast<float>(game.sprites.cellWidth) * 2.0f;
                     const float ph = static_cast<float>(game.sprites.cellHeight) * 2.0f;
-                    SDL_FRect dst{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
+                    SDL_FRect dst = creatingChar ? SDL_FRect{std::max(rightRect.x + 290.0f, rightRect.x + rightRect.w - pw - 16.0f), rightRect.y + 76.0f, pw, ph} : SDL_FRect{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
                     SDL_RenderTexture(renderer, previewTex, nullptr, &dst);
                 }
             } else if (!previewLayers->empty()) {
@@ -2548,7 +2775,7 @@ struct AppContext {
                 if (previewTex) {
                     const float pw = static_cast<float>(game.sprites.cellWidth) * 2.0f;
                     const float ph = static_cast<float>(game.sprites.cellHeight) * 2.0f;
-                    SDL_FRect dst{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
+                    SDL_FRect dst = creatingChar ? SDL_FRect{std::max(rightRect.x + 290.0f, rightRect.x + rightRect.w - pw - 16.0f), rightRect.y + 76.0f, pw, ph} : SDL_FRect{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
                     SDL_RenderTexture(renderer, previewTex, nullptr, &dst);
                 }
             }
@@ -4346,6 +4573,22 @@ EMSCRIPTEN_KEEPALIVE void morgana_toggle_night() {
     if (!gApp) return;
     gApp->nightMode = !gApp->nightMode;
     gApp->daylight = gApp->nightMode ? 0.35f : 1.0f;
+}
+
+// The page's name text box (see __morganaEditName in web/index.html) reports each change, Enter and closing.
+EMSCRIPTEN_KEEPALIVE void morgana_set_char_name(const char* text) {
+    if (!gApp || !text) return;
+    gApp->setCharName(std::string(text));
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_submit_char_name() {
+    if (!gApp) return;
+    gApp->sendCreateCharacter();
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_name_box_closed() {
+    if (!gApp) return;
+    gApp->nameFocused = false;
 }
 
 EMSCRIPTEN_KEEPALIVE void morgana_logout() {

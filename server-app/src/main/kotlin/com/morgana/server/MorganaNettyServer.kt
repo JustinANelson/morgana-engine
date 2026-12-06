@@ -273,9 +273,10 @@ class MorganaNettyServer(
             session = nettySession
             coordinator.onSessionConnected(nettySession)
             if (preLoginSeconds > 0) {
-                // Silent connections hold a slot; anyone who has not logged in by now is dropped.
+                // Silent connections hold a slot; anyone who has not logged in by now is dropped. A player on the
+                // character screen has logged in (their pings keep the idle timeout away) and is left alone.
                 ctx.executor().schedule({
-                    if (nettySession.characterId == null && ctx.channel().isActive) {
+                    if (!coordinator.isSignedIn(nettySession) && ctx.channel().isActive) {
                         peer?.let { gate?.strike(it, "connection idle before login") }
                         ctx.close()
                     }

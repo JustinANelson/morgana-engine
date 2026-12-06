@@ -7,6 +7,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(FetchContent)
 
+if(EMSCRIPTEN)
+    # Emscripten builds without exception catching by default: any throw (a bad JSON field, a missing file) then
+    # aborts the whole page even inside try/catch. The client relies on catching them, so turn it on everywhere.
+    add_compile_options(-fexceptions)
+    add_link_options(-fexceptions)
+endif()
+
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
@@ -78,7 +85,7 @@ if(EMSCRIPTEN)
         -sINITIAL_MEMORY=67108864
         -sSTACK_SIZE=2097152
         -sFORCE_FILESYSTEM
-        -sEXPORTED_FUNCTIONS=_main,_morgana_set_touch_move,_morgana_set_touch_visible,_morgana_trigger_attack,_morgana_trigger_interact,_morgana_toggle_inventory,_morgana_toggle_character,_morgana_toggle_quests,_morgana_toggle_mute,_morgana_toggle_settings,_morgana_toggle_world_map,_morgana_toggle_social,_morgana_toggle_market,_morgana_trigger_skill,_morgana_toggle_skills,_morgana_assign_skill_slot,_morgana_use_hotbar,_morgana_send_chat,_morgana_cycle_zoom,_morgana_toggle_night,_morgana_logout,_morgana_connect,_morgana_play_offline
+        -sEXPORTED_FUNCTIONS=_main,_morgana_set_touch_move,_morgana_set_touch_visible,_morgana_trigger_attack,_morgana_trigger_interact,_morgana_toggle_inventory,_morgana_toggle_character,_morgana_toggle_quests,_morgana_toggle_mute,_morgana_toggle_settings,_morgana_toggle_world_map,_morgana_toggle_social,_morgana_toggle_market,_morgana_trigger_skill,_morgana_toggle_skills,_morgana_assign_skill_slot,_morgana_use_hotbar,_morgana_send_chat,_morgana_set_char_name,_morgana_submit_char_name,_morgana_name_box_closed,_morgana_cycle_zoom,_morgana_toggle_night,_morgana_logout,_morgana_connect,_morgana_play_offline
         -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS
         "SHELL:--preload-file \"${MORGANA_GAME_DIR}@/game\""
         "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/engine_assets\""

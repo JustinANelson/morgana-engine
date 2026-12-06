@@ -388,6 +388,14 @@ class MorganaWorldCoordinator(
         sessionsById[session.sessionId] = session
     }
 
+    /**
+     * True once the connection has signed in: it plays a character, or it gave the right password and is on the
+     * character screen choosing or making one. The transport's pre-login timeout must not drop the latter.
+     */
+    @Synchronized
+    fun isSignedIn(session: ClientSession): Boolean =
+        session.characterId != null || pendingAccountBySession.containsKey(session.sessionId)
+
     @Synchronized
     fun onSessionDisconnected(session: ClientSession) {
         sessionsById.remove(session.sessionId)

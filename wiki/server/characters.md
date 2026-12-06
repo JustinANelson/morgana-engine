@@ -26,6 +26,7 @@ An account used to be exactly one character (named after the username), so a sec
 - **Names** (`CharacterNames`): 2 to 20 characters of letters, digits, spaces, apostrophes, hyphens and underscores, no double spaces, at least one letter or digit. Unique among all characters regardless of case, and not another account's username.
 - **Limit**: `maxCharacters` per account.
 - **Delete**: the typed name must match; not while the character is in the world (including on another device); not while in a guild ("leave the guild first"). Deleting the last character is allowed (the list then offers to make one); a client without the capability is told the account has no character to play. The freed name can be reused.
+- **Signed in on the list**: a connection on the character screen has given the right password, so the transport's pre-login timeout (`preLoginSeconds`, which drops silent connections and strikes their address) leaves it alone (`MorganaWorldCoordinator.isSignedIn`). Until 2026-12-05 it dropped anyone who took longer than that to pick or make a character. The client's pings keep the ordinary idle timeout away.
 - **One at a time**: an account has one character in the world at once; choosing another from a second device replaces the first (the first connection is told it signed in elsewhere), as signing in twice with the same character always did.
 
 ## The screen

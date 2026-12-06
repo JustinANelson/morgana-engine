@@ -77,6 +77,25 @@ class CharacterSelectTest {
     }
 
     @Test
+    fun `a connection on the character screen counts as signed in, so the pre-login timeout leaves it alone`(@TempDir dir: Path) {
+        val c = coordinator(dir)
+        val silent = FakeSession("silent").also { c.onSessionConnected(it) }
+        assertFalse(c.isSignedIn(silent), "no password given yet")
+
+        val choosing = connect(c)
+        assertNull(choosing.characterId)
+        assertNotNull(choosing.lastList())
+        assertTrue(c.isSignedIn(choosing), "right password, choosing a character")
+
+        val wrong = FakeSession("wrong").also { c.onSessionConnected(it) }
+        c.handleClientPacket(wrong, ClientPacket.Authenticate("Hero", "not-pw", false, protocolVersion = PROTOCOL_VERSION, capabilities = withList))
+        assertFalse(c.isSignedIn(wrong), "a wrong password is not signed in")
+
+        c.handleClientPacket(choosing, ClientPacket.CreateCharacter("Hero", c.classId()))
+        assertTrue(c.isSignedIn(choosing), "playing")
+    }
+
+    @Test
     fun `a client without the capability is logged into the first character as before`(@TempDir dir: Path) {
         val c = coordinator(dir)
         c.onSessionDisconnected(connect(c, ProtocolCapabilities.DEFAULT_CLIENT_CAPABILITIES))
