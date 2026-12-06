@@ -52,6 +52,25 @@ class CharacterSelectTest {
     }
 
     @Test
+    fun `the art manifest travels with the character list only to a client that asks for it`(@TempDir dir: Path, @TempDir game: Path) {
+        val icons = java.nio.file.Files.createDirectories(game.resolve("assets/icons"))
+        javax.imageio.ImageIO.write(java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", icons.resolve("1.png").toFile())
+        val c = coordinator(dir)
+        c.gameAssets = com.morgana.server.assets.GameAssets.scan(game, "test")
+        c.assetBaseUrl = "http://{host}:7002/assets"
+
+        val plain = connect(c, name = "Plain").lastList()!!
+        assertNull(plain.assetManifest)
+        assertNull(plain.assetBaseUrl)
+
+        val asking = withList + ProtocolCapabilities.CHARACTER_ART + ProtocolCapabilities.ART_V2
+        val list = connect(c, caps = asking, name = "Asking").lastList()!!
+        assertEquals(setOf("icons/1.png"), list.assetManifest!!.assets.keys)
+        assertEquals("http://{host}:7002/assets", list.assetBaseUrl)
+        assertTrue(list.assetBatch)
+    }
+
+    @Test
     fun `a new account with the capability gets an empty character list to pick name and class`(@TempDir dir: Path) {
         val c = coordinator(dir)
         val first = connect(c)

@@ -1,4 +1,6 @@
 #include "assets/AssetStore.hpp"
+#include "assets/AssetSync.hpp"
+#include "net/HttpFetcher.hpp"
 #include "audio/AudioEngine.hpp"
 #include "core/WorldZoom.hpp"
 #include "net/WebSocketClient.hpp"
@@ -117,7 +119,7 @@ static int runSmokeCheck(const std::string& gameDir, int mapId) {
     const auto game = world::loadGameMetadata(gameDir + "/game.json");
     const auto map = world::loadMapDefinition(formatMapPath(gameDir, mapId));
 
-    assets::AssetStore assets(nullptr, gameDir);
+    assets::AssetStore assets(nullptr, [&gameDir](const std::string& path) { return gameDir + "/assets/" + path; });
     std::vector<protocol::PaperdollLayer> baseLayers;
     if (game.appearance.has_value()) {
         baseLayers = game.appearance->resolveBaseLayers(game.appearance->defaultChoice());
@@ -176,6 +178,10 @@ struct AppContext {
     std::unordered_map<int, world::WeaponSetSummary> weaponSetCatalog;
     std::unordered_map<int, world::NpcSummary> npcCatalog;
     world::MapCache mapCache;
+    assets::AssetLibrary library;
+    assets::AssetSync assetSync;
+    net::HttpFetcher fetcher;
+    std::vector<assets::ManifestEntry> activeManifest;
     int currencyItemId = 0;
     std::string currencyName = "Currency";
 
@@ -877,6 +883,11 @@ struct AppContext {
 
     /** Forgets the game on screen, so nothing from a local folder or an earlier server is shown for the next one. */
     void clearGameContent() {
+        assetSync.cancel();
+        fetcher.cancel();
+        activeManifest.clear();
+        library.useServer();
+        reloadArt();
         setGame(world::parseGameMetadata(nlohmann::json::object()));
         setCatalog({});
         appearanceCatalog.reset();
@@ -888,6 +899,8 @@ struct AppContext {
 
     /** Offline viewing only: the game folder on disk, if there is one. Online, everything comes from the server. */
     void loadLocalContent(int mapId) {
+        library.useLocal(gameDir);
+        reloadArt();
         try {
             setGame(world::loadGameMetadata(gameDir + "/game.json"));
             setCatalog(world::loadContentCatalog(gameDir));
@@ -902,6 +915,100 @@ struct AppContext {
         predPy = localTileY * static_cast<float>(std::max(1, map.tileSize));
     }
 
+    /** Draws and plays from the files the library now names. */
+    void reloadArt() {
+        if (assets) assets->clear();
+        if (mapRenderer) mapRenderer->clearArtCache();
+        clearPreview();
+        if (audioEngine) {
+            audioEngine->reset();
+            if (!map.bgmTrackId.empty()) audioEngine->playMusic(map.bgmTrackId);
+        }
+    }
+
+    /** Switches to the server's manifest and queues whatever the cache does not hold yet. */
+    void useServerArt(const nlohmann::json& manifest, const std::string& baseUrl, bool batching) {
+        auto entries = assets::parseManifest(manifest);
+        if (entries.empty() || baseUrl.empty() || entries == activeManifest) return;
+        activeManifest = std::move(entries);
+        library.setManifest(activeManifest);
+        fetcher.cancel();
+        assetSync.start(library, activeManifest, assets::resolveAssetBaseUrl(baseUrl, connectHost, connectPort, connectTls), batching);
+        std::cout << "[assets] " << activeManifest.size() << " files in the manifest, " << assetSync.totalFiles() << " to download\n";
+        reloadArt();
+    }
+
+    /** Moves the downloads along; called every frame. */
+    void pumpAssets() {
+        if (!assetSync.busy()) return;
+#ifdef __EMSCRIPTEN__
+        // The cache is read from IndexedDB at start; wait for it so cached files are not fetched again.
+        if (!EM_ASM_INT({ return Module.morganaCacheReady ? 1 : 0; })) return;
+#endif
+        bool ok = false;
+        std::string body;
+        if (fetcher.poll(ok, body)) {
+            assetSync.deliver(library, ok, body);
+            if (!assetSync.busy()) {
+                std::cout << "[assets] downloaded " << assetSync.doneFiles() << " files (" << assetSync.doneBytes() / 1024
+                          << " KB), " << assetSync.failedFiles() << " failed\n";
+                persistCache();
+                reloadArt();
+            }
+        }
+        if (!fetcher.busy()) {
+            if (const auto url = assetSync.nextUrl()) fetcher.get(*url);
+        }
+    }
+
+    void persistCache() {
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ FS.syncfs(false, function(error) { if (error) console.warn('[assets] cache not saved', error); }); });
+#endif
+    }
+
+    /** An art file changed on the running server (an F1 upload or an edit on its disk). */
+    void applyArtUpdate(const protocol::GameArtUpdatedPacket& update) {
+        auto entries = assets::parseManifest(update.manifest);
+        if (entries.empty()) return;
+        const auto bytes = assets::decodeBase64(update.dataBase64);
+        for (const auto& entry : entries) {
+            if (entry.path == update.path && bytes) library.store(entry, *bytes);
+        }
+        activeManifest = std::move(entries);
+        library.setManifest(activeManifest);
+        persistCache();
+        reloadArt();
+    }
+
+    /** Download progress: the whole window in the world, a line at the bottom on other screens. */
+    void drawAssetProgress() {
+        if (!online || !assetSync.busy()) return;
+        int w = 0, h = 0;
+        SDL_GetCurrentRenderOutputSize(renderer, &w, &h);
+        SDL_SetRenderScale(renderer, 1.0f, 1.0f);
+        const bool cover = screen == ClientScreen::IN_WORLD;
+        if (cover) {
+            SDL_SetRenderDrawColor(renderer, 16, 20, 30, 255);
+            SDL_RenderClear(renderer);
+        }
+        const float barW = std::min(360.0f, static_cast<float>(w) - 32.0f);
+        const float x = (static_cast<float>(w) - barW) * 0.5f;
+        const float y = cover ? static_cast<float>(h) * 0.5f : static_cast<float>(h) - 28.0f;
+        const float part = assetSync.totalFiles() > 0
+            ? static_cast<float>(assetSync.doneFiles() + assetSync.failedFiles()) / static_cast<float>(assetSync.totalFiles())
+            : 0.0f;
+        const SDL_FRect track{x, y, barW, 8.0f};
+        const SDL_FRect fill{x, y, barW * std::clamp(part, 0.0f, 1.0f), 8.0f};
+        SDL_SetRenderDrawColor(renderer, 40, 52, 78, 255);
+        SDL_RenderFillRect(renderer, &track);
+        SDL_SetRenderDrawColor(renderer, 90, 170, 110, 255);
+        SDL_RenderFillRect(renderer, &fill);
+        SDL_SetRenderDrawColor(renderer, 230, 238, 252, 255);
+        drawScaledDebugText(renderer, x, y - 16.0f, 1.0f,
+            "Downloading game art " + std::to_string(assetSync.doneFiles()) + " / " + std::to_string(assetSync.totalFiles()));
+    }
+
     /** Takes the game, its content and its maps from the server's packets. */
     void applyContent(const protocol::ServerPacket& pkt) {
         const auto keepMap = [this](const nlohmann::json& sent) {
@@ -914,6 +1021,7 @@ struct AppContext {
         if (const auto* list = std::get_if<protocol::CharacterListPacket>(&pkt)) {
             if (!list->gameName.empty()) game.name = list->gameName;
             if (list->sprites.is_object()) game.sprites = world::parseSpriteProfile(list->sprites);
+            useServerArt(list->assetManifest, list->assetBaseUrl, list->assetBatch);
         } else if (const auto* auth = std::get_if<protocol::AuthResultPacket>(&pkt)) {
             if (!auth->success) return;
             // A new server session sends its maps again.
@@ -922,6 +1030,7 @@ struct AppContext {
             clearMinimap();
             if (auth->gameDefinition.is_object()) setGame(world::parseGameMetadata(auth->gameDefinition));
             if (auth->catalog.is_object()) setCatalog(world::parseContentCatalog(auth->catalog));
+            useServerArt(auth->assetManifest, auth->assetBaseUrl, auth->assetBatch);
             std::cout << "[content] " << game.name << ": " << itemCatalog.size() << " items, "
                       << npcCatalog.size() << " npcs, " << questCatalog.size() << " quests from the server\n";
         } else if (const auto* snapshot = std::get_if<protocol::MapStateSnapshotPacket>(&pkt)) {
@@ -930,6 +1039,8 @@ struct AppContext {
             keepMap(updated->map);
         } else if (const auto* content = std::get_if<protocol::ContentCatalogUpdatedPacket>(&pkt)) {
             setCatalog(world::parseContentCatalog(content->catalog));
+        } else if (const auto* art = std::get_if<protocol::GameArtUpdatedPacket>(&pkt)) {
+            applyArtUpdate(*art);
         } else if (const auto* tiles = std::get_if<protocol::MapTilesChangedPacket>(&pkt)) {
             // The map on screen is patched through worldState.pendingTileChanges; this keeps the cached copy in step.
             mapCache.applyTileChanges(tiles->mapId, tiles->changes);
@@ -1081,6 +1192,7 @@ struct AppContext {
         const float dt = std::min(0.05f, static_cast<float>(nowMs - lastMs) / 1000.0f);
         lastMs = nowMs;
 
+        if (online) pumpAssets();
         if (online && ws.isActive()) {
             if (ws.isConnected() && nowMs - lastPingSentMs >= 5000) {
                 lastPingSentMs = nowMs;
@@ -4570,6 +4682,7 @@ struct AppContext {
         }
 
         if (audioEngine) audioEngine->update();
+        drawAssetProgress();
         SDL_RenderPresent(renderer);
     }
 
@@ -4754,6 +4867,11 @@ int main(int argc, char* argv[]) {
 #endif
     int mapId = 0;
     bool smoke = false;
+#ifdef __EMSCRIPTEN__
+    std::string cacheDir = "/cache";
+#else
+    std::string cacheDir;
+#endif
     std::string connectSpec;
     bool useTls = false;
     std::string username = "Admin";
@@ -4770,12 +4888,38 @@ int main(int argc, char* argv[]) {
         else if (arg == "--pass" && i + 1 < argc) password = argv[++i];
         else if (arg == "--char" && i + 1 < argc) preferredChar = argv[++i];
         else if (arg == "--smoke") smoke = true;
+        else if (arg == "--cache" && i + 1 < argc) cacheDir = argv[++i];
     }
 
     if (smoke) return runSmokeCheck(gameDir, mapId);
 
     auto ctx = std::make_unique<AppContext>();
     ctx->gameDir = gameDir;
+#ifdef __EMSCRIPTEN__
+    // Downloaded art lives in IndexedDB, so a returning player fetches only what changed.
+    EM_ASM({
+        Module.morganaCacheReady = false;
+        try {
+            FS.mkdir('/cache');
+            FS.mount(IDBFS, {}, '/cache');
+            FS.syncfs(true, function(error) {
+                if (error) console.warn('[assets] no saved cache', error);
+                Module.morganaCacheReady = true;
+            });
+        } catch (error) {
+            console.warn('[assets] cache is in memory only', error);
+            Module.morganaCacheReady = true;
+        }
+    });
+#else
+    if (cacheDir.empty()) {
+        if (char* pref = SDL_GetPrefPath("Morgana", "RealmsClient")) {
+            cacheDir = std::string(pref) + "assets";
+            SDL_free(pref);
+        }
+    }
+#endif
+    ctx->library.setCacheDir(cacheDir);
     ctx->username = username;
     ctx->preferredChar = preferredChar;
     ctx->newCharName = preferredChar.empty() ? username : preferredChar;
@@ -4830,7 +4974,8 @@ int main(int argc, char* argv[]) {
     }
     SDL_SetRenderVSync(ctx->renderer, 1);
 
-    ctx->assets = std::make_unique<assets::AssetStore>(ctx->renderer, gameDir);
+    const auto resolveAsset = [library = &ctx->library](const std::string& path) { return library->resolve(path); };
+    ctx->assets = std::make_unique<assets::AssetStore>(ctx->renderer, resolveAsset);
     ctx->uiFont = std::make_unique<render::FontRenderer>();
     for (const std::string& fp : {
              gameDir + "/assets/fonts/ui.ttf",
@@ -4843,7 +4988,7 @@ int main(int argc, char* argv[]) {
             break;
         }
     }
-    ctx->audioEngine = std::make_unique<audio::AudioEngine>(gameDir);
+    ctx->audioEngine = std::make_unique<audio::AudioEngine>(resolveAsset);
     if (!ctx->map.bgmTrackId.empty()) {
         ctx->audioEngine->playMusic(ctx->map.bgmTrackId);
     }

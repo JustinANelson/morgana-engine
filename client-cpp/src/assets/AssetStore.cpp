@@ -7,10 +7,14 @@
 
 namespace morgana::assets {
 
-AssetStore::AssetStore(SDL_Renderer* renderer, std::string gameDir)
-    : renderer_(renderer), gameDir_(std::move(gameDir)) {}
+AssetStore::AssetStore(SDL_Renderer* renderer, PathResolver resolve)
+    : renderer_(renderer), resolve_(std::move(resolve)) {}
 
 AssetStore::~AssetStore() {
+    clear();
+}
+
+void AssetStore::clear() {
     for (auto& [_, tex] : tilesets_) {
         if (tex) SDL_DestroyTexture(tex);
     }
@@ -26,10 +30,19 @@ AssetStore::~AssetStore() {
     for (auto& [_, tex] : pictures_) {
         if (tex) SDL_DestroyTexture(tex);
     }
+    tilesets_.clear();
+    icons_.clear();
+    animations_.clear();
+    projectiles_.clear();
+    pictures_.clear();
+    paperdolls_.clear();
+    sprites_.clear();
 }
 
-bool AssetStore::loadPngBuffer(const std::string& path, render::RgbaBuffer& out) {
-    if (!std::filesystem::exists(path)) return false;
+bool AssetStore::loadPngBuffer(const std::string& assetPath, render::RgbaBuffer& out) {
+    const std::string path = resolve_(assetPath);
+    std::error_code ec;
+    if (path.empty() || !std::filesystem::exists(path, ec)) return false;
     int w = 0, h = 0, comp = 0;
     unsigned char* data = stbi_load(path.c_str(), &w, &h, &comp, 4);
     if (!data || w <= 0 || h <= 0) {
@@ -68,7 +81,7 @@ SDL_Texture* AssetStore::createNearestTexture(const render::RgbaBuffer& buffer) 
 SDL_Texture* AssetStore::getTileset(int tilesetId) {
     if (tilesetId <= 0) return nullptr;
     if (auto it = tilesets_.find(tilesetId); it != tilesets_.end()) return it->second;
-    const std::string path = gameDir_ + "/assets/tilesets/" + std::to_string(tilesetId) + ".png";
+    const std::string path = std::string("tilesets/") + std::to_string(tilesetId) + ".png";
     render::RgbaBuffer buf;
     SDL_Texture* tex = loadPngBuffer(path, buf) ? createNearestTexture(buf) : nullptr;
     tilesets_[tilesetId] = tex;
@@ -78,7 +91,7 @@ SDL_Texture* AssetStore::getTileset(int tilesetId) {
 SDL_Texture* AssetStore::getIcon(int iconId) {
     if (iconId <= 0) return nullptr;
     if (auto it = icons_.find(iconId); it != icons_.end()) return it->second;
-    const std::string path = gameDir_ + "/assets/icons/" + std::to_string(iconId) + ".png";
+    const std::string path = std::string("icons/") + std::to_string(iconId) + ".png";
     render::RgbaBuffer buf;
     SDL_Texture* tex = loadPngBuffer(path, buf) ? createNearestTexture(buf) : nullptr;
     icons_[iconId] = tex;
@@ -88,7 +101,7 @@ SDL_Texture* AssetStore::getIcon(int iconId) {
 SDL_Texture* AssetStore::getAnimation(int spriteSheetId) {
     if (spriteSheetId <= 0) return nullptr;
     if (auto it = animations_.find(spriteSheetId); it != animations_.end()) return it->second;
-    const std::string path = gameDir_ + "/assets/animations/" + std::to_string(spriteSheetId) + ".png";
+    const std::string path = std::string("animations/") + std::to_string(spriteSheetId) + ".png";
     render::RgbaBuffer buf;
     SDL_Texture* tex = loadPngBuffer(path, buf) ? createNearestTexture(buf) : nullptr;
     animations_[spriteSheetId] = tex;
@@ -98,7 +111,7 @@ SDL_Texture* AssetStore::getAnimation(int spriteSheetId) {
 SDL_Texture* AssetStore::getProjectile(int spriteId) {
     if (spriteId <= 0) return nullptr;
     if (auto it = projectiles_.find(spriteId); it != projectiles_.end()) return it->second;
-    const std::string path = gameDir_ + "/assets/projectiles/" + std::to_string(spriteId) + ".png";
+    const std::string path = std::string("projectiles/") + std::to_string(spriteId) + ".png";
     render::RgbaBuffer buf;
     SDL_Texture* tex = loadPngBuffer(path, buf) ? createNearestTexture(buf) : nullptr;
     projectiles_[spriteId] = tex;
@@ -111,7 +124,7 @@ SDL_Texture* AssetStore::getPicture(const std::string& pictureId) {
     const std::string fname = (pictureId.size() >= 4 && pictureId.substr(pictureId.size() - 4) == ".png")
         ? pictureId
         : (pictureId + ".png");
-    const std::string path = gameDir_ + "/assets/pictures/" + fname;
+    const std::string path = std::string("pictures/") + fname;
     render::RgbaBuffer buf;
     SDL_Texture* tex = loadPngBuffer(path, buf) ? createNearestTexture(buf) : nullptr;
     pictures_[pictureId] = tex;
@@ -123,7 +136,7 @@ const render::RgbaBuffer* AssetStore::getPaperdollSheet(int spriteId) {
     if (auto it = paperdolls_.find(spriteId); it != paperdolls_.end()) {
         return it->second.pixels.empty() ? nullptr : &it->second;
     }
-    const std::string path = gameDir_ + "/assets/paperdolls/" + std::to_string(spriteId) + ".png";
+    const std::string path = std::string("paperdolls/") + std::to_string(spriteId) + ".png";
     render::RgbaBuffer buf;
     loadPngBuffer(path, buf);
     auto [ins, _] = paperdolls_.emplace(spriteId, std::move(buf));
@@ -135,7 +148,7 @@ const render::RgbaBuffer* AssetStore::getSpriteSheet(int spriteId) {
     if (auto it = sprites_.find(spriteId); it != sprites_.end()) {
         return it->second.pixels.empty() ? nullptr : &it->second;
     }
-    const std::string path = gameDir_ + "/assets/sprites/" + std::to_string(spriteId) + ".png";
+    const std::string path = std::string("sprites/") + std::to_string(spriteId) + ".png";
     render::RgbaBuffer buf;
     loadPngBuffer(path, buf);
     auto [ins, _] = sprites_.emplace(spriteId, std::move(buf));

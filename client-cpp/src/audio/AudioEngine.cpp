@@ -9,7 +9,7 @@
 
 namespace morgana::audio {
 
-AudioEngine::AudioEngine(std::string gameDir) : gameDir_(std::move(gameDir)) {
+AudioEngine::AudioEngine(std::function<std::string(const std::string&)> resolve) : resolve_(std::move(resolve)) {
     device_ = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr);
     if (device_ == 0) {
         return;
@@ -38,7 +38,7 @@ const AudioClip* AudioEngine::loadOgg(const std::string& fullPath) {
     }
     AudioClip& clip = cache_[fullPath];
     std::error_code ec;
-    if (!std::filesystem::exists(fullPath, ec)) {
+    if (fullPath.empty() || !std::filesystem::exists(fullPath, ec)) {
         return nullptr;
     }
     int channels = 0;
@@ -59,7 +59,7 @@ const AudioClip* AudioEngine::loadOgg(const std::string& fullPath) {
 void AudioEngine::playMusic(const std::string& trackId) {
     if (device_ == 0 || trackId.empty() || trackId == currentTrackId_) return;
     currentTrackId_ = trackId;
-    const std::string path = gameDir_ + "/assets/music/" + trackId + ".ogg";
+    const std::string path = resolve_("music/" + trackId + ".ogg");
     currentBgm_ = loadOgg(path);
     if (bgmStream_) {
         SDL_DestroyAudioStream(bgmStream_);
@@ -81,7 +81,7 @@ void AudioEngine::playMusic(const std::string& trackId) {
 
 void AudioEngine::playSfx(const std::string& soundId) {
     if (device_ == 0 || soundId.empty() || muted_) return;
-    const std::string path = gameDir_ + "/assets/sounds/" + soundId + ".ogg";
+    const std::string path = resolve_("sounds/" + soundId + ".ogg");
     const AudioClip* clip = loadOgg(path);
     if (!clip) return;
 
@@ -115,6 +115,20 @@ void AudioEngine::update() {
             static_cast<int>(currentBgm_->samples.size() * sizeof(std::int16_t))
         );
     }
+}
+
+void AudioEngine::reset() {
+    if (bgmStream_) {
+        SDL_DestroyAudioStream(bgmStream_);
+        bgmStream_ = nullptr;
+    }
+    for (auto*& s : sfxStreams_) {
+        if (s) SDL_DestroyAudioStream(s);
+        s = nullptr;
+    }
+    currentBgm_ = nullptr;
+    currentTrackId_.clear();
+    cache_.clear();
 }
 
 void AudioEngine::setMuted(bool muted) {

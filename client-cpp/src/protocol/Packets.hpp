@@ -390,13 +390,13 @@ struct AuthenticatePacket {
     int requestedClassId = 1;
     int requestedSpriteId = 1;
     int protocolVersion = PROTOCOL_VERSION;
-    std::vector<std::string> capabilities = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui"};
+    std::vector<std::string> capabilities = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui", "art_v2", "character_art"};
 };
 
 struct ResumeSessionPacket {
     std::string token;
     int protocolVersion = PROTOCOL_VERSION;
-    std::vector<std::string> capabilities = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui"};
+    std::vector<std::string> capabilities = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui", "art_v2", "character_art"};
 };
 
 struct ChooseCharacterPacket {
@@ -691,6 +691,10 @@ struct AuthResultPacket {
     /** The game's rules and content definitions, as sent; read with world::parseGameMetadata and parseContentCatalog. */
     nlohmann::json gameDefinition;
     nlohmann::json catalog;
+    /** The game's art and audio, when it ships any: see assets::parseManifest. */
+    nlohmann::json assetManifest;
+    std::string assetBaseUrl;
+    bool assetBatch = false;
 };
 
 struct SessionEndedPacket {
@@ -706,6 +710,9 @@ struct CharacterListPacket {
     std::optional<CharacterAppearanceCatalog> appearance;
     std::string gameName;
     nlohmann::json sprites;
+    nlohmann::json assetManifest;
+    std::string assetBaseUrl;
+    bool assetBatch = false;
 };
 
 struct ChatBroadcastPacket {
@@ -904,6 +911,12 @@ struct ContentCatalogUpdatedPacket {
     nlohmann::json catalog;
 };
 
+struct GameArtUpdatedPacket {
+    nlohmann::json manifest;
+    std::string path;
+    std::string dataBase64;
+};
+
 struct MapTilesChangedPacket {
     int mapId = 0;
     std::vector<TileChange> changes;
@@ -1013,6 +1026,7 @@ using ServerPacket = std::variant<
     AuthResultPacket,
     MapDefinitionUpdatedPacket,
     ContentCatalogUpdatedPacket,
+    GameArtUpdatedPacket,
     SessionEndedPacket,
     CharacterListPacket,
     ChatBroadcastPacket,

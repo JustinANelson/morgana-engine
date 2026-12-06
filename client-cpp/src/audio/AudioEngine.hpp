@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -20,7 +21,8 @@ struct AudioClip {
  */
 class AudioEngine {
 public:
-    explicit AudioEngine(std::string gameDir);
+    /** [resolve] turns a manifest path ("music/town.ogg") into the file to read, or empty when there is none. */
+    explicit AudioEngine(std::function<std::string(const std::string&)> resolve);
     ~AudioEngine();
 
     AudioEngine(const AudioEngine&) = delete;
@@ -29,6 +31,8 @@ public:
     void playMusic(const std::string& trackId);
     void playSfx(const std::string& soundId);
     void update();
+    /** Stops everything and forgets the loaded clips: the files behind the ids have changed. */
+    void reset();
 
     void setMuted(bool muted);
     bool isMuted() const { return muted_; }
@@ -40,7 +44,7 @@ public:
 private:
     const AudioClip* loadOgg(const std::string& fullPath);
 
-    std::string gameDir_;
+    std::function<std::string(const std::string&)> resolve_;
     SDL_AudioDeviceID device_ = 0;
     SDL_AudioStream* bgmStream_ = nullptr;
     std::string currentTrackId_;

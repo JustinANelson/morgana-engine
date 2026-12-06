@@ -1114,7 +1114,15 @@ sealed interface ServerPacket {
         val appearance: CharacterAppearanceCatalog? = null,
         /** The game's name and sprite geometry, so a client that holds no game files can draw this screen. */
         val gameName: String = "",
-        val sprites: com.morgana.domain.game.SpriteProfile? = null
+        val sprites: com.morgana.domain.game.SpriteProfile? = null,
+        /**
+         * The game's art, sent only to clients that advertised [ProtocolCapabilities.CHARACTER_ART] so they can draw
+         * characters before [AuthResult]; the same meaning as the fields there.
+         */
+        val assetManifest: com.morgana.protocol.realms.AssetManifest? = null,
+        val assetBaseUrl: String? = null,
+        /** True when [assetBaseUrl] answers batch requests ([ProtocolCapabilities.ASSET_BATCH]). */
+        val assetBatch: Boolean = false
     ) : ServerPacket
 
     /**

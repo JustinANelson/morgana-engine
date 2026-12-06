@@ -14,7 +14,7 @@ ctest --test-dir build --output-on-failure
 ```
 
 ## Online and offline
-Connected to a server (`--connect host:port`, WebSocket port), the client takes the game definition, content and maps from the server; `--game` is then used only for art and audio. Without `--connect` it views the local game folder.
+Connected to a server (`--connect host:port`, WebSocket port), the client takes the game definition, content and maps from the server; art and audio are downloaded from the server and cached by content hash (`--cache <dir>` to choose where). Without `--connect` it views the local game folder.
 
 ## Run (Local Trevena World Viewer + Appearance Sandbox)
 ```powershell

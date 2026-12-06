@@ -3,22 +3,29 @@
 #include "render/PaperdollComposer.hpp"
 
 #include <SDL3/SDL.h>
+#include <functional>
 #include <string>
 #include <unordered_map>
 
 namespace morgana::assets {
 
+/** Turns a manifest path ("icons/3.png") into the file to read, or an empty string when there is none. */
+using PathResolver = std::function<std::string(const std::string&)>;
+
 /**
- * Loads and caches PNG tilesets, sprites, and modular paperdolls from a Morgana game directory,
+ * Loads and caches PNG tilesets, sprites, and modular paperdolls,
  * providing nearest-neighbor SDL_Texture handles and RGBA8888 pixel buffers for CPU paperdoll compositing.
  */
 class AssetStore {
 public:
-    AssetStore(SDL_Renderer* renderer, std::string gameDir);
+    AssetStore(SDL_Renderer* renderer, PathResolver resolve);
     ~AssetStore();
 
     AssetStore(const AssetStore&) = delete;
     AssetStore& operator=(const AssetStore&) = delete;
+
+    /** Forgets everything loaded, including misses: the files behind the paths have changed. */
+    void clear();
 
     SDL_Texture* getTileset(int tilesetId);
     SDL_Texture* getIcon(int iconId);
@@ -34,10 +41,10 @@ public:
     std::size_t loadedPaperdollCount() const { return paperdolls_.size(); }
 
 private:
-    bool loadPngBuffer(const std::string& path, render::RgbaBuffer& out);
+    bool loadPngBuffer(const std::string& assetPath, render::RgbaBuffer& out);
 
     SDL_Renderer* renderer_ = nullptr;
-    std::string gameDir_;
+    PathResolver resolve_;
     std::unordered_map<int, SDL_Texture*> tilesets_;
     std::unordered_map<int, SDL_Texture*> icons_;
     std::unordered_map<int, SDL_Texture*> animations_;

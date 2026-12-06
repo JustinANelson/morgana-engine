@@ -64,6 +64,12 @@ object ProtocolCapabilities {
     const val ASSET_BATCH = "asset_batch"
 
     /**
+     * The client holds no art of its own and wants the game's asset manifest with the character list, so the selection
+     * screen can be drawn. Sent by the client; additive, no version bump.
+     */
+    const val CHARACTER_ART = "character_art"
+
+    /**
      * The client shows new-player tips ([ServerPacket.Tip]) and can turn them off ([ClientPacket.TipsControl]). The server
      * sends tips only to clients that advertise it. New packet types that older clients decode as `Unknown`, so no
      * [PROTOCOL_VERSION] bump was needed.

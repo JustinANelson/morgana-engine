@@ -33,15 +33,19 @@ static void drawMapText(
 MapRenderer::MapRenderer(assets::AssetStore& assets) : assets_(assets) {}
 
 MapRenderer::~MapRenderer() {
+    clearArtCache();
+    if (shadowTexture_) {
+        SDL_DestroyTexture(shadowTexture_);
+        shadowTexture_ = nullptr;
+    }
+}
+
+void MapRenderer::clearArtCache() {
     invalidateCharacterCache();
     for (auto& [_, tex] : plainSpriteTextures_) {
         if (tex) SDL_DestroyTexture(tex);
     }
     plainSpriteTextures_.clear();
-    if (shadowTexture_) {
-        SDL_DestroyTexture(shadowTexture_);
-        shadowTexture_ = nullptr;
-    }
 }
 
 void MapRenderer::invalidateCharacterCache() {

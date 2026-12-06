@@ -825,6 +825,10 @@ class MorganaWorldCoordinator(
         val slots = account.characterIds.mapNotNull { dataStore.characters.findById(it) }.map {
             com.morgana.protocol.CharacterSlot(it.id, it.name, it.classId, simulation.classes[it.classId]?.name ?: "Adventurer", it.level, it.spriteId)
         }
+        val capabilities = clientCapabilitiesBySession[session.sessionId].orEmpty()
+        val art = assetBaseUrl?.takeIf { ProtocolCapabilities.CHARACTER_ART in capabilities }
+            ?.let { gameAssets.manifestFor(ProtocolCapabilities.ART_V2 in capabilities) }
+            ?.takeIf { it.assets.isNotEmpty() }
         session.send(
             ServerPacket.CharacterList(
                 characters = slots,
@@ -833,7 +837,10 @@ class MorganaWorldCoordinator(
                 message = message,
                 appearance = simulation.game.definition.appearance,
                 gameName = simulation.game.definition.name,
-                sprites = simulation.game.definition.sprites
+                sprites = simulation.game.definition.sprites,
+                assetManifest = art,
+                assetBaseUrl = assetBaseUrl.takeIf { art != null },
+                assetBatch = art != null && assetBaseUrl?.contains("{host}") == true
             )
         )
     }

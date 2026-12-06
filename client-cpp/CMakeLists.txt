@@ -45,6 +45,7 @@ FetchContent_MakeAvailable(SDL3 nlohmann_json stb)
 
 # Pure headless C++20 domain, protocol, paperdoll, world state, and map-loading library (zero SDL dependency).
 add_library(morgana_core STATIC
+    src/assets/AssetSync.cpp
     src/core/WorldZoom.cpp
     src/protocol/Packets.cpp
     src/render/PaperdollComposer.cpp
@@ -59,6 +60,7 @@ add_executable(morgana_client
     src/assets/AssetStore.cpp
     src/audio/stb_vorbis_impl.c
     src/audio/AudioEngine.cpp
+    src/net/HttpFetcher.cpp
     src/net/WebSocketClient.cpp
     src/render/FontRenderer.cpp
     src/render/MapRenderer.cpp
@@ -79,6 +81,8 @@ if(EMSCRIPTEN)
     set_target_properties(morgana_client PROPERTIES SUFFIX ".js")
     target_link_options(morgana_client PRIVATE
         -lwebsocket.js
+        -lidbfs.js
+        -sFETCH
         -sEXPORT_ES6
         -sENVIRONMENT=web
         -sALLOW_MEMORY_GROWTH

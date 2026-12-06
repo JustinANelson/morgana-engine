@@ -70,6 +70,8 @@ public:
     ~MapRenderer();
 
     void invalidateCharacterCache();
+    /** Drops every texture built from game art, after the art has changed. */
+    void clearArtCache();
 
     void render(
         SDL_Renderer* renderer,

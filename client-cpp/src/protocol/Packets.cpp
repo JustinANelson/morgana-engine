@@ -403,6 +403,11 @@ ServerPacket decodeServerJson(const std::string& payload) {
         }
         if (j.contains("gameDefinition") && j["gameDefinition"].is_object()) p.gameDefinition = j["gameDefinition"];
         if (j.contains("catalog") && j["catalog"].is_object()) p.catalog = j["catalog"];
+        if (j.contains("assetManifest") && j["assetManifest"].is_object()) p.assetManifest = j["assetManifest"];
+        if (j.contains("assetBaseUrl") && j["assetBaseUrl"].is_string()) p.assetBaseUrl = j["assetBaseUrl"].get<std::string>();
+        if (j.contains("capabilities") && j["capabilities"].is_array()) {
+            for (const auto& capability : j["capabilities"]) p.assetBatch = p.assetBatch || capability == "asset_batch";
+        }
         return p;
     }
     if (pkt == "s_session_end") {
@@ -414,6 +419,9 @@ ServerPacket decodeServerJson(const std::string& payload) {
         p.message = j.value("message", "");
         p.gameName = j.value("gameName", "");
         if (j.contains("sprites") && j["sprites"].is_object()) p.sprites = j["sprites"];
+        if (j.contains("assetManifest") && j["assetManifest"].is_object()) p.assetManifest = j["assetManifest"];
+        if (j.contains("assetBaseUrl") && j["assetBaseUrl"].is_string()) p.assetBaseUrl = j["assetBaseUrl"].get<std::string>();
+        p.assetBatch = j.value("assetBatch", false);
         if (j.contains("characters") && j["characters"].is_array()) {
             for (const auto& c : j["characters"]) {
                 p.characters.push_back(CharacterSlot{
@@ -989,6 +997,9 @@ ServerPacket decodeServerJson(const std::string& payload) {
     }
     if (pkt == "s_admin_catalog_updated" && j.contains("catalog")) {
         return ContentCatalogUpdatedPacket{j["catalog"]};
+    }
+    if (pkt == "s_admin_art_updated" && j.contains("manifest") && j.contains("entry")) {
+        return GameArtUpdatedPacket{j["manifest"], j["entry"].value("path", ""), j.value("pngBase64", "")};
     }
     if (pkt == "s_map_tiles") {
         MapTilesChangedPacket p;
