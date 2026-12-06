@@ -486,6 +486,7 @@ internal fun WorldSimulation.runEventSteps(
             }
             is EventCommand.Rebirth, EventCommand.Promote, is EventCommand.ArenaQueue,
             is EventCommand.UpgradeGear, is EventCommand.RepairGear, is EventCommand.RespecAttributes,
+            is EventCommand.ChangeClass,
             is EventCommand.GuildDonate, EventCommand.GuildContributions -> runSystemCommand(characterId, cmd, out)
             is EventCommand.TeachSpell -> {
                 val spell = spells[cmd.spellId]

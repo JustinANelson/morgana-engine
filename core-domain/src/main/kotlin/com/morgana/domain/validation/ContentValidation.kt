@@ -676,6 +676,11 @@ object ContentValidator {
                         if (cmd.pricePerPoint < 0) error(col, id, "$p/pricePerPoint", "out_of_range", "pricePerPoint must be 0 or more")
                         if (cmd.pricePerPoint > 0) itemRef(col, id, "$p/currencyItemId", cmd.currencyItemId, optional = false)
                     }
+                    is EventCommand.ChangeClass -> {
+                        ref(col, id, "$p/classId", ContentCollection.CLASSES, cmd.classId, cmd.classId in cat.classes, optional = false)
+                        if (cmd.cost < 0) error(col, id, "$p/cost", "out_of_range", "cost must be 0 or more")
+                        if (cmd.cost > 0) itemRef(col, id, "$p/currencyItemId", cmd.currencyItemId, optional = false)
+                    }
                     is EventCommand.ArenaQueue ->
                         if (cmd.size < 0) error(col, id, "$p/size", "out_of_range", "size must be 0 or more")
                     is EventCommand.TeachSpell ->

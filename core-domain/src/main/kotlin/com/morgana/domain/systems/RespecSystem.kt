@@ -13,13 +13,19 @@ import com.morgana.domain.sim.CombatObserver
 import com.morgana.domain.sim.EventCommandHandler
 import com.morgana.domain.sim.PlayerActivity
 
-/** Attribute respec as a system: the `RespecAttributes` event command. */
+/** Attribute respec and class template switching: `RespecAttributes` and `ChangeClass` event commands. */
 object RespecSystem : EventCommandHandler, GameSystem {
     override val key: String = OptionalModule.RESPEC.configKey
-    override fun handle(sim: WorldSimulation, characterId: String, cmd: EventCommand, out: MutableList<WorldSimulationEvent>): Boolean {
-        if (cmd !is EventCommand.RespecAttributes) return false
-        out.addAll(sim.respecAttributes(characterId, cmd.currencyItemId, cmd.pricePerPoint))
-        return true
+    override fun handle(sim: WorldSimulation, characterId: String, cmd: EventCommand, out: MutableList<WorldSimulationEvent>): Boolean = when (cmd) {
+        is EventCommand.RespecAttributes -> {
+            out.addAll(sim.respecAttributes(characterId, cmd.currencyItemId, cmd.pricePerPoint))
+            true
+        }
+        is EventCommand.ChangeClass -> {
+            out.addAll(sim.changeClassTemplate(characterId, cmd.classId, cmd.currencyItemId, cmd.cost))
+            true
+        }
+        else -> false
     }
 }
 
@@ -54,4 +60,46 @@ internal fun WorldSimulation.respecAttributes(characterId: String, currencyItemI
         tellPlayer(updated, "Your attributes are reset: $spent points are yours to place again" + if (cost > 0) " (paid $cost)." else ".", "GOOD"),
         WorldSimulationEvent.CharacterUpdated(updated)
     )
+}
+
+/**
+ * Switches [characterId]'s stat template to [classId], recalculating base + auto-growth attributes for their current
+ * level (or granting unspent points when the target template uses manual allocation).
+ */
+internal fun WorldSimulation.changeClassTemplate(characterId: String, classId: Int, currencyItemId: Int, cost: Int): List<WorldSimulationEvent> {
+    val player = players[characterId] ?: return emptyList()
+    val newCls = classes[classId]
+        ?: return listOf(tellPlayer(player, "Unknown build template #$classId.", "WARNING"))
+    if (player.classId == classId) {
+        return listOf(tellPlayer(player, "You are already using the ${newCls.name} build template.", "INFO"))
+    }
+    var inventory = player.inventory
+    val price = cost.coerceAtLeast(0)
+    if (price > 0) {
+        val name = items[currencyItemId]?.name ?: "currency"
+        inventory = inventory.removeByItemId(currencyItemId, price)
+            ?: return listOf(tellPlayer(player, "Switching to ${newCls.name} costs $price $name; you don't have enough.", "WARNING"))
+    }
+    val levelsGained = (player.level - 1).coerceAtLeast(0)
+    val newAttrs = game.definition.attributes.associate { a ->
+        val base = newCls.baseAttributes[a.id] ?: a.base
+        val growth = (newCls.autoStatGrowthPerLevel[a.id] ?: 0) * levelsGained
+        a.id to (base + growth)
+    }
+    val paragon = game.definition.paragon?.takeIf { it.enabled }
+    val paragonPoints = if (paragon != null) paragon.level(player).coerceAtLeast(0) * paragon.statPointsPerLevel else 0
+    val levelPoints = if (newCls.autoStatGrowthPerLevel.isEmpty()) newCls.statPointsPerLevel * levelsGained else 0
+    val updated = player.copy(
+        classId = newCls.id,
+        attributes = player.attributes + newAttrs,
+        unspentStatPoints = levelPoints + paragonPoints,
+        inventory = inventory
+    ).recalculateVitals(game, items, refill = true)
+    players[characterId] = updated
+    val msg = if (newCls.autoStatGrowthPerLevel.isEmpty()) {
+        "Switched to ${newCls.name} (Manual): you have ${updated.unspentStatPoints} stat points to allocate!"
+    } else {
+        "Switched to ${newCls.name}: attributes updated for Lv ${player.level}."
+    }
+    return listOf(tellPlayer(updated, msg, "GOOD"), WorldSimulationEvent.CharacterUpdated(updated))
 }

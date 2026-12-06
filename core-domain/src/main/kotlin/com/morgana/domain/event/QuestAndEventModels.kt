@@ -441,6 +441,18 @@ sealed interface EventCommand {
     ) : EventCommand
 
     /**
+     * Switches the player's class/stat template to [classId], recalculating base + auto-growth attributes for their
+     * current level (or granting unspent points if the target class uses manual allocation). Costs [cost] of [currencyItemId].
+     */
+    @Serializable
+    @SerialName("change_class")
+    data class ChangeClass(
+        val classId: Int,
+        val currencyItemId: Int = 0,
+        val cost: Int = 0
+    ) : EventCommand
+
+    /**
      * Puts the player in (or takes them out of) the arena queue, or shows their rating or the top ratings online, the same as
      * the `/arena` chat command, so a game can offer the arena from an NPC without the player typing. [size] is the team size for
      * [ArenaQueueAction.JOIN] (0 uses the arena's first size).
