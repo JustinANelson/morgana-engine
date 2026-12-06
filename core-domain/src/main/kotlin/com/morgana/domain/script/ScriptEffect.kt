@@ -179,6 +179,21 @@ sealed interface ScriptEffect {
     @Serializable
     data class SetRunSeed(val playerId: String, val seed: Long) : ScriptEffect
 
+    /**
+     * Mails a letter to [playerId] from [senderName] (a story character, a system), optionally with [amount] of item
+     * [itemId] attached (0 = none). The simulation checks it and emits `WorldSimulationEvent.ScriptMailRequested`; the
+     * server stores the letter like market mail (ignoring the mailbox cap) while the `mail` module is on.
+     */
+    @Serializable
+    data class SendMail(
+        val playerId: String,
+        val senderName: String,
+        val subject: String,
+        val body: String,
+        val itemId: Int = 0,
+        val amount: Int = 0
+    ) : ScriptEffect
+
     /** Takes a world object away, with [reason] for observers. */
     @Serializable
     data class RemoveObject(val id: String, val reason: String = "removed") : ScriptEffect

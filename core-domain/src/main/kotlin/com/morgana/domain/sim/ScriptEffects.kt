@@ -252,6 +252,19 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             players[player.id] = updated
             out.add(WorldSimulationEvent.CharacterUpdated(updated))
         }
+        is ScriptEffect.SendMail -> {
+            if (players[effect.playerId] == null || effect.senderName.isBlank()) return emptyList()
+            val subject = effect.subject.trim()
+            if (com.morgana.domain.mail.MailRules.textProblem(subject, effect.body) != null) return emptyList()
+            val attach = effect.itemId != 0
+            if (attach && (items[effect.itemId] == null || effect.amount < 1)) return emptyList()
+            out.add(
+                WorldSimulationEvent.ScriptMailRequested(
+                    effect.playerId, effect.senderName.trim().take(32), subject, effect.body,
+                    if (attach) effect.itemId else 0, if (attach) effect.amount else 0
+                )
+            )
+        }
         is ScriptEffect.SetRunSeed -> {
             if (players[effect.playerId] == null) return emptyList()
             if (effect.seed == 0L) customRunSeeds.remove(effect.playerId) else customRunSeeds[effect.playerId] = effect.seed

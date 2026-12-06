@@ -44,7 +44,7 @@ object ScriptCapability {
         is ScriptEffect.GiveItem, is ScriptEffect.RemoveItem -> INVENTORY
         is ScriptEffect.WarpPlayer -> TELEPORT
         is ScriptEffect.ApplyStatus, is ScriptEffect.RemoveStatus -> STATUS
-        is ScriptEffect.BroadcastMessage, is ScriptEffect.SendPlayerMessage -> MESSAGE
+        is ScriptEffect.BroadcastMessage, is ScriptEffect.SendPlayerMessage, is ScriptEffect.SendMail -> MESSAGE
         is ScriptEffect.EmitFloatingText, is ScriptEffect.TriggerAnimation -> VISUAL
         is ScriptEffect.SpawnProjectile -> PROJECTILE
         is ScriptEffect.AwardExperience, is ScriptEffect.SetPlayerVariable, is ScriptEffect.SetRunSeed -> PROGRESSION

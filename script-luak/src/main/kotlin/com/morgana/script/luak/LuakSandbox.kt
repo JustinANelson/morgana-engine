@@ -553,6 +553,19 @@ object LuakSandbox {
             }
         })
 
+        // world.send_mail(player_id, sender, subject, body, [item_id], [amount]): a letter from a story character or system.
+        world.set("send_mail", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                effectsOut.add(
+                    ScriptEffect.SendMail(
+                        args.checkjstring(1), args.checkjstring(2), args.checkjstring(3), args.checkjstring(4),
+                        args.optint(5, 0), args.optint(6, if (args.optint(5, 0) != 0) 1 else 0)
+                    )
+                )
+                return LuaValue.NIL
+            }
+        })
+
         // world.set_run_seed(player_id, seed): the seed of the next generated floor this player opens, as `/seed`; 0 clears it.
         world.set("set_run_seed", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {

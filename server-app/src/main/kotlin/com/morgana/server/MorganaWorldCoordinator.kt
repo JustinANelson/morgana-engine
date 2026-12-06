@@ -2814,6 +2814,26 @@ class MorganaWorldCoordinator(
         }
     }
 
+    /** A letter a script sent (`world.send_mail`); like market mail it ignores the mailbox cap. Dropped while `mail` is off. */
+    private fun postScriptMail(ev: WorldSimulationEvent.ScriptMailRequested) {
+        if (!simulation.modules.isEnabled(OptionalModule.MAIL)) return
+        recorder?.markGap("mail")
+        val message = MailMessageDocument(
+            id = "mail-${UUID.randomUUID().toString().take(10)}",
+            senderName = ev.senderName,
+            recipientCharacterId = ev.characterId,
+            subject = ev.subject,
+            body = ev.body,
+            attachedItem = if (ev.itemId != 0) ItemStack(ev.itemId, ev.amount) else null,
+            sentAtTick = simulation.effectiveWorldTick()
+        )
+        dataStore.social.mail.save(message.id, message)
+        sessionByCharacterId[ev.characterId]?.let { s ->
+            sendSystemMessage(s, "New letter from ${ev.senderName}: ${ev.subject}")
+            sendInbox(ev.characterId)
+        }
+    }
+
     /** Returns listings whose time ran out to their sellers by mail. */
     private fun expireMarketListings() {
         if (!simulation.modules.isEnabled(OptionalModule.MARKET)) return
@@ -3476,6 +3496,7 @@ class MorganaWorldCoordinator(
                         .filter { it.position.mapId == ev.map.id }
                         .forEach { p -> sessionByCharacterId[p.id]?.let { sendFullMapSnapshotTo(it, ev.map.id) } }
                 }
+                is WorldSimulationEvent.ScriptMailRequested -> postScriptMail(ev)
                 is WorldSimulationEvent.CustomHookRequested -> {
                     simulation.players[ev.characterId]?.let { hookRegistry.dispatchCustomHook(it, ev.hookId, ev.payload, simulation) }
                 }

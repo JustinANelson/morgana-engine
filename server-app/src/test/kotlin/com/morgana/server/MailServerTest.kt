@@ -136,4 +136,32 @@ class MailServerTest {
         assertTrue(a.systemMessages().any { it.contains("Mail is switched off") })
         assertTrue(c.dataStore.social.mail.findAll().isEmpty())
     }
+
+    @Test
+    fun `a script can mail a story letter with an item, which the player claims like any other`(@TempDir dir: Path) {
+        val c = coordinator(dir)
+        val a = login(c, "Alpha")
+        c.simulation.items[9001] = ItemDefinition(id = 9001, name = "Test Gem", stackable = true, maxStack = 99)
+        val alpha = c.simulation.players.values.first { it.name == "Alpha" }
+
+        c.applyScriptEffect(com.morgana.domain.script.ScriptEffect.SendMail(alpha.id, "The Archivist", "Read this", "Something is wrong.", 9001, 3))
+
+        val letter = a.lastInbox()!!.single()
+        assertEquals("The Archivist", letter.senderName)
+        assertEquals("Read this", letter.subject)
+        assertEquals(ItemStack(9001, 3), letter.attachedItem)
+        assertTrue(a.systemMessages().any { it.contains("New letter from The Archivist: Read this") })
+        c.handleClientPacket(a, ClientPacket.MailAction(MailActionType.CLAIM, letter.id))
+        assertEquals(3, c.simulation.players.getValue(alpha.id).inventory.totalCountOf(9001))
+
+        // A bad letter (no subject, unknown item) is dropped before it reaches the server.
+        c.applyScriptEffect(com.morgana.domain.script.ScriptEffect.SendMail(alpha.id, "The Archivist", " ", "x"))
+        c.applyScriptEffect(com.morgana.domain.script.ScriptEffect.SendMail(alpha.id, "The Archivist", "Ok", "x", 424242, 1))
+        assertEquals(1, c.dataStore.social.mailFor(alpha.id).size)
+
+        // With the mail system off, script letters are dropped too.
+        c.simulation.modules = com.morgana.domain.sim.ModuleFlags(disabled = setOf(OptionalModule.MAIL))
+        c.applyScriptEffect(com.morgana.domain.script.ScriptEffect.SendMail(alpha.id, "The Archivist", "Later", "x"))
+        assertEquals(1, c.dataStore.social.mailFor(alpha.id).size)
+    }
 }

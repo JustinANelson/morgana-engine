@@ -206,6 +206,19 @@ sealed interface WorldSimulationEvent {
         val reason: String
     ) : WorldSimulationEvent
 
+    /**
+     * A script mailed [characterId] a letter (`world.send_mail`), already checked: the subject and body fit the mail rules
+     * and [itemId] (0 = none) is a known item with [amount] at least 1. The server stores it; the simulation keeps no mail.
+     */
+    data class ScriptMailRequested(
+        val characterId: String,
+        val senderName: String,
+        val subject: String,
+        val body: String,
+        val itemId: Int = 0,
+        val amount: Int = 0
+    ) : WorldSimulationEvent
+
     /** A page event ran a `kotlin_hook` command; the server forwards it to registered plugins. */
     data class CustomHookRequested(
         val characterId: String,

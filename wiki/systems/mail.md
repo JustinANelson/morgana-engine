@@ -23,4 +23,6 @@ Players write letters to any character, online or not, with an optional attached
 
 **Client**: `ClientWorldState.mailbox` holds the last `s_mail_inbox`; the **Mail** entry in the Menu opens a window with the inbox (unread letters marked `*`), a Take / Delete action row for the selected letter, and a compose form with an attachment picker over the bag. The window refreshes only when the mailbox changes, so typing is never lost.
 
+**Script mail** (2026-12-06): `world.send_mail` (`ScriptEffect.SendMail`) lets a game's Lua mail a player a letter from any sender name with an optional plain item stack. The simulation checks the text against `MailRules.textProblem` and the item id, then emits `WorldSimulationEvent.ScriptMailRequested`; the coordinator's `postScriptMail` stores it (ignoring the 50-letter cap, as market mail does) and notifies an online recipient. Dropped while `mail` is off. Test: `MailServerTest`.
+
 **Not built yet**: money attachments, sending to a whole guild or party, return-to-sender after a time limit, and the player market (`MarketListingDocument` is still unused).

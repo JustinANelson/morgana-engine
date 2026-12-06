@@ -63,4 +63,27 @@ class PlayerVariableScriptTest {
         val result = runtime.registry.getCommand("addr")!!.handler(player, emptyList(), View)
         assertEquals(listOf<ScriptEffect>(ScriptEffect.SetRunSeed("p", 2147483646L), ScriptEffect.SetRunSeed("p", 0L)), result.effects)
     }
+
+    @Test
+    fun `world send_mail sends a letter, with one item when only an item id is given`() {
+        val runtime = LuakScriptRuntime()
+        val script = """
+            register.command("post", "test", 0, function(player, args, world)
+              world.send_mail(player.id, "Archivist", "Hello", "Body")
+              world.send_mail(player.id, "Archivist", "Gift", "Body", 42)
+              world.send_mail(player.id, "Archivist", "Gifts", "Body", 42, 5)
+              return true
+            end)
+        """
+        assertTrue(runtime.loadModule("mail_test", script, View) is ScriptCompilationResult.Success)
+        val player = ScriptPlayerSnapshot(id = "p", name = "P", mapId = 1, x = 1, y = 1, level = 1, attributes = emptyMap(), vitals = emptyMap(), accessLevel = 0)
+        assertEquals(
+            listOf<ScriptEffect>(
+                ScriptEffect.SendMail("p", "Archivist", "Hello", "Body", 0, 0),
+                ScriptEffect.SendMail("p", "Archivist", "Gift", "Body", 42, 1),
+                ScriptEffect.SendMail("p", "Archivist", "Gifts", "Body", 42, 5)
+            ),
+            runtime.registry.getCommand("post")!!.handler(player, emptyList(), View).effects
+        )
+    }
 }
