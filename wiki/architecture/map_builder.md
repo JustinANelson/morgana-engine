@@ -21,7 +21,8 @@ A recipe (`MapRecipe`) names the map (`id`, size up to 256 x 256, `moral`, `bgm`
 | `rect`, `ellipse`, `path`, `blob`, `frame` | Paint a terrain: rectangle, ellipse, thick line through points, noisy organic blob, or an edge band with `gaps` (how a seam stays open at the same place on both maps). |
 | `wall` | A block from a 9-tile wall set (`<set>_void_*`, `_top_*`, `_bot_*`): flat top rows, then cornice and plinth facing south; blocked except `passableCols`. |
 | `prop` | A multi-tile prop from the index: bottom row blocked on `MASK_1`, upper rows on `FRINGE_1` (drawn over characters); `passableCols` leaves a gate open, `walkable` makes it decoration. |
-| `scatter` | Props over cells of a terrain with a `density`, keeping a `gap` and staying off blocked cells and other props. |
+| `scatter` | Props over cells of a terrain with a `density`, keeping a `gap` and staying off blocked cells and other props. With `clusterScale` > 0 the props gather into groves and clearings: only cells where a world-space fBm field passes `clusterThreshold` (default 0.52) get props, so clusters line up across map borders. |
+| `cleanup` | (`CleanupOp`) After `worldgen` or `noise`: `passes` of 4-neighbour majority smoothing remove one-tile specks, spikes and puddles, then 4-connected patches smaller than `minArea` are filled with the terrain that borders them most; terrains in `protect` are left alone. |
 | `reserve` | Keeps a rectangle clear of later scatter and camps (a road mouth at a seam, a landing); paints nothing. |
 | `noise` | Paints bands of a seeded fractal noise field (`scale`, `octaves`, `warp`, `smooth`, `edge`/`edgeBias`): hills, lakes, glades with natural outlines. `onlyOn`, `minArea` (undo specks), `store` (keep the field). |
 | `terrace` | Plateaus where a stored field passes `thresholds`: plateau terrain, two-row south cliff faces from a wall set, walkable ramps, sliver levelling. |
@@ -38,3 +39,5 @@ A recipe may also name `worldX`/`worldY`, its place in a seamless world ([seamle
 `.\gradlew.bat :map-builder:installDist`, then run `com.morgana.mapbuilder.MapBuilderCliKt build --game games/<id> --recipes <folder|a.json,b.json> [--index <file>] [--only <id,id>] [--force true]` with the install's `lib/*` on the classpath (`:map-builder:run` does the same through Gradle). It writes `data/maps/map_<id>.json` for the ids its recipes name and nothing else. A map that has been edited since (revision above 1; every `F1` edit raises it) is not overwritten unless `--force true`, so hand edits survive a re-run. The compiler rejects an unknown name, a prop that leaves the map, and an NPC spawn on a blocked tile.
 
 Tests: `MapCompilerTest` (pure; a tiny in-memory index). A private game keeps its own map checks beside it, outside the repository (gitignored).
+
+**World-space seams (2026-12-06).** For a recipe with `worldX`/`worldY`, noise and `worldgen` sample world coordinates, and smoothing and cleanup read the terrain the same `worldgen` rules would give just outside the map, so two neighbouring maps built separately agree at their shared edge. Tests: `MapCompilerTest`.

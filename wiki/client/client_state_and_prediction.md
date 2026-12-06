@@ -9,6 +9,9 @@ generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
 
+> **Note (2026-12-06):** the libGDX client this page describes was retired; the native [C++ client](/architecture/client_cpp.md) is the engine's client now. Server-side behaviour and packets described here still apply; libGDX class names are history.
+
+
 # Client State and Prediction (`ClientWorldState`)
 
 - All server packets pass through `applyServerPacket`, which updates maps, entities, catalog, chat, floating text, animation timers, and UI-window requests. It contains no GL calls, which is why it is unit-testable (`Phase5And6ClientStateTest`).

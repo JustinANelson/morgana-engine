@@ -15,6 +15,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Build and Toolchain Versions](/architecture/build_toolchain.md) - Pinned versions of Gradle, Kotlin, JDK, and every major library.
 * [Module: client-android](/architecture/client_android.md) - The Android launcher with LibGDX natives packaging and emulator loopback defaults.
 * [Module: client-core](/architecture/client_core.md) - The platform-independent LibGDX client: state, renderer, HUD, F1 editor, networking, assets, audio.
+* [Module: client-cpp](/architecture/client_cpp.md) - The native C++20 + SDL3 client: the engine's only client since v0.29, for Windows, Linux, Android, iOS and the browser.
 * [Module: client-desktop](/architecture/client_desktop.md) - The LWJGL3 desktop launcher, including the embedded local server.
 * [Module: client-web](/architecture/client_web.md) - The browser client: client-core compiled to JavaScript by gdx-teavm, talking to the server over WebSocket.
 * [Module: core-domain](/architecture/core_domain.md) - The pure Kotlin rules engine: models, the 20 TPS simulation, and content validation.
@@ -188,3 +189,4 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [F1 Editors Cannot Author Everything a Game Needs](/issues/f1_editor_authoring_gaps.md) - Parts of a game that exist only as JSON today: game.json, classes, floor recipes and scaling, action skills and weapon sets, server.json modules. A full roguelike (or any game) still needs a text editor for these.
 * [ServerNoticeAndCooldownTest Fails Intermittently Under Load](/issues/flaky_cooldown_notice_test.md) - client-core's ServerNoticeAndCooldownTest ('the server's exact cooldown replaces the estimate') failed twice in a full gradlew check run alongside heavy tasks and passed on every rerun, so it looks timing-sensitive.
 * [Gameplay Numbers Still Hard-Coded in the Engine](/issues/hardcoded_gameplay_constants.md) - Constants in core-domain that a game designer might want to change but that still need a code change: the action-combat combo grace, social list limits and a few internal timings. Most of the first audit is fixed.
+* [Leftovers of the libGDX client retirement](/issues/libgdx_retirement_leftovers.md) - Launchers, release script, SDK packaging and some docs still point at the removed libGDX client modules.

@@ -19,8 +19,8 @@ This project is structured for high-velocity, high-reliability pair programming 
 ## 2. Recommended Agentic Workflow
 1. **Orient**: Read `AGENTS.md`, `docs/DESIGN.md`, and the relevant `wiki/` pages (start at `wiki/index.md`) to understand current phase and architectural invariants.
 2. **Search Fast**:
-   - Text search: `rg "pattern" core-domain/src server-app/src client-core/src`
-   - File search: `fd "\.kt$" core-domain server-app client-core`
+   - Text search: `rg "pattern" core-domain/src server-app/src client-cpp/src`
+   - File search: `fd "\.kt$" core-domain server-app client-cpp`
    - AST search: `ast-grep --pattern 'class $NAME($$$)' core-domain/src`
 3. **Implement & Test Iteratively**:
    - Add or update unit tests in `<module>/src/test/kotlin/` covering the phase requirements.

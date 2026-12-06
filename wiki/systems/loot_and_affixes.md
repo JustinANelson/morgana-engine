@@ -53,6 +53,9 @@ Added 2026-11-14, item 1 of the Diablo-style demo plan ([roadmap](/reference/roa
 - Tooltip (`ItemInfo.tip`, `ItemInfo.describe`): "Rare melee weapon", one line per affix (`+3 STR`, `+12 max HP`, `+3 damage`, `+2 armour`), "Item level N".
 - Price: the item's price times `priceMultiplierPercent`; the shop's sell rate applies on top, the same arithmetic on server (`shopSellImpl`) and client (`TradeMath.sellValue`).
 
+## Composition (`gearUpgrade.composition`, 2026-12-06)
+An optional, deterministic alternative to the chancy `+` ladder: with `gearUpgrade.composition` set (`CompositionDefinition`), merging gear (`mergeGearImpl`) never fails. The material gives points: a same-slot piece gives `fodderPointsByPlus[its plus]`, or an item listed in `stonePointsByItemId` (a composition stone, consumed one at a time) gives its value. Points collect in `ItemStack.compositionPoints`; each time they reach `pointsForNextPlus[plus]` the item gains a `+` level, up to `maxPlus` (at most `ItemStack.MAX_PLUS`). Defaults: 10, 20, 40 ... 5000 points per level and 2, 10, 30 ... 9830 points per fodder `+`. The C++ client shows progress and the four item pillars (base, quality, `+`, sockets/gems) in tooltips. Test: `GearCompositionTest`. Schema: `docs/schemas/game.schema.json`.
+
 ## Not built yet
 Unidentified items, named uniques and sets with fixed affixes, rare random names, magic find, affixes on spells or status effects, rolled bonuses visible to Lua, rerolling or crafting with affixes, and an F1 editor for the `loot` section (it is authored in `game.json`, like weather zones).
 

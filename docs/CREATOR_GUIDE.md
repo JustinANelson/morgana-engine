@@ -33,11 +33,14 @@ Start the server pointing to your custom game directory:
 
 The server automatically compiles and validates your `game.json`, indexes your `data/` collections, starts the Lua script sandbox, and begins authoritative simulation at 20 ticks per second (50ms).
 
-### Step 2.2: Launch the Desktop Client
-In a separate terminal window, launch the LibGDX desktop client:
+### Step 2.2: Launch the Client
+Start the server with `--web` (it opens the WebSocket port 7002), then build and run the native C++ client in a separate terminal (see `client-cpp/README.md` for prerequisites):
 
 ```powershell
-.\gradlew.bat :client-desktop:run
+cd client-cpp
+cmake -B build -G Ninja
+cmake --build build
+.\build\morgana_client.exe --connect 127.0.0.1:7002
 ```
 
 Click **Register**, create an account (e.g. `Hero`), select the **Adventurer** class, and enter the world. You will spawn in the Town Square of *Shadows of Eldoria*!

@@ -1,51 +1,49 @@
 # Morgana Engine
 
-**Morgana Engine** is a cross-platform 2D game engine built on Kotlin and LibGDX (desktop, Android, and browser from one client core). Geared toward online RPGs and co-op dungeon crawlers in the spirit of Mirage Source and Player Worlds, the engine is genre-neutral and deterministic: a game is plain JSON data (`game.json` + `data/`), game-owned art/audio (`assets/`), and sandboxed Lua scripts (`scripts/`).
+**Morgana Engine** is a 2D game engine for online RPGs and co-op dungeon crawlers in the spirit of Mirage Source and Player Worlds. The server, simulation and tools are Kotlin on the JVM; the client is a native C++20 + SDL3 program ([`client-cpp/`](./client-cpp/README.md)) for Windows, Linux, Android, iOS and the browser (WebAssembly). The engine is genre-neutral and deterministic: a game is plain JSON data (`game.json` + `data/`), game-owned art/audio (`assets/`), and sandboxed Lua scripts (`scripts/`). The client downloads a server's game, art and audio when it connects, so one client plays any Morgana game.
 
 ## Highlights
 - **Engine and game are separate**: the engine knows no particular game. Attributes, vitals, formulas, combat rules, loot tables, run rules, boons, skill trees, and content live in a game folder under `games/` (`games/blank`, `games/tutorial-village`, `games/roguelike`, `games/white-river`), customized with sandboxed Lua scripts. `EngineBoundaryTest` enforces the split.
-- **No-Code `F1` Live Editors (`:client-core`)**: Press `F1` as Mapper/Developer/Owner to edit Maps, Dungeon floor recipes, Items, NPCs & Bosses, Spells, Shops, Resources, Recipes, Quests, Events, Animations, Classes, Action Skills, Weapon Sets, Systems, Art, and Game Rules live in-game.
-- **Deterministic 20 TPS Core (`:core-domain`)**: Pure Kotlin simulation covering grid & sub-tile movement, seamless neighbor stitching, realtime & action combat (combos, hitboxes, dodge i-frames, piercing projectiles, ground-targeted AoEs), procedural dungeon floors (`ROOMS_AND_CORRIDORS`, `CELLULAR_CAVES`, `BSP_DUNGEON`, `OPEN_ARENA`), instanced co-op runs (persistent/extraction/ephemeral, configurable permadeath), Diablo-style random loot affixes, boons, skill trees, parties, guilds, trading, and page-based quests/events.
-- **Data First, Git-Friendly (`:server-persistence`)**: Every content definition is a schema-validated JSON file on disk (optional SQLite for player data), editable equally via `F1`, a text editor, Tiled, or scripts through one validation & hot-reload pipeline.
+- **Deterministic 20 TPS Core (`:core-domain`)**: Pure Kotlin simulation covering grid & sub-tile movement, a seamless world of placed maps (monsters chase across borders), realtime & action combat (combos, hitboxes, dodge i-frames, piercing projectiles, ground-targeted AoEs, weapon-type skill kits), procedural dungeon floors, instanced co-op runs, random loot affixes, sockets and gems, deterministic `+` composition, gathering with sweet-spot timing, boons, skill trees, parties, guilds, trading, and page-based quests/events.
+- **Native client (`client-cpp/`)**: skinned HUD, 2D lighting and weather, particles, gamepads with rumble and glyphs, touch, colorblind palette, asset streaming with SHA-256 caching, and the `F1` live editor (Dear ImGui): maps, tilesets, lights, map and common events, and content and rules forms, all saved through the server's validation.
+- **Data First, Git-Friendly (`:server-persistence`)**: Every content definition is a schema-validated JSON file on disk (optional SQLite for player data), editable equally via `F1`, a text editor, Tiled, map recipes (`:map-builder`), or scripts through one validation & hot-reload pipeline.
+- **Art tools (`:tilegen`, `:game-art`)**: procedural tilesets, autotiles, props and paper-doll characters in a hand-pixelled style.
 
-## Quickstart (Zero Setup — Java 17 Auto-Installed)
+## Quickstart
 
-> No manual Java install required: `morgana.bat` (Windows) and `./morgana.sh` (macOS/Linux) automatically download a local Eclipse Temurin JDK 17 into `.toolchain/` if Java 17+ isn't present, and Gradle's Foojay resolver also auto-provisions JDK 17 when you already have a newer JDK (like Java 21+).
+> Java 17 is the only requirement for the server: `morgana.bat` (Windows) and `./morgana.sh` (macOS/Linux) download a local Eclipse Temurin JDK 17 into `.toolchain/` if needed, and Gradle's Foojay resolver provisions JDK 17 when you have a newer JDK. The C++ client needs CMake 3.24+, Ninja and a C++20 compiler (see [`client-cpp/README.md`](./client-cpp/README.md)).
 
-### Option A: Start with the GUI (No Code)
-Run this from the **repository root** (the folder containing `morgana.bat` and `README.md`):
+### 1. Start a server with a game
 ```powershell
-# Windows (macOS/Linux: ./morgana.sh)
-# Auto-installs JDK 17 if needed, launches the Desktop Client -> Local Worlds -> New Realm Wizard -> Play, then press F1
-.\morgana.bat
-```
-*(Or call `.\gradlew.bat :client-desktop:run` directly if you already have Java 17+.)*
-
-If you want to build games **without cloning the source**, download `morgana-sdk-*.zip` from the repository's **[Releases](https://github.com/JustinANelson/morgana-engine/releases)** page (or build it yourself with `.\morgana.bat distributables` into `build/distributables/`), unzip it, and run `bin\morgana-client.bat` (macOS/Linux: `bin/morgana-client`) inside the extracted SDK folder—it also auto-downloads a local JRE 17 if Java 17+ isn't installed.
-
-The first account created on the machine running the server automatically becomes **Owner (rank 4)** so you can press `F1` and build immediately.
-
-### Option B: Dedicated Server & Game Folder (CLI / Git Workflow)
-```powershell
-# 1. Scaffold a new game folder under games/
+# Scaffold a new game folder under games/ (or use games/blank, games/tutorial-village, games/roguelike)
 .\gradlew.bat :server-app:newGame -PcontentArgs="--name 'My Game' --dir games/my-game"
 
-# 2. Terminal 1: Start the dedicated server (TCP 7001; add --web to also serve the browser client)
-.\gradlew.bat :server-app:run --args="--game games/my-game"
-
-# 3. Terminal 2: Launch the Desktop Client and connect to localhost:7001
-.\gradlew.bat :client-desktop:run
+# Start the dedicated server (TCP 7001; --web turns on the WebSocket port 7002 the client uses)
+.\gradlew.bat :server-app:run --args="--game games/my-game --web"
 ```
 
-For remote/shared servers, grant Owner explicitly:
+### 2. Build and connect the client
+```powershell
+cd client-cpp
+cmake -B build -G Ninja
+cmake --build build
+.\build\morgana_client.exe --connect 127.0.0.1:7002
+```
+
+The first account created on the machine running the server automatically becomes **Owner (rank 4)**, so you can press `F1` in the client and build immediately. For remote/shared servers, grant Owner explicitly:
 ```powershell
 .\gradlew.bat :server-app:grantOwner -PcontentArgs="--user Alice"
 ```
+
+> The launchers' no-argument mode and the release/SDK packaging still target the retired libGDX client; see [wiki/issues/libgdx_retirement_leftovers.md](./wiki/issues/libgdx_retirement_leftovers.md).
 
 ### Verification & Packaging
 ```powershell
 # Full verification gate (all unit/integration tests, schema drift, boundary checks, wikiLint)
 .\gradlew.bat check
+
+# C++ client tests
+ctest --test-dir client-cpp/build --output-on-failure
 
 # Validate a game's content, scripts, and art
 .\gradlew.bat :server-app:validateContent "-PcontentArgs=--game games/my-game"
@@ -55,14 +53,9 @@ For remote/shared servers, grant Owner explicitly:
 # Export JSON Schemas for all content types
 .\gradlew.bat :server-app:exportContentSchemas
 
-# Build Android Debug APK
-.\gradlew.bat :client-android:assembleDebug
-
-# Build all distributables locally (Morgana SDK zip + Android APK + web zip -> build/distributables/)
-.\morgana.bat distributables
-
-# Build locally and publish a GitHub Release via gh CLI
-.\release.ps1 -Tag v0.1.0
+# Client builds for other platforms (web/itch.io, Linux, Android, iOS)
+.\client-cpp\scripts\build-itch.ps1
+.\client-cpp\scripts\build-android.ps1
 ```
 
 ## Documentation
@@ -72,6 +65,7 @@ For remote/shared servers, grant Owner explicitly:
 - **[docs/CREATOR_GUIDE.md](./docs/CREATOR_GUIDE.md)** — CLI, JSON, and Lua workflow for building and distributing independent games
 - **[docs/API_REFERENCE.md](./docs/API_REFERENCE.md)** — Sandboxed Lua scripting & plugin seam reference
 - **[docs/GENRES_AND_MODULES.md](./docs/GENRES_AND_MODULES.md)** — Core, Systems, Templates, and Plugins overview
+- **[client-cpp/README.md](./client-cpp/README.md)** — The native client: building for each platform, command line, editor and features
 - **[CONTRIBUTING.md](./CONTRIBUTING.md)** — Collaborator & contributor workflow, architecture rules, and PR checklist
 - **[docs/DESIGN.md](./docs/DESIGN.md)** & **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)** — Design pillars, module graph, and roadmap
 - **[wiki/index.md](./wiki/index.md)** — Full maintenance knowledge base (architecture, systems, playbooks, ADRs)

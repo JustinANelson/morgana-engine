@@ -3,11 +3,15 @@ type: Module
 title: "Module: client-core"
 description: "The platform-independent LibGDX client: state, renderer, HUD, F1 editor, networking, assets, audio."
 tags: [module, client]
+status: deprecated
 code: []
 symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-08T18:55:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
+
+> **Retired 2026-12-06.** This libGDX module was removed in favour of the native [C++ client](/architecture/client_cpp.md). The page is kept as history; the classes it names no longer exist.
+
 
 # Module: `:client-core`
 

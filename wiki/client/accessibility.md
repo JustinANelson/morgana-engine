@@ -9,6 +9,9 @@ generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-14T20:00:00Z }
 stale_after: 2027-05-13T00:00:00Z
 ---
 
+> **Note (2026-12-06):** the libGDX client this page describes was retired; the native [C++ client](/architecture/client_cpp.md) is the engine's client now. Server-side behaviour and packets described here still apply; libGDX class names are history.
+
+
 # Accessibility
 
 Two windows: **Accessibility** (Menu > Accessibility, or Settings > Accessibility...) for size, colours and motion, and **Controls** (`H`, the top bar's *Controls* button, Settings > Controls..., Menu > Controls) for keys. Every setting is saved the moment it changes, per device, in the platform's preferences (`morgana-accessibility`: a file on desktop, local storage in a browser) by `AccessibilityStore`, and read back at start by `AccessibilityController.load`. The current settings are in the `Accessibility` object, which the HUD, the renderer and the input code read.

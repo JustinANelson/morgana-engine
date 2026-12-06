@@ -1,7 +1,7 @@
 # Morgana ORPG Guidelines & Standards
 
 ## Project Mission
-Morgana ORPG — A cross-platform 2D game engine built on Kotlin and LibGDX (desktop, Android and browser from one client core). It is geared toward online RPGs in the spirit of Mirage Source and Player Worlds, and also supports other genres. The engine is genre-neutral and deterministic; a game is data (`game.json` plus JSON content) and sandboxed Lua scripts.
+Morgana ORPG — A cross-platform 2D game engine: the server, simulation and tools are Kotlin; the client is native C++20 + SDL3 (`client-cpp/`, for Windows, Linux, Android, iOS and WebAssembly; the libGDX client was retired on 2026-12-06). It is geared toward online RPGs in the spirit of Mirage Source and Player Worlds, and also supports other genres. The engine is genre-neutral and deterministic; a game is data (`game.json` plus JSON content) and sandboxed Lua scripts.
 
 ## Architectural Mandates
 1. **Explicit Domain Invariants**: Core state transitions and business rules must be enforced in pure, deterministic domain modules rather than scattered across UI or transport layers.
@@ -31,11 +31,12 @@ Morgana ORPG — A cross-platform 2D game engine built on Kotlin and LibGDX (des
 - **Validate Content Files**: `.\gradlew.bat :server-app:validateContent` (schemas: `:server-app:exportContentSchemas`; starter data: `:server-app:seedWorld`)
 - **Game Wiki** (browsable, cross-linked wiki and balance report built from a game's data; also served at `/wiki/` on the web port): `.\gradlew.bat :server-app:gameWiki "-PcontentArgs=--game games/roguelike"` -> `build/game-wiki/<id>/`
 - **Wiki**: `.\gradlew.bat :dev-tools:wikiImpact -PwikiArgs="--git HEAD~1"` (pages affected), `:dev-tools:wikiIndex` (regenerate index), `:dev-tools:wikiLint` (lint; also in `check`)
-- **Browser Smoke Test** (needs Node and Chrome; screenshots in `build/smoke-test/`): `.\gradlew.bat :client-web:smokeTest`
-- **Run Dedicated Server**: `.\gradlew.bat :server-app:run`
-- **Run Desktop LibGDX Client**: `.\gradlew.bat :client-desktop:run`
-- **Build Android Client APK**: `.\gradlew.bat :client-android:assembleDebug`
-- **Build All Distributables** (SDK zip + Android APK -> `build/distributables/`): `.\gradlew.bat distributables`
+- **Run Dedicated Server** (`--web` turns on the WebSocket port 7002 the client uses): `.\gradlew.bat :server-app:run --args="--game games/blank --web"`
+- **Build and Test the C++ Client**: `cmake -B client-cpp/build -S client-cpp -G Ninja`, `cmake --build client-cpp/build`, `ctest --test-dir client-cpp/build --output-on-failure` (not part of `check`; run it when `client-cpp/` or the protocol changes)
+- **Run the C++ Client**: `client-cpp\build\morgana_client.exe --connect 127.0.0.1:7002`
+- **Client Builds for Other Platforms**: `client-cpp\scripts\build-itch.ps1` (web/itch.io), `build-android.ps1`, `build-linux.sh`, `build-ios.sh`
+- **Protocol changes** must be mirrored in `client-cpp/src/protocol` (the C++ client shares only the JSON wire format with `:shared-protocol`).
+- **Build All Distributables** (SDK zip -> `build/distributables/`; still packaged for the retired JVM client, see `wiki/issues/libgdx_retirement_leftovers.md`): `.\gradlew.bat distributables`
 
 
 ## Environment & CLI Tooling on PATH

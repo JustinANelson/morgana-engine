@@ -9,6 +9,9 @@ generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-08T12:00:00Z }
 stale_after: 2027-05-07T00:00:00Z
 ---
 
+> **Note (2026-12-06):** the libGDX client this page describes was retired; the native [C++ client](/architecture/client_cpp.md) is the engine's client now. Server-side behaviour and packets described here still apply; libGDX class names are history.
+
+
 # Reconnect and Session Resume
 
 Phones and browsers kill sockets and freeze timers when the app is backgrounded. Instead of leaving a frozen game on screen, the client notices, reconnects, and puts the player back on their character without retyping the password.

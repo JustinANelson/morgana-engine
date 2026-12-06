@@ -9,6 +9,9 @@ generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
 
+> **Note (2026-12-06):** the libGDX client this page describes was retired; the native [C++ client](/architecture/client_cpp.md) is the engine's client now. Server-side behaviour and packets described here still apply; libGDX class names are history.
+
+
 # F1 Live Editor (`F1LiveAdminPanel`)
 
 Toggled with `F1` for Mapper and above ([access levels](/domain/access_levels.md)); the toolbar's **Close editor** button does the same. The editor is a set of **editors** (called *panels* in the code: `EditorPanel`, `DockLayout`) found through the toolbar's **Editors** button: Tileset, Layers, Attributes, Maps and Map properties (the map editor), Items, NPCs, Spells, Shops, Resources, Recipes, Quests, Animations and **Events** (the content editors), Art, Help, **Settings** (the colour scheme), and a small **Admin tools** window. Each is described below.

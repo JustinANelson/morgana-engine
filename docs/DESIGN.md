@@ -1,14 +1,14 @@
 # Morgana ORPG — Design Pillars, Feature Specification & Roadmap
 
-**Mission:** Morgana ORPG — A cross-platform 2D game engine built on Kotlin and LibGDX (desktop, Android and browser from one client core). It is geared toward online RPGs in the spirit of Mirage Source and Player Worlds, and also supports other genres. The engine is genre-neutral and deterministic; a game is data (`game.json` plus JSON content) and sandboxed Lua scripts.
+**Mission:** Morgana ORPG — A cross-platform 2D game engine: the server, simulation and tools are Kotlin; the client is native C++20 + SDL3 (`client-cpp/`) for Windows, Linux, Android, iOS and the browser (WebAssembly). The original libGDX client was retired on 2026-12-06. It is geared toward online RPGs in the spirit of Mirage Source and Player Worlds, and also supports other genres. The engine is genre-neutral and deterministic; a game is data (`game.json` plus JSON content) and sandboxed Lua scripts.
 
 > **Status key:** features below are implemented unless marked *(partial)* or *(planned)*. Statements about what is not built are deliberate.
 
 ---
 
 ## Core Design Pillars
-1. **Deterministic Core**: All simulation ticks, combat formulas, movement validations, and world mutations live in a pure Kotlin domain module (`:core-domain`) testable without LibGDX rendering, network I/O, or wall-clock flakiness.
-2. **Clear Architectural Boundaries**: Core domain logic never imports from transport (Netty), persistence (JSON/SQLite), or client UI/rendering (LibGDX/Scene2D/VisUI) layers.
+1. **Deterministic Core**: All simulation ticks, combat formulas, movement validations, and world mutations live in a pure Kotlin domain module (`:core-domain`) testable without rendering, network I/O, or wall-clock flakiness.
+2. **Clear Architectural Boundaries**: Core domain logic never imports from transport (Netty), persistence (JSON/SQLite), or client UI/rendering layers (the client is a separate C++ program).
 3. **Live In-Game Creation (The Mirage Hallmark)**: Press `F1` with appropriate admin rank to open live editors for Maps, Items, NPCs, Spells, Shops, Resources, Recipes, and Quests, modifying the live world with instant broadcast to connected players. Events, common events and animations have their own `F1` editors too (see `wiki/client/f1_editor.md`).
 4. **Verifiable Increments**: Every roadmap phase is self-contained and verified by automated unit and integration tests before advancing.
 5. **Data First, GUI Optional**: Every piece of world content (maps, items, NPCs, spells, shops, resources, events, animations, quests, recipes, classes) is a plain, schema-versioned, Git-friendly JSON document on disk. The `F1` editor, hand-editing, scripts, and AI coding agents are all *equal clients of the same content pipeline* (validate → persist → hot-reload → broadcast). Nothing that can be authored in the GUI may be impossible to author as a file, and vice versa.
@@ -23,11 +23,11 @@ Morgana keeps the spirit of Mirage Source and Player Worlds (build the world whi
 1. **Live `F1` Editor — Build While You Play**: The Mirage hallmark remains the headline. No separate editor application, no restart.
 2. **Dual Authoring: GUI *and* Files**: Content lives in `server-data/world/<collection>/<id>.json`. Creators use `F1`; scripts and AI agents edit or generate files and run `validate`/`reload`. Both paths pass the same validation invariants. (See *Content Pipeline*.)
 3. **Deterministic, Replayable Simulation**: Same seed + same input log = same world. Enables golden-master combat tests, reproducible bug reports, and AI-agent verification without a running client.
-4. **One-Click Play & Host**: The desktop client can start an embedded server with a single "New World" action (Player Worlds spirit); the same server runs headless for dedicated hosting.
+4. **One-Click Play & Host**: The libGDX desktop client could start an embedded server with a single "New World" action (Player Worlds spirit); the C++ client does not host yet, so today the server runs headless and the client connects *(partial since 2026-12-06)*.
 5. **World Packs**: A whole world exports to a folder/zip of JSON and imports into another server. Starter worlds, community content, and agent-generated worlds are shareable and diffable. Exporting a slice of a world (selected maps plus their dependencies) is not built yet, and packs carry content only, not art or sound.
 6. **Typed Kotlin Hooks + Page Events**: Non-programmers use Eclipse/RMXP-style event pages; programmers use strongly typed hooks for item use, spell cast, NPC death and more, and sandboxed Lua scripts for commands, actions, formulas and combat. Hooks are notifications (the one exception is `onBeforeAction`); Kotlin plugins load as jars from `plugins/` (see [`PLUGIN_ARCHITECTURE.md`](PLUGIN_ARCHITECTURE.md)).
 7. **Headless Clients on the Shared Protocol**: Because protocol and domain are shared and UI-free, scripted clients can drive a real server; the end-to-end tests do exactly that (login, flood, TLS and connection-limit scenarios). There is no standalone bot tool yet.
-8. **Desktop, Android and Browser from One Client Core**: 100% shared `:client-core`, with per-platform transports (Netty TCP, browser WebSocket).
+8. **One Native Client for Every Platform**: `client-cpp/` builds from one C++ code base for Windows, Linux, Android, iOS and WebAssembly, talks WebSocket to the server and downloads each server's game, art and audio, so one client plays any Morgana game.
 
 ### Feature Tiers (Protecting Simplicity)
 | Tier | Scope | Rule |
@@ -225,7 +225,16 @@ Agent-oriented affordances: generated JSON Schemas for every document type (`doc
 - **Diablo-style demo, item 1 — Random loot (rarities and affixes)**:
   - `LootRules` in `game.json`, `ItemRoller` (seeded, pure), `ItemStack.rolls`, `Inventory.addStack` for every item move, rolled bonuses in `EquipmentLoadout` and weapon damage, floor `itemLevel`, rarity colours and affix lines in the client, rarity sell prices; Lanternfall uses it. See `wiki/systems/loot_and_affixes.md`.
 
+- **Native C++ client (`client-cpp/`, 2026-12-05 to 2026-12-06)**:
+  - Takes the game definition, content and maps from the server and downloads art and audio by manifest with SHA-256 caching; clickable character creation.
+  - Presentation tracks 1-4: UI skin, nameplates, reticle, combat juice, shadows, particles, camera shake, gamepads with rumble, cross-hotbar and glyphs, audio crossfade and pitch, 2D lighting, map point lights, storm lightning, minimap colours, stat-comparison tooltips, cooldown sweeps, status pills, sleep/resume, quick-chat wheel, colorblind palette, version stamping, diagnostics log and CI.
+  - Editor phases E1-E3 (Dear ImGui): live map editor with tileset picker and lights (`c_admin_save_map`), map and common event editors, content and rules forms.
+  - Linux, Android and iOS builds next to Windows and WebAssembly (v0.29); the libGDX modules were removed.
+  - Seam-view entities are interpolated; monsters keep their target across a border and reset their pixel position when leashing home; seam views refresh at 10 Hz.
+- **Gameplay track T1-T4 (2026-12-06)**: weapon-type skill kits in action combat (`WeaponSetDefinition.weaponTypes`) and a client auto-potion threshold; deterministic `+` composition (`gearUpgrade.composition`, `ItemStack.compositionPoints`) with sockets/gems UI and four-pillar tooltips; gathering sweet-spot timing and tap-to-auto-gather; calmer `tilegen` ground (`SMOOTH_GROUND`) and autotiles, and `map-builder` `cleanup`, clustered `scatter` and world-space border seams.
+
 ### Next
+- **Finish the libGDX retirement**: launchers, release script and SDK packaging still target the removed client, and local hosting (New World & Play) has no C++ equivalent yet (`wiki/issues/libgdx_retirement_leftovers.md`).
 - **Live content hot-loading for generated content (do this before any map authoring).** An LLM or script writing map, tileset and content files into a running game should be seen in a connected client within about a second, with the same safety as an `F1` save and feedback the author can read. Today `ContentWatcher` reloads `.json` under a game's `data/` (400 ms debounce, `reloadContent()`), which covers most of it; the gaps to close, in order:
   1. ~~**Per-file validation, not all-or-nothing.**~~ *Done 2026-11-24 (`ContentSalvage`): every valid file applies, an invalid one keeps its live version (or is left out if new) and is reported.*
   2. ~~**A feedback file for the author.**~~ *Done 2026-11-24: `<game>/.reload-status.json` after each reload, with per-file errors (JSON pointer, code, message), what changed and warnings.*

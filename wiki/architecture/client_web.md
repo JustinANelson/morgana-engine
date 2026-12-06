@@ -3,11 +3,15 @@ type: Module
 title: "Module: client-web"
 description: "The browser client: client-core compiled to JavaScript by gdx-teavm, talking to the server over WebSocket."
 tags: [module, client, web]
+status: deprecated
 code: []
 symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T19:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
+
+> **Retired 2026-12-06.** This libGDX module was removed in favour of the native [C++ client](/architecture/client_cpp.md). The page is kept as history; the classes it names no longer exist.
+
 
 # Module: `:client-web`
 

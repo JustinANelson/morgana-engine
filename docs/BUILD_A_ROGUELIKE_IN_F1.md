@@ -1,5 +1,7 @@
 # Build a co-op roguelike in the F1 editor
 
+> **Note (2026-12-06):** this walkthrough was written for the retired libGDX desktop client (Local Worlds, New Realm Wizard, embedded server). The native C++ client connects to a running server instead: start one with `gradlew :server-app:run --args="--game games/blank --web"` and connect with `client-cpp`'s `morgana_client --connect 127.0.0.1:7002`; the `F1` editors work the same way. The walkthrough will be rewritten (see `wiki/issues/libgdx_retirement_leftovers.md`).
+
 This guide takes you from an empty realm to a hub-and-dungeon roguelike (classes, loot, generated floors, bosses, difficulty
 tiers, revives) using only the in-game `F1` editors. No Kotlin, no Lua, no hand-edited JSON. The finished example is
 **Ashen Keep** (`games/roguelike`): pick it in the New Realm Wizard to look at and take apart everything described here.

@@ -9,6 +9,9 @@ generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-13T09:00:00Z }
 stale_after: 2027-05-12T00:00:00Z
 ---
 
+> **Note (2026-12-06):** the libGDX client this page describes was retired; the native [C++ client](/architecture/client_cpp.md) is the engine's client now. Server-side behaviour and packets described here still apply; libGDX class names are history.
+
+
 # Local Worlds (Host Your Own Realm)
 
 The third tab of the [realms hub](/architecture/client_core.md), shown only where the client can run a server on the same machine (the desktop client; the web and Android clients have no local hosting, so no tab). It used to be a drop-down, a wizard button and an invite button. It is now where someone who wants to run a world for themselves and their friends does everything.

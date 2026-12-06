@@ -9,6 +9,9 @@ generated: { by: gemini-2.5-pro, at: 2026-11-08T18:55:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
 
+> **Note (2026-12-06):** the libGDX client this page describes was retired; the native [C++ client](/architecture/client_cpp.md) is the engine's client now. Server-side behaviour and packets described here still apply; libGDX class names are history.
+
+
 # Assets, Audio, and Realm Asset Pipeline
 
 - `ProceduralRetroAssets` generates textures at startup with LibGDX `Pixmap`s and packs starter character/NPC sheets, item icons, paperdolls, projectiles, and animation strips into shared power-of-two GPU atlas pages via pure `TextureAtlasPacker` (with 1 px transparent gutters; realm manifests in `applyManifest` are similarly batch-packed, falling back to standalone textures for large sheets or tilesets). Accessors: `getTileRegion`, `getSpriteRegion`, `getItemIconRegion`, `getPaperdollRegion`, `getPaperdollLayerFrame`, `getOrComposeCharacterRegion`, `getProjectileRegion`, `getAnimationRegion`. Supports custom overrides via `registerCustomTileset`, `registerCustomSprite`, `registerCustomPaperdoll`, and `applyAssetEntry`.

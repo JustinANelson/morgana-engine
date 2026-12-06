@@ -9,6 +9,9 @@ generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-12T22:00:00Z }
 stale_after: 2027-05-11T00:00:00Z
 ---
 
+> **Note (2026-12-06):** the libGDX client this page describes was retired; the native [C++ client](/architecture/client_cpp.md) is the engine's client now. Server-side behaviour and packets described here still apply; libGDX class names are history.
+
+
 # Realm Browser (Server Select)
 
 The **Realm Directory** tab of the [realms hub](/architecture/client_core.md) ([ADR 0014](/decisions/0014_morgana_realms_universal_client_architecture.md)). It was a fixed 470 x 180 pixel scroll box of tall cards (under two realms visible at once) with a text search; it is now built for directories of hundreds of realms.

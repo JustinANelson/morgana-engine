@@ -1,5 +1,7 @@
 # Make your first game in 15 minutes
 
+> **Note (2026-12-06):** this walkthrough was written for the retired libGDX desktop client (Local Worlds, New Realm Wizard, embedded server). The native C++ client connects to a running server instead: start one with `gradlew :server-app:run --args="--game games/blank --web"` and connect with `client-cpp`'s `morgana_client --connect 127.0.0.1:7002`; the `F1` editors work the same way. The walkthrough will be rewritten (see `wiki/issues/libgdx_retirement_leftovers.md`).
+
 *Building a dungeon crawler? After this guide, read [Build a co-op roguelike in the F1 editor](BUILD_A_ROGUELIKE_IN_F1.md). Making a game with your own tile art? Read [Make a tile-based game](MAKE_A_TILE_GAME.md).*
 
 You will build a tiny online game without writing any code: a village, a gardener called Mara who asks for help, a few pests to chase out of her garden, and a charm as the reward. When you finish you will have a game you can play, edit and share with friends.

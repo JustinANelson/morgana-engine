@@ -9,6 +9,9 @@ generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-08T18:55:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
 
+> **Note (2026-12-06):** the libGDX client this page describes was retired; the native [C++ client](/architecture/client_cpp.md) is the engine's client now. Server-side behaviour and packets described here still apply; libGDX class names are history.
+
+
 # World Rendering (`MorganaWorldRenderer`)
 
 - Draw order: `GROUND`, `MASK_1`, `MASK_2`, animations with `renderAboveEntities = false`, then Y-sorted entities (players, NPCs, ground items, projectiles, resource nodes) and animations with `renderAboveEntities = true` (sliced and frame-timed via `AnimationStripLayout`), then `FRINGE_1`, `FRINGE_2`, `ROOF` ([layers](/domain/maps_and_tiles.md)). The roof draws at alpha 0.25 when the local player stands under it (`fadeRoof`).

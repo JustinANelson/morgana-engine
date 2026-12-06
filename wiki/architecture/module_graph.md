@@ -12,17 +12,13 @@ stale_after: 2027-05-06T00:00:00Z
 # Module Graph and Dependency Rules
 
 ```
-client-desktop --> client-core --> shared-protocol --> core-domain
-client-core --> tilegen  (pure Kotlin, no project or library dependencies)
+client-cpp (CMake, C++20 + SDL3) ==WebSocket/JSON==> server-app   (no Gradle dependency; speaks the shared-protocol wire format)
+shared-protocol --> core-domain
 game-art --> tilegen    (tooling for the bundled games; no engine module depends on it)
 map-builder --> core-domain, server-persistence, tilegen  (tooling; no engine module depends on it)
-client-android --> client-core
-client-desktop --> client-net-netty --> client-core
-client-android --> client-net-netty
 script-luak --> luak-core-jvm (vendored in third-party/)
-client-web --> client-core
-client-desktop --> server-app (embedded local server) --> server-persistence --> core-domain
-server-app --> shared-protocol, core-domain
+server-app --> server-persistence --> core-domain
+server-app --> shared-protocol, core-domain, script-luak
 dev-tools  (standalone: snakeyaml only)
 ```
 
@@ -37,20 +33,16 @@ dev-tools  (standalone: snakeyaml only)
 | `game-tests` | Tests of the bundled games' content (test-only module; engine tests never depend on a game) |
 | `tilegen` | Kotlin stdlib only; procedural 32x32 tile generation ([tilegen](/architecture/tilegen.md)) |
 | `game-art` | tilegen; per-game sprite kits and exporters ([game-art](/architecture/game_art.md)) |
-| `client-core` | core-domain + shared-protocol + tilegen (`api`), LibGDX, KTX, VisUI, coroutines (no networking library) |
 | `script-luak` | the only module that may depend on Luak (vendored, checksum-pinned); today only smoke tests, the script host and its `ScriptRuntime` port arrive in phase 2 |
-| `client-net-netty` | client-core, Netty; `MorganaNetClient`, the TCP `ClientTransport` used by desktop and Android |
-| `client-desktop` | client-core, **server-app**, server-persistence, LWJGL3 backend |
-| `client-web` | client-core, TeaVM JSO, gdx-teavm plugin; compiled to JavaScript, no server or Netty code |
-| `client-android` | client-core, Android backend + natives |
+| `client-cpp` | Not a Gradle module: a CMake project (SDL3, Dear ImGui) that talks to the server over WebSocket with the JSON wire format ([client-cpp](/architecture/client_cpp.md)) |
 | `plugin-example` | compile-only against server-app, core-domain and shared-protocol; builds `hello-plugin.jar`, an example [server plugin](/playbooks/write_a_server_plugin.md) that is never part of the server |
 | `dev-tools` | snakeyaml (tooling only) |
 
 ## Rules
 - **Engine/game boundary**: engine modules never name a shipped game or build `games/` paths beyond the listed tooling files; `EngineBoundaryTest` (`:dev-tools`) enforces it and lists the known exceptions, which may only shrink ([ADR 0013](/decisions/0013_engine_game_split_and_lua_scripting.md)).
-- `:core-domain` must never import Netty, LibGDX, filesystem, or clock APIs ([core domain](/architecture/core_domain.md)).
-- The client and server share the same domain classes; the server stays authoritative ([client prediction](/client/client_state_and_prediction.md)).
+- `:core-domain` must never import Netty, filesystem, or clock APIs ([core domain](/architecture/core_domain.md)).
+- The server stays authoritative; the C++ client only predicts its own movement and interpolates the rest ([client-cpp](/architecture/client_cpp.md)).
 - Persistence is behind the `DocumentCollection` port ([persistence layout](/server/persistence_layout.md)).
 - Adding a module requires: an entry in `settings.gradle.kts`, a row here, and a module page in this section.
 
-The desktop client depends on `:server-app` so it can start an embedded local server ([client desktop](/architecture/client_desktop.md)).
+The libGDX client modules (`client-core`, `client-desktop`, `client-android`, `client-web`, `client-net-netty`) were removed on 2026-12-06; the C++ client shares no code with the Kotlin modules, so protocol changes must be mirrored in `client-cpp/src/protocol` ([add a packet](/playbooks/add_packet.md)).

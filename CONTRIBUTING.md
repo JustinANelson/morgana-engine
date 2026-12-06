@@ -4,7 +4,7 @@ Thank you for contributing to Morgana ORPG! Whether you are building a game on t
 
 ## Prerequisites
 - **JDK 17+** (Gradle wrapper `./gradlew` / `.\gradlew.bat` downloads Gradle automatically).
-- Optional: **Node.js + Chrome** only if running the browser smoke test (`:client-web:smokeTest`).
+- For the client (`client-cpp/`): **CMake 3.24+**, **Ninja** and a **C++20 compiler** (WinLibs GCC, Clang or MSVC); Emscripten for the web build, the Android SDK/NDK for Android. See [client-cpp/README.md](client-cpp/README.md).
 
 ## Two Ways to Work
 
@@ -21,9 +21,9 @@ You do **not** need to edit Kotlin engine code to build a game:
    .\gradlew.bat :server-app:validateScripts
    ```
 
-### 2. Contributing to the Engine (`:core-domain`, `:shared-protocol`, `:server-*`, `:client-*`)
+### 2. Contributing to the Engine (`:core-domain`, `:shared-protocol`, `:server-*`, `client-cpp/`)
 Follow the architectural boundaries documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [ADR 0018](wiki/decisions/0018_core_systems_plugins_templates_terminology.md):
-- **Pure, deterministic `:core-domain`**: zero LibGDX, Netty, filesystem I/O, `System.currentTimeMillis()`, or `Math.random()`. Use tick-based time (`currentTick`), injected `RandomSource`, and sorted/ordered collections.
+- **Pure, deterministic `:core-domain`**: zero Netty, filesystem I/O, `System.currentTimeMillis()`, or `Math.random()`. Use tick-based time (`currentTick`), injected `RandomSource`, and sorted/ordered collections.
 - **Engine / game separation**: never hard-code game names, `games/<name>` paths, or content IDs in engine modules (`EngineBoundaryTest` enforces this).
 - **Systems through seams**: optional gameplay features belong in `core-domain/.../systems/` implementing `GameSystem` + kernel seams, toggled via `OptionalModule` (`server.json`) or opt-in `game.json` sections. Always test with the module switched **off**.
 - **Data first, GUI optional**: new content fields/types must be validated in `ContentValidator` / `GameDefinitionValidator`, exported to `docs/schemas/` (`:server-app:exportContentSchemas`), and editable in `F1` forms.
@@ -36,5 +36,11 @@ Run the full verification gate:
 .\gradlew.bat check
 ```
 This runs all unit/integration tests across every module, `EngineBoundaryTest`, schema drift checks, `validateArt`, `validateScripts`, and `wikiLint`.
+
+If you changed `client-cpp/` or a packet, also build and run the C++ client tests (CI runs them on Linux and Windows):
+```powershell
+cmake --build client-cpp/build
+ctest --test-dir client-cpp/build --output-on-failure
+```
 
 If you modified any content/game models, run `:server-app:exportContentSchemas` first and commit the updated files in `docs/schemas/`.
