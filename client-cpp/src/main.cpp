@@ -22,6 +22,7 @@
 #include "render/PaperdollComposer.hpp"
 #include "render/UiSkin.hpp"
 #include "state/WorldState.hpp"
+#include "ui/CustomHud.hpp"
 #include "world/MapData.hpp"
 
 #include <SDL3/SDL.h>
@@ -1885,6 +1886,99 @@ struct AppContext {
         }
     }
 
+    /** Where the game's own HUD widgets were drawn this frame, for taps and clicks (`hud` in game.json). */
+    std::vector<ui::HudPanelLayout> customHudLayout;
+
+    ui::HudSourceState customHudState() const {
+        ui::HudSourceState s;
+        s.level = worldState.localLevel;
+        s.xp = worldState.localXp;
+        s.xpToNext = worldState.localXpToNext;
+        s.points = worldState.unspentStatPoints;
+        if (const auto* lp = worldState.localPlayer()) s.name = lp->name;
+        s.map = map.name;
+        s.position = std::to_string(static_cast<int>(std::floor(localTileX + 0.5f))) + ", " +
+            std::to_string(static_cast<int>(std::floor(localTileY + 0.5f)));
+        for (const auto& [id, v] : worldState.vitals) s.vitals[id] = ui::HudSourceState::Vital{v.cur, v.max};
+        s.attributes = worldState.attributes;
+        s.variables = worldState.variables;
+        s.switches = worldState.switches;
+        s.stringVariables = worldState.stringVariables;
+        s.itemCount = [this](int itemId) {
+            int n = 0;
+            for (const auto& slot : worldState.inventorySlots) {
+                if (slot.has_value() && slot->itemId == itemId) n += slot->amount;
+            }
+            return n;
+        };
+        return s;
+    }
+
+    /** Carries out a HUD button's `action` through the same paths the built-in controls use; the server stays in charge. */
+    void runHudAction(const std::string& action, std::uint64_t nowMs) {
+        if (screen != ClientScreen::IN_WORLD) return;
+        const auto colon = action.find(':');
+        const std::string kind = colon == std::string::npos ? action : action.substr(0, colon);
+        const std::string arg = colon == std::string::npos ? "" : action.substr(colon + 1);
+        auto toInt = [](const std::string& v) { try { return std::stoi(v); } catch (...) { return 0; } };
+        if (kind == "command") {
+            if (online && ws.isConnected() && !arg.empty()) {
+                ws.sendText(protocol::encodeClientJson(protocol::SendChatPacket{"MAP", arg}));
+            }
+        } else if (kind == "input") {
+            triggerActionToken(arg, nowMs);
+        } else if (kind == "hotbar") {
+            activateHotbarSlot(toInt(arg) - 1, nowMs);
+        } else if (kind == "spell") {
+            if (online && ws.isConnected() && toInt(arg) > 0) {
+                const int tx = static_cast<int>(std::floor(localTileX + 0.5f));
+                const int ty = static_cast<int>(std::floor(localTileY + 0.5f));
+                ws.sendText(protocol::encodeClientJson(protocol::CastSpellPacket{toInt(arg), selectedTargetId, tx, ty}));
+            }
+        } else if (kind == "item") {
+            const int itemId = toInt(arg);
+            for (int i = 0; i < static_cast<int>(worldState.inventorySlots.size()); ++i) {
+                const auto& slot = worldState.inventorySlots[static_cast<std::size_t>(i)];
+                if (slot.has_value() && slot->itemId == itemId && online && ws.isConnected()) {
+                    ws.sendText(protocol::encodeClientJson(protocol::UseInventorySlotPacket{i}));
+                    break;
+                }
+            }
+        } else if (kind == "do") {
+            if (arg == "interact" || arg == "pickup") triggerInteract();
+            else if (arg == "target") cycleHostileTarget();
+            else if (arg == "attack") triggerActionToken("LMB", nowMs);
+            else std::cerr << "[hud] action not supported yet: " << action << "\n";
+        } else if (kind == "open") {
+            if (arg == "inventory") toggleInventory();
+            else if (arg == "character") toggleCharacter();
+            else if (arg == "quests") toggleQuests();
+            else if (arg == "settings" || arg == "controls") toggleSettings();
+            else if (arg == "world_map" || arg == "minimap") toggleWorldMap();
+            else if (arg == "crafting") toggleCrafting();
+            else if (arg == "market") toggleMarket();
+            else if (arg == "party" || arg == "guild" || arg == "friends") toggleSocial();
+            else if (arg == "spells" || arg == "mastery") toggleSkills();
+            else if (arg == "chat") { chatOpen = true; chatDraft.clear(); }
+            else std::cerr << "[hud] action not supported yet: " << action << "\n";
+        }
+    }
+
+    /** A HUD button whose `key` matches this key press; runs it and returns true. */
+    bool runHudKey(SDL_Keycode key, std::uint64_t nowMs) {
+        if (game.hud.buttons.empty()) return false;
+        const std::string pressed = SDL_GetKeyName(key);
+        if (pressed.empty()) return false;
+        const auto state = customHudState();
+        for (const auto& b : game.hud.buttons) {
+            if (b.key.empty() || ui::sdlKeyName(b.key) != pressed) continue;
+            if (!ui::conditionHolds(b.showWhen, state)) continue;
+            if (ui::conditionHolds(b.enableWhen, state)) runHudAction(b.action, nowMs);
+            return true;
+        }
+        return false;
+    }
+
     void chooseDialogue(int choiceIndex) {
         if (!worldState.activeDialogue.has_value()) return;
         const int eventId = worldState.activeDialogue->eventId;
@@ -2587,6 +2681,15 @@ struct AppContext {
         };
 
         auto handleWorldTap = [&](float mx, float my, bool fromMouse = false) {
+            if (!worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value() && !worldState.activeDialogue.has_value()) {
+                for (const auto& pl : customHudLayout) {
+                    for (const auto& w : pl.widgets) {
+                        if (w.kind != ui::HudWidgetKind::BUTTON || !pointInRect(mx, my, SDL_FRect{w.x, w.y, w.w, w.h})) continue;
+                        if (w.enabled) runHudAction(game.hud.buttons[static_cast<std::size_t>(w.index)].action, SDL_GetTicks());
+                        return;
+                    }
+                }
+            }
             if (worldState.activeTextInput.has_value()) {
                 const SDL_FRect okBtn{textInRect.x + 16.0f, textInRect.y + textInRect.h - 42.0f, 120.0f, 28.0f};
                 const SDL_FRect cancelBtn{textInRect.x + textInRect.w - 136.0f, textInRect.y + textInRect.h - 42.0f, 120.0f, 28.0f};
@@ -3734,6 +3837,8 @@ struct AppContext {
                         } else {
                             running = false;
                         }
+                    } else if (runHudKey(ev.key.key, SDL_GetTicks())) {
+                        // A key the game's own HUD binds (`hud.buttons[].key`) wins over the engine's binding.
                     } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
                         chatOpen = true;
                         chatDraft.clear();
@@ -4984,6 +5089,88 @@ struct AppContext {
                 } else if (!touchControlsVisible) {
                     SDL_SetRenderDrawColor(renderer, 140, 158, 188, static_cast<Uint8>(255.0f * boxAlphaF));
                     drawScaledDebugText(renderer, 18.0f, chatY + 6.0f + static_cast<float>(chatLines) * 16.0f, 1.0f, "[Enter: Chat | E: Use | I: Bag | Ctrl: Atk]");
+                }
+            }
+
+            // The game's own HUD (`hud` in game.json): its panels, readouts and buttons, over the built-in HUD.
+            customHudLayout.clear();
+            if (!game.hud.empty()) {
+                const auto hudState = customHudState();
+                customHudLayout = ui::layoutHud(game.hud, hudState, static_cast<float>(sw), static_cast<float>(sh), touchControlsVisible);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                for (const auto& pl : customHudLayout) {
+                    if (game.hud.panels[static_cast<std::size_t>(pl.panelIndex)].background) {
+                        drawPanel(renderer, SDL_FRect{pl.x, pl.y, pl.w, pl.h}, 12, 16, 26, 200);
+                    }
+                    for (const auto& w : pl.widgets) {
+                        unsigned char cr = 0, cg = 0, cb = 0, ca = 255;
+                        if (w.kind == ui::HudWidgetKind::READOUT) {
+                            const auto& r = game.hud.readouts[static_cast<std::size_t>(w.index)];
+                            const bool tinted = ui::parseColor(r.color, cr, cg, cb, ca);
+                            if (!tinted) { cr = 120; cg = 180; cb = 255; }
+                            if (r.style == "text") {
+                                SDL_SetRenderDrawColor(renderer, tinted ? cr : 235, tinted ? cg : 240, tinted ? cb : 255, 255);
+                                const std::string text = (r.label.empty() ? "" : r.label + " ") + ui::sourceText(r.source, hudState);
+                                drawScaledDebugText(renderer, w.x, w.y + std::max(0.0f, (w.h - 12.0f) * 0.5f), 1.0f, text);
+                                continue;
+                            }
+                            const long long value = ui::sourceValue(r.source, hudState);
+                            const long long maxV = ui::readoutMax(r, hudState);
+                            float top = w.y;
+                            if (!r.label.empty()) {
+                                SDL_SetRenderDrawColor(renderer, 225, 232, 245, 255);
+                                const std::string caption = r.label + " " + std::to_string(value) + (maxV > 0 ? "/" + std::to_string(maxV) : "");
+                                drawScaledDebugText(renderer, w.x, w.y, 1.0f, caption);
+                                top += ui::kHudLabelLine;
+                            }
+                            const float barH = w.h - (top - w.y);
+                            if (r.style == "pips") {
+                                const int pips = static_cast<int>(std::clamp<long long>(maxV, 0, 60));
+                                if (pips > 0) {
+                                    const float gap = 2.0f;
+                                    const float pipW = std::max(2.0f, (w.w - gap * static_cast<float>(pips - 1)) / static_cast<float>(pips));
+                                    for (int p = 0; p < pips; ++p) {
+                                        const SDL_FRect pr{w.x + static_cast<float>(p) * (pipW + gap), top, pipW, barH};
+                                        if (p < value) SDL_SetRenderDrawColor(renderer, cr, cg, cb, 240);
+                                        else SDL_SetRenderDrawColor(renderer, 30, 36, 50, 220);
+                                        SDL_RenderFillRect(renderer, &pr);
+                                    }
+                                }
+                            } else {
+                                const float ratio = maxV > 0 ? std::clamp(static_cast<float>(value) / static_cast<float>(maxV), 0.0f, 1.0f) : 0.0f;
+                                render::ui::drawStyledBar(renderer, SDL_FRect{w.x, top, w.w, barH}, ratio, 0.0f, cr, cg, cb, 240);
+                            }
+                        } else {
+                            const auto& b = game.hud.buttons[static_cast<std::size_t>(w.index)];
+                            if (!ui::parseColor(b.color, cr, cg, cb, ca)) { cr = 46; cg = 58; cb = 92; }
+                            const float dim = w.enabled ? 1.0f : 0.45f;
+                            const SDL_FRect br{w.x, w.y, w.w, w.h};
+                            drawPanel(renderer, br, static_cast<Uint8>(cr * dim), static_cast<Uint8>(cg * dim), static_cast<Uint8>(cb * dim), 230);
+                            float labelY = br.y + (br.h - 12.0f) * 0.5f;
+                            if (b.icon > 0) {
+                                if (SDL_Texture* ico = assets->getIcon(b.icon)) {
+                                    const float isz = std::min(24.0f, br.h - 18.0f);
+                                    if (isz >= 12.0f) {
+                                        const SDL_FRect icoR{br.x + (br.w - isz) * 0.5f, br.y + 3.0f, isz, isz};
+                                        SDL_RenderTexture(renderer, ico, nullptr, &icoR);
+                                        labelY = icoR.y + isz + 1.0f;
+                                    }
+                                }
+                            }
+                            const float lw = (gUiFont && gUiFont->isLoaded()) ? gUiFont->measureWidth(b.label) : static_cast<float>(b.label.size()) * 8.0f;
+                            SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(245 * dim), static_cast<Uint8>(248 * dim), static_cast<Uint8>(255 * dim), 255);
+                            drawScaledDebugText(renderer, br.x + std::max(2.0f, (br.w - lw) * 0.5f), labelY, 1.0f, b.label);
+                            if (!b.badge.empty()) {
+                                const std::string badge = ui::sourceText(b.badge, hudState);
+                                SDL_SetRenderDrawColor(renderer, 255, 226, 140, 255);
+                                drawScaledDebugText(renderer, br.x + br.w - 4.0f - static_cast<float>(badge.size()) * 7.0f, br.y + 2.0f, 0.85f, badge);
+                            }
+                            if (!b.key.empty() && !touchControlsVisible) {
+                                SDL_SetRenderDrawColor(renderer, 170, 185, 210, 255);
+                                drawScaledDebugText(renderer, br.x + 3.0f, br.y + 2.0f, 0.75f, b.key);
+                            }
+                        }
+                    }
                 }
             }
 

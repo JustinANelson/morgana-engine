@@ -9,6 +9,7 @@
 #include "protocol/Packets.hpp"
 #include "render/PaperdollComposer.hpp"
 #include "state/WorldState.hpp"
+#include "ui/CustomHud.hpp"
 #include "world/MapData.hpp"
 
 #undef NDEBUG
@@ -180,6 +181,96 @@ static void testSkillButtonLabel() {
     assert(world::skillButtonLabel(s) == "Extraord");
     s.shortName = "Fan";
     assert(world::skillButtonLabel(s) == "Fan");
+}
+
+static void testCustomHud() {
+    // The format of docs/GAME_DEFINITION.md section 12, as Project Fragment uses it.
+    const auto def = ui::parseHud(nlohmann::json::parse(R"({
+        "hide": ["tips"],
+        "panels": [
+            { "id": "side", "anchor": "left", "x": 8, "y": 40, "direction": "column", "spacing": 4 },
+            { "id": "keys", "anchor": "bottom_right", "x": 10, "y": 20, "direction": "row", "wrap": 2, "background": false },
+            { "id": "pc", "anchor": "top", "showOn": "desktop" }
+        ],
+        "readouts": [
+            { "id": "static", "panel": "side", "source": "var:static", "label": "Static", "style": "bar", "max": 100, "color": "#22D3EE", "width": 120, "height": 10 },
+            { "id": "hp", "panel": "pc", "source": "vital:hp" }
+        ],
+        "buttons": [
+            { "id": "rewrite", "panel": "side", "label": "Rewrite", "action": "command:/rewrite", "key": "G", "enableWhen": "var:static" },
+            { "id": "a", "panel": "keys", "label": "A", "action": "open:inventory" },
+            { "id": "b", "panel": "keys", "label": "B", "action": "open:quests", "width": 50 },
+            { "id": "c", "panel": "keys", "label": "C", "action": "open:chat", "showWhen": "switch:c_on" }
+        ]
+    })"));
+    assert(def.panels.size() == 3 && def.readouts.size() == 2 && def.buttons.size() == 4);
+    assert(def.panels[0].x == 8.0f && def.panels[1].wrap == 2 && !def.panels[1].background);
+    assert(def.buttons[1].width == 64.0f && def.buttons[1].height == 44.0f);  // the schema's defaults
+    assert(def.hides("tips") && !def.hides("chat"));
+
+    ui::HudSourceState st;
+    st.variables["static"] = 30;
+    st.vitals["hp"] = {80, 120};
+    st.xp = 40;
+    st.xpToNext = 200;
+    st.itemCount = [](int id) { return id == 42 ? 3 : 0; };
+    assert(ui::sourceValue("var:static", st) == 30);
+    assert(ui::sourceValue("var:missing", st) == 0);
+    assert(ui::sourceValue("vital:hp", st) == 80);
+    assert(ui::sourceValue("item:42", st) == 3);
+    assert(ui::sourceText("switch:c_on", st) == "Off");
+    assert(ui::conditionHolds("", st));
+    assert(ui::conditionHolds("var:static", st));
+    assert(!ui::conditionHolds("switch:c_on", st));
+    assert(ui::readoutMax(def.readouts[0], st) == 100);
+    assert(ui::readoutMax(def.readouts[1], st) == 120);
+    ui::HudReadoutDef xpBar;
+    xpBar.source = "xp";
+    assert(ui::readoutMax(xpBar, st) == 200);
+
+    // Touch: the desktop-only panel is left out; the hidden button takes no room.
+    auto layout = ui::layoutHud(def, st, 800.0f, 400.0f, true);
+    assert(layout.size() == 2);
+    const auto& side = layout[0];
+    assert(side.widgets.size() == 2);
+    const float pad = ui::kHudPanelPadding;
+    assert(side.x == 8.0f);
+    assert(std::fabs(side.widgets[0].h - (10.0f + ui::kHudLabelLine)) < 0.01f);  // bar plus its label line
+    assert(std::fabs(side.w - (120.0f + pad * 2)) < 0.01f);
+    assert(std::fabs(side.h - (10.0f + ui::kHudLabelLine + 4.0f + 44.0f + pad * 2)) < 0.01f);
+    assert(std::fabs(side.y - ((400.0f - side.h) * 0.5f - 40.0f)) < 0.01f);  // centred axis: positive y moves up
+    assert(side.widgets[1].kind == ui::HudWidgetKind::BUTTON && side.widgets[1].enabled);
+    assert(std::fabs(side.widgets[1].y - (side.widgets[0].y + side.widgets[0].h + 4.0f)) < 0.01f);
+    const auto& keys = layout[1];
+    assert(keys.widgets.size() == 2);  // C is hidden
+    assert(std::fabs(keys.w - (64.0f + 4.0f + 50.0f)) < 0.01f);  // no background, no padding
+    assert(std::fabs(keys.x - (800.0f - keys.w - 10.0f)) < 0.01f);
+    assert(std::fabs(keys.y - (400.0f - 44.0f - 20.0f)) < 0.01f);
+
+    // Desktop: the desktop panel appears; a zero Static disables Rewrite; wrap starts a second row.
+    st.variables["static"] = 0;
+    st.switches["c_on"] = true;
+    layout = ui::layoutHud(def, st, 800.0f, 400.0f, false);
+    assert(layout.size() == 3);
+    assert(!layout[0].widgets[1].enabled);
+    const auto& wrapped = layout[1];
+    assert(wrapped.widgets.size() == 3);
+    assert(wrapped.widgets[2].x == wrapped.widgets[0].x && wrapped.widgets[2].y > wrapped.widgets[0].y);
+    assert(std::fabs(layout[2].x - ((800.0f - layout[2].w) * 0.5f + 8.0f)) < 0.01f);  // default x 8: right of centre
+
+    assert(ui::sdlKeyName("G") == "G" && ui::sdlKeyName("F5") == "F5" && ui::sdlKeyName("PAGE_UP") == "PageUp");
+    assert(ui::sdlKeyName("NOPE").empty());
+    unsigned char r = 0, g = 0, b = 0, a = 0;
+    assert(ui::parseColor("#22D3EE", r, g, b, a) && r == 0x22 && g == 0xD3 && b == 0xEE && a == 255);
+    assert(!ui::parseColor("teal", r, g, b, a));
+
+    // A game definition's hud reaches GameMetadata; a char sync carries the variables the readouts read.
+    const auto meta = world::parseGameMetadata(nlohmann::json::parse(R"({"id":"g","hud":{"panels":[{"id":"p"}],"buttons":[{"id":"b","panel":"p","label":"B","action":"open:menu"}]}})"));
+    assert(meta.hud.buttons.size() == 1 && meta.hud.panels[0].id == "p");
+    const auto sync = protocol::decodeServerJson(R"({"pkt":"s_char_sync","character":{"id":"c1","name":"A",
+        "variables":{"static":45},"switches":{"seen":true},"stringVariables":{"gate":"ashen"}}})");
+    const auto& cs = std::get<protocol::CharacterSyncPacket>(sync);
+    assert(cs.variables.at("static") == 45 && cs.switches.at("seen") && cs.stringVariables.at("gate") == "ashen");
 }
 
 static void testTrevenaDataLoad() {
@@ -1341,6 +1432,7 @@ int main() {
     testProtocolPackets();
     testPaperdollComposer();
     testSkillButtonLabel();
+    testCustomHud();
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();

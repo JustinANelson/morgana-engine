@@ -735,6 +735,15 @@ ServerPacket decodeServerJson(const std::string& payload) {
             }
             p.unspentStatPoints = c.value("unspentStatPoints", 0);
             p.isGhost = c.value("isGhost", false);
+            if (c.contains("variables") && c["variables"].is_object()) {
+                for (const auto& [k, v] : c["variables"].items()) if (v.is_number_integer()) p.variables[k] = v.get<int>();
+            }
+            if (c.contains("switches") && c["switches"].is_object()) {
+                for (const auto& [k, v] : c["switches"].items()) if (v.is_boolean()) p.switches[k] = v.get<bool>();
+            }
+            if (c.contains("stringVariables") && c["stringVariables"].is_object()) {
+                for (const auto& [k, v] : c["stringVariables"].items()) if (v.is_string()) p.stringVariables[k] = v.get<std::string>();
+            }
             if (c.contains("castingSpellId") && c["castingSpellId"].is_number_integer()) {
                 p.castingSpellId = c["castingSpellId"].get<int>();
             }

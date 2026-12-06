@@ -197,6 +197,9 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             localXp = msg.xp;
             localXpToNext = msg.xpToNext;
             unspentStatPoints = msg.unspentStatPoints;
+            variables = msg.variables;
+            switches = msg.switches;
+            stringVariables = msg.stringVariables;
             attributes = msg.attributes;
             vitals = msg.vitals;
             equipped = msg.equipped;

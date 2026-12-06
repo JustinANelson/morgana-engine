@@ -117,6 +117,7 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
     out.id = j.value("id", "");
     out.name = j.value("name", "");
     if (j.contains("sprites")) out.sprites = parseSpriteProfile(j["sprites"]);
+    if (j.contains("hud")) out.hud = ui::parseHud(j["hud"]);
     if (j.contains("combat") && j["combat"].is_object()) {
         out.actionCombat = (j["combat"].value("module", "") == "action");
     }

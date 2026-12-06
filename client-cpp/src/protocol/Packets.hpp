@@ -796,6 +796,10 @@ struct CharacterSyncPacket {
     int castTotalTicks = 0;
     long long castFinishTick = 0;
     int ackMoveSeq = 0;
+    /** The character's script state (`world.set_variable` and event switches), read by the game's own HUD. */
+    std::unordered_map<std::string, int> variables;
+    std::unordered_map<std::string, bool> switches;
+    std::unordered_map<std::string, std::string> stringVariables;
 };
 
 struct PlayerUpdatedPacket {

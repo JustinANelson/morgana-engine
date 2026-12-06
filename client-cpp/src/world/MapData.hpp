@@ -1,6 +1,7 @@
 #pragma once
 
 #include "protocol/Packets.hpp"
+#include "ui/CustomHud.hpp"
 
 #include <array>
 #include <nlohmann/json.hpp>
@@ -66,6 +67,8 @@ struct GameMetadata {
     std::vector<VitalDef> vitals;
     std::vector<EquipmentSlotDef> equipmentSlots;
     std::vector<EquipmentPassiveCategorySummary> equipmentPassives;
+    /** The game's own panels, readouts and buttons (`hud`); empty when the game has none. */
+    ui::HudDef hud;
 };
 
 struct TileRef {
