@@ -156,9 +156,11 @@ void AudioEngine::playUiClick() {
 
 void AudioEngine::playFootstep() {
     if (device_ == 0 || muted_) return;
-    if (const AudioClip* clip = loadOgg(resolve_("sounds/footstep.ogg"))) {
-        playClipInternal(*clip, 0.65f, 0.10f);
-        return;
+    for (const char* candidate : {"sounds/footstep.ogg", "sounds/footstep_dirt.ogg", "sounds/footstep_stone.ogg"}) {
+        if (const AudioClip* clip = loadOgg(resolve_(candidate))) {
+            playClipInternal(*clip, 0.22f, 0.08f);
+            return;
+        }
     }
     if (footstepClip_.samples.empty()) {
         constexpr int kRate = 22050;
@@ -170,13 +172,13 @@ void AudioEngine::playFootstep() {
         for (int i = 0; i < kCount; ++i) {
             ns = ns * 1664525u + 1013904223u;
             const float t = static_cast<float>(i) / static_cast<float>(kRate);
-            const float env = std::exp(-t * 85.0f);
-            const float thump = std::sin(2.0f * 3.1415926f * 135.0f * t);
-            const float grit = (static_cast<float>(ns & 0xFFu) / 127.5f - 1.0f) * 0.35f;
-            footstepClip_.samples[static_cast<std::size_t>(i)] = static_cast<std::int16_t>(std::clamp((thump * 0.7f + grit) * env * 12000.0f, -32000.0f, 32000.0f));
+            const float env = std::exp(-t * 95.0f);
+            const float thump = std::sin(2.0f * 3.1415926f * 95.0f * t);
+            const float grit = (static_cast<float>(ns & 0xFFu) / 127.5f - 1.0f) * 0.06f;
+            footstepClip_.samples[static_cast<std::size_t>(i)] = static_cast<std::int16_t>(std::clamp((thump * 0.85f + grit) * env * 5500.0f, -32000.0f, 32000.0f));
         }
     }
-    playClipInternal(footstepClip_, 0.16f, 0.10f);
+    playClipInternal(footstepClip_, 0.08f, 0.08f);
 }
 
 void AudioEngine::update() {

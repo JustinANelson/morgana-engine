@@ -747,10 +747,24 @@ struct AppContext {
         };
     }
 
+    std::string attackSoundForEquippedWeapon() const {
+        if (auto eqIt = worldState.equipped.find("WEAPON"); eqIt != worldState.equipped.end()) {
+            if (auto itemIt = itemCatalog.find(eqIt->second.itemId); itemIt != itemCatalog.end()) {
+                std::string wt = itemIt->second.weaponType;
+                for (auto& ch : wt) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                if (wt.find("bow") != std::string::npos) return "bow_attack";
+                if (wt.find("staff") != std::string::npos || wt.find("wand") != std::string::npos) return "spell";
+            }
+        }
+        return "swing";
+    }
+
     void triggerAttack(std::uint64_t nowMs) {
         if (screen != ClientScreen::IN_WORLD) return;
-        if (nowMs >= attackUntilMs) {
+        const bool newSwing = (nowMs >= attackUntilMs);
+        if (newSwing) {
             attackStartMs = nowMs;
+            if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
         }
         attackUntilMs = std::max(attackUntilMs, nowMs + 390);
         if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
@@ -809,8 +823,10 @@ struct AppContext {
 
     void triggerActionToken(const std::string& token, std::uint64_t nowMs, int skillId = 0) {
         if (screen != ClientScreen::IN_WORLD || token.empty()) return;
-        if (nowMs >= attackUntilMs) {
+        const bool newSwing = (nowMs >= attackUntilMs);
+        if (newSwing) {
             attackStartMs = nowMs;
+            if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
         }
         attackUntilMs = std::max(attackUntilMs, nowMs + 390);
         if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
@@ -833,6 +849,7 @@ struct AppContext {
     void toggleSkills() {
         if (screen != ClientScreen::IN_WORLD) return;
         skillsOpen = !skillsOpen;
+        if (audioEngine) audioEngine->playUiClick();
     }
 
     void assignSkillSlot(int slotIdx, int entryIdx) {
@@ -3643,12 +3660,12 @@ struct AppContext {
             localMoving = (dx != 0.0f || dy != 0.0f);
             if (localMoving && !worldState.localIsGhost && audioEngine) {
                 footstepTimerSec += dt;
-                if (footstepTimerSec >= 0.34f) {
+                if (footstepTimerSec >= 0.38f) {
                     footstepTimerSec = 0.0f;
                     audioEngine->playFootstep();
                 }
             } else {
-                footstepTimerSec = 0.22f;
+                footstepTimerSec = 0.24f;
             }
             if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
                 if (localMoving) {
@@ -4095,19 +4112,23 @@ struct AppContext {
                     const float odx = static_cast<float>(oit->second.dx);
                     const float ody = static_cast<float>(oit->second.dy);
                     for (const auto& sp : sm.players) {
-                        const float px = (sp.position.subPixel ? sp.position.pixelX / 32.0f : static_cast<float>(sp.position.tileX)) + odx;
-                        const float py = (sp.position.subPixel ? sp.position.pixelY / 32.0f : static_cast<float>(sp.position.tileY)) + ody;
+                        const auto mit = worldState.seamMotion.find("p:" + sp.characterId);
+                        const float px = (mit != worldState.seamMotion.end() ? mit->second.visX : (sp.position.subPixel ? sp.position.pixelX / 32.0f : static_cast<float>(sp.position.tileX))) + odx;
+                        const float py = (mit != worldState.seamMotion.end() ? mit->second.visY : (sp.position.subPixel ? sp.position.pixelY / 32.0f : static_cast<float>(sp.position.tileY))) + ody;
+                        const bool mv = (mit != worldState.seamMotion.end() && mit->second.moving);
                         entities.push_back(render::RenderEntity{
-                            sp.characterId, sp.name, sp.spriteId, px, py, sp.position.direction, false, false, sp.hp, sp.maxHp, sp.paperdollLayers, {}, sp.isGhost
+                            sp.characterId, sp.name, sp.spriteId, px, py, sp.position.direction, mv, false, sp.hp, sp.maxHp, sp.paperdollLayers, {}, sp.isGhost
                         });
                     }
                     for (const auto& sn : sm.npcs) {
                         if (!sn.alive) continue;
-                        const float nx = (sn.subPixel ? sn.pixelX / 32.0f : static_cast<float>(sn.tileX)) + odx;
-                        const float ny = (sn.subPixel ? sn.pixelY / 32.0f : static_cast<float>(sn.tileY)) + ody;
+                        const auto mit = worldState.seamMotion.find("n:" + sn.instanceId);
+                        const float nx = (mit != worldState.seamMotion.end() ? mit->second.visX : (sn.subPixel ? sn.pixelX / 32.0f : static_cast<float>(sn.tileX))) + odx;
+                        const float ny = (mit != worldState.seamMotion.end() ? mit->second.visY : (sn.subPixel ? sn.pixelY / 32.0f : static_cast<float>(sn.tileY))) + ody;
+                        const bool mv = (mit != worldState.seamMotion.end() && mit->second.moving);
                         entities.push_back(render::RenderEntity{
                             sn.instanceId, resolveNpcName(sn.name, sn.npcId), resolveNpcSprite(sn.spriteId, sn.npcId),
-                            nx, ny, sn.direction, false, false, sn.hp, sn.maxHp, {}, {}
+                            nx, ny, sn.direction, mv, false, sn.hp, sn.maxHp, {}, {}
                         });
                     }
                 }

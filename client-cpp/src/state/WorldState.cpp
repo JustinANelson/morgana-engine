@@ -33,6 +33,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 activeAnimations.clear();
                 healthOrbs.clear();
                 seamMaps.clear();
+                seamMotion.clear();
             }
             neighborOffsets = msg.neighborOffsets;
             serverTick = msg.serverTick;
@@ -263,6 +264,9 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 fxSeed = fxSeed * 1664525u + 1013904223u;
                 const float drift = (static_cast<float>(fxSeed & 0xFFu) / 255.0f - 0.5f) * 0.9f;
                 const bool crit = (msg.text.find('!') != std::string::npos || msg.text.find("CRIT") != std::string::npos);
+                if (!msg.text.empty() && msg.text[0] == '-') {
+                    pendingSounds.push_back(crit ? "crit" : "hit");
+                }
                 floatingTexts.push_back(FloatingTextEntry{
                     static_cast<float>(msg.tileX),
                     static_cast<float>(msg.tileY),
@@ -295,6 +299,9 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 }
             }
         } else if constexpr (std::is_same_v<T, protocol::OpenUiWindowPacket>) {
+            if (!msg.windowType.empty() && msg.windowType != "CLOSE") {
+                pendingSounds.push_back("ui_click");
+            }
             if (msg.windowType == "DIALOGUE") {
                 activeDialogue = msg;
                 activeShopId = 0;
@@ -366,6 +373,46 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             skillCooldownUntilMs[msg.skillId] = nowMs + static_cast<std::uint64_t>(std::max(0, msg.durationTicks)) * 50ULL;
         } else if constexpr (std::is_same_v<T, protocol::SeamViewPacket>) {
             seamMaps = msg.maps;
+            std::unordered_set<std::string> seen;
+            for (const auto& sm : seamMaps) {
+                for (const auto& sp : sm.players) {
+                    const std::string key = "p:" + sp.characterId;
+                    seen.insert(key);
+                    const float tx = posToTileX(sp.position);
+                    const float ty = posToTileY(sp.position);
+                    auto& m = seamMotion[key];
+                    if (m.visX == 0.0f && m.visY == 0.0f && m.targetX == 0.0f && m.targetY == 0.0f) {
+                        m.visX = tx;
+                        m.visY = ty;
+                    } else if (std::hypot(tx - m.visX, ty - m.visY) > 4.0f) {
+                        m.visX = tx;
+                        m.visY = ty;
+                    }
+                    m.targetX = tx;
+                    m.targetY = ty;
+                }
+                for (const auto& sn : sm.npcs) {
+                    if (!sn.alive) continue;
+                    const std::string key = "n:" + sn.instanceId;
+                    seen.insert(key);
+                    const float tx = sn.subPixel ? (sn.pixelX / 32.0f) : static_cast<float>(sn.tileX);
+                    const float ty = sn.subPixel ? (sn.pixelY / 32.0f) : static_cast<float>(sn.tileY);
+                    auto& m = seamMotion[key];
+                    if (m.visX == 0.0f && m.visY == 0.0f && m.targetX == 0.0f && m.targetY == 0.0f) {
+                        m.visX = tx;
+                        m.visY = ty;
+                    } else if (std::hypot(tx - m.visX, ty - m.visY) > 4.0f) {
+                        m.visX = tx;
+                        m.visY = ty;
+                    }
+                    m.targetX = tx;
+                    m.targetY = ty;
+                }
+            }
+            for (auto it = seamMotion.begin(); it != seamMotion.end();) {
+                if (!seen.contains(it->first)) it = seamMotion.erase(it);
+                else ++it;
+            }
         } else if constexpr (std::is_same_v<T, protocol::SpellCooldownPacket>) {
             spellCooldownUntilMs[msg.spellId] = nowMs + static_cast<std::uint64_t>(std::max(0, msg.durationTicks)) * 50ULL;
         } else if constexpr (std::is_same_v<T, protocol::PlaySoundPacket>) {
@@ -496,6 +543,9 @@ void WorldState::stepInterpolation(float dt) {
     for (auto& [_, ne] : npcs) {
         if (ne.hitFlashSec > 0.0f) ne.hitFlashSec = std::max(0.0f, ne.hitFlashSec - dt);
         advanceLinear(ne.visX, ne.visY, ne.targetX, ne.targetY, ne.moving);
+    }
+    for (auto& [_, sm] : seamMotion) {
+        advanceLinear(sm.visX, sm.visY, sm.targetX, sm.targetY, sm.moving);
     }
     for (auto& pt : particles) {
         pt.tileX += pt.vx * dt;

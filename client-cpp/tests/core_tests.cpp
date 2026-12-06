@@ -381,6 +381,7 @@ static void testWorldStateAndGameplayPackets() {
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_open_ui", "windowType": "CRAFTING", "stationType": "ANVIL"})"), 1110);
     assert(ws.activeCraftingStation == "ANVIL" && ws.activeShopId == 0);
 
+    ws.pendingSounds.clear();
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_play_sound", "soundId": "hit"})"), 1120);
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_play_anim", "mapId": 27, "tileX": 10, "tileY": 10, "animationId": 1, "soundId": "fireball"})"), 1121);
     assert(ws.pendingSounds.size() == 2 && ws.pendingSounds[0] == "hit" && ws.pendingSounds[1] == "fireball");
@@ -1262,6 +1263,39 @@ static void testContentFormSession() {
     assert(cs.revert() && !cs.isDirty() && cs.isModuleDisabled("arena") && !cs.isModuleDisabled("guilds"));
 }
 
+static void testSeamMotionAndAudioFeedback() {
+    state::WorldState ws;
+    ws.apply(protocol::decodeServerJson(R"({"pkt": "s_map_snapshot", "activeMapId": 27, "serverTick": 1})"), 1000);
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_seam_view",
+        "maps": [{
+            "mapId": 28,
+            "npcs": [{"instanceId": "n1", "npcId": 2, "name": "Wolf", "spriteId": 2, "tileX": 2, "tileY": 10, "subPixel": true, "pixelX": 64.0, "pixelY": 320.0, "alive": true, "hp": 20, "maxHp": 20}]
+        }]
+    })"), 1050);
+    assert(ws.seamMotion.contains("n:n1"));
+    assert(std::abs(ws.seamMotion.at("n:n1").visX - 2.0f) < 0.01f);
+
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_seam_view",
+        "maps": [{
+            "mapId": 28,
+            "npcs": [{"instanceId": "n1", "npcId": 2, "name": "Wolf", "spriteId": 2, "tileX": 1, "tileY": 10, "subPixel": true, "pixelX": 32.0, "pixelY": 320.0, "alive": true, "hp": 20, "maxHp": 20}]
+        }]
+    })"), 1150);
+    ws.stepInterpolation(0.05f);
+    assert(ws.seamMotion.at("n:n1").moving);
+    assert(ws.seamMotion.at("n:n1").visX < 2.0f && ws.seamMotion.at("n:n1").visX >= 1.0f);
+
+    ws.pendingSounds.clear();
+    ws.apply(protocol::decodeServerJson(R"({"pkt": "s_open_ui", "windowType": "BANK"})"), 1200);
+    assert(!ws.pendingSounds.empty() && ws.pendingSounds.back() == "ui_click");
+
+    ws.pendingSounds.clear();
+    ws.apply(protocol::decodeServerJson(R"({"pkt": "s_float_text", "mapId": 0, "tileX": 5, "tileY": 5, "text": "-24", "colorHex": "#ef4444"})"), 1250);
+    assert(!ws.pendingSounds.empty() && ws.pendingSounds.back() == "hit");
+}
+
 int main() {
     testWorldZoom();
     testServerContent();
@@ -1279,6 +1313,7 @@ int main() {
     testMapEditSession();
     testEventEditSession();
     testContentFormSession();
+    testSeamMotionAndAudioFeedback();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

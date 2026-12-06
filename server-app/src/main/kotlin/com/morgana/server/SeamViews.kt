@@ -90,7 +90,7 @@ class SeamViews(
         /** How far from a shared border, in tiles, entities are shared and the player starts to receive them. */
         const val SEAM_TILES = 16
 
-        /** Seam views are recomputed every this many ticks (4 per second at 20 TPS). */
-        const val INTERVAL_TICKS = 5L
+        /** Seam views are recomputed every this many ticks (10 per second at 20 TPS). */
+        const val INTERVAL_TICKS = 2L
     }
 }

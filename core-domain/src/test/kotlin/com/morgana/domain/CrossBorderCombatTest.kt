@@ -165,4 +165,22 @@ class CrossBorderCombatTest {
         assertEquals(2, chaser.mapId, "it is still owned by its own map")
         assertEquals(36, sim.players.getValue("ann").position.tileX, "and the player was not moved")
     }
+
+    @Test
+    fun `a monster leashing back from a cross-border chase resets subPixel coordinates`() {
+        val sim = world(swing(50), playerX = 36, wolfX = 2)
+        repeat(60) { sim.stepTick() }
+        // Teleport player far west so the wolf exceeds its leash range and resets home
+        val p = sim.players.getValue("ann")
+        sim.players["ann"] = p.copy(position = p.position.copy(tileX = 1, pixelX = 32f))
+        // Force wolf just past leash (10) across border with subPixel = true
+        val cur = sim.mapNpcs.getValue(2).single()
+        sim.mapNpcs[2] = mutableListOf(cur.copy(tileX = -10, subPixel = true, pixelX = -320f, pixelY = 320f))
+        sim.stepTick()
+        val reset = sim.mapNpcs.getValue(2).single()
+        assertEquals(reset.homeX, reset.tileX)
+        assertEquals(false, reset.subPixel)
+        assertEquals(0f, reset.pixelX)
+        assertEquals(0f, reset.pixelY)
+    }
 }

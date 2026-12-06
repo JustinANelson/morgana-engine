@@ -208,7 +208,7 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
             if (retargeted != npc) {
                 npc = retargeted
                 npcList[idx] = npc
-                if (npc.targetEntityId != previousTarget) targetPlayer = npc.targetEntityId?.let { players[it] }
+                if (npc.targetEntityId != previousTarget) targetPlayer = npc.targetEntityId?.let { playerOnOrNear(mapId, it) }
             }
             // A TAUNT status forces the fight onto whoever applied it, whatever the monster's own target rules say.
             npc.statusEffects.firstOrNull { it.type == StatusEffectType.TAUNT }?.let { taunt ->
@@ -237,6 +237,9 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
                 npc = npc.copy(
                     tileX = npc.homeX,
                     tileY = npc.homeY,
+                    subPixel = false,
+                    pixelX = 0f,
+                    pixelY = 0f,
                     targetEntityId = null,
                     threat = emptyMap(),
                     vitals = npc.vitals.mapValues { (_, v) -> v.copy(cur = v.max) },

@@ -52,6 +52,14 @@ struct NpcEntity {
     float hitFlashSec = 0.0f;
 };
 
+struct SeamEntityMotion {
+    float visX = 0.0f;
+    float visY = 0.0f;
+    float targetX = 0.0f;
+    float targetY = 0.0f;
+    bool moving = false;
+};
+
 struct FloatingTextEntry {
     float tileX = 0.0f;
     float tileY = 0.0f;
@@ -209,6 +217,7 @@ public:
     std::vector<protocol::TileChange> pendingTileChanges;
     std::unordered_map<int, protocol::TileOffset> neighborOffsets;
     std::vector<protocol::NeighborMapEntities> seamMaps;
+    std::unordered_map<std::string, SeamEntityMotion> seamMotion;
     std::optional<protocol::PartyState> party;
     std::optional<protocol::GuildSummary> guild;
     std::vector<protocol::GuildMemberEntry> guildRoster;
