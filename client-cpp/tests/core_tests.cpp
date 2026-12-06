@@ -1,4 +1,5 @@
 #include "assets/AssetSync.hpp"
+#include "core/ClientSettings.hpp"
 #include "core/GamepadProfile.hpp"
 #include "core/WorldZoom.hpp"
 #include "protocol/Packets.hpp"
@@ -899,6 +900,40 @@ static void testGamepadProfile() {
     assert(core::moveGridFocus(-1, 5, 20, 0, 0) == 0);
 }
 
+static void testClientSettingsRoundTrip() {
+    core::ClientSettings s;
+    s.bgmVolume = 0.72f;
+    s.sfxVolume = 0.18f;
+    s.muted = true;
+    s.minimapVisible = false;
+    s.zoomSetting = 2;
+    s.ephemeralChat = false;
+    s.autoLootEnabled = false;
+    s.screenShakeEnabled = false;
+    s.rumbleEnabled = false;
+    s.tvSafeArea = true;
+
+    const std::string json = core::serializeClientSettings(s);
+    const core::ClientSettings loaded = core::parseClientSettings(json);
+    assert(std::abs(loaded.bgmVolume - 0.72f) < 0.001f);
+    assert(std::abs(loaded.sfxVolume - 0.18f) < 0.001f);
+    assert(loaded.muted == true);
+    assert(loaded.minimapVisible == false);
+    assert(loaded.zoomSetting == 2);
+    assert(loaded.ephemeralChat == false);
+    assert(loaded.autoLootEnabled == false);
+    assert(loaded.screenShakeEnabled == false);
+    assert(loaded.rumbleEnabled == false);
+    assert(loaded.tvSafeArea == true);
+
+    // Clamping and malformed JSON fallback
+    const auto clamped = core::parseClientSettings(R"({"bgmVolume": 2.5, "sfxVolume": -1.0, "zoomSetting": 99})");
+    assert(clamped.bgmVolume == 1.0f && clamped.sfxVolume == 0.0f && clamped.zoomSetting == 3);
+
+    const auto fallback = core::parseClientSettings("{not valid json");
+    assert(std::abs(fallback.bgmVolume - 0.35f) < 0.001f && fallback.rumbleEnabled == true);
+}
+
 int main() {
     testWorldZoom();
     testServerContent();
@@ -909,6 +944,7 @@ int main() {
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();
     testGamepadProfile();
+    testClientSettingsRoundTrip();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

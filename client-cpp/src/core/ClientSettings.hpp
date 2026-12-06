@@ -1,0 +1,23 @@
+#pragma once
+
+#include <string>
+
+namespace morgana::core {
+
+struct ClientSettings {
+    float bgmVolume = 0.35f;
+    float sfxVolume = 0.65f;
+    bool muted = false;
+    bool minimapVisible = true;
+    int zoomSetting = 0;
+    bool ephemeralChat = true;
+    bool autoLootEnabled = true;
+    bool screenShakeEnabled = true;
+    bool rumbleEnabled = true;
+    bool tvSafeArea = false;
+};
+
+std::string serializeClientSettings(const ClientSettings& s);
+ClientSettings parseClientSettings(const std::string& jsonText);
+
+} // namespace morgana::core

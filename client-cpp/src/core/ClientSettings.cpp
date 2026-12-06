@@ -1,0 +1,46 @@
+#include "core/ClientSettings.hpp"
+
+#include <nlohmann/json.hpp>
+#include <algorithm>
+
+namespace morgana::core {
+
+std::string serializeClientSettings(const ClientSettings& s) {
+    nlohmann::json j{
+        {"bgmVolume", std::clamp(s.bgmVolume, 0.0f, 1.0f)},
+        {"sfxVolume", std::clamp(s.sfxVolume, 0.0f, 1.0f)},
+        {"muted", s.muted},
+        {"minimapVisible", s.minimapVisible},
+        {"zoomSetting", std::clamp(s.zoomSetting, 0, 3)},
+        {"ephemeralChat", s.ephemeralChat},
+        {"autoLootEnabled", s.autoLootEnabled},
+        {"screenShakeEnabled", s.screenShakeEnabled},
+        {"rumbleEnabled", s.rumbleEnabled},
+        {"tvSafeArea", s.tvSafeArea}
+    };
+    return j.dump(2);
+}
+
+ClientSettings parseClientSettings(const std::string& jsonText) {
+    ClientSettings s;
+    if (jsonText.empty()) return s;
+    try {
+        const auto j = nlohmann::json::parse(jsonText);
+        if (!j.is_object()) return s;
+        s.bgmVolume = std::clamp(j.value("bgmVolume", s.bgmVolume), 0.0f, 1.0f);
+        s.sfxVolume = std::clamp(j.value("sfxVolume", s.sfxVolume), 0.0f, 1.0f);
+        s.muted = j.value("muted", s.muted);
+        s.minimapVisible = j.value("minimapVisible", s.minimapVisible);
+        s.zoomSetting = std::clamp(j.value("zoomSetting", s.zoomSetting), 0, 3);
+        s.ephemeralChat = j.value("ephemeralChat", s.ephemeralChat);
+        s.autoLootEnabled = j.value("autoLootEnabled", s.autoLootEnabled);
+        s.screenShakeEnabled = j.value("screenShakeEnabled", s.screenShakeEnabled);
+        s.rumbleEnabled = j.value("rumbleEnabled", s.rumbleEnabled);
+        s.tvSafeArea = j.value("tvSafeArea", s.tvSafeArea);
+    } catch (...) {
+        return ClientSettings{};
+    }
+    return s;
+}
+
+} // namespace morgana::core

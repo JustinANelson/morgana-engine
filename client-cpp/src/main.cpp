@@ -2,6 +2,7 @@
 #include "assets/AssetSync.hpp"
 #include "net/HttpFetcher.hpp"
 #include "audio/AudioEngine.hpp"
+#include "core/ClientSettings.hpp"
 #include "core/GamepadProfile.hpp"
 #include "core/WorldZoom.hpp"
 #include "net/WebSocketClient.hpp"
@@ -23,6 +24,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <deque>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -1240,9 +1242,75 @@ struct AppContext {
         return false;
     }
 
+    void savePersistedSettings() const {
+        core::ClientSettings s;
+        if (audioEngine) {
+            s.bgmVolume = audioEngine->bgmVolume();
+            s.sfxVolume = audioEngine->sfxVolume();
+            s.muted = audioEngine->isMuted();
+        }
+        s.minimapVisible = minimapVisible;
+        s.zoomSetting = zoomSetting;
+        s.ephemeralChat = ephemeralChat;
+        s.autoLootEnabled = autoLootEnabled;
+        s.screenShakeEnabled = screenShakeEnabled;
+        s.rumbleEnabled = rumbleEnabled;
+        s.tvSafeArea = tvSafeArea;
+        const std::string json = core::serializeClientSettings(s);
+#ifdef __EMSCRIPTEN__
+        EM_ASM({
+            try { localStorage.setItem('morgana_settings_v1', UTF8ToString($0)); } catch (e) {}
+        }, json.c_str());
+#else
+        if (char* pref = SDL_GetPrefPath("MorganaEngine", "Client")) {
+            std::ofstream out(std::string(pref) + "morgana_settings.json", std::ios::binary);
+            if (out) out << json;
+            SDL_free(pref);
+        }
+#endif
+    }
+
+    void loadPersistedSettings() {
+        std::string raw;
+#ifdef __EMSCRIPTEN__
+        if (char* ptr = reinterpret_cast<char*>(EM_ASM_PTR({
+            try {
+                var v = localStorage.getItem('morgana_settings_v1');
+                return v ? stringToNewUTF8(v) : 0;
+            } catch (e) { return 0; }
+        }))) {
+            raw = ptr;
+            std::free(ptr);
+        }
+#else
+        if (char* pref = SDL_GetPrefPath("MorganaEngine", "Client")) {
+            std::ifstream in(std::string(pref) + "morgana_settings.json", std::ios::binary);
+            if (in) {
+                raw.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+            }
+            SDL_free(pref);
+        }
+#endif
+        if (raw.empty()) return;
+        const auto s = core::parseClientSettings(raw);
+        if (audioEngine) {
+            audioEngine->setBgmVolume(s.bgmVolume);
+            audioEngine->setSfxVolume(s.sfxVolume);
+            audioEngine->setMuted(s.muted);
+        }
+        minimapVisible = s.minimapVisible;
+        zoomSetting = s.zoomSetting;
+        ephemeralChat = s.ephemeralChat;
+        autoLootEnabled = s.autoLootEnabled;
+        screenShakeEnabled = s.screenShakeEnabled;
+        rumbleEnabled = s.rumbleEnabled;
+        tvSafeArea = s.tvSafeArea;
+    }
+
     bool toggleMute() {
         if (!audioEngine) return false;
         audioEngine->setMuted(!audioEngine->isMuted());
+        savePersistedSettings();
         return audioEngine->isMuted();
     }
 
@@ -2258,19 +2326,19 @@ struct AppContext {
                 const SDL_FRect safeBtnR{setRect.x + 16.0f, setRect.y + 260.0f, 146.0f, 28.0f};
                 const SDL_FRect appBtnR{setRect.x + 176.0f, setRect.y + 260.0f, 146.0f, 28.0f};
                 const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 298.0f, setRect.w - 32.0f, 30.0f};
-                if (audioEngine && pointInRect(mx, my, bgmMinus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f); return; }
-                if (audioEngine && pointInRect(mx, my, bgmPlus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f); return; }
-                if (audioEngine && pointInRect(mx, my, sfxMinus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f); return; }
-                if (audioEngine && pointInRect(mx, my, sfxPlus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() + 0.1f); return; }
+                if (audioEngine && pointInRect(mx, my, bgmMinus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f); savePersistedSettings(); return; }
+                if (audioEngine && pointInRect(mx, my, bgmPlus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f); savePersistedSettings(); return; }
+                if (audioEngine && pointInRect(mx, my, sfxMinus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f); savePersistedSettings(); return; }
+                if (audioEngine && pointInRect(mx, my, sfxPlus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() + 0.1f); savePersistedSettings(); return; }
                 if (pointInRect(mx, my, muteBtnR)) { toggleMute(); return; }
-                if (pointInRect(mx, my, mmBtnR)) { minimapVisible = !minimapVisible; return; }
+                if (pointInRect(mx, my, mmBtnR)) { minimapVisible = !minimapVisible; savePersistedSettings(); return; }
                 if (pointInRect(mx, my, nightBtnR)) { nightMode = !nightMode; daylight = nightMode ? 0.35f : 1.0f; return; }
-                if (pointInRect(mx, my, zoomBtnR)) { zoomSetting = core::WorldZoom::nextSetting(zoomSetting); return; }
-                if (pointInRect(mx, my, chatFadeBtnR)) { ephemeralChat = !ephemeralChat; return; }
-                if (pointInRect(mx, my, autoLootBtnR)) { autoLootEnabled = !autoLootEnabled; return; }
-                if (pointInRect(mx, my, shakeBtnR)) { screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; return; }
-                if (pointInRect(mx, my, rumbleBtnR)) { rumbleEnabled = !rumbleEnabled; return; }
-                if (pointInRect(mx, my, safeBtnR)) { tvSafeArea = !tvSafeArea; return; }
+                if (pointInRect(mx, my, zoomBtnR)) { zoomSetting = core::WorldZoom::nextSetting(zoomSetting); savePersistedSettings(); return; }
+                if (pointInRect(mx, my, chatFadeBtnR)) { ephemeralChat = !ephemeralChat; savePersistedSettings(); return; }
+                if (pointInRect(mx, my, autoLootBtnR)) { autoLootEnabled = !autoLootEnabled; savePersistedSettings(); return; }
+                if (pointInRect(mx, my, shakeBtnR)) { screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; savePersistedSettings(); return; }
+                if (pointInRect(mx, my, rumbleBtnR)) { rumbleEnabled = !rumbleEnabled; savePersistedSettings(); return; }
+                if (pointInRect(mx, my, safeBtnR)) { tvSafeArea = !tvSafeArea; savePersistedSettings(); return; }
                 if (appearanceCatalog.has_value() && pointInRect(mx, my, appBtnR)) { toggleAppearance(); return; }
                 if (pointInRect(mx, my, logoutBtnR)) { logout(); return; }
             }
@@ -2913,19 +2981,21 @@ struct AppContext {
                     } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT && audioEngine) {
                         if (focusedSettingIdx == 0) audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f);
                         else if (focusedSettingIdx == 1) audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f);
+                        savePersistedSettings();
                     } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT && audioEngine) {
                         if (focusedSettingIdx == 0) audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f);
                         else if (focusedSettingIdx == 1) audioEngine->setSfxVolume(audioEngine->sfxVolume() + 0.1f);
+                        savePersistedSettings();
                     } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) {
                         switch (focusedSettingIdx) {
                             case 2: toggleMute(); break;
-                            case 3: minimapVisible = !minimapVisible; break;
+                            case 3: minimapVisible = !minimapVisible; savePersistedSettings(); break;
                             case 4: nightMode = !nightMode; daylight = nightMode ? 0.35f : 1.0f; break;
-                            case 5: zoomSetting = core::WorldZoom::nextSetting(zoomSetting); break;
-                            case 6: ephemeralChat = !ephemeralChat; break;
-                            case 7: autoLootEnabled = !autoLootEnabled; break;
-                            case 8: screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; break;
-                            case 9: rumbleEnabled = !rumbleEnabled; triggerRumble(22000, 22000, 90); break;
+                            case 5: zoomSetting = core::WorldZoom::nextSetting(zoomSetting); savePersistedSettings(); break;
+                            case 6: ephemeralChat = !ephemeralChat; savePersistedSettings(); break;
+                            case 7: autoLootEnabled = !autoLootEnabled; savePersistedSettings(); break;
+                            case 8: screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; savePersistedSettings(); break;
+                            case 9: rumbleEnabled = !rumbleEnabled; savePersistedSettings(); triggerRumble(22000, 22000, 90); break;
                             default: break;
                         }
                     } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
@@ -5557,6 +5627,7 @@ int main(int argc, char* argv[]) {
         }
     }
     ctx->audioEngine = std::make_unique<audio::AudioEngine>(resolveAsset);
+    ctx->loadPersistedSettings();
     if (!ctx->map.bgmTrackId.empty()) {
         ctx->audioEngine->playMusic(ctx->map.bgmTrackId);
     }

@@ -29,7 +29,7 @@ public:
     AudioEngine& operator=(const AudioEngine&) = delete;
 
     void playMusic(const std::string& trackId);
-    void playSfx(const std::string& soundId);
+    void playSfx(const std::string& soundId, float pitchJitter = 0.07f);
     void update();
     /** Stops everything and forgets the loaded clips: the files behind the ids have changed. */
     void reset();
@@ -47,6 +47,10 @@ private:
     std::function<std::string(const std::string&)> resolve_;
     SDL_AudioDeviceID device_ = 0;
     SDL_AudioStream* bgmStream_ = nullptr;
+    SDL_AudioStream* fadingBgmStream_ = nullptr;
+    float crossfadeProgress_ = 1.0f;
+    std::uint64_t lastUpdateMs_ = 0;
+    std::uint32_t pitchSeed_ = 0x9E3779B9u;
     std::string currentTrackId_;
     const AudioClip* currentBgm_ = nullptr;
     std::vector<SDL_AudioStream*> sfxStreams_;

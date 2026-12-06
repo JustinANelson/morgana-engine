@@ -107,6 +107,7 @@ private:
 
     void ensureShadowTexture(SDL_Renderer* renderer);
     void ensureTargetReticleTexture(SDL_Renderer* renderer);
+    void ensureGlowTexture(SDL_Renderer* renderer);
 
     SDL_Texture* getOrComposeEntityFrame(
         const world::SpriteProfile& profile,
@@ -117,6 +118,7 @@ private:
     assets::AssetStore& assets_;
     SDL_Texture* shadowTexture_ = nullptr;
     SDL_Texture* targetReticleTexture_ = nullptr;
+    SDL_Texture* glowTexture_ = nullptr;
     std::unordered_map<std::string, SDL_Texture*> entityFrameCache_;
     std::unordered_map<int, SDL_Texture*> plainSpriteTextures_;
 };

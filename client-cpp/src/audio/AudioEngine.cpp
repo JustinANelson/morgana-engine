@@ -22,6 +22,10 @@ AudioEngine::~AudioEngine() {
         SDL_DestroyAudioStream(bgmStream_);
         bgmStream_ = nullptr;
     }
+    if (fadingBgmStream_) {
+        SDL_DestroyAudioStream(fadingBgmStream_);
+        fadingBgmStream_ = nullptr;
+    }
     for (auto* s : sfxStreams_) {
         if (s) SDL_DestroyAudioStream(s);
     }
@@ -60,18 +64,29 @@ void AudioEngine::playMusic(const std::string& trackId) {
     if (device_ == 0 || trackId.empty() || trackId == currentTrackId_) return;
     currentTrackId_ = trackId;
     const std::string path = resolve_("music/" + trackId + ".ogg");
-    currentBgm_ = loadOgg(path);
-    if (bgmStream_) {
-        SDL_DestroyAudioStream(bgmStream_);
-        bgmStream_ = nullptr;
+    const AudioClip* nextClip = loadOgg(path);
+
+    if (fadingBgmStream_) {
+        SDL_DestroyAudioStream(fadingBgmStream_);
+        fadingBgmStream_ = nullptr;
     }
+    if (bgmStream_) {
+        fadingBgmStream_ = bgmStream_;
+        bgmStream_ = nullptr;
+        crossfadeProgress_ = 0.0f;
+    } else {
+        crossfadeProgress_ = 1.0f;
+    }
+
+    currentBgm_ = nextClip;
     if (!currentBgm_) return;
 
     SDL_AudioSpec spec{SDL_AUDIO_S16, currentBgm_->channels, currentBgm_->sampleRate};
     bgmStream_ = SDL_CreateAudioStream(&spec, nullptr);
     if (!bgmStream_) return;
     SDL_BindAudioStream(device_, bgmStream_);
-    SDL_SetAudioStreamGain(bgmStream_, muted_ ? 0.0f : bgmVolume_);
+    const float initialGain = muted_ ? 0.0f : (bgmVolume_ * crossfadeProgress_);
+    SDL_SetAudioStreamGain(bgmStream_, initialGain);
     SDL_PutAudioStreamData(
         bgmStream_,
         currentBgm_->samples.data(),
@@ -79,7 +94,7 @@ void AudioEngine::playMusic(const std::string& trackId) {
     );
 }
 
-void AudioEngine::playSfx(const std::string& soundId) {
+void AudioEngine::playSfx(const std::string& soundId, float pitchJitter) {
     if (device_ == 0 || soundId.empty() || muted_) return;
     const std::string path = resolve_("sounds/" + soundId + ".ogg");
     const AudioClip* clip = loadOgg(path);
@@ -97,6 +112,12 @@ void AudioEngine::playSfx(const std::string& soundId) {
     sfxStreams_[idx] = stream;
     SDL_BindAudioStream(device_, stream);
     SDL_SetAudioStreamGain(stream, sfxVolume_);
+    if (pitchJitter > 0.001f) {
+        pitchSeed_ = pitchSeed_ * 1664525u + 1013904223u;
+        const float u = static_cast<float>(pitchSeed_ & 0xFFFFu) / 65535.0f;
+        const float ratio = 1.0f + (u * 2.0f - 1.0f) * std::clamp(pitchJitter, 0.0f, 0.35f);
+        SDL_SetAudioStreamFrequencyRatio(stream, ratio);
+    }
     SDL_PutAudioStreamData(
         stream,
         clip->samples.data(),
@@ -106,7 +127,29 @@ void AudioEngine::playSfx(const std::string& soundId) {
 }
 
 void AudioEngine::update() {
-    if (device_ == 0 || !bgmStream_ || !currentBgm_ || currentBgm_->samples.empty()) return;
+    if (device_ == 0) return;
+
+    const std::uint64_t nowMs = SDL_GetTicks();
+    const float dt = (lastUpdateMs_ > 0 && nowMs >= lastUpdateMs_)
+        ? std::min(0.1f, static_cast<float>(nowMs - lastUpdateMs_) / 1000.0f)
+        : 0.016f;
+    lastUpdateMs_ = nowMs;
+
+    if (crossfadeProgress_ < 1.0f) {
+        crossfadeProgress_ = std::min(1.0f, crossfadeProgress_ + dt / 1.2f);
+        if (bgmStream_) {
+            SDL_SetAudioStreamGain(bgmStream_, muted_ ? 0.0f : (bgmVolume_ * crossfadeProgress_));
+        }
+        if (fadingBgmStream_) {
+            SDL_SetAudioStreamGain(fadingBgmStream_, muted_ ? 0.0f : (bgmVolume_ * (1.0f - crossfadeProgress_)));
+            if (crossfadeProgress_ >= 1.0f) {
+                SDL_DestroyAudioStream(fadingBgmStream_);
+                fadingBgmStream_ = nullptr;
+            }
+        }
+    }
+
+    if (!bgmStream_ || !currentBgm_ || currentBgm_->samples.empty()) return;
     const int oneSecondBytes = currentBgm_->sampleRate * currentBgm_->channels * static_cast<int>(sizeof(std::int16_t));
     if (SDL_GetAudioStreamQueued(bgmStream_) < oneSecondBytes) {
         SDL_PutAudioStreamData(
@@ -122,6 +165,11 @@ void AudioEngine::reset() {
         SDL_DestroyAudioStream(bgmStream_);
         bgmStream_ = nullptr;
     }
+    if (fadingBgmStream_) {
+        SDL_DestroyAudioStream(fadingBgmStream_);
+        fadingBgmStream_ = nullptr;
+    }
+    crossfadeProgress_ = 1.0f;
     for (auto*& s : sfxStreams_) {
         if (s) SDL_DestroyAudioStream(s);
         s = nullptr;
@@ -134,7 +182,10 @@ void AudioEngine::reset() {
 void AudioEngine::setMuted(bool muted) {
     muted_ = muted;
     if (bgmStream_) {
-        SDL_SetAudioStreamGain(bgmStream_, muted_ ? 0.0f : bgmVolume_);
+        SDL_SetAudioStreamGain(bgmStream_, muted_ ? 0.0f : (bgmVolume_ * crossfadeProgress_));
+    }
+    if (fadingBgmStream_) {
+        SDL_SetAudioStreamGain(fadingBgmStream_, muted_ ? 0.0f : (bgmVolume_ * (1.0f - crossfadeProgress_)));
     }
     for (auto* s : sfxStreams_) {
         if (s) SDL_SetAudioStreamGain(s, muted_ ? 0.0f : sfxVolume_);
@@ -143,8 +194,9 @@ void AudioEngine::setMuted(bool muted) {
 
 void AudioEngine::setBgmVolume(float v) {
     bgmVolume_ = std::clamp(v, 0.0f, 1.0f);
-    if (bgmStream_ && !muted_) {
-        SDL_SetAudioStreamGain(bgmStream_, bgmVolume_);
+    if (!muted_) {
+        if (bgmStream_) SDL_SetAudioStreamGain(bgmStream_, bgmVolume_ * crossfadeProgress_);
+        if (fadingBgmStream_) SDL_SetAudioStreamGain(fadingBgmStream_, bgmVolume_ * (1.0f - crossfadeProgress_));
     }
 }
 

@@ -64,6 +64,10 @@ MapRenderer::~MapRenderer() {
         SDL_DestroyTexture(targetReticleTexture_);
         targetReticleTexture_ = nullptr;
     }
+    if (glowTexture_) {
+        SDL_DestroyTexture(glowTexture_);
+        glowTexture_ = nullptr;
+    }
 }
 
 void MapRenderer::clearArtCache() {
@@ -156,6 +160,33 @@ void MapRenderer::ensureTargetReticleTexture(SDL_Renderer* renderer) {
     targetReticleTexture_ = assets_.createNearestTexture(buf);
     if (targetReticleTexture_) {
         SDL_SetTextureScaleMode(targetReticleTexture_, SDL_SCALEMODE_LINEAR);
+    }
+}
+
+void MapRenderer::ensureGlowTexture(SDL_Renderer* renderer) {
+    if (glowTexture_ || !renderer) return;
+    constexpr int W = 64;
+    constexpr int H = 64;
+    RgbaBuffer buf(W, H);
+    const float cx = (W - 1) * 0.5f;
+    const float cy = (H - 1) * 0.5f;
+    const float radius = W * 0.5f;
+    for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+            const float dx = static_cast<float>(x) - cx;
+            const float dy = static_cast<float>(y) - cy;
+            const float d = std::sqrt(dx * dx + dy * dy) / radius;
+            if (d < 1.0f) {
+                const float falloff = std::pow(1.0f - d, 2.2f);
+                const std::uint32_t a = static_cast<std::uint32_t>(std::clamp(falloff * 255.0f, 0.0f, 255.0f));
+                buf.pixels[static_cast<std::size_t>(y * W + x)] = 0xFFFFFF00u | a;
+            }
+        }
+    }
+    glowTexture_ = assets_.createNearestTexture(buf);
+    if (glowTexture_) {
+        SDL_SetTextureBlendMode(glowTexture_, SDL_BLENDMODE_ADD);
+        SDL_SetTextureScaleMode(glowTexture_, SDL_SCALEMODE_LINEAR);
     }
 }
 
@@ -291,6 +322,7 @@ void MapRenderer::render(
 ) {
     ensureShadowTexture(renderer);
     ensureTargetReticleTexture(renderer);
+    ensureGlowTexture(renderer);
     const float scale = static_cast<float>(std::clamp(zoomScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
     const float ts = static_cast<float>(map.tileSize);
     const float viewWorldW = static_cast<float>(screenWidth) / scale;
@@ -960,6 +992,79 @@ void MapRenderer::render(
         SDL_SetRenderDrawColor(renderer, tintR, tintG, tintB, alpha);
         SDL_FRect screenRect{0.0f, 0.0f, static_cast<float>(screenWidth), static_cast<float>(screenHeight)};
         SDL_RenderFillRect(renderer, &screenRect);
+    }
+
+    // Gentle drifting ambient motes (sun-motes by day, pulsing fireflies at night)
+    if (map.weather.empty() || map.weather == "NONE" || map.weather == "CLEAR") {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        const float tSec = static_cast<float>(nowMs) * 0.001f;
+        const bool fireflies = (night > 0.25f);
+        for (int i = 0; i < 20; ++i) {
+            const float mx = std::fmod(static_cast<float>(i * 113 + 29) + tSec * (fireflies ? 10.0f : 14.0f) +
+                                       std::sin(tSec * 0.7f + static_cast<float>(i)) * 18.0f + static_cast<float>(screenWidth) * 2.0f,
+                                       static_cast<float>(std::max(1, screenWidth)));
+            const float my = std::fmod(static_cast<float>(i * 71 + 19) + tSec * (fireflies ? -8.0f : 9.0f) +
+                                       std::cos(tSec * 0.9f + static_cast<float>(i) * 1.3f) * 14.0f + static_cast<float>(screenHeight) * 2.0f,
+                                       static_cast<float>(std::max(1, screenHeight)));
+            const float pulse = 0.45f + 0.55f * std::sin(tSec * (fireflies ? 3.2f : 1.6f) + static_cast<float>(i) * 1.7f);
+            const Uint8 ma = static_cast<Uint8>((fireflies ? 155.0f : 65.0f) * pulse);
+            if (fireflies) {
+                SDL_SetRenderDrawColor(renderer, 188, 245, 115, ma);
+                SDL_FRect fRect{mx, my, 3.0f, 3.0f};
+                SDL_RenderFillRect(renderer, &fRect);
+            } else {
+                SDL_SetRenderDrawColor(renderer, 255, 244, 195, ma);
+                SDL_FRect mRect{mx, my, 2.0f, 2.0f};
+                SDL_RenderFillRect(renderer, &mRect);
+            }
+        }
+    }
+
+    // Additive 2D dynamic lighting (lantern halos at night + projectile/orb/skill glows)
+    if (glowTexture_) {
+        auto drawGlow = [&](float cx, float cy, float radiusPx, Uint8 r, Uint8 g, Uint8 b, Uint8 a) {
+            SDL_SetTextureColorMod(glowTexture_, r, g, b);
+            SDL_SetTextureAlphaMod(glowTexture_, a);
+            SDL_FRect dst{cx - radiusPx, cy - radiusPx, radiusPx * 2.0f, radiusPx * 2.0f};
+            SDL_RenderTexture(renderer, glowTexture_, nullptr, &dst);
+        };
+        const float tSec = static_cast<float>(nowMs) * 0.001f;
+        const bool darkEnv = (night > 0.08f || ambR < 245 || ambG < 245 || ambB < 245);
+        if (darkEnv) {
+            const float flicker = 0.92f + 0.08f * std::sin(tSec * 5.0f);
+            const Uint8 lanternA = static_cast<Uint8>(std::clamp(45.0f + night * 95.0f, 35.0f, 135.0f));
+            for (const auto& ent : entities) {
+                const float ex = ((ent.tileX + 0.5f) * ts - camX) * scale;
+                const float ey = ((ent.tileY + 0.5f) * ts - camY) * scale;
+                const float rad = (ent.paperdollLayers.empty() ? 38.0f : 64.0f) * scale * flicker;
+                drawGlow(ex, ey, rad, 255, 212, 135, ent.paperdollLayers.empty() ? static_cast<Uint8>(lanternA / 2) : lanternA);
+            }
+        }
+        if (extras.projectiles) {
+            for (const auto& [_, pr] : *extras.projectiles) {
+                const float px = (pr.px - camX) * scale;
+                const float py = (pr.py - camY) * scale;
+                drawGlow(px, py, 24.0f * scale, 255, 224, 145, 95);
+            }
+        }
+        if (extras.healthOrbs) {
+            for (const auto& orb : *extras.healthOrbs) {
+                const float ox = ((orb.x + 0.5f) * ts - camX) * scale;
+                const float oy = ((orb.y + 0.5f) * ts - camY) * scale;
+                drawGlow(ox, oy, 26.0f * scale, 245, 72, 95, 110);
+            }
+        }
+        if (extras.skillEffects) {
+            for (const auto& fx : *extras.skillEffects) {
+                const float prog = std::clamp(fx.ageSec / std::max(0.05f, fx.durationSec), 0.0f, 1.0f);
+                const float sx = (fx.toX - camX) * scale;
+                const float sy = (fx.toY - camY) * scale;
+                const Uint8 fa = static_cast<Uint8>(135.0f * (1.0f - prog));
+                drawGlow(sx, sy, std::max(28.0f, fx.radius * 1.4f) * scale, 155, 215, 255, fa);
+            }
+        }
+        SDL_SetTextureColorMod(glowTexture_, 255, 255, 255);
+        SDL_SetTextureAlphaMod(glowTexture_, 255);
     }
 }
 
