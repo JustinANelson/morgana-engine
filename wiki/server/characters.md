@@ -15,7 +15,7 @@ An account used to be exactly one character (named after the username), so a sec
 
 ## The flow
 1. **Registering** a new account still creates its first character at once (named after the username, class from the sign-in form) and enters the world. Nothing changes for scripts and bots.
-2. **Signing in again**, a client that advertised the capability `character_select` (the game client does; it is *not* in the default capability set, so older and scripted clients keep the one-step login) gets `s_character_list` instead of `s_auth_res`: the account's characters (name, class, level), the limit, and the classes a new character can have. The connection is signed in but not in the world yet. A realm with `maxCharacters` of 1 never shows the list.
+2. **Signing in again**, a client that advertised the capability `character_select` (the game client does; it is *not* in the default capability set, so older and scripted clients keep the one-step login) gets `s_character_list` instead of `s_auth_res`: the account's characters (name, class, level), the limit, and the classes a new character can have, plus the game's name, appearance catalog and sprite geometry so the screen can be drawn without any game files. The connection is signed in but not in the world yet. A realm with `maxCharacters` of 1 never shows the list.
 3. The client answers with one of:
    - `c_choose_character(characterId)` plays it (`s_auth_res` follows, with a resume token that remembers *which* character, so a dropped connection resumes the same one).
    - `c_create_character(name, classId)` makes a character (the usual starting items, spells and position for the class) and plays it.

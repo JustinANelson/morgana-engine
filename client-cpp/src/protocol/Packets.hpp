@@ -688,6 +688,9 @@ struct AuthResultPacket {
     std::string characterId;
     int serverProtocolVersion = 0;
     std::string resumeToken;
+    /** The game's rules and content definitions, as sent; read with world::parseGameMetadata and parseContentCatalog. */
+    nlohmann::json gameDefinition;
+    nlohmann::json catalog;
 };
 
 struct SessionEndedPacket {
@@ -701,6 +704,8 @@ struct CharacterListPacket {
     std::vector<RealmClassSummary> classes;
     std::string message;
     std::optional<CharacterAppearanceCatalog> appearance;
+    std::string gameName;
+    nlohmann::json sprites;
 };
 
 struct ChatBroadcastPacket {
@@ -720,6 +725,8 @@ struct PongPacket {
 
 struct MapStateSnapshotPacket {
     int activeMapId = 0;
+    /** The maps this packet carries (the active one and neighbours not sent before); read with world::parseMapDefinition. */
+    std::vector<nlohmann::json> maps;
     std::unordered_map<int, TileOffset> neighborOffsets;
     std::vector<PublicPlayerSnapshot> players;
     std::vector<MapNpcInstance> npcs;
@@ -889,6 +896,14 @@ struct ShopBuybackUpdatedPacket {
     std::vector<ShopBuybackEntry> entries;
 };
 
+struct MapDefinitionUpdatedPacket {
+    nlohmann::json map;
+};
+
+struct ContentCatalogUpdatedPacket {
+    nlohmann::json catalog;
+};
+
 struct MapTilesChangedPacket {
     int mapId = 0;
     std::vector<TileChange> changes;
@@ -996,6 +1011,8 @@ struct UnknownServerPacket {
 
 using ServerPacket = std::variant<
     AuthResultPacket,
+    MapDefinitionUpdatedPacket,
+    ContentCatalogUpdatedPacket,
     SessionEndedPacket,
     CharacterListPacket,
     ChatBroadcastPacket,

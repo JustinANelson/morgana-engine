@@ -175,7 +175,7 @@ struct AppContext {
     std::unordered_map<int, world::ActionSkillSummary> actionSkillCatalog;
     std::unordered_map<int, world::WeaponSetSummary> weaponSetCatalog;
     std::unordered_map<int, world::NpcSummary> npcCatalog;
-    std::unordered_map<int, world::MapDefinition> neighborMapCache;
+    world::MapCache mapCache;
     int currencyItemId = 0;
     std::string currencyName = "Currency";
 
@@ -850,6 +850,106 @@ struct AppContext {
         }
     }
 
+    void setCatalog(world::ContentCatalog catalog) {
+        itemCatalog = std::move(catalog.items);
+        shopCatalog = std::move(catalog.shops);
+        spellCatalog = std::move(catalog.spells);
+        questCatalog = std::move(catalog.quests);
+        recipeCatalog = std::move(catalog.recipes);
+        resourceCatalog = std::move(catalog.resources);
+        animationCatalog = std::move(catalog.animations);
+        actionSkillCatalog = std::move(catalog.actionSkills);
+        weaponSetCatalog = std::move(catalog.weaponSets);
+        npcCatalog = std::move(catalog.npcs);
+        std::tie(currencyItemId, currencyName) = world::resolveCurrencyItem(itemCatalog);
+    }
+
+    void setGame(world::GameMetadata metadata) {
+        game = std::move(metadata);
+        if (game.appearance.has_value()) {
+            appearanceCatalog = game.appearance;
+            choice = appearanceCatalog->normalize(choice);
+            localBaseLayers = appearanceCatalog->resolveBaseLayers(choice);
+        }
+        clearPreview();
+        if (window) SDL_SetWindowTitle(window, ("Morgana Realms C++ (SDL3) - " + game.name).c_str());
+    }
+
+    /** Forgets the game on screen, so nothing from a local folder or an earlier server is shown for the next one. */
+    void clearGameContent() {
+        setGame(world::parseGameMetadata(nlohmann::json::object()));
+        setCatalog({});
+        appearanceCatalog.reset();
+        localBaseLayers.clear();
+        mapCache.clear();
+        map = {};
+        clearMinimap();
+    }
+
+    /** Offline viewing only: the game folder on disk, if there is one. Online, everything comes from the server. */
+    void loadLocalContent(int mapId) {
+        try {
+            setGame(world::loadGameMetadata(gameDir + "/game.json"));
+            setCatalog(world::loadContentCatalog(gameDir));
+            map = world::loadMapDefinition(formatMapPath(gameDir, mapId > 0 ? mapId : world::findFirstMapId(gameDir)));
+        } catch (const std::exception& ex) {
+            std::cerr << "[game] no local game to view offline: " << ex.what() << "\n";
+            return;
+        }
+        localTileX = camTileX = static_cast<float>(std::max(1, map.width)) * 0.5f;
+        localTileY = camTileY = static_cast<float>(std::max(1, map.height)) * 0.5f;
+        predPx = localTileX * static_cast<float>(std::max(1, map.tileSize));
+        predPy = localTileY * static_cast<float>(std::max(1, map.tileSize));
+    }
+
+    /** Takes the game, its content and its maps from the server's packets. */
+    void applyContent(const protocol::ServerPacket& pkt) {
+        const auto keepMap = [this](const nlohmann::json& sent) {
+            try {
+                mapCache.put(world::parseMapDefinition(sent));
+            } catch (const std::exception& ex) {
+                std::cerr << "[map] " << ex.what() << "\n";
+            }
+        };
+        if (const auto* list = std::get_if<protocol::CharacterListPacket>(&pkt)) {
+            if (!list->gameName.empty()) game.name = list->gameName;
+            if (list->sprites.is_object()) game.sprites = world::parseSpriteProfile(list->sprites);
+        } else if (const auto* auth = std::get_if<protocol::AuthResultPacket>(&pkt)) {
+            if (!auth->success) return;
+            // A new server session sends its maps again.
+            mapCache.clear();
+            map = {};
+            clearMinimap();
+            if (auth->gameDefinition.is_object()) setGame(world::parseGameMetadata(auth->gameDefinition));
+            if (auth->catalog.is_object()) setCatalog(world::parseContentCatalog(auth->catalog));
+            std::cout << "[content] " << game.name << ": " << itemCatalog.size() << " items, "
+                      << npcCatalog.size() << " npcs, " << questCatalog.size() << " quests from the server\n";
+        } else if (const auto* snapshot = std::get_if<protocol::MapStateSnapshotPacket>(&pkt)) {
+            for (const auto& sent : snapshot->maps) keepMap(sent);
+        } else if (const auto* updated = std::get_if<protocol::MapDefinitionUpdatedPacket>(&pkt)) {
+            keepMap(updated->map);
+        } else if (const auto* content = std::get_if<protocol::ContentCatalogUpdatedPacket>(&pkt)) {
+            setCatalog(world::parseContentCatalog(content->catalog));
+        } else if (const auto* tiles = std::get_if<protocol::MapTilesChangedPacket>(&pkt)) {
+            // The map on screen is patched through worldState.pendingTileChanges; this keeps the cached copy in step.
+            mapCache.applyTileChanges(tiles->mapId, tiles->changes);
+        }
+    }
+
+    /** Shows the cached copy of the map the player is on after a change of map or a newer revision; true on a move. */
+    bool showActiveMap() {
+        const auto* cached = mapCache.find(worldState.activeMapId);
+        if (!cached || (cached->id == map.id && cached->revision == map.revision)) return false;
+        const bool moved = cached->id != map.id;
+        map = *cached;
+        clearMinimap();
+        if (moved) {
+            std::cout << "[map] " << map.id << " " << map.name << " " << map.width << "x" << map.height << " from the server\n";
+            if (audioEngine && !map.bgmTrackId.empty()) audioEngine->playMusic(map.bgmTrackId);
+        }
+        return moved;
+    }
+
     void resetSessionUi() {
         chatOpen = false;
         chatDraft.clear();
@@ -892,6 +992,7 @@ struct AppContext {
         charSyncedOnce = false;
         worldState = state::WorldState{};
         resetSessionUi();
+        clearGameContent();
         username = user.empty() ? "Admin" : user;
         std::string host;
         int port = 7002;
@@ -918,6 +1019,8 @@ struct AppContext {
         charSyncedOnce = false;
         worldState = state::WorldState{};
         resetSessionUi();
+        clearGameContent();
+        loadLocalContent(0);
         screen = ClientScreen::IN_WORLD;
         statusBanner.clear();
     }
@@ -1095,6 +1198,7 @@ struct AppContext {
                         std::cout << "[chat] " << cb.senderName << ": " << cb.message << "\n";
                     }
 
+                    applyContent(pkt);
                     const bool mapChanged = worldState.apply(pkt, nowMs);
                     if (!worldState.localCharacterId.empty()) {
                         screen = ClientScreen::IN_WORLD;
@@ -1130,16 +1234,7 @@ struct AppContext {
                         charSyncedOnce = true;
                     }
 
-                    if ((mapChanged || !charSyncedOnce) && worldState.activeMapId > 0 && worldState.activeMapId != map.id) {
-                        try {
-                            map = world::loadMapDefinition(formatMapPath(gameDir, worldState.activeMapId));
-                            clearMinimap();
-                            if (audioEngine && !map.bgmTrackId.empty()) {
-                                audioEngine->playMusic(map.bgmTrackId);
-                            }
-                        } catch (const std::exception& ex) {
-                            std::cerr << "[map] failed to load map " << worldState.activeMapId << ": " << ex.what() << "\n";
-                        }
+                    if (showActiveMap()) {
                         unackedMoves.clear();
                         if (const auto* lp = worldState.localPlayer()) {
                             const float ts = static_cast<float>(std::max(1, map.tileSize));
@@ -2891,16 +2986,9 @@ struct AppContext {
             std::vector<render::NeighborMapDraw> nbDraws;
             for (const auto& [nbId, off] : worldState.neighborOffsets) {
                 if (nbId <= 0 || nbId == map.id) continue;
-                auto cit = neighborMapCache.find(nbId);
-                if (cit == neighborMapCache.end()) {
-                    world::MapDefinition nbMap;
-                    try {
-                        nbMap = world::loadMapDefinition(formatMapPath(gameDir, nbId));
-                    } catch (...) {}
-                    cit = neighborMapCache.emplace(nbId, std::move(nbMap)).first;
-                }
-                if (cit->second.width > 0) {
-                    nbDraws.push_back(render::NeighborMapDraw{&cit->second, off.dx, off.dy});
+                const auto* neighbor = mapCache.find(nbId);
+                if (neighbor && neighbor->width > 0) {
+                    nbDraws.push_back(render::NeighborMapDraw{neighbor, off.dx, off.dy});
                 }
             }
 
@@ -4691,26 +4779,11 @@ int main(int argc, char* argv[]) {
     ctx->username = username;
     ctx->preferredChar = preferredChar;
     ctx->newCharName = preferredChar.empty() ? username : preferredChar;
-    ctx->game = world::loadGameMetadata(gameDir + "/game.json");
-    if (mapId <= 0) mapId = world::findFirstMapId(gameDir);
-    ctx->map = world::loadMapDefinition(formatMapPath(gameDir, mapId));
-    ctx->localTileX = static_cast<float>(std::max(1, ctx->map.width)) * 0.5f;
-    ctx->localTileY = static_cast<float>(std::max(1, ctx->map.height)) * 0.5f;
-    ctx->camTileX = ctx->localTileX;
-    ctx->camTileY = ctx->localTileY;
-    ctx->predPx = ctx->localTileX * static_cast<float>(std::max(1, ctx->map.tileSize));
-    ctx->predPy = ctx->localTileY * static_cast<float>(std::max(1, ctx->map.tileSize));
-    ctx->itemCatalog = world::loadItemCatalog(gameDir);
-    std::tie(ctx->currencyItemId, ctx->currencyName) = world::resolveCurrencyItem(ctx->itemCatalog);
-    ctx->shopCatalog = world::loadShopCatalog(gameDir);
-    ctx->spellCatalog = world::loadSpellCatalog(gameDir);
-    ctx->questCatalog = world::loadQuestCatalog(gameDir);
-    ctx->recipeCatalog = world::loadRecipeCatalog(gameDir);
-    ctx->resourceCatalog = world::loadResourceCatalog(gameDir);
-    ctx->animationCatalog = world::loadAnimationCatalog(gameDir);
-    ctx->actionSkillCatalog = world::loadActionSkillCatalog(gameDir);
-    ctx->weaponSetCatalog = world::loadWeaponSetCatalog(gameDir);
-    ctx->npcCatalog = world::loadNpcCatalog(gameDir);
+    if (connectSpec.empty()) {
+        ctx->loadLocalContent(mapId);
+    } else {
+        ctx->clearGameContent();
+    }
 
     if (!connectSpec.empty()) {
         std::string host;
@@ -4776,11 +4849,6 @@ int main(int argc, char* argv[]) {
     }
     ctx->mapRenderer = std::make_unique<render::MapRenderer>(*ctx->assets);
 
-    ctx->appearanceCatalog = ctx->game.appearance;
-    if (ctx->appearanceCatalog.has_value()) {
-        ctx->choice = ctx->appearanceCatalog->defaultChoice();
-        ctx->localBaseLayers = ctx->appearanceCatalog->resolveBaseLayers(ctx->choice);
-    }
     ctx->lastMs = SDL_GetTicks();
     gApp = ctx.get();
 

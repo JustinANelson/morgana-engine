@@ -401,6 +401,8 @@ ServerPacket decodeServerJson(const std::string& payload) {
         } else {
             p.characterId = j.value("characterId", "");
         }
+        if (j.contains("gameDefinition") && j["gameDefinition"].is_object()) p.gameDefinition = j["gameDefinition"];
+        if (j.contains("catalog") && j["catalog"].is_object()) p.catalog = j["catalog"];
         return p;
     }
     if (pkt == "s_session_end") {
@@ -410,6 +412,8 @@ ServerPacket decodeServerJson(const std::string& payload) {
         CharacterListPacket p;
         p.maxCharacters = j.value("maxCharacters", 3);
         p.message = j.value("message", "");
+        p.gameName = j.value("gameName", "");
+        if (j.contains("sprites") && j["sprites"].is_object()) p.sprites = j["sprites"];
         if (j.contains("characters") && j["characters"].is_array()) {
             for (const auto& c : j["characters"]) {
                 p.characters.push_back(CharacterSlot{
@@ -645,6 +649,12 @@ ServerPacket decodeServerJson(const std::string& payload) {
             p.activeMapId = mr.value("id", mr.value("mapId", 0));
         }
         p.serverTick = j.value("serverTick", 0LL);
+        if (j.contains("activeMap") && j["activeMap"].is_object()) p.maps.push_back(j["activeMap"]);
+        if (j.contains("neighborMaps") && j["neighborMaps"].is_object()) {
+            for (const auto& [id, neighbor] : j["neighborMaps"].items()) {
+                if (neighbor.is_object()) p.maps.push_back(neighbor);
+            }
+        }
         if (j.contains("neighborOffsets") && j["neighborOffsets"].is_object()) {
             for (const auto& [midStr, jo] : j["neighborOffsets"].items()) {
                 if (!jo.is_object()) continue;
@@ -974,6 +984,12 @@ ServerPacket decodeServerJson(const std::string& payload) {
         }
         return p;
     }
+    if (pkt == "s_admin_map_updated" && j.contains("map")) {
+        return MapDefinitionUpdatedPacket{j["map"]};
+    }
+    if (pkt == "s_admin_catalog_updated" && j.contains("catalog")) {
+        return ContentCatalogUpdatedPacket{j["catalog"]};
+    }
     if (pkt == "s_map_tiles") {
         MapTilesChangedPacket p;
         p.mapId = j.value("mapId", 0);
@@ -985,9 +1001,14 @@ ServerPacket decodeServerJson(const std::string& payload) {
                 tc.y = jc.value("y", 0);
                 if (jc.contains("cell") && jc["cell"].is_object()) {
                     const auto& cell = jc["cell"];
-                    if (cell.contains("attribute") && cell["attribute"].is_object()) {
-                        const std::string t = cell["attribute"].value("_type", cell["attribute"].value("type", "none"));
-                        tc.blocked = (t == "blocked" || t == "resource_node");
+                    const auto blocks = [](const nlohmann::json& attr) {
+                        if (!attr.is_object()) return false;
+                        const std::string t = attr.value("pkt", attr.value("_type", attr.value("type", "none")));
+                        return t == "blocked" || t == "resource_node";
+                    };
+                    if (cell.contains("attribute")) tc.blocked = blocks(cell["attribute"]);
+                    if (cell.contains("extraAttributes") && cell["extraAttributes"].is_array()) {
+                        for (const auto& extra : cell["extraAttributes"]) tc.blocked = tc.blocked || blocks(extra);
                     }
                     if (cell.contains("layers") && cell["layers"].is_object()) {
                         const auto& ls = cell["layers"];

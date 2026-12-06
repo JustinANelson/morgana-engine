@@ -831,7 +831,9 @@ class MorganaWorldCoordinator(
                 maxCharacters = sessionConfig.maxCharacters,
                 classes = realmClassSummaries(),
                 message = message,
-                appearance = simulation.game.definition.appearance
+                appearance = simulation.game.definition.appearance,
+                gameName = simulation.game.definition.name,
+                sprites = simulation.game.definition.sprites
             )
         )
     }

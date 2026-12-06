@@ -172,7 +172,7 @@ static void testTrevenaDataLoad() {
     assert(fringe1Tiles > 0);
     assert(blockedCells > 0);
 
-    const auto items = world::loadItemCatalog(trevenaGame);
+    const auto items = world::loadContentCatalog(trevenaGame).items;
     assert(!items.empty());
     assert(items.at(1).iconId > 0);
     assert(!items.at(1).name.empty());
@@ -346,15 +346,15 @@ static void testWorldStateAndGameplayPackets() {
 
     const std::string trevenaGame = "C:/Users/jnels/Projects/Trevena/game";
     if (std::filesystem::exists(trevenaGame + "/data/shops")) {
-        const auto shops = world::loadShopCatalog(trevenaGame);
+        const auto shops = world::loadContentCatalog(trevenaGame).shops;
         assert(shops.contains(1) && shops.at(1).name == "Trevena Apothecary" && !shops.at(1).entries.empty());
     }
     if (std::filesystem::exists(trevenaGame + "/data/quests")) {
         const auto map27 = world::loadMapDefinition(trevenaGame + "/data/maps/map_027.json");
         assert(map27.bgmTrackId == "coastal");
-        const auto quests = world::loadQuestCatalog(trevenaGame);
+        const auto quests = world::loadContentCatalog(trevenaGame).quests;
         assert(quests.contains(1) && quests.at(1).name == "First Blood" && quests.at(1).objectives.size() == 2);
-        const auto recipes = world::loadRecipeCatalog(trevenaGame);
+        const auto recipes = world::loadContentCatalog(trevenaGame).recipes;
         assert(recipes.contains(1) && recipes.at(1).stationType == "ANVIL" && !recipes.at(1).ingredients.empty());
     }
 
@@ -418,7 +418,7 @@ static void testWorldStateAndGameplayPackets() {
     assert(ws.toasts.empty());
 
     if (std::filesystem::exists(trevenaGame + "/data/resources")) {
-        const auto resources = world::loadResourceCatalog(trevenaGame);
+        const auto resources = world::loadContentCatalog(trevenaGame).resources;
         assert(resources.contains(1) && resources.at(1).name == "Softwood Tree");
     }
 
@@ -452,10 +452,10 @@ static void testWorldStateAndGameplayPackets() {
         const auto gameMeta = world::loadGameMetadata(trevenaGame + "/game.json");
         assert(!gameMeta.attributes.empty() && !gameMeta.vitals.empty() && !gameMeta.equipmentSlots.empty());
         assert(world::findFirstMapId(trevenaGame) > 0);
-        const auto items = world::loadItemCatalog(trevenaGame);
+        const auto items = world::loadContentCatalog(trevenaGame).items;
         const auto cur = world::resolveCurrencyItem(items);
         assert(cur.first > 0);
-        const auto anims = world::loadAnimationCatalog(trevenaGame);
+        const auto anims = world::loadContentCatalog(trevenaGame).animations;
         assert(anims.contains(1) && anims.at(1).frameCount >= 1);
     }
 
@@ -537,9 +537,9 @@ static void testWorldStateAndGameplayPackets() {
     if (std::filesystem::exists(trevenaGame + "/data/weapon_sets")) {
         const auto gameMeta = world::loadGameMetadata(trevenaGame + "/game.json");
         assert(gameMeta.actionCombat);
-        const auto skills = world::loadActionSkillCatalog(trevenaGame);
+        const auto skills = world::loadContentCatalog(trevenaGame).actionSkills;
         assert(skills.contains(1) && skills.at(1).iconId > 0);
-        const auto sets = world::loadWeaponSetCatalog(trevenaGame);
+        const auto sets = world::loadContentCatalog(trevenaGame).weaponSets;
         assert(sets.contains(1) && !sets.at(1).entries.empty());
     }
 
@@ -698,7 +698,7 @@ static void testWorldStateAndGameplayPackets() {
     assert(!std::get<protocol::NpcUpdatedPacket>(wireNpcDead).npc.alive);
 
     if (std::filesystem::exists(trevenaGame + "/data/npcs")) {
-        const auto npcs = world::loadNpcCatalog(trevenaGame);
+        const auto npcs = world::loadContentCatalog(trevenaGame).npcs;
         assert(npcs.contains(1) && npcs.at(1).name == "Town Guide" && npcs.at(1).spriteId == 2);
     }
 
@@ -728,8 +728,54 @@ static void testWorldStateAndGameplayPackets() {
     assert(!ws.npcs.at("n-respawn").moving);
 }
 
+// The shapes the server sends: unset fields are null, map cells leave out defaults and attributes are tagged "pkt".
+static void testServerContent() {
+    const auto game = world::parseGameMetadata(nlohmann::json::parse(R"({
+        "id":"wire","name":"Wire Game","equipmentSlots":null,"appearance":null,"combat":{"module":"action"},
+        "sprites":{"cellWidth":48,"cellHeight":56,"paperdollingV2":true,"stateFrames":{"walk":6}},
+        "vitals":[{"id":"hp","name":"Health","short":"HP","color":"#ff0000","role":null}]})"));
+    assert(game.name == "Wire Game" && game.actionCombat);
+    assert(game.sprites.cellWidth == 48 && game.sprites.cellHeight == 56 && game.sprites.walkFrames == 6);
+    assert(game.vitals.size() == 1 && game.vitals[0].shortName == "HP");
+    assert(!game.equipmentSlots.empty());
+
+    const auto catalog = world::parseContentCatalog(nlohmann::json::parse(R"({
+        "items":[{"id":5,"name":"Crowns","type":"CURRENCY","iconId":null}],
+        "npcs":[{"id":2,"name":"Guide","title":null,"spriteId":7}],"spells":[]})"));
+    assert(catalog.items.at(5).name == "Crowns");
+    assert(catalog.npcs.at(2).spriteId == 7);
+    assert(world::resolveCurrencyItem(catalog.items).first == 5);
+
+    const auto packet = protocol::decodeServerJson(R"({"pkt":"s_map_snapshot","mapRefs":[{"id":9,"revision":3}],
+        "activeMap":{"id":9,"name":"Yard","revision":3,"width":5,"height":5,"palette":[
+            {"layers":{"GROUND":{"tilesetId":2}}},
+            {"layers":{"GROUND":{"tilesetId":2,"srcTileX":4}},"attribute":{"pkt":"blocked"}},
+            {"extraAttributes":[{"pkt":"resource_node","resourceId":1}]}],
+          "runs":[23,0,1,1,1,2]}})");
+    const auto& snapshot = std::get<protocol::MapStateSnapshotPacket>(packet);
+    assert(snapshot.activeMapId == 9 && snapshot.maps.size() == 1);
+    world::MapCache cache;
+    cache.put(world::parseMapDefinition(snapshot.maps[0]));
+    const auto* map = cache.find(9);
+    assert(map && map->revision == 3 && map->cells.size() == 25);
+    assert(map->cellAt(0, 0)->layers[0]->tilesetId == 2 && !map->isBlocked(0, 0));
+    assert(map->isBlocked(3, 4) && map->cellAt(3, 4)->layers[0]->srcTileX == 4);
+    assert(map->isBlocked(4, 4));
+
+    cache.applyTileChanges(9, {protocol::TileChange{0, 0, true, {}}});
+    assert(cache.find(9)->isBlocked(0, 0));
+
+    // Runs that do not cover the map are refused rather than drawn half built.
+    auto broken = snapshot.maps[0];
+    broken["runs"] = nlohmann::json::array({26, 0});
+    bool refused = false;
+    try { world::parseMapDefinition(broken); } catch (const std::exception&) { refused = true; }
+    assert(refused);
+}
+
 int main() {
     testWorldZoom();
+    testServerContent();
     testProtocolPackets();
     testPaperdollComposer();
     testTrevenaDataLoad();

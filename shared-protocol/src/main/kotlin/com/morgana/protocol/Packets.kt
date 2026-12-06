@@ -1111,7 +1111,10 @@ sealed interface ServerPacket {
         val maxCharacters: Int,
         val classes: List<com.morgana.protocol.realms.RealmClassSummary> = emptyList(),
         val message: String = "",
-        val appearance: CharacterAppearanceCatalog? = null
+        val appearance: CharacterAppearanceCatalog? = null,
+        /** The game's name and sprite geometry, so a client that holds no game files can draw this screen. */
+        val gameName: String = "",
+        val sprites: com.morgana.domain.game.SpriteProfile? = null
     ) : ServerPacket
 
     /**

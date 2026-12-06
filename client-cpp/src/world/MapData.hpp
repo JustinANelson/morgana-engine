@@ -81,6 +81,7 @@ struct MapCell {
 
 struct MapDefinition {
     int id = 0;
+    int revision = 0;
     std::string name;
     int width = 0;
     int height = 0;
@@ -203,19 +204,44 @@ struct NpcSummary {
     int level = 1;
 };
 
+/** Every content definition the client looks things up in, from the server's catalog or a local game folder. */
+struct ContentCatalog {
+    std::unordered_map<int, ItemSummary> items;
+    std::unordered_map<int, ShopSummary> shops;
+    std::unordered_map<int, SpellSummary> spells;
+    std::unordered_map<int, QuestSummary> quests;
+    std::unordered_map<int, RecipeSummary> recipes;
+    std::unordered_map<int, ResourceSummary> resources;
+    std::unordered_map<int, AnimationSummary> animations;
+    std::unordered_map<int, ActionSkillSummary> actionSkills;
+    std::unordered_map<int, WeaponSetSummary> weaponSets;
+    std::unordered_map<int, NpcSummary> npcs;
+};
+
+/** The maps this connection holds. The server leaves out a map it has already sent, so every one received is kept. */
+class MapCache {
+public:
+    void put(MapDefinition map);
+    const MapDefinition* find(int mapId) const;
+    void applyTileChanges(int mapId, const std::vector<protocol::TileChange>& changes);
+    void clear() { maps_.clear(); }
+
+private:
+    std::unordered_map<int, MapDefinition> maps_;
+};
+
+// Parsers for what the server sends; the same shapes as the game's JSON files.
+GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition);
+SpriteProfile parseSpriteProfile(const nlohmann::json& sprites);
+/** Reads a map in its wire form (palette and runs) or either file form. Throws on a malformed map. */
+MapDefinition parseMapDefinition(const nlohmann::json& map);
+ContentCatalog parseContentCatalog(const nlohmann::json& catalog);
+
+// Loaders for a local game folder (offline viewing and tests).
 GameMetadata loadGameMetadata(const std::string& gameJsonPath);
 MapDefinition loadMapDefinition(const std::string& mapJsonPath);
 int findFirstMapId(const std::string& gameDir);
+ContentCatalog loadContentCatalog(const std::string& gameDir);
 std::pair<int, std::string> resolveCurrencyItem(const std::unordered_map<int, ItemSummary>& items);
-std::unordered_map<int, ItemSummary> loadItemCatalog(const std::string& gameDir);
-std::unordered_map<int, ShopSummary> loadShopCatalog(const std::string& gameDir);
-std::unordered_map<int, SpellSummary> loadSpellCatalog(const std::string& gameDir);
-std::unordered_map<int, QuestSummary> loadQuestCatalog(const std::string& gameDir);
-std::unordered_map<int, RecipeSummary> loadRecipeCatalog(const std::string& gameDir);
-std::unordered_map<int, ResourceSummary> loadResourceCatalog(const std::string& gameDir);
-std::unordered_map<int, AnimationSummary> loadAnimationCatalog(const std::string& gameDir);
-std::unordered_map<int, ActionSkillSummary> loadActionSkillCatalog(const std::string& gameDir);
-std::unordered_map<int, WeaponSetSummary> loadWeaponSetCatalog(const std::string& gameDir);
-std::unordered_map<int, NpcSummary> loadNpcCatalog(const std::string& gameDir);
 
 } // namespace morgana::world

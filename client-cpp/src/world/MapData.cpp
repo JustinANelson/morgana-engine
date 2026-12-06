@@ -35,6 +35,23 @@ void MapDefinition::applyTileChange(const protocol::TileChange& tc) {
     }
 }
 
+/** Null members mean "not set" on the wire; dropping them lets value() fall back to its default. */
+static nlohmann::json withoutNulls(const nlohmann::json& j) {
+    if (j.is_object()) {
+        nlohmann::json out = nlohmann::json::object();
+        for (const auto& [key, value] : j.items()) {
+            if (!value.is_null()) out[key] = withoutNulls(value);
+        }
+        return out;
+    }
+    if (j.is_array()) {
+        nlohmann::json out = nlohmann::json::array();
+        for (const auto& value : j) out.push_back(withoutNulls(value));
+        return out;
+    }
+    return j;
+}
+
 static nlohmann::json readJsonFile(const std::string& path) {
     std::ifstream in(path);
     if (!in.is_open()) throw std::runtime_error("Failed to open JSON file: " + path);
@@ -43,28 +60,34 @@ static nlohmann::json readJsonFile(const std::string& path) {
     return j;
 }
 
-GameMetadata loadGameMetadata(const std::string& gameJsonPath) {
-    const auto j = readJsonFile(gameJsonPath);
+SpriteProfile parseSpriteProfile(const nlohmann::json& sprites) {
+    SpriteProfile profile;
+    if (sprites.is_object()) {
+        const auto s = withoutNulls(sprites);
+        profile.cellWidth = s.value("cellWidth", 64);
+        profile.cellHeight = s.value("cellHeight", 64);
+        profile.paperdollingV2 = s.value("paperdollingV2", false);
+        if (s.contains("stateFrames") && s["stateFrames"].is_object()) {
+            const auto& sf = s["stateFrames"];
+            profile.idleFrames = sf.value("idle", 2);
+            profile.walkFrames = sf.value("walk", 4);
+            profile.attackFrames = sf.value("attack", 6);
+            profile.castFrames = sf.value("cast", 4);
+            profile.harvestFrames = sf.value("harvest", 4);
+            profile.jumpFrames = sf.value("jump", 3);
+            profile.hurtFrames = sf.value("hurt", 2);
+            profile.pickupFrames = sf.value("pickup", 4);
+        }
+    }
+    return profile;
+}
+
+GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
+    const auto j = withoutNulls(gameDefinition);
     GameMetadata out;
     out.id = j.value("id", "");
     out.name = j.value("name", "");
-    if (j.contains("sprites") && j["sprites"].is_object()) {
-        const auto& s = j["sprites"];
-        out.sprites.cellWidth = s.value("cellWidth", 64);
-        out.sprites.cellHeight = s.value("cellHeight", 64);
-        out.sprites.paperdollingV2 = s.value("paperdollingV2", false);
-        if (s.contains("stateFrames") && s["stateFrames"].is_object()) {
-            const auto& sf = s["stateFrames"];
-            out.sprites.idleFrames = sf.value("idle", 2);
-            out.sprites.walkFrames = sf.value("walk", 4);
-            out.sprites.attackFrames = sf.value("attack", 6);
-            out.sprites.castFrames = sf.value("cast", 4);
-            out.sprites.harvestFrames = sf.value("harvest", 4);
-            out.sprites.jumpFrames = sf.value("jump", 3);
-            out.sprites.hurtFrames = sf.value("hurt", 2);
-            out.sprites.pickupFrames = sf.value("pickup", 4);
-        }
-    }
+    if (j.contains("sprites")) out.sprites = parseSpriteProfile(j["sprites"]);
     if (j.contains("combat") && j["combat"].is_object()) {
         out.actionCombat = (j["combat"].value("module", "") == "action");
     }
@@ -113,6 +136,10 @@ GameMetadata loadGameMetadata(const std::string& gameJsonPath) {
     return out;
 }
 
+GameMetadata loadGameMetadata(const std::string& gameJsonPath) {
+    return parseGameMetadata(readJsonFile(gameJsonPath));
+}
+
 static std::optional<TileRef> parseTileRef(const nlohmann::json& j) {
     if (!j.is_object()) return std::nullopt;
     TileRef t;
@@ -126,10 +153,52 @@ static std::optional<TileRef> parseTileRef(const nlohmann::json& j) {
     return t;
 }
 
-MapDefinition loadMapDefinition(const std::string& mapJsonPath) {
-    const auto j = readJsonFile(mapJsonPath);
+static bool isBlockingAttribute(const nlohmann::json& attr) {
+    if (!attr.is_object()) return false;
+    // "pkt" on the wire, "_type" or "type" in files.
+    const std::string type = attr.value("pkt", attr.value("_type", attr.value("type", "none")));
+    return type == "blocked" || type == "resource_node";
+}
+
+static MapCell parseCell(const nlohmann::json& cj) {
+    MapCell cell;
+    if (!cj.is_object()) return cell;
+    if (cj.contains("layers") && cj["layers"].is_object()) {
+        const auto& ls = cj["layers"];
+        static constexpr const char* kLayers[5] = {"GROUND", "MASK_1", "MASK_2", "FRINGE_1", "FRINGE_2"};
+        for (std::size_t i = 0; i < 5; ++i) {
+            if (ls.contains(kLayers[i])) cell.layers[i] = parseTileRef(ls[kLayers[i]]);
+        }
+    }
+    if (cj.contains("attribute")) cell.blocked = isBlockingAttribute(cj["attribute"]);
+    if (cj.contains("extraAttributes") && cj["extraAttributes"].is_array()) {
+        for (const auto& extra : cj["extraAttributes"]) cell.blocked = cell.blocked || isBlockingAttribute(extra);
+    }
+    return cell;
+}
+
+void MapCache::put(MapDefinition map) {
+    if (map.id <= 0) return;
+    const int id = map.id;
+    maps_[id] = std::move(map);
+}
+
+const MapDefinition* MapCache::find(int mapId) const {
+    const auto it = maps_.find(mapId);
+    return it == maps_.end() ? nullptr : &it->second;
+}
+
+void MapCache::applyTileChanges(int mapId, const std::vector<protocol::TileChange>& changes) {
+    const auto it = maps_.find(mapId);
+    if (it == maps_.end()) return;
+    for (const auto& change : changes) it->second.applyTileChange(change);
+}
+
+MapDefinition parseMapDefinition(const nlohmann::json& map) {
+    const auto j = withoutNulls(map);
     MapDefinition out;
     out.id = j.value("id", 0);
+    out.revision = j.value("revision", 0);
     out.name = j.value("name", "");
     out.width = j.value("width", 0);
     out.height = j.value("height", 0);
@@ -138,30 +207,31 @@ MapDefinition loadMapDefinition(const std::string& mapJsonPath) {
     out.weather = j.value("weather", "NONE");
     out.weatherIntensity = j.value("weatherIntensity", 0.5f);
     out.ambientLightHex = j.value("ambientLightHex", "#FFFFFF");
+    // Checked before allocating: the server's maps are at most 256 tiles a side.
+    if (out.width < 0 || out.height < 0 || out.width > 256 || out.height > 256) {
+        throw std::runtime_error("Map " + std::to_string(out.id) + " has an invalid size");
+    }
     out.cells.resize(static_cast<std::size_t>(out.width * out.height));
 
-    if (j.contains("cells") && j["cells"].is_array()) {
+    if (j.contains("runs") && j["runs"].is_array() && j.contains("palette") && j["palette"].is_array()) {
+        std::vector<MapCell> palette;
+        for (const auto& pj : j["palette"]) palette.push_back(parseCell(pj));
+        const auto& runs = j["runs"];
+        std::size_t next = 0;
+        for (std::size_t i = 0; i + 1 < runs.size(); i += 2) {
+            const long long count = runs[i].get<long long>();
+            const long long index = runs[i + 1].get<long long>();
+            if (count <= 0 || index < 0 || index >= static_cast<long long>(palette.size()) ||
+                count > static_cast<long long>(out.cells.size() - next)) {
+                throw std::runtime_error("Map " + std::to_string(out.id) + " has invalid cell runs");
+            }
+            for (long long n = 0; n < count; ++n) out.cells[next++] = palette[static_cast<std::size_t>(index)];
+        }
+        if (next != out.cells.size()) throw std::runtime_error("Map " + std::to_string(out.id) + " has missing cells");
+    } else if (j.contains("cells") && j["cells"].is_array()) {
         const auto& arr = j["cells"];
         const std::size_t count = std::min(arr.size(), out.cells.size());
-        for (std::size_t i = 0; i < count; ++i) {
-            const auto& cj = arr[i];
-            auto& cell = out.cells[i];
-            if (cj.contains("layers") && cj["layers"].is_object()) {
-                const auto& ls = cj["layers"];
-                auto setIf = [&](const char* key, MapLayer layer) {
-                    if (ls.contains(key)) cell.layers[static_cast<int>(layer)] = parseTileRef(ls[key]);
-                };
-                setIf("GROUND", MapLayer::GROUND);
-                setIf("MASK_1", MapLayer::MASK_1);
-                setIf("MASK_2", MapLayer::MASK_2);
-                setIf("FRINGE_1", MapLayer::FRINGE_1);
-                setIf("FRINGE_2", MapLayer::FRINGE_2);
-            }
-            if (cj.contains("attribute") && cj["attribute"].is_object()) {
-                const std::string type = cj["attribute"].value("_type", cj["attribute"].value("type", "none"));
-                cell.blocked = (type == "blocked" || type == "resource_node");
-            }
-        }
+        for (std::size_t i = 0; i < count; ++i) out.cells[i] = parseCell(arr[i]);
     } else if (j.contains("tiles") && j["tiles"].is_object()) {
         const auto& tiles = j["tiles"];
 
@@ -215,8 +285,7 @@ MapDefinition loadMapDefinition(const std::string& mapJsonPath) {
             for (const auto& attr : tiles["attributes"]) {
                 bool blk = false;
                 if (attr.is_object()) {
-                    const std::string type = attr.value("_type", attr.value("type", "none"));
-                    blk = (type == "blocked" || type == "resource_node");
+                    blk = isBlockingAttribute(attr);
                 }
                 attrBlocked.push_back(blk);
             }
@@ -261,160 +330,215 @@ MapDefinition loadMapDefinition(const std::string& mapJsonPath) {
     return out;
 }
 
-std::unordered_map<int, ItemSummary> loadItemCatalog(const std::string& gameDir) {
-    std::unordered_map<int, ItemSummary> catalog;
-    const std::filesystem::path itemsDir = std::filesystem::path(gameDir) / "data" / "items";
-    std::error_code ec;
-    if (!std::filesystem::exists(itemsDir, ec)) return catalog;
-    for (const auto& entry : std::filesystem::directory_iterator(itemsDir, ec)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-        try {
-            const auto j = readJsonFile(entry.path().string());
-            ItemSummary item;
-            item.id = j.value("id", 0);
-            item.name = j.value("name", "");
-            item.type = j.value("type", "");
-            item.iconId = j.value("iconId", 0);
-            item.price = j.value("price", 0);
-            item.description = j.value("description", "");
-            if (item.id > 0) {
-                catalog[item.id] = std::move(item);
-            }
-        } catch (...) {}
-    }
-    return catalog;
+MapDefinition loadMapDefinition(const std::string& mapJsonPath) {
+    return parseMapDefinition(readJsonFile(mapJsonPath));
 }
 
-std::unordered_map<int, ShopSummary> loadShopCatalog(const std::string& gameDir) {
-    std::unordered_map<int, ShopSummary> catalog;
-    const std::filesystem::path shopsDir = std::filesystem::path(gameDir) / "data" / "shops";
-    std::error_code ec;
-    if (!std::filesystem::exists(shopsDir, ec)) return catalog;
-    for (const auto& entry : std::filesystem::directory_iterator(shopsDir, ec)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-        try {
-            const auto j = readJsonFile(entry.path().string());
-            ShopSummary shop;
-            shop.id = j.value("id", 0);
-            shop.name = j.value("name", "");
-            shop.buyRatePercent = j.value("buyRatePercent", 100);
-            shop.sellRatePercent = j.value("sellRatePercent", 50);
-            shop.currencyItemId = j.value("currencyItemId", 5);
-            if (j.contains("entries") && j["entries"].is_array()) {
-                for (const auto& je : j["entries"]) {
-                    ShopEntry se;
-                    se.itemId = je.value("itemId", 0);
-                    se.amount = je.value("amount", 1);
-                    se.currencyItemId = je.value("currencyItemId", shop.currencyItemId);
-                    se.priceOverride = je.value("priceOverride", 0);
-                    shop.entries.push_back(se);
-                }
-            }
-            if (shop.id > 0) {
-                catalog[shop.id] = std::move(shop);
-            }
-        } catch (...) {}
+static void addItem(std::unordered_map<int, ItemSummary>& catalog, const nlohmann::json& j) {
+    ItemSummary item;
+    item.id = j.value("id", 0);
+    item.name = j.value("name", "");
+    item.type = j.value("type", "");
+    item.iconId = j.value("iconId", 0);
+    item.price = j.value("price", 0);
+    item.description = j.value("description", "");
+    if (item.id > 0) {
+        catalog[item.id] = std::move(item);
     }
-    return catalog;
 }
 
-std::unordered_map<int, SpellSummary> loadSpellCatalog(const std::string& gameDir) {
-    std::unordered_map<int, SpellSummary> catalog;
-    const std::filesystem::path spellsDir = std::filesystem::path(gameDir) / "data" / "spells";
-    std::error_code ec;
-    if (!std::filesystem::exists(spellsDir, ec)) return catalog;
-    for (const auto& entry : std::filesystem::directory_iterator(spellsDir, ec)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-        try {
-            const auto j = readJsonFile(entry.path().string());
-            SpellSummary spell;
-            spell.id = j.value("id", 0);
-            spell.name = j.value("name", "");
-            spell.iconId = j.value("iconId", 0);
-            spell.mpCost = j.value("mpCost", 0);
-            if (spell.id > 0) {
-                catalog[spell.id] = std::move(spell);
-            }
-        } catch (...) {}
+static void addShop(std::unordered_map<int, ShopSummary>& catalog, const nlohmann::json& j) {
+    ShopSummary shop;
+    shop.id = j.value("id", 0);
+    shop.name = j.value("name", "");
+    shop.buyRatePercent = j.value("buyRatePercent", 100);
+    shop.sellRatePercent = j.value("sellRatePercent", 50);
+    shop.currencyItemId = j.value("currencyItemId", 5);
+    if (j.contains("entries") && j["entries"].is_array()) {
+        for (const auto& je : j["entries"]) {
+            ShopEntry se;
+            se.itemId = je.value("itemId", 0);
+            se.amount = je.value("amount", 1);
+            se.currencyItemId = je.value("currencyItemId", shop.currencyItemId);
+            se.priceOverride = je.value("priceOverride", 0);
+            shop.entries.push_back(se);
+        }
     }
-    return catalog;
+    if (shop.id > 0) {
+        catalog[shop.id] = std::move(shop);
+    }
 }
 
-std::unordered_map<int, QuestSummary> loadQuestCatalog(const std::string& gameDir) {
-    std::unordered_map<int, QuestSummary> catalog;
-    const std::filesystem::path questsDir = std::filesystem::path(gameDir) / "data" / "quests";
-    std::error_code ec;
-    if (!std::filesystem::exists(questsDir, ec)) return catalog;
-    for (const auto& entry : std::filesystem::directory_iterator(questsDir, ec)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-        try {
-            const auto j = readJsonFile(entry.path().string());
-            QuestSummary q;
-            q.id = j.value("id", 0);
-            q.name = j.value("name", "");
-            q.summary = j.value("summary", "");
-            if (j.contains("objectives") && j["objectives"].is_array()) {
-                for (const auto& jo : j["objectives"]) {
-                    QuestObjectiveSummary obj;
-                    obj.description = jo.value("description", "");
-                    obj.requiredCount = jo.value("requiredCount", 1);
-                    q.objectives.push_back(std::move(obj));
-                }
-            }
-            if (q.id > 0) catalog[q.id] = std::move(q);
-        } catch (...) {}
+static void addSpell(std::unordered_map<int, SpellSummary>& catalog, const nlohmann::json& j) {
+    SpellSummary spell;
+    spell.id = j.value("id", 0);
+    spell.name = j.value("name", "");
+    spell.iconId = j.value("iconId", 0);
+    spell.mpCost = j.value("mpCost", 0);
+    if (spell.id > 0) {
+        catalog[spell.id] = std::move(spell);
     }
-    return catalog;
 }
 
-std::unordered_map<int, RecipeSummary> loadRecipeCatalog(const std::string& gameDir) {
-    std::unordered_map<int, RecipeSummary> catalog;
-    const std::filesystem::path recipesDir = std::filesystem::path(gameDir) / "data" / "recipes";
-    std::error_code ec;
-    if (!std::filesystem::exists(recipesDir, ec)) return catalog;
-    for (const auto& entry : std::filesystem::directory_iterator(recipesDir, ec)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-        try {
-            const auto j = readJsonFile(entry.path().string());
-            RecipeSummary r;
-            r.id = j.value("id", 0);
-            r.name = j.value("name", "");
-            r.stationType = j.value("stationType", "ANYWHERE");
-            r.levelReq = j.value("levelReq", 1);
-            r.outputItemId = j.value("outputItemId", 0);
-            r.outputAmount = j.value("outputAmount", 1);
-            if (j.contains("ingredients") && j["ingredients"].is_array()) {
-                for (const auto& ji : j["ingredients"]) {
-                    RecipeIngredient ing;
-                    ing.itemId = ji.value("itemId", 0);
-                    ing.amount = ji.value("amount", 1);
-                    r.ingredients.push_back(ing);
-                }
-            }
-            if (r.id > 0) catalog[r.id] = std::move(r);
-        } catch (...) {}
+static void addQuest(std::unordered_map<int, QuestSummary>& catalog, const nlohmann::json& j) {
+    QuestSummary q;
+    q.id = j.value("id", 0);
+    q.name = j.value("name", "");
+    q.summary = j.value("summary", "");
+    if (j.contains("objectives") && j["objectives"].is_array()) {
+        for (const auto& jo : j["objectives"]) {
+            QuestObjectiveSummary obj;
+            obj.description = jo.value("description", "");
+            obj.requiredCount = jo.value("requiredCount", 1);
+            q.objectives.push_back(std::move(obj));
+        }
     }
-    return catalog;
+    if (q.id > 0) catalog[q.id] = std::move(q);
 }
 
-std::unordered_map<int, ResourceSummary> loadResourceCatalog(const std::string& gameDir) {
-    std::unordered_map<int, ResourceSummary> catalog;
-    const std::filesystem::path resDir = std::filesystem::path(gameDir) / "data" / "resources";
+static void addRecipe(std::unordered_map<int, RecipeSummary>& catalog, const nlohmann::json& j) {
+    RecipeSummary r;
+    r.id = j.value("id", 0);
+    r.name = j.value("name", "");
+    r.stationType = j.value("stationType", "ANYWHERE");
+    r.levelReq = j.value("levelReq", 1);
+    r.outputItemId = j.value("outputItemId", 0);
+    r.outputAmount = j.value("outputAmount", 1);
+    if (j.contains("ingredients") && j["ingredients"].is_array()) {
+        for (const auto& ji : j["ingredients"]) {
+            RecipeIngredient ing;
+            ing.itemId = ji.value("itemId", 0);
+            ing.amount = ji.value("amount", 1);
+            r.ingredients.push_back(ing);
+        }
+    }
+    if (r.id > 0) catalog[r.id] = std::move(r);
+}
+
+static void addResource(std::unordered_map<int, ResourceSummary>& catalog, const nlohmann::json& j) {
+    ResourceSummary r;
+    r.id = j.value("id", 0);
+    r.name = j.value("name", "");
+    r.category = j.value("category", "");
+    r.maxHealth = j.value("maxHealth", 3);
+    if (r.id > 0) catalog[r.id] = std::move(r);
+}
+
+static void addAnimation(std::unordered_map<int, AnimationSummary>& catalog, const nlohmann::json& j) {
+    AnimationSummary a;
+    a.id = j.value("id", 0);
+    a.name = j.value("name", "");
+    a.spriteSheetId = j.value("spriteSheetId", 0);
+    a.frameCount = std::max(1, j.value("frameCount", 1));
+    a.frameDurationMs = std::max(16, j.value("frameDurationMs", 80));
+    a.soundId = j.value("soundId", "");
+    a.renderAboveEntities = j.value("renderAboveEntities", true);
+    if (a.id > 0) catalog[a.id] = std::move(a);
+}
+
+static void addActionSkill(std::unordered_map<int, ActionSkillSummary>& catalog, const nlohmann::json& j) {
+    ActionSkillSummary s;
+    s.id = j.value("id", 0);
+    s.name = j.value("name", "");
+    s.iconId = j.value("iconId", 0);
+    s.levelReq = j.value("levelReq", 1);
+    if (j.contains("hitboxes") && j["hitboxes"].is_array() && !j["hitboxes"].empty() && j["hitboxes"][0].is_object()) {
+        const auto& hb = j["hitboxes"][0];
+        s.groundTarget = hb.value("groundTarget", false);
+        s.radiusPixels = hb.value("radiusPixels", 96.0f);
+        s.maxRangePixels = hb.value("maxRangePixels", 280.0f);
+    }
+    if (s.id > 0) catalog[s.id] = std::move(s);
+}
+
+static void addWeaponSet(std::unordered_map<int, WeaponSetSummary>& catalog, const nlohmann::json& j) {
+    WeaponSetSummary ws;
+    ws.id = j.value("id", 0);
+    ws.name = j.value("name", "");
+    if (j.contains("classIds") && j["classIds"].is_array()) {
+        for (const auto& cid : j["classIds"]) {
+            if (cid.is_number_integer()) ws.classIds.push_back(cid.get<int>());
+        }
+    }
+    if (j.contains("entries") && j["entries"].is_array()) {
+        for (const auto& je : j["entries"]) {
+            WeaponSetEntry e;
+            e.input = je.value("input", "");
+            e.skillId = je.value("skillId", 0);
+            if (!e.input.empty() && e.skillId > 0) ws.entries.push_back(std::move(e));
+        }
+    }
+    if (ws.id > 0) catalog[ws.id] = std::move(ws);
+}
+
+static void addNpc(std::unordered_map<int, NpcSummary>& catalog, const nlohmann::json& j) {
+    NpcSummary ns;
+    ns.id = j.value("id", 0);
+    ns.name = j.value("name", "");
+    ns.title = j.value("title", "");
+    ns.spriteId = j.value("spriteId", 1);
+    ns.behavior = j.value("behavior", "");
+    ns.level = j.value("level", 1);
+    if (ns.id > 0) catalog[ns.id] = std::move(ns);
+}
+
+template <typename Summary>
+using AddDefinition = void (*)(std::unordered_map<int, Summary>&, const nlohmann::json&);
+
+template <typename Summary>
+static void addFromFiles(std::unordered_map<int, Summary>& catalog, const std::string& gameDir, const char* folder,
+                         AddDefinition<Summary> add) {
+    const std::filesystem::path dir = std::filesystem::path(gameDir) / "data" / folder;
     std::error_code ec;
-    if (!std::filesystem::exists(resDir, ec)) return catalog;
-    for (const auto& entry : std::filesystem::directory_iterator(resDir, ec)) {
+    if (!std::filesystem::exists(dir, ec)) return;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
         if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
         try {
-            const auto j = readJsonFile(entry.path().string());
-            ResourceSummary r;
-            r.id = j.value("id", 0);
-            r.name = j.value("name", "");
-            r.category = j.value("category", "");
-            r.maxHealth = j.value("maxHealth", 3);
-            if (r.id > 0) catalog[r.id] = std::move(r);
+            add(catalog, withoutNulls(readJsonFile(entry.path().string())));
+        } catch (...) {}  // one bad file must not lose the rest
+    }
+}
+
+template <typename Summary>
+static void addFromWire(std::unordered_map<int, Summary>& catalog, const nlohmann::json& all, const char* key,
+                        AddDefinition<Summary> add) {
+    if (!all.contains(key) || !all[key].is_array()) return;
+    for (const auto& definition : all[key]) {
+        try {
+            add(catalog, withoutNulls(definition));
         } catch (...) {}
     }
-    return catalog;
+}
+
+ContentCatalog loadContentCatalog(const std::string& gameDir) {
+    ContentCatalog out;
+    addFromFiles<ItemSummary>(out.items, gameDir, "items", addItem);
+    addFromFiles<ShopSummary>(out.shops, gameDir, "shops", addShop);
+    addFromFiles<SpellSummary>(out.spells, gameDir, "spells", addSpell);
+    addFromFiles<QuestSummary>(out.quests, gameDir, "quests", addQuest);
+    addFromFiles<RecipeSummary>(out.recipes, gameDir, "recipes", addRecipe);
+    addFromFiles<ResourceSummary>(out.resources, gameDir, "resources", addResource);
+    addFromFiles<AnimationSummary>(out.animations, gameDir, "animations", addAnimation);
+    addFromFiles<ActionSkillSummary>(out.actionSkills, gameDir, "action_skills", addActionSkill);
+    addFromFiles<WeaponSetSummary>(out.weaponSets, gameDir, "weapon_sets", addWeaponSet);
+    addFromFiles<NpcSummary>(out.npcs, gameDir, "npcs", addNpc);
+    return out;
+}
+
+ContentCatalog parseContentCatalog(const nlohmann::json& catalog) {
+    ContentCatalog out;
+    if (!catalog.is_object()) return out;
+    addFromWire<ItemSummary>(out.items, catalog, "items", addItem);
+    addFromWire<ShopSummary>(out.shops, catalog, "shops", addShop);
+    addFromWire<SpellSummary>(out.spells, catalog, "spells", addSpell);
+    addFromWire<QuestSummary>(out.quests, catalog, "quests", addQuest);
+    addFromWire<RecipeSummary>(out.recipes, catalog, "recipes", addRecipe);
+    addFromWire<ResourceSummary>(out.resources, catalog, "resources", addResource);
+    addFromWire<AnimationSummary>(out.animations, catalog, "animations", addAnimation);
+    addFromWire<ActionSkillSummary>(out.actionSkills, catalog, "actionSkills", addActionSkill);
+    addFromWire<WeaponSetSummary>(out.weaponSets, catalog, "weaponSets", addWeaponSet);
+    addFromWire<NpcSummary>(out.npcs, catalog, "npcs", addNpc);
+    return out;
 }
 
 int findFirstMapId(const std::string& gameDir) {
@@ -443,108 +567,6 @@ std::pair<int, std::string> resolveCurrencyItem(const std::unordered_map<int, It
         }
     }
     return {bestId, bestName};
-}
-
-std::unordered_map<int, AnimationSummary> loadAnimationCatalog(const std::string& gameDir) {
-    std::unordered_map<int, AnimationSummary> catalog;
-    const std::filesystem::path animDir = std::filesystem::path(gameDir) / "data" / "animations";
-    std::error_code ec;
-    if (!std::filesystem::exists(animDir, ec)) return catalog;
-    for (const auto& entry : std::filesystem::directory_iterator(animDir, ec)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-        try {
-            const auto j = readJsonFile(entry.path().string());
-            AnimationSummary a;
-            a.id = j.value("id", 0);
-            a.name = j.value("name", "");
-            a.spriteSheetId = j.value("spriteSheetId", 0);
-            a.frameCount = std::max(1, j.value("frameCount", 1));
-            a.frameDurationMs = std::max(16, j.value("frameDurationMs", 80));
-            a.soundId = j.value("soundId", "");
-            a.renderAboveEntities = j.value("renderAboveEntities", true);
-            if (a.id > 0) catalog[a.id] = std::move(a);
-        } catch (...) {}
-    }
-    return catalog;
-}
-
-std::unordered_map<int, ActionSkillSummary> loadActionSkillCatalog(const std::string& gameDir) {
-    std::unordered_map<int, ActionSkillSummary> catalog;
-    const std::filesystem::path dir = std::filesystem::path(gameDir) / "data" / "action_skills";
-    std::error_code ec;
-    if (!std::filesystem::exists(dir, ec)) return catalog;
-    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-        try {
-            const auto j = readJsonFile(entry.path().string());
-            ActionSkillSummary s;
-            s.id = j.value("id", 0);
-            s.name = j.value("name", "");
-            s.iconId = j.value("iconId", 0);
-            s.levelReq = j.value("levelReq", 1);
-            if (j.contains("hitboxes") && j["hitboxes"].is_array() && !j["hitboxes"].empty() && j["hitboxes"][0].is_object()) {
-                const auto& hb = j["hitboxes"][0];
-                s.groundTarget = hb.value("groundTarget", false);
-                s.radiusPixels = hb.value("radiusPixels", 96.0f);
-                s.maxRangePixels = hb.value("maxRangePixels", 280.0f);
-            }
-            if (s.id > 0) catalog[s.id] = std::move(s);
-        } catch (...) {}
-    }
-    return catalog;
-}
-
-std::unordered_map<int, WeaponSetSummary> loadWeaponSetCatalog(const std::string& gameDir) {
-    std::unordered_map<int, WeaponSetSummary> catalog;
-    const std::filesystem::path dir = std::filesystem::path(gameDir) / "data" / "weapon_sets";
-    std::error_code ec;
-    if (!std::filesystem::exists(dir, ec)) return catalog;
-    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-        try {
-            const auto j = readJsonFile(entry.path().string());
-            WeaponSetSummary ws;
-            ws.id = j.value("id", 0);
-            ws.name = j.value("name", "");
-            if (j.contains("classIds") && j["classIds"].is_array()) {
-                for (const auto& cid : j["classIds"]) {
-                    if (cid.is_number_integer()) ws.classIds.push_back(cid.get<int>());
-                }
-            }
-            if (j.contains("entries") && j["entries"].is_array()) {
-                for (const auto& je : j["entries"]) {
-                    WeaponSetEntry e;
-                    e.input = je.value("input", "");
-                    e.skillId = je.value("skillId", 0);
-                    if (!e.input.empty() && e.skillId > 0) ws.entries.push_back(std::move(e));
-                }
-            }
-            if (ws.id > 0) catalog[ws.id] = std::move(ws);
-        } catch (...) {}
-    }
-    return catalog;
-}
-
-std::unordered_map<int, NpcSummary> loadNpcCatalog(const std::string& gameDir) {
-    std::unordered_map<int, NpcSummary> catalog;
-    const std::filesystem::path dir = std::filesystem::path(gameDir) / "data" / "npcs";
-    std::error_code ec;
-    if (!std::filesystem::exists(dir, ec)) return catalog;
-    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-        try {
-            const auto j = readJsonFile(entry.path().string());
-            NpcSummary ns;
-            ns.id = j.value("id", 0);
-            ns.name = j.value("name", "");
-            ns.title = j.value("title", "");
-            ns.spriteId = j.value("spriteId", 1);
-            ns.behavior = j.value("behavior", "");
-            ns.level = j.value("level", 1);
-            if (ns.id > 0) catalog[ns.id] = std::move(ns);
-        } catch (...) {}
-    }
-    return catalog;
 }
 
 } // namespace morgana::world
