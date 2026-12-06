@@ -124,6 +124,7 @@ struct ItemSummary {
     int attackDamage = 0;
     int armorDefense = 0;
     std::string equipSlot;
+    std::string weaponType;
     std::unordered_map<std::string, int> attributeBonuses;
     std::unordered_map<std::string, int> vitalMaxBonuses;
 };
@@ -214,6 +215,7 @@ struct WeaponSetSummary {
     int id = 0;
     std::string name;
     std::vector<int> classIds;
+    std::vector<std::string> weaponTypes;
     std::vector<WeaponSetEntry> entries;
 };
 

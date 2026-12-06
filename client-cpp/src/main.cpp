@@ -245,6 +245,8 @@ struct AppContext {
     std::uint64_t pickupStartMs = 0;
     std::uint64_t pickupUntilMs = 0;
     bool autoLootEnabled = true;
+    int autoPotionThresholdPercent = 0; // 0 = Off, 35, or 50
+    std::uint64_t lastAutoPotMs = 0;
     bool ephemeralChat = true;
     std::string lastAutoLootSig;
     std::uint64_t lastAutoLootMs = 0;
@@ -760,13 +762,42 @@ struct AppContext {
 
     const world::WeaponSetSummary* activeWeaponSet() const {
         if (weaponSetCatalog.empty()) return nullptr;
-        const world::WeaponSetSummary* fallback = nullptr;
-        for (const auto& [_, wsDef] : weaponSetCatalog) {
-            if (!fallback) fallback = &wsDef;
-            if (std::find(wsDef.classIds.begin(), wsDef.classIds.end(), worldState.localClassId) != wsDef.classIds.end()) {
-                return &wsDef;
+        std::string equippedWt;
+        if (auto eqIt = worldState.equipped.find("WEAPON"); eqIt != worldState.equipped.end()) {
+            if (auto itemIt = itemCatalog.find(eqIt->second.itemId); itemIt != itemCatalog.end()) {
+                equippedWt = itemIt->second.weaponType;
             }
         }
+        auto eqIgnoreCase = [](const std::string& a, const std::string& b) {
+            if (a.size() != b.size()) return false;
+            for (std::size_t i = 0; i < a.size(); ++i) {
+                if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) return false;
+            }
+            return true;
+        };
+        const world::WeaponSetSummary* bestMatch = nullptr;
+        const world::WeaponSetSummary* classMatch = nullptr;
+        const world::WeaponSetSummary* genericMatch = nullptr;
+        const world::WeaponSetSummary* fallback = nullptr;
+        for (const auto& [_, wsDef] : weaponSetCatalog) {
+            if (!fallback || wsDef.id < fallback->id) fallback = &wsDef;
+            const bool classOk = wsDef.classIds.empty() ||
+                std::find(wsDef.classIds.begin(), wsDef.classIds.end(), worldState.localClassId) != wsDef.classIds.end();
+            if (!classOk) continue;
+            if (!equippedWt.empty()) {
+                for (const auto& wt : wsDef.weaponTypes) {
+                    if (eqIgnoreCase(wt, equippedWt)) {
+                        if (!bestMatch || wsDef.id < bestMatch->id) bestMatch = &wsDef;
+                        break;
+                    }
+                }
+            }
+            if (!wsDef.classIds.empty() && (!classMatch || wsDef.id < classMatch->id)) classMatch = &wsDef;
+            if (wsDef.weaponTypes.empty() && (!genericMatch || wsDef.id < genericMatch->id)) genericMatch = &wsDef;
+        }
+        if (bestMatch) return bestMatch;
+        if (classMatch) return classMatch;
+        if (genericMatch) return genericMatch;
         return fallback;
     }
 
@@ -1315,6 +1346,7 @@ struct AppContext {
         s.zoomSetting = zoomSetting;
         s.ephemeralChat = ephemeralChat;
         s.autoLootEnabled = autoLootEnabled;
+        s.autoPotionThresholdPercent = autoPotionThresholdPercent;
         s.screenShakeEnabled = screenShakeEnabled;
         s.rumbleEnabled = rumbleEnabled;
         s.tvSafeArea = tvSafeArea;
@@ -1366,6 +1398,7 @@ struct AppContext {
         zoomSetting = s.zoomSetting;
         ephemeralChat = s.ephemeralChat;
         autoLootEnabled = s.autoLootEnabled;
+        autoPotionThresholdPercent = s.autoPotionThresholdPercent;
         screenShakeEnabled = s.screenShakeEnabled;
         rumbleEnabled = s.rumbleEnabled;
         tvSafeArea = s.tvSafeArea;
@@ -2166,7 +2199,7 @@ struct AppContext {
         const SDL_FRect skillsCloseRect{skillsRect.x + skillsRect.w - 66.0f, skillsRect.y + 8.0f, 56.0f, 24.0f};
 
         const float setW = std::min(340.0f, static_cast<float>(sw) - 24.0f);
-        const float setH = std::min(350.0f, static_cast<float>(sh) - 16.0f);
+        const float setH = std::min(388.0f, static_cast<float>(sh) - 16.0f);
         const SDL_FRect setRect{(static_cast<float>(sw) - setW) * 0.5f, std::max(8.0f, (static_cast<float>(sh) - setH) * 0.5f), setW, setH};
         const SDL_FRect setCloseRect{setRect.x + setRect.w - 66.0f, setRect.y + 8.0f, 56.0f, 24.0f};
 
@@ -2602,8 +2635,9 @@ struct AppContext {
                 const SDL_FRect rumbleBtnR{setRect.x + 176.0f, setRect.y + 226.0f, 146.0f, 28.0f};
                 const SDL_FRect safeBtnR{setRect.x + 16.0f, setRect.y + 260.0f, 146.0f, 28.0f};
                 const SDL_FRect appBtnR{setRect.x + 176.0f, setRect.y + 260.0f, 146.0f, 28.0f};
-                const SDL_FRect cbBtnR{setRect.x + 16.0f, setRect.y + 298.0f, 146.0f, 30.0f};
-                const SDL_FRect logoutBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 30.0f};
+                const SDL_FRect autoPotBtnR{setRect.x + 16.0f, setRect.y + 298.0f, 146.0f, 28.0f};
+                const SDL_FRect cbBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 28.0f};
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 306.0f, 30.0f};
                 if (audioEngine && pointInRect(mx, my, bgmMinus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f); savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, bgmPlus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f); savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, sfxMinus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f); savePersistedSettings(); return; }
@@ -2617,6 +2651,11 @@ struct AppContext {
                 if (pointInRect(mx, my, shakeBtnR)) { screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; savePersistedSettings(); return; }
                 if (pointInRect(mx, my, rumbleBtnR)) { rumbleEnabled = !rumbleEnabled; savePersistedSettings(); return; }
                 if (pointInRect(mx, my, safeBtnR)) { tvSafeArea = !tvSafeArea; savePersistedSettings(); return; }
+                if (pointInRect(mx, my, autoPotBtnR)) {
+                    autoPotionThresholdPercent = (autoPotionThresholdPercent == 0) ? 35 : (autoPotionThresholdPercent == 35 ? 50 : 0);
+                    savePersistedSettings();
+                    return;
+                }
                 if (pointInRect(mx, my, cbBtnR)) { colorblindPalette = !colorblindPalette; savePersistedSettings(); return; }
                 if (appearanceCatalog.has_value() && pointInRect(mx, my, appBtnR)) { toggleAppearance(); return; }
                 if (pointInRect(mx, my, logoutBtnR)) { logout(); return; }
@@ -3411,7 +3450,7 @@ struct AppContext {
                         focusedDialogueChoice = 0;
                     }
                 } else if (settingsOpen) {
-                    const int numSettings = 10;
+                    const int numSettings = 11;
                     if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP) {
                         focusedSettingIdx = (focusedSettingIdx + numSettings - 1) % numSettings;
                     } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
@@ -3434,6 +3473,10 @@ struct AppContext {
                             case 7: autoLootEnabled = !autoLootEnabled; savePersistedSettings(); break;
                             case 8: screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; savePersistedSettings(); break;
                             case 9: rumbleEnabled = !rumbleEnabled; savePersistedSettings(); triggerRumble(22000, 22000, 90); break;
+                            case 10:
+                                autoPotionThresholdPercent = (autoPotionThresholdPercent == 0) ? 35 : (autoPotionThresholdPercent == 35 ? 50 : 0);
+                                savePersistedSettings();
+                                break;
                             default: break;
                         }
                     } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
@@ -3681,6 +3724,14 @@ struct AppContext {
                 }
             } else {
                 lastAutoLootSig.clear();
+            }
+
+            if (online && ws.isConnected() && !worldState.localCharacterId.empty() && !worldState.localIsGhost &&
+                autoPotionThresholdPercent > 0 && worldState.localMaxHp > 0 &&
+                (worldState.localHp * 100 <= worldState.localMaxHp * autoPotionThresholdPercent) &&
+                (nowMs - lastAutoPotMs >= 2500ULL)) {
+                lastAutoPotMs = nowMs;
+                activateHotbarSlot(0, nowMs);
             }
         }
 
@@ -5156,12 +5207,17 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
                     drawScaledDebugText(renderer, appBtnR.x + 14.0f, appBtnR.y + 8.0f, 1.0f, "Appearance [G]");
                 }
-                const SDL_FRect cbBtnR{setRect.x + 16.0f, setRect.y + 298.0f, 146.0f, 30.0f};
+                const SDL_FRect autoPotBtnR{setRect.x + 16.0f, setRect.y + 298.0f, 146.0f, 28.0f};
+                const std::string autoPotTxt = (autoPotionThresholdPercent > 0)
+                    ? ("AutoPot: " + std::to_string(autoPotionThresholdPercent) + "%")
+                    : "AutoPot: Off";
+                drawToggleBtn(autoPotBtnR, autoPotTxt, 10);
+                const SDL_FRect cbBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 28.0f};
                 drawToggleBtn(cbBtnR, colorblindPalette ? "CB Mode: On" : "CB Mode: Off", -1);
-                const SDL_FRect logoutBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 30.0f};
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 306.0f, 30.0f};
                 drawPanel(renderer, logoutBtnR, 128, 38, 46, 245);
                 SDL_SetRenderDrawColor(renderer, 255, 232, 232, 255);
-                drawScaledDebugText(renderer, logoutBtnR.x + 42.0f, logoutBtnR.y + 9.0f, 1.0f, "Log Out");
+                drawScaledDebugText(renderer, logoutBtnR.x + 122.0f, logoutBtnR.y + 9.0f, 1.0f, "Log Out");
             }
 
             // Appearance Customizer Panel

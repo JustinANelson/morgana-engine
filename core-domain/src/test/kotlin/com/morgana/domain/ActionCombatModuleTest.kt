@@ -362,4 +362,37 @@ class ActionCombatModuleTest {
         sim.ticks(4)
         assertTrue(sim.dummyHp() < full, "rooted player still landed un-aimed ground-target skill ahead of them")
     }
+
+    @Test
+    fun `swapping equipped weapon switches active classless weapon set`() {
+        val sim = world()
+        val swordSet = blades.copy(id = 1, name = "Sword", classIds = emptySet(), weaponTypes = setOf("sword"))
+        val daggerSet = WeaponSetDefinition(
+            id = 2, name = "Daggers", classIds = emptySet(), weaponTypes = setOf("dagger"),
+            skillIds = listOf(2), entries = listOf(ComboEntry("LMB", 2))
+        )
+        sim.weaponSets[1] = swordSet
+        sim.weaponSets[2] = daggerSet
+        sim.items[101] = com.morgana.domain.item.ItemDefinition(
+            id = 101, name = "Iron Sword", type = com.morgana.domain.item.ItemType.WEAPON,
+            equipSlot = "WEAPON", weaponType = "sword"
+        )
+        sim.items[102] = com.morgana.domain.item.ItemDefinition(
+            id = 102, name = "Iron Daggers", type = com.morgana.domain.item.ItemType.WEAPON,
+            equipSlot = "WEAPON", weaponType = "dagger"
+        )
+
+        val p0 = sim.players.getValue("ann")
+        sim.players["ann"] = p0.copy(equipment = p0.equipment.copy(equipped = mapOf(com.morgana.domain.item.EquipmentSlot.WEAPON to com.morgana.domain.item.ItemStack(101))))
+        sim.press("LMB")
+        assertEquals(1, sim.actionStates.getValue("ann").setId)
+        assertEquals(1, sim.skill())
+
+        sim.ticks(20)
+        val p1 = sim.players.getValue("ann")
+        sim.players["ann"] = p1.copy(equipment = p1.equipment.copy(equipped = mapOf(com.morgana.domain.item.EquipmentSlot.WEAPON to com.morgana.domain.item.ItemStack(102))))
+        sim.press("LMB")
+        assertEquals(2, sim.actionStates.getValue("ann").setId)
+        assertEquals(2, sim.skill())
+    }
 }

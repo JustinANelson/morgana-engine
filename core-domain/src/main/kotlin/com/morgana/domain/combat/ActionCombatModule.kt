@@ -107,11 +107,25 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
         fromBuffer: Boolean, out: MutableList<WorldSimulationEvent>
     ): ActionState? {
         val now = sim.currentTick
-        var set: WeaponSetDefinition? = sim.weaponSets[st.setId]?.takeIf { it.slot == com.morgana.domain.content.WeaponSetSlot.MAIN && it.levelReq <= player.level && (it.classIds.isEmpty() || player.classId in it.classIds) }
+        val equippedWeaponType = player.equipment.equipped[com.morgana.domain.item.EquipmentSlot.WEAPON]
+            ?.itemId?.let { sim.items[it]?.weaponType }.orEmpty()
+        var set: WeaponSetDefinition? = sim.weaponSets[st.setId]?.takeIf {
+            it.slot == com.morgana.domain.content.WeaponSetSlot.MAIN &&
+                it.levelReq <= player.level &&
+                (it.classIds.isEmpty() || player.classId in it.classIds)
+        }
         var state = st
-        if (set == null) {
-            set = ActionCombatRules.chooseSet(sim.weaponSets, player.classId, player.level) ?: return null
-            state = state.copy(setId = set.id)
+        val prevSkillFinished = state.skillId == 0 || (sim.actionSkills[state.skillId]?.let { (now - state.start).toInt() >= ActionCombatRules.skillLength(it) } ?: true)
+        val needWeaponSwitch = set != null && prevSkillFinished && equippedWeaponType.isNotBlank() &&
+            set.weaponTypes.none { it.equals(equippedWeaponType, ignoreCase = true) }
+        if (set == null || needWeaponSwitch) {
+            val chosen = ActionCombatRules.chooseSet(sim.weaponSets, player.classId, player.level, equippedWeaponType)
+            if (chosen != null) {
+                set = chosen
+                if (state.setId != chosen.id) state = state.copy(setId = chosen.id, skillId = 0, hit = false)
+            } else if (set == null) {
+                return null
+            }
         }
         if (state.skillId != 0) {
             val skill = sim.actionSkills[state.skillId]

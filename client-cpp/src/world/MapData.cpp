@@ -497,6 +497,9 @@ static void addItem(std::unordered_map<int, ItemSummary>& catalog, const nlohman
     if (item.equipSlot.empty() && j.contains("paperdollSlot") && j["paperdollSlot"].is_string()) {
         item.equipSlot = j["paperdollSlot"].get<std::string>();
     }
+    if (j.contains("weaponType") && j["weaponType"].is_string()) {
+        item.weaponType = j["weaponType"].get<std::string>();
+    }
     if (j.contains("attributeBonuses") && j["attributeBonuses"].is_object()) {
         for (const auto& [k, v] : j["attributeBonuses"].items()) {
             if (v.is_number_integer()) item.attributeBonuses[k] = v.get<int>();
@@ -623,6 +626,11 @@ static void addWeaponSet(std::unordered_map<int, WeaponSetSummary>& catalog, con
     if (j.contains("classIds") && j["classIds"].is_array()) {
         for (const auto& cid : j["classIds"]) {
             if (cid.is_number_integer()) ws.classIds.push_back(cid.get<int>());
+        }
+    }
+    if (j.contains("weaponTypes") && j["weaponTypes"].is_array()) {
+        for (const auto& wt : j["weaponTypes"]) {
+            if (wt.is_string()) ws.weaponTypes.push_back(wt.get<std::string>());
         }
     }
     if (j.contains("entries") && j["entries"].is_array()) {

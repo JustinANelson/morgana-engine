@@ -913,6 +913,7 @@ static void testClientSettingsRoundTrip() {
     s.zoomSetting = 2;
     s.ephemeralChat = false;
     s.autoLootEnabled = false;
+    s.autoPotionThresholdPercent = 35;
     s.screenShakeEnabled = false;
     s.rumbleEnabled = false;
     s.tvSafeArea = true;
@@ -928,6 +929,7 @@ static void testClientSettingsRoundTrip() {
     assert(loaded.zoomSetting == 2);
     assert(loaded.ephemeralChat == false);
     assert(loaded.autoLootEnabled == false);
+    assert(loaded.autoPotionThresholdPercent == 35);
     assert(loaded.screenShakeEnabled == false);
     assert(loaded.rumbleEnabled == false);
     assert(loaded.tvSafeArea == true);
@@ -935,8 +937,8 @@ static void testClientSettingsRoundTrip() {
     assert(std::abs(loaded.uiScale - 1.25f) < 0.001f);
 
     // Clamping and malformed JSON fallback
-    const auto clamped = core::parseClientSettings(R"({"bgmVolume": 2.5, "sfxVolume": -1.0, "zoomSetting": 99, "uiScale": 3.0})");
-    assert(clamped.bgmVolume == 1.0f && clamped.sfxVolume == 0.0f && clamped.zoomSetting == 3 && clamped.uiScale == 1.5f);
+    const auto clamped = core::parseClientSettings(R"({"bgmVolume": 2.5, "sfxVolume": -1.0, "zoomSetting": 99, "uiScale": 3.0, "autoPotionThresholdPercent": 80})");
+    assert(clamped.bgmVolume == 1.0f && clamped.sfxVolume == 0.0f && clamped.zoomSetting == 3 && clamped.uiScale == 1.5f && clamped.autoPotionThresholdPercent == 50);
 
     const auto fallback = core::parseClientSettings("{not valid json");
     assert(std::abs(fallback.bgmVolume - 0.35f) < 0.001f && fallback.rumbleEnabled == true && fallback.colorblindPalette == false);

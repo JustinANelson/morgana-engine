@@ -76,9 +76,22 @@ object ActionCombatRules {
     /** Ticks after a skill ends that its combo chain stays alive (`ActionCombatLimits.MAX_COMBO_GRACE_TICKS`). */
     const val COMBO_GRACE = 20
 
-    /** The first MAIN weapon set (by id) whose class and level requirements fit, or null. */
-    fun chooseSet(sets: Map<Int, WeaponSetDefinition>, classId: Int, level: Int): WeaponSetDefinition? =
-        sets.values.sortedBy { it.id }.firstOrNull { it.slot == WeaponSetSlot.MAIN && it.levelReq <= level && (it.classIds.isEmpty() || classId in it.classIds) }
+    /** The first MAIN weapon set (by id) whose weapon type, class, and level requirements fit, or null. */
+    fun chooseSet(
+        sets: Map<Int, WeaponSetDefinition>,
+        classId: Int,
+        level: Int,
+        equippedWeaponType: String = ""
+    ): WeaponSetDefinition? {
+        val eligible = sets.values.sortedBy { it.id }.filter {
+            it.slot == WeaponSetSlot.MAIN && it.levelReq <= level && (it.classIds.isEmpty() || classId in it.classIds)
+        }
+        val wt = equippedWeaponType.trim()
+        if (wt.isNotEmpty()) {
+            eligible.firstOrNull { set -> set.weaponTypes.any { it.equals(wt, ignoreCase = true) } }?.let { return it }
+        }
+        return eligible.firstOrNull { it.weaponTypes.isEmpty() } ?: eligible.firstOrNull()
+    }
 
     /**
      * The tokens to try for a press, most specific first: the token as sent ("BACK+LMB"), then without the direction ("LMB"... keeping

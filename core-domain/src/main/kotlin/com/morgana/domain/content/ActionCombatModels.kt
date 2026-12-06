@@ -284,6 +284,8 @@ data class WeaponSetDefinition(
     val slot: WeaponSetSlot = WeaponSetSlot.MAIN,
     /** Classes that may use the set; empty = any. */
     val classIds: Set<Int> = emptySet(),
+    /** Weapon types (`ItemDefinition.weaponType`) that prefer this set; empty = generic fallback. */
+    val weaponTypes: Set<String> = emptySet(),
     val levelReq: Int = 1,
     /** How long a press made too early is remembered and fired on the first legal tick. */
     val inputBufferTicks: Int = 6,
