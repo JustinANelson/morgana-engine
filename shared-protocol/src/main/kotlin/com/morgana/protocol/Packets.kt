@@ -932,7 +932,12 @@ sealed interface ServerPacket {
      */
     @Serializable
     @SerialName("s_char_sync")
-    data class CharacterSync(val character: CharacterState, val ackMoveSeq: Int = 0) : ServerPacket
+    data class CharacterSync(
+        val character: CharacterState,
+        val ackMoveSeq: Int = 0,
+        /** Experience the character's current bar holds when full (the next level's cost); null at the end of the track. */
+        val xpToNext: Long? = null
+    ) : ServerPacket
 
     @Serializable
     @SerialName("s_player_moved")

@@ -699,6 +699,7 @@ ServerPacket decodeServerJson(const std::string& payload) {
     if (pkt == "s_char_sync") {
         CharacterSyncPacket p;
         p.ackMoveSeq = j.value("ackMoveSeq", 0);
+        if (j.contains("xpToNext") && j["xpToNext"].is_number_integer()) p.xpToNext = j["xpToNext"].get<long long>();
         if (j.contains("character") && j["character"].is_object()) {
             const auto& c = j["character"];
             p.characterId = c.value("id", "");

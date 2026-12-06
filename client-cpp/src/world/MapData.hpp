@@ -137,6 +137,11 @@ struct ItemSummary {
     std::string weaponType;
     std::unordered_map<std::string, int> attributeBonuses;
     std::unordered_map<std::string, int> vitalMaxBonuses;
+    /** A named boss unique: no sockets or gems, fixed quality. */
+    bool unique = false;
+    struct FixedAffix { std::string stat; std::string statId; int value = 0; };
+    /** Affixes the item always carries (a unique's crit, dodge, life leech, magic find...). */
+    std::vector<FixedAffix> fixedAffixes;
 };
 
 struct ShopEntry {

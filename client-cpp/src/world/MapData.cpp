@@ -529,6 +529,17 @@ static void addItem(std::unordered_map<int, ItemSummary>& catalog, const nlohman
             if (v.is_number_integer()) item.vitalMaxBonuses[k] = v.get<int>();
         }
     }
+    item.unique = j.value("unique", false);
+    if (j.contains("fixedAffixes") && j["fixedAffixes"].is_array()) {
+        for (const auto& a : j["fixedAffixes"]) {
+            if (!a.is_object()) continue;
+            ItemSummary::FixedAffix fa;
+            fa.stat = a.value("stat", "");
+            fa.statId = a.value("statId", "");
+            fa.value = a.value("value", 0);
+            if (!fa.stat.empty() && fa.value != 0) item.fixedAffixes.push_back(std::move(fa));
+        }
+    }
     if (item.id > 0) {
         catalog[item.id] = std::move(item);
     }

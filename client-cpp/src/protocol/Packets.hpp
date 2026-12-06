@@ -767,6 +767,8 @@ struct CharacterSyncPacket {
     int classId = 1;
     int level = 1;
     long long xp = 0;
+    /** Experience the current bar holds when full (0 when the server does not say, or at the end of the track). */
+    long long xpToNext = 0;
     int spriteId = 1;
     WorldPosition position;
     int hp = 100;

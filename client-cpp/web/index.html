@@ -208,8 +208,23 @@
     }
     #top-bar.desktop-mode #quests-btn,
     #top-bar.desktop-mode #skills-btn,
-    #top-bar.desktop-mode #chat-btn {
+    #top-bar.desktop-mode #chat-btn,
+    #top-bar.desktop-mode #btn-bag,
+    #top-bar.desktop-mode #btn-zoom {
       display: none;
+    }
+    /* Upright phone: unit frame and minimap share the top row, these buttons go under them. Matches
+       portraitTouchLayout() in main.cpp (touch controls, taller than wide, under 600px wide). */
+    @media (orientation: portrait) and (max-width: 599px) {
+      #top-bar:not(.desktop-mode) {
+        top: calc(max(10px, env(safe-area-inset-top, 0px)) + 110px);
+      }
+      #menu-drawer:not(.desktop-mode) {
+        top: calc(max(10px, env(safe-area-inset-top, 0px)) + 148px);
+      }
+      #top-bar button {
+        padding: 6px 7px;
+      }
     }
     #menu-drawer.desktop-mode {
       top: auto;
@@ -233,7 +248,7 @@
     #joy-area {
       position: absolute;
       left: 0;
-      top: 132px;
+      top: 104px;
       width: 42%;
       bottom: 0;
       pointer-events: auto;
@@ -269,29 +284,10 @@
       position: absolute;
       right: max(10px, env(safe-area-inset-right, 0px));
       bottom: max(14px, env(safe-area-inset-bottom, 0px));
-      width: 240px;
-      height: 210px;
+      width: 220px;
+      height: 204px;
       pointer-events: none;
       touch-action: none;
-    }
-    #touch-utils {
-      position: absolute;
-      right: max(12px, env(safe-area-inset-right, 0px));
-      top: max(168px, calc(env(safe-area-inset-top, 0px) + 160px));
-      display: flex;
-      gap: 6px;
-      pointer-events: auto;
-      touch-action: none;
-    }
-    .util-pill {
-      padding: 5px 10px;
-      min-block-size: 32px;
-      min-inline-size: 44px;
-      font-size: 0.72rem;
-      border-radius: 16px;
-      background: rgba(18, 24, 38, 0.82);
-      border: 1px solid rgba(190, 165, 110, 0.55);
-      color: #f4f7ff;
     }
     .touch-btn {
       position: absolute;
@@ -364,21 +360,21 @@
       background: radial-gradient(circle at 35% 30%, rgba(92, 58, 142, 0.90), rgba(38, 22, 68, 0.92));
       border: 2px solid #c9a464;
     }
-    #btn-skl-1 { right: 118px; bottom: 14px; }
-    #btn-skl-2 { right: 100px; bottom: 80px; }
-    #btn-skl-3 { right: 57px; bottom: 112px; }
-    #btn-skl-4 { right: 4px; bottom: 115px; }
+    #btn-skl-1 { right: 109px; bottom: 11px; }
+    #btn-skl-2 { right: 100px; bottom: 65px; }
+    #btn-skl-3 { right: 60px; bottom: 103px; }
+    #btn-skl-4 { right: 6px; bottom: 108px; }
     #btn-skl-5 {
-      right: 174px;
-      bottom: 14px;
+      right: 173px;
+      bottom: 22px;
       width: 44px;
       height: 44px;
       background: radial-gradient(circle at 35% 30%, rgba(42, 134, 152, 0.90), rgba(18, 62, 78, 0.92));
       border: 2px solid #88d8e8;
     }
     #btn-use {
-      right: 158px;
-      bottom: 72px;
+      right: 135px;
+      bottom: 125px;
       width: 44px;
       height: 44px;
       font-size: 0.68rem;
@@ -386,12 +382,52 @@
       border: 2px solid #8ae6b0;
     }
     #btn-pot {
-      right: 120px;
-      bottom: 128px;
+      right: 91px;
+      bottom: 158px;
       width: 44px;
       height: 44px;
       background: radial-gradient(circle at 35% 30%, rgba(146, 46, 58, 0.90), rgba(74, 18, 28, 0.92));
       border: 2px solid #e29088;
+    }
+    #btn-tgt {
+      right: 164px;
+      bottom: 77px;
+      width: 44px;
+      height: 44px;
+      background: radial-gradient(circle at 35% 30%, rgba(176, 120, 40, 0.90), rgba(86, 52, 14, 0.92));
+      border: 2px solid #f0c060;
+    }
+    #btn-tgt.has-target {
+      border-color: #ff6a5a;
+      box-shadow: 0 0 10px rgba(255, 90, 70, 0.75), 0 4px 14px rgba(0, 0, 0, 0.55);
+    }
+    .tgt-ico {
+      width: 16px;
+      height: 16px;
+      border: 2px solid #ffe2a0;
+      border-radius: 50%;
+      position: relative;
+      pointer-events: none;
+    }
+    .tgt-ico::before, .tgt-ico::after {
+      content: '';
+      position: absolute;
+      background: #ffe2a0;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .tgt-ico::before { width: 22px; height: 2px; }
+    .tgt-ico::after { width: 2px; height: 22px; }
+    .key-hint {
+      position: absolute;
+      left: 50%;
+      bottom: 1px;
+      transform: translateX(-50%);
+      font-size: 0.48rem;
+      color: rgba(255, 236, 190, 0.75);
+      pointer-events: none;
+      display: none;
     }
     .touch-btn:active {
       transform: scale(0.94);
@@ -447,6 +483,8 @@
       <button id="quests-btn" type="button" aria-label="Toggle quest log">Quests</button>
       <button id="skills-btn" type="button" aria-label="Assign skill slots">Skills</button>
       <button id="chat-btn" type="button" aria-label="Open chat">Chat</button>
+      <button id="btn-bag" type="button" aria-label="Toggle inventory">Bag</button>
+      <button id="btn-zoom" type="button" aria-label="Cycle camera zoom">Zoom</button>
       <button id="menu-btn" type="button" aria-label="Toggle game menu">Menu</button>
     </div>
 
@@ -476,13 +514,10 @@
       <div id="joy-zone">
         <div id="joy-knob"></div>
       </div>
-      <div id="touch-utils">
-        <button id="btn-bag" class="util-pill" type="button" aria-label="Toggle inventory">Bag</button>
-        <button id="btn-zoom" class="util-pill" type="button" aria-label="Cycle camera zoom">Zoom</button>
-      </div>
       <div id="touch-actions">
         <button id="btn-pot" class="touch-btn" type="button" aria-label="Quick Slot 1"><img class="skill-icon" alt="" /><span class="skill-lbl">Pot</span><span class="pot-cnt"></span><span class="skill-cd"></span></button>
-        <button id="btn-use" class="touch-btn" type="button" aria-label="Interact or pick up">USE</button>
+        <button id="btn-use" class="touch-btn" type="button" aria-label="Interact or pick up"><span class="skill-lbl">USE</span><span class="key-hint">F</span></button>
+        <button id="btn-tgt" class="touch-btn" type="button" aria-label="Target next enemy"><span class="tgt-ico"></span><span class="skill-lbl">TGT</span><span class="key-hint">Tab</span></button>
         <button id="btn-skl-1" class="touch-btn radial-skill" type="button" aria-label="Skill 1"><img class="skill-icon" alt="" /><span class="skill-lbl">S1</span><span class="skill-cd"></span></button>
         <button id="btn-skl-2" class="touch-btn radial-skill" type="button" aria-label="Skill 2"><img class="skill-icon" alt="" /><span class="skill-lbl">S2</span><span class="skill-cd"></span></button>
         <button id="btn-skl-3" class="touch-btn radial-skill" type="button" aria-label="Skill 3"><img class="skill-icon" alt="" /><span class="skill-lbl">S3</span><span class="skill-cd"></span></button>
@@ -517,8 +552,8 @@
         </div>
 
         <div class="hint">
-          Desktop: WASD / Arrows walk, Ctrl / LMB attack, Tab target, 1-4 / RMB skills, Space evade, Z zoom, N night.<br />
-          Mobile: Virtual joystick + ATK / Zoom buttons (tap screen to select character).
+          Desktop: WASD / Arrows walk, Ctrl / LMB attack, 1-4 / RMB skills (4 = Ultimate), Space dash, R potion, E use, Tab target, M map, Z zoom.<br />
+          Mobile: joystick on the left, the same buttons in the right-hand cluster (TGT cycles targets).
         </div>
       </div>
     </div>
@@ -562,6 +597,7 @@
     const btnPot = document.getElementById('btn-pot');
     const btnBag = document.getElementById('btn-bag');
     const btnZoom = document.getElementById('btn-zoom');
+    const btnTgt = document.getElementById('btn-tgt');
     const logoutBtn = document.getElementById('logout-btn');
     const skillBtns = [1, 2, 3, 4, 5].map((n) => document.getElementById(`btn-skl-${n}`));
     const iconUrlCache = new Map();
@@ -694,6 +730,7 @@
           btn.style.display = 'flex';
           applyButtonVisual(btn, info.icon, info.l || `S${i + 1}`, info.cd || 0, info.req || 0);
         });
+        btnTgt.classList.toggle('has-target', !!data.tgt);
         if (data.pot && data.pot.icon > 0) {
           btnPot.style.display = 'flex';
           applyButtonVisual(btnPot, data.pot.icon, '', data.pot.cd || 0);
@@ -859,6 +896,10 @@
         e.preventDefault();
         wasmMod?._morgana_trigger_skill?.(i + 1);
       });
+    });
+    btnTgt.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      wasmMod?._morgana_cycle_target?.();
     });
     btnBag.addEventListener('pointerdown', (e) => {
       e.preventDefault();

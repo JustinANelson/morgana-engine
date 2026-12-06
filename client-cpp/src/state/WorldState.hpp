@@ -159,6 +159,7 @@ public:
     int localLevel = 1;
     int localClassId = 1;
     long long localXp = 0;
+    long long localXpToNext = 0;
     int unspentStatPoints = 0;
     std::unordered_map<std::string, int> attributes;
     std::unordered_map<std::string, protocol::VitalValue> vitals;

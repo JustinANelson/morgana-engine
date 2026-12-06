@@ -534,7 +534,8 @@ class MorganaWorldCoordinator(
     private fun characterSync(character: CharacterState): ServerPacket.CharacterSync =
         ServerPacket.CharacterSync(
             character,
-            ackMoveSeq = sessionByCharacterId[character.id]?.let { moveQueues[it.sessionId]?.lastHandledSeq } ?: 0
+            ackMoveSeq = sessionByCharacterId[character.id]?.let { moveQueues[it.sessionId]?.lastHandledSeq } ?: 0,
+            xpToNext = simulation.game.xpToNext(character)
         )
 
     private fun currentServerStateSnapshot(): ServerState =
