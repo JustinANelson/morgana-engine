@@ -3229,12 +3229,22 @@ class MorganaWorldCoordinator(
         val pos = character.position
         val bucketX = pos.tileX / 6
         val bucketY = pos.tileY / 6
-        val key = listOf(pos.mapId, bucketX, bucketY, active.map { it.questId to it.objectiveCounts }).hashCode()
+        val key = listOf(pos.mapId, bucketX, bucketY, character.level, character.quests.entries.sortedBy { it.key }.map { it.key to (it.value.status to it.value.objectiveCounts) }).hashCode()
         if (!force && questGuideKeys[character.id] == key) return
         questGuideKeys[character.id] = key
         val fixed = simulation.maps.filterKeys { !com.morgana.domain.sim.MapInstances.isInstanceId(it) }
         val guides = com.morgana.domain.map.QuestGuides.compute(
-            fixed, pos.mapId, pos.tileX, pos.tileY, active.associateBy { it.questId }, simulation.quests
+            fixed,
+            pos.mapId,
+            pos.tileX,
+            pos.tileY,
+            active.associateBy { it.questId },
+            simulation.quests,
+            simulation.events,
+            simulation.npcs,
+            simulation.resources,
+            simulation.recipes,
+            simulation.shops
         ) { mid, type, targetId ->
             when (type) {
                 com.morgana.domain.event.QuestObjectiveType.KILL_NPC,
@@ -3252,7 +3262,15 @@ class MorganaWorldCoordinator(
                 else -> emptyList()
             }
         }
-        session.send(ServerPacket.QuestGuides(guides))
+        val npcMarkers = com.morgana.domain.map.QuestGuides.computeNpcMarkers(
+            character = character,
+            maps = fixed,
+            npcs = simulation.npcs,
+            events = simulation.events,
+            quests = simulation.quests,
+            currentTick = simulation.currentTick
+        )
+        session.send(ServerPacket.QuestGuides(guides, npcMarkers))
     }
 
     private fun dispatchEvents(events: List<WorldSimulationEvent>) {

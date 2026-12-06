@@ -249,6 +249,8 @@ struct QuestGuide {
     int tileY = 0;
     std::string targetMapName;
     std::string viaMapName;
+    std::string kind = "OBJECTIVE";
+    std::string label;
 };
 
 struct WorldMapOverviewEntry {
@@ -943,6 +945,7 @@ struct MapTilesChangedPacket {
 
 struct QuestGuidesPacket {
     std::vector<QuestGuide> guides;
+    std::unordered_map<int, std::string> npcMarkers;
 };
 
 struct WorldMapDetailPacket {

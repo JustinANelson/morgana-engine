@@ -366,6 +366,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             }
         } else if constexpr (std::is_same_v<T, protocol::QuestGuidesPacket>) {
             questGuides = msg.guides;
+            npcQuestMarkers = msg.npcMarkers;
         } else if constexpr (std::is_same_v<T, protocol::WorldMapDetailPacket>) {
             worldMapOverview = msg.overview;
             for (int mid : msg.exploredMapIds) exploredMapIds.insert(mid);

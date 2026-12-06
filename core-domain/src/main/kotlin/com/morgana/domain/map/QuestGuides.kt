@@ -1,5 +1,12 @@
 package com.morgana.domain.map
 
+import com.morgana.domain.content.NpcDefinition
+import com.morgana.domain.content.RecipeDefinition
+import com.morgana.domain.content.ResourceDefinition
+import com.morgana.domain.content.ShopDefinition
+import com.morgana.domain.entity.CharacterState
+import com.morgana.domain.event.EventCommand
+import com.morgana.domain.event.EventDefinition
 import com.morgana.domain.event.PlayerQuestState
 import com.morgana.domain.event.QuestDefinition
 import com.morgana.domain.event.QuestGuide
@@ -8,15 +15,131 @@ import com.morgana.domain.event.QuestStatus
 import kotlin.math.abs
 
 /**
- * Quest directions for both on-map targets (including those outside the client's AOI window) and cross-map targets.
- *
- * For targets on [mapId], picks the nearest matching spawn or resource node tile on the current map.
- * For targets on another map, runs a deterministic breadth-first search over the world's map graph (four seamless
- * borders + warp tiles) and picks the nearest exit tile on [mapId] toward the first hop.
+ * Quest directions for both on-map targets (including those outside the client's AOI window) and cross-map targets,
+ * plus NPC quest-giver (`AVAILABLE`) and quest-completion (`TURN_IN` / `IN_PROGRESS`) marker computation.
  */
 object QuestGuides {
     /** Most guides sent at once across all active quest objectives. */
     const val MAX_GUIDES = 12
+
+    data class EventQuestLinks(
+        val starts: Set<Int> = emptySet(),
+        val completes: Set<Int> = emptySet(),
+        val shopIds: Set<Int> = emptySet(),
+        val craftingStations: Set<com.morgana.domain.content.CraftingStationType> = emptySet()
+    )
+
+    /** Walks every page and nested command branch of [events] to discover quest starts/completions, shops, and stations. */
+    fun extractEventQuestLinks(events: Map<Int, EventDefinition>): Map<Int, EventQuestLinks> {
+        val out = HashMap<Int, EventQuestLinks>(events.size)
+        for ((id, ev) in events) {
+            val starts = LinkedHashSet<Int>()
+            val completes = LinkedHashSet<Int>()
+            val shops = LinkedHashSet<Int>()
+            val stations = LinkedHashSet<com.morgana.domain.content.CraftingStationType>()
+            fun walk(cmds: List<EventCommand>) {
+                for (cmd in cmds) {
+                    when (cmd) {
+                        is EventCommand.StartQuest -> starts.add(cmd.questId)
+                        is EventCommand.CompleteQuest -> completes.add(cmd.questId)
+                        is EventCommand.OpenShop -> shops.add(cmd.shopId)
+                        is EventCommand.OpenCrafting -> stations.add(cmd.stationType)
+                        is EventCommand.ShowDialogue -> {
+                            for (choice in cmd.choices) walk(choice.commands)
+                        }
+                        is EventCommand.Conditional -> {
+                            walk(cmd.then)
+                            walk(cmd.otherwise)
+                        }
+                        is EventCommand.Loop -> walk(cmd.commands)
+                        else -> {}
+                    }
+                }
+            }
+            for (page in ev.pages) walk(page.commands)
+            out[id] = EventQuestLinks(starts, completes, shops, stations)
+        }
+        return out
+    }
+
+    /**
+     * Computes overhead marker states (`"TURN_IN"`, `"AVAILABLE"`, `"IN_PROGRESS"`) per NPC definition id for [character].
+     */
+    fun computeNpcMarkers(
+        character: CharacterState,
+        maps: Map<Int, MapDefinition>,
+        npcs: Map<Int, NpcDefinition>,
+        events: Map<Int, EventDefinition>,
+        quests: Map<Int, QuestDefinition>,
+        currentTick: Long = 0L
+    ): Map<Int, String> {
+        if (events.isEmpty() || quests.isEmpty() || npcs.isEmpty()) return emptyMap()
+        val links = extractEventQuestLinks(events)
+        val eventsByPos = HashMap<Triple<Int, Int, Int>, MutableList<Int>>()
+        for (ev in events.values) {
+            eventsByPos.getOrPut(Triple(ev.mapId, ev.tileX, ev.tileY)) { mutableListOf() }.add(ev.id)
+        }
+        val npcEventIds = HashMap<Int, MutableSet<Int>>()
+        for (npc in npcs.values) {
+            if (npc.eventId > 0) npcEventIds.getOrPut(npc.id) { LinkedHashSet() }.add(npc.eventId)
+        }
+        for (map in maps.values) {
+            for (spawn in map.npcSpawns) {
+                eventsByPos[Triple(map.id, spawn.spawnX, spawn.spawnY)]?.let { evIds ->
+                    npcEventIds.getOrPut(spawn.npcId) { LinkedHashSet() }.addAll(evIds)
+                }
+            }
+        }
+
+        val markers = LinkedHashMap<Int, String>()
+        for ((npcId, evIds) in npcEventIds) {
+            var hasTurnIn = false
+            var hasAvailable = false
+            var hasInProgress = false
+            for (evId in evIds) {
+                val link = links[evId] ?: continue
+                for (qid in link.completes) {
+                    val qDef = quests[qid] ?: continue
+                    val qState = character.quests[qid] ?: continue
+                    if (qState.status == QuestStatus.IN_PROGRESS) {
+                        if (isQuestReadyToTurnIn(qState, qDef)) {
+                            hasTurnIn = true
+                        } else {
+                            hasInProgress = true
+                        }
+                    }
+                }
+                for (qid in link.starts) {
+                    val qDef = quests[qid] ?: continue
+                    if (isQuestAvailable(character, qDef, currentTick)) {
+                        hasAvailable = true
+                    }
+                }
+            }
+            when {
+                hasTurnIn -> markers[npcId] = "TURN_IN"
+                hasAvailable -> markers[npcId] = "AVAILABLE"
+                hasInProgress -> markers[npcId] = "IN_PROGRESS"
+            }
+        }
+        return markers
+    }
+
+    private fun isQuestReadyToTurnIn(state: PlayerQuestState, def: QuestDefinition): Boolean =
+        state.status == QuestStatus.IN_PROGRESS &&
+            def.objectives.indices.all { i -> state.objectiveCounts.getOrElse(i) { 0 } >= def.objectives[i].requiredCount }
+
+    private fun isQuestAvailable(character: CharacterState, def: QuestDefinition, currentTick: Long): Boolean {
+        if (character.level < def.levelReq) return false
+        for (preId in def.prerequisiteQuestIds) {
+            if (character.quests[preId]?.status != QuestStatus.COMPLETED) return false
+        }
+        val state = character.quests[def.id] ?: return true
+        return when (state.status) {
+            QuestStatus.IN_PROGRESS -> false
+            QuestStatus.COMPLETED -> def.repeatable && (def.cooldownTicks <= 0 || currentTick - state.completedAtTick >= def.cooldownTicks)
+        }
+    }
 
     fun compute(
         maps: Map<Int, MapDefinition>,
@@ -25,6 +148,11 @@ object QuestGuides {
         tileY: Int,
         quests: Map<Int, PlayerQuestState>,
         definitions: Map<Int, QuestDefinition>,
+        events: Map<Int, EventDefinition> = emptyMap(),
+        npcs: Map<Int, NpcDefinition> = emptyMap(),
+        resources: Map<Int, ResourceDefinition> = emptyMap(),
+        recipes: Map<Int, RecipeDefinition> = emptyMap(),
+        shops: Map<Int, ShopDefinition> = emptyMap(),
         liveTargets: ((mapId: Int, type: QuestObjectiveType, targetId: Int) -> List<Pair<Int, Int>>)? = null
     ): List<QuestGuide> {
         val here = maps[mapId] ?: return emptyList()
@@ -33,81 +161,208 @@ object QuestGuides {
         val hereWY = here.worldY ?: 0
         val playerWX = hereWX + tileX
         val playerWY = hereWY + tileY
+        val links = if (events.isNotEmpty()) extractEventQuestLinks(events) else emptyMap()
         val out = mutableListOf<QuestGuide>()
+
+        fun emitGuideToTargets(
+            questId: Int,
+            objectiveIndex: Int,
+            targets: Set<Int>,
+            kind: String,
+            label: String,
+            useLiveType: QuestObjectiveType? = null,
+            useLiveTargetId: Int = 0,
+            tileFinder: (MapDefinition) -> List<Pair<Int, Int>>
+        ): Boolean {
+            if (targets.isEmpty()) return false
+            val seamlessTargets = targets.filter { it in seamless }
+            if (seamlessTargets.isNotEmpty() && seamless.size > 1) {
+                fun pickBestSeamless(useLive: Boolean): Triple<MapDefinition, Pair<Int, Int>, Int>? =
+                    seamlessTargets.asSequence().flatMap { tid ->
+                        val m = maps.getValue(tid)
+                        val mWX = m.worldX ?: return@flatMap emptySequence()
+                        val mWY = m.worldY ?: return@flatMap emptySequence()
+                        val pts = if (useLive && liveTargets != null && useLiveType != null) {
+                            liveTargets(tid, useLiveType, useLiveTargetId)
+                        } else {
+                            tileFinder(m)
+                        }
+                        pts.asSequence().map { (tx, ty) ->
+                            val wx = mWX + tx
+                            val wy = mWY + ty
+                            Triple(m, wx - hereWX to wy - hereWY, abs(wx - playerWX) + abs(wy - playerWY))
+                        }
+                    }.minWithOrNull(compareBy<Triple<MapDefinition, Pair<Int, Int>, Int>>({ it.third }, { it.first.id }, { it.second.second }, { it.second.first }))
+
+                val best = (if (liveTargets != null && useLiveType != null) pickBestSeamless(useLive = true) else null)
+                    ?: pickBestSeamless(useLive = false)
+                if (best != null) {
+                    val (targetMap, rel, _) = best
+                    out.add(QuestGuide(questId, objectiveIndex, mapId, rel.first, rel.second, targetMap.name, targetMap.name, kind, label))
+                    return true
+                }
+            }
+
+            if (mapId in targets) {
+                val livePts = if (useLiveType != null) liveTargets?.invoke(mapId, useLiveType, useLiveTargetId).orEmpty() else emptyList()
+                val candidates = livePts.ifEmpty { tileFinder(here) }
+                val local = candidates
+                    .minWithOrNull(compareBy<Pair<Int, Int>>({ abs(it.first - tileX) + abs(it.second - tileY) }, { it.second }, { it.first }))
+                    ?: return false
+                out.add(QuestGuide(questId, objectiveIndex, mapId, local.first, local.second, here.name, here.name, kind, label))
+                return true
+            }
+
+            val seamlessWarp = if (seamless.size > 1) nearestSeamlessWarpTo(maps, seamless, hereWX, hereWY, playerWX, playerWY, targets) else null
+            if (seamlessWarp != null) {
+                out.add(
+                    QuestGuide(
+                        questId,
+                        objectiveIndex,
+                        mapId,
+                        seamlessWarp.relX,
+                        seamlessWarp.relY,
+                        maps.getValue(seamlessWarp.targetMapId).name,
+                        maps.getValue(seamlessWarp.viaMapId).name,
+                        kind,
+                        label
+                    )
+                )
+                return true
+            }
+
+            val route = firstHop(maps, mapId, targets) ?: return false
+            val tile = exits(here, route.hop)
+                .minWithOrNull(compareBy<Pair<Int, Int>>({ abs(it.first - tileX) + abs(it.second - tileY) }, { it.second }, { it.first }))
+                ?: return false
+            out.add(QuestGuide(questId, objectiveIndex, mapId, tile.first, tile.second, maps.getValue(route.target).name, maps.getValue(route.hop).name, kind, label))
+            return true
+        }
+
         for (state in quests.values) {
             if (out.size >= MAX_GUIDES) break
             if (state.status != QuestStatus.IN_PROGRESS) continue
             val def = definitions[state.questId] ?: continue
+
+            if (isQuestReadyToTurnIn(state, def) && events.isNotEmpty()) {
+                val turnInEventIds = links.filterValues { state.questId in it.completes }.keys
+                val turnInNpcIds = npcs.values.filter { it.eventId in turnInEventIds }.map { it.id }.toSet()
+                val turnInMapIds = LinkedHashSet<Int>()
+                val turnInTilesByMap = HashMap<Int, MutableList<Pair<Int, Int>>>()
+                var turnInLabel = "Turn in: ${def.name}"
+                for (evId in turnInEventIds) {
+                    val ev = events[evId] ?: continue
+                    if (ev.mapId in maps) {
+                        turnInMapIds.add(ev.mapId)
+                        turnInTilesByMap.getOrPut(ev.mapId) { mutableListOf() }.add(ev.tileX to ev.tileY)
+                        if (turnInLabel.startsWith("Turn in: ${def.name}")) {
+                            turnInLabel = "Turn in: ${ev.name}"
+                        }
+                    }
+                }
+                for (m in maps.values) {
+                    for (sp in m.npcSpawns) {
+                        if (sp.npcId in turnInNpcIds) {
+                            turnInMapIds.add(m.id)
+                            turnInTilesByMap.getOrPut(m.id) { mutableListOf() }.add(sp.spawnX to sp.spawnY)
+                            npcs[sp.npcId]?.name?.let { turnInLabel = "Turn in: $it" }
+                        }
+                    }
+                }
+                if (turnInMapIds.isNotEmpty()) {
+                    emitGuideToTargets(
+                        questId = state.questId,
+                        objectiveIndex = -1,
+                        targets = turnInMapIds,
+                        kind = "TURN_IN",
+                        label = turnInLabel
+                    ) { m -> turnInTilesByMap[m.id].orEmpty() }
+                }
+                continue
+            }
+
             for (index in def.objectives.indices) {
                 if (out.size >= MAX_GUIDES) break
-                if (state.objectiveCounts.getOrElse(index) { 0 } >= def.objectives[index].requiredCount) continue
                 val obj = def.objectives[index]
-                val targets = mapsHolding(maps, obj.type, obj.targetId)
-                if (targets.isEmpty()) continue
+                if (state.objectiveCounts.getOrElse(index) { 0 } >= obj.requiredCount) continue
 
-                // 1. If any target map is in the same contiguous seamless world grid, pick the globally nearest
-                //    LIVE target in world-space so the waypoint never jumps on borders or points at dead/depleted spawns.
-                val seamlessTargets = targets.filter { it in seamless }
-                if (seamlessTargets.isNotEmpty() && seamless.size > 1) {
-                    fun pickBestSeamless(useLive: Boolean): Triple<MapDefinition, Pair<Int, Int>, Int>? =
-                        seamlessTargets.asSequence().flatMap { tid ->
-                            val m = maps.getValue(tid)
-                            val mWX = m.worldX ?: return@flatMap emptySequence()
-                            val mWY = m.worldY ?: return@flatMap emptySequence()
-                            val pts = if (obj.type == QuestObjectiveType.VISIT_MAP) {
-                                if (tid == mapId) emptyList() else listOf(m.width / 2 to m.height / 2)
-                            } else if (useLive && liveTargets != null) {
-                                liveTargets(tid, obj.type, obj.targetId)
+                when (obj.type) {
+                    QuestObjectiveType.KILL_NPC,
+                    QuestObjectiveType.TALK_TO_NPC,
+                    QuestObjectiveType.HARVEST_RESOURCE,
+                    QuestObjectiveType.VISIT_MAP -> {
+                        val targets = mapsHolding(maps, obj.type, obj.targetId)
+                        val lbl = obj.description.ifBlank { def.name }
+                        emitGuideToTargets(
+                            questId = state.questId,
+                            objectiveIndex = index,
+                            targets = targets,
+                            kind = "OBJECTIVE",
+                            label = lbl,
+                            useLiveType = obj.type,
+                            useLiveTargetId = obj.targetId
+                        ) { m ->
+                            if (obj.type == QuestObjectiveType.VISIT_MAP) {
+                                if (m.id == mapId) emptyList() else listOf(m.width / 2 to m.height / 2)
                             } else {
                                 localTiles(m, obj.type, obj.targetId)
                             }
-                            pts.asSequence().map { (tx, ty) ->
-                                val wx = mWX + tx
-                                val wy = mWY + ty
-                                Triple(m, wx - hereWX to wy - hereWY, abs(wx - playerWX) + abs(wy - playerWY))
+                        }
+                    }
+                    QuestObjectiveType.COLLECT_ITEM -> {
+                        val dropNpcIds = npcs.values.filter { n -> n.drops.any { it.itemId == obj.targetId } }.map { it.id }.toSet()
+                        val resIds = resources.values.filter { it.rewardItemId == obj.targetId }.map { it.id }.toSet()
+                        val shopIds = shops.values.filter { s -> s.entries.any { it.itemId == obj.targetId } }.map { it.id }.toSet()
+                        val shopNpcIds = npcs.values.filter { it.shopId in shopIds }.map { it.id }.toSet()
+                        val shopEventIds = links.filterValues { lk -> lk.shopIds.any { it in shopIds } }.keys
+                        val targetMaps = LinkedHashSet<Int>()
+                        val tilesByMap = HashMap<Int, MutableList<Pair<Int, Int>>>()
+                        for (m in maps.values) {
+                            for (sp in m.npcSpawns) {
+                                if (sp.npcId in dropNpcIds || sp.npcId in shopNpcIds) {
+                                    targetMaps.add(m.id)
+                                    tilesByMap.getOrPut(m.id) { mutableListOf() }.add(sp.spawnX to sp.spawnY)
+                                }
                             }
-                        }.minWithOrNull(compareBy<Triple<MapDefinition, Pair<Int, Int>, Int>>({ it.third }, { it.first.id }, { it.second.second }, { it.second.first }))
-
-                    val best = (if (liveTargets != null) pickBestSeamless(useLive = true) else null)
-                        ?: pickBestSeamless(useLive = false)
-                    if (best != null) {
-                        val (targetMap, rel, _) = best
-                        out.add(QuestGuide(state.questId, index, mapId, rel.first, rel.second, targetMap.name, targetMap.name))
-                        continue
+                            if (resIds.isNotEmpty() || shopIds.isNotEmpty()) {
+                                for (y in 0 until m.height) for (x in 0 until m.width) {
+                                    val cell = m.cells[y * m.width + x]
+                                    val rId = cell.find<TileAttribute.ResourceNode>()?.resourceId
+                                    val sId = cell.find<TileAttribute.ShopTile>()?.shopId
+                                    if ((rId != null && rId in resIds) || (sId != null && sId in shopIds)) {
+                                        targetMaps.add(m.id)
+                                        tilesByMap.getOrPut(m.id) { mutableListOf() }.add(x to y)
+                                    }
+                                }
+                            }
+                        }
+                        for (evId in shopEventIds) {
+                            val ev = events[evId] ?: continue
+                            if (ev.mapId in maps) {
+                                targetMaps.add(ev.mapId)
+                                tilesByMap.getOrPut(ev.mapId) { mutableListOf() }.add(ev.tileX to ev.tileY)
+                            }
+                        }
+                        val lbl = obj.description.ifBlank { def.name }
+                        emitGuideToTargets(state.questId, index, targetMaps, "OBJECTIVE", lbl) { m -> tilesByMap[m.id].orEmpty() }
                     }
-                }
-
-                if (mapId in targets) {
-                    val livePts = liveTargets?.invoke(mapId, obj.type, obj.targetId).orEmpty()
-                    val candidates = livePts.ifEmpty { localTiles(here, obj.type, obj.targetId) }
-                    val local = candidates
-                        .minWithOrNull(compareBy<Pair<Int, Int>>({ abs(it.first - tileX) + abs(it.second - tileY) }, { it.second }, { it.first }))
-                        ?: continue
-                    out.add(QuestGuide(state.questId, index, mapId, local.first, local.second, here.name, here.name))
-                } else {
-                    // 2. If in a multi-map seamless overworld and the target is behind a warp (e.g. a dungeon),
-                    //    point straight to the nearest warp entrance anywhere in the seamless component.
-                    val seamlessWarp = if (seamless.size > 1) nearestSeamlessWarpTo(maps, seamless, hereWX, hereWY, playerWX, playerWY, targets) else null
-                    if (seamlessWarp != null) {
-                        out.add(
-                            QuestGuide(
-                                state.questId,
-                                index,
-                                mapId,
-                                seamlessWarp.relX,
-                                seamlessWarp.relY,
-                                maps.getValue(seamlessWarp.targetMapId).name,
-                                maps.getValue(seamlessWarp.viaMapId).name
-                            )
-                        )
-                        continue
+                    QuestObjectiveType.CRAFT_RECIPE -> {
+                        val recipe = recipes[obj.targetId]
+                        if (recipe != null && recipe.stationType != com.morgana.domain.content.CraftingStationType.ANYWHERE) {
+                            val stationEvIds = links.filterValues { recipe.stationType in it.craftingStations }.keys
+                            val targetMaps = LinkedHashSet<Int>()
+                            val tilesByMap = HashMap<Int, MutableList<Pair<Int, Int>>>()
+                            for (evId in stationEvIds) {
+                                val ev = events[evId] ?: continue
+                                if (ev.mapId in maps) {
+                                    targetMaps.add(ev.mapId)
+                                    tilesByMap.getOrPut(ev.mapId) { mutableListOf() }.add(ev.tileX to ev.tileY)
+                                }
+                            }
+                            val lbl = obj.description.ifBlank { "Craft: ${recipe.name}" }
+                            emitGuideToTargets(state.questId, index, targetMaps, "OBJECTIVE", lbl) { m -> tilesByMap[m.id].orEmpty() }
+                        }
                     }
-
-                    val route = firstHop(maps, mapId, targets) ?: continue
-                    val tile = exits(here, route.hop)
-                        .minWithOrNull(compareBy<Pair<Int, Int>>({ abs(it.first - tileX) + abs(it.second - tileY) }, { it.second }, { it.first }))
-                        ?: continue
-                    out.add(QuestGuide(state.questId, index, mapId, tile.first, tile.second, maps.getValue(route.target).name, maps.getValue(route.hop).name))
                 }
             }
         }
@@ -116,10 +371,6 @@ object QuestGuides {
 
     private data class SeamlessWarpTarget(val relX: Int, val relY: Int, val targetMapId: Int, val viaMapId: Int, val dist: Int)
 
-    /**
-     * All map IDs seamlessly contiguous with [origin] via cardinal [MapNeighborLinks] whose `(worldX, worldY)`
-     * coordinates align edge-to-edge. Maps without laid-out world coordinates yield only `setOf(origin.id)`.
-     */
     private fun seamlessComponent(maps: Map<Int, MapDefinition>, origin: MapDefinition): Set<Int> {
         if (origin.worldX == null || origin.worldY == null) return setOf(origin.id)
         val visited = linkedSetOf(origin.id)
@@ -146,7 +397,6 @@ object QuestGuides {
         return visited
     }
 
-    /** Finds the nearest warp tile anywhere inside [seamless] that leads (in 1+ hops) to any map in [targets]. */
     private fun nearestSeamlessWarpTo(
         maps: Map<Int, MapDefinition>,
         seamless: Set<Int>,
@@ -231,7 +481,6 @@ object QuestGuides {
         return out.toList()
     }
 
-    /** The tiles of [map] that lead to map [hop]: its warp tiles, and the open tiles of each border that meets it. */
     private fun exits(map: MapDefinition, hop: Int): List<Pair<Int, Int>> {
         val tiles = mutableListOf<Pair<Int, Int>>()
         for (y in 0 until map.height) for (x in 0 until map.width) {

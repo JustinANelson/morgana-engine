@@ -4319,10 +4319,14 @@ struct AppContext {
                 }
                 for (const auto& [nid, ne] : worldState.npcs) {
                     if (!ne.alive) continue;
+                    std::string qm;
+                    if (auto qit = worldState.npcQuestMarkers.find(ne.npcId); qit != worldState.npcQuestMarkers.end()) {
+                        qm = qit->second;
+                    }
                     entities.push_back(render::RenderEntity{
                         nid, resolveNpcName(ne.name, ne.npcId), resolveNpcSprite(ne.spriteId, ne.npcId),
                         ne.visX, ne.visY, ne.direction, ne.moving, false, ne.hp, ne.maxHp, {}, bubbleFor(nid),
-                        false, -1.0f, 0ULL, false, 0ULL, ne.hitFlashSec
+                        false, -1.0f, 0ULL, false, 0ULL, ne.hitFlashSec, std::move(qm)
                     });
                 }
                 for (const auto& sm : worldState.seamMaps) {
@@ -4345,9 +4349,14 @@ struct AppContext {
                         const float nx = (mit != worldState.seamMotion.end() ? mit->second.visX : (sn.subPixel ? sn.pixelX / 32.0f : static_cast<float>(sn.tileX))) + odx;
                         const float ny = (mit != worldState.seamMotion.end() ? mit->second.visY : (sn.subPixel ? sn.pixelY / 32.0f : static_cast<float>(sn.tileY))) + ody;
                         const bool mv = (mit != worldState.seamMotion.end() && mit->second.moving);
+                        std::string qm;
+                        if (auto qit = worldState.npcQuestMarkers.find(sn.npcId); qit != worldState.npcQuestMarkers.end()) {
+                            qm = qit->second;
+                        }
                         entities.push_back(render::RenderEntity{
                             sn.instanceId, resolveNpcName(sn.name, sn.npcId), resolveNpcSprite(sn.spriteId, sn.npcId),
-                            nx, ny, sn.direction, mv, false, sn.hp, sn.maxHp, {}, {}
+                            nx, ny, sn.direction, mv, false, sn.hp, sn.maxHp, {}, {},
+                            false, -1.0f, 0ULL, false, 0ULL, 0.0f, std::move(qm)
                         });
                     }
                 }
@@ -5258,13 +5267,19 @@ struct AppContext {
 
                     // NPCs on current map + seamless neighbors
                     auto drawNpcDot = [&](float vx, float vy, const state::NpcEntity& ne) {
-                        if (isHostileNpc(ne)) {
+                        auto qit = worldState.npcQuestMarkers.find(ne.npcId);
+                        const bool hasQuestDot = (qit != worldState.npcQuestMarkers.end() &&
+                            (qit->second == "AVAILABLE" || qit->second == "TURN_IN"));
+                        if (hasQuestDot) {
+                            SDL_SetRenderDrawColor(renderer, 255, 224, 72, 255);
+                        } else if (isHostileNpc(ne)) {
                             SDL_SetRenderDrawColor(renderer, colorblindPalette ? 245 : 235, colorblindPalette ? 132 : 78, colorblindPalette ? 32 : 78, 255);
                         } else {
                             SDL_SetRenderDrawColor(renderer, colorblindPalette ? 96 : 250, colorblindPalette ? 200 : 205, colorblindPalette ? 255 : 85, 255);
                         }
                         auto [nx, ny] = toMm(vx + 0.5f, vy + 0.5f);
-                        SDL_FRect dot{nx - 1.5f, ny - 1.5f, 3.0f, 3.0f};
+                        const float sz = hasQuestDot ? 5.0f : 3.0f;
+                        SDL_FRect dot{nx - sz * 0.5f, ny - sz * 0.5f, sz, sz};
                         SDL_RenderFillRect(renderer, &dot);
                     };
                     for (const auto& [_, ne] : worldState.npcs) {

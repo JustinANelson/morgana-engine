@@ -1081,7 +1081,18 @@ ServerPacket decodeServerJson(const std::string& payload) {
                 qg.tileY = jg.value("tileY", 0);
                 qg.targetMapName = jg.value("targetMapName", "");
                 qg.viaMapName = jg.value("viaMapName", "");
+                qg.kind = jg.value("kind", "OBJECTIVE");
+                qg.label = jg.value("label", "");
                 p.guides.push_back(std::move(qg));
+            }
+        }
+        if (j.contains("npcMarkers") && j["npcMarkers"].is_object()) {
+            for (const auto& [k, v] : j["npcMarkers"].items()) {
+                if (v.is_string()) {
+                    try {
+                        p.npcMarkers[std::stoi(k)] = v.get<std::string>();
+                    } catch (...) {}
+                }
             }
         }
         return p;

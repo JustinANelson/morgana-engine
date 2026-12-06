@@ -32,7 +32,9 @@ data class QuestGuide(
     val tileX: Int,
     val tileY: Int,
     val targetMapName: String,
-    val viaMapName: String
+    val viaMapName: String,
+    val kind: String = "OBJECTIVE",
+    val label: String = ""
 )
 
 /**

@@ -34,6 +34,7 @@ struct RenderEntity {
     bool pickingUp = false;
     std::uint64_t pickupStartMs = 0;
     float hitFlash = 0.0f;
+    std::string questMarker;
 };
 
 struct NeighborMapDraw {

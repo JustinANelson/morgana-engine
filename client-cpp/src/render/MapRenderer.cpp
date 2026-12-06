@@ -686,6 +686,26 @@ void MapRenderer::render(
             drawOutlinedMapText(renderer, extras.font, nx, ny, e->name, 246, 248, 255, 255);
         }
 
+        if (!e->questMarker.empty()) {
+            const bool isTurnIn = (e->questMarker == "TURN_IN");
+            const bool isAvail = (e->questMarker == "AVAILABLE");
+            const float bob = std::sin(static_cast<float>(nowMs) * 0.006f) * 3.0f;
+            const float qmx = std::round(footX * scale);
+            const float qmy = std::round((footY - ch) * scale - 32.0f + bob);
+            const Uint8 bgR = (isTurnIn || isAvail) ? 245 : 130;
+            const Uint8 bgG = (isTurnIn || isAvail) ? 198 : 145;
+            const Uint8 bgB = (isTurnIn || isAvail) ? 52 : 170;
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_FRect badge{qmx - 8.0f, qmy - 9.0f, 16.0f, 18.0f};
+            SDL_SetRenderDrawColor(renderer, 14, 18, 28, 230);
+            SDL_FRect border{badge.x - 1.5f, badge.y - 1.5f, badge.w + 3.0f, badge.h + 3.0f};
+            SDL_RenderFillRect(renderer, &border);
+            SDL_SetRenderDrawColor(renderer, bgR, bgG, bgB, 255);
+            SDL_RenderFillRect(renderer, &badge);
+            const char* sym = isAvail ? "!" : "?";
+            drawMapText(renderer, extras.font, qmx - 3.5f, qmy - 6.5f, sym, 18, 22, 32, 255);
+        }
+
         if (!e->speechBubble.empty()) {
             const float textW = measureMapText(extras.font, e->speechBubble);
             const float bx = std::round(footX * scale - textW * 0.5f);
@@ -920,21 +940,76 @@ void MapRenderer::render(
         }
     }
 
-    // Quest guide directional waypoints
+    // Quest guide directional waypoints (on-screen markers + off-screen edge compass)
     if (extras.questGuides && !extras.questGuides->empty()) {
         const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(nowMs) * 0.006f);
-        const Uint8 alpha = static_cast<Uint8>(165.0f + pulse * 90.0f);
+        const Uint8 alpha = static_cast<Uint8>(175.0f + pulse * 80.0f);
+        const float playerPx = (extras.hasFocusEntity ? (extras.focusTileX + 0.5f) * ts : camX + viewWorldW * 0.5f);
+        const float playerPy = (extras.hasFocusEntity ? (extras.focusTileY + 0.5f) * ts : camY + viewWorldH * 0.5f);
+        const float margin = 52.0f;
         for (const auto& qg : *extras.questGuides) {
             if (qg.mapId != 0 && qg.mapId != map.id) continue;
-            const float qx = std::round(((qg.tileX + 0.5f) * ts - camX) * scale);
-            const float qy = std::round(((qg.tileY + 0.25f) * ts - camY) * scale);
+            const bool isTurnIn = (qg.kind == "TURN_IN");
+            const char* sym = isTurnIn ? "?" : "!";
+            const std::string& lbl = !qg.label.empty() ? qg.label : qg.targetMapName;
+            const float worldX = (qg.tileX + 0.5f) * ts;
+            const float worldY = (qg.tileY + 0.25f) * ts;
+            const float qx = std::round((worldX - camX) * scale);
+            const float qy = std::round((worldY - camY) * scale);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_FRect marker{qx - 8.0f, qy - 8.0f, 16.0f, 16.0f};
-            SDL_SetRenderDrawColor(renderer, 245, 200, 60, alpha);
-            SDL_RenderFillRect(renderer, &marker);
-            drawMapText(renderer, extras.font, qx - 3.0f, qy - 6.0f, "!", 20, 24, 34, 255);
-            if (!qg.targetMapName.empty()) {
-                drawMapText(renderer, extras.font, qx + 12.0f, qy - 6.0f, qg.targetMapName, 255, 230, 120, alpha);
+
+            const bool onScreen = (qx >= margin && qx <= static_cast<float>(screenWidth) - margin &&
+                                   qy >= margin && qy <= static_cast<float>(screenHeight) - margin);
+            if (onScreen) {
+                SDL_FRect marker{qx - 8.0f, qy - 8.0f, 16.0f, 16.0f};
+                SDL_SetRenderDrawColor(renderer, 14, 18, 28, 220);
+                SDL_FRect border{marker.x - 1.5f, marker.y - 1.5f, marker.w + 3.0f, marker.h + 3.0f};
+                SDL_RenderFillRect(renderer, &border);
+                SDL_SetRenderDrawColor(renderer, isTurnIn ? 255 : 245, isTurnIn ? 215 : 195, isTurnIn ? 75 : 60, alpha);
+                SDL_RenderFillRect(renderer, &marker);
+                drawMapText(renderer, extras.font, qx - 3.5f, qy - 6.0f, sym, 20, 24, 34, 255);
+                if (!lbl.empty()) {
+                    drawOutlinedMapText(renderer, extras.font, qx + 12.0f, qy - 6.0f, lbl.substr(0, 28), 255, 232, 130, alpha);
+                }
+            } else {
+                const float cxScreen = static_cast<float>(screenWidth) * 0.5f;
+                const float cyScreen = static_cast<float>(screenHeight) * 0.5f;
+                const float dx = qx - cxScreen;
+                const float dy = qy - cyScreen;
+                const float len = std::max(1.0f, std::hypot(dx, dy));
+                const float ux = dx / len;
+                const float uy = dy / len;
+                const float halfW = std::max(40.0f, cxScreen - margin);
+                const float halfH = std::max(40.0f, cyScreen - margin);
+                const float tx = (std::abs(ux) > 1e-4f) ? (halfW / std::abs(ux)) : 1e9f;
+                const float ty = (std::abs(uy) > 1e-4f) ? (halfH / std::abs(uy)) : 1e9f;
+                const float tEdge = std::min(tx, ty);
+                const float ex = std::round(cxScreen + ux * tEdge);
+                const float ey = std::round(cyScreen + uy * tEdge);
+                const int tilesDist = std::max(1, static_cast<int>(std::round(std::hypot(worldX - playerPx, worldY - playerPy) / ts)));
+
+                // Edge directional badge + arrow tip
+                SDL_FRect pill{ex - 11.0f, ey - 11.0f, 22.0f, 22.0f};
+                SDL_SetRenderDrawColor(renderer, 14, 18, 28, 225);
+                SDL_FRect border{pill.x - 1.5f, pill.y - 1.5f, pill.w + 3.0f, pill.h + 3.0f};
+                SDL_RenderFillRect(renderer, &border);
+                SDL_SetRenderDrawColor(renderer, isTurnIn ? 255 : 245, isTurnIn ? 215 : 195, isTurnIn ? 75 : 60, alpha);
+                SDL_RenderFillRect(renderer, &pill);
+                drawMapText(renderer, extras.font, ex - 3.5f, ey - 6.5f, sym, 18, 22, 32, 255);
+
+                const float tipX = ex + ux * 16.0f;
+                const float tipY = ey + uy * 16.0f;
+                const float pxN = -uy * 5.0f;
+                const float pyN = ux * 5.0f;
+                SDL_SetRenderDrawColor(renderer, 255, 232, 130, alpha);
+                SDL_RenderLine(renderer, ex + ux * 9.0f + pxN, ey + uy * 9.0f + pyN, tipX, tipY);
+                SDL_RenderLine(renderer, ex + ux * 9.0f - pxN, ey + uy * 9.0f - pyN, tipX, tipY);
+
+                const std::string tag = (lbl.empty() ? "" : (lbl.substr(0, 18) + " ")) + std::to_string(tilesDist) + "t";
+                const float tagW = measureMapText(extras.font, tag);
+                const float txLbl = std::clamp(ex - tagW * 0.5f, 12.0f, std::max(12.0f, static_cast<float>(screenWidth) - tagW - 12.0f));
+                const float tyLbl = (ey > cyScreen) ? (ey - 27.0f) : (ey + 16.0f);
+                drawOutlinedMapText(renderer, extras.font, txLbl, tyLbl, tag, 255, 232, 130, alpha);
             }
         }
     }

@@ -216,6 +216,7 @@ public:
     std::deque<ToastEntry> toasts;
     std::vector<std::string> pendingSounds;
     std::vector<protocol::QuestGuide> questGuides;
+    std::unordered_map<int, std::string> npcQuestMarkers;
     std::vector<protocol::WorldMapOverviewEntry> worldMapOverview;
     std::unordered_set<int> exploredMapIds;
     std::vector<protocol::TileChange> pendingTileChanges;

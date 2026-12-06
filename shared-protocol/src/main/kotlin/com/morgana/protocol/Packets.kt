@@ -1232,7 +1232,10 @@ sealed interface ServerPacket {
     /** Directions for quest objectives that lie on other maps, valid while the player stays on the map they name. */
     @Serializable
     @SerialName("s_quest_guides")
-    data class QuestGuides(val guides: List<com.morgana.domain.event.QuestGuide>) : ServerPacket
+    data class QuestGuides(
+        val guides: List<com.morgana.domain.event.QuestGuide>,
+        val npcMarkers: Map<Int, String> = emptyMap()
+    ) : ServerPacket
 
     /** Every map the character has explored, sent at login (when the `exploration` module is on). */
     @Serializable
