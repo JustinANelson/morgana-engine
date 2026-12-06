@@ -2,6 +2,7 @@
 #include "assets/AssetSync.hpp"
 #include "net/HttpFetcher.hpp"
 #include "audio/AudioEngine.hpp"
+#include "core/GamepadProfile.hpp"
 #include "core/WorldZoom.hpp"
 #include "net/WebSocketClient.hpp"
 #include "protocol/Packets.hpp"
@@ -296,6 +297,13 @@ struct AppContext {
     float hitStopRemainingSec = 0.0f;
     std::mt19937 rng{20261205u};
     SDL_Gamepad* gamepad = nullptr;
+    core::GlyphFamily gamepadFamily = core::GlyphFamily::XBOX;
+    bool gamepadActive = false;
+    bool rumbleEnabled = true;
+    bool tvSafeArea = false;
+    std::uint64_t gamepadDisconnectUntilMs = 0;
+    int focusedDialogueChoice = 0;
+    int focusedSettingIdx = 0;
 
     std::uint64_t lastMs = 0;
     float moveAccumSec = 0.0f;
@@ -1157,6 +1165,81 @@ struct AppContext {
         }
     }
 
+    static core::GlyphFamily detectGamepadFamily(SDL_Gamepad* pad) {
+        if (!pad) return core::GlyphFamily::XBOX;
+        switch (SDL_GetGamepadType(pad)) {
+            case SDL_GAMEPAD_TYPE_PS3:
+            case SDL_GAMEPAD_TYPE_PS4:
+            case SDL_GAMEPAD_TYPE_PS5:
+                return core::GlyphFamily::PLAYSTATION;
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+                return core::GlyphFamily::NINTENDO;
+            default:
+                return core::GlyphFamily::XBOX;
+        }
+    }
+
+    void triggerRumble(Uint16 lowFreq, Uint16 highFreq, Uint32 durationMs) {
+        if (gamepad && rumbleEnabled) {
+            SDL_RumbleGamepad(gamepad, lowFreq, highFreq, durationMs);
+        }
+    }
+
+    void cycleHostileTarget() {
+        struct Cand { std::string id; float dist; };
+        std::vector<Cand> cands;
+        for (const auto& [nid, ne] : worldState.npcs) {
+            if (!ne.alive || !isHostileNpc(ne)) continue;
+            const float d = std::hypot(ne.visX - localTileX, ne.visY - localTileY);
+            if (d <= 14.0f) cands.push_back(Cand{nid, d});
+        }
+        if (cands.empty()) {
+            selectedTargetId.clear();
+            return;
+        }
+        std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) {
+            if (std::abs(a.dist - b.dist) > 0.05f) return a.dist < b.dist;
+            return a.id < b.id;
+        });
+        for (std::size_t i = 0; i < cands.size(); ++i) {
+            if (cands[i].id == selectedTargetId) {
+                selectedTargetId = cands[(i + 1) % cands.size()].id;
+                return;
+            }
+        }
+        selectedTargetId = cands.front().id;
+    }
+
+    bool closeActiveModal() {
+        if (worldState.activeDialogue.has_value()) { worldState.activeDialogue.reset(); return true; }
+        if (worldState.offlineTrainingReport.has_value()) { worldState.offlineTrainingReport.reset(); return true; }
+        if (worldState.activePicture.has_value()) { worldState.activePicture.reset(); return true; }
+        if (worldState.tradeSession.has_value()) {
+            if (online && ws.isConnected()) {
+                ws.sendText(protocol::encodeClientJson(protocol::TradeActionPacket{"CANCEL", "", 0, 1}));
+            }
+            worldState.tradeSession.reset();
+            return true;
+        }
+        if (worldState.activeShopId > 0) { worldState.activeShopId = 0; return true; }
+        if (!worldState.activeCraftingStation.empty()) { worldState.activeCraftingStation.clear(); return true; }
+        if (worldState.bankOpen) { worldState.bankOpen = false; return true; }
+        if (worldState.guildBankOpen) { worldState.guildBankOpen = false; return true; }
+        if (skillsOpen) { skillsOpen = false; return true; }
+        if (questsOpen) { questsOpen = false; return true; }
+        if (settingsOpen) { settingsOpen = false; return true; }
+        if (appearanceOpen) { appearanceOpen = false; return true; }
+        if (worldMapOpen) { worldMapOpen = false; return true; }
+        if (socialOpen) { socialOpen = false; return true; }
+        if (marketOpen) { marketOpen = false; return true; }
+        if (characterOpen) { characterOpen = false; return true; }
+        if (inventoryOpen) { inventoryOpen = false; return true; }
+        return false;
+    }
+
     bool toggleMute() {
         if (!audioEngine) return false;
         audioEngine->setMuted(!audioEngine->isMuted());
@@ -1384,10 +1467,14 @@ struct AppContext {
                 if (screenShakeEnabled) {
                     shakeIntensity = std::max(shakeIntensity, worldState.pendingShake);
                 }
+                const Uint16 lo = static_cast<Uint16>(std::min(65535.0f, worldState.pendingShake * 8000.0f));
+                const Uint16 hi = static_cast<Uint16>(std::min(65535.0f, worldState.pendingShake * 6500.0f));
+                triggerRumble(lo, hi, 110);
                 worldState.pendingShake = 0.0f;
             }
             if (worldState.pendingHitStopSec > 0.0f) {
                 hitStopRemainingSec = std::max(hitStopRemainingSec, worldState.pendingHitStopSec);
+                triggerRumble(38000, 26000, 140);
                 worldState.pendingHitStopSec = 0.0f;
             }
             float visualDt = dt;
@@ -2167,8 +2254,10 @@ struct AppContext {
                 const SDL_FRect chatFadeBtnR{setRect.x + 16.0f, setRect.y + 192.0f, 146.0f, 28.0f};
                 const SDL_FRect autoLootBtnR{setRect.x + 176.0f, setRect.y + 192.0f, 146.0f, 28.0f};
                 const SDL_FRect shakeBtnR{setRect.x + 16.0f, setRect.y + 226.0f, 146.0f, 28.0f};
-                const SDL_FRect appBtnR{setRect.x + 16.0f, setRect.y + 262.0f, setRect.w - 32.0f, 32.0f};
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 302.0f, setRect.w - 32.0f, 30.0f};
+                const SDL_FRect rumbleBtnR{setRect.x + 176.0f, setRect.y + 226.0f, 146.0f, 28.0f};
+                const SDL_FRect safeBtnR{setRect.x + 16.0f, setRect.y + 260.0f, 146.0f, 28.0f};
+                const SDL_FRect appBtnR{setRect.x + 176.0f, setRect.y + 260.0f, 146.0f, 28.0f};
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 298.0f, setRect.w - 32.0f, 30.0f};
                 if (audioEngine && pointInRect(mx, my, bgmMinus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f); return; }
                 if (audioEngine && pointInRect(mx, my, bgmPlus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f); return; }
                 if (audioEngine && pointInRect(mx, my, sfxMinus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f); return; }
@@ -2180,6 +2269,8 @@ struct AppContext {
                 if (pointInRect(mx, my, chatFadeBtnR)) { ephemeralChat = !ephemeralChat; return; }
                 if (pointInRect(mx, my, autoLootBtnR)) { autoLootEnabled = !autoLootEnabled; return; }
                 if (pointInRect(mx, my, shakeBtnR)) { screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; return; }
+                if (pointInRect(mx, my, rumbleBtnR)) { rumbleEnabled = !rumbleEnabled; return; }
+                if (pointInRect(mx, my, safeBtnR)) { tvSafeArea = !tvSafeArea; return; }
                 if (appearanceCatalog.has_value() && pointInRect(mx, my, appBtnR)) { toggleAppearance(); return; }
                 if (pointInRect(mx, my, logoutBtnR)) { logout(); return; }
             }
@@ -2472,16 +2563,52 @@ struct AppContext {
 
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_EVENT_KEY_DOWN ||
+                (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.which != SDL_TOUCH_MOUSEID)) {
+                gamepadActive = false;
+                gamepadDisconnectUntilMs = 0;
+            } else if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                gamepadActive = true;
+                gamepadDisconnectUntilMs = 0;
+            } else if (ev.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && std::abs(ev.gaxis.value) > 8500) {
+                gamepadActive = true;
+                gamepadDisconnectUntilMs = 0;
+            }
+
             if (ev.type == SDL_EVENT_QUIT) {
                 running = false;
             } else if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !gamepad) {
                 gamepad = SDL_OpenGamepad(ev.gdevice.which);
+                gamepadFamily = detectGamepadFamily(gamepad);
+                gamepadDisconnectUntilMs = 0;
             } else if (ev.type == SDL_EVENT_GAMEPAD_REMOVED && gamepad) {
                 SDL_CloseGamepad(gamepad);
                 gamepad = nullptr;
+                if (gamepadActive) {
+                    gamepadDisconnectUntilMs = nowMs + 5000ULL;
+                }
             } else if (screen == ClientScreen::CHARACTER_SELECT) {
                 if (ev.type == SDL_EVENT_TEXT_INPUT && creatingChar && nameFocused) {
                     appendCharName(ev.text.text ? ev.text.text : "");
+                } else if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                    if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_UP && !creatingChar && !charList.characters.empty()) {
+                        selectedCharIdx = (selectedCharIdx + static_cast<int>(charList.characters.size()) - 1) %
+                            static_cast<int>(charList.characters.size());
+                    } else if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_DOWN && !creatingChar && !charList.characters.empty()) {
+                        selectedCharIdx = (selectedCharIdx + 1) % static_cast<int>(charList.characters.size());
+                    } else if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH) {
+                        if (creatingChar) sendCreateCharacter();
+                        else sendChooseSelected();
+                    } else if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH && !creatingChar &&
+                               static_cast<int>(charList.characters.size()) < charList.maxCharacters) {
+                        startCreating();
+                    } else if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_EAST && creatingChar && !charList.characters.empty()) {
+                        stopCreating();
+                    } else if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_LEFT && creatingChar && !charList.classes.empty()) {
+                        cycleCreateRow(0, -1);
+                    } else if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT && creatingChar && !charList.classes.empty()) {
+                        cycleCreateRow(0, +1);
+                    }
                 } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
                     handleCharSelectTap(ev.button.x, ev.button.y);
                 } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
@@ -2755,12 +2882,126 @@ struct AppContext {
                     }
                 }
             } else if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-                if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH) triggerAttack(nowMs);
-                else if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) zoomSetting = core::WorldZoom::nextSetting(zoomSetting);
-                else if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_WEST && appearanceCatalog.has_value() && !appearanceCatalog->hairStyles.empty()) {
-                    hairIdx = (hairIdx + 1) % static_cast<int>(appearanceCatalog->hairStyles.size());
-                    choice.hairStyleId = appearanceCatalog->hairStyles[static_cast<std::size_t>(hairIdx)].id;
-                    applyAppearanceChange();
+                const auto btn = ev.gbutton.button;
+                const bool rtHeld = gamepad && SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 12000;
+                const bool ltHeld = gamepad && SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 12000;
+
+                if (worldState.activeDialogue.has_value()) {
+                    const auto& dlg = *worldState.activeDialogue;
+                    const int choiceCount = std::min(4, static_cast<int>(dlg.choiceLabels.size()));
+                    if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP && choiceCount > 0) {
+                        focusedDialogueChoice = (focusedDialogueChoice + choiceCount - 1) % choiceCount;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN && choiceCount > 0) {
+                        focusedDialogueChoice = (focusedDialogueChoice + 1) % choiceCount;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) {
+                        if (choiceCount == 0) {
+                            chooseDialogue(-1);
+                        } else {
+                            chooseDialogue(std::clamp(focusedDialogueChoice, 0, choiceCount - 1));
+                        }
+                        focusedDialogueChoice = 0;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_EAST) {
+                        worldState.activeDialogue.reset();
+                        focusedDialogueChoice = 0;
+                    }
+                } else if (settingsOpen) {
+                    const int numSettings = 10;
+                    if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP) {
+                        focusedSettingIdx = (focusedSettingIdx + numSettings - 1) % numSettings;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
+                        focusedSettingIdx = (focusedSettingIdx + 1) % numSettings;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT && audioEngine) {
+                        if (focusedSettingIdx == 0) audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f);
+                        else if (focusedSettingIdx == 1) audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f);
+                    } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT && audioEngine) {
+                        if (focusedSettingIdx == 0) audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f);
+                        else if (focusedSettingIdx == 1) audioEngine->setSfxVolume(audioEngine->sfxVolume() + 0.1f);
+                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) {
+                        switch (focusedSettingIdx) {
+                            case 2: toggleMute(); break;
+                            case 3: minimapVisible = !minimapVisible; break;
+                            case 4: nightMode = !nightMode; daylight = nightMode ? 0.35f : 1.0f; break;
+                            case 5: zoomSetting = core::WorldZoom::nextSetting(zoomSetting); break;
+                            case 6: ephemeralChat = !ephemeralChat; break;
+                            case 7: autoLootEnabled = !autoLootEnabled; break;
+                            case 8: screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; break;
+                            case 9: rumbleEnabled = !rumbleEnabled; triggerRumble(22000, 22000, 90); break;
+                            default: break;
+                        }
+                    } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
+                        settingsOpen = false;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
+                        settingsOpen = false;
+                        if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) skillsOpen = true;
+                        else inventoryOpen = true;
+                    }
+                } else if (inventoryOpen) {
+                    if (selectedInvSlot < 0) selectedInvSlot = 0;
+                    if (btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT) selectedInvSlot = core::moveGridFocus(selectedInvSlot, 5, 20, -1, 0);
+                    else if (btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) selectedInvSlot = core::moveGridFocus(selectedInvSlot, 5, 20, +1, 0);
+                    else if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP) selectedInvSlot = core::moveGridFocus(selectedInvSlot, 5, 20, 0, -1);
+                    else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) selectedInvSlot = core::moveGridFocus(selectedInvSlot, 5, 20, 0, +1);
+                    else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) {
+                        if (selectedInvSlot >= 0 && selectedInvSlot < static_cast<int>(worldState.inventorySlots.size()) &&
+                            worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)].has_value() && online && ws.isConnected()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::UseInventorySlotPacket{selectedInvSlot}));
+                        }
+                    } else if (btn == SDL_GAMEPAD_BUTTON_NORTH && online && ws.isConnected()) {
+                        ws.sendText(protocol::encodeClientJson(protocol::SortInventoryPacket{}));
+                    } else if (btn == SDL_GAMEPAD_BUTTON_WEST) {
+                        if (selectedInvSlot >= 0 && selectedInvSlot < static_cast<int>(worldState.inventorySlots.size()) &&
+                            worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)].has_value() && online && ws.isConnected()) {
+                            if (shopOpen) ws.sendText(protocol::encodeClientJson(protocol::ShopSellPacket{worldState.activeShopId, selectedInvSlot, 1}));
+                            else if (bankOpen) ws.sendText(protocol::encodeClientJson(protocol::BankDepositPacket{selectedInvSlot, 1}));
+                            else if (guildBankOpen) ws.sendText(protocol::encodeClientJson(protocol::GuildBankDepositPacket{selectedInvSlot, 1}));
+                            else ws.sendText(protocol::encodeClientJson(protocol::DropInventorySlotPacket{selectedInvSlot, 1}));
+                        }
+                    } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) {
+                        inventoryOpen = false;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
+                        inventoryOpen = false;
+                        characterOpen = true;
+                    }
+                } else if (modalOpen) {
+                    if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
+                        closeActiveModal();
+                    } else if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
+                        const int dir = (btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) ? 1 : -1;
+                        int cur = 0;
+                        if (characterOpen) cur = 1;
+                        else if (questsOpen) cur = 2;
+                        else if (skillsOpen) cur = 3;
+                        else if (settingsOpen) cur = 4;
+                        closeActiveModal();
+                        const int next = (cur + dir + 5) % 5;
+                        if (next == 0) inventoryOpen = true;
+                        else if (next == 1) characterOpen = true;
+                        else if (next == 2) questsOpen = true;
+                        else if (next == 3) skillsOpen = true;
+                        else if (next == 4) settingsOpen = true;
+                    }
+                } else {
+                    if (rtHeld) {
+                        if (btn == SDL_GAMEPAD_BUTTON_WEST) triggerActionSkillIndex(1, nowMs);
+                        else if (btn == SDL_GAMEPAD_BUTTON_NORTH) triggerActionSkillIndex(2, nowMs);
+                        else if (btn == SDL_GAMEPAD_BUTTON_EAST) triggerActionSkillIndex(3, nowMs);
+                        else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) triggerActionSkillIndex(4, nowMs);
+                    } else if (ltHeld) {
+                        if (btn == SDL_GAMEPAD_BUTTON_WEST) activateHotbarSlot(0, nowMs);
+                        else if (btn == SDL_GAMEPAD_BUTTON_NORTH) activateHotbarSlot(1, nowMs);
+                        else if (btn == SDL_GAMEPAD_BUTTON_EAST) activateHotbarSlot(2, nowMs);
+                        else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) activateHotbarSlot(3, nowMs);
+                    } else {
+                        if (btn == SDL_GAMEPAD_BUTTON_WEST) triggerAttack(nowMs);
+                        else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) triggerInteract();
+                        else if (btn == SDL_GAMEPAD_BUTTON_EAST) triggerActionSkillIndex(5, nowMs);
+                        else if (btn == SDL_GAMEPAD_BUTTON_NORTH) activateHotbarSlot(0, nowMs);
+                        else if (btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) cycleHostileTarget();
+                        else if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) toggleInventory();
+                        else if (btn == SDL_GAMEPAD_BUTTON_BACK) toggleCharacter();
+                        else if (btn == SDL_GAMEPAD_BUTTON_START) toggleSettings();
+                        else if (btn == SDL_GAMEPAD_BUTTON_RIGHT_STICK) zoomSetting = core::WorldZoom::nextSetting(zoomSetting);
+                    }
                 }
             }
         }
@@ -2775,15 +3016,24 @@ struct AppContext {
                 if (keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]) dy += 1.0f;
             }
 
-            if (gamepad) {
+            if (gamepad && !modalOpen) {
                 if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_LEFT)) dx -= 1.0f;
                 if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) dx += 1.0f;
                 if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_UP)) dy -= 1.0f;
                 if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) dy += 1.0f;
                 const float lx = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX)) / 32767.0f;
                 const float ly = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY)) / 32767.0f;
-                if (std::abs(lx) > 0.25f) dx += lx;
-                if (std::abs(ly) > 0.25f) dy += ly;
+                const auto stick = core::applyRadialDeadzone(lx, ly, 0.22f);
+                if (stick.magnitude > 0.0f) {
+                    dx += stick.x;
+                    dy += stick.y;
+                }
+                if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_WEST) &&
+                    SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) <= 12000 &&
+                    SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) <= 12000 &&
+                    nowMs >= attackUntilMs) {
+                    triggerAttack(nowMs);
+                }
             }
 
             if (std::hypot(touchDx, touchDy) > 0.15f) {
@@ -4064,26 +4314,40 @@ struct AppContext {
                 const SDL_FRect chatFadeBtnR{setRect.x + 16.0f, setRect.y + 192.0f, 146.0f, 28.0f};
                 const SDL_FRect autoLootBtnR{setRect.x + 176.0f, setRect.y + 192.0f, 146.0f, 28.0f};
                 const SDL_FRect shakeBtnR{setRect.x + 16.0f, setRect.y + 226.0f, 146.0f, 28.0f};
-                auto drawToggleBtn = [&](const SDL_FRect& r, const std::string& txt) {
+                const SDL_FRect rumbleBtnR{setRect.x + 176.0f, setRect.y + 226.0f, 146.0f, 28.0f};
+                const SDL_FRect safeBtnR{setRect.x + 16.0f, setRect.y + 260.0f, 146.0f, 28.0f};
+                auto drawToggleBtn = [&](const SDL_FRect& r, const std::string& txt, int focusIdx) {
                     drawPanel(renderer, r, 34, 48, 74, 235);
+                    if (gamepadActive && focusedSettingIdx == focusIdx) {
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
+                        SDL_RenderRect(renderer, &r);
+                    }
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
                     drawScaledDebugText(renderer, r.x + 12.0f, r.y + 8.0f, 1.0f, txt);
                 };
-                drawToggleBtn(muteBtnR, (audioEngine && audioEngine->isMuted()) ? "Audio: Muted" : "Audio: On");
-                drawToggleBtn(mmBtnR, minimapVisible ? "Minimap: On" : "Minimap: Off");
-                drawToggleBtn(nightBtnR, nightMode ? "Time: Night" : "Time: Day");
-                drawToggleBtn(zoomBtnR, "Zoom: " + std::to_string(zoomScale) + "x");
-                drawToggleBtn(chatFadeBtnR, ephemeralChat ? "Chat: Fade" : "Chat: Always");
-                drawToggleBtn(autoLootBtnR, autoLootEnabled ? "AutoLoot: On" : "AutoLoot: Off");
-                drawToggleBtn(shakeBtnR, screenShakeEnabled ? "Shake: On" : "Shake: Off");
+                if (gamepadActive && (focusedSettingIdx == 0 || focusedSettingIdx == 1)) {
+                    const float fy = (focusedSettingIdx == 0) ? (setRect.y + 50.0f) : (setRect.y + 86.0f);
+                    SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
+                    const SDL_FRect rowFocus{setRect.x + 10.0f, fy, setRect.w - 20.0f, 28.0f};
+                    SDL_RenderRect(renderer, &rowFocus);
+                }
+                drawToggleBtn(muteBtnR, (audioEngine && audioEngine->isMuted()) ? "Audio: Muted" : "Audio: On", 2);
+                drawToggleBtn(mmBtnR, minimapVisible ? "Minimap: On" : "Minimap: Off", 3);
+                drawToggleBtn(nightBtnR, nightMode ? "Time: Night" : "Time: Day", 4);
+                drawToggleBtn(zoomBtnR, "Zoom: " + std::to_string(zoomScale) + "x", 5);
+                drawToggleBtn(chatFadeBtnR, ephemeralChat ? "Chat: Fade" : "Chat: Always", 6);
+                drawToggleBtn(autoLootBtnR, autoLootEnabled ? "AutoLoot: On" : "AutoLoot: Off", 7);
+                drawToggleBtn(shakeBtnR, screenShakeEnabled ? "Shake: On" : "Shake: Off", 8);
+                drawToggleBtn(rumbleBtnR, rumbleEnabled ? "Rumble: On" : "Rumble: Off", 9);
+                drawToggleBtn(safeBtnR, tvSafeArea ? "SafeArea: On" : "SafeArea: Off", -1);
 
                 if (appearanceCatalog.has_value()) {
-                    const SDL_FRect appBtnR{setRect.x + 16.0f, setRect.y + 262.0f, setRect.w - 32.0f, 32.0f};
+                    const SDL_FRect appBtnR{setRect.x + 176.0f, setRect.y + 260.0f, 146.0f, 28.0f};
                     drawPanel(renderer, appBtnR, 40, 108, 72, 245);
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                    drawScaledDebugText(renderer, appBtnR.x + 74.0f, appBtnR.y + 10.0f, 1.0f, "Customize Appearance [G]");
+                    drawScaledDebugText(renderer, appBtnR.x + 14.0f, appBtnR.y + 8.0f, 1.0f, "Appearance [G]");
                 }
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 302.0f, setRect.w - 32.0f, 30.0f};
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 298.0f, setRect.w - 32.0f, 30.0f};
                 drawPanel(renderer, logoutBtnR, 128, 38, 46, 245);
                 SDL_SetRenderDrawColor(renderer, 255, 232, 232, 255);
                 drawScaledDebugText(renderer, logoutBtnR.x + 124.0f, logoutBtnR.y + 9.0f, 1.0f, "Log Out");
@@ -4893,7 +5157,12 @@ struct AppContext {
                     const int count = std::min(4, static_cast<int>(dlg.choiceLabels.size()));
                     for (int i = 0; i < count; ++i) {
                         const SDL_FRect chRect{dlgRect.x + 16.0f, dlgRect.y + 92.0f + static_cast<float>(i) * 24.0f, dlgRect.w - 32.0f, 22.0f};
-                        drawPanel(renderer, chRect, 26, 36, 56, 235);
+                        const bool focused = (gamepadActive && focusedDialogueChoice == i);
+                        drawPanel(renderer, chRect, focused ? 48 : 26, focused ? 66 : 36, focused ? 102 : 56, 235);
+                        if (focused) {
+                            SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
+                            SDL_RenderRect(renderer, &chRect);
+                        }
                         SDL_SetRenderDrawColor(renderer, 220, 238, 255, 255);
                         drawScaledDebugText(
                             renderer,
@@ -4904,6 +5173,63 @@ struct AppContext {
                         );
                     }
                 }
+            }
+
+            // Console Action Prompt / Cross-Hotbar strip when gamepad is active
+            if (gamepadActive && !touchControlsVisible && !modalOpen) {
+                const auto gl = core::glyphLabelsFor(gamepadFamily);
+                const bool rtHeld = gamepad && SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 12000;
+                const bool ltHeld = gamepad && SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 12000;
+                std::string promptStr;
+                if (rtHeld) {
+                    const auto* wset = activeWeaponSet();
+                    auto skName = [&](int slotIdx) -> std::string {
+                        if (wset && slotIdx >= 0 && slotIdx < 5) {
+                            const int entryIdx = assignedSkillSlots[static_cast<std::size_t>(slotIdx)];
+                            if (entryIdx >= 0 && entryIdx < static_cast<int>(wset->entries.size())) {
+                                const int sid = wset->entries[static_cast<std::size_t>(entryIdx)].skillId;
+                                if (auto sit = actionSkillCatalog.find(sid); sit != actionSkillCatalog.end()) {
+                                    return sit->second.name;
+                                }
+                            }
+                        }
+                        return "Skill " + std::to_string(slotIdx + 1);
+                    };
+                    promptStr = std::string("[") + gl.skillMod + "]  " +
+                        gl.west + ": " + skName(0) + "   " +
+                        gl.north + ": " + skName(1) + "   " +
+                        gl.east + ": " + skName(2) + "   " +
+                        gl.south + ": " + skName(3);
+                } else if (ltHeld) {
+                    promptStr = std::string("[") + gl.itemMod + "]  " +
+                        gl.west + ": Slot 1   " + gl.north + ": Slot 2   " +
+                        gl.east + ": Slot 3   " + gl.south + ": Slot 4";
+                } else {
+                    promptStr = std::string(gl.west) + ": Atk   " +
+                        gl.south + ": Use   " +
+                        gl.rb + ": Target   " +
+                        gl.lb + ": Bag   " +
+                        gl.skillMod + "+Btn: Skills   " +
+                        gl.menu + ": Menu";
+                }
+                const float pw = std::min(static_cast<float>(sw) - 32.0f,
+                    (gUiFont && gUiFont->isLoaded() ? gUiFont->measureWidth(promptStr, 1.0f) : static_cast<float>(promptStr.size()) * 8.0f) + 28.0f);
+                const float px = (static_cast<float>(sw) - pw) * 0.5f;
+                const float py = static_cast<float>(sh) - (tvSafeArea ? 56.0f : 38.0f);
+                render::ui::drawFantasyPanel(renderer, SDL_FRect{px, py, pw, 24.0f}, 12, 16, 26, 220, false);
+                SDL_SetRenderDrawColor(renderer, rtHeld ? 255 : 220, rtHeld ? 225 : 235, rtHeld ? 135 : 250, 255);
+                drawScaledDebugText(renderer, px + 14.0f, py + 7.0f, 1.0f, promptStr);
+            }
+
+            // Controller Disconnected notice banner
+            if (nowMs < gamepadDisconnectUntilMs && !gamepad) {
+                const std::string discMsg = "Controller Disconnected - Reconnect or press any key";
+                const float dw = std::min(static_cast<float>(sw) - 32.0f, 430.0f);
+                const float dx = (static_cast<float>(sw) - dw) * 0.5f;
+                const float dy = static_cast<float>(sh) * 0.25f;
+                render::ui::drawToastPill(renderer, SDL_FRect{dx, dy, dw, 28.0f}, 245, 110, 95, 1.0f);
+                SDL_SetRenderDrawColor(renderer, 255, 220, 215, 255);
+                drawScaledDebugText(renderer, dx + 16.0f, dy + 9.0f, 1.0f, discMsg);
             }
         }
 
@@ -5183,6 +5509,17 @@ int main(int argc, char* argv[]) {
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
         std::cerr << "SDL_Init failed: " << SDL_GetError() << "\n";
         return 1;
+    }
+
+    {
+        int padCount = 0;
+        if (SDL_JoystickID* pads = SDL_GetGamepads(&padCount)) {
+            if (padCount > 0) {
+                ctx->gamepad = SDL_OpenGamepad(pads[0]);
+                ctx->gamepadFamily = AppContext::detectGamepadFamily(ctx->gamepad);
+            }
+            SDL_free(pads);
+        }
     }
 
     ctx->window = SDL_CreateWindow(

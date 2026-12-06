@@ -1,4 +1,5 @@
 #include "assets/AssetSync.hpp"
+#include "core/GamepadProfile.hpp"
 #include "core/WorldZoom.hpp"
 #include "protocol/Packets.hpp"
 #include "render/PaperdollComposer.hpp"
@@ -873,6 +874,31 @@ static void testCombatJuiceFeedback() {
     assert(ws.particles.empty());
 }
 
+static void testGamepadProfile() {
+    const auto xbox = core::glyphLabelsFor(core::GlyphFamily::XBOX);
+    const auto ps = core::glyphLabelsFor(core::GlyphFamily::PLAYSTATION);
+    const auto nin = core::glyphLabelsFor(core::GlyphFamily::NINTENDO);
+    assert(std::string(xbox.confirm) == "A" && std::string(xbox.skillMod) == "RT");
+    assert(std::string(ps.confirm) == "Cross" && std::string(ps.skillMod) == "R2");
+    assert(std::string(nin.confirm) == "B" && std::string(nin.skillMod) == "ZR");
+
+    const auto dead = core::applyRadialDeadzone(0.10f, -0.10f, 0.22f);
+    assert(dead.magnitude == 0.0f && dead.x == 0.0f && dead.y == 0.0f);
+
+    const auto diag = core::applyRadialDeadzone(1.0f, 1.0f, 0.22f);
+    assert(std::abs(diag.magnitude - 1.0f) < 0.001f);
+    assert(std::abs(std::hypot(diag.x, diag.y) - 1.0f) < 0.001f);
+
+    const auto half = core::applyRadialDeadzone(0.61f, 0.0f, 0.22f);
+    assert(std::abs(half.x - 0.5f) < 0.01f && half.y == 0.0f);
+
+    assert(core::moveGridFocus(0, 5, 20, -1, 0) == 4);
+    assert(core::moveGridFocus(4, 5, 20, +1, 0) == 0);
+    assert(core::moveGridFocus(0, 5, 20, 0, -1) == 15);
+    assert(core::moveGridFocus(19, 5, 20, 0, +1) == 4);
+    assert(core::moveGridFocus(-1, 5, 20, 0, 0) == 0);
+}
+
 int main() {
     testWorldZoom();
     testServerContent();
@@ -882,6 +908,7 @@ int main() {
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();
+    testGamepadProfile();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

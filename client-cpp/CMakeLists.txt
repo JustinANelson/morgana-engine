@@ -46,6 +46,7 @@ FetchContent_MakeAvailable(SDL3 nlohmann_json stb)
 # Pure headless C++20 domain, protocol, paperdoll, world state, and map-loading library (zero SDL dependency).
 add_library(morgana_core STATIC
     src/assets/AssetSync.cpp
+    src/core/GamepadProfile.cpp
     src/core/WorldZoom.cpp
     src/protocol/Packets.cpp
     src/render/PaperdollComposer.cpp
