@@ -242,6 +242,10 @@ struct AppContext {
     bool localMoving = false;
     std::uint64_t attackStartMs = 0;
     std::uint64_t attackUntilMs = 0;
+    bool lmbAttackHeld = false;
+    bool hasMousePos = false;
+    float lastMouseX = 0.0f;
+    float lastMouseY = 0.0f;
     std::uint64_t pickupStartMs = 0;
     std::uint64_t pickupUntilMs = 0;
     bool autoLootEnabled = true;
@@ -621,13 +625,23 @@ struct AppContext {
         return true;
     }
 
-    std::unordered_map<std::string, std::string> computeAimParams(const std::string& token, int skillId = 0) {
+    std::unordered_map<std::string, std::string> computeAimParams(
+        const std::string& token,
+        int skillId = 0,
+        const float* explicitAimX = nullptr,
+        const float* explicitAimY = nullptr
+    ) {
         const float ts = static_cast<float>(std::max(1, map.tileSize));
         const float px = (localTileX + 0.5f) * ts;
         const float py = (localTileY + 0.5f) * ts;
         float aimX = px;
         float aimY = py;
         bool aimed = false;
+        if (explicitAimX != nullptr && explicitAimY != nullptr) {
+            aimX = *explicitAimX;
+            aimY = *explicitAimY;
+            aimed = true;
+        }
 
         struct AimCand {
             std::string id;
@@ -759,7 +773,46 @@ struct AppContext {
         return "swing";
     }
 
-    void triggerAttack(std::uint64_t nowMs) {
+    bool isActionSkillUnlocked(int skillId) const {
+        if (!online || skillId <= 0) return true;
+        if (auto sit = actionSkillCatalog.find(skillId); sit != actionSkillCatalog.end()) {
+            return worldState.localLevel >= sit->second.levelReq;
+        }
+        return true;
+    }
+
+    std::vector<world::WeaponSetEntry> unlockedActionEntries(const world::WeaponSetSummary* wset) const {
+        std::vector<world::WeaponSetEntry> out;
+        if (!wset) return out;
+        out.reserve(wset->entries.size());
+        for (const auto& e : wset->entries) {
+            if (isActionSkillUnlocked(e.skillId)) {
+                out.push_back(e);
+            }
+        }
+        return out;
+    }
+
+    bool screenToWorldPx(float mx, float my, int sw, int sh, float& outWorldX, float& outWorldY) const {
+        if (map.width <= 0 || map.height <= 0) return false;
+        const float density = SDL_GetWindowDisplayScale(window);
+        const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
+        const float scale = static_cast<float>(std::clamp(zScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+        const float ts = static_cast<float>(std::max(1, map.tileSize));
+        const float vw = static_cast<float>(sw) / scale;
+        const float vh = static_cast<float>(sh) / scale;
+        const float cx = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
+        const float cy = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
+        outWorldX = mx / scale + cx;
+        outWorldY = my / scale + cy;
+        return true;
+    }
+
+    void triggerAttack(
+        std::uint64_t nowMs,
+        const float* explicitAimX = nullptr,
+        const float* explicitAimY = nullptr
+    ) {
         if (screen != ClientScreen::IN_WORLD) return;
         const bool newSwing = (nowMs >= attackUntilMs);
         if (newSwing) {
@@ -771,7 +824,7 @@ struct AppContext {
             if (game.actionCombat) {
                 if (const auto* wset = activeWeaponSet(); wset != nullptr && !wset->entries.empty()) {
                     ws.sendText(protocol::encodeClientJson(protocol::CustomActionPacket{
-                        "input", computeAimParams(wset->entries[0].input, wset->entries[0].skillId)
+                        "input", computeAimParams(wset->entries[0].input, wset->entries[0].skillId, explicitAimX, explicitAimY)
                     }));
                     return;
                 }
@@ -821,8 +874,28 @@ struct AppContext {
         return fallback;
     }
 
-    void triggerActionToken(const std::string& token, std::uint64_t nowMs, int skillId = 0) {
+    void triggerActionToken(
+        const std::string& token,
+        std::uint64_t nowMs,
+        int skillId = 0,
+        const float* explicitAimX = nullptr,
+        const float* explicitAimY = nullptr
+    ) {
         if (screen != ClientScreen::IN_WORLD || token.empty()) return;
+        int resolvedSkillId = skillId;
+        if (resolvedSkillId == 0) {
+            if (const auto* wset = activeWeaponSet(); wset != nullptr) {
+                for (const auto& entry : wset->entries) {
+                    if (entry.input == token) {
+                        resolvedSkillId = entry.skillId;
+                        break;
+                    }
+                }
+            }
+        }
+        if (resolvedSkillId > 0 && !isActionSkillUnlocked(resolvedSkillId)) {
+            return;
+        }
         const bool newSwing = (nowMs >= attackUntilMs);
         if (newSwing) {
             attackStartMs = nowMs;
@@ -830,7 +903,9 @@ struct AppContext {
         }
         attackUntilMs = std::max(attackUntilMs, nowMs + 390);
         if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
-            ws.sendText(protocol::encodeClientJson(protocol::CustomActionPacket{"input", computeAimParams(token, skillId)}));
+            ws.sendText(protocol::encodeClientJson(protocol::CustomActionPacket{
+                "input", computeAimParams(token, resolvedSkillId, explicitAimX, explicitAimY)
+            }));
         }
     }
 
@@ -2279,7 +2354,7 @@ struct AppContext {
             return out;
         };
 
-        auto handleWorldTap = [&](float mx, float my) {
+        auto handleWorldTap = [&](float mx, float my, bool fromMouse = false) {
             if (worldState.activeTextInput.has_value()) {
                 const SDL_FRect okBtn{textInRect.x + 16.0f, textInRect.y + textInRect.h - 42.0f, 120.0f, 28.0f};
                 const SDL_FRect cancelBtn{textInRect.x + textInRect.w - 136.0f, textInRect.y + textInRect.h - 42.0f, 120.0f, 28.0f};
@@ -2649,7 +2724,9 @@ struct AppContext {
                         const int row = i / 2;
                         const SDL_FRect eR{skillsRect.x + 16.0f + static_cast<float>(col) * (bw + 8.0f), skillsRect.y + 102.0f + static_cast<float>(row) * 52.0f, bw, 46.0f};
                         if (pointInRect(mx, my, eR)) {
-                            assignSkillSlot(selectedAssignSlot, i);
+                            if (isActionSkillUnlocked(wset->entries[static_cast<std::size_t>(i)].skillId)) {
+                                assignSkillSlot(selectedAssignSlot, i);
+                            }
                             return;
                         }
                     }
@@ -2920,18 +2997,22 @@ struct AppContext {
                 }
             }
             if (showActionBar) {
-                if (const auto* wset = activeWeaponSet(); wset != nullptr && !wset->entries.empty()) {
-                    const int scount = std::min(touchControlsVisible ? 6 : 8, static_cast<int>(wset->entries.size()));
-                    const float slotSz = touchControlsVisible ? 36.0f : 42.0f;
-                    const float stepX = slotSz + 4.0f;
-                    const float swBar = static_cast<float>(scount) * stepX + 8.0f;
-                    const float sxBar = (static_cast<float>(sw) - swBar) * 0.5f;
-                    const float syBar = showHotbar ? (hotbarY - 52.0f) : (static_cast<float>(sh) - slotSz - 16.0f);
-                    for (int i = 0; i < scount; ++i) {
-                        const SDL_FRect sr{sxBar + 6.0f + static_cast<float>(i) * stepX, syBar + 4.0f, slotSz, slotSz};
-                        if (pointInRect(mx, my, sr)) {
-                            triggerActionSkillIndex(i, nowMs);
-                            return;
+                if (const auto* wset = activeWeaponSet(); wset != nullptr) {
+                    const auto unlocked = unlockedActionEntries(wset);
+                    if (!unlocked.empty()) {
+                        const int scount = std::min(touchControlsVisible ? 6 : 8, static_cast<int>(unlocked.size()));
+                        const float slotSz = touchControlsVisible ? 36.0f : 42.0f;
+                        const float stepX = slotSz + 4.0f;
+                        const float swBar = static_cast<float>(scount) * stepX + 8.0f;
+                        const float sxBar = (static_cast<float>(sw) - swBar) * 0.5f;
+                        const float syBar = showHotbar ? (hotbarY - 52.0f) : (static_cast<float>(sh) - slotSz - 16.0f);
+                        for (int i = 0; i < scount; ++i) {
+                            const SDL_FRect sr{sxBar + 6.0f + static_cast<float>(i) * stepX, syBar + 4.0f, slotSz, slotSz};
+                            if (pointInRect(mx, my, sr)) {
+                                const auto& entry = unlocked[static_cast<std::size_t>(i)];
+                                triggerActionToken(entry.input, nowMs, entry.skillId);
+                                return;
+                            }
                         }
                     }
                 }
@@ -2997,6 +3078,18 @@ struct AppContext {
                     if (d < bestDist) { bestDist = d; bestId = pid; }
                 }
                 selectedTargetId = bestId;
+                if (fromMouse && !modalOpen && !editorMode) {
+                    hasMousePos = true;
+                    lastMouseX = mx;
+                    lastMouseY = my;
+                    lmbAttackHeld = true;
+                    float wx = 0.0f, wy = 0.0f;
+                    if (screenToWorldPx(mx, my, sw, sh, wx, wy)) {
+                        triggerAttack(nowMs, &wx, &wy);
+                    } else {
+                        triggerAttack(nowMs);
+                    }
+                }
             }
         };
 
@@ -3062,7 +3155,10 @@ struct AppContext {
 
             if (ev.type == SDL_EVENT_QUIT) {
                 running = false;
+            } else if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+                lmbAttackHeld = false;
             } else if (ev.type == SDL_EVENT_WILL_ENTER_BACKGROUND || ev.type == SDL_EVENT_DID_ENTER_BACKGROUND) {
+                lmbAttackHeld = false;
                 if (audioEngine) audioEngine->setSuspended(true);
                 touchDx = 0.0f;
                 touchDy = 0.0f;
@@ -3197,6 +3293,9 @@ struct AppContext {
                     }
                 }
             } else if (ev.type == SDL_EVENT_MOUSE_MOTION && ev.motion.which != SDL_TOUCH_MOUSEID) {
+                hasMousePos = true;
+                lastMouseX = ev.motion.x;
+                lastMouseY = ev.motion.y;
                 if (editorMode) {
                     const float density = SDL_GetWindowDisplayScale(window);
                     const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
@@ -3270,12 +3369,21 @@ struct AppContext {
                     mapEditor.endStroke();
                     editorStrokeActive = false;
                 }
+            } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID && !editorMode) {
+                lmbAttackHeld = false;
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
-                handleWorldTap(ev.button.x, ev.button.y);
+                handleWorldTap(ev.button.x, ev.button.y, true);
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_RIGHT && ev.button.which != SDL_TOUCH_MOUSEID) {
-                if (game.actionCombat) triggerActionToken("RMB", nowMs);
+                if (game.actionCombat && !modalOpen && !editorMode) {
+                    float wx = 0.0f, wy = 0.0f;
+                    if (screenToWorldPx(ev.button.x, ev.button.y, sw, sh, wx, wy)) {
+                        triggerActionToken("RMB", nowMs, 0, &wx, &wy);
+                    } else {
+                        triggerActionToken("RMB", nowMs);
+                    }
+                }
             } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
-                handleWorldTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh));
+                handleWorldTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh), false);
             } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
                 if (ev.key.key == SDLK_F1 && !chatOpen && !worldState.activeTextInput.has_value()) {
                     editorMode = !editorMode;
@@ -3430,7 +3538,11 @@ struct AppContext {
                         }
                     }
                     else if (ev.key.key == SDLK_P) toggleCharacter();
-                    else if (ev.key.key == SDLK_Q) toggleQuests();
+                    else if (ev.key.key == SDLK_Q) {
+                        if (game.actionCombat) triggerActionToken("Q", nowMs);
+                        else toggleQuests();
+                    }
+                    else if (ev.key.key == SDLK_J) toggleQuests();
                     else if (ev.key.key == SDLK_K) toggleCrafting();
                     else if (ev.key.key == SDLK_O) toggleSettings();
                     else if (ev.key.key == SDLK_G) toggleAppearance();
@@ -3438,15 +3550,24 @@ struct AppContext {
                     else if (ev.key.key == SDLK_B) toggleMarket();
                     else if (ev.key.key == SDLK_U) toggleSkills();
                     else if (ev.key.key == SDLK_T) requestTradeWithTarget();
-                    else if (ev.key.key == SDLK_TAB) toggleWorldMap();
-                    else if (ev.key.key == SDLK_M) toggleMute();
+                    else if (ev.key.key == SDLK_TAB) {
+                        if (game.actionCombat) triggerActionToken("TAB", nowMs);
+                        else toggleWorldMap();
+                    }
+                    else if (ev.key.key == SDLK_M) {
+                        if (game.actionCombat) toggleWorldMap();
+                        else toggleMute();
+                    }
                     else if (ev.key.key == SDLK_V) minimapVisible = !minimapVisible;
                     else if (ev.key.key == SDLK_E) triggerInteract();
                     else if (ev.key.key == SDLK_Z) zoomSetting = core::WorldZoom::nextSetting(zoomSetting);
                     else if (ev.key.key == SDLK_N) { nightMode = !nightMode; daylight = nightMode ? 0.35f : 1.0f; }
                     else if (ev.key.key == SDLK_F && game.actionCombat) triggerActionToken("F", nowMs);
                     else if (ev.key.key == SDLK_LSHIFT && game.actionCombat) triggerActionToken("SPACE", nowMs);
-                    else if (ev.key.key == SDLK_SPACE) triggerAttack(nowMs);
+                    else if (ev.key.key == SDLK_SPACE) {
+                        if (game.actionCombat) triggerActionToken("SPACE", nowMs);
+                        else triggerAttack(nowMs);
+                    }
                     else if (ev.key.key >= SDLK_1 && ev.key.key <= SDLK_9) {
                         const int hbIdx = static_cast<int>(ev.key.key - SDLK_1);
                         if (inventoryOpen && selectedInvSlot >= 0 &&
@@ -3648,6 +3769,18 @@ struct AppContext {
                     SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) <= 12000 &&
                     SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) <= 12000 &&
                     nowMs >= attackUntilMs) {
+                    triggerAttack(nowMs);
+                }
+            }
+
+            if (modalOpen || editorMode || chatOpen || worldState.activeTextInput.has_value() ||
+                worldState.activePluginWindow.has_value()) {
+                lmbAttackHeld = false;
+            } else if (lmbAttackHeld && nowMs >= attackUntilMs) {
+                float wx = 0.0f, wy = 0.0f;
+                if (hasMousePos && screenToWorldPx(lastMouseX, lastMouseY, sw, sh, wx, wy)) {
+                    triggerAttack(nowMs, &wx, &wy);
+                } else {
                     triggerAttack(nowMs);
                 }
             }
@@ -5464,7 +5597,7 @@ struct AppContext {
             if (worldMapOpen) {
                 drawPanel(renderer, wMapRect, 14, 18, 30, 245);
                 SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
-                drawScaledDebugText(renderer, wMapRect.x + 16.0f, wMapRect.y + 14.0f, 1.0f, "World Map [Tab]");
+                drawScaledDebugText(renderer, wMapRect.x + 16.0f, wMapRect.y + 14.0f, 1.0f, game.actionCombat ? "World Map [M]" : "World Map [Tab]");
                 drawPanel(renderer, wMapCloseRect, 50, 34, 42, 235);
                 SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
                 drawScaledDebugText(renderer, wMapCloseRect.x + 10.0f, wMapCloseRect.y + 8.0f, 1.0f, "Close");
@@ -6062,20 +6195,30 @@ struct AppContext {
                         const int col = i % 2;
                         const int row = i / 2;
                         const SDL_FRect eR{skillsRect.x + 16.0f + static_cast<float>(col) * (bw + 8.0f), skillsRect.y + 102.0f + static_cast<float>(row) * 52.0f, bw, 46.0f};
-                        drawPanel(renderer, eR, 26, 36, 56, 238);
                         const auto& entry = wset->entries[static_cast<std::size_t>(i)];
+                        const bool unlocked = isActionSkillUnlocked(entry.skillId);
+                        drawPanel(renderer, eR, unlocked ? 26 : 18, unlocked ? 36 : 22, unlocked ? 56 : 32, 238);
+                        int reqLv = 1;
                         std::string sName = "Skill #" + std::to_string(entry.skillId);
                         if (auto sit = actionSkillCatalog.find(entry.skillId); sit != actionSkillCatalog.end()) {
+                            reqLv = sit->second.levelReq;
                             if (!sit->second.name.empty()) sName = sit->second.name;
                             if (SDL_Texture* iconTex = assets->getIcon(sit->second.iconId)) {
+                                if (!unlocked) SDL_SetTextureAlphaMod(iconTex, 100);
                                 SDL_FRect dst{eR.x + 6.0f, eR.y + 7.0f, 32.0f, 32.0f};
                                 SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                                if (!unlocked) SDL_SetTextureAlphaMod(iconTex, 255);
                             }
                         }
-                        SDL_SetRenderDrawColor(renderer, 236, 244, 255, 255);
+                        SDL_SetRenderDrawColor(renderer, unlocked ? 236 : 145, unlocked ? 244 : 155, unlocked ? 255 : 175, 255);
                         drawScaledDebugText(renderer, eR.x + 44.0f, eR.y + 9.0f, 1.0f, sName.substr(0, 16));
-                        SDL_SetRenderDrawColor(renderer, 165, 190, 225, 255);
-                        drawScaledDebugText(renderer, eR.x + 44.0f, eR.y + 25.0f, 1.0f, "Key: " + entry.input);
+                        if (unlocked) {
+                            SDL_SetRenderDrawColor(renderer, 165, 190, 225, 255);
+                            drawScaledDebugText(renderer, eR.x + 44.0f, eR.y + 25.0f, 1.0f, "Key: " + entry.input);
+                        } else {
+                            SDL_SetRenderDrawColor(renderer, 245, 190, 95, 255);
+                            drawScaledDebugText(renderer, eR.x + 44.0f, eR.y + 25.0f, 1.0f, "Locked (Lv " + std::to_string(reqLv) + ")");
+                        }
                     }
                 }
             }
@@ -6101,16 +6244,18 @@ struct AppContext {
 
             // Action Combat Skill Bar (above hotbar, or bottom-center in touch mode)
             if (showActionBar) {
-                if (const auto* wset = activeWeaponSet(); wset != nullptr && !wset->entries.empty()) {
-                    const int scount = std::min(touchControlsVisible ? 6 : 8, static_cast<int>(wset->entries.size()));
-                    const float slotSz = touchControlsVisible ? 36.0f : 42.0f;
-                    const float stepX = slotSz + 4.0f;
-                    const float swBar = static_cast<float>(scount) * stepX + 8.0f;
-                    const float sxBar = (static_cast<float>(sw) - swBar) * 0.5f;
-                    const float syBar = showHotbar ? (hotbarY - 52.0f) : (static_cast<float>(sh) - slotSz - 16.0f);
-                    drawPanel(renderer, SDL_FRect{sxBar, syBar, swBar, slotSz + 8.0f}, 12, 16, 26, 210);
-                    for (int i = 0; i < scount; ++i) {
-                        const auto& entry = wset->entries[static_cast<std::size_t>(i)];
+                if (const auto* wset = activeWeaponSet(); wset != nullptr) {
+                    const auto unlocked = unlockedActionEntries(wset);
+                    if (!unlocked.empty()) {
+                        const int scount = std::min(touchControlsVisible ? 6 : 8, static_cast<int>(unlocked.size()));
+                        const float slotSz = touchControlsVisible ? 36.0f : 42.0f;
+                        const float stepX = slotSz + 4.0f;
+                        const float swBar = static_cast<float>(scount) * stepX + 8.0f;
+                        const float sxBar = (static_cast<float>(sw) - swBar) * 0.5f;
+                        const float syBar = showHotbar ? (hotbarY - 52.0f) : (static_cast<float>(sh) - slotSz - 16.0f);
+                        drawPanel(renderer, SDL_FRect{sxBar, syBar, swBar, slotSz + 8.0f}, 12, 16, 26, 210);
+                        for (int i = 0; i < scount; ++i) {
+                            const auto& entry = unlocked[static_cast<std::size_t>(i)];
                         const SDL_FRect sr{sxBar + 6.0f + static_cast<float>(i) * stepX, syBar + 4.0f, slotSz, slotSz};
                         drawPanel(renderer, sr, 24, 32, 50, 240);
                         bool skillLocked = false;
@@ -6148,8 +6293,9 @@ struct AppContext {
                         } else {
                             skillCooldownTotalMs.erase(entry.skillId);
                         }
-                        SDL_SetRenderDrawColor(renderer, 180, 205, 240, 255);
-                        drawScaledDebugText(renderer, sr.x + 3.0f, sr.y + 2.0f, 1.0f, entry.input.substr(0, 3));
+                            SDL_SetRenderDrawColor(renderer, 180, 205, 240, 255);
+                            drawScaledDebugText(renderer, sr.x + 3.0f, sr.y + 2.0f, 1.0f, entry.input.substr(0, 3));
+                        }
                     }
                 }
             }

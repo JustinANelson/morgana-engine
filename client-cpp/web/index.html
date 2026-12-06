@@ -959,6 +959,15 @@
     nameEditor.addEventListener('input', () => {
       if (wasmMod?.ccall) wasmMod.ccall('morgana_set_char_name', null, ['string'], [nameEditor.value]);
     });
+    // Prevent Tab/Space from shifting browser focus or activating toolbar buttons while playing.
+    window.addEventListener('keydown', (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'Tab' || e.key === ' ') {
+        e.preventDefault();
+      }
+    }, true);
+
     for (const type of ['keydown', 'keyup', 'keypress']) {
       nameEditor.addEventListener(type, (e) => {
         e.stopPropagation();
