@@ -642,6 +642,22 @@
                         }
                     ]
                 },
+                "wallSet": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.FloorWallSet"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "floorVariants": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.map.WeightedTile"
+                    }
+                },
                 "decorations": {
                     "type": "array",
                     "items": {
@@ -722,6 +738,38 @@
                 }
             },
             "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.map.FloorWallSet": {
+            "type": "object",
+            "properties": {
+                "top": {
+                    "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                },
+                "topColumns": {
+                    "type": "integer"
+                },
+                "face": {
+                    "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                },
+                "faceRows": {
+                    "type": "integer"
+                },
+                "shadow": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "top",
+                "face"
+            ],
             "additionalProperties": false
         },
         "com.morgana.domain.map.WeightedTile": {
@@ -805,6 +853,29 @@
                     "anyOf": [
                         {
                             "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "wallSet": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.FloorWallSet"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "floorVariants": {
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/com.morgana.domain.map.WeightedTile"
+                            }
                         },
                         {
                             "type": "null"

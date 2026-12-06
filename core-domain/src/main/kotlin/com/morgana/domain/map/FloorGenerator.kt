@@ -55,6 +55,17 @@ data class FloorGenerator(
      * Blocked like any wall. `null` (default): every wall cell uses [wallTile].
      */
     val wallFaceTile: TilePlacement? = null,
+    /**
+     * Optional wall set in the RPG Maker style: rounded wall tops from a 47-tile autotile and a one or two row face above
+     * the floor ([FloorWallSet]). When set it replaces [wallTile] and [wallFaceTile]. Draws no random numbers.
+     */
+    val wallSet: FloorWallSet? = null,
+    /**
+     * Optional GROUND tiles for rooms and corridors in place of [floorTile], picked per tile by weight from a hash of the
+     * seed and the position (so a floor reads as worn stone, not wallpaper). List the plain tile too, with the most
+     * weight. Draws no random numbers, so layouts are unchanged.
+     */
+    val floorVariants: List<WeightedTile> = emptyList(),
     /** MASK_1 tiles scattered over the floor (passable): rubble, bones, moss. */
     val decorations: List<WeightedTile> = emptyList(),
     /** Chance in basis points (10000 = every tile) that a floor tile gets a decoration. */
@@ -103,6 +114,8 @@ data class FloorGenerator(
         floorTile = theme.floorTile ?: floorTile,
         wallTile = theme.wallTile ?: wallTile,
         wallFaceTile = theme.wallFaceTile ?: wallFaceTile,
+        wallSet = theme.wallSet ?: wallSet,
+        floorVariants = theme.floorVariants ?: floorVariants,
         stairsTile = theme.stairsTile ?: stairsTile,
         decorations = theme.decorations ?: decorations,
         decorationChanceBp = theme.decorationChanceBp ?: decorationChanceBp,
@@ -127,6 +140,8 @@ data class FloorTheme(
     val floorTile: TilePlacement? = null,
     val wallTile: TilePlacement? = null,
     val wallFaceTile: TilePlacement? = null,
+    val wallSet: FloorWallSet? = null,
+    val floorVariants: List<WeightedTile>? = null,
     val stairsTile: TilePlacement? = null,
     val decorations: List<WeightedTile>? = null,
     val decorationChanceBp: Int? = null,
@@ -136,6 +151,26 @@ data class FloorTheme(
     val bossNpcId: Int? = null,
     val ambientLightHex: String? = null,
     val bgmTrackId: String? = null
+)
+
+/**
+ * Walls drawn the way RPG Maker draws them (the A4 wall sheets): a wall cell with floor right below it is the face's
+ * base, the wall cell above that is the face's upper row ([faceRows] 2), and every other wall cell is a wall top.
+ *
+ * - [top] is the first tile of a 47-tile blob autotile (tilegen `BLOB_47`, [topColumns] tiles a row, canonical masks
+ *   in ascending order): a top joins wall tops beside it and shows its rim towards floor and faces.
+ * - [face] is the top-left tile of a 3 x [faceRows] block: columns left end, middle, right end; rows upper face, then
+ *   the base (with one row, just the base). tilegen's A4 wall sets put this block one row under the set's top row.
+ * - [shadow] (optional) goes on MASK_1 of floor tiles right below a wall, the shade a wall casts; a decoration on such
+ *   a tile (and the stairs) moves to MASK_2.
+ */
+@Serializable
+data class FloorWallSet(
+    val top: TilePlacement,
+    val topColumns: Int = 8,
+    val face: TilePlacement,
+    val faceRows: Int = 2,
+    val shadow: TilePlacement? = null
 )
 
 @Serializable
@@ -315,20 +350,63 @@ object FloorGeneration {
             }
         }
 
-        // 6. Cells: walls are blocked, floor tiles may get a decoration, the stairs warp on.
+        // 6. Cells: walls are blocked, floor tiles may get a decoration, the stairs warp on. Wall sets, floor variants
+        // and shadows are worked out from the layout and a position hash, never the rng, so layouts stay the same.
         val stairsWarp = if (g.nextMapId != 0) TileAttribute.Warp(g.nextMapId, 0, 0) else TileAttribute.Warp(g.exitMapId, g.exitX, g.exitY)
+        val usedSeed = if (g.fixedSeed != 0L) g.fixedSeed else seed
+        val variantWeight = g.floorVariants.sumOf { it.weight.toLong() }
+        fun ground(x: Int, y: Int): TilePlacement {
+            if (variantWeight <= 0L) return g.floorTile
+            var roll = Math.floorMod(mix(usedSeed xor (x * 73_856_093L) xor ((y * 19_349_663L) shl 20)), variantWeight)
+            for (v in g.floorVariants) { roll -= v.weight; if (roll < 0) return v.tile }
+            return g.floorTile
+        }
+        val ws = g.wallSet
+        fun isFloor(x: Int, y: Int) = x in 0 until w && y in 0 until h && floor[idx(x, y)]
+        /** The face row of a wall cell (0 = upper, faceRows - 1 = base), or -1 for a wall top (or a floor cell). */
+        fun faceRow(x: Int, y: Int): Int {
+            if (ws == null || x !in 0 until w || y !in 0 until h || floor[idx(x, y)]) return -1
+            if (isFloor(x, y + 1)) return ws.faceRows - 1
+            if (ws.faceRows == 2 && isFloor(x, y + 2)) return 0
+            return -1
+        }
+        fun wallGround(x: Int, y: Int): TilePlacement {
+            if (ws == null) return g.wallFaceTile?.takeIf { isFloor(x, y + 1) } ?: g.wallTile
+            val row = faceRow(x, y)
+            if (row >= 0) {
+                val left = faceRow(x - 1, y) != row
+                val right = faceRow(x + 1, y) != row
+                val col = if (left && !right) 0 else if (right && !left) 2 else 1
+                return ws.face.copy(srcTileX = ws.face.srcTileX + col, srcTileY = ws.face.srcTileY + row)
+            }
+            // A wall top joins the wall tops around it (and the map edge); floors and faces show its rim.
+            fun joined(dx: Int, dy: Int): Boolean {
+                val nx = x + dx
+                val ny = y + dy
+                return nx !in 0 until w || ny !in 0 until h || (!floor[idx(nx, ny)] && faceRow(nx, ny) < 0)
+            }
+            val i = blobIndex(joined(0, -1), joined(1, -1), joined(1, 0), joined(1, 1), joined(0, 1), joined(-1, 1), joined(-1, 0), joined(-1, -1))
+            return ws.top.copy(srcTileX = ws.top.srcTileX + i % ws.topColumns, srcTileY = ws.top.srcTileY + i / ws.topColumns)
+        }
         val cells = List(w * h) { i ->
             val x = i % w
             val y = i / w
-            when {
-                !floor[i] -> {
-                    val face = g.wallFaceTile?.takeIf { y + 1 < h && floor[i + w] }
-                    MapCell(layers = mapOf(MapLayer.GROUND to (face ?: g.wallTile)), attribute = TileAttribute.Blocked)
+            val shade = ws?.shadow?.takeIf { floor[i] && y > 0 && !floor[i - w] }
+            fun floorCell(over: TilePlacement?, attribute: TileAttribute = TileAttribute.None): MapCell {
+                val layers = linkedMapOf(MapLayer.GROUND to ground(x, y))
+                when {
+                    over == null -> if (shade != null) layers[MapLayer.MASK_1] = shade
+                    shade != null -> { layers[MapLayer.MASK_1] = shade; layers[MapLayer.MASK_2] = over }
+                    else -> layers[MapLayer.MASK_1] = over
                 }
-                x == stairsX && y == stairsY -> MapCell(layers = mapOf(MapLayer.GROUND to g.floorTile, MapLayer.MASK_1 to g.stairsTile), attribute = stairsWarp)
+                return MapCell(layers = layers, attribute = attribute)
+            }
+            when {
+                !floor[i] -> MapCell(layers = mapOf(MapLayer.GROUND to wallGround(x, y)), attribute = TileAttribute.Blocked)
+                x == stairsX && y == stairsY -> floorCell(g.stairsTile, stairsWarp)
                 i !in taken && g.decorations.isNotEmpty() && rng.rollBasisPoints(g.decorationChanceBp) ->
-                    MapCell(layers = mapOf(MapLayer.GROUND to g.floorTile, MapLayer.MASK_1 to pick(rng, g.decorations) { it.weight }.tile))
-                else -> MapCell(layers = mapOf(MapLayer.GROUND to g.floorTile))
+                    floorCell(pick(rng, g.decorations) { it.weight }.tile)
+                else -> floorCell(null)
             }
         }
         val map = template.copy(
@@ -354,6 +432,8 @@ object FloorGeneration {
         if (g.lootMin < 0 || g.lootMax !in g.lootMin..MAX_LOOT) bad("lootMin", "need 0 <= lootMin <= lootMax <= $MAX_LOOT")
         if (g.itemLevel !in 1..LootRules.MAX_ITEM_LEVEL) bad("itemLevel", "itemLevel must be 1..${LootRules.MAX_ITEM_LEVEL} (got ${g.itemLevel})")
         g.decorations.forEachIndexed { i, d -> if (d.weight < 1) bad("decorations/$i/weight", "weight must be at least 1") }
+        g.floorVariants.forEachIndexed { i, d -> if (d.weight < 1) bad("floorVariants/$i/weight", "weight must be at least 1") }
+        g.wallSet?.let { wallSetProblems(it) { f, m -> bad("wallSet/$f", m) } }
         g.monsters.forEachIndexed { i, m -> if (m.weight < 1) bad("monsters/$i/weight", "weight must be at least 1") }
         g.features.forEachIndexed { i, f -> if (f.weight < 1) bad("features/$i/weight", "weight must be at least 1") }
         if (g.featuresMin < 0 || g.featuresMax !in g.featuresMin..MAX_PER_ROOM) bad("featuresMin", "need 0 <= featuresMin <= featuresMax <= $MAX_PER_ROOM")
@@ -367,6 +447,8 @@ object FloorGeneration {
         g.themes.forEachIndexed { t, theme ->
             fun badT(field: String, msg: String) = bad("themes/$t/$field", msg)
             theme.decorations?.forEachIndexed { i, d -> if (d.weight < 1) badT("decorations/$i/weight", "weight must be at least 1") }
+            theme.floorVariants?.forEachIndexed { i, d -> if (d.weight < 1) badT("floorVariants/$i/weight", "weight must be at least 1") }
+            theme.wallSet?.let { wallSetProblems(it) { f, m -> badT("wallSet/$f", m) } }
             theme.monsters?.forEachIndexed { i, m -> if (m.weight < 1) badT("monsters/$i/weight", "weight must be at least 1") }
             theme.features?.forEachIndexed { i, f -> if (f.weight < 1) badT("features/$i/weight", "weight must be at least 1") }
             theme.loot?.forEachIndexed { i, l ->
@@ -377,6 +459,29 @@ object FloorGeneration {
             theme.bossNpcId?.let { if (it < 0) badT("bossNpcId", "bossNpcId must be 0 (none) or an NPC id") }
         }
         return out
+    }
+
+    private fun wallSetProblems(s: FloorWallSet, bad: (String, String) -> Unit) {
+        if (s.topColumns !in 1..47) bad("topColumns", "topColumns must be 1..47 (got ${s.topColumns})")
+        if (s.faceRows !in 1..2) bad("faceRows", "faceRows must be 1 or 2 (got ${s.faceRows})")
+    }
+
+    /** Canonical 8-way blob masks (a corner counts only with both its sides), ascending: tilegen's `BLOB_47` order. */
+    private val BLOB_MASKS: List<Int> = (0..255).map { canonicalBlob(it) }.distinct().sorted()
+
+    private fun canonicalBlob(m: Int): Int {
+        var out = m and (1 or 4 or 16 or 64)
+        if (out and 5 == 5 && m and 2 != 0) out = out or 2
+        if (out and 20 == 20 && m and 8 != 0) out = out or 8
+        if (out and 80 == 80 && m and 32 != 0) out = out or 32
+        if (out and 65 == 65 && m and 128 != 0) out = out or 128
+        return out
+    }
+
+    /** The tile (0..46) of a blob autotile for which neighbours (north, then clockwise) are joined. */
+    fun blobIndex(n: Boolean, ne: Boolean, e: Boolean, se: Boolean, s: Boolean, sw: Boolean, w: Boolean, nw: Boolean): Int {
+        val raw = listOf(n, ne, e, se, s, sw, w, nw).withIndex().sumOf { (i, b) -> if (b) 1 shl i else 0 }
+        return BLOB_MASKS.indexOf(canonicalBlob(raw))
     }
 
     /** Spreads a seed's bits (SplitMix64 finaliser), so nearby seeds give unrelated floors. */

@@ -137,6 +137,60 @@ class FloorGeneratorTest {
     }
 
     @Test
+    fun `a wall set draws rounded tops, a two-row face and wall shadows, and leaves the layout alone`() {
+        val top = TilePlacement(tilesetId = 9, srcTileX = 0, srcTileY = 4)
+        val face = TilePlacement(tilesetId = 8, srcTileX = 3, srcTileY = 1)
+        val shadow = TilePlacement(tilesetId = 8, srcTileX = 7, srcTileY = 7)
+        val variants = listOf(WeightedTile(TilePlacement(srcTileX = 0), 6), WeightedTile(TilePlacement(srcTileX = 10), 1), WeightedTile(TilePlacement(srcTileX = 11), 1))
+        val set = com.morgana.domain.map.FloorWallSet(top = top, face = face, shadow = shadow)
+        for (algorithm in FloorAlgorithm.entries) {
+            val base = recipe(next = floor2).copy(algorithm = algorithm, width = 44, height = 34, roomSizeMax = 8)
+            val plain = template(floor1, base)
+            val dressed = template(floor1, base.copy(wallSet = set, floorVariants = variants))
+            for (seed in 1L..12L) {
+                val a = FloorGeneration.generate(plain, 1_000_000, seed)
+                val b = FloorGeneration.generate(dressed, 1_000_000, seed)
+                val where = "$algorithm seed $seed"
+                assertEquals(a.rooms, b.rooms, "$where: same layout")
+                assertEquals(a.map.npcSpawns, b.map.npcSpawns, where)
+                assertEquals(a.loot, b.loot, where)
+                assertEquals(FloorGeneration.generate(dressed, 1_000_000, seed).map, b.map, "$where: the same seed dresses a floor the same way")
+                val m = b.map
+                fun floorAt(x: Int, y: Int) = m.isInBounds(x, y) && m.getCell(x, y)!!.attribute != TileAttribute.Blocked
+                val used = HashSet<Int>()
+                for (y in 0 until m.height) for (x in 0 until m.width) {
+                    val cell = m.getCell(x, y)!!
+                    assertEquals(a.map.getCell(x, y)!!.attribute, cell.attribute, "$where ($x, $y): same walls and stairs")
+                    val g = cell.layers.getValue(MapLayer.GROUND)
+                    if (floorAt(x, y)) {
+                        used += g.srcTileX
+                        assertTrue(g.srcTileX in listOf(0, 10, 11), "$where ($x, $y): a floor variant")
+                        val shaded = !floorAt(x, y - 1)
+                        assertEquals(shaded, cell.layers[MapLayer.MASK_1] == shadow || cell.layers[MapLayer.MASK_2] != null && cell.layers[MapLayer.MASK_1] == shadow,
+                            "$where ($x, $y): shadow under a wall")
+                        continue
+                    }
+                    when {
+                        floorAt(x, y + 1) -> { assertEquals(8, g.tilesetId, "$where ($x, $y): base of a face"); assertEquals(2, g.srcTileY) }
+                        floorAt(x, y + 2) -> { assertEquals(8, g.tilesetId, "$where ($x, $y): upper face"); assertEquals(1, g.srcTileY) }
+                        else -> {
+                            assertEquals(9, g.tilesetId, "$where ($x, $y): a wall top")
+                            val i = (g.srcTileY - 4) * 8 + g.srcTileX
+                            assertTrue(i in 0..46, "$where ($x, $y): one of the 47 blob tiles")
+                        }
+                    }
+                    if (g.tilesetId == 8) assertTrue(g.srcTileX in 3..5, "$where ($x, $y): left, middle or right")
+                }
+                assertTrue(used.size > 1, "$where: variants show up")
+            }
+        }
+        // A wall top deep in rock joins on all sides (the last blob tile); a lone top joins nothing (the first).
+        assertEquals(46, FloorGeneration.blobIndex(true, true, true, true, true, true, true, true))
+        assertEquals(0, FloorGeneration.blobIndex(false, false, false, false, false, false, false, false))
+        assertEquals(0, FloorGeneration.blobIndex(false, true, false, true, false, true, false, true), "corners need both sides")
+    }
+
+    @Test
     fun `a fixed seed gives the same floor whatever seed the run asks for`() {
         val t = template(floor1, recipe(next = floor2).copy(fixedSeed = 99L))
         assertEquals(FloorGeneration.generate(t, 1_000_000, 1L).map.cells, FloorGeneration.generate(t, 1_000_000, 2L).map.cells)

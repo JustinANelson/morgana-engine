@@ -298,7 +298,9 @@ object ContentValidator {
                 g.features.forEachIndexed { i, s -> ref(col, m.id, "/generator/features/$i/npcId", ContentCollection.NPCS, s.npcId, s.npcId in cat.npcs, optional = false) }
                 if (g.bossNpcId != 0) ref(col, m.id, "/generator/bossNpcId", ContentCollection.NPCS, g.bossNpcId, g.bossNpcId in cat.npcs, optional = false)
                 g.loot.forEachIndexed { i, l -> itemRef(col, m.id, "/generator/loot/$i/itemId", l.itemId, optional = false) }
-                for ((placement, field) in listOf(g.floorTile to "floorTile", g.wallTile to "wallTile", g.stairsTile to "stairsTile") + g.decorations.mapIndexed { i, d -> d.tile to "decorations/$i/tile" }) {
+                fun wallSetTiles(s: com.morgana.domain.map.FloorWallSet?) = listOfNotNull(s?.top?.to("wallSet/top"), s?.face?.to("wallSet/face"), s?.shadow?.to("wallSet/shadow"))
+                for ((placement, field) in listOf(g.floorTile to "floorTile", g.wallTile to "wallTile", g.stairsTile to "stairsTile") + g.decorations.mapIndexed { i, d -> d.tile to "decorations/$i/tile" } +
+                    g.floorVariants.mapIndexed { i, d -> d.tile to "floorVariants/$i/tile" } + wallSetTiles(g.wallSet)) {
                     for ((f, message) in TileAnimation.problems(placement)) error(col, m.id, "/generator/$field/$f", "invalid_tile_animation", message)
                 }
                 g.themes.forEachIndexed { t, theme ->
@@ -308,7 +310,8 @@ object ContentValidator {
                     theme.bossNpcId?.takeIf { it != 0 }?.let { ref(col, m.id, "$p/bossNpcId", ContentCollection.NPCS, it, it in cat.npcs, optional = false) }
                     theme.loot?.forEachIndexed { i, l -> itemRef(col, m.id, "$p/loot/$i/itemId", l.itemId, optional = false) }
                     val placements = listOfNotNull(theme.floorTile?.to("floorTile"), theme.wallTile?.to("wallTile"), theme.wallFaceTile?.to("wallFaceTile"), theme.stairsTile?.to("stairsTile")) +
-                        theme.decorations.orEmpty().mapIndexed { i, d -> d.tile to "decorations/$i/tile" }
+                        theme.decorations.orEmpty().mapIndexed { i, d -> d.tile to "decorations/$i/tile" } +
+                        theme.floorVariants.orEmpty().mapIndexed { i, d -> d.tile to "floorVariants/$i/tile" } + wallSetTiles(theme.wallSet)
                     for ((placement, field) in placements) {
                         for ((f, message) in TileAnimation.problems(placement)) error(col, m.id, "$p/$field/$f", "invalid_tile_animation", message)
                     }
