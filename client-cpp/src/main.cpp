@@ -2,9 +2,17 @@
 #include "assets/AssetSync.hpp"
 #include "net/HttpFetcher.hpp"
 #include "audio/AudioEngine.hpp"
+#include "core/ClientLog.hpp"
 #include "core/ClientSettings.hpp"
 #include "core/GamepadProfile.hpp"
 #include "core/WorldZoom.hpp"
+
+#ifndef MORGANA_CLIENT_VERSION
+#define MORGANA_CLIENT_VERSION "0.25.0"
+#endif
+#ifndef MORGANA_BUILD_SHA
+#define MORGANA_BUILD_SHA "dev"
+#endif
 #include "net/WebSocketClient.hpp"
 #include "protocol/Packets.hpp"
 #include "render/FontRenderer.hpp"
@@ -314,6 +322,7 @@ struct AppContext {
     std::uint64_t modalOpenMs = 0;
     float footstepTimerSec = 0.0f;
     std::unordered_map<int, std::uint64_t> skillCooldownTotalMs;
+    core::ClientLog clientLog;
 
     std::uint64_t lastMs = 0;
     float moveAccumSec = 0.0f;
@@ -1614,6 +1623,7 @@ struct AppContext {
                     zoneBannerName = map.name;
                     zoneBannerStartMs = nowMs;
                     zoneBannerUntilMs = nowMs + 2800ULL;
+                    clientLog.info("Entered map " + std::to_string(map.id) + " (" + map.name + ")");
                 }
             }
             if (!worldState.pendingTileChanges.empty()) {
@@ -1634,11 +1644,13 @@ struct AppContext {
             stopCreating();
             screen = ClientScreen::AUTH_FAILED;
             statusBanner = "The connection to the server was lost. Please sign in again.";
+            clientLog.warn("Connection lost on character select");
         } else if (online && !ws.isActive() && screen == ClientScreen::CONNECTING) {
             screen = ClientScreen::AUTH_FAILED;
             if (statusBanner.empty() || statusBanner.rfind("Authenticating", 0) == 0) {
                 statusBanner = ws.lastError().empty() ? "Disconnected from server." : ws.lastError();
             }
+            clientLog.error("Connect/Auth failed: " + statusBanner);
         } else if (online && !ws.isActive() && screen == ClientScreen::IN_WORLD &&
                    sessionResumable && !resumeToken.empty() && reconnectAttempts < 5 && nowMs >= nextReconnectMs) {
             nextReconnectMs = nowMs + 2500;
@@ -4682,7 +4694,8 @@ struct AppContext {
             if (settingsOpen) {
                 drawPanel(renderer, setRect, 14, 18, 30, 245);
                 SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
-                drawScaledDebugText(renderer, setRect.x + 16.0f, setRect.y + 14.0f, 1.0f, "Settings [O]");
+                drawScaledDebugText(renderer, setRect.x + 16.0f, setRect.y + 14.0f, 1.0f,
+                                    std::string("Settings [O]  v") + MORGANA_CLIENT_VERSION + "-" + MORGANA_BUILD_SHA);
                 drawPanel(renderer, setCloseRect, 50, 34, 42, 235);
                 SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
                 drawScaledDebugText(renderer, setCloseRect.x + 10.0f, setCloseRect.y + 8.0f, 1.0f, "Close");
@@ -5674,12 +5687,21 @@ struct AppContext {
             }
         }
 
+        if (screen != ClientScreen::IN_WORLD) {
+            const std::string verTag = std::string("v") + MORGANA_CLIENT_VERSION + "-" + MORGANA_BUILD_SHA;
+            const float vw = (gUiFont && gUiFont->isLoaded()) ? gUiFont->measureWidth(verTag, 1.0f) : static_cast<float>(verTag.size()) * 8.0f;
+            SDL_SetRenderDrawColor(renderer, 145, 165, 198, 210);
+            drawScaledDebugText(renderer, static_cast<float>(sw) - vw - 14.0f, static_cast<float>(sh) - 20.0f, 1.0f, verTag);
+        }
+
         if (audioEngine) audioEngine->update();
         drawAssetProgress();
         SDL_RenderPresent(renderer);
     }
 
     void shutdown() {
+        clientLog.info("Client shutting down cleanly");
+        clientLog.close();
         gUiFont = nullptr;
         clearPreview();
         clearMinimap();
@@ -5982,6 +6004,20 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     SDL_SetRenderVSync(ctx->renderer, 1);
+
+#ifndef __EMSCRIPTEN__
+    if (char* pref = SDL_GetPrefPath("MorganaEngine", "Client")) {
+        ctx->clientLog.open(std::filesystem::path(pref) / "morgana_client.log");
+        SDL_free(pref);
+        const char* plat = SDL_GetPlatform();
+        const char* rname = SDL_GetRendererName(ctx->renderer);
+        ctx->clientLog.info(
+            std::string("Startup v") + MORGANA_CLIENT_VERSION + "-" + MORGANA_BUILD_SHA +
+            " platform=" + (plat ? plat : "unknown") +
+            " renderer=" + (rname ? rname : "unknown")
+        );
+    }
+#endif
 
     const auto resolveAsset = [library = &ctx->library](const std::string& path) { return library->resolve(path); };
     ctx->assets = std::make_unique<assets::AssetStore>(ctx->renderer, resolveAsset);

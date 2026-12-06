@@ -46,6 +46,7 @@ FetchContent_MakeAvailable(SDL3 nlohmann_json stb)
 # Pure headless C++20 domain, protocol, paperdoll, world state, and map-loading library (zero SDL dependency).
 add_library(morgana_core STATIC
     src/assets/AssetSync.cpp
+    src/core/ClientLog.cpp
     src/core/ClientSettings.cpp
     src/core/GamepadProfile.cpp
     src/core/WorldZoom.cpp
@@ -56,6 +57,21 @@ add_library(morgana_core STATIC
 )
 target_include_directories(morgana_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(morgana_core PUBLIC nlohmann_json::nlohmann_json)
+
+set(MORGANA_GIT_SHA "dev")
+find_package(Git QUIET)
+if(GIT_FOUND)
+    execute_process(
+        COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE MORGANA_GIT_SHA_OUT
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    if(MORGANA_GIT_SHA_OUT)
+        set(MORGANA_GIT_SHA "${MORGANA_GIT_SHA_OUT}")
+    endif()
+endif()
 
 # SDL3 native client executable.
 add_executable(morgana_client
@@ -68,6 +84,10 @@ add_executable(morgana_client
     src/render/MapRenderer.cpp
     src/render/UiSkin.cpp
     src/main.cpp
+)
+target_compile_definitions(morgana_client PRIVATE
+    MORGANA_CLIENT_VERSION="0.25.0"
+    MORGANA_BUILD_SHA="${MORGANA_GIT_SHA}"
 )
 target_include_directories(morgana_client PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

@@ -1,0 +1,62 @@
+name: client-cpp CI
+
+on:
+  push:
+    paths:
+      - 'client-cpp/**'
+      - '.github/workflows/client-cpp-ci.yml'
+  pull_request:
+    paths:
+      - 'client-cpp/**'
+      - '.github/workflows/client-cpp-ci.yml'
+
+jobs:
+  native-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDL3 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libwayland-dev libxkbcommon-dev libasound2-dev libpulse-dev libgl-dev
+      - name: Configure Release
+        working-directory: client-cpp
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build tests and client
+        working-directory: client-cpp
+        run: cmake --build build --config Release --target morgana_core_tests morgana_client
+      - name: Run unit tests
+        working-directory: client-cpp
+        run: ctest --test-dir build --output-on-failure
+
+  native-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Release
+        working-directory: client-cpp
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build tests and client
+        working-directory: client-cpp
+        run: cmake --build build --config Release --target morgana_core_tests morgana_client
+      - name: Run unit tests
+        working-directory: client-cpp
+        run: ctest --test-dir build -C Release --output-on-failure
+
+  wasm-emscripten:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '3.1.73'
+      - name: Prepare minimal game directory for preload
+        run: |
+          mkdir -p /tmp/ci-game
+          echo '{"name":"CI Test","sprites":{"cellWidth":64,"cellHeight":64}}' > /tmp/ci-game/game.json
+      - name: Configure Emscripten Release
+        working-directory: client-cpp
+        run: emcmake cmake -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DMORGANA_GAME_DIR=/tmp/ci-game
+      - name: Build WebAssembly client
+        working-directory: client-cpp
+        run: cmake --build build-web --config Release --target morgana_client

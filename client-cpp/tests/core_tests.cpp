@@ -1,4 +1,5 @@
 #include "assets/AssetSync.hpp"
+#include "core/ClientLog.hpp"
 #include "core/ClientSettings.hpp"
 #include "core/GamepadProfile.hpp"
 #include "core/WorldZoom.hpp"
@@ -982,6 +983,32 @@ static void testItemStatParsing() {
     assert(item.vitalMaxBonuses.at("hp") == 25);
 }
 
+static void testClientLogRotation() {
+    const auto dir = std::filesystem::temp_directory_path() / "morgana_log_test";
+    std::filesystem::remove_all(dir);
+    const auto logPath = dir / "client.log";
+
+    core::ClientLog log;
+    assert(log.open(logPath, 64));
+    log.info("First line exceeding sixty-four bytes when combined with another entry below.");
+    log.warn("Second line to guarantee size exceeds sixty-four bytes.");
+    log.close();
+    assert(std::filesystem::exists(logPath));
+    assert(std::filesystem::file_size(logPath) >= 64);
+
+    // Reopening over maxBytes rotates client.log -> client.log.prev
+    assert(log.open(logPath, 64));
+    log.error("Fresh entry after rotation");
+    log.close();
+
+    auto prevPath = logPath;
+    prevPath += ".prev";
+    assert(std::filesystem::exists(prevPath));
+    assert(std::filesystem::exists(logPath));
+    assert(std::filesystem::file_size(logPath) < std::filesystem::file_size(prevPath));
+    std::filesystem::remove_all(dir);
+}
+
 int main() {
     testWorldZoom();
     testServerContent();
@@ -995,6 +1022,7 @@ int main() {
     testClientSettingsRoundTrip();
     testMapLightsParsing();
     testItemStatParsing();
+    testClientLogRotation();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }
