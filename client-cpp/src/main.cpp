@@ -1309,23 +1309,56 @@ struct AppContext {
         const float panelH = std::min(createForm ? 520.0f : 440.0f, static_cast<float>(sh) - 24.0f);
         const float panelX = std::max(12.0f, (static_cast<float>(sw) - panelW) * 0.5f);
         const float panelY = std::max(12.0f, (static_cast<float>(sh) - panelH) * 0.5f);
-        const float leftW = createForm ? std::clamp((panelW - 64.0f) * 0.3f, 150.0f, 220.0f)
-                                       : std::clamp((panelW - 64.0f) * 0.46f, 150.0f, 340.0f);
-        const float rightW = std::max(140.0f, panelW - 64.0f - leftW);
         const float innerH = std::max(160.0f, panelH - 150.0f);
+        // The creation form needs about 340 px of height for one column of options. On a short screen (a phone
+        // held sideways) it hides the character list and puts the options in two columns instead.
+        constexpr int kCreateRows = 8;
+        const bool compactForm = createForm && innerH < 76.0f + kCreateRows * 30.0f + 24.0f;
+        const float leftW = compactForm ? 0.0f
+                          : createForm ? std::clamp((panelW - 64.0f) * 0.3f, 150.0f, 220.0f)
+                                       : std::clamp((panelW - 64.0f) * 0.46f, 150.0f, 340.0f);
+        const float rightW = compactForm ? panelW - 48.0f : std::max(140.0f, panelW - 64.0f - leftW);
         const SDL_FRect leftRect{panelX + 24.0f, panelY + 76.0f, leftW, innerH};
-        const SDL_FRect rightRect{panelX + 40.0f + leftW, panelY + 76.0f, rightW, innerH};
+        const SDL_FRect rightRect{compactForm ? panelX + 24.0f : panelX + 40.0f + leftW, panelY + 76.0f, rightW, innerH};
         const float btnY = panelY + panelH - 58.0f;
         const float halfBtnW = std::max(100.0f, (leftW - 12.0f) * 0.5f);
         const SDL_FRect playBtnRect{panelX + 24.0f, btnY, halfBtnW, 44.0f};
-        const SDL_FRect newBtnRect{panelX + 24.0f + halfBtnW + 12.0f, btnY, halfBtnW, 44.0f};
-        const SDL_FRect createBtnRect{rightRect.x + 12.0f, btnY, std::min(180.0f, rightW - 24.0f), 44.0f};
-        // The creation form (inside rightRect): a name box, then rows of "<  value  >" (class, then the look).
+        // While creating, the buttons form one row under both panels: [Cancel] [Create Character] [Randomize].
+        const bool showCancel = createForm && !charList.characters.empty();
+        const SDL_FRect newBtnRect = createForm
+            ? SDL_FRect{panelX + 24.0f, btnY, 110.0f, 44.0f}
+            : SDL_FRect{panelX + 24.0f + halfBtnW + 12.0f, btnY, halfBtnW, 44.0f};
+        const float createBtnX = createForm ? (showCancel ? newBtnRect.x + newBtnRect.w + 12.0f : panelX + 24.0f) : rightRect.x + 12.0f;
+        const SDL_FRect createBtnRect{std::max(createBtnX, compactForm ? createBtnX : rightRect.x + 12.0f), btnY, 180.0f, 44.0f};
+        // The creation form (inside rightRect): a name box, then rows of "Label  <  value  >" (class, then the look).
         const SDL_FRect nameBoxRect{rightRect.x + 16.0f, rightRect.y + 34.0f, std::min(300.0f, rightW - 32.0f), 30.0f};
-        constexpr int kCreateRows = 8;
-        auto createRowY = [&](int row) { return rightRect.y + 76.0f + static_cast<float>(row) * 30.0f; };
-        auto createPrevRect = [&](int row) { return SDL_FRect{rightRect.x + 108.0f, createRowY(row), 26.0f, 24.0f}; };
-        auto createNextRect = [&](int row) { return SDL_FRect{rightRect.x + 250.0f, createRowY(row), 26.0f, 24.0f}; };
+        const int createRowsPerCol = compactForm ? (kCreateRows + 1) / 2 : kCreateRows;
+        const float createRowH = compactForm
+            ? std::clamp((innerH - 80.0f) / static_cast<float>(createRowsPerCol), 22.0f, 30.0f)
+            : 30.0f;
+        constexpr float kCreateColW = 274.0f;
+        auto createColX = [&](int row) {
+            return rightRect.x + 16.0f + static_cast<float>(row / createRowsPerCol) * kCreateColW;
+        };
+        auto createRowY = [&](int row) {
+            return rightRect.y + (compactForm ? 72.0f : 76.0f) + static_cast<float>(row % createRowsPerCol) * createRowH;
+        };
+        const float createBtnH = std::min(24.0f, createRowH - 2.0f);
+        auto createPrevRect = [&](int row) { return SDL_FRect{createColX(row) + 92.0f, createRowY(row), 26.0f, createBtnH}; };
+        auto createNextRect = [&](int row) { return SDL_FRect{createColX(row) + 234.0f, createRowY(row), 26.0f, createBtnH}; };
+        // The look preview sits to the right of the options, smaller in the compact form.
+        const float createOptionsRight = rightRect.x + 16.0f + (compactForm ? 2.0f : 1.0f) * kCreateColW;
+        // cellW/cellH: one sprite cell. Right of the options when there is room (2x, or 1.5x compact); on a
+        // narrow screen 1x in the top-right corner beside the name box, above the options.
+        auto createPreviewRect = [&](float cellW, float cellH) {
+            const float right = rightRect.x + rightRect.w - 12.0f;
+            const float scale = compactForm ? 1.5f : 2.0f;
+            if (createOptionsRight + 8.0f + cellW * scale <= right) {
+                const float x = std::max(createOptionsRight + 8.0f, right - cellW * scale - 4.0f);
+                return SDL_FRect{x, rightRect.y + (compactForm ? 34.0f : 76.0f), cellW * scale, cellH * scale};
+            }
+            return SDL_FRect{right - cellW, rightRect.y + 4.0f, cellW, cellH};
+        };
         const SDL_FRect randomizeBtnRect{createBtnRect.x + createBtnRect.w + 12.0f, btnY, 140.0f, 44.0f};
 
         // Precompute In-World Dialogue, Inventory, Character, Shop & Hotbar rects for click/tap hit-testing
@@ -2610,8 +2643,10 @@ struct AppContext {
                 "Account: " + username + (statusBanner.empty() ? "" : ("   |   " + statusBanner))
             );
 
-            drawPanel(renderer, leftRect, 16, 20, 30, 230);
-            if (charList.characters.empty()) {
+            if (!compactForm) drawPanel(renderer, leftRect, 16, 20, 30, 230);
+            if (compactForm) {
+                // The compact creation form uses the whole width; the character list returns on Cancel.
+            } else if (charList.characters.empty()) {
                 SDL_SetRenderDrawColor(renderer, 170, 185, 210, 255);
                 drawScaledDebugText(renderer, leftRect.x + 18.0f, leftRect.y + 24.0f, 1.0f, "No characters yet.");
             } else {
@@ -2678,22 +2713,25 @@ struct AppContext {
                     if (label.empty()) continue;
                     const float ry = createRowY(row);
                     SDL_SetRenderDrawColor(renderer, 185, 205, 235, 255);
-                    drawScaledDebugText(renderer, rightRect.x + 16.0f, ry + 8.0f, 1.0f, label);
+                    const float textY = ry + (createBtnH - 8.0f) * 0.5f;
+                    drawScaledDebugText(renderer, createColX(row), textY, 1.0f, label);
                     const SDL_FRect prevR = createPrevRect(row);
                     const SDL_FRect nextR = createNextRect(row);
                     drawPanel(renderer, prevR, 34, 48, 74, 235);
                     drawPanel(renderer, nextR, 34, 48, 74, 235);
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-                    drawScaledDebugText(renderer, prevR.x + 9.0f, prevR.y + 8.0f, 1.0f, "<");
-                    drawScaledDebugText(renderer, nextR.x + 9.0f, nextR.y + 8.0f, 1.0f, ">");
+                    drawScaledDebugText(renderer, prevR.x + 9.0f, textY, 1.0f, "<");
+                    drawScaledDebugText(renderer, nextR.x + 9.0f, textY, 1.0f, ">");
                     const float valueW = nextR.x - (prevR.x + prevR.w);
                     const std::string shown = value.size() > 13 ? value.substr(0, 12) + "." : value;
                     const float tx = prevR.x + prevR.w + (valueW - static_cast<float>(shown.size()) * 8.0f) * 0.5f;
-                    drawScaledDebugText(renderer, tx, ry + 8.0f, 1.0f, shown);
+                    drawScaledDebugText(renderer, tx, textY, 1.0f, shown);
                 }
-                SDL_SetRenderDrawColor(renderer, 130, 145, 170, 255);
-                drawScaledDebugText(renderer, rightRect.x + 16.0f, createRowY(kCreateRows) + 8.0f, 1.0f,
-                    charList.characters.empty() ? "Enter: create" : "Enter: create   Esc: back");
+                if (!compactForm) {
+                    SDL_SetRenderDrawColor(renderer, 130, 145, 170, 255);
+                    drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 76.0f + kCreateRows * createRowH + 8.0f, 1.0f,
+                        charList.characters.empty() ? "Enter: create" : "Enter: create   Esc: back");
+                }
 
                 drawPanel(renderer, createBtnRect, 48, 120, 80, 245);
                 SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
@@ -2742,7 +2780,7 @@ struct AppContext {
                 if (previewTex) {
                     const float pw = static_cast<float>(game.sprites.cellWidth) * 2.0f;
                     const float ph = static_cast<float>(game.sprites.cellHeight) * 2.0f;
-                    SDL_FRect dst = creatingChar ? SDL_FRect{std::max(rightRect.x + 290.0f, rightRect.x + rightRect.w - pw - 16.0f), rightRect.y + 76.0f, pw, ph} : SDL_FRect{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
+                    SDL_FRect dst = creatingChar ? createPreviewRect(pw * 0.5f, ph * 0.5f) : SDL_FRect{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
                     SDL_RenderTexture(renderer, previewTex, nullptr, &dst);
                 }
             } else if (!previewLayers->empty()) {
@@ -2775,7 +2813,7 @@ struct AppContext {
                 if (previewTex) {
                     const float pw = static_cast<float>(game.sprites.cellWidth) * 2.0f;
                     const float ph = static_cast<float>(game.sprites.cellHeight) * 2.0f;
-                    SDL_FRect dst = creatingChar ? SDL_FRect{std::max(rightRect.x + 290.0f, rightRect.x + rightRect.w - pw - 16.0f), rightRect.y + 76.0f, pw, ph} : SDL_FRect{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
+                    SDL_FRect dst = creatingChar ? createPreviewRect(pw * 0.5f, ph * 0.5f) : SDL_FRect{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
                     SDL_RenderTexture(renderer, previewTex, nullptr, &dst);
                 }
             }
