@@ -942,6 +942,38 @@ static void testClientSettingsRoundTrip() {
 
     const auto fallback = core::parseClientSettings("{not valid json");
     assert(std::abs(fallback.bgmVolume - 0.35f) < 0.001f && fallback.rumbleEnabled == true && fallback.colorblindPalette == false);
+
+    const std::string mergeJson = protocol::encodeClientJson(protocol::MergeGearPacket{2, 5});
+    assert(mergeJson.find("\"pkt\":\"c_merge_gear\"") != std::string::npos);
+    assert(mergeJson.find("\"targetSlotIndex\":2") != std::string::npos);
+    assert(mergeJson.find("\"materialSlotIndex\":5") != std::string::npos);
+
+    const auto syncPkt = protocol::decodeServerJson(R"({
+        "pkt": "s_char_sync",
+        "character": {
+            "id": "c1",
+            "name": "Arthur",
+            "inventory": {
+                "slots": [
+                    {
+                        "itemId": 440,
+                        "amount": 1,
+                        "plus": 3,
+                        "compositionPoints": 15,
+                        "rolls": {"rarity": "super"},
+                        "sockets": [420, 0]
+                    }
+                ]
+            }
+        }
+    })");
+    assert(std::holds_alternative<protocol::CharacterSyncPacket>(syncPkt));
+    const auto& cs = std::get<protocol::CharacterSyncPacket>(syncPkt);
+    assert(cs.inventorySlots.size() == 1 && cs.inventorySlots[0].has_value());
+    assert(cs.inventorySlots[0]->plus == 3);
+    assert(cs.inventorySlots[0]->compositionPoints == 15);
+    assert(cs.inventorySlots[0]->rarity == "super");
+    assert(cs.inventorySlots[0]->sockets.size() == 2 && cs.inventorySlots[0]->sockets[0] == 420 && cs.inventorySlots[0]->sockets[1] == 0);
 }
 
 static void testMapLightsParsing() {

@@ -296,6 +296,8 @@ std::string encodeClientJson(const ClientPacket& packet) {
             return {{"pkt", "c_shop_buyback"}, {"shopId", p.shopId}, {"entryIndex", p.entryIndex}};
         } else if constexpr (std::is_same_v<T, SwapInventorySlotsPacket>) {
             return {{"pkt", "c_swap_slots"}, {"fromSlot", p.fromSlot}, {"toSlot", p.toSlot}};
+        } else if constexpr (std::is_same_v<T, MergeGearPacket>) {
+            return {{"pkt", "c_merge_gear"}, {"targetSlotIndex", p.targetSlotIndex}, {"materialSlotIndex", p.materialSlotIndex}};
         } else if constexpr (std::is_same_v<T, SelectDialogueChoicePacket>) {
             return {{"pkt", "c_dialogue_choice"}, {"eventId", p.eventId}, {"choiceIndex", p.choiceIndex}};
         } else if constexpr (std::is_same_v<T, SendChatPacket>) {
@@ -740,15 +742,27 @@ ServerPacket decodeServerJson(const std::string& payload) {
                     if (v.is_number_integer()) p.attributes[k] = v.get<int>();
                 }
             }
+            auto parseInvSlot = [](const nlohmann::json& js) -> InventorySlot {
+                InventorySlot slot;
+                slot.itemId = js.value("itemId", 0);
+                slot.amount = js.value("amount", 1);
+                slot.plus = js.value("plus", 0);
+                slot.compositionPoints = js.value("compositionPoints", 0);
+                if (js.contains("rolls") && js["rolls"].is_object() && js["rolls"].contains("rarity") && js["rolls"]["rarity"].is_string()) {
+                    slot.rarity = js["rolls"]["rarity"].get<std::string>();
+                }
+                if (js.contains("sockets") && js["sockets"].is_array()) {
+                    for (const auto& jso : js["sockets"]) {
+                        if (jso.is_number_integer()) slot.sockets.push_back(jso.get<int>());
+                    }
+                }
+                return slot;
+            };
             if (c.contains("equipment") && c["equipment"].is_object() &&
                 c["equipment"].contains("equipped") && c["equipment"]["equipped"].is_object()) {
                 for (const auto& [slotId, js] : c["equipment"]["equipped"].items()) {
                     if (js.is_object()) {
-                        InventorySlot slot;
-                        slot.itemId = js.value("itemId", 0);
-                        slot.amount = js.value("amount", 1);
-                        slot.plus = js.value("plus", 0);
-                        p.equipped[slotId] = slot;
+                        p.equipped[slotId] = parseInvSlot(js);
                     }
                 }
             }
@@ -791,11 +805,7 @@ ServerPacket decodeServerJson(const std::string& payload) {
                 c["inventory"].contains("slots") && c["inventory"]["slots"].is_array()) {
                 for (const auto& js : c["inventory"]["slots"]) {
                     if (js.is_object()) {
-                        InventorySlot slot;
-                        slot.itemId = js.value("itemId", 0);
-                        slot.amount = js.value("amount", 1);
-                        slot.plus = js.value("plus", 0);
-                        p.inventorySlots.push_back(slot);
+                        p.inventorySlots.push_back(parseInvSlot(js));
                     } else {
                         p.inventorySlots.push_back(std::nullopt);
                     }

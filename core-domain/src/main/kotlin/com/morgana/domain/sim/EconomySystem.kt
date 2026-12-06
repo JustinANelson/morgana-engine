@@ -344,6 +344,66 @@ internal fun WorldSimulation.mergeGearImpl(
 
     fun warn(message: String): List<WorldSimulationEvent> = listOf(tellPlayer(player, message, "WARNING"))
 
+    val comp = game.definition.gearUpgrade?.composition?.takeIf { it.enabled }
+    if (comp != null) {
+        if (targetSlot == null || targetSlot == EquipmentSlot.AMMO || targetDef.isEffectivelyStackable) {
+            return warn("Only equippable gear can be composed.")
+        }
+        val effectiveMaxPlus = comp.maxPlus.coerceIn(1, ItemStack.MAX_PLUS)
+        if (targetStack.plus >= effectiveMaxPlus) {
+            return warn("${targetDef.name} is already at maximum +$effectiveMaxPlus.")
+        }
+        val stonePoints = comp.stonePointsByItemId[materialStack.itemId]
+        if (stonePoints == null) {
+            if (materialSlot == null || materialSlot == EquipmentSlot.AMMO || materialDef.isEffectivelyStackable) {
+                return warn("Use same-slot gear or a Composition Stone.")
+            }
+            if (targetSlot != materialSlot) {
+                return warn("You can only compose gear of the same slot.")
+            }
+        }
+        val gained = stonePoints ?: comp.fodderPointsByPlus.getOrElse(materialStack.plus) {
+            comp.fodderPointsByPlus.lastOrNull() ?: 10
+        }
+        if (gained <= 0) return warn("${materialDef.name} grants no composition points.")
+
+        var newPlus = targetStack.plus
+        var newPts = targetStack.compositionPoints + gained
+        fun neededFor(p: Int): Int = comp.pointsForNextPlus.getOrElse(p) {
+            comp.pointsForNextPlus.lastOrNull() ?: 5000
+        }.coerceAtLeast(1)
+
+        while (newPlus < effectiveMaxPlus) {
+            val need = neededFor(newPlus)
+            if (newPts < need) break
+            newPts -= need
+            newPlus++
+        }
+        if (newPlus >= effectiveMaxPlus) newPts = 0
+
+        val upgraded = targetStack.copy(plus = newPlus, compositionPoints = newPts)
+        val mutableSlots = player.inventory.slots.toMutableList()
+        mutableSlots[targetSlotIndex] = upgraded
+        mutableSlots[materialSlotIndex] = if (stonePoints != null && materialStack.amount > 1) {
+            materialStack.copy(amount = materialStack.amount - 1)
+        } else {
+            null
+        }
+        val updatedPlayer = player.copy(inventory = player.inventory.copy(slots = mutableSlots))
+        players[characterId] = updatedPlayer
+
+        val upgradedName = ItemRollText.displayName(targetDef, upgraded.rolls, game.definition.loot, upgraded.plus)
+        val progressMsg = if (newPlus >= effectiveMaxPlus) {
+            "$upgradedName reached maximum +$effectiveMaxPlus!"
+        } else {
+            "$upgradedName (+$gained pts: $newPts/${neededFor(newPlus)} toward +${newPlus + 1})"
+        }
+        return listOf(
+            WorldSimulationEvent.CharacterUpdated(updatedPlayer),
+            tellPlayer(updatedPlayer, progressMsg, "GOOD")
+        )
+    }
+
     if (game.definition.gearUpgrade?.enhancement != null) {
         return warn("Gear is enhanced with materials at the Gear Master, not merged.")
     }

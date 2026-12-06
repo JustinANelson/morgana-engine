@@ -458,6 +458,8 @@ data class ItemStack(
     val rolls: ItemRolls? = null,
     /** Plus enhancement level (+1..+12) gained by merging gear. */
     val plus: Int = 0,
+    /** Accumulated composition progress points toward the next `+` level. */
+    val compositionPoints: Int = 0,
     /** One entry per socket: 0 for an empty socket, otherwise the id of the gem item socketed into it. */
     val sockets: List<Int> = emptyList()
 ) {
@@ -465,6 +467,7 @@ data class ItemStack(
         require(itemId > 0) { "ItemStack itemId must be positive (got $itemId)" }
         require(amount > 0) { "ItemStack amount must be positive (got $amount)" }
         require(plus in 0..MAX_PLUS) { "ItemStack plus must be between 0 and $MAX_PLUS (got $plus)" }
+        require(compositionPoints >= 0) { "ItemStack compositionPoints must be non-negative (got $compositionPoints)" }
         require(sockets.size <= MAX_SOCKETS && sockets.none { it < 0 }) { "ItemStack sockets must be at most $MAX_SOCKETS ids that are 0 or more" }
     }
 

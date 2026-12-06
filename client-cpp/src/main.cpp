@@ -260,6 +260,7 @@ struct AppContext {
     bool inventoryOpen = false;
     int selectedInvSlot = -1;
     int hoveredInvSlot = -1;
+    int composeTargetSlot = -1;
     int selectedBankSlot = -1;
     float localHpTrail = 1.0f;
     float targetHpTrail = 1.0f;
@@ -868,6 +869,7 @@ struct AppContext {
         if (!inventoryOpen) {
             selectedInvSlot = -1;
             hoveredInvSlot = -1;
+            composeTargetSlot = -1;
         }
     }
 
@@ -2114,9 +2116,10 @@ struct AppContext {
         const bool bankOpen = worldState.bankOpen;
         const bool guildBankOpen = worldState.guildBankOpen;
         const bool invActionSplit = (shopOpen || bankOpen || guildBankOpen);
-        const SDL_FRect invUseRect{invRect.x + 12.0f, invRect.y + invRect.h - 42.0f, invActionSplit ? 92.0f : 128.0f, 32.0f};
-        const SDL_FRect invSellRect{invRect.x + 110.0f, invRect.y + invRect.h - 42.0f, 76.0f, 32.0f};
-        const SDL_FRect invDropRect{invRect.x + (invActionSplit ? 192.0f : 148.0f), invRect.y + invRect.h - 42.0f, invActionSplit ? 82.0f : 92.0f, 32.0f};
+        const SDL_FRect invUseRect{invRect.x + 12.0f, invRect.y + invRect.h - 42.0f, 88.0f, 32.0f};
+        const SDL_FRect invSellRect{invRect.x + 106.0f, invRect.y + invRect.h - 42.0f, 80.0f, 32.0f};
+        const SDL_FRect invComposeRect{invRect.x + 106.0f, invRect.y + invRect.h - 42.0f, 88.0f, 32.0f};
+        const SDL_FRect invDropRect{invRect.x + (invActionSplit ? 192.0f : 200.0f), invRect.y + invRect.h - 42.0f, invActionSplit ? 82.0f : 76.0f, 32.0f};
 
         const float charW = std::min(320.0f, static_cast<float>(sw) - 20.0f);
         const float charH = std::min(340.0f, static_cast<float>(sh) - 24.0f);
@@ -2831,6 +2834,15 @@ struct AppContext {
                     const int row = i / 5;
                     const SDL_FRect slotRect{gridX + col * 52.0f, gridY + row * 52.0f, 46.0f, 46.0f};
                     if (pointInRect(mx, my, slotRect)) {
+                        if (composeTargetSlot >= 0) {
+                            if (i != composeTargetSlot &&
+                                i < static_cast<int>(worldState.inventorySlots.size()) &&
+                                worldState.inventorySlots[static_cast<std::size_t>(i)].has_value() &&
+                                online && ws.isConnected()) {
+                                ws.sendText(protocol::encodeClientJson(protocol::MergeGearPacket{composeTargetSlot, i}));
+                            }
+                            composeTargetSlot = -1;
+                        }
                         selectedInvSlot = i;
                         return;
                     }
@@ -2838,7 +2850,11 @@ struct AppContext {
                 if (selectedInvSlot >= 0 && selectedInvSlot < static_cast<int>(worldState.inventorySlots.size()) &&
                     worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)].has_value()) {
                     if (pointInRect(mx, my, invUseRect) && online && ws.isConnected()) {
+                        composeTargetSlot = -1;
                         ws.sendText(protocol::encodeClientJson(protocol::UseInventorySlotPacket{selectedInvSlot}));
+                        return;
+                    } else if (!invActionSplit && pointInRect(mx, my, invComposeRect)) {
+                        composeTargetSlot = (composeTargetSlot == selectedInvSlot) ? -1 : selectedInvSlot;
                         return;
                     } else if (shopOpen && pointInRect(mx, my, invSellRect) && online && ws.isConnected()) {
                         ws.sendText(protocol::encodeClientJson(protocol::ShopSellPacket{worldState.activeShopId, selectedInvSlot, 1}));
@@ -4569,16 +4585,21 @@ struct AppContext {
                     drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + invRect.h - 66.0f, 1.0f, itemName + " (" + std::to_string(price) + "g)");
                     drawPanel(renderer, invUseRect, 40, 108, 72, 245);
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                    drawScaledDebugText(renderer, invUseRect.x + (invActionSplit ? 12.0f : 16.0f), invUseRect.y + 12.0f, 1.0f, invActionSplit ? "Use/Eq" : "Use / Equip");
+                    drawScaledDebugText(renderer, invUseRect.x + 12.0f, invUseRect.y + 12.0f, 1.0f, "Use/Eq");
                     if (shopOpen || bankOpen || guildBankOpen) {
                         const bool dep = (bankOpen || guildBankOpen);
                         drawPanel(renderer, invSellRect, dep ? 46 : 138, dep ? 92 : 102, dep ? 148 : 34, 245);
                         SDL_SetRenderDrawColor(renderer, 255, 248, 220, 255);
                         drawScaledDebugText(renderer, invSellRect.x + (dep ? 10.0f : 20.0f), invSellRect.y + 12.0f, 1.0f, dep ? "Deposit" : "Sell");
+                    } else {
+                        const bool picking = (composeTargetSlot == selectedInvSlot);
+                        drawPanel(renderer, invComposeRect, picking ? 148 : 56, picking ? 106 : 78, picking ? 34 : 134, 245);
+                        SDL_SetRenderDrawColor(renderer, 255, 248, 220, 255);
+                        drawScaledDebugText(renderer, invComposeRect.x + 12.0f, invComposeRect.y + 12.0f, 1.0f, picking ? "Pick +1" : "Compose");
                     }
                     drawPanel(renderer, invDropRect, 118, 46, 52, 245);
                     SDL_SetRenderDrawColor(renderer, 255, 235, 235, 255);
-                    drawScaledDebugText(renderer, invDropRect.x + 22.0f, invDropRect.y + 12.0f, 1.0f, "Drop");
+                    drawScaledDebugText(renderer, invDropRect.x + 18.0f, invDropRect.y + 12.0f, 1.0f, "Drop");
                 }
 
                 const int tipSlotIdx = (hoveredInvSlot >= 0) ? hoveredInvSlot : selectedInvSlot;
@@ -4612,6 +4633,35 @@ struct AppContext {
 
                         struct StatLine { std::string text; Uint8 r; Uint8 g; Uint8 b; };
                         std::vector<StatLine> statLines;
+                        if (!tipSlot.rarity.empty() && tipSlot.rarity != "normal") {
+                            std::string rLabel = tipSlot.rarity;
+                            rLabel[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(rLabel[0])));
+                            Uint8 rr = 229, rg = 231, rb = 235;
+                            if (tipSlot.rarity == "refined" || tipSlot.rarity == "magic") { rr = 96; rg = 165; rb = 250; }
+                            else if (tipSlot.rarity == "unique") { rr = 192; rg = 132; rb = 252; }
+                            else if (tipSlot.rarity == "elite") { rr = 239; rg = 68; rb = 68; }
+                            else if (tipSlot.rarity == "super" || tipSlot.rarity == "legendary") { rr = 250; rg = 204; rb = 21; }
+                            statLines.push_back({"Quality: " + rLabel, rr, rg, rb});
+                        }
+                        if (tipSlot.compositionPoints > 0) {
+                            statLines.push_back({"Comp: " + std::to_string(tipSlot.compositionPoints) + " pts", 140, 235, 255});
+                        }
+                        if (!tipSlot.sockets.empty()) {
+                            int filled = 0;
+                            std::string sockNames;
+                            for (std::size_t si = 0; si < tipSlot.sockets.size(); ++si) {
+                                if (si > 0) sockNames += ", ";
+                                const int gid = tipSlot.sockets[si];
+                                if (gid > 0) {
+                                    ++filled;
+                                    auto git = itemCatalog.find(gid);
+                                    sockNames += (git != itemCatalog.end()) ? git->second.name : ("Gem #" + std::to_string(gid));
+                                } else {
+                                    sockNames += "Empty";
+                                }
+                            }
+                            statLines.push_back({"Sockets " + std::to_string(filled) + "/" + std::to_string(tipSlot.sockets.size()) + ": " + sockNames, 250, 215, 130});
+                        }
                         if (def.levelReq > 1) {
                             const bool ok = worldState.localLevel >= def.levelReq;
                             statLines.push_back({"Req Lv." + std::to_string(def.levelReq), ok ? Uint8(165) : Uint8(255), ok ? Uint8(220) : Uint8(115), ok ? Uint8(175) : Uint8(115)});

@@ -14,6 +14,8 @@ data class GearUpgradeDefinition(
     val maxSockets: Int = 2,
     /** The `+` enhancement ladder (the `ENHANCE` upgrade): guaranteed steps, then chancy steps with pity. Null = no enhancing. */
     val enhancement: EnhancementDefinition? = null,
+    /** Deterministic Conquer-style `+1..+12` composition points fed by any same-slot fodder or composition stones. */
+    val composition: CompositionDefinition? = null,
     /** Chance, pity and socket rules for raising an item's quality (the `UPGRADE_QUALITY` upgrade). Null = the event's own `successPercent`. */
     val quality: QualityUpgradeDefinition? = null,
     /**
@@ -77,6 +79,15 @@ data class EnhancementDefinition(
     val failDurabilityLoss: Int = 0,
     /** A failed attempt for this `+` level or higher also drops the gear one `+` level (0 = a failure never drops a level). */
     val dropPlusOnFailFrom: Int = 0
+)
+
+@Serializable
+data class CompositionDefinition(
+    val enabled: Boolean = true,
+    val maxPlus: Int = com.morgana.domain.item.ItemStack.MAX_PLUS,
+    val pointsForNextPlus: List<Int> = listOf(10, 20, 40, 80, 160, 320, 600, 1000, 1600, 2400, 3600, 5000),
+    val fodderPointsByPlus: List<Int> = listOf(2, 10, 30, 70, 150, 310, 630, 1230, 2230, 3830, 6230, 9830),
+    val stonePointsByItemId: Map<Int, Int> = emptyMap()
 )
 
 @Serializable

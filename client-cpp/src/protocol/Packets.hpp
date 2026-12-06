@@ -176,6 +176,9 @@ struct InventorySlot {
     int itemId = 0;
     int amount = 1;
     int plus = 0;
+    std::string rarity;
+    int compositionPoints = 0;
+    std::vector<int> sockets;
 };
 
 struct HotbarSlot {
@@ -503,6 +506,11 @@ struct SwapInventorySlotsPacket {
     int toSlot = 0;
 };
 
+struct MergeGearPacket {
+    int targetSlotIndex = 0;
+    int materialSlotIndex = 0;
+};
+
 struct SelectDialogueChoicePacket {
     int eventId = 0;
     int choiceIndex = -1;
@@ -653,6 +661,7 @@ using ClientPacket = std::variant<
     SetHotbarSlotPacket,
     ShopBuybackPacket,
     SwapInventorySlotsPacket,
+    MergeGearPacket,
     SelectDialogueChoicePacket,
     SendChatPacket,
     PingPacket,
