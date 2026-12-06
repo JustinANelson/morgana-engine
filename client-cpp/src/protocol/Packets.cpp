@@ -1128,6 +1128,9 @@ ServerPacket decodeServerJson(const std::string& payload) {
                 if (jm.contains("groundItems") && jm["groundItems"].is_array()) {
                     for (const auto& jg : jm["groundItems"]) nme.groundItems.push_back(parseGroundItem(jg));
                 }
+                if (jm.contains("resources") && jm["resources"].is_array()) {
+                    for (const auto& jr : jm["resources"]) nme.resources.push_back(parseResource(jr));
+                }
                 p.maps.push_back(std::move(nme));
             }
         }

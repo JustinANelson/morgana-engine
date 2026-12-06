@@ -345,7 +345,8 @@ data class NeighborMapEntities(
     val mapId: Int,
     val npcs: List<MapNpcInstance> = emptyList(),
     val players: List<PublicPlayerSnapshot> = emptyList(),
-    val groundItems: List<MapGroundItem> = emptyList()
+    val groundItems: List<MapGroundItem> = emptyList(),
+    val resources: List<MapResourceState> = emptyList()
 )
 
 /**

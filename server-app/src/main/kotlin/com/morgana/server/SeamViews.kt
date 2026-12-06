@@ -40,8 +40,11 @@ class SeamViews(
             val items = simulation.mapGroundItems[neighborId].orEmpty()
                 .filter { inRange(it.tileX, it.tileY, nm.width, nm.height) }
                 .sortedBy { it.instanceId }
-            if (npcs.isNotEmpty() || players.isNotEmpty() || items.isNotEmpty()) {
-                result.add(NeighborMapEntities(neighborId, npcs, players, items))
+            val resources = simulation.mapResources[neighborId].orEmpty().values
+                .filter { inRange(it.tileX, it.tileY, nm.width, nm.height) }
+                .sortedWith(compareBy({ it.tileY }, { it.tileX }))
+            if (npcs.isNotEmpty() || players.isNotEmpty() || items.isNotEmpty() || resources.isNotEmpty()) {
+                result.add(NeighborMapEntities(neighborId, npcs, players, items, resources))
             }
         }
 
@@ -68,7 +71,12 @@ class SeamViews(
             val players = simulation.players.values.filter { it.position.mapId == other.id && near(it.position.tileX, it.position.tileY) }
                 .sortedBy { it.id }.map(toPublic)
             val items = simulation.mapGroundItems[other.id].orEmpty().filter { near(it.tileX, it.tileY) }.sortedBy { it.instanceId }
-            if (npcs.isNotEmpty() || players.isNotEmpty() || items.isNotEmpty()) result.add(NeighborMapEntities(other.id, npcs, players, items))
+            val resources = simulation.mapResources[other.id].orEmpty().values
+                .filter { near(it.tileX, it.tileY) }
+                .sortedWith(compareBy({ it.tileY }, { it.tileX }))
+            if (npcs.isNotEmpty() || players.isNotEmpty() || items.isNotEmpty() || resources.isNotEmpty()) {
+                result.add(NeighborMapEntities(other.id, npcs, players, items, resources))
+            }
         }
         return result
     }

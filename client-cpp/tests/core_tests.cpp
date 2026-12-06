@@ -1264,17 +1264,24 @@ static void testContentFormSession() {
 }
 
 static void testSeamMotionAndAudioFeedback() {
+    protocol::AuthenticatePacket authPkt;
+    assert(std::find(authPkt.capabilities.begin(), authPkt.capabilities.end(), "soft_seams") != authPkt.capabilities.end());
+    protocol::ResumeSessionPacket resPkt;
+    assert(std::find(resPkt.capabilities.begin(), resPkt.capabilities.end(), "soft_seams") != resPkt.capabilities.end());
+
     state::WorldState ws;
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_map_snapshot", "activeMapId": 27, "serverTick": 1})"), 1000);
     ws.apply(protocol::decodeServerJson(R"({
         "pkt": "s_seam_view",
         "maps": [{
             "mapId": 28,
-            "npcs": [{"instanceId": "n1", "npcId": 2, "name": "Wolf", "spriteId": 2, "tileX": 2, "tileY": 10, "subPixel": true, "pixelX": 64.0, "pixelY": 320.0, "alive": true, "hp": 20, "maxHp": 20}]
+            "npcs": [{"instanceId": "n1", "npcId": 2, "name": "Wolf", "spriteId": 2, "tileX": 2, "tileY": 10, "subPixel": true, "pixelX": 64.0, "pixelY": 320.0, "alive": true, "hp": 20, "maxHp": 20}],
+            "resources": [{"tileX": 4, "tileY": 12, "resourceId": 5, "remainingHarvests": 3, "depleted": false}]
         }]
     })"), 1050);
     assert(ws.seamMotion.contains("n:n1"));
     assert(std::abs(ws.seamMotion.at("n:n1").visX - 2.0f) < 0.01f);
+    assert(ws.seamMaps.size() == 1 && ws.seamMaps[0].resources.size() == 1 && ws.seamMaps[0].resources[0].resourceId == 5);
 
     ws.apply(protocol::decodeServerJson(R"({
         "pkt": "s_seam_view",

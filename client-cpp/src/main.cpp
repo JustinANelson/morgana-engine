@@ -296,8 +296,7 @@ struct AppContext {
     std::string lastSkillSyncJson;
     std::string selectedTargetId;
     int craftScrollOffset = 0;
-    SDL_Texture* minimapTex = nullptr;
-    int minimapMapId = -1;
+    std::unordered_map<int, SDL_Texture*> minimapTextures;
 
     std::optional<protocol::CharacterAppearanceCatalog> appearanceCatalog;
     protocol::CharacterAppearanceChoice choice;
@@ -374,21 +373,21 @@ struct AppContext {
     }
 
     void clearMinimap() {
-        if (minimapTex) {
-            SDL_DestroyTexture(minimapTex);
-            minimapTex = nullptr;
+        for (auto& [_, tex] : minimapTextures) {
+            if (tex) SDL_DestroyTexture(tex);
         }
-        minimapMapId = -1;
+        minimapTextures.clear();
     }
 
-    void ensureMinimapTexture() {
-        if (map.width <= 0 || map.height <= 0 || !assets) return;
-        if (minimapTex && minimapMapId == map.id) return;
-        clearMinimap();
-        render::RgbaBuffer buf(map.width, map.height);
-        for (int y = 0; y < map.height; ++y) {
-            for (int x = 0; x < map.width; ++x) {
-                const auto* cell = map.cellAt(x, y);
+    SDL_Texture* ensureMinimapFor(const world::MapDefinition& m) {
+        if (m.width <= 0 || m.height <= 0 || !assets) return nullptr;
+        if (auto it = minimapTextures.find(m.id); it != minimapTextures.end() && it->second != nullptr) {
+            return it->second;
+        }
+        render::RgbaBuffer buf(m.width, m.height);
+        for (int y = 0; y < m.height; ++y) {
+            for (int x = 0; x < m.width; ++x) {
+                const auto* cell = m.cellAt(x, y);
                 std::uint32_t col = 0x101624FFu;
                 if (cell) {
                     if (cell->blocked) {
@@ -397,11 +396,12 @@ struct AppContext {
                         col = 0x3E6B48FFu;
                     }
                 }
-                buf.pixels[static_cast<std::size_t>(y * map.width + x)] = col;
+                buf.pixels[static_cast<std::size_t>(y * m.width + x)] = col;
             }
         }
-        minimapTex = assets->createNearestTexture(buf);
-        minimapMapId = map.id;
+        SDL_Texture* tex = assets->createNearestTexture(buf);
+        if (tex) minimapTextures[m.id] = tex;
+        return tex;
     }
 
     void syncWindowTitle() {
@@ -4147,6 +4147,18 @@ struct AppContext {
                 }
             }
 
+            std::unordered_map<std::string, protocol::MapResourceState> renderResources = worldState.resources;
+            for (const auto& sm : worldState.seamMaps) {
+                auto oit = worldState.neighborOffsets.find(sm.mapId);
+                if (oit == worldState.neighborOffsets.end()) continue;
+                for (const auto& sr : sm.resources) {
+                    protocol::MapResourceState shifted = sr;
+                    shifted.tileX += oit->second.dx;
+                    shifted.tileY += oit->second.dy;
+                    renderResources["s:" + std::to_string(sm.mapId) + ":" + std::to_string(sr.tileX) + "," + std::to_string(sr.tileY)] = std::move(shifted);
+                }
+            }
+
             const float density = SDL_GetWindowDisplayScale(window);
             const int zoomScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
             render::RenderWorldExtras extras{
@@ -4157,7 +4169,7 @@ struct AppContext {
                 &worldState.bossTelegraphs,
                 &worldState.skillEffects,
                 &worldState.healthOrbs,
-                &worldState.resources,
+                &renderResources,
                 &worldState.activeAnimations,
                 &animationCatalog,
                 &worldState.worldObjects,
@@ -4981,43 +4993,114 @@ struct AppContext {
                 }
             }
 
-            // Top-right Minimap
+            // Top-right Seamless Player-Centered Minimap
             if (minimapVisible && !inventoryOpen && map.width > 0 && map.height > 0) {
-                ensureMinimapTexture();
-                if (minimapTex) {
+                if (SDL_Texture* activeMm = ensureMinimapFor(map)) {
                     const float mmSize = (sh < 520) ? 96.0f : 128.0f;
                     const SDL_FRect mmBox{static_cast<float>(sw) - mmSize - 16.0f, 58.0f, mmSize + 8.0f, mmSize + 8.0f};
                     drawPanel(renderer, mmBox, 10, 14, 22, 200);
                     const SDL_FRect mmDst{mmBox.x + 4.0f, mmBox.y + 4.0f, mmSize, mmSize};
-                    SDL_RenderTexture(renderer, minimapTex, nullptr, &mmDst);
-                    const float sxScale = mmSize / static_cast<float>(map.width);
-                    const float syScale = mmSize / static_cast<float>(map.height);
-                    for (const auto& [_, ne] : worldState.npcs) {
-                        if (!ne.alive) continue;
+                    const SDL_Rect mmClip{
+                        static_cast<int>(std::floor(mmDst.x)),
+                        static_cast<int>(std::floor(mmDst.y)),
+                        static_cast<int>(std::ceil(mmDst.w)),
+                        static_cast<int>(std::ceil(mmDst.h))
+                    };
+                    SDL_SetRenderClipRect(renderer, &mmClip);
+                    constexpr float kRadarRadiusTiles = 42.0f;
+                    const float pxPerTile = mmSize / (kRadarRadiusTiles * 2.0f);
+                    const float meCx = mmDst.x + mmSize * 0.5f;
+                    const float meCy = mmDst.y + mmSize * 0.5f;
+                    auto toMm = [&](float tx, float ty) -> std::pair<float, float> {
+                        return {meCx + (tx - localTileX) * pxPerTile, meCy + (ty - localTileY) * pxPerTile};
+                    };
+
+                    // Draw cached neighbor maps first, then current map
+                    for (const auto& nb : nbDraws) {
+                        if (!nb.map || nb.map->width <= 0 || nb.map->height <= 0) continue;
+                        if (SDL_Texture* nbTex = ensureMinimapFor(*nb.map)) {
+                            auto [nx, ny] = toMm(static_cast<float>(nb.dx), static_cast<float>(nb.dy));
+                            SDL_FRect nbRect{nx, ny, static_cast<float>(nb.map->width) * pxPerTile, static_cast<float>(nb.map->height) * pxPerTile};
+                            SDL_RenderTexture(renderer, nbTex, nullptr, &nbRect);
+                        }
+                    }
+                    auto [mx0, my0] = toMm(0.0f, 0.0f);
+                    SDL_FRect curRect{mx0, my0, static_cast<float>(map.width) * pxPerTile, static_cast<float>(map.height) * pxPerTile};
+                    SDL_RenderTexture(renderer, activeMm, nullptr, &curRect);
+
+                    // Resource nodes (on-map + seamless neighbors)
+                    for (const auto& [_, res] : renderResources) {
+                        if (res.depleted) continue;
+                        auto [rx, ry] = toMm(static_cast<float>(res.tileX) + 0.5f, static_cast<float>(res.tileY) + 0.5f);
+                        SDL_SetRenderDrawColor(renderer, 90, 210, 125, 220);
+                        SDL_FRect rDot{rx - 1.0f, ry - 1.0f, 2.0f, 2.0f};
+                        SDL_RenderFillRect(renderer, &rDot);
+                    }
+
+                    // NPCs on current map + seamless neighbors
+                    auto drawNpcDot = [&](float vx, float vy, const state::NpcEntity& ne) {
                         if (isHostileNpc(ne)) {
                             SDL_SetRenderDrawColor(renderer, colorblindPalette ? 245 : 235, colorblindPalette ? 132 : 78, colorblindPalette ? 32 : 78, 255);
                         } else {
                             SDL_SetRenderDrawColor(renderer, colorblindPalette ? 96 : 250, colorblindPalette ? 200 : 205, colorblindPalette ? 255 : 85, 255);
                         }
-                        SDL_FRect dot{mmDst.x + ne.visX * sxScale - 1.5f, mmDst.y + ne.visY * syScale - 1.5f, 3.0f, 3.0f};
+                        auto [nx, ny] = toMm(vx + 0.5f, vy + 0.5f);
+                        SDL_FRect dot{nx - 1.5f, ny - 1.5f, 3.0f, 3.0f};
                         SDL_RenderFillRect(renderer, &dot);
+                    };
+                    for (const auto& [_, ne] : worldState.npcs) {
+                        if (!ne.alive) continue;
+                        drawNpcDot(ne.visX, ne.visY, ne);
                     }
+                    for (const auto& sm : worldState.seamMaps) {
+                        auto oit = worldState.neighborOffsets.find(sm.mapId);
+                        if (oit == worldState.neighborOffsets.end()) continue;
+                        const float odx = static_cast<float>(oit->second.dx);
+                        const float ody = static_cast<float>(oit->second.dy);
+                        for (const auto& sn : sm.npcs) {
+                            if (!sn.alive) continue;
+                            const auto mit = worldState.seamMotion.find("n:" + sn.instanceId);
+                            const float vx = (mit != worldState.seamMotion.end() ? mit->second.visX : (sn.subPixel ? sn.pixelX / 32.0f : static_cast<float>(sn.tileX))) + odx;
+                            const float vy = (mit != worldState.seamMotion.end() ? mit->second.visY : (sn.subPixel ? sn.pixelY / 32.0f : static_cast<float>(sn.tileY))) + ody;
+                            state::NpcEntity tmp;
+                            tmp.npcId = sn.npcId;
+                            tmp.name = sn.name;
+                            drawNpcDot(vx, vy, tmp);
+                        }
+                        for (const auto& sp : sm.players) {
+                            const auto mit = worldState.seamMotion.find("p:" + sp.characterId);
+                            const float px = (mit != worldState.seamMotion.end() ? mit->second.visX : (sp.position.subPixel ? sp.position.pixelX / 32.0f : static_cast<float>(sp.position.tileX))) + odx;
+                            const float py = (mit != worldState.seamMotion.end() ? mit->second.visY : (sp.position.subPixel ? sp.position.pixelY / 32.0f : static_cast<float>(sp.position.tileY))) + ody;
+                            auto [dx, dy] = toMm(px + 0.5f, py + 0.5f);
+                            SDL_SetRenderDrawColor(renderer, 110, 240, 140, 255);
+                            SDL_FRect dot{dx - 2.0f, dy - 2.0f, 4.0f, 4.0f};
+                            SDL_RenderFillRect(renderer, &dot);
+                        }
+                    }
+
                     const Uint8 qPulse = static_cast<Uint8>(185.0f + 70.0f * std::sin(static_cast<float>(nowMs) * 0.008f));
                     for (const auto& qg : worldState.questGuides) {
-                        if (qg.mapId != 0 && qg.mapId != map.id) continue;
+                        float qx = static_cast<float>(qg.tileX);
+                        float qy = static_cast<float>(qg.tileY);
+                        if (qg.mapId != 0 && qg.mapId != map.id) {
+                            auto oit = worldState.neighborOffsets.find(qg.mapId);
+                            if (oit == worldState.neighborOffsets.end()) continue;
+                            qx += static_cast<float>(oit->second.dx);
+                            qy += static_cast<float>(oit->second.dy);
+                        }
+                        auto [gx, gy] = toMm(qx + 0.5f, qy + 0.5f);
                         SDL_SetRenderDrawColor(renderer, 255, 224, 92, qPulse);
-                        SDL_FRect qDot{mmDst.x + static_cast<float>(qg.tileX) * sxScale - 2.5f,
-                                       mmDst.y + static_cast<float>(qg.tileY) * syScale - 2.5f, 5.0f, 5.0f};
+                        SDL_FRect qDot{gx - 2.5f, gy - 2.5f, 5.0f, 5.0f};
                         SDL_RenderFillRect(renderer, &qDot);
                     }
                     for (const auto& [pid, pe] : worldState.players) {
                         if (pid == worldState.localCharacterId) continue;
+                        auto [px, py] = toMm(pe.visX + 0.5f, pe.visY + 0.5f);
                         SDL_SetRenderDrawColor(renderer, 110, 240, 140, 255);
-                        SDL_FRect dot{mmDst.x + pe.visX * sxScale - 2.0f, mmDst.y + pe.visY * syScale - 2.0f, 4.0f, 4.0f};
+                        SDL_FRect dot{px - 2.0f, py - 2.0f, 4.0f, 4.0f};
                         SDL_RenderFillRect(renderer, &dot);
                     }
-                    const float meCx = mmDst.x + localTileX * sxScale;
-                    const float meCy = mmDst.y + localTileY * syScale;
+
                     SDL_SetRenderDrawColor(renderer, 80, 235, 255, 255);
                     SDL_FRect meDot{meCx - 2.5f, meCy - 2.5f, 5.0f, 5.0f};
                     SDL_RenderFillRect(renderer, &meDot);
@@ -5032,6 +5115,7 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
                     SDL_FRect fPip{meCx + fx - 1.5f, meCy + fy - 1.5f, 3.0f, 3.0f};
                     SDL_RenderFillRect(renderer, &fPip);
+                    SDL_SetRenderClipRect(renderer, nullptr);
 
                     // Compact zone + coordinate badge tucked beneath minimap
                     const std::string zoneName = map.name.empty() ? ("Map " + std::to_string(map.id)) : map.name;

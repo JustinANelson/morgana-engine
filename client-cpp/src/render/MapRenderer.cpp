@@ -408,11 +408,15 @@ void MapRenderer::render(
         }
     }
 
-    // Resource nodes (subtle gatherable markers)
+    // Resource nodes (subtle gatherable markers, including seamless neighbor maps)
     if (extras.resources && !extras.resources->empty()) {
+        const int rx0 = static_cast<int>(std::floor(camX / ts)) - 1;
+        const int ry0 = static_cast<int>(std::floor(camY / ts)) - 1;
+        const int rx1 = static_cast<int>(std::ceil((camX + viewWorldW) / ts)) + 1;
+        const int ry1 = static_cast<int>(std::ceil((camY + viewWorldH) / ts)) + 1;
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         for (const auto& [_, res] : *extras.resources) {
-            if (res.tileX < x0 || res.tileX > x1 || res.tileY < y0 || res.tileY > y1) continue;
+            if (res.tileX < rx0 || res.tileX > rx1 || res.tileY < ry0 || res.tileY > ry1) continue;
             const float rx = std::round((static_cast<float>(res.tileX) * ts - camX) * scale);
             const float ry = std::round((static_cast<float>(res.tileY) * ts - camY) * scale);
             const float rsz = ts * scale;

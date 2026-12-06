@@ -271,6 +271,7 @@ struct NeighborMapEntities {
     std::vector<MapNpcInstance> npcs;
     std::vector<PublicPlayerSnapshot> players;
     std::vector<GroundItem> groundItems;
+    std::vector<MapResourceState> resources;
 };
 
 struct PartyState {
@@ -393,13 +394,13 @@ struct AuthenticatePacket {
     int requestedClassId = 1;
     int requestedSpriteId = 1;
     int protocolVersion = PROTOCOL_VERSION;
-    std::vector<std::string> capabilities = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui", "art_v2", "character_art"};
+    std::vector<std::string> capabilities = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui", "art_v2", "character_art", "soft_seams"};
 };
 
 struct ResumeSessionPacket {
     std::string token;
     int protocolVersion = PROTOCOL_VERSION;
-    std::vector<std::string> capabilities = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui", "art_v2", "character_art"};
+    std::vector<std::string> capabilities = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui", "art_v2", "character_art", "soft_seams"};
 };
 
 struct ChooseCharacterPacket {
