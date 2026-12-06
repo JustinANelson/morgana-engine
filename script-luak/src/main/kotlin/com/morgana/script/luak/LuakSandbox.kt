@@ -553,6 +553,14 @@ object LuakSandbox {
             }
         })
 
+        // world.set_run_seed(player_id, seed): the seed of the next generated floor this player opens, as `/seed`; 0 clears it.
+        world.set("set_run_seed", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                effectsOut.add(ScriptEffect.SetRunSeed(args.checkjstring(1), args.checklong(2)))
+                return LuaValue.NIL
+            }
+        })
+
         world.set("award_xp", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 val playerId = args.checkjstring(1)

@@ -252,6 +252,10 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             players[player.id] = updated
             out.add(WorldSimulationEvent.CharacterUpdated(updated))
         }
+        is ScriptEffect.SetRunSeed -> {
+            if (players[effect.playerId] == null) return emptyList()
+            if (effect.seed == 0L) customRunSeeds.remove(effect.playerId) else customRunSeeds[effect.playerId] = effect.seed
+        }
         is ScriptEffect.ConsumeVital -> {
             val player = players[effect.playerId] ?: return emptyList()
             val cur = player.vitals[effect.vitalId] ?: return emptyList()

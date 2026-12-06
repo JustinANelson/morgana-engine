@@ -19,6 +19,8 @@ import com.morgana.domain.map.MapMoral
 import com.morgana.domain.map.TileAttribute
 import com.morgana.domain.map.WeightedSpawn
 import com.morgana.domain.replay.StateHasher
+import com.morgana.domain.script.ScriptCapability
+import com.morgana.domain.script.ScriptEffect
 import com.morgana.domain.sim.ModuleFlags
 import com.morgana.domain.sim.OptionalModule
 import com.morgana.domain.sim.SeededRandomSource
@@ -78,6 +80,26 @@ class RunLifecycleSystemTest {
     private fun WorldSimulation.enterDungeon() {
         movePlayer("h1", Direction.UP)
         stepTick()
+    }
+
+    @Test
+    fun `a script run seed builds the same floor as the same slash seed, and zero clears it`() {
+        val scripted = world()
+        val typed = world(seed = 555L)
+        scripted.applyScriptEffect(ScriptEffect.SetRunSeed("h1", 4242L))
+        typed.executeAdminSlashCommand("h1", "/seed 4242")
+        assertEquals(4242L, scripted.customRunSeeds["h1"])
+        scripted.enterDungeon()
+        typed.enterDungeon()
+        val map1 = scripted.maps[scripted.players["h1"]!!.position.mapId]!!
+        val map2 = typed.maps[typed.players["h1"]!!.position.mapId]!!
+        assertEquals(map1.cells, map2.cells, "set_run_seed and /seed give the same layout")
+
+        scripted.applyScriptEffect(ScriptEffect.SetRunSeed("h1", 0L))
+        assertNull(scripted.customRunSeeds["h1"])
+        scripted.applyScriptEffect(ScriptEffect.SetRunSeed("nobody", 7L))
+        assertFalse(scripted.customRunSeeds.containsKey("nobody"), "an unknown player gets no seed")
+        assertEquals(ScriptCapability.PROGRESSION, ScriptCapability.requiredCapability(ScriptEffect.SetRunSeed("h1", 1L)))
     }
 
     @Test

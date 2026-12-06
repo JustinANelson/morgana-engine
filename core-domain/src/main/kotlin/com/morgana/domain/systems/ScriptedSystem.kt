@@ -80,6 +80,7 @@ object ScriptedSystem :
         is ScriptEffect.RemoveStatus -> targetPlayerId == playerId
         is ScriptEffect.AwardExperience -> this.playerId == playerId
         is ScriptEffect.SetPlayerVariable -> this.playerId == playerId
+        is ScriptEffect.SetRunSeed -> this.playerId == playerId
         is ScriptEffect.ConsumeVital -> this.playerId == playerId
         else -> false
     }

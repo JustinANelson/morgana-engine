@@ -45,4 +45,22 @@ class PlayerVariableScriptTest {
         assertEquals("had 6", result.feedbackMessage)
         assertEquals(listOf<ScriptEffect>(ScriptEffect.SetPlayerVariable("p", "ammo", 5)), result.effects)
     }
+
+    @Test
+    fun `a command sets and clears the player's next run seed`() {
+        val runtime = LuakScriptRuntime()
+        val script = """
+            register.command("addr", "test", 0, function(player, args, world)
+              world.set_run_seed(player.id, 2147483646)
+              world.set_run_seed(player.id, 0)
+              return true
+            end)
+        """
+        assertTrue(runtime.loadModule("seed_test", script, View) is ScriptCompilationResult.Success)
+        val player = ScriptPlayerSnapshot(
+            id = "p", name = "P", mapId = 1, x = 1, y = 1, level = 1, attributes = emptyMap(), vitals = emptyMap(), accessLevel = 0
+        )
+        val result = runtime.registry.getCommand("addr")!!.handler(player, emptyList(), View)
+        assertEquals(listOf<ScriptEffect>(ScriptEffect.SetRunSeed("p", 2147483646L), ScriptEffect.SetRunSeed("p", 0L)), result.effects)
+    }
 }

@@ -171,6 +171,14 @@ sealed interface ScriptEffect {
     @Serializable
     data class SetPlayerVariable(val playerId: String, val name: String, val value: Int) : ScriptEffect
 
+    /**
+     * Sets the seed the next generated floor opened by [playerId] is built from, exactly as `/seed <number>` does
+     * (`WorldSimulation.customRunSeeds`); `0` clears it. It only takes effect when the game's `runs` rules are on and allow
+     * custom seeds. Lets a script turn something the player chose (words, a map item) into a repeatable layout.
+     */
+    @Serializable
+    data class SetRunSeed(val playerId: String, val seed: Long) : ScriptEffect
+
     /** Takes a world object away, with [reason] for observers. */
     @Serializable
     data class RemoveObject(val id: String, val reason: String = "removed") : ScriptEffect

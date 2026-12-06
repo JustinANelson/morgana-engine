@@ -47,7 +47,7 @@ object ScriptCapability {
         is ScriptEffect.BroadcastMessage, is ScriptEffect.SendPlayerMessage -> MESSAGE
         is ScriptEffect.EmitFloatingText, is ScriptEffect.TriggerAnimation -> VISUAL
         is ScriptEffect.SpawnProjectile -> PROJECTILE
-        is ScriptEffect.AwardExperience, is ScriptEffect.SetPlayerVariable -> PROGRESSION
+        is ScriptEffect.AwardExperience, is ScriptEffect.SetPlayerVariable, is ScriptEffect.SetRunSeed -> PROGRESSION
         is ScriptEffect.ConsumeVital -> VITAL
         is ScriptEffect.SetState, is ScriptEffect.ScheduleOnce, is ScriptEffect.CancelSchedule,
         is ScriptEffect.PlaceObject, is ScriptEffect.RemoveObject, is ScriptEffect.DamageObject, is ScriptEffect.HealObject, is ScriptEffect.SetObjectData,
