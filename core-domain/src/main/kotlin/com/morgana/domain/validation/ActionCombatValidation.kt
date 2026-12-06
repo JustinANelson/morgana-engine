@@ -61,6 +61,9 @@ internal class ActionCombatValidation(
         val col = ContentCollection.ACTION_SKILLS
         val id = s.id
         range(col, id, "/levelReq", s.levelReq, 1, game.progression.maxLevel)
+        if (s.shortName.length > L.MAX_SHORT_NAME) {
+            error(col, id, "/shortName", "too_long", "shortName must be at most ${L.MAX_SHORT_NAME} characters (it labels a small skill button)")
+        }
         range(col, id, "/weaponProficiencyLevelReq", s.weaponProficiencyLevelReq, 0, game.weaponProficiency?.maxLevel ?: 99)
         if (s.ultimateStyle !in setOf("", "MELEE", "RANGED", "MAGIC")) {
             error(col, id, "/ultimateStyle", "invalid_enum", "ultimateStyle must be '', 'MELEE', 'RANGED', or 'MAGIC'")

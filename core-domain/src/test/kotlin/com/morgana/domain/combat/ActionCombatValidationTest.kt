@@ -58,6 +58,12 @@ class ActionCombatValidationTest {
         return found!!
     }
 
+    @Test
+    fun `a skill button label is at most eight characters`() {
+        assertTrue(validate(listOf(cut(1).copy(shortName = "Fan"))).none { it.pointer == "/shortName" })
+        validate(listOf(cut(1).copy(shortName = "Fan of Steel"))).at("too_long", "/shortName")
+    }
+
     private fun chain(vararg edges: ComboEdge, skills: List<Int> = listOf(1, 2, 3), entries: List<ComboEntry> = listOf(ComboEntry("LMB", 1))) =
         WeaponSetDefinition(id = 1, name = "Sword", skillIds = skills, entries = entries, edges = edges.toList())
 

@@ -214,6 +214,7 @@ struct AnimationSummary {
 struct ActionSkillSummary {
     int id = 0;
     std::string name;
+    std::string shortName;
     int iconId = 0;
     int levelReq = 1;
     int weaponProficiencyLevelReq = 0;
@@ -295,5 +296,10 @@ MapDefinition loadMapDefinition(const std::string& mapJsonPath);
 int findFirstMapId(const std::string& gameDir);
 ContentCatalog loadContentCatalog(const std::string& gameDir);
 std::pair<int, std::string> resolveCurrencyItem(const std::unordered_map<int, ItemSummary>& items);
+/**
+ * The label on a small skill button: the skill's `shortName`, else its name when it has at most 8 characters, else
+ * the first word of 4 to 8 letters ("Shoulder Charge" -> "Shoulder"), else the first 8 characters.
+ */
+std::string skillButtonLabel(const ActionSkillSummary& skill);
 
 } // namespace morgana::world

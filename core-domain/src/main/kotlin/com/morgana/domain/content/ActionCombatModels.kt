@@ -14,6 +14,8 @@ import kotlinx.serialization.Serializable
 /** Size limits shared by the validator and, later, the module, so a definition that validates is always cheap to step. */
 object ActionCombatLimits {
     const val MAX_PHASE_TICKS = 200
+    /** Longest [ActionSkillDefinition.shortName]: what fits on a small touch skill button. */
+    const val MAX_SHORT_NAME = 8
     const val MAX_SKILL_TICKS = 400
     const val MAX_COOLDOWN_TICKS = 100_000
     const val MAX_HITBOXES = 16
@@ -213,6 +215,8 @@ data class ActionSkillDefinition(
     val id: Int,
     val name: String,
     val description: String = "",
+    /** Label on a small skill button (touch radial, up to 8 characters); empty = the client shortens [name]. */
+    val shortName: String = "",
     val iconId: Int = 1,
     val levelReq: Int = 1,
     /** Minimum weapon proficiency level required to use this skill (0 = none). */

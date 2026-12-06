@@ -634,10 +634,26 @@ static void addAnimation(std::unordered_map<int, AnimationSummary>& catalog, con
     if (a.id > 0) catalog[a.id] = std::move(a);
 }
 
+std::string skillButtonLabel(const ActionSkillSummary& skill) {
+    constexpr std::size_t kMax = 8;
+    if (!skill.shortName.empty()) return skill.shortName.substr(0, kMax);
+    if (skill.name.size() <= kMax) return skill.name;
+    std::size_t start = 0;
+    while (start < skill.name.size()) {
+        std::size_t end = skill.name.find(' ', start);
+        if (end == std::string::npos) end = skill.name.size();
+        const std::size_t len = end - start;
+        if (len >= 4 && len <= kMax) return skill.name.substr(start, len);
+        start = end + 1;
+    }
+    return skill.name.substr(0, kMax);
+}
+
 static void addActionSkill(std::unordered_map<int, ActionSkillSummary>& catalog, const nlohmann::json& j) {
     ActionSkillSummary s;
     s.id = j.value("id", 0);
     s.name = j.value("name", "");
+    s.shortName = j.value("shortName", "");
     s.iconId = j.value("iconId", 0);
     s.levelReq = j.value("levelReq", 1);
     s.weaponProficiencyLevelReq = j.value("weaponProficiencyLevelReq", 0);

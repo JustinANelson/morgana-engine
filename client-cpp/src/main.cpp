@@ -2283,7 +2283,7 @@ struct AppContext {
                     int iconId = 0;
                     int reqLv = 0;
                     if (auto sit = actionSkillCatalog.find(sid); sit != actionSkillCatalog.end()) {
-                        if (!sit->second.name.empty()) lbl = sit->second.name.substr(0, 5);
+                        if (auto b = world::skillButtonLabel(sit->second); !b.empty()) lbl = b;
                         iconId = sit->second.iconId;
                         if (!isActionSkillUnlocked(sid)) {
                             reqLv = sit->second.weaponProficiencyLevelReq > 0 ? sit->second.weaponProficiencyLevelReq : sit->second.levelReq;

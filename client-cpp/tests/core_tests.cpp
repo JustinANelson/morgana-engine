@@ -168,6 +168,20 @@ static void testPaperdollComposer() {
     assert(own.pixels[1] == 0u);
 }
 
+static void testSkillButtonLabel() {
+    world::ActionSkillSummary s;
+    s.name = "Sidestep";
+    assert(world::skillButtonLabel(s) == "Sidestep");
+    s.name = "Shoulder Charge";
+    assert(world::skillButtonLabel(s) == "Shoulder");
+    s.name = "Fan of Steel";
+    assert(world::skillButtonLabel(s) == "Steel");
+    s.name = "Extraordinarily";
+    assert(world::skillButtonLabel(s) == "Extraord");
+    s.shortName = "Fan";
+    assert(world::skillButtonLabel(s) == "Fan");
+}
+
 static void testTrevenaDataLoad() {
     const std::string trevenaGame = "C:/Users/jnels/Projects/Trevena/game";
     if (!std::filesystem::exists(trevenaGame + "/game.json")) return;
@@ -1326,6 +1340,7 @@ int main() {
     testAssetSync();
     testProtocolPackets();
     testPaperdollComposer();
+    testSkillButtonLabel();
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();
