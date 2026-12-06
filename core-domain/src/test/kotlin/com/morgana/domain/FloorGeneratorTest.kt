@@ -3,6 +3,7 @@ package com.morgana.domain
 import com.morgana.domain.content.NpcDefinition
 import com.morgana.domain.entity.CharacterState
 import com.morgana.domain.item.ItemDefinition
+import com.morgana.domain.map.FloorAlgorithm
 import com.morgana.domain.map.FloorGeneration
 import com.morgana.domain.map.FloorGenerator
 import com.morgana.domain.map.MapCell
@@ -92,6 +93,24 @@ class FloorGeneratorTest {
         assertEquals(plain, FloorGeneration.generate(template(floor1, recipe(next = floor2).copy(features = emptyList(), featuresMin = 3, featuresMax = 3)), 1_000_000, 7L))
         val bad = FloorGeneration.problems(recipe(next = floor2).copy(features = listOf(WeightedSpawn(50, 0)), featuresMin = 3, featuresMax = 1))
         assertTrue(bad.any { it.first.contains("features") })
+    }
+
+    @Test
+    fun `featuresMin holds even when small rooms are crowded with monsters`() {
+        // An open arena's zones are 3x3; five monsters a zone leaves the random tries little room, so the generator falls
+        // back to the first free tile of the other rooms.
+        val crowded = recipe(next = floor2).copy(
+            algorithm = FloorAlgorithm.OPEN_ARENA, width = 56, height = 40,
+            monstersPerRoomMin = 5, monstersPerRoomMax = 5,
+            features = listOf(WeightedSpawn(50, 1)), featuresMin = 1, featuresMax = 1
+        )
+        for (seed in 1L..60L) {
+            val floor = FloorGeneration.generate(template(floor1, crowded), 1_000_000, seed)
+            val shrines = floor.map.npcSpawns.filter { it.npcId == 50 }
+            assertEquals(1, shrines.size, "seed $seed")
+            assertTrue(shrines.none { s -> floor.rooms[0].contains(s.spawnX, s.spawnY) }, "seed $seed: not in the arrival room")
+            assertTrue(walkable(floor.map, shrines.single().spawnX, shrines.single().spawnY), "seed $seed: on floor")
+        }
     }
 
     @Test

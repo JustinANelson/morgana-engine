@@ -295,11 +295,22 @@ object FloorGeneration {
             }
         }
 
-        // 5b. Room features (shrines and the like): one NPC each, in a room that is not the arrival room.
+        // 5b. Room features (shrines and the like): one NPC each, in a room that is not the arrival room. When the random
+        // tries miss (small rooms full of monsters), the first free tile of the other rooms is used, in order and without
+        // drawing random numbers, so `featuresMin` holds and floors that placed their features before are unchanged.
+        fun firstFreeTileOutside(arrival: FloorRoom): Pair<Int, Int>? {
+            for (room in rooms) {
+                if (room === arrival) continue
+                for (y in room.y until room.y + room.height) for (x in room.x until room.x + room.width) {
+                    if (floor[idx(x, y)] && taken.add(idx(x, y))) return x to y
+                }
+            }
+            return null
+        }
         if (g.features.isNotEmpty() && rooms.size > 1) {
             repeat(rng.nextIntInclusive(g.featuresMin, g.featuresMax)) {
                 val room = rooms[1 + rng.nextInt(rooms.size - 1)]
-                val (x, y) = freeTileIn(room) ?: return@repeat
+                val (x, y) = freeTileIn(room) ?: firstFreeTileOutside(rooms[0]) ?: return@repeat
                 spawns += MapNpcSpawnSlot(spawns.size, pick(rng, g.features) { it.weight }.npcId, x, y, respawnTicks = 0)
             }
         }

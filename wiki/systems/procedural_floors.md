@@ -29,7 +29,7 @@ An **instanced** map with a `"generator": { ... }` (`MapDefinition.generator`, a
 | `stairsTile` | MASK_1 tile on the stairs or exit. |
 | `monsters`, `monstersPerRoomMin/Max` | Weighted NPC ids; how many in each room except the arrival room. |
 | `loot`, `lootMin/Max` | Weighted `itemId` with `minAmount..maxAmount`; how many piles lie on the floor. |
-| `features`, `featuresMin`, `featuresMax` | Room features (2026-11-21): weighted NPCs with a dialogue event (a healing shrine, a peddler) placed once each in rooms after the arrival room, `featuresMin..featuresMax` per floor, never respawning. Random numbers are drawn only when `features` is not empty, so older recipes generate the same floors. |
+| `features`, `featuresMin`, `featuresMax` | Room features (2026-11-21): weighted NPCs with a dialogue event (a healing shrine, a peddler) placed once each in rooms after the arrival room, `featuresMin..featuresMax` per floor, never respawning; when the random tries miss (crowded rooms), the first free tile of the other non-arrival rooms is used, so `featuresMin` always holds while any such tile is free (2026-12-06). Random numbers are drawn only when `features` is not empty, so older recipes generate the same floors. |
 | `itemLevel` | 1..1000 (default 1): the item level gear on this floor rolls at, in a game with `loot` rules. Each piece of gear in a pile lies as its own rolled item ([loot rarities and affixes](/systems/loot_and_affixes.md)). |
 | `nextMapId` | The next floor's template (instanced, with a generator). `0` = this is the last floor. |
 | `exitMapId`, `exitX`, `exitY` | Where the last floor's exit leads (usually the hub). |
