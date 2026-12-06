@@ -6,6 +6,8 @@
 #include "core/ClientSettings.hpp"
 #include "core/GamepadProfile.hpp"
 #include "core/WorldZoom.hpp"
+#include "editor/MapEditSession.hpp"
+#include "editor/MapEditorUi.hpp"
 
 #ifndef MORGANA_CLIENT_VERSION
 #define MORGANA_CLIENT_VERSION "0.25.0"
@@ -323,6 +325,13 @@ struct AppContext {
     float footstepTimerSec = 0.0f;
     std::unordered_map<int, std::uint64_t> skillCooldownTotalMs;
     core::ClientLog clientLog;
+    bool editorMode = false;
+    bool editorStrokeActive = false;
+    bool editorStrokeSecondary = false;
+    int editorHoverTileX = -1;
+    int editorHoverTileY = -1;
+    editor::MapEditSession mapEditor;
+    editor::MapEditorUi editorUi;
 
     std::uint64_t lastMs = 0;
     float moveAccumSec = 0.0f;
@@ -1338,6 +1347,32 @@ struct AppContext {
         tvSafeArea = s.tvSafeArea;
         colorblindPalette = s.colorblindPalette;
         uiScale = s.uiScale;
+    }
+
+    void saveEditedMapToServer() {
+        if (!mapEditor.hasDraft() || !online || !ws.isConnected()) return;
+        nlohmann::json pkt{
+            {"pkt", "c_admin_save_map"},
+            {"map", world::serializeMapDefinition(mapEditor.draft())}
+        };
+        ws.sendText(pkt.dump());
+        mapEditor.markSaved();
+        map = mapEditor.draft();
+        clearMinimap();
+        clientLog.info("Sent c_admin_save_map for map " + std::to_string(map.id));
+    }
+
+    void saveEditedMapLocal() {
+        if (!mapEditor.hasDraft()) return;
+        const std::string outPath = formatMapPath(gameDir, mapEditor.draft().id);
+        std::ofstream out(outPath, std::ios::binary);
+        if (out) {
+            out << world::serializeMapDefinition(mapEditor.draft()).dump(2);
+            mapEditor.markSaved();
+            map = mapEditor.draft();
+            clearMinimap();
+            clientLog.info("Saved local map to " + outPath);
+        }
     }
 
     bool toggleMute() {
@@ -2718,6 +2753,9 @@ struct AppContext {
 
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
+            if (editorMode && screen == ClientScreen::IN_WORLD) {
+                editorUi.processEvent(ev);
+            }
             if (ev.type == SDL_EVENT_KEY_DOWN ||
                 (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.which != SDL_TOUCH_MOUSEID)) {
                 gamepadActive = false;
@@ -2867,6 +2905,24 @@ struct AppContext {
                     }
                 }
             } else if (ev.type == SDL_EVENT_MOUSE_MOTION && ev.motion.which != SDL_TOUCH_MOUSEID) {
+                if (editorMode) {
+                    const float density = SDL_GetWindowDisplayScale(window);
+                    const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
+                    const float scale = static_cast<float>(std::clamp(zScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+                    const float ts = static_cast<float>(std::max(1, map.tileSize));
+                    const float vw = static_cast<float>(sw) / scale;
+                    const float vh = static_cast<float>(sh) / scale;
+                    const float cx = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
+                    const float cy = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
+                    editorHoverTileX = static_cast<int>(std::floor((ev.motion.x / scale + cx) / ts));
+                    editorHoverTileY = static_cast<int>(std::floor((ev.motion.y / scale + cy) / ts));
+                    if (editorStrokeActive && !editorUi.wantCaptureMouse() &&
+                        mapEditor.tool != editor::MapEditorTool::RECTANGLE &&
+                        mapEditor.apply(editorHoverTileX, editorHoverTileY, editorStrokeSecondary)) {
+                        map = mapEditor.draft();
+                        clearMinimap();
+                    }
+                }
                 hoveredInvSlot = -1;
                 if (inventoryOpen && pointInRect(ev.motion.x, ev.motion.y, invRect)) {
                     const float gridX = invRect.x + 16.0f;
@@ -2881,6 +2937,45 @@ struct AppContext {
                         }
                     }
                 }
+            } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.which != SDL_TOUCH_MOUSEID && editorMode) {
+                if (!editorUi.wantCaptureMouse() &&
+                    (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT)) {
+                    const float density = SDL_GetWindowDisplayScale(window);
+                    const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
+                    const float scale = static_cast<float>(std::clamp(zScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+                    const float ts = static_cast<float>(std::max(1, map.tileSize));
+                    const float vw = static_cast<float>(sw) / scale;
+                    const float vh = static_cast<float>(sh) / scale;
+                    const float cx = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
+                    const float cy = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
+                    const int tx = static_cast<int>(std::floor((ev.button.x / scale + cx) / ts));
+                    const int ty = static_cast<int>(std::floor((ev.button.y / scale + cy) / ts));
+                    editorHoverTileX = tx;
+                    editorHoverTileY = ty;
+                    const bool sec = (ev.button.button == SDL_BUTTON_RIGHT);
+                    if (mapEditor.tool == editor::MapEditorTool::RECTANGLE) {
+                        mapEditor.beginRect(tx, ty, sec);
+                    } else {
+                        editorStrokeActive = true;
+                        editorStrokeSecondary = sec;
+                        mapEditor.beginStroke();
+                        if (mapEditor.apply(tx, ty, sec)) {
+                            map = mapEditor.draft();
+                            clearMinimap();
+                        }
+                    }
+                }
+            } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.which != SDL_TOUCH_MOUSEID && editorMode) {
+                if (mapEditor.hasRectAnchor()) {
+                    if (mapEditor.finishRect(editorHoverTileX, editorHoverTileY)) {
+                        map = mapEditor.draft();
+                        clearMinimap();
+                    }
+                }
+                if (editorStrokeActive) {
+                    mapEditor.endStroke();
+                    editorStrokeActive = false;
+                }
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
                 handleWorldTap(ev.button.x, ev.button.y);
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_RIGHT && ev.button.which != SDL_TOUCH_MOUSEID) {
@@ -2888,7 +2983,26 @@ struct AppContext {
             } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
                 handleWorldTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh));
             } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
-                if (worldState.activeTextInput.has_value()) {
+                if (ev.key.key == SDLK_F1 && !chatOpen && !worldState.activeTextInput.has_value()) {
+                    editorMode = !editorMode;
+                    editorStrokeActive = false;
+                    mapEditor.cancelRect();
+                    if (editorMode && (!mapEditor.hasDraft() || mapEditor.draft().id != map.id)) {
+                        mapEditor.load(map);
+                    }
+                } else if (editorMode && (ev.key.mod & SDL_KMOD_CTRL)) {
+                    if (ev.key.key == SDLK_Z && mapEditor.undo()) {
+                        map = mapEditor.draft();
+                        clearMinimap();
+                    } else if (ev.key.key == SDLK_Y && mapEditor.redo()) {
+                        map = mapEditor.draft();
+                        clearMinimap();
+                    } else if (ev.key.key == SDLK_S) {
+                        saveEditedMapToServer();
+                    }
+                } else if (editorMode && editorUi.wantCaptureKeyboard()) {
+                    // ImGui input field owns the keyboard.
+                } else if (worldState.activeTextInput.has_value()) {
                     const int eid = worldState.activeTextInput->eventId;
                     if (ev.key.key == SDLK_ESCAPE) {
                         worldState.activeTextInput.reset();
@@ -3715,6 +3829,60 @@ struct AppContext {
                 shakeOffY = (std::cos(tS * 2.3f) * shakeIntensity) / 32.0f;
             }
             mapRenderer->render(renderer, map, game.sprites, camTileX + shakeOffX, camTileY + shakeOffY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
+
+            // Live Map Editor Viewport Overlays (grid, blocked tiles, brush footprint)
+            if (editorMode && map.width > 0 && map.height > 0) {
+                const float scale = static_cast<float>(std::clamp(zoomScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+                const float ts = static_cast<float>(std::max(1, map.tileSize));
+                const float vw = static_cast<float>(sw) / scale;
+                const float vh = static_cast<float>(sh) / scale;
+                const float camX = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
+                const float camY = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
+                const int vx0 = std::max(0, static_cast<int>(std::floor(camX / ts)));
+                const int vx1 = std::min(map.width - 1, static_cast<int>(std::ceil((camX + vw) / ts)));
+                const int vy0 = std::max(0, static_cast<int>(std::floor(camY / ts)));
+                const int vy1 = std::min(map.height - 1, static_cast<int>(std::ceil((camY + vh) / ts)));
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                if (mapEditor.showGrid) {
+                    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 36);
+                    for (int gx = vx0; gx <= vx1 + 1; ++gx) {
+                        const float sx = std::round((static_cast<float>(gx) * ts - camX) * scale);
+                        SDL_RenderLine(renderer, sx, 0.0f, sx, static_cast<float>(sh));
+                    }
+                    for (int gy = vy0; gy <= vy1 + 1; ++gy) {
+                        const float sy = std::round((static_cast<float>(gy) * ts - camY) * scale);
+                        SDL_RenderLine(renderer, 0.0f, sy, static_cast<float>(sw), sy);
+                    }
+                }
+                if (mapEditor.showBlocks || mapEditor.tool == editor::MapEditorTool::BLOCK_ATTR) {
+                    SDL_SetRenderDrawColor(renderer, 235, 58, 58, 115);
+                    for (int by = vy0; by <= vy1; ++by) {
+                        for (int bx = vx0; bx <= vx1; ++bx) {
+                            if (map.isBlocked(bx, by)) {
+                                SDL_FRect br{
+                                    std::round((static_cast<float>(bx) * ts - camX) * scale),
+                                    std::round((static_cast<float>(by) * ts - camY) * scale),
+                                    ts * scale, ts * scale
+                                };
+                                SDL_RenderFillRect(renderer, &br);
+                            }
+                        }
+                    }
+                }
+                if (editorHoverTileX >= 0 && editorHoverTileY >= 0 &&
+                    editorHoverTileX < map.width && editorHoverTileY < map.height) {
+                    const int fw = (mapEditor.tool == editor::MapEditorTool::BRUSH) ? mapEditor.brushWidth : 1;
+                    const int fh = (mapEditor.tool == editor::MapEditorTool::BRUSH) ? mapEditor.brushHeight : 1;
+                    SDL_FRect hr{
+                        std::round((static_cast<float>(editorHoverTileX) * ts - camX) * scale),
+                        std::round((static_cast<float>(editorHoverTileY) * ts - camY) * scale),
+                        static_cast<float>(fw) * ts * scale,
+                        static_cast<float>(fh) * ts * scale
+                    };
+                    SDL_SetRenderDrawColor(renderer, 255, 218, 92, 235);
+                    SDL_RenderRect(renderer, &hr);
+                }
+            }
 
             // Top-left RPG Unit Frame (Player Portrait, Name, Level, Vitals, XP, Currency, Stat Pts)
             const auto* lp = worldState.localPlayer();
@@ -5696,10 +5864,30 @@ struct AppContext {
 
         if (audioEngine) audioEngine->update();
         drawAssetProgress();
+        if (editorMode && screen == ClientScreen::IN_WORLD) {
+            const auto ea = editorUi.renderPanels(renderer, mapEditor, *assets, online && ws.isConnected());
+            SDL_SetRenderScale(renderer, dpiScaleX, dpiScaleY);
+            if (ea.draftModified && mapEditor.hasDraft()) {
+                map = mapEditor.draft();
+                clearMinimap();
+            }
+            if (ea.saveServer) saveEditedMapToServer();
+            if (ea.saveLocal) saveEditedMapLocal();
+            if (ea.revert && mapEditor.revert()) {
+                map = mapEditor.draft();
+                clearMinimap();
+            }
+            if (ea.closeEditor) {
+                editorMode = false;
+                editorStrokeActive = false;
+                mapEditor.cancelRect();
+            }
+        }
         SDL_RenderPresent(renderer);
     }
 
     void shutdown() {
+        editorUi.shutdown();
         clientLog.info("Client shutting down cleanly");
         clientLog.close();
         gUiFont = nullptr;
@@ -6039,6 +6227,7 @@ int main(int argc, char* argv[]) {
         ctx->audioEngine->playMusic(ctx->map.bgmTrackId);
     }
     ctx->mapRenderer = std::make_unique<render::MapRenderer>(*ctx->assets);
+    ctx->editorUi.init(ctx->window, ctx->renderer);
 
     ctx->lastMs = SDL_GetTicks();
     gApp = ctx.get();

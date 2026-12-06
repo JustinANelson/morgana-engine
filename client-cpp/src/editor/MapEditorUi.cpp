@@ -1,0 +1,306 @@
+#include "editor/MapEditorUi.hpp"
+
+#include <imgui.h>
+#include <imgui_impl_sdl3.h>
+#include <imgui_impl_sdlrenderer3.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+
+namespace morgana::editor {
+
+namespace {
+
+void applyMorganaEditorTheme() {
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.WindowRounding = 4.0f;
+    style.FrameRounding = 3.0f;
+    style.ScrollbarRounding = 3.0f;
+    style.WindowBorderSize = 1.0f;
+    style.FrameBorderSize = 1.0f;
+
+    ImVec4* colors = style.Colors;
+    colors[ImGuiCol_WindowBg] = ImVec4(0.06f, 0.08f, 0.13f, 0.94f);
+    colors[ImGuiCol_ChildBg] = ImVec4(0.05f, 0.07f, 0.11f, 0.90f);
+    colors[ImGuiCol_Border] = ImVec4(0.68f, 0.55f, 0.34f, 0.72f);
+    colors[ImGuiCol_TitleBg] = ImVec4(0.10f, 0.13f, 0.21f, 1.0f);
+    colors[ImGuiCol_TitleBgActive] = ImVec4(0.16f, 0.21f, 0.34f, 1.0f);
+    colors[ImGuiCol_FrameBg] = ImVec4(0.11f, 0.14f, 0.22f, 1.0f);
+    colors[ImGuiCol_FrameBgHovered] = ImVec4(0.18f, 0.24f, 0.36f, 1.0f);
+    colors[ImGuiCol_FrameBgActive] = ImVec4(0.24f, 0.32f, 0.48f, 1.0f);
+    colors[ImGuiCol_Button] = ImVec4(0.16f, 0.22f, 0.34f, 1.0f);
+    colors[ImGuiCol_ButtonHovered] = ImVec4(0.26f, 0.35f, 0.54f, 1.0f);
+    colors[ImGuiCol_ButtonActive] = ImVec4(0.75f, 0.58f, 0.26f, 1.0f);
+    colors[ImGuiCol_Header] = ImVec4(0.20f, 0.28f, 0.44f, 1.0f);
+    colors[ImGuiCol_HeaderHovered] = ImVec4(0.28f, 0.38f, 0.58f, 1.0f);
+    colors[ImGuiCol_CheckMark] = ImVec4(0.95f, 0.80f, 0.38f, 1.0f);
+}
+
+} // namespace
+
+bool MapEditorUi::init(SDL_Window* window, SDL_Renderer* renderer) {
+    if (initialized_ || !window || !renderer) return initialized_;
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    applyMorganaEditorTheme();
+
+    if (!ImGui_ImplSDL3_InitForSDLRenderer(window, renderer)) {
+        ImGui::DestroyContext();
+        return false;
+    }
+    if (!ImGui_ImplSDLRenderer3_Init(renderer)) {
+        ImGui_ImplSDL3_Shutdown();
+        ImGui::DestroyContext();
+        return false;
+    }
+    initialized_ = true;
+    return true;
+}
+
+void MapEditorUi::shutdown() {
+    if (!initialized_) return;
+    ImGui_ImplSDLRenderer3_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext();
+    initialized_ = false;
+}
+
+void MapEditorUi::processEvent(const SDL_Event& ev) {
+    if (!initialized_) return;
+    ImGui_ImplSDL3_ProcessEvent(&ev);
+}
+
+bool MapEditorUi::wantCaptureMouse() const {
+    return initialized_ && ImGui::GetIO().WantCaptureMouse;
+}
+
+bool MapEditorUi::wantCaptureKeyboard() const {
+    return initialized_ && ImGui::GetIO().WantCaptureKeyboard;
+}
+
+EditorActions MapEditorUi::renderPanels(
+    SDL_Renderer* renderer,
+    MapEditSession& session,
+    assets::AssetStore& assets,
+    bool online
+) {
+    EditorActions actions;
+    if (!initialized_ || !renderer || !session.hasDraft()) return actions;
+
+    ImGui_ImplSDLRenderer3_NewFrame();
+    ImGui_ImplSDL3_NewFrame();
+    ImGui::NewFrame();
+
+    auto& map = session.draftMut();
+
+    // 1. Map Editor Toolbar
+    ImGui::SetNextWindowPos(ImVec2(14.0f, 52.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(276.0f, 340.0f), ImGuiCond_FirstUseEver);
+    std::string tbTitle = "Map Editor - " + (map.name.empty() ? ("Map " + std::to_string(map.id)) : map.name);
+    if (session.isDirty()) tbTitle += " *";
+    tbTitle += "###MapEditorToolbar";
+
+    if (ImGui::Begin(tbTitle.c_str())) {
+        ImGui::Text("Tool:");
+        struct ToolDef { MapEditorTool t; const char* lbl; };
+        constexpr ToolDef kTools[7] = {
+            {MapEditorTool::BRUSH, "Brush"},
+            {MapEditorTool::ERASER, "Eraser"},
+            {MapEditorTool::FLOOD_FILL, "Fill"},
+            {MapEditorTool::EYEDROPPER, "Pick"},
+            {MapEditorTool::RECTANGLE, "Rect"},
+            {MapEditorTool::BLOCK_ATTR, "Block"},
+            {MapEditorTool::LIGHT, "Light"}
+        };
+        for (int i = 0; i < 7; ++i) {
+            if (i % 4 != 0) ImGui::SameLine();
+            const bool active = (session.tool == kTools[i].t);
+            if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.68f, 0.52f, 0.22f, 1.0f));
+            if (ImGui::Button(kTools[i].lbl, ImVec2(58.0f, 0.0f))) {
+                session.tool = kTools[i].t;
+            }
+            if (active) ImGui::PopStyleColor();
+        }
+
+        ImGui::Separator();
+        ImGui::Text("Layer:");
+        constexpr const char* kLayers[5] = {"Ground", "Mask 1", "Mask 2", "Fringe 1", "Fringe 2"};
+        int curLayer = static_cast<int>(session.layer);
+        for (int i = 0; i < 5; ++i) {
+            if (i % 3 != 0) ImGui::SameLine();
+            if (ImGui::RadioButton(kLayers[i], curLayer == i)) {
+                session.layer = static_cast<world::MapLayer>(i);
+            }
+        }
+
+        ImGui::Separator();
+        ImGui::Checkbox("Grid", &session.showGrid);
+        ImGui::SameLine();
+        ImGui::Checkbox("Blocks", &session.showBlocks);
+
+        if (session.tool == MapEditorTool::LIGHT) {
+            ImGui::Separator();
+            ImGui::Text("Light Brush:");
+            ImGui::SliderFloat("Radius", &session.lightRadius, 1.0f, 12.0f, "%.1f");
+            ImGui::SliderFloat("Intensity", &session.lightIntensity, 0.1f, 1.5f, "%.2f");
+            char colBuf[16]{};
+            std::snprintf(colBuf, sizeof(colBuf), "%s", session.lightColorHex.c_str());
+            if (ImGui::InputText("Color", colBuf, sizeof(colBuf))) {
+                session.lightColorHex = colBuf;
+            }
+            ImGui::Checkbox("Flicker", &session.lightFlicker);
+        }
+
+        ImGui::Separator();
+        ImGui::BeginDisabled(!session.canUndo());
+        if (ImGui::Button("Undo (Ctrl+Z)")) {
+            if (session.undo()) actions.draftModified = true;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!session.canRedo());
+        if (ImGui::Button("Redo (Ctrl+Y)")) {
+            if (session.redo()) actions.draftModified = true;
+        }
+        ImGui::EndDisabled();
+
+        ImGui::Separator();
+        ImGui::BeginDisabled(!online);
+        if (ImGui::Button("Save Server (Ctrl+S)")) actions.saveServer = true;
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Save Local")) actions.saveLocal = true;
+
+        if (ImGui::Button("Revert")) actions.revert = true;
+        ImGui::SameLine();
+        if (ImGui::Button("Close (F1)")) actions.closeEditor = true;
+    }
+    ImGui::End();
+
+    // 2. Tileset Picker
+    ImGui::SetNextWindowPos(ImVec2(14.0f, 402.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(320.0f, 300.0f), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Tileset Picker")) {
+        int tsId = session.tilesetId;
+        if (ImGui::InputInt("Tileset ID", &tsId)) {
+            session.tilesetId = std::clamp(tsId, 1, 64);
+        }
+        ImGui::SliderFloat("Zoom", &tilesetZoom_, 0.5f, 2.0f, "%.2fx");
+        ImGui::Text("Stamp: (%d, %d) %dx%d", session.brushX, session.brushY, session.brushWidth, session.brushHeight);
+
+        if (SDL_Texture* tex = assets.getTileset(session.tilesetId)) {
+            float tw = 0.0f, th = 0.0f;
+            SDL_GetTextureSize(tex, &tw, &th);
+            const float ts = static_cast<float>(std::max(1, map.tileSize));
+            const float dispW = tw * tilesetZoom_;
+            const float dispH = th * tilesetZoom_;
+            const int cols = std::max(1, static_cast<int>(tw / ts));
+            const int rows = std::max(1, static_cast<int>(th / ts));
+
+            ImGui::BeginChild("TilesetScroll", ImVec2(0, 0), true, ImGuiWindowFlags_HorizontalScrollbar);
+            ImGui::Image(reinterpret_cast<ImTextureID>(tex), ImVec2(dispW, dispH));
+            const ImVec2 imgMin = ImGui::GetItemRectMin();
+
+            if (ImGui::IsItemHovered()) {
+                const ImVec2 mp = ImGui::GetMousePos();
+                const int hx = std::clamp(static_cast<int>((mp.x - imgMin.x) / (ts * tilesetZoom_)), 0, cols - 1);
+                const int hy = std::clamp(static_cast<int>((mp.y - imgMin.y) / (ts * tilesetZoom_)), 0, rows - 1);
+                if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                    tsDragging_ = true;
+                    tsDragStartX_ = hx;
+                    tsDragStartY_ = hy;
+                    session.selectTile(session.tilesetId, hx, hy);
+                } else if (tsDragging_ && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                    const int x0 = std::min(tsDragStartX_, hx);
+                    const int y0 = std::min(tsDragStartY_, hy);
+                    const int w = std::min(MapEditSession::MAX_STAMP, std::abs(hx - tsDragStartX_) + 1);
+                    const int h = std::min(MapEditSession::MAX_STAMP, std::abs(hy - tsDragStartY_) + 1);
+                    session.selectStamp(session.tilesetId, x0, y0, w, h);
+                }
+            }
+            if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                tsDragging_ = false;
+            }
+
+            // Highlight selected stamp rectangle
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const float sx0 = imgMin.x + static_cast<float>(session.brushX) * ts * tilesetZoom_;
+            const float sy0 = imgMin.y + static_cast<float>(session.brushY) * ts * tilesetZoom_;
+            const float sx1 = sx0 + static_cast<float>(session.brushWidth) * ts * tilesetZoom_;
+            const float sy1 = sy0 + static_cast<float>(session.brushHeight) * ts * tilesetZoom_;
+            dl->AddRect(ImVec2(sx0, sy0), ImVec2(sx1, sy1), IM_COL32(255, 215, 90, 255), 0.0f, 0, 2.0f);
+            ImGui::EndChild();
+        } else {
+            ImGui::TextDisabled("Tileset %d not loaded.", session.tilesetId);
+        }
+    }
+    ImGui::End();
+
+    // 3. Map Properties & Point Lights
+    ImGui::SetNextWindowPos(ImVec2(950.0f, 52.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(310.0f, 360.0f), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Map Properties & Lights")) {
+        ImGui::Text("Map #%d (%dx%d)", map.id, map.width, map.height);
+        char nameBuf[96]{};
+        std::snprintf(nameBuf, sizeof(nameBuf), "%s", map.name.c_str());
+        if (ImGui::InputText("Name", nameBuf, sizeof(nameBuf))) {
+            map.name = nameBuf;
+            actions.draftModified = true;
+        }
+        char bgmBuf[64]{};
+        std::snprintf(bgmBuf, sizeof(bgmBuf), "%s", map.bgmTrackId.c_str());
+        if (ImGui::InputText("BGM Track", bgmBuf, sizeof(bgmBuf))) {
+            map.bgmTrackId = bgmBuf;
+            actions.draftModified = true;
+        }
+
+        constexpr const char* kWeathers[4] = {"NONE", "RAIN", "STORM", "SNOW"};
+        int wIdx = 0;
+        for (int i = 0; i < 4; ++i) {
+            if (map.weather == kWeathers[i]) { wIdx = i; break; }
+        }
+        if (ImGui::Combo("Weather", &wIdx, kWeathers, 4)) {
+            map.weather = kWeathers[wIdx];
+            actions.draftModified = true;
+        }
+        if (ImGui::SliderFloat("Weather Int.", &map.weatherIntensity, 0.0f, 1.0f, "%.2f")) {
+            actions.draftModified = true;
+        }
+        char ambBuf[16]{};
+        std::snprintf(ambBuf, sizeof(ambBuf), "%s", map.ambientLightHex.c_str());
+        if (ImGui::InputText("Ambient Hex", ambBuf, sizeof(ambBuf))) {
+            map.ambientLightHex = ambBuf;
+            actions.draftModified = true;
+        }
+
+        if (ImGui::CollapsingHeader(("Point Lights (" + std::to_string(map.lights.size()) + ")").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+            int removeIdx = -1;
+            for (int li = 0; li < static_cast<int>(map.lights.size()); ++li) {
+                ImGui::PushID(li);
+                auto& ml = map.lights[static_cast<std::size_t>(li)];
+                ImGui::Text("Light %d (%.0f, %.0f)", li + 1, ml.tileX, ml.tileY);
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Delete")) removeIdx = li;
+                if (ImGui::SliderFloat("Rad", &ml.radiusTiles, 0.5f, 12.0f, "%.1f")) actions.draftModified = true;
+                if (ImGui::SliderFloat("Int", &ml.intensity, 0.0f, 1.5f, "%.2f")) actions.draftModified = true;
+                if (ImGui::Checkbox("Flicker", &ml.flicker)) actions.draftModified = true;
+                ImGui::Separator();
+                ImGui::PopID();
+            }
+            if (removeIdx >= 0) {
+                map.lights.erase(map.lights.begin() + removeIdx);
+                actions.draftModified = true;
+            }
+        }
+    }
+    ImGui::End();
+
+    ImGui::Render();
+    ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+    return actions;
+}
+
+} // namespace morgana::editor

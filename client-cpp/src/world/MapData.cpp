@@ -14,6 +14,13 @@ const MapCell* MapDefinition::cellAt(int x, int y) const {
     return &cells[idx];
 }
 
+MapCell* MapDefinition::cellAtMut(int x, int y) {
+    if (x < 0 || y < 0 || x >= width || y >= height) return nullptr;
+    const std::size_t idx = static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x);
+    if (idx >= cells.size()) return nullptr;
+    return &cells[idx];
+}
+
 bool MapDefinition::isBlocked(int x, int y) const {
     const auto* c = cellAt(x, y);
     return c == nullptr || c->blocked;
@@ -343,6 +350,104 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
         }
     }
     return out;
+}
+
+nlohmann::json serializeMapDefinition(const MapDefinition& map) {
+    static constexpr const char* kLayerNames[5] = {"GROUND", "MASK_1", "MASK_2", "FRINGE_1", "FRINGE_2"};
+
+    nlohmann::json j{
+        {"id", map.id},
+        {"revision", map.revision},
+        {"name", map.name},
+        {"width", map.width},
+        {"height", map.height},
+        {"tileSize", map.tileSize},
+        {"bgmTrackId", map.bgmTrackId},
+        {"weather", map.weather},
+        {"weatherIntensity", map.weatherIntensity},
+        {"ambientLightHex", map.ambientLightHex}
+    };
+
+    if (!map.lights.empty()) {
+        nlohmann::json jLights = nlohmann::json::array();
+        for (const auto& ml : map.lights) {
+            jLights.push_back({
+                {"tileX", ml.tileX},
+                {"tileY", ml.tileY},
+                {"radiusTiles", ml.radiusTiles},
+                {"colorHex", ml.colorHex},
+                {"intensity", ml.intensity},
+                {"flicker", ml.flicker}
+            });
+        }
+        j["lights"] = std::move(jLights);
+    }
+
+    auto cellToJson = [&](const MapCell& c) -> nlohmann::json {
+        nlohmann::json jc = nlohmann::json::object();
+        if (c.blocked) {
+            jc["attribute"] = nlohmann::json{{"type", "blocked"}};
+        }
+        nlohmann::json jLayers = nlohmann::json::object();
+        for (int li = 0; li < 5; ++li) {
+            if (!c.layers[static_cast<std::size_t>(li)].has_value()) continue;
+            const auto& t = *c.layers[static_cast<std::size_t>(li)];
+            nlohmann::json jt{
+                {"tilesetId", t.tilesetId},
+                {"srcTileX", t.srcTileX},
+                {"srcTileY", t.srcTileY}
+            };
+            if (t.animationFrames > 1) {
+                jt["animationFrames"] = t.animationFrames;
+                jt["animationSpeedMs"] = t.animationSpeedMs;
+                jt["animationFrameStep"] = t.animationFrameStep;
+            }
+            jLayers[kLayerNames[li]] = std::move(jt);
+        }
+        if (!jLayers.empty()) {
+            jc["layers"] = std::move(jLayers);
+        }
+        return jc;
+    };
+
+    std::vector<MapCell> palette;
+    std::vector<int> indices;
+    indices.reserve(map.cells.size());
+    for (const auto& c : map.cells) {
+        int found = -1;
+        for (int pi = 0; pi < static_cast<int>(palette.size()); ++pi) {
+            if (palette[static_cast<std::size_t>(pi)] == c) {
+                found = pi;
+                break;
+            }
+        }
+        if (found < 0) {
+            found = static_cast<int>(palette.size());
+            palette.push_back(c);
+        }
+        indices.push_back(found);
+    }
+
+    nlohmann::json jPalette = nlohmann::json::array();
+    for (const auto& pc : palette) {
+        jPalette.push_back(cellToJson(pc));
+    }
+    j["palette"] = std::move(jPalette);
+
+    nlohmann::json jRuns = nlohmann::json::array();
+    std::size_t i = 0;
+    while (i < indices.size()) {
+        const int val = indices[i];
+        std::size_t runLen = 1;
+        while (i + runLen < indices.size() && indices[i + runLen] == val) {
+            ++runLen;
+        }
+        jRuns.push_back(static_cast<int>(runLen));
+        jRuns.push_back(val);
+        i += runLen;
+    }
+    j["runs"] = std::move(jRuns);
+    return j;
 }
 
 MapDefinition loadMapDefinition(const std::string& mapJsonPath) {

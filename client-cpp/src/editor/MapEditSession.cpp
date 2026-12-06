@@ -1,0 +1,339 @@
+#include "editor/MapEditSession.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <queue>
+#include <utility>
+#include <vector>
+
+namespace morgana::editor {
+
+void MapEditSession::load(const world::MapDefinition& map) {
+    draft_ = map;
+    saved_ = map;
+    strokeStart_.reset();
+    undoStack_.clear();
+    redoStack_.clear();
+    rectAnchorX_ = -1;
+    rectAnchorY_ = -1;
+}
+
+void MapEditSession::markSaved() {
+    if (draft_.has_value()) {
+        saved_ = draft_;
+    }
+}
+
+bool MapEditSession::revert() {
+    if (!saved_.has_value()) return false;
+    draft_ = saved_;
+    strokeStart_.reset();
+    undoStack_.clear();
+    redoStack_.clear();
+    cancelRect();
+    return true;
+}
+
+bool MapEditSession::isDirty() const {
+    if (!draft_.has_value()) return false;
+    if (!saved_.has_value()) return true;
+    return !(*draft_ == *saved_);
+}
+
+void MapEditSession::selectTile(int tsId, int x, int y) {
+    selectStamp(tsId, x, y, 1, 1);
+}
+
+void MapEditSession::selectStamp(int tsId, int x, int y, int w, int h) {
+    tilesetId = std::max(1, tsId);
+    brushX = std::max(0, x);
+    brushY = std::max(0, y);
+    brushWidth = std::clamp(w, 1, MAX_STAMP);
+    brushHeight = std::clamp(h, 1, MAX_STAMP);
+}
+
+void MapEditSession::beginStroke() {
+    if (!draft_.has_value() || strokeStart_.has_value()) return;
+    strokeStart_ = draft_;
+}
+
+void MapEditSession::endStroke() {
+    if (!strokeStart_.has_value() || !draft_.has_value()) {
+        strokeStart_.reset();
+        return;
+    }
+    if (!(*strokeStart_ == *draft_)) {
+        recordHistory(*strokeStart_);
+    }
+    strokeStart_.reset();
+}
+
+void MapEditSession::pushUndoSnapshot() {
+    if (draft_.has_value()) {
+        recordHistory(*draft_);
+    }
+}
+
+void MapEditSession::recordHistory(const world::MapDefinition& before) {
+    undoStack_.push_back(before);
+    while (static_cast<int>(undoStack_.size()) > MAX_HISTORY) {
+        undoStack_.pop_front();
+    }
+    redoStack_.clear();
+}
+
+bool MapEditSession::undo() {
+    if (!draft_.has_value() || undoStack_.empty()) return false;
+    redoStack_.push_back(*draft_);
+    draft_ = undoStack_.back();
+    undoStack_.pop_back();
+    return true;
+}
+
+bool MapEditSession::redo() {
+    if (!draft_.has_value() || redoStack_.empty()) return false;
+    undoStack_.push_back(*draft_);
+    draft_ = redoStack_.back();
+    redoStack_.pop_back();
+    return true;
+}
+
+bool MapEditSession::apply(int x, int y, bool secondary) {
+    if (!draft_.has_value()) return false;
+    if (x < 0 || y < 0 || x >= draft_->width || y >= draft_->height) return false;
+
+    const bool standalone = !strokeStart_.has_value();
+    const world::MapDefinition before = standalone ? *draft_ : world::MapDefinition{};
+
+    bool changed = false;
+    if (secondary) {
+        if (tool == MapEditorTool::BLOCK_ATTR) {
+            changed = toggleBlockAt(x, y, false);
+        } else if (tool == MapEditorTool::LIGHT) {
+            changed = editLightAt(x, y, true);
+        } else if (tool != MapEditorTool::EYEDROPPER) {
+            changed = eraseAt(x, y);
+        }
+    } else {
+        switch (tool) {
+            case MapEditorTool::BRUSH:
+            case MapEditorTool::RECTANGLE:
+                changed = paintAt(x, y);
+                break;
+            case MapEditorTool::ERASER:
+                changed = eraseAt(x, y);
+                break;
+            case MapEditorTool::FLOOD_FILL:
+                changed = floodFillAt(x, y);
+                break;
+            case MapEditorTool::EYEDROPPER:
+                pickAt(x, y);
+                return false;
+            case MapEditorTool::BLOCK_ATTR:
+                changed = toggleBlockAt(x, y, true);
+                break;
+            case MapEditorTool::LIGHT:
+                changed = editLightAt(x, y, false);
+                break;
+        }
+    }
+
+    if (changed && standalone) {
+        recordHistory(before);
+    }
+    return changed;
+}
+
+void MapEditSession::beginRect(int x, int y, bool erase) {
+    if (!draft_.has_value() || x < 0 || y < 0 || x >= draft_->width || y >= draft_->height) return;
+    rectAnchorX_ = x;
+    rectAnchorY_ = y;
+    rectErase_ = erase;
+}
+
+bool MapEditSession::finishRect(int x, int y) {
+    if (!hasRectAnchor()) return false;
+    const int ax = rectAnchorX_;
+    const int ay = rectAnchorY_;
+    cancelRect();
+    return fillRect(ax, ay, x, y, rectErase_);
+}
+
+void MapEditSession::cancelRect() {
+    rectAnchorX_ = -1;
+    rectAnchorY_ = -1;
+}
+
+bool MapEditSession::fillRect(int x0, int y0, int x1, int y1, bool erase) {
+    if (!draft_.has_value()) return false;
+    const int minX = std::max(0, std::min(x0, x1));
+    const int maxX = std::min(draft_->width - 1, std::max(x0, x1));
+    const int minY = std::max(0, std::min(y0, y1));
+    const int maxY = std::min(draft_->height - 1, std::max(y0, y1));
+    if (minX > maxX || minY > maxY) return false;
+
+    const world::MapDefinition before = *draft_;
+    const int lIdx = static_cast<int>(layer);
+    bool changed = false;
+    for (int ty = minY; ty <= maxY; ++ty) {
+        for (int tx = minX; tx <= maxX; ++tx) {
+            auto* cell = draft_->cellAtMut(tx, ty);
+            if (!cell) continue;
+            if (erase) {
+                if (cell->layers[static_cast<std::size_t>(lIdx)].has_value()) {
+                    cell->layers[static_cast<std::size_t>(lIdx)].reset();
+                    changed = true;
+                }
+            } else {
+                const int ox = (tx - minX) % std::max(1, brushWidth);
+                const int oy = (ty - minY) % std::max(1, brushHeight);
+                world::TileRef ref;
+                ref.tilesetId = tilesetId;
+                ref.srcTileX = brushX + ox;
+                ref.srcTileY = brushY + oy;
+                if (cell->layers[static_cast<std::size_t>(lIdx)] != ref) {
+                    cell->layers[static_cast<std::size_t>(lIdx)] = ref;
+                    changed = true;
+                }
+            }
+        }
+    }
+    if (changed) {
+        recordHistory(before);
+    }
+    return changed;
+}
+
+bool MapEditSession::paintAt(int x, int y) {
+    const int lIdx = static_cast<int>(layer);
+    bool changed = false;
+    for (int dy = 0; dy < brushHeight; ++dy) {
+        for (int dx = 0; dx < brushWidth; ++dx) {
+            auto* cell = draft_->cellAtMut(x + dx, y + dy);
+            if (!cell) continue;
+            world::TileRef ref;
+            ref.tilesetId = tilesetId;
+            ref.srcTileX = brushX + dx;
+            ref.srcTileY = brushY + dy;
+            if (cell->layers[static_cast<std::size_t>(lIdx)] != ref) {
+                cell->layers[static_cast<std::size_t>(lIdx)] = ref;
+                changed = true;
+            }
+        }
+    }
+    return changed;
+}
+
+bool MapEditSession::eraseAt(int x, int y) {
+    const int lIdx = static_cast<int>(layer);
+    auto* cell = draft_->cellAtMut(x, y);
+    if (!cell || !cell->layers[static_cast<std::size_t>(lIdx)].has_value()) return false;
+    cell->layers[static_cast<std::size_t>(lIdx)].reset();
+    return true;
+}
+
+bool MapEditSession::floodFillAt(int x, int y) {
+    const int lIdx = static_cast<int>(layer);
+    const auto* startCell = draft_->cellAt(x, y);
+    if (!startCell) return false;
+    const std::optional<world::TileRef> target = startCell->layers[static_cast<std::size_t>(lIdx)];
+
+    world::TileRef replacement;
+    replacement.tilesetId = tilesetId;
+    replacement.srcTileX = brushX;
+    replacement.srcTileY = brushY;
+    if (target.has_value() && *target == replacement) return false;
+
+    const int w = draft_->width;
+    const int h = draft_->height;
+    std::vector<bool> visited(static_cast<std::size_t>(w * h), false);
+    std::queue<std::pair<int, int>> q;
+    q.push({x, y});
+    visited[static_cast<std::size_t>(y * w + x)] = true;
+
+    bool changed = false;
+    while (!q.empty()) {
+        const auto [cx, cy] = q.front();
+        q.pop();
+        auto* cell = draft_->cellAtMut(cx, cy);
+        if (!cell) continue;
+        cell->layers[static_cast<std::size_t>(lIdx)] = replacement;
+        changed = true;
+
+        constexpr int kDx[4] = {-1, 1, 0, 0};
+        constexpr int kDy[4] = {0, 0, -1, 1};
+        for (int i = 0; i < 4; ++i) {
+            const int nx = cx + kDx[i];
+            const int ny = cy + kDy[i];
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+            const std::size_t nIdx = static_cast<std::size_t>(ny * w + nx);
+            if (visited[nIdx]) continue;
+            const auto* nc = draft_->cellAt(nx, ny);
+            if (nc && nc->layers[static_cast<std::size_t>(lIdx)] == target) {
+                visited[nIdx] = true;
+                q.push({nx, ny});
+            }
+        }
+    }
+    return changed;
+}
+
+void MapEditSession::pickAt(int x, int y) {
+    const auto* cell = draft_->cellAt(x, y);
+    if (!cell) return;
+    const int lIdx = static_cast<int>(layer);
+    if (cell->layers[static_cast<std::size_t>(lIdx)].has_value()) {
+        const auto& ref = *cell->layers[static_cast<std::size_t>(lIdx)];
+        selectTile(ref.tilesetId, ref.srcTileX, ref.srcTileY);
+        return;
+    }
+    for (int li = 4; li >= 0; --li) {
+        if (cell->layers[static_cast<std::size_t>(li)].has_value()) {
+            const auto& ref = *cell->layers[static_cast<std::size_t>(li)];
+            selectTile(ref.tilesetId, ref.srcTileX, ref.srcTileY);
+            return;
+        }
+    }
+}
+
+bool MapEditSession::toggleBlockAt(int x, int y, bool setBlocked) {
+    auto* cell = draft_->cellAtMut(x, y);
+    if (!cell || cell->blocked == setBlocked) return false;
+    cell->blocked = setBlocked;
+    return true;
+}
+
+bool MapEditSession::editLightAt(int x, int y, bool remove) {
+    const float fx = static_cast<float>(x);
+    const float fy = static_cast<float>(y);
+    if (remove) {
+        const std::size_t beforeSz = draft_->lights.size();
+        draft_->lights.erase(
+            std::remove_if(draft_->lights.begin(), draft_->lights.end(), [&](const world::MapLight& ml) {
+                return std::hypot(ml.tileX - fx, ml.tileY - fy) < 1.1f;
+            }),
+            draft_->lights.end()
+        );
+        return draft_->lights.size() != beforeSz;
+    }
+    for (auto& ml : draft_->lights) {
+        if (std::hypot(ml.tileX - fx, ml.tileY - fy) < 0.8f) {
+            ml.radiusTiles = std::clamp(lightRadius, 0.5f, 16.0f);
+            ml.intensity = std::clamp(lightIntensity, 0.0f, 1.5f);
+            ml.colorHex = lightColorHex;
+            ml.flicker = lightFlicker;
+            return true;
+        }
+    }
+    draft_->lights.push_back(world::MapLight{
+        fx,
+        fy,
+        std::clamp(lightRadius, 0.5f, 16.0f),
+        lightColorHex,
+        std::clamp(lightIntensity, 0.0f, 1.5f),
+        lightFlicker
+    });
+    return true;
+}
+
+} // namespace morgana::editor

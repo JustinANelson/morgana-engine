@@ -41,7 +41,28 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 
-FetchContent_MakeAvailable(SDL3 nlohmann_json stb)
+FetchContent_Declare(
+    imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.91.8
+    GIT_SHALLOW TRUE
+)
+
+FetchContent_MakeAvailable(SDL3 nlohmann_json stb imgui)
+
+add_library(imgui_sdl3 STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp
+)
+target_include_directories(imgui_sdl3 PUBLIC
+    ${imgui_SOURCE_DIR}
+    ${imgui_SOURCE_DIR}/backends
+)
+target_link_libraries(imgui_sdl3 PUBLIC SDL3::SDL3-static)
 
 # Pure headless C++20 domain, protocol, paperdoll, world state, and map-loading library (zero SDL dependency).
 add_library(morgana_core STATIC
@@ -50,6 +71,7 @@ add_library(morgana_core STATIC
     src/core/ClientSettings.cpp
     src/core/GamepadProfile.cpp
     src/core/WorldZoom.cpp
+    src/editor/MapEditSession.cpp
     src/protocol/Packets.cpp
     src/render/PaperdollComposer.cpp
     src/state/WorldState.cpp
@@ -78,6 +100,7 @@ add_executable(morgana_client
     src/assets/AssetStore.cpp
     src/audio/stb_vorbis_impl.c
     src/audio/AudioEngine.cpp
+    src/editor/MapEditorUi.cpp
     src/net/HttpFetcher.cpp
     src/net/WebSocketClient.cpp
     src/render/FontRenderer.cpp
@@ -86,14 +109,14 @@ add_executable(morgana_client
     src/main.cpp
 )
 target_compile_definitions(morgana_client PRIVATE
-    MORGANA_CLIENT_VERSION="0.25.0"
+    MORGANA_CLIENT_VERSION="0.26.0"
     MORGANA_BUILD_SHA="${MORGANA_GIT_SHA}"
 )
 target_include_directories(morgana_client PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${stb_SOURCE_DIR}
 )
-target_link_libraries(morgana_client PRIVATE morgana_core SDL3::SDL3-static)
+target_link_libraries(morgana_client PRIVATE morgana_core imgui_sdl3 SDL3::SDL3-static)
 set(MORGANA_GAME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../Trevena/game" CACHE PATH "Path to game assets directory")
 
 if(WIN32 AND NOT EMSCRIPTEN)

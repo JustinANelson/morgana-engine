@@ -3,6 +3,7 @@
 #include "core/ClientSettings.hpp"
 #include "core/GamepadProfile.hpp"
 #include "core/WorldZoom.hpp"
+#include "editor/MapEditSession.hpp"
 #include "protocol/Packets.hpp"
 #include "render/PaperdollComposer.hpp"
 #include "state/WorldState.hpp"
@@ -1009,6 +1010,55 @@ static void testClientLogRotation() {
     std::filesystem::remove_all(dir);
 }
 
+static void testMapEditSession() {
+    world::MapDefinition base;
+    base.id = 42;
+    base.name = "Editor Test";
+    base.width = 6;
+    base.height = 6;
+    base.tileSize = 32;
+    base.cells.resize(36);
+
+    editor::MapEditSession ed;
+    ed.load(base);
+    assert(ed.hasDraft() && !ed.isDirty());
+
+    // 1. Brush stamp stroke + Undo/Redo
+    ed.selectStamp(2, 1, 3, 2, 2);
+    ed.beginStroke();
+    assert(ed.apply(1, 1));
+    ed.endStroke();
+    assert(ed.isDirty() && ed.canUndo() && ed.undoDepth() == 1);
+    assert(ed.draft().cellAt(2, 2)->layers[0]->srcTileX == 2);
+    assert(ed.draft().cellAt(2, 2)->layers[0]->srcTileY == 4);
+
+    assert(ed.undo() && !ed.isDirty() && ed.canRedo());
+    assert(!ed.draft().cellAt(2, 2)->layers[0].has_value());
+    assert(ed.redo() && ed.isDirty());
+
+    // 2. Eyedropper picks tile back
+    ed.tool = editor::MapEditorTool::EYEDROPPER;
+    ed.selectTile(1, 0, 0);
+    ed.apply(2, 2);
+    assert(ed.tilesetId == 2 && ed.brushX == 2 && ed.brushY == 4);
+
+    // 3. Block attribute & Point Light placement
+    ed.tool = editor::MapEditorTool::BLOCK_ATTR;
+    assert(ed.apply(3, 3));
+    assert(ed.draft().isBlocked(3, 3));
+    ed.tool = editor::MapEditorTool::LIGHT;
+    assert(ed.apply(4, 4));
+    assert(ed.draft().lights.size() == 1);
+
+    // 4. serializeMapDefinition -> parseMapDefinition round-trip
+    const auto packed = world::serializeMapDefinition(ed.draft());
+    const auto reloaded = world::parseMapDefinition(packed);
+    assert(reloaded == ed.draft());
+
+    // 5. Revert restores original baseline
+    assert(ed.revert() && !ed.isDirty() && ed.draft().lights.empty());
+}
+
 int main() {
     testWorldZoom();
     testServerContent();
@@ -1023,6 +1073,7 @@ int main() {
     testMapLightsParsing();
     testItemStatParsing();
     testClientLogRotation();
+    testMapEditSession();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

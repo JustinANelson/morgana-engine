@@ -64,6 +64,7 @@ struct TileRef {
     int animationFrames = 1;
     int animationSpeedMs = 250;
     int animationFrameStep = 1;
+    bool operator==(const TileRef&) const = default;
 };
 
 enum class MapLayer : int {
@@ -77,6 +78,7 @@ enum class MapLayer : int {
 struct MapCell {
     std::array<std::optional<TileRef>, 5> layers;
     bool blocked = false;
+    bool operator==(const MapCell&) const = default;
 };
 
 struct MapLight {
@@ -86,6 +88,7 @@ struct MapLight {
     std::string colorHex = "#FFCC77";
     float intensity = 0.85f;
     bool flicker = true;
+    bool operator==(const MapLight&) const = default;
 };
 
 struct MapDefinition {
@@ -102,7 +105,9 @@ struct MapDefinition {
     std::vector<MapLight> lights;
     std::vector<MapCell> cells;
 
+    bool operator==(const MapDefinition&) const = default;
     const MapCell* cellAt(int x, int y) const;
+    MapCell* cellAtMut(int x, int y);
     bool isBlocked(int x, int y) const;
     void applyTileChange(const protocol::TileChange& tc);
 };
@@ -251,6 +256,7 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition);
 SpriteProfile parseSpriteProfile(const nlohmann::json& sprites);
 /** Reads a map in its wire form (palette and runs) or either file form. Throws on a malformed map. */
 MapDefinition parseMapDefinition(const nlohmann::json& map);
+nlohmann::json serializeMapDefinition(const MapDefinition& map);
 ContentCatalog parseContentCatalog(const nlohmann::json& catalog);
 
 // Loaders for a local game folder (offline viewing and tests).
