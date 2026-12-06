@@ -833,6 +833,46 @@ static void testAssetSync() {
     std::filesystem::remove_all(dir);
 }
 
+static void testCombatJuiceFeedback() {
+    state::WorldState ws;
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_map_snapshot",
+        "mapRefs": [{"id": 1, "revision": 1}],
+        "serverTick": 100,
+        "players": [],
+        "npcs": [{"instanceId": "m1", "npcId": 2, "name": "Slime", "spriteId": 3, "tileX": 10, "tileY": 10, "hp": 50, "maxHp": 50, "alive": true}]
+    })"), 0);
+    assert(ws.npcs.at("m1").hitFlashSec == 0.0f);
+    assert(ws.particles.empty());
+
+    // Damaging NPC triggers hit-flash and hit sparks
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_npc_sync",
+        "npc": {"instanceId": "m1", "npcId": 2, "name": "Slime", "spriteId": 3, "tileX": 10, "tileY": 10, "hp": 35, "maxHp": 50, "alive": true}
+    })"), 10);
+    assert(ws.npcs.at("m1").hitFlashSec > 0.0f);
+    assert(!ws.particles.empty());
+
+    // Killing NPC spawns death burst and requests hit-stop + shake
+    ws.particles.clear();
+    ws.pendingHitStopSec = 0.0f;
+    ws.pendingShake = 0.0f;
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_npc_sync",
+        "npc": {"instanceId": "m1", "npcId": 2, "name": "Slime", "spriteId": 3, "tileX": 10, "tileY": 10, "hp": 0, "maxHp": 50, "alive": false}
+    })"), 20);
+    assert(ws.particles.size() >= 10);
+    assert(ws.pendingHitStopSec > 0.0f);
+    assert(ws.pendingShake > 0.0f);
+
+    // Stepping expires hit-flash and particles cleanly
+    for (int i = 0; i < 20; ++i) {
+        ws.stepInterpolation(0.05f);
+    }
+    assert(ws.npcs.at("m1").hitFlashSec == 0.0f);
+    assert(ws.particles.empty());
+}
+
 int main() {
     testWorldZoom();
     testServerContent();
@@ -841,6 +881,7 @@ int main() {
     testPaperdollComposer();
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
+    testCombatJuiceFeedback();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

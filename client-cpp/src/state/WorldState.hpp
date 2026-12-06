@@ -31,6 +31,8 @@ struct PlayerEntity {
     int castingSpellId = 0;
     int castTotalTicks = 0;
     int castRemainingTicks = 0;
+    float hitFlashSec = 0.0f;
+    float dustTimerSec = 0.0f;
 };
 
 struct NpcEntity {
@@ -47,6 +49,7 @@ struct NpcEntity {
     int maxHp = 100;
     bool alive = true;
     bool moving = false;
+    float hitFlashSec = 0.0f;
 };
 
 struct FloatingTextEntry {
@@ -56,6 +59,22 @@ struct FloatingTextEntry {
     std::string colorHex = "#ff5555";
     float ageSec = 0.0f;
     float durationSec = 1.2f;
+    float vx = 0.0f;
+    bool isCrit = false;
+};
+
+struct ParticleEntry {
+    float tileX = 0.0f;
+    float tileY = 0.0f;
+    float vx = 0.0f;
+    float vy = 0.0f;
+    float size = 3.0f;
+    std::uint8_t r = 255;
+    std::uint8_t g = 255;
+    std::uint8_t b = 255;
+    float ageSec = 0.0f;
+    float durationSec = 0.45f;
+    float gravity = 0.0f;
 };
 
 struct ChatLogEntry {
@@ -175,9 +194,13 @@ public:
     std::unordered_map<std::string, protocol::WorldObject> worldObjects;
     std::unordered_map<std::string, protocol::MapProjectile> projectiles;
     std::vector<FloatingTextEntry> floatingTexts;
+    std::vector<ParticleEntry> particles;
     std::vector<BossTelegraphEntry> bossTelegraphs;
     std::vector<SkillEffectEntry> skillEffects;
     std::vector<ActiveAnimationEntry> activeAnimations;
+    float pendingShake = 0.0f;
+    float pendingHitStopSec = 0.0f;
+    std::uint32_t fxSeed = 0x51A7BEEFu;
     std::deque<ToastEntry> toasts;
     std::vector<std::string> pendingSounds;
     std::vector<protocol::QuestGuide> questGuides;
@@ -201,6 +224,19 @@ public:
 
     /** Smoothly interpolates remote entities toward their server coordinates. */
     void stepInterpolation(float dt);
+
+    void spawnBurst(
+        float tx,
+        float ty,
+        int count,
+        std::uint8_t r,
+        std::uint8_t g,
+        std::uint8_t b,
+        float speed,
+        float duration,
+        float size = 3.0f,
+        float gravity = 0.0f
+    );
 
     const PlayerEntity* localPlayer() const;
     PlayerEntity* localPlayerMut();

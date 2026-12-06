@@ -27,6 +27,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 activeMapId = msg.activeMapId;
                 mapChanged = true;
                 floatingTexts.clear();
+                particles.clear();
                 bossTelegraphs.clear();
                 skillEffects.clear();
                 activeAnimations.clear();
@@ -87,6 +88,9 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 npcs[ne.instanceId] = std::move(ne);
             }
         } else if constexpr (std::is_same_v<T, protocol::CharacterSyncPacket>) {
+            const bool hadSelf = (players.find(msg.characterId) != players.end());
+            const int prevHp = localHp;
+            const int prevLevel = localLevel;
             localCharacterId = msg.characterId;
             localBaseLayers = msg.paperdollBaseLayers;
             if (!msg.inventorySlots.empty()) {
@@ -140,10 +144,19 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             if (pe.paperdollLayers.empty() && !msg.paperdollBaseLayers.empty()) {
                 pe.paperdollLayers = msg.paperdollBaseLayers;
             }
+            if (hadSelf && prevLevel > 0 && msg.level > prevLevel) {
+                spawnBurst(pe.visX + 0.5f, pe.visY + 0.4f, 24, 255, 224, 96, 2.2f, 0.95f, 3.5f, -1.6f);
+                pendingShake = std::max(pendingShake, 3.5f);
+            } else if (hadSelf && msg.hp < prevHp && !msg.isGhost) {
+                pe.hitFlashSec = 0.16f;
+                spawnBurst(pe.visX + 0.5f, pe.visY + 0.45f, 6, 245, 72, 72, 2.0f, 0.36f, 3.0f, 3.5f);
+                pendingShake = std::max(pendingShake, 4.5f);
+            }
         } else if constexpr (std::is_same_v<T, protocol::PlayerUpdatedPacket>) {
             const auto& sp = msg.player;
             auto& pe = players[sp.characterId];
             const bool isNew = pe.characterId.empty();
+            const int prevHp = pe.hp;
             pe.characterId = sp.characterId;
             pe.name = sp.name;
             pe.level = sp.level;
@@ -162,6 +175,13 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             pe.castTotalTicks = sp.castTotalTicks;
             pe.castRemainingTicks = sp.castRemainingTicks;
             pe.paperdollLayers = sp.paperdollLayers;
+            if (!isNew && sp.hp < prevHp && !sp.isGhost) {
+                pe.hitFlashSec = 0.16f;
+                if (sp.characterId == localCharacterId) {
+                    spawnBurst(pe.visX + 0.5f, pe.visY + 0.45f, 6, 245, 72, 72, 2.0f, 0.36f, 3.0f, 3.5f);
+                    pendingShake = std::max(pendingShake, 4.5f);
+                }
+            }
         } else if constexpr (std::is_same_v<T, protocol::PlayerLeftMapPacket>) {
             if (msg.mapId == 0 || msg.mapId == activeMapId) {
                 players.erase(msg.characterId);
@@ -171,6 +191,8 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             auto& ne = npcs[sn.instanceId];
             const bool isNew = ne.instanceId.empty();
             const bool wasDead = !ne.alive;
+            const bool wasAlive = ne.alive;
+            const int prevHp = ne.hp;
             ne.instanceId = sn.instanceId;
             ne.npcId = sn.npcId;
             ne.name = sn.name;
@@ -186,6 +208,19 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             ne.hp = sn.hp;
             ne.maxHp = sn.maxHp;
             ne.alive = sn.alive;
+            if (!isNew && wasAlive) {
+                if (sn.alive && sn.hp < prevHp) {
+                    ne.hitFlashSec = 0.14f;
+                    spawnBurst(ne.visX + 0.5f, ne.visY + 0.45f, 7, 255, 212, 118, 2.4f, 0.34f, 3.0f, 4.0f);
+                    if (prevHp - sn.hp >= std::max(15, ne.maxHp / 4)) {
+                        pendingShake = std::max(pendingShake, 3.0f);
+                    }
+                } else if (!sn.alive) {
+                    spawnBurst(ne.visX + 0.5f, ne.visY + 0.5f, 16, 235, 195, 130, 2.8f, 0.55f, 3.5f, 2.2f);
+                    pendingHitStopSec = std::max(pendingHitStopSec, 0.035f);
+                    pendingShake = std::max(pendingShake, 4.0f);
+                }
+            }
         } else if constexpr (std::is_same_v<T, protocol::NpcMovedPacket>) {
             if (auto it = npcs.find(msg.move.instanceId); it != npcs.end()) {
                 it->second.direction = msg.move.direction;
@@ -225,13 +260,18 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             }
         } else if constexpr (std::is_same_v<T, protocol::FloatingTextPacket>) {
             if (msg.mapId == 0 || msg.mapId == activeMapId) {
+                fxSeed = fxSeed * 1664525u + 1013904223u;
+                const float drift = (static_cast<float>(fxSeed & 0xFFu) / 255.0f - 0.5f) * 0.9f;
+                const bool crit = (msg.text.find('!') != std::string::npos || msg.text.find("CRIT") != std::string::npos);
                 floatingTexts.push_back(FloatingTextEntry{
                     static_cast<float>(msg.tileX),
                     static_cast<float>(msg.tileY),
                     msg.text,
                     msg.colorHex,
                     0.0f,
-                    1.2f
+                    crit ? 1.35f : 1.15f,
+                    drift,
+                    crit
                 });
             }
         } else if constexpr (std::is_same_v<T, protocol::GroundItemsUpdatedPacket>) {
@@ -358,6 +398,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                     0.0f,
                     std::max(0.2f, static_cast<float>(msg.spanTicks) * 0.05f)
                 });
+                spawnBurst(msg.toX / 32.0f, msg.toY / 32.0f, 8, 175, 225, 255, 2.2f, 0.38f, 3.0f, 1.5f);
             }
         } else if constexpr (std::is_same_v<T, protocol::ChatBroadcastPacket>) {
             lastChatLine = msg.senderName.empty() ? msg.message : (msg.senderName + ": " + msg.message);
@@ -439,12 +480,35 @@ void WorldState::stepInterpolation(float dt) {
     };
 
     for (auto& [id, pe] : players) {
+        if (pe.hitFlashSec > 0.0f) pe.hitFlashSec = std::max(0.0f, pe.hitFlashSec - dt);
+        if (pe.moving) {
+            pe.dustTimerSec += dt;
+            if (pe.dustTimerSec >= 0.26f) {
+                pe.dustTimerSec = 0.0f;
+                spawnBurst(pe.visX + 0.5f, pe.visY + 0.92f, 2, 185, 172, 148, 0.55f, 0.28f, 2.2f, -0.4f);
+            }
+        } else {
+            pe.dustTimerSec = 0.18f;
+        }
         if (id == localCharacterId) continue;
         advanceLinear(pe.visX, pe.visY, pe.targetX, pe.targetY, pe.moving);
     }
     for (auto& [_, ne] : npcs) {
+        if (ne.hitFlashSec > 0.0f) ne.hitFlashSec = std::max(0.0f, ne.hitFlashSec - dt);
         advanceLinear(ne.visX, ne.visY, ne.targetX, ne.targetY, ne.moving);
     }
+    for (auto& pt : particles) {
+        pt.tileX += pt.vx * dt;
+        pt.tileY += pt.vy * dt;
+        pt.vy += pt.gravity * dt;
+        pt.ageSec += dt;
+    }
+    particles.erase(
+        std::remove_if(particles.begin(), particles.end(), [](const ParticleEntry& pt) {
+            return pt.ageSec >= pt.durationSec;
+        }),
+        particles.end()
+    );
     for (auto& ft : floatingTexts) {
         ft.ageSec += dt;
     }
@@ -530,6 +594,42 @@ int WorldState::countItem(int itemId) const {
         }
     }
     return total;
+}
+
+void WorldState::spawnBurst(
+    float tx,
+    float ty,
+    int count,
+    std::uint8_t r,
+    std::uint8_t g,
+    std::uint8_t b,
+    float speed,
+    float duration,
+    float size,
+    float gravity
+) {
+    for (int i = 0; i < count; ++i) {
+        if (particles.size() >= 220) {
+            particles.erase(particles.begin());
+        }
+        fxSeed = fxSeed * 1664525u + 1013904223u;
+        const float angle = (static_cast<float>(fxSeed & 0xFFFFu) / 65535.0f) * 6.2831853f;
+        fxSeed = fxSeed * 1664525u + 1013904223u;
+        const float spd = speed * (0.45f + 0.75f * (static_cast<float>(fxSeed & 0xFFFFu) / 65535.0f));
+        particles.push_back(ParticleEntry{
+            tx,
+            ty,
+            std::cos(angle) * spd,
+            std::sin(angle) * spd - speed * 0.2f,
+            size,
+            r,
+            g,
+            b,
+            0.0f,
+            duration,
+            gravity
+        });
+    }
 }
 
 } // namespace morgana::state

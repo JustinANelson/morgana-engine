@@ -7,8 +7,8 @@
 
 namespace morgana::render {
 
-static float measureMapText(const FontRenderer* font, const std::string& text) {
-    return font ? font->measureWidth(text) : (static_cast<float>(text.size()) * 8.0f);
+static float measureMapText(const FontRenderer* font, const std::string& text, float scale = 1.0f) {
+    return font ? font->measureWidth(text, scale) : (static_cast<float>(text.size()) * 8.0f * scale);
 }
 
 static void drawMapText(
@@ -39,10 +39,11 @@ static void drawOutlinedMapText(
     Uint8 r,
     Uint8 g,
     Uint8 b,
-    Uint8 a = 255
+    Uint8 a = 255,
+    float scale = 1.0f
 ) {
     if (font && font->isLoaded()) {
-        font->drawOutlinedText(renderer, x, y, text, r, g, b, a);
+        font->drawOutlinedText(renderer, x, y, text, r, g, b, a, scale);
     } else {
         SDL_SetRenderDrawColor(renderer, 8, 10, 16, static_cast<Uint8>((static_cast<int>(a) * 3) / 4));
         SDL_RenderDebugText(renderer, x + 1.0f, y + 1.0f, text.c_str());
@@ -82,8 +83,8 @@ void MapRenderer::invalidateCharacterCache() {
 
 void MapRenderer::ensureShadowTexture(SDL_Renderer* renderer) {
     if (shadowTexture_) return;
-    constexpr int W = 28;
-    constexpr int H = 12;
+    constexpr int W = 32;
+    constexpr int H = 14;
     RgbaBuffer buf(W, H);
     const float cx = (W - 1) * 0.5f;
     const float cy = (H - 1) * 0.5f;
@@ -91,14 +92,18 @@ void MapRenderer::ensureShadowTexture(SDL_Renderer* renderer) {
         for (int x = 0; x < W; ++x) {
             const float nx = (x - cx) / (W * 0.5f);
             const float ny = (y - cy) / (H * 0.5f);
-            const float d = nx * nx + ny * ny;
-            if (d <= 1.0f) {
-                const std::uint32_t alpha = (d <= 0.55f) ? 95u : 55u;
-                buf.pixels[static_cast<std::size_t>(y * W + x)] = (12u << 24) | (16u << 16) | (24u << 8) | alpha;
+            const float d = std::sqrt(nx * nx + ny * ny);
+            if (d < 1.0f) {
+                const float falloff = 1.0f - d;
+                const std::uint32_t alpha = static_cast<std::uint32_t>(std::clamp(falloff * falloff * 135.0f, 0.0f, 135.0f));
+                buf.pixels[static_cast<std::size_t>(y * W + x)] = (10u << 24) | (14u << 16) | (20u << 8) | alpha;
             }
         }
     }
     shadowTexture_ = assets_.createNearestTexture(buf);
+    if (shadowTexture_) {
+        SDL_SetTextureScaleMode(shadowTexture_, SDL_SCALEMODE_LINEAR);
+    }
 }
 
 void MapRenderer::ensureTargetReticleTexture(SDL_Renderer* renderer) {
@@ -374,6 +379,10 @@ void MapRenderer::render(
                 SDL_SetRenderDrawColor(renderer, 65, 70, 82, 110);
                 SDL_RenderRect(renderer, &tileRect);
             } else {
+                if (shadowTexture_) {
+                    SDL_FRect rSh{rx + rsz * 0.14f, ry + rsz * 0.68f, rsz * 0.72f, rsz * 0.28f};
+                    SDL_RenderTexture(renderer, shadowTexture_, nullptr, &rSh);
+                }
                 SDL_SetRenderDrawColor(renderer, 95, 225, 130, 145);
                 SDL_RenderRect(renderer, &tileRect);
                 SDL_FRect pip{rx + rsz * 0.5f - 3.0f * scale, ry + 2.0f * scale, 6.0f * scale, 3.0f * scale};
@@ -390,6 +399,13 @@ void MapRenderer::render(
         for (const auto& gi : *extras.groundItems) {
             const float gx = std::round(((gi.tileX + 0.5f) * ts - camX) * scale);
             const float gy = std::round(((gi.tileY + 0.55f) * ts - camY + bob) * scale);
+            if (shadowTexture_) {
+                const float shW = 16.0f * scale;
+                const float shH = 7.0f * scale;
+                const float shY = std::round(((gi.tileY + 0.80f) * ts - camY) * scale);
+                SDL_FRect gSh{gx - shW * 0.5f, shY - shH * 0.5f, shW, shH};
+                SDL_RenderTexture(renderer, shadowTexture_, nullptr, &gSh);
+            }
             SDL_Texture* iconTex = nullptr;
             if (extras.itemCatalog) {
                 if (auto iit = extras.itemCatalog->find(gi.itemId); iit != extras.itemCatalog->end() && iit->second.iconId > 0) {
@@ -446,6 +462,13 @@ void MapRenderer::render(
         for (const auto& orb : *extras.healthOrbs) {
             const float ox = std::round(((orb.x + 0.5f) * ts - camX) * scale);
             const float oy = std::round(((orb.y + 0.5f) * ts - camY + bob) * scale);
+            if (shadowTexture_) {
+                const float shW = 12.0f * scale;
+                const float shH = 5.0f * scale;
+                const float shY = std::round(((orb.y + 0.78f) * ts - camY) * scale);
+                SDL_FRect oSh{ox - shW * 0.5f, shY - shH * 0.5f, shW, shH};
+                SDL_RenderTexture(renderer, shadowTexture_, nullptr, &oSh);
+            }
             const float halo = 12.0f * scale;
             const float core = 6.0f * scale;
             SDL_SetRenderDrawColor(renderer, 225, 42, 68, 120);
@@ -533,8 +556,24 @@ void MapRenderer::render(
                 const int dirRow = static_cast<int>(protocol::primaryCardinal(e->direction));
                 SDL_FRect src{col * cw, dirRow * ch, cw, ch};
                 SDL_RenderTexture(renderer, tex, &src, &dst);
+                if (e->hitFlash > 0.01f) {
+                    const Uint8 flashA = static_cast<Uint8>(std::clamp(e->hitFlash / 0.14f, 0.0f, 1.0f) * 220.0f);
+                    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
+                    SDL_SetTextureAlphaMod(tex, flashA);
+                    SDL_RenderTexture(renderer, tex, &src, &dst);
+                    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+                    SDL_SetTextureAlphaMod(tex, 255);
+                }
             } else {
                 SDL_RenderTexture(renderer, tex, nullptr, &dst);
+                if (e->hitFlash > 0.01f) {
+                    const Uint8 flashA = static_cast<Uint8>(std::clamp(e->hitFlash / 0.14f, 0.0f, 1.0f) * 220.0f);
+                    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
+                    SDL_SetTextureAlphaMod(tex, flashA);
+                    SDL_RenderTexture(renderer, tex, nullptr, &dst);
+                    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+                    SDL_SetTextureAlphaMod(tex, 255);
+                }
             }
             if (e->isGhost) SDL_SetTextureAlphaMod(tex, 255);
         }
@@ -852,7 +891,23 @@ void MapRenderer::render(
         }
     }
 
-    // Floating combat / XP text
+    // Combat & ambient particles
+    if (extras.particles && !extras.particles->empty()) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        for (const auto& pt : *extras.particles) {
+            const float progress = std::clamp(pt.ageSec / std::max(0.05f, pt.durationSec), 0.0f, 1.0f);
+            const float alphaF = 1.0f - progress * progress;
+            const Uint8 alpha = static_cast<Uint8>(std::clamp(alphaF, 0.0f, 1.0f) * 235.0f);
+            const float sz = std::max(1.5f, pt.size * (1.0f - 0.35f * progress) * (0.65f + 0.35f * scale));
+            const float px = std::round((pt.tileX * ts - camX) * scale - sz * 0.5f);
+            const float py = std::round((pt.tileY * ts - camY) * scale - sz * 0.5f);
+            SDL_SetRenderDrawColor(renderer, pt.r, pt.g, pt.b, alpha);
+            SDL_FRect pRect{px, py, sz, sz};
+            SDL_RenderFillRect(renderer, &pRect);
+        }
+    }
+
+    // Floating combat / XP text (arcing hop + scale pop + crisp outline)
     if (extras.floatingTexts) {
         for (const auto& ft : *extras.floatingTexts) {
             const float progress = std::clamp(ft.ageSec / std::max(0.1f, ft.durationSec), 0.0f, 1.0f);
@@ -860,10 +915,13 @@ void MapRenderer::render(
             const Uint8 alpha = static_cast<Uint8>(std::clamp(alphaF, 0.0f, 1.0f) * 255.0f);
             Uint8 r = 255, g = 90, b = 90;
             parseHexRgb(ft.colorHex, r, g, b);
-            const float textW = measureMapText(extras.font, ft.text);
-            const float fx = std::round(((ft.tileX + 0.5f) * ts - camX) * scale - textW * 0.5f);
-            const float fy = std::round(((ft.tileY - 0.3f) * ts - camY) * scale - ft.ageSec * 28.0f);
-            drawMapText(renderer, extras.font, fx, fy, ft.text, r, g, b, alpha);
+            const float pop = (progress < 0.18f) ? (1.0f - progress / 0.18f) : 0.0f;
+            const float textScale = ft.isCrit ? (1.15f + 0.30f * pop) : (1.0f + 0.18f * pop);
+            const float arcHop = std::sin(std::min(1.0f, progress * 1.4f) * 3.14159f) * 10.0f;
+            const float textW = measureMapText(extras.font, ft.text, textScale);
+            const float fx = std::round(((ft.tileX + ft.vx * ft.ageSec + 0.5f) * ts - camX) * scale - textW * 0.5f);
+            const float fy = std::round(((ft.tileY - 0.3f) * ts - camY) * scale - ft.ageSec * 28.0f - arcHop);
+            drawOutlinedMapText(renderer, extras.font, fx, fy, ft.text, r, g, b, alpha, textScale);
         }
     }
 

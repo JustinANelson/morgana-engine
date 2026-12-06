@@ -33,6 +33,7 @@ struct RenderEntity {
     std::uint64_t attackStartMs = 0;
     bool pickingUp = false;
     std::uint64_t pickupStartMs = 0;
+    float hitFlash = 0.0f;
 };
 
 struct NeighborMapDraw {
@@ -45,6 +46,7 @@ struct RenderWorldExtras {
     const std::vector<protocol::GroundItem>* groundItems = nullptr;
     const std::unordered_map<std::string, protocol::MapProjectile>* projectiles = nullptr;
     const std::vector<state::FloatingTextEntry>* floatingTexts = nullptr;
+    const std::vector<state::ParticleEntry>* particles = nullptr;
     const std::vector<state::BossTelegraphEntry>* bossTelegraphs = nullptr;
     const std::vector<state::SkillEffectEntry>* skillEffects = nullptr;
     const std::vector<protocol::HealthOrb>* healthOrbs = nullptr;

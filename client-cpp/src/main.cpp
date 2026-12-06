@@ -291,6 +291,9 @@ struct AppContext {
     int hairIdx = 0;
     float daylight = 1.0f;
     bool nightMode = false;
+    bool screenShakeEnabled = true;
+    float shakeIntensity = 0.0f;
+    float hitStopRemainingSec = 0.0f;
     std::mt19937 rng{20261205u};
     SDL_Gamepad* gamepad = nullptr;
 
@@ -1377,7 +1380,23 @@ struct AppContext {
                     std::cerr << "[error] packet failed (" << raw.substr(0, 40) << ")\n";
                 }
             }
-            worldState.stepInterpolation(dt);
+            if (worldState.pendingShake > 0.0f) {
+                if (screenShakeEnabled) {
+                    shakeIntensity = std::max(shakeIntensity, worldState.pendingShake);
+                }
+                worldState.pendingShake = 0.0f;
+            }
+            if (worldState.pendingHitStopSec > 0.0f) {
+                hitStopRemainingSec = std::max(hitStopRemainingSec, worldState.pendingHitStopSec);
+                worldState.pendingHitStopSec = 0.0f;
+            }
+            float visualDt = dt;
+            if (hitStopRemainingSec > 0.0f) {
+                hitStopRemainingSec = std::max(0.0f, hitStopRemainingSec - dt);
+                visualDt = dt * 0.15f;
+            }
+            shakeIntensity = std::max(0.0f, shakeIntensity - dt * 18.0f);
+            worldState.stepInterpolation(visualDt);
             if (screen == ClientScreen::IN_WORLD) {
                 const float curLocalHpRatio = online
                     ? std::clamp(static_cast<float>(worldState.localHp) / static_cast<float>(std::max(1, worldState.localMaxHp)), 0.0f, 1.0f)
@@ -1715,7 +1734,7 @@ struct AppContext {
         const SDL_FRect skillsCloseRect{skillsRect.x + skillsRect.w - 66.0f, skillsRect.y + 8.0f, 56.0f, 24.0f};
 
         const float setW = std::min(340.0f, static_cast<float>(sw) - 24.0f);
-        const float setH = 350.0f;
+        const float setH = std::min(350.0f, static_cast<float>(sh) - 16.0f);
         const SDL_FRect setRect{(static_cast<float>(sw) - setW) * 0.5f, std::max(8.0f, (static_cast<float>(sh) - setH) * 0.5f), setW, setH};
         const SDL_FRect setCloseRect{setRect.x + setRect.w - 66.0f, setRect.y + 8.0f, 56.0f, 24.0f};
 
@@ -2141,14 +2160,15 @@ struct AppContext {
                 const SDL_FRect bgmPlus{setRect.x + 280.0f, setRect.y + 52.0f, 28.0f, 24.0f};
                 const SDL_FRect sfxMinus{setRect.x + 170.0f, setRect.y + 88.0f, 28.0f, 24.0f};
                 const SDL_FRect sfxPlus{setRect.x + 280.0f, setRect.y + 88.0f, 28.0f, 24.0f};
-                const SDL_FRect muteBtnR{setRect.x + 16.0f, setRect.y + 130.0f, 146.0f, 30.0f};
-                const SDL_FRect mmBtnR{setRect.x + 176.0f, setRect.y + 130.0f, 146.0f, 30.0f};
-                const SDL_FRect nightBtnR{setRect.x + 16.0f, setRect.y + 170.0f, 146.0f, 30.0f};
-                const SDL_FRect zoomBtnR{setRect.x + 176.0f, setRect.y + 170.0f, 146.0f, 30.0f};
-                const SDL_FRect chatFadeBtnR{setRect.x + 16.0f, setRect.y + 210.0f, 146.0f, 30.0f};
-                const SDL_FRect autoLootBtnR{setRect.x + 176.0f, setRect.y + 210.0f, 146.0f, 30.0f};
-                const SDL_FRect appBtnR{setRect.x + 16.0f, setRect.y + 252.0f, setRect.w - 32.0f, 34.0f};
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 294.0f, setRect.w - 32.0f, 32.0f};
+                const SDL_FRect muteBtnR{setRect.x + 16.0f, setRect.y + 124.0f, 146.0f, 28.0f};
+                const SDL_FRect mmBtnR{setRect.x + 176.0f, setRect.y + 124.0f, 146.0f, 28.0f};
+                const SDL_FRect nightBtnR{setRect.x + 16.0f, setRect.y + 158.0f, 146.0f, 28.0f};
+                const SDL_FRect zoomBtnR{setRect.x + 176.0f, setRect.y + 158.0f, 146.0f, 28.0f};
+                const SDL_FRect chatFadeBtnR{setRect.x + 16.0f, setRect.y + 192.0f, 146.0f, 28.0f};
+                const SDL_FRect autoLootBtnR{setRect.x + 176.0f, setRect.y + 192.0f, 146.0f, 28.0f};
+                const SDL_FRect shakeBtnR{setRect.x + 16.0f, setRect.y + 226.0f, 146.0f, 28.0f};
+                const SDL_FRect appBtnR{setRect.x + 16.0f, setRect.y + 262.0f, setRect.w - 32.0f, 32.0f};
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 302.0f, setRect.w - 32.0f, 30.0f};
                 if (audioEngine && pointInRect(mx, my, bgmMinus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f); return; }
                 if (audioEngine && pointInRect(mx, my, bgmPlus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f); return; }
                 if (audioEngine && pointInRect(mx, my, sfxMinus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f); return; }
@@ -2159,6 +2179,7 @@ struct AppContext {
                 if (pointInRect(mx, my, zoomBtnR)) { zoomSetting = core::WorldZoom::nextSetting(zoomSetting); return; }
                 if (pointInRect(mx, my, chatFadeBtnR)) { ephemeralChat = !ephemeralChat; return; }
                 if (pointInRect(mx, my, autoLootBtnR)) { autoLootEnabled = !autoLootEnabled; return; }
+                if (pointInRect(mx, my, shakeBtnR)) { screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; return; }
                 if (appearanceCatalog.has_value() && pointInRect(mx, my, appBtnR)) { toggleAppearance(); return; }
                 if (pointInRect(mx, my, logoutBtnR)) { logout(); return; }
             }
@@ -2838,14 +2859,26 @@ struct AppContext {
                 }
             }
 
-            const float camDist = std::hypot(localTileX - camTileX, localTileY - camTileY);
+            float lookAheadX = 0.0f, lookAheadY = 0.0f;
+            if (localMoving) {
+                switch (protocol::primaryCardinal(localDir)) {
+                    case protocol::Direction::LEFT: lookAheadX = -0.35f; break;
+                    case protocol::Direction::RIGHT: lookAheadX = 0.35f; break;
+                    case protocol::Direction::UP: lookAheadY = -0.35f; break;
+                    case protocol::Direction::DOWN: lookAheadY = 0.35f; break;
+                    default: break;
+                }
+            }
+            const float targetCamX = localTileX + lookAheadX;
+            const float targetCamY = localTileY + lookAheadY;
+            const float camDist = std::hypot(targetCamX - camTileX, targetCamY - camTileY);
             if (camDist > 4.0f) {
-                camTileX = localTileX;
-                camTileY = localTileY;
+                camTileX = targetCamX;
+                camTileY = targetCamY;
             } else if (camDist > 0.001f) {
-                const float camAlpha = std::clamp(dt * 12.0f, 0.0f, 1.0f);
-                camTileX += (localTileX - camTileX) * camAlpha;
-                camTileY += (localTileY - camTileY) * camAlpha;
+                const float camAlpha = std::clamp(dt * 10.0f, 0.0f, 1.0f);
+                camTileX += (targetCamX - camTileX) * camAlpha;
+                camTileY += (targetCamY - camTileY) * camAlpha;
             }
 
             if (online && ws.isConnected() && !worldState.localCharacterId.empty() && !worldState.localIsGhost && autoLootEnabled) {
@@ -3125,14 +3158,16 @@ struct AppContext {
                         castProg,
                         isLocal ? attackStartMs : 0ULL,
                         isLocal ? (nowMs < pickupUntilMs) : false,
-                        isLocal ? pickupStartMs : 0ULL
+                        isLocal ? pickupStartMs : 0ULL,
+                        pe.hitFlashSec
                     });
                 }
                 for (const auto& [nid, ne] : worldState.npcs) {
                     if (!ne.alive) continue;
                     entities.push_back(render::RenderEntity{
                         nid, resolveNpcName(ne.name, ne.npcId), resolveNpcSprite(ne.spriteId, ne.npcId),
-                        ne.visX, ne.visY, ne.direction, ne.moving, false, ne.hp, ne.maxHp, {}, bubbleFor(nid)
+                        ne.visX, ne.visY, ne.direction, ne.moving, false, ne.hp, ne.maxHp, {}, bubbleFor(nid),
+                        false, -1.0f, 0ULL, false, 0ULL, ne.hitFlashSec
                     });
                 }
                 for (const auto& sm : worldState.seamMaps) {
@@ -3178,6 +3213,7 @@ struct AppContext {
                 &worldState.groundItems,
                 &worldState.projectiles,
                 &worldState.floatingTexts,
+                &worldState.particles,
                 &worldState.bossTelegraphs,
                 &worldState.skillEffects,
                 &worldState.healthOrbs,
@@ -3191,7 +3227,13 @@ struct AppContext {
                 &nbDraws,
                 &itemCatalog
             };
-            mapRenderer->render(renderer, map, game.sprites, localTileX, localTileY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
+            float shakeOffX = 0.0f, shakeOffY = 0.0f;
+            if (screenShakeEnabled && shakeIntensity > 0.05f) {
+                const float tS = static_cast<float>(nowMs) * 0.055f;
+                shakeOffX = (std::sin(tS * 1.7f) * shakeIntensity) / 32.0f;
+                shakeOffY = (std::cos(tS * 2.3f) * shakeIntensity) / 32.0f;
+            }
+            mapRenderer->render(renderer, map, game.sprites, camTileX + shakeOffX, camTileY + shakeOffY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
 
             // Top-left RPG Unit Frame (Player Portrait, Name, Level, Vitals, XP, Currency, Stat Pts)
             const auto* lp = worldState.localPlayer();
@@ -4015,16 +4057,17 @@ struct AppContext {
                 drawVolRow(setRect.y + 52.0f, "Music Volume", bgmPct);
                 drawVolRow(setRect.y + 88.0f, "SFX Volume", sfxPct);
 
-                const SDL_FRect muteBtnR{setRect.x + 16.0f, setRect.y + 130.0f, 146.0f, 30.0f};
-                const SDL_FRect mmBtnR{setRect.x + 176.0f, setRect.y + 130.0f, 146.0f, 30.0f};
-                const SDL_FRect nightBtnR{setRect.x + 16.0f, setRect.y + 170.0f, 146.0f, 30.0f};
-                const SDL_FRect zoomBtnR{setRect.x + 176.0f, setRect.y + 170.0f, 146.0f, 30.0f};
-                const SDL_FRect chatFadeBtnR{setRect.x + 16.0f, setRect.y + 210.0f, 146.0f, 30.0f};
-                const SDL_FRect autoLootBtnR{setRect.x + 176.0f, setRect.y + 210.0f, 146.0f, 30.0f};
+                const SDL_FRect muteBtnR{setRect.x + 16.0f, setRect.y + 124.0f, 146.0f, 28.0f};
+                const SDL_FRect mmBtnR{setRect.x + 176.0f, setRect.y + 124.0f, 146.0f, 28.0f};
+                const SDL_FRect nightBtnR{setRect.x + 16.0f, setRect.y + 158.0f, 146.0f, 28.0f};
+                const SDL_FRect zoomBtnR{setRect.x + 176.0f, setRect.y + 158.0f, 146.0f, 28.0f};
+                const SDL_FRect chatFadeBtnR{setRect.x + 16.0f, setRect.y + 192.0f, 146.0f, 28.0f};
+                const SDL_FRect autoLootBtnR{setRect.x + 176.0f, setRect.y + 192.0f, 146.0f, 28.0f};
+                const SDL_FRect shakeBtnR{setRect.x + 16.0f, setRect.y + 226.0f, 146.0f, 28.0f};
                 auto drawToggleBtn = [&](const SDL_FRect& r, const std::string& txt) {
                     drawPanel(renderer, r, 34, 48, 74, 235);
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-                    drawScaledDebugText(renderer, r.x + 12.0f, r.y + 9.0f, 1.0f, txt);
+                    drawScaledDebugText(renderer, r.x + 12.0f, r.y + 8.0f, 1.0f, txt);
                 };
                 drawToggleBtn(muteBtnR, (audioEngine && audioEngine->isMuted()) ? "Audio: Muted" : "Audio: On");
                 drawToggleBtn(mmBtnR, minimapVisible ? "Minimap: On" : "Minimap: Off");
@@ -4032,17 +4075,18 @@ struct AppContext {
                 drawToggleBtn(zoomBtnR, "Zoom: " + std::to_string(zoomScale) + "x");
                 drawToggleBtn(chatFadeBtnR, ephemeralChat ? "Chat: Fade" : "Chat: Always");
                 drawToggleBtn(autoLootBtnR, autoLootEnabled ? "AutoLoot: On" : "AutoLoot: Off");
+                drawToggleBtn(shakeBtnR, screenShakeEnabled ? "Shake: On" : "Shake: Off");
 
                 if (appearanceCatalog.has_value()) {
-                    const SDL_FRect appBtnR{setRect.x + 16.0f, setRect.y + 252.0f, setRect.w - 32.0f, 34.0f};
+                    const SDL_FRect appBtnR{setRect.x + 16.0f, setRect.y + 262.0f, setRect.w - 32.0f, 32.0f};
                     drawPanel(renderer, appBtnR, 40, 108, 72, 245);
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                    drawScaledDebugText(renderer, appBtnR.x + 74.0f, appBtnR.y + 11.0f, 1.0f, "Customize Appearance [G]");
+                    drawScaledDebugText(renderer, appBtnR.x + 74.0f, appBtnR.y + 10.0f, 1.0f, "Customize Appearance [G]");
                 }
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 294.0f, setRect.w - 32.0f, 32.0f};
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 302.0f, setRect.w - 32.0f, 30.0f};
                 drawPanel(renderer, logoutBtnR, 128, 38, 46, 245);
                 SDL_SetRenderDrawColor(renderer, 255, 232, 232, 255);
-                drawScaledDebugText(renderer, logoutBtnR.x + 124.0f, logoutBtnR.y + 10.0f, 1.0f, "Log Out");
+                drawScaledDebugText(renderer, logoutBtnR.x + 124.0f, logoutBtnR.y + 9.0f, 1.0f, "Log Out");
             }
 
             // Appearance Customizer Panel
