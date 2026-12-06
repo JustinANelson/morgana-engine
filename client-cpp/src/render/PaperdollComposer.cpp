@@ -195,4 +195,50 @@ RgbaBuffer PaperdollComposer::composite(
     return out;
 }
 
+static RgbaBuffer cropCell(const RgbaBuffer& sheet, int cw, int ch, int column, int row) {
+    const int cols = std::max(1, sheet.width / std::max(1, cw));
+    const int rows = std::max(1, sheet.height / std::max(1, ch));
+    const int c = column < cols ? std::max(0, column) : column % cols;
+    const int r = (row >= 0 && row < rows) ? row : 0;
+    return sheet.crop(c * cw, r * ch, cw, ch);
+}
+
+RgbaBuffer PaperdollComposer::composeCell(
+    const std::vector<protocol::PaperdollLayer>& orderedLayers,
+    protocol::Direction dir,
+    int cellWidth,
+    int cellHeight,
+    int column,
+    int row,
+    const SheetLookup& paperdollSheet,
+    const RgbaBuffer* bodySheet
+) {
+    const bool hasBody = std::any_of(orderedLayers.begin(), orderedLayers.end(), [](const auto& l) {
+        return l.slot == protocol::PaperdollSlot::BODY;
+    });
+    const bool drawSheetBody = !hasBody && bodySheet != nullptr;
+    const int bodyRank = drawOrderRank(protocol::PaperdollSlot::BODY, dir);
+
+    std::vector<RgbaBuffer> cells;
+    cells.reserve(orderedLayers.size() + 1);
+    std::vector<ComposedPixelLayer> pixelLayers;
+    pixelLayers.reserve(orderedLayers.size() + 1);
+    bool bodyPlaced = false;
+    auto placeBody = [&] {
+        if (!drawSheetBody || bodyPlaced) return;
+        bodyPlaced = true;
+        cells.push_back(cropCell(*bodySheet, cellWidth, cellHeight, column, row));
+        pixelLayers.push_back(ComposedPixelLayer{protocol::PaperdollSlot::BODY, &cells.back(), std::nullopt, false});
+    };
+    for (const auto& layer : orderedLayers) {
+        if (drawOrderRank(layer.slot, dir) > bodyRank) placeBody();
+        const RgbaBuffer* sheet = paperdollSheet ? paperdollSheet(layer.spriteId) : nullptr;
+        if (!sheet) continue;
+        cells.push_back(cropCell(*sheet, cellWidth, cellHeight, column, row));
+        pixelLayers.push_back(ComposedPixelLayer{layer.slot, &cells.back(), layer.tintHex, layer.glow});
+    }
+    placeBody();
+    return composite(cellWidth, cellHeight, pixelLayers);
+}
+
 } // namespace morgana::render

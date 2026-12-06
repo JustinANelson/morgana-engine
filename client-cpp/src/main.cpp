@@ -4345,6 +4345,7 @@ struct AppContext {
 
             const std::vector<protocol::PaperdollLayer>* previewLayers = &localBaseLayers;
             int previewSpriteFallback = 0;
+            int previewBodySprite = 0;
             std::string previewSlotTag = "draft";
             if (!creatingChar && !charList.characters.empty()) {
                 const int sIdx = std::clamp(selectedCharIdx, 0, static_cast<int>(charList.characters.size()) - 1);
@@ -4355,7 +4356,8 @@ struct AppContext {
                 drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 88.0f, 1.0f, "Lv." + std::to_string(selSlot.level) + " " + selSlot.className);
                 if (auto cit = cachedCharLayers.find(selSlot.id); cit != cachedCharLayers.end() && !cit->second.empty()) {
                     previewLayers = &cit->second;
-                    previewSlotTag = "cached:" + selSlot.id;
+                    previewBodySprite = selSlot.spriteId;
+                    previewSlotTag = "cached:" + selSlot.id + ":" + std::to_string(selSlot.spriteId);
                 } else if (selSlot.spriteId > 0 && assets->getSpriteSheet(selSlot.spriteId) != nullptr) {
                     previewSpriteFallback = selSlot.spriteId;
                     previewSlotTag = "sprite:" + selSlot.id + ":" + std::to_string(selSlot.spriteId);
@@ -4391,18 +4393,10 @@ struct AppContext {
                     const auto composed = render::PaperdollComposer::resolveCharacterLayers(
                         *previewLayers, {}, protocol::Direction::DOWN
                     );
-                    std::vector<render::RgbaBuffer> cells;
-                    std::vector<render::ComposedPixelLayer> pixelLayers;
-                    cells.reserve(composed.size());
-                    pixelLayers.reserve(composed.size());
-                    for (const auto& layer : composed) {
-                        if (const auto* sheet = assets->getPaperdollSheet(layer.spriteId)) {
-                            cells.push_back(sheet->crop(0, 0, game.sprites.cellWidth, game.sprites.cellHeight));
-                            pixelLayers.push_back(render::ComposedPixelLayer{layer.slot, &cells.back(), layer.tintHex, layer.glow});
-                        }
-                    }
-                    const auto frame = render::PaperdollComposer::composite(
-                        game.sprites.cellWidth, game.sprites.cellHeight, pixelLayers
+                    const auto frame = render::PaperdollComposer::composeCell(
+                        composed, protocol::Direction::DOWN, game.sprites.cellWidth, game.sprites.cellHeight, 0, 0,
+                        [this](int id) { return assets->getPaperdollSheet(id); },
+                        previewBodySprite > 0 ? assets->getSpriteSheet(previewBodySprite) : nullptr
                     );
                     previewTex = assets->createNearestTexture(frame);
                 }
@@ -4667,6 +4661,7 @@ struct AppContext {
             const auto& portraitLayers = (lp && !lp->paperdollLayers.empty()) ? lp->paperdollLayers : localBaseLayers;
             if (!portraitLayers.empty()) {
                 std::ostringstream keySs;
+                keySs << "body:" << (lp ? lp->spriteId : 0) << '|';
                 for (const auto& l : portraitLayers) {
                     keySs << static_cast<int>(l.slot) << ':' << l.spriteId << ':' << (l.tintHex ? *l.tintHex : "") << ';';
                 }
@@ -4676,18 +4671,10 @@ struct AppContext {
                     const auto composed = render::PaperdollComposer::resolveCharacterLayers(
                         portraitLayers, {}, protocol::Direction::DOWN
                     );
-                    std::vector<render::RgbaBuffer> cells;
-                    std::vector<render::ComposedPixelLayer> pixelLayers;
-                    cells.reserve(composed.size());
-                    pixelLayers.reserve(composed.size());
-                    for (const auto& layer : composed) {
-                        if (const auto* sheet = assets->getPaperdollSheet(layer.spriteId)) {
-                            cells.push_back(sheet->crop(0, 0, game.sprites.cellWidth, game.sprites.cellHeight));
-                            pixelLayers.push_back(render::ComposedPixelLayer{layer.slot, &cells.back(), layer.tintHex, layer.glow});
-                        }
-                    }
-                    const auto frame = render::PaperdollComposer::composite(
-                        game.sprites.cellWidth, game.sprites.cellHeight, pixelLayers
+                    const auto frame = render::PaperdollComposer::composeCell(
+                        composed, protocol::Direction::DOWN, game.sprites.cellWidth, game.sprites.cellHeight, 0, 0,
+                        [this](int id) { return assets->getPaperdollSheet(id); },
+                        lp ? assets->getSpriteSheet(lp->spriteId) : nullptr
                     );
                     previewTex = assets->createNearestTexture(frame);
                 }

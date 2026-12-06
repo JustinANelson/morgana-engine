@@ -149,6 +149,23 @@ static void testPaperdollComposer() {
     );
     assert(tinted.pixels[0] == 0x804020FFu);
     assert(tinted.pixels[2] == 0u);
+
+    // No BODY layer (a game without an appearance body): the character's own sheet is drawn under its gear.
+    render::RgbaBuffer bodySheet(4, 2);  // two 2x1 columns: red, then green
+    bodySheet.pixels = {0xFF0000FFu, 0xFF0000FFu, 0x00FF00FFu, 0x00FF00FFu, 0u, 0u, 0u, 0u};
+    render::RgbaBuffer capSheet(4, 2);   // only the left pixel of each column
+    capSheet.pixels = {0x0000FFFFu, 0u, 0x0000FFFFu, 0u, 0u, 0u, 0u, 0u};
+    const auto lookup = [&](int id) -> const render::RgbaBuffer* { return id == 9 ? &capSheet : nullptr; };
+    const std::vector<PaperdollLayer> gearOnly = {{PaperdollSlot::HEAD, 9, std::nullopt, {}, false}};
+    const auto cell = render::PaperdollComposer::composeCell(gearOnly, Direction::DOWN, 2, 1, 1, 0, lookup, &bodySheet);
+    assert(cell.pixels[0] == 0x0000FFFFu);  // the cap over the body
+    assert(cell.pixels[1] == 0x00FF00FFu);  // column 1 of the body sheet
+    const auto noBody = render::PaperdollComposer::composeCell(gearOnly, Direction::DOWN, 2, 1, 1, 0, lookup, nullptr);
+    assert(noBody.pixels[1] == 0u);
+    // A real BODY layer wins: the sprite sheet is not drawn.
+    const std::vector<PaperdollLayer> withBody = {{PaperdollSlot::BODY, 9, std::nullopt, {}, false}};
+    const auto own = render::PaperdollComposer::composeCell(withBody, Direction::DOWN, 2, 1, 0, 0, lookup, &bodySheet);
+    assert(own.pixels[1] == 0u);
 }
 
 static void testTrevenaDataLoad() {

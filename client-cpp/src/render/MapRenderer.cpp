@@ -273,29 +273,12 @@ SDL_Texture* MapRenderer::getOrComposeEntityFrame(
         return it->second;
     }
 
-    const int cw = profile.cellWidth;
-    const int ch = profile.cellHeight;
     const protocol::Direction cardinalDir = protocol::primaryCardinal(entity.direction);
-    const int dirRow = static_cast<int>(cardinalDir);
     const auto composed = PaperdollComposer::composeLayers(entity.paperdollLayers, cardinalDir);
-
-    std::vector<RgbaBuffer> cropped;
-    cropped.reserve(composed.size());
-    std::vector<ComposedPixelLayer> pixelLayers;
-    pixelLayers.reserve(composed.size());
-
-    for (const auto& layer : composed) {
-        const auto* sheet = assets_.getPaperdollSheet(layer.spriteId);
-        if (!sheet) continue;
-        const int sheetCols = std::max(1, sheet->width / std::max(1, cw));
-        const int sheetRows = std::max(1, sheet->height / std::max(1, ch));
-        const int safeCol = (column < sheetCols) ? column : (column % sheetCols);
-        const int safeRow = (dirRow < sheetRows) ? dirRow : 0;
-        cropped.push_back(sheet->crop(safeCol * cw, safeRow * ch, cw, ch));
-        pixelLayers.push_back(ComposedPixelLayer{layer.slot, &cropped.back(), layer.tintHex, layer.glow});
-    }
-
-    const RgbaBuffer result = PaperdollComposer::composite(cw, ch, pixelLayers);
+    const RgbaBuffer result = PaperdollComposer::composeCell(
+        composed, cardinalDir, profile.cellWidth, profile.cellHeight, column, static_cast<int>(cardinalDir),
+        [this](int id) { return assets_.getPaperdollSheet(id); }, assets_.getSpriteSheet(entity.spriteId)
+    );
     SDL_Texture* tex = assets_.createNearestTexture(result);
     if (entityFrameCache_.size() > 512) invalidateCharacterCache();
     entityFrameCache_[key] = tex;

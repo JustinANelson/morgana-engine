@@ -3,6 +3,7 @@
 #include "protocol/Packets.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -54,6 +55,25 @@ public:
         int width,
         int height,
         const std::vector<ComposedPixelLayer>& orderedLayers
+    );
+
+    using SheetLookup = std::function<const RgbaBuffer*(int spriteId)>;
+
+    /**
+     * One `cellWidth` x `cellHeight` cell of a character: `orderedLayers` (from `composeLayers`) cropped at `column`
+     * and `row` of each paperdoll sheet and composited. When no layer is the BODY slot, `bodySheet` (the character's
+     * own sprite sheet) is drawn where a BODY layer would be, so a game without an appearance body still shows its
+     * class sprite under the gear it wears. Out-of-range columns wrap and out-of-range rows use row 0.
+     */
+    static RgbaBuffer composeCell(
+        const std::vector<protocol::PaperdollLayer>& orderedLayers,
+        protocol::Direction dir,
+        int cellWidth,
+        int cellHeight,
+        int column,
+        int row,
+        const SheetLookup& paperdollSheet,
+        const RgbaBuffer* bodySheet
     );
 };
 
