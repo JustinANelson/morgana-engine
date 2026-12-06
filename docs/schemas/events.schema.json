@@ -206,6 +206,28 @@
                     "type": "object",
                     "properties": {
                         "_type": {
+                            "const": "change_class"
+                        },
+                        "classId": {
+                            "type": "integer"
+                        },
+                        "currencyItemId": {
+                            "type": "integer"
+                        },
+                        "cost": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "_type",
+                        "classId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
                             "const": "complete_quest"
                         },
                         "questId": {

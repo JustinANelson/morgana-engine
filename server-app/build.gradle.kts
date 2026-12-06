@@ -23,7 +23,7 @@ dependencies {
     implementation("org.bouncycastle:bcpkix-jdk18on:$bouncyCastleVersion")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutinesVersion")
     implementation("org.slf4j:slf4j-api:$slf4jVersion")
-    runtimeOnly("ch.qos.logback:logback-classic:$logbackVersion")
+    implementation("ch.qos.logback:logback-classic:$logbackVersion")
 
     testImplementation(testFixtures(project(":core-domain")))
     testImplementation("org.junit.jupiter:junit-jupiter:$junitVersion")

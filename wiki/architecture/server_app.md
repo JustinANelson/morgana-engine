@@ -21,6 +21,7 @@ stale_after: 2027-05-06T00:00:00Z
 | `OwnerPolicy` | Who becomes Owner ([owner policy](/server/owner_policy.md)) |
 | `ContentWatcher` | Debounced file watcher triggering reload ([hot reload](/content/hot_reload.md)) |
 | `EventHookRegistry` / `MorganaServerHook` | Plugin API ([hook API](/server/hook_api.md)) |
+| `gui/ServerGuiWindow` / `ServerConsoleCommands` / `ServerLogBuffer` | Optional Swing desktop control panel (`--gui`) for logs, console commands, players, moderation, and metrics |
 | `tools/ContentTool` | `validate` / `schema` / `seed` / `owner` CLI ([gradle tasks](/reference/gradle_tasks.md)) |
 
 Run: `.\gradlew.bat :server-app:run` (working directory is pinned to the repo root, so data lives in `<repo>/server-data`).
