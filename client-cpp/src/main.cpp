@@ -306,6 +306,8 @@ struct AppContext {
     std::uint64_t gamepadDisconnectUntilMs = 0;
     int focusedDialogueChoice = 0;
     int focusedSettingIdx = 0;
+    bool prevModalOpen = false;
+    std::uint64_t modalOpenMs = 0;
 
     std::uint64_t lastMs = 0;
     float moveAccumSec = 0.0f;
@@ -1837,6 +1839,12 @@ struct AppContext {
         const float hotbarY = static_cast<float>(sh) - 58.0f;
         const bool craftOpen = !worldState.activeCraftingStation.empty();
         const bool modalOpen = worldState.activeDialogue.has_value() || shopOpen || craftOpen || bankOpen || guildBankOpen || settingsOpen || appearanceOpen || worldMapOpen || socialOpen || marketOpen || skillsOpen || worldState.tradeSession.has_value() || worldState.activeStall.has_value() || worldState.activeTextInput.has_value() || worldState.activePluginWindow.has_value() || worldState.offlineTrainingReport.has_value();
+        if (modalOpen && !prevModalOpen) {
+            modalOpenMs = nowMs;
+        }
+        prevModalOpen = modalOpen;
+        const float modalT = modalOpen ? std::clamp(static_cast<float>(nowMs - modalOpenMs) / 140.0f, 0.0f, 1.0f) : 0.0f;
+        const float modalEase = 1.0f - (1.0f - modalT) * (1.0f - modalT) * (1.0f - modalT);
         const bool showHotbar = !modalOpen && !touchControlsVisible && (sw >= static_cast<int>(hotbarW) + 20);
         const bool showActionBar = game.actionCombat && !modalOpen && !touchControlsVisible;
         auto hotbarSlotRect = [&](int idx) -> SDL_FRect {
@@ -2547,6 +2555,31 @@ struct AppContext {
                     }
                 }
             }
+            if (!touchControlsVisible) {
+                const float safePadX = tvSafeArea ? static_cast<float>(sw) * 0.045f : 0.0f;
+                const float safePadY = tvSafeArea ? static_cast<float>(sh) * 0.045f : 0.0f;
+                constexpr float btnW = 54.0f;
+                constexpr float btnH = 26.0f;
+                constexpr float btnGap = 5.0f;
+                const float barStartX = static_cast<float>(sw) - 12.0f - safePadX - (7.0f * btnW + 6.0f * btnGap);
+                const float barY = 10.0f + safePadY;
+                for (int bi = 0; bi < 7; ++bi) {
+                    const SDL_FRect bRect{barStartX + static_cast<float>(bi) * (btnW + btnGap), barY, btnW, btnH};
+                    if (pointInRect(mx, my, bRect)) {
+                        switch (bi) {
+                            case 0: toggleInventory(); break;
+                            case 1: toggleCharacter(); break;
+                            case 2: toggleQuests(); break;
+                            case 3: toggleSkills(); break;
+                            case 4: toggleWorldMap(); break;
+                            case 5: toggleSocial(); break;
+                            case 6: toggleSettings(); break;
+                            default: break;
+                        }
+                        return;
+                    }
+                }
+            }
             if (minimapVisible && !inventoryOpen && !modalOpen && map.width > 0 && map.height > 0) {
                 const float mmSize = (sh < 520) ? 96.0f : 128.0f;
                 const SDL_FRect mmBox{static_cast<float>(sw) - mmSize - 16.0f, 58.0f, mmSize + 8.0f, mmSize + 8.0f};
@@ -3230,6 +3263,20 @@ struct AppContext {
         SDL_SetRenderScale(renderer, dpiScaleX, dpiScaleY);
         SDL_SetRenderDrawColor(renderer, 16, 20, 28, 255);
         SDL_RenderClear(renderer);
+        if (screen != ClientScreen::IN_WORLD && mapRenderer && map.width > 0 && map.height > 0) {
+            const float tSec = static_cast<float>(nowMs) * 0.001f;
+            const float ampX = std::min(10.0f, static_cast<float>(map.width) * 0.22f);
+            const float ampY = std::min(8.0f, static_cast<float>(map.height) * 0.22f);
+            const float panX = static_cast<float>(map.width) * 0.5f + std::sin(tSec * 0.14f) * ampX;
+            const float panY = static_cast<float>(map.height) * 0.5f + std::cos(tSec * 0.11f) * ampY;
+            const float density = SDL_GetWindowDisplayScale(window);
+            const int bgZoom = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
+            mapRenderer->render(renderer, map, game.sprites, panX, panY, {}, sw, sh, bgZoom, nowMs, 0.82f, {});
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 8, 12, 22, 148);
+            SDL_FRect veil{0.0f, 0.0f, static_cast<float>(sw), static_cast<float>(sh)};
+            SDL_RenderFillRect(renderer, &veil);
+        }
         if (!(screen == ClientScreen::CHARACTER_SELECT && creatingChar)) {
             // The creation form is gone (character made, cancelled, signed out): close its name box.
             nameFocused = false;
@@ -3260,8 +3307,10 @@ struct AppContext {
             drawScaledDebugText(renderer, box.x + 28.0f, box.y + 132.0f, 1.0f, "Press ESC to exit");
         } else if (screen == ClientScreen::CHARACTER_SELECT) {
             drawPanel(renderer, SDL_FRect{panelX, panelY, panelW, panelH}, 22, 27, 39, 245);
+            SDL_SetRenderDrawColor(renderer, 212, 174, 96, 210);
+            SDL_RenderLine(renderer, panelX + 24.0f, panelY + 46.0f, panelX + panelW - 24.0f, panelY + 46.0f);
             SDL_SetRenderDrawColor(renderer, 235, 240, 250, 255);
-            drawScaledDebugText(renderer, panelX + 24.0f, panelY + 22.0f, 2.0f, game.name + " - Character Select");
+            drawScaledDebugText(renderer, panelX + 24.0f, panelY + 18.0f, 2.0f, game.name + " - Character Select");
             SDL_SetRenderDrawColor(renderer, 155, 175, 205, 255);
             drawScaledDebugText(
                 renderer,
@@ -3356,8 +3405,17 @@ struct AppContext {
                     drawScaledDebugText(renderer, tx, textY, 1.0f, shown);
                 }
                 if (!compactForm) {
+                    if (!charList.classes.empty()) {
+                        const int cIdx = std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1);
+                        const std::string& desc = charList.classes[static_cast<std::size_t>(cIdx)].description;
+                        if (!desc.empty()) {
+                            const std::string shownDesc = desc.size() > 54 ? (desc.substr(0, 51) + "...") : desc;
+                            SDL_SetRenderDrawColor(renderer, 185, 206, 235, 255);
+                            drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 76.0f + kCreateRows * createRowH - 4.0f, 1.0f, shownDesc);
+                        }
+                    }
                     SDL_SetRenderDrawColor(renderer, 130, 145, 170, 255);
-                    drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 76.0f + kCreateRows * createRowH + 8.0f, 1.0f,
+                    drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 76.0f + kCreateRows * createRowH + 14.0f, 1.0f,
                         charList.characters.empty() ? "Enter: create" : "Enter: create   Esc: back");
                 }
 
@@ -3818,6 +3876,47 @@ struct AppContext {
                 } else if (!touchControlsVisible) {
                     SDL_SetRenderDrawColor(renderer, 140, 158, 188, static_cast<Uint8>(255.0f * boxAlphaF));
                     drawScaledDebugText(renderer, 18.0f, chatY + 6.0f + static_cast<float>(chatLines) * 16.0f, 1.0f, "[Enter: Chat | E: Use | I: Bag | Space: Atk]");
+                }
+            }
+
+            // Center modal backdrop dimming
+            const bool centerModal = settingsOpen || questsOpen || skillsOpen || worldMapOpen || socialOpen || marketOpen || appearanceOpen || craftOpen;
+            if (centerModal && modalEase > 0.01f) {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(renderer, 4, 6, 12, static_cast<Uint8>(88.0f * modalEase));
+                SDL_FRect dimRect{0.0f, 0.0f, static_cast<float>(sw), static_cast<float>(sh)};
+                SDL_RenderFillRect(renderer, &dimRect);
+            }
+
+            // Native SDL3 Top-Right Desktop/Console Menu Bar
+            if (!touchControlsVisible) {
+                const float safePadX = tvSafeArea ? static_cast<float>(sw) * 0.045f : 0.0f;
+                const float safePadY = tvSafeArea ? static_cast<float>(sh) * 0.045f : 0.0f;
+                constexpr float btnW = 54.0f;
+                constexpr float btnH = 26.0f;
+                constexpr float btnGap = 5.0f;
+                const float barStartX = static_cast<float>(sw) - 12.0f - safePadX - (7.0f * btnW + 6.0f * btnGap);
+                const float barY = 10.0f + safePadY;
+                const char* labels[7] = {"Bag", "Char", "Quests", "Skills", "Map", "Social", "Opts"};
+                const bool activeFlags[7] = {inventoryOpen, characterOpen, questsOpen, skillsOpen, worldMapOpen, socialOpen, settingsOpen};
+                for (int bi = 0; bi < 7; ++bi) {
+                    const SDL_FRect bRect{barStartX + static_cast<float>(bi) * (btnW + btnGap), barY, btnW, btnH};
+                    const bool isAct = activeFlags[bi];
+                    render::ui::drawFantasyPanel(
+                        renderer, bRect,
+                        isAct ? 44 : 18, isAct ? 72 : 24, isAct ? 118 : 38,
+                        isAct ? 240 : 215, false
+                    );
+                    SDL_SetRenderDrawColor(renderer, isAct ? 255 : 226, isAct ? 228 : 236, isAct ? 140 : 250, 255);
+                    const float lblW = (gUiFont && gUiFont->isLoaded())
+                        ? gUiFont->measureWidth(labels[bi], 1.0f)
+                        : static_cast<float>(std::string(labels[bi]).size()) * 8.0f;
+                    drawScaledDebugText(renderer, bRect.x + (btnW - lblW) * 0.5f, bRect.y + 7.0f, 1.0f, labels[bi]);
+                    if (bi == 1 && worldState.unspentStatPoints > 0) {
+                        SDL_SetRenderDrawColor(renderer, 110, 245, 145, 255);
+                        SDL_FRect pip{bRect.x + btnW - 7.0f, bRect.y + 3.0f, 4.0f, 4.0f};
+                        SDL_RenderFillRect(renderer, &pip);
+                    }
                 }
             }
 
