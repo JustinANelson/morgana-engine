@@ -1729,6 +1729,16 @@
                         }
                     ]
                 },
+                "composition": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.CompositionDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "quality": {
                     "anyOf": [
                         {
@@ -1797,6 +1807,37 @@
                 "plus",
                 "materialItemId"
             ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.CompositionDefinition": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "maxPlus": {
+                    "type": "integer"
+                },
+                "pointsForNextPlus": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "fodderPointsByPlus": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "stonePointsByItemId": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "required": [],
             "additionalProperties": false
         },
         "com.morgana.domain.game.QualityUpgradeDefinition": {

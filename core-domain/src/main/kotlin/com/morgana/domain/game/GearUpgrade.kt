@@ -14,7 +14,7 @@ data class GearUpgradeDefinition(
     val maxSockets: Int = 2,
     /** The `+` enhancement ladder (the `ENHANCE` upgrade): guaranteed steps, then chancy steps with pity. Null = no enhancing. */
     val enhancement: EnhancementDefinition? = null,
-    /** Deterministic Conquer-style `+1..+12` composition points fed by any same-slot fodder or composition stones. */
+    /** Deterministic `+1..+12` composition: points fed by any same-slot fodder or composition stones. */
     val composition: CompositionDefinition? = null,
     /** Chance, pity and socket rules for raising an item's quality (the `UPGRADE_QUALITY` upgrade). Null = the event's own `successPercent`. */
     val quality: QualityUpgradeDefinition? = null,

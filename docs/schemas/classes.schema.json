@@ -102,6 +102,9 @@
                 "plus": {
                     "type": "integer"
                 },
+                "compositionPoints": {
+                    "type": "integer"
+                },
                 "sockets": {
                     "type": "array",
                     "items": {

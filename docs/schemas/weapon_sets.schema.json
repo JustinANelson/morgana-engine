@@ -29,6 +29,12 @@
                         "type": "integer"
                     }
                 },
+                "weaponTypes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "levelReq": {
                     "type": "integer"
                 },
