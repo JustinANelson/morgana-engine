@@ -4,8 +4,8 @@ title: "ServerNoticeAndCooldownTest Fails Intermittently Under Load"
 description: "client-core's ServerNoticeAndCooldownTest ('the server's exact cooldown replaces the estimate') failed twice in a full gradlew check run alongside heavy tasks and passed on every rerun, so it looks timing-sensitive."
 tags: [testing, client, flaky]
 status: deprecated
-code: ["client-core/src/test"]
-symbols: ["ServerNoticeAndCooldownTest"]
+code: []
+symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-21T12:00:00Z }
 stale_after: 2027-05-20T00:00:00Z
 ---

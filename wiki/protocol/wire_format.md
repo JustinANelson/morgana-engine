@@ -3,7 +3,7 @@ type: Protocol
 title: "Wire Format and Transport"
 description: "TCP framing, text encoding, the unused CBOR codec, size limits, and the tick scheduler."
 tags: [protocol, netty]
-code: ["shared-protocol/src/main/kotlin/com/morgana/protocol/PacketCodec.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt", "client-net-netty/src/main/kotlin/com/morgana/client/net/MorganaNetClient.kt", "client-core/src/main/kotlin/com/morgana/client/net/ClientTransport.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/PackedMap.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+code: ["shared-protocol/src/main/kotlin/com/morgana/protocol/PacketCodec.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/PackedMap.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
 symbols: ["LengthFieldBasedFrameDecoder", "DEFAULT_PORT", "classDiscriminator", "encodeServerCbor", "scheduleAtFixedRate", "PackedMapSerializer", "MapRef", "RequestMapResync", "mapRevisionsSent"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

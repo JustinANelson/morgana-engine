@@ -3,8 +3,8 @@ type: Concept
 title: "New Realm Wizard"
 description: "The guided flow (and matching CLI) for creating a realm: pick a starting template and which optional systems are on."
 tags: [server, client, content]
-code: ["server-app/src/main/kotlin/com/morgana/server/worlds/RealmBlueprint.kt", "server-app/src/main/kotlin/com/morgana/server/worlds/WorldLibrary.kt", "client-core/src/main/kotlin/com/morgana/client/realms/RealmWizardModel.kt", "client-core/src/main/kotlin/com/morgana/client/ui/NewRealmWizardWindow.kt", "client-core/src/main/kotlin/com/morgana/client/LocalWorldHost.kt", "client-desktop/src/main/kotlin/com/morgana/client/desktop/DesktopLauncher.kt"]
-symbols: ["RealmBlueprint", "RealmTemplate", "WorldLibrary", "RealmWizardModel", "NewRealmWizardWindow", "createRealm", "FeaturePreset"]
+code: ["server-app/src/main/kotlin/com/morgana/server/worlds/RealmBlueprint.kt", "server-app/src/main/kotlin/com/morgana/server/worlds/WorldLibrary.kt"]
+symbols: ["RealmBlueprint", "RealmTemplate", "WorldLibrary"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-08T12:00:00Z }
 stale_after: 2027-05-07T00:00:00Z
 ---

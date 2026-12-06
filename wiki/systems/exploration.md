@@ -3,8 +3,8 @@ type: Simulation System
 title: "Exploration: Fog of War and the World Map"
 description: "Per-character explored chunks, fog on the minimap, the World Map window and its layout: Exploration, WorldMapLayout, the exploration module and packets."
 tags: [exploration, map, minimap]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/explore/Exploration.kt", "core-domain/src/main/kotlin/com/morgana/domain/explore/WorldMapTerrain.kt", "client-core/src/main/kotlin/com/morgana/client/ui/WorldMapCard.kt", "client-core/src/main/kotlin/com/morgana/client/ui/WorldMapMarkers.kt", "core-domain/src/main/kotlin/com/morgana/domain/explore/WorldMapLayout.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "client-core/src/main/kotlin/com/morgana/client/ui/PlayerHudAndWindows.kt"]
-symbols: ["WorldMapTerrain", "WorldMapMarkers", "WorldMapDetailEntry", "sendWorldMapDetail", "Exploration", "ExploredMap", "ExplorationDocument", "WorldMapLayout", "MapNode", "updateExploration", "announceExplorationOnLogin", "ExploredMapInfo", "WorldMapCard", "toggleWorldMapWindow", "MinimapCanvas"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/explore/Exploration.kt", "core-domain/src/main/kotlin/com/morgana/domain/explore/WorldMapTerrain.kt", "core-domain/src/main/kotlin/com/morgana/domain/explore/WorldMapLayout.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+symbols: ["WorldMapTerrain", "WorldMapDetailEntry", "sendWorldMapDetail", "Exploration", "ExploredMap", "ExplorationDocument", "WorldMapLayout", "MapNode", "updateExploration", "announceExplorationOnLogin", "ExploredMapInfo"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-14T23:00:00Z }
 stale_after: 2027-05-13T00:00:00Z
 ---

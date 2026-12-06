@@ -3,8 +3,8 @@ type: Concept
 title: "World Rendering"
 description: "How MorganaWorldRenderer draws maps, neighbors, entities, lighting, and overlays."
 tags: [client, rendering]
-code: ["client-core/src/main/kotlin/com/morgana/client/render/MorganaWorldRenderer.kt", "client-core/src/main/kotlin/com/morgana/client/render/PaperdollCompositeCache.kt"]
-symbols: ["MorganaWorldRenderer", "renderMapLayers", "fadeRoof", "aboveEntities"]
+code: []
+symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-08T18:55:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

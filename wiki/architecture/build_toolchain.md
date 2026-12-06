@@ -4,7 +4,7 @@ title: "Build and Toolchain Versions"
 description: "Pinned versions of Gradle, Kotlin, JDK, and every major library."
 tags: [gradle, versions]
 code: ["gradle.properties", "build.gradle.kts", "gradle/wrapper/gradle-wrapper.properties"]
-symbols: ["gdxVersion", "nettyVersion", "jvmToolchain", "gradle-8.14.6", "verifyThirdParty"]
+symbols: ["nettyVersion", "jvmToolchain", "gradle-8.14.6", "verifyThirdParty"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

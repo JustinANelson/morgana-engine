@@ -3,8 +3,8 @@ type: Playbook
 title: "Add a Network Packet"
 description: "Checklist for a new client or server packet."
 tags: [playbook, protocol]
-code: ["shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "client-core/src/main/kotlin/com/morgana/client/state/ClientWorldState.kt"]
-symbols: ["ClientPacket", "ServerPacket", "handleAuthenticatedPacket", "applyServerPacket"]
+code: ["shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+symbols: ["ClientPacket", "ServerPacket", "handleAuthenticatedPacket"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

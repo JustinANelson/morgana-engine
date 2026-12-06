@@ -3,8 +3,8 @@ type: Concept
 title: "Input and HUD"
 description: "Keyboard/mouse bindings, HUD windows, hotbar, minimap, and touch controls."
 tags: [client, ui]
-code: ["client-core/src/main/kotlin/com/morgana/client/ui/PartyFramesModel.kt", "client-core/src/main/kotlin/com/morgana/client/MorganaGame.kt", "client-core/src/main/kotlin/com/morgana/client/ui/PlayerHudAndWindows.kt", "client-core/src/main/kotlin/com/morgana/client/ui/bag/CharacterMenu.kt", "client-core/src/main/kotlin/com/morgana/client/ui/bag/InventoryPanel.kt", "client-core/src/main/kotlin/com/morgana/client/ui/bag/CharacterPanel.kt", "client-core/src/main/kotlin/com/morgana/client/ui/bag/ShopWindow.kt", "client-core/src/main/kotlin/com/morgana/client/ui/bag/BagModels.kt", "client-core/src/main/kotlin/com/morgana/client/ui/bag/ItemGrid.kt", "client-core/src/main/kotlin/com/morgana/client/ui/HudWindow.kt", "client-core/src/main/kotlin/com/morgana/client/ui/TouchControls.kt", "client-core/src/main/kotlin/com/morgana/client/ui/CompactStatus.kt", "client-web/src/main/kotlin/com/morgana/client/web/WebLauncher.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/HudDefinition.kt", "client-core/src/main/kotlin/com/morgana/client/ui/CustomHud.kt", "client-core/src/main/kotlin/com/morgana/client/ui/CustomHudModel.kt"]
-symbols: ["PartyFramesModel","PartyFramesOverlay","CharacterMenu","InventoryPanel","CharacterPanel","MenuSection","ShopWindow","ItemGrid","BagView","ItemInfo","BagFilter","CompactStatus","TouchControls","HudWindow","heldTouchDirection","Input.Keys.F1", "toggleMinimap", "triggerHotbar", "toggleSpellbookWindow", "toggleQuestWindow", "toggleCraftingWindow", "HudDefinition", "CustomHud", "CustomHudModel"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/game/HudDefinition.kt"]
+symbols: ["HudDefinition"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

@@ -8,8 +8,8 @@ import org.apache.tools.ant.filters.FixCrLfFilter
 import org.apache.tools.ant.filters.ReplaceTokens
 
 dependencies {
-    // The desktop client depends on the server, persistence, scripting and tools, so its runtime classpath is everything.
-    implementation(project(":client-desktop"))
+    implementation(project(":server-app"))
+    implementation(project(":tilegen"))
 }
 
 val sdkName = "morgana-sdk-${project.version}"
@@ -19,11 +19,8 @@ val sdkDir = layout.buildDirectory.dir("sdk/$sdkName")
 data class Launcher(val name: String, val main: String, val description: String, val window: Boolean = false)
 
 val launchers = listOf(
-    Launcher("morgana-client", "com.morgana.client.desktop.DesktopLauncherKt", "Morgana desktop client (realm browser, Local Worlds, F1 editors).", window = true),
-    Launcher("morgana-server", "com.morgana.server.MorganaServerMainKt", "Morgana dedicated server. Options: --port <n> --game <dir> --data <dir> --web (also serve the browser client, for phones) --ws-port <n>."),
-    Launcher("morgana", "com.morgana.server.tools.ContentToolKt", "Morgana command-line tools (new-game, world-new, validate, owner, modules, tls, ...)."),
-    Launcher("morgana-art", "com.morgana.client.desktop.GameArtExporter", "Export the built-in art a game uses into its assets/ folder as editable PNGs.", window = false),
-    Launcher("morgana-tileset", "com.morgana.client.desktop.GenerateTilesetTool", "Generate 32x32 tilesets for a game.", window = false)
+    Launcher("morgana-server", "com.morgana.server.MorganaServerMainKt", "Morgana dedicated server. Options: --port <n> --game <dir> --data <dir> --web --ws-port <n>."),
+    Launcher("morgana", "com.morgana.server.tools.ContentToolKt", "Morgana command-line tools (new-game, world-new, validate, owner, modules, tls, ...).")
 )
 
 val sdk by tasks.registering(Sync::class) {
@@ -54,9 +51,6 @@ val sdk by tasks.registering(Sync::class) {
     from("src/root") {
         filter<ReplaceTokens>("tokens" to mapOf("VERSION" to project.version.toString()))
     }
-    // The minified browser client: morgana-server --web serves it, so phones and other computers just open a page.
-    dependsOn(":client-web:gdx_teavm_web_js_release_build", ":client-web:copyPwaFilesRelease")
-    into("web") { from(project(":client-web").layout.buildDirectory.dir("dist/js/release/webapp")) }
     // Ship only the public reference games listed in gradle.properties (`sdkGames`), never developer games or local tools/ folders.
     into("games") {
         val sdkGames = (project.property("sdkGames") as String).split(',').map { it.trim() }.filter { it.isNotEmpty() }

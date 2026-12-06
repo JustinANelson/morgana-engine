@@ -4,8 +4,8 @@ title: "ADR 0003: Kotlin + LibGDX with a Shared Client Core"
 description: "One Kotlin codebase for server and clients, with LibGDX giving desktop and Android from a single client-core."
 tags: [adr, platform]
 status: draft
-code: ["client-core/build.gradle.kts"]
-symbols: ["gdx", "vis-ui"]
+code: []
+symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

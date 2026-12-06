@@ -3,8 +3,8 @@ type: Simulation System
 title: "Shops, Bank, and Crafting"
 description: "Buy/sell rate rules, bank storage, and recipe crafting including crafting-station enforcement."
 tags: [economy, shops, crafting]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/EconomySystem.kt", "client-core/src/main/kotlin/com/morgana/client/ui/bag/BagModels.kt", "client-core/src/main/kotlin/com/morgana/client/ui/bag/ShopWindow.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt", "core-domain/src/main/kotlin/com/morgana/domain/content/WorldContentModels.kt"]
-symbols: ["shopBuyImpl", "shopSellImpl", "openShopFor", "ShopSession", "SHOP_RANGE_TILES", "TradeMath", "ShopWindow", "craftRecipeImpl", "craftingAnchors", "CraftingAnchor", "buyRatePercent", "CraftingStationType", "OpenCrafting"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/EconomySystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt", "core-domain/src/main/kotlin/com/morgana/domain/content/WorldContentModels.kt"]
+symbols: ["shopBuyImpl", "shopSellImpl", "openShopFor", "ShopSession", "SHOP_RANGE_TILES", "craftRecipeImpl", "craftingAnchors", "CraftingAnchor", "buyRatePercent", "CraftingStationType", "OpenCrafting"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

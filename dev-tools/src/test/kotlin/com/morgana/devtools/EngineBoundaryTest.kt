@@ -18,8 +18,8 @@ class EngineBoundaryTest {
     private val repoRoot: Path = Paths.get("..").toAbsolutePath().normalize()
 
     private val engineModules = listOf(
-        "core-domain", "shared-protocol", "server-persistence", "server-app", "tilegen", "map-builder", "client-core",
-        "client-net-netty", "script-luak", "client-web", "client-desktop", "client-android", "plugin-example"
+        "core-domain", "shared-protocol", "server-persistence", "server-app", "tilegen", "map-builder",
+        "script-luak", "plugin-example"
     )
 
     /** Names of games and of game-specific content: an engine source file mentioning one is coupled to that game. */
@@ -33,8 +33,6 @@ class EngineBoundaryTest {
 
     /** Files that may build a `games/<folder>` path. Tooling and the realm templates need the default `games/blank`. */
     private val knownGamePathUsers: Set<String> = setOf(
-        "client-desktop/src/main/kotlin/com/morgana/client/desktop/GenerateTilesetTool.kt",
-        "client-desktop/src/main/kotlin/com/morgana/client/desktop/GameArtExporter.kt",
         "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt",
         "server-app/src/main/kotlin/com/morgana/server/worlds/RealmBlueprint.kt",
         "server-app/src/main/kotlin/com/morgana/server/worlds/WorldLibrary.kt",
@@ -99,14 +97,6 @@ class EngineBoundaryTest {
             lines.filter { client.containsMatchIn(it) }.map { "$file: $it" }
         }
         assertTrue(offenders.isEmpty(), "Lower layers import client or server code:\n" + offenders.joinToString("\n"))
-    }
-
-    @Test
-    fun `preview and demo data is only used by the browser launcher`() {
-        val allowedUsers = setOf("client-web/src/main/kotlin/com/morgana/client/web/WebLauncher.kt")
-        val found = filesMatching(mainSources()) { it.startsWith("import com.morgana.client.preview.") }
-            .filterNot { it.startsWith("client-core/src/main/kotlin/com/morgana/client/preview/") }.toSet()
-        assertOnly(found, allowedUsers, "Preview (made-up demo) data is imported")
     }
 
     @Test

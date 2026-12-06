@@ -3,8 +3,8 @@ type: Concept
 title: "Accessibility"
 description: "Rebindable keys, colour-blind palettes, reduce motion and a larger interface: the settings, how they are stored and applied, how the palettes were checked, and what is not covered."
 tags: [client, accessibility, ui, input]
-code: ["client-core/src/main/kotlin/com/morgana/client/access/KeyBindings.kt", "client-core/src/main/kotlin/com/morgana/client/access/Palettes.kt", "client-core/src/main/kotlin/com/morgana/client/access/AccessibilitySettings.kt", "client-core/src/main/kotlin/com/morgana/client/access/AccessibilityController.kt", "client-core/src/main/kotlin/com/morgana/client/ui/PlayerHudAndWindows.kt", "client-core/src/main/kotlin/com/morgana/client/MorganaGame.kt", "client-desktop/src/main/kotlin/com/morgana/client/desktop/DesktopWindow.kt", "client-desktop/src/main/kotlin/com/morgana/client/desktop/DesktopLauncher.kt"]
-symbols: ["KeyBindings", "GameAction", "ActionGroup", "toggleControlsWindow", "shortKeyName", "ColourPalette", "PaletteRole", "PaletteColours", "AccessibilitySettings", "AccessibilityStore", "AccessibilityController", "Accessibility", "UiScales", "DesktopWindow", "toggleAccessibilityWindow", "PaletteSwatches", "systemReducedMotion"]
+code: []
+symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-14T20:00:00Z }
 stale_after: 2027-05-13T00:00:00Z
 ---

@@ -3,8 +3,8 @@ type: Module
 title: "Module: client-core"
 description: "The platform-independent LibGDX client: state, renderer, HUD, F1 editor, networking, assets, audio."
 tags: [module, client]
-code: ["client-core/src/main/kotlin/com/morgana/client"]
-symbols: ["MorganaGame", "ClientTransport", "ClientWorldState", "MorganaWorldRenderer", "F1LiveAdminPanel", "ProceduralRetroAssets", "RetroSoundEngine", "MorganaRealmsHubWindow", "AssetCache", "PerRealmStore", "RealmDirectoryClient"]
+code: []
+symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-08T18:55:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

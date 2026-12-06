@@ -30,12 +30,7 @@ include(
     ":game-art",
     ":game-tests",
     ":map-builder",
-    ":client-core",
-    ":client-net-netty",
     ":script-luak",
-    ":client-web",
-    ":client-desktop",
-    ":client-android",
     ":plugin-example",
     ":dev-tools",
     ":distribution"

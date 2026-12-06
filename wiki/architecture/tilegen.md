@@ -3,8 +3,8 @@ type: Module
 title: "Module: tilegen"
 description: "Creator tool: engine-free pixel-art generator (themed tiles, autotiles, props, structures, paper-doll characters and monsters, JSON tileset specs) with a command-line tool; only the starter tileset is used at runtime."
 tags: [module, tooling, assets, tilesets, sprites, paperdolls]
-code: ["tilegen/src/main/kotlin/com/morgana/tilegen", "tilegen/build.gradle.kts", "tilegen/specs", "client-core/src/main/kotlin/com/morgana/client/assets/TileImagePixmaps.kt"]
-symbols: ["TileImage", "ProceduralTilesetGenerator", "ThemedTilesetGenerator", "TilesetTheme", "NamedTile", "toPixmap", "toTileImage"]
+code: ["tilegen/src/main/kotlin/com/morgana/tilegen", "tilegen/build.gradle.kts", "tilegen/specs"]
+symbols: ["TileImage", "ProceduralTilesetGenerator", "ThemedTilesetGenerator", "TilesetTheme", "NamedTile"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-11-13T12:00:00Z }
 stale_after: 2027-05-12T00:00:00Z
 ---

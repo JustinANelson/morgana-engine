@@ -3,8 +3,8 @@ type: Simulation System
 title: "Friends List"
 description: "A per-character friends list with online and offline notices: FriendRules, the friends module, packets and the Friends window."
 tags: [friends, social]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/social/FriendRules.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "client-core/src/main/kotlin/com/morgana/client/ui/PlayerHudAndWindows.kt"]
-symbols: ["FriendRules", "friendNames", "handleFriendAction", "notifyFriendWatchers", "announceFriendsOnLogin", "FriendAction", "FriendList", "FriendEntry", "toggleFriendsWindow"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/social/FriendRules.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+symbols: ["FriendRules", "friendNames", "handleFriendAction", "notifyFriendWatchers", "announceFriendsOnLogin", "FriendAction", "FriendList", "FriendEntry"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-14T15:00:00Z }
 stale_after: 2027-05-13T00:00:00Z
 ---

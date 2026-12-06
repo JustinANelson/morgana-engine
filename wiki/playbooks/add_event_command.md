@@ -3,8 +3,8 @@ type: Playbook
 title: "Add an Event Command"
 description: "Steps to add a new page-event command."
 tags: [playbook, events]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/event/QuestAndEventModels.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt", "client-core/src/main/kotlin/com/morgana/client/editor/events/EventForms.kt"]
-symbols: ["EventCommand", "runEventSteps", "InvokeKotlinHook", "EventForms"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/event/QuestAndEventModels.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt"]
+symbols: ["EventCommand", "runEventSteps", "InvokeKotlinHook"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

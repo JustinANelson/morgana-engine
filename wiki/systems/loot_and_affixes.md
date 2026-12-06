@@ -3,7 +3,7 @@ type: Simulation System
 title: "Loot Rarities and Affixes"
 description: "Diablo-style random item properties: the loot section of game.json, how dropped gear rolls a rarity and affixes, how rolls travel with the item, count while worn, change names, colours and prices."
 tags: [loot, items, economy, roguelike]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/item/ItemRolls.kt", "core-domain/src/main/kotlin/com/morgana/domain/item/ItemAndInventory.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/InstanceSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinitionValidator.kt", "client-core/src/main/kotlin/com/morgana/client/ui/bag/BagModels.kt"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/item/ItemRolls.kt", "core-domain/src/main/kotlin/com/morgana/domain/item/ItemAndInventory.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/InstanceSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinitionValidator.kt"]
 symbols: ["LootRules", "RarityDefinition", "AffixDefinition", "AffixStat", "ItemRolls", "RolledAffix", "ItemRoller", "ItemRollText", "addStack", "rolledAttackDamage", "itemLevel", "rollAffixes"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-11-14T23:30:00Z }
 stale_after: 2027-05-13T00:00:00Z

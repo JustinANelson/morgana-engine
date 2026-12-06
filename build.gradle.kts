@@ -1,7 +1,5 @@
 plugins {
-    id("com.android.application") version "8.7.3" apply false
     kotlin("jvm") version "2.4.10" apply false
-    kotlin("android") version "2.4.10" apply false
     kotlin("plugin.serialization") version "2.4.10" apply false
 }
 
@@ -50,15 +48,9 @@ val verifyThirdParty by tasks.registering {
 
 val distributables by tasks.registering(Sync::class) {
     group = "distribution"
-    description = "Build all project distributables (Morgana SDK zip, Android debug APK, and web client zip) into build/distributables/."
-    dependsOn(":distribution:sdkZip", ":client-android:assembleDebug", ":client-web:dist")
+    description = "Build all project distributables (Morgana SDK zip) into build/distributables/."
+    dependsOn(":distribution:sdkZip")
     from(project(":distribution").layout.buildDirectory.dir("distributions")) {
-        include("*.zip")
-    }
-    from(project(":client-android").layout.buildDirectory.dir("outputs/apk/debug")) {
-        include("*.apk")
-    }
-    from(project(":client-web").layout.buildDirectory.dir("dist")) {
         include("*.zip")
     }
     into(layout.buildDirectory.dir("distributables"))
@@ -72,22 +64,20 @@ val distributables by tasks.registering(Sync::class) {
 }
 
 subprojects {
-    if (name != "client-android") {
-        apply(plugin = "org.jetbrains.kotlin.jvm")
-        apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
+    apply(plugin = "org.jetbrains.kotlin.jvm")
+    apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
 
-        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension> {
-            jvmToolchain(17)
-        }
+    extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension> {
+        jvmToolchain(17)
+    }
 
-        tasks.withType<Test>().configureEach {
-            useJUnitPlatform()
-            System.getProperty("MORGANA_REGEN_GOLDEN")?.let { systemProperty("MORGANA_REGEN_GOLDEN", it) }
-            System.getenv("MORGANA_REGEN_GOLDEN")?.let { environment("MORGANA_REGEN_GOLDEN", it) }
-            testLogging {
-                events("passed", "skipped", "failed")
-                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-            }
+    tasks.withType<Test>().configureEach {
+        useJUnitPlatform()
+        System.getProperty("MORGANA_REGEN_GOLDEN")?.let { systemProperty("MORGANA_REGEN_GOLDEN", it) }
+        System.getenv("MORGANA_REGEN_GOLDEN")?.let { environment("MORGANA_REGEN_GOLDEN", it) }
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
     }
 }

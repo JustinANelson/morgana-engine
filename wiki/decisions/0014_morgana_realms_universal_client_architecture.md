@@ -3,8 +3,8 @@ type: Decision
 title: "ADR 0014: Morgana Realms Universal Client Architecture"
 description: "Decoupled PlayerWorlds-style multi-realm discovery, content-addressed asset caching, per-realm isolated storage, and universal client hub."
 tags: [adr, realms, architecture, client, protocol]
-code: ["shared-protocol/src/main/kotlin/com/morgana/protocol/realms", "client-core/src/main/kotlin/com/morgana/client/assets/ContentAddressedAssetCache.kt", "client-core/src/main/kotlin/com/morgana/client/state/PerRealmClientStorage.kt", "client-core/src/main/kotlin/com/morgana/client/realms/RealmDirectoryClient.kt", "client-core/src/main/kotlin/com/morgana/client/ui/MorganaRealmsHubWindow.kt", "client-core/src/main/kotlin/com/morgana/client/assets/RealmAssetSyncPipeline.kt", "client-core/src/main/kotlin/com/morgana/client/ui/AssetDownloadDialog.kt"]
-symbols: ["RealmSummary", "AssetManifest", "AssetCache", "FileAssetCache", "PerRealmStore", "FilePerRealmStore", "RealmDirectoryClient", "MorganaRealmsHubWindow", "RealmAssetSyncPipeline", "AssetDownloader", "AssetDownloadDialog"]
+code: ["shared-protocol/src/main/kotlin/com/morgana/protocol/realms"]
+symbols: ["RealmSummary", "AssetManifest"]
 generated: { by: gemini-2.5-pro, at: 2026-11-08T18:40:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

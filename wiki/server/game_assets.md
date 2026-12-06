@@ -3,8 +3,8 @@ type: Concept
 title: "Game-Owned Art"
 description: "A game ships its own tileset and sprite PNGs in its assets/ folder; the server validates, advertises and serves them."
 tags: [server, assets, content, pipeline]
-code: ["server-app/src/main/kotlin/com/morgana/server/assets/GameAssets.kt", "server-app/src/main/kotlin/com/morgana/server/assets/AssetHttpHandler.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerRuntime.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "client-desktop/src/main/kotlin/com/morgana/client/desktop/GameArtExporter.kt", "client-core/src/main/kotlin/com/morgana/client/assets/ProceduralRetroAssets.kt", "tilegen/src/main/kotlin/com/morgana/tilegen/ThemedTilesetGenerator.kt", "server-app/src/main/kotlin/com/morgana/server/assets/ArtCheck.kt"]
-symbols: ["GameAssets", "AssetHttpHandler", "AssetsConfig", "resolveAssetBaseUrl", "assetManifest", "assetBaseUrl", "GameArtExporter", "buildStarterTilesetPixmap", "buildStarterSpritePixmaps", "ThemedTilesetGenerator", "TilesetTheme", "ArtCheck"]
+code: ["server-app/src/main/kotlin/com/morgana/server/assets/GameAssets.kt", "server-app/src/main/kotlin/com/morgana/server/assets/AssetHttpHandler.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerRuntime.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "tilegen/src/main/kotlin/com/morgana/tilegen/ThemedTilesetGenerator.kt", "server-app/src/main/kotlin/com/morgana/server/assets/ArtCheck.kt"]
+symbols: ["GameAssets", "AssetHttpHandler", "AssetsConfig", "resolveAssetBaseUrl", "assetManifest", "assetBaseUrl", "ThemedTilesetGenerator", "TilesetTheme", "ArtCheck"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-09T12:00:00Z }
 stale_after: 2027-05-08T00:00:00Z
 ---

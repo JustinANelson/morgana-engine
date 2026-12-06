@@ -3,8 +3,8 @@ type: Reference
 title: "Realm Browser (Server Select)"
 description: "The server select screen: a two-pane realm browser with search, tag filters, favorites and recents pinned on top, a details pane, and what it still lacks."
 tags: [client, ui, realms, directory]
-code: ["client-core/src/main/kotlin/com/morgana/client/realms/ServerAddress.kt", "client-core/src/main/kotlin/com/morgana/client/ui/MorganaRealmsHubWindow.kt", "client-core/src/main/kotlin/com/morgana/client/realms/RealmBrowserModel.kt", "client-core/src/main/kotlin/com/morgana/client/preview/DemoRealmDirectory.kt", "client-core/src/main/kotlin/com/morgana/client/realms/DirectoryRefresher.kt", "smoke-test/realms-look.mjs"]
-symbols: ["ServerAddress", "MorganaRealmsHubWindow", "RealmBrowserModel", "RealmFilter", "RealmSort", "RealmRow", "RealmSection", "demoRealmDirectory", "fakeRealmsFromQuery", "DirectoryRefresher"]
+code: ["smoke-test/realms-look.mjs"]
+symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-12T22:00:00Z }
 stale_after: 2027-05-11T00:00:00Z
 ---

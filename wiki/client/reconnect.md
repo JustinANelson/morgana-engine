@@ -3,8 +3,8 @@ type: Concept
 title: "Reconnect and Session Resume"
 description: "How a client whose connection dropped (backgrounded app, locked phone, network loss) returns to its character: heartbeat, resume tokens, backoff, takeover."
 tags: [client, server, network]
-code: ["client-core/src/main/kotlin/com/morgana/client/net/ReconnectController.kt", "client-core/src/main/kotlin/com/morgana/client/net/ResumeStore.kt", "client-core/src/main/kotlin/com/morgana/client/MorganaGame.kt", "client-core/src/main/kotlin/com/morgana/client/ui/ConnectionBanner.kt", "server-app/src/main/kotlin/com/morgana/server/ResumeTokens.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "client-net-netty/src/main/kotlin/com/morgana/client/net/FileResumeStore.kt", "client-web/src/main/kotlin/com/morgana/client/web/BrowserResumeStore.kt", "client-web/src/main/kotlin/com/morgana/client/web/BrowserWebSocketTransport.kt", "client-web/src/main/kotlin/com/morgana/client/web/BrowserDevice.kt", "client-core/src/main/kotlin/com/morgana/client/net/LinkQuality.kt", "client-core/src/main/kotlin/com/morgana/client/ui/LinkQualityIndicator.kt"]
-symbols: ["ReconnectController", "ReconnectPolicy", "ResumeStore", "ResumeInfo", "ResumeTokens", "ResumeSession", "SessionEnded", "LinkQuality", "installBrowserLifecycle", "networkLost", "networkReturned", "evictExistingSession", "completeLogin"]
+code: ["server-app/src/main/kotlin/com/morgana/server/ResumeTokens.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+symbols: ["ResumeTokens", "ResumeSession", "SessionEnded", "evictExistingSession", "completeLogin"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-08T12:00:00Z }
 stale_after: 2027-05-07T00:00:00Z
 ---

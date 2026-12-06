@@ -3,8 +3,8 @@ type: Simulation System
 title: "Seamless World (worldLayout)"
 description: "An option that places maps in one shared world grid, so walking off an edge lands on the map that lies there, at the same place, with no warp or reload."
 tags: [system, maps, world, client, server]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/map/WorldLayout.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/MovementSystem.kt", "server-app/src/main/kotlin/com/morgana/server/SeamViews.kt", "client-core/src/main/kotlin/com/morgana/client/state/ClientWorldState.kt"]
-symbols: ["WorldLayout", "WorldLayoutDefinition", "MapDefinition.worldX", "TileOffset", "Crossing", "MapStateSnapshot.neighborOffsets"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/map/WorldLayout.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/MovementSystem.kt", "server-app/src/main/kotlin/com/morgana/server/SeamViews.kt"]
+symbols: ["WorldLayout", "WorldLayoutDefinition", "MapDefinition.worldX", "TileOffset", "Crossing"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-26T18:00:00Z }
 stale_after: 2027-05-25T00:00:00Z
 ---

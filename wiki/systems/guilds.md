@@ -3,8 +3,8 @@ type: Simulation System
 title: "Guilds"
 description: "Guild ranks, invitations, kicks and succession: GuildRules, the coordinator flow, the roster packet and the Guild window."
 tags: [guilds, social]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/social/GuildRules.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "client-core/src/main/kotlin/com/morgana/client/ui/PlayerHudAndWindows.kt"]
-symbols: ["GuildRules", "GuildDocument", "handleGuildAction", "pushGuild", "setGuildMembership", "announceGuildOnLogin", "GuildAction", "GuildRoster", "GuildMemberEntry", "toggleGuildWindow"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/social/GuildRules.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+symbols: ["GuildRules", "GuildDocument", "handleGuildAction", "pushGuild", "setGuildMembership", "announceGuildOnLogin", "GuildAction", "GuildRoster", "GuildMemberEntry"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-14T21:00:00Z }
 stale_after: 2027-05-13T00:00:00Z
 ---

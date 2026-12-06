@@ -1,10 +1,10 @@
-﻿---
+---
 type: Reference
 title: "TLS and Invite Codes"
 description: "Encrypted connections: modes, automatic certificates, fingerprint pinning via invite codes, and how clients decide whom to trust."
 tags: [tls, security, invites]
-code: ["server-app/src/main/kotlin/com/morgana/server/tls/ServerTls.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/tls/ServerIdentity.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/tls/IdentityTrustManager.kt", "client-net-netty/src/main/kotlin/com/morgana/client/net/MorganaNetClient.kt", "client-core/src/main/kotlin/com/morgana/client/net/ClientTransport.kt", "client-core/src/main/kotlin/com/morgana/client/net/ConnectionPlanner.kt", "client-desktop/src/main/kotlin/com/morgana/client/desktop/DesktopLauncher.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt"]
-symbols: ["TlsMode", "TlsConfig", "ServerTls", "SelfSignedCertificates", "TlsSetupException", "InviteCode", "Fingerprint", "IdentityTrustManager", "KnownHostStore", "FileKnownHosts", "ConnectResult", "ClientSecurity", "ConnectionPlanner", "OptionalSslHandler", "tlsCommand", "inviteCode"]
+code: ["server-app/src/main/kotlin/com/morgana/server/tls/ServerTls.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/tls/ServerIdentity.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/tls/IdentityTrustManager.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt"]
+symbols: ["TlsMode", "TlsConfig", "ServerTls", "SelfSignedCertificates", "TlsSetupException", "InviteCode", "Fingerprint", "IdentityTrustManager", "KnownHostStore", "FileKnownHosts", "OptionalSslHandler", "tlsCommand"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

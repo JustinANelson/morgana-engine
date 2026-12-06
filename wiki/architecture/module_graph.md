@@ -3,8 +3,8 @@ type: Architecture
 title: "Module Graph and Dependency Rules"
 description: "The Gradle module layout, who may depend on whom, and why the boundaries exist."
 tags: [architecture, gradle]
-code: ["settings.gradle.kts", "core-domain/build.gradle.kts", "shared-protocol/build.gradle.kts", "server-persistence/build.gradle.kts", "server-app/build.gradle.kts", "client-core/build.gradle.kts", "client-desktop/build.gradle.kts", "script-luak/build.gradle.kts", "client-web/build.gradle.kts", "plugin-example/build.gradle.kts", "dev-tools/build.gradle.kts", "tilegen/build.gradle.kts"]
-symbols: ["kotlinx-serialization-core", "gdx-backend-lwjgl3", "netty-all"]
+code: ["settings.gradle.kts", "core-domain/build.gradle.kts", "shared-protocol/build.gradle.kts", "server-persistence/build.gradle.kts", "server-app/build.gradle.kts", "script-luak/build.gradle.kts", "plugin-example/build.gradle.kts", "dev-tools/build.gradle.kts", "tilegen/build.gradle.kts"]
+symbols: ["kotlinx-serialization-core", "netty-all"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

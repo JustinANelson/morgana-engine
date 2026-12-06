@@ -3,8 +3,8 @@ type: Module
 title: "Module: client-android"
 description: "The Android launcher with LibGDX natives packaging and emulator loopback defaults."
 tags: [module, client, android]
-code: ["client-android/src/main", "client-android/build.gradle.kts"]
-symbols: ["DEFAULT_EMULATOR_HOST", "copyAndroidNatives", "minSdk"]
+code: []
+symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

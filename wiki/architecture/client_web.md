@@ -3,8 +3,8 @@ type: Module
 title: "Module: client-web"
 description: "The browser client: client-core compiled to JavaScript by gdx-teavm, talking to the server over WebSocket."
 tags: [module, client, web]
-code: ["client-web/build.gradle.kts", "client-core/src/main/kotlin/com/morgana/client/assets/PixmapPixels.kt", "client-web/src/main/kotlin/com/morgana/client/web", "client-web/src/main/java/com/morgana/client/web/compiler/MorganaReflectionPolicy.java", "client-web/pwa", "client-web/src/main/kotlin/com/morgana/client/web/BrowserDevice.kt"]
-symbols: ["BrowserWebSocketTransport", "BrowserSoundLoader", "BrowserAssetDownloader", "WebLauncher", "MorganaReflectionPolicy"]
+code: []
+symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T19:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

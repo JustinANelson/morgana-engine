@@ -3,8 +3,8 @@ type: Concept
 title: "Client State and Prediction"
 description: "How ClientWorldState consumes packets, smooths motion, and predicts local movement."
 tags: [client, prediction]
-code: ["client-core/src/main/kotlin/com/morgana/client/state/ClientWorldState.kt"]
-symbols: ["applyServerPacket", "predictAndCreateMovePacket", "reconcileLocalCharacter", "resetMovePrediction", "EntityVisualSmoothing", "ActiveFloatingText"]
+code: []
+symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

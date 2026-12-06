@@ -3,8 +3,8 @@ type: Module
 title: "Module: client-desktop"
 description: "The LWJGL3 desktop launcher, including the embedded local server."
 tags: [module, client, desktop]
-code: ["client-desktop/src/main/kotlin", "client-desktop/build.gradle.kts"]
-symbols: ["onEnsureLocalServer", "Lwjgl3Application", "MorganaServerRuntime", "EmbeddedWorldHost"]
+code: []
+symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

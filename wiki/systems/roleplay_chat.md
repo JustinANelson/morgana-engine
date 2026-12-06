@@ -3,8 +3,8 @@ type: Reference
 title: "Role-Play Chat"
 description: "The rolePlayChat module: /me actions, out-of-character talk, shouts, quiet speech and staff narration, speech range, and how older clients see it."
 tags: [chat, roleplay, modules, server, client]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/chat/RolePlayChat.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "client-core/src/main/kotlin/com/morgana/client/state/ChatFormatting.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/ProtocolCapabilities.kt"]
-symbols: ["ChatStyle", "RolePlayChat", "RolePlayChatSettings", "RolePlayLine", "RolePlayConfig", "ChatFormatting", "RP_CHAT", "ROLE_PLAY_CHAT", "NARRATE", "deliverSpeech"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/chat/RolePlayChat.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/ProtocolCapabilities.kt"]
+symbols: ["ChatStyle", "RolePlayChat", "RolePlayChatSettings", "RolePlayLine", "RolePlayConfig", "RP_CHAT", "ROLE_PLAY_CHAT", "NARRATE", "deliverSpeech"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-11-13T12:00:00Z }
 stale_after: 2027-05-12T00:00:00Z
 ---

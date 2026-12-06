@@ -3,8 +3,8 @@ type: Concept
 title: "Assets, Audio, and Realm Asset Pipeline"
 description: "Procedural art, retro audio, content-addressed asset caching, and remote realm asset synchronization."
 tags: [client, assets, audio, pipeline]
-code: ["client-core/src/main/kotlin/com/morgana/client/assets/ProceduralRetroAssets.kt", "tilegen/src/main/kotlin/com/morgana/tilegen/ProceduralTilesetGenerator.kt", "client-core/src/main/kotlin/com/morgana/client/audio/RetroSoundEngine.kt", "client-core/src/main/kotlin/com/morgana/client/assets/RealmAssetSyncPipeline.kt", "client-core/src/main/kotlin/com/morgana/client/assets/ReplaceableArt.kt", "client-core/src/main/kotlin/com/morgana/client/assets/AssetDownloader.kt", "client-core/src/main/kotlin/com/morgana/client/ui/AssetDownloadDialog.kt"]
-symbols: ["ProceduralRetroAssets", "ProceduralTilesetGenerator", "RetroSoundEngine", "RealmAssetSyncPipeline", "ReplaceableArt", "resetCustomArt", "downloadAsync", "AssetCache", "AssetDownloader", "AssetDownloadDialog"]
+code: ["tilegen/src/main/kotlin/com/morgana/tilegen/ProceduralTilesetGenerator.kt"]
+symbols: ["ProceduralTilesetGenerator"]
 generated: { by: gemini-2.5-pro, at: 2026-11-08T18:55:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

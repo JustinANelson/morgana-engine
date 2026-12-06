@@ -3,8 +3,8 @@ type: Reference
 title: "Optional Modules and server.json"
 description: "Which systems an operator can switch off, how server.json configures them, and where each switch is enforced."
 tags: [modules, config, server]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/OptionalModules.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatSystem.kt", "client-core/src/main/kotlin/com/morgana/client/state/ClientWorldState.kt"]
-symbols: ["OptionalModule", "ModuleFlags", "ServerConfig", "moduleOf", "moduleDisabledNotice", "modulesCommand", "disabledModules", "isModuleEnabled"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/OptionalModules.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatSystem.kt"]
+symbols: ["OptionalModule", "ModuleFlags", "ServerConfig", "moduleOf", "moduleDisabledNotice", "modulesCommand", "disabledModules"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
