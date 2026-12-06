@@ -1298,6 +1298,7 @@ struct AppContext {
                             const bool canCreate = static_cast<int>(cl.characters.size()) < cl.maxCharacters;
                             if (cl.characters.empty() || (wasCreating && !cl.message.empty() && canCreate)) {
                                 startCreating();
+                                statusBanner = cl.message;  // startCreating clears it; the player needs the reason
                             } else {
                                 stopCreating();
                             }
@@ -1362,7 +1363,11 @@ struct AppContext {
                     if (!worldState.localBaseLayers.empty()) {
                         localBaseLayers = worldState.localBaseLayers;
                     }
-                } catch (...) {}
+                } catch (const std::exception& ex) {
+                    std::cerr << "[error] packet failed: " << ex.what() << " (" << raw.substr(0, 40) << ")\n";
+                } catch (...) {
+                    std::cerr << "[error] packet failed (" << raw.substr(0, 40) << ")\n";
+                }
             }
             worldState.stepInterpolation(dt);
             if (!worldState.pendingTileChanges.empty()) {
@@ -4850,7 +4855,12 @@ EMSCRIPTEN_KEEPALIVE void morgana_play_offline() {
 static void emscriptenTick(void* arg) {
     auto* ctx = static_cast<AppContext*>(arg);
     if (!ctx) return;
-    ctx->tick();
+    try {
+        ctx->tick();
+    } catch (const std::exception& ex) {
+        // An uncaught exception aborts the whole wasm module and freezes the page; say what it was instead.
+        std::cerr << "[error] frame failed: " << ex.what() << "\n";
+    }
     if (!ctx->running) {
         emscripten_cancel_main_loop();
         gApp = nullptr;
