@@ -1,0 +1,210 @@
+#pragma once
+
+#include "protocol/Packets.hpp"
+
+#include <cstdint>
+#include <deque>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace morgana::state {
+
+struct PlayerEntity {
+    std::string characterId;
+    std::string name;
+    int level = 1;
+    int spriteId = 1;
+    protocol::Direction direction = protocol::Direction::DOWN;
+    float targetX = 0.0f;
+    float targetY = 0.0f;
+    float visX = 0.0f;
+    float visY = 0.0f;
+    int hp = 100;
+    int maxHp = 100;
+    std::vector<protocol::PaperdollLayer> paperdollLayers;
+    std::uint64_t attackUntilMs = 0;
+    bool moving = false;
+    bool isGhost = false;
+    int castingSpellId = 0;
+    int castTotalTicks = 0;
+    int castRemainingTicks = 0;
+};
+
+struct NpcEntity {
+    std::string instanceId;
+    int npcId = 0;
+    std::string name;
+    int spriteId = 1;
+    protocol::Direction direction = protocol::Direction::DOWN;
+    float targetX = 0.0f;
+    float targetY = 0.0f;
+    float visX = 0.0f;
+    float visY = 0.0f;
+    int hp = 100;
+    int maxHp = 100;
+    bool alive = true;
+    bool moving = false;
+};
+
+struct FloatingTextEntry {
+    float tileX = 0.0f;
+    float tileY = 0.0f;
+    std::string text;
+    std::string colorHex = "#ff5555";
+    float ageSec = 0.0f;
+    float durationSec = 1.2f;
+};
+
+struct ChatLogEntry {
+    std::string sender;
+    std::string message;
+    std::string colorHex = "#e8eefc";
+    std::uint64_t receivedMs = 0;
+};
+
+struct SpeechBubble {
+    std::string text;
+    std::uint64_t expiresMs = 0;
+};
+
+struct BossTelegraphEntry {
+    int centerX = 0;
+    int centerY = 0;
+    int radius = 1;
+    std::string label;
+    float ageSec = 0.0f;
+    float durationSec = 1.0f;
+};
+
+struct SkillEffectEntry {
+    std::string effect;
+    float fromX = 0.0f;
+    float fromY = 0.0f;
+    float toX = 0.0f;
+    float toY = 0.0f;
+    float radius = 24.0f;
+    float ageSec = 0.0f;
+    float durationSec = 0.5f;
+};
+
+struct ToastEntry {
+    std::string title;
+    std::string text;
+    std::string kind = "INFO";
+    float ageSec = 0.0f;
+    float durationSec = 4.0f;
+};
+
+struct ActiveAnimationEntry {
+    int tileX = 0;
+    int tileY = 0;
+    int animationId = 0;
+    float ageSec = 0.0f;
+    float durationSec = 0.6f;
+};
+
+struct ActivePictureOverlay {
+    std::string pictureId;
+    std::string title;
+    float ageSec = 0.0f;
+    float durationSec = 0.0f;
+};
+
+/**
+ * Pure C++20 client world state synchronized from Morgana server packets.
+ * Handles entity upserts, removals, and smooth visual interpolation.
+ */
+class WorldState {
+public:
+    std::string localCharacterId;
+    int activeMapId = 0;
+    long long serverTick = 0;
+    int lastAckMoveSeq = 0;
+    int localHp = 100;
+    int localMaxHp = 100;
+    int localMp = 20;
+    int localMaxMp = 20;
+    int localStamina = 100;
+    int localMaxStamina = 100;
+    int localLevel = 1;
+    int localClassId = 1;
+    long long localXp = 0;
+    int unspentStatPoints = 0;
+    std::unordered_map<std::string, int> attributes;
+    std::unordered_map<std::string, protocol::VitalValue> vitals;
+    std::unordered_map<std::string, protocol::InventorySlot> equipped;
+    std::vector<protocol::HotbarSlot> hotbar;
+    std::vector<int> knownSpellIds;
+    std::unordered_map<int, std::uint64_t> spellCooldownUntilMs;
+    std::unordered_map<int, std::uint64_t> skillCooldownUntilMs;
+    std::vector<protocol::PaperdollLayer> localBaseLayers;
+    std::vector<std::optional<protocol::InventorySlot>> inventorySlots;
+    std::vector<std::optional<protocol::InventorySlot>> bankSlots;
+    std::optional<protocol::OpenUiWindowPacket> activeDialogue;
+    int activeShopId = 0;
+    std::string activeCraftingStation;
+    bool bankOpen = false;
+    bool guildBankOpen = false;
+    std::optional<protocol::TradeSessionState> tradeSession;
+    std::vector<protocol::MarketListing> marketListings;
+    std::optional<protocol::StallView> activeStall;
+    std::optional<protocol::TextInputPromptPacket> activeTextInput;
+    std::string textInputDraft;
+    std::optional<protocol::PluginWindowDto> activePluginWindow;
+    std::unordered_map<std::string, std::string> pluginInputValues;
+    std::optional<ActivePictureOverlay> activePicture;
+    std::optional<protocol::OfflineTrainingReportPacket> offlineTrainingReport;
+    bool localAfkTraining = false;
+    bool localIsGhost = false;
+    int localCastingSpellId = 0;
+    int localCastTotalTicks = 0;
+    long long localCastFinishTick = 0;
+    int momentum = 0;
+    int empoweredTicks = 0;
+    int buybackShopId = 0;
+    std::vector<protocol::ShopBuybackEntry> shopBuybacks;
+    std::unordered_map<int, protocol::PlayerQuestState> quests;
+    std::unordered_map<std::string, PlayerEntity> players;
+    std::unordered_map<std::string, NpcEntity> npcs;
+    std::vector<protocol::GroundItem> groundItems;
+    std::vector<protocol::HealthOrb> healthOrbs;
+    std::unordered_map<std::string, protocol::MapResourceState> resources;
+    std::unordered_map<std::string, protocol::WorldObject> worldObjects;
+    std::unordered_map<std::string, protocol::MapProjectile> projectiles;
+    std::vector<FloatingTextEntry> floatingTexts;
+    std::vector<BossTelegraphEntry> bossTelegraphs;
+    std::vector<SkillEffectEntry> skillEffects;
+    std::vector<ActiveAnimationEntry> activeAnimations;
+    std::deque<ToastEntry> toasts;
+    std::vector<std::string> pendingSounds;
+    std::vector<protocol::QuestGuide> questGuides;
+    std::vector<protocol::WorldMapOverviewEntry> worldMapOverview;
+    std::unordered_set<int> exploredMapIds;
+    std::vector<protocol::TileChange> pendingTileChanges;
+    std::unordered_map<int, protocol::TileOffset> neighborOffsets;
+    std::vector<protocol::NeighborMapEntities> seamMaps;
+    std::optional<protocol::PartyState> party;
+    std::optional<protocol::GuildSummary> guild;
+    std::vector<protocol::GuildMemberEntry> guildRoster;
+    std::vector<protocol::FriendEntry> friends;
+    std::vector<std::string> ignoredNames;
+    std::vector<protocol::MailMessage> mailInbox;
+    std::deque<ChatLogEntry> chatLog;
+    std::unordered_map<std::string, SpeechBubble> speechBubbles;
+    std::string lastChatLine;
+
+    /** Applies [pkt] and returns true if [activeMapId] changed. */
+    bool apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs);
+
+    /** Smoothly interpolates remote entities toward their server coordinates. */
+    void stepInterpolation(float dt);
+
+    const PlayerEntity* localPlayer() const;
+    PlayerEntity* localPlayerMut();
+    int countItem(int itemId) const;
+};
+
+} // namespace morgana::state

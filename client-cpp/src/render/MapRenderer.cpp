@@ -1,0 +1,814 @@
+#include "render/MapRenderer.hpp"
+#include "core/WorldZoom.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <sstream>
+
+namespace morgana::render {
+
+static float measureMapText(const FontRenderer* font, const std::string& text) {
+    return font ? font->measureWidth(text) : (static_cast<float>(text.size()) * 8.0f);
+}
+
+static void drawMapText(
+    SDL_Renderer* renderer,
+    const FontRenderer* font,
+    float x,
+    float y,
+    const std::string& text,
+    Uint8 r,
+    Uint8 g,
+    Uint8 b,
+    Uint8 a = 255
+) {
+    if (font && font->isLoaded()) {
+        font->drawText(renderer, x, y, text, r, g, b, a);
+    } else {
+        SDL_SetRenderDrawColor(renderer, r, g, b, a);
+        SDL_RenderDebugText(renderer, x, y, text.c_str());
+    }
+}
+
+MapRenderer::MapRenderer(assets::AssetStore& assets) : assets_(assets) {}
+
+MapRenderer::~MapRenderer() {
+    invalidateCharacterCache();
+    for (auto& [_, tex] : plainSpriteTextures_) {
+        if (tex) SDL_DestroyTexture(tex);
+    }
+    plainSpriteTextures_.clear();
+    if (shadowTexture_) {
+        SDL_DestroyTexture(shadowTexture_);
+        shadowTexture_ = nullptr;
+    }
+}
+
+void MapRenderer::invalidateCharacterCache() {
+    for (auto& [_, tex] : entityFrameCache_) {
+        if (tex) SDL_DestroyTexture(tex);
+    }
+    entityFrameCache_.clear();
+}
+
+void MapRenderer::ensureShadowTexture(SDL_Renderer* renderer) {
+    if (shadowTexture_) return;
+    constexpr int W = 28;
+    constexpr int H = 12;
+    RgbaBuffer buf(W, H);
+    const float cx = (W - 1) * 0.5f;
+    const float cy = (H - 1) * 0.5f;
+    for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+            const float nx = (x - cx) / (W * 0.5f);
+            const float ny = (y - cy) / (H * 0.5f);
+            const float d = nx * nx + ny * ny;
+            if (d <= 1.0f) {
+                const std::uint32_t alpha = (d <= 0.55f) ? 95u : 55u;
+                buf.pixels[static_cast<std::size_t>(y * W + x)] = (12u << 24) | (16u << 16) | (24u << 8) | alpha;
+            }
+        }
+    }
+    shadowTexture_ = assets_.createNearestTexture(buf);
+}
+
+void MapRenderer::drawLayerPass(
+    SDL_Renderer* renderer,
+    const world::MapDefinition& map,
+    world::MapLayer layer,
+    int x0,
+    int x1,
+    int y0,
+    int y1,
+    float camX,
+    float camY,
+    float scale,
+    std::uint64_t nowMs
+) {
+    const float ts = static_cast<float>(map.tileSize);
+    const int layerIdx = static_cast<int>(layer);
+    for (int ty = y0; ty <= y1; ++ty) {
+        for (int tx = x0; tx <= x1; ++tx) {
+            const auto* cell = map.cellAt(tx, ty);
+            if (!cell) continue;
+            const auto& opt = cell->layers[layerIdx];
+            if (!opt.has_value()) continue;
+            const auto& tile = *opt;
+            SDL_Texture* tex = assets_.getTileset(tile.tilesetId);
+            if (!tex) continue;
+
+            int srcX = tile.srcTileX;
+            if (tile.animationFrames > 1) {
+                const std::uint64_t frame = (nowMs / static_cast<std::uint64_t>(tile.animationSpeedMs)) %
+                    static_cast<std::uint64_t>(tile.animationFrames);
+                srcX += static_cast<int>(frame) * tile.animationFrameStep;
+            }
+
+            SDL_FRect src{srcX * ts, tile.srcTileY * ts, ts, ts};
+            SDL_FRect dst{
+                std::round((tx * ts - camX) * scale),
+                std::round((ty * ts - camY) * scale),
+                ts * scale,
+                ts * scale
+            };
+            SDL_RenderTexture(renderer, tex, &src, &dst);
+        }
+    }
+}
+
+static std::string makeEntityCacheKey(const RenderEntity& e, int column) {
+    std::ostringstream ss;
+    ss << e.id << '|' << e.spriteId << '|' << static_cast<int>(protocol::primaryCardinal(e.direction)) << '|' << column << '|';
+    for (const auto& l : e.paperdollLayers) {
+        ss << static_cast<int>(l.slot) << ':' << l.spriteId << ':' << (l.tintHex ? *l.tintHex : "") << ';';
+    }
+    return ss.str();
+}
+
+SDL_Texture* MapRenderer::getOrComposeEntityFrame(
+    const world::SpriteProfile& profile,
+    const RenderEntity& entity,
+    int column
+) {
+    if (entity.paperdollLayers.empty()) {
+        if (auto it = plainSpriteTextures_.find(entity.spriteId); it != plainSpriteTextures_.end()) {
+            return it->second;
+        }
+        const auto* sheet = assets_.getSpriteSheet(entity.spriteId);
+        SDL_Texture* tex = sheet ? assets_.createNearestTexture(*sheet) : nullptr;
+        plainSpriteTextures_[entity.spriteId] = tex;
+        return tex;
+    }
+
+    const std::string key = makeEntityCacheKey(entity, column);
+    if (auto it = entityFrameCache_.find(key); it != entityFrameCache_.end()) {
+        return it->second;
+    }
+
+    const int cw = profile.cellWidth;
+    const int ch = profile.cellHeight;
+    const protocol::Direction cardinalDir = protocol::primaryCardinal(entity.direction);
+    const int dirRow = static_cast<int>(cardinalDir);
+    const auto composed = PaperdollComposer::composeLayers(entity.paperdollLayers, cardinalDir);
+
+    std::vector<RgbaBuffer> cropped;
+    cropped.reserve(composed.size());
+    std::vector<ComposedPixelLayer> pixelLayers;
+    pixelLayers.reserve(composed.size());
+
+    for (const auto& layer : composed) {
+        const auto* sheet = assets_.getPaperdollSheet(layer.spriteId);
+        if (!sheet) continue;
+        const int sheetCols = std::max(1, sheet->width / std::max(1, cw));
+        const int sheetRows = std::max(1, sheet->height / std::max(1, ch));
+        const int safeCol = (column < sheetCols) ? column : (column % sheetCols);
+        const int safeRow = (dirRow < sheetRows) ? dirRow : 0;
+        cropped.push_back(sheet->crop(safeCol * cw, safeRow * ch, cw, ch));
+        pixelLayers.push_back(ComposedPixelLayer{layer.slot, &cropped.back(), layer.tintHex, layer.glow});
+    }
+
+    const RgbaBuffer result = PaperdollComposer::composite(cw, ch, pixelLayers);
+    SDL_Texture* tex = assets_.createNearestTexture(result);
+    if (entityFrameCache_.size() > 512) invalidateCharacterCache();
+    entityFrameCache_[key] = tex;
+    return tex;
+}
+
+static void parseHexRgb(const std::string& hex, Uint8& r, Uint8& g, Uint8& b) {
+    r = 255; g = 90; b = 90;
+    if (hex.size() == 7 && hex[0] == '#') {
+        unsigned int val = 0;
+        std::istringstream ss(hex.substr(1));
+        ss >> std::hex >> val;
+        if (!ss.fail()) {
+            r = static_cast<Uint8>((val >> 16) & 0xFFu);
+            g = static_cast<Uint8>((val >> 8) & 0xFFu);
+            b = static_cast<Uint8>(val & 0xFFu);
+        }
+    }
+}
+
+void MapRenderer::render(
+    SDL_Renderer* renderer,
+    const world::MapDefinition& map,
+    const world::SpriteProfile& spriteProfile,
+    float camCenterTileX,
+    float camCenterTileY,
+    const std::vector<RenderEntity>& entities,
+    int screenWidth,
+    int screenHeight,
+    int zoomScale,
+    std::uint64_t nowMs,
+    float daylight,
+    const RenderWorldExtras& extras
+) {
+    ensureShadowTexture(renderer);
+    const float scale = static_cast<float>(std::clamp(zoomScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+    const float ts = static_cast<float>(map.tileSize);
+    const float viewWorldW = static_cast<float>(screenWidth) / scale;
+    const float viewWorldH = static_cast<float>(screenHeight) / scale;
+
+    float camX = (camCenterTileX + 0.5f) * ts - viewWorldW * 0.5f;
+    float camY = (camCenterTileY + 0.5f) * ts - viewWorldH * 0.5f;
+    float minCamX = 0.0f;
+    float minCamY = 0.0f;
+    float maxCamX = std::max(0.0f, map.width * ts - viewWorldW);
+    float maxCamY = std::max(0.0f, map.height * ts - viewWorldH);
+    if (extras.neighborMaps) {
+        for (const auto& nb : *extras.neighborMaps) {
+            if (!nb.map || nb.map->width <= 0 || nb.map->height <= 0) continue;
+            if (nb.dx == 0 && nb.dy == 0) continue;
+            if (nb.dx < 0) minCamX = std::min(minCamX, static_cast<float>(nb.dx) * ts);
+            if (nb.dx > 0) maxCamX = std::max(maxCamX, static_cast<float>(nb.dx + nb.map->width) * ts - viewWorldW);
+            if (nb.dy < 0) minCamY = std::min(minCamY, static_cast<float>(nb.dy) * ts);
+            if (nb.dy > 0) maxCamY = std::max(maxCamY, static_cast<float>(nb.dy + nb.map->height) * ts - viewWorldH);
+        }
+    }
+    camX = core::WorldZoom::snap(std::clamp(camX, minCamX, maxCamX), zoomScale);
+    camY = core::WorldZoom::snap(std::clamp(camY, minCamY, maxCamY), zoomScale);
+
+    const int x0 = std::max(0, static_cast<int>(std::floor(camX / ts)) - 1);
+    const int y0 = std::max(0, static_cast<int>(std::floor(camY / ts)) - 1);
+    const int x1 = std::min(map.width - 1, static_cast<int>(std::ceil((camX + viewWorldW) / ts)) + 1);
+    const int y1 = std::min(map.height - 1, static_cast<int>(std::ceil((camY + viewWorldH) / ts)) + 1);
+
+    if (extras.neighborMaps) {
+        for (const auto& nb : *extras.neighborMaps) {
+            if (!nb.map || nb.map->width <= 0 || nb.map->height <= 0) continue;
+            if (nb.dx == 0 && nb.dy == 0) continue;
+            const float nts = static_cast<float>(std::max(1, nb.map->tileSize));
+            const float nbCamX = camX - static_cast<float>(nb.dx) * ts;
+            const float nbCamY = camY - static_cast<float>(nb.dy) * ts;
+            const int nx0 = std::max(0, static_cast<int>(std::floor(nbCamX / nts)) - 1);
+            const int ny0 = std::max(0, static_cast<int>(std::floor(nbCamY / nts)) - 1);
+            const int nx1 = std::min(nb.map->width - 1, static_cast<int>(std::ceil((nbCamX + viewWorldW) / nts)) + 1);
+            const int ny1 = std::min(nb.map->height - 1, static_cast<int>(std::ceil((nbCamY + viewWorldH) / nts)) + 1);
+            if (nx0 <= nx1 && ny0 <= ny1) {
+                drawLayerPass(renderer, *nb.map, world::MapLayer::GROUND, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
+                drawLayerPass(renderer, *nb.map, world::MapLayer::MASK_1, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
+                drawLayerPass(renderer, *nb.map, world::MapLayer::MASK_2, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
+            }
+        }
+    }
+
+    drawLayerPass(renderer, map, world::MapLayer::GROUND, x0, x1, y0, y1, camX, camY, scale, nowMs);
+    drawLayerPass(renderer, map, world::MapLayer::MASK_1, x0, x1, y0, y1, camX, camY, scale, nowMs);
+    drawLayerPass(renderer, map, world::MapLayer::MASK_2, x0, x1, y0, y1, camX, camY, scale, nowMs);
+
+    // Boss telegraphs (pulsing red danger zones under entities)
+    if (extras.bossTelegraphs && !extras.bossTelegraphs->empty()) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        for (const auto& bt : *extras.bossTelegraphs) {
+            const float progress = std::clamp(bt.ageSec / std::max(0.05f, bt.durationSec), 0.0f, 1.0f);
+            const float side = static_cast<float>(bt.radius * 2 + 1) * ts * scale;
+            const float bx = std::round((static_cast<float>(bt.centerX - bt.radius) * ts - camX) * scale);
+            const float by = std::round((static_cast<float>(bt.centerY - bt.radius) * ts - camY) * scale);
+            SDL_FRect outer{bx, by, side, side};
+            SDL_SetRenderDrawColor(renderer, 220, 42, 42, 55);
+            SDL_RenderFillRect(renderer, &outer);
+            const float innerSide = side * progress;
+            SDL_FRect inner{bx + (side - innerSide) * 0.5f, by + (side - innerSide) * 0.5f, innerSide, innerSide};
+            SDL_SetRenderDrawColor(renderer, 245, 68, 52, 95);
+            SDL_RenderFillRect(renderer, &inner);
+            SDL_SetRenderDrawColor(renderer, 255, 110, 90, 220);
+            SDL_RenderRect(renderer, &outer);
+            if (!bt.label.empty()) {
+                drawMapText(renderer, extras.font, bx + 6.0f, by + 6.0f, bt.label, 255, 220, 210, 255);
+            }
+        }
+    }
+
+    // Resource nodes (subtle gatherable markers)
+    if (extras.resources && !extras.resources->empty()) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        for (const auto& [_, res] : *extras.resources) {
+            if (res.tileX < x0 || res.tileX > x1 || res.tileY < y0 || res.tileY > y1) continue;
+            const float rx = std::round((static_cast<float>(res.tileX) * ts - camX) * scale);
+            const float ry = std::round((static_cast<float>(res.tileY) * ts - camY) * scale);
+            const float rsz = ts * scale;
+            SDL_FRect tileRect{rx + 2.0f, ry + 2.0f, rsz - 4.0f, rsz - 4.0f};
+            if (res.depleted) {
+                SDL_SetRenderDrawColor(renderer, 65, 70, 82, 110);
+                SDL_RenderRect(renderer, &tileRect);
+            } else {
+                SDL_SetRenderDrawColor(renderer, 95, 225, 130, 145);
+                SDL_RenderRect(renderer, &tileRect);
+                SDL_FRect pip{rx + rsz * 0.5f - 3.0f * scale, ry + 2.0f * scale, 6.0f * scale, 3.0f * scale};
+                SDL_SetRenderDrawColor(renderer, 145, 250, 165, 220);
+                SDL_RenderFillRect(renderer, &pip);
+            }
+        }
+    }
+
+    // Ground items (bobbing real item icons, with golden pouch fallback)
+    if (extras.groundItems) {
+        const float bob = std::sin(static_cast<float>(nowMs) * 0.005f) * 2.0f;
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        for (const auto& gi : *extras.groundItems) {
+            const float gx = std::round(((gi.tileX + 0.5f) * ts - camX) * scale);
+            const float gy = std::round(((gi.tileY + 0.55f) * ts - camY + bob) * scale);
+            SDL_Texture* iconTex = nullptr;
+            if (extras.itemCatalog) {
+                if (auto iit = extras.itemCatalog->find(gi.itemId); iit != extras.itemCatalog->end() && iit->second.iconId > 0) {
+                    iconTex = assets_.getIcon(iit->second.iconId);
+                }
+            }
+            if (iconTex) {
+                const float bgSz = 18.0f * scale;
+                const float icSz = 20.0f * scale;
+                SDL_SetRenderDrawColor(renderer, 12, 16, 24, 150);
+                SDL_FRect bgR{gx - bgSz * 0.5f, gy - bgSz * 0.5f, bgSz, bgSz};
+                SDL_RenderFillRect(renderer, &bgR);
+                SDL_FRect icR{gx - icSz * 0.5f, gy - icSz * 0.5f, icSz, icSz};
+                SDL_RenderTexture(renderer, iconTex, nullptr, &icR);
+            } else {
+                const float sz = 10.0f * scale;
+                SDL_SetRenderDrawColor(renderer, 14, 16, 22, 220);
+                SDL_FRect outer{gx - sz * 0.5f - 1.0f, gy - sz * 0.5f - 1.0f, sz + 2.0f, sz + 2.0f};
+                SDL_RenderFillRect(renderer, &outer);
+                SDL_SetRenderDrawColor(renderer, 248, 200, 72, 255);
+                SDL_FRect inner{gx - sz * 0.5f, gy - sz * 0.5f, sz, sz};
+                SDL_RenderFillRect(renderer, &inner);
+            }
+            if (gi.quantity > 1) {
+                const std::string qty = std::to_string(gi.quantity);
+                drawMapText(renderer, extras.font, gx + 7.0f * scale, gy - 8.0f * scale, qty, 255, 255, 255, 255);
+            }
+        }
+    }
+
+    // World objects (walls, chests, totems)
+    if (extras.worldObjects && !extras.worldObjects->empty()) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        for (const auto& [_, wo] : *extras.worldObjects) {
+            if (wo.tileX < x0 || wo.tileX > x1 || wo.tileY < y0 || wo.tileY > y1) continue;
+            const float wx = std::round((static_cast<float>(wo.tileX) * ts - camX) * scale);
+            const float wy = std::round((static_cast<float>(wo.tileY) * ts - camY) * scale);
+            const float wsz = ts * scale;
+            SDL_FRect box{wx + 3.0f, wy + 3.0f, wsz - 6.0f, wsz - 6.0f};
+            SDL_SetRenderDrawColor(renderer, 74, 58, 42, 220);
+            SDL_RenderFillRect(renderer, &box);
+            SDL_SetRenderDrawColor(renderer, 188, 152, 102, 240);
+            SDL_RenderRect(renderer, &box);
+            if (!wo.kind.empty()) {
+                drawMapText(renderer, extras.font, wx + 6.0f, wy + 8.0f, wo.kind.substr(0, 4), 240, 230, 210, 255);
+            }
+        }
+    }
+
+    // Health orbs (bobbing crimson healing orbs)
+    if (extras.healthOrbs && !extras.healthOrbs->empty()) {
+        const float bob = std::sin(static_cast<float>(nowMs) * 0.006f) * 2.5f;
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        for (const auto& orb : *extras.healthOrbs) {
+            const float ox = std::round(((orb.x + 0.5f) * ts - camX) * scale);
+            const float oy = std::round(((orb.y + 0.5f) * ts - camY + bob) * scale);
+            const float halo = 12.0f * scale;
+            const float core = 6.0f * scale;
+            SDL_SetRenderDrawColor(renderer, 225, 42, 68, 120);
+            SDL_FRect hRect{ox - halo * 0.5f, oy - halo * 0.5f, halo, halo};
+            SDL_RenderFillRect(renderer, &hRect);
+            SDL_SetRenderDrawColor(renderer, 255, 185, 195, 245);
+            SDL_FRect cRect{ox - core * 0.5f, oy - core * 0.5f, core, core};
+            SDL_RenderFillRect(renderer, &cRect);
+        }
+    }
+
+    // Y-sort entities back-to-front by tileY
+    std::vector<const RenderEntity*> sorted;
+    sorted.reserve(entities.size());
+    for (const auto& e : entities) sorted.push_back(&e);
+    std::stable_sort(sorted.begin(), sorted.end(), [](const RenderEntity* a, const RenderEntity* b) {
+        return a->tileY < b->tileY;
+    });
+
+    const float cw = static_cast<float>(spriteProfile.cellWidth);
+    const float ch = static_cast<float>(spriteProfile.cellHeight);
+    for (const RenderEntity* e : sorted) {
+        const float footX = (e->tileX + 0.5f) * ts - camX;
+        const float footY = (e->tileY + 1.0f) * ts - camY;
+
+        if (shadowTexture_) {
+            SDL_FRect shDst{
+                std::round((footX - 14.0f) * scale),
+                std::round((footY - 7.0f) * scale),
+                28.0f * scale,
+                12.0f * scale
+            };
+            SDL_RenderTexture(renderer, shadowTexture_, nullptr, &shDst);
+        }
+
+        if (!extras.selectedTargetId.empty() && e->id == extras.selectedTargetId) {
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_FRect ring{
+                std::round((footX - 16.0f) * scale),
+                std::round((footY - 9.0f) * scale),
+                32.0f * scale,
+                15.0f * scale
+            };
+            SDL_SetRenderDrawColor(renderer, 255, 220, 75, 235);
+            SDL_RenderRect(renderer, &ring);
+        }
+
+        int col = 0;
+        if (e->attacking) {
+            const std::uint64_t elapsed = (nowMs >= e->attackStartMs) ? (nowMs - e->attackStartMs) : 0ULL;
+            const int atkIdx = std::clamp(static_cast<int>(elapsed / 65ULL), 0, std::max(1, spriteProfile.attackFrames) - 1);
+            col = spriteProfile.idleFrames + spriteProfile.walkFrames + atkIdx;
+        } else if (e->pickingUp && spriteProfile.pickupFrames > 0) {
+            const std::uint64_t elapsed = (nowMs >= e->pickupStartMs) ? (nowMs - e->pickupStartMs) : 0ULL;
+            const int pickOffset = spriteProfile.idleFrames + spriteProfile.walkFrames + spriteProfile.attackFrames +
+                spriteProfile.castFrames + spriteProfile.harvestFrames + spriteProfile.jumpFrames + spriteProfile.hurtFrames;
+            const int pickIdx = std::clamp(static_cast<int>(elapsed / 85ULL), 0, spriteProfile.pickupFrames - 1);
+            col = pickOffset + pickIdx;
+        } else if (e->moving) {
+            col = spriteProfile.idleFrames +
+                static_cast<int>((nowMs / 135) % static_cast<std::uint64_t>(std::max(1, spriteProfile.walkFrames)));
+        } else {
+            col = static_cast<int>((nowMs / 260) % static_cast<std::uint64_t>(std::max(1, spriteProfile.idleFrames)));
+        }
+
+        if (SDL_Texture* tex = getOrComposeEntityFrame(spriteProfile, *e, col)) {
+            if (e->isGhost) SDL_SetTextureAlphaMod(tex, 125);
+            SDL_FRect dst{
+                std::round((footX - cw * 0.5f) * scale),
+                std::round((footY - ch) * scale),
+                cw * scale,
+                ch * scale
+            };
+            if (e->paperdollLayers.empty()) {
+                const int dirRow = static_cast<int>(protocol::primaryCardinal(e->direction));
+                SDL_FRect src{col * cw, dirRow * ch, cw, ch};
+                SDL_RenderTexture(renderer, tex, &src, &dst);
+            } else {
+                SDL_RenderTexture(renderer, tex, nullptr, &dst);
+            }
+            if (e->isGhost) SDL_SetTextureAlphaMod(tex, 255);
+        }
+
+        if (e->attacking) {
+            const std::uint64_t elapsed = (nowMs >= e->attackStartMs) ? (nowMs - e->attackStartMs) : 0ULL;
+            const float prog = std::clamp(static_cast<float>(elapsed) / 360.0f, 0.0f, 1.0f);
+            const Uint8 slashAlpha = static_cast<Uint8>(210.0f * (1.0f - prog));
+            float ox = 0.0f, oy = 0.0f;
+            switch (protocol::primaryCardinal(e->direction)) {
+                case protocol::Direction::UP: oy = -18.0f; break;
+                case protocol::Direction::DOWN: oy = 6.0f; break;
+                case protocol::Direction::LEFT: ox = -18.0f; oy = -8.0f; break;
+                case protocol::Direction::RIGHT: ox = 18.0f; oy = -8.0f; break;
+                default: break;
+            }
+            const float sx = std::round((footX + ox) * scale);
+            const float sy = std::round((footY - 16.0f + oy) * scale);
+            const float sz = 14.0f * scale;
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 255, 225, 130, slashAlpha);
+            SDL_FRect slashR{sx - sz * 0.5f, sy - sz * 0.5f, sz, sz};
+            SDL_RenderRect(renderer, &slashR);
+        }
+
+        if (e->castProgress >= 0.0f) {
+            const float cBarW = 30.0f * scale;
+            const float cBarH = 4.0f * scale;
+            const float cbx = std::round((footX - 15.0f) * scale);
+            const float cby = std::round((footY - 62.0f) * scale);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 14, 16, 22, 220);
+            SDL_FRect cbg{cbx - 1.0f, cby - 1.0f, cBarW + 2.0f, cBarH + 2.0f};
+            SDL_RenderFillRect(renderer, &cbg);
+            SDL_SetRenderDrawColor(renderer, 145, 110, 245, 245);
+            SDL_FRect cfg{cbx, cby, cBarW * std::clamp(e->castProgress, 0.0f, 1.0f), cBarH};
+            SDL_RenderFillRect(renderer, &cfg);
+        }
+
+        if (e->maxHp > 0 && e->hp < e->maxHp) {
+            const float barW = 28.0f * scale;
+            const float barH = 4.0f * scale;
+            const float bx = std::round((footX - 14.0f) * scale);
+            const float by = std::round((footY - 56.0f) * scale);
+            const float ratio = std::clamp(static_cast<float>(e->hp) / static_cast<float>(e->maxHp), 0.0f, 1.0f);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 14, 16, 22, 220);
+            SDL_FRect bg{bx - 1.0f, by - 1.0f, barW + 2.0f, barH + 2.0f};
+            SDL_RenderFillRect(renderer, &bg);
+            SDL_SetRenderDrawColor(renderer, 220, 48, 56, 240);
+            SDL_FRect fg{bx, by, barW * ratio, barH};
+            SDL_RenderFillRect(renderer, &fg);
+        }
+
+        if (!e->name.empty()) {
+            const float textW = measureMapText(extras.font, e->name);
+            const float nx = std::round(footX * scale - textW * 0.5f);
+            const float ny = std::round((footY - ch) * scale - 16.0f);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 10, 14, 22, 185);
+            SDL_FRect bg{nx - 4.0f, ny - 2.0f, textW + 8.0f, 15.0f};
+            SDL_RenderFillRect(renderer, &bg);
+            drawMapText(renderer, extras.font, nx, ny, e->name, 240, 244, 255, 255);
+        }
+
+        if (!e->speechBubble.empty()) {
+            const float textW = measureMapText(extras.font, e->speechBubble);
+            const float bx = std::round(footX * scale - textW * 0.5f);
+            const float by = std::round((footY - ch) * scale - 36.0f);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_FRect bubble{bx - 6.0f, by - 4.0f, textW + 12.0f, 19.0f};
+            SDL_SetRenderDrawColor(renderer, 18, 24, 36, 225);
+            SDL_RenderFillRect(renderer, &bubble);
+            SDL_SetRenderDrawColor(renderer, 165, 195, 245, 235);
+            SDL_RenderRect(renderer, &bubble);
+            drawMapText(renderer, extras.font, bx, by, e->speechBubble, 248, 250, 255, 255);
+        }
+    }
+
+    drawLayerPass(renderer, map, world::MapLayer::FRINGE_1, x0, x1, y0, y1, camX, camY, scale, nowMs);
+    drawLayerPass(renderer, map, world::MapLayer::FRINGE_2, x0, x1, y0, y1, camX, camY, scale, nowMs);
+
+    if (extras.neighborMaps) {
+        for (const auto& nb : *extras.neighborMaps) {
+            if (!nb.map || nb.map->width <= 0 || nb.map->height <= 0) continue;
+            if (nb.dx == 0 && nb.dy == 0) continue;
+            const float nts = static_cast<float>(std::max(1, nb.map->tileSize));
+            const float nbCamX = camX - static_cast<float>(nb.dx) * ts;
+            const float nbCamY = camY - static_cast<float>(nb.dy) * ts;
+            const int nx0 = std::max(0, static_cast<int>(std::floor(nbCamX / nts)) - 1);
+            const int ny0 = std::max(0, static_cast<int>(std::floor(nbCamY / nts)) - 1);
+            const int nx1 = std::min(nb.map->width - 1, static_cast<int>(std::ceil((nbCamX + viewWorldW) / nts)) + 1);
+            const int ny1 = std::min(nb.map->height - 1, static_cast<int>(std::ceil((nbCamY + viewWorldH) / nts)) + 1);
+            if (nx0 <= nx1 && ny0 <= ny1) {
+                drawLayerPass(renderer, *nb.map, world::MapLayer::FRINGE_1, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
+                drawLayerPass(renderer, *nb.map, world::MapLayer::FRINGE_2, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
+            }
+        }
+    }
+
+    // Skill FX (effect-specific animations matching MorganaWorldRenderer)
+    if (extras.skillEffects && !extras.skillEffects->empty()) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        auto drawCircleRing = [&](float cx, float cy, float r, int segs, Uint8 cr, Uint8 cg, Uint8 cb, Uint8 ca) {
+            if (r <= 0.5f || segs < 4) return;
+            SDL_SetRenderDrawColor(renderer, cr, cg, cb, ca);
+            const float step = 6.2831853f / static_cast<float>(segs);
+            for (int i = 0; i < segs; ++i) {
+                const float a0 = static_cast<float>(i) * step;
+                const float a1 = static_cast<float>(i + 1) * step;
+                SDL_RenderLine(renderer, cx + std::cos(a0) * r, cy + std::sin(a0) * r,
+                               cx + std::cos(a1) * r, cy + std::sin(a1) * r);
+            }
+        };
+        auto drawDot = [&](float cx, float cy, float sz, Uint8 cr, Uint8 cg, Uint8 cb, Uint8 ca) {
+            SDL_SetRenderDrawColor(renderer, cr, cg, cb, ca);
+            SDL_FRect d{cx - sz * 0.5f, cy - sz * 0.5f, sz, sz};
+            SDL_RenderFillRect(renderer, &d);
+        };
+        for (const auto& fx : *extras.skillEffects) {
+            const float p = std::clamp(fx.ageSec / std::max(0.05f, fx.durationSec), 0.0f, 1.0f);
+            const Uint8 alpha = static_cast<Uint8>(235.0f * (1.0f - p * 0.85f));
+            const float fx1 = (fx.fromX - camX) * scale;
+            const float fy1 = (fx.fromY - camY) * scale;
+            const float fx2 = (fx.toX - camX) * scale;
+            const float fy2 = (fx.toY - camY) * scale;
+            const float baseR = std::max(18.0f, fx.radius) * scale;
+            std::string ef = fx.effect;
+            for (char& ch : ef) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+
+            if (ef == "SNARE") {
+                const float r = baseR * (0.35f + 0.65f * std::min(1.0f, p * 2.2f));
+                drawCircleRing(fx2, fy2, r, 16, 218, 175, 88, alpha);
+                drawCircleRing(fx2, fy2, r * 0.55f, 12, 240, 205, 120, alpha);
+                SDL_SetRenderDrawColor(renderer, 210, 165, 80, alpha);
+                for (int i = 0; i < 8; ++i) {
+                    const float a = static_cast<float>(i) * 0.785398f;
+                    SDL_RenderLine(renderer, fx2, fy2, fx2 + std::cos(a) * r, fy2 + std::sin(a) * r);
+                }
+            } else if (ef == "ARROW_RAIN") {
+                drawCircleRing(fx2, fy2, baseR, 20, 235, 190, 95, static_cast<Uint8>(alpha * 0.5f));
+                SDL_Texture* arrowTex = assets_.getProjectile(1);
+                for (int k = 0; k < 10; ++k) {
+                    const float phase = std::fmod(p * 1.4f + static_cast<float>(k) * 0.13f, 1.0f);
+                    const float ang = static_cast<float>(k) * 2.39996f;
+                    const float dist = baseR * (0.18f + 0.72f * (static_cast<float>((k * 37) % 100) / 100.0f));
+                    const float tx = fx2 + std::cos(ang) * dist;
+                    const float ty = fy2 + std::sin(ang) * dist;
+                    const float dropY = ty - (1.0f - phase) * 95.0f * scale;
+                    if (arrowTex) {
+                        const float asz = ts * 0.85f * scale;
+                        SDL_FRect dst{tx - asz * 0.5f, dropY - asz * 0.5f, asz, asz};
+                        SDL_SetTextureAlphaMod(arrowTex, alpha);
+                        SDL_RenderTextureRotated(renderer, arrowTex, nullptr, &dst, 90.0, nullptr, SDL_FLIP_NONE);
+                        SDL_SetTextureAlphaMod(arrowTex, 255);
+                    } else {
+                        SDL_SetRenderDrawColor(renderer, 255, 230, 140, alpha);
+                        SDL_RenderLine(renderer, tx, dropY - 10.0f * scale, tx, dropY + 4.0f * scale);
+                    }
+                    if (phase > 0.75f) {
+                        drawCircleRing(tx, ty, 8.0f * scale * (phase - 0.75f) * 4.0f, 8, 255, 225, 140, alpha);
+                    }
+                }
+            } else if (ef == "FROST_NOVA") {
+                const float r = baseR * (0.25f + 0.75f * p);
+                drawCircleRing(fx2, fy2, r, 20, 125, 225, 255, alpha);
+                drawCircleRing(fx2, fy2, r * 0.7f, 16, 220, 248, 255, alpha);
+                SDL_SetRenderDrawColor(renderer, 175, 238, 255, alpha);
+                for (int i = 0; i < 8; ++i) {
+                    const float a = static_cast<float>(i) * 0.785398f + p * 0.4f;
+                    SDL_RenderLine(renderer, fx2, fy2, fx2 + std::cos(a) * r, fy2 + std::sin(a) * r);
+                }
+            } else if (ef == "METEOR") {
+                drawCircleRing(fx2, fy2, baseR, 20, 255, 105, 45, alpha);
+                if (p < 0.55f) {
+                    const float fall = p / 0.55f;
+                    const float mx = fx2 + (1.0f - fall) * 48.0f * scale;
+                    const float my = fy2 - (1.0f - fall) * 140.0f * scale;
+                    drawDot(mx, my, 16.0f * scale, 255, 110, 30, 230);
+                    drawDot(mx, my, 8.0f * scale, 255, 235, 140, 255);
+                } else {
+                    const float boom = (p - 0.55f) / 0.45f;
+                    drawCircleRing(fx2, fy2, baseR * (0.3f + 0.9f * boom), 20, 255, 180, 70, alpha);
+                    drawDot(fx2, fy2, 22.0f * scale * (1.0f - boom), 255, 140, 40, alpha);
+                }
+            } else if (ef == "BOLT" || ef == "SHOCK" || ef == "ELECTRIFY") {
+                const float dx = fx2 - fx1;
+                const float dy = fy2 - fy1;
+                const float len = std::max(1.0f, std::hypot(dx, dy));
+                const float nx = -dy / len;
+                const float ny = dx / len;
+                float px0 = fx1, py0 = fy1;
+                for (int s = 1; s <= 5; ++s) {
+                    const float t = static_cast<float>(s) / 5.0f;
+                    const float jit = (s < 5) ? std::sin(static_cast<float>(nowMs) * 0.04f + static_cast<float>(s) * 2.1f) * 9.0f * scale : 0.0f;
+                    const float px1 = fx1 + dx * t + nx * jit;
+                    const float py1 = fy1 + dy * t + ny * jit;
+                    SDL_SetRenderDrawColor(renderer, 110, 210, 255, alpha);
+                    SDL_RenderLine(renderer, px0, py0, px1, py1);
+                    SDL_SetRenderDrawColor(renderer, 245, 252, 255, alpha);
+                    SDL_RenderLine(renderer, px0 + 1.0f, py0, px1 + 1.0f, py1);
+                    px0 = px1; py0 = py1;
+                }
+                drawCircleRing(fx2, fy2, baseR * (0.4f + 0.6f * p), 14, 160, 235, 255, alpha);
+            } else if (ef == "BLINK" || ef == "BASH" || ef == "DASH" || ef == "DUST") {
+                const bool violet = (ef == "BLINK");
+                const Uint8 cr = violet ? 190 : 225, cg = violet ? 120 : 205, cb = violet ? 255 : 165;
+                for (int i = 0; i <= 6; ++i) {
+                    const float t = static_cast<float>(i) / 6.0f;
+                    drawDot(fx1 + (fx2 - fx1) * t, fy1 + (fy2 - fy1) * t, (8.0f - t * 3.0f) * scale, cr, cg, cb, alpha);
+                }
+                drawCircleRing(fx2, fy2, baseR * (0.35f + 0.65f * p), 14, cr, cg, cb, alpha);
+            } else if (ef == "PULL") {
+                const float r = baseR * (1.0f - 0.75f * p);
+                drawCircleRing(fx2, fy2, r, 16, 110, 235, 255, alpha);
+                drawCircleRing(fx2, fy2, r * 0.6f, 12, 220, 250, 255, alpha);
+            } else if (ef == "SPIN" || ef == "SHOCKWAVE" || ef == "EMPOWER_BURST" || ef == "EMPOWER_PULSE") {
+                const float r = baseR * (0.3f + 0.8f * p);
+                drawCircleRing(fx2, fy2, r, 18, 255, 220, 100, alpha);
+                drawCircleRing(fx2, fy2, r * 0.65f, 14, 255, 248, 200, alpha);
+                for (int i = 0; i < 6; ++i) {
+                    const float a = p * 8.0f + static_cast<float>(i) * 1.0472f;
+                    drawDot(fx2 + std::cos(a) * r, fy2 + std::sin(a) * r, 4.5f * scale, 255, 240, 150, alpha);
+                }
+            } else if (ef == "TELEGRAPH_CIRCLE" || ef == "TELEGRAPH_LINE") {
+                drawCircleRing(fx2, fy2, baseR, 20, 255, 70, 60, alpha);
+                drawCircleRing(fx2, fy2, baseR * p, 16, 255, 130, 110, alpha);
+            } else {
+                SDL_SetRenderDrawColor(renderer, 110, 220, 255, alpha);
+                SDL_RenderLine(renderer, fx1, fy1, fx2, fy2);
+                const float rad = baseR * (0.4f + 0.6f * p);
+                drawCircleRing(fx2, fy2, rad, 16, 255, 225, 110, alpha);
+                drawCircleRing(fx2, fy2, rad * 0.6f, 12, 130, 225, 255, alpha);
+            }
+        }
+    }
+
+    // Projectiles (real rotated projectile sprites, with orb fallback)
+    if (extras.projectiles) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        for (const auto& [_, pr] : *extras.projectiles) {
+            const float worldPx = pr.free ? pr.px : (pr.tileX + 0.5f) * ts;
+            const float worldPy = pr.free ? pr.py : (pr.tileY + 0.5f) * ts;
+            const float px = std::round((worldPx - camX) * scale);
+            const float py = std::round((worldPy - camY) * scale);
+            if (SDL_Texture* ptex = assets_.getProjectile(pr.spriteId)) {
+                const float drawSz = ts * scale;
+                SDL_FRect dst{px - drawSz * 0.5f, py - drawSz * 0.5f, drawSz, drawSz};
+                double angleDeg = 0.0;
+                if (pr.free) {
+                    angleDeg = std::atan2(static_cast<double>(pr.vy), static_cast<double>(pr.vx)) * (180.0 / 3.14159265358979323846);
+                } else {
+                    switch (protocol::primaryCardinal(pr.direction)) {
+                        case protocol::Direction::RIGHT: angleDeg = 0.0; break;
+                        case protocol::Direction::DOWN: angleDeg = 90.0; break;
+                        case protocol::Direction::LEFT: angleDeg = 180.0; break;
+                        case protocol::Direction::UP: angleDeg = 270.0; break;
+                        default: angleDeg = 0.0; break;
+                    }
+                }
+                SDL_RenderTextureRotated(renderer, ptex, nullptr, &dst, angleDeg, nullptr, SDL_FLIP_NONE);
+            } else {
+                const float halo = 12.0f * scale;
+                const float core = 6.0f * scale;
+                SDL_SetRenderDrawColor(renderer, 255, 160, 60, 120);
+                SDL_FRect hRect{px - halo * 0.5f, py - halo * 0.5f, halo, halo};
+                SDL_RenderFillRect(renderer, &hRect);
+                SDL_SetRenderDrawColor(renderer, 255, 245, 180, 255);
+                SDL_FRect cRect{px - core * 0.5f, py - core * 0.5f, core, core};
+                SDL_RenderFillRect(renderer, &cRect);
+            }
+        }
+    }
+
+    // Sprite-sheet impact/spell animations
+    if (extras.activeAnimations && extras.animationCatalog) {
+        for (const auto& aa : *extras.activeAnimations) {
+            auto ait = extras.animationCatalog->find(aa.animationId);
+            if (ait == extras.animationCatalog->end()) continue;
+            const auto& def = ait->second;
+            SDL_Texture* tex = assets_.getAnimation(def.spriteSheetId);
+            if (!tex) continue;
+            float texW = 0.0f, texH = 0.0f;
+            if (!SDL_GetTextureSize(tex, &texW, &texH) || texW <= 0.0f || texH <= 0.0f) continue;
+            const int frames = std::max(1, def.frameCount);
+            const float fw = texW / static_cast<float>(frames);
+            const int frame = std::clamp(static_cast<int>(aa.ageSec * 1000.0f / static_cast<float>(def.frameDurationMs)), 0, frames - 1);
+            SDL_FRect src{static_cast<float>(frame) * fw, 0.0f, fw, texH};
+            const float drawW = fw * scale;
+            const float drawH = texH * scale;
+            const float ax = std::round(((aa.tileX + 0.5f) * ts - camX) * scale - drawW * 0.5f);
+            const float ay = std::round(((aa.tileY + 0.5f) * ts - camY) * scale - drawH * 0.5f);
+            SDL_FRect dst{ax, ay, drawW, drawH};
+            SDL_RenderTexture(renderer, tex, &src, &dst);
+        }
+    }
+
+    // Quest guide directional waypoints
+    if (extras.questGuides && !extras.questGuides->empty()) {
+        const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(nowMs) * 0.006f);
+        const Uint8 alpha = static_cast<Uint8>(165.0f + pulse * 90.0f);
+        for (const auto& qg : *extras.questGuides) {
+            if (qg.mapId != 0 && qg.mapId != map.id) continue;
+            const float qx = std::round(((qg.tileX + 0.5f) * ts - camX) * scale);
+            const float qy = std::round(((qg.tileY + 0.25f) * ts - camY) * scale);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_FRect marker{qx - 8.0f, qy - 8.0f, 16.0f, 16.0f};
+            SDL_SetRenderDrawColor(renderer, 245, 200, 60, alpha);
+            SDL_RenderFillRect(renderer, &marker);
+            drawMapText(renderer, extras.font, qx - 3.0f, qy - 6.0f, "!", 20, 24, 34, 255);
+            if (!qg.targetMapName.empty()) {
+                drawMapText(renderer, extras.font, qx + 12.0f, qy - 6.0f, qg.targetMapName, 255, 230, 120, alpha);
+            }
+        }
+    }
+
+    // Floating combat / XP text
+    if (extras.floatingTexts) {
+        for (const auto& ft : *extras.floatingTexts) {
+            const float progress = std::clamp(ft.ageSec / std::max(0.1f, ft.durationSec), 0.0f, 1.0f);
+            const float alphaF = (progress > 0.65f) ? (1.0f - (progress - 0.65f) / 0.35f) : 1.0f;
+            const Uint8 alpha = static_cast<Uint8>(std::clamp(alphaF, 0.0f, 1.0f) * 255.0f);
+            Uint8 r = 255, g = 90, b = 90;
+            parseHexRgb(ft.colorHex, r, g, b);
+            const float textW = measureMapText(extras.font, ft.text);
+            const float fx = std::round(((ft.tileX + 0.5f) * ts - camX) * scale - textW * 0.5f);
+            const float fy = std::round(((ft.tileY - 0.3f) * ts - camY) * scale - ft.ageSec * 28.0f);
+            drawMapText(renderer, extras.font, fx, fy, ft.text, r, g, b, alpha);
+        }
+    }
+
+    // Procedural map weather (RAIN / STORM / SNOW)
+    if (map.weather == "RAIN" || map.weather == "STORM" || map.weather == "SNOW") {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        const int count = std::clamp(static_cast<int>(45.0f + map.weatherIntensity * 75.0f), 15, 140);
+        const float tSec = static_cast<float>(nowMs) * 0.001f;
+        const bool isSnow = (map.weather == "SNOW");
+        SDL_SetRenderDrawColor(renderer, isSnow ? 240 : 165, isSnow ? 248 : 205, 255, isSnow ? 175 : 135);
+        for (int i = 0; i < count; ++i) {
+            const float sx = std::fmod(static_cast<float>(i * 97 + 31) + tSec * (isSnow ? 24.0f : -120.0f) + static_cast<float>(screenWidth) * 2.0f,
+                                       static_cast<float>(std::max(1, screenWidth)));
+            const float sy = std::fmod(static_cast<float>(i * 53 + 17) + tSec * (isSnow ? 55.0f : 420.0f),
+                                       static_cast<float>(std::max(1, screenHeight)));
+            if (isSnow) {
+                SDL_FRect flake{sx, sy, 3.0f, 3.0f};
+                SDL_RenderFillRect(renderer, &flake);
+            } else {
+                SDL_RenderLine(renderer, sx, sy, sx - 6.0f, sy + 16.0f);
+            }
+        }
+    }
+
+    // Ambient map light + day/night tint
+    Uint8 ambR = 255, ambG = 255, ambB = 255;
+    parseHexRgb(map.ambientLightHex, ambR, ambG, ambB);
+    const float night = std::clamp(1.0f - daylight, 0.0f, 1.0f);
+    if (night > 0.02f || ambR < 245 || ambG < 245 || ambB < 245) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        const Uint8 tintR = static_cast<Uint8>(std::min<int>(255, (ambR / 4) + (night > 0.02f ? 16 : 0)));
+        const Uint8 tintG = static_cast<Uint8>(std::min<int>(255, (ambG / 4) + (night > 0.02f ? 24 : 0)));
+        const Uint8 tintB = static_cast<Uint8>(std::min<int>(255, (ambB / 3) + (night > 0.02f ? 56 : 0)));
+        const int ambDark = (255 - std::min({ambR, ambG, ambB})) / 3;
+        const Uint8 alpha = static_cast<Uint8>(std::clamp(static_cast<int>(night * 115.0f) + ambDark, 0, 170));
+        SDL_SetRenderDrawColor(renderer, tintR, tintG, tintB, alpha);
+        SDL_FRect screenRect{0.0f, 0.0f, static_cast<float>(screenWidth), static_cast<float>(screenHeight)};
+        SDL_RenderFillRect(renderer, &screenRect);
+    }
+}
+
+} // namespace morgana::render

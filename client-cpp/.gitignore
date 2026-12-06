@@ -1,0 +1,12 @@
+build/
+build-web/
+dist/
+.cache/
+.vscode/
+*.exe
+*.pdb
+*.obj
+*.o
+*.a
+*.lib
+CMakeUserPresets.json

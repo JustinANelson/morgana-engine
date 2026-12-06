@@ -1,0 +1,4517 @@
+#include "assets/AssetStore.hpp"
+#include "audio/AudioEngine.hpp"
+#include "core/WorldZoom.hpp"
+#include "net/WebSocketClient.hpp"
+#include "protocol/Packets.hpp"
+#include "render/FontRenderer.hpp"
+#include "render/MapRenderer.hpp"
+#include "render/PaperdollComposer.hpp"
+#include "state/WorldState.hpp"
+#include "world/MapData.hpp"
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <nlohmann/json.hpp>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <deque>
+#include <iomanip>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <random>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+using namespace morgana;
+
+enum class ClientScreen {
+    CONNECTING,
+    CHARACTER_SELECT,
+    IN_WORLD,
+    AUTH_FAILED
+};
+
+static std::string formatMapPath(const std::string& gameDir, int mapId) {
+    std::ostringstream ss;
+    ss << gameDir << "/data/maps/map_" << std::setw(3) << std::setfill('0') << mapId << ".json";
+    return ss.str();
+}
+
+static bool parseHostPort(const std::string& spec, std::string& host, int& port) {
+    const auto colon = spec.rfind(':');
+    if (colon == std::string::npos) {
+        host = spec;
+        port = 7002;
+        return !host.empty();
+    }
+    host = spec.substr(0, colon);
+    port = std::atoi(spec.substr(colon + 1).c_str());
+    return !host.empty() && port > 0;
+}
+
+static const render::FontRenderer* gUiFont = nullptr;
+
+static void drawScaledDebugText(SDL_Renderer* renderer, float x, float y, float scale, const std::string& text) {
+    if (text.empty()) return;
+    if (gUiFont && gUiFont->isLoaded()) {
+        Uint8 r = 255, g = 255, b = 255, a = 255;
+        SDL_GetRenderDrawColor(renderer, &r, &g, &b, &a);
+        gUiFont->drawText(renderer, x, y, text, r, g, b, a, scale, true);
+        return;
+    }
+    float prevScaleX = 1.0f, prevScaleY = 1.0f;
+    SDL_GetRenderScale(renderer, &prevScaleX, &prevScaleY);
+    SDL_SetRenderScale(renderer, prevScaleX * scale, prevScaleY * scale);
+    SDL_RenderDebugText(renderer, x / scale, y / scale, text.c_str());
+    SDL_SetRenderScale(renderer, prevScaleX, prevScaleY);
+}
+
+static void drawPanel(SDL_Renderer* renderer, const SDL_FRect& r, Uint8 bgR, Uint8 bgG, Uint8 bgB, Uint8 bgA) {
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, bgR, bgG, bgB, bgA);
+    SDL_RenderFillRect(renderer, &r);
+    SDL_SetRenderDrawColor(renderer, 78, 96, 130, 220);
+    SDL_RenderRect(renderer, &r);
+}
+
+static bool pointInRect(float px, float py, const SDL_FRect& r) {
+    return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+}
+
+static void predictSubTileStep(
+    float& px,
+    float& py,
+    const protocol::MoveInputPacket& step,
+    const world::MapDefinition& map
+) {
+    const float ts = static_cast<float>(std::max(1, map.tileSize));
+    auto attempt = [&](float ox, float oy) -> bool {
+        const float candPx = px + ox;
+        const float candPy = py + oy;
+        const int candTx = static_cast<int>(std::floor((candPx + ts * 0.5f) / ts));
+        const int candTy = static_cast<int>(std::floor((candPy + ts * 0.5f) / ts));
+        if (!map.isBlocked(candTx, candTy)) {
+            px = std::clamp(candPx, 0.0f, static_cast<float>(std::max(1, map.width) - 1) * ts);
+            py = std::clamp(candPy, 0.0f, static_cast<float>(std::max(1, map.height) - 1) * ts);
+            return true;
+        }
+        return false;
+    };
+
+    if (!attempt(step.deltaPixelsX, step.deltaPixelsY) &&
+        step.deltaPixelsX != 0.0f && step.deltaPixelsY != 0.0f) {
+        if (!attempt(step.deltaPixelsX, 0.0f)) {
+            attempt(0.0f, step.deltaPixelsY);
+        }
+    }
+}
+
+static int runSmokeCheck(const std::string& gameDir, int mapId) {
+    const auto game = world::loadGameMetadata(gameDir + "/game.json");
+    const auto map = world::loadMapDefinition(formatMapPath(gameDir, mapId));
+
+    assets::AssetStore assets(nullptr, gameDir);
+    std::vector<protocol::PaperdollLayer> baseLayers;
+    if (game.appearance.has_value()) {
+        baseLayers = game.appearance->resolveBaseLayers(game.appearance->defaultChoice());
+    }
+    const auto composed = render::PaperdollComposer::resolveCharacterLayers(
+        baseLayers, {}, protocol::Direction::DOWN
+    );
+    std::vector<render::RgbaBuffer> cells;
+    std::vector<render::ComposedPixelLayer> pixelLayers;
+    for (const auto& layer : composed) {
+        if (const auto* sheet = assets.getPaperdollSheet(layer.spriteId)) {
+            cells.push_back(sheet->crop(0, 0, game.sprites.cellWidth, game.sprites.cellHeight));
+            pixelLayers.push_back(render::ComposedPixelLayer{layer.slot, &cells.back(), layer.tintHex, false});
+        }
+    }
+    const auto frame = render::PaperdollComposer::composite(
+        game.sprites.cellWidth, game.sprites.cellHeight, pixelLayers
+    );
+    int nonTransparent = 0;
+    for (std::uint32_t px : frame.pixels) if ((px & 0xFFu) != 0u) ++nonTransparent;
+
+    std::cout << "[smoke] game=" << game.name
+              << " map=" << map.id << " (" << map.name << " " << map.width << "x" << map.height << ")"
+              << " paperdoll_layers=" << pixelLayers.size()
+              << " composed_pixels=" << nonTransparent << "\n";
+    return (map.width > 0 && nonTransparent > 0) ? 0 : 1;
+}
+
+static void parseHexColor(const std::string& hex, Uint8& r, Uint8& g, Uint8& b) {
+    if (hex.size() == 7 && hex[0] == '#') {
+        unsigned int v = 0;
+        std::istringstream iss(hex.substr(1));
+        if (iss >> std::hex >> v) {
+            r = static_cast<Uint8>((v >> 16) & 0xFF);
+            g = static_cast<Uint8>((v >> 8) & 0xFF);
+            b = static_cast<Uint8>(v & 0xFF);
+        }
+    }
+}
+
+struct AppContext {
+    std::string gameDir;
+    std::string username;
+    std::string preferredChar;
+
+    world::GameMetadata game;
+    world::MapDefinition map;
+    std::unordered_map<int, world::ItemSummary> itemCatalog;
+    std::unordered_map<int, world::ShopSummary> shopCatalog;
+    std::unordered_map<int, world::SpellSummary> spellCatalog;
+    std::unordered_map<int, world::QuestSummary> questCatalog;
+    std::unordered_map<int, world::RecipeSummary> recipeCatalog;
+    std::unordered_map<int, world::ResourceSummary> resourceCatalog;
+    std::unordered_map<int, world::AnimationSummary> animationCatalog;
+    std::unordered_map<int, world::ActionSkillSummary> actionSkillCatalog;
+    std::unordered_map<int, world::WeaponSetSummary> weaponSetCatalog;
+    std::unordered_map<int, world::NpcSummary> npcCatalog;
+    std::unordered_map<int, world::MapDefinition> neighborMapCache;
+    int currencyItemId = 0;
+    std::string currencyName = "Currency";
+
+    net::WebSocketClient ws;
+    state::WorldState worldState;
+    bool online = false;
+    std::string connectHost;
+    int connectPort = 7002;
+    bool connectTls = false;
+    std::string resumeToken;
+    bool sessionResumable = true;
+    int reconnectAttempts = 0;
+    std::uint64_t nextReconnectMs = 0;
+    ClientScreen screen = ClientScreen::IN_WORLD;
+    std::string statusBanner;
+
+    SDL_Window* window = nullptr;
+    SDL_Renderer* renderer = nullptr;
+    std::unique_ptr<assets::AssetStore> assets;
+    std::unique_ptr<audio::AudioEngine> audioEngine;
+    std::unique_ptr<render::FontRenderer> uiFont;
+    std::unique_ptr<render::MapRenderer> mapRenderer;
+
+    float localTileX = 48.0f;
+    float localTileY = 83.0f;
+    float camTileX = 48.0f;
+    float camTileY = 83.0f;
+    float predPx = 48.0f * 32.0f;
+    float predPy = 83.0f * 32.0f;
+    float touchDx = 0.0f;
+    float touchDy = 0.0f;
+    std::deque<protocol::MoveInputPacket> unackedMoves;
+    protocol::Direction localDir = protocol::Direction::DOWN;
+    bool localMoving = false;
+    std::uint64_t attackStartMs = 0;
+    std::uint64_t attackUntilMs = 0;
+    std::uint64_t pickupStartMs = 0;
+    std::uint64_t pickupUntilMs = 0;
+    bool autoLootEnabled = true;
+    bool ephemeralChat = true;
+    std::string lastAutoLootSig;
+    std::uint64_t lastAutoLootMs = 0;
+    std::array<int, 5> assignedSkillSlots = {1, 2, 3, 4, 5};
+    bool skillsOpen = false;
+    int selectedAssignSlot = 0;
+    bool chatOpen = false;
+    std::string chatDraft;
+    int chatChannelIdx = 0;
+    bool shopBuybackTab = false;
+    bool inventoryOpen = false;
+    int selectedInvSlot = -1;
+    int selectedBankSlot = -1;
+    bool characterOpen = false;
+    std::string selectedEquipSlot;
+    int shopScrollOffset = 0;
+    bool questsOpen = false;
+    bool settingsOpen = false;
+    bool appearanceOpen = false;
+    bool worldMapOpen = false;
+    bool socialOpen = false;
+    int socialTab = 0;
+    int selectedMailIdx = 0;
+    bool marketOpen = false;
+    int marketScrollOffset = 0;
+    int selectedGuildBankSlot = -1;
+    int activePluginInputIdx = 0;
+    bool minimapVisible = true;
+    bool touchControlsVisible = false;
+    ClientScreen lastNotifiedScreen = ClientScreen::AUTH_FAILED;
+    int lastUiModalSync = -1;
+    std::uint64_t lastSkillSyncMs = 0;
+    std::string lastSkillSyncJson;
+    std::string selectedTargetId;
+    int craftScrollOffset = 0;
+    SDL_Texture* minimapTex = nullptr;
+    int minimapMapId = -1;
+
+    std::optional<protocol::CharacterAppearanceCatalog> appearanceCatalog;
+    protocol::CharacterAppearanceChoice choice;
+    std::vector<protocol::PaperdollLayer> localBaseLayers;
+    std::unordered_map<std::string, std::vector<protocol::PaperdollLayer>> cachedCharLayers;
+    std::unordered_map<std::string, std::string> cachedCharLayerJson;
+
+    protocol::CharacterListPacket charList;
+    int selectedCharIdx = 0;
+    bool creatingChar = false;
+    std::string newCharName;
+    int selectedClassIdx = 0;
+    std::uint64_t lastPingSentMs = 0;
+    bool charSyncedOnce = false;
+    bool textInputActive = false;
+    std::string lastWindowTitle;
+
+    SDL_Texture* previewTex = nullptr;
+    std::string previewKey;
+
+    int zoomSetting = 0;
+    int hairIdx = 0;
+    float daylight = 1.0f;
+    bool nightMode = false;
+    std::mt19937 rng{20261205u};
+    SDL_Gamepad* gamepad = nullptr;
+
+    std::uint64_t lastMs = 0;
+    float moveAccumSec = 0.0f;
+    int moveSeq = 0;
+    std::vector<std::string> inbox;
+    bool running = true;
+
+    void clearPreview() {
+        if (previewTex) {
+            SDL_DestroyTexture(previewTex);
+            previewTex = nullptr;
+        }
+        previewKey.clear();
+    }
+
+    void clearMinimap() {
+        if (minimapTex) {
+            SDL_DestroyTexture(minimapTex);
+            minimapTex = nullptr;
+        }
+        minimapMapId = -1;
+    }
+
+    void ensureMinimapTexture() {
+        if (map.width <= 0 || map.height <= 0 || !assets) return;
+        if (minimapTex && minimapMapId == map.id) return;
+        clearMinimap();
+        render::RgbaBuffer buf(map.width, map.height);
+        for (int y = 0; y < map.height; ++y) {
+            for (int x = 0; x < map.width; ++x) {
+                const auto* cell = map.cellAt(x, y);
+                std::uint32_t col = 0x101624FFu;
+                if (cell) {
+                    if (cell->blocked) {
+                        col = 0x3A4254FFu;
+                    } else if (cell->layers[static_cast<int>(world::MapLayer::GROUND)].has_value()) {
+                        col = 0x3E6B48FFu;
+                    }
+                }
+                buf.pixels[static_cast<std::size_t>(y * map.width + x)] = col;
+            }
+        }
+        minimapTex = assets->createNearestTexture(buf);
+        minimapMapId = map.id;
+    }
+
+    void syncWindowTitle() {
+        std::string tag;
+        if (!online) {
+            tag = "[Offline]";
+        } else if (screen == ClientScreen::AUTH_FAILED) {
+            tag = "[Auth Failed]";
+        } else if (!ws.isActive()) {
+            tag = "[Disconnected]";
+        } else if (screen == ClientScreen::CONNECTING) {
+            tag = "[Connecting]";
+        } else if (screen == ClientScreen::CHARACTER_SELECT) {
+            tag = "[Character Select]";
+        } else {
+            const auto* lp = worldState.localPlayer();
+            const std::string cname = lp && !lp->name.empty() ? lp->name : username;
+            const std::string mname = map.name.empty() ? ("Map " + std::to_string(map.id)) : map.name;
+            tag = "[Online - " + cname + " @ " + mname + "]";
+        }
+        const std::string title = "Morgana Realms C++ (SDL3) - " + game.name + " " + tag;
+        if (title != lastWindowTitle) {
+            SDL_SetWindowTitle(window, title.c_str());
+            lastWindowTitle = title;
+        }
+    }
+
+    void sendCreateCharacter() {
+        if (!online || !ws.isConnected() || newCharName.empty()) return;
+        int classId = 1;
+        int spriteId = 0;
+        if (!charList.classes.empty()) {
+            const auto& cl = charList.classes[static_cast<std::size_t>(
+                std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1)
+            )];
+            classId = cl.id;
+            spriteId = cl.spriteId;
+        }
+        ws.sendText(protocol::encodeClientJson(protocol::CreateCharacterPacket{
+            newCharName,
+            classId,
+            spriteId,
+            choice
+        }));
+        statusBanner = "Creating character " + newCharName + "...";
+        screen = ClientScreen::CONNECTING;
+    }
+
+    void sendChooseSelected() {
+        if (!online || !ws.isConnected() || charList.characters.empty()) return;
+        const int idx = std::clamp(selectedCharIdx, 0, static_cast<int>(charList.characters.size()) - 1);
+        const auto& slot = charList.characters[static_cast<std::size_t>(idx)];
+        ws.sendText(protocol::encodeClientJson(protocol::ChooseCharacterPacket{slot.id}));
+        statusBanner = "Entering world as " + slot.name + "...";
+        screen = ClientScreen::CONNECTING;
+    }
+
+    void randomizeAppearance() {
+        if (!appearanceCatalog.has_value()) return;
+        auto pick = [&](const auto& vec) -> std::string {
+            if (vec.empty()) return "";
+            std::uniform_int_distribution<std::size_t> d(0, vec.size() - 1);
+            return vec[d(rng)].id;
+        };
+        choice.skinColorId = pick(appearanceCatalog->skinTones);
+        choice.hairStyleId = pick(appearanceCatalog->hairStyles);
+        choice.hairColorId = pick(appearanceCatalog->hairColors);
+        choice.shirtStyleId = pick(appearanceCatalog->shirtStyles);
+        choice.shirtColorId = pick(appearanceCatalog->shirtColors);
+        choice.pantsStyleId = pick(appearanceCatalog->pantsStyles);
+        choice.pantsColorId = pick(appearanceCatalog->pantsColors);
+        localBaseLayers = appearanceCatalog->resolveBaseLayers(choice);
+        clearPreview();
+        mapRenderer->invalidateCharacterCache();
+    }
+
+    void applyAppearanceChange() {
+        if (!appearanceCatalog.has_value()) return;
+        localBaseLayers = appearanceCatalog->resolveBaseLayers(choice);
+        clearPreview();
+        if (online && ws.isConnected() && screen == ClientScreen::IN_WORLD && !worldState.localCharacterId.empty()) {
+            ws.sendText(protocol::encodeClientJson(protocol::UpdateAppearancePacket{choice}));
+        }
+        mapRenderer->invalidateCharacterCache();
+    }
+
+    bool isHostileNpc(const state::NpcEntity& ne) const {
+        if (!ne.alive || ne.maxHp <= 0) return false;
+        if (auto it = npcCatalog.find(ne.npcId); it != npcCatalog.end() && !it->second.behavior.empty()) {
+            std::string beh = it->second.behavior;
+            for (char& ch : beh) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+            if (beh == "FRIENDLY" || beh == "SHOP" || beh == "GUARD" || beh == "QUEST" ||
+                beh == "BANKER" || beh == "CRAFTER" || beh == "MERCHANT") {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    std::unordered_map<std::string, std::string> computeAimParams(const std::string& token, int skillId = 0) {
+        const float ts = static_cast<float>(std::max(1, map.tileSize));
+        const float px = (localTileX + 0.5f) * ts;
+        const float py = (localTileY + 0.5f) * ts;
+        float aimX = px;
+        float aimY = py;
+        bool aimed = false;
+
+        struct AimCand {
+            std::string id;
+            float x;
+            float y;
+            float hpFrac;
+        };
+        std::vector<AimCand> cands;
+        cands.reserve(worldState.npcs.size());
+        for (const auto& [nid, ne] : worldState.npcs) {
+            if (!isHostileNpc(ne)) continue;
+            cands.push_back({
+                nid,
+                (ne.visX + 0.5f) * ts,
+                (ne.visY + 0.5f) * ts,
+                static_cast<float>(ne.hp) / static_cast<float>(std::max(1, ne.maxHp))
+            });
+        }
+
+        const world::ActionSkillSummary* skillDef = nullptr;
+        if (skillId > 0) {
+            if (auto sit = actionSkillCatalog.find(skillId); sit != actionSkillCatalog.end()) {
+                skillDef = &sit->second;
+            }
+        }
+
+        if (skillDef && skillDef->groundTarget && !cands.empty()) {
+            const float reach = std::max(96.0f, skillDef->maxRangePixels);
+            const float rad = std::max(32.0f, skillDef->radiusPixels);
+            float bestScore = -1e9f;
+            for (const auto& seed : cands) {
+                if (std::hypot(seed.x - px, seed.y - py) > reach + rad * 0.5f) continue;
+                int count = 0;
+                float sumX = 0.0f, sumY = 0.0f;
+                for (const auto& m : cands) {
+                    if (std::hypot(m.x - seed.x, m.y - seed.y) <= rad) {
+                        sumX += m.x;
+                        sumY += m.y;
+                        ++count;
+                    }
+                }
+                if (count > 0) {
+                    const float cx = sumX / static_cast<float>(count);
+                    const float cy = sumY / static_cast<float>(count);
+                    const float score = static_cast<float>(count) * 100.0f -
+                        (std::hypot(cx - px, cy - py) / std::max(1.0f, reach)) * 20.0f;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        aimX = cx;
+                        aimY = cy;
+                        aimed = true;
+                    }
+                }
+            }
+        }
+
+        if (!aimed && !cands.empty()) {
+            constexpr float AUTO_RANGE = 224.0f;
+            constexpr float LOCK_KEEP = 1.6f;
+            if (!selectedTargetId.empty()) {
+                for (const auto& c : cands) {
+                    if (c.id == selectedTargetId && std::hypot(c.x - px, c.y - py) <= AUTO_RANGE * LOCK_KEEP) {
+                        aimX = c.x;
+                        aimY = c.y;
+                        aimed = true;
+                        break;
+                    }
+                }
+            }
+            if (!aimed) {
+                float bestVal = -1e9f;
+                std::string bestId;
+                for (const auto& c : cands) {
+                    const float dist = std::hypot(c.x - px, c.y - py);
+                    if (dist > AUTO_RANGE) continue;
+                    const float nearScore = 100.0f - std::clamp(dist / AUTO_RANGE, 0.0f, 1.0f) * 60.0f;
+                    const float val = nearScore + (c.hpFrac < 0.35f ? 15.0f : 0.0f);
+                    if (val > bestVal) {
+                        bestVal = val;
+                        bestId = c.id;
+                        aimX = c.x;
+                        aimY = c.y;
+                        aimed = true;
+                    }
+                }
+                if (aimed) selectedTargetId = bestId;
+            }
+        }
+
+        if (aimed) {
+            const float adx = aimX - px;
+            const float ady = aimY - py;
+            if (std::abs(adx) > std::abs(ady)) {
+                localDir = (adx < 0.0f) ? protocol::Direction::LEFT : protocol::Direction::RIGHT;
+            } else if (std::abs(ady) > 1.0f) {
+                localDir = (ady < 0.0f) ? protocol::Direction::UP : protocol::Direction::DOWN;
+            }
+        } else {
+            float dx = 0.0f, dy = 0.0f;
+            switch (localDir) {
+                case protocol::Direction::UP: dy = -1.0f; break;
+                case protocol::Direction::DOWN: dy = 1.0f; break;
+                case protocol::Direction::LEFT: dx = -1.0f; break;
+                case protocol::Direction::RIGHT: dx = 1.0f; break;
+                case protocol::Direction::UP_LEFT: dx = -0.7071f; dy = -0.7071f; break;
+                case protocol::Direction::UP_RIGHT: dx = 0.7071f; dy = -0.7071f; break;
+                case protocol::Direction::DOWN_LEFT: dx = -0.7071f; dy = 0.7071f; break;
+                case protocol::Direction::DOWN_RIGHT: dx = 0.7071f; dy = 0.7071f; break;
+            }
+            aimX += dx * 96.0f;
+            aimY += dy * 96.0f;
+        }
+        return {
+            {"token", token},
+            {"aimX", std::to_string(static_cast<int>(std::round(aimX)))},
+            {"aimY", std::to_string(static_cast<int>(std::round(aimY)))}
+        };
+    }
+
+    void triggerAttack(std::uint64_t nowMs) {
+        if (screen != ClientScreen::IN_WORLD) return;
+        if (nowMs >= attackUntilMs) {
+            attackStartMs = nowMs;
+        }
+        attackUntilMs = std::max(attackUntilMs, nowMs + 390);
+        if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
+            if (game.actionCombat) {
+                if (const auto* wset = activeWeaponSet(); wset != nullptr && !wset->entries.empty()) {
+                    ws.sendText(protocol::encodeClientJson(protocol::CustomActionPacket{
+                        "input", computeAimParams(wset->entries[0].input, wset->entries[0].skillId)
+                    }));
+                    return;
+                }
+            }
+            ws.sendText(protocol::encodeClientJson(protocol::AttackPacket{}));
+        }
+    }
+
+    const world::WeaponSetSummary* activeWeaponSet() const {
+        if (weaponSetCatalog.empty()) return nullptr;
+        const world::WeaponSetSummary* fallback = nullptr;
+        for (const auto& [_, wsDef] : weaponSetCatalog) {
+            if (!fallback) fallback = &wsDef;
+            if (std::find(wsDef.classIds.begin(), wsDef.classIds.end(), worldState.localClassId) != wsDef.classIds.end()) {
+                return &wsDef;
+            }
+        }
+        return fallback;
+    }
+
+    void triggerActionToken(const std::string& token, std::uint64_t nowMs, int skillId = 0) {
+        if (screen != ClientScreen::IN_WORLD || token.empty()) return;
+        if (nowMs >= attackUntilMs) {
+            attackStartMs = nowMs;
+        }
+        attackUntilMs = std::max(attackUntilMs, nowMs + 390);
+        if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
+            ws.sendText(protocol::encodeClientJson(protocol::CustomActionPacket{"input", computeAimParams(token, skillId)}));
+        }
+    }
+
+    void triggerActionSkillIndex(int idx, std::uint64_t nowMs) {
+        const auto* wset = activeWeaponSet();
+        if (!wset || wset->entries.empty()) return;
+        int entryIdx = idx;
+        if (idx >= 1 && idx <= 5) {
+            entryIdx = assignedSkillSlots[static_cast<std::size_t>(idx - 1)];
+        }
+        if (entryIdx < 0 || entryIdx >= static_cast<int>(wset->entries.size())) return;
+        const auto& entry = wset->entries[static_cast<std::size_t>(entryIdx)];
+        triggerActionToken(entry.input, nowMs, entry.skillId);
+    }
+
+    void toggleSkills() {
+        if (screen != ClientScreen::IN_WORLD) return;
+        skillsOpen = !skillsOpen;
+    }
+
+    void assignSkillSlot(int slotIdx, int entryIdx) {
+        if (slotIdx < 0 || slotIdx >= 5) return;
+        const auto* wset = activeWeaponSet();
+        if (!wset || entryIdx < 0 || entryIdx >= static_cast<int>(wset->entries.size())) return;
+        for (int s = 0; s < 5; ++s) {
+            if (s != slotIdx && assignedSkillSlots[static_cast<std::size_t>(s)] == entryIdx) {
+                assignedSkillSlots[static_cast<std::size_t>(s)] = assignedSkillSlots[static_cast<std::size_t>(slotIdx)];
+                break;
+            }
+        }
+        assignedSkillSlots[static_cast<std::size_t>(slotIdx)] = entryIdx;
+        lastSkillSyncJson.clear();
+    }
+
+    void triggerInteract() {
+        if (screen != ClientScreen::IN_WORLD) return;
+        if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
+            const int ptx = static_cast<int>(std::round(localTileX));
+            const int pty = static_cast<int>(std::round(localTileY));
+            for (const auto& gi : worldState.groundItems) {
+                if (std::max(std::abs(gi.tileX - ptx), std::abs(gi.tileY - pty)) <= 1) {
+                    const std::uint64_t tNow = SDL_GetTicks();
+                    pickupStartMs = tNow;
+                    pickupUntilMs = tNow + 340;
+                    break;
+                }
+            }
+            ws.sendText(protocol::encodeClientJson(protocol::PickupPacket{}));
+            ws.sendText(protocol::encodeClientJson(protocol::InteractPacket{}));
+        }
+    }
+
+    void toggleInventory() {
+        if (screen != ClientScreen::IN_WORLD) return;
+        inventoryOpen = !inventoryOpen;
+        if (!inventoryOpen) selectedInvSlot = -1;
+    }
+
+    void toggleCharacter() {
+        if (screen != ClientScreen::IN_WORLD) return;
+        characterOpen = !characterOpen;
+        if (characterOpen) worldState.activeShopId = 0;
+        else selectedEquipSlot.clear();
+    }
+
+    void toggleQuests() {
+        if (screen != ClientScreen::IN_WORLD) return;
+        questsOpen = !questsOpen;
+    }
+
+    void toggleSettings() {
+        if (screen != ClientScreen::IN_WORLD) return;
+        settingsOpen = !settingsOpen;
+        if (settingsOpen) appearanceOpen = false;
+    }
+
+    void toggleAppearance() {
+        if (screen != ClientScreen::IN_WORLD || !appearanceCatalog.has_value()) return;
+        appearanceOpen = !appearanceOpen;
+        if (appearanceOpen) settingsOpen = false;
+    }
+
+    void toggleWorldMap() {
+        if (screen != ClientScreen::IN_WORLD) return;
+        worldMapOpen = !worldMapOpen;
+        if (worldMapOpen && online && ws.isConnected()) {
+            ws.sendText(protocol::encodeClientJson(protocol::RequestWorldMapPacket{}));
+        }
+    }
+
+    void toggleSocial() {
+        if (screen != ClientScreen::IN_WORLD) return;
+        socialOpen = !socialOpen;
+        if (socialOpen && online && ws.isConnected()) {
+            ws.sendText(protocol::encodeClientJson(protocol::GuildActionPacket{"REFRESH", "", ""}));
+            ws.sendText(protocol::encodeClientJson(protocol::FriendActionPacket{"REFRESH", ""}));
+            ws.sendText(protocol::encodeClientJson(protocol::IgnoreActionPacket{"REFRESH", ""}));
+            ws.sendText(protocol::encodeClientJson(protocol::MailActionPacket{"REFRESH", ""}));
+        }
+    }
+
+    std::string selectedTargetPlayerName() const {
+        if (selectedTargetId.empty() || selectedTargetId == worldState.localCharacterId) return "";
+        auto it = worldState.players.find(selectedTargetId);
+        return it == worldState.players.end() ? "" : it->second.name;
+    }
+
+    std::string resolveNpcName(const std::string& rawName, int npcId) const {
+        if (!rawName.empty()) return rawName;
+        if (auto it = npcCatalog.find(npcId); it != npcCatalog.end() && !it->second.name.empty()) {
+            return it->second.name;
+        }
+        return "NPC #" + std::to_string(npcId);
+    }
+
+    int resolveNpcSprite(int rawSpriteId, int npcId) const {
+        if (rawSpriteId > 0) return rawSpriteId;
+        if (auto it = npcCatalog.find(npcId); it != npcCatalog.end() && it->second.spriteId > 0) {
+            return it->second.spriteId;
+        }
+        return 1;
+    }
+
+    void toggleMarket() {
+        if (screen != ClientScreen::IN_WORLD) return;
+        marketOpen = !marketOpen;
+        marketScrollOffset = 0;
+        if (marketOpen && online && ws.isConnected()) {
+            ws.sendText(protocol::encodeClientJson(protocol::MarketActionPacket{"BROWSE", "", -1, 1, 0}));
+        }
+    }
+
+    void requestTradeWithTarget() {
+        if (screen != ClientScreen::IN_WORLD || !online || !ws.isConnected()) return;
+        const std::string targetName = selectedTargetPlayerName();
+        if (!targetName.empty()) {
+            ws.sendText(protocol::encodeClientJson(protocol::TradeActionPacket{"REQUEST", targetName, 0, 1}));
+        }
+    }
+
+    void resetSessionUi() {
+        chatOpen = false;
+        chatDraft.clear();
+        inventoryOpen = false;
+        characterOpen = false;
+        questsOpen = false;
+        settingsOpen = false;
+        appearanceOpen = false;
+        worldMapOpen = false;
+        socialOpen = false;
+        marketOpen = false;
+        skillsOpen = false;
+        selectedInvSlot = -1;
+        selectedBankSlot = -1;
+        selectedGuildBankSlot = -1;
+        selectedEquipSlot.clear();
+        selectedTargetId.clear();
+        unackedMoves.clear();
+    }
+
+    void logout() {
+        ws.disconnect();
+        resumeToken.clear();
+        sessionResumable = false;
+        online = false;
+        charSyncedOnce = false;
+        worldState = state::WorldState{};
+        resetSessionUi();
+        screen = ClientScreen::AUTH_FAILED;
+        statusBanner = "Logged out. Press ESC to exit.";
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ window.__morganaOnLogout?.(); });
+#endif
+    }
+
+    void connectOnline(const std::string& spec, bool useTls, const std::string& user, const std::string& pass) {
+        ws.disconnect();
+        resumeToken.clear();
+        sessionResumable = false;
+        charSyncedOnce = false;
+        worldState = state::WorldState{};
+        resetSessionUi();
+        username = user.empty() ? "Admin" : user;
+        std::string host;
+        int port = 7002;
+        if (parseHostPort(spec, host, port) && ws.connect(host, port, useTls)) {
+            online = true;
+            connectHost = host;
+            connectPort = port;
+            connectTls = useTls;
+            screen = ClientScreen::CONNECTING;
+            statusBanner = "Authenticating as " + username + "...";
+            ws.sendText(protocol::encodeClientJson(protocol::AuthenticatePacket{username, pass.empty() ? "password" : pass}));
+        } else {
+            online = true;
+            screen = ClientScreen::AUTH_FAILED;
+            statusBanner = "Failed to connect to " + spec + ": " + ws.lastError();
+        }
+    }
+
+    void startOffline() {
+        ws.disconnect();
+        resumeToken.clear();
+        sessionResumable = false;
+        online = false;
+        charSyncedOnce = false;
+        worldState = state::WorldState{};
+        resetSessionUi();
+        screen = ClientScreen::IN_WORLD;
+        statusBanner.clear();
+    }
+
+    void toggleCrafting() {
+        if (screen != ClientScreen::IN_WORLD) return;
+        if (worldState.activeCraftingStation.empty()) {
+            worldState.activeCraftingStation = "ANYWHERE";
+            craftScrollOffset = 0;
+        } else {
+            worldState.activeCraftingStation.clear();
+        }
+    }
+
+    bool toggleMute() {
+        if (!audioEngine) return false;
+        audioEngine->setMuted(!audioEngine->isMuted());
+        return audioEngine->isMuted();
+    }
+
+    static constexpr const char* kChatChannels[4] = {"MAP", "GLOBAL", "PARTY", "GUILD"};
+
+    void sendChatMessage(const std::string& msg) {
+        if (msg.empty() || !online || !ws.isConnected() || screen != ClientScreen::IN_WORLD) return;
+        ws.sendText(protocol::encodeClientJson(protocol::SendChatPacket{kChatChannels[chatChannelIdx % 4], msg}));
+    }
+
+    void activateHotbarSlot(int index, std::uint64_t /*nowMs*/) {
+        if (screen != ClientScreen::IN_WORLD || !online || !ws.isConnected()) return;
+        if (index < 0 || index >= static_cast<int>(worldState.hotbar.size())) return;
+        const auto& hs = worldState.hotbar[static_cast<std::size_t>(index)];
+        if (hs.type == "ITEM" && hs.targetId > 0) {
+            for (int i = 0; i < static_cast<int>(worldState.inventorySlots.size()); ++i) {
+                const auto& slotOpt = worldState.inventorySlots[static_cast<std::size_t>(i)];
+                if (slotOpt.has_value() && slotOpt->itemId == hs.targetId) {
+                    ws.sendText(protocol::encodeClientJson(protocol::UseInventorySlotPacket{i}));
+                    return;
+                }
+            }
+        } else if (hs.type == "SPELL" && hs.targetId > 0) {
+            const int tx = static_cast<int>(std::floor(localTileX + 0.5f));
+            const int ty = static_cast<int>(std::floor(localTileY + 0.5f));
+            ws.sendText(protocol::encodeClientJson(protocol::CastSpellPacket{hs.targetId, selectedTargetId, tx, ty}));
+        }
+    }
+
+    void chooseDialogue(int choiceIndex) {
+        if (!worldState.activeDialogue.has_value()) return;
+        const int eventId = worldState.activeDialogue->eventId;
+        worldState.activeDialogue.reset();
+        if (online && ws.isConnected()) {
+            ws.sendText(protocol::encodeClientJson(protocol::SelectDialogueChoicePacket{eventId, choiceIndex}));
+        }
+    }
+
+    void tick() {
+        const std::uint64_t nowMs = SDL_GetTicks();
+        const float dt = std::min(0.05f, static_cast<float>(nowMs - lastMs) / 1000.0f);
+        lastMs = nowMs;
+
+        if (online && ws.isActive()) {
+            if (ws.isConnected() && nowMs - lastPingSentMs >= 5000) {
+                lastPingSentMs = nowMs;
+                ws.sendText(protocol::encodeClientJson(protocol::PingPacket{static_cast<long long>(nowMs)}));
+            }
+
+            inbox.clear();
+            ws.pollMessages(inbox);
+            for (const auto& raw : inbox) {
+                try {
+                    const auto pkt = protocol::decodeServerJson(raw);
+                    if (std::holds_alternative<protocol::AuthResultPacket>(pkt)) {
+                        const auto& res = std::get<protocol::AuthResultPacket>(pkt);
+                        if (!res.success) {
+                            screen = ClientScreen::AUTH_FAILED;
+                            statusBanner = res.message.empty() ? "Authentication failed." : res.message;
+                            std::cerr << "[auth] rejected: " << statusBanner << "\n";
+                        } else {
+                            std::cout << "[auth] ok: " << res.message << "\n";
+                            if (!res.resumeToken.empty()) resumeToken = res.resumeToken;
+                            reconnectAttempts = 0;
+                            sessionResumable = true;
+                            if (!res.characterId.empty()) {
+                                statusBanner = "Loading world...";
+                            }
+                        }
+                    } else if (std::holds_alternative<protocol::SessionEndedPacket>(pkt)) {
+                        const auto& se = std::get<protocol::SessionEndedPacket>(pkt);
+                        sessionResumable = se.resumable;
+                        if (!se.resumable) {
+                            resumeToken.clear();
+                            screen = ClientScreen::AUTH_FAILED;
+                            statusBanner = se.reason.empty() ? "Session ended." : se.reason;
+                        }
+                    } else if (std::holds_alternative<protocol::CharacterListPacket>(pkt)) {
+                        const auto& cl = std::get<protocol::CharacterListPacket>(pkt);
+                        charList = cl;
+                        if (cl.appearance.has_value()) {
+                            appearanceCatalog = cl.appearance;
+                            choice = appearanceCatalog->normalize(choice);
+                            localBaseLayers = appearanceCatalog->resolveBaseLayers(choice);
+                            clearPreview();
+                        }
+                        statusBanner = cl.message;
+#ifdef __EMSCRIPTEN__
+                        for (const auto& s : cl.characters) {
+                            if (cachedCharLayers.find(s.id) != cachedCharLayers.end()) continue;
+                            char* raw = reinterpret_cast<char*>(EM_ASM_PTR({
+                                try {
+                                    const k = 'morgana_char_layers_' + UTF8ToString($0);
+                                    const v = localStorage.getItem(k);
+                                    if (!v) return 0;
+                                    const len = lengthBytesUTF8(v) + 1;
+                                    const ptr = _malloc(len);
+                                    stringToUTF8(v, ptr, len);
+                                    return ptr;
+                                } catch (e) { return 0; }
+                            }, s.id.c_str()));
+                            if (raw) {
+                                try {
+                                    const auto j = nlohmann::json::parse(raw);
+                                    if (j.is_array()) {
+                                        std::vector<protocol::PaperdollLayer> parsed;
+                                        for (const auto& jl : j) {
+                                            protocol::PaperdollLayer l;
+                                            l.slot = static_cast<protocol::PaperdollSlot>(jl.value("slot", 0));
+                                            l.spriteId = jl.value("spriteId", 0);
+                                            if (jl.contains("tintHex") && jl["tintHex"].is_string()) {
+                                                l.tintHex = jl["tintHex"].get<std::string>();
+                                            }
+                                            if (l.spriteId > 0) parsed.push_back(std::move(l));
+                                        }
+                                        if (!parsed.empty()) {
+                                            cachedCharLayers[s.id] = std::move(parsed);
+                                        }
+                                    }
+                                } catch (...) {}
+                                std::free(raw);
+                            }
+                        }
+#endif
+
+                        const protocol::CharacterSlot* matchedPreferred = nullptr;
+                        if (!preferredChar.empty()) {
+                            for (const auto& s : cl.characters) {
+                                if (s.name == preferredChar) {
+                                    matchedPreferred = &s;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (matchedPreferred) {
+                            ws.sendText(protocol::encodeClientJson(protocol::ChooseCharacterPacket{matchedPreferred->id}));
+                            statusBanner = "Entering world as " + matchedPreferred->name + "...";
+                            screen = ClientScreen::CONNECTING;
+                        } else {
+                            screen = ClientScreen::CHARACTER_SELECT;
+                            selectedCharIdx = 0;
+                            creatingChar = cl.characters.empty();
+                            if (!preferredChar.empty()) {
+                                newCharName = preferredChar;
+                            } else if (newCharName.empty()) {
+                                newCharName = username;
+                            }
+                        }
+                    } else if (std::holds_alternative<protocol::ChatBroadcastPacket>(pkt)) {
+                        const auto& cb = std::get<protocol::ChatBroadcastPacket>(pkt);
+                        std::cout << "[chat] " << cb.senderName << ": " << cb.message << "\n";
+                    }
+
+                    const bool mapChanged = worldState.apply(pkt, nowMs);
+                    if (!worldState.localCharacterId.empty()) {
+                        screen = ClientScreen::IN_WORLD;
+                    }
+
+                    if (std::holds_alternative<protocol::CharacterSyncPacket>(pkt)) {
+                        const auto& sync = std::get<protocol::CharacterSyncPacket>(pkt);
+                        while (!unackedMoves.empty() && unackedMoves.front().seq <= sync.ackMoveSeq) {
+                            unackedMoves.pop_front();
+                        }
+                        const float ts = static_cast<float>(std::max(1, map.tileSize));
+                        float srvPx = sync.position.subPixel
+                            ? sync.position.pixelX
+                            : static_cast<float>(sync.position.tileX) * ts;
+                        float srvPy = sync.position.subPixel
+                            ? sync.position.pixelY
+                            : static_cast<float>(sync.position.tileY) * ts;
+                        if (!charSyncedOnce || mapChanged) {
+                            unackedMoves.clear();
+                            predPx = srvPx;
+                            predPy = srvPy;
+                            localTileX = srvPx / ts;
+                            localTileY = srvPy / ts;
+                            camTileX = localTileX;
+                            camTileY = localTileY;
+                        } else {
+                            for (const auto& step : unackedMoves) {
+                                predictSubTileStep(srvPx, srvPy, step, map);
+                            }
+                            predPx = srvPx;
+                            predPy = srvPy;
+                        }
+                        charSyncedOnce = true;
+                    }
+
+                    if ((mapChanged || !charSyncedOnce) && worldState.activeMapId > 0 && worldState.activeMapId != map.id) {
+                        try {
+                            map = world::loadMapDefinition(formatMapPath(gameDir, worldState.activeMapId));
+                            clearMinimap();
+                            if (audioEngine && !map.bgmTrackId.empty()) {
+                                audioEngine->playMusic(map.bgmTrackId);
+                            }
+                        } catch (const std::exception& ex) {
+                            std::cerr << "[map] failed to load map " << worldState.activeMapId << ": " << ex.what() << "\n";
+                        }
+                        unackedMoves.clear();
+                        if (const auto* lp = worldState.localPlayer()) {
+                            const float ts = static_cast<float>(std::max(1, map.tileSize));
+                            localTileX = lp->visX;
+                            localTileY = lp->visY;
+                            camTileX = localTileX;
+                            camTileY = localTileY;
+                            predPx = localTileX * ts;
+                            predPy = localTileY * ts;
+                        }
+                    }
+
+                    if (!worldState.localBaseLayers.empty()) {
+                        localBaseLayers = worldState.localBaseLayers;
+                    }
+                } catch (...) {}
+            }
+            worldState.stepInterpolation(dt);
+            if (!worldState.pendingTileChanges.empty()) {
+                for (const auto& tc : worldState.pendingTileChanges) {
+                    map.applyTileChange(tc);
+                }
+                worldState.pendingTileChanges.clear();
+                clearMinimap();
+            }
+            if (audioEngine) {
+                for (const auto& snd : worldState.pendingSounds) {
+                    audioEngine->playSfx(snd);
+                }
+            }
+            worldState.pendingSounds.clear();
+        } else if (online && !ws.isActive() && screen == ClientScreen::CONNECTING) {
+            screen = ClientScreen::AUTH_FAILED;
+            if (statusBanner.empty() || statusBanner.rfind("Authenticating", 0) == 0) {
+                statusBanner = ws.lastError().empty() ? "Disconnected from server." : ws.lastError();
+            }
+        } else if (online && !ws.isActive() && screen == ClientScreen::IN_WORLD &&
+                   sessionResumable && !resumeToken.empty() && reconnectAttempts < 5 && nowMs >= nextReconnectMs) {
+            nextReconnectMs = nowMs + 2500;
+            ++reconnectAttempts;
+            if (ws.connect(connectHost, connectPort, connectTls)) {
+                ws.sendText(protocol::encodeClientJson(protocol::ResumeSessionPacket{resumeToken}));
+            }
+        }
+
+        const bool wantTextInput = (screen == ClientScreen::CHARACTER_SELECT && creatingChar) ||
+            (screen == ClientScreen::IN_WORLD && (chatOpen || worldState.activeTextInput.has_value() ||
+             (worldState.activePluginWindow.has_value() && !worldState.activePluginWindow->inputs.empty())));
+        if (wantTextInput && !textInputActive) {
+            SDL_StartTextInput(window);
+            textInputActive = true;
+        } else if (!wantTextInput && textInputActive) {
+            SDL_StopTextInput(window);
+            textInputActive = false;
+        }
+
+        syncWindowTitle();
+        if (screen != lastNotifiedScreen) {
+            lastNotifiedScreen = screen;
+#ifdef __EMSCRIPTEN__
+            EM_ASM({ window.__morganaSetInWorld?.($0 !== 0); }, screen == ClientScreen::IN_WORLD ? 1 : 0);
+#endif
+        }
+#ifdef __EMSCRIPTEN__
+        {
+            const bool anyUiOpen = (screen == ClientScreen::IN_WORLD) &&
+                (characterOpen || inventoryOpen || questsOpen || worldMapOpen || socialOpen || marketOpen ||
+                 skillsOpen || settingsOpen || (worldState.activeShopId > 0) || worldState.bankOpen ||
+                 worldState.guildBankOpen || worldState.tradeSession.has_value() ||
+                 worldState.activeDialogue.has_value() || !worldState.activeCraftingStation.empty() ||
+                 worldState.activeTextInput.has_value() || worldState.activePluginWindow.has_value() || chatOpen);
+            const int uiFlag = anyUiOpen ? 1 : 0;
+            if (uiFlag != lastUiModalSync) {
+                lastUiModalSync = uiFlag;
+                EM_ASM({ window.__morganaSetUiModalOpen?.($0 !== 0); }, uiFlag);
+            }
+        }
+        if (screen == ClientScreen::IN_WORLD && touchControlsVisible && nowMs - lastSkillSyncMs >= 150) {
+            lastSkillSyncMs = nowMs;
+            int atkIcon = 0, atkCd = 0;
+            std::ostringstream skSs;
+            skSs << "[";
+            if (game.actionCombat) {
+                if (const auto* wset = activeWeaponSet(); wset != nullptr) {
+                    if (!wset->entries.empty()) {
+                        const auto& pri = wset->entries[0];
+                        if (auto sit = actionSkillCatalog.find(pri.skillId); sit != actionSkillCatalog.end()) {
+                            atkIcon = sit->second.iconId;
+                        }
+                        if (auto cdIt = worldState.skillCooldownUntilMs.find(pri.skillId);
+                            cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) {
+                            atkCd = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                        }
+                    }
+                    const int nEntries = static_cast<int>(wset->entries.size());
+                    for (int slot = 0; slot < 5; ++slot) {
+                        const int eIdx = assignedSkillSlots[static_cast<std::size_t>(slot)];
+                        if (slot > 0) skSs << ",";
+                        if (eIdx < 0 || eIdx >= nEntries) {
+                            skSs << "{\"l\":\"\",\"icon\":0,\"cd\":0}";
+                            continue;
+                        }
+                        const auto& entry = wset->entries[static_cast<std::size_t>(eIdx)];
+                        std::string lbl = entry.input;
+                        int iconId = 0;
+                        int reqLv = 0;
+                        if (auto sit = actionSkillCatalog.find(entry.skillId); sit != actionSkillCatalog.end()) {
+                            if (!sit->second.name.empty()) lbl = sit->second.name.substr(0, 5);
+                            iconId = sit->second.iconId;
+                            if (online && worldState.localLevel < sit->second.levelReq) {
+                                reqLv = sit->second.levelReq;
+                            }
+                        }
+                        int cdSec = 0;
+                        if (auto cdIt = worldState.skillCooldownUntilMs.find(entry.skillId);
+                            cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) {
+                            cdSec = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                        }
+                        skSs << "{\"l\":\"" << lbl << "\",\"icon\":" << iconId << ",\"cd\":" << cdSec << ",\"req\":" << reqLv << "}";
+                    }
+                }
+            }
+            skSs << "]";
+            int potIcon = 0, potCnt = 0, potCd = 0;
+            if (!worldState.hotbar.empty()) {
+                const auto& hs = worldState.hotbar[0];
+                if (hs.type == "ITEM" && hs.targetId > 0) {
+                    if (auto iit = itemCatalog.find(hs.targetId); iit != itemCatalog.end()) potIcon = iit->second.iconId;
+                    potCnt = worldState.countItem(hs.targetId);
+                } else if (hs.type == "SPELL" && hs.targetId > 0) {
+                    if (auto sit = spellCatalog.find(hs.targetId); sit != spellCatalog.end()) potIcon = sit->second.iconId;
+                    if (auto cdIt = worldState.spellCooldownUntilMs.find(hs.targetId);
+                        cdIt != worldState.spellCooldownUntilMs.end() && cdIt->second > nowMs) {
+                        potCd = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                    }
+                }
+            }
+            std::ostringstream fullSs;
+            fullSs << "{\"atk\":{\"l\":\"ATK\",\"icon\":" << atkIcon << ",\"cd\":" << atkCd << "},"
+                   << "\"skills\":" << skSs.str() << ","
+                   << "\"pot\":{\"icon\":" << potIcon << ",\"cnt\":" << potCnt << ",\"cd\":" << potCd << "}}";
+            const std::string skJson = fullSs.str();
+            if (skJson != lastSkillSyncJson) {
+                lastSkillSyncJson = skJson;
+                EM_ASM({ window.__morganaSyncSkills?.(UTF8ToString($0)); }, skJson.c_str());
+            }
+        }
+#endif
+
+        int sw = 1280, sh = 720;
+        SDL_GetWindowSize(window, &sw, &sh);
+        int pw = sw, ph = sh;
+        SDL_GetWindowSizeInPixels(window, &pw, &ph);
+
+        const float panelW = std::min(780.0f, static_cast<float>(sw) - 24.0f);
+        const float panelH = std::min(440.0f, static_cast<float>(sh) - 24.0f);
+        const float panelX = std::max(12.0f, (static_cast<float>(sw) - panelW) * 0.5f);
+        const float panelY = std::max(12.0f, (static_cast<float>(sh) - panelH) * 0.5f);
+        const float leftW = std::clamp((panelW - 64.0f) * 0.46f, 150.0f, 340.0f);
+        const float rightW = std::max(140.0f, panelW - 64.0f - leftW);
+        const float innerH = std::max(160.0f, panelH - 150.0f);
+        const SDL_FRect leftRect{panelX + 24.0f, panelY + 76.0f, leftW, innerH};
+        const SDL_FRect rightRect{panelX + 40.0f + leftW, panelY + 76.0f, rightW, innerH};
+        const float btnY = panelY + panelH - 58.0f;
+        const float halfBtnW = std::max(100.0f, (leftW - 12.0f) * 0.5f);
+        const SDL_FRect playBtnRect{panelX + 24.0f, btnY, halfBtnW, 44.0f};
+        const SDL_FRect newBtnRect{panelX + 24.0f + halfBtnW + 12.0f, btnY, halfBtnW, 44.0f};
+        const SDL_FRect createBtnRect{rightRect.x + 12.0f, btnY, std::min(180.0f, rightW - 24.0f), 44.0f};
+
+        // Precompute In-World Dialogue, Inventory, Character, Shop & Hotbar rects for click/tap hit-testing
+        const float dlgW = std::min(640.0f, static_cast<float>(sw) - 24.0f);
+        const float dlgH = 190.0f;
+        const SDL_FRect dlgRect{(static_cast<float>(sw) - dlgW) * 0.5f, static_cast<float>(sh) - dlgH - 18.0f, dlgW, dlgH};
+
+        const float invW = std::min(290.0f, static_cast<float>(sw) - 20.0f);
+        const float invH = std::min(330.0f, static_cast<float>(sh) - 24.0f);
+        const float invY = std::clamp(52.0f, 12.0f, std::max(12.0f, static_cast<float>(sh) - invH - 12.0f));
+        const SDL_FRect invRect{static_cast<float>(sw) - invW - 12.0f, invY, invW, invH};
+        const SDL_FRect invSortRect{invRect.x + invRect.w - 124.0f, invRect.y + 8.0f, 50.0f, 24.0f};
+        const SDL_FRect invCloseRect{invRect.x + invRect.w - 66.0f, invRect.y + 8.0f, 56.0f, 24.0f};
+        const bool shopOpen = (worldState.activeShopId > 0);
+        const bool bankOpen = worldState.bankOpen;
+        const bool guildBankOpen = worldState.guildBankOpen;
+        const bool invActionSplit = (shopOpen || bankOpen || guildBankOpen);
+        const SDL_FRect invUseRect{invRect.x + 12.0f, invRect.y + invRect.h - 42.0f, invActionSplit ? 92.0f : 128.0f, 32.0f};
+        const SDL_FRect invSellRect{invRect.x + 110.0f, invRect.y + invRect.h - 42.0f, 76.0f, 32.0f};
+        const SDL_FRect invDropRect{invRect.x + (invActionSplit ? 192.0f : 148.0f), invRect.y + invRect.h - 42.0f, invActionSplit ? 82.0f : 92.0f, 32.0f};
+
+        const float charW = std::min(320.0f, static_cast<float>(sw) - 20.0f);
+        const float charH = std::min(340.0f, static_cast<float>(sh) - 24.0f);
+        const float charY = std::clamp((static_cast<float>(sh) - charH) * 0.5f, 12.0f, std::max(12.0f, static_cast<float>(sh) - charH - 12.0f));
+        const SDL_FRect charRect{12.0f, charY, charW, charH};
+        const SDL_FRect charCloseRect{charRect.x + charRect.w - 66.0f, charRect.y + 8.0f, 56.0f, 24.0f};
+        const SDL_FRect charUnequipRect{charRect.x + charRect.w - 108.0f, charRect.y + charRect.h - 40.0f, 94.0f, 28.0f};
+
+        const float shopW = std::min(380.0f, static_cast<float>(sw) - 24.0f);
+        const float shopH = 360.0f;
+        const SDL_FRect shopRect{std::max(12.0f, (static_cast<float>(sw) - shopW) * 0.5f - (inventoryOpen && sw > 760 ? 120.0f : 0.0f)), 58.0f, shopW, shopH};
+        const SDL_FRect shopCloseRect{shopRect.x + shopRect.w - 66.0f, shopRect.y + 8.0f, 56.0f, 24.0f};
+        const SDL_FRect shopBagRect{shopRect.x + shopRect.w - 122.0f, shopRect.y + 8.0f, 48.0f, 24.0f};
+        const SDL_FRect shopBuybackBtnRect{shopRect.x + shopRect.w - 204.0f, shopRect.y + 8.0f, 74.0f, 24.0f};
+        const SDL_FRect shopPrevRect{shopRect.x + 14.0f, shopRect.y + shopRect.h - 36.0f, 68.0f, 26.0f};
+        const SDL_FRect shopNextRect{shopRect.x + 90.0f, shopRect.y + shopRect.h - 36.0f, 68.0f, 26.0f};
+
+        const float hotbarSlotSize = 42.0f;
+        const float hotbarGap = 4.0f;
+        const float hotbarW = 10.0f * hotbarSlotSize + 9.0f * hotbarGap + 12.0f;
+        const float hotbarX = (static_cast<float>(sw) - hotbarW) * 0.5f;
+        const float hotbarY = static_cast<float>(sh) - 58.0f;
+        const bool craftOpen = !worldState.activeCraftingStation.empty();
+        const bool modalOpen = worldState.activeDialogue.has_value() || shopOpen || craftOpen || bankOpen || guildBankOpen || settingsOpen || appearanceOpen || worldMapOpen || socialOpen || marketOpen || skillsOpen || worldState.tradeSession.has_value() || worldState.activeStall.has_value() || worldState.activeTextInput.has_value() || worldState.activePluginWindow.has_value() || worldState.offlineTrainingReport.has_value();
+        const bool showHotbar = !modalOpen && !touchControlsVisible && (sw >= static_cast<int>(hotbarW) + 20);
+        const bool showActionBar = game.actionCombat && !modalOpen && !touchControlsVisible;
+        auto hotbarSlotRect = [&](int idx) -> SDL_FRect {
+            return SDL_FRect{hotbarX + 6.0f + static_cast<float>(idx) * (hotbarSlotSize + hotbarGap), hotbarY + 6.0f, hotbarSlotSize, hotbarSlotSize};
+        };
+
+        const float wMapW = std::min(660.0f, static_cast<float>(sw) - 24.0f);
+        const float wMapH = std::min(420.0f, static_cast<float>(sh) - 24.0f);
+        const SDL_FRect wMapRect{(static_cast<float>(sw) - wMapW) * 0.5f, (static_cast<float>(sh) - wMapH) * 0.5f, wMapW, wMapH};
+        const SDL_FRect wMapCloseRect{wMapRect.x + wMapRect.w - 66.0f, wMapRect.y + 8.0f, 56.0f, 24.0f};
+
+        const float socW = std::min(460.0f, static_cast<float>(sw) - 24.0f);
+        const float socH = 360.0f;
+        const SDL_FRect socialRect{(static_cast<float>(sw) - socW) * 0.5f, (static_cast<float>(sh) - socH) * 0.5f, socW, socH};
+        const SDL_FRect socialCloseRect{socialRect.x + socialRect.w - 66.0f, socialRect.y + 8.0f, 56.0f, 24.0f};
+
+        const float tradeW = std::min(440.0f, static_cast<float>(sw) - 24.0f);
+        const float tradeH = 320.0f;
+        const SDL_FRect tradeRect{(static_cast<float>(sw) - tradeW) * 0.5f, (static_cast<float>(sh) - tradeH) * 0.5f, tradeW, tradeH};
+
+        const float mktW = std::min(480.0f, static_cast<float>(sw) - 24.0f);
+        const float mktH = 360.0f;
+        const SDL_FRect marketRect{(static_cast<float>(sw) - mktW) * 0.5f, (static_cast<float>(sh) - mktH) * 0.5f, mktW, mktH};
+        const SDL_FRect marketCloseRect{marketRect.x + marketRect.w - 66.0f, marketRect.y + 8.0f, 56.0f, 24.0f};
+        const SDL_FRect marketRefreshRect{marketRect.x + marketRect.w - 146.0f, marketRect.y + 8.0f, 72.0f, 24.0f};
+        const SDL_FRect marketPrevRect{marketRect.x + 16.0f, marketRect.y + marketRect.h - 36.0f, 68.0f, 26.0f};
+        const SDL_FRect marketNextRect{marketRect.x + 92.0f, marketRect.y + marketRect.h - 36.0f, 68.0f, 26.0f};
+
+        const float stlW = std::min(420.0f, static_cast<float>(sw) - 24.0f);
+        const float stlH = 320.0f;
+        const SDL_FRect stallRect{(static_cast<float>(sw) - stlW) * 0.5f, (static_cast<float>(sh) - stlH) * 0.5f, stlW, stlH};
+        const SDL_FRect stallCloseRect{stallRect.x + stallRect.w - 66.0f, stallRect.y + 8.0f, 56.0f, 24.0f};
+
+        const float textInW = std::min(400.0f, static_cast<float>(sw) - 24.0f);
+        const float textInH = 170.0f;
+        const SDL_FRect textInRect{(static_cast<float>(sw) - textInW) * 0.5f, (static_cast<float>(sh) - textInH) * 0.5f, textInW, textInH};
+
+        const float plugW = std::min(480.0f, static_cast<float>(sw) - 24.0f);
+        const float plugH = 380.0f;
+        const SDL_FRect plugRect{(static_cast<float>(sw) - plugW) * 0.5f, (static_cast<float>(sh) - plugH) * 0.5f, plugW, plugH};
+        const SDL_FRect plugCloseRect{plugRect.x + plugRect.w - 66.0f, plugRect.y + 8.0f, 56.0f, 24.0f};
+
+        const float trW = std::min(380.0f, static_cast<float>(sw) - 24.0f);
+        const float trH = 210.0f;
+        const SDL_FRect trainRepRect{(static_cast<float>(sw) - trW) * 0.5f, (static_cast<float>(sh) - trH) * 0.5f, trW, trH};
+
+        const float skW = std::min(430.0f, static_cast<float>(sw) - 24.0f);
+        const float skH = 340.0f;
+        const SDL_FRect skillsRect{(static_cast<float>(sw) - skW) * 0.5f, (static_cast<float>(sh) - skH) * 0.5f, skW, skH};
+        const SDL_FRect skillsCloseRect{skillsRect.x + skillsRect.w - 66.0f, skillsRect.y + 8.0f, 56.0f, 24.0f};
+
+        const float setW = std::min(340.0f, static_cast<float>(sw) - 24.0f);
+        const float setH = 350.0f;
+        const SDL_FRect setRect{(static_cast<float>(sw) - setW) * 0.5f, std::max(8.0f, (static_cast<float>(sh) - setH) * 0.5f), setW, setH};
+        const SDL_FRect setCloseRect{setRect.x + setRect.w - 66.0f, setRect.y + 8.0f, 56.0f, 24.0f};
+
+        const float appW = std::min(420.0f, static_cast<float>(sw) - 24.0f);
+        const float appH = 330.0f;
+        const SDL_FRect appRect{(static_cast<float>(sw) - appW) * 0.5f, (static_cast<float>(sh) - appH) * 0.5f, appW, appH};
+        const SDL_FRect appCloseRect{appRect.x + appRect.w - 66.0f, appRect.y + 8.0f, 56.0f, 24.0f};
+
+        const float bankW = std::min(290.0f, static_cast<float>(sw) - 20.0f);
+        const float bankH = 330.0f;
+        const SDL_FRect bankRect{std::max(12.0f, (static_cast<float>(sw) - bankW) * 0.5f - (inventoryOpen && sw > 720 ? 155.0f : 0.0f)), 58.0f, bankW, bankH};
+        const SDL_FRect bankBagRect{bankRect.x + bankRect.w - 122.0f, bankRect.y + 8.0f, 48.0f, 24.0f};
+        const SDL_FRect bankCloseRect{bankRect.x + bankRect.w - 66.0f, bankRect.y + 8.0f, 56.0f, 24.0f};
+        const SDL_FRect bankWithdrawRect{bankRect.x + 12.0f, bankRect.y + bankRect.h - 42.0f, 128.0f, 32.0f};
+
+        const float craftW = std::min(390.0f, static_cast<float>(sw) - 24.0f);
+        const float craftH = 340.0f;
+        const SDL_FRect craftRect{std::max(12.0f, (static_cast<float>(sw) - craftW) * 0.5f), 58.0f, craftW, craftH};
+        const SDL_FRect craftCloseRect{craftRect.x + craftRect.w - 66.0f, craftRect.y + 8.0f, 56.0f, 24.0f};
+        const SDL_FRect craftPrevRect{craftRect.x + 14.0f, craftRect.y + craftRect.h - 36.0f, 68.0f, 26.0f};
+        const SDL_FRect craftNextRect{craftRect.x + 90.0f, craftRect.y + craftRect.h - 36.0f, 68.0f, 26.0f};
+
+        const float questW = std::min(340.0f, static_cast<float>(sw) - 24.0f);
+        const float questH = 300.0f;
+        const SDL_FRect questRect{12.0f, 128.0f, questW, questH};
+        const SDL_FRect questCloseRect{questRect.x + questRect.w - 66.0f, questRect.y + 8.0f, 56.0f, 24.0f};
+
+        auto filteredRecipes = [&]() {
+            std::vector<const world::RecipeSummary*> out;
+            const std::string& st = worldState.activeCraftingStation;
+            for (const auto& [_, r] : recipeCatalog) {
+                if (st.empty() || st == "ANYWHERE" || r.stationType == st || r.stationType == "ANYWHERE") {
+                    out.push_back(&r);
+                }
+            }
+            std::sort(out.begin(), out.end(), [](const auto* a, const auto* b) { return a->id < b->id; });
+            return out;
+        };
+
+        auto handleWorldTap = [&](float mx, float my) {
+            if (worldState.activeTextInput.has_value()) {
+                const SDL_FRect okBtn{textInRect.x + 16.0f, textInRect.y + textInRect.h - 42.0f, 120.0f, 28.0f};
+                const SDL_FRect cancelBtn{textInRect.x + textInRect.w - 136.0f, textInRect.y + textInRect.h - 42.0f, 120.0f, 28.0f};
+                if (pointInRect(mx, my, okBtn)) {
+                    const int eid = worldState.activeTextInput->eventId;
+                    const std::string val = worldState.textInputDraft;
+                    worldState.activeTextInput.reset();
+                    worldState.textInputDraft.clear();
+                    if (online && ws.isConnected()) {
+                        ws.sendText(protocol::encodeClientJson(protocol::SubmitTextInputPacket{eid, val, false}));
+                    }
+                } else if (pointInRect(mx, my, cancelBtn)) {
+                    const int eid = worldState.activeTextInput->eventId;
+                    worldState.activeTextInput.reset();
+                    worldState.textInputDraft.clear();
+                    if (online && ws.isConnected()) {
+                        ws.sendText(protocol::encodeClientJson(protocol::SubmitTextInputPacket{eid, "", true}));
+                    }
+                }
+                return;
+            }
+            if (worldState.activePluginWindow.has_value()) {
+                const auto& pw = *worldState.activePluginWindow;
+                if (pointInRect(mx, my, plugCloseRect)) {
+                    const std::string wid = pw.id;
+                    worldState.activePluginWindow.reset();
+                    worldState.pluginInputValues.clear();
+                    if (online && ws.isConnected()) {
+                        ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
+                    }
+                    return;
+                }
+                const int inpCount = std::min(4, static_cast<int>(pw.inputs.size()));
+                const float inpBaseY = plugRect.y + plugRect.h - 52.0f - static_cast<float>(inpCount) * 32.0f;
+                for (int i = 0; i < inpCount; ++i) {
+                    const SDL_FRect inpR{plugRect.x + 16.0f, inpBaseY + static_cast<float>(i) * 32.0f, plugRect.w - 32.0f, 26.0f};
+                    if (pointInRect(mx, my, inpR)) {
+                        activePluginInputIdx = i;
+                        return;
+                    }
+                }
+                const int btnCount = std::min(4, static_cast<int>(pw.buttons.size()));
+                if (btnCount > 0 && online && ws.isConnected()) {
+                    const float bw = (plugRect.w - 32.0f - static_cast<float>(btnCount - 1) * 8.0f) / static_cast<float>(btnCount);
+                    for (int i = 0; i < btnCount; ++i) {
+                        const auto& btn = pw.buttons[static_cast<std::size_t>(i)];
+                        if (!btn.enabled) continue;
+                        const SDL_FRect bR{plugRect.x + 16.0f + static_cast<float>(i) * (bw + 8.0f), plugRect.y + plugRect.h - 42.0f, bw, 28.0f};
+                        if (pointInRect(mx, my, bR)) {
+                            ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, btn.id, worldState.pluginInputValues}));
+                            return;
+                        }
+                    }
+                }
+                if (pointInRect(mx, my, plugRect)) return;
+            }
+            if (worldState.offlineTrainingReport.has_value()) {
+                worldState.offlineTrainingReport.reset();
+                return;
+            }
+            if (worldState.activePicture.has_value()) {
+                worldState.activePicture.reset();
+                return;
+            }
+            if (worldState.activeDialogue.has_value()) {
+                const auto& dlg = *worldState.activeDialogue;
+                if (dlg.choiceLabels.empty()) {
+                    const SDL_FRect contRect{dlgRect.x + dlgRect.w - 172.0f, dlgRect.y + dlgRect.h - 44.0f, 156.0f, 34.0f};
+                    if (pointInRect(mx, my, contRect) || pointInRect(mx, my, dlgRect)) {
+                        chooseDialogue(-1);
+                    }
+                } else {
+                    const int count = std::min(4, static_cast<int>(dlg.choiceLabels.size()));
+                    for (int i = 0; i < count; ++i) {
+                        const SDL_FRect chRect{dlgRect.x + 16.0f, dlgRect.y + 92.0f + static_cast<float>(i) * 24.0f, dlgRect.w - 32.0f, 22.0f};
+                        if (pointInRect(mx, my, chRect)) {
+                            chooseDialogue(i);
+                            break;
+                        }
+                    }
+                }
+                return;
+            }
+            if (socialOpen) {
+                if (pointInRect(mx, my, socialCloseRect)) {
+                    socialOpen = false;
+                    return;
+                }
+                const float tabW = (socialRect.w - 32.0f - 18.0f) / 4.0f;
+                for (int t = 0; t < 4; ++t) {
+                    const SDL_FRect tabR{socialRect.x + 16.0f + static_cast<float>(t) * (tabW + 6.0f), socialRect.y + 40.0f, tabW, 26.0f};
+                    if (pointInRect(mx, my, tabR)) {
+                        socialTab = t;
+                        return;
+                    }
+                }
+                const float btnY = socialRect.y + socialRect.h - 40.0f;
+                const std::string targetName = selectedTargetPlayerName();
+                if (socialTab == 0) {
+                    const SDL_FRect xpBtn{socialRect.x + 16.0f, btnY, 102.0f, 28.0f};
+                    const SDL_FRect invBtn{socialRect.x + 124.0f, btnY, 114.0f, 28.0f};
+                    const SDL_FRect accBtn{socialRect.x + 244.0f, btnY, 96.0f, 28.0f};
+                    const SDL_FRect lveBtn{socialRect.x + socialRect.w - 102.0f, btnY, 86.0f, 28.0f};
+                    if (online && ws.isConnected()) {
+                        if (pointInRect(mx, my, xpBtn)) { ws.sendText(protocol::encodeClientJson(protocol::PartyActionPacket{"TOGGLE_XP_SHARE", ""})); return; }
+                        if (pointInRect(mx, my, invBtn) && !targetName.empty()) { ws.sendText(protocol::encodeClientJson(protocol::PartyActionPacket{"INVITE", targetName})); return; }
+                        if (pointInRect(mx, my, accBtn)) { ws.sendText(protocol::encodeClientJson(protocol::PartyActionPacket{"ACCEPT", ""})); return; }
+                        if (pointInRect(mx, my, lveBtn)) { ws.sendText(protocol::encodeClientJson(protocol::PartyActionPacket{"LEAVE", ""})); return; }
+                    }
+                } else if (socialTab == 1) {
+                    const SDL_FRect refBtn{socialRect.x + 16.0f, btnY, 102.0f, 28.0f};
+                    const SDL_FRect accBtn{socialRect.x + 124.0f, btnY, 108.0f, 28.0f};
+                    const SDL_FRect lveBtn{socialRect.x + socialRect.w - 108.0f, btnY, 92.0f, 28.0f};
+                    if (online && ws.isConnected()) {
+                        if (pointInRect(mx, my, refBtn)) { ws.sendText(protocol::encodeClientJson(protocol::GuildActionPacket{"REFRESH", "", ""})); return; }
+                        if (pointInRect(mx, my, accBtn)) { ws.sendText(protocol::encodeClientJson(protocol::GuildActionPacket{"ACCEPT", "", ""})); return; }
+                        if (pointInRect(mx, my, lveBtn)) { ws.sendText(protocol::encodeClientJson(protocol::GuildActionPacket{"LEAVE", "", ""})); return; }
+                    }
+                } else if (socialTab == 2) {
+                    const int fCount = std::min(6, static_cast<int>(worldState.friends.size()));
+                    for (int i = 0; i < fCount; ++i) {
+                        const SDL_FRect remBtn{socialRect.x + socialRect.w - 46.0f, socialRect.y + 78.0f + static_cast<float>(i) * 26.0f, 28.0f, 22.0f};
+                        if (pointInRect(mx, my, remBtn) && online && ws.isConnected()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::FriendActionPacket{"REMOVE", worldState.friends[static_cast<std::size_t>(i)].name}));
+                            return;
+                        }
+                    }
+                    const SDL_FRect addBtn{socialRect.x + 16.0f, btnY, 120.0f, 28.0f};
+                    const SDL_FRect ignBtn{socialRect.x + 142.0f, btnY, 128.0f, 28.0f};
+                    const SDL_FRect refBtn{socialRect.x + socialRect.w - 102.0f, btnY, 86.0f, 28.0f};
+                    if (online && ws.isConnected()) {
+                        if (pointInRect(mx, my, addBtn) && !targetName.empty()) { ws.sendText(protocol::encodeClientJson(protocol::FriendActionPacket{"ADD", targetName})); return; }
+                        if (pointInRect(mx, my, ignBtn) && !targetName.empty()) { ws.sendText(protocol::encodeClientJson(protocol::IgnoreActionPacket{"ADD", targetName})); return; }
+                        if (pointInRect(mx, my, refBtn)) {
+                            ws.sendText(protocol::encodeClientJson(protocol::FriendActionPacket{"REFRESH", ""}));
+                            ws.sendText(protocol::encodeClientJson(protocol::IgnoreActionPacket{"REFRESH", ""}));
+                            return;
+                        }
+                    }
+                } else if (socialTab == 3) {
+                    const int mCount = std::min(5, static_cast<int>(worldState.mailInbox.size()));
+                    for (int i = 0; i < mCount; ++i) {
+                        const SDL_FRect rowR{socialRect.x + 16.0f, socialRect.y + 76.0f + static_cast<float>(i) * 28.0f, socialRect.w - 32.0f, 24.0f};
+                        if (pointInRect(mx, my, rowR)) {
+                            selectedMailIdx = i;
+                            const auto& mm = worldState.mailInbox[static_cast<std::size_t>(i)];
+                            if (!mm.read && online && ws.isConnected()) {
+                                ws.sendText(protocol::encodeClientJson(protocol::MailActionPacket{"READ", mm.id}));
+                            }
+                            return;
+                        }
+                    }
+                    const SDL_FRect refBtn{socialRect.x + 16.0f, btnY, 96.0f, 28.0f};
+                    const SDL_FRect clmBtn{socialRect.x + 120.0f, btnY, 108.0f, 28.0f};
+                    const SDL_FRect delBtn{socialRect.x + socialRect.w - 108.0f, btnY, 92.0f, 28.0f};
+                    if (online && ws.isConnected()) {
+                        if (pointInRect(mx, my, refBtn)) { ws.sendText(protocol::encodeClientJson(protocol::MailActionPacket{"REFRESH", ""})); return; }
+                        if (selectedMailIdx >= 0 && selectedMailIdx < static_cast<int>(worldState.mailInbox.size())) {
+                            const auto& mm = worldState.mailInbox[static_cast<std::size_t>(selectedMailIdx)];
+                            if (pointInRect(mx, my, clmBtn) && mm.attachedItem.has_value() && !mm.claimed) {
+                                ws.sendText(protocol::encodeClientJson(protocol::MailActionPacket{"CLAIM", mm.id}));
+                                return;
+                            }
+                            if (pointInRect(mx, my, delBtn)) {
+                                ws.sendText(protocol::encodeClientJson(protocol::MailActionPacket{"DELETE", mm.id}));
+                                return;
+                            }
+                        }
+                    }
+                }
+                if (pointInRect(mx, my, socialRect)) return;
+            }
+            if (worldState.tradeSession.has_value()) {
+                const float btnY = tradeRect.y + tradeRect.h - 40.0f;
+                const SDL_FRect addBtn{tradeRect.x + 16.0f, btnY, 100.0f, 28.0f};
+                const SDL_FRect lockBtn{tradeRect.x + 122.0f, btnY, 94.0f, 28.0f};
+                const SDL_FRect confBtn{tradeRect.x + 222.0f, btnY, 100.0f, 28.0f};
+                const SDL_FRect cancBtn{tradeRect.x + tradeRect.w - 102.0f, btnY, 86.0f, 28.0f};
+                if (online && ws.isConnected()) {
+                    if (pointInRect(mx, my, addBtn)) {
+                        if (selectedInvSlot >= 0 && selectedInvSlot < static_cast<int>(worldState.inventorySlots.size()) &&
+                            worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)].has_value()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::TradeActionPacket{"ADD_ITEM", "", selectedInvSlot, 1}));
+                        } else if (!inventoryOpen) {
+                            toggleInventory();
+                        }
+                        return;
+                    }
+                    if (pointInRect(mx, my, lockBtn)) { ws.sendText(protocol::encodeClientJson(protocol::TradeActionPacket{"LOCK", "", 0, 1})); return; }
+                    if (pointInRect(mx, my, confBtn)) { ws.sendText(protocol::encodeClientJson(protocol::TradeActionPacket{"CONFIRM", "", 0, 1})); return; }
+                    if (pointInRect(mx, my, cancBtn)) { ws.sendText(protocol::encodeClientJson(protocol::TradeActionPacket{"CANCEL", "", 0, 1})); return; }
+                }
+                if (pointInRect(mx, my, tradeRect)) return;
+            }
+            if (worldState.activeStall.has_value()) {
+                if (pointInRect(mx, my, stallCloseRect)) {
+                    worldState.activeStall.reset();
+                    return;
+                }
+                const auto& st = *worldState.activeStall;
+                const int gCount = std::min(6, static_cast<int>(st.goods.size()));
+                for (int i = 0; i < gCount; ++i) {
+                    const SDL_FRect actBtn{stallRect.x + stallRect.w - 76.0f, stallRect.y + 48.0f + static_cast<float>(i) * 36.0f + 4.0f, 60.0f, 26.0f};
+                    if (pointInRect(mx, my, actBtn) && online && ws.isConnected()) {
+                        const auto& g = st.goods[static_cast<std::size_t>(i)];
+                        if (st.own) {
+                            ws.sendText(protocol::encodeClientJson(protocol::SendChatPacket{"MAP", "/stall remove " + std::to_string(g.number)}));
+                        } else {
+                            ws.sendText(protocol::encodeClientJson(protocol::SendChatPacket{"MAP", "/stall buy " + st.ownerName + " " + std::to_string(g.number) + " 1"}));
+                        }
+                        return;
+                    }
+                }
+                if (st.own && online && ws.isConnected()) {
+                    const SDL_FRect toggleBtn{stallRect.x + 16.0f, stallRect.y + stallRect.h - 40.0f, 130.0f, 28.0f};
+                    if (pointInRect(mx, my, toggleBtn)) {
+                        ws.sendText(protocol::encodeClientJson(protocol::SendChatPacket{"MAP", st.open ? "/stall close" : "/stall open"}));
+                        return;
+                    }
+                }
+                if (pointInRect(mx, my, stallRect)) return;
+            }
+            if (marketOpen) {
+                if (pointInRect(mx, my, marketCloseRect)) {
+                    marketOpen = false;
+                    return;
+                }
+                if (pointInRect(mx, my, marketRefreshRect) && online && ws.isConnected()) {
+                    ws.sendText(protocol::encodeClientJson(protocol::MarketActionPacket{"BROWSE", "", -1, 1, 0}));
+                    return;
+                }
+                const int total = static_cast<int>(worldState.marketListings.size());
+                const int pageSize = 6;
+                if (pointInRect(mx, my, marketPrevRect) && marketScrollOffset > 0) {
+                    marketScrollOffset = std::max(0, marketScrollOffset - pageSize);
+                    return;
+                }
+                if (pointInRect(mx, my, marketNextRect) && marketScrollOffset + pageSize < total) {
+                    marketScrollOffset += pageSize;
+                    return;
+                }
+                for (int row = 0; row < pageSize; ++row) {
+                    const int idx = marketScrollOffset + row;
+                    if (idx >= total) break;
+                    const SDL_FRect actBtn{marketRect.x + marketRect.w - 82.0f, marketRect.y + 46.0f + static_cast<float>(row) * 42.0f + 6.0f, 66.0f, 28.0f};
+                    if (pointInRect(mx, my, actBtn) && online && ws.isConnected()) {
+                        const auto& ml = worldState.marketListings[static_cast<std::size_t>(idx)];
+                        const std::string act = (ml.sellerCharacterId == worldState.localCharacterId) ? "CANCEL" : "BUY";
+                        ws.sendText(protocol::encodeClientJson(protocol::MarketActionPacket{act, ml.id, -1, 1, 0}));
+                        return;
+                    }
+                }
+                if (pointInRect(mx, my, marketRect)) return;
+            }
+            if (guildBankOpen) {
+                if (pointInRect(mx, my, bankCloseRect)) {
+                    worldState.guildBankOpen = false;
+                    selectedGuildBankSlot = -1;
+                    return;
+                }
+                if (pointInRect(mx, my, bankBagRect)) {
+                    toggleInventory();
+                    return;
+                }
+                const float gridX = bankRect.x + 16.0f;
+                const float gridY = bankRect.y + 40.0f;
+                for (int i = 0; i < 20; ++i) {
+                    const int col = i % 5;
+                    const int row = i / 5;
+                    const SDL_FRect slotRect{gridX + col * 52.0f, gridY + row * 52.0f, 46.0f, 46.0f};
+                    if (pointInRect(mx, my, slotRect)) {
+                        selectedGuildBankSlot = i;
+                        return;
+                    }
+                }
+                if (worldState.guild.has_value() && selectedGuildBankSlot >= 0 &&
+                    selectedGuildBankSlot < static_cast<int>(worldState.guild->bankSlots.size()) &&
+                    worldState.guild->bankSlots[static_cast<std::size_t>(selectedGuildBankSlot)].has_value() &&
+                    pointInRect(mx, my, bankWithdrawRect) && online && ws.isConnected()) {
+                    ws.sendText(protocol::encodeClientJson(protocol::GuildBankWithdrawPacket{selectedGuildBankSlot, 1}));
+                    return;
+                }
+                const SDL_FRect upgBtn{bankRect.x + bankRect.w - 118.0f, bankRect.y + bankRect.h - 42.0f, 104.0f, 32.0f};
+                if (pointInRect(mx, my, upgBtn) && online && ws.isConnected()) {
+                    ws.sendText(protocol::encodeClientJson(protocol::GuildBankUpgradePacket{}));
+                    return;
+                }
+                if (pointInRect(mx, my, bankRect)) return;
+            }
+            if (shopOpen) {
+                if (pointInRect(mx, my, shopCloseRect)) {
+                    worldState.activeShopId = 0;
+                    shopScrollOffset = 0;
+                    shopBuybackTab = false;
+                    return;
+                }
+                if (pointInRect(mx, my, shopBagRect)) {
+                    toggleInventory();
+                    return;
+                }
+                const bool hasBuyback = (worldState.buybackShopId == worldState.activeShopId && !worldState.shopBuybacks.empty());
+                if (hasBuyback && pointInRect(mx, my, shopBuybackBtnRect)) {
+                    shopBuybackTab = !shopBuybackTab;
+                    shopScrollOffset = 0;
+                    return;
+                }
+                if (shopBuybackTab && hasBuyback) {
+                    const int total = static_cast<int>(worldState.shopBuybacks.size());
+                    const int pageSize = 6;
+                    for (int row = 0; row < pageSize; ++row) {
+                        const int entryIdx = shopScrollOffset + row;
+                        if (entryIdx >= total) break;
+                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 74.0f, shopRect.y + 64.0f + static_cast<float>(row) * 40.0f + 4.0f, 60.0f, 28.0f};
+                        if (pointInRect(mx, my, buyBtn) && online && ws.isConnected()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::ShopBuybackPacket{worldState.activeShopId, entryIdx}));
+                            return;
+                        }
+                    }
+                } else if (auto sit = shopCatalog.find(worldState.activeShopId); sit != shopCatalog.end()) {
+                    const auto& shop = sit->second;
+                    const int total = static_cast<int>(shop.entries.size());
+                    const int pageSize = 6;
+                    if (pointInRect(mx, my, shopPrevRect) && shopScrollOffset > 0) {
+                        shopScrollOffset = std::max(0, shopScrollOffset - pageSize);
+                        return;
+                    }
+                    if (pointInRect(mx, my, shopNextRect) && shopScrollOffset + pageSize < total) {
+                        shopScrollOffset += pageSize;
+                        return;
+                    }
+                    for (int row = 0; row < pageSize; ++row) {
+                        const int entryIdx = shopScrollOffset + row;
+                        if (entryIdx >= total) break;
+                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 74.0f, shopRect.y + 64.0f + static_cast<float>(row) * 40.0f + 4.0f, 60.0f, 28.0f};
+                        if (pointInRect(mx, my, buyBtn) && online && ws.isConnected()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::ShopBuyPacket{shop.id, entryIdx, 1}));
+                            return;
+                        }
+                    }
+                }
+            }
+            if (worldMapOpen) {
+                if (pointInRect(mx, my, wMapCloseRect)) {
+                    worldMapOpen = false;
+                    return;
+                }
+                if (pointInRect(mx, my, wMapRect)) return;
+            }
+            if (skillsOpen) {
+                if (pointInRect(mx, my, skillsCloseRect)) {
+                    skillsOpen = false;
+                    return;
+                }
+                const float slotW = (skillsRect.w - 32.0f - 24.0f) / 5.0f;
+                for (int s = 0; s < 5; ++s) {
+                    const SDL_FRect sR{skillsRect.x + 16.0f + static_cast<float>(s) * (slotW + 6.0f), skillsRect.y + 42.0f, slotW, 42.0f};
+                    if (pointInRect(mx, my, sR)) {
+                        selectedAssignSlot = s;
+                        return;
+                    }
+                }
+                if (const auto* wset = activeWeaponSet(); wset != nullptr) {
+                    const int nEntries = std::min(8, static_cast<int>(wset->entries.size()));
+                    const float bw = (skillsRect.w - 40.0f) * 0.5f;
+                    for (int i = 0; i < nEntries; ++i) {
+                        const int col = i % 2;
+                        const int row = i / 2;
+                        const SDL_FRect eR{skillsRect.x + 16.0f + static_cast<float>(col) * (bw + 8.0f), skillsRect.y + 102.0f + static_cast<float>(row) * 52.0f, bw, 46.0f};
+                        if (pointInRect(mx, my, eR)) {
+                            assignSkillSlot(selectedAssignSlot, i);
+                            return;
+                        }
+                    }
+                }
+                if (pointInRect(mx, my, skillsRect)) return;
+            }
+            if (settingsOpen) {
+                if (pointInRect(mx, my, setCloseRect)) {
+                    settingsOpen = false;
+                    return;
+                }
+                const SDL_FRect bgmMinus{setRect.x + 170.0f, setRect.y + 52.0f, 28.0f, 24.0f};
+                const SDL_FRect bgmPlus{setRect.x + 280.0f, setRect.y + 52.0f, 28.0f, 24.0f};
+                const SDL_FRect sfxMinus{setRect.x + 170.0f, setRect.y + 88.0f, 28.0f, 24.0f};
+                const SDL_FRect sfxPlus{setRect.x + 280.0f, setRect.y + 88.0f, 28.0f, 24.0f};
+                const SDL_FRect muteBtnR{setRect.x + 16.0f, setRect.y + 130.0f, 146.0f, 30.0f};
+                const SDL_FRect mmBtnR{setRect.x + 176.0f, setRect.y + 130.0f, 146.0f, 30.0f};
+                const SDL_FRect nightBtnR{setRect.x + 16.0f, setRect.y + 170.0f, 146.0f, 30.0f};
+                const SDL_FRect zoomBtnR{setRect.x + 176.0f, setRect.y + 170.0f, 146.0f, 30.0f};
+                const SDL_FRect chatFadeBtnR{setRect.x + 16.0f, setRect.y + 210.0f, 146.0f, 30.0f};
+                const SDL_FRect autoLootBtnR{setRect.x + 176.0f, setRect.y + 210.0f, 146.0f, 30.0f};
+                const SDL_FRect appBtnR{setRect.x + 16.0f, setRect.y + 252.0f, setRect.w - 32.0f, 34.0f};
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 294.0f, setRect.w - 32.0f, 32.0f};
+                if (audioEngine && pointInRect(mx, my, bgmMinus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f); return; }
+                if (audioEngine && pointInRect(mx, my, bgmPlus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f); return; }
+                if (audioEngine && pointInRect(mx, my, sfxMinus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f); return; }
+                if (audioEngine && pointInRect(mx, my, sfxPlus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() + 0.1f); return; }
+                if (pointInRect(mx, my, muteBtnR)) { toggleMute(); return; }
+                if (pointInRect(mx, my, mmBtnR)) { minimapVisible = !minimapVisible; return; }
+                if (pointInRect(mx, my, nightBtnR)) { nightMode = !nightMode; daylight = nightMode ? 0.35f : 1.0f; return; }
+                if (pointInRect(mx, my, zoomBtnR)) { zoomSetting = core::WorldZoom::nextSetting(zoomSetting); return; }
+                if (pointInRect(mx, my, chatFadeBtnR)) { ephemeralChat = !ephemeralChat; return; }
+                if (pointInRect(mx, my, autoLootBtnR)) { autoLootEnabled = !autoLootEnabled; return; }
+                if (appearanceCatalog.has_value() && pointInRect(mx, my, appBtnR)) { toggleAppearance(); return; }
+                if (pointInRect(mx, my, logoutBtnR)) { logout(); return; }
+            }
+            if (appearanceOpen && appearanceCatalog.has_value()) {
+                if (pointInRect(mx, my, appCloseRect)) {
+                    appearanceOpen = false;
+                    return;
+                }
+                auto cycleOption = [&](std::string& idField, const auto& vec, int delta) {
+                    if (vec.empty()) return;
+                    int cur = 0;
+                    for (int i = 0; i < static_cast<int>(vec.size()); ++i) {
+                        if (vec[static_cast<std::size_t>(i)].id == idField) { cur = i; break; }
+                    }
+                    const int next = (cur + delta + static_cast<int>(vec.size())) % static_cast<int>(vec.size());
+                    idField = vec[static_cast<std::size_t>(next)].id;
+                    applyAppearanceChange();
+                };
+                for (int row = 0; row < 7; ++row) {
+                    const float ry = appRect.y + 46.0f + static_cast<float>(row) * 32.0f;
+                    const SDL_FRect prevB{appRect.x + 132.0f, ry, 28.0f, 24.0f};
+                    const SDL_FRect nextB{appRect.x + 168.0f, ry, 28.0f, 24.0f};
+                    int delta = 0;
+                    if (pointInRect(mx, my, prevB)) delta = -1;
+                    else if (pointInRect(mx, my, nextB)) delta = 1;
+                    if (delta != 0) {
+                        if (row == 0) cycleOption(choice.skinColorId, appearanceCatalog->skinTones, delta);
+                        else if (row == 1) cycleOption(choice.hairStyleId, appearanceCatalog->hairStyles, delta);
+                        else if (row == 2) cycleOption(choice.hairColorId, appearanceCatalog->hairColors, delta);
+                        else if (row == 3) cycleOption(choice.shirtStyleId, appearanceCatalog->shirtStyles, delta);
+                        else if (row == 4) cycleOption(choice.shirtColorId, appearanceCatalog->shirtColors, delta);
+                        else if (row == 5) cycleOption(choice.pantsStyleId, appearanceCatalog->pantsStyles, delta);
+                        else if (row == 6) cycleOption(choice.pantsColorId, appearanceCatalog->pantsColors, delta);
+                        return;
+                    }
+                }
+                const SDL_FRect randB{appRect.x + 16.0f, appRect.y + appRect.h - 42.0f, 130.0f, 30.0f};
+                const SDL_FRect saveB{appRect.x + appRect.w - 146.0f, appRect.y + appRect.h - 42.0f, 130.0f, 30.0f};
+                if (pointInRect(mx, my, randB)) { randomizeAppearance(); applyAppearanceChange(); return; }
+                if (pointInRect(mx, my, saveB)) { appearanceOpen = false; return; }
+            }
+            if (bankOpen) {
+                if (pointInRect(mx, my, bankCloseRect)) {
+                    worldState.bankOpen = false;
+                    selectedBankSlot = -1;
+                    return;
+                }
+                if (pointInRect(mx, my, bankBagRect)) {
+                    toggleInventory();
+                    return;
+                }
+                const float gridX = bankRect.x + 16.0f;
+                const float gridY = bankRect.y + 40.0f;
+                for (int i = 0; i < 20; ++i) {
+                    const int col = i % 5;
+                    const int row = i / 5;
+                    const SDL_FRect slotRect{gridX + col * 52.0f, gridY + row * 52.0f, 46.0f, 46.0f};
+                    if (pointInRect(mx, my, slotRect)) {
+                        selectedBankSlot = i;
+                        return;
+                    }
+                }
+                if (selectedBankSlot >= 0 && selectedBankSlot < static_cast<int>(worldState.bankSlots.size()) &&
+                    worldState.bankSlots[static_cast<std::size_t>(selectedBankSlot)].has_value() &&
+                    pointInRect(mx, my, bankWithdrawRect) && online && ws.isConnected()) {
+                    ws.sendText(protocol::encodeClientJson(protocol::BankWithdrawPacket{selectedBankSlot, 1}));
+                    return;
+                }
+            }
+            if (craftOpen) {
+                if (pointInRect(mx, my, craftCloseRect)) {
+                    worldState.activeCraftingStation.clear();
+                    craftScrollOffset = 0;
+                    return;
+                }
+                const auto recipes = filteredRecipes();
+                const int total = static_cast<int>(recipes.size());
+                const int pageSize = 5;
+                if (pointInRect(mx, my, craftPrevRect) && craftScrollOffset > 0) {
+                    craftScrollOffset = std::max(0, craftScrollOffset - pageSize);
+                    return;
+                }
+                if (pointInRect(mx, my, craftNextRect) && craftScrollOffset + pageSize < total) {
+                    craftScrollOffset += pageSize;
+                    return;
+                }
+                for (int row = 0; row < pageSize; ++row) {
+                    const int idx = craftScrollOffset + row;
+                    if (idx >= total) break;
+                    const SDL_FRect craftBtn{craftRect.x + craftRect.w - 76.0f, craftRect.y + 46.0f + static_cast<float>(row) * 48.0f + 8.0f, 62.0f, 28.0f};
+                    if (pointInRect(mx, my, craftBtn) && online && ws.isConnected()) {
+                        ws.sendText(protocol::encodeClientJson(protocol::CraftRecipePacket{recipes[static_cast<std::size_t>(idx)]->id}));
+                        return;
+                    }
+                }
+            }
+            if (questsOpen && pointInRect(mx, my, questCloseRect)) {
+                questsOpen = false;
+                return;
+            }
+            if (characterOpen) {
+                if (pointInRect(mx, my, charCloseRect)) {
+                    toggleCharacter();
+                    return;
+                }
+                if (worldState.unspentStatPoints > 0 && online && ws.isConnected()) {
+                    const int attrCount = std::min(6, static_cast<int>(game.attributes.size()));
+                    for (int i = 0; i < attrCount; ++i) {
+                        if (!game.attributes[static_cast<std::size_t>(i)].allocatable) continue;
+                        const SDL_FRect plusBtn{charRect.x + 122.0f, charRect.y + 42.0f + static_cast<float>(i) * 24.0f, 28.0f, 20.0f};
+                        if (pointInRect(mx, my, plusBtn)) {
+                            ws.sendText(protocol::encodeClientJson(protocol::AllocateStatPointPacket{game.attributes[static_cast<std::size_t>(i)].id}));
+                            return;
+                        }
+                    }
+                }
+                const float eqX = charRect.x + 162.0f;
+                const float eqY = charRect.y + 42.0f;
+                const int eqCount = std::min(12, static_cast<int>(game.equipmentSlots.size()));
+                for (int i = 0; i < eqCount; ++i) {
+                    const int col = i % 3;
+                    const int row = i / 3;
+                    const SDL_FRect slotRect{eqX + static_cast<float>(col) * 48.0f, eqY + static_cast<float>(row) * 48.0f, 44.0f, 44.0f};
+                    if (pointInRect(mx, my, slotRect)) {
+                        selectedEquipSlot = game.equipmentSlots[static_cast<std::size_t>(i)].id;
+                        return;
+                    }
+                }
+                if (!selectedEquipSlot.empty() && worldState.equipped.contains(selectedEquipSlot) &&
+                    pointInRect(mx, my, charUnequipRect) && online && ws.isConnected()) {
+                    ws.sendText(protocol::encodeClientJson(protocol::UnequipSlotPacket{selectedEquipSlot}));
+                    return;
+                }
+                const SDL_FRect afkBtn{charRect.x + 14.0f, charRect.y + charRect.h - 72.0f, 128.0f, 26.0f};
+                if (pointInRect(mx, my, afkBtn) && online && ws.isConnected()) {
+                    worldState.localAfkTraining = !worldState.localAfkTraining;
+                    ws.sendText(protocol::encodeClientJson(protocol::ToggleAfkTrainingPacket{worldState.localAfkTraining}));
+                    return;
+                }
+            }
+            if (inventoryOpen) {
+                if (pointInRect(mx, my, invCloseRect)) {
+                    toggleInventory();
+                    return;
+                }
+                if (pointInRect(mx, my, invSortRect) && online && ws.isConnected()) {
+                    ws.sendText(protocol::encodeClientJson(protocol::SortInventoryPacket{}));
+                    return;
+                }
+                const float gridX = invRect.x + 16.0f;
+                const float gridY = invRect.y + 40.0f;
+                for (int i = 0; i < 20; ++i) {
+                    const int col = i % 5;
+                    const int row = i / 5;
+                    const SDL_FRect slotRect{gridX + col * 52.0f, gridY + row * 52.0f, 46.0f, 46.0f};
+                    if (pointInRect(mx, my, slotRect)) {
+                        selectedInvSlot = i;
+                        return;
+                    }
+                }
+                if (selectedInvSlot >= 0 && selectedInvSlot < static_cast<int>(worldState.inventorySlots.size()) &&
+                    worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)].has_value()) {
+                    if (pointInRect(mx, my, invUseRect) && online && ws.isConnected()) {
+                        ws.sendText(protocol::encodeClientJson(protocol::UseInventorySlotPacket{selectedInvSlot}));
+                        return;
+                    } else if (shopOpen && pointInRect(mx, my, invSellRect) && online && ws.isConnected()) {
+                        ws.sendText(protocol::encodeClientJson(protocol::ShopSellPacket{worldState.activeShopId, selectedInvSlot, 1}));
+                        return;
+                    } else if (bankOpen && pointInRect(mx, my, invSellRect) && online && ws.isConnected()) {
+                        ws.sendText(protocol::encodeClientJson(protocol::BankDepositPacket{selectedInvSlot, 1}));
+                        return;
+                    } else if (guildBankOpen && pointInRect(mx, my, invSellRect) && online && ws.isConnected()) {
+                        ws.sendText(protocol::encodeClientJson(protocol::GuildBankDepositPacket{selectedInvSlot, 1, -1}));
+                        return;
+                    } else if (pointInRect(mx, my, invDropRect) && online && ws.isConnected()) {
+                        ws.sendText(protocol::encodeClientJson(protocol::DropInventorySlotPacket{selectedInvSlot, 1}));
+                        return;
+                    }
+                }
+                if (pointInRect(mx, my, invRect)) {
+                    return;
+                }
+            }
+            if (showHotbar) {
+                for (int i = 0; i < 10; ++i) {
+                    if (pointInRect(mx, my, hotbarSlotRect(i))) {
+                        activateHotbarSlot(i, nowMs);
+                        return;
+                    }
+                }
+            }
+            if (showActionBar) {
+                if (const auto* wset = activeWeaponSet(); wset != nullptr && !wset->entries.empty()) {
+                    const int scount = std::min(touchControlsVisible ? 6 : 8, static_cast<int>(wset->entries.size()));
+                    const float slotSz = touchControlsVisible ? 36.0f : 42.0f;
+                    const float stepX = slotSz + 4.0f;
+                    const float swBar = static_cast<float>(scount) * stepX + 8.0f;
+                    const float sxBar = (static_cast<float>(sw) - swBar) * 0.5f;
+                    const float syBar = showHotbar ? (hotbarY - 52.0f) : (static_cast<float>(sh) - slotSz - 16.0f);
+                    for (int i = 0; i < scount; ++i) {
+                        const SDL_FRect sr{sxBar + 6.0f + static_cast<float>(i) * stepX, syBar + 4.0f, slotSz, slotSz};
+                        if (pointInRect(mx, my, sr)) {
+                            triggerActionSkillIndex(i, nowMs);
+                            return;
+                        }
+                    }
+                }
+            }
+            if (minimapVisible && !inventoryOpen && !modalOpen && map.width > 0 && map.height > 0) {
+                const float mmSize = (sh < 520) ? 96.0f : 128.0f;
+                const SDL_FRect mmBox{static_cast<float>(sw) - mmSize - 16.0f, 58.0f, mmSize + 8.0f, mmSize + 8.0f};
+                if (pointInRect(mx, my, mmBox)) {
+                    toggleWorldMap();
+                    return;
+                }
+            }
+            if (pointInRect(mx, my, SDL_FRect{10.0f, 10.0f, 268.0f, 110.0f})) {
+                toggleCharacter();
+                return;
+            }
+            if (online && screen == ClientScreen::IN_WORLD) {
+                const float density = SDL_GetWindowDisplayScale(window);
+                const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
+                const float scale = static_cast<float>(std::clamp(zScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+                const float ts = static_cast<float>(std::max(1, map.tileSize));
+                const float vw = static_cast<float>(sw) / scale;
+                const float vh = static_cast<float>(sh) / scale;
+                const float cx = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
+                const float cy = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
+                const float tapTileX = (mx / scale + cx) / ts - 0.5f;
+                const float tapTileY = (my / scale + cy) / ts - 0.5f;
+                std::string bestId;
+                float bestDist = 1.15f;
+                for (const auto& [nid, ne] : worldState.npcs) {
+                    if (!ne.alive) continue;
+                    const float d = std::hypot(ne.visX - tapTileX, ne.visY - tapTileY);
+                    if (d < bestDist) { bestDist = d; bestId = nid; }
+                }
+                for (const auto& [pid, pe] : worldState.players) {
+                    if (pid == worldState.localCharacterId) continue;
+                    const float d = std::hypot(pe.visX - tapTileX, pe.visY - tapTileY);
+                    if (d < bestDist) { bestDist = d; bestId = pid; }
+                }
+                selectedTargetId = bestId;
+            }
+        };
+
+        auto handleCharSelectTap = [&](float mx, float my) {
+            if (!charList.characters.empty()) {
+                for (int i = 0; i < static_cast<int>(charList.characters.size()); ++i) {
+                    SDL_FRect rowRect{leftRect.x + 8.0f, leftRect.y + 8.0f + i * 52.0f, leftRect.w - 16.0f, 44.0f};
+                    if (pointInRect(mx, my, rowRect)) {
+                        selectedCharIdx = i;
+                        creatingChar = false;
+                    }
+                }
+                if (pointInRect(mx, my, playBtnRect)) {
+                    sendChooseSelected();
+                }
+            }
+            if (pointInRect(mx, my, newBtnRect)) {
+                creatingChar = !creatingChar;
+                if (creatingChar && newCharName.empty()) newCharName = username;
+            } else if (creatingChar && pointInRect(mx, my, createBtnRect)) {
+                sendCreateCharacter();
+            }
+        };
+
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_EVENT_QUIT) {
+                running = false;
+            } else if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !gamepad) {
+                gamepad = SDL_OpenGamepad(ev.gdevice.which);
+            } else if (ev.type == SDL_EVENT_GAMEPAD_REMOVED && gamepad) {
+                SDL_CloseGamepad(gamepad);
+                gamepad = nullptr;
+            } else if (screen == ClientScreen::CHARACTER_SELECT) {
+                if (ev.type == SDL_EVENT_TEXT_INPUT && creatingChar) {
+                    const std::string added = ev.text.text ? ev.text.text : "";
+                    for (char ch : added) {
+                        if (ch >= 32 && ch < 127 && newCharName.size() < 16) {
+                            newCharName.push_back(ch);
+                        }
+                    }
+                } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
+                    handleCharSelectTap(ev.button.x, ev.button.y);
+                } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
+                    handleCharSelectTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh));
+                } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
+                    if (ev.key.key == SDLK_ESCAPE) {
+                        if (creatingChar && !charList.characters.empty()) {
+                            creatingChar = false;
+                        } else {
+                            running = false;
+                        }
+                    } else if (creatingChar) {
+                        if (ev.key.key == SDLK_BACKSPACE && !newCharName.empty()) {
+                            newCharName.pop_back();
+                        } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
+                            sendCreateCharacter();
+                        } else if ((ev.key.key == SDLK_TAB || ev.key.key == SDLK_RIGHT) && !charList.classes.empty()) {
+                            selectedClassIdx = (selectedClassIdx + 1) % static_cast<int>(charList.classes.size());
+                        } else if (ev.key.key == SDLK_LEFT && !charList.classes.empty()) {
+                            selectedClassIdx = (selectedClassIdx + static_cast<int>(charList.classes.size()) - 1) %
+                                static_cast<int>(charList.classes.size());
+                        } else if (ev.key.key == SDLK_H && appearanceCatalog.has_value() && !appearanceCatalog->hairStyles.empty()) {
+                            hairIdx = (hairIdx + 1) % static_cast<int>(appearanceCatalog->hairStyles.size());
+                            choice.hairStyleId = appearanceCatalog->hairStyles[static_cast<std::size_t>(hairIdx)].id;
+                            applyAppearanceChange();
+                        } else if (ev.key.key == SDLK_C) {
+                            randomizeAppearance();
+                        }
+                    } else {
+                        if (ev.key.key == SDLK_UP && !charList.characters.empty()) {
+                            selectedCharIdx = (selectedCharIdx + static_cast<int>(charList.characters.size()) - 1) %
+                                static_cast<int>(charList.characters.size());
+                        } else if (ev.key.key == SDLK_DOWN && !charList.characters.empty()) {
+                            selectedCharIdx = (selectedCharIdx + 1) % static_cast<int>(charList.characters.size());
+                        } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
+                            sendChooseSelected();
+                        } else if (ev.key.key == SDLK_N) {
+                            creatingChar = true;
+                            if (newCharName.empty()) newCharName = username;
+                        }
+                    }
+                }
+            } else if (screen == ClientScreen::CONNECTING || screen == ClientScreen::AUTH_FAILED) {
+                if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat && ev.key.key == SDLK_ESCAPE) {
+                    running = false;
+                }
+            } else if (ev.type == SDL_EVENT_TEXT_INPUT && (chatOpen || worldState.activeTextInput.has_value() ||
+                       (worldState.activePluginWindow.has_value() && !worldState.activePluginWindow->inputs.empty()))) {
+                const std::string added = ev.text.text ? ev.text.text : "";
+                if (worldState.activeTextInput.has_value()) {
+                    const auto& ti = *worldState.activeTextInput;
+                    const std::size_t maxLen = static_cast<std::size_t>(std::max(1, ti.maxLength));
+                    for (char ch : added) {
+                        if (worldState.textInputDraft.size() >= maxLen) break;
+                        if (ti.isNumeric) {
+                            if ((ch >= '0' && ch <= '9') || (ch == '-' && worldState.textInputDraft.empty())) {
+                                worldState.textInputDraft.push_back(ch);
+                            }
+                        } else if (ch >= 32 && ch < 127) {
+                            worldState.textInputDraft.push_back(ch);
+                        }
+                    }
+                } else if (worldState.activePluginWindow.has_value() && !worldState.activePluginWindow->inputs.empty()) {
+                    const auto& pw = *worldState.activePluginWindow;
+                    const int idx = std::clamp(activePluginInputIdx, 0, static_cast<int>(pw.inputs.size()) - 1);
+                    const auto& inp = pw.inputs[static_cast<std::size_t>(idx)];
+                    std::string& val = worldState.pluginInputValues[inp.id];
+                    const std::size_t maxLen = static_cast<std::size_t>(std::max(1, inp.maxLength));
+                    for (char ch : added) {
+                        if (ch >= 32 && ch < 127 && val.size() < maxLen) val.push_back(ch);
+                    }
+                } else if (chatOpen) {
+                    for (char ch : added) {
+                        if (ch >= 32 && ch < 127 && chatDraft.size() < 120) {
+                            chatDraft.push_back(ch);
+                        }
+                    }
+                }
+            } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
+                handleWorldTap(ev.button.x, ev.button.y);
+            } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_RIGHT && ev.button.which != SDL_TOUCH_MOUSEID) {
+                if (game.actionCombat) triggerActionToken("RMB", nowMs);
+            } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
+                handleWorldTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh));
+            } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
+                if (worldState.activeTextInput.has_value()) {
+                    const int eid = worldState.activeTextInput->eventId;
+                    if (ev.key.key == SDLK_ESCAPE) {
+                        worldState.activeTextInput.reset();
+                        worldState.textInputDraft.clear();
+                        if (online && ws.isConnected()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::SubmitTextInputPacket{eid, "", true}));
+                        }
+                    } else if (ev.key.key == SDLK_BACKSPACE && !worldState.textInputDraft.empty()) {
+                        worldState.textInputDraft.pop_back();
+                    } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
+                        const std::string val = worldState.textInputDraft;
+                        worldState.activeTextInput.reset();
+                        worldState.textInputDraft.clear();
+                        if (online && ws.isConnected()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::SubmitTextInputPacket{eid, val, false}));
+                        }
+                    }
+                } else if (worldState.activePluginWindow.has_value()) {
+                    const auto& pw = *worldState.activePluginWindow;
+                    if (ev.key.key == SDLK_ESCAPE) {
+                        const std::string wid = pw.id;
+                        worldState.activePluginWindow.reset();
+                        worldState.pluginInputValues.clear();
+                        if (online && ws.isConnected()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
+                        }
+                    } else if (ev.key.key == SDLK_TAB && !pw.inputs.empty()) {
+                        activePluginInputIdx = (activePluginInputIdx + 1) % static_cast<int>(pw.inputs.size());
+                    } else if (ev.key.key == SDLK_BACKSPACE && !pw.inputs.empty()) {
+                        const int idx = std::clamp(activePluginInputIdx, 0, static_cast<int>(pw.inputs.size()) - 1);
+                        std::string& val = worldState.pluginInputValues[pw.inputs[static_cast<std::size_t>(idx)].id];
+                        if (!val.empty()) val.pop_back();
+                    }
+                } else if (chatOpen) {
+                    if (ev.key.key == SDLK_ESCAPE) {
+                        chatOpen = false;
+                        chatDraft.clear();
+                    } else if (ev.key.key == SDLK_TAB) {
+                        chatChannelIdx = (chatChannelIdx + 1) % 4;
+                    } else if (ev.key.key == SDLK_BACKSPACE && !chatDraft.empty()) {
+                        chatDraft.pop_back();
+                    } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
+                        sendChatMessage(chatDraft);
+                        chatOpen = false;
+                        chatDraft.clear();
+                    }
+                } else if (worldState.activeDialogue.has_value()) {
+                    const auto& dlg = *worldState.activeDialogue;
+                    if (ev.key.key == SDLK_ESCAPE) {
+                        worldState.activeDialogue.reset();
+                    } else if (dlg.choiceLabels.empty() && (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER || ev.key.key == SDLK_SPACE || ev.key.key == SDLK_E)) {
+                        chooseDialogue(-1);
+                    } else if (!dlg.choiceLabels.empty() && ev.key.key >= SDLK_1 && ev.key.key <= SDLK_9) {
+                        const int idx = static_cast<int>(ev.key.key - SDLK_1);
+                        if (idx < static_cast<int>(dlg.choiceLabels.size())) chooseDialogue(idx);
+                    }
+                } else {
+                    if (ev.key.key == SDLK_ESCAPE) {
+                        if (worldState.offlineTrainingReport.has_value()) {
+                            worldState.offlineTrainingReport.reset();
+                        } else if (worldState.activePicture.has_value()) {
+                            worldState.activePicture.reset();
+                        } else if (worldState.tradeSession.has_value()) {
+                            if (online && ws.isConnected()) {
+                                ws.sendText(protocol::encodeClientJson(protocol::TradeActionPacket{"CANCEL", "", 0, 1}));
+                            }
+                            worldState.tradeSession.reset();
+                        } else if (worldState.activeStall.has_value()) {
+                            worldState.activeStall.reset();
+                        } else if (marketOpen) {
+                            marketOpen = false;
+                        } else if (skillsOpen) {
+                            skillsOpen = false;
+                        } else if (worldState.guildBankOpen) {
+                            worldState.guildBankOpen = false;
+                            selectedGuildBankSlot = -1;
+                        } else if (socialOpen) {
+                            socialOpen = false;
+                        } else if (worldMapOpen) {
+                            worldMapOpen = false;
+                        } else if (appearanceOpen) {
+                            appearanceOpen = false;
+                        } else if (settingsOpen) {
+                            settingsOpen = false;
+                        } else if (worldState.activeShopId > 0) {
+                            worldState.activeShopId = 0;
+                            shopScrollOffset = 0;
+                        } else if (!worldState.activeCraftingStation.empty()) {
+                            worldState.activeCraftingStation.clear();
+                            craftScrollOffset = 0;
+                        } else if (worldState.bankOpen) {
+                            worldState.bankOpen = false;
+                            selectedBankSlot = -1;
+                        } else if (questsOpen) {
+                            questsOpen = false;
+                        } else if (characterOpen) {
+                            characterOpen = false;
+                            selectedEquipSlot.clear();
+                        } else if (inventoryOpen) {
+                            inventoryOpen = false;
+                            selectedInvSlot = -1;
+                        } else {
+                            running = false;
+                        }
+                    } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
+                        chatOpen = true;
+                        chatDraft.clear();
+                    } else if (ev.key.key == SDLK_I) toggleInventory();
+                    else if (ev.key.key == SDLK_P) toggleCharacter();
+                    else if (ev.key.key == SDLK_Q) toggleQuests();
+                    else if (ev.key.key == SDLK_K) toggleCrafting();
+                    else if (ev.key.key == SDLK_O) toggleSettings();
+                    else if (ev.key.key == SDLK_G) toggleAppearance();
+                    else if (ev.key.key == SDLK_L) toggleSocial();
+                    else if (ev.key.key == SDLK_B) toggleMarket();
+                    else if (ev.key.key == SDLK_U) toggleSkills();
+                    else if (ev.key.key == SDLK_T) requestTradeWithTarget();
+                    else if (ev.key.key == SDLK_TAB) toggleWorldMap();
+                    else if (ev.key.key == SDLK_M) toggleMute();
+                    else if (ev.key.key == SDLK_V) minimapVisible = !minimapVisible;
+                    else if (ev.key.key == SDLK_E) triggerInteract();
+                    else if (ev.key.key == SDLK_Z) zoomSetting = core::WorldZoom::nextSetting(zoomSetting);
+                    else if (ev.key.key == SDLK_N) { nightMode = !nightMode; daylight = nightMode ? 0.35f : 1.0f; }
+                    else if (ev.key.key == SDLK_F && game.actionCombat) triggerActionToken("F", nowMs);
+                    else if (ev.key.key == SDLK_LSHIFT && game.actionCombat) triggerActionToken("SPACE", nowMs);
+                    else if (ev.key.key == SDLK_SPACE) triggerAttack(nowMs);
+                    else if (ev.key.key >= SDLK_1 && ev.key.key <= SDLK_9) {
+                        const int hbIdx = static_cast<int>(ev.key.key - SDLK_1);
+                        if (inventoryOpen && selectedInvSlot >= 0 &&
+                            selectedInvSlot < static_cast<int>(worldState.inventorySlots.size()) &&
+                            worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)].has_value() &&
+                            online && ws.isConnected()) {
+                            const int itemId = worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)]->itemId;
+                            ws.sendText(protocol::encodeClientJson(protocol::SetHotbarSlotPacket{hbIdx, "ITEM", itemId}));
+                        } else {
+                            activateHotbarSlot(hbIdx, nowMs);
+                        }
+                    } else if (ev.key.key == SDLK_0) {
+                        if (inventoryOpen && selectedInvSlot >= 0 &&
+                            selectedInvSlot < static_cast<int>(worldState.inventorySlots.size()) &&
+                            worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)].has_value() &&
+                            online && ws.isConnected()) {
+                            const int itemId = worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)]->itemId;
+                            ws.sendText(protocol::encodeClientJson(protocol::SetHotbarSlotPacket{9, "ITEM", itemId}));
+                        } else {
+                            activateHotbarSlot(9, nowMs);
+                        }
+                    } else if (ev.key.key == SDLK_H && appearanceCatalog.has_value() && !appearanceCatalog->hairStyles.empty()) {
+                        hairIdx = (hairIdx + 1) % static_cast<int>(appearanceCatalog->hairStyles.size());
+                        choice.hairStyleId = appearanceCatalog->hairStyles[static_cast<std::size_t>(hairIdx)].id;
+                        applyAppearanceChange();
+                    } else if (ev.key.key == SDLK_C) {
+                        randomizeAppearance();
+                        if (online && ws.isConnected() && screen == ClientScreen::IN_WORLD && !worldState.localCharacterId.empty()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::UpdateAppearancePacket{choice}));
+                        }
+                    }
+                }
+            } else if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH) triggerAttack(nowMs);
+                else if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) zoomSetting = core::WorldZoom::nextSetting(zoomSetting);
+                else if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_WEST && appearanceCatalog.has_value() && !appearanceCatalog->hairStyles.empty()) {
+                    hairIdx = (hairIdx + 1) % static_cast<int>(appearanceCatalog->hairStyles.size());
+                    choice.hairStyleId = appearanceCatalog->hairStyles[static_cast<std::size_t>(hairIdx)].id;
+                    applyAppearanceChange();
+                }
+            }
+        }
+
+        if (screen == ClientScreen::IN_WORLD) {
+            const bool* keys = SDL_GetKeyboardState(nullptr);
+            float dx = 0.0f, dy = 0.0f;
+            if (!chatOpen && !worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value()) {
+                if (keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT]) dx -= 1.0f;
+                if (keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]) dx += 1.0f;
+                if (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]) dy -= 1.0f;
+                if (keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]) dy += 1.0f;
+            }
+
+            if (gamepad) {
+                if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_LEFT)) dx -= 1.0f;
+                if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) dx += 1.0f;
+                if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_UP)) dy -= 1.0f;
+                if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) dy += 1.0f;
+                const float lx = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX)) / 32767.0f;
+                const float ly = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY)) / 32767.0f;
+                if (std::abs(lx) > 0.25f) dx += lx;
+                if (std::abs(ly) > 0.25f) dy += ly;
+            }
+
+            if (std::hypot(touchDx, touchDy) > 0.15f) {
+                dx += touchDx;
+                dy += touchDy;
+            }
+
+            localMoving = (dx != 0.0f || dy != 0.0f);
+            if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
+                if (localMoving) {
+                    const int ix = (dx < -0.25f) ? -1 : (dx > 0.25f ? 1 : 0);
+                    const int iy = (dy < -0.25f) ? -1 : (dy > 0.25f ? 1 : 0);
+                    if (ix != 0 || iy != 0) {
+                        if (ix < 0 && iy < 0) localDir = protocol::Direction::UP_LEFT;
+                        else if (ix > 0 && iy < 0) localDir = protocol::Direction::UP_RIGHT;
+                        else if (ix < 0 && iy > 0) localDir = protocol::Direction::DOWN_LEFT;
+                        else if (ix > 0 && iy > 0) localDir = protocol::Direction::DOWN_RIGHT;
+                        else if (ix < 0) localDir = protocol::Direction::LEFT;
+                        else if (ix > 0) localDir = protocol::Direction::RIGHT;
+                        else if (iy < 0) localDir = protocol::Direction::UP;
+                        else localDir = protocol::Direction::DOWN;
+
+                        moveAccumSec = std::min(moveAccumSec + dt, 0.12f);
+                        while (moveAccumSec >= 0.05f) {
+                            moveAccumSec -= 0.05f;
+                            const float stepPx = (ix != 0 && iy != 0) ? (8.0f * 0.70710677f) : 8.0f;
+                            const float dxPx = static_cast<float>(ix) * stepPx;
+                            const float dyPx = static_cast<float>(iy) * stepPx;
+                            protocol::MoveInputPacket pkt{
+                                localDir, protocol::MovementMode::SUB_TILE, dxPx, dyPx, ++moveSeq
+                            };
+                            ws.sendText(protocol::encodeClientJson(pkt));
+                            predictSubTileStep(predPx, predPy, pkt, map);
+                            unackedMoves.push_back(pkt);
+                            if (unackedMoves.size() > 64) unackedMoves.pop_front();
+                        }
+                    } else {
+                        moveAccumSec = 0.0f;
+                    }
+                } else {
+                    moveAccumSec = 0.0f;
+                }
+                const float ts = static_cast<float>(std::max(1, map.tileSize));
+                const float targetX = predPx / ts;
+                const float targetY = predPy / ts;
+                const float dxVis = targetX - localTileX;
+                const float dyVis = targetY - localTileY;
+                const float dist = std::hypot(dxVis, dyVis);
+                if (dist > 3.0f) {
+                    localTileX = targetX;
+                    localTileY = targetY;
+                } else if (dist > 0.001f) {
+                    const float speed = 5.0f + (dist > 0.30f ? (dist - 0.30f) * 8.0f : 0.0f);
+                    const float step = std::min(dist, speed * dt);
+                    localTileX += (dxVis / dist) * step;
+                    localTileY += (dyVis / dist) * step;
+                }
+            } else if (localMoving) {
+                if (std::abs(dx) > std::abs(dy)) {
+                    localDir = (dx < 0.0f) ? protocol::Direction::LEFT : protocol::Direction::RIGHT;
+                } else {
+                    localDir = (dy < 0.0f) ? protocol::Direction::UP : protocol::Direction::DOWN;
+                }
+                const float len = std::hypot(dx, dy);
+                const float speedTilesPerSec = 5.0f;
+                const float nx = localTileX + (dx / len) * speedTilesPerSec * dt;
+                const float ny = localTileY + (dy / len) * speedTilesPerSec * dt;
+                if (!map.isBlocked(static_cast<int>(std::floor(nx + 0.5f)), static_cast<int>(std::floor(localTileY + 0.8f)))) {
+                    localTileX = std::clamp(nx, 0.0f, static_cast<float>(std::max(1, map.width) - 1));
+                }
+                if (!map.isBlocked(static_cast<int>(std::floor(localTileX + 0.5f)), static_cast<int>(std::floor(ny + 0.8f)))) {
+                    localTileY = std::clamp(ny, 0.0f, static_cast<float>(std::max(1, map.height) - 1));
+                }
+            }
+
+            const float camDist = std::hypot(localTileX - camTileX, localTileY - camTileY);
+            if (camDist > 4.0f) {
+                camTileX = localTileX;
+                camTileY = localTileY;
+            } else if (camDist > 0.001f) {
+                const float camAlpha = std::clamp(dt * 12.0f, 0.0f, 1.0f);
+                camTileX += (localTileX - camTileX) * camAlpha;
+                camTileY += (localTileY - camTileY) * camAlpha;
+            }
+
+            if (online && ws.isConnected() && !worldState.localCharacterId.empty() && !worldState.localIsGhost && autoLootEnabled) {
+                const int ptx = static_cast<int>(std::round(localTileX));
+                const int pty = static_cast<int>(std::round(localTileY));
+                std::ostringstream lootSig;
+                for (const auto& gi : worldState.groundItems) {
+                    if (std::max(std::abs(gi.tileX - ptx), std::abs(gi.tileY - pty)) <= 1) {
+                        lootSig << gi.instanceId << ':' << gi.quantity << ',';
+                    }
+                }
+                const std::string sig = lootSig.str();
+                if (sig.empty()) {
+                    lastAutoLootSig.clear();
+                } else if (sig != lastAutoLootSig || (nowMs - lastAutoLootMs >= 3000ULL)) {
+                    lastAutoLootSig = sig;
+                    lastAutoLootMs = nowMs;
+                    pickupStartMs = nowMs;
+                    pickupUntilMs = nowMs + 340;
+                    ws.sendText(protocol::encodeClientJson(protocol::PickupPacket{}));
+                }
+            } else {
+                lastAutoLootSig.clear();
+            }
+        }
+
+        const float dpiScaleX = (sw > 0) ? (static_cast<float>(pw) / static_cast<float>(sw)) : 1.0f;
+        const float dpiScaleY = (sh > 0) ? (static_cast<float>(ph) / static_cast<float>(sh)) : 1.0f;
+        SDL_SetRenderScale(renderer, dpiScaleX, dpiScaleY);
+        SDL_SetRenderDrawColor(renderer, 16, 20, 28, 255);
+        SDL_RenderClear(renderer);
+
+        if (screen == ClientScreen::CONNECTING || screen == ClientScreen::AUTH_FAILED) {
+            const float boxW = 640.0f;
+            const float boxH = 180.0f;
+            const SDL_FRect box{(sw - boxW) * 0.5f, (sh - boxH) * 0.5f, boxW, boxH};
+            drawPanel(renderer, box, 24, 30, 44, 240);
+            SDL_SetRenderDrawColor(renderer, screen == ClientScreen::AUTH_FAILED ? 255 : 220, screen == ClientScreen::AUTH_FAILED ? 110 : 230, 120, 255);
+            drawScaledDebugText(
+                renderer,
+                box.x + 28.0f,
+                box.y + 32.0f,
+                2.0f,
+                screen == ClientScreen::AUTH_FAILED ? "Connection / Auth Failed" : "Connecting to Realm..."
+            );
+            SDL_SetRenderDrawColor(renderer, 225, 232, 244, 255);
+            drawScaledDebugText(renderer, box.x + 28.0f, box.y + 84.0f, 1.0f, statusBanner);
+            SDL_SetRenderDrawColor(renderer, 150, 166, 194, 255);
+            drawScaledDebugText(renderer, box.x + 28.0f, box.y + 132.0f, 1.0f, "Press ESC to exit");
+        } else if (screen == ClientScreen::CHARACTER_SELECT) {
+            drawPanel(renderer, SDL_FRect{panelX, panelY, panelW, panelH}, 22, 27, 39, 245);
+            SDL_SetRenderDrawColor(renderer, 235, 240, 250, 255);
+            drawScaledDebugText(renderer, panelX + 24.0f, panelY + 22.0f, 2.0f, game.name + " - Character Select");
+            SDL_SetRenderDrawColor(renderer, 155, 175, 205, 255);
+            drawScaledDebugText(
+                renderer,
+                panelX + 24.0f,
+                panelY + 52.0f,
+                1.0f,
+                "Account: " + username + (statusBanner.empty() ? "" : ("   |   " + statusBanner))
+            );
+
+            drawPanel(renderer, leftRect, 16, 20, 30, 230);
+            if (charList.characters.empty()) {
+                SDL_SetRenderDrawColor(renderer, 170, 185, 210, 255);
+                drawScaledDebugText(renderer, leftRect.x + 18.0f, leftRect.y + 24.0f, 1.0f, "No characters yet. Create one on the right!");
+            } else {
+                for (int i = 0; i < static_cast<int>(charList.characters.size()); ++i) {
+                    const auto& c = charList.characters[static_cast<std::size_t>(i)];
+                    const bool sel = (i == selectedCharIdx && !creatingChar);
+                    SDL_FRect rowRect{leftRect.x + 8.0f, leftRect.y + 8.0f + i * 52.0f, leftRect.w - 16.0f, 44.0f};
+                    drawPanel(renderer, rowRect, sel ? 48 : 26, sel ? 68 : 32, sel ? 105 : 46, 240);
+                    SDL_SetRenderDrawColor(renderer, 240, 245, 255, 255);
+                    drawScaledDebugText(renderer, rowRect.x + 12.0f, rowRect.y + 10.0f, 1.0f, c.name);
+                    SDL_SetRenderDrawColor(renderer, 175, 195, 225, 255);
+                    drawScaledDebugText(
+                        renderer,
+                        rowRect.x + 12.0f,
+                        rowRect.y + 26.0f,
+                        1.0f,
+                        "Lv." + std::to_string(c.level) + " " + c.className
+                    );
+                }
+            }
+
+            if (!charList.characters.empty()) {
+                drawPanel(renderer, playBtnRect, 40, 110, 72, 245);
+                SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+                drawScaledDebugText(renderer, playBtnRect.x + 18.0f, playBtnRect.y + 17.0f, 1.0f, "[ Play (Enter) ]");
+            }
+            drawPanel(renderer, newBtnRect, 45, 64, 96, 245);
+            SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+            drawScaledDebugText(renderer, newBtnRect.x + 16.0f, newBtnRect.y + 17.0f, 1.0f, "[ + New (N) ]");
+
+            drawPanel(renderer, rightRect, 16, 20, 30, 230);
+
+            if (creatingChar) {
+                SDL_SetRenderDrawColor(renderer, 235, 240, 255, 255);
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 14.0f, 1.0f, "Create New Character");
+
+                const SDL_FRect nameBox{rightRect.x + 16.0f, rightRect.y + 38.0f, 220.0f, 28.0f};
+                drawPanel(renderer, nameBox, 12, 15, 24, 255);
+                SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+                drawScaledDebugText(renderer, nameBox.x + 8.0f, nameBox.y + 10.0f, 1.0f, "Name: " + newCharName + "_");
+
+                std::string classLabel = "Adventurer";
+                if (!charList.classes.empty()) {
+                    const int ci = std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1);
+                    classLabel = charList.classes[static_cast<std::size_t>(ci)].name;
+                }
+                SDL_SetRenderDrawColor(renderer, 185, 205, 235, 255);
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 82.0f, 1.0f, "Class (Tab): " + classLabel);
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 104.0f, 1.0f, "Hair (H) | Randomize (C)");
+
+                drawPanel(renderer, createBtnRect, 48, 120, 80, 245);
+                SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+                drawScaledDebugText(renderer, createBtnRect.x + 20.0f, createBtnRect.y + 13.0f, 1.0f, "[ Create (Enter) ]");
+            } else {
+                SDL_SetRenderDrawColor(renderer, 200, 215, 235, 255);
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 16.0f, 1.0f, "Up/Down: Select   Enter: Play");
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 36.0f, 1.0f, "N: Create Character   Esc: Quit");
+            }
+
+            const std::vector<protocol::PaperdollLayer>* previewLayers = &localBaseLayers;
+            int previewSpriteFallback = 0;
+            std::string previewSlotTag = "draft";
+            if (!creatingChar && !charList.characters.empty()) {
+                const int sIdx = std::clamp(selectedCharIdx, 0, static_cast<int>(charList.characters.size()) - 1);
+                const auto& selSlot = charList.characters[static_cast<std::size_t>(sIdx)];
+                SDL_SetRenderDrawColor(renderer, 235, 240, 255, 255);
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 68.0f, 1.0f, selSlot.name);
+                SDL_SetRenderDrawColor(renderer, 175, 195, 225, 255);
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 88.0f, 1.0f, "Lv." + std::to_string(selSlot.level) + " " + selSlot.className);
+                if (auto cit = cachedCharLayers.find(selSlot.id); cit != cachedCharLayers.end() && !cit->second.empty()) {
+                    previewLayers = &cit->second;
+                    previewSlotTag = "cached:" + selSlot.id;
+                } else if (selSlot.spriteId > 0 && assets->getSpriteSheet(selSlot.spriteId) != nullptr) {
+                    previewSpriteFallback = selSlot.spriteId;
+                    previewSlotTag = "sprite:" + selSlot.id + ":" + std::to_string(selSlot.spriteId);
+                }
+            }
+
+            if (previewSpriteFallback > 0) {
+                if (!previewTex || previewKey != previewSlotTag) {
+                    clearPreview();
+                    previewKey = previewSlotTag;
+                    if (const auto* sheet = assets->getSpriteSheet(previewSpriteFallback)) {
+                        const int cw = std::min(game.sprites.cellWidth, sheet->width);
+                        const int ch = std::min(game.sprites.cellHeight, sheet->height);
+                        const auto frame = sheet->crop(0, 0, cw, ch);
+                        previewTex = assets->createNearestTexture(frame);
+                    }
+                }
+                if (previewTex) {
+                    const float pw = static_cast<float>(game.sprites.cellWidth) * 2.0f;
+                    const float ph = static_cast<float>(game.sprites.cellHeight) * 2.0f;
+                    SDL_FRect dst{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
+                    SDL_RenderTexture(renderer, previewTex, nullptr, &dst);
+                }
+            } else if (!previewLayers->empty()) {
+                std::ostringstream keySs;
+                keySs << previewSlotTag << '|';
+                for (const auto& l : *previewLayers) {
+                    keySs << static_cast<int>(l.slot) << ':' << l.spriteId << ':' << (l.tintHex ? *l.tintHex : "") << ';';
+                }
+                if (!previewTex || previewKey != keySs.str()) {
+                    clearPreview();
+                    previewKey = keySs.str();
+                    const auto composed = render::PaperdollComposer::resolveCharacterLayers(
+                        *previewLayers, {}, protocol::Direction::DOWN
+                    );
+                    std::vector<render::RgbaBuffer> cells;
+                    std::vector<render::ComposedPixelLayer> pixelLayers;
+                    cells.reserve(composed.size());
+                    pixelLayers.reserve(composed.size());
+                    for (const auto& layer : composed) {
+                        if (const auto* sheet = assets->getPaperdollSheet(layer.spriteId)) {
+                            cells.push_back(sheet->crop(0, 0, game.sprites.cellWidth, game.sprites.cellHeight));
+                            pixelLayers.push_back(render::ComposedPixelLayer{layer.slot, &cells.back(), layer.tintHex, layer.glow});
+                        }
+                    }
+                    const auto frame = render::PaperdollComposer::composite(
+                        game.sprites.cellWidth, game.sprites.cellHeight, pixelLayers
+                    );
+                    previewTex = assets->createNearestTexture(frame);
+                }
+                if (previewTex) {
+                    const float pw = static_cast<float>(game.sprites.cellWidth) * 2.0f;
+                    const float ph = static_cast<float>(game.sprites.cellHeight) * 2.0f;
+                    SDL_FRect dst{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
+                    SDL_RenderTexture(renderer, previewTex, nullptr, &dst);
+                }
+            }
+        } else {
+            auto bubbleFor = [&](const std::string& id) -> std::string {
+                auto it = worldState.speechBubbles.find(id);
+                if (it == worldState.speechBubbles.end()) return {};
+                if (nowMs >= it->second.expiresMs) return {};
+                return it->second.text;
+            };
+
+            std::vector<render::RenderEntity> entities;
+            if (online && !worldState.localCharacterId.empty()) {
+                for (const auto& [id, pe] : worldState.players) {
+                    const bool isLocal = (id == worldState.localCharacterId);
+                    float castProg = -1.0f;
+                    if (pe.castingSpellId > 0 && pe.castTotalTicks > 0) {
+                        castProg = std::clamp(1.0f - static_cast<float>(pe.castRemainingTicks) / static_cast<float>(pe.castTotalTicks), 0.0f, 1.0f);
+                    }
+                    entities.push_back(render::RenderEntity{
+                        id,
+                        pe.name,
+                        pe.spriteId,
+                        isLocal ? localTileX : pe.visX,
+                        isLocal ? localTileY : pe.visY,
+                        isLocal ? localDir : pe.direction,
+                        isLocal ? localMoving : pe.moving,
+                        isLocal ? (nowMs < attackUntilMs) : false,
+                        pe.hp,
+                        pe.maxHp,
+                        pe.paperdollLayers.empty() && isLocal ? localBaseLayers : pe.paperdollLayers,
+                        bubbleFor(id),
+                        isLocal ? (pe.isGhost || worldState.localIsGhost) : pe.isGhost,
+                        castProg,
+                        isLocal ? attackStartMs : 0ULL,
+                        isLocal ? (nowMs < pickupUntilMs) : false,
+                        isLocal ? pickupStartMs : 0ULL
+                    });
+                }
+                for (const auto& [nid, ne] : worldState.npcs) {
+                    if (!ne.alive) continue;
+                    entities.push_back(render::RenderEntity{
+                        nid, resolveNpcName(ne.name, ne.npcId), resolveNpcSprite(ne.spriteId, ne.npcId),
+                        ne.visX, ne.visY, ne.direction, ne.moving, false, ne.hp, ne.maxHp, {}, bubbleFor(nid)
+                    });
+                }
+                for (const auto& sm : worldState.seamMaps) {
+                    auto oit = worldState.neighborOffsets.find(sm.mapId);
+                    if (oit == worldState.neighborOffsets.end()) continue;
+                    const float odx = static_cast<float>(oit->second.dx);
+                    const float ody = static_cast<float>(oit->second.dy);
+                    for (const auto& sp : sm.players) {
+                        const float px = (sp.position.subPixel ? sp.position.pixelX / 32.0f : static_cast<float>(sp.position.tileX)) + odx;
+                        const float py = (sp.position.subPixel ? sp.position.pixelY / 32.0f : static_cast<float>(sp.position.tileY)) + ody;
+                        entities.push_back(render::RenderEntity{
+                            sp.characterId, sp.name, sp.spriteId, px, py, sp.position.direction, false, false, sp.hp, sp.maxHp, sp.paperdollLayers, {}, sp.isGhost
+                        });
+                    }
+                    for (const auto& sn : sm.npcs) {
+                        if (!sn.alive) continue;
+                        const float nx = (sn.subPixel ? sn.pixelX / 32.0f : static_cast<float>(sn.tileX)) + odx;
+                        const float ny = (sn.subPixel ? sn.pixelY / 32.0f : static_cast<float>(sn.tileY)) + ody;
+                        entities.push_back(render::RenderEntity{
+                            sn.instanceId, resolveNpcName(sn.name, sn.npcId), resolveNpcSprite(sn.spriteId, sn.npcId),
+                            nx, ny, sn.direction, false, false, sn.hp, sn.maxHp, {}, {}
+                        });
+                    }
+                }
+            } else {
+                entities.push_back(render::RenderEntity{
+                    "local", "OfflineHero", 1, localTileX, localTileY, localDir, localMoving, (nowMs < attackUntilMs), 100, 100, localBaseLayers, {}, false, -1.0f, attackStartMs, (nowMs < pickupUntilMs), pickupStartMs
+                });
+            }
+
+            std::vector<render::NeighborMapDraw> nbDraws;
+            for (const auto& [nbId, off] : worldState.neighborOffsets) {
+                if (nbId <= 0 || nbId == map.id) continue;
+                auto cit = neighborMapCache.find(nbId);
+                if (cit == neighborMapCache.end()) {
+                    world::MapDefinition nbMap;
+                    try {
+                        nbMap = world::loadMapDefinition(formatMapPath(gameDir, nbId));
+                    } catch (...) {}
+                    cit = neighborMapCache.emplace(nbId, std::move(nbMap)).first;
+                }
+                if (cit->second.width > 0) {
+                    nbDraws.push_back(render::NeighborMapDraw{&cit->second, off.dx, off.dy});
+                }
+            }
+
+            const float density = SDL_GetWindowDisplayScale(window);
+            const int zoomScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
+            render::RenderWorldExtras extras{
+                &worldState.groundItems,
+                &worldState.projectiles,
+                &worldState.floatingTexts,
+                &worldState.bossTelegraphs,
+                &worldState.skillEffects,
+                &worldState.healthOrbs,
+                &worldState.resources,
+                &worldState.activeAnimations,
+                &animationCatalog,
+                &worldState.worldObjects,
+                &worldState.questGuides,
+                selectedTargetId,
+                uiFont.get(),
+                &nbDraws,
+                &itemCatalog
+            };
+            mapRenderer->render(renderer, map, game.sprites, localTileX, localTileY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
+
+            // Top-left RPG Unit Frame (Player Portrait, Name, Level, Vitals, XP, Currency, Stat Pts)
+            const auto* lp = worldState.localPlayer();
+            if (lp && !lp->paperdollLayers.empty() && !worldState.localCharacterId.empty()) {
+                cachedCharLayers[worldState.localCharacterId] = lp->paperdollLayers;
+#ifdef __EMSCRIPTEN__
+                nlohmann::json arr = nlohmann::json::array();
+                for (const auto& l : lp->paperdollLayers) {
+                    if (l.slot == protocol::PaperdollSlot::TOOL) continue;
+                    nlohmann::json jl = {{"slot", static_cast<int>(l.slot)}, {"spriteId", l.spriteId}};
+                    if (l.tintHex.has_value()) jl["tintHex"] = *l.tintHex;
+                    arr.push_back(std::move(jl));
+                }
+                const std::string dump = arr.dump();
+                if (cachedCharLayerJson[worldState.localCharacterId] != dump) {
+                    cachedCharLayerJson[worldState.localCharacterId] = dump;
+                    EM_ASM({
+                        try {
+                            localStorage.setItem('morgana_char_layers_' + UTF8ToString($0), UTF8ToString($1));
+                        } catch (e) {}
+                    }, worldState.localCharacterId.c_str(), dump.c_str());
+                }
+#endif
+            }
+            const std::string heroName = (lp && !lp->name.empty()) ? lp->name : (online ? username : "OfflineHero");
+            const int lvl = online ? worldState.localLevel : 1;
+            const long long xp = online ? worldState.localXp : 0;
+            const int curMoney = (online && currencyItemId > 0) ? worldState.countItem(currencyItemId) : 0;
+            const int vitalCount = game.vitals.empty() ? 2 : std::min(4, static_cast<int>(game.vitals.size()));
+            const bool showUnitHint = !touchControlsVisible || (worldState.unspentStatPoints > 0);
+            const float unitFrameH = (showUnitHint ? 62.0f : 48.0f) + static_cast<float>(vitalCount) * 16.0f;
+
+            drawPanel(renderer, SDL_FRect{10.0f, 10.0f, 268.0f, unitFrameH}, 12, 16, 26, 205);
+
+            // Player Portrait Icon (click opens Character window)
+            const SDL_FRect portraitR{16.0f, 16.0f, 48.0f, 48.0f};
+            drawPanel(renderer, portraitR, 20, 28, 44, 240);
+            const auto& portraitLayers = (lp && !lp->paperdollLayers.empty()) ? lp->paperdollLayers : localBaseLayers;
+            if (!portraitLayers.empty()) {
+                std::ostringstream keySs;
+                for (const auto& l : portraitLayers) {
+                    keySs << static_cast<int>(l.slot) << ':' << l.spriteId << ':' << (l.tintHex ? *l.tintHex : "") << ';';
+                }
+                if (!previewTex || previewKey != keySs.str()) {
+                    clearPreview();
+                    previewKey = keySs.str();
+                    const auto composed = render::PaperdollComposer::resolveCharacterLayers(
+                        portraitLayers, {}, protocol::Direction::DOWN
+                    );
+                    std::vector<render::RgbaBuffer> cells;
+                    std::vector<render::ComposedPixelLayer> pixelLayers;
+                    cells.reserve(composed.size());
+                    pixelLayers.reserve(composed.size());
+                    for (const auto& layer : composed) {
+                        if (const auto* sheet = assets->getPaperdollSheet(layer.spriteId)) {
+                            cells.push_back(sheet->crop(0, 0, game.sprites.cellWidth, game.sprites.cellHeight));
+                            pixelLayers.push_back(render::ComposedPixelLayer{layer.slot, &cells.back(), layer.tintHex, layer.glow});
+                        }
+                    }
+                    const auto frame = render::PaperdollComposer::composite(
+                        game.sprites.cellWidth, game.sprites.cellHeight, pixelLayers
+                    );
+                    previewTex = assets->createNearestTexture(frame);
+                }
+                if (previewTex) {
+                    const SDL_FRect src{8.0f, 0.0f, 48.0f, 48.0f};
+                    const SDL_FRect dst{portraitR.x + 2.0f, portraitR.y + 2.0f, 44.0f, 44.0f};
+                    SDL_RenderTexture(renderer, previewTex, &src, &dst);
+                }
+            }
+            SDL_SetRenderDrawColor(renderer, 212, 166, 86, 220);
+            SDL_RenderRect(renderer, &portraitR);
+
+            SDL_SetRenderDrawColor(renderer, worldState.localIsGhost ? 175 : 242, worldState.localIsGhost ? 200 : 246, 255, 255);
+            drawScaledDebugText(renderer, 72.0f, 18.0f, 1.0f, heroName + "  Lv." + std::to_string(lvl) + (worldState.localIsGhost ? " [GHOST]" : ""));
+
+            auto drawVitalBar = [&](float y, int cur, int maxV, Uint8 r, Uint8 g, Uint8 b, const std::string& label) {
+                const float ratio = std::clamp(static_cast<float>(cur) / static_cast<float>(std::max(1, maxV)), 0.0f, 1.0f);
+                SDL_SetRenderDrawColor(renderer, 18, 22, 32, 235);
+                SDL_FRect bg{72.0f, y, 196.0f, 13.0f};
+                SDL_RenderFillRect(renderer, &bg);
+                SDL_SetRenderDrawColor(renderer, r, g, b, 235);
+                SDL_FRect fg{72.0f, y, 196.0f * ratio, 13.0f};
+                SDL_RenderFillRect(renderer, &fg);
+                SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
+                drawScaledDebugText(renderer, 78.0f, y + 2.0f, 1.0f, label);
+            };
+            if (game.vitals.empty()) {
+                drawVitalBar(34.0f, online ? worldState.localHp : 100, online ? worldState.localMaxHp : 100, 208, 48, 56,
+                             "HP " + std::to_string(online ? worldState.localHp : 100) + "/" + std::to_string(online ? worldState.localMaxHp : 100));
+                drawVitalBar(50.0f, online ? worldState.localMp : 20, online ? worldState.localMaxMp : 20, 44, 112, 218,
+                             "MP " + std::to_string(online ? worldState.localMp : 20) + "/" + std::to_string(online ? worldState.localMaxMp : 20));
+            } else {
+                for (int i = 0; i < vitalCount; ++i) {
+                    const auto& vd = game.vitals[static_cast<std::size_t>(i)];
+                    int cur = 100, maxV = 100;
+                    if (online) {
+                        if (auto vit = worldState.vitals.find(vd.id); vit != worldState.vitals.end()) {
+                            cur = vit->second.cur;
+                            maxV = std::max(1, vit->second.max);
+                        } else if (vd.id == "hp") {
+                            cur = worldState.localHp; maxV = std::max(1, worldState.localMaxHp);
+                        } else if (vd.id == "mp") {
+                            cur = worldState.localMp; maxV = std::max(1, worldState.localMaxMp);
+                        } else if (vd.id == "stamina") {
+                            cur = worldState.localStamina; maxV = std::max(1, worldState.localMaxStamina);
+                        }
+                    }
+                    Uint8 vr = 208, vg = 48, vb = 56;
+                    parseHexColor(vd.colorHex, vr, vg, vb);
+                    drawVitalBar(34.0f + static_cast<float>(i) * 16.0f, cur, maxV, vr, vg, vb,
+                                 vd.shortName + " " + std::to_string(cur) + "/" + std::to_string(maxV));
+                }
+            }
+            const float xpY = 36.0f + static_cast<float>(vitalCount) * 16.0f;
+            SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
+            drawScaledDebugText(renderer, 72.0f, xpY, 1.0f, "XP " + std::to_string(xp) + "  " + currencyName + ": " + std::to_string(curMoney));
+            if (worldState.unspentStatPoints > 0) {
+                SDL_SetRenderDrawColor(renderer, 120, 245, 150, 255);
+                drawScaledDebugText(renderer, 72.0f, xpY + 14.0f, 1.0f, "+" + std::to_string(worldState.unspentStatPoints) + " Stat Pts [P]");
+            } else if (!touchControlsVisible) {
+                SDL_SetRenderDrawColor(renderer, 145, 168, 202, 255);
+                drawScaledDebugText(renderer, 72.0f, xpY + 14.0f, 1.0f, "[P] Character  [I] Bag");
+            }
+            if (online && (worldState.momentum > 0 || worldState.empoweredTicks > 0)) {
+                const float momY = 14.0f + unitFrameH;
+                drawPanel(renderer, SDL_FRect{10.0f, momY, 268.0f, 20.0f}, 12, 16, 26, 205);
+                const float mRatio = worldState.empoweredTicks > 0 ? 1.0f : std::clamp(static_cast<float>(worldState.momentum) / 100.0f, 0.0f, 1.0f);
+                SDL_SetRenderDrawColor(renderer, worldState.empoweredTicks > 0 ? 255 : 235, worldState.empoweredTicks > 0 ? 215 : 145, 40, 235);
+                SDL_FRect mFg{16.0f, momY + 4.0f, 228.0f * mRatio, 12.0f};
+                SDL_RenderFillRect(renderer, &mFg);
+                SDL_SetRenderDrawColor(renderer, 255, 250, 235, 255);
+                const std::string mLabel = worldState.empoweredTicks > 0 ? "EMPOWERED!" : ("MOMENTUM " + std::to_string(worldState.momentum) + "%");
+                drawScaledDebugText(renderer, 22.0f, momY + 6.0f, 1.0f, mLabel);
+            }
+
+            // Top-center map & online status pill
+            std::ostringstream statusSs;
+            statusSs << (online ? (ws.isActive() ? "Online" : "Disconnected") : "Offline")
+                     << " | " << (map.name.empty() ? ("Map " + std::to_string(map.id)) : map.name)
+                     << " (" << static_cast<int>(std::floor(localTileX + 0.5f)) << "," << static_cast<int>(std::floor(localTileY + 0.5f)) << ")";
+            const std::string statusText = statusSs.str();
+            const float statusW = std::min(static_cast<float>(sw) - 300.0f, static_cast<float>(statusText.size()) * 8.0f + 20.0f);
+            if (statusW > 120.0f) {
+                const float sx = std::max(286.0f, (static_cast<float>(sw) - statusW) * 0.5f);
+                drawPanel(renderer, SDL_FRect{sx, 10.0f, statusW, 24.0f}, 12, 16, 26, 195);
+                SDL_SetRenderDrawColor(renderer, 224, 234, 250, 255);
+                drawScaledDebugText(renderer, sx + 10.0f, 18.0f, 1.0f, statusText);
+            }
+
+            // Target Unit Frame
+            if (online && !selectedTargetId.empty()) {
+                std::string tName;
+                int tHp = 0, tMaxHp = 0;
+                if (auto nit = worldState.npcs.find(selectedTargetId); nit != worldState.npcs.end() && nit->second.alive) {
+                    tName = resolveNpcName(nit->second.name, nit->second.npcId);
+                    tHp = nit->second.hp;
+                    tMaxHp = std::max(1, nit->second.maxHp);
+                } else if (auto pit = worldState.players.find(selectedTargetId); pit != worldState.players.end()) {
+                    tName = pit->second.name;
+                    tHp = pit->second.hp;
+                    tMaxHp = std::max(1, pit->second.maxHp);
+                } else {
+                    selectedTargetId.clear();
+                }
+                if (!selectedTargetId.empty()) {
+                    const float tfX = 286.0f;
+                    const float tfY = 40.0f;
+                    const float tfW = 196.0f;
+                    const float tfH = 42.0f;
+                    drawPanel(renderer, SDL_FRect{tfX, tfY, tfW, tfH}, 14, 18, 28, 215);
+                    SDL_SetRenderDrawColor(renderer, 255, 225, 145, 255);
+                    drawScaledDebugText(renderer, tfX + 10.0f, tfY + 6.0f, 1.0f, tName);
+                    const float barW = tfW - 16.0f;
+                    const float tRatio = std::clamp(static_cast<float>(tHp) / static_cast<float>(tMaxHp), 0.0f, 1.0f);
+                    SDL_SetRenderDrawColor(renderer, 18, 22, 32, 235);
+                    SDL_FRect tBg{tfX + 8.0f, tfY + 22.0f, barW, 13.0f};
+                    SDL_RenderFillRect(renderer, &tBg);
+                    SDL_SetRenderDrawColor(renderer, 210, 52, 60, 235);
+                    SDL_FRect tFg{tfX + 8.0f, tfY + 22.0f, barW * tRatio, 13.0f};
+                    SDL_RenderFillRect(renderer, &tFg);
+                    SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
+                    drawScaledDebugText(renderer, tfX + 14.0f, tfY + 24.0f, 1.0f, "HP " + std::to_string(tHp) + "/" + std::to_string(tMaxHp));
+                }
+            }
+
+            // Top-center RPG Toasts & New-Player Tips
+            if (!worldState.toasts.empty()) {
+                float ty = 90.0f;
+                for (const auto& t : worldState.toasts) {
+                    const std::string msg = t.title.empty() ? t.text : (t.title + ": " + t.text);
+                    const float tw = std::min(static_cast<float>(sw) - 40.0f, std::max(220.0f, static_cast<float>(msg.size()) * 8.0f + 24.0f));
+                    const float tx = (static_cast<float>(sw) - tw) * 0.5f;
+                    drawPanel(renderer, SDL_FRect{tx, ty, tw, 24.0f}, 14, 20, 32, 225);
+                    if (t.kind == "WARNING") SDL_SetRenderDrawColor(renderer, 255, 130, 130, 255);
+                    else if (t.kind == "GOOD" || t.kind == "LEVEL") SDL_SetRenderDrawColor(renderer, 250, 225, 110, 255);
+                    else SDL_SetRenderDrawColor(renderer, 145, 215, 255, 255);
+                    drawScaledDebugText(renderer, tx + 12.0f, ty + 8.0f, 1.0f, msg);
+                    ty += 28.0f;
+                }
+            }
+
+            // Bottom-left chat log & input bar
+            const int maxChatLines = touchControlsVisible ? 3 : 6;
+            std::vector<std::size_t> visibleChatIdx;
+            if (!worldState.chatLog.empty()) {
+                const std::size_t n = worldState.chatLog.size();
+                const std::size_t begin = (n > static_cast<std::size_t>(maxChatLines)) ? (n - static_cast<std::size_t>(maxChatLines)) : 0;
+                for (std::size_t i = begin; i < n; ++i) {
+                    if (!ephemeralChat || chatOpen || (nowMs >= worldState.chatLog[i].receivedMs && (nowMs - worldState.chatLog[i].receivedMs) < 8000ULL)) {
+                        visibleChatIdx.push_back(i);
+                    }
+                }
+            }
+            const int chatLines = static_cast<int>(visibleChatIdx.size());
+            const float chatBoxW = touchControlsVisible
+                ? std::min(300.0f, static_cast<float>(sw) * 0.42f)
+                : std::min(420.0f, static_cast<float>(sw) - 20.0f);
+            const float chatFooterH = chatOpen ? 30.0f : (touchControlsVisible ? 8.0f : 22.0f);
+            const float chatBoxH = static_cast<float>(chatLines) * 16.0f + chatFooterH;
+            const float chatY = touchControlsVisible
+                ? std::max(132.0f, static_cast<float>(sh) - 168.0f - chatBoxH)
+                : (static_cast<float>(sh) - chatBoxH - 10.0f);
+            if (chatLines > 0 || chatOpen) {
+                float boxAlphaF = 1.0f;
+                if (ephemeralChat && !chatOpen && !visibleChatIdx.empty()) {
+                    const auto& newest = worldState.chatLog[visibleChatIdx.back()];
+                    const std::uint64_t age = (nowMs >= newest.receivedMs) ? (nowMs - newest.receivedMs) : 0ULL;
+                    if (age > 6000ULL) boxAlphaF = std::clamp(static_cast<float>(8000ULL - age) / 2000.0f, 0.0f, 1.0f);
+                }
+                drawPanel(renderer, SDL_FRect{10.0f, chatY, chatBoxW, chatBoxH}, 10, 14, 22, static_cast<Uint8>(185.0f * boxAlphaF));
+                int rowIdx = 0;
+                const std::size_t maxChars = touchControlsVisible ? 34 : 52;
+                for (const std::size_t idx : visibleChatIdx) {
+                    const auto& entry = worldState.chatLog[idx];
+                    float lineAlphaF = 1.0f;
+                    if (ephemeralChat && !chatOpen) {
+                        const std::uint64_t age = (nowMs >= entry.receivedMs) ? (nowMs - entry.receivedMs) : 0ULL;
+                        if (age > 6000ULL) lineAlphaF = std::clamp(static_cast<float>(8000ULL - age) / 2000.0f, 0.0f, 1.0f);
+                    }
+                    std::string line = entry.sender.empty() ? entry.message : (entry.sender + ": " + entry.message);
+                    if (line.size() > maxChars) line = line.substr(0, maxChars - 3) + "...";
+                    Uint8 cr = 225, cg = 235, cb = 250;
+                    parseHexColor(entry.colorHex, cr, cg, cb);
+                    SDL_SetRenderDrawColor(renderer, cr, cg, cb, static_cast<Uint8>(255.0f * lineAlphaF));
+                    drawScaledDebugText(renderer, 18.0f, chatY + 8.0f + static_cast<float>(rowIdx) * 16.0f, 1.0f, line);
+                    ++rowIdx;
+                }
+                if (chatOpen) {
+                    SDL_SetRenderDrawColor(renderer, 255, 242, 170, 255);
+                    drawScaledDebugText(
+                        renderer,
+                        18.0f,
+                        chatY + 8.0f + static_cast<float>(chatLines) * 16.0f,
+                        1.0f,
+                        "[" + std::string(kChatChannels[chatChannelIdx % 4]) + "] > " + chatDraft + "_"
+                    );
+                } else if (!touchControlsVisible) {
+                    SDL_SetRenderDrawColor(renderer, 140, 158, 188, static_cast<Uint8>(255.0f * boxAlphaF));
+                    drawScaledDebugText(renderer, 18.0f, chatY + 6.0f + static_cast<float>(chatLines) * 16.0f, 1.0f, "[Enter: Chat | E: Use | I: Bag | Space: Atk]");
+                }
+            }
+
+            // Right-side Inventory Panel
+            if (inventoryOpen) {
+                drawPanel(renderer, invRect, 14, 18, 30, 235);
+                SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
+                drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + 14.0f, 1.0f, "Inventory");
+                drawPanel(renderer, invSortRect, 34, 52, 82, 235);
+                SDL_SetRenderDrawColor(renderer, 220, 235, 255, 255);
+                drawScaledDebugText(renderer, invSortRect.x + 9.0f, invSortRect.y + 8.0f, 1.0f, "Sort");
+                drawPanel(renderer, invCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, invCloseRect.x + 10.0f, invCloseRect.y + 8.0f, 1.0f, "Close");
+
+                const float gridX = invRect.x + 16.0f;
+                const float gridY = invRect.y + 40.0f;
+                for (int i = 0; i < 20; ++i) {
+                    const int col = i % 5;
+                    const int row = i / 5;
+                    const SDL_FRect slotRect{gridX + col * 52.0f, gridY + row * 52.0f, 46.0f, 46.0f};
+                    const bool sel = (i == selectedInvSlot);
+                    drawPanel(renderer, slotRect, sel ? 48 : 20, sel ? 68 : 26, sel ? 102 : 42, 240);
+                    if (i < static_cast<int>(worldState.inventorySlots.size()) &&
+                        worldState.inventorySlots[static_cast<std::size_t>(i)].has_value()) {
+                        const auto& slot = *worldState.inventorySlots[static_cast<std::size_t>(i)];
+                        auto it = itemCatalog.find(slot.itemId);
+                        if (it != itemCatalog.end()) {
+                            if (SDL_Texture* iconTex = assets->getIcon(it->second.iconId)) {
+                                SDL_FRect dst{slotRect.x + 5.0f, slotRect.y + 5.0f, 36.0f, 36.0f};
+                                SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                            }
+                        }
+                        if (slot.amount > 1) {
+                            SDL_SetRenderDrawColor(renderer, 255, 240, 170, 255);
+                            drawScaledDebugText(renderer, slotRect.x + 4.0f, slotRect.y + 34.0f, 1.0f, "x" + std::to_string(slot.amount));
+                        }
+                        if (slot.plus > 0) {
+                            SDL_SetRenderDrawColor(renderer, 140, 235, 255, 255);
+                            drawScaledDebugText(renderer, slotRect.x + 4.0f, slotRect.y + 4.0f, 1.0f, "+" + std::to_string(slot.plus));
+                        }
+                    }
+                }
+
+                if (selectedInvSlot >= 0 && selectedInvSlot < static_cast<int>(worldState.inventorySlots.size()) &&
+                    worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)].has_value()) {
+                    const auto& slot = *worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)];
+                    auto it = itemCatalog.find(slot.itemId);
+                    const std::string itemName = (it != itemCatalog.end()) ? it->second.name : ("Item #" + std::to_string(slot.itemId));
+                    const int price = (it != itemCatalog.end()) ? it->second.price : 0;
+                    SDL_SetRenderDrawColor(renderer, 235, 242, 255, 255);
+                    drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + invRect.h - 66.0f, 1.0f, itemName + " (" + std::to_string(price) + "g)");
+                    drawPanel(renderer, invUseRect, 40, 108, 72, 245);
+                    SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+                    drawScaledDebugText(renderer, invUseRect.x + (invActionSplit ? 12.0f : 16.0f), invUseRect.y + 12.0f, 1.0f, invActionSplit ? "Use/Eq" : "Use / Equip");
+                    if (shopOpen || bankOpen || guildBankOpen) {
+                        const bool dep = (bankOpen || guildBankOpen);
+                        drawPanel(renderer, invSellRect, dep ? 46 : 138, dep ? 92 : 102, dep ? 148 : 34, 245);
+                        SDL_SetRenderDrawColor(renderer, 255, 248, 220, 255);
+                        drawScaledDebugText(renderer, invSellRect.x + (dep ? 10.0f : 20.0f), invSellRect.y + 12.0f, 1.0f, dep ? "Deposit" : "Sell");
+                    }
+                    drawPanel(renderer, invDropRect, 118, 46, 52, 245);
+                    SDL_SetRenderDrawColor(renderer, 255, 235, 235, 255);
+                    drawScaledDebugText(renderer, invDropRect.x + 22.0f, invDropRect.y + 12.0f, 1.0f, "Drop");
+                }
+            }
+
+            // Left-side Character & Equipment Sheet
+            if (characterOpen) {
+                drawPanel(renderer, charRect, 14, 18, 30, 238);
+                SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
+                drawScaledDebugText(renderer, charRect.x + 14.0f, charRect.y + 14.0f, 1.0f, "Character & Gear");
+                drawPanel(renderer, charCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, charCloseRect.x + 10.0f, charCloseRect.y + 8.0f, 1.0f, "Close");
+
+                const int attrCount = std::min(6, static_cast<int>(game.attributes.size()));
+                for (int i = 0; i < attrCount; ++i) {
+                    const auto& ad = game.attributes[static_cast<std::size_t>(i)];
+                    const float ry = charRect.y + 44.0f + static_cast<float>(i) * 24.0f;
+                    const int val = worldState.attributes.contains(ad.id) ? worldState.attributes.at(ad.id) : ad.base;
+                    SDL_SetRenderDrawColor(renderer, 215, 228, 248, 255);
+                    drawScaledDebugText(renderer, charRect.x + 14.0f, ry + 4.0f, 1.0f, ad.shortName + ": " + std::to_string(val));
+                    if (ad.allocatable && worldState.unspentStatPoints > 0) {
+                        const SDL_FRect plusBtn{charRect.x + 122.0f, ry - 2.0f, 28.0f, 20.0f};
+                        drawPanel(renderer, plusBtn, 40, 108, 72, 245);
+                        SDL_SetRenderDrawColor(renderer, 240, 255, 240, 255);
+                        drawScaledDebugText(renderer, plusBtn.x + 10.0f, plusBtn.y + 6.0f, 1.0f, "+");
+                    }
+                }
+                SDL_SetRenderDrawColor(renderer, 150, 225, 175, 255);
+                drawScaledDebugText(renderer, charRect.x + 14.0f, charRect.y + 48.0f + static_cast<float>(attrCount) * 24.0f, 1.0f, "Pts: " + std::to_string(worldState.unspentStatPoints));
+
+                const float eqX = charRect.x + 162.0f;
+                const float eqY = charRect.y + 42.0f;
+                const int eqCount = std::min(12, static_cast<int>(game.equipmentSlots.size()));
+                for (int i = 0; i < eqCount; ++i) {
+                    const auto& es = game.equipmentSlots[static_cast<std::size_t>(i)];
+                    const int col = i % 3;
+                    const int row = i / 3;
+                    const SDL_FRect slotRect{eqX + static_cast<float>(col) * 48.0f, eqY + static_cast<float>(row) * 48.0f, 44.0f, 44.0f};
+                    const bool sel = (selectedEquipSlot == es.id);
+                    drawPanel(renderer, slotRect, sel ? 48 : 20, sel ? 68 : 26, sel ? 102 : 42, 240);
+                    auto eqIt = worldState.equipped.find(es.id);
+                    if (eqIt != worldState.equipped.end()) {
+                        if (auto itemIt = itemCatalog.find(eqIt->second.itemId); itemIt != itemCatalog.end()) {
+                            if (SDL_Texture* iconTex = assets->getIcon(itemIt->second.iconId)) {
+                                SDL_FRect dst{slotRect.x + 4.0f, slotRect.y + 4.0f, 36.0f, 36.0f};
+                                SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                            }
+                        }
+                    } else {
+                        SDL_SetRenderDrawColor(renderer, 115, 130, 158, 255);
+                        drawScaledDebugText(renderer, slotRect.x + 9.0f, slotRect.y + 18.0f, 1.0f, es.label.substr(0, 3));
+                    }
+                }
+
+                if (!selectedEquipSlot.empty()) {
+                    auto eqIt = worldState.equipped.find(selectedEquipSlot);
+                    if (eqIt != worldState.equipped.end()) {
+                        auto itemIt = itemCatalog.find(eqIt->second.itemId);
+                        const std::string ename = (itemIt != itemCatalog.end()) ? itemIt->second.name : ("Item #" + std::to_string(eqIt->second.itemId));
+                        SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
+                        drawScaledDebugText(renderer, charRect.x + 14.0f, charRect.y + charRect.h - 32.0f, 1.0f, ename);
+                        drawPanel(renderer, charUnequipRect, 118, 52, 56, 245);
+                        SDL_SetRenderDrawColor(renderer, 255, 235, 235, 255);
+                        drawScaledDebugText(renderer, charUnequipRect.x + 16.0f, charUnequipRect.y + 10.0f, 1.0f, "Unequip");
+                    } else {
+                        SDL_SetRenderDrawColor(renderer, 150, 168, 196, 255);
+                        drawScaledDebugText(renderer, charRect.x + 14.0f, charRect.y + charRect.h - 32.0f, 1.0f, selectedEquipSlot + ": (empty)");
+                    }
+                }
+                const SDL_FRect afkBtn{charRect.x + 14.0f, charRect.y + charRect.h - 72.0f, 128.0f, 26.0f};
+                drawPanel(renderer, afkBtn, worldState.localAfkTraining ? 44 : 32, worldState.localAfkTraining ? 112 : 44, worldState.localAfkTraining ? 74 : 68, 240);
+                SDL_SetRenderDrawColor(renderer, 235, 245, 255, 255);
+                drawScaledDebugText(renderer, afkBtn.x + 12.0f, afkBtn.y + 7.0f, 1.0f, worldState.localAfkTraining ? "AFK Train: ON" : "AFK Train: OFF");
+            }
+
+            // NPC Shop Panel
+            if (shopOpen) {
+                drawPanel(renderer, shopRect, 14, 18, 30, 242);
+                const auto sit = shopCatalog.find(worldState.activeShopId);
+                const std::string shopTitle = (sit != shopCatalog.end() && !sit->second.name.empty())
+                    ? sit->second.name
+                    : ("Shop #" + std::to_string(worldState.activeShopId));
+                SDL_SetRenderDrawColor(renderer, 250, 215, 115, 255);
+                drawScaledDebugText(renderer, shopRect.x + 14.0f, shopRect.y + 14.0f, 1.0f, shopTitle);
+                const bool hasBuyback = (worldState.buybackShopId == worldState.activeShopId && !worldState.shopBuybacks.empty());
+                if (hasBuyback) {
+                    drawPanel(renderer, shopBuybackBtnRect, shopBuybackTab ? 68 : 45, shopBuybackTab ? 98 : 64, shopBuybackTab ? 142 : 96, 235);
+                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                    drawScaledDebugText(renderer, shopBuybackBtnRect.x + 8.0f, shopBuybackBtnRect.y + 8.0f, 1.0f, shopBuybackTab ? "Shop" : "Buyback");
+                }
+                drawPanel(renderer, shopBagRect, 45, 64, 96, 235);
+                SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                drawScaledDebugText(renderer, shopBagRect.x + 12.0f, shopBagRect.y + 8.0f, 1.0f, "Bag");
+                drawPanel(renderer, shopCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, shopCloseRect.x + 10.0f, shopCloseRect.y + 8.0f, 1.0f, "Close");
+
+                const int shopCurrencyId = (sit != shopCatalog.end() && sit->second.currencyItemId > 0)
+                    ? sit->second.currencyItemId
+                    : currencyItemId;
+                const auto curIt = itemCatalog.find(shopCurrencyId);
+                const std::string shopCurName = (curIt != itemCatalog.end() && !curIt->second.name.empty()) ? curIt->second.name : currencyName;
+                SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
+                drawScaledDebugText(renderer, shopRect.x + 14.0f, shopRect.y + 38.0f, 1.0f,
+                                    "Your " + shopCurName + ": " + std::to_string(shopCurrencyId > 0 ? worldState.countItem(shopCurrencyId) : 0));
+
+                if (shopBuybackTab && hasBuyback) {
+                    const int total = static_cast<int>(worldState.shopBuybacks.size());
+                    const int pageSize = 6;
+                    for (int row = 0; row < pageSize; ++row) {
+                        const int entryIdx = shopScrollOffset + row;
+                        if (entryIdx >= total) break;
+                        const auto& be = worldState.shopBuybacks[static_cast<std::size_t>(entryIdx)];
+                        const float ry = shopRect.y + 64.0f + static_cast<float>(row) * 40.0f;
+                        drawPanel(renderer, SDL_FRect{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f}, 22, 28, 44, 235);
+                        auto iit = itemCatalog.find(be.stack.itemId);
+                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(be.stack.itemId));
+                        if (iit != itemCatalog.end()) {
+                            if (SDL_Texture* iconTex = assets->getIcon(iit->second.iconId)) {
+                                SDL_FRect dst{shopRect.x + 18.0f, ry + 4.0f, 28.0f, 28.0f};
+                                SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                            }
+                        }
+                        SDL_SetRenderDrawColor(renderer, 236, 242, 255, 255);
+                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 7.0f, 1.0f, iname + (be.stack.amount > 1 ? (" x" + std::to_string(be.stack.amount)) : ""));
+                        SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
+                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 1.0f, std::to_string(be.price));
+
+                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 74.0f, ry + 4.0f, 60.0f, 28.0f};
+                        drawPanel(renderer, buyBtn, 40, 108, 72, 245);
+                        SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+                        drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, "Buy");
+                    }
+                } else if (sit != shopCatalog.end()) {
+                    const auto& shop = sit->second;
+                    const int total = static_cast<int>(shop.entries.size());
+                    const int pageSize = 6;
+                    for (int row = 0; row < pageSize; ++row) {
+                        const int entryIdx = shopScrollOffset + row;
+                        if (entryIdx >= total) break;
+                        const auto& entry = shop.entries[static_cast<std::size_t>(entryIdx)];
+                        const float ry = shopRect.y + 64.0f + static_cast<float>(row) * 40.0f;
+                        drawPanel(renderer, SDL_FRect{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f}, 22, 28, 44, 235);
+                        auto iit = itemCatalog.find(entry.itemId);
+                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(entry.itemId));
+                        const int basePrice = (iit != itemCatalog.end()) ? iit->second.price : 1;
+                        const int cost = (entry.priceOverride > 0) ? entry.priceOverride : std::max(1, basePrice * shop.buyRatePercent / 100);
+                        if (iit != itemCatalog.end()) {
+                            if (SDL_Texture* iconTex = assets->getIcon(iit->second.iconId)) {
+                                SDL_FRect dst{shopRect.x + 18.0f, ry + 4.0f, 28.0f, 28.0f};
+                                SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                            }
+                        }
+                        SDL_SetRenderDrawColor(renderer, 236, 242, 255, 255);
+                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 7.0f, 1.0f, iname);
+                        SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
+                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 1.0f, std::to_string(cost) + "g");
+
+                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 74.0f, ry + 4.0f, 60.0f, 28.0f};
+                        drawPanel(renderer, buyBtn, 40, 108, 72, 245);
+                        SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+                        drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, "Buy");
+                    }
+                    if (shopScrollOffset > 0) {
+                        drawPanel(renderer, shopPrevRect, 34, 48, 74, 235);
+                        SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                        drawScaledDebugText(renderer, shopPrevRect.x + 18.0f, shopPrevRect.y + 9.0f, 1.0f, "Prev");
+                    }
+                    if (shopScrollOffset + pageSize < total) {
+                        drawPanel(renderer, shopNextRect, 34, 48, 74, 235);
+                        SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                        drawScaledDebugText(renderer, shopNextRect.x + 18.0f, shopNextRect.y + 9.0f, 1.0f, "Next");
+                    }
+                }
+            }
+
+            // Top-right Minimap
+            if (minimapVisible && !inventoryOpen && map.width > 0 && map.height > 0) {
+                ensureMinimapTexture();
+                if (minimapTex) {
+                    const float mmSize = (sh < 520) ? 96.0f : 128.0f;
+                    const SDL_FRect mmBox{static_cast<float>(sw) - mmSize - 16.0f, 58.0f, mmSize + 8.0f, mmSize + 8.0f};
+                    drawPanel(renderer, mmBox, 10, 14, 22, 200);
+                    const SDL_FRect mmDst{mmBox.x + 4.0f, mmBox.y + 4.0f, mmSize, mmSize};
+                    SDL_RenderTexture(renderer, minimapTex, nullptr, &mmDst);
+                    const float sxScale = mmSize / static_cast<float>(map.width);
+                    const float syScale = mmSize / static_cast<float>(map.height);
+                    for (const auto& [_, ne] : worldState.npcs) {
+                        if (!ne.alive) continue;
+                        SDL_SetRenderDrawColor(renderer, 250, 205, 85, 255);
+                        SDL_FRect dot{mmDst.x + ne.visX * sxScale - 1.5f, mmDst.y + ne.visY * syScale - 1.5f, 3.0f, 3.0f};
+                        SDL_RenderFillRect(renderer, &dot);
+                    }
+                    for (const auto& [pid, pe] : worldState.players) {
+                        if (pid == worldState.localCharacterId) continue;
+                        SDL_SetRenderDrawColor(renderer, 110, 240, 140, 255);
+                        SDL_FRect dot{mmDst.x + pe.visX * sxScale - 2.0f, mmDst.y + pe.visY * syScale - 2.0f, 4.0f, 4.0f};
+                        SDL_RenderFillRect(renderer, &dot);
+                    }
+                    SDL_SetRenderDrawColor(renderer, 80, 235, 255, 255);
+                    SDL_FRect meDot{mmDst.x + localTileX * sxScale - 2.5f, mmDst.y + localTileY * syScale - 2.5f, 5.0f, 5.0f};
+                    SDL_RenderFillRect(renderer, &meDot);
+                }
+            }
+
+            // Quest Log Panel
+            if (questsOpen) {
+                drawPanel(renderer, questRect, 14, 18, 30, 238);
+                SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
+                drawScaledDebugText(renderer, questRect.x + 14.0f, questRect.y + 14.0f, 1.0f, "Quest Log");
+                drawPanel(renderer, questCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, questCloseRect.x + 10.0f, questCloseRect.y + 8.0f, 1.0f, "Close");
+
+                if (worldState.quests.empty()) {
+                    SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
+                    drawScaledDebugText(renderer, questRect.x + 14.0f, questRect.y + 46.0f, 1.0f, "No active or completed quests.");
+                } else {
+                    std::vector<const protocol::PlayerQuestState*> qList;
+                    for (const auto& [_, qs] : worldState.quests) qList.push_back(&qs);
+                    std::sort(qList.begin(), qList.end(), [](const auto* a, const auto* b) {
+                        const bool aDone = (a->status == "COMPLETED");
+                        const bool bDone = (b->status == "COMPLETED");
+                        if (aDone != bDone) return !aDone;
+                        return a->questId < b->questId;
+                    });
+                    float qy = questRect.y + 44.0f;
+                    for (const auto* qs : qList) {
+                        if (qy > questRect.y + questRect.h - 24.0f) break;
+                        const auto qit = questCatalog.find(qs->questId);
+                        const std::string qname = (qit != questCatalog.end()) ? qit->second.name : ("Quest #" + std::to_string(qs->questId));
+                        const bool done = (qs->status == "COMPLETED");
+                        SDL_SetRenderDrawColor(renderer, done ? 120 : 250, done ? 235 : 215, done ? 150 : 105, 255);
+                        drawScaledDebugText(renderer, questRect.x + 14.0f, qy, 1.0f, (done ? "[Done] " : "[Active] ") + qname);
+                        qy += 16.0f;
+                        if (!done && qit != questCatalog.end()) {
+                            for (std::size_t oi = 0; oi < qit->second.objectives.size(); ++oi) {
+                                if (qy > questRect.y + questRect.h - 18.0f) break;
+                                const int cur = (oi < qs->objectiveCounts.size()) ? qs->objectiveCounts[oi] : 0;
+                                const int req = qit->second.objectives[oi].requiredCount;
+                                SDL_SetRenderDrawColor(renderer, 200, 216, 240, 255);
+                                drawScaledDebugText(
+                                    renderer,
+                                    questRect.x + 24.0f,
+                                    qy,
+                                    1.0f,
+                                    "- " + qit->second.objectives[oi].description + " (" + std::to_string(cur) + "/" + std::to_string(req) + ")"
+                                );
+                                qy += 14.0f;
+                            }
+                        }
+                        qy += 4.0f;
+                    }
+                }
+            }
+
+            // Crafting Panel
+            if (craftOpen) {
+                drawPanel(renderer, craftRect, 14, 18, 30, 242);
+                SDL_SetRenderDrawColor(renderer, 250, 215, 115, 255);
+                drawScaledDebugText(renderer, craftRect.x + 14.0f, craftRect.y + 14.0f, 1.0f, "Crafting: " + worldState.activeCraftingStation);
+                drawPanel(renderer, craftCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, craftCloseRect.x + 10.0f, craftCloseRect.y + 8.0f, 1.0f, "Close");
+
+                const auto recipes = filteredRecipes();
+                const int total = static_cast<int>(recipes.size());
+                const int pageSize = 5;
+                for (int row = 0; row < pageSize; ++row) {
+                    const int idx = craftScrollOffset + row;
+                    if (idx >= total) break;
+                    const auto* rec = recipes[static_cast<std::size_t>(idx)];
+                    const float ry = craftRect.y + 46.0f + static_cast<float>(row) * 48.0f;
+                    drawPanel(renderer, SDL_FRect{craftRect.x + 12.0f, ry, craftRect.w - 24.0f, 44.0f}, 22, 28, 44, 235);
+                    if (auto iit = itemCatalog.find(rec->outputItemId); iit != itemCatalog.end()) {
+                        if (SDL_Texture* iconTex = assets->getIcon(iit->second.iconId)) {
+                            SDL_FRect dst{craftRect.x + 18.0f, ry + 6.0f, 32.0f, 32.0f};
+                            SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                        }
+                    }
+                    SDL_SetRenderDrawColor(renderer, 236, 242, 255, 255);
+                    drawScaledDebugText(renderer, craftRect.x + 56.0f, ry + 8.0f, 1.0f, rec->name);
+                    std::ostringstream ingSs;
+                    for (std::size_t k = 0; k < rec->ingredients.size() && k < 2; ++k) {
+                        if (k > 0) ingSs << ", ";
+                        const auto& ing = rec->ingredients[k];
+                        const int have = worldState.countItem(ing.itemId);
+                        const auto iit = itemCatalog.find(ing.itemId);
+                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("#" + std::to_string(ing.itemId));
+                        ingSs << iname << " " << have << "/" << ing.amount;
+                    }
+                    SDL_SetRenderDrawColor(renderer, 175, 196, 226, 255);
+                    drawScaledDebugText(renderer, craftRect.x + 56.0f, ry + 24.0f, 1.0f, ingSs.str());
+
+                    const SDL_FRect craftBtn{craftRect.x + craftRect.w - 76.0f, ry + 8.0f, 62.0f, 28.0f};
+                    drawPanel(renderer, craftBtn, 40, 108, 72, 245);
+                    SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+                    drawScaledDebugText(renderer, craftBtn.x + 12.0f, craftBtn.y + 10.0f, 1.0f, "Craft");
+                }
+                if (craftScrollOffset > 0) {
+                    drawPanel(renderer, craftPrevRect, 34, 48, 74, 235);
+                    SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                    drawScaledDebugText(renderer, craftPrevRect.x + 18.0f, craftPrevRect.y + 9.0f, 1.0f, "Prev");
+                }
+                if (craftScrollOffset + pageSize < total) {
+                    drawPanel(renderer, craftNextRect, 34, 48, 74, 235);
+                    SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                    drawScaledDebugText(renderer, craftNextRect.x + 18.0f, craftNextRect.y + 9.0f, 1.0f, "Next");
+                }
+            }
+
+            // Bank Storage Panel
+            if (bankOpen) {
+                drawPanel(renderer, bankRect, 14, 18, 30, 242);
+                SDL_SetRenderDrawColor(renderer, 160, 215, 255, 255);
+                drawScaledDebugText(renderer, bankRect.x + 14.0f, bankRect.y + 14.0f, 1.0f, "Bank Vault");
+                drawPanel(renderer, bankBagRect, 45, 64, 96, 235);
+                SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                drawScaledDebugText(renderer, bankBagRect.x + 12.0f, bankBagRect.y + 8.0f, 1.0f, "Bag");
+                drawPanel(renderer, bankCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, bankCloseRect.x + 10.0f, bankCloseRect.y + 8.0f, 1.0f, "Close");
+
+                const float bGridX = bankRect.x + 16.0f;
+                const float bGridY = bankRect.y + 40.0f;
+                for (int i = 0; i < 20; ++i) {
+                    const int col = i % 5;
+                    const int row = i / 5;
+                    const SDL_FRect slotRect{bGridX + col * 52.0f, bGridY + row * 52.0f, 46.0f, 46.0f};
+                    const bool sel = (i == selectedBankSlot);
+                    drawPanel(renderer, slotRect, sel ? 48 : 20, sel ? 68 : 26, sel ? 102 : 42, 240);
+                    if (i < static_cast<int>(worldState.bankSlots.size()) &&
+                        worldState.bankSlots[static_cast<std::size_t>(i)].has_value()) {
+                        const auto& slot = *worldState.bankSlots[static_cast<std::size_t>(i)];
+                        auto it = itemCatalog.find(slot.itemId);
+                        if (it != itemCatalog.end()) {
+                            if (SDL_Texture* iconTex = assets->getIcon(it->second.iconId)) {
+                                SDL_FRect dst{slotRect.x + 5.0f, slotRect.y + 5.0f, 36.0f, 36.0f};
+                                SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                            }
+                        }
+                        if (slot.amount > 1) {
+                            SDL_SetRenderDrawColor(renderer, 255, 240, 170, 255);
+                            drawScaledDebugText(renderer, slotRect.x + 4.0f, slotRect.y + 34.0f, 1.0f, "x" + std::to_string(slot.amount));
+                        }
+                    }
+                }
+                if (selectedBankSlot >= 0 && selectedBankSlot < static_cast<int>(worldState.bankSlots.size()) &&
+                    worldState.bankSlots[static_cast<std::size_t>(selectedBankSlot)].has_value()) {
+                    const auto& slot = *worldState.bankSlots[static_cast<std::size_t>(selectedBankSlot)];
+                    auto it = itemCatalog.find(slot.itemId);
+                    const std::string itemName = (it != itemCatalog.end()) ? it->second.name : ("Item #" + std::to_string(slot.itemId));
+                    SDL_SetRenderDrawColor(renderer, 235, 242, 255, 255);
+                    drawScaledDebugText(renderer, bankRect.x + 14.0f, bankRect.y + bankRect.h - 66.0f, 1.0f, itemName);
+                    drawPanel(renderer, bankWithdrawRect, 40, 108, 72, 245);
+                    SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+                    drawScaledDebugText(renderer, bankWithdrawRect.x + 28.0f, bankWithdrawRect.y + 12.0f, 1.0f, "Withdraw");
+                }
+            }
+
+            // Settings & Volume Panel
+            if (settingsOpen) {
+                drawPanel(renderer, setRect, 14, 18, 30, 245);
+                SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
+                drawScaledDebugText(renderer, setRect.x + 16.0f, setRect.y + 14.0f, 1.0f, "Settings [O]");
+                drawPanel(renderer, setCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, setCloseRect.x + 10.0f, setCloseRect.y + 8.0f, 1.0f, "Close");
+
+                const int bgmPct = audioEngine ? static_cast<int>(std::round(audioEngine->bgmVolume() * 100.0f)) : 0;
+                const int sfxPct = audioEngine ? static_cast<int>(std::round(audioEngine->sfxVolume() * 100.0f)) : 0;
+                auto drawVolRow = [&](float y, const std::string& lbl, int pct) {
+                    SDL_SetRenderDrawColor(renderer, 215, 228, 248, 255);
+                    drawScaledDebugText(renderer, setRect.x + 16.0f, y + 4.0f, 1.0f, lbl);
+                    drawPanel(renderer, SDL_FRect{setRect.x + 170.0f, y, 28.0f, 24.0f}, 34, 48, 74, 235);
+                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                    drawScaledDebugText(renderer, setRect.x + 180.0f, y + 6.0f, 1.0f, "-");
+                    SDL_SetRenderDrawColor(renderer, 240, 215, 115, 255);
+                    drawScaledDebugText(renderer, setRect.x + 216.0f, y + 5.0f, 1.0f, std::to_string(pct) + "%");
+                    drawPanel(renderer, SDL_FRect{setRect.x + 280.0f, y, 28.0f, 24.0f}, 34, 48, 74, 235);
+                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                    drawScaledDebugText(renderer, setRect.x + 289.0f, y + 6.0f, 1.0f, "+");
+                };
+                drawVolRow(setRect.y + 52.0f, "Music Volume", bgmPct);
+                drawVolRow(setRect.y + 88.0f, "SFX Volume", sfxPct);
+
+                const SDL_FRect muteBtnR{setRect.x + 16.0f, setRect.y + 130.0f, 146.0f, 30.0f};
+                const SDL_FRect mmBtnR{setRect.x + 176.0f, setRect.y + 130.0f, 146.0f, 30.0f};
+                const SDL_FRect nightBtnR{setRect.x + 16.0f, setRect.y + 170.0f, 146.0f, 30.0f};
+                const SDL_FRect zoomBtnR{setRect.x + 176.0f, setRect.y + 170.0f, 146.0f, 30.0f};
+                const SDL_FRect chatFadeBtnR{setRect.x + 16.0f, setRect.y + 210.0f, 146.0f, 30.0f};
+                const SDL_FRect autoLootBtnR{setRect.x + 176.0f, setRect.y + 210.0f, 146.0f, 30.0f};
+                auto drawToggleBtn = [&](const SDL_FRect& r, const std::string& txt) {
+                    drawPanel(renderer, r, 34, 48, 74, 235);
+                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                    drawScaledDebugText(renderer, r.x + 12.0f, r.y + 9.0f, 1.0f, txt);
+                };
+                drawToggleBtn(muteBtnR, (audioEngine && audioEngine->isMuted()) ? "Audio: Muted" : "Audio: On");
+                drawToggleBtn(mmBtnR, minimapVisible ? "Minimap: On" : "Minimap: Off");
+                drawToggleBtn(nightBtnR, nightMode ? "Time: Night" : "Time: Day");
+                drawToggleBtn(zoomBtnR, "Zoom: " + std::to_string(zoomScale) + "x");
+                drawToggleBtn(chatFadeBtnR, ephemeralChat ? "Chat: Fade" : "Chat: Always");
+                drawToggleBtn(autoLootBtnR, autoLootEnabled ? "AutoLoot: On" : "AutoLoot: Off");
+
+                if (appearanceCatalog.has_value()) {
+                    const SDL_FRect appBtnR{setRect.x + 16.0f, setRect.y + 252.0f, setRect.w - 32.0f, 34.0f};
+                    drawPanel(renderer, appBtnR, 40, 108, 72, 245);
+                    SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+                    drawScaledDebugText(renderer, appBtnR.x + 74.0f, appBtnR.y + 11.0f, 1.0f, "Customize Appearance [G]");
+                }
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 294.0f, setRect.w - 32.0f, 32.0f};
+                drawPanel(renderer, logoutBtnR, 128, 38, 46, 245);
+                SDL_SetRenderDrawColor(renderer, 255, 232, 232, 255);
+                drawScaledDebugText(renderer, logoutBtnR.x + 124.0f, logoutBtnR.y + 10.0f, 1.0f, "Log Out");
+            }
+
+            // Appearance Customizer Panel
+            if (appearanceOpen && appearanceCatalog.has_value()) {
+                drawPanel(renderer, appRect, 14, 18, 30, 245);
+                SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
+                drawScaledDebugText(renderer, appRect.x + 16.0f, appRect.y + 14.0f, 1.0f, "Appearance [G]");
+                drawPanel(renderer, appCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, appCloseRect.x + 10.0f, appCloseRect.y + 8.0f, 1.0f, "Close");
+
+                static const char* kAppLabels[7] = {"Skin", "Hair", "Hair Col", "Shirt", "Shirt Col", "Pants", "Pants Col"};
+                for (int row = 0; row < 7; ++row) {
+                    const float ry = appRect.y + 46.0f + static_cast<float>(row) * 32.0f;
+                    SDL_SetRenderDrawColor(renderer, 215, 228, 248, 255);
+                    drawScaledDebugText(renderer, appRect.x + 16.0f, ry + 6.0f, 1.0f, kAppLabels[row]);
+                    drawPanel(renderer, SDL_FRect{appRect.x + 132.0f, ry, 28.0f, 24.0f}, 34, 48, 74, 235);
+                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                    drawScaledDebugText(renderer, appRect.x + 142.0f, ry + 6.0f, 1.0f, "<");
+                    drawPanel(renderer, SDL_FRect{appRect.x + 168.0f, ry, 28.0f, 24.0f}, 34, 48, 74, 235);
+                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                    drawScaledDebugText(renderer, appRect.x + 178.0f, ry + 6.0f, 1.0f, ">");
+                }
+                if (previewTex) {
+                    const float pw = static_cast<float>(game.sprites.cellWidth) * 2.0f;
+                    const float ph = static_cast<float>(game.sprites.cellHeight) * 2.0f;
+                    SDL_FRect dst{appRect.x + 250.0f, appRect.y + 82.0f, pw, ph};
+                    SDL_RenderTexture(renderer, previewTex, nullptr, &dst);
+                }
+                const SDL_FRect randB{appRect.x + 16.0f, appRect.y + appRect.h - 42.0f, 130.0f, 30.0f};
+                const SDL_FRect saveB{appRect.x + appRect.w - 146.0f, appRect.y + appRect.h - 42.0f, 130.0f, 30.0f};
+                drawPanel(renderer, randB, 45, 64, 96, 245);
+                SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                drawScaledDebugText(renderer, randB.x + 28.0f, randB.y + 9.0f, 1.0f, "Randomize");
+                drawPanel(renderer, saveB, 40, 108, 72, 245);
+                SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+                drawScaledDebugText(renderer, saveB.x + 48.0f, saveB.y + 9.0f, 1.0f, "Done");
+            }
+
+            // World Map Window
+            if (worldMapOpen) {
+                drawPanel(renderer, wMapRect, 14, 18, 30, 245);
+                SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
+                drawScaledDebugText(renderer, wMapRect.x + 16.0f, wMapRect.y + 14.0f, 1.0f, "World Map [Tab]");
+                drawPanel(renderer, wMapCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, wMapCloseRect.x + 10.0f, wMapCloseRect.y + 8.0f, 1.0f, "Close");
+
+                if (worldState.worldMapOverview.empty()) {
+                    SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
+                    drawScaledDebugText(renderer, wMapRect.x + 16.0f, wMapRect.y + 48.0f, 1.0f, "No world map layout available.");
+                } else {
+                    int minX = worldState.worldMapOverview[0].gridX, maxX = minX;
+                    int minY = worldState.worldMapOverview[0].gridY, maxY = minY;
+                    for (const auto& oe : worldState.worldMapOverview) {
+                        minX = std::min(minX, oe.gridX); maxX = std::max(maxX, oe.gridX);
+                        minY = std::min(minY, oe.gridY); maxY = std::max(maxY, oe.gridY);
+                    }
+                    const int cols = std::max(1, maxX - minX + 1);
+                    const int rows = std::max(1, maxY - minY + 1);
+                    const float areaW = wMapRect.w - 32.0f;
+                    const float areaH = wMapRect.h - 104.0f;
+                    const float cellW = std::min(130.0f, areaW / static_cast<float>(cols));
+                    const float cellH = std::min(68.0f, areaH / static_cast<float>(rows));
+                    const float startX = wMapRect.x + 16.0f + (areaW - cellW * static_cast<float>(cols)) * 0.5f;
+                    const float startY = wMapRect.y + 44.0f;
+
+                    for (const auto& oe : worldState.worldMapOverview) {
+                        const float cx = startX + static_cast<float>(oe.gridX - minX) * cellW + 3.0f;
+                        const float cy = startY + static_cast<float>(oe.gridY - minY) * cellH + 3.0f;
+                        const SDL_FRect cellR{cx, cy, cellW - 6.0f, cellH - 6.0f};
+                        const bool isCur = (oe.mapId == worldState.activeMapId || oe.mapId == map.id);
+                        const bool isExp = isCur || worldState.exploredMapIds.contains(oe.mapId);
+                        drawPanel(renderer, cellR, isCur ? 38 : (isExp ? 28 : 18), isCur ? 96 : (isExp ? 62 : 22), isCur ? 132 : (isExp ? 86 : 32), 240);
+                        SDL_SetRenderDrawColor(renderer, isCur ? 255 : (isExp ? 220 : 120), isCur ? 245 : (isExp ? 235 : 135), isCur ? 150 : 245, 255);
+                        drawScaledDebugText(renderer, cx + 6.0f, cy + 6.0f, 1.0f, oe.name.substr(0, 14));
+                        if (oe.minLevel > 0 || oe.maxLevel > 0) {
+                            SDL_SetRenderDrawColor(renderer, 175, 200, 230, 255);
+                            drawScaledDebugText(renderer, cx + 6.0f, cy + 24.0f, 1.0f, "Lv." + std::to_string(oe.minLevel) + "-" + std::to_string(oe.maxLevel));
+                        }
+                    }
+                }
+                if (!worldState.questGuides.empty()) {
+                    const auto& qg = worldState.questGuides.front();
+                    SDL_SetRenderDrawColor(renderer, 250, 220, 110, 255);
+                    drawScaledDebugText(renderer, wMapRect.x + 16.0f, wMapRect.y + wMapRect.h - 32.0f, 1.0f,
+                                        "Quest Guide: " + qg.targetMapName + (qg.viaMapName.empty() ? "" : (" (via " + qg.viaMapName + ")")));
+                }
+            }
+
+            // Compact Party HUD (left side under Unit Frame)
+            if (online && worldState.party.has_value() && !questsOpen && !characterOpen) {
+                const auto& pty = *worldState.party;
+                const int mCount = std::min(5, static_cast<int>(pty.memberCharacterIds.size()));
+                if (mCount > 0) {
+                    const float pHudH = 28.0f + static_cast<float>(mCount) * 22.0f;
+                    const SDL_FRect pHudR{12.0f, 132.0f, 210.0f, pHudH};
+                    drawPanel(renderer, pHudR, 12, 16, 26, 200);
+                    SDL_SetRenderDrawColor(renderer, 160, 215, 255, 255);
+                    drawScaledDebugText(renderer, pHudR.x + 10.0f, pHudR.y + 8.0f, 1.0f,
+                                        std::string("Party ") + (pty.shareXp ? "(XP Share)" : "(Solo XP)"));
+                    for (int i = 0; i < mCount; ++i) {
+                        const std::string& cid = pty.memberCharacterIds[static_cast<std::size_t>(i)];
+                        const float ry = pHudR.y + 26.0f + static_cast<float>(i) * 22.0f;
+                        std::string mName = cid.substr(0, 10);
+                        float hpRatio = 1.0f;
+                        if (auto pit = worldState.players.find(cid); pit != worldState.players.end()) {
+                            mName = pit->second.name.substr(0, 12);
+                            hpRatio = std::clamp(static_cast<float>(pit->second.hp) / static_cast<float>(std::max(1, pit->second.maxHp)), 0.0f, 1.0f);
+                        }
+                        if (cid == pty.leaderCharacterId) mName = "(L) " + mName;
+                        SDL_SetRenderDrawColor(renderer, 232, 240, 255, 255);
+                        drawScaledDebugText(renderer, pHudR.x + 10.0f, ry, 1.0f, mName);
+                        SDL_SetRenderDrawColor(renderer, 34, 42, 60, 230);
+                        SDL_FRect barBg{pHudR.x + 128.0f, ry + 3.0f, 70.0f, 8.0f};
+                        SDL_RenderFillRect(renderer, &barBg);
+                        SDL_SetRenderDrawColor(renderer, 64, 198, 96, 240);
+                        SDL_FRect barFg{pHudR.x + 128.0f, ry + 3.0f, 70.0f * hpRatio, 8.0f};
+                        SDL_RenderFillRect(renderer, &barFg);
+                    }
+                }
+            }
+
+            // Social & Mail Window [L]
+            if (socialOpen) {
+                drawPanel(renderer, socialRect, 14, 18, 30, 245);
+                SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
+                drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 14.0f, 1.0f, "Social & Mail [L]");
+                drawPanel(renderer, socialCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, socialCloseRect.x + 10.0f, socialCloseRect.y + 8.0f, 1.0f, "Close");
+
+                int unreadMail = 0;
+                for (const auto& mm : worldState.mailInbox) {
+                    if (!mm.read) ++unreadMail;
+                }
+                const std::string mailTabLabel = unreadMail > 0 ? ("Mail (" + std::to_string(unreadMail) + ")") : "Mail";
+                const std::string tabLabels[4] = {"Party", "Guild", "Friends", mailTabLabel};
+                const float tabW = (socialRect.w - 32.0f - 18.0f) / 4.0f;
+                for (int t = 0; t < 4; ++t) {
+                    const SDL_FRect tabR{socialRect.x + 16.0f + static_cast<float>(t) * (tabW + 6.0f), socialRect.y + 40.0f, tabW, 26.0f};
+                    const bool active = (socialTab == t);
+                    drawPanel(renderer, tabR, active ? 46 : 24, active ? 76 : 32, active ? 124 : 50, 240);
+                    SDL_SetRenderDrawColor(renderer, active ? 255 : 190, active ? 255 : 205, 235, 255);
+                    drawScaledDebugText(renderer, tabR.x + 12.0f, tabR.y + 7.0f, 1.0f, tabLabels[t]);
+                }
+
+                const float btnY = socialRect.y + socialRect.h - 40.0f;
+                const std::string targetName = selectedTargetPlayerName();
+
+                if (socialTab == 0) {
+                    if (!worldState.party.has_value()) {
+                        SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
+                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, "Not in a party.");
+                        if (!targetName.empty()) {
+                            SDL_SetRenderDrawColor(renderer, 150, 225, 180, 255);
+                            drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 108.0f, 1.0f, "Selected target: " + targetName);
+                        }
+                    } else {
+                        const auto& pty = *worldState.party;
+                        SDL_SetRenderDrawColor(renderer, 215, 232, 255, 255);
+                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 80.0f, 1.0f,
+                                            std::string("Members (") + std::to_string(pty.memberCharacterIds.size()) + ") | XP Share: " + (pty.shareXp ? "ON" : "OFF"));
+                        const int mCount = std::min(6, static_cast<int>(pty.memberCharacterIds.size()));
+                        for (int i = 0; i < mCount; ++i) {
+                            const std::string& cid = pty.memberCharacterIds[static_cast<std::size_t>(i)];
+                            std::string mLine = cid;
+                            if (auto pit = worldState.players.find(cid); pit != worldState.players.end()) {
+                                mLine = pit->second.name + " (Lv." + std::to_string(pit->second.level) + " HP " + std::to_string(pit->second.hp) + "/" + std::to_string(pit->second.maxHp) + ")";
+                            }
+                            if (cid == pty.leaderCharacterId) mLine += " [Leader]";
+                            SDL_SetRenderDrawColor(renderer, 228, 240, 255, 255);
+                            drawScaledDebugText(renderer, socialRect.x + 20.0f, socialRect.y + 106.0f + static_cast<float>(i) * 24.0f, 1.0f, mLine);
+                        }
+                    }
+                    const SDL_FRect xpBtn{socialRect.x + 16.0f, btnY, 102.0f, 28.0f};
+                    const SDL_FRect invBtn{socialRect.x + 124.0f, btnY, 114.0f, 28.0f};
+                    const SDL_FRect accBtn{socialRect.x + 244.0f, btnY, 96.0f, 28.0f};
+                    const SDL_FRect lveBtn{socialRect.x + socialRect.w - 102.0f, btnY, 86.0f, 28.0f};
+                    drawPanel(renderer, xpBtn, 36, 56, 86, 240);
+                    drawPanel(renderer, invBtn, !targetName.empty() ? 40 : 28, !targetName.empty() ? 92 : 36, !targetName.empty() ? 66 : 48, 240);
+                    drawPanel(renderer, accBtn, 38, 86, 128, 240);
+                    drawPanel(renderer, lveBtn, 112, 46, 52, 240);
+                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                    drawScaledDebugText(renderer, xpBtn.x + 14.0f, xpBtn.y + 8.0f, 1.0f, "XP Share");
+                    drawScaledDebugText(renderer, invBtn.x + 12.0f, invBtn.y + 8.0f, 1.0f, "Invite Tgt");
+                    drawScaledDebugText(renderer, accBtn.x + 20.0f, accBtn.y + 8.0f, 1.0f, "Accept");
+                    drawScaledDebugText(renderer, lveBtn.x + 18.0f, lveBtn.y + 8.0f, 1.0f, "Leave");
+                } else if (socialTab == 1) {
+                    if (!worldState.guild.has_value()) {
+                        SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
+                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, "Not in a guild.");
+                    } else {
+                        const auto& g = *worldState.guild;
+                        SDL_SetRenderDrawColor(renderer, 250, 220, 115, 255);
+                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 80.0f, 1.0f,
+                                            g.name + (g.tag.empty() ? "" : (" [" + g.tag + "]")));
+                        if (!g.motd.empty()) {
+                            SDL_SetRenderDrawColor(renderer, 185, 205, 232, 255);
+                            drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 102.0f, 1.0f, "MOTD: " + g.motd.substr(0, 48));
+                        }
+                        const int rCount = std::min(6, static_cast<int>(worldState.guildRoster.size()));
+                        for (int i = 0; i < rCount; ++i) {
+                            const auto& gm = worldState.guildRoster[static_cast<std::size_t>(i)];
+                            SDL_SetRenderDrawColor(renderer, gm.online ? 155 : 135, gm.online ? 235 : 145, gm.online ? 175 : 165, 255);
+                            drawScaledDebugText(renderer, socialRect.x + 20.0f, socialRect.y + 128.0f + static_cast<float>(i) * 22.0f, 1.0f,
+                                                gm.name + " [" + gm.rank + "] Lv." + std::to_string(gm.level) + (gm.online ? " (On)" : ""));
+                        }
+                    }
+                    const SDL_FRect refBtn{socialRect.x + 16.0f, btnY, 102.0f, 28.0f};
+                    const SDL_FRect accBtn{socialRect.x + 124.0f, btnY, 108.0f, 28.0f};
+                    const SDL_FRect lveBtn{socialRect.x + socialRect.w - 108.0f, btnY, 92.0f, 28.0f};
+                    drawPanel(renderer, refBtn, 36, 56, 86, 240);
+                    drawPanel(renderer, accBtn, 38, 86, 128, 240);
+                    drawPanel(renderer, lveBtn, 112, 46, 52, 240);
+                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                    drawScaledDebugText(renderer, refBtn.x + 20.0f, refBtn.y + 8.0f, 1.0f, "Refresh");
+                    drawScaledDebugText(renderer, accBtn.x + 24.0f, accBtn.y + 8.0f, 1.0f, "Accept");
+                    drawScaledDebugText(renderer, lveBtn.x + 20.0f, lveBtn.y + 8.0f, 1.0f, "Leave");
+                } else if (socialTab == 2) {
+                    if (worldState.friends.empty()) {
+                        SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
+                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, "Friends list is empty.");
+                    } else {
+                        const int fCount = std::min(6, static_cast<int>(worldState.friends.size()));
+                        for (int i = 0; i < fCount; ++i) {
+                            const auto& fe = worldState.friends[static_cast<std::size_t>(i)];
+                            const float ry = socialRect.y + 78.0f + static_cast<float>(i) * 26.0f;
+                            SDL_SetRenderDrawColor(renderer, fe.online ? 155 : 145, fe.online ? 235 : 155, fe.online ? 175 : 175, 255);
+                            drawScaledDebugText(renderer, socialRect.x + 18.0f, ry + 4.0f, 1.0f,
+                                                fe.name + (fe.online ? (" Lv." + std::to_string(fe.level) + " (Online)") : " (Offline)"));
+                            const SDL_FRect remBtn{socialRect.x + socialRect.w - 46.0f, ry, 28.0f, 22.0f};
+                            drawPanel(renderer, remBtn, 108, 44, 52, 235);
+                            SDL_SetRenderDrawColor(renderer, 255, 225, 225, 255);
+                            drawScaledDebugText(renderer, remBtn.x + 9.0f, remBtn.y + 5.0f, 1.0f, "X");
+                        }
+                    }
+                    SDL_SetRenderDrawColor(renderer, 145, 165, 198, 255);
+                    drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + socialRect.h - 68.0f, 1.0f,
+                                        "Ignored players: " + std::to_string(worldState.ignoredNames.size()));
+                    const SDL_FRect addBtn{socialRect.x + 16.0f, btnY, 120.0f, 28.0f};
+                    const SDL_FRect ignBtn{socialRect.x + 142.0f, btnY, 128.0f, 28.0f};
+                    const SDL_FRect refBtn{socialRect.x + socialRect.w - 102.0f, btnY, 86.0f, 28.0f};
+                    drawPanel(renderer, addBtn, !targetName.empty() ? 40 : 28, !targetName.empty() ? 92 : 36, !targetName.empty() ? 66 : 48, 240);
+                    drawPanel(renderer, ignBtn, !targetName.empty() ? 98 : 28, !targetName.empty() ? 62 : 36, !targetName.empty() ? 42 : 48, 240);
+                    drawPanel(renderer, refBtn, 36, 56, 86, 240);
+                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                    drawScaledDebugText(renderer, addBtn.x + 14.0f, addBtn.y + 8.0f, 1.0f, "Add Target");
+                    drawScaledDebugText(renderer, ignBtn.x + 10.0f, ignBtn.y + 8.0f, 1.0f, "Ignore Tgt");
+                    drawScaledDebugText(renderer, refBtn.x + 14.0f, refBtn.y + 8.0f, 1.0f, "Refresh");
+                } else if (socialTab == 3) {
+                    if (worldState.mailInbox.empty()) {
+                        SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
+                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, "Mailbox is empty.");
+                    } else {
+                        const int mCount = std::min(5, static_cast<int>(worldState.mailInbox.size()));
+                        for (int i = 0; i < mCount; ++i) {
+                            const auto& mm = worldState.mailInbox[static_cast<std::size_t>(i)];
+                            const SDL_FRect rowR{socialRect.x + 16.0f, socialRect.y + 76.0f + static_cast<float>(i) * 28.0f, socialRect.w - 32.0f, 24.0f};
+                            const bool sel = (selectedMailIdx == i);
+                            drawPanel(renderer, rowR, sel ? 42 : 22, sel ? 62 : 28, sel ? 96 : 44, 235);
+                            SDL_SetRenderDrawColor(renderer, mm.read ? 185 : 255, mm.read ? 200 : 230, mm.read ? 225 : 140, 255);
+                            const std::string tag = mm.attachedItem.has_value() && !mm.claimed ? " [Item]" : "";
+                            drawScaledDebugText(renderer, rowR.x + 8.0f, rowR.y + 6.0f, 1.0f,
+                                                (mm.read ? "" : "* ") + mm.senderName + ": " + mm.subject.substr(0, 24) + tag);
+                        }
+                        if (selectedMailIdx >= 0 && selectedMailIdx < static_cast<int>(worldState.mailInbox.size())) {
+                            const auto& mm = worldState.mailInbox[static_cast<std::size_t>(selectedMailIdx)];
+                            SDL_SetRenderDrawColor(renderer, 218, 230, 248, 255);
+                            drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 226.0f, 1.0f, mm.body.substr(0, 52));
+                            if (mm.attachedItem.has_value()) {
+                                auto iit = itemCatalog.find(mm.attachedItem->itemId);
+                                const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(mm.attachedItem->itemId));
+                                SDL_SetRenderDrawColor(renderer, 250, 220, 120, 255);
+                                drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 248.0f, 1.0f,
+                                                    "Attachment: " + iname + " x" + std::to_string(mm.attachedItem->amount) + (mm.claimed ? " (Claimed)" : ""));
+                            }
+                        }
+                    }
+                    const SDL_FRect refBtn{socialRect.x + 16.0f, btnY, 96.0f, 28.0f};
+                    const SDL_FRect clmBtn{socialRect.x + 120.0f, btnY, 108.0f, 28.0f};
+                    const SDL_FRect delBtn{socialRect.x + socialRect.w - 108.0f, btnY, 92.0f, 28.0f};
+                    drawPanel(renderer, refBtn, 36, 56, 86, 240);
+                    drawPanel(renderer, clmBtn, 40, 102, 68, 240);
+                    drawPanel(renderer, delBtn, 112, 46, 52, 240);
+                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                    drawScaledDebugText(renderer, refBtn.x + 14.0f, refBtn.y + 8.0f, 1.0f, "Refresh");
+                    drawScaledDebugText(renderer, clmBtn.x + 28.0f, clmBtn.y + 8.0f, 1.0f, "Claim");
+                    drawScaledDebugText(renderer, delBtn.x + 18.0f, delBtn.y + 8.0f, 1.0f, "Delete");
+                }
+            }
+
+            // Player-to-Player Trade Window [T]
+            if (worldState.tradeSession.has_value()) {
+                const auto& ts = *worldState.tradeSession;
+                const bool amInitiator = (ts.initiatorId == worldState.localCharacterId);
+                const auto& myOffer = amInitiator ? ts.initiatorOffer : ts.partnerOffer;
+                const auto& theirOffer = amInitiator ? ts.partnerOffer : ts.initiatorOffer;
+                const bool myLocked = amInitiator ? ts.initiatorLocked : ts.partnerLocked;
+                const bool theirLocked = amInitiator ? ts.partnerLocked : ts.initiatorLocked;
+                const bool myConf = amInitiator ? ts.initiatorConfirmed : ts.partnerConfirmed;
+                const bool theirConf = amInitiator ? ts.partnerConfirmed : ts.initiatorConfirmed;
+
+                drawPanel(renderer, tradeRect, 14, 18, 30, 245);
+                SDL_SetRenderDrawColor(renderer, 240, 225, 140, 255);
+                drawScaledDebugText(renderer, tradeRect.x + 16.0f, tradeRect.y + 14.0f, 1.0f, "Player Trade");
+
+                const float halfW = (tradeRect.w - 44.0f) * 0.5f;
+                const SDL_FRect myBox{tradeRect.x + 16.0f, tradeRect.y + 42.0f, halfW, 214.0f};
+                const SDL_FRect thBox{tradeRect.x + 28.0f + halfW, tradeRect.y + 42.0f, halfW, 214.0f};
+                drawPanel(renderer, myBox, 20, 26, 42, 235);
+                drawPanel(renderer, thBox, 20, 26, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 165, 235, 185, 255);
+                drawScaledDebugText(renderer, myBox.x + 8.0f, myBox.y + 8.0f, 1.0f, std::string("Your Offer") + (myConf ? " [OK]" : (myLocked ? " [Lock]" : "")));
+                SDL_SetRenderDrawColor(renderer, 175, 215, 250, 255);
+                drawScaledDebugText(renderer, thBox.x + 8.0f, thBox.y + 8.0f, 1.0f, std::string("Partner") + (theirConf ? " [OK]" : (theirLocked ? " [Lock]" : "")));
+
+                auto drawOfferList = [&](const SDL_FRect& box, const std::vector<protocol::InventorySlot>& items) {
+                    const int cnt = std::min(6, static_cast<int>(items.size()));
+                    for (int i = 0; i < cnt; ++i) {
+                        const auto& st = items[static_cast<std::size_t>(i)];
+                        auto iit = itemCatalog.find(st.itemId);
+                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(st.itemId));
+                        SDL_SetRenderDrawColor(renderer, 232, 240, 255, 255);
+                        drawScaledDebugText(renderer, box.x + 10.0f, box.y + 32.0f + static_cast<float>(i) * 28.0f, 1.0f,
+                                            iname.substr(0, 16) + " x" + std::to_string(st.amount));
+                    }
+                };
+                drawOfferList(myBox, myOffer);
+                drawOfferList(thBox, theirOffer);
+
+                const float btnY = tradeRect.y + tradeRect.h - 40.0f;
+                const SDL_FRect addBtn{tradeRect.x + 16.0f, btnY, 100.0f, 28.0f};
+                const SDL_FRect lockBtn{tradeRect.x + 122.0f, btnY, 94.0f, 28.0f};
+                const SDL_FRect confBtn{tradeRect.x + 222.0f, btnY, 100.0f, 28.0f};
+                const SDL_FRect cancBtn{tradeRect.x + tradeRect.w - 102.0f, btnY, 86.0f, 28.0f};
+                drawPanel(renderer, addBtn, 38, 76, 122, 240);
+                drawPanel(renderer, lockBtn, myLocked ? 86 : 42, myLocked ? 98 : 68, 48, 240);
+                drawPanel(renderer, confBtn, 40, 108, 72, 240);
+                drawPanel(renderer, cancBtn, 118, 46, 52, 240);
+                SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255);
+                drawScaledDebugText(renderer, addBtn.x + 14.0f, addBtn.y + 8.0f, 1.0f, "Add Slot");
+                drawScaledDebugText(renderer, lockBtn.x + 24.0f, lockBtn.y + 8.0f, 1.0f, "Lock");
+                drawScaledDebugText(renderer, confBtn.x + 18.0f, confBtn.y + 8.0f, 1.0f, "Confirm");
+                drawScaledDebugText(renderer, cancBtn.x + 14.0f, cancBtn.y + 8.0f, 1.0f, "Cancel");
+            }
+
+            // Player Stall Window
+            if (worldState.activeStall.has_value()) {
+                const auto& st = *worldState.activeStall;
+                drawPanel(renderer, stallRect, 14, 18, 30, 245);
+                SDL_SetRenderDrawColor(renderer, 250, 215, 115, 255);
+                drawScaledDebugText(renderer, stallRect.x + 16.0f, stallRect.y + 14.0f, 1.0f,
+                                    (st.title.empty() ? (st.ownerName + "'s Stall") : st.title) + (st.open ? "" : " (Closed)"));
+                drawPanel(renderer, stallCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, stallCloseRect.x + 10.0f, stallCloseRect.y + 8.0f, 1.0f, "Close");
+
+                const int gCount = std::min(6, static_cast<int>(st.goods.size()));
+                if (gCount == 0) {
+                    SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
+                    drawScaledDebugText(renderer, stallRect.x + 16.0f, stallRect.y + 56.0f, 1.0f, "No goods listed.");
+                } else {
+                    for (int i = 0; i < gCount; ++i) {
+                        const auto& g = st.goods[static_cast<std::size_t>(i)];
+                        const float ry = stallRect.y + 48.0f + static_cast<float>(i) * 36.0f;
+                        auto iit = itemCatalog.find(g.itemId);
+                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(g.itemId));
+                        if (iit != itemCatalog.end()) {
+                            if (SDL_Texture* iconTex = assets->getIcon(iit->second.iconId)) {
+                                SDL_FRect dst{stallRect.x + 16.0f, ry + 2.0f, 28.0f, 28.0f};
+                                SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                            }
+                        }
+                        SDL_SetRenderDrawColor(renderer, 235, 242, 255, 255);
+                        drawScaledDebugText(renderer, stallRect.x + 50.0f, ry + 4.0f, 1.0f, iname + " x" + std::to_string(g.amount));
+                        SDL_SetRenderDrawColor(renderer, 245, 210, 100, 255);
+                        drawScaledDebugText(renderer, stallRect.x + 50.0f, ry + 19.0f, 1.0f, std::to_string(g.unitPrice) + " " + currencyName);
+
+                        const SDL_FRect actBtn{stallRect.x + stallRect.w - 76.0f, ry + 4.0f, 60.0f, 26.0f};
+                        drawPanel(renderer, actBtn, st.own ? 112 : 40, st.own ? 46 : 108, st.own ? 52 : 72, 245);
+                        SDL_SetRenderDrawColor(renderer, 245, 255, 245, 255);
+                        drawScaledDebugText(renderer, actBtn.x + 16.0f, actBtn.y + 8.0f, 1.0f, st.own ? "Rem" : "Buy");
+                    }
+                }
+                if (st.own) {
+                    const SDL_FRect toggleBtn{stallRect.x + 16.0f, stallRect.y + stallRect.h - 40.0f, 130.0f, 28.0f};
+                    drawPanel(renderer, toggleBtn, 38, 76, 122, 240);
+                    SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255);
+                    drawScaledDebugText(renderer, toggleBtn.x + 14.0f, toggleBtn.y + 8.0f, 1.0f, st.open ? "Close Stall" : "Open Stall");
+                }
+            }
+
+            // Player Market Window [B]
+            if (marketOpen) {
+                drawPanel(renderer, marketRect, 14, 18, 30, 245);
+                SDL_SetRenderDrawColor(renderer, 250, 215, 115, 255);
+                drawScaledDebugText(renderer, marketRect.x + 16.0f, marketRect.y + 14.0f, 1.0f, "Player Market [B]");
+                drawPanel(renderer, marketRefreshRect, 36, 56, 86, 235);
+                SDL_SetRenderDrawColor(renderer, 225, 240, 255, 255);
+                drawScaledDebugText(renderer, marketRefreshRect.x + 10.0f, marketRefreshRect.y + 8.0f, 1.0f, "Refresh");
+                drawPanel(renderer, marketCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, marketCloseRect.x + 10.0f, marketCloseRect.y + 8.0f, 1.0f, "Close");
+
+                const int total = static_cast<int>(worldState.marketListings.size());
+                const int pageSize = 6;
+                if (total == 0) {
+                    SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
+                    drawScaledDebugText(renderer, marketRect.x + 16.0f, marketRect.y + 56.0f, 1.0f, "No active market listings.");
+                } else {
+                    for (int row = 0; row < pageSize; ++row) {
+                        const int idx = marketScrollOffset + row;
+                        if (idx >= total) break;
+                        const auto& ml = worldState.marketListings[static_cast<std::size_t>(idx)];
+                        const float ry = marketRect.y + 46.0f + static_cast<float>(row) * 42.0f;
+                        auto iit = itemCatalog.find(ml.item.itemId);
+                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(ml.item.itemId));
+                        if (iit != itemCatalog.end()) {
+                            if (SDL_Texture* iconTex = assets->getIcon(iit->second.iconId)) {
+                                SDL_FRect dst{marketRect.x + 16.0f, ry + 4.0f, 30.0f, 30.0f};
+                                SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                            }
+                        }
+                        SDL_SetRenderDrawColor(renderer, 235, 242, 255, 255);
+                        drawScaledDebugText(renderer, marketRect.x + 54.0f, ry + 5.0f, 1.0f,
+                                            iname + " x" + std::to_string(ml.item.amount) + " (" + ml.sellerName + ")");
+                        SDL_SetRenderDrawColor(renderer, 245, 210, 100, 255);
+                        drawScaledDebugText(renderer, marketRect.x + 54.0f, ry + 22.0f, 1.0f,
+                                            std::to_string(ml.priceCurrencyAmount) + " " + currencyName);
+
+                        const bool isMine = (ml.sellerCharacterId == worldState.localCharacterId);
+                        const SDL_FRect actBtn{marketRect.x + marketRect.w - 82.0f, ry + 6.0f, 66.0f, 28.0f};
+                        drawPanel(renderer, actBtn, isMine ? 112 : 40, isMine ? 46 : 108, isMine ? 52 : 72, 245);
+                        SDL_SetRenderDrawColor(renderer, 245, 255, 245, 255);
+                        drawScaledDebugText(renderer, actBtn.x + 14.0f, actBtn.y + 8.0f, 1.0f, isMine ? "Cancel" : "Buy");
+                    }
+                    if (marketScrollOffset > 0) {
+                        drawPanel(renderer, marketPrevRect, 34, 48, 74, 235);
+                        SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                        drawScaledDebugText(renderer, marketPrevRect.x + 18.0f, marketPrevRect.y + 9.0f, 1.0f, "Prev");
+                    }
+                    if (marketScrollOffset + pageSize < total) {
+                        drawPanel(renderer, marketNextRect, 34, 48, 74, 235);
+                        SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                        drawScaledDebugText(renderer, marketNextRect.x + 18.0f, marketNextRect.y + 9.0f, 1.0f, "Next");
+                    }
+                }
+            }
+
+            // Guild Bank Vault Window
+            if (guildBankOpen) {
+                drawPanel(renderer, bankRect, 14, 18, 30, 242);
+                SDL_SetRenderDrawColor(renderer, 215, 195, 255, 255);
+                drawScaledDebugText(renderer, bankRect.x + 16.0f, bankRect.y + 14.0f, 1.0f, "Guild Vault");
+                drawPanel(renderer, bankBagRect, 36, 56, 86, 235);
+                SDL_SetRenderDrawColor(renderer, 225, 240, 255, 255);
+                drawScaledDebugText(renderer, bankBagRect.x + 12.0f, bankBagRect.y + 8.0f, 1.0f, "Bag");
+                drawPanel(renderer, bankCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, bankCloseRect.x + 10.0f, bankCloseRect.y + 8.0f, 1.0f, "Close");
+
+                const float gridX = bankRect.x + 16.0f;
+                const float gridY = bankRect.y + 40.0f;
+                for (int i = 0; i < 20; ++i) {
+                    const int col = i % 5;
+                    const int row = i / 5;
+                    const SDL_FRect slotRect{gridX + col * 52.0f, gridY + row * 52.0f, 46.0f, 46.0f};
+                    const bool sel = (selectedGuildBankSlot == i);
+                    drawPanel(renderer, slotRect, sel ? 48 : 20, sel ? 68 : 26, sel ? 102 : 42, 240);
+                    if (worldState.guild.has_value() && i < static_cast<int>(worldState.guild->bankSlots.size()) &&
+                        worldState.guild->bankSlots[static_cast<std::size_t>(i)].has_value()) {
+                        const auto& slot = *worldState.guild->bankSlots[static_cast<std::size_t>(i)];
+                        if (auto it = itemCatalog.find(slot.itemId); it != itemCatalog.end()) {
+                            if (SDL_Texture* iconTex = assets->getIcon(it->second.iconId)) {
+                                SDL_FRect dst{slotRect.x + 5.0f, slotRect.y + 5.0f, 36.0f, 36.0f};
+                                SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                            }
+                        }
+                        if (slot.amount > 1) {
+                            SDL_SetRenderDrawColor(renderer, 255, 240, 170, 255);
+                            drawScaledDebugText(renderer, slotRect.x + 4.0f, slotRect.y + 34.0f, 1.0f, "x" + std::to_string(slot.amount));
+                        }
+                    }
+                }
+                if (worldState.guild.has_value() && selectedGuildBankSlot >= 0 &&
+                    selectedGuildBankSlot < static_cast<int>(worldState.guild->bankSlots.size()) &&
+                    worldState.guild->bankSlots[static_cast<std::size_t>(selectedGuildBankSlot)].has_value()) {
+                    drawPanel(renderer, bankWithdrawRect, 40, 108, 72, 245);
+                    SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+                    drawScaledDebugText(renderer, bankWithdrawRect.x + 24.0f, bankWithdrawRect.y + 12.0f, 1.0f, "Withdraw");
+                }
+                const SDL_FRect upgBtn{bankRect.x + bankRect.w - 118.0f, bankRect.y + bankRect.h - 42.0f, 104.0f, 32.0f};
+                drawPanel(renderer, upgBtn, 48, 66, 112, 245);
+                SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+                drawScaledDebugText(renderer, upgBtn.x + 18.0f, upgBtn.y + 12.0f, 1.0f, "Upgrade");
+            }
+
+            // Picture Overlay (s_show_picture)
+            if (worldState.activePicture.has_value()) {
+                const auto& ap = *worldState.activePicture;
+                if (SDL_Texture* picTex = assets->getPicture(ap.pictureId)) {
+                    float pw = 0.0f, ph = 0.0f;
+                    SDL_GetTextureSize(picTex, &pw, &ph);
+                    if (pw > 0.0f && ph > 0.0f) {
+                        const float maxW = static_cast<float>(sw) * 0.72f;
+                        const float maxH = static_cast<float>(sh) * 0.68f;
+                        const float s = std::min(1.0f, std::min(maxW / pw, maxH / ph));
+                        const float dw = pw * s;
+                        const float dh = ph * s;
+                        const SDL_FRect picBox{(static_cast<float>(sw) - dw) * 0.5f - 8.0f, (static_cast<float>(sh) - dh) * 0.5f - 28.0f, dw + 16.0f, dh + 36.0f};
+                        drawPanel(renderer, picBox, 10, 14, 22, 235);
+                        if (!ap.title.empty()) {
+                            SDL_SetRenderDrawColor(renderer, 250, 225, 140, 255);
+                            drawScaledDebugText(renderer, picBox.x + 12.0f, picBox.y + 8.0f, 1.0f, ap.title);
+                        }
+                        const SDL_FRect dst{picBox.x + 8.0f, picBox.y + 28.0f, dw, dh};
+                        SDL_RenderTexture(renderer, picTex, nullptr, &dst);
+                    }
+                } else {
+                    const SDL_FRect picBox{(static_cast<float>(sw) - 280.0f) * 0.5f, 80.0f, 280.0f, 52.0f};
+                    drawPanel(renderer, picBox, 12, 16, 26, 220);
+                    SDL_SetRenderDrawColor(renderer, 240, 235, 200, 255);
+                    drawScaledDebugText(renderer, picBox.x + 14.0f, picBox.y + 18.0f, 1.0f, ap.title.empty() ? ap.pictureId : ap.title);
+                }
+            }
+
+            // Offline Training Report Modal
+            if (worldState.offlineTrainingReport.has_value()) {
+                const auto& rep = *worldState.offlineTrainingReport;
+                drawPanel(renderer, trainRepRect, 14, 18, 30, 245);
+                SDL_SetRenderDrawColor(renderer, 150, 235, 175, 255);
+                drawScaledDebugText(renderer, trainRepRect.x + 16.0f, trainRepRect.y + 16.0f, 1.0f, "Offline Training Report");
+                SDL_SetRenderDrawColor(renderer, 235, 242, 255, 255);
+                drawScaledDebugText(renderer, trainRepRect.x + 16.0f, trainRepRect.y + 48.0f, 1.0f,
+                                    rep.focusName + " (" + rep.focusKind + ")");
+                drawScaledDebugText(renderer, trainRepRect.x + 16.0f, trainRepRect.y + 72.0f, 1.0f,
+                                    "Level: " + std::to_string(rep.startLevel) + " -> " + std::to_string(rep.endLevel));
+                drawScaledDebugText(renderer, trainRepRect.x + 16.0f, trainRepRect.y + 96.0f, 1.0f,
+                                    "Trained: " + std::to_string(rep.minutesTrained) + "m | Hits: " + std::to_string(rep.hitsAwarded));
+                drawScaledDebugText(renderer, trainRepRect.x + 16.0f, trainRepRect.y + 120.0f, 1.0f,
+                                    "Fuel Left: " + std::to_string(rep.remainingFuelSeconds / 60) + "m");
+                const SDL_FRect okBtn{trainRepRect.x + trainRepRect.w - 116.0f, trainRepRect.y + trainRepRect.h - 42.0f, 100.0f, 28.0f};
+                drawPanel(renderer, okBtn, 40, 108, 72, 245);
+                SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+                drawScaledDebugText(renderer, okBtn.x + 38.0f, okBtn.y + 8.0f, 1.0f, "OK");
+            }
+
+            // Plugin UI Window (s_plugin_window)
+            if (worldState.activePluginWindow.has_value()) {
+                const auto& pw = *worldState.activePluginWindow;
+                drawPanel(renderer, plugRect, 14, 18, 30, 246);
+                SDL_SetRenderDrawColor(renderer, 245, 220, 125, 255);
+                drawScaledDebugText(renderer, plugRect.x + 16.0f, plugRect.y + 14.0f, 1.0f, pw.title);
+                drawPanel(renderer, plugCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, plugCloseRect.x + 10.0f, plugCloseRect.y + 8.0f, 1.0f, "Close");
+
+                float py = plugRect.y + 44.0f;
+                for (std::size_t i = 0; i < pw.lines.size() && i < 4; ++i) {
+                    SDL_SetRenderDrawColor(renderer, 225, 236, 252, 255);
+                    drawScaledDebugText(renderer, plugRect.x + 16.0f, py, 1.0f, pw.lines[i].substr(0, 56));
+                    py += 18.0f;
+                }
+                for (std::size_t i = 0; i < pw.rows.size() && py < plugRect.y + 210.0f; ++i) {
+                    SDL_SetRenderDrawColor(renderer, 175, 200, 232, 255);
+                    drawScaledDebugText(renderer, plugRect.x + 16.0f, py, 1.0f, pw.rows[i].label.substr(0, 26));
+                    SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255);
+                    drawScaledDebugText(renderer, plugRect.x + plugRect.w * 0.52f, py, 1.0f, pw.rows[i].value.substr(0, 26));
+                    py += 20.0f;
+                }
+                const int inpCount = std::min(4, static_cast<int>(pw.inputs.size()));
+                const float inpBaseY = plugRect.y + plugRect.h - 52.0f - static_cast<float>(inpCount) * 32.0f;
+                for (int i = 0; i < inpCount; ++i) {
+                    const auto& inp = pw.inputs[static_cast<std::size_t>(i)];
+                    const SDL_FRect inpR{plugRect.x + 16.0f, inpBaseY + static_cast<float>(i) * 32.0f, plugRect.w - 32.0f, 26.0f};
+                    const bool focused = (activePluginInputIdx == i);
+                    drawPanel(renderer, inpR, focused ? 28 : 18, focused ? 42 : 24, focused ? 68 : 38, 240);
+                    auto vit = worldState.pluginInputValues.find(inp.id);
+                    const std::string& val = (vit != worldState.pluginInputValues.end()) ? vit->second : inp.initial;
+                    const std::string showTxt = val.empty() ? inp.hint : val;
+                    SDL_SetRenderDrawColor(renderer, val.empty() ? 130 : 240, val.empty() ? 145 : 248, val.empty() ? 170 : 255, 255);
+                    drawScaledDebugText(renderer, inpR.x + 8.0f, inpR.y + 7.0f, 1.0f,
+                                        (inp.label.empty() ? "" : (inp.label + ": ")) + showTxt + (focused ? "_" : ""));
+                }
+                const int btnCount = std::min(4, static_cast<int>(pw.buttons.size()));
+                if (btnCount > 0) {
+                    const float bw = (plugRect.w - 32.0f - static_cast<float>(btnCount - 1) * 8.0f) / static_cast<float>(btnCount);
+                    for (int i = 0; i < btnCount; ++i) {
+                        const auto& btn = pw.buttons[static_cast<std::size_t>(i)];
+                        const SDL_FRect bR{plugRect.x + 16.0f + static_cast<float>(i) * (bw + 8.0f), plugRect.y + plugRect.h - 42.0f, bw, 28.0f};
+                        drawPanel(renderer, bR, btn.enabled ? 40 : 26, btn.enabled ? 92 : 30, btn.enabled ? 132 : 42, 240);
+                        SDL_SetRenderDrawColor(renderer, btn.enabled ? 245 : 140, btn.enabled ? 250 : 150, 255, 255);
+                        drawScaledDebugText(renderer, bR.x + 10.0f, bR.y + 8.0f, 1.0f, btn.label.substr(0, 16));
+                    }
+                }
+            }
+
+            // Skill Assignment Window [U]
+            if (skillsOpen) {
+                drawPanel(renderer, skillsRect, 14, 18, 30, 245);
+                SDL_SetRenderDrawColor(renderer, 250, 225, 130, 255);
+                drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 14.0f, 1.0f, "Assign Skill Slots [U]");
+                drawPanel(renderer, skillsCloseRect, 50, 34, 42, 235);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, skillsCloseRect.x + 10.0f, skillsCloseRect.y + 8.0f, 1.0f, "Close");
+
+                const auto* wset = activeWeaponSet();
+                const float slotW = (skillsRect.w - 32.0f - 24.0f) / 5.0f;
+                for (int s = 0; s < 5; ++s) {
+                    const SDL_FRect sR{skillsRect.x + 16.0f + static_cast<float>(s) * (slotW + 6.0f), skillsRect.y + 42.0f, slotW, 42.0f};
+                    const bool sel = (selectedAssignSlot == s);
+                    drawPanel(renderer, sR, sel ? 54 : 24, sel ? 82 : 34, sel ? 128 : 52, 242);
+                    std::string sLbl = (s == 4) ? "Dash" : ("S" + std::to_string(s + 1));
+                    if (wset) {
+                        const int eIdx = assignedSkillSlots[static_cast<std::size_t>(s)];
+                        if (eIdx >= 0 && eIdx < static_cast<int>(wset->entries.size())) {
+                            const int sid = wset->entries[static_cast<std::size_t>(eIdx)].skillId;
+                            if (auto sit = actionSkillCatalog.find(sid); sit != actionSkillCatalog.end()) {
+                                if (SDL_Texture* iconTex = assets->getIcon(sit->second.iconId)) {
+                                    SDL_FRect dst{sR.x + 4.0f, sR.y + 7.0f, 26.0f, 26.0f};
+                                    SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                                }
+                                if (!sit->second.name.empty()) sLbl = sit->second.name.substr(0, 5);
+                            }
+                        }
+                    }
+                    SDL_SetRenderDrawColor(renderer, sel ? 255 : 220, sel ? 240 : 232, sel ? 150 : 250, 255);
+                    drawScaledDebugText(renderer, sR.x + 33.0f, sR.y + 15.0f, 1.0f, sLbl);
+                }
+
+                if (!wset || wset->entries.empty()) {
+                    SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
+                    drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 106.0f, 1.0f, "No weapon skills available.");
+                } else {
+                    const int nEntries = std::min(8, static_cast<int>(wset->entries.size()));
+                    const float bw = (skillsRect.w - 40.0f) * 0.5f;
+                    for (int i = 0; i < nEntries; ++i) {
+                        const int col = i % 2;
+                        const int row = i / 2;
+                        const SDL_FRect eR{skillsRect.x + 16.0f + static_cast<float>(col) * (bw + 8.0f), skillsRect.y + 102.0f + static_cast<float>(row) * 52.0f, bw, 46.0f};
+                        drawPanel(renderer, eR, 26, 36, 56, 238);
+                        const auto& entry = wset->entries[static_cast<std::size_t>(i)];
+                        std::string sName = "Skill #" + std::to_string(entry.skillId);
+                        if (auto sit = actionSkillCatalog.find(entry.skillId); sit != actionSkillCatalog.end()) {
+                            if (!sit->second.name.empty()) sName = sit->second.name;
+                            if (SDL_Texture* iconTex = assets->getIcon(sit->second.iconId)) {
+                                SDL_FRect dst{eR.x + 6.0f, eR.y + 7.0f, 32.0f, 32.0f};
+                                SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                            }
+                        }
+                        SDL_SetRenderDrawColor(renderer, 236, 244, 255, 255);
+                        drawScaledDebugText(renderer, eR.x + 44.0f, eR.y + 9.0f, 1.0f, sName.substr(0, 16));
+                        SDL_SetRenderDrawColor(renderer, 165, 190, 225, 255);
+                        drawScaledDebugText(renderer, eR.x + 44.0f, eR.y + 25.0f, 1.0f, "Key: " + entry.input);
+                    }
+                }
+            }
+
+            // Text Input Prompt Modal (s_text_input)
+            if (worldState.activeTextInput.has_value()) {
+                const auto& ti = *worldState.activeTextInput;
+                drawPanel(renderer, textInRect, 14, 18, 30, 248);
+                SDL_SetRenderDrawColor(renderer, 250, 225, 130, 255);
+                drawScaledDebugText(renderer, textInRect.x + 16.0f, textInRect.y + 16.0f, 1.0f, ti.prompt.substr(0, 48));
+                const SDL_FRect boxR{textInRect.x + 16.0f, textInRect.y + 54.0f, textInRect.w - 32.0f, 34.0f};
+                drawPanel(renderer, boxR, 22, 30, 48, 245);
+                SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255);
+                drawScaledDebugText(renderer, boxR.x + 10.0f, boxR.y + 10.0f, 1.0f, worldState.textInputDraft + "_");
+                const SDL_FRect okBtn{textInRect.x + 16.0f, textInRect.y + textInRect.h - 42.0f, 120.0f, 28.0f};
+                const SDL_FRect cancelBtn{textInRect.x + textInRect.w - 136.0f, textInRect.y + textInRect.h - 42.0f, 120.0f, 28.0f};
+                drawPanel(renderer, okBtn, 40, 108, 72, 245);
+                drawPanel(renderer, cancelBtn, 118, 46, 52, 245);
+                SDL_SetRenderDrawColor(renderer, 245, 255, 245, 255);
+                drawScaledDebugText(renderer, okBtn.x + 34.0f, okBtn.y + 8.0f, 1.0f, "Submit");
+                drawScaledDebugText(renderer, cancelBtn.x + 34.0f, cancelBtn.y + 8.0f, 1.0f, "Cancel");
+            }
+
+            // Action Combat Skill Bar (above hotbar, or bottom-center in touch mode)
+            if (showActionBar) {
+                if (const auto* wset = activeWeaponSet(); wset != nullptr && !wset->entries.empty()) {
+                    const int scount = std::min(touchControlsVisible ? 6 : 8, static_cast<int>(wset->entries.size()));
+                    const float slotSz = touchControlsVisible ? 36.0f : 42.0f;
+                    const float stepX = slotSz + 4.0f;
+                    const float swBar = static_cast<float>(scount) * stepX + 8.0f;
+                    const float sxBar = (static_cast<float>(sw) - swBar) * 0.5f;
+                    const float syBar = showHotbar ? (hotbarY - 52.0f) : (static_cast<float>(sh) - slotSz - 16.0f);
+                    drawPanel(renderer, SDL_FRect{sxBar, syBar, swBar, slotSz + 8.0f}, 12, 16, 26, 210);
+                    for (int i = 0; i < scount; ++i) {
+                        const auto& entry = wset->entries[static_cast<std::size_t>(i)];
+                        const SDL_FRect sr{sxBar + 6.0f + static_cast<float>(i) * stepX, syBar + 4.0f, slotSz, slotSz};
+                        drawPanel(renderer, sr, 24, 32, 50, 240);
+                        if (auto sit = actionSkillCatalog.find(entry.skillId); sit != actionSkillCatalog.end()) {
+                            if (SDL_Texture* iconTex = assets->getIcon(sit->second.iconId)) {
+                                SDL_FRect dst{sr.x + 4.0f, sr.y + 4.0f, slotSz - 8.0f, slotSz - 8.0f};
+                                SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                            }
+                        }
+                        if (auto cdIt = worldState.skillCooldownUntilMs.find(entry.skillId);
+                            cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) {
+                            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                            SDL_SetRenderDrawColor(renderer, 8, 12, 20, 185);
+                            SDL_RenderFillRect(renderer, &sr);
+                            const int remSec = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                            SDL_SetRenderDrawColor(renderer, 255, 215, 130, 255);
+                            drawScaledDebugText(renderer, sr.x + 10.0f, sr.y + 13.0f, 1.0f, std::to_string(remSec) + "s");
+                        }
+                        SDL_SetRenderDrawColor(renderer, 180, 205, 240, 255);
+                        drawScaledDebugText(renderer, sr.x + 3.0f, sr.y + 2.0f, 1.0f, entry.input.substr(0, 3));
+                    }
+                }
+            }
+
+            // Bottom-Center 10-slot Hotbar
+            if (showHotbar) {
+                drawPanel(renderer, SDL_FRect{hotbarX, hotbarY, hotbarW, hotbarSlotSize + 12.0f}, 12, 16, 26, 210);
+                for (int i = 0; i < 10; ++i) {
+                    const SDL_FRect sr = hotbarSlotRect(i);
+                    drawPanel(renderer, sr, 22, 28, 44, 240);
+                    if (i < static_cast<int>(worldState.hotbar.size())) {
+                        const auto& hs = worldState.hotbar[static_cast<std::size_t>(i)];
+                        if (hs.type == "ITEM" && hs.targetId > 0) {
+                            if (auto iit = itemCatalog.find(hs.targetId); iit != itemCatalog.end()) {
+                                if (SDL_Texture* iconTex = assets->getIcon(iit->second.iconId)) {
+                                    SDL_FRect dst{sr.x + 5.0f, sr.y + 5.0f, 32.0f, 32.0f};
+                                    SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                                }
+                            }
+                            const int count = worldState.countItem(hs.targetId);
+                            if (count > 0) {
+                                SDL_SetRenderDrawColor(renderer, 255, 240, 170, 255);
+                                drawScaledDebugText(renderer, sr.x + 4.0f, sr.y + 30.0f, 1.0f, "x" + std::to_string(count));
+                            }
+                        } else if (hs.type == "SPELL" && hs.targetId > 0) {
+                            if (auto sit = spellCatalog.find(hs.targetId); sit != spellCatalog.end()) {
+                                if (SDL_Texture* iconTex = assets->getIcon(sit->second.iconId)) {
+                                    SDL_FRect dst{sr.x + 5.0f, sr.y + 5.0f, 32.0f, 32.0f};
+                                    SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                                }
+                            }
+                            if (auto cdIt = worldState.spellCooldownUntilMs.find(hs.targetId);
+                                cdIt != worldState.spellCooldownUntilMs.end() && cdIt->second > nowMs) {
+                                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                                SDL_SetRenderDrawColor(renderer, 8, 12, 20, 185);
+                                SDL_RenderFillRect(renderer, &sr);
+                                const int remSec = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                                SDL_SetRenderDrawColor(renderer, 255, 215, 130, 255);
+                                drawScaledDebugText(renderer, sr.x + 14.0f, sr.y + 17.0f, 1.0f, std::to_string(remSec) + "s");
+                            }
+                        }
+                    }
+                    const std::string keyLbl = (i == 9) ? "0" : std::to_string(i + 1);
+                    SDL_SetRenderDrawColor(renderer, 165, 185, 215, 255);
+                    drawScaledDebugText(renderer, sr.x + 4.0f, sr.y + 3.0f, 1.0f, keyLbl);
+                }
+            }
+
+            // Sleek Bottom XP Progress Strip
+            if (online && !modalOpen) {
+                const long long xpNeeded = std::max(100LL, static_cast<long long>(80 * lvl + 20 * lvl * lvl));
+                const float xpRatio = std::clamp(static_cast<float>(xp) / static_cast<float>(xpNeeded), 0.0f, 1.0f);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(renderer, 14, 18, 28, 200);
+                SDL_FRect xpBg{0.0f, static_cast<float>(sh) - 4.0f, static_cast<float>(sw), 4.0f};
+                SDL_RenderFillRect(renderer, &xpBg);
+                SDL_SetRenderDrawColor(renderer, 224, 178, 66, 240);
+                SDL_FRect xpFg{0.0f, static_cast<float>(sh) - 4.0f, static_cast<float>(sw) * xpRatio, 4.0f};
+                SDL_RenderFillRect(renderer, &xpFg);
+            }
+
+            // Bottom-center NPC Dialogue Window
+            if (worldState.activeDialogue.has_value()) {
+                const auto& dlg = *worldState.activeDialogue;
+                drawPanel(renderer, dlgRect, 14, 18, 30, 242);
+                SDL_SetRenderDrawColor(renderer, 250, 210, 105, 255);
+                drawScaledDebugText(renderer, dlgRect.x + 16.0f, dlgRect.y + 14.0f, 1.0f, dlg.speakerName.empty() ? "NPC" : dlg.speakerName);
+
+                // Simple word-wrap up to 3 lines
+                const int maxChars = std::max(28, static_cast<int>((dlgRect.w - 32.0f) / 8.0f));
+                std::size_t pos = 0;
+                for (int lineIdx = 0; lineIdx < 3 && pos < dlg.dialogueText.size(); ++lineIdx) {
+                    std::size_t end = std::min(dlg.dialogueText.size(), pos + static_cast<std::size_t>(maxChars));
+                    if (end < dlg.dialogueText.size()) {
+                        const std::size_t sp = dlg.dialogueText.rfind(' ', end);
+                        if (sp != std::string::npos && sp > pos) end = sp;
+                    }
+                    SDL_SetRenderDrawColor(renderer, 236, 242, 255, 255);
+                    drawScaledDebugText(
+                        renderer,
+                        dlgRect.x + 16.0f,
+                        dlgRect.y + 36.0f + static_cast<float>(lineIdx) * 16.0f,
+                        1.0f,
+                        dlg.dialogueText.substr(pos, end - pos)
+                    );
+                    pos = (end < dlg.dialogueText.size() && dlg.dialogueText[end] == ' ') ? (end + 1) : end;
+                }
+
+                if (dlg.choiceLabels.empty()) {
+                    const SDL_FRect contRect{dlgRect.x + dlgRect.w - 172.0f, dlgRect.y + dlgRect.h - 44.0f, 156.0f, 34.0f};
+                    drawPanel(renderer, contRect, 42, 82, 138, 245);
+                    SDL_SetRenderDrawColor(renderer, 245, 250, 255, 255);
+                    drawScaledDebugText(renderer, contRect.x + 14.0f, contRect.y + 13.0f, 1.0f, "Continue (Enter)");
+                } else {
+                    const int count = std::min(4, static_cast<int>(dlg.choiceLabels.size()));
+                    for (int i = 0; i < count; ++i) {
+                        const SDL_FRect chRect{dlgRect.x + 16.0f, dlgRect.y + 92.0f + static_cast<float>(i) * 24.0f, dlgRect.w - 32.0f, 22.0f};
+                        drawPanel(renderer, chRect, 26, 36, 56, 235);
+                        SDL_SetRenderDrawColor(renderer, 220, 238, 255, 255);
+                        drawScaledDebugText(
+                            renderer,
+                            chRect.x + 10.0f,
+                            chRect.y + 7.0f,
+                            1.0f,
+                            std::to_string(i + 1) + ". " + dlg.choiceLabels[static_cast<std::size_t>(i)]
+                        );
+                    }
+                }
+            }
+        }
+
+        if (audioEngine) audioEngine->update();
+        SDL_RenderPresent(renderer);
+    }
+
+    void shutdown() {
+        gUiFont = nullptr;
+        clearPreview();
+        clearMinimap();
+        uiFont.reset();
+        audioEngine.reset();
+        if (textInputActive && window) SDL_StopTextInput(window);
+        ws.disconnect();
+        if (gamepad) {
+            SDL_CloseGamepad(gamepad);
+            gamepad = nullptr;
+        }
+        mapRenderer.reset();
+        assets.reset();
+        if (renderer) {
+            SDL_DestroyRenderer(renderer);
+            renderer = nullptr;
+        }
+        if (window) {
+            SDL_DestroyWindow(window);
+            window = nullptr;
+        }
+        SDL_Quit();
+    }
+};
+
+static AppContext* gApp = nullptr;
+
+#ifdef __EMSCRIPTEN__
+extern "C" {
+
+EMSCRIPTEN_KEEPALIVE void morgana_set_touch_move(float dx, float dy) {
+    if (!gApp) return;
+    gApp->touchDx = std::clamp(dx, -1.0f, 1.0f);
+    gApp->touchDy = std::clamp(dy, -1.0f, 1.0f);
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_set_touch_visible(int visible) {
+    if (!gApp) return;
+    gApp->touchControlsVisible = (visible != 0);
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_trigger_attack() {
+    if (!gApp) return;
+    gApp->triggerAttack(SDL_GetTicks());
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_trigger_interact() {
+    if (!gApp) return;
+    gApp->triggerInteract();
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_toggle_inventory() {
+    if (!gApp) return;
+    gApp->toggleInventory();
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_toggle_character() {
+    if (!gApp) return;
+    gApp->toggleCharacter();
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_toggle_quests() {
+    if (!gApp) return;
+    gApp->toggleQuests();
+}
+
+EMSCRIPTEN_KEEPALIVE int morgana_toggle_mute() {
+    if (!gApp) return 0;
+    return gApp->toggleMute() ? 1 : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_toggle_settings() {
+    if (!gApp) return;
+    gApp->toggleSettings();
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_toggle_world_map() {
+    if (!gApp) return;
+    gApp->toggleWorldMap();
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_toggle_social() {
+    if (!gApp) return;
+    gApp->toggleSocial();
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_toggle_market() {
+    if (!gApp) return;
+    gApp->toggleMarket();
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_trigger_skill(int index) {
+    if (!gApp) return;
+    gApp->triggerActionSkillIndex(index, SDL_GetTicks());
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_toggle_skills() {
+    if (!gApp) return;
+    gApp->toggleSkills();
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_assign_skill_slot(int slotIdx, int entryIdx) {
+    if (!gApp) return;
+    gApp->assignSkillSlot(slotIdx, entryIdx);
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_use_hotbar(int index) {
+    if (!gApp) return;
+    gApp->activateHotbarSlot(index, SDL_GetTicks());
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_send_chat(const char* text) {
+    if (!gApp || !text) return;
+    gApp->sendChatMessage(std::string(text));
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_cycle_zoom() {
+    if (!gApp) return;
+    gApp->zoomSetting = core::WorldZoom::nextSetting(gApp->zoomSetting);
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_toggle_night() {
+    if (!gApp) return;
+    gApp->nightMode = !gApp->nightMode;
+    gApp->daylight = gApp->nightMode ? 0.35f : 1.0f;
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_logout() {
+    if (!gApp) return;
+    gApp->logout();
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_connect(const char* spec, int useTls, const char* user, const char* pass) {
+    if (!gApp) return;
+    gApp->connectOnline(spec ? spec : "localhost:7002", useTls != 0, user ? user : "", pass ? pass : "");
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_play_offline() {
+    if (!gApp) return;
+    gApp->startOffline();
+}
+
+} // extern "C"
+
+static void emscriptenTick(void* arg) {
+    auto* ctx = static_cast<AppContext*>(arg);
+    if (!ctx) return;
+    ctx->tick();
+    if (!ctx->running) {
+        emscripten_cancel_main_loop();
+        gApp = nullptr;
+        ctx->shutdown();
+    }
+}
+#endif
+
+int main(int argc, char* argv[]) {
+#ifdef __EMSCRIPTEN__
+    std::string gameDir = "/game";
+#else
+    std::string gameDir = "../../Trevena/game";
+#endif
+    int mapId = 0;
+    bool smoke = false;
+    std::string connectSpec;
+    bool useTls = false;
+    std::string username = "Admin";
+    std::string password = "password";
+    std::string preferredChar;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--game" && i + 1 < argc) gameDir = argv[++i];
+        else if (arg == "--map" && i + 1 < argc) mapId = std::atoi(argv[++i]);
+        else if (arg == "--connect" && i + 1 < argc) connectSpec = argv[++i];
+        else if (arg == "--tls") useTls = true;
+        else if (arg == "--user" && i + 1 < argc) username = argv[++i];
+        else if (arg == "--pass" && i + 1 < argc) password = argv[++i];
+        else if (arg == "--char" && i + 1 < argc) preferredChar = argv[++i];
+        else if (arg == "--smoke") smoke = true;
+    }
+
+    if (smoke) return runSmokeCheck(gameDir, mapId);
+
+    auto ctx = std::make_unique<AppContext>();
+    ctx->gameDir = gameDir;
+    ctx->username = username;
+    ctx->preferredChar = preferredChar;
+    ctx->newCharName = preferredChar.empty() ? username : preferredChar;
+    ctx->game = world::loadGameMetadata(gameDir + "/game.json");
+    if (mapId <= 0) mapId = world::findFirstMapId(gameDir);
+    ctx->map = world::loadMapDefinition(formatMapPath(gameDir, mapId));
+    ctx->localTileX = static_cast<float>(std::max(1, ctx->map.width)) * 0.5f;
+    ctx->localTileY = static_cast<float>(std::max(1, ctx->map.height)) * 0.5f;
+    ctx->camTileX = ctx->localTileX;
+    ctx->camTileY = ctx->localTileY;
+    ctx->predPx = ctx->localTileX * static_cast<float>(std::max(1, ctx->map.tileSize));
+    ctx->predPy = ctx->localTileY * static_cast<float>(std::max(1, ctx->map.tileSize));
+    ctx->itemCatalog = world::loadItemCatalog(gameDir);
+    std::tie(ctx->currencyItemId, ctx->currencyName) = world::resolveCurrencyItem(ctx->itemCatalog);
+    ctx->shopCatalog = world::loadShopCatalog(gameDir);
+    ctx->spellCatalog = world::loadSpellCatalog(gameDir);
+    ctx->questCatalog = world::loadQuestCatalog(gameDir);
+    ctx->recipeCatalog = world::loadRecipeCatalog(gameDir);
+    ctx->resourceCatalog = world::loadResourceCatalog(gameDir);
+    ctx->animationCatalog = world::loadAnimationCatalog(gameDir);
+    ctx->actionSkillCatalog = world::loadActionSkillCatalog(gameDir);
+    ctx->weaponSetCatalog = world::loadWeaponSetCatalog(gameDir);
+    ctx->npcCatalog = world::loadNpcCatalog(gameDir);
+
+    if (!connectSpec.empty()) {
+        std::string host;
+        int port = 7002;
+        if (parseHostPort(connectSpec, host, port) && ctx->ws.connect(host, port, useTls)) {
+            ctx->online = true;
+            ctx->connectHost = host;
+            ctx->connectPort = port;
+            ctx->connectTls = useTls;
+            ctx->screen = ClientScreen::CONNECTING;
+            ctx->statusBanner = "Authenticating as " + username + "...";
+            std::cout << "[net] connected to " << host << ":" << port << "\n";
+            ctx->ws.sendText(protocol::encodeClientJson(protocol::AuthenticatePacket{username, password}));
+        } else {
+            ctx->online = true;
+            ctx->screen = ClientScreen::AUTH_FAILED;
+            ctx->statusBanner = "Failed to connect to " + connectSpec + ": " + ctx->ws.lastError();
+            std::cerr << "[net] " << ctx->statusBanner << "\n";
+        }
+    }
+
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
+        std::cerr << "SDL_Init failed: " << SDL_GetError() << "\n";
+        return 1;
+    }
+
+    ctx->window = SDL_CreateWindow(
+        ("Morgana Realms C++ (SDL3) - " + ctx->game.name).c_str(),
+        1280, 720,
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY
+    );
+    if (!ctx->window) {
+        std::cerr << "SDL_CreateWindow failed: " << SDL_GetError() << "\n";
+        SDL_Quit();
+        return 1;
+    }
+
+    ctx->renderer = SDL_CreateRenderer(ctx->window, nullptr);
+    if (!ctx->renderer) {
+        std::cerr << "SDL_CreateRenderer failed: " << SDL_GetError() << "\n";
+        SDL_DestroyWindow(ctx->window);
+        SDL_Quit();
+        return 1;
+    }
+    SDL_SetRenderVSync(ctx->renderer, 1);
+
+    ctx->assets = std::make_unique<assets::AssetStore>(ctx->renderer, gameDir);
+    ctx->uiFont = std::make_unique<render::FontRenderer>();
+    for (const std::string& fp : {
+             gameDir + "/assets/fonts/ui.ttf",
+             std::string("/engine_assets/ui_font.ttf"),
+             std::string("assets/ui_font.ttf"),
+             std::string("../assets/ui_font.ttf")
+         }) {
+        if (ctx->uiFont->load(ctx->renderer, fp, 13.0f)) {
+            gUiFont = ctx->uiFont.get();
+            break;
+        }
+    }
+    ctx->audioEngine = std::make_unique<audio::AudioEngine>(gameDir);
+    if (!ctx->map.bgmTrackId.empty()) {
+        ctx->audioEngine->playMusic(ctx->map.bgmTrackId);
+    }
+    ctx->mapRenderer = std::make_unique<render::MapRenderer>(*ctx->assets);
+
+    ctx->appearanceCatalog = ctx->game.appearance;
+    if (ctx->appearanceCatalog.has_value()) {
+        ctx->choice = ctx->appearanceCatalog->defaultChoice();
+        ctx->localBaseLayers = ctx->appearanceCatalog->resolveBaseLayers(ctx->choice);
+    }
+    ctx->lastMs = SDL_GetTicks();
+    gApp = ctx.get();
+
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop_arg(emscriptenTick, ctx.release(), 0, true);
+    return 0;
+#else
+    while (ctx->running) {
+        ctx->tick();
+    }
+    gApp = nullptr;
+    ctx->shutdown();
+    return 0;
+#endif
+}

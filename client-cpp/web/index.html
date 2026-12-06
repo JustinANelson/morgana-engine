@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Morgana Realms</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --target-size: 24px;
+      --bg: #0c1018;
+      --panel: #151c2b;
+      --border: #32415f;
+      --text: #e8eefc;
+      --muted: #93a4c4;
+      --accent: #3d8bfd;
+      --accent-hover: #5aa0ff;
+    }
+    @media (pointer: coarse) {
+      :root { --target-size: 44px; }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    :where(button, input:not([type="checkbox"])) {
+      min-block-size: var(--target-size);
+      min-inline-size: var(--target-size);
+    }
+    #app {
+      position: relative;
+      width: 100dvw;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #162033 0%, #0b0e16 75%);
+    }
+    canvas#canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #launcher {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+      background: rgba(10, 14, 22, 0.88);
+      overflow-y: auto;
+      z-index: 10;
+    }
+    .card {
+      width: min(440px, 100%);
+      margin: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .card h1 {
+      margin: 0 0 4px;
+      font-size: 1.4rem;
+      letter-spacing: 0.02em;
+      text-wrap: balance;
+    }
+    .subtitle {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #0d121d;
+      color: var(--text);
+      font-size: 1rem;
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      min-block-size: var(--target-size);
+    }
+    .row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      flex: 0 0 auto;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #fff;
+      background: var(--accent);
+      transition: background 0.15s ease;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: #233049;
+      border-color: var(--border);
+    }
+    button.secondary:hover { background: #2c3c5c; }
+    #loading {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: rgba(10, 14, 22, 0.92);
+      z-index: 20;
+    }
+    .bar-wrap {
+      width: min(320px, 80vw);
+      height: 10px;
+      border-radius: 999px;
+      background: #1b2336;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .bar-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #64b5f6);
+      transition: width 0.12s ease;
+    }
+    #status-text {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    #top-bar {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top, 0px));
+      right: max(10px, env(safe-area-inset-right, 0px));
+      z-index: 7;
+      display: none;
+      gap: 6px;
+      flex-wrap: nowrap;
+      align-items: center;
+    }
+    #top-bar button, #menu-drawer button {
+      padding: 6px 9px;
+      font-size: 0.76rem;
+      background: rgba(18, 24, 38, 0.84);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      backdrop-filter: blur(4px);
+      white-space: nowrap;
+    }
+    #menu-drawer {
+      position: absolute;
+      top: max(46px, calc(env(safe-area-inset-top, 0px) + 38px));
+      right: max(10px, env(safe-area-inset-right, 0px));
+      z-index: 8;
+      display: none;
+      grid-template-columns: repeat(2, minmax(84px, 1fr));
+      gap: 5px;
+      padding: 7px;
+      background: rgba(14, 18, 30, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      max-height: calc(100dvh - 64px);
+      overflow-y: auto;
+    }
+    #logout-btn {
+      grid-column: 1 / -1;
+    }
+    #touch-controls {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      z-index: 5;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #joy-area {
+      position: absolute;
+      left: 0;
+      top: 132px;
+      width: 42%;
+      bottom: 0;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #joy-zone {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 128px;
+      height: 128px;
+      border-radius: 50%;
+      background: rgba(18, 26, 42, 0.45);
+      border: 2px solid rgba(147, 164, 196, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.08s ease;
+    }
+    #joy-knob {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: rgba(90, 160, 255, 0.72);
+      border: 2px solid rgba(232, 238, 252, 0.8);
+      transform: translate(0px, 0px);
+      pointer-events: none;
+    }
+    #touch-actions {
+      position: absolute;
+      right: max(10px, env(safe-area-inset-right, 0px));
+      bottom: max(14px, env(safe-area-inset-bottom, 0px));
+      width: 240px;
+      height: 210px;
+      pointer-events: none;
+      touch-action: none;
+    }
+    #touch-utils {
+      position: absolute;
+      right: max(12px, env(safe-area-inset-right, 0px));
+      top: max(168px, calc(env(safe-area-inset-top, 0px) + 160px));
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    .util-pill {
+      padding: 5px 10px;
+      min-block-size: 32px;
+      min-inline-size: 44px;
+      font-size: 0.72rem;
+      border-radius: 16px;
+      background: rgba(18, 24, 38, 0.82);
+      border: 1px solid rgba(190, 165, 110, 0.55);
+      color: #f4f7ff;
+    }
+    .touch-btn {
+      position: absolute;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      color: #f4f7ff;
+      touch-action: none;
+      pointer-events: auto;
+      backdrop-filter: blur(4px);
+      padding: 0;
+      line-height: 1.05;
+      text-align: center;
+      overflow: hidden;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55), inset 0 0 8px rgba(0, 0, 0, 0.35);
+    }
+    .skill-icon {
+      width: 26px;
+      height: 26px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      pointer-events: none;
+      display: none;
+    }
+    #btn-atk .skill-icon {
+      width: 36px;
+      height: 36px;
+    }
+    .skill-lbl {
+      font-size: 0.58rem;
+      text-shadow: 0 1px 2px #000;
+      pointer-events: none;
+    }
+    .pot-cnt {
+      position: absolute;
+      right: 4px;
+      bottom: 2px;
+      font-size: 0.62rem;
+      color: #ffe89e;
+      text-shadow: 0 1px 2px #000;
+      pointer-events: none;
+    }
+    .skill-cd {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: rgba(8, 12, 20, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+      color: #ffd87a;
+      pointer-events: none;
+    }
+    #btn-atk {
+      right: 12px;
+      bottom: 12px;
+      width: 74px;
+      height: 74px;
+      font-size: 0.92rem;
+      background: radial-gradient(circle at 35% 30%, rgba(224, 68, 72, 0.92), rgba(132, 24, 30, 0.92));
+      border: 2px solid #d4a656;
+    }
+    .radial-skill {
+      width: 46px;
+      height: 46px;
+      background: radial-gradient(circle at 35% 30%, rgba(92, 58, 142, 0.90), rgba(38, 22, 68, 0.92));
+      border: 2px solid #c9a464;
+    }
+    #btn-skl-1 { right: 118px; bottom: 14px; }
+    #btn-skl-2 { right: 100px; bottom: 80px; }
+    #btn-skl-3 { right: 57px; bottom: 112px; }
+    #btn-skl-4 { right: 4px; bottom: 115px; }
+    #btn-skl-5 {
+      right: 174px;
+      bottom: 14px;
+      width: 44px;
+      height: 44px;
+      background: radial-gradient(circle at 35% 30%, rgba(42, 134, 152, 0.90), rgba(18, 62, 78, 0.92));
+      border: 2px solid #88d8e8;
+    }
+    #btn-use {
+      right: 158px;
+      bottom: 72px;
+      width: 44px;
+      height: 44px;
+      font-size: 0.68rem;
+      background: radial-gradient(circle at 35% 30%, rgba(48, 138, 90, 0.90), rgba(20, 68, 44, 0.92));
+      border: 2px solid #8ae6b0;
+    }
+    #btn-pot {
+      right: 120px;
+      bottom: 128px;
+      width: 44px;
+      height: 44px;
+      background: radial-gradient(circle at 35% 30%, rgba(146, 46, 58, 0.90), rgba(74, 18, 28, 0.92));
+      border: 2px solid #e29088;
+    }
+    .touch-btn:active {
+      transform: scale(0.94);
+    }
+    .hint {
+      margin-top: 14px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    #mobile-chat {
+      position: absolute;
+      left: max(12px, env(safe-area-inset-left, 0px));
+      right: max(12px, env(safe-area-inset-right, 0px));
+      top: max(54px, calc(env(safe-area-inset-top, 0px) + 46px));
+      z-index: 12;
+      display: none;
+      gap: 8px;
+      align-items: center;
+      background: rgba(14, 18, 30, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+    #mobile-chat input {
+      margin: 0;
+      flex: 1 1 auto;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+
+    <div id="top-bar">
+      <button id="quests-btn" type="button" aria-label="Toggle quest log">Quests</button>
+      <button id="skills-btn" type="button" aria-label="Assign skill slots">Skills</button>
+      <button id="chat-btn" type="button" aria-label="Open chat">Chat</button>
+      <button id="menu-btn" type="button" aria-label="Toggle game menu">Menu</button>
+    </div>
+
+    <div id="menu-drawer">
+      <button id="char-btn" type="button" aria-label="Toggle character sheet">Char</button>
+      <button id="map-btn" type="button" aria-label="Toggle world map">Map</button>
+      <button id="social-btn" type="button" aria-label="Toggle social window">Social</button>
+      <button id="market-btn" type="button" aria-label="Toggle player market">Market</button>
+      <button id="opts-btn" type="button" aria-label="Toggle settings">Opts</button>
+      <button id="mute-btn" type="button" aria-label="Toggle audio mute">Mute</button>
+      <button id="fs-btn" type="button" aria-label="Toggle fullscreen">Fullscreen</button>
+      <button id="touch-toggle" type="button" aria-label="Toggle touch controls">Touch</button>
+      <button id="logout-btn" type="button" aria-label="Log out" style="background:rgba(130,36,44,0.88);border-color:#8f3a44;">Log Out</button>
+    </div>
+
+    <form id="mobile-chat">
+      <input id="mobile-chat-input" type="text" maxlength="120" placeholder="Say something..." autocomplete="off" />
+      <button type="submit">Send</button>
+      <button id="mobile-chat-close" type="button" class="secondary">X</button>
+    </form>
+
+    <div id="touch-controls" aria-hidden="false">
+      <div id="joy-area" role="application" aria-label="Movement joystick"></div>
+      <div id="joy-zone">
+        <div id="joy-knob"></div>
+      </div>
+      <div id="touch-utils">
+        <button id="btn-bag" class="util-pill" type="button" aria-label="Toggle inventory">Bag</button>
+        <button id="btn-zoom" class="util-pill" type="button" aria-label="Cycle camera zoom">Zoom</button>
+      </div>
+      <div id="touch-actions">
+        <button id="btn-pot" class="touch-btn" type="button" aria-label="Quick Slot 1"><img class="skill-icon" alt="" /><span class="skill-lbl">Pot</span><span class="pot-cnt"></span><span class="skill-cd"></span></button>
+        <button id="btn-use" class="touch-btn" type="button" aria-label="Interact or pick up">USE</button>
+        <button id="btn-skl-1" class="touch-btn radial-skill" type="button" aria-label="Skill 1"><img class="skill-icon" alt="" /><span class="skill-lbl">S1</span><span class="skill-cd"></span></button>
+        <button id="btn-skl-2" class="touch-btn radial-skill" type="button" aria-label="Skill 2"><img class="skill-icon" alt="" /><span class="skill-lbl">S2</span><span class="skill-cd"></span></button>
+        <button id="btn-skl-3" class="touch-btn radial-skill" type="button" aria-label="Skill 3"><img class="skill-icon" alt="" /><span class="skill-lbl">S3</span><span class="skill-cd"></span></button>
+        <button id="btn-skl-4" class="touch-btn radial-skill" type="button" aria-label="Skill 4"><img class="skill-icon" alt="" /><span class="skill-lbl">S4</span><span class="skill-cd"></span></button>
+        <button id="btn-skl-5" class="touch-btn" type="button" aria-label="Dash or Skill 5"><img class="skill-icon" alt="" /><span class="skill-lbl">Dash</span><span class="skill-cd"></span></button>
+        <button id="btn-atk" class="touch-btn" type="button" aria-label="Attack"><img class="skill-icon" alt="" /><span class="skill-lbl">ATK</span><span class="skill-cd"></span></button>
+      </div>
+    </div>
+
+    <div id="launcher">
+      <div class="card">
+        <h1>Morgana Realms</h1>
+        <p class="subtitle">C++ / SDL3 WebAssembly Client</p>
+
+        <label for="server">Server (host:port)</label>
+        <input id="server" type="text" value="localhost:7002" autocomplete="off" />
+
+        <label for="user">Username</label>
+        <input id="user" type="text" value="Krynn1" autocomplete="username" />
+
+        <label for="pass">Password</label>
+        <input id="pass" type="password" value="password" autocomplete="current-password" />
+
+        <label class="row" for="tls" style="cursor:pointer;">
+          <input id="tls" type="checkbox" />
+          <span>Use Secure WebSocket (wss://)</span>
+        </label>
+
+        <div class="actions">
+          <button id="btn-online" type="button">Play Online</button>
+          <button id="btn-offline" type="button" class="secondary">Play Offline</button>
+        </div>
+
+        <div class="hint">
+          Desktop: WASD / Arrows to walk, Space to attack, Z zoom, N night, H/C style.<br />
+          Mobile: Virtual joystick + ATK / Zoom buttons (tap screen to select character).
+        </div>
+      </div>
+    </div>
+
+    <div id="loading">
+      <div class="bar-wrap"><div class="bar-fill" id="bar-fill"></div></div>
+      <div id="status-text">Loading Trevena...</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import createMorganaClient from './morgana_client.js';
+
+    const canvas = document.getElementById('canvas');
+    const launcher = document.getElementById('launcher');
+    const loading = document.getElementById('loading');
+    const barFill = document.getElementById('bar-fill');
+    const statusText = document.getElementById('status-text');
+    const topBar = document.getElementById('top-bar');
+    const menuBtn = document.getElementById('menu-btn');
+    const menuDrawer = document.getElementById('menu-drawer');
+    const charBtn = document.getElementById('char-btn');
+    const skillsBtn = document.getElementById('skills-btn');
+    const questsBtn = document.getElementById('quests-btn');
+    const mapBtn = document.getElementById('map-btn');
+    const socialBtn = document.getElementById('social-btn');
+    const marketBtn = document.getElementById('market-btn');
+    const chatBtn = document.getElementById('chat-btn');
+    const muteBtn = document.getElementById('mute-btn');
+    const optsBtn = document.getElementById('opts-btn');
+    const mobileChat = document.getElementById('mobile-chat');
+    const mobileChatInput = document.getElementById('mobile-chat-input');
+    const mobileChatClose = document.getElementById('mobile-chat-close');
+    const fsBtn = document.getElementById('fs-btn');
+    const touchToggle = document.getElementById('touch-toggle');
+    const touchControls = document.getElementById('touch-controls');
+    const joyZone = document.getElementById('joy-zone');
+    const joyKnob = document.getElementById('joy-knob');
+    const btnAtk = document.getElementById('btn-atk');
+    const btnUse = document.getElementById('btn-use');
+    const btnPot = document.getElementById('btn-pot');
+    const btnBag = document.getElementById('btn-bag');
+    const btnZoom = document.getElementById('btn-zoom');
+    const logoutBtn = document.getElementById('logout-btn');
+    const skillBtns = [1, 2, 3, 4, 5].map((n) => document.getElementById(`btn-skl-${n}`));
+    const iconUrlCache = new Map();
+    let atkHoldTimer = null;
+
+    function stopAtkHold() {
+      if (atkHoldTimer) {
+        clearInterval(atkHoldTimer);
+        atkHoldTimer = null;
+      }
+    }
+
+    function getIconUrl(iconId) {
+      if (!iconId || iconId <= 0 || !wasmMod?.FS) return '';
+      if (iconUrlCache.has(iconId)) return iconUrlCache.get(iconId);
+      try {
+        const bytes = wasmMod.FS.readFile(`/game/assets/icons/${iconId}.png`);
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+        iconUrlCache.set(iconId, url);
+        return url;
+      } catch {
+        iconUrlCache.set(iconId, '');
+        return '';
+      }
+    }
+
+    function applyButtonVisual(btn, iconId, labelText, cdSec, reqLv) {
+      if (!btn) return;
+      const img = btn.querySelector('.skill-icon');
+      const lbl = btn.querySelector('.skill-lbl');
+      const cd = btn.querySelector('.skill-cd');
+      const url = getIconUrl(iconId);
+      if (img) {
+        if (url) {
+          img.src = url;
+          img.style.display = 'block';
+        } else {
+          img.style.display = 'none';
+        }
+      }
+      if (lbl && labelText !== undefined) lbl.textContent = labelText;
+      btn.style.opacity = (reqLv > 0) ? '0.52' : '1';
+      if (cd) {
+        if (cdSec > 0) {
+          cd.textContent = `${cdSec}s`;
+          cd.style.display = 'flex';
+        } else if (reqLv > 0) {
+          cd.textContent = `Lv${reqLv}`;
+          cd.style.display = 'flex';
+        } else {
+          cd.style.display = 'none';
+        }
+      }
+    }
+
+    const serverInput = document.getElementById('server');
+    const userInput = document.getElementById('user');
+    const passInput = document.getElementById('pass');
+    const tlsInput = document.getElementById('tls');
+
+    if (location.protocol === 'https:') {
+      serverInput.value = 'legion-5-laptop.tail4e16.ts.net:443';
+      tlsInput.checked = true;
+    }
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('connect')) serverInput.value = params.get('connect');
+    if (params.get('user')) userInput.value = params.get('user');
+    if (params.get('tls') === '1') tlsInput.checked = true;
+
+    const isTouchDevice = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    let touchVisible = isTouchDevice;
+    let started = false;
+    let inWorld = false;
+    let menuOpen = false;
+    let uiModalOpen = false;
+    let totalDeps = 0;
+    let wasmMod = null;
+
+    function syncTouchVisibility() {
+      const showTop = started && inWorld;
+      const showTouch = showTop && touchVisible && !uiModalOpen;
+      topBar.style.display = showTop ? 'flex' : 'none';
+      if (!showTop) {
+        menuOpen = false;
+        menuDrawer.style.display = 'none';
+      }
+      touchControls.style.display = showTouch ? 'block' : 'none';
+      wasmMod?._morgana_set_touch_visible?.((showTop && touchVisible) ? 1 : 0);
+    }
+
+    window.__morganaSetInWorld = (v) => {
+      inWorld = !!v;
+      if (!inWorld) {
+        uiModalOpen = false;
+        resetJoystick();
+      }
+      syncTouchVisibility();
+    };
+    window.__morganaSetUiModalOpen = (open) => {
+      uiModalOpen = !!open;
+      if (uiModalOpen) {
+        resetJoystick();
+        stopAtkHold();
+      }
+      syncTouchVisibility();
+    };
+    window.__morganaOnLogout = () => {
+      stopAtkHold();
+      inWorld = false;
+      syncTouchVisibility();
+      launcher.style.display = 'flex';
+    };
+    window.__morganaSyncSkills = (jsonStr) => {
+      try {
+        const data = JSON.parse(jsonStr);
+        if (data.atk) {
+          applyButtonVisual(btnAtk, data.atk.icon, data.atk.l || 'ATK', data.atk.cd || 0);
+        }
+        const list = Array.isArray(data.skills) ? data.skills : [];
+        skillBtns.forEach((btn, i) => {
+          if (!btn) return;
+          const info = list[i];
+          if (!info) {
+            btn.style.display = 'none';
+            return;
+          }
+          btn.style.display = 'flex';
+          applyButtonVisual(btn, info.icon, info.l || `S${i + 1}`, info.cd || 0, info.req || 0);
+        });
+        if (data.pot && data.pot.icon > 0) {
+          btnPot.style.display = 'flex';
+          applyButtonVisual(btnPot, data.pot.icon, '', data.pot.cd || 0);
+          const cntEl = btnPot.querySelector('.pot-cnt');
+          if (cntEl) cntEl.textContent = data.pot.cnt > 0 ? `x${data.pot.cnt}` : '';
+        } else {
+          btnPot.style.display = 'none';
+        }
+      } catch {}
+    };
+
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' && !touchVisible) {
+        touchVisible = true;
+        syncTouchVisibility();
+      }
+    }, { passive: true });
+
+    menuBtn.addEventListener('click', () => {
+      menuOpen = !menuOpen;
+      menuDrawer.style.display = menuOpen ? 'grid' : 'none';
+    });
+    function closeDrawer() {
+      menuOpen = false;
+      menuDrawer.style.display = 'none';
+    }
+    touchToggle.addEventListener('click', () => {
+      touchVisible = !touchVisible;
+      syncTouchVisibility();
+      closeDrawer();
+    });
+    charBtn.addEventListener('click', () => {
+      wasmMod?._morgana_toggle_character?.();
+      closeDrawer();
+    });
+    skillsBtn.addEventListener('click', () => {
+      wasmMod?._morgana_toggle_skills?.();
+      closeDrawer();
+    });
+    questsBtn.addEventListener('click', () => {
+      wasmMod?._morgana_toggle_quests?.();
+      closeDrawer();
+    });
+    mapBtn.addEventListener('click', () => {
+      wasmMod?._morgana_toggle_world_map?.();
+      closeDrawer();
+    });
+    socialBtn.addEventListener('click', () => {
+      wasmMod?._morgana_toggle_social?.();
+      closeDrawer();
+    });
+    marketBtn.addEventListener('click', () => {
+      wasmMod?._morgana_toggle_market?.();
+      closeDrawer();
+    });
+    muteBtn.addEventListener('click', () => {
+      const muted = wasmMod?._morgana_toggle_mute?.();
+      muteBtn.textContent = muted ? 'Unmute' : 'Mute';
+    });
+    optsBtn.addEventListener('click', () => {
+      wasmMod?._morgana_toggle_settings?.();
+      closeDrawer();
+    });
+    logoutBtn.addEventListener('click', () => {
+      wasmMod?._morgana_logout?.();
+      closeDrawer();
+    });
+    chatBtn.addEventListener('click', () => {
+      mobileChat.style.display = 'flex';
+      mobileChatInput.focus();
+    });
+    mobileChatClose.addEventListener('click', () => {
+      mobileChat.style.display = 'none';
+      canvas.focus();
+    });
+    mobileChat.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const msg = mobileChatInput.value.trim();
+      if (msg && wasmMod?.ccall) {
+        wasmMod.ccall('morgana_send_chat', null, ['string'], [msg]);
+      }
+      mobileChatInput.value = '';
+      mobileChat.style.display = 'none';
+      canvas.focus();
+    });
+
+    // Ephemeral virtual analog joystick (appears on left-side touch, disappears on release)
+    const joyArea = document.getElementById('joy-area');
+    let joyPointerId = null;
+    let joyOriginX = 0;
+    let joyOriginY = 0;
+    const joyMaxRadius = 40;
+
+    function updateJoystick(clientX, clientY) {
+      let dx = clientX - joyOriginX;
+      let dy = clientY - joyOriginY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > joyMaxRadius) {
+        dx = (dx / dist) * joyMaxRadius;
+        dy = (dy / dist) * joyMaxRadius;
+      }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      let nx = dx / joyMaxRadius;
+      let ny = dy / joyMaxRadius;
+      if (Math.hypot(nx, ny) < 0.18) {
+        nx = 0;
+        ny = 0;
+      }
+      wasmMod?._morgana_set_touch_move?.(nx, ny);
+    }
+
+    function resetJoystick() {
+      joyPointerId = null;
+      joyZone.style.opacity = '0';
+      joyKnob.style.transform = 'translate(0px, 0px)';
+      wasmMod?._morgana_set_touch_move?.(0, 0);
+    }
+
+    joyArea.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      joyPointerId = e.pointerId;
+      joyOriginX = e.clientX;
+      joyOriginY = e.clientY;
+      joyZone.style.left = `${e.clientX - 64}px`;
+      joyZone.style.top = `${e.clientY - 64}px`;
+      joyZone.style.opacity = '1';
+      joyArea.setPointerCapture?.(e.pointerId);
+      updateJoystick(e.clientX, e.clientY);
+    });
+    joyArea.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== joyPointerId) return;
+      e.preventDefault();
+      updateJoystick(e.clientX, e.clientY);
+    });
+    joyArea.addEventListener('pointerup', (e) => {
+      if (e.pointerId === joyPointerId) resetJoystick();
+    });
+    joyArea.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === joyPointerId) resetJoystick();
+    });
+
+    btnAtk.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      stopAtkHold();
+      wasmMod?._morgana_trigger_attack?.();
+      atkHoldTimer = setInterval(() => {
+        wasmMod?._morgana_trigger_attack?.();
+      }, 360);
+    });
+    btnAtk.addEventListener('pointerup', stopAtkHold);
+    btnAtk.addEventListener('pointercancel', stopAtkHold);
+    btnAtk.addEventListener('lostpointercapture', stopAtkHold);
+    btnPot.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      wasmMod?._morgana_use_hotbar?.(0);
+    });
+    btnUse.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      wasmMod?._morgana_trigger_interact?.();
+    });
+    skillBtns.forEach((btn, i) => {
+      btn?.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        wasmMod?._morgana_trigger_skill?.(i + 1);
+      });
+    });
+    btnBag.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      wasmMod?._morgana_toggle_inventory?.();
+    });
+    btnZoom.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      wasmMod?._morgana_cycle_zoom?.();
+    });
+
+    async function launch(args) {
+      if (started) return;
+      started = true;
+      launcher.style.display = 'none';
+      loading.style.display = 'flex';
+
+      try {
+        wasmMod = await createMorganaClient({
+          canvas,
+          arguments: args,
+          print: (text) => console.log('[morgana]', text),
+          printErr: (text) => console.warn('[morgana]', text),
+          setStatus(text) {
+            if (!text) {
+              loading.style.display = 'none';
+              syncTouchVisibility();
+              canvas.focus();
+              return;
+            }
+            statusText.textContent = text;
+            const m = text.match(/([^(]+)\((\d+(?:\.\d+)?)\/(\d+)\)/);
+            if (m) {
+              const pct = Math.min(100, Math.round((Number(m[2]) / Number(m[3])) * 100));
+              barFill.style.width = `${pct}%`;
+            } else {
+              barFill.style.width = '100%';
+            }
+          },
+          monitorRunDependencies(left) {
+            totalDeps = Math.max(totalDeps, left);
+            if (left === 0) {
+              loading.style.display = 'none';
+              syncTouchVisibility();
+              canvas.focus();
+            } else if (totalDeps > 0) {
+              const pct = Math.round(((totalDeps - left) / totalDeps) * 100);
+              barFill.style.width = `${pct}%`;
+            }
+          }
+        });
+      } catch (err) {
+        statusText.textContent = `Failed to start: ${err?.message || err}`;
+        console.error(err);
+      }
+    }
+
+    canvas.addEventListener('click', () => canvas.focus());
+    fsBtn.addEventListener('click', () => {
+      const app = document.getElementById('app');
+      if (!document.fullscreenElement) app.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    });
+
+    document.getElementById('btn-offline').addEventListener('click', () => {
+      if (wasmMod) {
+        launcher.style.display = 'none';
+        wasmMod._morgana_play_offline?.();
+        canvas.focus();
+      } else {
+        launch(['--game', '/game']);
+      }
+    });
+
+    document.getElementById('btn-online').addEventListener('click', () => {
+      const host = serverInput.value.trim() || 'localhost:7002';
+      const user = userInput.value.trim() || 'Krynn1';
+      const pass = passInput.value || 'password';
+      if (wasmMod?.ccall) {
+        launcher.style.display = 'none';
+        wasmMod.ccall('morgana_connect', null, ['string', 'number', 'string', 'string'], [host, tlsInput.checked ? 1 : 0, user, pass]);
+        canvas.focus();
+        return;
+      }
+      const args = ['--game', '/game', '--connect', host, '--user', user, '--pass', pass];
+      if (tlsInput.checked) args.push('--tls');
+      launch(args);
+    });
+
+    if (params.get('auto') === 'offline') {
+      launch(['--game', '/game']);
+    } else if (params.get('auto') === 'online' || params.get('connect')) {
+      document.getElementById('btn-online').click();
+    }
+  </script>
+</body>
+</html>

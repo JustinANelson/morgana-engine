@@ -1,0 +1,100 @@
+cmake_minimum_required(VERSION 3.24)
+project(MorganaRealmsClientpp LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+include(FetchContent)
+
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG release-3.2.8
+    GIT_SHALLOW TRUE
+)
+
+set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    nlohmann_json
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
+    GIT_TAG v3.11.3
+    GIT_SHALLOW TRUE
+)
+
+FetchContent_Declare(
+    stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG master
+    GIT_SHALLOW TRUE
+)
+
+FetchContent_MakeAvailable(SDL3 nlohmann_json stb)
+
+# Pure headless C++20 domain, protocol, paperdoll, world state, and map-loading library (zero SDL dependency).
+add_library(morgana_core STATIC
+    src/core/WorldZoom.cpp
+    src/protocol/Packets.cpp
+    src/render/PaperdollComposer.cpp
+    src/state/WorldState.cpp
+    src/world/MapData.cpp
+)
+target_include_directories(morgana_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(morgana_core PUBLIC nlohmann_json::nlohmann_json)
+
+# SDL3 native client executable.
+add_executable(morgana_client
+    src/assets/AssetStore.cpp
+    src/audio/stb_vorbis_impl.c
+    src/audio/AudioEngine.cpp
+    src/net/WebSocketClient.cpp
+    src/render/FontRenderer.cpp
+    src/render/MapRenderer.cpp
+    src/main.cpp
+)
+target_include_directories(morgana_client PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${stb_SOURCE_DIR}
+)
+target_link_libraries(morgana_client PRIVATE morgana_core SDL3::SDL3-static)
+set(MORGANA_GAME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../Trevena/game" CACHE PATH "Path to game assets directory")
+
+if(WIN32 AND NOT EMSCRIPTEN)
+    target_link_libraries(morgana_client PRIVATE winhttp)
+endif()
+
+if(EMSCRIPTEN)
+    set_target_properties(morgana_client PROPERTIES SUFFIX ".js")
+    target_link_options(morgana_client PRIVATE
+        -lwebsocket.js
+        -sEXPORT_ES6
+        -sENVIRONMENT=web
+        -sALLOW_MEMORY_GROWTH
+        -sINITIAL_MEMORY=67108864
+        -sSTACK_SIZE=2097152
+        -sFORCE_FILESYSTEM
+        -sEXPORTED_FUNCTIONS=_main,_morgana_set_touch_move,_morgana_set_touch_visible,_morgana_trigger_attack,_morgana_trigger_interact,_morgana_toggle_inventory,_morgana_toggle_character,_morgana_toggle_quests,_morgana_toggle_mute,_morgana_toggle_settings,_morgana_toggle_world_map,_morgana_toggle_social,_morgana_toggle_market,_morgana_trigger_skill,_morgana_toggle_skills,_morgana_assign_skill_slot,_morgana_use_hotbar,_morgana_send_chat,_morgana_cycle_zoom,_morgana_toggle_night,_morgana_logout,_morgana_connect,_morgana_play_offline
+        -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS
+        "SHELL:--preload-file \"${MORGANA_GAME_DIR}@/game\""
+        "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/engine_assets\""
+    )
+else()
+    # Headless C++20 unit tests.
+    enable_testing()
+    add_executable(morgana_core_tests
+        tests/core_tests.cpp
+    )
+    target_link_libraries(morgana_core_tests PRIVATE morgana_core)
+    add_test(NAME morgana_core_tests COMMAND morgana_core_tests)
+endif()
+
+if(MINGW)
+    foreach(tgt morgana_client morgana_core_tests)
+        target_link_options(${tgt} PRIVATE -static)
+    endforeach()
+endif()
