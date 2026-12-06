@@ -201,6 +201,21 @@
       max-height: calc(100dvh - 64px);
       overflow-y: auto;
     }
+    #top-bar.desktop-mode {
+      top: auto;
+      bottom: max(10px, env(safe-area-inset-bottom, 0px));
+      right: max(10px, env(safe-area-inset-right, 0px));
+    }
+    #top-bar.desktop-mode #quests-btn,
+    #top-bar.desktop-mode #skills-btn,
+    #top-bar.desktop-mode #chat-btn {
+      display: none;
+    }
+    #menu-drawer.desktop-mode {
+      top: auto;
+      bottom: max(46px, calc(env(safe-area-inset-bottom, 0px) + 38px));
+      right: max(10px, env(safe-area-inset-right, 0px));
+    }
     #logout-btn {
       grid-column: 1 / -1;
     }
@@ -630,6 +645,8 @@
       const showTop = started && inWorld;
       const showTouch = showTop && touchVisible && !uiModalOpen;
       topBar.style.display = showTop ? 'flex' : 'none';
+      topBar.classList.toggle('desktop-mode', !touchVisible);
+      menuDrawer.classList.toggle('desktop-mode', !touchVisible);
       if (!showTop) {
         menuOpen = false;
         menuDrawer.style.display = 'none';

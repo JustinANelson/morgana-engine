@@ -23,6 +23,10 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 localCharacterId = msg.characterId;
             }
         } else if constexpr (std::is_same_v<T, protocol::MapStateSnapshotPacket>) {
+            const int prevMapId = activeMapId;
+            const bool seamlessTransition =
+                (prevMapId > 0 && msg.activeMapId > 0 && msg.activeMapId != prevMapId &&
+                 msg.neighborOffsets.count(prevMapId) > 0);
             if (msg.activeMapId > 0 && msg.activeMapId != activeMapId) {
                 activeMapId = msg.activeMapId;
                 mapChanged = true;
@@ -32,8 +36,67 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 skillEffects.clear();
                 activeAnimations.clear();
                 healthOrbs.clear();
-                seamMaps.clear();
-                seamMotion.clear();
+                if (!seamlessTransition) {
+                    seamMaps.clear();
+                    seamMotion.clear();
+                } else {
+                    seamMaps.erase(
+                        std::remove_if(seamMaps.begin(), seamMaps.end(), [&](const protocol::NeighborMapEntities& sm) {
+                            return sm.mapId == msg.activeMapId || msg.neighborOffsets.count(sm.mapId) == 0;
+                        }),
+                        seamMaps.end()
+                    );
+                    protocol::NeighborMapEntities prevSeam;
+                    prevSeam.mapId = prevMapId;
+                    for (const auto& [_, ne] : npcs) {
+                        if (!ne.alive) continue;
+                        protocol::MapNpcInstance sn;
+                        sn.instanceId = ne.instanceId;
+                        sn.npcId = ne.npcId;
+                        sn.name = ne.name;
+                        sn.spriteId = ne.spriteId;
+                        sn.direction = ne.direction;
+                        sn.tileX = static_cast<int>(std::floor(ne.targetX + 0.5f));
+                        sn.tileY = static_cast<int>(std::floor(ne.targetY + 0.5f));
+                        sn.subPixel = true;
+                        sn.pixelX = ne.targetX * 32.0f;
+                        sn.pixelY = ne.targetY * 32.0f;
+                        sn.hp = ne.hp;
+                        sn.maxHp = ne.maxHp;
+                        sn.alive = ne.alive;
+                        prevSeam.npcs.push_back(std::move(sn));
+                        seamMotion["n:" + ne.instanceId] = SeamEntityMotion{ne.visX, ne.visY, ne.targetX, ne.targetY, ne.moving};
+                    }
+                    for (const auto& [pid, pe] : players) {
+                        if (pid == localCharacterId) continue;
+                        protocol::PublicPlayerSnapshot sp;
+                        sp.characterId = pe.characterId;
+                        sp.name = pe.name;
+                        sp.level = pe.level;
+                        sp.spriteId = pe.spriteId;
+                        sp.position.mapId = prevMapId;
+                        sp.position.direction = pe.direction;
+                        sp.position.tileX = static_cast<int>(std::floor(pe.targetX + 0.5f));
+                        sp.position.tileY = static_cast<int>(std::floor(pe.targetY + 0.5f));
+                        sp.position.subPixel = true;
+                        sp.position.pixelX = pe.targetX * 32.0f;
+                        sp.position.pixelY = pe.targetY * 32.0f;
+                        sp.hp = pe.hp;
+                        sp.maxHp = pe.maxHp;
+                        sp.isGhost = pe.isGhost;
+                        sp.paperdollLayers = pe.paperdollLayers;
+                        prevSeam.players.push_back(std::move(sp));
+                        seamMotion["p:" + pe.characterId] = SeamEntityMotion{pe.visX, pe.visY, pe.targetX, pe.targetY, pe.moving};
+                    }
+                    for (const auto& [_, res] : resources) {
+                        prevSeam.resources.push_back(res);
+                    }
+                    prevSeam.groundItems = groundItems;
+                    if (!prevSeam.npcs.empty() || !prevSeam.players.empty() ||
+                        !prevSeam.resources.empty() || !prevSeam.groundItems.empty()) {
+                        seamMaps.push_back(std::move(prevSeam));
+                    }
+                }
             }
             neighborOffsets = msg.neighborOffsets;
             serverTick = msg.serverTick;
@@ -60,8 +123,19 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 pe.direction = sp.position.direction;
                 pe.targetX = posToTileX(sp.position);
                 pe.targetY = posToTileY(sp.position);
-                pe.visX = pe.targetX;
-                pe.visY = pe.targetY;
+                if (seamlessTransition) {
+                    if (auto mit = seamMotion.find("p:" + sp.characterId); mit != seamMotion.end()) {
+                        pe.visX = mit->second.visX;
+                        pe.visY = mit->second.visY;
+                        pe.moving = mit->second.moving;
+                    } else {
+                        pe.visX = pe.targetX;
+                        pe.visY = pe.targetY;
+                    }
+                } else {
+                    pe.visX = pe.targetX;
+                    pe.visY = pe.targetY;
+                }
                 pe.hp = sp.hp;
                 pe.maxHp = sp.maxHp;
                 pe.isGhost = sp.isGhost;
@@ -81,8 +155,19 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 ne.direction = sn.direction;
                 ne.targetX = sn.subPixel ? (sn.pixelX / 32.0f) : static_cast<float>(sn.tileX);
                 ne.targetY = sn.subPixel ? (sn.pixelY / 32.0f) : static_cast<float>(sn.tileY);
-                ne.visX = ne.targetX;
-                ne.visY = ne.targetY;
+                if (seamlessTransition) {
+                    if (auto mit = seamMotion.find("n:" + sn.instanceId); mit != seamMotion.end()) {
+                        ne.visX = mit->second.visX;
+                        ne.visY = mit->second.visY;
+                        ne.moving = mit->second.moving;
+                    } else {
+                        ne.visX = ne.targetX;
+                        ne.visY = ne.targetY;
+                    }
+                } else {
+                    ne.visX = ne.targetX;
+                    ne.visY = ne.targetY;
+                }
                 ne.hp = sn.hp;
                 ne.maxHp = sn.maxHp;
                 ne.alive = sn.alive;

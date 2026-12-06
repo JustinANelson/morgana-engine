@@ -113,7 +113,9 @@ static void predictSubTileStep(
     float& px,
     float& py,
     const protocol::MoveInputPacket& step,
-    const world::MapDefinition& map
+    const world::MapDefinition& map,
+    const std::unordered_map<int, protocol::TileOffset>* neighborOffsets = nullptr,
+    const world::MapCache* mapCache = nullptr
 ) {
     const float ts = static_cast<float>(std::max(1, map.tileSize));
     auto attempt = [&](float ox, float oy) -> bool {
@@ -121,10 +123,30 @@ static void predictSubTileStep(
         const float candPy = py + oy;
         const int candTx = static_cast<int>(std::floor((candPx + ts * 0.5f) / ts));
         const int candTy = static_cast<int>(std::floor((candPy + ts * 0.5f) / ts));
-        if (!map.isBlocked(candTx, candTy)) {
-            px = std::clamp(candPx, 0.0f, static_cast<float>(std::max(1, map.width) - 1) * ts);
-            py = std::clamp(candPy, 0.0f, static_cast<float>(std::max(1, map.height) - 1) * ts);
-            return true;
+        if (candTx >= 0 && candTx < map.width && candTy >= 0 && candTy < map.height) {
+            if (!map.isBlocked(candTx, candTy)) {
+                px = candPx;
+                py = candPy;
+                return true;
+            }
+            return false;
+        }
+        if (neighborOffsets && mapCache) {
+            for (const auto& [nbId, off] : *neighborOffsets) {
+                if (nbId <= 0 || nbId == map.id) continue;
+                const auto* nb = mapCache->find(nbId);
+                if (!nb) continue;
+                const int lx = candTx - off.dx;
+                const int ly = candTy - off.dy;
+                if (lx >= 0 && lx < nb->width && ly >= 0 && ly < nb->height) {
+                    if (!nb->isBlocked(lx, ly)) {
+                        px = candPx;
+                        py = candPy;
+                        return true;
+                    }
+                    return false;
+                }
+            }
         }
         return false;
     };
@@ -381,6 +403,21 @@ struct AppContext {
             if (tex) SDL_DestroyTexture(tex);
         }
         minimapTextures.clear();
+    }
+
+    void invalidateMinimapFor(int mapId) {
+        if (auto it = minimapTextures.find(mapId); it != minimapTextures.end()) {
+            if (it->second) SDL_DestroyTexture(it->second);
+            minimapTextures.erase(it);
+        }
+    }
+
+    SDL_FRect minimapBoxRect(int sw, int sh) const {
+        const float safePadX = tvSafeArea ? static_cast<float>(sw) * 0.045f : 0.0f;
+        const float safePadY = tvSafeArea ? static_cast<float>(sh) * 0.045f : 0.0f;
+        const float mmSize = (sh < 520) ? 96.0f : 128.0f;
+        const float topY = touchControlsVisible ? (52.0f + safePadY) : (44.0f + safePadY);
+        return SDL_FRect{static_cast<float>(sw) - mmSize - 20.0f - safePadX, topY, mmSize + 8.0f, mmSize + 8.0f};
     }
 
     SDL_Texture* ensureMinimapFor(const world::MapDefinition& m) {
@@ -1354,7 +1391,7 @@ struct AppContext {
         if (!cached || (cached->id == map.id && cached->revision == map.revision)) return false;
         const bool moved = cached->id != map.id;
         map = *cached;
-        clearMinimap();
+        if (!moved) invalidateMinimapFor(map.id);
         if (moved) {
             std::cout << "[map] " << map.id << " " << map.name << " " << map.width << "x" << map.height << " from the server\n";
             if (audioEngine && !map.bgmTrackId.empty()) audioEngine->playMusic(map.bgmTrackId);
@@ -1969,11 +2006,17 @@ struct AppContext {
                         std::cout << "[chat] " << cb.senderName << ": " << cb.message << "\n";
                     }
 
+                    const int prevMapId = map.id;
                     applyContent(pkt);
                     const bool mapChanged = worldState.apply(pkt, nowMs);
                     if (!worldState.localCharacterId.empty()) {
                         screen = ClientScreen::IN_WORLD;
                     }
+
+                    const auto prevOffIt = (prevMapId > 0 && prevMapId != worldState.activeMapId)
+                        ? worldState.neighborOffsets.find(prevMapId)
+                        : worldState.neighborOffsets.end();
+                    const bool seamlessMove = (prevOffIt != worldState.neighborOffsets.end());
 
                     if (std::holds_alternative<protocol::CharacterSyncPacket>(pkt)) {
                         const auto& sync = std::get<protocol::CharacterSyncPacket>(pkt);
@@ -1987,7 +2030,7 @@ struct AppContext {
                         float srvPy = sync.position.subPixel
                             ? sync.position.pixelY
                             : static_cast<float>(sync.position.tileY) * ts;
-                        if (!charSyncedOnce || mapChanged) {
+                        if (!charSyncedOnce || (mapChanged && !seamlessMove)) {
                             unackedMoves.clear();
                             predPx = srvPx;
                             predPy = srvPy;
@@ -1996,8 +2039,15 @@ struct AppContext {
                             camTileX = localTileX;
                             camTileY = localTileY;
                         } else {
+                            if (mapChanged && seamlessMove) {
+                                showActiveMap();
+                                camTileX += static_cast<float>(prevOffIt->second.dx);
+                                camTileY += static_cast<float>(prevOffIt->second.dy);
+                                localTileX += static_cast<float>(prevOffIt->second.dx);
+                                localTileY += static_cast<float>(prevOffIt->second.dy);
+                            }
                             for (const auto& step : unackedMoves) {
-                                predictSubTileStep(srvPx, srvPy, step, map);
+                                predictSubTileStep(srvPx, srvPy, step, map, &worldState.neighborOffsets, &mapCache);
                             }
                             predPx = srvPx;
                             predPy = srvPy;
@@ -2006,15 +2056,25 @@ struct AppContext {
                     }
 
                     if (showActiveMap()) {
-                        unackedMoves.clear();
-                        if (const auto* lp = worldState.localPlayer()) {
+                        if (seamlessMove) {
                             const float ts = static_cast<float>(std::max(1, map.tileSize));
-                            localTileX = lp->visX;
-                            localTileY = lp->visY;
-                            camTileX = localTileX;
-                            camTileY = localTileY;
-                            predPx = localTileX * ts;
-                            predPy = localTileY * ts;
+                            camTileX += static_cast<float>(prevOffIt->second.dx);
+                            camTileY += static_cast<float>(prevOffIt->second.dy);
+                            localTileX += static_cast<float>(prevOffIt->second.dx);
+                            localTileY += static_cast<float>(prevOffIt->second.dy);
+                            predPx += static_cast<float>(prevOffIt->second.dx) * ts;
+                            predPy += static_cast<float>(prevOffIt->second.dy) * ts;
+                        } else {
+                            unackedMoves.clear();
+                            if (const auto* lp = worldState.localPlayer()) {
+                                const float ts = static_cast<float>(std::max(1, map.tileSize));
+                                localTileX = lp->visX;
+                                localTileY = lp->visY;
+                                camTileX = localTileX;
+                                camTileY = localTileY;
+                                predPx = localTileX * ts;
+                                predPy = localTileY * ts;
+                            }
                         }
                     }
 
@@ -2094,7 +2154,7 @@ struct AppContext {
                     map.applyTileChange(tc);
                 }
                 worldState.pendingTileChanges.clear();
-                clearMinimap();
+                invalidateMinimapFor(map.id);
             }
             if (audioEngine) {
                 for (const auto& snd : worldState.pendingSounds) {
@@ -3139,8 +3199,7 @@ struct AppContext {
                 }
             }
             if (minimapVisible && !inventoryOpen && !modalOpen && map.width > 0 && map.height > 0) {
-                const float mmSize = (sh < 520) ? 96.0f : 128.0f;
-                const SDL_FRect mmBox{static_cast<float>(sw) - mmSize - 16.0f, 58.0f, mmSize + 8.0f, mmSize + 8.0f};
+                const SDL_FRect mmBox = minimapBoxRect(sw, sh);
                 if (pointInRect(mx, my, mmBox)) {
                     toggleWorldMap();
                     return;
@@ -3927,7 +3986,7 @@ struct AppContext {
                                 localDir, protocol::MovementMode::SUB_TILE, dxPx, dyPx, ++moveSeq
                             };
                             ws.sendText(protocol::encodeClientJson(pkt));
-                            predictSubTileStep(predPx, predPy, pkt, map);
+                            predictSubTileStep(predPx, predPy, pkt, map, &worldState.neighborOffsets, &mapCache);
                             unackedMoves.push_back(pkt);
                             if (unackedMoves.size() > 64) unackedMoves.pop_front();
                         }
@@ -4815,7 +4874,7 @@ struct AppContext {
                     );
                 } else if (!touchControlsVisible) {
                     SDL_SetRenderDrawColor(renderer, 140, 158, 188, static_cast<Uint8>(255.0f * boxAlphaF));
-                    drawScaledDebugText(renderer, 18.0f, chatY + 6.0f + static_cast<float>(chatLines) * 16.0f, 1.0f, "[Enter: Chat | E: Use | I: Bag | Space: Atk]");
+                    drawScaledDebugText(renderer, 18.0f, chatY + 6.0f + static_cast<float>(chatLines) * 16.0f, 1.0f, "[Enter: Chat | E: Use | I: Bag | Ctrl: Atk]");
                 }
             }
 
@@ -5241,8 +5300,8 @@ struct AppContext {
             // Top-right Seamless Player-Centered Minimap
             if (minimapVisible && !inventoryOpen && map.width > 0 && map.height > 0) {
                 if (SDL_Texture* activeMm = ensureMinimapFor(map)) {
-                    const float mmSize = (sh < 520) ? 96.0f : 128.0f;
-                    const SDL_FRect mmBox{static_cast<float>(sw) - mmSize - 16.0f, 58.0f, mmSize + 8.0f, mmSize + 8.0f};
+                    const SDL_FRect mmBox = minimapBoxRect(sw, sh);
+                    const float mmSize = mmBox.w - 8.0f;
                     drawPanel(renderer, mmBox, 10, 14, 22, 200);
                     const SDL_FRect mmDst{mmBox.x + 4.0f, mmBox.y + 4.0f, mmSize, mmSize};
                     const SDL_Rect mmClip{
@@ -5252,7 +5311,7 @@ struct AppContext {
                         static_cast<int>(std::ceil(mmDst.h))
                     };
                     SDL_SetRenderClipRect(renderer, &mmClip);
-                    constexpr float kRadarRadiusTiles = 42.0f;
+                    constexpr float kRadarRadiusTiles = 26.0f;
                     const float pxPerTile = mmSize / (kRadarRadiusTiles * 2.0f);
                     const float meCx = mmDst.x + mmSize * 0.5f;
                     const float meCy = mmDst.y + mmSize * 0.5f;
@@ -5316,6 +5375,8 @@ struct AppContext {
                             state::NpcEntity tmp;
                             tmp.npcId = sn.npcId;
                             tmp.name = sn.name;
+                            tmp.alive = sn.alive;
+                            tmp.maxHp = std::max(1, sn.maxHp);
                             drawNpcDot(vx, vy, tmp);
                         }
                         for (const auto& sp : sm.players) {
