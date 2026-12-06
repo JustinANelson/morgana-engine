@@ -961,6 +961,16 @@ struct AppContext {
         }
     }
 
+    std::string displayActionKey(const std::string& token, bool compact) const {
+        if (token == "LMB") return compact ? "CTL" : "LMB / Ctrl";
+        if (token == "RMB") return compact ? "1" : "1 / RMB";
+        if (token == "Q") return "2";
+        if (token == "TAB") return "3";
+        if (token == "F") return "4";
+        if (token == "SPACE") return compact ? "SPC" : "Space";
+        return compact ? token.substr(0, 3) : token;
+    }
+
     void triggerActionSkillIndex(int idx, std::uint64_t nowMs) {
         const auto* wset = activeWeaponSet();
         if (idx >= 1 && idx <= 5) {
@@ -3637,7 +3647,7 @@ struct AppContext {
                     else if (ev.key.key == SDLK_U) toggleSkills();
                     else if (ev.key.key == SDLK_T) requestTradeWithTarget();
                     else if (ev.key.key == SDLK_TAB) {
-                        if (game.actionCombat) triggerActionToken("TAB", nowMs);
+                        if (game.actionCombat) cycleHostileTarget();
                         else toggleWorldMap();
                     }
                     else if (ev.key.key == SDLK_M) {
@@ -3654,6 +3664,10 @@ struct AppContext {
                         if (game.actionCombat) triggerActionToken("SPACE", nowMs);
                         else triggerAttack(nowMs);
                     }
+                    else if ((ev.key.key == SDLK_LCTRL || ev.key.key == SDLK_RCTRL) &&
+                             !ev.key.repeat && !modalOpen && !editorMode) {
+                        triggerAttack(nowMs);
+                    }
                     else if (ev.key.key >= SDLK_1 && ev.key.key <= SDLK_9) {
                         const int hbIdx = static_cast<int>(ev.key.key - SDLK_1);
                         if (inventoryOpen && selectedInvSlot >= 0 &&
@@ -3662,6 +3676,8 @@ struct AppContext {
                             online && ws.isConnected()) {
                             const int itemId = worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)]->itemId;
                             ws.sendText(protocol::encodeClientJson(protocol::SetHotbarSlotPacket{hbIdx, "ITEM", itemId}));
+                        } else if (game.actionCombat && hbIdx >= 0 && hbIdx < 4) {
+                            triggerActionSkillIndex(hbIdx + 1, nowMs);
                         } else {
                             activateHotbarSlot(hbIdx, nowMs);
                         }
@@ -3859,12 +3875,13 @@ struct AppContext {
                 }
             }
 
+            const bool ctrlAttackHeld = (keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL]);
             if (modalOpen || editorMode || chatOpen || worldState.activeTextInput.has_value() ||
                 worldState.activePluginWindow.has_value()) {
                 lmbAttackHeld = false;
-            } else if (lmbAttackHeld && nowMs >= attackUntilMs) {
+            } else if ((lmbAttackHeld || ctrlAttackHeld) && nowMs >= attackUntilMs) {
                 float wx = 0.0f, wy = 0.0f;
-                if (hasMousePos && screenToWorldPx(lastMouseX, lastMouseY, sw, sh, wx, wy)) {
+                if (lmbAttackHeld && hasMousePos && screenToWorldPx(lastMouseX, lastMouseY, sw, sh, wx, wy)) {
                     triggerAttack(nowMs, &wx, &wy);
                 } else {
                     triggerAttack(nowMs);
@@ -6301,7 +6318,7 @@ struct AppContext {
                         drawScaledDebugText(renderer, eR.x + 38.0f, eR.y + 6.0f, 1.0f, sName.substr(0, 18));
                         if (unlocked) {
                             SDL_SetRenderDrawColor(renderer, 165, 190, 225, 255);
-                            drawScaledDebugText(renderer, eR.x + 38.0f, eR.y + 21.0f, 1.0f, "Key: " + entry.input);
+                            drawScaledDebugText(renderer, eR.x + 38.0f, eR.y + 21.0f, 1.0f, "Key: " + displayActionKey(entry.input, false));
                         } else {
                             SDL_SetRenderDrawColor(renderer, 245, 190, 95, 255);
                             const std::string lockMsg = reqProf > 0
@@ -6314,7 +6331,7 @@ struct AppContext {
 
                 // Learned Ultimates (Slot F)
                 SDL_SetRenderDrawColor(renderer, 250, 215, 120, 255);
-                drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 198.0f, 1.0f, "Ultimates [F] (click to equip 1):");
+                drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 198.0f, 1.0f, "Ultimates [4] (click to equip 1):");
                 if (worldState.learnedUltimateSkillIds.empty()) {
                     SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
                     drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 218.0f, 1.0f, "None learned yet. Complete Master-at-Arms trials!");
@@ -6341,7 +6358,7 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, eq ? 255 : 230, eq ? 245 : 240, eq ? 170 : 252, 255);
                         drawScaledDebugText(renderer, uR.x + 38.0f, uR.y + 6.0f, 1.0f, uName.substr(0, 18));
                         SDL_SetRenderDrawColor(renderer, eq ? 150 : 165, eq ? 245 : 190, eq ? 175 : 225, 255);
-                        std::string sub = eq ? "EQUIPPED [F]" : (uStyle.empty() ? "Click to equip" : (uStyle + " - Click to equip"));
+                        std::string sub = eq ? "EQUIPPED [4]" : (uStyle.empty() ? "Click to equip" : (uStyle + " - Click to equip"));
                         drawScaledDebugText(renderer, uR.x + 38.0f, uR.y + 21.0f, 1.0f, sub);
                     }
                 }
@@ -6440,7 +6457,7 @@ struct AppContext {
                             skillCooldownTotalMs.erase(entry.skillId);
                         }
                             SDL_SetRenderDrawColor(renderer, 180, 205, 240, 255);
-                            drawScaledDebugText(renderer, sr.x + 3.0f, sr.y + 2.0f, 1.0f, entry.input.substr(0, 3));
+                            drawScaledDebugText(renderer, sr.x + 3.0f, sr.y + 2.0f, 1.0f, displayActionKey(entry.input, true));
                         }
                     }
                 }
