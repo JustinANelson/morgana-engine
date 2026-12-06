@@ -90,6 +90,13 @@ if(EMSCRIPTEN)
         "SHELL:--preload-file \"${MORGANA_GAME_DIR}@/game\""
         "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/engine_assets\""
     )
+    # The preloaded files are packed at link time, but CMake does not see them: without this a build after an
+    # art or data change keeps the old morgana_client.data.
+    file(GLOB_RECURSE MORGANA_PRELOAD_FILES CONFIGURE_DEPENDS
+        "${MORGANA_GAME_DIR}/*"
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/*"
+    )
+    set_property(TARGET morgana_client APPEND PROPERTY LINK_DEPENDS ${MORGANA_PRELOAD_FILES})
 else()
     # Headless C++20 unit tests.
     enable_testing()
