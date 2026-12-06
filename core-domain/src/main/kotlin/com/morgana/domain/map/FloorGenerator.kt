@@ -88,7 +88,54 @@ data class FloorGenerator(
     val exitX: Int = 0,
     val exitY: Int = 0,
     /** 0: a new floor every run. Anything else: always the same floor (for testing, or a shared "daily" layout). */
-    val fixedSeed: Long = 0L
+    val fixedSeed: Long = 0L,
+    /**
+     * Alternative looks for this floor (tiles, monsters, loot, boss, light, music). The player who opens a copy picks one
+     * with their [themeVariable]: value `n` (1..themes.size) uses `themes[n - 1]`; 0 or anything else keeps the recipe as
+     * written. So one template per layout can wear many looks, as `scaling.tierVariable` picks a difficulty.
+     */
+    val themes: List<FloorTheme> = emptyList(),
+    /** The player variable that picks a [themes] entry (required when [themes] is not empty). */
+    val themeVariable: String = ""
+) {
+    /** This recipe with [theme]'s fields laid over it (a null field keeps the recipe's own). */
+    fun withTheme(theme: FloorTheme): FloorGenerator = copy(
+        floorTile = theme.floorTile ?: floorTile,
+        wallTile = theme.wallTile ?: wallTile,
+        wallFaceTile = theme.wallFaceTile ?: wallFaceTile,
+        stairsTile = theme.stairsTile ?: stairsTile,
+        decorations = theme.decorations ?: decorations,
+        decorationChanceBp = theme.decorationChanceBp ?: decorationChanceBp,
+        monsters = theme.monsters ?: monsters,
+        features = theme.features ?: features,
+        loot = theme.loot ?: loot,
+        bossNpcId = theme.bossNpcId ?: bossNpcId
+    )
+
+    /** The theme a player variable [value] picks, or null for the recipe as written. */
+    fun themeFor(value: Int): FloorTheme? = themes.getOrNull(value - 1)
+}
+
+/**
+ * One look a [FloorGenerator] can wear ([FloorGenerator.themes]). Every field is optional: null keeps the template's own.
+ * [ambientLightHex] and [bgmTrackId] replace the template map's lighting and music on the generated floor.
+ */
+@Serializable
+data class FloorTheme(
+    /** A label for editors and the game wiki. */
+    val name: String = "",
+    val floorTile: TilePlacement? = null,
+    val wallTile: TilePlacement? = null,
+    val wallFaceTile: TilePlacement? = null,
+    val stairsTile: TilePlacement? = null,
+    val decorations: List<WeightedTile>? = null,
+    val decorationChanceBp: Int? = null,
+    val monsters: List<WeightedSpawn>? = null,
+    val features: List<WeightedSpawn>? = null,
+    val loot: List<WeightedLoot>? = null,
+    val bossNpcId: Int? = null,
+    val ambientLightHex: String? = null,
+    val bgmTrackId: String? = null
 )
 
 @Serializable
@@ -140,6 +187,8 @@ object FloorGeneration {
     const val MIN_ROOM = 3
     const val MAX_ROOM = 30
     const val MAX_PER_ROOM = 20
+    /** Most looks one floor template may carry ([FloorGenerator.themes]). */
+    const val MAX_THEMES = 64
     const val MAX_LOOT = 100
 
     /**
@@ -302,6 +351,20 @@ object FloorGeneration {
             if (l.minAmount < 1 || l.maxAmount < l.minAmount) bad("loot/$i/minAmount", "need 1 <= minAmount <= maxAmount")
         }
         if (g.nextMapId == 0 && g.exitMapId == 0) bad("exitMapId", "the last floor (nextMapId 0) needs an exitMapId to send the party back to")
+        if (g.themes.isNotEmpty() && g.themeVariable.isBlank()) bad("themeVariable", "floor themes need a themeVariable (the player variable that picks one)")
+        if (g.themes.size > MAX_THEMES) bad("themes", "at most $MAX_THEMES floor themes (got ${g.themes.size})")
+        g.themes.forEachIndexed { t, theme ->
+            fun badT(field: String, msg: String) = bad("themes/$t/$field", msg)
+            theme.decorations?.forEachIndexed { i, d -> if (d.weight < 1) badT("decorations/$i/weight", "weight must be at least 1") }
+            theme.monsters?.forEachIndexed { i, m -> if (m.weight < 1) badT("monsters/$i/weight", "weight must be at least 1") }
+            theme.features?.forEachIndexed { i, f -> if (f.weight < 1) badT("features/$i/weight", "weight must be at least 1") }
+            theme.loot?.forEachIndexed { i, l ->
+                if (l.weight < 1) badT("loot/$i/weight", "weight must be at least 1")
+                if (l.minAmount < 1 || l.maxAmount < l.minAmount) badT("loot/$i/minAmount", "need 1 <= minAmount <= maxAmount")
+            }
+            theme.decorationChanceBp?.let { if (it !in 0..10_000) badT("decorationChanceBp", "decorationChanceBp must be 0..10000") }
+            theme.bossNpcId?.let { if (it < 0) badT("bossNpcId", "bossNpcId must be 0 (none) or an NPC id") }
+        }
         return out
     }
 

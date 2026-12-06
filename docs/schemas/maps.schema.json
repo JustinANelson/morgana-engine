@@ -710,6 +710,15 @@
                 },
                 "fixedSeed": {
                     "type": "integer"
+                },
+                "themes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.map.FloorTheme"
+                    }
+                },
+                "themeVariable": {
+                    "type": "string"
                 }
             },
             "required": [],
@@ -764,6 +773,148 @@
             "required": [
                 "itemId"
             ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.map.FloorTheme": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "floorTile": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "wallTile": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "wallFaceTile": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "stairsTile": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "decorations": {
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/com.morgana.domain.map.WeightedTile"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "decorationChanceBp": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "monsters": {
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/com.morgana.domain.map.WeightedSpawn"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "features": {
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/com.morgana.domain.map.WeightedSpawn"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "loot": {
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/com.morgana.domain.map.WeightedLoot"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "bossNpcId": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "ambientLightHex": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "bgmTrackId": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [],
             "additionalProperties": false
         },
         "com.morgana.domain.map.InstanceScaling": {

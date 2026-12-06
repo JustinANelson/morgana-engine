@@ -35,6 +35,7 @@ An **instanced** map with a `"generator": { ... }` (`MapDefinition.generator`, a
 | `exitMapId`, `exitX`, `exitY` | Where the last floor's exit leads (usually the hub). |
 | `bossNpcId` | An NPC placed beside the stairs (or beside the exit on the last floor): a mini-boss or the final boss (0 = none). |
 | `fixedSeed` | `0`: a new layout each time. Otherwise always the same layout (tests, a shared "daily" floor). |
+| `themes`, `themeVariable` | Floor themes (2026-12-06): up to 64 alternative looks (`FloorTheme`: `name`, `floorTile`, `wallTile`, `wallFaceTile`, `stairsTile`, `decorations`, `decorationChanceBp`, `monsters`, `features`, `loot`, `bossNpcId`, `ambientLightHex`, `bgmTrackId`; every field optional, null keeps the recipe's). The opener's player variable `themeVariable` picks one: value `n` uses `themes[n - 1]`, `0` or out of range keeps the recipe. Layout is unchanged by a theme (the same seed lays out the same rooms), so one template per layout serves every look. JSON only for now (no F1 form). |
 
 Tile placements may animate ([maps and tiles](/domain/maps_and_tiles.md)). The JSON schema is `docs/schemas/maps.schema.json`. The recipe is edited in the F1 **Dungeon** panel ([F1 editor](/client/f1_editor.md)).
 
@@ -50,13 +51,16 @@ Pure and seeded: its own `SeededRandomSource`, never the world's random numbers,
 
 ## In a run (`InstancingSystem.kt` and `InstanceSystem.kt`)
 - Opening a copy of a floor template calls `openGeneratedFloor` (in `systems/InstancingSystem.kt`, the instancing system the warp seam routes to): the seed mixes the template id, the instance id and the tick (`FloorGeneration.mix`), the floor is registered as the instance, its loot is laid down as ground items, and the instance remembers its `entryX`/`entryY` and `seed`.
+- `openGeneratedFloor` first applies the opener's floor theme (`themedFloorTemplate`: `FloorGenerator.withTheme` plus the theme's light and music on the copy); the template itself is never changed.
 - A player arriving from another map is put at the entry (`warpedPlayer`), whatever tile the warp named; stairs therefore warp to `(0, 0)`.
 - The stairs lead to the party's copy of the next floor (opened fresh for them), and the exit back to the hub clears `instanceReturn`. A party's members each take the stairs and meet on the same floor.
 - Walking into a floor template while the party's earlier copy of it stands **empty** closes that copy and generates a fresh one (a new run). While anyone is still on it, others join them. A dropped player who logs in again is put back by `positionAfterLogin` as for any instance.
 - Death follows the normal rules for now: the player respawns at their class start (the hub). Co-op death rules are step 5 of the plan.
 
 ## Validation
-`invalid_floor_generator` (sizes and counts out of range, weights below 1, a last floor without an exit), `generator_not_instanced`, `missing_reference` for monster, boss and loot ids, `next_floor_not_generated` / `floor_loops_to_itself` for `nextMapId`, a missing next or exit map as a map-link warning (maps may be saved in any order), and `out_of_bounds` for the exit tile.
+`invalid_floor_generator` (sizes and counts out of range, weights below 1, a last floor without an exit, themes without a `themeVariable`, more than 64 themes, bad weights or amounts inside a theme), `generator_not_instanced`, `missing_reference` for monster, boss and loot ids (in the recipe and in each theme), `invalid_tile_animation` for theme tiles, `next_floor_not_generated` / `floor_loops_to_itself` for `nextMapId`, a missing next or exit map as a map-link warning (maps may be saved in any order), and `out_of_bounds` for the exit tile.
 
 ## Tests
+`FloorThemeTest`: the picked theme changes walls, monsters, light and music while the layout stays the same; out-of-range values and empty themes keep the recipe; validation of themes.
+
 `FloorGeneratorTest`: same seed same floor, the wall face on walls above floor and nowhere else, fixed seeds, reachability of every room, the stairs, monsters and loot over 60 seeds, walls and the stairs and exit warps, the boss beside the exit, validation, a party descending two floors and returning, monsters staying dead, a fresh floor after leaving, and deterministic runs.

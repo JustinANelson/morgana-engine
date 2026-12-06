@@ -41,6 +41,21 @@ object InstancingSystem : WarpRouter, GameSystem {
     }
 }
 
+/**
+ * [template] wearing the floor theme its opener's `generator.themeVariable` picks (see `FloorGenerator.themes`), or
+ * [template] itself when it has no themes or the variable picks none. Only the generated copy changes; the template keeps its recipe.
+ */
+internal fun themedFloorTemplate(template: MapDefinition, opener: CharacterState): MapDefinition {
+    val g = template.generator ?: return template
+    if (g.themes.isEmpty()) return template
+    val theme = g.themeFor(opener.variables[g.themeVariable] ?: 0) ?: return template
+    return template.copy(
+        generator = g.withTheme(theme),
+        ambientLightHex = theme.ambientLightHex ?: template.ambientLightHex,
+        bgmTrackId = theme.bgmTrackId ?: template.bgmTrackId
+    )
+}
+
 /** The difficulty tier the player who opens a copy of [template] gets: what their `tierVariable` asks for, as far as their level allows. */
 internal fun chosenTier(template: MapDefinition, opener: CharacterState): Int {
     val scaling = template.scaling ?: return 0
@@ -132,7 +147,8 @@ private const val LOOT_SEED_SALT: Long = 0x10075EEDL
  * its loot lying on the floor. The seed comes from the template, the instance id and the tick, so it is deterministic
  * (a replay builds the same floor) without drawing from the world's random numbers.
  */
-private fun WorldSimulation.openGeneratedFloor(template: MapDefinition, id: Int, key: String, player: CharacterState): MapDefinition {
+private fun WorldSimulation.openGeneratedFloor(recipe: MapDefinition, id: Int, key: String, player: CharacterState): MapDefinition {
+    val template = themedFloorTemplate(recipe, player)
     val customSeed = customRunSeeds[player.id]?.takeIf { it != 0L && game.definition.runs?.let { r -> r.enabled && r.allowCustomSeed } == true }
     val seed = customSeed?.let { FloorGeneration.mix(it + template.id.toLong() * 31L) }
         ?: FloorGeneration.mix(template.id.toLong() * 1_000_003L + id.toLong() * 7_919L + currentTick)

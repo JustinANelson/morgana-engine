@@ -301,6 +301,18 @@ object ContentValidator {
                 for ((placement, field) in listOf(g.floorTile to "floorTile", g.wallTile to "wallTile", g.stairsTile to "stairsTile") + g.decorations.mapIndexed { i, d -> d.tile to "decorations/$i/tile" }) {
                     for ((f, message) in TileAnimation.problems(placement)) error(col, m.id, "/generator/$field/$f", "invalid_tile_animation", message)
                 }
+                g.themes.forEachIndexed { t, theme ->
+                    val p = "/generator/themes/$t"
+                    theme.monsters?.forEachIndexed { i, s -> ref(col, m.id, "$p/monsters/$i/npcId", ContentCollection.NPCS, s.npcId, s.npcId in cat.npcs, optional = false) }
+                    theme.features?.forEachIndexed { i, s -> ref(col, m.id, "$p/features/$i/npcId", ContentCollection.NPCS, s.npcId, s.npcId in cat.npcs, optional = false) }
+                    theme.bossNpcId?.takeIf { it != 0 }?.let { ref(col, m.id, "$p/bossNpcId", ContentCollection.NPCS, it, it in cat.npcs, optional = false) }
+                    theme.loot?.forEachIndexed { i, l -> itemRef(col, m.id, "$p/loot/$i/itemId", l.itemId, optional = false) }
+                    val placements = listOfNotNull(theme.floorTile?.to("floorTile"), theme.wallTile?.to("wallTile"), theme.wallFaceTile?.to("wallFaceTile"), theme.stairsTile?.to("stairsTile")) +
+                        theme.decorations.orEmpty().mapIndexed { i, d -> d.tile to "decorations/$i/tile" }
+                    for ((placement, field) in placements) {
+                        for ((f, message) in TileAnimation.problems(placement)) error(col, m.id, "$p/$field/$f", "invalid_tile_animation", message)
+                    }
+                }
                 if (g.nextMapId != 0) {
                     val next = cat.maps[g.nextMapId]
                     when {
