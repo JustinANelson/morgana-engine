@@ -3,6 +3,7 @@
 #include "core/ClientSettings.hpp"
 #include "core/GamepadProfile.hpp"
 #include "core/WorldZoom.hpp"
+#include "editor/EventEditSession.hpp"
 #include "editor/MapEditSession.hpp"
 #include "protocol/Packets.hpp"
 #include "render/PaperdollComposer.hpp"
@@ -1059,6 +1060,112 @@ static void testMapEditSession() {
     assert(ed.revert() && !ed.isDirty() && ed.draft().lights.empty());
 }
 
+static void testEventEditSession() {
+    // 1. Discriminator rewrite between disk ("_type") and wire ("pkt") across nested branches
+    const nlohmann::json diskEv = nlohmann::json::parse(R"({
+        "id": 7,
+        "name": "Test Gatekeeper",
+        "mapId": 27,
+        "tileX": 12,
+        "tileY": 18,
+        "pages": [{
+            "pageIndex": 0,
+            "condition": { "requiredSwitchId": null, "minPlayerLevel": 1 },
+            "trigger": "ACTION_INTERACT",
+            "spriteId": 0,
+            "commands": [
+                {
+                    "_type": "dialogue",
+                    "speakerName": "Guard",
+                    "text": "Halt!",
+                    "choices": [{
+                        "label": "Pass",
+                        "commands": [{ "_type": "give_xp", "amount": 25 }]
+                    }]
+                },
+                {
+                    "_type": "if",
+                    "condition": { "type": "SWITCH", "key": "vip", "value": 1, "scope": "PLAYER" },
+                    "then": [{ "_type": "open_bank" }],
+                    "otherwise": [{ "_type": "loop", "commands": [{ "_type": "break_loop" }] }]
+                }
+            ]
+        }]
+    })");
+
+    const auto wireCatalog = world::parseContentCatalog({
+        {"events", nlohmann::json::array({diskEv})},
+        {"commonEvents", nlohmann::json::array({
+            {
+                {"id", 3},
+                {"name", "Login Welcome"},
+                {"trigger", "ON_LOGIN"},
+                {"commands", nlohmann::json::array({
+                    {{"_type", "message"}, {"text", "Welcome!"}}
+                })}
+            }
+        })}
+    });
+    assert(wireCatalog.events.contains(7));
+    assert(wireCatalog.events.at(7)["pages"][0]["commands"][0]["pkt"] == "dialogue");
+    assert(wireCatalog.events.at(7)["pages"][0]["commands"][0]["choices"][0]["commands"][0]["pkt"] == "give_xp");
+    assert(wireCatalog.events.at(7)["pages"][0]["commands"][1]["otherwise"][0]["commands"][0]["pkt"] == "break_loop");
+    assert(wireCatalog.events.at(7)["pages"][0]["condition"]["requiredSwitchId"].is_null());
+    assert(wireCatalog.commonEvents.contains(3));
+    assert(wireCatalog.commonEvents.at(3)["commands"][0]["pkt"] == "message");
+
+    // 2. EventEditSession load, page management, nested branch edits, undo/redo, packet & disk serialization
+    editor::EventEditSession es;
+    es.loadEvent(wireCatalog.events.at(7));
+    assert(es.hasDraft() && !es.isCommonEvent() && !es.isDirty() && es.pageCount() == 1);
+
+    assert(es.addPage() == 1 && es.pageCount() == 2 && es.activePageIndex() == 1);
+    assert(es.duplicatePage(0) == 1 && es.pageCount() == 3);
+    assert(es.removePage(2) && es.pageCount() == 2);
+
+    es.setActivePageIndex(0);
+    assert(es.addCommand({}, editor::makeDefaultCommand("play_sound")));
+    assert(es.resolveBranch({})->size() == 3);
+    assert(es.moveCommand({}, 2, -1));
+    assert((*es.resolveBranch({}))[1]["pkt"] == "play_sound");
+    assert(es.duplicateCommand({}, 1));
+    assert(es.resolveBranch({})->size() == 4);
+    assert(es.removeCommand({}, 1));
+    assert(es.resolveBranch({})->size() == 3);
+
+    // Edit nested dialogue choice branch
+    assert(es.addDialogueChoice({}, 0, "Bribe"));
+    const editor::BranchPath choiceBranch{editor::BranchSegment{0, "choices", 1}};
+    assert(es.addCommand(choiceBranch, editor::makeDefaultCommand("take_item")));
+    assert(es.resolveBranch(choiceBranch)->size() == 1);
+
+    // Undo / Redo & Revert
+    assert(es.canUndo() && es.undo());
+    assert(es.resolveBranch(choiceBranch)->empty());
+    assert(es.canRedo() && es.redo());
+    assert(es.resolveBranch(choiceBranch)->size() == 1);
+
+    const auto savePkt = es.buildSavePacket();
+    assert(savePkt["pkt"] == "c_admin_save_event");
+    assert(savePkt["event"]["id"] == 7);
+    const auto testPkt = es.buildTestPacket();
+    assert(testPkt["pkt"] == "c_admin_test_event" && testPkt["eventId"] == 7);
+    assert(testPkt["commands"].size() == 3);
+    const auto diskOut = es.toDiskJson();
+    assert(diskOut["pages"][0]["commands"][0]["_type"] == "dialogue");
+    assert(!diskOut["pages"][0]["commands"][0].contains("pkt"));
+
+    assert(es.revert() && !es.isDirty() && es.pageCount() == 1);
+
+    // 3. Common Event editing
+    es.loadCommonEvent(wireCatalog.commonEvents.at(3));
+    assert(es.isCommonEvent() && es.draftId() == 3);
+    assert(es.addCommand({}, editor::makeDefaultCommand("wait")));
+    const auto cePkt = es.buildSavePacket();
+    assert(cePkt["pkt"] == "c_admin_save_common_event");
+    assert(cePkt["commonEvent"]["commands"].size() == 2);
+}
+
 int main() {
     testWorldZoom();
     testServerContent();
@@ -1074,6 +1181,7 @@ int main() {
     testItemStatParsing();
     testClientLogRotation();
     testMapEditSession();
+    testEventEditSession();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

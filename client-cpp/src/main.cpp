@@ -60,6 +60,18 @@ static std::string formatMapPath(const std::string& gameDir, int mapId) {
     return ss.str();
 }
 
+static std::string formatEventPath(const std::string& gameDir, int eventId) {
+    std::ostringstream ss;
+    ss << gameDir << "/data/events/event_" << std::setw(3) << std::setfill('0') << eventId << ".json";
+    return ss.str();
+}
+
+static std::string formatCommonEventPath(const std::string& gameDir, int commonEventId) {
+    std::ostringstream ss;
+    ss << gameDir << "/data/common_events/common_event_" << std::setw(3) << std::setfill('0') << commonEventId << ".json";
+    return ss.str();
+}
+
 static bool parseHostPort(const std::string& spec, std::string& host, int& port) {
     const auto colon = spec.rfind(':');
     if (colon == std::string::npos) {
@@ -187,6 +199,7 @@ struct AppContext {
     std::unordered_map<int, world::ActionSkillSummary> actionSkillCatalog;
     std::unordered_map<int, world::WeaponSetSummary> weaponSetCatalog;
     std::unordered_map<int, world::NpcSummary> npcCatalog;
+    world::ContentCatalog contentCatalog;
     world::MapCache mapCache;
     assets::AssetLibrary library;
     assets::AssetSync assetSync;
@@ -331,6 +344,8 @@ struct AppContext {
     int editorHoverTileX = -1;
     int editorHoverTileY = -1;
     editor::MapEditSession mapEditor;
+    editor::EventEditSession eventEditor;
+    bool showEventEditor = false;
     editor::MapEditorUi editorUi;
 
     std::uint64_t lastMs = 0;
@@ -911,6 +926,7 @@ struct AppContext {
     }
 
     void setCatalog(world::ContentCatalog catalog) {
+        contentCatalog = catalog;
         itemCatalog = std::move(catalog.items);
         shopCatalog = std::move(catalog.shops);
         spellCatalog = std::move(catalog.spells);
@@ -1373,6 +1389,72 @@ struct AppContext {
             clearMinimap();
             clientLog.info("Saved local map to " + outPath);
         }
+    }
+
+    void openOrCreateEventAtTile(int targetMapId, int tx, int ty) {
+        if (targetMapId <= 0 || tx < 0 || ty < 0) return;
+        int maxId = 0;
+        for (const auto& [id, ev] : contentCatalog.events) {
+            maxId = std::max(maxId, id);
+            if (ev.value("mapId", 0) == targetMapId &&
+                ev.value("tileX", -1) == tx &&
+                ev.value("tileY", -1) == ty) {
+                eventEditor.loadEvent(ev);
+                editorUi.eventEditorUi().clearSelection();
+                showEventEditor = true;
+                return;
+            }
+        }
+        eventEditor.createNewEvent(maxId + 1, targetMapId, tx, ty);
+        editorUi.eventEditorUi().clearSelection();
+        showEventEditor = true;
+    }
+
+    void createNewCommonEvent() {
+        int maxId = 0;
+        for (const auto& [id, ce] : contentCatalog.commonEvents) {
+            maxId = std::max(maxId, id);
+        }
+        eventEditor.createNewCommonEvent(maxId + 1);
+        editorUi.eventEditorUi().clearSelection();
+        showEventEditor = true;
+    }
+
+    void saveEditedEventToServer() {
+        if (!eventEditor.hasDraft() || !online || !ws.isConnected()) return;
+        const auto pkt = eventEditor.buildSavePacket();
+        ws.sendText(pkt.dump());
+        const int id = eventEditor.draftId();
+        if (id > 0) {
+            if (eventEditor.isCommonEvent()) contentCatalog.commonEvents[id] = eventEditor.draft();
+            else contentCatalog.events[id] = eventEditor.draft();
+        }
+        eventEditor.markSaved();
+        clientLog.info(std::string("Sent ") + pkt.value("pkt", "") + " for id " + std::to_string(id));
+    }
+
+    void saveEditedEventLocal() {
+        if (!eventEditor.hasDraft()) return;
+        const int id = eventEditor.draftId();
+        const std::string outPath = eventEditor.isCommonEvent()
+            ? formatCommonEventPath(gameDir, id)
+            : formatEventPath(gameDir, id);
+        std::ofstream out(outPath, std::ios::binary);
+        if (out) {
+            out << eventEditor.toDiskJson().dump(4);
+            if (id > 0) {
+                if (eventEditor.isCommonEvent()) contentCatalog.commonEvents[id] = eventEditor.draft();
+                else contentCatalog.events[id] = eventEditor.draft();
+            }
+            eventEditor.markSaved();
+            clientLog.info("Saved local event to " + outPath);
+        }
+    }
+
+    void testEditedEventOnServer() {
+        if (!eventEditor.hasDraft() || !online || !ws.isConnected()) return;
+        ws.sendText(eventEditor.buildTestPacket().dump());
+        clientLog.info("Sent c_admin_test_event for id " + std::to_string(eventEditor.draftId()));
     }
 
     bool toggleMute() {
@@ -2953,7 +3035,9 @@ struct AppContext {
                     editorHoverTileX = tx;
                     editorHoverTileY = ty;
                     const bool sec = (ev.button.button == SDL_BUTTON_RIGHT);
-                    if (mapEditor.tool == editor::MapEditorTool::RECTANGLE) {
+                    if (mapEditor.tool == editor::MapEditorTool::EVENT) {
+                        if (!sec) openOrCreateEventAtTile(map.id, tx, ty);
+                    } else if (mapEditor.tool == editor::MapEditorTool::RECTANGLE) {
                         mapEditor.beginRect(tx, ty, sec);
                     } else {
                         editorStrokeActive = true;
@@ -2991,12 +3075,22 @@ struct AppContext {
                         mapEditor.load(map);
                     }
                 } else if (editorMode && (ev.key.mod & SDL_KMOD_CTRL)) {
-                    if (ev.key.key == SDLK_Z && mapEditor.undo()) {
-                        map = mapEditor.draft();
-                        clearMinimap();
-                    } else if (ev.key.key == SDLK_Y && mapEditor.redo()) {
-                        map = mapEditor.draft();
-                        clearMinimap();
+                    const bool undoEvent = showEventEditor && eventEditor.hasDraft() &&
+                        (mapEditor.tool == editor::MapEditorTool::EVENT || editorUi.wantCaptureKeyboard());
+                    if (ev.key.key == SDLK_Z) {
+                        if (undoEvent) {
+                            eventEditor.undo();
+                        } else if (mapEditor.undo()) {
+                            map = mapEditor.draft();
+                            clearMinimap();
+                        }
+                    } else if (ev.key.key == SDLK_Y) {
+                        if (undoEvent) {
+                            eventEditor.redo();
+                        } else if (mapEditor.redo()) {
+                            map = mapEditor.draft();
+                            clearMinimap();
+                        }
                     } else if (ev.key.key == SDLK_S) {
                         saveEditedMapToServer();
                     }
@@ -3881,6 +3975,25 @@ struct AppContext {
                     };
                     SDL_SetRenderDrawColor(renderer, 255, 218, 92, 235);
                     SDL_RenderRect(renderer, &hr);
+                }
+                // Event markers on current map
+                for (const auto& [eid, ev] : contentCatalog.events) {
+                    if (ev.value("mapId", 0) != map.id) continue;
+                    const int ex = ev.value("tileX", -1);
+                    const int ey = ev.value("tileY", -1);
+                    if (ex < vx0 || ex > vx1 || ey < vy0 || ey > vy1) continue;
+                    const bool isSel = eventEditor.hasDraft() && !eventEditor.isCommonEvent() && eventEditor.draftId() == eid;
+                    SDL_FRect er{
+                        std::round((static_cast<float>(ex) * ts - camX) * scale) + 2.0f,
+                        std::round((static_cast<float>(ey) * ts - camY) * scale) + 2.0f,
+                        ts * scale - 4.0f,
+                        ts * scale - 4.0f
+                    };
+                    SDL_SetRenderDrawColor(renderer, isSel ? 255 : 230, isSel ? 225 : 175, isSel ? 80 : 50, isSel ? 120 : 72);
+                    SDL_RenderFillRect(renderer, &er);
+                    SDL_SetRenderDrawColor(renderer, 255, 225, 110, 235);
+                    SDL_RenderRect(renderer, &er);
+                    drawScaledDebugText(renderer, er.x + 3.0f, er.y + 2.0f, 1.0f, "E" + std::to_string(eid));
                 }
             }
 
@@ -5865,7 +5978,9 @@ struct AppContext {
         if (audioEngine) audioEngine->update();
         drawAssetProgress();
         if (editorMode && screen == ClientScreen::IN_WORLD) {
-            const auto ea = editorUi.renderPanels(renderer, mapEditor, *assets, online && ws.isConnected());
+            const auto ea = editorUi.renderPanels(
+                renderer, mapEditor, eventEditor, showEventEditor, contentCatalog, *assets, online && ws.isConnected()
+            );
             SDL_SetRenderScale(renderer, dpiScaleX, dpiScaleY);
             if (ea.draftModified && mapEditor.hasDraft()) {
                 map = mapEditor.draft();
@@ -5882,6 +5997,29 @@ struct AppContext {
                 editorStrokeActive = false;
                 mapEditor.cancelRect();
             }
+            if (ea.eventActions.selectEventId > 0) {
+                auto it = contentCatalog.events.find(ea.eventActions.selectEventId);
+                if (it != contentCatalog.events.end()) eventEditor.loadEvent(it->second);
+            }
+            if (ea.eventActions.selectCommonEventId > 0) {
+                auto it = contentCatalog.commonEvents.find(ea.eventActions.selectCommonEventId);
+                if (it != contentCatalog.commonEvents.end()) eventEditor.loadCommonEvent(it->second);
+            }
+            if (ea.eventActions.createEventAtMap) {
+                int maxId = 0;
+                for (const auto& [id, _] : contentCatalog.events) maxId = std::max(maxId, id);
+                const auto* lpEv = worldState.localPlayer();
+                const int ex = lpEv ? static_cast<int>(std::lround(lpEv->targetX)) : 0;
+                const int ey = lpEv ? static_cast<int>(std::lround(lpEv->targetY)) : 0;
+                eventEditor.createNewEvent(maxId + 1, map.id, ex, ey);
+            }
+            if (ea.eventActions.createCommonEvent) {
+                createNewCommonEvent();
+            }
+            if (ea.eventActions.saveServer) saveEditedEventToServer();
+            if (ea.eventActions.saveLocal) saveEditedEventLocal();
+            if (ea.eventActions.testRun) testEditedEventOnServer();
+            if (ea.eventActions.revert) eventEditor.revert();
         }
         SDL_RenderPresent(renderer);
     }

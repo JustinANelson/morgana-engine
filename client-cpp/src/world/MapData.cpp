@@ -59,6 +59,28 @@ static nlohmann::json withoutNulls(const nlohmann::json& j) {
     return j;
 }
 
+nlohmann::json rewriteCommandDiscriminator(const nlohmann::json& j, const std::string& fromKey, const std::string& toKey) {
+    if (j.is_object()) {
+        nlohmann::json out = nlohmann::json::object();
+        for (const auto& [key, value] : j.items()) {
+            if (key == fromKey && !j.contains(toKey)) {
+                out[toKey] = rewriteCommandDiscriminator(value, fromKey, toKey);
+            } else {
+                out[key] = rewriteCommandDiscriminator(value, fromKey, toKey);
+            }
+        }
+        return out;
+    }
+    if (j.is_array()) {
+        nlohmann::json out = nlohmann::json::array();
+        for (const auto& value : j) {
+            out.push_back(rewriteCommandDiscriminator(value, fromKey, toKey));
+        }
+        return out;
+    }
+    return j;
+}
+
 static nlohmann::json readJsonFile(const std::string& path) {
     std::ifstream in(path);
     if (!in.is_open()) throw std::runtime_error("Failed to open JSON file: " + path);
@@ -661,6 +683,22 @@ ContentCatalog loadContentCatalog(const std::string& gameDir) {
     addFromFiles<ActionSkillSummary>(out.actionSkills, gameDir, "action_skills", addActionSkill);
     addFromFiles<WeaponSetSummary>(out.weaponSets, gameDir, "weapon_sets", addWeaponSet);
     addFromFiles<NpcSummary>(out.npcs, gameDir, "npcs", addNpc);
+
+    auto loadRawNormalized = [&](std::unordered_map<int, nlohmann::json>& dst, const char* folder) {
+        const std::filesystem::path dir = std::filesystem::path(gameDir) / "data" / folder;
+        std::error_code ec;
+        if (!std::filesystem::exists(dir, ec)) return;
+        for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+            if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
+            try {
+                nlohmann::json normalized = rewriteCommandDiscriminator(readJsonFile(entry.path().string()), "_type", "pkt");
+                const int id = normalized.value("id", 0);
+                if (id > 0) dst[id] = std::move(normalized);
+            } catch (...) {}
+        }
+    };
+    loadRawNormalized(out.events, "events");
+    loadRawNormalized(out.commonEvents, "common_events");
     return out;
 }
 
@@ -677,6 +715,19 @@ ContentCatalog parseContentCatalog(const nlohmann::json& catalog) {
     addFromWire<ActionSkillSummary>(out.actionSkills, catalog, "actionSkills", addActionSkill);
     addFromWire<WeaponSetSummary>(out.weaponSets, catalog, "weaponSets", addWeaponSet);
     addFromWire<NpcSummary>(out.npcs, catalog, "npcs", addNpc);
+
+    auto loadWireNormalized = [&](std::unordered_map<int, nlohmann::json>& dst, const char* key) {
+        if (!catalog.contains(key) || !catalog[key].is_array()) return;
+        for (const auto& item : catalog[key]) {
+            try {
+                nlohmann::json normalized = rewriteCommandDiscriminator(item, "_type", "pkt");
+                const int id = normalized.value("id", 0);
+                if (id > 0) dst[id] = std::move(normalized);
+            } catch (...) {}
+        }
+    };
+    loadWireNormalized(out.events, "events");
+    loadWireNormalized(out.commonEvents, "commonEvents");
     return out;
 }
 

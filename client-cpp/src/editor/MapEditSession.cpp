@@ -135,6 +135,8 @@ bool MapEditSession::apply(int x, int y, bool secondary) {
             case MapEditorTool::LIGHT:
                 changed = editLightAt(x, y, false);
                 break;
+            case MapEditorTool::EVENT:
+                return false;
         }
     }
 

@@ -15,7 +15,8 @@ enum class MapEditorTool {
     EYEDROPPER,
     RECTANGLE,
     BLOCK_ATTR,
-    LIGHT
+    LIGHT,
+    EVENT
 };
 
 /**

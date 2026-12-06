@@ -1,7 +1,10 @@
 #pragma once
 
 #include "assets/AssetStore.hpp"
+#include "editor/EventEditSession.hpp"
+#include "editor/EventEditorUi.hpp"
 #include "editor/MapEditSession.hpp"
+#include "world/MapData.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -13,10 +16,12 @@ struct EditorActions {
     bool revert = false;
     bool closeEditor = false;
     bool draftModified = false;
+    EventEditorActions eventActions;
 };
 
 /**
- * Dear ImGui-powered in-game Map Editor UI (Toolbar, Tileset Picker, Map Properties & Lights).
+ * Dear ImGui-powered in-game Map & Event Editor UI (Toolbar, Tileset Picker,
+ * Map Properties & Lights, and Event & Common Event Editor).
  */
 class MapEditorUi {
 public:
@@ -30,9 +35,14 @@ public:
     EditorActions renderPanels(
         SDL_Renderer* renderer,
         MapEditSession& session,
+        EventEditSession& eventSession,
+        bool& showEventEditor,
+        const world::ContentCatalog& catalog,
         assets::AssetStore& assets,
         bool online
     );
+
+    EventEditorUi& eventEditorUi() { return eventUi_; }
 
 private:
     bool initialized_ = false;
@@ -40,6 +50,7 @@ private:
     bool tsDragging_ = false;
     int tsDragStartX_ = 0;
     int tsDragStartY_ = 0;
+    EventEditorUi eventUi_;
 };
 
 } // namespace morgana::editor

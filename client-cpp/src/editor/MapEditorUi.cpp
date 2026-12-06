@@ -84,6 +84,9 @@ bool MapEditorUi::wantCaptureKeyboard() const {
 EditorActions MapEditorUi::renderPanels(
     SDL_Renderer* renderer,
     MapEditSession& session,
+    EventEditSession& eventSession,
+    bool& showEventEditor,
+    const world::ContentCatalog& catalog,
     assets::AssetStore& assets,
     bool online
 ) {
@@ -106,21 +109,25 @@ EditorActions MapEditorUi::renderPanels(
     if (ImGui::Begin(tbTitle.c_str())) {
         ImGui::Text("Tool:");
         struct ToolDef { MapEditorTool t; const char* lbl; };
-        constexpr ToolDef kTools[7] = {
+        constexpr ToolDef kTools[8] = {
             {MapEditorTool::BRUSH, "Brush"},
             {MapEditorTool::ERASER, "Eraser"},
             {MapEditorTool::FLOOD_FILL, "Fill"},
             {MapEditorTool::EYEDROPPER, "Pick"},
             {MapEditorTool::RECTANGLE, "Rect"},
             {MapEditorTool::BLOCK_ATTR, "Block"},
-            {MapEditorTool::LIGHT, "Light"}
+            {MapEditorTool::LIGHT, "Light"},
+            {MapEditorTool::EVENT, "Event"}
         };
-        for (int i = 0; i < 7; ++i) {
+        for (int i = 0; i < 8; ++i) {
             if (i % 4 != 0) ImGui::SameLine();
             const bool active = (session.tool == kTools[i].t);
             if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.68f, 0.52f, 0.22f, 1.0f));
             if (ImGui::Button(kTools[i].lbl, ImVec2(58.0f, 0.0f))) {
                 session.tool = kTools[i].t;
+                if (session.tool == MapEditorTool::EVENT) {
+                    showEventEditor = true;
+                }
             }
             if (active) ImGui::PopStyleColor();
         }
@@ -175,6 +182,10 @@ EditorActions MapEditorUi::renderPanels(
         if (ImGui::Button("Save Local")) actions.saveLocal = true;
 
         if (ImGui::Button("Revert")) actions.revert = true;
+        ImGui::SameLine();
+        if (ImGui::Button(showEventEditor ? "Events: On" : "Events: Off")) {
+            showEventEditor = !showEventEditor;
+        }
         ImGui::SameLine();
         if (ImGui::Button("Close (F1)")) actions.closeEditor = true;
     }
@@ -297,6 +308,10 @@ EditorActions MapEditorUi::renderPanels(
         }
     }
     ImGui::End();
+
+    if (showEventEditor) {
+        actions.eventActions = eventUi_.render(&showEventEditor, eventSession, catalog, map.id, online);
+    }
 
     ImGui::Render();
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);

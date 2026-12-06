@@ -3,6 +3,7 @@
 #include "protocol/Packets.hpp"
 
 #include <array>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -237,6 +238,10 @@ struct ContentCatalog {
     std::unordered_map<int, ActionSkillSummary> actionSkills;
     std::unordered_map<int, WeaponSetSummary> weaponSets;
     std::unordered_map<int, NpcSummary> npcs;
+    /** Raw EventDefinition JSON objects normalized to use "pkt" as command discriminator. */
+    std::unordered_map<int, nlohmann::json> events;
+    /** Raw CommonEventDefinition JSON objects normalized to use "pkt" as command discriminator. */
+    std::unordered_map<int, nlohmann::json> commonEvents;
 };
 
 /** The maps this connection holds. The server leaves out a map it has already sent, so every one received is kept. */
@@ -250,6 +255,9 @@ public:
 private:
     std::unordered_map<int, MapDefinition> maps_;
 };
+
+/** Rewrites polymorphic command discriminator keys (e.g., "_type" <-> "pkt") recursively. */
+nlohmann::json rewriteCommandDiscriminator(const nlohmann::json& j, const std::string& fromKey, const std::string& toKey);
 
 // Parsers for what the server sends; the same shapes as the game's JSON files.
 GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition);
