@@ -851,6 +851,9 @@
 
     joyArea.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      // A game's own HUD buttons (game.json hud) can sit where the joystick listens; they get the tap first.
+      const box = canvas.getBoundingClientRect();
+      if (wasmMod?._morgana_hud_tap?.(e.clientX - box.left, e.clientY - box.top)) return;
       joyPointerId = e.pointerId;
       joyOriginX = e.clientX;
       joyOriginY = e.clientY;

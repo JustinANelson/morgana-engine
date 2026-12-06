@@ -1964,6 +1964,26 @@ struct AppContext {
         }
     }
 
+    /**
+     * A tap or click at (x, y) on one of the game's own HUD buttons: runs it (when enabled) and returns true, so the tap
+     * goes no further. Ignored while a dialogue, text box or plugin window has the screen.
+     */
+    bool tapCustomHud(float x, float y) {
+        if (screen != ClientScreen::IN_WORLD || worldState.activeTextInput.has_value() ||
+            worldState.activePluginWindow.has_value() || worldState.activeDialogue.has_value()) {
+            return false;
+        }
+        for (const auto& pl : customHudLayout) {
+            for (const auto& w : pl.widgets) {
+                if (w.kind != ui::HudWidgetKind::BUTTON) continue;
+                if (x < w.x || x > w.x + w.w || y < w.y || y > w.y + w.h) continue;
+                if (w.enabled) runHudAction(game.hud.buttons[static_cast<std::size_t>(w.index)].action, SDL_GetTicks());
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** A HUD button whose `key` matches this key press; runs it and returns true. */
     bool runHudKey(SDL_Keycode key, std::uint64_t nowMs) {
         if (game.hud.buttons.empty()) return false;
@@ -2681,15 +2701,7 @@ struct AppContext {
         };
 
         auto handleWorldTap = [&](float mx, float my, bool fromMouse = false) {
-            if (!worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value() && !worldState.activeDialogue.has_value()) {
-                for (const auto& pl : customHudLayout) {
-                    for (const auto& w : pl.widgets) {
-                        if (w.kind != ui::HudWidgetKind::BUTTON || !pointInRect(mx, my, SDL_FRect{w.x, w.y, w.w, w.h})) continue;
-                        if (w.enabled) runHudAction(game.hud.buttons[static_cast<std::size_t>(w.index)].action, SDL_GetTicks());
-                        return;
-                    }
-                }
-            }
+            if (tapCustomHud(mx, my)) return;
             if (worldState.activeTextInput.has_value()) {
                 const SDL_FRect okBtn{textInRect.x + 16.0f, textInRect.y + textInRect.h - 42.0f, 120.0f, 28.0f};
                 const SDL_FRect cancelBtn{textInRect.x + textInRect.w - 136.0f, textInRect.y + textInRect.h - 42.0f, 120.0f, 28.0f};
@@ -7206,6 +7218,12 @@ EMSCRIPTEN_KEEPALIVE void morgana_trigger_attack() {
 EMSCRIPTEN_KEEPALIVE void morgana_trigger_interact() {
     if (!gApp) return;
     gApp->triggerInteract();
+}
+
+/** The web shell's joystick area asks first: 1 when (x, y), in CSS pixels of the canvas, hit a game HUD button. */
+EMSCRIPTEN_KEEPALIVE int morgana_hud_tap(float x, float y) {
+    if (!gApp) return 0;
+    return gApp->tapCustomHud(x, y) ? 1 : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE void morgana_cycle_target() {
