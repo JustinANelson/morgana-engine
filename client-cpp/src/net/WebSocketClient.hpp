@@ -27,7 +27,7 @@ public:
 
     bool isConnected() const { return connected_.load(); }
     bool isActive() const {
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(__APPLE__)
         return connected_.load() || opening_.load();
 #else
         return connected_.load();
@@ -41,14 +41,19 @@ public:
 private:
     void readerLoop();
 
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(__APPLE__)
 public:
-    void handleEmOpen();
-    void handleEmMessage(const char* data, std::size_t len, bool isText);
-    void handleEmClose(const char* reason);
+    void handleAsyncOpen();
+    void handleAsyncMessage(const char* data, std::size_t len, bool isText);
+    void handleAsyncClose(const char* reason);
+    // Legacy Emscripten aliases
+    void handleEmOpen() { handleAsyncOpen(); }
+    void handleEmMessage(const char* data, std::size_t len, bool isText) { handleAsyncMessage(data, len, isText); }
+    void handleEmClose(const char* reason) { handleAsyncClose(reason); }
 
 private:
     int emSocket_ = 0;
+    void* nativeHandle_ = nullptr;
     std::atomic<bool> opening_{false};
     std::deque<std::string> pendingOutbox_;
 #else

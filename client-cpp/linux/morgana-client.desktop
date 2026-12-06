@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Morgana Realms
+Comment=Native SDL3 client for Morgana Engine realms
+Exec=sh -c '"$(dirname "$0")/run.sh"'
+Terminal=false
+Categories=Game;RolePlaying;

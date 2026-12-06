@@ -4,6 +4,8 @@ build/
 **/build/
 **/build-web/
 .gradle/
+**/.gradle/
+**/.cxx/
 .toolchain/
 .jre/
 local.properties

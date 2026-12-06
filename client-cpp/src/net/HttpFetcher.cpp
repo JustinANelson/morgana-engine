@@ -15,6 +15,16 @@
 #include <vector>
 #include <windows.h>
 #include <winhttp.h>
+#elif defined(__ANDROID__)
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+#include <thread>
+#elif defined(__APPLE__)
+#include "net/AppleNet.hpp"
+#elif defined(MORGANA_USE_IXWEBSOCKET)
+#include <ixwebsocket/IXHttpClient.h>
+#include <ixwebsocket/IXNetSystem.h>
+#include <thread>
 #endif
 
 namespace morgana::net {
@@ -110,6 +120,75 @@ bool download(const std::string& url, std::string& body) {
 
 void send(const std::string& url, const std::shared_ptr<HttpFetcher::Request>& request) {
     std::thread([url, request] { finish(*request, download(url, request->body)); }).detach();
+}
+
+#elif defined(__ANDROID__)
+
+void send(const std::string& url, const std::shared_ptr<HttpFetcher::Request>& request) {
+    JNIEnv* mainEnv = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    JavaVM* vm = nullptr;
+    jclass localCls = mainEnv ? mainEnv->FindClass("com/morgana/client/MorganaNetBridge") : nullptr;
+    jclass globalCls = (mainEnv && localCls) ? static_cast<jclass>(mainEnv->NewGlobalRef(localCls)) : nullptr;
+    if (localCls) mainEnv->DeleteLocalRef(localCls);
+    if (mainEnv) mainEnv->GetJavaVM(&vm);
+    if (!vm || !globalCls) {
+        if (globalCls && mainEnv) mainEnv->DeleteGlobalRef(globalCls);
+        finish(*request, false);
+        return;
+    }
+    std::thread([vm, globalCls, url, request] {
+        JNIEnv* env = nullptr;
+        bool attached = false;
+        if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+            if (vm->AttachCurrentThread(&env, nullptr) == JNI_OK) attached = true;
+        }
+        bool ok = false;
+        if (env) {
+            jmethodID mid = env->GetStaticMethodID(globalCls, "httpGet", "(Ljava/lang/String;)[B");
+            if (mid) {
+                jstring jurl = env->NewStringUTF(url.c_str());
+                jbyteArray arr = static_cast<jbyteArray>(env->CallStaticObjectMethod(globalCls, mid, jurl));
+                env->DeleteLocalRef(jurl);
+                if (arr) {
+                    const jsize len = env->GetArrayLength(arr);
+                    if (len >= 0 && static_cast<std::size_t>(len) <= kMaxResponse) {
+                        request->body.resize(static_cast<std::size_t>(len));
+                        env->GetByteArrayRegion(arr, 0, len, reinterpret_cast<jbyte*>(request->body.data()));
+                        ok = true;
+                    }
+                    env->DeleteLocalRef(arr);
+                }
+            }
+            env->DeleteGlobalRef(globalCls);
+        }
+        if (attached) vm->DetachCurrentThread();
+        finish(*request, ok);
+    }).detach();
+}
+
+#elif defined(__APPLE__)
+
+void send(const std::string& url, const std::shared_ptr<HttpFetcher::Request>& request) {
+    appleHttpGet(url, kMaxResponse, [request](bool ok, std::string body) {
+        if (ok) request->body = std::move(body);
+        finish(*request, ok);
+    });
+}
+
+#elif defined(MORGANA_USE_IXWEBSOCKET)
+
+void send(const std::string& url, const std::shared_ptr<HttpFetcher::Request>& request) {
+    std::thread([url, request] {
+        ix::initNetSystem();
+        ix::HttpClient client;
+        auto args = client.createRequest();
+        args->connectTimeout = 10;
+        args->transferTimeout = 20;
+        auto resp = client.get(url, args);
+        const bool ok = resp && resp->statusCode >= 200 && resp->statusCode < 300 && resp->body.size() <= kMaxResponse;
+        if (ok) request->body = std::move(resp->body);
+        finish(*request, ok);
+    }).detach();
 }
 
 #else

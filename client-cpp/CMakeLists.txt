@@ -1,5 +1,9 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.22)
 project(MorganaRealmsClientpp LANGUAGES C CXX)
+
+if(APPLE)
+    enable_language(OBJCXX)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -50,6 +54,20 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(SDL3 nlohmann_json stb imgui)
 
+if(UNIX AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN)
+    set(USE_TLS ON CACHE BOOL "" FORCE)
+    set(USE_OPEN_SSL ON CACHE BOOL "" FORCE)
+    set(IXWEBSOCKET_INSTALL OFF CACHE BOOL "" FORCE)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        ixwebsocket
+        GIT_REPOSITORY https://github.com/machinezone/IXWebSocket.git
+        GIT_TAG v11.4.5
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(ixwebsocket)
+endif()
+
 add_library(imgui_sdl3 STATIC
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -97,8 +115,8 @@ if(GIT_FOUND)
     endif()
 endif()
 
-# SDL3 native client executable.
-add_executable(morgana_client
+# SDL3 native client target (shared lib "main" on Android, app bundle on iOS, executable elsewhere).
+set(MORGANA_CLIENT_SOURCES
     src/assets/AssetStore.cpp
     src/audio/stb_vorbis_impl.c
     src/audio/AudioEngine.cpp
@@ -112,8 +130,28 @@ add_executable(morgana_client
     src/render/UiSkin.cpp
     src/main.cpp
 )
+if(APPLE)
+    list(APPEND MORGANA_CLIENT_SOURCES src/net/AppleNet.mm)
+endif()
+
+if(ANDROID)
+    add_library(morgana_client SHARED ${MORGANA_CLIENT_SOURCES})
+    set_target_properties(morgana_client PROPERTIES OUTPUT_NAME "main")
+    file(COPY "${sdl3_SOURCE_DIR}/android-project/app/src/main/java/org"
+         DESTINATION "${CMAKE_CURRENT_SOURCE_DIR}/android/app/build/sdl3-java")
+elseif(IOS)
+    file(GLOB_RECURSE MORGANA_IOS_ASSETS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/*")
+    add_executable(morgana_client MACOSX_BUNDLE ${MORGANA_CLIENT_SOURCES} ${MORGANA_IOS_ASSETS})
+    set_target_properties(morgana_client PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in"
+        RESOURCE "${MORGANA_IOS_ASSETS}"
+    )
+else()
+    add_executable(morgana_client ${MORGANA_CLIENT_SOURCES})
+endif()
+
 target_compile_definitions(morgana_client PRIVATE
-    MORGANA_CLIENT_VERSION="0.28.0"
+    MORGANA_CLIENT_VERSION="0.29.0"
     MORGANA_BUILD_SHA="${MORGANA_GIT_SHA}"
 )
 target_include_directories(morgana_client PRIVATE
@@ -125,6 +163,13 @@ set(MORGANA_GAME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../Trevena/game" CACHE PATH
 
 if(WIN32 AND NOT EMSCRIPTEN)
     target_link_libraries(morgana_client PRIVATE winhttp)
+elseif(ANDROID)
+    target_link_libraries(morgana_client PRIVATE log android)
+elseif(APPLE)
+    target_link_libraries(morgana_client PRIVATE "-framework Foundation")
+elseif(UNIX AND NOT EMSCRIPTEN)
+    target_link_libraries(morgana_client PRIVATE ixwebsocket)
+    target_compile_definitions(morgana_client PRIVATE MORGANA_USE_IXWEBSOCKET=1)
 endif()
 
 if(EMSCRIPTEN)
@@ -151,7 +196,7 @@ if(EMSCRIPTEN)
         "${CMAKE_CURRENT_SOURCE_DIR}/assets/*"
     )
     set_property(TARGET morgana_client APPEND PROPERTY LINK_DEPENDS ${MORGANA_PRELOAD_FILES})
-else()
+elseif(NOT ANDROID AND NOT IOS)
     # Headless C++20 unit tests.
     enable_testing()
     add_executable(morgana_core_tests
@@ -163,6 +208,8 @@ endif()
 
 if(MINGW)
     foreach(tgt morgana_client morgana_core_tests)
-        target_link_options(${tgt} PRIVATE -static)
+        if(TARGET ${tgt})
+            target_link_options(${tgt} PRIVATE -static)
+        endif()
     endforeach()
 endif()

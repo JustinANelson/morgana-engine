@@ -10,6 +10,14 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten/websocket.h>
+#elif defined(__ANDROID__)
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+#elif defined(__APPLE__)
+#include "net/AppleNet.hpp"
+#elif defined(MORGANA_USE_IXWEBSOCKET)
+#include <ixwebsocket/IXWebSocket.h>
+#include <ixwebsocket/IXNetSystem.h>
 #endif
 
 #include <vector>
@@ -197,7 +205,7 @@ EM_BOOL onEmClose(int /*eventType*/, const EmscriptenWebSocketCloseEvent* /*e*/,
 
 } // namespace
 
-void WebSocketClient::handleEmOpen() {
+void WebSocketClient::handleAsyncOpen() {
     opening_.store(false);
     connected_.store(true);
     std::lock_guard<std::mutex> lock(sendMutex_);
@@ -208,7 +216,7 @@ void WebSocketClient::handleEmOpen() {
     }
 }
 
-void WebSocketClient::handleEmMessage(const char* data, std::size_t len, bool isText) {
+void WebSocketClient::handleAsyncMessage(const char* data, std::size_t len, bool isText) {
     if (!isText || !data || len == 0) return;
     if (data[len - 1] == '\0') --len;
     if (len == 0) return;
@@ -216,7 +224,7 @@ void WebSocketClient::handleEmMessage(const char* data, std::size_t len, bool is
     inbox_.emplace_back(data, len);
 }
 
-void WebSocketClient::handleEmClose(const char* reason) {
+void WebSocketClient::handleAsyncClose(const char* reason) {
     opening_.store(false);
     connected_.store(false);
     if (reason && lastError_.empty()) {
@@ -290,6 +298,296 @@ bool WebSocketClient::sendText(const std::string& text) {
         return true;
     }
     return false;
+}
+
+void WebSocketClient::readerLoop() {}
+
+#elif defined(__ANDROID__)
+
+namespace {
+std::mutex gAndroidWsMutex;
+WebSocketClient* gActiveAndroidWs = nullptr;
+
+jclass findBridgeClass(JNIEnv* env) {
+    return env ? env->FindClass("com/morgana/client/MorganaNetBridge") : nullptr;
+}
+} // namespace
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_morgana_client_MorganaNetBridge_onNativeOpen(JNIEnv*, jclass, jlong ptr) {
+    std::lock_guard<std::mutex> lock(gAndroidWsMutex);
+    auto* client = reinterpret_cast<WebSocketClient*>(static_cast<intptr_t>(ptr));
+    if (client && client == gActiveAndroidWs) {
+        client->handleAsyncOpen();
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_morgana_client_MorganaNetBridge_onNativeMessage(JNIEnv* env, jclass, jlong ptr, jstring msg) {
+    if (!msg) return;
+    const char* utf = env->GetStringUTFChars(msg, nullptr);
+    const jsize len = env->GetStringUTFLength(msg);
+    {
+        std::lock_guard<std::mutex> lock(gAndroidWsMutex);
+        auto* client = reinterpret_cast<WebSocketClient*>(static_cast<intptr_t>(ptr));
+        if (client && client == gActiveAndroidWs && utf && len > 0) {
+            client->handleAsyncMessage(utf, static_cast<std::size_t>(len), true);
+        }
+    }
+    if (utf) env->ReleaseStringUTFChars(msg, utf);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_morgana_client_MorganaNetBridge_onNativeClose(JNIEnv* env, jclass, jlong ptr, jstring reason) {
+    const char* utf = reason ? env->GetStringUTFChars(reason, nullptr) : nullptr;
+    {
+        std::lock_guard<std::mutex> lock(gAndroidWsMutex);
+        auto* client = reinterpret_cast<WebSocketClient*>(static_cast<intptr_t>(ptr));
+        if (client && client == gActiveAndroidWs) {
+            client->handleAsyncClose(utf ? utf : "WebSocket closed");
+        }
+    }
+    if (utf && reason) env->ReleaseStringUTFChars(reason, utf);
+}
+
+void WebSocketClient::handleAsyncOpen() {
+    opening_.store(false);
+    connected_.store(true);
+    std::lock_guard<std::mutex> lock(sendMutex_);
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jclass cls = findBridgeClass(env);
+    jmethodID mid = cls ? env->GetStaticMethodID(cls, "wsSendText", "(Ljava/lang/String;)Z") : nullptr;
+    while (!pendingOutbox_.empty() && env && cls && mid) {
+        jstring jmsg = env->NewStringUTF(pendingOutbox_.front().c_str());
+        env->CallStaticBooleanMethod(cls, mid, jmsg);
+        env->DeleteLocalRef(jmsg);
+        pendingOutbox_.pop_front();
+    }
+    if (cls) env->DeleteLocalRef(cls);
+}
+
+void WebSocketClient::handleAsyncMessage(const char* data, std::size_t len, bool isText) {
+    if (!isText || !data || len == 0) return;
+    std::lock_guard<std::mutex> lock(queueMutex_);
+    inbox_.emplace_back(data, len);
+}
+
+void WebSocketClient::handleAsyncClose(const char* reason) {
+    opening_.store(false);
+    connected_.store(false);
+    if (reason && lastError_.empty()) lastError_ = reason;
+}
+
+bool WebSocketClient::connect(const std::string& host, int port, bool useTls, const std::string& path) {
+    disconnect();
+    stopping_.store(false);
+    lastError_.clear();
+
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jclass cls = findBridgeClass(env);
+    if (!env || !cls) {
+        lastError_ = "MorganaNetBridge class not found";
+        return false;
+    }
+    jmethodID mid = env->GetStaticMethodID(cls, "wsConnect", "(JLjava/lang/String;)Z");
+    if (!mid) {
+        env->DeleteLocalRef(cls);
+        lastError_ = "MorganaNetBridge.wsConnect missing";
+        return false;
+    }
+
+    const std::string p = path.empty() ? "/" : path;
+    const std::string url = std::string(useTls ? "wss://" : "ws://") + host + ":" + std::to_string(port) + p;
+    {
+        std::lock_guard<std::mutex> lock(gAndroidWsMutex);
+        gActiveAndroidWs = this;
+    }
+    opening_.store(true);
+    connected_.store(false);
+    jstring jurl = env->NewStringUTF(url.c_str());
+    const jboolean ok = env->CallStaticBooleanMethod(cls, mid, static_cast<jlong>(reinterpret_cast<intptr_t>(this)), jurl);
+    env->DeleteLocalRef(jurl);
+    env->DeleteLocalRef(cls);
+    if (!ok) {
+        opening_.store(false);
+        lastError_ = "Android wsConnect failed";
+        return false;
+    }
+    return true;
+}
+
+void WebSocketClient::disconnect() {
+    stopping_.store(true);
+    opening_.store(false);
+    connected_.store(false);
+    {
+        std::lock_guard<std::mutex> lock(gAndroidWsMutex);
+        if (gActiveAndroidWs == this) gActiveAndroidWs = nullptr;
+    }
+    {
+        std::lock_guard<std::mutex> lock(sendMutex_);
+        pendingOutbox_.clear();
+    }
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jclass cls = findBridgeClass(env);
+    if (env && cls) {
+        jmethodID mid = env->GetStaticMethodID(cls, "wsClose", "()V");
+        if (mid) env->CallStaticVoidMethod(cls, mid);
+        env->DeleteLocalRef(cls);
+    }
+}
+
+bool WebSocketClient::sendText(const std::string& text) {
+    std::lock_guard<std::mutex> lock(sendMutex_);
+    if (connected_.load()) {
+        JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+        jclass cls = findBridgeClass(env);
+        jmethodID mid = cls ? env->GetStaticMethodID(cls, "wsSendText", "(Ljava/lang/String;)Z") : nullptr;
+        if (!env || !cls || !mid) {
+            if (cls) env->DeleteLocalRef(cls);
+            return false;
+        }
+        jstring jmsg = env->NewStringUTF(text.c_str());
+        const jboolean ok = env->CallStaticBooleanMethod(cls, mid, jmsg);
+        env->DeleteLocalRef(jmsg);
+        env->DeleteLocalRef(cls);
+        return ok == JNI_TRUE;
+    }
+    if (opening_.load()) {
+        pendingOutbox_.push_back(text);
+        return true;
+    }
+    return false;
+}
+
+void WebSocketClient::readerLoop() {}
+
+#elif defined(__APPLE__)
+
+void WebSocketClient::handleAsyncOpen() {
+    opening_.store(false);
+    connected_.store(true);
+    std::lock_guard<std::mutex> lock(sendMutex_);
+    while (!pendingOutbox_.empty() && nativeHandle_) {
+        appleWsSendText(nativeHandle_, pendingOutbox_.front());
+        pendingOutbox_.pop_front();
+    }
+}
+
+void WebSocketClient::handleAsyncMessage(const char* data, std::size_t len, bool isText) {
+    if (!isText || !data || len == 0) return;
+    std::lock_guard<std::mutex> lock(queueMutex_);
+    inbox_.emplace_back(data, len);
+}
+
+void WebSocketClient::handleAsyncClose(const char* reason) {
+    opening_.store(false);
+    connected_.store(false);
+    if (reason && lastError_.empty()) lastError_ = reason;
+}
+
+bool WebSocketClient::connect(const std::string& host, int port, bool useTls, const std::string& path) {
+    disconnect();
+    stopping_.store(false);
+    lastError_.clear();
+    const std::string p = path.empty() ? "/" : path;
+    const std::string url = std::string(useTls ? "wss://" : "ws://") + host + ":" + std::to_string(port) + p;
+    opening_.store(true);
+    connected_.store(false);
+    nativeHandle_ = appleWsConnect(url, this);
+    if (!nativeHandle_) {
+        opening_.store(false);
+        lastError_ = "Apple NSURLSessionWebSocketTask failed";
+        return false;
+    }
+    return true;
+}
+
+void WebSocketClient::disconnect() {
+    stopping_.store(true);
+    opening_.store(false);
+    connected_.store(false);
+    {
+        std::lock_guard<std::mutex> lock(sendMutex_);
+        pendingOutbox_.clear();
+    }
+    if (nativeHandle_) {
+        appleWsClose(nativeHandle_);
+        nativeHandle_ = nullptr;
+    }
+}
+
+bool WebSocketClient::sendText(const std::string& text) {
+    if (!nativeHandle_) return false;
+    std::lock_guard<std::mutex> lock(sendMutex_);
+    if (connected_.load()) {
+        appleWsSendText(nativeHandle_, text);
+        return true;
+    }
+    if (opening_.load()) {
+        pendingOutbox_.push_back(text);
+        return true;
+    }
+    return false;
+}
+
+void WebSocketClient::readerLoop() {}
+
+#elif defined(MORGANA_USE_IXWEBSOCKET)
+
+bool WebSocketClient::connect(const std::string& host, int port, bool useTls, const std::string& path) {
+    disconnect();
+    stopping_.store(false);
+    lastError_.clear();
+    ix::initNetSystem();
+
+    const std::string p = path.empty() ? "/" : path;
+    const std::string url = std::string(useTls ? "wss://" : "ws://") + host + ":" + std::to_string(port) + p;
+    auto* ws = new ix::WebSocket();
+    ws->setUrl(url);
+    ws->disableAutomaticReconnection();
+    ws->setOnMessageCallback([this](const ix::WebSocketMessagePtr& msg) {
+        if (msg->type == ix::WebSocketMessageType::Open) {
+            connected_.store(true);
+        } else if (msg->type == ix::WebSocketMessageType::Close) {
+            connected_.store(false);
+        } else if (msg->type == ix::WebSocketMessageType::Error) {
+            connected_.store(false);
+            if (lastError_.empty()) lastError_ = msg->errorInfo.reason;
+        } else if (msg->type == ix::WebSocketMessageType::Message && !msg->str.empty()) {
+            std::lock_guard<std::mutex> lock(queueMutex_);
+            inbox_.push_back(msg->str);
+        }
+    });
+    websocket_ = ws;
+    ws->start();
+    // Wait briefly for initial handshake so synchronous callers see connected state if reachable.
+    for (int i = 0; i < 50 && !connected_.load() && lastError_.empty(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    }
+    if (!connected_.load() && !lastError_.empty()) {
+        disconnect();
+        return false;
+    }
+    return connected_.load();
+}
+
+void WebSocketClient::disconnect() {
+    stopping_.store(true);
+    connected_.store(false);
+    if (websocket_) {
+        auto* ws = static_cast<ix::WebSocket*>(websocket_);
+        ws->stop();
+        delete ws;
+        websocket_ = nullptr;
+    }
+}
+
+bool WebSocketClient::sendText(const std::string& text) {
+    if (!connected_.load() || !websocket_) return false;
+    std::lock_guard<std::mutex> lock(sendMutex_);
+    auto* ws = static_cast<ix::WebSocket*>(websocket_);
+    return ws->send(text).success;
 }
 
 void WebSocketClient::readerLoop() {}
