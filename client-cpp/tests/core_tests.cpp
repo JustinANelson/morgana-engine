@@ -934,6 +934,24 @@ static void testClientSettingsRoundTrip() {
     assert(std::abs(fallback.bgmVolume - 0.35f) < 0.001f && fallback.rumbleEnabled == true);
 }
 
+static void testMapLightsParsing() {
+    const auto map = world::parseMapDefinition(nlohmann::json::parse(R"({
+        "id": 99,
+        "name": "Torch Cavern",
+        "width": 4,
+        "height": 4,
+        "tileSize": 32,
+        "lights": [
+            {"x": 1.5, "y": 2.0, "radius": 4.0, "color": "#FFAA44", "intensity": 0.9, "flicker": true},
+            {"tileX": 3.0, "tileY": 1.0, "radiusTiles": 40.0, "colorHex": "#66CCFF", "intensity": 5.0, "flicker": false}
+        ]
+    })"));
+    assert(map.lights.size() == 2);
+    assert(std::abs(map.lights[0].tileX - 1.5f) < 0.01f && std::abs(map.lights[0].tileY - 2.0f) < 0.01f);
+    assert(std::abs(map.lights[0].radiusTiles - 4.0f) < 0.01f && map.lights[0].colorHex == "#FFAA44" && map.lights[0].flicker == true);
+    assert(std::abs(map.lights[1].radiusTiles - 16.0f) < 0.01f && std::abs(map.lights[1].intensity - 1.5f) < 0.01f && map.lights[1].flicker == false);
+}
+
 int main() {
     testWorldZoom();
     testServerContent();
@@ -945,6 +963,7 @@ int main() {
     testCombatJuiceFeedback();
     testGamepadProfile();
     testClientSettingsRoundTrip();
+    testMapLightsParsing();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

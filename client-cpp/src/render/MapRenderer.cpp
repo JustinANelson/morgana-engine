@@ -201,7 +201,10 @@ void MapRenderer::drawLayerPass(
     float camX,
     float camY,
     float scale,
-    std::uint64_t nowMs
+    std::uint64_t nowMs,
+    bool fadeNearFocus,
+    float focusTileX,
+    float focusTileY
 ) {
     const float ts = static_cast<float>(map.tileSize);
     const int layerIdx = static_cast<int>(layer);
@@ -222,6 +225,12 @@ void MapRenderer::drawLayerPass(
                 srcX += static_cast<int>(frame) * tile.animationFrameStep;
             }
 
+            const bool faded = fadeNearFocus &&
+                std::abs(static_cast<float>(tx) - focusTileX) <= 1.25f &&
+                (static_cast<float>(ty) - focusTileY) >= -1.75f &&
+                (static_cast<float>(ty) - focusTileY) <= 0.45f;
+            if (faded) SDL_SetTextureAlphaMod(tex, 115);
+
             SDL_FRect src{srcX * ts, tile.srcTileY * ts, ts, ts};
             SDL_FRect dst{
                 std::round((tx * ts - camX) * scale),
@@ -230,6 +239,7 @@ void MapRenderer::drawLayerPass(
                 ts * scale
             };
             SDL_RenderTexture(renderer, tex, &src, &dst);
+            if (faded) SDL_SetTextureAlphaMod(tex, 255);
         }
     }
 }
@@ -686,8 +696,10 @@ void MapRenderer::render(
         }
     }
 
-    drawLayerPass(renderer, map, world::MapLayer::FRINGE_1, x0, x1, y0, y1, camX, camY, scale, nowMs);
-    drawLayerPass(renderer, map, world::MapLayer::FRINGE_2, x0, x1, y0, y1, camX, camY, scale, nowMs);
+    drawLayerPass(renderer, map, world::MapLayer::FRINGE_1, x0, x1, y0, y1, camX, camY, scale, nowMs,
+                  extras.hasFocusEntity, extras.focusTileX, extras.focusTileY);
+    drawLayerPass(renderer, map, world::MapLayer::FRINGE_2, x0, x1, y0, y1, camX, camY, scale, nowMs,
+                  extras.hasFocusEntity, extras.focusTileX, extras.focusTileY);
 
     if (extras.neighborMaps) {
         for (const auto& nb : *extras.neighborMaps) {
@@ -976,6 +988,21 @@ void MapRenderer::render(
                 SDL_RenderLine(renderer, sx, sy, sx - 6.0f, sy + 16.0f);
             }
         }
+        if (map.weather == "STORM") {
+            const float cycle = std::fmod(tSec, 8.4f);
+            float flash = 0.0f;
+            if (cycle < 0.14f) {
+                flash = 1.0f - (cycle / 0.14f);
+            } else if (cycle > 0.24f && cycle < 0.42f) {
+                flash = 0.72f * (1.0f - (cycle - 0.24f) / 0.18f);
+            }
+            if (flash > 0.01f) {
+                const Uint8 la = static_cast<Uint8>(std::clamp(flash * (85.0f + map.weatherIntensity * 70.0f), 0.0f, 165.0f));
+                SDL_SetRenderDrawColor(renderer, 210, 226, 255, la);
+                SDL_FRect fRect{0.0f, 0.0f, static_cast<float>(screenWidth), static_cast<float>(screenHeight)};
+                SDL_RenderFillRect(renderer, &fRect);
+            }
+        }
     }
 
     // Ambient map light + day/night tint
@@ -1038,6 +1065,32 @@ void MapRenderer::render(
                 const float ey = ((ent.tileY + 0.5f) * ts - camY) * scale;
                 const float rad = (ent.paperdollLayers.empty() ? 38.0f : 64.0f) * scale * flicker;
                 drawGlow(ex, ey, rad, 255, 212, 135, ent.paperdollLayers.empty() ? static_cast<Uint8>(lanternA / 2) : lanternA);
+            }
+        }
+        auto drawMapLight = [&](const world::MapLight& ml, float offX, float offY) {
+            const float lx = ((ml.tileX + offX + 0.5f) * ts - camX) * scale;
+            const float ly = ((ml.tileY + offY + 0.5f) * ts - camY) * scale;
+            const float flk = ml.flicker ? (0.90f + 0.10f * std::sin(tSec * 6.5f + ml.tileX * 1.7f + ml.tileY)) : 1.0f;
+            const float rad = ml.radiusTiles * ts * scale * flk;
+            if (lx + rad < 0.0f || lx - rad > static_cast<float>(screenWidth) ||
+                ly + rad < 0.0f || ly - rad > static_cast<float>(screenHeight)) {
+                return;
+            }
+            Uint8 lr = 255, lg = 204, lb = 119;
+            parseHexRgb(ml.colorHex, lr, lg, lb);
+            const float envBoost = darkEnv ? 1.0f : 0.45f;
+            const Uint8 la = static_cast<Uint8>(std::clamp(ml.intensity * envBoost * 155.0f, 0.0f, 220.0f));
+            if (la > 2) drawGlow(lx, ly, rad, lr, lg, lb, la);
+        };
+        for (const auto& ml : map.lights) {
+            drawMapLight(ml, 0.0f, 0.0f);
+        }
+        if (extras.neighborMaps) {
+            for (const auto& nb : *extras.neighborMaps) {
+                if (!nb.map || (nb.dx == 0 && nb.dy == 0)) continue;
+                for (const auto& ml : nb.map->lights) {
+                    drawMapLight(ml, static_cast<float>(nb.dx), static_cast<float>(nb.dy));
+                }
             }
         }
         if (extras.projectiles) {

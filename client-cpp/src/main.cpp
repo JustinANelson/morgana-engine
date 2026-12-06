@@ -3603,7 +3603,10 @@ struct AppContext {
                 selectedTargetId,
                 uiFont.get(),
                 &nbDraws,
-                &itemCatalog
+                &itemCatalog,
+                true,
+                localTileX,
+                localTileY
             };
             float shakeOffX = 0.0f, shakeOffY = 0.0f;
             if (screenShakeEnabled && shakeIntensity > 0.05f) {
@@ -4210,9 +4213,21 @@ struct AppContext {
                     const float syScale = mmSize / static_cast<float>(map.height);
                     for (const auto& [_, ne] : worldState.npcs) {
                         if (!ne.alive) continue;
-                        SDL_SetRenderDrawColor(renderer, 250, 205, 85, 255);
+                        if (isHostileNpc(ne)) {
+                            SDL_SetRenderDrawColor(renderer, 235, 78, 78, 255);
+                        } else {
+                            SDL_SetRenderDrawColor(renderer, 250, 205, 85, 255);
+                        }
                         SDL_FRect dot{mmDst.x + ne.visX * sxScale - 1.5f, mmDst.y + ne.visY * syScale - 1.5f, 3.0f, 3.0f};
                         SDL_RenderFillRect(renderer, &dot);
+                    }
+                    const Uint8 qPulse = static_cast<Uint8>(185.0f + 70.0f * std::sin(static_cast<float>(nowMs) * 0.008f));
+                    for (const auto& qg : worldState.questGuides) {
+                        if (qg.mapId != 0 && qg.mapId != map.id) continue;
+                        SDL_SetRenderDrawColor(renderer, 255, 224, 92, qPulse);
+                        SDL_FRect qDot{mmDst.x + static_cast<float>(qg.tileX) * sxScale - 2.5f,
+                                       mmDst.y + static_cast<float>(qg.tileY) * syScale - 2.5f, 5.0f, 5.0f};
+                        SDL_RenderFillRect(renderer, &qDot);
                     }
                     for (const auto& [pid, pe] : worldState.players) {
                         if (pid == worldState.localCharacterId) continue;
@@ -4220,9 +4235,22 @@ struct AppContext {
                         SDL_FRect dot{mmDst.x + pe.visX * sxScale - 2.0f, mmDst.y + pe.visY * syScale - 2.0f, 4.0f, 4.0f};
                         SDL_RenderFillRect(renderer, &dot);
                     }
+                    const float meCx = mmDst.x + localTileX * sxScale;
+                    const float meCy = mmDst.y + localTileY * syScale;
                     SDL_SetRenderDrawColor(renderer, 80, 235, 255, 255);
-                    SDL_FRect meDot{mmDst.x + localTileX * sxScale - 2.5f, mmDst.y + localTileY * syScale - 2.5f, 5.0f, 5.0f};
+                    SDL_FRect meDot{meCx - 2.5f, meCy - 2.5f, 5.0f, 5.0f};
                     SDL_RenderFillRect(renderer, &meDot);
+                    float fx = 0.0f, fy = 0.0f;
+                    switch (protocol::primaryCardinal(localDir)) {
+                        case protocol::Direction::LEFT: fx = -3.5f; break;
+                        case protocol::Direction::RIGHT: fx = 3.5f; break;
+                        case protocol::Direction::UP: fy = -3.5f; break;
+                        case protocol::Direction::DOWN: fy = 3.5f; break;
+                        default: break;
+                    }
+                    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+                    SDL_FRect fPip{meCx + fx - 1.5f, meCy + fy - 1.5f, 3.0f, 3.0f};
+                    SDL_RenderFillRect(renderer, &fPip);
 
                     // Compact zone + coordinate badge tucked beneath minimap
                     const std::string zoneName = map.name.empty() ? ("Map " + std::to_string(map.id)) : map.name;

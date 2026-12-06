@@ -59,6 +59,9 @@ struct RenderWorldExtras {
     const FontRenderer* font = nullptr;
     const std::vector<NeighborMapDraw>* neighborMaps = nullptr;
     const std::unordered_map<int, world::ItemSummary>* itemCatalog = nullptr;
+    bool hasFocusEntity = false;
+    float focusTileX = 0.0f;
+    float focusTileY = 0.0f;
 };
 
 /**
@@ -102,7 +105,10 @@ private:
         float camX,
         float camY,
         float scale,
-        std::uint64_t nowMs
+        std::uint64_t nowMs,
+        bool fadeNearFocus = false,
+        float focusTileX = 0.0f,
+        float focusTileY = 0.0f
     );
 
     void ensureShadowTexture(SDL_Renderer* renderer);

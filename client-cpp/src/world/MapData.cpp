@@ -207,6 +207,21 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     out.weather = j.value("weather", "NONE");
     out.weatherIntensity = j.value("weatherIntensity", 0.5f);
     out.ambientLightHex = j.value("ambientLightHex", "#FFFFFF");
+    if (j.contains("lights") && j["lights"].is_array()) {
+        for (const auto& jl : j["lights"]) {
+            if (!jl.is_object()) continue;
+            MapLight ml;
+            ml.tileX = jl.contains("tileX") ? jl.value("tileX", 0.0f) : jl.value("x", 0.0f);
+            ml.tileY = jl.contains("tileY") ? jl.value("tileY", 0.0f) : jl.value("y", 0.0f);
+            const float rawRad = jl.contains("radiusTiles") ? jl.value("radiusTiles", 3.5f) : jl.value("radius", 3.5f);
+            ml.radiusTiles = std::clamp(rawRad, 0.5f, 16.0f);
+            ml.colorHex = jl.contains("colorHex") ? jl.value("colorHex", std::string("#FFCC77"))
+                                                  : jl.value("color", std::string("#FFCC77"));
+            ml.intensity = std::clamp(jl.value("intensity", 0.85f), 0.0f, 1.5f);
+            ml.flicker = jl.value("flicker", true);
+            out.lights.push_back(std::move(ml));
+        }
+    }
     // Checked before allocating: the server's maps are at most 256 tiles a side.
     if (out.width < 0 || out.height < 0 || out.width > 256 || out.height > 256) {
         throw std::runtime_error("Map " + std::to_string(out.id) + " has an invalid size");

@@ -79,6 +79,15 @@ struct MapCell {
     bool blocked = false;
 };
 
+struct MapLight {
+    float tileX = 0.0f;
+    float tileY = 0.0f;
+    float radiusTiles = 3.5f;
+    std::string colorHex = "#FFCC77";
+    float intensity = 0.85f;
+    bool flicker = true;
+};
+
 struct MapDefinition {
     int id = 0;
     int revision = 0;
@@ -90,6 +99,7 @@ struct MapDefinition {
     std::string weather = "NONE";
     float weatherIntensity = 0.5f;
     std::string ambientLightHex = "#FFFFFF";
+    std::vector<MapLight> lights;
     std::vector<MapCell> cells;
 
     const MapCell* cellAt(int x, int y) const;
