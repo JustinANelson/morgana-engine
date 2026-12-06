@@ -161,4 +161,32 @@ void FontRenderer::drawText(
     renderPass(0.0f, 0.0f, r, g, b, a);
 }
 
+void FontRenderer::drawOutlinedText(
+    SDL_Renderer* renderer,
+    float x,
+    float y,
+    const std::string& text,
+    Uint8 r,
+    Uint8 g,
+    Uint8 b,
+    Uint8 a,
+    float scale
+) const {
+    if (!renderer || text.empty()) return;
+    if (!atlas_) {
+        drawText(renderer, x + 1.0f, y + 1.0f, text, 8, 10, 16, static_cast<Uint8>((static_cast<int>(a) * 3) / 4), scale, false);
+        drawText(renderer, x, y, text, r, g, b, a, scale, false);
+        return;
+    }
+
+    const Uint8 outlineA = static_cast<Uint8>(static_cast<float>(a) * 0.85f);
+    const Uint8 shadowA = static_cast<Uint8>(static_cast<float>(a) * 0.75f);
+    drawText(renderer, x + 1.0f, y + 1.0f, text, 6, 8, 12, shadowA, scale, false);
+    drawText(renderer, x - 1.0f, y, text, 8, 10, 16, outlineA, scale, false);
+    drawText(renderer, x + 1.0f, y, text, 8, 10, 16, outlineA, scale, false);
+    drawText(renderer, x, y - 1.0f, text, 8, 10, 16, outlineA, scale, false);
+    drawText(renderer, x, y + 1.0f, text, 8, 10, 16, outlineA, scale, false);
+    drawText(renderer, x, y, text, r, g, b, a, scale, false);
+}
+
 } // namespace morgana::render

@@ -8,6 +8,7 @@
 #include "render/FontRenderer.hpp"
 #include "render/MapRenderer.hpp"
 #include "render/PaperdollComposer.hpp"
+#include "render/UiSkin.hpp"
 #include "state/WorldState.hpp"
 #include "world/MapData.hpp"
 
@@ -76,11 +77,7 @@ static void drawScaledDebugText(SDL_Renderer* renderer, float x, float y, float 
 }
 
 static void drawPanel(SDL_Renderer* renderer, const SDL_FRect& r, Uint8 bgR, Uint8 bgG, Uint8 bgB, Uint8 bgA) {
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer, bgR, bgG, bgB, bgA);
-    SDL_RenderFillRect(renderer, &r);
-    SDL_SetRenderDrawColor(renderer, 78, 96, 130, 220);
-    SDL_RenderRect(renderer, &r);
+    render::ui::drawFantasyPanel(renderer, r, bgR, bgG, bgB, bgA, r.w >= 48.0f && r.h >= 36.0f);
 }
 
 static bool pointInRect(float px, float py, const SDL_FRect& r) {
@@ -233,7 +230,15 @@ struct AppContext {
     bool shopBuybackTab = false;
     bool inventoryOpen = false;
     int selectedInvSlot = -1;
+    int hoveredInvSlot = -1;
     int selectedBankSlot = -1;
+    float localHpTrail = 1.0f;
+    float targetHpTrail = 1.0f;
+    std::string lastTargetIdForTrail;
+    int lastBannerMapId = -1;
+    std::string zoneBannerName;
+    std::uint64_t zoneBannerStartMs = 0;
+    std::uint64_t zoneBannerUntilMs = 0;
     bool characterOpen = false;
     std::string selectedEquipSlot;
     int shopScrollOffset = 0;
@@ -771,7 +776,10 @@ struct AppContext {
     void toggleInventory() {
         if (screen != ClientScreen::IN_WORLD) return;
         inventoryOpen = !inventoryOpen;
-        if (!inventoryOpen) selectedInvSlot = -1;
+        if (!inventoryOpen) {
+            selectedInvSlot = -1;
+            hoveredInvSlot = -1;
+        }
     }
 
     void toggleCharacter() {
@@ -1370,6 +1378,46 @@ struct AppContext {
                 }
             }
             worldState.stepInterpolation(dt);
+            if (screen == ClientScreen::IN_WORLD) {
+                const float curLocalHpRatio = online
+                    ? std::clamp(static_cast<float>(worldState.localHp) / static_cast<float>(std::max(1, worldState.localMaxHp)), 0.0f, 1.0f)
+                    : 1.0f;
+                if (curLocalHpRatio > localHpTrail) {
+                    localHpTrail = curLocalHpRatio;
+                } else {
+                    localHpTrail = std::max(curLocalHpRatio, localHpTrail - 0.45f * dt);
+                }
+
+                if (selectedTargetId.empty()) {
+                    lastTargetIdForTrail.clear();
+                    targetHpTrail = 1.0f;
+                } else {
+                    float curTargetRatio = targetHpTrail;
+                    bool targetFound = false;
+                    if (auto nit = worldState.npcs.find(selectedTargetId); nit != worldState.npcs.end() && nit->second.alive) {
+                        curTargetRatio = std::clamp(static_cast<float>(nit->second.hp) / static_cast<float>(std::max(1, nit->second.maxHp)), 0.0f, 1.0f);
+                        targetFound = true;
+                    } else if (auto pit = worldState.players.find(selectedTargetId); pit != worldState.players.end()) {
+                        curTargetRatio = std::clamp(static_cast<float>(pit->second.hp) / static_cast<float>(std::max(1, pit->second.maxHp)), 0.0f, 1.0f);
+                        targetFound = true;
+                    }
+                    if (targetFound) {
+                        if (selectedTargetId != lastTargetIdForTrail || curTargetRatio > targetHpTrail) {
+                            lastTargetIdForTrail = selectedTargetId;
+                            targetHpTrail = curTargetRatio;
+                        } else {
+                            targetHpTrail = std::max(curTargetRatio, targetHpTrail - 0.45f * dt);
+                        }
+                    }
+                }
+
+                if (map.id > 0 && map.id != lastBannerMapId && !map.name.empty()) {
+                    lastBannerMapId = map.id;
+                    zoneBannerName = map.name;
+                    zoneBannerStartMs = nowMs;
+                    zoneBannerUntilMs = nowMs + 2800ULL;
+                }
+            }
             if (!worldState.pendingTileChanges.empty()) {
                 for (const auto& tc : worldState.pendingTileChanges) {
                     map.applyTileChange(tc);
@@ -2504,6 +2552,21 @@ struct AppContext {
                         }
                     }
                 }
+            } else if (ev.type == SDL_EVENT_MOUSE_MOTION && ev.motion.which != SDL_TOUCH_MOUSEID) {
+                hoveredInvSlot = -1;
+                if (inventoryOpen && pointInRect(ev.motion.x, ev.motion.y, invRect)) {
+                    const float gridX = invRect.x + 16.0f;
+                    const float gridY = invRect.y + 40.0f;
+                    for (int i = 0; i < 20; ++i) {
+                        const int col = i % 5;
+                        const int row = i / 5;
+                        const SDL_FRect sr{gridX + col * 52.0f, gridY + row * 52.0f, 46.0f, 46.0f};
+                        if (pointInRect(ev.motion.x, ev.motion.y, sr)) {
+                            hoveredInvSlot = i;
+                            break;
+                        }
+                    }
+                }
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
                 handleWorldTap(ev.button.x, ev.button.y);
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_RIGHT && ev.button.which != SDL_TOUCH_MOUSEID) {
@@ -3199,27 +3262,21 @@ struct AppContext {
                     SDL_RenderTexture(renderer, previewTex, &src, &dst);
                 }
             }
-            SDL_SetRenderDrawColor(renderer, 212, 166, 86, 220);
-            SDL_RenderRect(renderer, &portraitR);
+            render::ui::drawPortraitFrame(renderer, portraitR);
 
             SDL_SetRenderDrawColor(renderer, worldState.localIsGhost ? 175 : 242, worldState.localIsGhost ? 200 : 246, 255, 255);
             drawScaledDebugText(renderer, 72.0f, 18.0f, 1.0f, heroName + "  Lv." + std::to_string(lvl) + (worldState.localIsGhost ? " [GHOST]" : ""));
 
-            auto drawVitalBar = [&](float y, int cur, int maxV, Uint8 r, Uint8 g, Uint8 b, const std::string& label) {
+            auto drawVitalBar = [&](float y, int cur, int maxV, float trailRatio, Uint8 r, Uint8 g, Uint8 b, const std::string& label) {
                 const float ratio = std::clamp(static_cast<float>(cur) / static_cast<float>(std::max(1, maxV)), 0.0f, 1.0f);
-                SDL_SetRenderDrawColor(renderer, 18, 22, 32, 235);
-                SDL_FRect bg{72.0f, y, 196.0f, 13.0f};
-                SDL_RenderFillRect(renderer, &bg);
-                SDL_SetRenderDrawColor(renderer, r, g, b, 235);
-                SDL_FRect fg{72.0f, y, 196.0f * ratio, 13.0f};
-                SDL_RenderFillRect(renderer, &fg);
+                render::ui::drawStyledBar(renderer, SDL_FRect{72.0f, y, 196.0f, 13.0f}, ratio, trailRatio, r, g, b, 240);
                 SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
                 drawScaledDebugText(renderer, 78.0f, y + 2.0f, 1.0f, label);
             };
             if (game.vitals.empty()) {
-                drawVitalBar(34.0f, online ? worldState.localHp : 100, online ? worldState.localMaxHp : 100, 208, 48, 56,
+                drawVitalBar(34.0f, online ? worldState.localHp : 100, online ? worldState.localMaxHp : 100, localHpTrail, 208, 48, 56,
                              "HP " + std::to_string(online ? worldState.localHp : 100) + "/" + std::to_string(online ? worldState.localMaxHp : 100));
-                drawVitalBar(50.0f, online ? worldState.localMp : 20, online ? worldState.localMaxMp : 20, 44, 112, 218,
+                drawVitalBar(50.0f, online ? worldState.localMp : 20, online ? worldState.localMaxMp : 20, 0.0f, 44, 112, 218,
                              "MP " + std::to_string(online ? worldState.localMp : 20) + "/" + std::to_string(online ? worldState.localMaxMp : 20));
             } else {
                 for (int i = 0; i < vitalCount; ++i) {
@@ -3239,7 +3296,8 @@ struct AppContext {
                     }
                     Uint8 vr = 208, vg = 48, vb = 56;
                     parseHexColor(vd.colorHex, vr, vg, vb);
-                    drawVitalBar(34.0f + static_cast<float>(i) * 16.0f, cur, maxV, vr, vg, vb,
+                    const float tr = (vd.id == "hp") ? localHpTrail : 0.0f;
+                    drawVitalBar(34.0f + static_cast<float>(i) * 16.0f, cur, maxV, tr, vr, vg, vb,
                                  vd.shortName + " " + std::to_string(cur) + "/" + std::to_string(maxV));
                 }
             }
@@ -3265,21 +3323,29 @@ struct AppContext {
                 drawScaledDebugText(renderer, 22.0f, momY + 6.0f, 1.0f, mLabel);
             }
 
-            // Top-center map & online status pill
-            std::ostringstream statusSs;
-            statusSs << (online ? (ws.isActive() ? "Online" : "Disconnected") : "Offline")
-                     << " | " << (map.name.empty() ? ("Map " + std::to_string(map.id)) : map.name)
-                     << " (" << static_cast<int>(std::floor(localTileX + 0.5f)) << "," << static_cast<int>(std::floor(localTileY + 0.5f)) << ")";
-            const std::string statusText = statusSs.str();
-            const float statusW = std::min(static_cast<float>(sw) - 300.0f, static_cast<float>(statusText.size()) * 8.0f + 20.0f);
-            if (statusW > 120.0f) {
-                const float sx = std::max(286.0f, (static_cast<float>(sw) - statusW) * 0.5f);
-                drawPanel(renderer, SDL_FRect{sx, 10.0f, statusW, 24.0f}, 12, 16, 26, 195);
-                SDL_SetRenderDrawColor(renderer, 224, 234, 250, 255);
-                drawScaledDebugText(renderer, sx + 10.0f, 18.0f, 1.0f, statusText);
+            // Fading Zone Entry Banner (replaces permanent top-center debug pill)
+            if (nowMs < zoneBannerUntilMs && !zoneBannerName.empty()) {
+                const std::uint64_t elapsed = (nowMs >= zoneBannerStartMs) ? (nowMs - zoneBannerStartMs) : 0ULL;
+                const std::uint64_t rem = zoneBannerUntilMs - nowMs;
+                float bAlpha = 1.0f;
+                if (elapsed < 300ULL) bAlpha = static_cast<float>(elapsed) / 300.0f;
+                else if (rem < 700ULL) bAlpha = static_cast<float>(rem) / 700.0f;
+                bAlpha = std::clamp(bAlpha, 0.0f, 1.0f);
+                const float textW = (gUiFont && gUiFont->isLoaded())
+                    ? gUiFont->measureWidth(zoneBannerName, 1.2f)
+                    : (static_cast<float>(zoneBannerName.size()) * 9.6f);
+                const float bw = std::clamp(textW + 64.0f, 180.0f, std::max(200.0f, static_cast<float>(sw) - 320.0f));
+                const float bx = std::max(286.0f, (static_cast<float>(sw) - bw) * 0.5f);
+                const float by = 14.0f;
+                render::ui::drawFantasyPanel(renderer, SDL_FRect{bx, by, bw, 32.0f}, 12, 16, 26, static_cast<Uint8>(215.0f * bAlpha), true);
+                SDL_SetRenderDrawColor(renderer, 212, 174, 96, static_cast<Uint8>(190.0f * bAlpha));
+                SDL_RenderLine(renderer, bx + 14.0f, by + 16.0f, bx + 28.0f, by + 16.0f);
+                SDL_RenderLine(renderer, bx + bw - 28.0f, by + 16.0f, bx + bw - 14.0f, by + 16.0f);
+                SDL_SetRenderDrawColor(renderer, 250, 224, 148, static_cast<Uint8>(255.0f * bAlpha));
+                drawScaledDebugText(renderer, bx + (bw - textW) * 0.5f, by + 9.0f, 1.2f, zoneBannerName);
             }
 
-            // Target Unit Frame
+            // Target Unit Frame (aligned at top next to Player Unit Frame)
             if (online && !selectedTargetId.empty()) {
                 std::string tName;
                 int tHp = 0, tMaxHp = 0;
@@ -3296,20 +3362,15 @@ struct AppContext {
                 }
                 if (!selectedTargetId.empty()) {
                     const float tfX = 286.0f;
-                    const float tfY = 40.0f;
+                    const float tfY = 10.0f;
                     const float tfW = 196.0f;
                     const float tfH = 42.0f;
-                    drawPanel(renderer, SDL_FRect{tfX, tfY, tfW, tfH}, 14, 18, 28, 215);
+                    drawPanel(renderer, SDL_FRect{tfX, tfY, tfW, tfH}, 14, 18, 28, 220);
                     SDL_SetRenderDrawColor(renderer, 255, 225, 145, 255);
                     drawScaledDebugText(renderer, tfX + 10.0f, tfY + 6.0f, 1.0f, tName);
                     const float barW = tfW - 16.0f;
                     const float tRatio = std::clamp(static_cast<float>(tHp) / static_cast<float>(tMaxHp), 0.0f, 1.0f);
-                    SDL_SetRenderDrawColor(renderer, 18, 22, 32, 235);
-                    SDL_FRect tBg{tfX + 8.0f, tfY + 22.0f, barW, 13.0f};
-                    SDL_RenderFillRect(renderer, &tBg);
-                    SDL_SetRenderDrawColor(renderer, 210, 52, 60, 235);
-                    SDL_FRect tFg{tfX + 8.0f, tfY + 22.0f, barW * tRatio, 13.0f};
-                    SDL_RenderFillRect(renderer, &tFg);
+                    render::ui::drawStyledBar(renderer, SDL_FRect{tfX + 8.0f, tfY + 22.0f, barW, 13.0f}, tRatio, targetHpTrail, 210, 52, 60, 240);
                     SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
                     drawScaledDebugText(renderer, tfX + 14.0f, tfY + 24.0f, 1.0f, "HP " + std::to_string(tHp) + "/" + std::to_string(tMaxHp));
                 }
@@ -3317,17 +3378,23 @@ struct AppContext {
 
             // Top-center RPG Toasts & New-Player Tips
             if (!worldState.toasts.empty()) {
-                float ty = 90.0f;
+                float ty = 60.0f;
                 for (const auto& t : worldState.toasts) {
                     const std::string msg = t.title.empty() ? t.text : (t.title + ": " + t.text);
-                    const float tw = std::min(static_cast<float>(sw) - 40.0f, std::max(220.0f, static_cast<float>(msg.size()) * 8.0f + 24.0f));
+                    const float textW = (gUiFont && gUiFont->isLoaded())
+                        ? gUiFont->measureWidth(msg, 1.0f)
+                        : (static_cast<float>(msg.size()) * 8.0f);
+                    const float tw = std::clamp(textW + 26.0f, 120.0f, std::max(140.0f, static_cast<float>(sw) - 40.0f));
                     const float tx = (static_cast<float>(sw) - tw) * 0.5f;
-                    drawPanel(renderer, SDL_FRect{tx, ty, tw, 24.0f}, 14, 20, 32, 225);
-                    if (t.kind == "WARNING") SDL_SetRenderDrawColor(renderer, 255, 130, 130, 255);
-                    else if (t.kind == "GOOD" || t.kind == "LEVEL") SDL_SetRenderDrawColor(renderer, 250, 225, 110, 255);
-                    else SDL_SetRenderDrawColor(renderer, 145, 215, 255, 255);
-                    drawScaledDebugText(renderer, tx + 12.0f, ty + 8.0f, 1.0f, msg);
-                    ty += 28.0f;
+                    const float remSec = std::max(0.0f, t.durationSec - t.ageSec);
+                    const float tAlpha = (remSec < 0.6f) ? std::clamp(remSec / 0.6f, 0.0f, 1.0f) : 1.0f;
+                    Uint8 ar = 145, ag = 215, ab = 255;
+                    if (t.kind == "WARNING") { ar = 255; ag = 115; ab = 115; }
+                    else if (t.kind == "GOOD" || t.kind == "LEVEL") { ar = 248; ag = 212; ab = 92; }
+                    render::ui::drawToastPill(renderer, SDL_FRect{tx, ty, tw, 24.0f}, ar, ag, ab, tAlpha);
+                    SDL_SetRenderDrawColor(renderer, ar, ag, ab, static_cast<Uint8>(255.0f * tAlpha));
+                    drawScaledDebugText(renderer, tx + 13.0f, ty + 7.0f, 1.0f, msg);
+                    ty += 27.0f;
                 }
             }
 
@@ -3350,7 +3417,7 @@ struct AppContext {
             const float chatFooterH = chatOpen ? 30.0f : (touchControlsVisible ? 8.0f : 22.0f);
             const float chatBoxH = static_cast<float>(chatLines) * 16.0f + chatFooterH;
             const float chatY = touchControlsVisible
-                ? std::max(132.0f, static_cast<float>(sh) - 168.0f - chatBoxH)
+                ? std::max(132.0f, static_cast<float>(sh) - 24.0f - chatBoxH)
                 : (static_cast<float>(sh) - chatBoxH - 10.0f);
             if (chatLines > 0 || chatOpen) {
                 float boxAlphaF = 1.0f;
@@ -3453,6 +3520,47 @@ struct AppContext {
                     drawPanel(renderer, invDropRect, 118, 46, 52, 245);
                     SDL_SetRenderDrawColor(renderer, 255, 235, 235, 255);
                     drawScaledDebugText(renderer, invDropRect.x + 22.0f, invDropRect.y + 12.0f, 1.0f, "Drop");
+                }
+
+                const int tipSlotIdx = (hoveredInvSlot >= 0) ? hoveredInvSlot : selectedInvSlot;
+                if (tipSlotIdx >= 0 && tipSlotIdx < static_cast<int>(worldState.inventorySlots.size()) &&
+                    worldState.inventorySlots[static_cast<std::size_t>(tipSlotIdx)].has_value()) {
+                    const auto& tipSlot = *worldState.inventorySlots[static_cast<std::size_t>(tipSlotIdx)];
+                    const auto tipIt = itemCatalog.find(tipSlot.itemId);
+                    if (tipIt != itemCatalog.end()) {
+                        const auto& def = tipIt->second;
+                        std::string tipTitle = def.name;
+                        if (tipSlot.plus > 0) tipTitle += " +" + std::to_string(tipSlot.plus);
+                        std::vector<std::string> descLines;
+                        if (!def.description.empty()) {
+                            std::size_t pos = 0;
+                            while (pos < def.description.size() && descLines.size() < 3) {
+                                std::size_t end = std::min(def.description.size(), pos + 32);
+                                if (end < def.description.size()) {
+                                    const std::size_t sp = def.description.rfind(' ', end);
+                                    if (sp != std::string::npos && sp > pos) end = sp;
+                                }
+                                descLines.push_back(def.description.substr(pos, end - pos));
+                                pos = (end < def.description.size() && def.description[end] == ' ') ? (end + 1) : end;
+                            }
+                        }
+                        const float tipW = 224.0f;
+                        const float tipH = 54.0f + static_cast<float>(descLines.size()) * 14.0f;
+                        const float tipX = std::max(10.0f, invRect.x - tipW - 8.0f);
+                        const float tipY = std::clamp(invRect.y + 34.0f, 10.0f, static_cast<float>(sh) - tipH - 10.0f);
+                        drawPanel(renderer, SDL_FRect{tipX, tipY, tipW, tipH}, 12, 16, 26, 244);
+                        SDL_SetRenderDrawColor(renderer, 250, 218, 120, 255);
+                        drawScaledDebugText(renderer, tipX + 10.0f, tipY + 10.0f, 1.0f, tipTitle);
+                        SDL_SetRenderDrawColor(renderer, 155, 185, 225, 255);
+                        drawScaledDebugText(renderer, tipX + 10.0f, tipY + 26.0f, 1.0f,
+                                            (def.type.empty() ? "Item" : def.type) + "  |  " + std::to_string(def.price) + " " + currencyName);
+                        float dy = tipY + 42.0f;
+                        SDL_SetRenderDrawColor(renderer, 214, 224, 240, 255);
+                        for (const auto& dl : descLines) {
+                            drawScaledDebugText(renderer, tipX + 10.0f, dy, 1.0f, dl);
+                            dy += 14.0f;
+                        }
+                    }
                 }
             }
 
@@ -3654,6 +3762,75 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 80, 235, 255, 255);
                     SDL_FRect meDot{mmDst.x + localTileX * sxScale - 2.5f, mmDst.y + localTileY * syScale - 2.5f, 5.0f, 5.0f};
                     SDL_RenderFillRect(renderer, &meDot);
+
+                    // Compact zone + coordinate badge tucked beneath minimap
+                    const std::string zoneName = map.name.empty() ? ("Map " + std::to_string(map.id)) : map.name;
+                    const std::string coordText = zoneName + " (" +
+                        std::to_string(static_cast<int>(std::floor(localTileX + 0.5f))) + "," +
+                        std::to_string(static_cast<int>(std::floor(localTileY + 0.5f))) + ")";
+                    const float badgeW = mmBox.w;
+                    const float badgeY = mmBox.y + mmBox.h + 4.0f;
+                    render::ui::drawFantasyPanel(renderer, SDL_FRect{mmBox.x, badgeY, badgeW, 20.0f}, 10, 14, 22, 205, false);
+                    SDL_SetRenderDrawColor(renderer, 220, 230, 248, 255);
+                    const std::string clippedCoord = (coordText.size() > 21) ? (coordText.substr(0, 18) + "...") : coordText;
+                    drawScaledDebugText(renderer, mmBox.x + 6.0f, badgeY + 5.0f, 1.0f, clippedCoord);
+
+                    if (!online || !ws.isActive()) {
+                        const float offY = badgeY + 24.0f;
+                        render::ui::drawFantasyPanel(renderer, SDL_FRect{mmBox.x, offY, badgeW, 18.0f}, 48, 16, 20, 225, false);
+                        SDL_SetRenderDrawColor(renderer, 255, 145, 145, 255);
+                        drawScaledDebugText(renderer, mmBox.x + 8.0f, offY + 4.0f, 1.0f, online ? "Reconnecting..." : "Offline Mode");
+                    } else if (!modalOpen && !touchControlsVisible && sh >= 480 && !worldState.quests.empty()) {
+                        // Compact Pinned Quest Tracker (up to 2 active quests)
+                        std::vector<const protocol::PlayerQuestState*> activeQs;
+                        for (const auto& [_, qs] : worldState.quests) {
+                            if (qs.status != "COMPLETED") activeQs.push_back(&qs);
+                        }
+                        if (!activeQs.empty()) {
+                            std::sort(activeQs.begin(), activeQs.end(), [](const auto* a, const auto* b) {
+                                return a->questId < b->questId;
+                            });
+                            const float qtW = std::max(badgeW, 196.0f);
+                            const float qtX = static_cast<float>(sw) - qtW - 16.0f;
+                            const float qtY = badgeY + 26.0f;
+                            const int showCount = std::min(2, static_cast<int>(activeQs.size()));
+                            int totalRows = 0;
+                            for (int qi = 0; qi < showCount; ++qi) {
+                                ++totalRows;
+                                const auto qit = questCatalog.find(activeQs[static_cast<std::size_t>(qi)]->questId);
+                                if (qit != questCatalog.end()) {
+                                    totalRows += std::min(2, static_cast<int>(qit->second.objectives.size()));
+                                }
+                            }
+                            const float qtH = 26.0f + static_cast<float>(totalRows) * 15.0f;
+                            render::ui::drawFantasyPanel(renderer, SDL_FRect{qtX, qtY, qtW, qtH}, 12, 16, 26, 205, true);
+                            SDL_SetRenderDrawColor(renderer, 250, 218, 120, 255);
+                            drawScaledDebugText(renderer, qtX + 10.0f, qtY + 7.0f, 1.0f, "Active Quests");
+                            float rowY = qtY + 24.0f;
+                            for (int qi = 0; qi < showCount; ++qi) {
+                                const auto* qs = activeQs[static_cast<std::size_t>(qi)];
+                                const auto qit = questCatalog.find(qs->questId);
+                                std::string qTitle = (qit != questCatalog.end()) ? qit->second.name : ("Quest #" + std::to_string(qs->questId));
+                                if (qTitle.size() > 24) qTitle = qTitle.substr(0, 21) + "...";
+                                SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
+                                drawScaledDebugText(renderer, qtX + 10.0f, rowY, 1.0f, qTitle);
+                                rowY += 15.0f;
+                                if (qit != questCatalog.end()) {
+                                    const int objCount = std::min(2, static_cast<int>(qit->second.objectives.size()));
+                                    for (int oi = 0; oi < objCount; ++oi) {
+                                        const int cur = (static_cast<std::size_t>(oi) < qs->objectiveCounts.size()) ? qs->objectiveCounts[static_cast<std::size_t>(oi)] : 0;
+                                        const int req = qit->second.objectives[static_cast<std::size_t>(oi)].requiredCount;
+                                        std::string objLine = "- " + qit->second.objectives[static_cast<std::size_t>(oi)].description;
+                                        const std::string prog = " (" + std::to_string(cur) + "/" + std::to_string(req) + ")";
+                                        if (objLine.size() + prog.size() > 26) objLine = objLine.substr(0, 26 - prog.size() - 3) + "...";
+                                        SDL_SetRenderDrawColor(renderer, 175, 198, 230, 255);
+                                        drawScaledDebugText(renderer, qtX + 14.0f, rowY, 1.0f, objLine + prog);
+                                        rowY += 15.0f;
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

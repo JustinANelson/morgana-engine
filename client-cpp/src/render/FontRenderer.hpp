@@ -46,6 +46,18 @@ public:
         bool shadow = true
     ) const;
 
+    void drawOutlinedText(
+        SDL_Renderer* renderer,
+        float x,
+        float y,
+        const std::string& text,
+        Uint8 r,
+        Uint8 g,
+        Uint8 b,
+        Uint8 a = 255,
+        float scale = 1.0f
+    ) const;
+
 private:
     SDL_Texture* atlas_ = nullptr;
     int atlasW_ = 1024;

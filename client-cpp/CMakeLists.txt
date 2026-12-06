@@ -64,6 +64,7 @@ add_executable(morgana_client
     src/net/WebSocketClient.cpp
     src/render/FontRenderer.cpp
     src/render/MapRenderer.cpp
+    src/render/UiSkin.cpp
     src/main.cpp
 )
 target_include_directories(morgana_client PRIVATE

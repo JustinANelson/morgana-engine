@@ -30,6 +30,27 @@ static void drawMapText(
     }
 }
 
+static void drawOutlinedMapText(
+    SDL_Renderer* renderer,
+    const FontRenderer* font,
+    float x,
+    float y,
+    const std::string& text,
+    Uint8 r,
+    Uint8 g,
+    Uint8 b,
+    Uint8 a = 255
+) {
+    if (font && font->isLoaded()) {
+        font->drawOutlinedText(renderer, x, y, text, r, g, b, a);
+    } else {
+        SDL_SetRenderDrawColor(renderer, 8, 10, 16, static_cast<Uint8>((static_cast<int>(a) * 3) / 4));
+        SDL_RenderDebugText(renderer, x + 1.0f, y + 1.0f, text.c_str());
+        SDL_SetRenderDrawColor(renderer, r, g, b, a);
+        SDL_RenderDebugText(renderer, x, y, text.c_str());
+    }
+}
+
 MapRenderer::MapRenderer(assets::AssetStore& assets) : assets_(assets) {}
 
 MapRenderer::~MapRenderer() {
@@ -37,6 +58,10 @@ MapRenderer::~MapRenderer() {
     if (shadowTexture_) {
         SDL_DestroyTexture(shadowTexture_);
         shadowTexture_ = nullptr;
+    }
+    if (targetReticleTexture_) {
+        SDL_DestroyTexture(targetReticleTexture_);
+        targetReticleTexture_ = nullptr;
     }
 }
 
@@ -74,6 +99,59 @@ void MapRenderer::ensureShadowTexture(SDL_Renderer* renderer) {
         }
     }
     shadowTexture_ = assets_.createNearestTexture(buf);
+}
+
+void MapRenderer::ensureTargetReticleTexture(SDL_Renderer* renderer) {
+    if (targetReticleTexture_ || !renderer) return;
+    constexpr int W = 64;
+    constexpr int H = 32;
+    RgbaBuffer buf(W, H);
+    const float cx = (W - 1) * 0.5f;
+    const float cy = (H - 1) * 0.5f;
+    const float rx = 26.0f;
+    const float ry = 11.5f;
+
+    for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+            const float dx = (static_cast<float>(x) - cx) / rx;
+            const float dy = (static_cast<float>(y) - cy) / ry;
+            const float d = std::sqrt(dx * dx + dy * dy);
+
+            float alphaF = 0.0f;
+            Uint8 r = 255, g = 216, b = 96;
+
+            // Outer golden ring (d ~ 1.0)
+            const float outerDist = std::abs(d - 1.0f);
+            if (outerDist < 0.14f) {
+                alphaF = std::max(alphaF, 1.0f - (outerDist / 0.14f));
+            }
+            // Inner warm ring (d ~ 0.78)
+            const float innerDist = std::abs(d - 0.78f);
+            if (innerDist < 0.09f) {
+                alphaF = std::max(alphaF, 0.55f * (1.0f - (innerDist / 0.09f)));
+                r = 255; g = 238; b = 155;
+            }
+            // 4 cardinal pips along outer ring
+            const bool horizPip = (std::abs(dy) < 0.16f && std::abs(std::abs(dx) - 1.02f) < 0.16f);
+            const bool vertPip = (std::abs(dx) < 0.11f && std::abs(std::abs(dy) - 1.02f) < 0.22f);
+            if (horizPip || vertPip) {
+                alphaF = std::max(alphaF, 0.95f);
+                r = 255; g = 242; b = 175;
+            }
+
+            if (alphaF > 0.02f) {
+                const std::uint32_t a = static_cast<std::uint32_t>(std::clamp(alphaF * 255.0f, 0.0f, 255.0f));
+                buf.pixels[static_cast<std::size_t>(y * W + x)] =
+                    (static_cast<std::uint32_t>(r) << 24) |
+                    (static_cast<std::uint32_t>(g) << 16) |
+                    (static_cast<std::uint32_t>(b) << 8) | a;
+            }
+        }
+    }
+    targetReticleTexture_ = assets_.createNearestTexture(buf);
+    if (targetReticleTexture_) {
+        SDL_SetTextureScaleMode(targetReticleTexture_, SDL_SCALEMODE_LINEAR);
+    }
 }
 
 void MapRenderer::drawLayerPass(
@@ -207,6 +285,7 @@ void MapRenderer::render(
     const RenderWorldExtras& extras
 ) {
     ensureShadowTexture(renderer);
+    ensureTargetReticleTexture(renderer);
     const float scale = static_cast<float>(std::clamp(zoomScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
     const float ts = static_cast<float>(map.tileSize);
     const float viewWorldW = static_cast<float>(screenWidth) / scale;
@@ -403,15 +482,25 @@ void MapRenderer::render(
         }
 
         if (!extras.selectedTargetId.empty() && e->id == extras.selectedTargetId) {
-            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            const float pulse = 1.0f + 0.06f * std::sin(static_cast<float>(nowMs) * 0.007f);
+            const Uint8 retAlpha = static_cast<Uint8>(215.0f + 30.0f * std::sin(static_cast<float>(nowMs) * 0.007f));
+            const float rw = 36.0f * pulse * scale;
+            const float rh = 18.0f * pulse * scale;
             SDL_FRect ring{
-                std::round((footX - 16.0f) * scale),
-                std::round((footY - 9.0f) * scale),
-                32.0f * scale,
-                15.0f * scale
+                std::round(footX * scale - rw * 0.5f),
+                std::round((footY - 2.0f) * scale - rh * 0.5f),
+                rw,
+                rh
             };
-            SDL_SetRenderDrawColor(renderer, 255, 220, 75, 235);
-            SDL_RenderRect(renderer, &ring);
+            if (targetReticleTexture_) {
+                SDL_SetTextureAlphaMod(targetReticleTexture_, retAlpha);
+                SDL_RenderTexture(renderer, targetReticleTexture_, nullptr, &ring);
+                SDL_SetTextureAlphaMod(targetReticleTexture_, 255);
+            } else {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(renderer, 255, 220, 75, retAlpha);
+                SDL_RenderRect(renderer, &ring);
+            }
         }
 
         int col = 0;
@@ -492,23 +581,24 @@ void MapRenderer::render(
             const float by = std::round((footY - 56.0f) * scale);
             const float ratio = std::clamp(static_cast<float>(e->hp) / static_cast<float>(e->maxHp), 0.0f, 1.0f);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 14, 16, 22, 220);
+            SDL_SetRenderDrawColor(renderer, 14, 16, 22, 225);
             SDL_FRect bg{bx - 1.0f, by - 1.0f, barW + 2.0f, barH + 2.0f};
             SDL_RenderFillRect(renderer, &bg);
-            SDL_SetRenderDrawColor(renderer, 220, 48, 56, 240);
+            SDL_SetRenderDrawColor(renderer, 212, 46, 54, 240);
             SDL_FRect fg{bx, by, barW * ratio, barH};
             SDL_RenderFillRect(renderer, &fg);
+            if (ratio > 0.0f && barH >= 2.0f) {
+                SDL_SetRenderDrawColor(renderer, 255, 195, 195, 72);
+                SDL_FRect hi{bx, by, barW * ratio, std::max(1.0f, barH * 0.35f)};
+                SDL_RenderFillRect(renderer, &hi);
+            }
         }
 
         if (!e->name.empty()) {
             const float textW = measureMapText(extras.font, e->name);
             const float nx = std::round(footX * scale - textW * 0.5f);
             const float ny = std::round((footY - ch) * scale - 16.0f);
-            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 10, 14, 22, 185);
-            SDL_FRect bg{nx - 4.0f, ny - 2.0f, textW + 8.0f, 15.0f};
-            SDL_RenderFillRect(renderer, &bg);
-            drawMapText(renderer, extras.font, nx, ny, e->name, 240, 244, 255, 255);
+            drawOutlinedMapText(renderer, extras.font, nx, ny, e->name, 246, 248, 255, 255);
         }
 
         if (!e->speechBubble.empty()) {
