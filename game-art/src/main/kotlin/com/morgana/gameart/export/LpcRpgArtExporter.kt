@@ -496,8 +496,8 @@ object LpcRpgArtExporter {
             // 50..52.png: Basic shirts/tunics (TORSO only)
             val shirtStyles = listOf(
                 50 to TorsoStyle.TRAVELER,
-                51 to TorsoStyle.BRIGANDINE,
-                52 to TorsoStyle.SKYRENDER
+                51 to TorsoStyle.VEST,
+                52 to TorsoStyle.COAT
             )
             for ((id, torso) in shirtStyles) {
                 val loadout = baseNeutral.copy(torsoStyle = torso)

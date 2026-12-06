@@ -223,7 +223,13 @@ enum class PaperDollProportions {
 enum class TorsoStyle {
     TRAVELER,
     BRIGANDINE,
-    SKYRENDER
+    SKYRENDER,
+
+    /** Sleeveless quilted vest; the bare arms of the body layer show. */
+    VEST,
+
+    /** Long coat with lapels, open below the belt and reaching the knees. */
+    COAT
 }
 
 /**

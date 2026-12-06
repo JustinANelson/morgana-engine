@@ -967,7 +967,7 @@ internal object LpcPaperDollRenderer {
                 for (dx in -5..4) {
                     rawFront.setPixel(cx + dx, topY + 3, palette.highlight)
                 }
-                if (style == HairStyle.LONG_FLOWING || style == HairStyle.TWIN_TAILS) {
+                if (style == HairStyle.LONG_FLOWING) {
                     fillShadedBox(rawBack, cx - 9, topY + 9, 3, 15, palette, darkBias = 0.25f)
                     fillShadedBox(rawBack, cx + 6, topY + 9, 3, 15, palette, darkBias = 0.25f)
                 }
@@ -993,9 +993,78 @@ internal object LpcPaperDollRenderer {
             }
         }
 
+        drawHairStyleDetail(rawBack, rawFront, style, palette, dir, cx, topY)
+
         val outline = outlineColorFor(palette)
         applyOutline(rawBack, hairBack, outline)
         applyOutline(rawFront, hairFront, outline)
+    }
+
+    /** What sets a style apart from the shared parted cap that [drawHair] draws first. */
+    private fun drawHairStyleDetail(
+        back: TileImage,
+        front: TileImage,
+        style: HairStyle,
+        palette: PaletteRamp,
+        dir: Direction8,
+        cx: Int,
+        topY: Int
+    ) {
+        val facingFront = dir == Direction8.S
+        val facingBack = dir == Direction8.N
+        val crown = if (facingBack) back else front
+        when (style) {
+            HairStyle.NOBLE_PARTED, HairStyle.LONG_FLOWING -> Unit
+            HairStyle.SPIKY_HERO -> {
+                // Tall tufts above the crown, each narrowing to a point.
+                val tufts = listOf(-8 to 3, -5 to 5, -1 to 6, 3 to 5, 6 to 3)
+                for ((dx, height) in tufts) {
+                    for (i in 0 until height) {
+                        val w = if (i < height / 2) 3 else if (i < height - 1) 2 else 1
+                        fillShadedBox(crown, cx + dx + (if (dx < 0) -i / 3 else i / 3), topY + 1 - i, w, 1, palette)
+                    }
+                }
+            }
+            HairStyle.SHORT_BOB -> {
+                // Full, rounded sides cut level at the chin.
+                if (facingFront) {
+                    fillShadedBox(front, cx - 11, topY + 5, 4, 11, palette)
+                    fillShadedBox(front, cx + 7, topY + 5, 4, 11, palette)
+                    fillShadedBox(front, cx - 10, topY + 16, 4, 1, palette, darkBias = 0.2f)
+                    fillShadedBox(front, cx + 6, topY + 16, 4, 1, palette, darkBias = 0.2f)
+                } else if (facingBack) {
+                    fillShadedBox(back, cx - 11, topY + 5, 22, 12, palette)
+                } else {
+                    fillShadedBox(front, cx, topY + 5, 9, 11, palette)
+                }
+            }
+            HairStyle.TWIN_TAILS -> {
+                // Two bunches tied high, flaring away from the head.
+                if (facingFront || facingBack) {
+                    for (side in listOf(-1, 1)) {
+                        val x = if (side < 0) cx - 13 else cx + 9
+                        fillShadedEllipse(crown, x + 2, topY + 7, 3, 3, palette)
+                        fillShadedBox(crown, x + side, topY + 9, 4, 9, palette)
+                        fillShadedBox(crown, x + side * 2 + 1, topY + 18, 2, 4, palette)
+                    }
+                } else {
+                    fillShadedEllipse(front, cx + 9, topY + 7, 3, 3, palette)
+                    fillShadedBox(front, cx + 8, topY + 9, 5, 9, palette)
+                    fillShadedBox(front, cx + 10, topY + 18, 2, 4, palette)
+                }
+            }
+            HairStyle.BRAIDED_CROWN -> {
+                // A braid wound round the head, with one plait hanging down.
+                for (i in 0 until 6) {
+                    fillShadedEllipse(crown, cx - 8 + i * 3, topY + (if (i == 0 || i == 5) 2 else 0), 2, 2, palette)
+                }
+                val plaitX = if (facingFront) cx + 7 else if (facingBack) cx else cx + 7
+                val plait = if (facingBack) back else front
+                for (knot in 0 until 5) {
+                    fillShadedEllipse(plait, plaitX + (knot % 2), topY + 11 + knot * 4, 2, 2, palette)
+                }
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -1048,6 +1117,12 @@ internal object LpcPaperDollRenderer {
                     fillShadedBox(raw, cx - 5, 41 + dy, 9, 3, palette)
                     drawSideLeg(raw, cx, 43 + dy, pose.leftLegStride, palette, darkBias = 0f, crouch = pose.pickupDepth)
                 }
+            }
+        }
+
+        if (style == LegsStyle.SHORTS && !pose.isRiding) {
+            for (y in (49 + dy) until H) {
+                for (x in 0 until W) raw.setPixel(x, y, 0)
             }
         }
 
@@ -1110,7 +1185,22 @@ internal object LpcPaperDollRenderer {
             }
         }
 
+        if (style == FeetStyle.SANDALS) openIntoSandals(raw)
+
         applyOutline(raw, img, outlineColorFor(palette))
+    }
+
+    /** Cuts each boot down to a sole (bottom two rows) and one strap above it. */
+    private fun openIntoSandals(boots: TileImage) {
+        for (x in 0 until W) {
+            var bottom = -1
+            for (y in H - 1 downTo 0) {
+                if ((boots.getPixel(x, y) and 0xFF) != 0) { bottom = y; break }
+            }
+            for (y in 0 until bottom - 1) {
+                if (y != bottom - 3) boots.setPixel(x, y, 0)
+            }
+        }
     }
 
     private fun drawSideBoot(
@@ -1147,8 +1237,10 @@ internal object LpcPaperDollRenderer {
             Direction8.S, Direction8.N -> {
                 drawContouredTorsoFront(raw, cx, 28 + dy, palette, darkBias = if (dir == Direction8.N) 0.12f else 0f)
                 // Sleeves
-                drawFrontArm(raw, cx - 11, 29 + dy, pose.leftArmSwing, pose, isLeft = true, skin = palette)
-                drawFrontArm(raw, cx + 7, 29 + dy, pose.rightArmSwing, pose, isLeft = false, skin = palette)
+                if (style != TorsoStyle.VEST) {
+                    drawFrontArm(raw, cx - 11, 29 + dy, pose.leftArmSwing, pose, isLeft = true, skin = palette)
+                    drawFrontArm(raw, cx + 7, 29 + dy, pose.rightArmSwing, pose, isLeft = false, skin = palette)
+                }
                 // Collar & chest detail
                 if (dir == Direction8.S) {
                     fillShadedBox(raw, cx - 3, 28 + dy, 6, 2, accent, darkBias = 0.05f)
@@ -1171,9 +1263,42 @@ internal object LpcPaperDollRenderer {
             else -> {
                 drawContouredTorsoSide(raw, cx, 28 + dy, palette)
                 fillShadedBox(raw, cx - 5, 39 + dy, 9, 2, accent, darkBias = 0.1f)
-                drawSideArm(raw, cx, 29 + dy, pose.leftArmSwing, pose, isNearArm = true, ramp = palette, darkBias = 0f)
+                if (style != TorsoStyle.VEST) {
+                    drawSideArm(raw, cx, 29 + dy, pose.leftArmSwing, pose, isNearArm = true, ramp = palette, darkBias = 0f)
+                }
                 if (style == TorsoStyle.BRIGANDINE || style == TorsoStyle.SKYRENDER) {
                     fillShadedEllipse(raw, cx, 30 + dy, 3, 2, accent)
+                }
+            }
+        }
+
+        val side = dir != Direction8.S && dir != Direction8.N
+        if (style == TorsoStyle.VEST) {
+            // Diamond quilting, kept inside the vest body.
+            for (y in (31 + dy)..(38 + dy)) {
+                for (x in (cx - 6)..(cx + 5)) {
+                    if (Math.floorMod((x - cx) + (y - dy), 4) == 0 && (raw.getPixel(x, y) and 0xFF) != 0) {
+                        raw.setPixel(x, y, palette.sample(0.2f))
+                    }
+                }
+            }
+        }
+        if (style == TorsoStyle.COAT) {
+            val half = if (side) 5 else 8
+            for (ry in 0 until 11) {
+                val y = 41 + dy + ry
+                fillShadedBox(raw, cx - half, y, half * 2, 1, palette, darkBias = 0.08f)
+                // Open front.
+                if (dir == Direction8.S) {
+                    for (x in (cx - 2) until (cx + 2)) raw.setPixel(x, y, 0)
+                    raw.setPixel(cx - 3, y, accent.sample(0.35f))
+                    raw.setPixel(cx + 2, y, accent.sample(0.35f))
+                }
+            }
+            if (dir == Direction8.S) {
+                for (ry in 0 until 7) {
+                    raw.setPixel(cx - 4 + ry / 2, 29 + dy + ry, accent.sample(0.35f))
+                    raw.setPixel(cx + 3 - ry / 2, 29 + dy + ry, accent.sample(0.35f))
                 }
             }
         }
