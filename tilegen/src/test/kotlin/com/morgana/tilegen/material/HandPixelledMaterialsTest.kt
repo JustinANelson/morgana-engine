@@ -72,9 +72,28 @@ class HandPixelledMaterialsTest {
         for (pattern in listOf(MaterialPattern.FLAT_PAVER, MaterialPattern.FLAT_PLANKS)) {
             val t = gen(pattern)
             // The tile repeats without a visible seam: the edge pixel rows continue into each other.
-            val dark = ramp.colors.first()
-            assertTrue(t.pixels.count { it == dark } > 30, "$pattern has seams")
-            assertTrue(t.pixels.toSet().size >= 3, "$pattern uses several tones")
+        val dark = ramp.colors.first()
+        assertTrue(t.pixels.count { it == dark } > 30, "$pattern has seams")
+        assertTrue(t.pixels.toSet().size >= 3, "$pattern uses several tones")
         }
+    }
+
+    @Test
+    fun `smooth ground uses only palette colours, is deterministic, ignores dithering, and is calmer than tufted ground`() {
+        for (size in listOf(16, 32)) {
+            val a = gen(MaterialPattern.SMOOTH_GROUND, size = size)
+            assertTrue(a.pixels.contentEquals(gen(MaterialPattern.SMOOTH_GROUND, size = size).pixels))
+            val allowed = ramp.colors.toSet()
+            assertTrue(a.pixels.all { it in allowed }, "SMOOTH_GROUND has off-palette colours")
+        }
+        assertTrue(gen(MaterialPattern.SMOOTH_GROUND).pixels.contentEquals(gen(MaterialPattern.SMOOTH_GROUND, style = PixelStyle.CLASSIC_RPG).pixels))
+        fun changes(img: TileImage): Int {
+            var n = 0
+            for (y in 0 until 32) for (x in 0 until 31) if (img.getPixel(x, y) != img.getPixel(x + 1, y)) n++
+            return n
+        }
+        val smoothChanges = changes(gen(MaterialPattern.SMOOTH_GROUND))
+        val tuftedChanges = changes(gen(MaterialPattern.TUFTED_GROUND))
+        assertTrue(smoothChanges < tuftedChanges, "smooth ($smoothChanges) should be calmer than tufted ($tuftedChanges)")
     }
 }

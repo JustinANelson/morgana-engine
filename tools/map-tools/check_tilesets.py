@@ -11,7 +11,7 @@ import pathlib
 import sys
 
 CHECKS = {
-    'ground': lambda s: sum(1 for m in s['materials'] if m['pattern'] == 'TUFTED_GROUND') >= 2,
+    'ground': lambda s: sum(1 for m in s['materials'] if m['pattern'] in ('TUFTED_GROUND', 'SMOOTH_GROUND')) >= 2,
     'water': lambda s: any(m['pattern'] == 'FLAT_WATER' for m in s['materials']) and
     any(a['foregroundMaterial'] in {m['name'] for m in s['materials'] if m['pattern'] == 'FLAT_WATER'} for a in s['autotiles']),
     'path': lambda s: any(any(k in a['foregroundMaterial'] for k in ('dirt', 'earth', 'path', 'flag', 'cobble', 'scree', 'peat', 'packed', 'plank', 'paver'))

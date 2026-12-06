@@ -257,7 +257,7 @@ object GameTilesetExporter {
                 val m = materials[name.replace(Regex("_[vf]\\d+$"), "")] ?: return Role.A5
                 return when (m.pattern) {
                     MaterialPattern.FLAT_WATER -> Role.A1
-                    MaterialPattern.TUFTED_GROUND -> Role.A2
+                    MaterialPattern.TUFTED_GROUND, MaterialPattern.SMOOTH_GROUND -> Role.A2
                     else -> Role.A5
                 }
             }

@@ -260,7 +260,22 @@ data class ScatterOp(
     val gap: Int = 1,
     val walkable: Boolean = false,
     val passableCols: List<Int> = emptyList(),
-    val salt: Int = 0
+    val salt: Int = 0,
+    /** When > 0, clusters scattered props into natural groves/clearings using world-space fBm noise. */
+    val clusterScale: Float = 0f,
+    val clusterThreshold: Float = 0.52f
+) : MapOp
+
+/**
+ * Cleans noisy terrain speckles and thin 1-tile spikes/puddles after `worldgen` or `noise` ops.
+ * Runs [passes] of 4-neighbor majority smoothing (replacing isolated 1-tile dots/peninsulas) and removes
+ * 4-connected components smaller than [minArea], unless their terrain is listed in [protect].
+ */
+@Serializable @SerialName("cleanup")
+data class CleanupOp(
+    val passes: Int = 2,
+    val minArea: Int = 6,
+    val protect: List<String> = emptyList()
 ) : MapOp
 
 /**

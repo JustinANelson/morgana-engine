@@ -298,12 +298,19 @@ object MapCompiler {
             is ScatterOp -> {
                 val t = terrain(op.terrain)
                 val rnd = Random(recipe.seed * 31 + op.salt)
+                val ox = recipe.worldX ?: 0
+                val oy = recipe.worldY ?: 0
                 val region = op.region ?: listOf(0, 0, w, h)
                 val cells = ArrayList<Pair<Int, Int>>()
                 for (y in region[1] until minOf(region[1] + region[3], h)) for (x in region[0] until minOf(region[0] + region[2], w)) cells += x to y
                 cells.shuffle(rnd)
                 for ((x, y) in cells) {
                     if (rnd.nextFloat() >= op.density) continue
+                    if (op.clusterScale > 0f) {
+                        val raw = NoiseField.fbm((ox + x) / op.clusterScale, (oy + y) / op.clusterScale, recipe.seed + op.salt * 7919L, 3, 0.5f)
+                        val nv = (0.5f + raw * 1.3f).coerceIn(0f, 1f)
+                        if (nv < op.clusterThreshold) continue
+                    }
                     val name = op.props[rnd.nextInt(op.props.size)]
                     val p = index.props[name] ?: throw RecipeException("Map ${recipe.id}: unknown prop '$name'")
                     val px = x - p.w / 2
@@ -497,10 +504,80 @@ object MapCompiler {
                 compileCamps(recipe, op, w, h, ::at, ::inb, ids, recipe.terrains, names, spawns)
                 for (i in before until spawns.size) campSlots += i
             }
+            is CleanupOp -> {
+                val protectIds = op.protect.map(::terrain).toSet()
+                val dirs = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+                for (pass in 0 until op.passes.coerceAtLeast(0)) {
+                    val snapshot = IntArray(w * h) { grid[it].terrain }
+                    for (y in 0 until h) for (x in 0 until w) {
+                        val cur = snapshot[y * w + x]
+                        if (cur in protectIds) continue
+                        var same = 0
+                        val counts = HashMap<Int, Int>(4)
+                        for ((dx, dy) in dirs) {
+                            val nx = x + dx; val ny = y + dy
+                            if (!inb(nx, ny)) continue
+                            val nt = snapshot[ny * w + nx]
+                            if (nt == cur) same++ else counts[nt] = (counts[nt] ?: 0) + 1
+                        }
+                        if (same <= 1 && counts.isNotEmpty()) {
+                            val best = counts.entries
+                                .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key in protectIds })
+                                .first().key
+                            at(x, y).terrain = best
+                        }
+                    }
+                }
+                if (op.minArea > 1) {
+                    val seen = BooleanArray(w * h)
+                    for (start in 0 until w * h) {
+                        if (seen[start]) continue
+                        val tt = grid[start].terrain
+                        if (tt in protectIds) { seen[start] = true; continue }
+                        val comp = ArrayList<Int>()
+                        val borderCounts = HashMap<Int, Int>(4)
+                        val stack = ArrayDeque<Int>()
+                        stack.add(start); seen[start] = true
+                        while (stack.isNotEmpty()) {
+                            val i = stack.removeLast(); comp += i
+                            val x = i % w; val y = i / w
+                            for ((dx, dy) in dirs) {
+                                val nx = x + dx; val ny = y + dy
+                                if (!inb(nx, ny)) continue
+                                val j = ny * w + nx
+                                val nt = grid[j].terrain
+                                if (nt == tt) {
+                                    if (!seen[j]) { seen[j] = true; stack.add(j) }
+                                } else {
+                                    borderCounts[nt] = (borderCounts[nt] ?: 0) + 1
+                                }
+                            }
+                        }
+                        if (comp.size < op.minArea && borderCounts.isNotEmpty()) {
+                            val replacement = borderCounts.entries
+                                .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key in protectIds })
+                                .first().key
+                            for (i in comp) grid[i].terrain = replacement
+                        }
+                    }
+                }
+            }
         }
 
         val terrainIds = grid.map { it.terrain }
         val baseId = terrain(recipe.base)
+        val worldGenRules = lastWorldGen?.rules?.map { r -> terrain(r.terrain) to r.ranges }
+        val worldOx = recipe.worldX
+        val worldOy = recipe.worldY
+        val outsideTerrain: ((Int, Int) -> Int?)? = if (lastWorldGen != null && worldGenRules != null && worldOx != null && worldOy != null) {
+            val wg = lastWorldGen
+            { nx, ny ->
+                val values = WorldNoise.sample(wg, worldOx + nx, worldOy + ny)
+                worldGenRules.firstOrNull { (_, ranges) ->
+                    ranges.all { (field, r) -> (values[field] ?: return@all false).let { v -> v >= r[0] && (v < r[1] || r[1] >= 1f) } }
+                }?.first ?: baseId
+            }
+        } else null
         val cells = ArrayList<MapCell>(w * h)
         for (y in 0 until h) for (x in 0 until w) {
             val c = at(x, y)
@@ -510,11 +587,11 @@ object MapCompiler {
             if (c.groundOverride != null) {
                 layers[MapLayer.GROUND] = c.groundOverride!!
             } else if (def.alphaAutotile && def.autotile != null) {
-                val (gTile, oTile) = groundWithAlpha(recipe, index, def, names, terrainIds, baseId, w, h, x, y)
+                val (gTile, oTile) = groundWithAlpha(recipe, index, def, names, terrainIds, baseId, w, h, x, y, outsideTerrain)
                 layers[MapLayer.GROUND] = gTile
                 alphaOverlay = oTile
             } else {
-                layers[MapLayer.GROUND] = ground(recipe, index, def, names, terrainIds, w, h, x, y)
+                layers[MapLayer.GROUND] = ground(recipe, index, def, names, terrainIds, w, h, x, y, outsideTerrain)
             }
             if (alphaOverlay != null) {
                 layers[MapLayer.MASK_1] = alphaOverlay
@@ -861,7 +938,9 @@ object MapCompiler {
             v++
         }
         if (variants.isEmpty()) throw RecipeException("Map ${recipe.id}: unknown tile '${def.tile}'")
-        val p = variants[hash(x, y, recipe.seed) % variants.size]
+        val hx = (recipe.worldX ?: 0) + x
+        val hy = (recipe.worldY ?: 0) + y
+        val p = variants[hash(hx, hy, recipe.seed) % variants.size]
         return TilePlacement(p.tilesetId, p.x, p.y)
     }
 
@@ -875,12 +954,14 @@ object MapCompiler {
         w: Int,
         h: Int,
         x: Int,
-        y: Int
+        y: Int,
+        outsideTerrain: ((Int, Int) -> Int?)? = null
     ): Pair<TilePlacement, TilePlacement?> {
         val self = terrains[y * w + x]
+        fun neighborTerrain(nx: Int, ny: Int): Int? =
+            if (nx in 0 until w && ny in 0 until h) terrains[ny * w + nx] else outsideTerrain?.invoke(nx, ny)
         fun joined(nx: Int, ny: Int): Boolean {
-            if (nx !in 0 until w || ny !in 0 until h) return true
-            val t = terrains[ny * w + nx]
+            val t = neighborTerrain(nx, ny) ?: return true
             if (t == self || names[t] in def.joins) return true
             val other = recipe.terrains.getValue(names[t])
             // Walkable land never feathers into blocked water (water's own alpha autotile feathers over the land bank).
@@ -902,8 +983,7 @@ object MapCompiler {
         var bestCount = 0
         for ((dx, dy) in listOf(0 to -1, 1 to 0, 0 to 1, -1 to 0, 1 to -1, 1 to 1, -1 to 1, -1 to -1)) {
             val nx = x + dx; val ny = y + dy
-            if (nx !in 0 until w || ny !in 0 until h) continue
-            val nt = terrains[ny * w + nx]
+            val nt = neighborTerrain(nx, ny) ?: continue
             if (joined(nx, ny)) continue
             val ntDef = recipe.terrains.getValue(names[nt])
             if (!def.blocked && ntDef.blocked) continue
@@ -918,12 +998,12 @@ object MapCompiler {
     }
 
     private fun ground(
-        recipe: MapRecipe, index: TileIndex, def: TerrainDef, names: List<String>, terrains: List<Int>, w: Int, h: Int, x: Int, y: Int
+        recipe: MapRecipe, index: TileIndex, def: TerrainDef, names: List<String>, terrains: List<Int>, w: Int, h: Int, x: Int, y: Int,
+        outsideTerrain: ((Int, Int) -> Int?)? = null
     ): TilePlacement {
         val self = terrains[y * w + x]
         fun joined(nx: Int, ny: Int): Boolean {
-            if (nx !in 0 until w || ny !in 0 until h) return true
-            val t = terrains[ny * w + nx]
+            val t = if (nx in 0 until w && ny in 0 until h) terrains[ny * w + nx] else (outsideTerrain?.invoke(nx, ny) ?: return true)
             return t == self || names[t] in def.joins
         }
         if (def.autotile != null) {
@@ -945,7 +1025,9 @@ object MapCompiler {
             v++
         }
         if (variants.isEmpty()) throw RecipeException("Map ${recipe.id}: unknown tile '${def.tile}'")
-        val p = variants[hash(x, y, recipe.seed) % variants.size]
+        val hx = (recipe.worldX ?: 0) + x
+        val hy = (recipe.worldY ?: 0) + y
+        val p = variants[hash(hx, hy, recipe.seed) % variants.size]
         return TilePlacement(p.tilesetId, p.x, p.y)
     }
 

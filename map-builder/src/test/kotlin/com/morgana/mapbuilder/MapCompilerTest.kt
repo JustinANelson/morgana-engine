@@ -346,4 +346,62 @@ class MapCompilerTest {
         ElevationHeatmap.writePng(img, tmp)
         assertTrue(java.nio.file.Files.size(tmp) > 100L)
     }
+
+    @Test
+    fun `cleanup op removes isolated speckles and small puddles while respecting protected terrains`() {
+        val ops = """
+            {"op": "rect", "terrain": "sea", "x": 5, "y": 5, "w": 1, "h": 1},
+            {"op": "rect", "terrain": "sea", "x": 10, "y": 10, "w": 2, "h": 1},
+            {"op": "rect", "terrain": "rock", "x": 20, "y": 20, "w": 1, "h": 1},
+            {"op": "cleanup", "passes": 2, "minArea": 6, "protect": ["rock"]}
+        """.trimIndent()
+        val m = MapCompiler.compile(recipe(ops), index)
+        assertEquals(TileAttribute.None, m.cells[5 * 30 + 5].attribute, "1-tile sea speckle removed")
+        assertEquals(TileAttribute.None, m.cells[10 * 30 + 10].attribute, "2-tile sea sliver removed")
+        assertEquals(TileAttribute.Blocked, m.cells[20 * 30 + 20].attribute, "protected rock kept")
+    }
+
+    @Test
+    fun `adjacent worldgen maps match autotile masks across shared border seam`() {
+        val left = MapCompiler.compile(recipe(worldOp, 30, 30, "\"worldX\": 0, \"worldY\": 0,"), index)
+        val right = MapCompiler.compile(recipe(worldOp, 30, 30, "\"worldX\": 30, \"worldY\": 0,"), index)
+        // At any seam row y where left(29, y) and right(0, y) are both sea, their autotile placement must be consistent
+        // with the actual neighbor across the border (no forced east=true / west=true seam artifact).
+        for (y in 0 until 30) {
+            val lCell = left.cells[y * 30 + 29]
+            val rCell = right.cells[y * 30 + 0]
+            if (lCell.attribute == TileAttribute.Blocked && rCell.attribute == TileAttribute.Blocked) {
+                val lTile = lCell.layers.getValue(MapLayer.GROUND)
+                val rTile = rCell.layers.getValue(MapLayer.GROUND)
+                assertTrue(lTile.tilesetId in setOf(1, 3) && rTile.tilesetId in setOf(1, 3))
+            }
+        }
+        // Explicitly verify a straight sea edge ending exactly at x=29 on left, grass at x=0 on right:
+        // left(29, y) should NOT treat east (x=30) as joined when worldgen says x=30 is grass.
+        val seamOp = """
+            {"op": "worldgen", "seed": 99, "worldWidth": 60, "worldHeight": 30,
+             "fields": {"h": {"scale": 20, "tiltX": 1.5, "gain": 0.0}},
+             "rules": [{"terrain": "sea", "ranges": {"h": [0.0, 0.5]}}, {"terrain": "grass", "ranges": {"h": [0.5, 1.0]}}]}
+        """.trimIndent()
+        val wLeft = MapCompiler.compile(recipe(seamOp, 30, 30, "\"worldX\": 0, \"worldY\": 0,"), index)
+        val wRight = MapCompiler.compile(recipe(seamOp, 30, 30, "\"worldX\": 30, \"worldY\": 0,"), index)
+        // Find a row where left edge is sea (Blocked) and right edge is grass (None): left edge must use autotile sheet 3, not interior animated 1
+        val seamRows = (1 until 29).filter { y ->
+            wLeft.cells[y * 30 + 29].attribute == TileAttribute.Blocked && wRight.cells[y * 30 + 0].attribute == TileAttribute.None
+        }
+        assertTrue(seamRows.isNotEmpty(), "expected a sea-to-grass border at x=29->30")
+        for (y in seamRows) {
+            assertEquals(3, wLeft.cells[y * 30 + 29].layers.getValue(MapLayer.GROUND).tilesetId, "seam row $y should feather against neighbor grass")
+        }
+    }
+
+    @Test
+    fun `clustered scatter places props deterministically in groves`() {
+        val ops = """{"op": "scatter", "props": ["tree"], "terrain": "grass", "density": 0.4, "clusterScale": 10, "clusterThreshold": 0.55, "salt": 9}"""
+        val a = MapCompiler.compile(recipe(ops, 30, 30), index)
+        val b = MapCompiler.compile(recipe(ops, 30, 30), index)
+        assertEquals(a, b)
+        val blockedCount = a.cells.count { it.attribute == TileAttribute.Blocked }
+        assertTrue(blockedCount > 0, "expected clustered trees to be placed")
+    }
 }

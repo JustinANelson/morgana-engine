@@ -697,6 +697,7 @@ object TilesetCli {
         MaterialPattern.FLAT_PLANKS -> "timber_wood"
         MaterialPattern.ASHLAR -> "slate_stone"
         MaterialPattern.FURROWED_SOIL -> "earth_dirt"
+        MaterialPattern.SMOOTH_GROUND -> "earth_dirt"
     }
 
     private fun parseFlags(tokens: List<String>): Map<String, String> {

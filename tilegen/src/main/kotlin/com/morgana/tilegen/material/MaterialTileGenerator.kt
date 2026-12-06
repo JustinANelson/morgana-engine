@@ -101,7 +101,13 @@ enum class MaterialPattern {
     ASHLAR,
 
     /** Dark tilled soil in horizontal furrows with lit ridges and clods (fields). */
-    FURROWED_SOIL
+    FURROWED_SOIL,
+
+    /**
+     * Calm, hand-pixelled earth/sand/mud/scree ground: a flat mid tone with subtle low-frequency patches and a few
+     * muted 1-2px pebbles/chips, without grass blades or tufts.
+     */
+    SMOOTH_GROUND
 }
 
 /**
@@ -175,11 +181,13 @@ class MaterialTileGenerator(
             MaterialPattern.FLAT_PLANKS -> drawFlatPlanks(out, effectiveSpec, s)
             MaterialPattern.ASHLAR -> drawAshlar(out, effectiveSpec, s)
             MaterialPattern.FURROWED_SOIL -> drawFurrowedSoil(out, effectiveSpec, s)
+            MaterialPattern.SMOOTH_GROUND -> drawSmoothGround(out, effectiveSpec, s)
         }
         // Hand-pixelled patterns are already flat and posterised; dithering them only adds static (8-bit still limits colours).
         val handPixelled = spec.pattern == MaterialPattern.TUFTED_GROUND || spec.pattern == MaterialPattern.ROUNDED_STONES ||
             spec.pattern == MaterialPattern.FLAT_WATER || spec.pattern == MaterialPattern.FLAT_PAVER ||
-            spec.pattern == MaterialPattern.FLAT_PLANKS || spec.pattern == MaterialPattern.ASHLAR || spec.pattern == MaterialPattern.FURROWED_SOIL
+            spec.pattern == MaterialPattern.FLAT_PLANKS || spec.pattern == MaterialPattern.ASHLAR ||
+            spec.pattern == MaterialPattern.FURROWED_SOIL || spec.pattern == MaterialPattern.SMOOTH_GROUND
         if (handPixelled && spec.style != PixelStyle.RETRO_8BIT) return out
         return PixelDither.applyStyle(out, spec.style, spec.palette)
     }
@@ -255,8 +263,8 @@ class MaterialTileGenerator(
                 // The base tone covers most of the tile; lighter and darker patches are sparse and smaller. An even
                 // three-way split of the noise read as camouflage rather than as ground.
                 val i = when {
-                    n > 0.72f -> mid + 1
-                    n < 0.27f -> mid - 1
+                    n > 0.78f -> mid + 1
+                    n < 0.22f -> mid - 1
                     else -> mid
                 }
                 pm.setPixel(px, py, tone(i))
@@ -266,17 +274,17 @@ class MaterialTileGenerator(
         // breaks up a flat fill. One candidate per 8 x 8 cell, wrapped so the tile stays seamless.
         val clumpCell = (8 * (size / 32f)).roundToInt().coerceAtLeast(6)
         val clumpCells = size / clumpCell
-        val clumpDensity = 0.18f + 0.3f * spec.detail
+        val clumpDensity = 0.08f + 0.16f * spec.detail
         for (cy in 0 until clumpCells) {
             for (cx in 0 until clumpCells) {
                 if (TileNoise.hash(cx, cy, s + 401L) > clumpDensity) continue
                 val x = cx * clumpCell + 2 + (TileNoise.hash(cx, cy, s + 402L) * (clumpCell - 4)).toInt()
                 val y = cy * clumpCell + 3 + (TileNoise.hash(cx, cy, s + 403L) * (clumpCell - 4)).toInt()
-                val tall = TileNoise.hash(cx, cy, s + 404L) > 0.5f
+                val tall = TileNoise.hash(cx, cy, s + 404L) > 0.65f
                 fun px(x: Int, y: Int, c: Int) = pm.setPixel(x.mod(size), y.mod(size), c)
-                px(x - 1, y + 1, tone(mid - 2))           // root shadow
-                px(x, y + 1, tone(mid - 2))
-                px(x + 1, y + 1, tone(mid - 2))
+                px(x - 1, y + 1, tone(mid - 1))           // soft root shadow
+                px(x, y + 1, tone(mid - 1))
+                px(x + 1, y + 1, tone(mid - 1))
                 for (b in -1..1) {                         // three blades fanning out
                     px(x + b, y, tone(mid - 1))
                     px(x + b * 2, y - 1, tone(mid - 1))
@@ -284,14 +292,14 @@ class MaterialTileGenerator(
                 px(x, y - 1, tone(mid - 1))
                 px(x, y - 2, tone(mid + 1))                // lit tips
                 px(x - 2, y - 2, tone(mid + 1))
-                px(x + 2, y - 2, tone(if (tall) last else mid + 1))
-                if (tall) px(x, y - 3, tone(last))
+                px(x + 2, y - 2, tone(if (tall) (last - 1).coerceAtLeast(mid + 1) else mid + 1))
+                if (tall) px(x, y - 3, tone((last - 1).coerceAtLeast(mid + 1)))
             }
         }
         // Tufts: one candidate per 4 x 4 cell, drawn with wrap-around so the tile stays seamless.
         val cell = (4 * (size / 32f)).roundToInt().coerceAtLeast(3)
         val cells = size / cell
-        val density = 0.22f + 0.32f * spec.detail
+        val density = 0.10f + 0.18f * spec.detail
         fun put(x: Int, y: Int, color: Int) = pm.setPixel(x.mod(size), y.mod(size), color)
         val tipIdx = if (colors.size >= 6) last - 1 else last
         for (cy in 0 until cells) {
@@ -300,11 +308,11 @@ class MaterialTileGenerator(
                 val x = cx * cell + (TileNoise.hash(cx, cy, s + 302L) * (cell - 1)).toInt()
                 val y = cy * cell + 1 + (TileNoise.hash(cx, cy, s + 303L) * (cell - 2)).toInt()
                 val lean = if (TileNoise.hash(cx, cy, s + 304L) > 0.5f) 1 else -1
-                val brightTip = TileNoise.hash(cx, cy, s + 306L) > 0.65f
+                val brightTip = TileNoise.hash(cx, cy, s + 306L) > 0.80f
                 put(x, y, tone(mid - 1))                               // root shadow
                 put(x, y - 1, tone(mid + 1))                           // stem
-                put(x + lean, y - 2, tone(if (brightTip) last else tipIdx)) // lit tip leaning to one side
-                if (TileNoise.hash(cx, cy, s + 305L) > 0.5f) put(x - lean, y - 1, tone(mid + 1))
+                put(x + lean, y - 2, tone(if (brightTip) tipIdx else mid + 1)) // lit tip leaning to one side
+                if (TileNoise.hash(cx, cy, s + 305L) > 0.65f) put(x - lean, y - 1, tone(mid + 1))
             }
         }
         val accent = spec.accentColor
@@ -317,6 +325,59 @@ class MaterialTileGenerator(
                     put(x, y, accent)
                     put(x + 1, y, accent)
                     put(x, y + 1, tone(mid - 1))
+                }
+            }
+        }
+    }
+
+    private fun drawSmoothGround(pm: TileImage, spec: MaterialSpec, s: Long) {
+        val colors = spec.palette.colors
+        val last = colors.lastIndex
+        fun tone(i: Int): Int = colors[i.coerceIn(0, last)]
+        val mid = last / 2
+        val size = tileSize
+        val lattice = (3 * spec.scale).roundToInt().coerceIn(2, size / 4)
+        for (py in 0 until size) {
+            for (px in 0 until size) {
+                val n = TileNoise.wrappedNoise2D(px * lattice / size.toFloat(), py * lattice / size.toFloat(), lattice, s) * 0.70f +
+                    TileNoise.wrappedNoise2D(px * lattice * 2 / size.toFloat(), py * lattice * 2 / size.toFloat(), lattice * 2, s + 5L) * 0.30f
+                val i = when {
+                    n > 0.78f -> mid + 1
+                    n < 0.22f -> mid - 1
+                    else -> mid
+                }
+                pm.setPixel(px, py, tone(i))
+            }
+        }
+        // Sparse muted pebbles/chips (no grass blades) scaled gently by detail.
+        val cell = (8 * (size / 32f)).roundToInt().coerceAtLeast(6)
+        val cells = size / cell
+        val pebbleDensity = 0.08f + 0.18f * spec.detail
+        fun put(x: Int, y: Int, color: Int) = pm.setPixel(x.mod(size), y.mod(size), color)
+        for (cy in 0 until cells) {
+            for (cx in 0 until cells) {
+                if (TileNoise.hash(cx, cy, s + 501L) > pebbleDensity) continue
+                val x = cx * cell + 1 + (TileNoise.hash(cx, cy, s + 502L) * (cell - 2)).toInt()
+                val y = cy * cell + 1 + (TileNoise.hash(cx, cy, s + 503L) * (cell - 2)).toInt()
+                val lightPebble = TileNoise.hash(cx, cy, s + 504L) > 0.55f
+                if (lightPebble) {
+                    put(x, y, tone(mid + 1))
+                    put(x + 1, y, tone(mid + 1))
+                    put(x, y + 1, tone(mid - 1))
+                } else {
+                    put(x, y, tone(mid - 1))
+                    put(x + 1, y, tone(mid - 1))
+                }
+            }
+        }
+        val accent = spec.accentColor
+        if (accent != null) {
+            for (cy in 0 until cells step 2) {
+                for (cx in 0 until cells step 2) {
+                    if (TileNoise.hash(cx, cy, s + 911L) < 0.86f) continue
+                    val x = cx * cell + 2
+                    val y = cy * cell + 2
+                    put(x, y, accent)
                 }
             }
         }
@@ -512,12 +573,11 @@ class MaterialTileGenerator(
         val lattice = (4 * spec.scale).roundToInt().coerceIn(2, size / 4)
         for (py in 0 until size) {
             for (px in 0 until size) {
-                val n = TileNoise.wrappedNoise2D(px * lattice / size.toFloat(), py * lattice / size.toFloat(), lattice, s) * 0.55f +
-                    TileNoise.wrappedNoise2D(px * lattice * 2 / size.toFloat(), py * lattice * 2 / size.toFloat(), lattice * 2, s + 3L) * 0.30f +
-                    TileNoise.wrappedNoise2D(px * lattice * 4 / size.toFloat(), py * lattice * 4 / size.toFloat(), lattice * 4, s + 7L) * 0.15f
+                val n = TileNoise.wrappedNoise2D(px * lattice / size.toFloat(), py * lattice / size.toFloat(), lattice, s) * 0.70f +
+                    TileNoise.wrappedNoise2D(px * lattice * 2 / size.toFloat(), py * lattice * 2 / size.toFloat(), lattice * 2, s + 3L) * 0.30f
                 val idx = when {
-                    n < 0.28f -> mid - 1
-                    n > 0.76f -> mid + 1
+                    n < 0.24f -> mid - 1
+                    n > 0.80f -> mid + 1
                     else -> mid
                 }
                 pm.setPixel(px, py, tone(idx))
@@ -530,18 +590,18 @@ class MaterialTileGenerator(
         for (y in 1 until size step rowStep) {
             val row = y / rowStep
             for (k in 0 until size / seg) {
-                if (TileNoise.hash(k, row, s + 17L) < 0.50f - 0.2f * spec.detail) continue
+                if (TileNoise.hash(k, row, s + 17L) < 0.68f - 0.18f * spec.detail) continue
                 val start = k * seg + (TileNoise.hash(k, row, s + 18L) * (seg / 2)).toInt()
                 val len = (seg / 2) + (TileNoise.hash(k, row, s + 19L) * (seg / 2)).toInt()
                 val yJitter = if (TileNoise.hash(k, row, s + 23L) > 0.5f) 1 else 0
                 val sy = (y + yJitter).coerceAtMost(size - 1)
                 for (i in 0 until len) {
                     val x = (start + i + shift).mod(size)
-                    val isGlint = len >= 4 && i in (len / 2 - 1)..(len / 2) && TileNoise.hash(k, row, s + 20L) > 0.52f
-                    val isSubGlint = len >= 4 && (i == len / 2 - 2 || i == len / 2 + 1) && TileNoise.hash(k, row, s + 21L) > 0.45f
+                    val isGlint = len >= 4 && i in (len / 2 - 1)..(len / 2) && TileNoise.hash(k, row, s + 20L) > 0.76f
+                    val isSubGlint = len >= 4 && (i == len / 2 - 2 || i == len / 2 + 1) && TileNoise.hash(k, row, s + 21L) > 0.62f
                     val streakColor = when {
-                        isGlint -> tone(c.lastIndex)
-                        isSubGlint -> tone((c.lastIndex - 1).coerceAtLeast(mid + 1))
+                        isGlint -> tone((c.lastIndex - 1).coerceAtLeast(mid + 1))
+                        isSubGlint -> tone(mid + 1)
                         else -> tone(mid + 1)
                     }
                     pm.setPixel(x, sy, streakColor)

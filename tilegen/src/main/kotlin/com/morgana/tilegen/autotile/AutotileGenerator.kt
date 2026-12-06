@@ -219,7 +219,7 @@ class AutotileGenerator(
         val sizeF = tileSize.toFloat()
         val finished = style.edge != AutotileEdge.SOFT
         val cornerRadius = if (finished) {
-            (4.5f * (tileSize / 32f)).coerceAtMost((sizeF * 0.44f - style.margin).coerceAtLeast(0f))
+            (9.5f * (tileSize / 32f)).coerceAtMost((sizeF * 0.46f - style.margin).coerceAtLeast(0f))
         } else {
             0f
         }
@@ -276,7 +276,7 @@ class AutotileGenerator(
 
         val lush = style.edge == AutotileEdge.LUSH
         if (style.shadow > 0f) {
-            val transShadow = rgba(14, 18, 28, (style.shadow * 190f).toInt().coerceIn(0, 255))
+            val transShadow = rgba(14, 18, 28, (style.shadow * 135f).toInt().coerceIn(0, 255))
             for (py in 0 until tileSize) {
                 for (px in 0 until tileSize) {
                     if (covered(px, py)) continue
@@ -288,10 +288,10 @@ class AutotileGenerator(
                 }
             }
         }
-        val outlineShade = if (lush) 0.68f else 0.58f
-        val litOutlineShade = (outlineShade + 0.14f).coerceAtMost(0.86f)
-        val litShade = if (lush) 1.18f else 1.16f
-        val darkShade = if (lush) 0.86f else 0.84f
+        val outlineShade = if (lush) 0.74f else 0.66f
+        val litOutlineShade = (outlineShade + 0.14f).coerceAtMost(0.88f)
+        val litShade = if (lush) 1.14f else 1.12f
+        val darkShade = if (lush) 0.88f else 0.86f
         for (py in 0 until tileSize) {
             for (px in 0 until tileSize) {
                 if (!covered(px, py)) continue
@@ -321,7 +321,7 @@ class AutotileGenerator(
         rimColor: Int?,
         covered: (Int, Int) -> Boolean
     ) {
-        val transBank = rgba(28, 32, 42, 165)
+        val transBank = rgba(18, 38, 60, 120)
         for (py in 0 until tileSize) {
             for (px in 0 until tileSize) {
                 if (!covered(px, py)) {
@@ -334,13 +334,13 @@ class AutotileGenerator(
                     val opaque = (cur and 0xFF) > 0
                     if (adj1) {
                         val bank = when {
-                            opaque && rimColor != null -> blendRgba(shade(cur, 0.72f), rimColor, 0.65f)
-                            opaque -> shade(cur, 0.62f)
+                            opaque && rimColor != null -> blendRgba(shade(cur, 0.78f), rimColor, 0.60f)
+                            opaque -> shade(cur, 0.72f)
                             else -> rimColor ?: transBank
                         }
                         out.setPixel(px, py, bank)
                     } else if (adj2 && opaque && rimColor != null) {
-                        out.setPixel(px, py, blendRgba(cur, rimColor, 0.45f))
+                        out.setPixel(px, py, blendRgba(cur, rimColor, 0.40f))
                     }
                     continue
                 }
@@ -350,11 +350,11 @@ class AutotileGenerator(
                 val se1 = !covered(px, py + 1) || !covered(px + 1, py)
                 val nw3 = !nw1 && !nw2 && (!covered(px, py - 3) || !covered(px - 3, py))
                 val shaded = when {
-                    nw1 -> shade(color, 0.66f)
-                    nw2 -> shade(color, 0.82f)
+                    nw1 -> shade(color, 0.72f)
+                    nw2 -> shade(color, 0.86f)
                     se1 || nw3 -> {
-                        val foam = TileNoise.hash(px, py, seed + 8801L) > 0.72f
-                        shade(color, if (foam) 1.34f else 1.24f)
+                        val foam = TileNoise.hash(px, py, seed + 8801L) > 0.84f
+                        shade(color, if (foam) 1.28f else 1.18f)
                     }
                     else -> color
                 }
