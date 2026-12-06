@@ -12,6 +12,7 @@ struct ClientSettings {
     int zoomSetting = 0;
     bool ephemeralChat = true;
     bool autoLootEnabled = true;
+    bool autoGatherEnabled = true;
     int autoPotionThresholdPercent = 0; // 0 = Off, 35, or 50
     bool screenShakeEnabled = true;
     bool rumbleEnabled = true;

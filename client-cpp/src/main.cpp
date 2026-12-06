@@ -245,6 +245,11 @@ struct AppContext {
     std::uint64_t pickupStartMs = 0;
     std::uint64_t pickupUntilMs = 0;
     bool autoLootEnabled = true;
+    bool autoGatherEnabled = true;
+    bool autoGathering = false;
+    int autoGatherNodeX = -1;
+    int autoGatherNodeY = -1;
+    std::uint64_t lastAutoGatherMs = 0;
     int autoPotionThresholdPercent = 0; // 0 = Off, 35, or 50
     std::uint64_t lastAutoPotMs = 0;
     bool ephemeralChat = true;
@@ -859,6 +864,18 @@ struct AppContext {
             }
             ws.sendText(protocol::encodeClientJson(protocol::PickupPacket{}));
             ws.sendText(protocol::encodeClientJson(protocol::InteractPacket{}));
+            if (autoGatherEnabled) {
+                for (const auto& [_, rn] : worldState.resources) {
+                    if (!rn.depleted && (rn.mapId == 0 || rn.mapId == worldState.activeMapId) &&
+                        std::max(std::abs(rn.tileX - ptx), std::abs(rn.tileY - pty)) <= 1) {
+                        autoGathering = true;
+                        autoGatherNodeX = rn.tileX;
+                        autoGatherNodeY = rn.tileY;
+                        lastAutoGatherMs = SDL_GetTicks();
+                        break;
+                    }
+                }
+            }
         }
     }
 
@@ -1173,6 +1190,7 @@ struct AppContext {
     }
 
     void resetSessionUi() {
+        autoGathering = false;
         chatOpen = false;
         chatDraft.clear();
         inventoryOpen = false;
@@ -1348,6 +1366,7 @@ struct AppContext {
         s.zoomSetting = zoomSetting;
         s.ephemeralChat = ephemeralChat;
         s.autoLootEnabled = autoLootEnabled;
+        s.autoGatherEnabled = autoGatherEnabled;
         s.autoPotionThresholdPercent = autoPotionThresholdPercent;
         s.screenShakeEnabled = screenShakeEnabled;
         s.rumbleEnabled = rumbleEnabled;
@@ -1400,6 +1419,7 @@ struct AppContext {
         zoomSetting = s.zoomSetting;
         ephemeralChat = s.ephemeralChat;
         autoLootEnabled = s.autoLootEnabled;
+        autoGatherEnabled = s.autoGatherEnabled;
         autoPotionThresholdPercent = s.autoPotionThresholdPercent;
         screenShakeEnabled = s.screenShakeEnabled;
         rumbleEnabled = s.rumbleEnabled;
@@ -3748,6 +3768,34 @@ struct AppContext {
                 (nowMs - lastAutoPotMs >= 2500ULL)) {
                 lastAutoPotMs = nowMs;
                 activateHotbarSlot(0, nowMs);
+            }
+
+            if (autoGathering) {
+                bool keepGathering = online && ws.isConnected() && screen == ClientScreen::IN_WORLD &&
+                    !worldState.localCharacterId.empty() && !worldState.localIsGhost && autoGatherEnabled;
+                if (keepGathering) {
+                    const int ptx = static_cast<int>(std::round(localTileX));
+                    const int pty = static_cast<int>(std::round(localTileY));
+                    if (std::max(std::abs(autoGatherNodeX - ptx), std::abs(autoGatherNodeY - pty)) > 1) {
+                        keepGathering = false;
+                    } else {
+                        bool nodeActive = false;
+                        for (const auto& [_, rn] : worldState.resources) {
+                            if (!rn.depleted && (rn.mapId == 0 || rn.mapId == worldState.activeMapId) &&
+                                rn.tileX == autoGatherNodeX && rn.tileY == autoGatherNodeY) {
+                                nodeActive = true;
+                                break;
+                            }
+                        }
+                        if (!nodeActive) keepGathering = false;
+                    }
+                }
+                if (!keepGathering) {
+                    autoGathering = false;
+                } else if (nowMs - lastAutoGatherMs >= 700ULL) {
+                    lastAutoGatherMs = nowMs;
+                    ws.sendText(protocol::encodeClientJson(protocol::InteractPacket{}));
+                }
             }
         }
 

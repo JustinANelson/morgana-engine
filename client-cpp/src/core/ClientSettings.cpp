@@ -20,6 +20,7 @@ std::string serializeClientSettings(const ClientSettings& s) {
         {"zoomSetting", std::clamp(s.zoomSetting, 0, 3)},
         {"ephemeralChat", s.ephemeralChat},
         {"autoLootEnabled", s.autoLootEnabled},
+        {"autoGatherEnabled", s.autoGatherEnabled},
         {"autoPotionThresholdPercent", normalizeAutoPotThreshold(s.autoPotionThresholdPercent)},
         {"screenShakeEnabled", s.screenShakeEnabled},
         {"rumbleEnabled", s.rumbleEnabled},
@@ -43,6 +44,7 @@ ClientSettings parseClientSettings(const std::string& jsonText) {
         s.zoomSetting = std::clamp(j.value("zoomSetting", s.zoomSetting), 0, 3);
         s.ephemeralChat = j.value("ephemeralChat", s.ephemeralChat);
         s.autoLootEnabled = j.value("autoLootEnabled", s.autoLootEnabled);
+        s.autoGatherEnabled = j.value("autoGatherEnabled", s.autoGatherEnabled);
         s.autoPotionThresholdPercent = normalizeAutoPotThreshold(
             j.value("autoPotionThresholdPercent", s.autoPotionThresholdPercent));
         s.screenShakeEnabled = j.value("screenShakeEnabled", s.screenShakeEnabled);

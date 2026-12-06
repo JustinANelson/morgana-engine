@@ -913,6 +913,7 @@ static void testClientSettingsRoundTrip() {
     s.zoomSetting = 2;
     s.ephemeralChat = false;
     s.autoLootEnabled = false;
+    s.autoGatherEnabled = false;
     s.autoPotionThresholdPercent = 35;
     s.screenShakeEnabled = false;
     s.rumbleEnabled = false;
@@ -929,6 +930,7 @@ static void testClientSettingsRoundTrip() {
     assert(loaded.zoomSetting == 2);
     assert(loaded.ephemeralChat == false);
     assert(loaded.autoLootEnabled == false);
+    assert(loaded.autoGatherEnabled == false);
     assert(loaded.autoPotionThresholdPercent == 35);
     assert(loaded.screenShakeEnabled == false);
     assert(loaded.rumbleEnabled == false);
