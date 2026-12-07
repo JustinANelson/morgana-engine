@@ -45,6 +45,9 @@ object MapCompiler {
         val w = recipe.width
         val h = recipe.height
         if (w !in 5..256 || h !in 5..256) throw RecipeException("Map ${recipe.id}: size ${w}x$h is outside 5..256")
+        for ((name, def) in recipe.terrains) if (def.toneScaleTiles != 0 && def.toneScaleTiles !in 2..256) {
+            throw RecipeException("Map ${recipe.id}: terrain '$name' toneScaleTiles must be 0 or 2..256, got ${def.toneScaleTiles}")
+        }
         val names = recipe.terrains.keys.toList()
         val ids = names.withIndex().associate { (i, n) -> n to i }
         fun terrain(name: String): Int = ids[name] ?: throw RecipeException("Map ${recipe.id}: unknown terrain '$name'")
@@ -930,17 +933,42 @@ object MapCompiler {
 
     private fun baseTile(recipe: MapRecipe, index: TileIndex, def: TerrainDef, x: Int, y: Int): TilePlacement {
         if (def.animatedFrames > 1) animated(index, def)?.let { return it }
-        val variants = ArrayList<TileIndex.Place>()
-        index.tiles[def.tile]?.let { variants += it }
-        var v = 1
-        while (true) {
-            variants += index.tiles["${def.tile}_v$v"] ?: break
-            v++
-        }
-        if (variants.isEmpty()) throw RecipeException("Map ${recipe.id}: unknown tile '${def.tile}'")
+        return plainTile(recipe, index, def, x, y)
+    }
+
+    /**
+     * The tile for one cell of [def] without autotiling: a block cell by world position when the tile was drawn across a
+     * block, else a variant by position hash; then a tone copy by a slow world noise when [TerrainDef.toneScaleTiles] is set.
+     */
+    private fun plainTile(recipe: MapRecipe, index: TileIndex, def: TerrainDef, x: Int, y: Int): TilePlacement {
         val hx = (recipe.worldX ?: 0) + x
         val hy = (recipe.worldY ?: 0) + y
-        val p = variants[hash(hx, hy, recipe.seed) % variants.size]
+        val name: String
+        var bw = 1
+        while (bw < 8 && index.tiles.containsKey("${def.tile}_b${bw}_0")) bw++
+        var bh = 1
+        while (bh < 8 && index.tiles.containsKey("${def.tile}_b0_$bh")) bh++
+        if (bw > 1 || bh > 1) {
+            if (!index.tiles.containsKey(def.tile)) throw RecipeException("Map ${recipe.id}: unknown tile '${def.tile}'")
+            val bx = Math.floorMod(hx, bw)
+            val by = Math.floorMod(hy, bh)
+            name = if (bx == 0 && by == 0) def.tile else "${def.tile}_b${bx}_$by"
+        } else {
+            val variants = ArrayList<String>()
+            if (index.tiles.containsKey(def.tile)) variants += def.tile
+            var v = 1
+            while (index.tiles.containsKey("${def.tile}_v$v")) { variants += "${def.tile}_v$v"; v++ }
+            if (variants.isEmpty()) throw RecipeException("Map ${recipe.id}: unknown tile '${def.tile}'")
+            name = variants[hash(hx, hy, recipe.seed) % variants.size]
+        }
+        var toned = name
+        if (def.toneScaleTiles > 0) {
+            var tones = 0
+            while (index.tiles.containsKey("${name}_t${tones + 1}")) tones++
+            val k = toneAt(hx, hy, def.toneScaleTiles, tones, recipe.seed)
+            if (k > 0) toned = "${name}_t$k"
+        }
+        val p = index.tiles[toned] ?: throw RecipeException("Map ${recipe.id}: unknown tile '$toned'")
         return TilePlacement(p.tilesetId, p.x, p.y)
     }
 
@@ -1017,18 +1045,7 @@ object MapCompiler {
             return TilePlacement(auto.tilesetId, cell.first, cell.second)
         }
         if (def.animatedFrames > 1) animated(index, def)?.let { return it }
-        val variants = ArrayList<TileIndex.Place>()
-        index.tiles[def.tile]?.let { variants += it }
-        var v = 1
-        while (true) {
-            variants += index.tiles["${def.tile}_v$v"] ?: break
-            v++
-        }
-        if (variants.isEmpty()) throw RecipeException("Map ${recipe.id}: unknown tile '${def.tile}'")
-        val hx = (recipe.worldX ?: 0) + x
-        val hy = (recipe.worldY ?: 0) + y
-        val p = variants[hash(hx, hy, recipe.seed) % variants.size]
-        return TilePlacement(p.tilesetId, p.x, p.y)
+        return plainTile(recipe, index, def, x, y)
     }
 
     private fun animated(index: TileIndex, def: TerrainDef): TilePlacement? {
@@ -1076,6 +1093,19 @@ object MapCompiler {
                 placed++
             }
         }
+    }
+
+    /**
+     * Which of [tones] tone copies (0 = the plain tile) a cell at world ([wx], [wy]) takes: a two-octave noise with features
+     * about [scale] tiles across, binned so the plain tile sits in the middle and the tones lie on either side of it (darker
+     * and cooler one way, warmer and worn the other), so neighbouring patches differ by one step.
+     */
+    internal fun toneAt(wx: Int, wy: Int, scale: Int, tones: Int, seed: Long): Int {
+        if (tones <= 0 || scale <= 0) return 0
+        val order = listOf(5, 3, 2, 0, 1, 4, 6).filter { it <= tones }
+        val n = NoiseField.fbm(wx / scale.toFloat(), wy / scale.toFloat(), seed + 4242L, 2, 0.5f)
+        val v = ((n * 1.6f + 0.5f) * order.size).toInt().coerceIn(0, order.size - 1)
+        return order[v]
     }
 
     internal fun hash(x: Int, y: Int, seed: Long): Int {

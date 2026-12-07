@@ -107,7 +107,15 @@ enum class MaterialPattern {
      * Calm, hand-pixelled earth/sand/mud/scree ground: a flat mid tone with subtle low-frequency patches and a few
      * muted 1-2px pebbles/chips, without grass blades or tufts.
      */
-    SMOOTH_GROUND
+    SMOOTH_GROUND,
+
+    /**
+     * Large, irregular sandstone flagstones (a town square or quay): slabs of uneven size and offset joints in thin dark
+     * mortar, each with a lit upper-left lip, a shaded lower-right edge, its own tint, worn patches, pits and the odd crack.
+     * Slabs are sized in pixels (about 22 px across at `scale` 1.0, larger below 1), not per tile, so the pattern can be
+     * drawn across a block of tiles (`block` in a spec) and cut: then slabs cross tile edges and no tile grid shows.
+     */
+    SANDSTONE_FLAGS
 }
 
 /**
@@ -142,6 +150,22 @@ class MaterialTileGenerator(
         require(tileSize >= 8 && tileSize % 2 == 0) {
             "tileSize must be an even integer >= 8, got $tileSize"
         }
+    }
+
+    companion object {
+        /** Patterns sized in pixels rather than per tile, which [generateBlock] can draw across several tiles. */
+        val BLOCK_PATTERNS: Set<MaterialPattern> = setOf(MaterialPattern.SANDSTONE_FLAGS)
+    }
+
+    /**
+     * Draws [spec] once across [block] x [block] tiles (seamless at that size) and returns the picture; cut it into
+     * tiles and lay them out by position (`x mod block`, `y mod block`) so the pattern has no tile grid. Only for
+     * [BLOCK_PATTERNS].
+     */
+    fun generateBlock(spec: MaterialSpec, block: Int): TileImage {
+        require(block in 1..8) { "block must be 1..8, got $block" }
+        require(block == 1 || spec.pattern in BLOCK_PATTERNS) { "${spec.pattern} cannot be drawn across a block of tiles" }
+        return MaterialTileGenerator(seed, tileSize * block).generateTile(spec)
     }
 
     /**
@@ -182,12 +206,14 @@ class MaterialTileGenerator(
             MaterialPattern.ASHLAR -> drawAshlar(out, effectiveSpec, s)
             MaterialPattern.FURROWED_SOIL -> drawFurrowedSoil(out, effectiveSpec, s)
             MaterialPattern.SMOOTH_GROUND -> drawSmoothGround(out, effectiveSpec, s)
+            MaterialPattern.SANDSTONE_FLAGS -> drawSandstoneFlags(out, effectiveSpec, s)
         }
         // Hand-pixelled patterns are already flat and posterised; dithering them only adds static (8-bit still limits colours).
         val handPixelled = spec.pattern == MaterialPattern.TUFTED_GROUND || spec.pattern == MaterialPattern.ROUNDED_STONES ||
             spec.pattern == MaterialPattern.FLAT_WATER || spec.pattern == MaterialPattern.FLAT_PAVER ||
             spec.pattern == MaterialPattern.FLAT_PLANKS || spec.pattern == MaterialPattern.ASHLAR ||
-            spec.pattern == MaterialPattern.FURROWED_SOIL || spec.pattern == MaterialPattern.SMOOTH_GROUND
+            spec.pattern == MaterialPattern.FURROWED_SOIL || spec.pattern == MaterialPattern.SMOOTH_GROUND ||
+            spec.pattern == MaterialPattern.SANDSTONE_FLAGS
         if (handPixelled && spec.style != PixelStyle.RETRO_8BIT) return out
         return PixelDither.applyStyle(out, spec.style, spec.palette)
     }
@@ -484,6 +510,87 @@ class MaterialTileGenerator(
             }
         }
         check(rows >= 1)
+    }
+
+    private fun drawSandstoneFlags(pm: TileImage, spec: MaterialSpec, s: Long) {
+        val c = spec.palette.colors
+        val hi = c.lastIndex
+        fun tone(i: Int) = c[i.coerceIn(0, hi)]
+        val n = tileSize
+        // Slabs per side: about 22 px each at scale 1, always a whole number so the picture wraps.
+        val grid = (n / (22f / spec.scale)).roundToInt().coerceIn(1, n / 6)
+        val cell = n.toFloat() / grid
+        // One jittered seed per grid cell; a squarish metric gives slab-like polygons instead of round Voronoi cells.
+        val sx = FloatArray(grid * grid)
+        val sy = FloatArray(grid * grid)
+        for (j in 0 until grid) for (i in 0 until grid) {
+            sx[j * grid + i] = (i + 0.2f + 0.6f * TileNoise.hash(i, j, s + 3L)) * cell
+            sy[j * grid + i] = (j + 0.2f + 0.6f * TileNoise.hash(i, j, s + 5L)) * cell
+        }
+        fun wrapD(a: Float, b: Float): Float {
+            var d = kotlin.math.abs(a - b)
+            if (d > n / 2f) d = n - d
+            return d
+        }
+        val id = IntArray(n * n)
+        for (py in 0 until n) for (px in 0 until n) {
+            val ci = ((px + 0.5f) / cell).toInt()
+            val cj = ((py + 0.5f) / cell).toInt()
+            var best = Float.MAX_VALUE
+            var bestId = 0
+            for (dj in -1..1) for (di in -1..1) {
+                val i = ((ci + di) % grid + grid) % grid
+                val j = ((cj + dj) % grid + grid) % grid
+                val k = j * grid + i
+                val dx = wrapD(px + 0.5f, sx[k])
+                val dy = wrapD(py + 0.5f, sy[k])
+                // Each slab is a little wider or taller than its neighbours.
+                val ax = 0.8f + 0.4f * TileNoise.hash(i, j, s + 7L)
+                val d = maxOf(dx * ax, dy * (2f - ax)) * 0.7f + kotlin.math.sqrt(dx * dx + dy * dy) * 0.3f
+                if (d < best) { best = d; bestId = k }
+            }
+            id[py * n + px] = bestId
+        }
+        fun at(x: Int, y: Int) = id[((y % n + n) % n) * n + ((x % n + n) % n)]
+        fun mortar(x: Int, y: Int): Boolean { val v = at(x, y); return v != at(x + 1, y) || v != at(x, y + 1) }
+        for (py in 0 until n) for (px in 0 until n) {
+            val k = at(px, py)
+            val tint = TileNoise.hash(k, 11, s)
+            val base = when {
+                tint > 0.88f -> hi - 1
+                tint > 0.45f -> hi - 2
+                else -> hi - 3
+            }
+            val wear = TileNoise.wrappedFbm(px.toFloat(), py.toFloat(), period = n, octaves = 3, seed = s + k * 13L)
+            val color = when {
+                mortar(px, py) -> if (TileNoise.hash(px, py, s + 19L) > 0.85f) tone(1) else tone(0)
+                mortar(px - 1, py) || mortar(px, py - 1) -> tone(minOf(base + 1, hi))
+                mortar(px + 1, py) || mortar(px, py + 1) -> tone(base - 1)
+                TileNoise.hash(px, py, s + 23L) > 0.975f -> tone(base - 1)
+                TileNoise.hash(px, py, s + 29L) > 0.988f -> tone(minOf(base + 1, hi))
+                wear > 0.66f && (px + py) % 2 == 0 && py % 2 == 0 -> tone(minOf(base + 1, hi))
+                wear < 0.3f && (px + py) % 2 == 0 && py % 2 == 1 -> tone(base - 1)
+                else -> tone(base)
+            }
+            pm.setPixel(px, py, color)
+        }
+        // A crack across one slab in five: a short wandering line of shadow that stays inside its slab.
+        for (k in 0 until grid * grid) {
+            if (TileNoise.hash(k, 31, s) < 0.8f) continue
+            var x = sx[k]
+            var y = sy[k]
+            val ang = TileNoise.hash(k, 37, s) * 6.2832f
+            val len = (cell * 0.45f).toInt().coerceAtLeast(3)
+            val base = if (TileNoise.hash(k, 11, s) > 0.45f) hi - 2 else hi - 3
+            for (step in 0 until len) {
+                val a = ang + (TileNoise.hash(k, step, s + 41L) - 0.5f) * 1.2f
+                x += cos(a); y += sin(a)
+                val ix = ((x.toInt() % n) + n) % n
+                val iy = ((y.toInt() % n) + n) % n
+                if (at(ix, iy) != k || mortar(ix, iy)) break
+                pm.setPixel(ix, iy, tone(base - 2))
+            }
+        }
     }
 
     private fun drawFlatPlanks(pm: TileImage, spec: MaterialSpec, s: Long) {

@@ -174,10 +174,27 @@ data class MaterialTileSpec(
     val frames: Int = 1,
     val variants: Int = 1,
     val decal: DecalKind? = null,
-    val style: PixelStyle? = null
+    val style: PixelStyle? = null,
+    /** Tone copies `<name>_t1` to `_t<tones>` of every tile of this material (0 to 6; see [com.morgana.tilegen.material.ToneShift]). */
+    val tones: Int = 0,
+    /** How strong the tone copies are (0.01 to 0.3). */
+    val toneAmount: Float = 0.06f,
+    /**
+     * Draw the pattern once across [block] x [block] tiles and cut it (1 to 8; only for patterns in
+     * [com.morgana.tilegen.material.MaterialTileGenerator.BLOCK_PATTERNS]): tile (x, y) of the block is `<name>_b<x>_<y>`,
+     * and (0, 0) is `<name>`. A map builder lays them out by position, so the pattern shows no tile grid.
+     */
+    val block: Int = 1
 ) {
     init {
         if (name.isBlank()) throw SpecException("MaterialTileSpec 'name' must not be blank")
+        if (tones !in 0..com.morgana.tilegen.material.ToneShift.MAX) throw SpecException("Material '$name' tones must be 0..6, got $tones")
+        if (toneAmount !in 0.01f..0.3f) throw SpecException("Material '$name' toneAmount must be 0.01..0.3, got $toneAmount")
+        if (block !in 1..8) throw SpecException("Material '$name' block must be 1..8, got $block")
+        if (block > 1 && pattern !in com.morgana.tilegen.material.MaterialTileGenerator.BLOCK_PATTERNS) {
+            throw SpecException("Material '$name' pattern $pattern cannot be drawn across a block (block must be 1)")
+        }
+        if (block > 1 && (frames > 1 || variants > 1)) throw SpecException("Material '$name' with block > 1 must have 1 frame and 1 variant")
         if ((palette == null) == (inlinePalette == null)) {
             throw SpecException("Material '$name' must specify either 'palette' name or 'inlinePalette'")
         }

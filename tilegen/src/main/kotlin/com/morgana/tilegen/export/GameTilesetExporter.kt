@@ -254,7 +254,8 @@ object GameTilesetExporter {
             fun unitRole(name: String): Role {
                 unitProps[name]?.let { return propRole(it.kind) }
                 if (spec.cliffs.any { name.startsWith(it.name + "_") }) return Role.A4
-                val m = materials[name.replace(Regex("_[vf]\\d+$"), "")] ?: return Role.A5
+                // Variants (_v), frames (_f), block cells (_b<x>_<y>) and tone copies (_t) sit with their material.
+                val m = materials[name.replace(Regex("(_[vft]\\d+|_b\\d+_\\d+)+$"), "")] ?: return Role.A5
                 return when (m.pattern) {
                     MaterialPattern.FLAT_WATER -> Role.A1
                     MaterialPattern.TUFTED_GROUND, MaterialPattern.SMOOTH_GROUND -> Role.A2

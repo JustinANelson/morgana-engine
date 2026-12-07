@@ -297,7 +297,11 @@ object TilesetSpecJson {
         val variants = obj.optInt("variants") ?: 1
         val decal = obj.optString("decal")?.let { parseEnum<DecalKind>(it, "$path.decal") }
         val style = obj.optString("style")?.let { parseEnum<PixelStyle>(it, "$path.style") }
-        return MaterialTileSpec(name, pattern, palette, inlinePalette, accentColor, scale, detail, frames, variants, decal, style)
+        val tones = obj.optInt("tones") ?: 0
+        val toneAmount = obj.optFloat("toneAmount") ?: 0.06f
+        val block = obj.optInt("block") ?: 1
+        return MaterialTileSpec(name, pattern, palette, inlinePalette, accentColor, scale, detail, frames, variants, decal, style,
+            tones, toneAmount, block)
     }
 
     private fun parseAutotile(obj: JsonValue.Obj, idx: Int): AutotileLayerSpec {
@@ -374,6 +378,9 @@ object TilesetSpecJson {
         if (m.variants != 1) parts += "\"variants\": ${m.variants}"
         if (m.decal != null) parts += "\"decal\": ${quote(m.decal.name)}"
         if (m.style != null) parts += "\"style\": ${quote(m.style.name)}"
+        if (m.tones != 0) parts += "\"tones\": ${m.tones}"
+        if (m.toneAmount != 0.06f) parts += "\"toneAmount\": ${m.toneAmount}"
+        if (m.block != 1) parts += "\"block\": ${m.block}"
         append("{${parts.joinToString(", ")}}")
     }
 

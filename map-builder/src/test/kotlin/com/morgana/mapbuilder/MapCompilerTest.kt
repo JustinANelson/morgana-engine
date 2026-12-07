@@ -62,6 +62,27 @@ class MapCompilerTest {
     }
 
     @Test
+    fun `a block tile is laid out by position and tone copies follow a slow noise`() {
+        val cells = (0 until 2).flatMap { by -> (0 until 2).map { bx -> if (bx == 0 && by == 0) "slab" else "slab_b${bx}_$by" } }
+        val tones = (cells + cells.map { "${it}_t1" } + cells.map { "${it}_t2" })
+        val idx = TileIndex.parse(
+            "{\"tiles\": {" + tones.withIndex().joinToString(",") { (i, n) -> "\"$n\": {\"tilesetId\": 4, \"x\": $i, \"y\": 0}" } + "}}"
+        )
+        fun build(scale: Int) = MapCompiler.compile(json.decodeFromString(MapRecipe.serializer(),
+            """{"id": 8, "name": "T", "width": 40, "height": 40, "seed": 3, "base": "s",
+                "terrains": {"s": {"tile": "slab", "toneScaleTiles": $scale}}, "ops": []}"""), idx)
+        val plain = build(0).cells.map { it.layers.getValue(MapLayer.GROUND).srcTileX }
+        for (y in 0 until 40) for (x in 0 until 40) assertEquals((y % 2) * 2 + x % 2, plain[y * 40 + x], "block cell by position")
+        val toned = build(8).cells.map { it.layers.getValue(MapLayer.GROUND).srcTileX }
+        for (y in 0 until 40) for (x in 0 until 40) assertEquals((y % 2) * 2 + x % 2, toned[y * 40 + x] % 4, "tone keeps the block cell")
+        assertEquals(setOf(0, 1, 2), toned.map { it / 4 }.toSet(), "the plain tile and both tones appear")
+        // Slow noise: neighbours mostly share a tone.
+        val same = (0 until 40).sumOf { y -> (0 until 39).count { x -> toned[y * 40 + x] / 4 == toned[y * 40 + x + 1] / 4 } }
+        assertTrue(same > 40 * 39 * 3 / 4, "tones come in patches, got $same")
+        assertThrows<RecipeException> { build(1) }
+    }
+
+    @Test
     fun `blocked terrain blocks and an autotile rounds its edge by neighbour mask while the inside animates`() {
         val m = MapCompiler.compile(recipe("""{"op": "rect", "terrain": "sea", "x": 10, "y": 10, "w": 6, "h": 6}"""), index)
         fun cell(x: Int, y: Int) = m.cells[y * m.width + x]

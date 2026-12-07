@@ -49,6 +49,12 @@ data class MapRecipe(
  * position hash so large areas do not repeat. With [autotile] (an autotile name from the index) the terrain's edges are rounded
  * against the terrains it does not [joins] (itself is always joined; the map edge counts as joined). With [animatedFrames] above
  * 1 the fully surrounded cells animate using the tile's `_f0..` frames.
+ *
+ * When the tile was drawn across a block of tiles (tilegen `block`: `name_b1_0`, `name_b0_1`... exist) each cell takes the
+ * block tile at its world position modulo the block, so the pattern shows no tile grid. With [toneScaleTiles] above 0 and
+ * tone copies in the index (tilegen `tones`: `name_t1`...), each cell takes a tone from a slow noise over the world position
+ * with features about [toneScaleTiles] tiles across, so a large floor drifts warmer, cooler or more worn instead of
+ * repeating; 0 (default) keeps the plain tile.
  */
 @Serializable
 data class TerrainDef(
@@ -58,7 +64,8 @@ data class TerrainDef(
     val alphaAutotile: Boolean = false,
     val joins: List<String> = emptyList(),
     val animatedFrames: Int = 1,
-    val animationSpeedMs: Int = 250
+    val animationSpeedMs: Int = 250,
+    val toneScaleTiles: Int = 0
 )
 
 @Serializable

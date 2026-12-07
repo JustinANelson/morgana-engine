@@ -52,6 +52,8 @@ object TilesetSpecRenderer {
 
         val tiles = mutableListOf<NamedTile>()
         val baseTilesByName = mutableMapOf<String, TileImage>()
+        // Tone copies go after every material, so adding tones never moves a tile that was already on a sheet.
+        val toneTiles = mutableListOf<NamedTile>()
 
         for (mat in spec.materials) {
             val palette = mat.inlinePalette?.toPaletteRamp()
@@ -74,7 +76,18 @@ object TilesetSpecRenderer {
                 return if (rmxp) RmxpFinish.cleanTerrain(decorated, seamless = true) else decorated
             }
 
-            if (mat.frames > 1) {
+            val firstOfMaterial = tiles.size
+            if (mat.block > 1) {
+                // One seamless picture across the block, finished whole so the cut edges match, then cut into tiles.
+                val ts = spec.tileSize
+                val whole = materialGen.generateBlock(mSpec, mat.block)
+                val finished = if (rmxp) RmxpFinish.cleanTerrain(whole, seamless = true) else whole
+                for (by in 0 until mat.block) for (bx in 0 until mat.block) {
+                    val img = finished.crop(bx * ts, by * ts, ts, ts)
+                    tiles += NamedTile(if (bx == 0 && by == 0) mat.name else "${mat.name}_b${bx}_$by", img)
+                    if (bx == 0 && by == 0) baseTilesByName[mat.name] = img
+                }
+            } else if (mat.frames > 1) {
                 val frames = materialGen.generateAnimatedFrames(mSpec, mat.frames)
                 frames.forEachIndexed { idx, frameImg ->
                     val withDecal = maybeDecal(frameImg, spec.seed + idx * 31L)
@@ -99,7 +112,11 @@ object TilesetSpecRenderer {
                 tiles += NamedTile(mat.name, img)
                 baseTilesByName[mat.name] = img
             }
+            for (k in 1..mat.tones) for (t in tiles.subList(firstOfMaterial, tiles.size)) {
+                toneTiles += NamedTile("${t.name}_t$k", com.morgana.tilegen.material.ToneShift.apply(t.image, k, mat.toneAmount))
+            }
         }
+        tiles += toneTiles
 
         for (cliff in spec.cliffs) {
             val top = baseTilesByName[cliff.topMaterial]
