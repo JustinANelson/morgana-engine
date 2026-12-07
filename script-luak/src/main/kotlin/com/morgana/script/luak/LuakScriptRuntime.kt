@@ -59,6 +59,21 @@ class LuakScriptRuntime(
     private val logger = LoggerFactory.getLogger(LuakScriptRuntime::class.java)
 
     private val compiledPrototypes = mutableMapOf<String, Prototype>()
+
+    /**
+     * Each module's load-time globals. Its functions run under these (Luak charges an allocation to the state the running
+     * closure belongs to, not to the per-call globals), so their memory tally must start again with every call; left alone it
+     * kept growing for the life of the server until every hook failed with "not enough memory" and the module was disabled.
+     */
+    private val moduleGlobals = mutableMapOf<String, Globals>()
+
+    /** Starts every module's memory tally again, so the ceiling applies to one call, as it does to the per-call globals. */
+    private fun freshMemory() {
+        for (mg in moduleGlobals.values) {
+            mg.memoryceiling = budget.memoryCeilingBytes
+            mg.startmemorycount()
+        }
+    }
     private val moduleErrors = mutableMapOf<String, Int>()
     private val disabledModules = mutableSetOf<String>()
 
@@ -82,6 +97,7 @@ class LuakScriptRuntime(
         }
 
         compiledPrototypes[moduleId] = proto
+        moduleGlobals[moduleId] = g
 
         // Execute module initialization with the registration table
         val effects = mutableListOf<ScriptEffect>()
@@ -741,6 +757,7 @@ class LuakScriptRuntime(
         g.budget = Budget().apply { this.instructions = instructions }
         g.memoryceiling = budget.memoryCeilingBytes
         g.startmemorycount()
+        freshMemory()
         return try {
             val result = call(worldTable)
             recordSuccess(moduleId)
@@ -773,6 +790,7 @@ class LuakScriptRuntime(
         g.budget = Budget().apply { instructions = budget.commandInstructions }
         g.memoryceiling = budget.memoryCeilingBytes
         g.startmemorycount()
+        freshMemory()
 
         return try {
             val result = fn.call(playerTable, argsTable, worldTable)
@@ -807,6 +825,7 @@ class LuakScriptRuntime(
         g.budget = Budget().apply { instructions = budget.formulaInstructions }
         g.memoryceiling = budget.memoryCeilingBytes
         g.startmemorycount()
+        freshMemory()
 
         return try {
             val result = fn.call(paramsTable, worldTable)
@@ -843,6 +862,7 @@ class LuakScriptRuntime(
         g.budget = Budget().apply { instructions = budget.eventInstructions }
         g.memoryceiling = budget.memoryCeilingBytes
         g.startmemorycount()
+        freshMemory()
 
         return try {
             fn.invoke(LuaValue.varargsOf(arrayOf(playerTable, LuaValue.valueOf(eventId), paramsTable, worldTable)))
@@ -879,6 +899,7 @@ class LuakScriptRuntime(
         g.budget = Budget().apply { instructions = budget.eventInstructions }
         g.memoryceiling = budget.memoryCeilingBytes
         g.startmemorycount()
+        freshMemory()
 
         return try {
             val res = fn.invoke(LuaValue.varargsOf(arrayOf(playerTable, LuaValue.valueOf(eventId), paramsTable, worldTable)))
@@ -913,6 +934,7 @@ class LuakScriptRuntime(
         g.budget = Budget().apply { instructions = budget.actionInstructions }
         g.memoryceiling = budget.memoryCeilingBytes
         g.startmemorycount()
+        freshMemory()
 
         return try {
             fn.call(LuaValue.valueOf(characterId), paramsTable, worldTable)
@@ -941,6 +963,7 @@ class LuakScriptRuntime(
         g.budget = Budget().apply { instructions = budget.actionInstructions }
         g.memoryceiling = budget.memoryCeilingBytes
         g.startmemorycount()
+        freshMemory()
 
         return try {
             fn.call(LuaValue.valueOf(characterId), worldTable)
@@ -973,6 +996,7 @@ class LuakScriptRuntime(
         g.budget = Budget().apply { instructions = budget.actionInstructions }
         g.memoryceiling = budget.memoryCeilingBytes
         g.startmemorycount()
+        freshMemory()
 
         return try {
             val targetVal = if (targetEntityId != null) LuaValue.valueOf(targetEntityId) else LuaValue.NIL
@@ -1012,6 +1036,7 @@ class LuakScriptRuntime(
         g.budget = Budget().apply { instructions = budget.actionInstructions }
         g.memoryceiling = budget.memoryCeilingBytes
         g.startmemorycount()
+        freshMemory()
 
         return try {
             fn.call(worldTable)
@@ -1047,6 +1072,7 @@ class LuakScriptRuntime(
         g.budget = Budget().apply { instructions = budget.actionInstructions }
         g.memoryceiling = budget.memoryCeilingBytes
         g.startmemorycount()
+        freshMemory()
 
         return try {
             fn.invoke(
@@ -1084,6 +1110,7 @@ class LuakScriptRuntime(
 
     override fun reset() {
         compiledPrototypes.clear()
+        moduleGlobals.clear()
         moduleErrors.clear()
         disabledModules.clear()
         registry.clear()

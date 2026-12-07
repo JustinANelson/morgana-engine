@@ -364,6 +364,25 @@ class LuakSandboxTest {
     }
 
     @Test
+    fun `the memory ceiling applies to each call, not to everything a module has ever allocated`() {
+        // Regression: hooks run under the module's load-time globals, whose tally was never restarted, so a long-running
+        // server crossed the ceiling in total and then failed every call ("not enough memory") until the module was disabled.
+        val runtime = LuakScriptRuntime(budget = ScriptBudget(memoryCeilingBytes = 1L * 1024 * 1024))
+        val world = MockWorldView()
+        val script = """
+            register.command("churn", "Allocates and drops about 200 KB", 0, function(player, args, world)
+                local t = {}
+                for i = 1, 4000 do t[i] = { i, i + 1 } end
+                return true
+            end)
+        """.trimIndent()
+        runtime.loadModule("churn_mod", script, world)
+        val cmd = runtime.registry.getCommand("churn")!!
+        repeat(40) { i -> assertTrue(cmd.handler(world.player, emptyList(), world).handled, "call ${i + 1} still runs") }
+        assertFalse(runtime.isModuleDisabled("churn_mod"))
+    }
+
+    @Test
     fun `circuit breaker disables module after repeated budget exhaustion`() {
         val runtime = LuakScriptRuntime(
             budget = ScriptBudget(commandInstructions = 1_000L)
