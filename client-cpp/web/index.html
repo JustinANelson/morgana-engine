@@ -234,6 +234,59 @@
     #logout-btn {
       grid-column: 1 / -1;
     }
+    /* The Menu: one terminal-style list (every window and the game's own `menu` HUD buttons). */
+    #menu-drawer {
+      grid-template-columns: 1fr;
+      min-width: 190px;
+      gap: 2px;
+      padding: 8px 6px;
+      background: rgba(6, 12, 20, 0.94);
+      border: 1px solid rgba(92, 214, 236, 0.55);
+      border-radius: 4px;
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.18);
+      font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+    }
+    #menu-drawer .menu-head {
+      font-size: 0.66rem;
+      letter-spacing: 0.12em;
+      color: rgba(103, 232, 249, 0.75);
+      padding: 4px 8px 2px;
+    }
+    #menu-drawer button {
+      text-align: left;
+      font-family: inherit;
+      font-size: 0.82rem;
+      padding: 7px 10px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 2px;
+      color: #e6f6ff;
+    }
+    #menu-drawer button::before {
+      content: '> ';
+      color: rgba(103, 232, 249, 0.0);
+    }
+    #menu-drawer button:hover, #menu-drawer button:active {
+      background: rgba(34, 211, 238, 0.14);
+      border-color: rgba(92, 214, 236, 0.45);
+    }
+    #menu-drawer button:hover::before, #menu-drawer button:active::before {
+      color: rgba(103, 232, 249, 0.95);
+    }
+    #menu-drawer button:disabled { opacity: 0.45; }
+    #game-menu { display: contents; }
+    @media (max-height: 560px) {
+      #menu-drawer { grid-template-columns: 1fr 1fr; min-width: 300px; }
+      #menu-drawer .menu-head { grid-column: 1 / -1; }
+      #menu-drawer button { padding: 6px 10px; }
+    }
+    #top-bar #menu-btn {
+      font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+      letter-spacing: 0.06em;
+      border-color: rgba(92, 214, 236, 0.55);
+      background: rgba(6, 12, 20, 0.86);
+      color: #cffafe;
+    }
     #touch-controls {
       position: absolute;
       inset: 0;
@@ -372,9 +425,18 @@
       background: radial-gradient(circle at 35% 30%, rgba(42, 134, 152, 0.90), rgba(18, 62, 78, 0.92));
       border: 2px solid #88d8e8;
     }
+    #btn-tgt { display: none !important; } /* folded into the context button (#btn-use) */
+    #btn-use.ctx-tgt {
+      background: radial-gradient(circle at 35% 30%, rgba(176, 120, 40, 0.90), rgba(86, 52, 14, 0.92));
+      border-color: #f0c060;
+    }
+    #btn-use.ctx-tgt.has-target {
+      border-color: #ff6a5a;
+      box-shadow: 0 0 10px rgba(255, 90, 70, 0.75), 0 4px 14px rgba(0, 0, 0, 0.55);
+    }
     #btn-use {
-      right: 135px;
-      bottom: 125px;
+      right: 164px;
+      bottom: 77px;
       width: 44px;
       height: 44px;
       font-size: 0.68rem;
@@ -480,20 +542,23 @@
     <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 
     <div id="top-bar">
-      <button id="quests-btn" type="button" aria-label="Toggle quest log">Quests</button>
-      <button id="skills-btn" type="button" aria-label="Assign skill slots">Skills</button>
-      <button id="chat-btn" type="button" aria-label="Open chat">Chat</button>
-      <button id="btn-bag" type="button" aria-label="Toggle inventory">Bag</button>
-      <button id="btn-zoom" type="button" aria-label="Cycle camera zoom">Zoom</button>
       <button id="menu-btn" type="button" aria-label="Toggle game menu">Menu</button>
     </div>
 
     <div id="menu-drawer">
-      <button id="char-btn" type="button" aria-label="Toggle character sheet">Char</button>
+      <div class="menu-head">// MENU</div>
+      <button id="btn-bag" type="button" aria-label="Toggle inventory">Items</button>
+      <button id="skills-btn" type="button" aria-label="Assign skill slots">Skills</button>
+      <button id="quests-btn" type="button" aria-label="Toggle quest log">Quests</button>
+      <button id="char-btn" type="button" aria-label="Toggle character sheet">Status</button>
+      <div id="game-menu"></div>
+      <button id="chat-btn" type="button" aria-label="Open chat">Chat</button>
       <button id="map-btn" type="button" aria-label="Toggle world map">Map</button>
-      <button id="social-btn" type="button" aria-label="Toggle social window">Social</button>
+      <button id="social-btn" type="button" aria-label="Toggle social window">Party &amp; Social</button>
       <button id="market-btn" type="button" aria-label="Toggle player market">Market</button>
-      <button id="opts-btn" type="button" aria-label="Toggle settings">Opts</button>
+      <div class="menu-head">// SYSTEM</div>
+      <button id="btn-zoom" type="button" aria-label="Cycle camera zoom">Zoom</button>
+      <button id="opts-btn" type="button" aria-label="Toggle settings">Settings</button>
       <button id="mute-btn" type="button" aria-label="Toggle audio mute">Mute</button>
       <button id="fs-btn" type="button" aria-label="Toggle fullscreen">Fullscreen</button>
       <button id="touch-toggle" type="button" aria-label="Toggle touch controls">Touch</button>
@@ -516,7 +581,7 @@
       </div>
       <div id="touch-actions">
         <button id="btn-pot" class="touch-btn" type="button" aria-label="Quick Slot 1"><img class="skill-icon" alt="" /><span class="skill-lbl">Pot</span><span class="pot-cnt"></span><span class="skill-cd"></span></button>
-        <button id="btn-use" class="touch-btn" type="button" aria-label="Interact or pick up"><span class="skill-lbl">USE</span><span class="key-hint">F</span></button>
+        <button id="btn-use" class="touch-btn" type="button" aria-label="Use, or target the next enemy"><span class="tgt-ico" style="display:none"></span><span class="skill-lbl">USE</span><span class="key-hint">F</span></button>
         <button id="btn-tgt" class="touch-btn" type="button" aria-label="Target next enemy"><span class="tgt-ico"></span><span class="skill-lbl">TGT</span><span class="key-hint">Tab</span></button>
         <button id="btn-skl-1" class="touch-btn radial-skill" type="button" aria-label="Skill 1"><img class="skill-icon" alt="" /><span class="skill-lbl">S1</span><span class="skill-cd"></span></button>
         <button id="btn-skl-2" class="touch-btn radial-skill" type="button" aria-label="Skill 2"><img class="skill-icon" alt="" /><span class="skill-lbl">S2</span><span class="skill-cd"></span></button>
@@ -602,6 +667,29 @@
     const skillBtns = [1, 2, 3, 4, 5].map((n) => document.getElementById(`btn-skl-${n}`));
     const iconUrlCache = new Map();
     let atkHoldTimer = null;
+    let contextAction = 'use';
+    let gameMenuKey = '';
+
+    // The game's HUD buttons marked `menu` (game.json hud), listed in the Menu among the windows.
+    function syncGameMenu(rows) {
+      const key = JSON.stringify(rows);
+      if (key === gameMenuKey) return;
+      gameMenuKey = key;
+      const host = document.getElementById('game-menu');
+      if (!host) return;
+      host.replaceChildren();
+      rows.forEach((row) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = row.l || '?';
+        b.disabled = !row.on;
+        b.addEventListener('click', () => {
+          wasmMod?._morgana_hud_button?.(row.i);
+          closeDrawer();
+        });
+        host.appendChild(b);
+      });
+    }
 
     function stopAtkHold() {
       if (atkHoldTimer) {
@@ -735,7 +823,8 @@
         skillBtns.forEach((btn, i) => {
           if (!btn) return;
           const info = list[i];
-          if (!info || !combat) {
+          // An empty slot (no skill there) takes no room.
+          if (!info || !combat || (!info.icon && !info.l)) {
             btn.style.display = 'none';
             return;
           }
@@ -743,6 +832,15 @@
           applyButtonVisual(btn, info.icon, info.l || `S${i + 1}`, info.cd || 0, info.req || 0);
         });
         btnTgt.classList.toggle('has-target', !!data.tgt);
+        // One context button: Use (talk, pick up) near things to use and in towns, otherwise Target.
+        contextAction = data.ctx === 'tgt' ? 'tgt' : 'use';
+        btnUse.classList.toggle('ctx-tgt', contextAction === 'tgt');
+        btnUse.classList.toggle('has-target', contextAction === 'tgt' && !!data.tgt);
+        const ctxIco = btnUse.querySelector('.tgt-ico');
+        if (ctxIco) ctxIco.style.display = contextAction === 'tgt' ? '' : 'none';
+        const ctxLbl = btnUse.querySelector('.skill-lbl');
+        if (ctxLbl) ctxLbl.textContent = contextAction === 'tgt' ? 'TGT' : 'USE';
+        syncGameMenu(Array.isArray(data.menu) ? data.menu : []);
         if (data.pot && data.pot.icon > 0) {
           btnPot.style.display = 'flex';
           applyButtonVisual(btnPot, data.pot.icon, '', data.pot.cd || 0);
@@ -811,6 +909,7 @@
       closeDrawer();
     });
     chatBtn.addEventListener('click', () => {
+      closeDrawer();
       mobileChat.style.display = 'flex';
       mobileChatInput.focus();
     });
@@ -904,7 +1003,8 @@
     });
     btnUse.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      wasmMod?._morgana_trigger_interact?.();
+      if (contextAction === 'tgt') wasmMod?._morgana_cycle_target?.();
+      else wasmMod?._morgana_trigger_interact?.();
     });
     skillBtns.forEach((btn, i) => {
       btn?.addEventListener('pointerdown', (e) => {
@@ -916,12 +1016,11 @@
       e.preventDefault();
       wasmMod?._morgana_cycle_target?.();
     });
-    btnBag.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
+    btnBag.addEventListener('click', () => {
       wasmMod?._morgana_toggle_inventory?.();
+      closeDrawer();
     });
-    btnZoom.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
+    btnZoom.addEventListener('click', () => {
       wasmMod?._morgana_cycle_zoom?.();
     });
 

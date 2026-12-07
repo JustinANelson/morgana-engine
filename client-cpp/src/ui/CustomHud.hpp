@@ -52,6 +52,7 @@ struct HudButtonDef {
     float width = 64.0f;
     float height = 44.0f;
     std::string color;
+    bool menu = false; // on touch: a row in the Menu instead of a drawn button
 };
 
 struct HudDef {
@@ -125,6 +126,9 @@ std::vector<HudPanelLayout> layoutHud(
     float screenH,
     bool touch
 );
+
+/** The buttons (indexes into HudDef::buttons) that are rows of the touch Menu right now: `menu` set and `showWhen` holding. */
+std::vector<int> menuButtons(const HudDef& def, const HudSourceState& state);
 
 /** Padding between a panel's frame and its widgets. */
 inline constexpr float kHudPanelPadding = 6.0f;

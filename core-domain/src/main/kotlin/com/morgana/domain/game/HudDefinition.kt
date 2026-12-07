@@ -86,7 +86,12 @@ data class HudButton(
     val width: Int = 64,
     val height: Int = 44,
     /** `#rrggbb` tint; empty uses the interface colour. */
-    val color: String = ""
+    val color: String = "",
+    /**
+     * On touch screens the button is not drawn: it is a row in the phone Menu instead (for things used now and then, such
+     * as a notice board). Its `showWhen` and `enableWhen` still apply. Keyboard and mouse layouts draw it as usual.
+     */
+    val menu: Boolean = false
 )
 
 /** The built-in HUD pieces a game can switch off with `hud.hide`. */

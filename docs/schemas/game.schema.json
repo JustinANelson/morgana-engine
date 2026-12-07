@@ -1133,6 +1133,9 @@
                 },
                 "color": {
                     "type": "string"
+                },
+                "menu": {
+                    "type": "boolean"
                 }
             },
             "required": [

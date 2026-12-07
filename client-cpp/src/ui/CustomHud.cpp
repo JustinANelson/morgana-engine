@@ -104,6 +104,7 @@ HudDef parseHud(const nlohmann::json& hud) {
             d.width = num(b, "width", d.width);
             d.height = num(b, "height", d.height);
             d.color = str(b, "color");
+            if (b.contains("menu") && b["menu"].is_boolean()) d.menu = b["menu"].get<bool>();
             def.buttons.push_back(std::move(d));
         }
     }
@@ -177,6 +178,7 @@ std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& s
         for (int i = 0; i < static_cast<int>(def.buttons.size()); ++i) {
             const auto& b = def.buttons[static_cast<std::size_t>(i)];
             if (b.panel != panel.id || !conditionHolds(b.showWhen, state)) continue;
+            if (touch && b.menu) continue; // a Menu row on touch screens
             layout.widgets.push_back(HudWidget{HudWidgetKind::BUTTON, i, 0, 0, b.width, b.height, conditionHolds(b.enableWhen, state)});
         }
         if (layout.widgets.empty()) continue;
@@ -231,6 +233,15 @@ std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& s
             w.y += layout.y + pad;
         }
         out.push_back(std::move(layout));
+    }
+    return out;
+}
+
+std::vector<int> menuButtons(const HudDef& def, const HudSourceState& state) {
+    std::vector<int> out;
+    for (int i = 0; i < static_cast<int>(def.buttons.size()); ++i) {
+        const auto& b = def.buttons[static_cast<std::size_t>(i)];
+        if (b.menu && conditionHolds(b.showWhen, state)) out.push_back(i);
     }
     return out;
 }

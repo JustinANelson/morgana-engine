@@ -265,6 +265,26 @@ static void testPluginWindowLayout() {
     assert(S.texts.size() == 3 && S.texts[1].text == "Gold" && S.texts[2].x > S.texts[1].x);
 }
 
+static void testHudMenuButtons() {
+    // A `menu` button is a row of the touch Menu: left out of the touch layout, drawn on desktop, listed by menuButtons.
+    const auto def = ui::parseHud(nlohmann::json::parse(R"({
+        "panels": [{"id": "p", "anchor": "left"}],
+        "buttons": [
+            {"id": "board", "panel": "p", "label": "Board", "action": "command:/board", "menu": true, "showWhen": "town"},
+            {"id": "go", "panel": "p", "label": "Go", "action": "command:/go"}
+        ]
+    })"));
+    assert(def.buttons.size() == 2 && def.buttons[0].menu && !def.buttons[1].menu);
+    ui::HudSourceState st;
+    auto touch = ui::layoutHud(def, st, 800.0f, 400.0f, true);
+    assert(touch.size() == 1 && touch[0].widgets.size() == 1 && touch[0].widgets[0].index == 1);
+    auto desk = ui::layoutHud(def, st, 800.0f, 400.0f, false);
+    assert(desk.size() == 1 && desk[0].widgets.size() == 2);
+    assert(ui::menuButtons(def, st) == std::vector<int>{0});
+    st.combat = true; // `showWhen: town` no longer holds
+    assert(ui::menuButtons(def, st).empty());
+}
+
 static void testCustomHud() {
     // The format of docs/GAME_DEFINITION.md section 12, as Project Fragment uses it.
     const auto def = ui::parseHud(nlohmann::json::parse(R"({
@@ -1521,6 +1541,7 @@ int main() {
     testPaperdollComposer();
     testSkillButtonLabel();
     testCustomHud();
+    testHudMenuButtons();
     testPluginWindowLayout();
     testTiltProjection();
     testTrevenaDataLoad();
