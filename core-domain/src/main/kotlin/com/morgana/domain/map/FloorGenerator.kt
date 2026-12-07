@@ -131,7 +131,8 @@ data class FloorGenerator(
 
 /**
  * One look a [FloorGenerator] can wear ([FloorGenerator.themes]). Every field is optional: null keeps the template's own.
- * [ambientLightHex] and [bgmTrackId] replace the template map's lighting and music on the generated floor.
+ * [ambientLightHex] and [bgmTrackId] replace the template map's lighting and music on the generated floor, and [weather]
+ * with [weatherIntensity] its fixed weather (shown in games without weather zones, indoors too: snow, rain, ash or fog).
  */
 @Serializable
 data class FloorTheme(
@@ -150,7 +151,10 @@ data class FloorTheme(
     val loot: List<WeightedLoot>? = null,
     val bossNpcId: Int? = null,
     val ambientLightHex: String? = null,
-    val bgmTrackId: String? = null
+    val bgmTrackId: String? = null,
+    val weather: WeatherType? = null,
+    /** 0 to 1; null keeps the template's. */
+    val weatherIntensity: Float? = null
 )
 
 /**
@@ -447,6 +451,7 @@ object FloorGeneration {
         g.themes.forEachIndexed { t, theme ->
             fun badT(field: String, msg: String) = bad("themes/$t/$field", msg)
             theme.decorations?.forEachIndexed { i, d -> if (d.weight < 1) badT("decorations/$i/weight", "weight must be at least 1") }
+            theme.weatherIntensity?.let { if (it !in 0f..1f) badT("weatherIntensity", "weatherIntensity must be 0 to 1") }
             theme.floorVariants?.forEachIndexed { i, d -> if (d.weight < 1) badT("floorVariants/$i/weight", "weight must be at least 1") }
             theme.wallSet?.let { wallSetProblems(it) { f, m -> badT("wallSet/$f", m) } }
             theme.monsters?.forEachIndexed { i, m -> if (m.weight < 1) badT("monsters/$i/weight", "weight must be at least 1") }

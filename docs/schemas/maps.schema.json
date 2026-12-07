@@ -983,6 +983,33 @@
                             "type": "null"
                         }
                     ]
+                },
+                "weather": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "NONE",
+                                "RAIN",
+                                "SNOW",
+                                "FOG",
+                                "ASH"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "weatherIntensity": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [],

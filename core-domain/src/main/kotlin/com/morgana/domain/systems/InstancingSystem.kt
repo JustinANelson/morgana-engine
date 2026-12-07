@@ -52,7 +52,9 @@ internal fun themedFloorTemplate(template: MapDefinition, opener: CharacterState
     return template.copy(
         generator = g.withTheme(theme),
         ambientLightHex = theme.ambientLightHex ?: template.ambientLightHex,
-        bgmTrackId = theme.bgmTrackId ?: template.bgmTrackId
+        bgmTrackId = theme.bgmTrackId ?: template.bgmTrackId,
+        weather = theme.weather ?: template.weather,
+        weatherIntensity = theme.weatherIntensity ?: template.weatherIntensity
     )
 }
 

@@ -11,6 +11,7 @@ import com.morgana.domain.map.FloorGenerator
 import com.morgana.domain.map.FloorTheme
 import com.morgana.domain.map.MapCell
 import com.morgana.domain.map.MapDefinition
+import com.morgana.domain.map.WeatherType
 import com.morgana.domain.map.MapLayer
 import com.morgana.domain.map.MapMoral
 import com.morgana.domain.map.TileAttribute
@@ -32,7 +33,8 @@ class FloorThemeTest {
         monsters = listOf(WeightedSpawn(10, 1)), monstersPerRoomMin = 1, monstersPerRoomMax = 1,
         nextMapId = 0, exitMapId = 1, exitX = 5, exitY = 6,
         themes = listOf(
-            FloorTheme(name = "Frozen", wallTile = iceWall, monsters = listOf(WeightedSpawn(11, 1)), ambientLightHex = "#88CCFF", bgmTrackId = "ice"),
+            FloorTheme(name = "Frozen", wallTile = iceWall, monsters = listOf(WeightedSpawn(11, 1)), ambientLightHex = "#88CCFF", bgmTrackId = "ice",
+                weather = WeatherType.SNOW, weatherIntensity = 0.8f),
             FloorTheme(name = "Plain")
         ),
         themeVariable = "area_theme"
@@ -66,7 +68,7 @@ class FloorThemeTest {
     private fun WorldSimulation.floor(): MapDefinition = maps[players["h1"]!!.position.mapId]!!
 
     @Test
-    fun `the theme the variable picks changes walls, monsters, light and music`() {
+    fun `the theme the variable picks changes walls, monsters, light, music and weather`() {
         val themed = world(1)
         val plain = world(null)
         val tf = themed.floor()
@@ -76,6 +78,9 @@ class FloorThemeTest {
         assertEquals("ice", tf.bgmTrackId)
         assertEquals("#FFFFFF", pf.ambientLightHex)
         assertEquals("dungeon", pf.bgmTrackId)
+        assertEquals(WeatherType.SNOW, tf.weather)
+        assertEquals(0.8f, tf.weatherIntensity)
+        assertEquals(WeatherType.NONE, pf.weather)
         assertEquals(setOf(11), themed.mapNpcs[tf.id].orEmpty().map { it.npcId }.toSet())
         assertEquals(setOf(10), plain.mapNpcs[pf.id].orEmpty().map { it.npcId }.toSet())
         assertTrue(tf.cells.any { it.layers[MapLayer.GROUND] == iceWall || it.layers.values.contains(iceWall) }, "themed walls are used")
