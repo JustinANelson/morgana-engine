@@ -270,6 +270,12 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     out.moral = j.value("moral", std::string("SAFE_ZONE"));
     out.indoors = j.value("isIndoors", false);
     if (j.contains("walls") && j["walls"].is_object()) out.wallFaceRows = std::clamp(j["walls"].value("faceRows", 2), 1, 3);
+    if (j.contains("motes") && j["motes"].is_object()) {
+        const auto& m = j["motes"];
+        out.motesStyle = m.value("style", std::string("data"));
+        out.motesColorHex = m.value("colorHex", out.motesColorHex);
+        out.motesDensity = std::clamp(m.value("density", 0.5f), 0.0f, 1.0f);
+    }
     if (j.contains("lights") && j["lights"].is_array()) {
         for (const auto& jl : j["lights"]) {
             if (!jl.is_object()) continue;
@@ -425,6 +431,9 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map) {
         {"moral", map.moral}
     };
     if (map.wallFaceRows > 0) j["walls"] = {{"faceRows", map.wallFaceRows}};
+    if (!map.motesStyle.empty()) {
+        j["motes"] = {{"style", map.motesStyle}, {"colorHex", map.motesColorHex}, {"density", map.motesDensity}};
+    }
     if (map.indoors) j["isIndoors"] = true;
 
     if (!map.lights.empty()) {

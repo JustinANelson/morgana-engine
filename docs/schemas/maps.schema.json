@@ -145,6 +145,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "motes": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.MapMotes"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -1020,6 +1030,32 @@
                             "type": "null"
                         }
                     ]
+                },
+                "motes": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.MapMotes"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.map.MapMotes": {
+            "type": "object",
+            "properties": {
+                "style": {
+                    "type": "string"
+                },
+                "colorHex": {
+                    "type": "string"
+                },
+                "density": {
+                    "type": "number"
                 }
             },
             "required": [],

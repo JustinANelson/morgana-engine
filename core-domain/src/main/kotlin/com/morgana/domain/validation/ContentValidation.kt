@@ -259,6 +259,9 @@ object ContentValidator {
             if (game.arena?.mapId == m.id && !m.instanced) {
                 error(col, m.id, "/instanced", "arena_not_instanced", "The arena map must be instanced so every match gets its own copy")
             }
+            m.motes?.let { mo ->
+                com.morgana.domain.map.MapMotes.problems(mo).forEach { (f, msg) -> error(col, m.id, "/motes/$f", "invalid_motes", msg) }
+            }
             m.walls?.let { w ->
                 if (w.faceRows !in com.morgana.domain.map.MapWalls.FACE_ROWS) {
                     error(col, m.id, "/walls/faceRows", "out_of_range", "faceRows must be 1 to 3")

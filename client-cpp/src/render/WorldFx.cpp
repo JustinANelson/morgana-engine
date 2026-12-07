@@ -121,4 +121,79 @@ float mapTransitionDurationMs(int style) {
 
 unsigned fxHash(unsigned a, unsigned b) { return hash2(a, b); }
 
+MoteStyle moteStyleFrom(const std::string& style, const std::string& colorHex, float density) {
+    MoteStyle m;
+    if (style == "data") m.kind = MoteStyle::DATA;
+    else if (style == "embers") m.kind = MoteStyle::EMBERS;
+    else if (style == "dust") m.kind = MoteStyle::DUST;
+    else if (style == "fireflies") m.kind = MoteStyle::FIREFLIES;
+    const AuraStyle colour = auraStyleFrom("halo", colorHex, 40, 1, 3, 1000);
+    m.r = colour.r;
+    m.g = colour.g;
+    m.b = colour.b;
+    m.density = std::clamp(density, 0.0f, 1.0f);
+    return m;
+}
+
+void moteRects(const MoteStyle& motes, float width, float height, std::uint64_t nowMs, float px, std::vector<MoteRect>& out) {
+    if (motes.kind == MoteStyle::DEFAULT || width <= 0.0f || height <= 0.0f || motes.density <= 0.0f) return;
+    const int count = 10 + static_cast<int>(std::lround(motes.density * 70.0f));
+    const float t = static_cast<float>(nowMs % 3600000ULL) * 0.001f; // seconds, wrapped hourly
+    const float p = std::max(1.0f, std::round(px));
+    auto wrap = [](float v, float span) { const float m = std::fmod(v, span); return m < 0.0f ? m + span : m; };
+    for (int i = 0; i < count; ++i) {
+        const unsigned h = hash2(static_cast<unsigned>(i), 911u);
+        const float fx = static_cast<float>(h % 10007u) / 10007.0f;
+        const float fy = static_cast<float>((h >> 8) % 10009u) / 10009.0f;
+        const float phase = static_cast<float>((h >> 4) % 628u) * 0.01f;
+        const float speed = 0.6f + static_cast<float>((h >> 12) % 100u) / 100.0f; // 0.6 .. 1.6
+        switch (motes.kind) {
+            case MoteStyle::DATA: {
+                // Rising bits; a third are short columns of bits (a "binary" streak), each bit blinking on and off.
+                float x = fx * width;
+                const float y = wrap(fy * height - t * 14.0f * speed * p, height);
+                const float slot = std::floor(t * 0.5f + phase);
+                if (hash2(static_cast<unsigned>(i), static_cast<unsigned>(slot)) % 23u == 0u) x += 6.0f * p; // a glitch step
+                const bool column = (h % 3u) == 0u;
+                const int bits = column ? 3 + static_cast<int>(h % 3u) : 1;
+                for (int b = 0; b < bits; ++b) {
+                    const float on = std::sin(t * (2.0f + speed) + phase + static_cast<float>(b) * 1.9f);
+                    if (column && on < -0.2f) continue; // a 0 in the column
+                    const float a = 0.35f + 0.45f * (0.5f + 0.5f * on);
+                    out.push_back(MoteRect{x, y + static_cast<float>(b) * 3.0f * p, 2.0f * p, 2.0f * p, a});
+                }
+                break;
+            }
+            case MoteStyle::EMBERS: {
+                const float life = wrap(t * 0.35f * speed + phase, 1.0f); // 0 born .. 1 gone
+                const float x = wrap(fx * width + std::sin(t * 1.3f + phase) * 10.0f * p + life * 14.0f * p, width);
+                const float y = wrap(fy * height - life * height * 0.35f, height);
+                out.push_back(MoteRect{x, y, 2.0f * p, 2.0f * p, (1.0f - life) * (0.6f + 0.4f * std::sin(t * 9.0f + phase))});
+                break;
+            }
+            case MoteStyle::DUST: {
+                const float x = wrap(fx * width + t * 6.0f * speed * p + std::sin(t * 0.4f + phase) * 12.0f * p, width);
+                const float y = wrap(fy * height + std::cos(t * 0.3f + phase) * 10.0f * p + t * 2.0f * p, height);
+                out.push_back(MoteRect{x, y, p, p, 0.25f + 0.2f * std::sin(t * 0.8f + phase)});
+                break;
+            }
+            case MoteStyle::FIREFLIES: {
+                const float x = wrap(fx * width + std::sin(t * 0.5f * speed + phase) * 30.0f * p, width);
+                const float y = wrap(fy * height + std::cos(t * 0.4f * speed + phase * 1.3f) * 22.0f * p, height);
+                const float pulse = std::max(0.0f, std::sin(t * 2.4f * speed + phase));
+                out.push_back(MoteRect{x, y, 2.0f * p, 2.0f * p, 0.15f + 0.75f * pulse});
+                break;
+            }
+            default: break;
+        }
+    }
+    // Each particle gets a faint halo one particle-size wider on every side, so it reads on pale ground too.
+    const std::size_t cores = out.size();
+    for (std::size_t i = 0; i < cores; ++i) {
+        MoteRect& m = out[i];
+        m.alpha = std::clamp(m.alpha * 1.25f, 0.0f, 1.0f);
+        out.push_back(MoteRect{m.x - m.w * 0.5f, m.y - m.h * 0.5f, m.w * 2.0f, m.h * 2.0f, m.alpha * 0.3f});
+    }
+}
+
 } // namespace morgana::render

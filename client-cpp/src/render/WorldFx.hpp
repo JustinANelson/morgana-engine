@@ -38,6 +38,30 @@ int mapTransitionFrom(const std::string& name);
 /** How long a map transition of [style] lasts, in milliseconds (0 for none). */
 float mapTransitionDurationMs(int style);
 
+/** A map's ambient particles (`motes`). */
+struct MoteStyle {
+    enum Kind { DEFAULT = 0, DATA = 1, EMBERS = 2, DUST = 3, FIREFLIES = 4 };
+    int kind = DEFAULT;
+    std::uint8_t r = 127, g = 212, b = 255;
+    float density = 0.5f;
+};
+
+/** Reads a map's `motes` fields; an empty or unknown style is DEFAULT (the client's own day motes and night fireflies). */
+MoteStyle moteStyleFrom(const std::string& style, const std::string& colorHex, float density);
+
+/** One particle on the screen this frame: a filled box [w] x [h] at ([x], [y]) with opacity [alpha] (0..1). */
+struct MoteRect {
+    float x = 0.0f, y = 0.0f, w = 1.0f, h = 1.0f;
+    float alpha = 1.0f;
+};
+
+/**
+ * The particles of [motes] on a [width] x [height] screen at [nowMs], [px] screen pixels to a world pixel (their size): 10 to
+ * 80 of them by density. Data bits rise slowly and flicker, some as short binary columns, and now and then one jumps sideways
+ * (a glitch); embers rise faster and fade; dust drifts; fireflies wander and pulse. Positions wrap around the screen.
+ */
+void moteRects(const MoteStyle& motes, float width, float height, std::uint64_t nowMs, float px, std::vector<MoteRect>& out);
+
 /** A small stable hash, for placing effect pieces the same way every frame. */
 unsigned fxHash(unsigned a, unsigned b);
 

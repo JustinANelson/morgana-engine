@@ -350,6 +350,32 @@ static void testWorldFx() {
     assert(render::mapTransitionFrom("data") == 2 && render::mapTransitionFrom("fade") == 1 && render::mapTransitionFrom("wipe") == 0);
     assert(render::mapTransitionDurationMs(0) == 0.0f && render::mapTransitionDurationMs(2) > render::mapTransitionDurationMs(1));
 
+    // Motes: none for the default style, 10..80 particles by density, on screen, moving over time.
+    std::vector<render::MoteRect> m0, m1;
+    render::moteRects(render::moteStyleFrom("", "#FFFFFF", 1.0f), 800.0f, 450.0f, 0, 2.0f, m0);
+    assert(m0.empty());
+    for (const char* style : {"data", "embers", "dust", "fireflies"}) {
+        m0.clear();
+        m1.clear();
+        const auto ms = render::moteStyleFrom(style, "#FF8800", 0.5f);
+        assert(ms.kind != render::MoteStyle::DEFAULT && ms.r == 255 && ms.g == 136);
+        render::moteRects(ms, 800.0f, 450.0f, 1000, 2.0f, m0);
+        render::moteRects(ms, 800.0f, 450.0f, 3000, 2.0f, m1);
+        assert(!m0.empty() && m0.size() <= 45 * 5 * 2);
+        for (const auto& r : m0) {
+            assert(r.x >= -4.0f && r.x <= 800.0f + 12.0f && r.y >= -4.0f && r.y <= 450.0f + 30.0f);
+            assert(r.alpha >= 0.0f && r.alpha <= 1.0f);
+        }
+        assert(std::abs(m0[0].x - m1[0].x) + std::abs(m0[0].y - m1[0].y) > 0.5f);
+    }
+    std::vector<render::MoteRect> thin, thick;
+    render::moteRects(render::moteStyleFrom("dust", "#FFFFFF", 0.0f), 800.0f, 450.0f, 0, 1.0f, thin);
+    render::moteRects(render::moteStyleFrom("dust", "#FFFFFF", 1.0f), 800.0f, 450.0f, 0, 1.0f, thick);
+    assert(thin.empty() && thick.size() == 160); // 80 particles, each with its halo
+    const auto motesMap = world::parseMapDefinition(nlohmann::json{{"id", 1}, {"name", "P"}, {"width", 1}, {"height", 1},
+        {"motes", {{"style", "data"}, {"colorHex", "#112233"}, {"density", 0.25}}}});
+    assert(motesMap.motesStyle == "data" && motesMap.motesColorHex == "#112233" && motesMap.motesDensity == 0.25f);
+
     // An NPC's aura and a game's transition are read from content.
     const auto game = world::parseGameMetadata(nlohmann::json{{"ui", {{"mapTransition", "data"}}}});
     assert(game.mapTransition == "data");

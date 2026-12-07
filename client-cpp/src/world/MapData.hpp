@@ -126,6 +126,10 @@ struct MapDefinition {
     /** `walls.faceRows`: how many rows of a wall are its face (1 to 3), so a tilted camera can raise walls; 0 = flat. */
     int wallFaceRows = 0;
     bool indoors = false; // `isIndoors`: interiors and dungeons (no sky; the far side fades to dark)
+    /** `motes`: ambient particles (`data`, `embers`, `dust`, `fireflies`); style empty for the client's default motes. */
+    std::string motesStyle;
+    std::string motesColorHex = "#7FD4FF";
+    float motesDensity = 0.5f;
 
     bool operator==(const MapDefinition&) const = default;
     const MapCell* cellAt(int x, int y) const;

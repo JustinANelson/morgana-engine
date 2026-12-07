@@ -184,6 +184,9 @@ private:
                            const std::vector<StandingCard>& cards, std::size_t& next, float untilWorldY,
                            float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras);
 
+    /** The map's own ambient particles (`motes`) over a [w] x [h] screen, [px] screen pixels to a world pixel; false if it has none. */
+    bool drawMapMotes(SDL_Renderer* renderer, const world::MapDefinition& map, float w, float h, std::uint64_t nowMs, float px);
+
     /** Floating combat text, drawn upright over where [toScreen] puts a character's feet (screen pixels, scale k). */
     void drawFloatingTexts(SDL_Renderer* renderer, const world::MapDefinition& map, const world::SpriteProfile& spriteProfile,
                            const RenderWorldExtras& extras,

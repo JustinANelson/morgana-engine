@@ -154,7 +154,9 @@ data class FloorTheme(
     val bgmTrackId: String? = null,
     val weather: WeatherType? = null,
     /** 0 to 1; null keeps the template's. */
-    val weatherIntensity: Float? = null
+    val weatherIntensity: Float? = null,
+    /** Ambient particles on the generated floor (see [MapMotes]); null keeps the template's. */
+    val motes: MapMotes? = null
 )
 
 /**
@@ -457,6 +459,7 @@ object FloorGeneration {
             fun badT(field: String, msg: String) = bad("themes/$t/$field", msg)
             theme.decorations?.forEachIndexed { i, d -> if (d.weight < 1) badT("decorations/$i/weight", "weight must be at least 1") }
             theme.weatherIntensity?.let { if (it !in 0f..1f) badT("weatherIntensity", "weatherIntensity must be 0 to 1") }
+            theme.motes?.let { mo -> MapMotes.problems(mo).forEach { (f, msg) -> badT("motes/$f", msg) } }
             theme.floorVariants?.forEachIndexed { i, d -> if (d.weight < 1) badT("floorVariants/$i/weight", "weight must be at least 1") }
             theme.wallSet?.let { wallSetProblems(it) { f, m -> badT("wallSet/$f", m) } }
             theme.monsters?.forEachIndexed { i, m -> if (m.weight < 1) badT("monsters/$i/weight", "weight must be at least 1") }

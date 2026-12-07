@@ -97,7 +97,8 @@ class PackedMapTest {
         val map = MapDefinition(
             id = 8, name = "Guild Hall", instanced = true, instanceOwner = com.morgana.domain.map.InstanceOwner.GUILD,
             scaling = com.morgana.domain.map.InstanceScaling(hpPercentPerMember = 40, tiers = listOf(com.morgana.domain.map.DifficultyTier("Hard", hpPercent = 150))),
-            worldX = 24, worldY = -18, walls = com.morgana.domain.map.MapWalls(faceRows = 2)
+            worldX = 24, worldY = -18, walls = com.morgana.domain.map.MapWalls(faceRows = 2),
+            motes = com.morgana.domain.map.MapMotes(style = "embers", colorHex = "#FF8844", density = 0.3f)
         )
         assertEquals(map, roundTrip(map))
     }

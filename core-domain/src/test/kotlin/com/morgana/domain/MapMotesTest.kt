@@ -1,0 +1,27 @@
+package com.morgana.domain
+
+import com.morgana.domain.game.MorganaClassic
+import com.morgana.domain.map.MapDefinition
+import com.morgana.domain.map.MapMotes
+import com.morgana.domain.validation.ContentCatalog
+import com.morgana.domain.validation.ContentValidator
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class MapMotesTest {
+    private fun issues(m: MapMotes?) = ContentValidator.validate(
+        ContentCatalog(maps = mapOf(1 to MapDefinition(id = 1, name = "Plaza", motes = m))), MorganaClassic.COMPILED.definition
+    ).issues.map { it.pointer }
+
+    @Test
+    fun `valid motes pass and a map without them is unchanged`() {
+        assertTrue(issues(null).none { it.startsWith("/motes") })
+        for (style in MapMotes.STYLES) assertTrue(issues(MapMotes(style = style)).none { it.startsWith("/motes") }, style)
+    }
+
+    @Test
+    fun `bad motes are reported field by field`() {
+        val bad = issues(MapMotes(style = "bubbles", colorHex = "#12", density = 2f))
+        for (f in listOf("style", "colorHex", "density")) assertTrue("/motes/$f" in bad, "$f: $bad")
+    }
+}

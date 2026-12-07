@@ -352,7 +352,9 @@ data class MapDefinition(
      * How the map's walls are drawn, so a client with a tilted camera can raise them (see [MapWalls]). Generated floors
      * with a wall face set it themselves; null (default): walls lie flat like any tile.
      */
-    val walls: MapWalls? = null
+    val walls: MapWalls? = null,
+    /** Ambient particles drifting over the map (data bits, embers, dust, fireflies); null keeps the client's default motes. */
+    val motes: MapMotes? = null
 ) {
     init {
         require(width in 5..256) { "Map width must be between 5 and 256 (got $width)" }
@@ -436,6 +438,33 @@ data class MapDefinition(
 data class MapWalls(val faceRows: Int = 2) {
     companion object {
         val FACE_ROWS = 1..3
+    }
+}
+
+/**
+ * Ambient particles a client draws over a map, purely for mood. [style]: [DATA] (small glyph bits and binary columns rising and
+ * flickering, for digital places), [EMBERS] (sparks rising and fading), [DUST] (slow pale specks) or [FIREFLIES] (pulsing lights);
+ * [colorHex] `#RRGGBB`; [density] 0 (none) to 1 (thick).
+ */
+@Serializable
+data class MapMotes(
+    val style: String = DATA,
+    val colorHex: String = "#7FD4FF",
+    val density: Float = 0.5f
+) {
+    companion object {
+        const val DATA = "data"
+        const val EMBERS = "embers"
+        const val DUST = "dust"
+        const val FIREFLIES = "fireflies"
+        val STYLES = listOf(DATA, EMBERS, DUST, FIREFLIES)
+
+        /** What is wrong with [m], as (field, message) pairs; empty when it is valid. */
+        fun problems(m: MapMotes): List<Pair<String, String>> = buildList {
+            if (m.style !in STYLES) add("style" to "style must be one of ${STYLES.joinToString()}")
+            if (!Regex("^#[0-9a-fA-F]{6}$").matches(m.colorHex)) add("colorHex" to "Expected #RRGGBB, got '${m.colorHex}'")
+            if (m.density !in 0f..1f) add("density" to "density must be 0 to 1")
+        }
     }
 }
 

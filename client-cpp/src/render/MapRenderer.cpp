@@ -669,6 +669,8 @@ void MapRenderer::render(
         }
     }
 
+    drawMapMotes(renderer, map, W, H, nowMs, scale);
+
     // Text and markers stand upright over the tilted world instead of lying on it.
     const float pScale = scale;
     const float pCamX = camX, pCamY = camY;
@@ -709,6 +711,22 @@ SDL_Texture* MapRenderer::ensureTarget(SDL_Renderer* renderer, SDL_Texture*& tex
         SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
     }
     return tex;
+}
+
+bool MapRenderer::drawMapMotes(SDL_Renderer* renderer, const world::MapDefinition& map, float w, float h, std::uint64_t nowMs,
+                               float px) {
+    const MoteStyle style = moteStyleFrom(map.motesStyle, map.motesColorHex, map.motesDensity);
+    if (style.kind == MoteStyle::DEFAULT) return false;
+    std::vector<MoteRect> motes;
+    moteRects(style, w, h, nowMs, px, motes);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+    for (const MoteRect& m : motes) {
+        SDL_SetRenderDrawColor(renderer, style.r, style.g, style.b, static_cast<Uint8>(m.alpha * 255.0f));
+        SDL_FRect r{std::round(m.x), std::round(m.y), m.w, m.h};
+        SDL_RenderFillRect(renderer, &r);
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    return true;
 }
 
 void MapRenderer::drawWarped(SDL_Renderer* renderer, SDL_Texture* texture, float w, float h, const TiltProjection& proj,
@@ -1592,8 +1610,15 @@ void MapRenderer::renderFlat(
         SDL_RenderFillRect(renderer, &screenRect);
     }
 
-    // Gentle drifting ambient motes (sun-motes by day, pulsing fireflies at night)
-    if (map.weather.empty() || map.weather == "NONE" || map.weather == "CLEAR") {
+    // The map's own ambient particles (`motes`), glowing over everything below. Tilted, render() draws them on the screen
+    // after the warp instead (here they would be spread over the much larger flat picture).
+    if (!map.motesStyle.empty()) {
+        if (standingMap_ == nullptr) {
+            drawMapMotes(renderer, map, static_cast<float>(screenWidth), static_cast<float>(screenHeight), nowMs, scale);
+        }
+    }
+    // Gentle drifting ambient motes (sun-motes by day, pulsing fireflies at night) when the map names none of its own
+    else if (map.weather.empty() || map.weather == "NONE" || map.weather == "CLEAR") {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         const float tSec = static_cast<float>(nowMs) * 0.001f;
         const bool fireflies = (night > 0.25f);
