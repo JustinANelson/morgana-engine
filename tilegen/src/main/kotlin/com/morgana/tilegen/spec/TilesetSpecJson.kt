@@ -61,6 +61,24 @@ object TilesetSpecJson {
             parseProp(pObj, idx)
         } ?: emptyList()
 
+        val stamps = root.optArr("stamps")?.items?.mapIndexed { idx, item ->
+            val o = item as? JsonValue.Obj ?: throw SpecException("stamps[$idx] must be a JSON object")
+            val path = "stamps[$idx]"
+            StampSpec(
+                name = o.reqString("name", path),
+                kind = o.optString("kind")?.let { parseEnum<com.morgana.tilegen.structure.StampKind>(it, "$path.kind") }
+                    ?: com.morgana.tilegen.structure.StampKind.RADIAL_PAVING,
+                widthTiles = o.optInt("widthTiles") ?: throw SpecException("$path.widthTiles is required"),
+                heightTiles = o.optInt("heightTiles") ?: throw SpecException("$path.heightTiles is required"),
+                palette = o.reqString("palette", path),
+                bandPalette = o.optString("bandPalette"),
+                accentColor = o.optString("accentColor") ?: "#84EBDA",
+                ringWidth = o.optFloat("ringWidth") ?: 13f,
+                stoneLength = o.optFloat("stoneLength") ?: 15f,
+                centerRadius = o.optFloat("centerRadius") ?: 28f
+            )
+        } ?: emptyList()
+
         return TilesetSpec(
             name = name,
             seed = seed,
@@ -72,6 +90,7 @@ object TilesetSpecJson {
             autotiles = autotiles,
             cliffs = cliffs,
             props = props,
+            stamps = stamps,
             finish = finish
         )
     }
@@ -133,6 +152,22 @@ object TilesetSpecJson {
             spec.props.forEachIndexed { idx, p ->
                 val comma = if (idx < spec.props.lastIndex) "," else ""
                 append("    ${propToJson(p)}$comma\n")
+            }
+            append("  ]")
+        }
+
+        if (spec.stamps.isNotEmpty()) {
+            append(",\n  \"stamps\": [\n")
+            spec.stamps.forEachIndexed { idx, st ->
+                val comma = if (idx < spec.stamps.lastIndex) "," else ""
+                val parts = mutableListOf("\"name\": ${quote(st.name)}", "\"kind\": ${quote(st.kind.name)}",
+                    "\"widthTiles\": ${st.widthTiles}", "\"heightTiles\": ${st.heightTiles}", "\"palette\": ${quote(st.palette)}")
+                if (st.bandPalette != null) parts += "\"bandPalette\": ${quote(st.bandPalette)}"
+                parts += "\"accentColor\": ${quote(st.accentColor)}"
+                parts += "\"ringWidth\": ${st.ringWidth}"
+                parts += "\"stoneLength\": ${st.stoneLength}"
+                parts += "\"centerRadius\": ${st.centerRadius}"
+                append("    {${parts.joinToString(", ")}}$comma\n")
             }
             append("  ]")
         }

@@ -303,6 +303,14 @@ data class CrossingsOp(
     val salt: Int = 0
 ) : MapOp
 
+/**
+ * Lays a stamp (a ground design tilegen drew across several tiles: `<stamp>_s<x>_<y>` in the index) with its top-left tile
+ * at ([x], [y]). Its tiles replace the ground there; the terrain underneath (and so blocking and how neighbours join it) is
+ * unchanged, and props placed on top stay.
+ */
+@Serializable @SerialName("stamp")
+data class StampOp(val stamp: String, val x: Int, val y: Int) : MapOp
+
 /** Puts one tile from the index on a layer at a cell, optionally blocking it. */
 @Serializable @SerialName("tile")
 data class TileOp(val tile: String, val x: Int, val y: Int, val layer: MapLayer = MapLayer.MASK_1, val blocked: Boolean = false) : MapOp

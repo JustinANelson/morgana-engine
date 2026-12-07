@@ -23,6 +23,8 @@ object MapCompiler {
     internal class Cell(var terrain: Int) {
         val layers = LinkedHashMap<MapLayer, TilePlacement>()
         var groundOverride: TilePlacement? = null
+        /** A stamp's tile: drawn as the ground, but unlike [groundOverride] it leaves the terrain's blocking alone. */
+        var stamp: TilePlacement? = null
         var blocked = false
         var open = false
         var occupied = false
@@ -486,6 +488,18 @@ object MapCompiler {
                     placed += x to y
                 }
             }
+            is StampOp -> {
+                var sw = 0
+                while (index.tiles.containsKey("${op.stamp}_s${sw}_0")) sw++
+                var sh = 0
+                while (index.tiles.containsKey("${op.stamp}_s0_$sh")) sh++
+                if (sw == 0) throw RecipeException("Map ${recipe.id}: unknown stamp '${op.stamp}'")
+                for (dy in 0 until sh) for (dx in 0 until sw) {
+                    val t = index.tiles["${op.stamp}_s${dx}_$dy"] ?: throw RecipeException("Map ${recipe.id}: stamp '${op.stamp}' has no tile ($dx,$dy)")
+                    if (!inb(op.x + dx, op.y + dy)) throw RecipeException("Map ${recipe.id}: stamp '${op.stamp}' at (${op.x},${op.y}) leaves the map")
+                    at(op.x + dx, op.y + dy).stamp = TilePlacement(t.tilesetId, t.x, t.y)
+                }
+            }
             is TileOp -> {
                 val t = index.tiles[op.tile] ?: throw RecipeException("Map ${recipe.id}: unknown tile '${op.tile}'")
                 if (!inb(op.x, op.y)) throw RecipeException("Map ${recipe.id}: tile at (${op.x},${op.y}) leaves the map")
@@ -587,8 +601,8 @@ object MapCompiler {
             val def = recipe.terrains.getValue(names[c.terrain])
             val layers = LinkedHashMap<MapLayer, TilePlacement>()
             var alphaOverlay: TilePlacement? = null
-            if (c.groundOverride != null) {
-                layers[MapLayer.GROUND] = c.groundOverride!!
+            if (c.stamp != null || c.groundOverride != null) {
+                layers[MapLayer.GROUND] = c.stamp ?: c.groundOverride!!
             } else if (def.alphaAutotile && def.autotile != null) {
                 val (gTile, oTile) = groundWithAlpha(recipe, index, def, names, terrainIds, baseId, w, h, x, y, outsideTerrain)
                 layers[MapLayer.GROUND] = gTile

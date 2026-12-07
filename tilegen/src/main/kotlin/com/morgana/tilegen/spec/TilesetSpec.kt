@@ -206,6 +206,34 @@ data class MaterialTileSpec(
 }
 
 /**
+ * A stamp (meta-tile) in a [TilesetSpec]: one design drawn across [widthTiles] x [heightTiles] tiles and cut into tiles
+ * `<name>_s<x>_<y>` (see [com.morgana.tilegen.structure.StampGenerator]). [palette] is the main stone, [bandPalette] the
+ * contrasting stone (default: the main one), [accentColor] the inlay; [ringWidth], [stoneLength] and [centerRadius] are in
+ * pixels.
+ */
+data class StampSpec(
+    val name: String,
+    val kind: com.morgana.tilegen.structure.StampKind = com.morgana.tilegen.structure.StampKind.RADIAL_PAVING,
+    val widthTiles: Int,
+    val heightTiles: Int,
+    val palette: String,
+    val bandPalette: String? = null,
+    val accentColor: String = "#84EBDA",
+    val ringWidth: Float = 13f,
+    val stoneLength: Float = 15f,
+    val centerRadius: Float = 28f
+) {
+    init {
+        if (name.isBlank()) throw SpecException("StampSpec 'name' must not be blank")
+        if (widthTiles !in 1..16 || heightTiles !in 1..16) throw SpecException("Stamp '$name' must be 1..16 tiles each way, got ${widthTiles}x$heightTiles")
+        if (ringWidth !in 4f..64f) throw SpecException("Stamp '$name' ringWidth must be 4..64, got $ringWidth")
+        if (stoneLength !in 4f..64f) throw SpecException("Stamp '$name' stoneLength must be 4..64, got $stoneLength")
+        if (centerRadius !in 0f..256f) throw SpecException("Stamp '$name' centerRadius must be 0..256, got $centerRadius")
+        SpecPalettes.parseHexRgba(accentColor)
+    }
+}
+
+/**
  * Optional transition style overrides for an [AutotileLayerSpec].
  */
 data class AutotileStyleSpec(
@@ -328,6 +356,7 @@ data class TilesetSpec(
     val autotiles: List<AutotileLayerSpec> = emptyList(),
     val cliffs: List<CliffLayerSpec> = emptyList(),
     val props: List<PropLayerSpec> = emptyList(),
+    val stamps: List<StampSpec> = emptyList(),
     /** Sheet-wide finishing pass ([com.morgana.tilegen.material.RmxpFinish] for `RMXP`); `NONE` keeps the raw drawing. */
     val finish: com.morgana.tilegen.material.TileFinish = com.morgana.tilegen.material.TileFinish.NONE
 ) {
@@ -352,6 +381,14 @@ data class TilesetSpec(
         }
         if (materials.isEmpty() && autotiles.isEmpty() && cliffs.isEmpty() && props.isEmpty()) {
             throw SpecException("TilesetSpec '$name' must define at least one material, autotile, cliff, or prop")
+        }
+
+        val stampNames = mutableSetOf<String>()
+        for (st in stamps) {
+            if (!stampNames.add(st.name)) throw SpecException("Duplicate stamp name '${st.name}' in TilesetSpec '$name'")
+            for (pal in listOfNotNull(st.palette, st.bandPalette)) {
+                if (!isKnownPalette(pal)) throw SpecException("Stamp '${st.name}' references unknown palette '$pal'")
+            }
         }
 
         val materialNames = mutableSetOf<String>()

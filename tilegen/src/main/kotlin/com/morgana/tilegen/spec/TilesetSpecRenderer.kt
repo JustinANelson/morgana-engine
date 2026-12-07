@@ -197,6 +197,17 @@ object TilesetSpecRenderer {
             }
         }
 
+        // Stamps last, so adding one never moves a tile already on a sheet.
+        for (st in spec.stamps) {
+            fun pal(n: String) = resolvedPalettes[n.lowercase()] ?: throw SpecException("Unknown palette '$n' for stamp '${st.name}'")
+            val main = pal(st.palette)
+            tiles += com.morgana.tilegen.structure.StampGenerator(spec.seed, spec.tileSize).generate(
+                st.name, st.kind, st.widthTiles, st.heightTiles, main, st.bandPalette?.let(::pal) ?: main,
+                SpecPalettes.parseHexRgba(st.accentColor), st.ringWidth, st.stoneLength, st.centerRadius,
+                finish = { if (rmxp) RmxpFinish.cleanTerrain(it, seamless = false) else it }
+            )
+        }
+
         val sheet = if (tiles.isNotEmpty()) {
             bundleWith2DProps(unitTiles, multiProps, spec.tileSize, spec.columns)
         } else {

@@ -62,6 +62,26 @@ class MapCompilerTest {
     }
 
     @Test
+    fun `a stamp replaces the ground under it and keeps the terrain's blocking`() {
+        val names = (0 until 2).flatMap { y -> (0 until 3).map { x -> "ring_s${x}_$y" } }
+        val idx = TileIndex.parse(
+            "{\"tiles\": {\"grass\": {\"tilesetId\": 1, \"x\": 0, \"y\": 0}, \"rock\": {\"tilesetId\": 1, \"x\": 2, \"y\": 0}, " +
+                names.withIndex().joinToString(",") { (i, n) -> "\"$n\": {\"tilesetId\": 6, \"x\": $i, \"y\": 0}" } + "}}"
+        )
+        val map = MapCompiler.compile(recipe("""{"op": "rect", "terrain": "rock", "x": 4, "y": 3, "w": 1, "h": 1},
+            {"op": "stamp", "stamp": "ring", "x": 2, "y": 2}"""), idx)
+        for (dy in 0 until 2) for (dx in 0 until 3) {
+            val g = map.cells[(2 + dy) * 30 + 2 + dx].layers.getValue(MapLayer.GROUND)
+            assertEquals(6, g.tilesetId)
+            assertEquals(dy * 3 + dx, g.srcTileX)
+        }
+        assertEquals(1, map.cells[2 * 30 + 5].layers.getValue(MapLayer.GROUND).tilesetId, "outside the stamp")
+        assertEquals(TileAttribute.Blocked, map.cells[3 * 30 + 4].attribute, "the rock under the stamp still blocks")
+        assertThrows<RecipeException> { MapCompiler.compile(recipe("""{"op": "stamp", "stamp": "ring", "x": 28, "y": 2}"""), idx) }
+        assertThrows<RecipeException> { MapCompiler.compile(recipe("""{"op": "stamp", "stamp": "nope", "x": 2, "y": 2}"""), idx) }
+    }
+
+    @Test
     fun `a block tile is laid out by position and tone copies follow a slow noise`() {
         val cells = (0 until 2).flatMap { by -> (0 until 2).map { bx -> if (bx == 0 && by == 0) "slab" else "slab_b${bx}_$by" } }
         val tones = (cells + cells.map { "${it}_t1" } + cells.map { "${it}_t2" })
