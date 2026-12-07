@@ -172,6 +172,8 @@ public:
     std::unordered_map<std::string, int> weaponProficiencyLevels;
     std::unordered_map<std::string, int> equipmentProficiencyLevels;
     std::vector<int> learnedUltimateSkillIds;
+    /** Gear skills the character has learned for good (usable without the item). */
+    std::vector<int> learnedItemSkillIds;
     int equippedUltimateSkillId = 0;
     std::unordered_map<int, std::uint64_t> spellCooldownUntilMs;
     std::unordered_map<int, std::uint64_t> skillCooldownUntilMs;

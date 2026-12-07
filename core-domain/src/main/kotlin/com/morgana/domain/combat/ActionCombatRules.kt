@@ -132,6 +132,18 @@ object ActionCombatRules {
 
     fun cancelTick(skill: ActionSkillDefinition): Int = skill.cancelFromTick ?: (skill.startupTicks + skill.activeTicks)
 
+    /** The worn, unbroken items (in slot order) that grant action skill [skillId] through `grantedActionSkillIds`. */
+    fun itemsGrantingSkill(
+        items: Map<Int, com.morgana.domain.item.ItemDefinition>,
+        player: com.morgana.domain.entity.CharacterState,
+        skillId: Int
+    ): List<com.morgana.domain.item.ItemDefinition> =
+        if (skillId <= 0) emptyList()
+        else player.equipment.equipped.toSortedMap(compareBy { it.id }).values.filter { it.durability > 0 }
+            .mapNotNull { items[it.itemId] }
+            .filter { skillId in it.grantedActionSkillIds }
+            .distinctBy { it.id }
+
     /** The unit vector of a facing direction (diagonals are normalised). */
     fun facingVector(direction: Direction): Pair<Double, Double> {
         val len = StrictMath.sqrt((direction.dx * direction.dx + direction.dy * direction.dy).toDouble())

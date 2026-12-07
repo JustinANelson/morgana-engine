@@ -329,6 +329,15 @@
                 "expandBankSlots": {
                     "type": "integer"
                 },
+                "grantedActionSkillIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "skillLearnUses": {
+                    "type": "integer"
+                },
                 "schemaVersion": {
                     "type": "integer"
                 }

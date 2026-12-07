@@ -418,6 +418,16 @@ data class ItemDefinition(
     val expandInventorySlots: Int = 0,
     /** When > 0 on a consumable, permanently expands the character's bank vault capacity by this many slots (up to `maxBankSlots`). */
     val expandBankSlots: Int = 0,
+    /**
+     * Action skills (ids in `action_skills/`) this gear lets its wearer use while it is equipped, besides the weapon set's.
+     * The client puts them on free skill buttons; the server starts one through `c_action` `skill`.
+     */
+    val grantedActionSkillIds: List<Int> = emptyList(),
+    /**
+     * Uses of one of [grantedActionSkillIds] (while wearing this item) after which the character keeps the skill for good and can
+     * use it without the item. 0 = the skill is only usable while the item is worn.
+     */
+    val skillLearnUses: Int = 0,
     /** On-disk document schema version; see [ContentSchema]. */
     val schemaVersion: Int = ContentSchema.CURRENT_VERSION
 ) {

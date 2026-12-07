@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-07
+
+* **Feature** - **Skills from gear (client v0.39.0)** (`core-domain`, `client-cpp`): `ItemDefinition.grantedActionSkillIds` lets worn gear grant action skills, used with the new `c_action` `skill` (`params.skillId`); `skillLearnUses` teaches the skill for good after that many uses (`CharacterState.itemSkillUses`, `learnedItemSkillIds`). Validated (known skill ids, wearable gear only); empty fields stay out of the state hash. The C++ client fills free skill-bar buttons with gear skills. Tests: `ItemGrantedSkillsTest`, client `core_tests`. See `wiki/systems/action_combat.md`.
+
 ## 2026-12-06
 
 * **Fix** - **Character select drew two characters side by side; sign-in page carries the game's name (client v0.38.2)** (`client-cpp`): the server leaves out sprite fields at their default, so a 32 px game's character list arrived without `cellWidth` and `parseSpriteProfile` fell back to 64, cropping two frames into the preview. A missing `cellWidth`/`cellHeight` now means the engine's default cell (`SpriteProfile.CLASSIC_CELL_SIZE`, 32). The select screen also wraps the class description under the name, draws the preview as large as fits at the bottom of the panel, labels the class row "Class" (was "Style"), and shows the class sprite while creating a character in a game without appearance options. The window title is the game's name; `scripts/build-itch.ps1` writes the bundled game's `name` into the sign-in page's title and heading.

@@ -387,6 +387,11 @@ static void testCustomHud() {
         "variables":{"static":45},"switches":{"seen":true},"stringVariables":{"gate":"ashen"}}})");
     const auto& cs = std::get<protocol::CharacterSyncPacket>(sync);
     assert(cs.variables.at("static") == 45 && cs.switches.at("seen") && cs.stringVariables.at("gate") == "ashen");
+
+    // Gear skills: the char sync carries the skills learned from gear.
+    const auto gearSync = protocol::decodeServerJson(R"({"pkt":"s_char_sync","character":{"id":"c1","name":"A","learnedItemSkillIds":[31,32]}})");
+    const auto& gs = std::get<protocol::CharacterSyncPacket>(gearSync);
+    assert(gs.learnedItemSkillIds.size() == 2 && gs.learnedItemSkillIds[1] == 32);
 }
 
 static void testTrevenaDataLoad() {

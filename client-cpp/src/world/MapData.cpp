@@ -529,6 +529,11 @@ static void addItem(std::unordered_map<int, ItemSummary>& catalog, const nlohman
     if (j.contains("weaponType") && j["weaponType"].is_string()) {
         item.weaponType = j["weaponType"].get<std::string>();
     }
+    if (j.contains("grantedActionSkillIds") && j["grantedActionSkillIds"].is_array()) {
+        for (const auto& sid : j["grantedActionSkillIds"]) {
+            if (sid.is_number_integer() && sid.get<int>() > 0) item.grantedActionSkillIds.push_back(sid.get<int>());
+        }
+    }
     if (j.contains("attributeBonuses") && j["attributeBonuses"].is_object()) {
         for (const auto& [k, v] : j["attributeBonuses"].items()) {
             if (v.is_number_integer()) item.attributeBonuses[k] = v.get<int>();

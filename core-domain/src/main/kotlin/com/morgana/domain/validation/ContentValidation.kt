@@ -403,6 +403,18 @@ object ContentValidator {
                 }
             }
             ref(col, d.id, "/teachSpellId", ContentCollection.SPELLS, d.teachSpellId, d.teachSpellId in cat.spells)
+            d.grantedActionSkillIds.forEachIndexed { i, sid ->
+                ref(col, d.id, "/grantedActionSkillIds/$i", ContentCollection.ACTION_SKILLS, sid, sid in cat.actionSkills, optional = false)
+            }
+            if (d.grantedActionSkillIds.isNotEmpty() && d.equipmentSlotOrNull() == null) {
+                error(col, d.id, "/grantedActionSkillIds", "not_gear", "only gear that can be worn may grant action skills")
+            }
+            if (d.skillLearnUses < 0 || d.skillLearnUses > 100_000) {
+                error(col, d.id, "/skillLearnUses", "out_of_range", "skillLearnUses must be 0..100000 (got ${d.skillLearnUses})")
+            }
+            if (d.skillLearnUses > 0 && d.grantedActionSkillIds.isEmpty()) {
+                warn(col, d.id, "/skillLearnUses", "learn_uses_without_skills", "skillLearnUses does nothing without grantedActionSkillIds")
+            }
             if (d.adoptPetNpcId > 0) {
                 ref(col, d.id, "/adoptPetNpcId", ContentCollection.NPCS, d.adoptPetNpcId, d.adoptPetNpcId in cat.npcs)
                 if (d.adoptPetNpcId in cat.npcs && cat.npcs.getValue(d.adoptPetNpcId).pet == null) error(col, d.id, "/adoptPetNpcId", "not_a_pet", "NPC ${d.adoptPetNpcId} has no pet section, so it cannot be adopted")

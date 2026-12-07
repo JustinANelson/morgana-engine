@@ -210,6 +210,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             weaponProficiencyLevels = msg.weaponProficiencyLevels;
             equipmentProficiencyLevels = msg.equipmentProficiencyLevels;
             learnedUltimateSkillIds = msg.learnedUltimateSkillIds;
+            learnedItemSkillIds = msg.learnedItemSkillIds;
             equippedUltimateSkillId = msg.equippedUltimateSkillId;
             quests = msg.quests;
             localIsGhost = msg.isGhost;

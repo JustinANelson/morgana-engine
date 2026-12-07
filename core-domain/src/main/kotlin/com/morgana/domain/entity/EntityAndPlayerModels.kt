@@ -103,6 +103,10 @@ data class CharacterState(
     val learnedUltimateSkillIds: List<Int> = emptyList(),
     /** Currently equipped ultimate action skill id (0 = none). */
     val equippedUltimateSkillId: Int = 0,
+    /** Action skills granted by gear (`ItemDefinition.grantedActionSkillIds`) that the character has used enough to keep. */
+    val learnedItemSkillIds: List<Int> = emptyList(),
+    /** Uses so far, per gear-granted action skill id not yet learned, toward `ItemDefinition.skillLearnUses`. */
+    val itemSkillUses: Map<Int, Int> = emptyMap(),
     val hotbar: List<HotbarSlot> = List(10) { HotbarSlot(it) },
     val statusEffects: List<ActiveStatusEffect> = emptyList(),
     val spellCooldowns: Map<Int, Long> = emptyMap(),

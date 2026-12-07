@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "seed": 4208861222,
-    "contentFingerprint": "176d961b16a9f628",
+    "contentFingerprint": "13ccd17d2d2016eb",
     "inputs": [
         {
             "_type": "com.morgana.domain.replay.SimInput.SpawnPlayer",
@@ -139,6 +139,8 @@
                 "equipmentProficiencyHits": {},
                 "learnedUltimateSkillIds": [],
                 "equippedUltimateSkillId": 0,
+                "learnedItemSkillIds": [],
+                "itemSkillUses": {},
                 "hotbar": [
                     {
                         "index": 0,

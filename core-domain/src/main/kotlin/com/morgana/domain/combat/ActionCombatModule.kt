@@ -20,6 +20,7 @@ import com.morgana.domain.sim.OptionalModule
 import com.morgana.domain.sim.WorldSimulation
 import com.morgana.domain.sim.WorldSimulationEvent
 import com.morgana.domain.sim.applyDamageToNpc
+import com.morgana.domain.sim.tellPlayer
 import com.morgana.domain.sim.isHostileNpc
 import com.morgana.domain.sim.onActionCombatHitLanded
 import com.morgana.domain.sim.rollOffHandStrike
@@ -81,6 +82,12 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
                 CombatActionResult(true)
             }
             "attack" -> CombatActionResult(true, onPlayerAttack(sim, characterId))
+            "skill" -> {
+                val skillId = params["skillId"]?.toIntOrNull() ?: 0
+                val aimX = params["aimX"]?.toDoubleOrNull()?.takeIf { it.isFinite() && StrictMath.abs(it) < 1.0e7 }
+                val aimY = params["aimY"]?.toDoubleOrNull()?.takeIf { it.isFinite() && StrictMath.abs(it) < 1.0e7 }
+                CombatActionResult(true, itemSkill(sim, characterId, skillId, if (aimX != null && aimY != null) aimX to aimY else null))
+            }
             else -> base.handleAction(sim, characterId, actionId, params)
         }
 
@@ -93,6 +100,50 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
         val state = sim.actionStates[charId] ?: ActionState()
         val next = handleInput(sim, player, state, token, aim, fromBuffer = false, out)
         if (next != null) sim.actionStates[charId] = next
+        return out
+    }
+
+    /**
+     * Starts [skillId] when the character's worn gear grants it (`ItemDefinition.grantedActionSkillIds`) or they have learned it
+     * from gear, from neutral or once the running skill reaches its cancel point. Each use of a granted skill not yet learned
+     * counts toward the highest `skillLearnUses` among the worn items that grant it; reaching it keeps the skill for good.
+     */
+    private fun itemSkill(sim: WorldSimulation, charId: String, skillId: Int, aim: Pair<Double, Double>?): List<WorldSimulationEvent> {
+        val player = sim.players[charId] ?: return emptyList()
+        if (!player.isAlive(sim.game.lifeVitalId) || player.isGhost || player.statusEffects.any { it.preventsActions }) return emptyList()
+        val granting = ActionCombatRules.itemsGrantingSkill(sim.items, player, skillId)
+        if (granting.isEmpty() && skillId !in player.learnedItemSkillIds) return emptyList()
+        val state = sim.actionStates[charId] ?: ActionState()
+        if (state.skillId != 0) {
+            val running = sim.actionSkills[state.skillId]
+            if (running != null && (sim.currentTick - state.start).toInt() < ActionCombatRules.cancelTick(running)) return emptyList()
+        }
+        if (state.setId == 0 || sim.weaponSets[state.setId] == null) {
+            val wt = player.equipment.equipped[EquipmentSlot.WEAPON]?.itemId?.let { sim.items[it]?.weaponType }.orEmpty()
+            val chosen = ActionCombatRules.chooseSet(sim.weaponSets, player.classId, player.level, wt) ?: return emptyList()
+            if (state.setId != chosen.id) sim.actionStates[charId] = state.copy(setId = chosen.id, skillId = 0, hit = false)
+        }
+        val out = mutableListOf<WorldSimulationEvent>()
+        val next = startSkill(sim, player, sim.actionStates[charId] ?: state, skillId, aim, out) ?: return out
+        sim.actionStates[charId] = next
+        val learnAt = granting.maxOfOrNull { it.skillLearnUses } ?: 0
+        if (learnAt > 0 && skillId !in player.learnedItemSkillIds) {
+            val current = sim.players[charId] ?: return out
+            val uses = (current.itemSkillUses[skillId] ?: 0) + 1
+            if (uses >= learnAt) {
+                val learned = current.copy(learnedItemSkillIds = current.learnedItemSkillIds + skillId, itemSkillUses = current.itemSkillUses - skillId)
+                sim.players[charId] = learned
+                out.add(WorldSimulationEvent.CharacterUpdated(learned))
+                val name = sim.actionSkills[skillId]?.name ?: "a skill"
+                out.add(sim.tellPlayer(current, "Learned $name! You can use it without the gear now.", "GOOD"))
+                out.add(WorldSimulationEvent.FloatingTextEmitted(
+                    mapId = current.position.mapId, tileX = current.position.tileX, tileY = current.position.tileY,
+                    text = "Learned: $name", category = "LEVEL_UP", colorHex = "#FBBF24"
+                ))
+            } else {
+                sim.players[charId] = current.copy(itemSkillUses = current.itemSkillUses + (skillId to uses))
+            }
+        }
         return out
     }
 

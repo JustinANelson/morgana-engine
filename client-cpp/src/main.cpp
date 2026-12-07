@@ -33,6 +33,7 @@
 #include <emscripten.h>
 #endif
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <cmath>
 #include <cstdlib>
@@ -1154,30 +1155,85 @@ struct AppContext {
         return out;
     }
 
+    /** One of the five skill-bar buttons: three actives, the ultimate and the dash. [gear] = a skill granted by worn gear or learned from it. */
+    struct SkillBarSlot {
+        int skillId = 0;
+        std::string token;
+        bool gear = false;
+    };
+
+    /** Gear skills: those granted by worn items (slot order), then those learned from gear, minus the weapon set's own. */
+    std::vector<int> gearSkillIds(const world::WeaponSetSummary* wset) const {
+        std::vector<int> out;
+        auto add = [&](int sid) {
+            if (sid <= 0 || std::find(out.begin(), out.end(), sid) != out.end()) return;
+            if (wset) {
+                for (const auto& e : wset->entries) if (e.skillId == sid) return;
+            }
+            if (sid == worldState.equippedUltimateSkillId) return;
+            out.push_back(sid);
+        };
+        std::vector<std::string> slots;
+        for (const auto& [slotId, _] : worldState.equipped) slots.push_back(slotId);
+        std::sort(slots.begin(), slots.end());
+        for (const auto& slotId : slots) {
+            const auto& stack = worldState.equipped.at(slotId);
+            if (auto it = itemCatalog.find(stack.itemId); it != itemCatalog.end()) {
+                for (int sid : it->second.grantedActionSkillIds) add(sid);
+            }
+        }
+        for (int sid : worldState.learnedItemSkillIds) add(sid);
+        return out;
+    }
+
+    /** The five skill-bar buttons: the weapon set's actives, then gear skills in the free active slots and an empty ultimate slot. */
+    std::array<SkillBarSlot, 5> skillBarSlots() const {
+        std::array<SkillBarSlot, 5> bar{};
+        const auto* wset = activeWeaponSet();
+        int slot = 0;
+        if (wset) {
+            for (const auto& e : wset->entries) {
+                if (e.input == "SPACE") bar[4] = {e.skillId, "SPACE", false};
+                else if (e.input != "LMB" && e.input != "F" && slot < 3) bar[static_cast<std::size_t>(slot++)] = {e.skillId, e.input, false};
+            }
+        }
+        if (bar[4].skillId == 0) bar[4].token = "SPACE";
+        if (worldState.equippedUltimateSkillId > 0) bar[3] = {worldState.equippedUltimateSkillId, "F", false};
+        slot = 0;
+        for (int sid : gearSkillIds(wset)) {
+            while (slot < 3 && bar[static_cast<std::size_t>(slot)].skillId != 0) ++slot;
+            if (slot < 3) bar[static_cast<std::size_t>(slot++)] = {sid, "SKILL", true};
+            else if (bar[3].skillId == 0) bar[3] = {sid, "SKILL", true};
+            else break;
+        }
+        return bar;
+    }
+
+    /** Uses a gear skill (`c_action` `skill`): the server checks the worn gear or the learned list. */
+    void triggerGearSkill(int skillId, std::uint64_t nowMs) {
+        if (screen != ClientScreen::IN_WORLD || skillId <= 0 || !isActionSkillUnlocked(skillId)) return;
+        if (auto cdIt = worldState.skillCooldownUntilMs.find(skillId); cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) return;
+        if (nowMs >= attackUntilMs) {
+            attackStartMs = nowMs;
+            if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
+        }
+        attackUntilMs = std::max(attackUntilMs, nowMs + 390);
+        if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
+            auto params = computeAimParams("SKILL", skillId);
+            params.erase("token");
+            params["skillId"] = std::to_string(skillId);
+            ws.sendText(protocol::encodeClientJson(protocol::CustomActionPacket{"skill", params}));
+        }
+    }
+
     void triggerActionSkillIndex(int idx, std::uint64_t nowMs) {
         const auto* wset = activeWeaponSet();
         if (idx >= 1 && idx <= 5) {
-            if (idx == 4) {
-                if (worldState.equippedUltimateSkillId > 0) {
-                    triggerActionToken("F", nowMs, worldState.equippedUltimateSkillId);
-                }
-                return;
-            }
-            if (idx == 5) {
-                triggerActionToken("SPACE", nowMs);
-                return;
-            }
-            if (!wset) return;
-            std::vector<world::WeaponSetEntry> actives;
-            for (const auto& e : wset->entries) {
-                if (e.input != "LMB" && e.input != "SPACE" && e.input != "F") {
-                    actives.push_back(e);
-                }
-            }
-            const int actIdx = idx - 1;
-            if (actIdx >= 0 && actIdx < static_cast<int>(actives.size())) {
-                triggerActionToken(actives[static_cast<std::size_t>(actIdx)].input, nowMs, actives[static_cast<std::size_t>(actIdx)].skillId);
-            }
+            const auto bar = skillBarSlots();
+            const auto& s = bar[static_cast<std::size_t>(idx - 1)];
+            if (s.gear) triggerGearSkill(s.skillId, nowMs);
+            else if (idx == 5) triggerActionToken("SPACE", nowMs);
+            else if (s.skillId > 0) triggerActionToken(s.token, nowMs, s.skillId);
             return;
         }
         if (!wset || idx < 0 || idx >= static_cast<int>(wset->entries.size())) return;
@@ -2498,8 +2554,7 @@ struct AppContext {
             skSs << "[";
             if (game.actionCombat) {
                 const auto* wset = activeWeaponSet();
-                std::vector<world::WeaponSetEntry> actives;
-                int evadeSkillId = 0;
+                const auto bar = skillBarSlots();
                 if (wset != nullptr) {
                     if (!wset->entries.empty()) {
                         const auto& pri = wset->entries[0];
@@ -2511,30 +2566,12 @@ struct AppContext {
                             atkCd = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
                         }
                     }
-                    for (const auto& e : wset->entries) {
-                        if (e.input == "SPACE") {
-                            evadeSkillId = e.skillId;
-                        } else if (e.input != "LMB" && e.input != "F") {
-                            actives.push_back(e);
-                        }
-                    }
                 }
                 for (int slot = 0; slot < 5; ++slot) {
                     if (slot > 0) skSs << ",";
-                    int sid = 0;
-                    std::string lbl;
-                    if (slot < 3) {
-                        if (slot < static_cast<int>(actives.size())) {
-                            sid = actives[static_cast<std::size_t>(slot)].skillId;
-                            lbl = actives[static_cast<std::size_t>(slot)].input;
-                        }
-                    } else if (slot == 3) {
-                        sid = worldState.equippedUltimateSkillId;
-                        lbl = "ULT";
-                    } else {
-                        sid = evadeSkillId;
-                        lbl = "Dash";
-                    }
+                    const auto& bs = bar[static_cast<std::size_t>(slot)];
+                    const int sid = bs.skillId;
+                    std::string lbl = slot == 4 ? "Dash" : (slot == 3 && !bs.gear ? "ULT" : bs.token);
                     if (sid <= 0) {
                         skSs << "{\"l\":\"\",\"icon\":0,\"cd\":0,\"req\":0}";
                         continue;

@@ -140,6 +140,8 @@ struct ItemSummary {
     int armorDefense = 0;
     std::string equipSlot;
     std::string weaponType;
+    /** Action skills usable while this item is worn (`grantedActionSkillIds`). */
+    std::vector<int> grantedActionSkillIds;
     std::unordered_map<std::string, int> attributeBonuses;
     std::unordered_map<std::string, int> vitalMaxBonuses;
     /** A named boss unique: no sockets or gems, fixed quality. */

@@ -811,6 +811,11 @@ ServerPacket decodeServerJson(const std::string& payload) {
                     if (jid.is_number_integer()) p.learnedUltimateSkillIds.push_back(jid.get<int>());
                 }
             }
+            if (c.contains("learnedItemSkillIds") && c["learnedItemSkillIds"].is_array()) {
+                for (const auto& jid : c["learnedItemSkillIds"]) {
+                    if (jid.is_number_integer()) p.learnedItemSkillIds.push_back(jid.get<int>());
+                }
+            }
             p.equippedUltimateSkillId = c.value("equippedUltimateSkillId", 0);
             if (c.contains("quests") && c["quests"].is_object()) {
                 for (const auto& [qidStr, jq] : c["quests"].items()) {

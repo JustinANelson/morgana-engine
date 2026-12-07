@@ -787,6 +787,7 @@ struct CharacterSyncPacket {
     std::unordered_map<std::string, int> weaponProficiencyLevels;
     std::unordered_map<std::string, int> equipmentProficiencyLevels;
     std::vector<int> learnedUltimateSkillIds;
+    std::vector<int> learnedItemSkillIds;
     int equippedUltimateSkillId = 0;
     std::unordered_map<int, PlayerQuestState> quests;
     std::vector<PaperdollLayer> paperdollBaseLayers;

@@ -3,8 +3,8 @@ type: Simulation System
 title: "Action Combat Module"
 description: "The Kotlin action combat module (combat.module action): combo graphs of timed skills, aimed hitboxes, dodge frames and guards, with client input tokens."
 tags: [combat, action-combat, roguelike, input]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatModule.kt", "core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatRules.kt", "core-domain/src/main/kotlin/com/morgana/domain/combat/CombatModule.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/BossEncounterSystem.kt", "core-domain/src/test/kotlin/com/morgana/domain/ActionCombatModuleTest.kt", "game-tests/src/test/kotlin/com/morgana/gametests/RoguelikeReferenceGameTest.kt"]
-symbols: ["ActionCombatModule", "ActionState", "ActionCombatRules", "actionDefence", "actionStates", "incomingDamage"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatModule.kt", "core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatRules.kt", "core-domain/src/main/kotlin/com/morgana/domain/combat/CombatModule.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/BossEncounterSystem.kt", "core-domain/src/test/kotlin/com/morgana/domain/ActionCombatModuleTest.kt", "core-domain/src/test/kotlin/com/morgana/domain/ItemGrantedSkillsTest.kt", "game-tests/src/test/kotlin/com/morgana/gametests/RoguelikeReferenceGameTest.kt"]
+symbols: ["ActionCombatModule", "itemsGrantingSkill", "grantedActionSkillIds", "learnedItemSkillIds", "ActionState", "ActionCombatRules", "actionDefence", "actionStates", "incomingDamage"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-21T18:00:00Z }
 stale_after: 2027-05-20T00:00:00Z
 ---
@@ -59,6 +59,18 @@ Every key press is an **input token** (`LMB`, `RMB`, `SPACE`, `Q`, `E`, `F`, `TA
 - **`SkillProjectile.freeAngle`** (default false, so existing games are unchanged): the shot flies along the exact aim instead of one of eight tile directions. The simulation keeps it as a pixel position and velocity on `MapProjectile` (`free`, `px`, `py`, `vx`, `vy`, `remainingPixels`), moves it every tick (`stepFreeProjectile` in `CombatSystem.kt`), sweeps the whole step so a fast shot cannot skip a target, and hits hostile monsters (and players where PvP is on) whose body (`tuning.actionTargetRadiusPixels` plus 6 px) the path passes within. It stops at a wall, the map edge, its first hit (unless `pierce`) and its range. The client draws it at its pixel position, turned along its heading.
 - **`SkillHitbox.groundTarget` and `maxRangePixels`**: the hitbox is centred on the point the player aimed at (the press's `aimX`/`aimY`, kept on `ActionState.aimX/aimY/aimSet`), held within `maxRangePixels` of the character, instead of in front of them. With no aim point it sits in front as before. Tests: `FreeAimCombatTest`.
 - The F1 **Action skills** form does not show these three fields yet (edit the JSON; the schema knows them).
+
+## Skills from gear (2026-12-07)
+An item can carry `grantedActionSkillIds` (action skill ids): while it is worn and unbroken, its wearer may start those skills with
+`c_action` `skill` (`params.skillId`, optional `aimX`/`aimY`), besides the weapon set's combo graph. The server refuses a skill no worn
+gear grants and the character has not learned, and does not cut a running skill before its cancel point (no buffering). An item's
+`skillLearnUses` (0 = never) makes the skill permanent: each use of a granted skill not yet learned adds one to
+`CharacterState.itemSkillUses[skillId]`; at the highest `skillLearnUses` among the worn items that grant it, the skill moves to
+`learnedItemSkillIds` (a chat notice, floating text and a `CharacterUpdated` sync) and stays usable without the item. Level and
+proficiency requirements, costs and cooldowns apply as for any skill. Validation: every id must name an action skill and only
+wearable gear may grant skills. The C++ client (v0.39.0) puts gear skills, then learned ones, on the free skill-bar buttons (the active
+slots the weapon set leaves empty, then an empty ultimate slot) and sends `skill` when one is pressed. Both new character fields are left
+out of the state hash while empty, so golden replays are unchanged.
 
 ## Lanternfall
 `games/roguelike` ships on it: **Delver** (Slash, Backslash and Lantern Slam on left click; Shield Bash on right click with super armour; Roll on Space; hold Q to Guard and left click for a Riposte), **Ranger** (Quick Shot into Twin Shot; Piercing Arrow; Backstep; Knife Flick) and **Pyromancer** (Flame Lash into Ember Burst; Fire Wave; Blink). Hotbar spells (Fireball, Mending Light, Frost Nova, Rekindle) still work. See [Lanternfall](/content/roguelike_game.md).
