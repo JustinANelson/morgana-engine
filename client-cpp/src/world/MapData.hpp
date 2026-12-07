@@ -135,6 +135,13 @@ struct MapDefinition {
     std::string islandSoilHex = "#6B4A2E";
     std::string islandRockHex = "#4A4458";
     int islandDepthTiles = 4;
+    /** `grade`: a colour grade over the world (warm key light from one side, cool shade, vignette); off when !grade. */
+    bool grade = false;
+    std::string gradeKeyHex = "#FFD9A0";
+    std::string gradeShadowHex = "#5A6B9A";
+    float gradeStrength = 0.5f;
+    std::string gradeLightFrom = "north_west";
+    float gradeVignette = 0.3f;
 
     bool operator==(const MapDefinition&) const = default;
     const MapCell* cellAt(int x, int y) const;

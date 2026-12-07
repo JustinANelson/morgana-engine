@@ -720,6 +720,8 @@ void MapRenderer::render(
     }
 
     drawMapMotes(renderer, map, W, H, nowMs, scale);
+    drawGrade(renderer, gradeStyleFrom(map.grade, map.gradeKeyHex, map.gradeShadowHex, map.gradeStrength, map.gradeLightFrom,
+                                       map.gradeVignette), W, H);
 
     // Text and markers stand upright over the tilted world instead of lying on it.
     const float pScale = scale;
@@ -1697,6 +1699,12 @@ void MapRenderer::renderFlat(
         SDL_SetRenderDrawColor(renderer, tintR, tintG, tintB, alpha);
         SDL_FRect screenRect{0.0f, 0.0f, static_cast<float>(screenWidth), static_cast<float>(screenHeight)};
         SDL_RenderFillRect(renderer, &screenRect);
+    }
+
+    // The map's colour grade, over the whole screen (tilted, render() lays it over the screen after the warp instead).
+    if (map.grade && standingMap_ == nullptr) {
+        drawGrade(renderer, gradeStyleFrom(true, map.gradeKeyHex, map.gradeShadowHex, map.gradeStrength, map.gradeLightFrom,
+                                           map.gradeVignette), static_cast<float>(screenWidth), static_cast<float>(screenHeight));
     }
 
     // The map's own ambient particles (`motes`), glowing over everything below. Tilted, render() draws them on the screen

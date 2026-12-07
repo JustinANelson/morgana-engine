@@ -165,6 +165,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "grade": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.MapGrade"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -1101,6 +1111,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "grade": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.MapGrade"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [],
@@ -1116,6 +1136,28 @@
                     "type": "string"
                 },
                 "density": {
+                    "type": "number"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.map.MapGrade": {
+            "type": "object",
+            "properties": {
+                "keyHex": {
+                    "type": "string"
+                },
+                "shadowHex": {
+                    "type": "string"
+                },
+                "strength": {
+                    "type": "number"
+                },
+                "lightFrom": {
+                    "type": "string"
+                },
+                "vignette": {
                     "type": "number"
                 }
             },

@@ -356,7 +356,9 @@ data class MapDefinition(
     /** Ambient particles drifting over the map (data bits, embers, dust, fireflies); null keeps the client's default motes. */
     val motes: MapMotes? = null,
     /** Draw the map as an island floating in open sky (see [MapIsland]); null: the map simply ends at its edges. */
-    val island: MapIsland? = null
+    val island: MapIsland? = null,
+    /** A colour grade over the world (see [MapGrade]); null: no grade, the map looks as it always did. */
+    val grade: MapGrade? = null
 ) {
     init {
         require(width in 5..256) { "Map width must be between 5 and 256 (got $width)" }
@@ -464,6 +466,35 @@ data class MapIsland(
             if (!hex.matches(i.soilHex)) add("soilHex" to "Expected #RRGGBB, got '${i.soilHex}'")
             if (!hex.matches(i.rockHex)) add("rockHex" to "Expected #RRGGBB, got '${i.rockHex}'")
             if (i.depthTiles !in DEPTH_TILES) add("depthTiles" to "depthTiles must be 1 to 12")
+        }
+    }
+}
+
+/**
+ * A colour grade a client lays over the world (not the interface), purely for mood: a warm key light glowing in from
+ * the [lightFrom] side of the screen in [keyHex], the opposite side shaded towards [shadowHex], both scaled by
+ * [strength] (0 none to 1 strong), and a [vignette] (0 none to 1 heavy) darkening the screen's edges. So a town can sit
+ * in a low dusk sun and a dungeon in cold shade without repainting a tile.
+ */
+@Serializable
+data class MapGrade(
+    val keyHex: String = "#FFD9A0",
+    val shadowHex: String = "#5A6B9A",
+    val strength: Float = 0.5f,
+    val lightFrom: String = "north_west",
+    val vignette: Float = 0.3f
+) {
+    companion object {
+        val SIDES = listOf("north", "north_east", "east", "south_east", "south", "south_west", "west", "north_west")
+
+        /** What is wrong with [g], as (field, message) pairs; empty when it is valid. */
+        fun problems(g: MapGrade): List<Pair<String, String>> = buildList {
+            val hex = Regex("^#[0-9a-fA-F]{6}$")
+            if (!hex.matches(g.keyHex)) add("keyHex" to "Expected #RRGGBB, got '${g.keyHex}'")
+            if (!hex.matches(g.shadowHex)) add("shadowHex" to "Expected #RRGGBB, got '${g.shadowHex}'")
+            if (g.strength !in 0f..1f) add("strength" to "strength must be 0 to 1")
+            if (g.lightFrom !in SIDES) add("lightFrom" to "lightFrom must be one of ${SIDES.joinToString()}")
+            if (g.vignette !in 0f..1f) add("vignette" to "vignette must be 0 to 1")
         }
     }
 }

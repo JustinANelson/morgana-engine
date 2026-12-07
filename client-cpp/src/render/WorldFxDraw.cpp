@@ -34,6 +34,46 @@ void drawAuraSegments(SDL_Renderer* renderer, const AuraStyle& aura, const std::
     SDL_SetRenderDrawBlendMode(renderer, prev);
 }
 
+void drawGrade(SDL_Renderer* renderer, const GradeStyle& grade, float w, float h) {
+    if (!grade.active || w <= 0.0f || h <= 0.0f) return;
+    constexpr int N = 9; // vertices a side; the grade's ramps are smooth enough for linear steps between them
+    std::vector<SDL_Vertex> verts(static_cast<std::size_t>(N * N));
+    std::vector<int> idx;
+    idx.reserve(static_cast<std::size_t>((N - 1) * (N - 1) * 6));
+    for (int y = 0; y + 1 < N; ++y) {
+        for (int x = 0; x + 1 < N; ++x) {
+            const int a = y * N + x;
+            idx.insert(idx.end(), {a, a + 1, a + N + 1, a, a + N + 1, a + N});
+        }
+    }
+    std::vector<GradeSample> samples(verts.size());
+    for (int y = 0; y < N; ++y) {
+        for (int x = 0; x < N; ++x) {
+            const float u = -1.0f + 2.0f * static_cast<float>(x) / (N - 1);
+            const float v = -1.0f + 2.0f * static_cast<float>(y) / (N - 1);
+            const std::size_t i = static_cast<std::size_t>(y * N + x);
+            samples[i] = gradeAt(grade, u, v);
+            verts[i].position = SDL_FPoint{(u + 1.0f) * 0.5f * w, (v + 1.0f) * 0.5f * h};
+        }
+    }
+    auto pass = [&](SDL_BlendMode mode, auto colourOf) {
+        for (std::size_t i = 0; i < verts.size(); ++i) verts[i].color = colourOf(samples[i]);
+        SDL_SetRenderDrawBlendMode(renderer, mode);
+        SDL_RenderGeometry(renderer, nullptr, verts.data(), static_cast<int>(verts.size()), idx.data(), static_cast<int>(idx.size()));
+    };
+    const float sr = grade.sr / 255.0f, sg = grade.sg / 255.0f, sb = grade.sb / 255.0f;
+    pass(SDL_BLENDMODE_MOD, [&](const GradeSample& s) {
+        return SDL_FColor{1.0f + (sr - 1.0f) * s.shade, 1.0f + (sg - 1.0f) * s.shade, 1.0f + (sb - 1.0f) * s.shade, 1.0f};
+    });
+    pass(SDL_BLENDMODE_ADD, [&](const GradeSample& s) {
+        return SDL_FColor{grade.kr / 255.0f, grade.kg / 255.0f, grade.kb / 255.0f, s.key};
+    });
+    if (grade.vignette > 0.0f) {
+        pass(SDL_BLENDMODE_BLEND, [&](const GradeSample& s) { return SDL_FColor{0.02f, 0.02f, 0.05f, s.vignette}; });
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+}
+
 void drawMapTransition(SDL_Renderer* renderer, int style, float elapsedMs, float w, float h) {
     const float dur = mapTransitionDurationMs(style);
     if (dur <= 0.0f || elapsedMs < 0.0f || elapsedMs >= dur) return;

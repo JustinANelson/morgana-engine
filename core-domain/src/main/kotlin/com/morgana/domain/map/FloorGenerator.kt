@@ -164,7 +164,9 @@ data class FloorTheme(
     /** Ambient particles on the generated floor (see [MapMotes]); null keeps the template's. */
     val motes: MapMotes? = null,
     /** The treasure room's statue in this look (its own art and light colour); null keeps the recipe's. */
-    val shrine: FloorShrine? = null
+    val shrine: FloorShrine? = null,
+    /** The colour grade of the generated floor (see [MapGrade]); null keeps the template's. */
+    val grade: MapGrade? = null
 )
 
 /**
@@ -553,6 +555,7 @@ object FloorGeneration {
             theme.monsters?.forEachIndexed { i, m -> if (m.weight < 1) badT("monsters/$i/weight", "weight must be at least 1") }
             theme.features?.forEachIndexed { i, f -> if (f.weight < 1) badT("features/$i/weight", "weight must be at least 1") }
             theme.shrine?.let { sh -> FloorShrine.problems(sh).forEach { (f, m) -> badT("shrine/$f", m) } }
+            theme.grade?.let { gr -> MapGrade.problems(gr).forEach { (f, m) -> badT("grade/$f", m) } }
             theme.loot?.forEachIndexed { i, l ->
                 if (l.weight < 1) badT("loot/$i/weight", "weight must be at least 1")
                 if (l.minAmount < 1 || l.maxAmount < l.minAmount) badT("loot/$i/minAmount", "need 1 <= minAmount <= maxAmount")

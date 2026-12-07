@@ -2,6 +2,7 @@ package com.morgana.domain
 
 import com.morgana.domain.game.MorganaClassic
 import com.morgana.domain.map.MapDefinition
+import com.morgana.domain.map.MapGrade
 import com.morgana.domain.map.MapIsland
 import com.morgana.domain.map.MapMotes
 import com.morgana.domain.validation.ContentCatalog
@@ -10,9 +11,17 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class MapMotesTest {
-    private fun issues(m: MapMotes?, island: MapIsland? = null) = ContentValidator.validate(
-        ContentCatalog(maps = mapOf(1 to MapDefinition(id = 1, name = "Plaza", motes = m, island = island))), MorganaClassic.COMPILED.definition
+    private fun issues(m: MapMotes?, island: MapIsland? = null, grade: MapGrade? = null) = ContentValidator.validate(
+        ContentCatalog(maps = mapOf(1 to MapDefinition(id = 1, name = "Plaza", motes = m, island = island, grade = grade))), MorganaClassic.COMPILED.definition
     ).issues.map { it.pointer }
+
+    @Test
+    fun `a grade is checked field by field`() {
+        assertTrue(issues(null, grade = MapGrade()).none { it.startsWith("/grade") })
+        for (side in MapGrade.SIDES) assertTrue(issues(null, grade = MapGrade(lightFrom = side)).none { it.startsWith("/grade") }, side)
+        val bad = issues(null, grade = MapGrade(keyHex = "warm", shadowHex = "#12345", strength = 1.5f, lightFrom = "up", vignette = -0.1f))
+        for (f in listOf("keyHex", "shadowHex", "strength", "lightFrom", "vignette")) assertTrue("/grade/$f" in bad, "$f: $bad")
+    }
 
     @Test
     fun `an island is checked field by field`() {

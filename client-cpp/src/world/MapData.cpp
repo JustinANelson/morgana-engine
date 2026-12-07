@@ -309,6 +309,15 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
         out.islandRockHex = isl.value("rockHex", out.islandRockHex);
         out.islandDepthTiles = std::clamp(isl.value("depthTiles", 4), 1, 12);
     }
+    if (j.contains("grade") && j["grade"].is_object()) {
+        const auto& gr = j["grade"];
+        out.grade = true;
+        out.gradeKeyHex = gr.value("keyHex", out.gradeKeyHex);
+        out.gradeShadowHex = gr.value("shadowHex", out.gradeShadowHex);
+        out.gradeStrength = std::clamp(gr.value("strength", 0.5f), 0.0f, 1.0f);
+        out.gradeLightFrom = gr.value("lightFrom", out.gradeLightFrom);
+        out.gradeVignette = std::clamp(gr.value("vignette", 0.3f), 0.0f, 1.0f);
+    }
     if (j.contains("motes") && j["motes"].is_object()) {
         const auto& m = j["motes"];
         out.motesStyle = m.value("style", std::string("data"));
@@ -489,6 +498,10 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map) {
     if (map.wallFaceRows > 0) j["walls"] = {{"faceRows", map.wallFaceRows}};
     if (map.island) {
         j["island"] = {{"soilHex", map.islandSoilHex}, {"rockHex", map.islandRockHex}, {"depthTiles", map.islandDepthTiles}};
+    }
+    if (map.grade) {
+        j["grade"] = {{"keyHex", map.gradeKeyHex}, {"shadowHex", map.gradeShadowHex}, {"strength", map.gradeStrength},
+                      {"lightFrom", map.gradeLightFrom}, {"vignette", map.gradeVignette}};
     }
     if (!map.motesStyle.empty()) {
         j["motes"] = {{"style", map.motesStyle}, {"colorHex", map.motesColorHex}, {"density", map.motesDensity}};

@@ -55,7 +55,8 @@ internal fun themedFloorTemplate(template: MapDefinition, opener: CharacterState
         bgmTrackId = theme.bgmTrackId ?: template.bgmTrackId,
         weather = theme.weather ?: template.weather,
         weatherIntensity = theme.weatherIntensity ?: template.weatherIntensity,
-        motes = theme.motes ?: template.motes
+        motes = theme.motes ?: template.motes,
+        grade = theme.grade ?: template.grade
     )
 }
 

@@ -262,6 +262,9 @@ object ContentValidator {
             m.island?.let { isl ->
                 com.morgana.domain.map.MapIsland.problems(isl).forEach { (f, msg) -> error(col, m.id, "/island/$f", "invalid_island", msg) }
             }
+            m.grade?.let { gr ->
+                com.morgana.domain.map.MapGrade.problems(gr).forEach { (f, msg) -> error(col, m.id, "/grade/$f", "invalid_grade", msg) }
+            }
             m.motes?.let { mo ->
                 com.morgana.domain.map.MapMotes.problems(mo).forEach { (f, msg) -> error(col, m.id, "/motes/$f", "invalid_motes", msg) }
             }

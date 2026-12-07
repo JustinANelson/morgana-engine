@@ -318,6 +318,36 @@ static void testStandingProps() {
     assert(std::fabs(y + h - (gy - 32.0f * k)) < 0.01f);
 }
 
+static void testGrade() {
+    // Off unless the map has one; an unknown side falls back to north_west; values clamp.
+    assert(!render::gradeStyleFrom(false, "#FFD9A0", "#5A6B9A", 0.5f, "west", 0.3f).active);
+    assert(!render::gradeStyleFrom(true, "#FFD9A0", "#5A6B9A", 0.0f, "west", 0.0f).active);
+    const auto g = render::gradeStyleFrom(true, "#FFC27A", "#4C5C96", 2.0f, "west", 0.4f);
+    assert(g.active && g.strength == 1.0f && g.kr == 255 && g.kg == 0xC2 && g.sb == 0x96);
+    assert(std::abs(g.lx + 1.0f) < 1e-4f && std::abs(g.ly) < 1e-4f);
+    const auto nw = render::gradeStyleFrom(true, "#FFFFFF", "#000000", 0.5f, "sideways", 0.0f);
+    assert(nw.lx < 0.0f && nw.ly < 0.0f && std::abs(nw.lx - nw.ly) < 1e-4f);
+    // Lit from the west: the left edge gets the key light, the right edge the shade, the middle neither vignette.
+    const auto left = render::gradeAt(g, -1.0f, 0.0f), right = render::gradeAt(g, 1.0f, 0.0f), mid = render::gradeAt(g, 0.0f, 0.0f);
+    assert(left.key > mid.key && mid.key > right.key && right.key == 0.0f);
+    assert(right.shade > mid.shade && left.shade == 0.0f);
+    assert(mid.vignette == 0.0f && render::gradeAt(g, 1.0f, 1.0f).vignette > 0.25f);
+    for (float u = -1.0f; u <= 1.0f; u += 0.25f) {
+        for (float v = -1.0f; v <= 1.0f; v += 0.25f) {
+            const auto s = render::gradeAt(g, u, v);
+            assert(s.key >= 0.0f && s.key <= 0.31f && s.shade >= 0.0f && s.shade <= 0.56f && s.vignette >= 0.0f && s.vignette <= 0.76f);
+        }
+    }
+    assert(render::gradeAt(render::GradeStyle{}, 1.0f, 1.0f).vignette == 0.0f); // inactive: nothing
+    // The wire form: absent means no grade; present fills the fields (defaults where left out).
+    const auto plain = world::parseMapDefinition(nlohmann::json::parse(R"({"id": 3, "name": "P", "width": 2, "height": 2})"));
+    assert(!plain.grade);
+    const auto graded = world::parseMapDefinition(nlohmann::json::parse(
+        R"({"id": 3, "name": "P", "width": 2, "height": 2, "grade": {"keyHex": "#FFC27A", "lightFrom": "west", "vignette": 3}})"));
+    assert(graded.grade && graded.gradeKeyHex == "#FFC27A" && graded.gradeShadowHex == "#5A6B9A" && graded.gradeLightFrom == "west");
+    assert(graded.gradeStrength == 0.5f && graded.gradeVignette == 1.0f);
+}
+
 static void testWorldFx() {
     using render::AuraStyle;
     // Parsing clamps to the engine's ranges and reads the colour.
@@ -1869,6 +1899,7 @@ int main() {
     testStandingProps();
     testAtmosphere();
     testWorldFx();
+    testGrade();
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();

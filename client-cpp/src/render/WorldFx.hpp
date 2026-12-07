@@ -79,6 +79,27 @@ struct Islet {
  */
 void isletLayout(int count, float width, float top, float bottom, std::uint64_t nowMs, std::vector<Islet>& out);
 
+/** A map's colour grade (`grade`), ready to draw. */
+struct GradeStyle {
+    bool active = false;
+    std::uint8_t kr = 255, kg = 217, kb = 160; // key light
+    std::uint8_t sr = 90, sg = 107, sb = 154;  // shade
+    float strength = 0.5f;
+    float vignette = 0.3f;
+    float lx = -0.7071f, ly = -0.7071f;        // unit vector from the screen's middle towards the light
+};
+
+/** Reads a map's `grade` fields ([on] false: inactive); an unknown side is north_west, values are clamped to 0..1. */
+GradeStyle gradeStyleFrom(bool on, const std::string& keyHex, const std::string& shadowHex, float strength,
+                          const std::string& lightFrom, float vignette);
+
+/** The grade at screen point ([u], [v]) (-1..1 each, 0 the middle): how much key light is added (0..1, already scaled for
+ * an additive pass), how far the colour is pulled towards the shade (0..1) and how dark the vignette is (0..1). */
+struct GradeSample {
+    float key = 0.0f, shade = 0.0f, vignette = 0.0f;
+};
+GradeSample gradeAt(const GradeStyle& g, float u, float v);
+
 /** A small stable hash, for placing effect pieces the same way every frame. */
 unsigned fxHash(unsigned a, unsigned b);
 

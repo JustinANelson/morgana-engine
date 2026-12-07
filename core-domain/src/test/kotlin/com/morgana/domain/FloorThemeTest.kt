@@ -35,7 +35,8 @@ class FloorThemeTest {
         themes = listOf(
             FloorTheme(name = "Frozen", wallTile = iceWall, monsters = listOf(WeightedSpawn(11, 1)), ambientLightHex = "#88CCFF", bgmTrackId = "ice",
                 weather = WeatherType.SNOW, weatherIntensity = 0.8f,
-                motes = com.morgana.domain.map.MapMotes(style = "dust", colorHex = "#DDEEFF", density = 0.4f)),
+                motes = com.morgana.domain.map.MapMotes(style = "dust", colorHex = "#DDEEFF", density = 0.4f),
+                grade = com.morgana.domain.map.MapGrade(keyHex = "#CFE8FF", strength = 0.7f)),
             FloorTheme(name = "Plain")
         ),
         themeVariable = "area_theme"
@@ -84,6 +85,8 @@ class FloorThemeTest {
         assertEquals(WeatherType.NONE, pf.weather)
         assertEquals(com.morgana.domain.map.MapMotes("dust", "#DDEEFF", 0.4f), tf.motes)
         assertEquals(null, pf.motes)
+        assertEquals(com.morgana.domain.map.MapGrade(keyHex = "#CFE8FF", strength = 0.7f), tf.grade)
+        assertEquals(null, pf.grade)
         assertEquals(setOf(11), themed.mapNpcs[tf.id].orEmpty().map { it.npcId }.toSet())
         assertEquals(setOf(10), plain.mapNpcs[pf.id].orEmpty().map { it.npcId }.toSet())
         assertTrue(tf.cells.any { it.layers[MapLayer.GROUND] == iceWall || it.layers.values.contains(iceWall) }, "themed walls are used")

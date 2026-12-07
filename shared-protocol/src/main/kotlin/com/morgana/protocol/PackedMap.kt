@@ -59,7 +59,9 @@ private class PackedMapSurrogate(
     /** Ambient particles (older peers ignore it). */
     val motes: com.morgana.domain.map.MapMotes? = null,
     /** Floating-island look (older peers ignore it). */
-    val island: com.morgana.domain.map.MapIsland? = null
+    val island: com.morgana.domain.map.MapIsland? = null,
+    /** Colour grade (older peers ignore it). */
+    val grade: com.morgana.domain.map.MapGrade? = null
 )
 
 /**
@@ -106,7 +108,8 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
             instanceOwner = map.instanceOwner, scaling = map.scaling, worldX = map.worldX, worldY = map.worldY,
             walls = map.walls,
             motes = map.motes,
-            island = map.island
+            island = map.island,
+            grade = map.grade
         )
     }
 
@@ -145,7 +148,8 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
                 instanceOwner = p.instanceOwner, scaling = p.scaling, worldX = p.worldX, worldY = p.worldY,
                 walls = p.walls,
                 motes = p.motes,
-                island = p.island
+                island = p.island,
+                grade = p.grade
             )
         } catch (e: IllegalArgumentException) {
             bad(e.message ?: "rejected by map rules")

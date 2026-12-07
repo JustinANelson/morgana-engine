@@ -148,6 +148,43 @@ void isletLayout(int count, float width, float top, float bottom, std::uint64_t 
     }
 }
 
+GradeStyle gradeStyleFrom(bool on, const std::string& keyHex, const std::string& shadowHex, float strength,
+                          const std::string& lightFrom, float vignette) {
+    GradeStyle g;
+    g.strength = std::clamp(strength, 0.0f, 1.0f);
+    g.vignette = std::clamp(vignette, 0.0f, 1.0f);
+    g.active = on && (g.strength > 0.0f || g.vignette > 0.0f);
+    const AuraStyle key = auraStyleFrom("halo", keyHex.empty() ? "#FFD9A0" : keyHex, 40, 1, 3, 1000);
+    const AuraStyle shade = auraStyleFrom("halo", shadowHex.empty() ? "#5A6B9A" : shadowHex, 40, 1, 3, 1000);
+    g.kr = key.r; g.kg = key.g; g.kb = key.b;
+    g.sr = shade.r; g.sg = shade.g; g.sb = shade.b;
+    static const std::pair<const char*, std::pair<float, float>> kSides[] = {
+        {"north", {0.0f, -1.0f}}, {"north_east", {1.0f, -1.0f}}, {"east", {1.0f, 0.0f}}, {"south_east", {1.0f, 1.0f}},
+        {"south", {0.0f, 1.0f}}, {"south_west", {-1.0f, 1.0f}}, {"west", {-1.0f, 0.0f}}, {"north_west", {-1.0f, -1.0f}}};
+    float dx = -1.0f, dy = -1.0f;
+    for (const auto& [name, d] : kSides) {
+        if (lightFrom == name) { dx = d.first; dy = d.second; }
+    }
+    const float len = std::sqrt(dx * dx + dy * dy);
+    g.lx = dx / len;
+    g.ly = dy / len;
+    return g;
+}
+
+GradeSample gradeAt(const GradeStyle& g, float u, float v) {
+    GradeSample s;
+    if (!g.active) return s;
+    // How lit a point is: 1 on the light's side, 0 on the far side, a soft ramp between.
+    const float lit = std::clamp(0.5f + 0.5f * (u * g.lx + v * g.ly), 0.0f, 1.0f);
+    s.key = g.strength * 0.30f * lit * lit;
+    s.shade = g.strength * 0.55f * std::pow(1.0f - lit, 1.5f);
+    // The vignette: nothing in the middle, darkening towards the corners.
+    const float r = std::clamp(std::sqrt(u * u + v * v) / 1.41421356f, 0.0f, 1.0f);
+    const float t = std::clamp((r - 0.45f) / 0.55f, 0.0f, 1.0f);
+    s.vignette = g.vignette * 0.75f * t * t * (3.0f - 2.0f * t);
+    return s;
+}
+
 MoteStyle moteStyleFrom(const std::string& style, const std::string& colorHex, float density) {
     MoteStyle m;
     if (style == "data") m.kind = MoteStyle::DATA;

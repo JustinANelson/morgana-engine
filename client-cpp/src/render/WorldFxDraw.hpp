@@ -15,6 +15,12 @@ namespace morgana::render {
 void drawAuraSegments(SDL_Renderer* renderer, const AuraStyle& aura, const std::vector<AuraSegment>& segs, float camX, float camY,
                       float scale, float width);
 
+/**
+ * Lays [grade] over the [w] x [h] screen: the shade multiplied in, the key light added, then the vignette darkening the
+ * edges. Nothing when the grade is inactive.
+ */
+void drawGrade(SDL_Renderer* renderer, const GradeStyle& grade, float w, float h);
+
 /** Draws a map transition [elapsedMs] after the new map appeared over the whole [w] x [h] screen; nothing once it is over. */
 void drawMapTransition(SDL_Renderer* renderer, int style, float elapsedMs, float w, float h);
 
