@@ -220,6 +220,38 @@ static bool isBlockingAttribute(const nlohmann::json& attr) {
     return type == "blocked" || type == "resource_node";
 }
 
+/**
+ * The glow of a `light_source` tile attribute ([attr], on the tile at [x], [y]; its radius in pixels over [tileSize]),
+ * or nothing for any other attribute. Missing fields take the server's defaults (the wire leaves defaults out).
+ */
+static std::optional<MapLight> lightFromAttribute(const nlohmann::json& attr, int x, int y, int tileSize) {
+    if (!attr.is_object()) return std::nullopt;
+    const std::string type = attr.value("pkt", attr.value("_type", attr.value("type", "none")));
+    if (type != "light_source") return std::nullopt;
+    MapLight ml;
+    ml.tileX = static_cast<float>(x);
+    ml.tileY = static_cast<float>(y);
+    ml.radiusTiles = std::clamp(attr.value("radiusPixels", 128.0f) / static_cast<float>(std::max(1, tileSize)), 0.5f, 16.0f);
+    ml.colorHex = attr.value("colorHex", std::string("#FFAA44"));
+    ml.intensity = std::clamp(attr.value("intensity", 0.85f), 0.0f, 1.5f);
+    ml.flicker = attr.value("flicker", true);
+    return ml;
+}
+
+/** The light a cell's attributes carry ([cj] as on the wire or in a file), placed at [x], [y]. */
+static std::optional<MapLight> cellLight(const nlohmann::json& cj, int x, int y, int tileSize) {
+    if (!cj.is_object()) return std::nullopt;
+    if (cj.contains("attribute")) {
+        if (auto l = lightFromAttribute(cj["attribute"], x, y, tileSize)) return l;
+    }
+    if (cj.contains("extraAttributes") && cj["extraAttributes"].is_array()) {
+        for (const auto& extra : cj["extraAttributes"]) {
+            if (auto l = lightFromAttribute(extra, x, y, tileSize)) return l;
+        }
+    }
+    return std::nullopt;
+}
+
 static MapCell parseCell(const nlohmann::json& cj) {
     MapCell cell;
     if (!cj.is_object()) return cell;
@@ -307,6 +339,9 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     if (j.contains("runs") && j["runs"].is_array() && j.contains("palette") && j["palette"].is_array()) {
         std::vector<MapCell> palette;
         for (const auto& pj : j["palette"]) palette.push_back(parseCell(pj));
+        // Palette entries holding a light (a torch, a shrine's glow): each cell that uses one gets that light.
+        std::vector<char> paletteLit(palette.size(), 0);
+        for (std::size_t k = 0; k < palette.size(); ++k) paletteLit[k] = cellLight(j["palette"][k], 0, 0, out.tileSize) ? 1 : 0;
         const auto& runs = j["runs"];
         std::size_t next = 0;
         for (std::size_t i = 0; i + 1 < runs.size(); i += 2) {
@@ -316,13 +351,27 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
                 count > static_cast<long long>(out.cells.size() - next)) {
                 throw std::runtime_error("Map " + std::to_string(out.id) + " has invalid cell runs");
             }
-            for (long long n = 0; n < count; ++n) out.cells[next++] = palette[static_cast<std::size_t>(index)];
+            for (long long n = 0; n < count; ++n) {
+                if (paletteLit[static_cast<std::size_t>(index)] && out.width > 0) {
+                    const int x = static_cast<int>(next % static_cast<std::size_t>(out.width));
+                    const int y = static_cast<int>(next / static_cast<std::size_t>(out.width));
+                    if (auto l = cellLight(j["palette"][static_cast<std::size_t>(index)], x, y, out.tileSize)) out.lights.push_back(*l);
+                }
+                out.cells[next++] = palette[static_cast<std::size_t>(index)];
+            }
         }
         if (next != out.cells.size()) throw std::runtime_error("Map " + std::to_string(out.id) + " has missing cells");
     } else if (j.contains("cells") && j["cells"].is_array()) {
         const auto& arr = j["cells"];
         const std::size_t count = std::min(arr.size(), out.cells.size());
-        for (std::size_t i = 0; i < count; ++i) out.cells[i] = parseCell(arr[i]);
+        for (std::size_t i = 0; i < count; ++i) {
+            out.cells[i] = parseCell(arr[i]);
+            if (out.width > 0) {
+                const int x = static_cast<int>(i % static_cast<std::size_t>(out.width));
+                const int y = static_cast<int>(i / static_cast<std::size_t>(out.width));
+                if (auto l = cellLight(arr[i], x, y, out.tileSize)) out.lights.push_back(*l);
+            }
+        }
     } else if (j.contains("tiles") && j["tiles"].is_object()) {
         const auto& tiles = j["tiles"];
 

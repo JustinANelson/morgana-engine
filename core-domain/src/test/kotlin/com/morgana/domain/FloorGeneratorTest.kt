@@ -96,6 +96,51 @@ class FloorGeneratorTest {
     }
 
     @Test
+    fun `a shrine statue stands against the north wall with its feature in front, lit, and changes nothing else`() {
+        val statue = TilePlacement(tilesetId = 9, srcTileX = 3)
+        val top = TilePlacement(tilesetId = 9, srcTileX = 3, srcTileY = 1)
+        val tip = TilePlacement(tilesetId = 9, srcTileX = 3, srcTileY = 2)
+        val base = recipe(next = floor2).copy(algorithm = FloorAlgorithm.BSP_DUNGEON, features = listOf(WeightedSpawn(50, 1)), featuresMin = 1, featuresMax = 1)
+        val shrine = com.morgana.domain.map.FloorShrine(featureNpcId = 50, tile = statue, above = listOf(top, tip), lightHex = "#9DFFEA", lightRadiusPixels = 96f)
+        var placed = 0
+        for (seed in 1L..30L) {
+            val plain = FloorGeneration.generate(template(floor1, base), 1_000_000, seed)
+            val with = FloorGeneration.generate(template(floor1, base.copy(shrine = shrine)), 1_000_000, seed)
+            assertEquals(plain.rooms, with.rooms, "the layout is the same")
+            assertEquals(plain.loot, with.loot)
+            val cache = with.map.npcSpawns.single { it.npcId == 50 }
+            val lit = (0 until with.map.width * with.map.height).filter { i ->
+                with.map.cells[i].extraAttributes.any { it is TileAttribute.LightSource }
+            }
+            if (lit.isEmpty()) {
+                assertEquals(plain.map, with.map, "no spot: the floor is untouched")
+                continue
+            }
+            placed++
+            val sx = lit.single() % with.map.width
+            val sy = lit.single() / with.map.width
+            val cell = with.map.getCell(sx, sy)!!
+            assertEquals(TileAttribute.Blocked, cell.attribute)
+            assertTrue(statue in cell.layers.values, "the statue is on a MASK layer")
+            val light = cell.extraAttributes.single() as TileAttribute.LightSource
+            assertEquals("#9DFFEA", light.colorHex)
+            assertFalse(light.flicker)
+            assertEquals(sx to sy + 1, cache.spawnX to cache.spawnY, "the feature stands right in front of the statue")
+            assertEquals(top, with.map.getCell(sx, sy - 1)!!.layers[MapLayer.FRINGE_1], "the statue's upper tiles are on the wall above")
+            // The tip goes on the cell above that, wall or floor, unless that is off the map or the stairs.
+            if (sy >= 2 && (sx to sy - 2) != (with.stairsX to with.stairsY)) assertEquals(tip, with.map.getCell(sx, sy - 2)!!.layers[MapLayer.FRINGE_1])
+            val room = with.rooms.first { it.contains(sx, sy) }
+            assertEquals(room.y, sy, "against the room's north wall")
+            assertTrue((cache.spawnX to cache.spawnY) in reachable(with.map, with.entryX, with.entryY), "the feature can still be reached")
+            assertEquals(reachable(plain.map, plain.entryX, plain.entryY) - (sx to sy), reachable(with.map, with.entryX, with.entryY))
+        }
+        assertTrue(placed >= 20, "most floors find a spot (got $placed of 30)")
+        val bad = FloorGeneration.problems(base.copy(shrine = shrine.copy(featureNpcId = 77, lightHex = "teal", lightRadiusPixels = 2f, lightIntensity = 9f, above = List(4) { top })))
+        for (f in listOf("featureNpcId", "lightHex", "lightRadiusPixels", "lightIntensity", "above")) assertTrue(bad.any { it.first == "/generator/shrine/$f" }, "$f: $bad")
+        assertTrue(FloorGeneration.problems(base.copy(shrine = shrine)).none { it.first.contains("shrine") })
+    }
+
+    @Test
     fun `featuresMin holds even when small rooms are crowded with monsters`() {
         // An open arena's zones are 3x3; five monsters a zone leaves the random tries little room, so the generator falls
         // back to the first free tile of the other rooms.

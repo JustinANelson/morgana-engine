@@ -1467,6 +1467,21 @@ static void testMapLightsParsing() {
     assert(std::abs(map.lights[0].tileX - 1.5f) < 0.01f && std::abs(map.lights[0].tileY - 2.0f) < 0.01f);
     assert(std::abs(map.lights[0].radiusTiles - 4.0f) < 0.01f && map.lights[0].colorHex == "#FFAA44" && map.lights[0].flicker == true);
     assert(std::abs(map.lights[1].radiusTiles - 16.0f) < 0.01f && std::abs(map.lights[1].intensity - 1.5f) < 0.01f && map.lights[1].flicker == false);
+
+    // A `light_source` tile attribute (as the server sends it: packed, defaults left out) glows on each cell that has it.
+    const auto packed = world::parseMapDefinition(nlohmann::json::parse(R"({
+        "id": 98, "name": "Shrine", "width": 3, "height": 2, "tileSize": 32,
+        "palette": [
+            {},
+            {"attribute": {"pkt": "blocked"}, "extraAttributes": [{"pkt": "light_source", "radiusPixels": 96.0, "colorHex": "#9DFFEA", "flicker": false}]},
+            {"attribute": {"pkt": "light_source"}}
+        ],
+        "runs": [4, 0, 1, 1, 1, 2]
+    })"));
+    assert(packed.lights.size() == 2);
+    assert(packed.lights[0].tileX == 1.0f && packed.lights[0].tileY == 1.0f && std::abs(packed.lights[0].radiusTiles - 3.0f) < 0.01f);
+    assert(packed.lights[0].colorHex == "#9DFFEA" && !packed.lights[0].flicker && packed.cells[4].blocked);
+    assert(packed.lights[1].tileX == 2.0f && std::abs(packed.lights[1].radiusTiles - 4.0f) < 0.01f && packed.lights[1].colorHex == "#FFAA44");
 }
 
 static void testItemStatParsing() {

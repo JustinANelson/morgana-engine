@@ -739,6 +739,16 @@
                 "featuresMax": {
                     "type": "integer"
                 },
+                "shrine": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.FloorShrine"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "bossNpcId": {
                     "type": "integer"
                 },
@@ -850,6 +860,37 @@
             },
             "required": [
                 "itemId"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.map.FloorShrine": {
+            "type": "object",
+            "properties": {
+                "featureNpcId": {
+                    "type": "integer"
+                },
+                "tile": {
+                    "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                },
+                "above": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                    }
+                },
+                "lightHex": {
+                    "type": "string"
+                },
+                "lightRadiusPixels": {
+                    "type": "number"
+                },
+                "lightIntensity": {
+                    "type": "number"
+                }
+            },
+            "required": [
+                "featureNpcId",
+                "tile"
             ],
             "additionalProperties": false
         },
@@ -1045,6 +1086,16 @@
                     "anyOf": [
                         {
                             "$ref": "#/$defs/com.morgana.domain.map.MapMotes"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "shrine": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.FloorShrine"
                         },
                         {
                             "type": "null"

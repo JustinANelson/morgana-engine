@@ -90,6 +90,11 @@ data class FloorGenerator(
     val features: List<WeightedSpawn> = emptyList(),
     val featuresMin: Int = 0,
     val featuresMax: Int = 1,
+    /**
+     * Optional statue the first [FloorShrine.featureNpcId] feature of a floor sits in front of (the treasure room's
+     * shrine), lit by its own light; see [FloorShrine]. Draws no random numbers, so layouts are unchanged.
+     */
+    val shrine: FloorShrine? = null,
     /** NPC placed beside the stairs (or the exit, on the last floor): a mini-boss or the final boss (0 = none). */
     val bossNpcId: Int = 0,
     /** The next floor's template map (instanced, with a generator), or 0 when this is the last floor. */
@@ -121,6 +126,7 @@ data class FloorGenerator(
         decorationChanceBp = theme.decorationChanceBp ?: decorationChanceBp,
         monsters = theme.monsters ?: monsters,
         features = theme.features ?: features,
+        shrine = theme.shrine ?: shrine,
         loot = theme.loot ?: loot,
         bossNpcId = theme.bossNpcId ?: bossNpcId
     )
@@ -156,8 +162,44 @@ data class FloorTheme(
     /** 0 to 1; null keeps the template's. */
     val weatherIntensity: Float? = null,
     /** Ambient particles on the generated floor (see [MapMotes]); null keeps the template's. */
-    val motes: MapMotes? = null
+    val motes: MapMotes? = null,
+    /** The treasure room's statue in this look (its own art and light colour); null keeps the recipe's. */
+    val shrine: FloorShrine? = null
 )
+
+/**
+ * A statue at the back of the room holding a floor's [featureNpcId] feature (a treasure chest, a cache), with that feature
+ * moved to stand right in front of it. The statue goes against the room's north wall (as near its middle as a corridor
+ * allows) on a blocked floor tile: [tile] (its base) on its MASK layer, so a tilted camera stands it up, and [above]
+ * (optional, up to [MAX_ABOVE], the nearest first) on FRINGE_1 of the cells straight above, for a statue taller than one
+ * tile. A light ([lightHex], [lightRadiusPixels],
+ * [lightIntensity], steady) shines from it. Nothing is placed when the floor has no such feature or the room has no
+ * spot for it (an open field, a room whose whole north side is doorways).
+ */
+@Serializable
+data class FloorShrine(
+    val featureNpcId: Int,
+    val tile: TilePlacement,
+    val above: List<TilePlacement> = emptyList(),
+    val lightHex: String = "#FFD27A",
+    val lightRadiusPixels: Float = 112f,
+    val lightIntensity: Float = 0.9f
+) {
+    companion object {
+        const val MAX_ABOVE = 3
+        val LIGHT_RADIUS = 16f..512f
+        val LIGHT_INTENSITY = 0f..1.5f
+
+        /** What is wrong with [s], as (field, message) pairs; empty when it is valid. */
+        fun problems(s: FloorShrine): List<Pair<String, String>> = buildList {
+            if (s.featureNpcId <= 0) add("featureNpcId" to "featureNpcId must be the NPC id of one of the floor's features")
+            if (!Regex("^#[0-9a-fA-F]{6}$").matches(s.lightHex)) add("lightHex" to "Expected #RRGGBB, got '${s.lightHex}'")
+            if (s.lightRadiusPixels !in LIGHT_RADIUS) add("lightRadiusPixels" to "lightRadiusPixels must be 16 to 512")
+            if (s.lightIntensity !in LIGHT_INTENSITY) add("lightIntensity" to "lightIntensity must be 0 to 1.5")
+            if (s.above.size > MAX_ABOVE) add("above" to "at most $MAX_ABOVE tiles above the base")
+        }
+    }
+}
 
 /**
  * Walls drawn the way RPG Maker draws them (the A4 wall sheets): a wall cell with floor right below it is the face's
@@ -348,11 +390,40 @@ object FloorGeneration {
             }
             return null
         }
+        val firstFeature = spawns.size
         if (g.features.isNotEmpty() && rooms.size > 1) {
             repeat(rng.nextIntInclusive(g.featuresMin, g.featuresMax)) {
                 val room = rooms[1 + rng.nextInt(rooms.size - 1)]
                 val (x, y) = freeTileIn(room) ?: firstFreeTileOutside(rooms[0]) ?: return@repeat
                 spawns += MapNpcSpawnSlot(spawns.size, pick(rng, g.features) { it.weight }.npcId, x, y, respawnTicks = 0)
+            }
+        }
+
+        // 5c. The shrine: a statue against the north wall of the room holding the chosen feature, which moves in front
+        // of it. Columns are tried from the room's middle outwards; one with a doorway above or something already on
+        // either tile is skipped. No random numbers.
+        var shrineAt = -1
+        val shrine = g.shrine
+        if (shrine != null) {
+            val slot = (firstFeature until spawns.size).firstOrNull { spawns[it].npcId == shrine.featureNpcId }
+            val f = slot?.let { spawns[it] }
+            val room = f?.let { s -> rooms.firstOrNull { it.contains(s.spawnX, s.spawnY) } }
+            if (slot != null && f != null && room != null && room.height >= 3) {
+                val own = idx(f.spawnX, f.spawnY)
+                val columns = (0 until room.width).map { room.x + it }.sortedBy { kotlin.math.abs(it - room.centerX) }
+                for (x in columns) {
+                    val sy = room.y
+                    val fy = room.y + 1
+                    val ok = floor[idx(x, sy)] && floor[idx(x, fy)] && (sy == 0 || !floor[idx(x, sy - 1)]) &&
+                        idx(x, sy) !in taken && (idx(x, fy) !in taken || idx(x, fy) == own)
+                    if (!ok) continue
+                    taken -= own
+                    taken += idx(x, sy)
+                    taken += idx(x, fy)
+                    spawns[slot] = f.copy(spawnX = x, spawnY = fy)
+                    shrineAt = idx(x, sy)
+                    break
+                }
             }
         }
 
@@ -394,6 +465,11 @@ object FloorGeneration {
             val i = blobIndex(joined(0, -1), joined(1, -1), joined(1, 0), joined(1, 1), joined(0, 1), joined(-1, 1), joined(-1, 0), joined(-1, -1))
             return ws.top.copy(srcTileX = ws.top.srcTileX + i % ws.topColumns, srcTileY = ws.top.srcTileY + i / ws.topColumns)
         }
+        // The statue's upper tiles, by cell: straight above its base, the nearest first.
+        val shrineAbove = HashMap<Int, TilePlacement>()
+        if (shrine != null && shrineAt >= 0) {
+            shrine.above.forEachIndexed { k, t -> val c = shrineAt - (k + 1) * w; if (c >= 0) shrineAbove[c] = t }
+        }
         val cells = List(w * h) { i ->
             val x = i % w
             val y = i / w
@@ -407,13 +483,20 @@ object FloorGeneration {
                 }
                 return MapCell(layers = layers, attribute = attribute)
             }
-            when {
-                !floor[i] -> MapCell(layers = mapOf(MapLayer.GROUND to wallGround(x, y)), attribute = TileAttribute.Blocked)
+            val cell = when {
+                !floor[i] ->MapCell(layers = mapOf(MapLayer.GROUND to wallGround(x, y)), attribute = TileAttribute.Blocked)
+                i == shrineAt && shrine != null -> floorCell(shrine.tile, TileAttribute.Blocked).copy(
+                    extraAttributes = listOf(TileAttribute.LightSource(shrine.lightRadiusPixels, shrine.lightHex, shrine.lightIntensity, flicker = false))
+                )
                 x == stairsX && y == stairsY -> floorCell(g.stairsTile, stairsWarp)
                 i !in taken && g.decorations.isNotEmpty() && rng.rollBasisPoints(g.decorationChanceBp) ->
                     floorCell(pick(rng, g.decorations) { it.weight }.tile)
                 else -> floorCell(null)
             }
+            // The statue's upper tiles hang over whatever is above it (wall, or a corridor past a thin wall, like a
+            // canopy), never over the stairs.
+            val upper = shrineAbove[i]?.takeIf { !(x == stairsX && y == stairsY) }
+            if (upper == null) cell else cell.copy(layers = cell.layers + (MapLayer.FRINGE_1 to upper))
         }
         val map = template.copy(
             id = mapId, width = w, height = h, cells = cells, npcSpawns = spawns, generator = null,
@@ -448,6 +531,11 @@ object FloorGeneration {
         g.monsters.forEachIndexed { i, m -> if (m.weight < 1) bad("monsters/$i/weight", "weight must be at least 1") }
         g.features.forEachIndexed { i, f -> if (f.weight < 1) bad("features/$i/weight", "weight must be at least 1") }
         if (g.featuresMin < 0 || g.featuresMax !in g.featuresMin..MAX_PER_ROOM) bad("featuresMin", "need 0 <= featuresMin <= featuresMax <= $MAX_PER_ROOM")
+        g.shrine?.let { sh ->
+            FloorShrine.problems(sh).forEach { (f, m) -> bad("shrine/$f", m) }
+            if (sh.featureNpcId > 0 && g.features.none { it.npcId == sh.featureNpcId } && g.themes.none { t -> t.features?.any { it.npcId == sh.featureNpcId } == true })
+                bad("shrine/featureNpcId", "NPC ${sh.featureNpcId} is not one of this floor's features")
+        }
         g.loot.forEachIndexed { i, l ->
             if (l.weight < 1) bad("loot/$i/weight", "weight must be at least 1")
             if (l.minAmount < 1 || l.maxAmount < l.minAmount) bad("loot/$i/minAmount", "need 1 <= minAmount <= maxAmount")
@@ -464,6 +552,7 @@ object FloorGeneration {
             theme.wallSet?.let { wallSetProblems(it) { f, m -> badT("wallSet/$f", m) } }
             theme.monsters?.forEachIndexed { i, m -> if (m.weight < 1) badT("monsters/$i/weight", "weight must be at least 1") }
             theme.features?.forEachIndexed { i, f -> if (f.weight < 1) badT("features/$i/weight", "weight must be at least 1") }
+            theme.shrine?.let { sh -> FloorShrine.problems(sh).forEach { (f, m) -> badT("shrine/$f", m) } }
             theme.loot?.forEachIndexed { i, l ->
                 if (l.weight < 1) badT("loot/$i/weight", "weight must be at least 1")
                 if (l.minAmount < 1 || l.maxAmount < l.minAmount) badT("loot/$i/minAmount", "need 1 <= minAmount <= maxAmount")
