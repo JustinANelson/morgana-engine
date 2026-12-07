@@ -812,6 +812,7 @@ std::vector<PartyRow> WorldState::partyRows(std::size_t limit) const {
             r.maxHp = ne->maxHp;
             r.here = true;
             r.companion = true;
+            r.npcId = ne->npcId;
             rows.push_back(std::move(r));
         }
     }

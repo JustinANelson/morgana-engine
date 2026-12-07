@@ -6773,7 +6773,11 @@ struct AppContext {
             }
 
             // Party frames (left, under the status frame): the other members, then the companions and pets with you.
-            const auto partyRowsNow = online ? worldState.partyRows(touchControlsVisible ? 4 : 5) : std::vector<state::PartyRow>{};
+            auto partyRowsNow = online ? worldState.partyRows(touchControlsVisible ? 4 : 5) : std::vector<state::PartyRow>{};
+            // The server leaves a companion's name out when it is the NPC definition's: take it from the catalog.
+            for (auto& row : partyRowsNow) {
+                if (row.companion) row.name = resolveNpcName(row.name, row.npcId);
+            }
             if (!partyRowsNow.empty() && !questsOpen && !characterOpen) {
                 auto hpColor = [&](float ratio) {
                     if (ratio <= 0.25f) SDL_SetRenderDrawColor(renderer, 230, 70, 70, 245);

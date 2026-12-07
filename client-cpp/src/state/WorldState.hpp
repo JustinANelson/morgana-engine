@@ -63,6 +63,7 @@ struct PartyRow {
     bool here = false;     // on your map, so its health is known
     bool leader = false;
     bool companion = false;
+    int npcId = 0;         // a companion's NPC id, for its catalog name when the server sends none
 };
 
 struct SeamEntityMotion {

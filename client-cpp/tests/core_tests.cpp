@@ -1618,6 +1618,7 @@ static void testHudLabelsPartyAndLoot() {
     juno.hp = 90;
     juno.maxHp = 100;
     juno.ownerId = "me";
+    juno.npcId = 82;
     ws.npcs[juno.instanceId] = juno;
     state::NpcEntity stray = juno;
     stray.instanceId = "companion-other-70";
@@ -1627,7 +1628,7 @@ static void testHudLabelsPartyAndLoot() {
     assert(rows.size() == 3);
     assert(rows[0].name == "Ann" && rows[0].leader && rows[0].here && rows[0].hp == 30);
     assert(rows[1].id == "bob" && !rows[1].here);
-    assert(rows[2].name == "juno.dat" && rows[2].companion && rows[2].maxHp == 100);
+    assert(rows[2].name == "juno.dat" && rows[2].companion && rows[2].maxHp == 100 && rows[2].npcId == 82);
     assert(ws.partyRows(2).size() == 2);
 
     // Loot lines close together join into one; anything else, or a later pickup, starts a new line.
