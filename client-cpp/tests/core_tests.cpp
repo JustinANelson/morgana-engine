@@ -27,6 +27,10 @@
 using namespace morgana;
 
 static void testWorldZoom() {
+    assert(core::WorldZoom::pinchDelta(100.0f, 130.0f) == 1);
+    assert(core::WorldZoom::pinchDelta(100.0f, 75.0f) == -1);
+    assert(core::WorldZoom::pinchDelta(100.0f, 110.0f) == 0);
+    assert(core::WorldZoom::pinchDelta(0.0f, 50.0f) == 0);
     assert(core::WorldZoom::autoScale(1280, 720, 1.0f) == 1);
     assert(core::WorldZoom::autoScale(1920, 1080, 1.0f) == 2);
     assert(core::WorldZoom::autoScale(2560, 1440, 1.0f) == 3);

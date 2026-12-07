@@ -22,6 +22,11 @@ public:
     static int step(int current, int delta);
     static int nextSetting(int setting);
     static std::string label(int setting);
+    /**
+     * A two-finger pinch: +1 (zoom in) once the fingers are 1.25x as far apart as when the step began, -1 at 0.8x,
+     * otherwise 0. The caller starts a new step from the current distance after each non-zero answer.
+     */
+    static int pinchDelta(float startDistance, float distance);
 };
 
 } // namespace morgana::core

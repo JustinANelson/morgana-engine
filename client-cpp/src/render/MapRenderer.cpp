@@ -563,11 +563,11 @@ void MapRenderer::render(
     proj.screenPivotY = H * (0.5f + 0.10f * tilt);
     // How far up and down the flat picture must reach for the screen's top and bottom edges.
     const float denomTop = proj.c - proj.t * proj.screenPivotY / H;
-    const float uTop = std::min(3.0f * H, proj.screenPivotY / std::max(0.08f, denomTop));
+    const float uTop = std::min((extras.lowQuality ? 2.0f : 3.0f) * H, proj.screenPivotY / std::max(0.08f, denomTop));
     const float down = H - proj.screenPivotY;
     const float uBottom = -down / (proj.c + proj.t * down / H);
     const float kTop = 1.0f / (1.0f + proj.t * uTop / H);
-    const int maxSide = 4096;
+    const int maxSide = extras.lowQuality ? 2048 : 4096;
     const int fw = std::min(maxSide, static_cast<int>(std::ceil(W / kTop)) + 64);
     const int fh = std::min(maxSide, static_cast<int>(std::ceil(uTop - uBottom)) + 64);
     const float scale = static_cast<float>(std::clamp(zoomScale, core::WorldZoom::MIN, core::WorldZoom::MAX));

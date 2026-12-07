@@ -42,6 +42,14 @@ int WorldZoom::nextSetting(int setting) {
     return setting + 1;
 }
 
+int WorldZoom::pinchDelta(float startDistance, float distance) {
+    if (startDistance <= 1.0f || distance <= 0.0f) return 0;
+    const float ratio = distance / startDistance;
+    if (ratio >= 1.25f) return 1;
+    if (ratio <= 0.8f) return -1;
+    return 0;
+}
+
 std::string WorldZoom::label(int setting) {
     if (setting >= MIN && setting <= MAX) return std::to_string(setting) + "x";
     return "Auto";

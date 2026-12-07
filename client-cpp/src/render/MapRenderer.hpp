@@ -74,6 +74,8 @@ struct RenderWorldExtras {
     float focusTileY = 0.0f;
     /** Camera tilt, 0 (flat, top-down) to 1 (strong): the ground is drawn as a plane leaning away, characters stay upright. */
     float tilt = 0.0f;
+    /** Phones: the tilted view's off-screen pictures are kept smaller (less far ground is drawn) to save fill rate. */
+    bool lowQuality = false;
 };
 
 

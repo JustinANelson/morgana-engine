@@ -41,6 +41,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <optional>
 #include <random>
@@ -385,6 +386,9 @@ struct AppContext {
     bool screenShakeEnabled = true;
     int cameraTilt = 0; // 0 flat, 1 tilted, 2 steep (render::RenderWorldExtras::tilt)
     bool cameraTiltChosen = false; // the player picked cameraTilt; until then the game's `ui.camera` decides
+    bool touchSeen = false; // a finger touched the screen: a phone or tablet, so the tilted view draws less far ground
+    std::map<SDL_FingerID, SDL_FPoint> fingers; // fingers on the world view, in screen pixels
+    float pinchStartDist = 0.0f; // > 0 while two fingers pinch: their distance when the current zoom step began
     float shakeIntensity = 0.0f;
     float hitStopRemainingSec = 0.0f;
     std::mt19937 rng{20261205u};
@@ -3989,7 +3993,36 @@ struct AppContext {
                     }
                 }
             } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
-                handleWorldTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh), false);
+                touchSeen = true;
+                fingers[ev.tfinger.fingerID] = SDL_FPoint{ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh)};
+                if (fingers.size() == 2) {
+                    // A second finger starts a pinch rather than a second tap.
+                    const SDL_FPoint a = fingers.begin()->second, b = std::next(fingers.begin())->second;
+                    pinchStartDist = std::hypot(a.x - b.x, a.y - b.y);
+                } else if (fingers.size() == 1) {
+                    handleWorldTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh), false);
+                }
+            } else if (ev.type == SDL_EVENT_FINGER_MOTION) {
+                auto it = fingers.find(ev.tfinger.fingerID);
+                if (it != fingers.end()) {
+                    it->second = SDL_FPoint{ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh)};
+                    if (fingers.size() == 2 && pinchStartDist > 0.0f) {
+                        const SDL_FPoint a = fingers.begin()->second, b = std::next(fingers.begin())->second;
+                        const float d = std::hypot(a.x - b.x, a.y - b.y);
+                        const int delta = core::WorldZoom::pinchDelta(pinchStartDist, d);
+                        if (delta != 0) {
+                            const int current = core::WorldZoom::resolve(zoomSetting, sw, sh, SDL_GetWindowDisplayScale(window));
+                            zoomSetting = core::WorldZoom::step(current, delta);
+                            pinchStartDist = d;
+                        }
+                    }
+                }
+            } else if (ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED) {
+                fingers.erase(ev.tfinger.fingerID);
+                if (fingers.size() < 2 && pinchStartDist > 0.0f) {
+                    pinchStartDist = 0.0f;
+                    savePersistedSettings();
+                }
             } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
                 if (ev.key.key == SDLK_F7 && !chatOpen && !worldState.activeTextInput.has_value()) {
                     cameraTilt = (cameraTilt + 1) % 3;
@@ -4487,7 +4520,13 @@ struct AppContext {
             }
 
             float lookAheadX = 0.0f, lookAheadY = 0.0f;
-            if (localMoving) {
+            if (localMoving && cameraTilt != 0 && (dx != 0.0f || dy != 0.0f)) {
+                // Tilted, the camera leads along the way you are walking (diagonals too) so more of what lies ahead
+                // is on screen; up (into the distance) leads furthest, as the far side is drawn smaller.
+                const float len = std::hypot(dx, dy);
+                lookAheadX = (dx / len) * 1.0f;
+                lookAheadY = (dy / len) * (dy < 0.0f ? 1.4f : 0.8f);
+            } else if (localMoving) {
                 switch (protocol::primaryCardinal(localDir)) {
                     case protocol::Direction::LEFT: lookAheadX = -0.35f; break;
                     case protocol::Direction::RIGHT: lookAheadX = 0.35f; break;
@@ -4503,7 +4542,8 @@ struct AppContext {
                 camTileX = targetCamX;
                 camTileY = targetCamY;
             } else if (camDist > 0.001f) {
-                const float camAlpha = std::clamp(dt * 10.0f, 0.0f, 1.0f);
+                // Tilted, the camera eases more gently: a lean, not a jerk, when you turn.
+                const float camAlpha = std::clamp(dt * (cameraTilt != 0 ? 5.0f : 10.0f), 0.0f, 1.0f);
                 camTileX += (targetCamX - camTileX) * camAlpha;
                 camTileY += (targetCamY - camTileY) * camAlpha;
             }
@@ -5002,6 +5042,7 @@ struct AppContext {
                 shakeOffY = (std::cos(tS * 2.3f) * shakeIntensity) / 32.0f;
             }
             extras.tilt = cameraTilt == 0 ? 0.0f : (cameraTilt == 1 ? 0.6f : 1.0f);
+            extras.lowQuality = touchSeen;
             mapRenderer->render(renderer, map, game.sprites, camTileX + shakeOffX, camTileY + shakeOffY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
 
             // Live Map Editor Viewport Overlays (grid, blocked tiles, brush footprint)
