@@ -5063,6 +5063,7 @@ struct AppContext {
             }
             extras.tilt = cameraTilt == 0 ? 0.0f : (cameraTilt == 1 ? 0.6f : 1.0f);
             extras.lowQuality = touchSeen;
+            extras.nameRangeTiles = game.nameRangeTiles;
             mapRenderer->render(renderer, map, game.sprites, camTileX + shakeOffX, camTileY + shakeOffY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
             if (mapTransitionStartMs != 0) {
                 const int style = render::mapTransitionFrom(game.mapTransition);

@@ -981,6 +981,9 @@
                 },
                 "mapTransition": {
                     "type": "string"
+                },
+                "nameRangeTiles": {
+                    "type": "integer"
                 }
             },
             "required": [],

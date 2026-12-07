@@ -73,6 +73,8 @@ struct GameMetadata {
     int defaultCameraTilt = 0;
     /** `ui.mapTransition`: what is shown on changing map (`none`, `fade`, `data`). */
     std::string mapTransition = "none";
+    /** `ui.nameRangeTiles`: names of others shown within this many tiles (fading over two more); 0 = every name. */
+    int nameRangeTiles = 0;
 };
 
 struct TileRef {

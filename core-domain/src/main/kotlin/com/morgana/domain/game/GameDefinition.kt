@@ -557,7 +557,13 @@ data class UiProfile(
      * What the client shows when the player changes map: `none` (a cut), `fade` (a short fade through black) or `data` (the
      * scene breaks into scanlines and streaks of light, then resolves on the new map, for a warp between digital areas).
      */
-    val mapTransition: String = UiMapTransition.NONE
+    val mapTransition: String = UiMapTransition.NONE,
+    /**
+     * How far, in tiles from the player, the names over other players, friendly characters and monsters are shown; they
+     * fade out over the next two tiles. Your own name, your target, your party and anyone with a quest marker always show.
+     * 0 (default): every name in view.
+     */
+    val nameRangeTiles: Int = 0
 )
 
 /** The values of [UiProfile.mapTransition]. */

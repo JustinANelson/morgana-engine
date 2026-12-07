@@ -23,4 +23,10 @@ struct NameLabelRequest {
  */
 std::vector<std::optional<float>> placeNameLabels(const std::vector<NameLabelRequest>& requests, float step, int maxSteps);
 
+/**
+ * How visible a name [distTiles] from the player is, 0..1: fully within [rangeTiles], fading out over the next two tiles.
+ * [rangeTiles] 0 or less, or [always] (yourself, your target, your party, a quest marker): always 1.
+ */
+float nameLabelFade(float distTiles, int rangeTiles, bool always);
+
 } // namespace morgana::ui

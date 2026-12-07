@@ -384,5 +384,7 @@ class GameDefinitionValidatorTest {
         assertIssue(classic.copy(ui = UiProfile(layout = "grid")), "/ui/layout", "must be one of classic, ring")
         assertTrue(issues(classic.copy(ui = UiProfile(mapTransition = UiMapTransition.DATA))).none { it.pointer.startsWith("/ui") })
         assertIssue(classic.copy(ui = UiProfile(mapTransition = "wipe")), "/ui/mapTransition", "must be one of none, fade, data")
+        assertTrue(issues(classic.copy(ui = UiProfile(nameRangeTiles = 6))).none { it.pointer.startsWith("/ui") })
+        assertIssue(classic.copy(ui = UiProfile(nameRangeTiles = -1)), "/ui/nameRangeTiles", "must be 0 (every name) to 64 (got -1)")
     }
 }

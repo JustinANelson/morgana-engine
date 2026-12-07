@@ -124,6 +124,7 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
         const std::string cam = j["ui"].value("camera", "flat");
         out.defaultCameraTilt = cam == "tilted" ? 1 : (cam == "steep" ? 2 : 0);
         out.mapTransition = j["ui"].value("mapTransition", std::string("none"));
+        out.nameRangeTiles = std::clamp(j["ui"].value("nameRangeTiles", 0), 0, 64);
     }
     if (j.contains("combat") && j["combat"].is_object()) {
         out.actionCombat = (j["combat"].value("module", "") == "action");

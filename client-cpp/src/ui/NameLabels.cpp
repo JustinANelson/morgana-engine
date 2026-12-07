@@ -18,6 +18,13 @@ bool overlaps(const Box& a, const Box& b) {
 
 } // namespace
 
+float nameLabelFade(float distTiles, int rangeTiles, bool always) {
+    if (always || rangeTiles <= 0) return 1.0f;
+    const float over = distTiles - static_cast<float>(rangeTiles);
+    if (over <= 0.0f) return 1.0f;
+    return over >= 2.0f ? 0.0f : 1.0f - over / 2.0f;
+}
+
 std::vector<std::optional<float>> placeNameLabels(const std::vector<NameLabelRequest>& requests, float step, int maxSteps) {
     std::vector<std::optional<float>> out(requests.size());
     std::vector<std::size_t> order(requests.size());

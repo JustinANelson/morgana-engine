@@ -318,6 +318,16 @@ static void testStandingProps() {
     assert(std::fabs(y + h - (gy - 32.0f * k)) < 0.01f);
 }
 
+static void testNameLabelFade() {
+    assert(ui::nameLabelFade(30.0f, 0, false) == 1.0f);   // no range: every name
+    assert(ui::nameLabelFade(4.0f, 6, false) == 1.0f);    // within range
+    assert(ui::nameLabelFade(7.0f, 6, false) == 0.5f);    // fading over the next two tiles
+    assert(ui::nameLabelFade(8.0f, 6, false) == 0.0f && ui::nameLabelFade(20.0f, 6, false) == 0.0f);
+    assert(ui::nameLabelFade(20.0f, 6, true) == 1.0f);    // yourself, target, party, quest marker: always
+    const auto g = world::parseGameMetadata(nlohmann::json::parse(R"({"name": "G", "ui": {"nameRangeTiles": 99}})"));
+    assert(g.nameRangeTiles == 64);
+}
+
 static void testGrade() {
     // Off unless the map has one; an unknown side falls back to north_west; values clamp.
     assert(!render::gradeStyleFrom(false, "#FFD9A0", "#5A6B9A", 0.5f, "west", 0.3f).active);
@@ -1909,6 +1919,7 @@ int main() {
     testAtmosphere();
     testWorldFx();
     testGrade();
+    testNameLabelFade();
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();

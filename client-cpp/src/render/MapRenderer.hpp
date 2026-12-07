@@ -80,6 +80,8 @@ struct RenderWorldExtras {
     float tilt = 0.0f;
     /** Phones: the tilted view's off-screen pictures are kept smaller (less far ground is drawn) to save fill rate. */
     bool lowQuality = false;
+    /** Names of others shown within this many tiles of the focus (game.json `ui.nameRangeTiles`); 0 = every name. */
+    int nameRangeTiles = 0;
 };
 
 

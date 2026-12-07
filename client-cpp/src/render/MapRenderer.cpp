@@ -1203,7 +1203,7 @@ void MapRenderer::renderFlat(
     const float cw = static_cast<float>(spriteProfile.cellWidth);
     const float ch = static_cast<float>(spriteProfile.cellHeight);
     // Names are drawn after every character, in one pass that keeps them apart (see placeNameLabels).
-    struct PendingName { const RenderEntity* e; float cx; float y; float w; bool target; };
+    struct PendingName { const RenderEntity* e; float cx; float y; float w; bool target; float fade; };
     std::vector<PendingName> names;
     // Tilted: the standing tiles in view (and some rows below it, since a tall prop rooted off screen still shows),
     // back to front, drawn between the characters by their ground line.
@@ -1380,11 +1380,16 @@ void MapRenderer::renderFlat(
         }
 
         const bool isTarget = !extras.selectedTargetId.empty() && e->id == extras.selectedTargetId;
-        if (!e->name.empty() || isTarget) {
+        // Names of others far from the player fade out (game.json `ui.nameRangeTiles`), so a crowd is not a wall of text.
+        const bool alwaysNamed = isTarget || e->nameKind == NameKind::SELF || e->nameKind == NameKind::PARTY || !e->questMarker.empty();
+        const float nameFade = extras.hasFocusEntity
+            ? ui::nameLabelFade(std::hypot(e->tileX - extras.focusTileX, e->tileY - extras.focusTileY), extras.nameRangeTiles, alwaysNamed)
+            : 1.0f;
+        if ((!e->name.empty() || isTarget) && nameFade > 0.0f) {
             // In the base render scale: the tilted camera draws this entity at depthK times it.
             names.push_back(PendingName{
                 e, footX * scale * depthK, ((footY - ch) * scale - 16.0f) * depthK,
-                e->name.empty() ? 0.0f : measureMapText(extras.font, e->name), isTarget
+                e->name.empty() ? 0.0f : measureMapText(extras.font, e->name), isTarget, nameFade
             });
         }
 
@@ -1461,7 +1466,8 @@ void MapRenderer::renderFlat(
                     case NameKind::FRIENDLY: r = 176; g = 240; b = 164; break;
                     case NameKind::OTHER_PLAYER: break;
                 }
-                drawOutlinedMapText(renderer, extras.font, std::round(n.cx - n.w * 0.5f), ny, n.e->name, r, g, b, 255);
+                drawOutlinedMapText(renderer, extras.font, std::round(n.cx - n.w * 0.5f), ny, n.e->name, r, g, b,
+                                    static_cast<Uint8>(std::clamp(n.fade, 0.0f, 1.0f) * 255.0f));
             }
             if (n.target) {
                 // A bouncing arrow over the target's name, so it is clear which of two alike monsters is selected.
