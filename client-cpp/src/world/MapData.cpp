@@ -123,6 +123,7 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
     if (j.contains("ui") && j["ui"].is_object()) {
         const std::string cam = j["ui"].value("camera", "flat");
         out.defaultCameraTilt = cam == "tilted" ? 1 : (cam == "steep" ? 2 : 0);
+        out.mapTransition = j["ui"].value("mapTransition", std::string("none"));
     }
     if (j.contains("combat") && j["combat"].is_object()) {
         out.actionCombat = (j["combat"].value("module", "") == "action");
@@ -728,6 +729,15 @@ static void addNpc(std::unordered_map<int, NpcSummary>& catalog, const nlohmann:
     ns.spriteId = j.value("spriteId", 1);
     ns.behavior = j.value("behavior", "");
     ns.level = j.value("level", 1);
+    if (j.contains("aura") && j["aura"].is_object()) {
+        const auto& a = j["aura"];
+        ns.aura.style = a.value("style", std::string("glyph_rings"));
+        ns.aura.colorHex = a.value("colorHex", ns.aura.colorHex);
+        ns.aura.radiusPixels = a.value("radiusPixels", ns.aura.radiusPixels);
+        ns.aura.rings = a.value("rings", ns.aura.rings);
+        ns.aura.glyphsPerRing = a.value("glyphsPerRing", ns.aura.glyphsPerRing);
+        ns.aura.turnMillis = a.value("turnMillis", ns.aura.turnMillis);
+    }
     if (ns.id > 0) catalog[ns.id] = std::move(ns);
 }
 

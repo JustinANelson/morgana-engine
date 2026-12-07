@@ -1,5 +1,6 @@
 #include "render/MapRenderer.hpp"
 #include "render/Atmosphere.hpp"
+#include "render/WorldFxDraw.hpp"
 #include "core/WorldZoom.hpp"
 #include "ui/NameLabels.hpp"
 
@@ -853,6 +854,20 @@ void MapRenderer::renderFlat(
     drawLayerPass(renderer, map, world::MapLayer::MASK_1, x0, x1, y0, y1, camX, camY, scale, nowMs);
     drawLayerPass(renderer, map, world::MapLayer::MASK_2, x0, x1, y0, y1, camX, camY, scale, nowMs);
     if (standingMap_ == &map) drawFringe();
+
+    // Auras: glyph rings and halos on the ground under landmark NPCs (they lean back with the ground when tilted).
+    {
+        std::vector<AuraSegment> segs;
+        for (const RenderEntity& e : entities) {
+            if (e.aura.kind == AuraStyle::NONE) continue;
+            const float cx = (e.tileX + 0.5f) * ts, cy = (e.tileY + 0.75f) * ts;
+            if (cx + e.aura.radius < camX || cx - e.aura.radius > camX + viewWorldW ||
+                cy + e.aura.radius < camY || cy - e.aura.radius > camY + viewWorldH) continue;
+            segs.clear();
+            auraSegments(e.aura, cx, cy, nowMs, segs);
+            drawAuraSegments(renderer, e.aura, segs, camX, camY, scale, std::max(1.0f, scale * 0.9f));
+        }
+    }
 
     // Boss telegraphs (pulsing red danger zones under entities)
     if (extras.bossTelegraphs && !extras.bossTelegraphs->empty()) {

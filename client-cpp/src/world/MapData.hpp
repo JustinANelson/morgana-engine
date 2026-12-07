@@ -71,6 +71,8 @@ struct GameMetadata {
     ui::HudDef hud;
     /** The camera the game opens with (`ui.camera`): 0 flat, 1 tilted, 2 steep. The player's own choice wins. */
     int defaultCameraTilt = 0;
+    /** `ui.mapTransition`: what is shown on changing map (`none`, `fade`, `data`). */
+    std::string mapTransition = "none";
 };
 
 struct TileRef {
@@ -251,6 +253,16 @@ struct WeaponSetSummary {
     std::vector<WeaponSetEntry> entries;
 };
 
+/** An NPC's `aura` (a ground light under it); style empty when it has none. */
+struct NpcAuraDef {
+    std::string style;
+    std::string colorHex = "#7FD4FF";
+    int radiusPixels = 40;
+    int rings = 3;
+    int glyphsPerRing = 12;
+    int turnMillis = 8000;
+};
+
 struct NpcSummary {
     int id = 0;
     std::string name;
@@ -258,6 +270,7 @@ struct NpcSummary {
     int spriteId = 1;
     std::string behavior;
     int level = 1;
+    NpcAuraDef aura;
 };
 
 /** Every content definition the client looks things up in, from the server's catalog or a local game folder. */

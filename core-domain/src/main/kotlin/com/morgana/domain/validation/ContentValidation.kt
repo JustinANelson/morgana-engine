@@ -501,6 +501,15 @@ object ContentValidator {
                 if (p.damagePerLevelPercent !in 0..1000) error(col, n.id, "/pet/damagePerLevelPercent", "out_of_range", "damagePerLevelPercent must be 0 to 1000")
                 if (p.followDistance !in 1..10) error(col, n.id, "/pet/followDistance", "out_of_range", "followDistance must be 1 to 10")
             }
+            n.aura?.let { a ->
+                val ra = com.morgana.domain.content.NpcAura
+                if (a.style !in ra.STYLES) error(col, n.id, "/aura/style", "unknown_style", "style must be one of ${ra.STYLES.joinToString()}")
+                if (!HEX_COLOR.matches(a.colorHex) || a.colorHex.length != 7) error(col, n.id, "/aura/colorHex", "invalid_color", "Expected #RRGGBB, got '${a.colorHex}'")
+                if (a.radiusPixels !in ra.RADIUS) error(col, n.id, "/aura/radiusPixels", "out_of_range", "radiusPixels must be 8 to 256")
+                if (a.rings !in ra.RINGS) error(col, n.id, "/aura/rings", "out_of_range", "rings must be 1 to 4")
+                if (a.glyphsPerRing !in ra.GLYPHS) error(col, n.id, "/aura/glyphsPerRing", "out_of_range", "glyphsPerRing must be 3 to 48")
+                if (a.turnMillis !in ra.TURN_MILLIS) error(col, n.id, "/aura/turnMillis", "out_of_range", "turnMillis must be 500 to 120000")
+            }
             n.companion?.let { c ->
                 if (n.behavior != com.morgana.domain.content.NpcBehavior.FRIENDLY_ROAM) error(col, n.id, "/behavior", "companion_not_friendly", "A companion NPC must have behavior FRIENDLY_ROAM so nothing attacks it")
                 if (n.pet != null) error(col, n.id, "/companion", "pet_and_companion", "An NPC cannot be both a pet and a companion")

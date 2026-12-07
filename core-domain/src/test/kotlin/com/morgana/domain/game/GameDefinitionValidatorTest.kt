@@ -382,5 +382,7 @@ class GameDefinitionValidatorTest {
         assertTrue(issues(classic.copy(ui = UiProfile(camera = UiCamera.TILTED, layout = UiLayout.RING))).none { it.pointer.startsWith("/ui") })
         assertIssue(classic.copy(ui = UiProfile(camera = "isometric")), "/ui/camera", "must be one of flat, tilted, steep")
         assertIssue(classic.copy(ui = UiProfile(layout = "grid")), "/ui/layout", "must be one of classic, ring")
+        assertTrue(issues(classic.copy(ui = UiProfile(mapTransition = UiMapTransition.DATA))).none { it.pointer.startsWith("/ui") })
+        assertIssue(classic.copy(ui = UiProfile(mapTransition = "wipe")), "/ui/mapTransition", "must be one of none, fade, data")
     }
 }

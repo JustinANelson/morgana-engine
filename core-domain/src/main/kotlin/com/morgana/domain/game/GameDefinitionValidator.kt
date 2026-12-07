@@ -51,6 +51,7 @@ object GameDefinitionValidator {
         definition.ui?.let { ui ->
             if (ui.layout !in UiLayout.ALL) error("/ui/layout", "'${ui.layout}' must be one of ${UiLayout.ALL.joinToString()}")
             if (ui.camera !in UiCamera.ALL) error("/ui/camera", "'${ui.camera}' must be one of ${UiCamera.ALL.joinToString()}")
+            if (ui.mapTransition !in UiMapTransition.ALL) error("/ui/mapTransition", "'${ui.mapTransition}' must be one of ${UiMapTransition.ALL.joinToString()}")
         }
         if (definition.inventorySlots !in 8..Inventory.MAX_SLOTS_LIMIT) error("/inventorySlots", "must be 8 to ${Inventory.MAX_SLOTS_LIMIT} (got ${definition.inventorySlots})")
         definition.tags.forEachIndexed { i, tag ->

@@ -978,6 +978,9 @@
                 },
                 "camera": {
                     "type": "string"
+                },
+                "mapTransition": {
+                    "type": "string"
                 }
             },
             "required": [],

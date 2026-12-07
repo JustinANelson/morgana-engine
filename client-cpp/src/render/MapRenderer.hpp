@@ -1,5 +1,7 @@
 #pragma once
 
+#include "render/WorldFx.hpp"
+
 #include <functional>
 
 #include "assets/AssetStore.hpp"
@@ -44,6 +46,8 @@ struct RenderEntity {
     float hitFlash = 0.0f;
     std::string questMarker;
     NameKind nameKind = NameKind::OTHER_PLAYER;
+    /** A ground light drawn under it (an NPC's `aura`); kind NONE for none. */
+    AuraStyle aura;
 };
 
 struct NeighborMapDraw {

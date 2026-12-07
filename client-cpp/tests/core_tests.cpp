@@ -10,6 +10,7 @@
 #include "render/TiltProjection.hpp"
 #include "render/StandingProps.hpp"
 #include "render/Atmosphere.hpp"
+#include "render/WorldFx.hpp"
 #include "render/PaperdollComposer.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
@@ -315,6 +316,43 @@ static void testStandingProps() {
     p.project(900.0f, 1000.0f, gx, gy);
     assert(k < 1.0f && std::fabs(w - 64.0f * k) < 0.01f && std::fabs(h - 32.0f * k) < 0.01f);
     assert(std::fabs(y + h - (gy - 32.0f * k)) < 0.01f);
+}
+
+static void testWorldFx() {
+    using render::AuraStyle;
+    // Parsing clamps to the engine's ranges and reads the colour.
+    const AuraStyle a = render::auraStyleFrom("glyph_rings", "#FF8000", 500, 9, 1, 10);
+    assert(a.kind == AuraStyle::GLYPH_RINGS && a.r == 255 && a.g == 128 && a.b == 0);
+    assert(a.radius == 256.0f && a.rings == 4 && a.glyphs == 3 && a.turnMs == 500.0f);
+    assert(render::auraStyleFrom("spiral", "#000000", 40, 3, 12, 8000).kind == AuraStyle::NONE);
+
+    const AuraStyle rings = render::auraStyleFrom("glyph_rings", "#7FD4FF", 40, 3, 12, 8000);
+    std::vector<render::AuraSegment> s0, s1, s2;
+    render::auraSegments(rings, 100.0f, 100.0f, 0, s0);
+    render::auraSegments(rings, 100.0f, 100.0f, 2000, s1);
+    render::auraSegments(rings, 100.0f, 100.0f, 8000, s2);
+    assert(!s0.empty() && s0.size() == s1.size() && s0.size() == s2.size());
+    // Everything stays within the outer ring plus its glyph margin.
+    for (const auto& g : s0) {
+        assert(std::hypot(g.x0 - 100.0f, g.y0 - 100.0f) <= 40.0f + 12.0f);
+        assert(g.alpha >= 0.0f && g.alpha <= 1.0f);
+    }
+    // The outer ring's first glyph turns: moved a quarter turn later, back after a whole turn.
+    assert(std::abs(s0[0].x0 - s1[0].x0) + std::abs(s0[0].y0 - s1[0].y0) > 5.0f);
+    assert(std::abs(s0[0].x0 - s2[0].x0) < 0.01f && std::abs(s0[0].y0 - s2[0].y0) < 0.01f);
+    // No aura, no strokes; a halo is two circles.
+    std::vector<render::AuraSegment> none, halo;
+    render::auraSegments(AuraStyle{}, 0.0f, 0.0f, 0, none);
+    assert(none.empty());
+    render::auraSegments(render::auraStyleFrom("halo", "#FFFFFF", 30, 1, 3, 2000), 0.0f, 0.0f, 0, halo);
+    assert(halo.size() == 88);
+
+    assert(render::mapTransitionFrom("data") == 2 && render::mapTransitionFrom("fade") == 1 && render::mapTransitionFrom("wipe") == 0);
+    assert(render::mapTransitionDurationMs(0) == 0.0f && render::mapTransitionDurationMs(2) > render::mapTransitionDurationMs(1));
+
+    // An NPC's aura and a game's transition are read from content.
+    const auto game = world::parseGameMetadata(nlohmann::json{{"ui", {{"mapTransition", "data"}}}});
+    assert(game.mapTransition == "data");
 }
 
 static void testAtmosphere() {
@@ -1767,6 +1805,7 @@ int main() {
     testTiltProjection();
     testStandingProps();
     testAtmosphere();
+    testWorldFx();
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();

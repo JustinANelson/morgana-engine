@@ -139,6 +139,16 @@
                 "telegraphDamagePercent": {
                     "type": "integer"
                 },
+                "aura": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.content.NpcAura"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "schemaVersion": {
                     "type": "integer"
                 }
@@ -295,6 +305,31 @@
                     "type": "integer"
                 },
                 "regroupTiles": {
+                    "type": "integer"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.content.NpcAura": {
+            "type": "object",
+            "properties": {
+                "style": {
+                    "type": "string"
+                },
+                "colorHex": {
+                    "type": "string"
+                },
+                "radiusPixels": {
+                    "type": "integer"
+                },
+                "rings": {
+                    "type": "integer"
+                },
+                "glyphsPerRing": {
+                    "type": "integer"
+                },
+                "turnMillis": {
                     "type": "integer"
                 }
             },

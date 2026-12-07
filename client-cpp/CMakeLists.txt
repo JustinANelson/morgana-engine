@@ -94,6 +94,7 @@ add_library(morgana_core STATIC
     src/editor/MapEditSession.cpp
     src/protocol/Packets.cpp
     src/render/Atmosphere.cpp
+    src/render/WorldFx.cpp
     src/render/PaperdollComposer.cpp
     src/render/StandingProps.cpp
     src/state/WorldState.cpp
@@ -132,6 +133,7 @@ set(MORGANA_CLIENT_SOURCES
     src/net/WebSocketClient.cpp
     src/render/FontRenderer.cpp
     src/render/MapRenderer.cpp
+    src/render/WorldFxDraw.cpp
     src/render/UiSkin.cpp
     src/main.cpp
 )
@@ -156,7 +158,7 @@ else()
 endif()
 
 target_compile_definitions(morgana_client PRIVATE
-    MORGANA_CLIENT_VERSION="0.44.0"
+    MORGANA_CLIENT_VERSION="0.45.0"
     MORGANA_BUILD_SHA="${MORGANA_GIT_SHA}"
 )
 target_include_directories(morgana_client PRIVATE

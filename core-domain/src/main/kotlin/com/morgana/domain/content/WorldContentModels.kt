@@ -138,6 +138,8 @@ data class NpcDefinition(
     val telegraphLengthPixels: Int = 0,
     val telegraphRangeTiles: Int = 1,
     val telegraphDamagePercent: Int = 100,
+    /** A light drawn on the ground under it (glyph rings or a halo), for landmark NPCs; null for none. See [NpcAura]. */
+    val aura: NpcAura? = null,
     /** On-disk document schema version; see [ContentSchema]. */
     val schemaVersion: Int = ContentSchema.CURRENT_VERSION
 )

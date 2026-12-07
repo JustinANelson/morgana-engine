@@ -27,6 +27,7 @@
 #include "world/MapData.hpp"
 
 #include <SDL3/SDL.h>
+#include "render/WorldFxDraw.hpp"
 #include <SDL3/SDL_main.h>
 #include <nlohmann/json.hpp>
 #ifdef __EMSCRIPTEN__
@@ -386,6 +387,8 @@ struct AppContext {
     bool screenShakeEnabled = true;
     int cameraTilt = 0; // 0 flat, 1 tilted, 2 steep (render::RenderWorldExtras::tilt)
     bool cameraTiltChosen = false; // the player picked cameraTilt; until then the game's `ui.camera` decides
+    std::uint64_t mapTransitionStartMs = 0; // when the player last arrived on a new map (not a seamless step)
+    bool mapTransitionPending = false;      // a warp was seen; start the transition when the new map is shown
     bool touchSeen = false; // a finger touched the screen: a phone or tablet, so the tilted view draws less far ground
     std::map<SDL_FingerID, SDL_FPoint> fingers; // fingers on the world view, in screen pixels
     float pinchStartDist = 0.0f; // > 0 while two fingers pinch: their distance when the current zoom step began
@@ -1402,6 +1405,14 @@ struct AppContext {
         return 1;
     }
 
+    /** The ground light an NPC's definition asks for (`aura`), or none. */
+    render::AuraStyle npcAura(int npcId) const {
+        const auto it = npcCatalog.find(npcId);
+        if (it == npcCatalog.end() || it->second.aura.style.empty()) return {};
+        const auto& a = it->second.aura;
+        return render::auraStyleFrom(a.style, a.colorHex, a.radiusPixels, a.rings, a.glyphsPerRing, a.turnMillis);
+    }
+
     void toggleMarket() {
         if (screen != ClientScreen::IN_WORLD) return;
         marketOpen = !marketOpen;
@@ -1624,6 +1635,10 @@ struct AppContext {
         const bool moved = cached->id != map.id;
         map = *cached;
         if (!moved) invalidateMinimapFor(map.id);
+        if (moved && mapTransitionPending) {
+            mapTransitionPending = false;
+            mapTransitionStartMs = SDL_GetTicks();
+        }
         if (moved) {
             std::cout << "[map] " << map.id << " " << map.name << " " << map.width << "x" << map.height << " from the server\n";
             if (audioEngine && !map.bgmTrackId.empty()) audioEngine->playMusic(map.bgmTrackId);
@@ -2376,6 +2391,9 @@ struct AppContext {
                         ? worldState.neighborOffsets.find(prevMapId)
                         : worldState.neighborOffsets.end();
                     const bool seamlessMove = (prevOffIt != worldState.neighborOffsets.end());
+                    // Arriving on a new map (not stepping onto a seamless neighbour) plays the game's map transition once
+                    // the new map is on screen (its data may arrive a little later).
+                    if (mapChanged && !seamlessMove && prevMapId > 0) mapTransitionPending = true;
 
                     if (std::holds_alternative<protocol::CharacterSyncPacket>(pkt)) {
                         const auto& sync = std::get<protocol::CharacterSyncPacket>(pkt);
@@ -4938,6 +4956,7 @@ struct AppContext {
                         ne.visX, ne.visY, ne.direction, ne.moving, false, ne.hp, ne.maxHp, {}, bubbleFor(nid),
                         false, -1.0f, 0ULL, false, 0ULL, ne.hitFlashSec, std::move(qm), npcNameKind(ne)
                     });
+                    entities.back().aura = npcAura(ne.npcId);
                 }
                 for (const auto& sm : worldState.seamMaps) {
                     auto oit = worldState.neighborOffsets.find(sm.mapId);
@@ -4972,6 +4991,7 @@ struct AppContext {
                             nx, ny, sn.direction, mv, false, sn.hp, sn.maxHp, {}, {},
                             false, -1.0f, 0ULL, false, 0ULL, 0.0f, std::move(qm), npcNameKind(kindOf)
                         });
+                        entities.back().aura = npcAura(sn.npcId);
                     }
                 }
             } else {
@@ -5044,6 +5064,15 @@ struct AppContext {
             extras.tilt = cameraTilt == 0 ? 0.0f : (cameraTilt == 1 ? 0.6f : 1.0f);
             extras.lowQuality = touchSeen;
             mapRenderer->render(renderer, map, game.sprites, camTileX + shakeOffX, camTileY + shakeOffY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
+            if (mapTransitionStartMs != 0) {
+                const int style = render::mapTransitionFrom(game.mapTransition);
+                const float elapsed = static_cast<float>(nowMs - mapTransitionStartMs);
+                if (elapsed >= render::mapTransitionDurationMs(style)) {
+                    mapTransitionStartMs = 0;
+                } else {
+                    render::drawMapTransition(renderer, style, elapsed, static_cast<float>(sw), static_cast<float>(sh));
+                }
+            }
 
             // Live Map Editor Viewport Overlays (grid, blocked tiles, brush footprint)
             if (editorMode && map.width > 0 && map.height > 0) {

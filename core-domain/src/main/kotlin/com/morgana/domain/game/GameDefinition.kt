@@ -552,8 +552,21 @@ data class UiProfile(
      * How the client's camera looks at the map until the player picks another view in Settings: `flat` (straight down),
      * `tilted` (a perspective tilt, upright characters and props, a sky at the horizon) or `steep`.
      */
-    val camera: String = UiCamera.FLAT
+    val camera: String = UiCamera.FLAT,
+    /**
+     * What the client shows when the player changes map: `none` (a cut), `fade` (a short fade through black) or `data` (the
+     * scene breaks into scanlines and streaks of light, then resolves on the new map, for a warp between digital areas).
+     */
+    val mapTransition: String = UiMapTransition.NONE
 )
+
+/** The values of [UiProfile.mapTransition]. */
+object UiMapTransition {
+    const val NONE = "none"
+    const val FADE = "fade"
+    const val DATA = "data"
+    val ALL = listOf(NONE, FADE, DATA)
+}
 
 /** The values of [UiProfile.camera]. */
 object UiCamera {
