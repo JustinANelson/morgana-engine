@@ -87,6 +87,22 @@ sealed interface ScriptEffect {
         val colorHex: String = "#E2E8F0"
     ) : ScriptEffect
 
+    /**
+     * An NPC says [message] in map chat: a line from the NPC's name to everyone on its map, with a speech bubble over it.
+     * Ignored when no NPC with [npcInstanceId] is on [mapId]. The text is cut to [MAX_NPC_SAY] characters.
+     */
+    @Serializable
+    data class NpcSay(
+        val mapId: Int,
+        val npcInstanceId: String,
+        val message: String,
+        val colorHex: String = "#E2E8F0"
+    ) : ScriptEffect {
+        companion object {
+            const val MAX_NPC_SAY = 200
+        }
+    }
+
     @Serializable
     data class SendPlayerMessage(
         val playerId: String,

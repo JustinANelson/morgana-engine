@@ -226,6 +226,7 @@ class LuakSandboxTest {
                 world.warp_player(player.id, 1, 15, 20)
                 world.broadcast("A fiery meteor crashes!", 1, "#FF5555")
                 world.send_message(player.id, "You cast meteor!")
+                world.npc_say(1, "npc-1", "Nice meteor!", "#A7F3D0")
                 world.floating_text(1, 12, 15, "-45!", "CRIT", "#FF0000")
                 world.animation(1, 12, 15, 9, "explosion.wav")
                 return "Meteor launched"
@@ -238,7 +239,7 @@ class LuakSandboxTest {
 
         assertTrue(cmdRes.handled)
         assertEquals("Meteor launched", cmdRes.feedbackMessage)
-        assertEquals(9, cmdRes.effects.size)
+        assertEquals(10, cmdRes.effects.size)
 
         assertTrue(cmdRes.effects[0] is ScriptEffect.DamagePlayer)
         assertEquals(10, (cmdRes.effects[0] as ScriptEffect.DamagePlayer).amount)
@@ -255,8 +256,9 @@ class LuakSandboxTest {
         assertTrue(cmdRes.effects[4] is ScriptEffect.WarpPlayer)
         assertTrue(cmdRes.effects[5] is ScriptEffect.BroadcastMessage)
         assertTrue(cmdRes.effects[6] is ScriptEffect.SendPlayerMessage)
-        assertTrue(cmdRes.effects[7] is ScriptEffect.EmitFloatingText)
-        assertTrue(cmdRes.effects[8] is ScriptEffect.TriggerAnimation)
+        assertEquals(ScriptEffect.NpcSay(1, "npc-1", "Nice meteor!", "#A7F3D0"), cmdRes.effects[7])
+        assertTrue(cmdRes.effects[8] is ScriptEffect.EmitFloatingText)
+        assertTrue(cmdRes.effects[9] is ScriptEffect.TriggerAnimation)
     }
 
     @Test

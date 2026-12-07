@@ -394,6 +394,7 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.warp_player` | `(playerId, mapId, x, y)` | Teleports player to destination coordinate. |
 | `world.broadcast` | `(message, [mapId], [colorHex])` | Broadcasts chat message (to entire game or map). |
 | `world.send_message` | `(playerId, message, [colorHex])` | Sends private chat message to a player. |
+| `world.npc_say` | `(mapId, npcInstanceId, message, [colorHex])` | The NPC (an `instance_id` from `world.npcs_on_map`) says a line in map chat under its own name, with a speech bubble over it; at most 200 characters. Needs the `message` capability. |
 | `world.floating_text` | `(mapId, x, y, text, [category], [colorHex])` | Spawns animated floating combat/info text. |
 | `world.trigger_animation` | `(mapId, x, y, animId, [soundId])` | Spawns visual animation effect on a tile. |
 | `world.spawn_projectile` | `(mapId, sourceId, isPlayer, x, y, dir, range, spriteId, dmg, speed, spellId)` | Launches physical or magical projectile. |

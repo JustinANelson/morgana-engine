@@ -159,6 +159,23 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
                 )
             )
         }
+        is ScriptEffect.NpcSay -> {
+            val npc = mapNpcs[effect.mapId]?.firstOrNull { it.instanceId == effect.npcInstanceId } ?: return emptyList()
+            val text = effect.message.trim().take(ScriptEffect.NpcSay.MAX_NPC_SAY)
+            if (text.isEmpty()) return emptyList()
+            out.add(
+                WorldSimulationEvent.ChatEmitted(
+                    channel = "MAP",
+                    mapId = effect.mapId,
+                    senderId = npc.instanceId,
+                    senderName = npcs[npc.npcId]?.name ?: "NPC",
+                    targetCharacterId = null,
+                    message = text,
+                    showOverheadBubble = true,
+                    colorHex = effect.colorHex
+                )
+            )
+        }
         is ScriptEffect.SendPlayerMessage -> {
             val player = players[effect.playerId] ?: return emptyList()
             out.add(

@@ -477,6 +477,18 @@ object LuakSandbox {
             }
         })
 
+        // world.npc_say(map_id, instance_id, message, [color]): the NPC speaks in map chat, with a speech bubble over it.
+        world.set("npc_say", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val mapId = args.checkint(1)
+                val instanceId = args.checkjstring(2)
+                val msg = args.checkjstring(3)
+                val colorHex = args.optjstring(4, "#E2E8F0") ?: "#E2E8F0"
+                effectsOut.add(ScriptEffect.NpcSay(mapId, instanceId, msg, colorHex))
+                return LuaValue.NIL
+            }
+        })
+
         world.set("send_message", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 val playerId = args.checkjstring(1)
