@@ -436,6 +436,24 @@
       border-color: #ff6a5a;
       box-shadow: 0 0 10px rgba(255, 90, 70, 0.75), 0 4px 14px rgba(0, 0, 0, 0.55);
     }
+    #btn-use.ctx-talk {
+      background: radial-gradient(circle at 35% 30%, rgba(20, 128, 152, 0.92), rgba(10, 62, 82, 0.94));
+      border-color: #67e8f9;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.45), 0 4px 14px rgba(0, 0, 0, 0.55);
+    }
+    #btn-use.ctx-shop {
+      background: radial-gradient(circle at 35% 30%, rgba(168, 124, 28, 0.92), rgba(82, 56, 12, 0.94));
+      border-color: #facc15;
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.45), 0 4px 14px rgba(0, 0, 0, 0.55);
+    }
+    #btn-use.ctx-loot {
+      background: radial-gradient(circle at 35% 30%, rgba(36, 152, 92, 0.92), rgba(16, 76, 44, 0.94));
+      border-color: #4ade80;
+      box-shadow: 0 0 10px rgba(74, 222, 128, 0.45), 0 4px 14px rgba(0, 0, 0, 0.55);
+    }
+    #btn-use.ctx-idle {
+      opacity: 0.45;
+    }
     #btn-use {
       right: 164px;
       bottom: 77px;
@@ -834,14 +852,21 @@
           applyButtonVisual(btn, info.icon, info.l || `S${i + 1}`, info.cd || 0, info.req || 0);
         });
         btnTgt.classList.toggle('has-target', !!data.tgt);
-        // One context button: Use (talk, pick up) near things to use and in towns, otherwise Target.
-        contextAction = data.ctx === 'tgt' ? 'tgt' : 'use';
+        // One context button: Talk / Shop / Loot / Use near things to interact with, Target near enemies, dimmed Use when idle.
+        contextAction = data.ctx || 'use';
         btnUse.classList.toggle('ctx-tgt', contextAction === 'tgt');
+        btnUse.classList.toggle('ctx-talk', contextAction === 'talk');
+        btnUse.classList.toggle('ctx-shop', contextAction === 'shop');
+        btnUse.classList.toggle('ctx-loot', contextAction === 'loot');
+        btnUse.classList.toggle('ctx-idle', contextAction === 'idle');
         btnUse.classList.toggle('has-target', contextAction === 'tgt' && !!data.tgt);
         const ctxIco = btnUse.querySelector('.tgt-ico');
         if (ctxIco) ctxIco.style.display = contextAction === 'tgt' ? '' : 'none';
         const ctxLbl = btnUse.querySelector('.skill-lbl');
-        if (ctxLbl) ctxLbl.textContent = contextAction === 'tgt' ? 'TGT' : 'USE';
+        if (ctxLbl) {
+          const labels = { tgt: 'TGT', talk: 'TALK', shop: 'SHOP', loot: 'LOOT', use: 'USE', idle: 'USE' };
+          ctxLbl.textContent = labels[contextAction] || 'USE';
+        }
         syncGameMenu(Array.isArray(data.menu) ? data.menu : []);
         if (data.pot && data.pot.icon > 0) {
           btnPot.style.display = 'flex';

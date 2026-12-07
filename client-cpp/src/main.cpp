@@ -724,27 +724,32 @@ struct AppContext {
      * within 8 tiles (a cleared floor gives the button back to Use for stairs and chests).
      */
     std::string touchContextAction() const {
-        if (!onCombatMap()) return "use";
         const int ptx = static_cast<int>(std::round(localTileX));
         const int pty = static_cast<int>(std::round(localTileY));
         for (const auto& gi : worldState.groundItems) {
-            if (std::max(std::abs(gi.tileX - ptx), std::abs(gi.tileY - pty)) <= 1) return "use";
+            if (std::max(std::abs(gi.tileX - ptx), std::abs(gi.tileY - pty)) <= 1) return "loot";
         }
         for (const auto& [_, rn] : worldState.resources) {
             if (!rn.depleted && (rn.mapId == 0 || rn.mapId == worldState.activeMapId) &&
                 std::max(std::abs(rn.tileX - ptx), std::abs(rn.tileY - pty)) <= 1) return "use";
         }
         bool monsterNear = false;
+        const bool combat = onCombatMap();
         for (const auto& [_, ne] : worldState.npcs) {
             if (!ne.alive) continue;
             const float d = std::hypot(ne.visX - localTileX, ne.visY - localTileY);
             if (!isHostileKind(ne)) {
-                if (d <= 1.6f) return "use";
-            } else if (d <= 8.0f) {
+                if (d <= 1.8f) {
+                    if (auto nit = npcCatalog.find(ne.npcId); nit != npcCatalog.end()) {
+                        if (nit->second.behavior == "SHOP" || nit->second.behavior == "VENDOR") return "shop";
+                    }
+                    return "talk";
+                }
+            } else if (combat && d <= 8.0f) {
                 monsterNear = true;
             }
         }
-        return monsterNear ? "tgt" : "use";
+        return monsterNear ? "tgt" : "idle";
     }
 
     /** Runs the game HUD button [index] (a touch Menu row); ignored when it is hidden or disabled now. */
