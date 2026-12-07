@@ -11,6 +11,7 @@
 #include "render/PaperdollComposer.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
+#include "ui/NameLabels.hpp"
 #include "ui/PluginWindowLayout.hpp"
 #include "world/MapData.hpp"
 
@@ -379,6 +380,37 @@ static void testCustomHud() {
     unsigned char r = 0, g = 0, b = 0, a = 0;
     assert(ui::parseColor("#22D3EE", r, g, b, a) && r == 0x22 && g == 0xD3 && b == 0xEE && a == 255);
     assert(!ui::parseColor("teal", r, g, b, a));
+
+    // Compared conditions, round buttons and gauges under the status frame.
+    st.variables["link"] = 100;
+    assert(ui::conditionHolds("var:link>=100", st) && !ui::conditionHolds("var:link<100", st));
+    assert(ui::conditionHolds("var:link == 100", st) && !ui::conditionHolds("var:link!=100", st));
+    assert(ui::conditionHolds("vital:hp>79", st) && !ui::conditionHolds("vital:hp>80", st));
+    assert(!ui::conditionHolds("var:link>=lots", st));
+    const auto framed = ui::parseHud(nlohmann::json::parse(R"({
+        "panels": [
+            { "id": "g1", "anchor": "unit_frame", "x": 0, "y": 0, "background": false },
+            { "id": "g2", "anchor": "unit_frame", "x": 4, "y": 0, "background": false },
+            { "id": "arc", "anchor": "bottom_right", "x": 10, "y": 10, "background": false }
+        ],
+        "readouts": [
+            { "id": "s", "panel": "g1", "source": "var:static", "label": "Static", "style": "gauge", "max": 100, "width": 150, "height": 12 },
+            { "id": "l", "panel": "g2", "source": "var:link", "label": "Link", "style": "gauge", "max": 100, "width": 150, "height": 12 }
+        ],
+        "buttons": [
+            { "id": "fin", "panel": "arc", "label": "Finisher", "action": "command:/finisher", "shape": "round", "width": 60, "height": 48, "enableWhen": "var:link>=100" }
+        ]
+    })"));
+    const ui::HudUnitFrameSpot spot{10.0f, 73.0f};
+    const auto fl = ui::layoutHud(framed, st, 800.0f, 400.0f, true, spot);
+    assert(fl.size() == 3);
+    assert(fl[0].x == 10.0f && fl[0].y == 73.0f && fl[0].h == 12.0f);  // a gauge takes no label line
+    assert(fl[1].x == 14.0f && fl[1].y == 73.0f + 12.0f + 2.0f);       // the second stacks under the first
+    assert(fl[2].widgets[0].w == 48.0f && fl[2].widgets[0].h == 48.0f && fl[2].widgets[0].enabled);
+    assert(framed.buttons[0].shape == "round");
+    assert(ui::unitFramePanelsHeight(framed, fl, spot) == 12.0f * 2 + 2.0f * 2);
+    st.variables["link"] = 40;
+    assert(!ui::layoutHud(framed, st, 800.0f, 400.0f, true, spot)[2].widgets[0].enabled);
 
     // A game definition's hud reaches GameMetadata; a char sync carries the variables the readouts read.
     const auto meta = world::parseGameMetadata(nlohmann::json::parse(R"({"id":"g","hud":{"panels":[{"id":"p"}],"buttons":[{"id":"b","panel":"p","label":"B","action":"open:menu"}]}})"));
@@ -1548,8 +1580,71 @@ static void testSeamMotionAndAudioFeedback() {
     assert(!ws.pendingSounds.empty() && ws.pendingSounds.back() == "hit");
 }
 
+static void testHudLabelsPartyAndLoot() {
+    // Names: the first placed keeps its spot; one that would cover it moves up a line; with no room left a name that
+    // must show stays where it is, any other is dropped.
+    std::vector<ui::NameLabelRequest> reqs{
+        {100.0f, 50.0f, 60.0f, 14.0f, 5, false},  // a monster
+        {105.0f, 50.0f, 60.0f, 14.0f, 0, true},   // yourself, placed first
+        {110.0f, 50.0f, 60.0f, 14.0f, 5, false},  // another monster: two lines up
+        {108.0f, 50.0f, 60.0f, 14.0f, 5, false},  // a third: no room within two lines, dropped
+        {400.0f, 50.0f, 60.0f, 14.0f, 5, false},  // far away: untouched
+    };
+    const auto spots = ui::placeNameLabels(reqs, 14.0f, 2);
+    assert(spots[1] && *spots[1] == 50.0f);
+    assert(spots[0] && *spots[0] == 36.0f);
+    assert(spots[2] && *spots[2] == 22.0f);
+    assert(!spots[3]);
+    assert(spots[4] && *spots[4] == 50.0f);
+    reqs[3].mustShow = true;
+    assert(ui::placeNameLabels(reqs, 14.0f, 2)[3] == std::optional<float>(50.0f));
+
+    // Party rows: the other members first (yourself left out), then the NPCs that follow you.
+    state::WorldState ws;
+    ws.localCharacterId = "me";
+    protocol::PartyState party;
+    party.leaderCharacterId = "ann";
+    party.memberCharacterIds = {"me", "ann", "bob"};
+    ws.party = party;
+    state::PlayerEntity ann;
+    ann.characterId = "ann";
+    ann.name = "Ann";
+    ann.hp = 30;
+    ann.maxHp = 60;
+    ws.players["ann"] = ann;
+    state::NpcEntity juno;
+    juno.instanceId = "companion-me-72";
+    juno.name = "juno.dat";
+    juno.hp = 90;
+    juno.maxHp = 100;
+    juno.ownerId = "me";
+    ws.npcs[juno.instanceId] = juno;
+    state::NpcEntity stray = juno;
+    stray.instanceId = "companion-other-70";
+    stray.ownerId = "other";
+    ws.npcs[stray.instanceId] = stray;
+    const auto rows = ws.partyRows();
+    assert(rows.size() == 3);
+    assert(rows[0].name == "Ann" && rows[0].leader && rows[0].here && rows[0].hp == 30);
+    assert(rows[1].id == "bob" && !rows[1].here);
+    assert(rows[2].name == "juno.dat" && rows[2].companion && rows[2].maxHp == 100);
+    assert(ws.partyRows(2).size() == 2);
+
+    // Loot lines close together join into one; anything else, or a later pickup, starts a new line.
+    state::WorldState chat;
+    chat.addChatLine("System", "+12 Gold", "#fff", 1000);
+    chat.addChatLine("System", "+Data Scrap", "#fff", 2000);
+    chat.addChatLine("System", "+Hollow Shard", "#fff", 3000);
+    assert(chat.chatLog.size() == 1 && chat.chatLog.back().message == "+12 Gold, Data Scrap, Hollow Shard");
+    chat.addChatLine("Ann", "hi", "#fff", 3100);
+    chat.addChatLine("System", "+2 Gold", "#fff", 3200);
+    chat.addChatLine("System", "+1 Gold", "#fff", 3200 + state::WorldState::kLootMergeMs + 1);
+    assert(chat.chatLog.size() == 4);
+}
+
 int main() {
     testWorldZoom();
+    testHudLabelsPartyAndLoot();
     testServerContent();
     testAssetSync();
     testProtocolPackets();

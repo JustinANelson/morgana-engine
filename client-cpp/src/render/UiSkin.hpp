@@ -50,4 +50,10 @@ void drawToastPill(
     float alpha
 );
 
+/** A filled disc (a round button's face) with a lighter top half, like the touch buttons. */
+void drawDisc(SDL_Renderer* renderer, float cx, float cy, float radius, Uint8 r, Uint8 g, Uint8 b, Uint8 a);
+
+/** A ring [thickness] wide just inside [radius] (a round button's rim, or a glow when it is ready). */
+void drawRing(SDL_Renderer* renderer, float cx, float cy, float radius, float thickness, Uint8 r, Uint8 g, Uint8 b, Uint8 a);
+
 } // namespace morgana::render::ui

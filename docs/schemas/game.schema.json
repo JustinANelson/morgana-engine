@@ -1137,6 +1137,9 @@
                 "color": {
                     "type": "string"
                 },
+                "shape": {
+                    "type": "string"
+                },
                 "menu": {
                     "type": "boolean"
                 }

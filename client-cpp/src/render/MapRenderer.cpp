@@ -1,5 +1,6 @@
 #include "render/MapRenderer.hpp"
 #include "core/WorldZoom.hpp"
+#include "ui/NameLabels.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -690,15 +691,20 @@ void MapRenderer::renderFlat(
 
     const float cw = static_cast<float>(spriteProfile.cellWidth);
     const float ch = static_cast<float>(spriteProfile.cellHeight);
+    // Names are drawn after every character, in one pass that keeps them apart (see placeNameLabels).
+    struct PendingName { const RenderEntity* e; float cx; float y; float w; bool target; };
+    std::vector<PendingName> names;
     for (const RenderEntity* e : sorted) {
         float footX = (e->tileX + 0.5f) * ts - camX;
         float footY = (e->tileY + 1.0f) * ts - camY;
+        float depthK = 1.0f; // the tilted camera's scale at this entity (1 when flat)
         if (proj) {
             // Upright on the tilted ground: place the feet where the plane puts them and scale by depth. With the
             // render scale set to k, drawing at footX * scale lands at k * footX * scale, so divide that back out.
             float sx = 0.0f, sy = 0.0f;
             proj->project(footX * scale, footY * scale, sx, sy);
             const float k = proj->scaleAt(footY * scale);
+            depthK = k;
             SDL_SetRenderScale(renderer, baseScaleX * k, baseScaleY * k);
             footX = sx / (k * scale);
             footY = sy / (k * scale);
@@ -717,8 +723,8 @@ void MapRenderer::renderFlat(
         if (!extras.selectedTargetId.empty() && e->id == extras.selectedTargetId) {
             const float pulse = 1.0f + 0.06f * std::sin(static_cast<float>(nowMs) * 0.007f);
             const Uint8 retAlpha = static_cast<Uint8>(215.0f + 30.0f * std::sin(static_cast<float>(nowMs) * 0.007f));
-            const float rw = 36.0f * pulse * scale;
-            const float rh = 18.0f * pulse * scale;
+            const float rw = 44.0f * pulse * scale;
+            const float rh = 22.0f * pulse * scale;
             SDL_FRect ring{
                 std::round(footX * scale - rw * 0.5f),
                 std::round((footY - 2.0f) * scale - rh * 0.5f),
@@ -843,11 +849,13 @@ void MapRenderer::renderFlat(
             }
         }
 
-        if (!e->name.empty()) {
-            const float textW = measureMapText(extras.font, e->name);
-            const float nx = std::round(footX * scale - textW * 0.5f);
-            const float ny = std::round((footY - ch) * scale - 16.0f);
-            drawOutlinedMapText(renderer, extras.font, nx, ny, e->name, 246, 248, 255, 255);
+        const bool isTarget = !extras.selectedTargetId.empty() && e->id == extras.selectedTargetId;
+        if (!e->name.empty() || isTarget) {
+            // In the base render scale: the tilted camera draws this entity at depthK times it.
+            names.push_back(PendingName{
+                e, footX * scale * depthK, ((footY - ch) * scale - 16.0f) * depthK,
+                e->name.empty() ? 0.0f : measureMapText(extras.font, e->name), isTarget
+            });
         }
 
         if (!e->questMarker.empty()) {
@@ -885,6 +893,61 @@ void MapRenderer::renderFlat(
     }
 
     SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
+
+    // Names: yourself first, then your target, your party, other players, friendly characters and monsters last. A name
+    // that would cover one placed before it moves up a line or two, or (if it is no one in particular) is left out.
+    if (!names.empty()) {
+        constexpr float kNameH = 14.0f;
+        std::vector<ui::NameLabelRequest> reqs;
+        reqs.reserve(names.size());
+        for (const auto& n : names) {
+            int prio = 5;
+            switch (n.e->nameKind) {
+                case NameKind::SELF: prio = 0; break;
+                case NameKind::PARTY: prio = 2; break;
+                case NameKind::OTHER_PLAYER: prio = 3; break;
+                case NameKind::FRIENDLY: prio = 4; break;
+                case NameKind::HOSTILE: prio = 5; break;
+            }
+            if (n.target) prio = 1;
+            const bool must = n.target || n.e->nameKind == NameKind::SELF || !n.e->questMarker.empty();
+            reqs.push_back(ui::NameLabelRequest{n.cx, n.y, n.w + 4.0f, kNameH, prio, must});
+        }
+        const auto spots = ui::placeNameLabels(reqs, kNameH, 2);
+        const float bob = std::sin(static_cast<float>(nowMs) * 0.008f) * 3.0f;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            if (!spots[i]) continue;
+            const auto& n = names[i];
+            const float ny = std::round(*spots[i]);
+            if (!n.e->name.empty()) {
+                Uint8 r = 246, g = 248, b = 255;
+                switch (n.e->nameKind) {
+                    case NameKind::SELF: r = 255; g = 214; b = 102; break;
+                    case NameKind::PARTY: r = 103; g = 232; b = 249; break;
+                    case NameKind::HOSTILE: r = 255; g = 150; b = 138; break;
+                    case NameKind::FRIENDLY: r = 176; g = 240; b = 164; break;
+                    case NameKind::OTHER_PLAYER: break;
+                }
+                drawOutlinedMapText(renderer, extras.font, std::round(n.cx - n.w * 0.5f), ny, n.e->name, r, g, b, 255);
+            }
+            if (n.target) {
+                // A bouncing arrow over the target's name, so it is clear which of two alike monsters is selected.
+                const float ax = std::round(n.cx);
+                const float ay = ny - 6.0f + bob;
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                for (int row = 0; row < 7; ++row) {
+                    const float half = 7.0f - static_cast<float>(row);
+                    const float ry = ay - 8.0f + static_cast<float>(row);
+                    SDL_SetRenderDrawColor(renderer, 14, 16, 22, 230);
+                    SDL_RenderLine(renderer, ax - half - 1.0f, ry, ax + half + 1.0f, ry);
+                    if (half > 0.5f) {
+                        SDL_SetRenderDrawColor(renderer, 255, 214, 72, 255);
+                        SDL_RenderLine(renderer, ax - half + 0.5f, ry, ax + half - 0.5f, ry);
+                    }
+                }
+            }
+        }
+    }
     } // entities stage
 
     if (!(stages & kStageOverlay)) return;
@@ -1211,7 +1274,9 @@ void MapRenderer::renderFlat(
             const float arcHop = std::sin(std::min(1.0f, progress * 1.4f) * 3.14159f) * 10.0f;
             const float textW = measureMapText(extras.font, ft.text, textScale);
             const float fx = std::round(((ft.tileX + ft.vx * ft.ageSec + 0.5f) * ts - camX) * scale - textW * 0.5f);
-            const float fy = std::round(((ft.tileY - 0.3f) * ts - camY) * scale - ft.ageSec * 28.0f - arcHop);
+            // Starts above the name line over a character's head (see the name pass), so the two never overlap.
+            const float headTop = ((ft.tileY + 1.0f) * ts - static_cast<float>(spriteProfile.cellHeight) - camY) * scale;
+            const float fy = std::round(headTop - 34.0f - ft.ageSec * 28.0f - arcHop);
             drawOutlinedMapText(renderer, extras.font, fx, fy, ft.text, r, g, b, alpha, textScale);
         }
     }

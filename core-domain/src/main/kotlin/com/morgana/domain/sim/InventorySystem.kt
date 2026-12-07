@@ -394,11 +394,13 @@ internal fun WorldSimulation.pickupGroundItemImpl(characterId: String): List<Wor
     }
     out.add(WorldSimulationEvent.CharacterUpdated(currentPlayer))
 
-    val entries = pickedTotals.entries.toList()
-    for ((itemId, qty) in entries) {
-        val name = items[itemId]?.name ?: "Item #$itemId"
-        val label = if (qty > 1) "+$name x$qty" else "+$name"
-        out.add(tellPlayer(currentPlayer, label, "GOOD"))
+    // One line for everything picked up at once ("+22 Gold, Rawhide"), so a pile of loot does not push the chat away.
+    if (pickedTotals.isNotEmpty()) {
+        val label = pickedTotals.entries.joinToString(", ") { (itemId, qty) ->
+            val name = items[itemId]?.name ?: "Item #$itemId"
+            if (qty > 1) "$qty $name" else name
+        }
+        out.add(tellPlayer(currentPlayer, "+$label", "GOOD"))
     }
     if (hadFullInventory) {
         out.add(tellPlayer(currentPlayer, "Inventory is full.", "WARNING"))

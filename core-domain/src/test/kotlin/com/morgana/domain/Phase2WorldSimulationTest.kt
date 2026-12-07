@@ -223,7 +223,7 @@ class Phase2WorldSimulationTest {
             com.morgana.domain.entity.MapGroundItem(instanceId = "g_one", mapId = 1, tileX = 5, tileY = 6, stack = ItemStack(1, 7)),
             com.morgana.domain.entity.MapGroundItem(instanceId = "g_hide", mapId = 1, tileX = 6, tileY = 5, stack = ItemStack(2, 3))
         )
-        // Single pickup action batches all in-range items (1 and 2 tiles away) and emits one GOOD toast per item type
+        // Single pickup action batches all in-range items (1 and 2 tiles away) and emits one GOOD toast for them all
         val events = sim.pickupGroundItem("p1")
         assertEquals(22, sim.players["p1"]!!.inventory.totalCountOf(1))
         assertEquals(3, sim.players["p1"]!!.inventory.totalCountOf(2))
@@ -231,7 +231,7 @@ class Phase2WorldSimulationTest {
         val toasts = events.filterIsInstance<com.morgana.domain.sim.WorldSimulationEvent.ChatEmitted>()
             .filter { it.notice == "GOOD" }
             .map { it.message }
-        assertEquals(listOf("+Rawhide x3", "+Gold x22"), toasts)
+        assertEquals(listOf("+3 Rawhide, 22 Gold"), toasts)
 
         // Far item (3 tiles away) is out of reach
         assertTrue(sim.pickupGroundItem("p1").isEmpty())

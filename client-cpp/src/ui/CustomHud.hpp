@@ -52,6 +52,7 @@ struct HudButtonDef {
     float width = 64.0f;
     float height = 44.0f;
     std::string color;
+    std::string shape = "rect"; // "round": a disc as wide as the smaller side
     bool menu = false; // on touch: a row in the Menu instead of a drawn button
 };
 
@@ -92,8 +93,11 @@ struct HudSourceState {
 long long sourceValue(const std::string& source, const HudSourceState& s);
 /** A source as text: numbers in decimal, `name`/`map`/`position`/`text:` as they are. */
 std::string sourceText(const std::string& source, const HudSourceState& s);
-/** A `showWhen`/`enableWhen` condition: empty holds; otherwise the source is above zero, on, or non-empty text. */
-bool conditionHolds(const std::string& source, const HudSourceState& s);
+/**
+ * A `showWhen`/`enableWhen` condition: empty holds; a bare source holds while it is above zero, on, or non-empty text;
+ * `source<op>number` (op one of >= <= == != > <, as in `var:link>=100`) holds while the comparison does.
+ */
+bool conditionHolds(const std::string& condition, const HudSourceState& s);
 /** The full value of a bar or pips: `max`, else `maxSource`, else the source's own maximum (a vital, `xp`); 0 = none. */
 long long readoutMax(const HudReadoutDef& r, const HudSourceState& s);
 
@@ -119,13 +123,23 @@ struct HudPanelLayout {
  * `showOn` does not match `touch` and panels with nothing visible are left out. Offsets point from the anchor towards the
  * middle of the screen; on a centred axis a positive offset moves right or up.
  */
+/** Where `unit_frame` panels go: the left edge and bottom of the player's status frame (the first one starts there). */
+struct HudUnitFrameSpot {
+    float x = 10.0f;
+    float y = 80.0f;
+};
+
 std::vector<HudPanelLayout> layoutHud(
     const HudDef& def,
     const HudSourceState& state,
     float screenW,
     float screenH,
-    bool touch
+    bool touch,
+    HudUnitFrameSpot unitFrame = {}
 );
+
+/** The height `unit_frame` panels take in [layout] below [spot] (0 when there are none), with a gap after them. */
+float unitFramePanelsHeight(const HudDef& def, const std::vector<HudPanelLayout>& layout, HudUnitFrameSpot spot);
 
 /** The buttons (indexes into HudDef::buttons) that are rows of the touch Menu right now: `menu` set and `showWhen` holding. */
 std::vector<int> menuButtons(const HudDef& def, const HudSourceState& state);

@@ -653,6 +653,16 @@ object GameDefinitionValidator {
                 parsed.kind == "attribute" && definition.attributes.none { it.id == parsed.name } -> error(pointer, "no attribute '${parsed.name}'")
             }
         }
+        fun condition(pointer: String, value: String) {
+            if (value.isEmpty()) return
+            val parsed = HudCondition.parse(value)
+            if (parsed == null) {
+                error(pointer, "'$value' is not a condition; use a source (such as var:ready) or a source compared with a number (such as var:link>=100, with ${HudCondition.OPERATORS.joinToString(" ")})")
+                return
+            }
+            val name = if (parsed.source.name.isEmpty()) parsed.source.kind else "${parsed.source.kind}:${parsed.source.name}"
+            source(pointer, name)
+        }
         fun ids(list: String, values: List<String>) {
             values.forEachIndexed { i, id ->
                 if (!GameDefinition.ID_PATTERN.matches(id)) error("/hud/$list/$i/id", "'$id' must be lowercase letters, digits and '_' and start with a letter")
@@ -679,7 +689,7 @@ object GameDefinitionValidator {
             if (r.panel !in panelIds) error("$at/panel", "no panel '${r.panel}'")
             source("$at/source", r.source, required = true)
             source("$at/maxSource", r.maxSource)
-            source("$at/showWhen", r.showWhen)
+            condition("$at/showWhen", r.showWhen)
             oneOf("$at/style", r.style, HudStyleName.ALL)
             val ownMax = r.source.startsWith("vital:") || r.source == "xp"
             if (r.style != HudStyleName.TEXT && !ownMax && r.max == null && r.maxSource.isEmpty()) {
@@ -706,8 +716,9 @@ object GameDefinitionValidator {
             if (b.label.length > 40) error("$at/label", "must be at most 40 characters")
             if (b.icon < 0) error("$at/icon", "must be 0 or an item icon id")
             source("$at/badge", b.badge)
-            source("$at/showWhen", b.showWhen)
-            source("$at/enableWhen", b.enableWhen)
+            condition("$at/showWhen", b.showWhen)
+            condition("$at/enableWhen", b.enableWhen)
+            oneOf("$at/shape", b.shape, HudButtonShape.ALL)
             color("$at/color", b.color)
             size("$at/width", b.width, 24..2000)
             size("$at/height", b.height, 24..400)

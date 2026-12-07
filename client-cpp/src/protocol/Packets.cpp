@@ -568,6 +568,8 @@ ServerPacket decodeServerJson(const std::string& payload) {
         n.subPixel = jn.value("subPixel", false);
         n.pixelX = jn.value("pixelX", 0.0f);
         n.pixelY = jn.value("pixelY", 0.0f);
+        if (jn.contains("scale") && jn["scale"].is_object()) n.levelBonus = jn["scale"].value("levelBonus", 0);
+        if (jn.contains("ownerId") && jn["ownerId"].is_string()) n.ownerId = jn["ownerId"].get<std::string>();
         return n;
     };
 

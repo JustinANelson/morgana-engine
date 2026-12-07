@@ -17,6 +17,9 @@
 
 namespace morgana::render {
 
+/** Who a name over a character belongs to: picks its colour and how readily it gives way to others. */
+enum class NameKind : unsigned char { OTHER_PLAYER, SELF, PARTY, HOSTILE, FRIENDLY };
+
 struct RenderEntity {
     std::string id;
     std::string name;
@@ -37,6 +40,7 @@ struct RenderEntity {
     std::uint64_t pickupStartMs = 0;
     float hitFlash = 0.0f;
     std::string questMarker;
+    NameKind nameKind = NameKind::OTHER_PLAYER;
 };
 
 struct NeighborMapDraw {

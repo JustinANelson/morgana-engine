@@ -212,18 +212,24 @@ separate lists: a readout never reacts to input, and a button shows data only by
 ```
 
 **Panels**: `id`; `anchor` (`top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`,
-`bottom_right`); `x`, `y` offsets; `direction` (`column` or `row`); `wrap` (widgets per line, 0 never wraps); `spacing`;
+`bottom_right`, or `unit_frame`: just under the player's status frame, where several such panels stack and the party
+frames and quest tracker move down to make room); `x`, `y` offsets; `direction` (`column` or `row`); `wrap` (widgets per line, 0 never wraps); `spacing`;
 `background`; `showOn` (`all`, `desktop`, `touch`). A panel lists its readouts first, then its buttons, each in file order.
 
-**Readouts**: `id`, `panel`, `source`, `label`, `style` (`text`, `bar`, `pips`), `max` or `maxSource` (needed by `bar` and
-`pips` unless the source is `xp` or a vital), `color`, `width`, `height`, `showWhen`. Pips draw at most 60.
+**Readouts**: `id`, `panel`, `source`, `label`, `style` (`text`, `bar`, `gauge`, `pips`), `max` or `maxSource` (needed by
+`bar`, `gauge` and `pips` unless the source is `xp` or a vital), `color`, `width`, `height`, `showWhen`. A `bar` writes its
+label on a line above it; a `gauge` is a slim bar with "Label value/max" written inside it (no extra line; its rim glows
+while it is full). Pips draw at most 60.
 
 **Buttons**: `id`, `panel`, `label`, `action`, `key`, `icon` (item icon id), `badge` (a source), `showWhen`, `enableWhen`,
-`width`, `height`, `color`.
+`width`, `height`, `color`, `shape` (`rect`, or `round`: a disc as wide as the smaller of `width` and `height`, like the
+touch buttons; one with an `enableWhen` glows while it holds). A button whose `enableWhen` does not hold is drawn dimmed.
 
 **Sources**: `level`, `xp`, `points`, `name`, `map`, `position`, `ping`, `fps`, `combat`, `town`, `vital:<id>`,
 `attribute:<id>`, `var:<name>`, `switch:<name>`, `text:<name>`, `item:<item id>` (how many are carried). `showWhen` and
-`enableWhen` hold while the source is above zero (or on). `combat` is 1 on a map meant for fighting (any `moral` but
+`enableWhen` are conditions: a source alone holds while it is above zero (or on, or non-empty text); a source compared
+with a whole number holds while the comparison does (`var:link>=100`, `vital:mp<10`, `level==5`; operators `>=`, `<=`,
+`==`, `!=`, `>`, `<`). `combat` is 1 on a map meant for fighting (any `moral` but
 `SAFE_ZONE`, or a safe zone with monsters on it) and `town` is 1 everywhere else, so a button can belong to one or the other;
 the client also puts its touch combat buttons (attack, target, skills) and desktop combat dock away in towns.
 

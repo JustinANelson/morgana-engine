@@ -26,7 +26,10 @@ data class HudDefinition(
 @Serializable
 data class HudPanel(
     val id: String,
-    /** Which edge or corner of the screen the panel hangs from (see [HudAnchor]). */
+    /**
+     * Which edge or corner of the screen the panel hangs from (see [HudAnchor]), or [HudAnchor.UNIT_FRAME]: just under the
+     * player's own status frame, pushing the party frames and quest tracker below it.
+     */
     val anchor: String = HudAnchor.TOP_LEFT,
     /** Distance from the anchor towards the middle of the screen, in interface units (for a centred axis: right or up). */
     val x: Int = 8,
@@ -51,7 +54,7 @@ data class HudReadout(
     val source: String,
     /** Text before the value; may be empty. */
     val label: String = "",
-    /** `text`, `bar` or `pips` (see [HudStyleName]). */
+    /** `text`, `bar`, `gauge` (a slim bar with the label and value written inside it) or `pips` (see [HudStyleName]). */
     val style: String = HudStyleName.TEXT,
     /** The full amount of a bar or pip row, for a source that has none of its own. */
     val max: Int? = null,
@@ -61,7 +64,7 @@ data class HudReadout(
     val color: String = "",
     val width: Int = 160,
     val height: Int = 16,
-    /** Shown only while this source is above zero (or on); empty always shows. */
+    /** Shown only while this condition holds (see [HudCondition]); empty always shows. */
     val showWhen: String = ""
 )
 
@@ -79,14 +82,16 @@ data class HudButton(
     val icon: Int = 0,
     /** A source whose value is written on the button (a count, a charge); empty shows none. */
     val badge: String = "",
-    /** Shown only while this source is above zero (or on); empty always shows. */
+    /** Shown only while this condition holds (see [HudCondition]); empty always shows. */
     val showWhen: String = "",
-    /** Can be pressed only while this source is above zero (or on); empty is always. */
+    /** Can be pressed only while this condition holds (see [HudCondition]); empty is always. It is drawn dimmed otherwise. */
     val enableWhen: String = "",
     val width: Int = 64,
     val height: Int = 44,
     /** `#rrggbb` tint; empty uses the interface colour. */
     val color: String = "",
+    /** `rect` or `round` (see [HudButtonShape]); a round button is a disc as wide as the smaller of [width] and [height]. */
+    val shape: String = HudButtonShape.RECT,
     /**
      * On touch screens the button is not drawn: it is a row in the phone Menu instead (for things used now and then, such
      * as a notice board). Its `showWhen` and `enableWhen` still apply. Keyboard and mouse layouts draw it as usual.
@@ -158,7 +163,16 @@ object HudAnchor {
     const val BOTTOM_LEFT = "bottom_left"
     const val BOTTOM = "bottom"
     const val BOTTOM_RIGHT = "bottom_right"
-    val ALL: List<String> = listOf(TOP_LEFT, TOP, TOP_RIGHT, LEFT, CENTER, RIGHT, BOTTOM_LEFT, BOTTOM, BOTTOM_RIGHT)
+
+    /** Under the player's status frame, before the party frames and quest tracker ([HudPanel.x], [HudPanel.y] nudge it). */
+    const val UNIT_FRAME = "unit_frame"
+    val ALL: List<String> = listOf(TOP_LEFT, TOP, TOP_RIGHT, LEFT, CENTER, RIGHT, BOTTOM_LEFT, BOTTOM, BOTTOM_RIGHT, UNIT_FRAME)
+}
+
+object HudButtonShape {
+    const val RECT = "rect"
+    const val ROUND = "round"
+    val ALL: List<String> = listOf(RECT, ROUND)
 }
 
 object HudFlow {
@@ -178,7 +192,31 @@ object HudStyleName {
     const val TEXT = "text"
     const val BAR = "bar"
     const val PIPS = "pips"
-    val ALL: List<String> = listOf(TEXT, BAR, PIPS)
+    const val GAUGE = "gauge"
+    val ALL: List<String> = listOf(TEXT, BAR, PIPS, GAUGE)
+}
+
+/**
+ * A `showWhen` / `enableWhen`: a [HudSource] alone holds while it is above zero (on, or non-empty text); a source compared
+ * with a whole number (`var:link>=100`, `vital:mp<10`, `level==5`; operators [OPERATORS]) holds while the comparison does.
+ */
+data class HudCondition(val source: HudSource, val operator: String, val value: Long) {
+    companion object {
+        /** Two-character operators first, so `>=` is not read as `>`. */
+        val OPERATORS: List<String> = listOf(">=", "<=", "==", "!=", ">", "<")
+
+        /** The parsed condition, or null when [text] is not one. A bare source compares `> 0`. */
+        fun parse(text: String): HudCondition? {
+            for (op in OPERATORS) {
+                val at = text.indexOf(op)
+                if (at <= 0) continue
+                val source = HudSource.parse(text.substring(0, at).trim()) ?: return null
+                val number = text.substring(at + op.length).trim().toLongOrNull() ?: return null
+                return HudCondition(source, op, number)
+            }
+            return HudSource.parse(text.trim())?.let { HudCondition(it, ">", 0) }
+        }
+    }
 }
 
 /**

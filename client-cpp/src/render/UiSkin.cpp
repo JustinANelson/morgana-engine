@@ -1,6 +1,7 @@
 #include "render/UiSkin.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace morgana::render::ui {
 
@@ -214,6 +215,61 @@ void drawToastPill(
         SDL_FRect stripe{r.x + 2.0f, r.y + 2.0f, 3.0f, r.h - 4.0f};
         SDL_RenderFillRect(renderer, &stripe);
     }
+}
+
+namespace {
+
+constexpr int kDiscSegments = 36;
+
+SDL_FColor fcolor(Uint8 r, Uint8 g, Uint8 b, Uint8 a) {
+    return SDL_FColor{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f, static_cast<float>(b) / 255.0f, static_cast<float>(a) / 255.0f};
+}
+
+} // namespace
+
+void drawDisc(SDL_Renderer* renderer, float cx, float cy, float radius, Uint8 r, Uint8 g, Uint8 b, Uint8 a) {
+    if (radius <= 0.5f) return;
+    SDL_Vertex verts[kDiscSegments + 2];
+    int idx[kDiscSegments * 3];
+    // Centre lighter, rim darker: a small radial gradient like the page's touch buttons.
+    verts[0] = SDL_Vertex{SDL_FPoint{cx - radius * 0.25f, cy - radius * 0.3f},
+                          fcolor(static_cast<Uint8>(std::min(255, r + 40)), static_cast<Uint8>(std::min(255, g + 40)), static_cast<Uint8>(std::min(255, b + 40)), a), SDL_FPoint{0, 0}};
+    for (int i = 0; i <= kDiscSegments; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(kDiscSegments) * 6.2831853f;
+        verts[i + 1] = SDL_Vertex{SDL_FPoint{cx + std::cos(t) * radius, cy + std::sin(t) * radius},
+                                  fcolor(static_cast<Uint8>(r * 0.55f), static_cast<Uint8>(g * 0.55f), static_cast<Uint8>(b * 0.55f), a), SDL_FPoint{0, 0}};
+    }
+    for (int i = 0; i < kDiscSegments; ++i) {
+        idx[i * 3] = 0;
+        idx[i * 3 + 1] = i + 1;
+        idx[i * 3 + 2] = i + 2;
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_RenderGeometry(renderer, nullptr, verts, kDiscSegments + 2, idx, kDiscSegments * 3);
+}
+
+void drawRing(SDL_Renderer* renderer, float cx, float cy, float radius, float thickness, Uint8 r, Uint8 g, Uint8 b, Uint8 a) {
+    if (radius <= 0.5f || thickness <= 0.0f) return;
+    const float inner = std::max(0.0f, radius - thickness);
+    SDL_Vertex verts[(kDiscSegments + 1) * 2];
+    int idx[kDiscSegments * 6];
+    const SDL_FColor c = fcolor(r, g, b, a);
+    for (int i = 0; i <= kDiscSegments; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(kDiscSegments) * 6.2831853f;
+        verts[i * 2] = SDL_Vertex{SDL_FPoint{cx + std::cos(t) * radius, cy + std::sin(t) * radius}, c, SDL_FPoint{0, 0}};
+        verts[i * 2 + 1] = SDL_Vertex{SDL_FPoint{cx + std::cos(t) * inner, cy + std::sin(t) * inner}, c, SDL_FPoint{0, 0}};
+    }
+    for (int i = 0; i < kDiscSegments; ++i) {
+        const int o = i * 2;
+        idx[i * 6] = o;
+        idx[i * 6 + 1] = o + 1;
+        idx[i * 6 + 2] = o + 2;
+        idx[i * 6 + 3] = o + 1;
+        idx[i * 6 + 4] = o + 3;
+        idx[i * 6 + 5] = o + 2;
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_RenderGeometry(renderer, nullptr, verts, (kDiscSegments + 1) * 2, idx, kDiscSegments * 6);
 }
 
 } // namespace morgana::render::ui

@@ -131,6 +131,8 @@ struct MapNpcInstance {
     bool subPixel = false;
     float pixelX = 0.0f;
     float pixelY = 0.0f;
+    int levelBonus = 0;    // how many levels an instanced map's scaling added (`scale.levelBonus`)
+    std::string ownerId;   // the character a pet or companion belongs to; empty for everyone else
 };
 
 struct NpcMoved {

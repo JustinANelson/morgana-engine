@@ -229,6 +229,8 @@ struct ActionSkillSummary {
     bool groundTarget = false;
     float radiusPixels = 96.0f;
     float maxRangePixels = 280.0f;
+    /** What one use spends, by vital id (`costs` in the skill's file), e.g. {"stamina", 6}. */
+    std::vector<std::pair<std::string, int>> costs;
 };
 
 struct WeaponSetEntry {

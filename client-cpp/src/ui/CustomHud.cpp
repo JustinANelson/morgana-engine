@@ -104,6 +104,7 @@ HudDef parseHud(const nlohmann::json& hud) {
             d.width = num(b, "width", d.width);
             d.height = num(b, "height", d.height);
             d.color = str(b, "color");
+            d.shape = str(b, "shape", d.shape);
             if (b.contains("menu") && b["menu"].is_boolean()) d.menu = b["menu"].get<bool>();
             def.buttons.push_back(std::move(d));
         }
@@ -145,11 +146,37 @@ std::string sourceText(const std::string& source, const HudSourceState& s) {
     return std::to_string(sourceValue(source, s));
 }
 
-bool conditionHolds(const std::string& source, const HudSourceState& s) {
-    if (source.empty()) return true;
-    const auto kind = splitSource(source).first;
-    if (isTextSource(kind)) return !sourceText(source, s).empty();
-    return sourceValue(source, s) > 0;
+bool conditionHolds(const std::string& condition, const HudSourceState& s) {
+    if (condition.empty()) return true;
+    // Two-character operators first, so `>=` is not read as `>`.
+    static const char* const kOps[] = {">=", "<=", "==", "!=", ">", "<"};
+    for (const char* op : kOps) {
+        const auto at = condition.find(op);
+        if (at == std::string::npos || at == 0) continue;
+        auto trim = [](std::string t) {
+            while (!t.empty() && std::isspace(static_cast<unsigned char>(t.back()))) t.pop_back();
+            while (!t.empty() && std::isspace(static_cast<unsigned char>(t.front()))) t.erase(t.begin());
+            return t;
+        };
+        const std::string source = trim(condition.substr(0, at));
+        long long rhs = 0;
+        try {
+            rhs = std::stoll(trim(condition.substr(at + std::char_traits<char>::length(op))));
+        } catch (...) {
+            return false;
+        }
+        const long long v = sourceValue(source, s);
+        const std::string o = op;
+        if (o == ">=") return v >= rhs;
+        if (o == "<=") return v <= rhs;
+        if (o == "==") return v == rhs;
+        if (o == "!=") return v != rhs;
+        if (o == ">") return v > rhs;
+        return v < rhs;
+    }
+    const auto kind = splitSource(condition).first;
+    if (isTextSource(kind)) return !sourceText(condition, s).empty();
+    return sourceValue(condition, s) > 0;
 }
 
 long long readoutMax(const HudReadoutDef& r, const HudSourceState& s) {
@@ -161,8 +188,9 @@ long long readoutMax(const HudReadoutDef& r, const HudSourceState& s) {
     return 0;
 }
 
-std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& state, float screenW, float screenH, bool touch) {
+std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& state, float screenW, float screenH, bool touch, HudUnitFrameSpot unitFrame) {
     std::vector<HudPanelLayout> out;
+    float unitFrameY = unitFrame.y; // `unit_frame` panels stack down from the status frame
     for (int pi = 0; pi < static_cast<int>(def.panels.size()); ++pi) {
         const auto& panel = def.panels[static_cast<std::size_t>(pi)];
         if ((panel.showOn == "touch" && !touch) || (panel.showOn == "desktop" && touch)) continue;
@@ -172,14 +200,16 @@ std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& s
         for (int i = 0; i < static_cast<int>(def.readouts.size()); ++i) {
             const auto& r = def.readouts[static_cast<std::size_t>(i)];
             if (r.panel != panel.id || !conditionHolds(r.showWhen, state)) continue;
-            const float labelLine = (r.style != "text" && !r.label.empty()) ? kHudLabelLine : 0.0f;
+            const float labelLine = (r.style != "text" && r.style != "gauge" && !r.label.empty()) ? kHudLabelLine : 0.0f;
             layout.widgets.push_back(HudWidget{HudWidgetKind::READOUT, i, 0, 0, r.width, r.height + labelLine, true});
         }
         for (int i = 0; i < static_cast<int>(def.buttons.size()); ++i) {
             const auto& b = def.buttons[static_cast<std::size_t>(i)];
             if (b.panel != panel.id || !conditionHolds(b.showWhen, state)) continue;
             if (touch && b.menu) continue; // a Menu row on touch screens
-            layout.widgets.push_back(HudWidget{HudWidgetKind::BUTTON, i, 0, 0, b.width, b.height, conditionHolds(b.enableWhen, state)});
+            const float side = std::min(b.width, b.height);
+            const bool round = b.shape == "round";
+            layout.widgets.push_back(HudWidget{HudWidgetKind::BUTTON, i, 0, 0, round ? side : b.width, round ? side : b.height, conditionHolds(b.enableWhen, state)});
         }
         if (layout.widgets.empty()) continue;
 
@@ -226,6 +256,11 @@ std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& s
         const bool bottom = a == "bottom_left" || a == "bottom" || a == "bottom_right";
         layout.x = left ? panel.x : right ? screenW - layout.w - panel.x : (screenW - layout.w) * 0.5f + panel.x;
         layout.y = top ? panel.y : bottom ? screenH - layout.h - panel.y : (screenH - layout.h) * 0.5f - panel.y;
+        if (a == "unit_frame") {
+            layout.x = unitFrame.x + panel.x;
+            layout.y = unitFrameY + panel.y;
+            unitFrameY = layout.y + layout.h + 2.0f;
+        }
         layout.x = std::clamp(layout.x, 0.0f, std::max(0.0f, screenW - layout.w));
         layout.y = std::clamp(layout.y, 0.0f, std::max(0.0f, screenH - layout.h));
         for (auto& w : layout.widgets) {
@@ -235,6 +270,14 @@ std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& s
         out.push_back(std::move(layout));
     }
     return out;
+}
+
+float unitFramePanelsHeight(const HudDef& def, const std::vector<HudPanelLayout>& layout, HudUnitFrameSpot spot) {
+    float bottom = spot.y;
+    for (const auto& pl : layout) {
+        if (def.panels[static_cast<std::size_t>(pl.panelIndex)].anchor == "unit_frame") bottom = std::max(bottom, pl.y + pl.h + 2.0f);
+    }
+    return bottom - spot.y;
 }
 
 std::vector<int> menuButtons(const HudDef& def, const HudSourceState& state) {

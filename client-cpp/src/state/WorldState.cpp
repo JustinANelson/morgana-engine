@@ -171,6 +171,8 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 ne.hp = sn.hp;
                 ne.maxHp = sn.maxHp;
                 ne.alive = sn.alive;
+                ne.levelBonus = sn.levelBonus;
+                ne.ownerId = sn.ownerId;
                 npcs[ne.instanceId] = std::move(ne);
             }
         } else if constexpr (std::is_same_v<T, protocol::CharacterSyncPacket>) {
@@ -303,6 +305,8 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             ne.hp = sn.hp;
             ne.maxHp = sn.maxHp;
             ne.alive = sn.alive;
+            ne.levelBonus = sn.levelBonus;
+            ne.ownerId = sn.ownerId;
             if (!isNew && wasAlive) {
                 if (sn.alive && sn.hp < prevHp) {
                     ne.hitFlashSec = 0.14f;
@@ -543,9 +547,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 spawnBurst(msg.toX / 32.0f, msg.toY / 32.0f, 8, 175, 225, 255, 2.2f, 0.38f, 3.0f, 1.5f);
             }
         } else if constexpr (std::is_same_v<T, protocol::ChatBroadcastPacket>) {
-            lastChatLine = msg.senderName.empty() ? msg.message : (msg.senderName + ": " + msg.message);
-            chatLog.push_back(ChatLogEntry{msg.senderName, msg.message, msg.colorHex, nowMs});
-            while (chatLog.size() > 8) chatLog.pop_front();
+            addChatLine(msg.senderName, msg.message, msg.colorHex, nowMs);
             if (msg.showOverheadBubble && !msg.senderEntityId.empty() && !msg.message.empty()) {
                 speechBubbles[msg.senderEntityId] = SpeechBubble{msg.message, nowMs + 4500};
             }
@@ -776,6 +778,61 @@ void WorldState::spawnBurst(
             gravity
         });
     }
+}
+
+std::vector<PartyRow> WorldState::partyRows(std::size_t limit) const {
+    std::vector<PartyRow> rows;
+    if (party.has_value()) {
+        for (const auto& cid : party->memberCharacterIds) {
+            if (cid == localCharacterId) continue;
+            PartyRow r;
+            r.id = cid;
+            r.name = cid.substr(0, 10);
+            r.leader = cid == party->leaderCharacterId;
+            if (auto pit = players.find(cid); pit != players.end()) {
+                r.name = pit->second.name;
+                r.hp = pit->second.hp;
+                r.maxHp = pit->second.maxHp;
+                r.here = true;
+            }
+            rows.push_back(std::move(r));
+        }
+    }
+    if (!localCharacterId.empty()) {
+        std::vector<const NpcEntity*> followers;
+        for (const auto& [_, ne] : npcs) {
+            if (ne.ownerId == localCharacterId) followers.push_back(&ne);
+        }
+        std::sort(followers.begin(), followers.end(), [](const NpcEntity* a, const NpcEntity* b) { return a->instanceId < b->instanceId; });
+        for (const auto* ne : followers) {
+            PartyRow r;
+            r.id = ne->instanceId;
+            r.name = ne->name;
+            r.hp = ne->alive ? ne->hp : 0;
+            r.maxHp = ne->maxHp;
+            r.here = true;
+            r.companion = true;
+            rows.push_back(std::move(r));
+        }
+    }
+    if (rows.size() > limit) rows.resize(limit);
+    return rows;
+}
+
+void WorldState::addChatLine(const std::string& sender, const std::string& message, const std::string& colorHex, std::uint64_t nowMs) {
+    lastChatLine = sender.empty() ? message : (sender + ": " + message);
+    constexpr std::size_t kMaxMergedLine = 72;
+    if (message.size() > 1 && message[0] == '+' && !chatLog.empty()) {
+        auto& last = chatLog.back();
+        if (last.sender == sender && last.message.size() > 1 && last.message[0] == '+' && nowMs >= last.receivedMs &&
+            nowMs - last.receivedMs <= kLootMergeMs && last.message.size() + message.size() + 1 <= kMaxMergedLine) {
+            last.message += ", " + message.substr(1);
+            last.receivedMs = nowMs;
+            return;
+        }
+    }
+    chatLog.push_back(ChatLogEntry{sender, message, colorHex, nowMs});
+    while (chatLog.size() > 8) chatLog.pop_front();
 }
 
 } // namespace morgana::state

@@ -50,6 +50,19 @@ struct NpcEntity {
     bool alive = true;
     bool moving = false;
     float hitFlashSec = 0.0f;
+    int levelBonus = 0;
+    std::string ownerId;
+};
+
+/** One row of the party frames: another member of your party, or a companion or pet travelling with you. */
+struct PartyRow {
+    std::string id;
+    std::string name;
+    int hp = 0;
+    int maxHp = 0;
+    bool here = false;     // on your map, so its health is known
+    bool leader = false;
+    bool companion = false;
 };
 
 struct SeamEntityMotion {
@@ -239,6 +252,16 @@ public:
     std::deque<ChatLogEntry> chatLog;
     std::unordered_map<std::string, SpeechBubble> speechBubbles;
     std::string lastChatLine;
+
+    /** The party frames' rows: the other party members (in party order), then the NPCs following you, at most [limit]. */
+    std::vector<PartyRow> partyRows(std::size_t limit = 5) const;
+
+    /**
+     * Adds a chat line. A loot line ("+12 Gold") from the same sender within [kLootMergeMs] of the last one joins it
+     * ("+12 Gold, Data Scrap") instead of pushing older chat away.
+     */
+    void addChatLine(const std::string& sender, const std::string& message, const std::string& colorHex, std::uint64_t nowMs);
+    static constexpr std::uint64_t kLootMergeMs = 4000;
 
     /** Applies [pkt] and returns true if [activeMapId] changed. */
     bool apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs);

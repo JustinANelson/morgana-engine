@@ -673,6 +673,11 @@ static void addActionSkill(std::unordered_map<int, ActionSkillSummary>& catalog,
     s.levelReq = j.value("levelReq", 1);
     s.weaponProficiencyLevelReq = j.value("weaponProficiencyLevelReq", 0);
     s.ultimateStyle = j.value("ultimateStyle", "");
+    if (j.contains("costs") && j["costs"].is_object()) {
+        for (const auto& [vital, amount] : j["costs"].items()) {
+            if (amount.is_number_integer() && amount.get<int>() > 0) s.costs.emplace_back(vital, amount.get<int>());
+        }
+    }
     if (j.contains("hitboxes") && j["hitboxes"].is_array() && !j["hitboxes"].empty() && j["hitboxes"][0].is_object()) {
         const auto& hb = j["hitboxes"][0];
         s.groundTarget = hb.value("groundTarget", false);

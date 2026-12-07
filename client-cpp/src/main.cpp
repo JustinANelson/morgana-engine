@@ -455,7 +455,7 @@ struct AppContext {
         // A phone held sideways keeps the minimap small so the touch action cluster fits beneath it; held upright
         // the minimap sits beside the unit frame and the web shell's button row goes under both (portraitTouchLayout).
         const bool portrait = portraitTouchLayout(sw, sh);
-        const float mmSize = portrait ? 96.0f : (touchControlsVisible && sh < 420) ? 80.0f : (sh < 520) ? 96.0f : 128.0f;
+        const float mmSize = portrait ? 96.0f : (touchControlsVisible && sh < 380) ? 80.0f : (sh < 520) ? 96.0f : 128.0f;
         const float topY = portrait ? (10.0f + safePadY) : touchControlsVisible ? (60.0f + safePadY) : (44.0f + safePadY);
         return SDL_FRect{static_cast<float>(sw) - mmSize - 20.0f - safePadX, topY, mmSize + 8.0f, mmSize + 8.0f};
     }
@@ -687,6 +687,28 @@ struct AppContext {
             ws.sendText(protocol::encodeClientJson(protocol::UpdateAppearancePacket{choice}));
         }
         mapRenderer->invalidateCharacterCache();
+    }
+
+    /** The local character's current amount of vital [id] (falling back to the legacy hp/mp/stamina fields). */
+    int localVitalCur(const std::string& id) const {
+        if (auto vit = worldState.vitals.find(id); vit != worldState.vitals.end()) return vit->second.cur;
+        if (id == "hp") return worldState.localHp;
+        if (id == "mp") return worldState.localMp;
+        if (id == "stamina") return worldState.localStamina;
+        return 0;
+    }
+
+    /** How a name over an NPC is shown: yours (a companion or pet) like a party member, monsters apart from townsfolk. */
+    render::NameKind npcNameKind(const state::NpcEntity& ne) const {
+        if (!ne.ownerId.empty() && ne.ownerId == worldState.localCharacterId) return render::NameKind::PARTY;
+        return isHostileKind(ne) ? render::NameKind::HOSTILE : render::NameKind::FRIENDLY;
+    }
+
+    /** A monster's level as the player meets it: its definition's, plus what an instanced map's scaling added. */
+    int npcLevel(const state::NpcEntity& ne) const {
+        int base = 1;
+        if (auto it = npcCatalog.find(ne.npcId); it != npcCatalog.end()) base = std::max(1, it->second.level);
+        return base + std::max(0, ne.levelBonus);
     }
 
     bool isHostileNpc(const state::NpcEntity& ne) const {
@@ -2083,6 +2105,8 @@ struct AppContext {
 
     /** Where the game's own HUD widgets were drawn this frame, for taps and clicks (`hud` in game.json). */
     std::vector<ui::HudPanelLayout> customHudLayout;
+    /** Height the game's `unit_frame` HUD panels take under the status frame this frame (party frames and the quest tracker go below). */
+    float hudUnitFrameExtra = 0.0f;
 
     ui::HudSourceState customHudState() const {
         ui::HudSourceState s;
@@ -2590,7 +2614,14 @@ struct AppContext {
                         cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) {
                         cdSec = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
                     }
-                    skSs << "{\"l\":\"" << lbl << "\",\"icon\":" << iconId << ",\"cd\":" << cdSec << ",\"req\":" << reqLv << "}";
+                    // "low": the skill costs more of a vital (stamina, mana) than you have right now.
+                    int low = 0;
+                    if (auto sit = actionSkillCatalog.find(sid); sit != actionSkillCatalog.end()) {
+                        for (const auto& [vital, amount] : sit->second.costs) {
+                            if (localVitalCur(vital) < amount) low = 1;
+                        }
+                    }
+                    skSs << "{\"l\":\"" << lbl << "\",\"icon\":" << iconId << ",\"cd\":" << cdSec << ",\"req\":" << reqLv << ",\"low\":" << low << "}";
                 }
             }
             skSs << "]";
@@ -4844,6 +4875,12 @@ struct AppContext {
                         isLocal ? pickupStartMs : 0ULL,
                         pe.hitFlashSec
                     });
+                    bool inParty = false;
+                    if (worldState.party.has_value()) {
+                        const auto& mem = worldState.party->memberCharacterIds;
+                        inParty = std::find(mem.begin(), mem.end(), id) != mem.end();
+                    }
+                    entities.back().nameKind = isLocal ? render::NameKind::SELF : inParty ? render::NameKind::PARTY : render::NameKind::OTHER_PLAYER;
                 }
                 for (const auto& [nid, ne] : worldState.npcs) {
                     if (!ne.alive) continue;
@@ -4854,7 +4891,7 @@ struct AppContext {
                     entities.push_back(render::RenderEntity{
                         nid, resolveNpcName(ne.name, ne.npcId), resolveNpcSprite(ne.spriteId, ne.npcId),
                         ne.visX, ne.visY, ne.direction, ne.moving, false, ne.hp, ne.maxHp, {}, bubbleFor(nid),
-                        false, -1.0f, 0ULL, false, 0ULL, ne.hitFlashSec, std::move(qm)
+                        false, -1.0f, 0ULL, false, 0ULL, ne.hitFlashSec, std::move(qm), npcNameKind(ne)
                     });
                 }
                 for (const auto& sm : worldState.seamMaps) {
@@ -4881,10 +4918,14 @@ struct AppContext {
                         if (auto qit = worldState.npcQuestMarkers.find(sn.npcId); qit != worldState.npcQuestMarkers.end()) {
                             qm = qit->second;
                         }
+                        state::NpcEntity kindOf;
+                        kindOf.npcId = sn.npcId;
+                        kindOf.maxHp = sn.maxHp;
+                        kindOf.ownerId = sn.ownerId;
                         entities.push_back(render::RenderEntity{
                             sn.instanceId, resolveNpcName(sn.name, sn.npcId), resolveNpcSprite(sn.spriteId, sn.npcId),
                             nx, ny, sn.direction, mv, false, sn.hp, sn.maxHp, {}, {},
-                            false, -1.0f, 0ULL, false, 0ULL, 0.0f, std::move(qm)
+                            false, -1.0f, 0ULL, false, 0ULL, 0.0f, std::move(qm), npcNameKind(kindOf)
                         });
                     }
                 }
@@ -4895,14 +4936,13 @@ struct AppContext {
             }
 
             if (touchControlsVisible && online) {
-                // Phones show fewer names: yourself, your target, your party, quest givers and whoever is within 5 tiles.
+                // Phones show fewer names: yourself, your target, your party and companions, quest givers, people within
+                // 5 tiles and monsters within 3 (the rest are told apart by their colour; tap one to see its name).
                 for (auto& e : entities) {
                     if (e.name.empty() || e.id == worldState.localCharacterId || e.id == selectedTargetId || !e.questMarker.empty()) continue;
-                    if (worldState.party.has_value()) {
-                        const auto& mem = worldState.party->memberCharacterIds;
-                        if (std::find(mem.begin(), mem.end(), e.id) != mem.end()) continue;
-                    }
-                    if (std::hypot(e.tileX - localTileX, e.tileY - localTileY) > 5.0f) e.name.clear();
+                    if (e.nameKind == render::NameKind::PARTY || e.nameKind == render::NameKind::SELF) continue;
+                    const float reach = e.nameKind == render::NameKind::HOSTILE ? 3.0f : 5.0f;
+                    if (std::hypot(e.tileX - localTileX, e.tileY - localTileY) > reach) e.name.clear();
                 }
             }
 
@@ -5173,16 +5213,17 @@ struct AppContext {
                 std::string head = heroName + (worldState.localIsGhost ? " [GHOST]" : "");
                 const std::string lvTxt = "Lv " + std::to_string(lvl);
                 const float lvW = measureUiText(lvTxt);
-                while (head.size() > 3 && measureUiText(head) > stripR.w - lvW - 24.0f) head.pop_back();
+                const float ptsW = worldState.unspentStatPoints > 0 ? measureUiText("+" + std::to_string(worldState.unspentStatPoints)) + 6.0f : 0.0f;
+                while (head.size() > 3 && measureUiText(head) > stripR.w - lvW - ptsW - 24.0f) head.pop_back();
                 SDL_SetRenderDrawColor(renderer, worldState.localIsGhost ? 175 : 236, worldState.localIsGhost ? 200 : 244, 255, 255);
                 drawScaledDebugText(renderer, stripR.x + 8.0f, stripR.y + 5.0f, 1.0f, head);
                 SDL_SetRenderDrawColor(renderer, 255, 226, 140, 255);
                 drawScaledDebugText(renderer, stripR.x + stripR.w - lvW - 8.0f, stripR.y + 5.0f, 1.0f, lvTxt);
                 if (worldState.unspentStatPoints > 0) {
-                    // A dot by the level: points are waiting in the Character window.
+                    // "+N" by the level: stat points are waiting in the Character window (tap the strip).
+                    const std::string pts = "+" + std::to_string(worldState.unspentStatPoints);
                     SDL_SetRenderDrawColor(renderer, 120, 245, 150, 255);
-                    const SDL_FRect dot{stripR.x + stripR.w - lvW - 17.0f, stripR.y + 8.0f, 6.0f, 6.0f};
-                    SDL_RenderFillRect(renderer, &dot);
+                    drawScaledDebugText(renderer, stripR.x + stripR.w - lvW - measureUiText(pts) - 14.0f, stripR.y + 5.0f, 1.0f, pts);
                 }
                 for (std::size_t i = 0; i < std::min<std::size_t>(2, vitalViews.size()); ++i) {
                     const auto& v = vitalViews[i];
@@ -5336,15 +5377,26 @@ struct AppContext {
             // Target Unit Frame (aligned at top next to Player Unit Frame)
             if (online && !selectedTargetId.empty()) {
                 std::string tName;
-                int tHp = 0, tMaxHp = 0;
+                int tHp = 0, tMaxHp = 0, tLevel = 0;
+                Uint8 tnR = 255, tnG = 225, tnB = 145; // name colour: the same as over the target's head
                 if (auto nit = worldState.npcs.find(selectedTargetId); nit != worldState.npcs.end() && nit->second.alive) {
                     tName = resolveNpcName(nit->second.name, nit->second.npcId);
                     tHp = nit->second.hp;
                     tMaxHp = std::max(1, nit->second.maxHp);
+                    switch (npcNameKind(nit->second)) {
+                        case render::NameKind::HOSTILE:
+                            tLevel = npcLevel(nit->second);
+                            tnR = 255; tnG = 150; tnB = 138;
+                            break;
+                        case render::NameKind::PARTY: tnR = 103; tnG = 232; tnB = 249; break;
+                        default: tnR = 176; tnG = 240; tnB = 164; break;
+                    }
                 } else if (auto pit = worldState.players.find(selectedTargetId); pit != worldState.players.end()) {
                     tName = pit->second.name;
                     tHp = pit->second.hp;
                     tMaxHp = std::max(1, pit->second.maxHp);
+                    tLevel = pit->second.level;
+                    tnR = 246; tnG = 248; tnB = 255;
                 } else {
                     selectedTargetId.clear();
                 }
@@ -5354,8 +5406,20 @@ struct AppContext {
                     const float tfW = 196.0f;
                     const float tfH = 42.0f;
                     drawPanel(renderer, SDL_FRect{tfX, tfY, tfW, tfH}, 14, 18, 28, 220);
-                    SDL_SetRenderDrawColor(renderer, 255, 225, 145, 255);
-                    drawScaledDebugText(renderer, tfX + 10.0f, tfY + 6.0f, 1.0f, tName);
+                    const std::string tLv = tLevel > 0 ? ("Lv " + std::to_string(tLevel)) : "";
+                    const float tLvW = tLv.empty() ? 0.0f : measureUiText(tLv);
+                    if (!tLv.empty()) {
+                        // Red when it is well above you, as a warning; amber a little above; grey below.
+                        const int diff = tLevel - worldState.localLevel;
+                        if (diff >= 3) SDL_SetRenderDrawColor(renderer, 255, 110, 100, 255);
+                        else if (diff >= 1) SDL_SetRenderDrawColor(renderer, 255, 200, 110, 255);
+                        else SDL_SetRenderDrawColor(renderer, 190, 200, 215, 255);
+                        drawScaledDebugText(renderer, tfX + tfW - tLvW - 10.0f, tfY + 6.0f, 1.0f, tLv);
+                    }
+                    std::string tShown = tName;
+                    while (tShown.size() > 3 && measureUiText(tShown) > tfW - tLvW - 26.0f) tShown.pop_back();
+                    SDL_SetRenderDrawColor(renderer, tnR, tnG, tnB, 255);
+                    drawScaledDebugText(renderer, tfX + 10.0f, tfY + 6.0f, 1.0f, tShown);
                     const float barW = tfW - 16.0f;
                     const float tRatio = std::clamp(static_cast<float>(tHp) / static_cast<float>(tMaxHp), 0.0f, 1.0f);
                     render::ui::drawStyledBar(
@@ -5458,9 +5522,13 @@ struct AppContext {
 
             // The game's own HUD (`hud` in game.json): its panels, readouts and buttons, over the built-in HUD.
             customHudLayout.clear();
+            hudUnitFrameExtra = 0.0f;
             if (!game.hud.empty()) {
                 const auto hudState = customHudState();
-                customHudLayout = ui::layoutHud(game.hud, hudState, static_cast<float>(sw), static_cast<float>(sh), touchControlsVisible);
+                // `unit_frame` panels hang under the status frame; the party frames and quest tracker move down for them.
+                const ui::HudUnitFrameSpot frameSpot{10.0f, 10.0f + unitFrameH + (touchControlsVisible ? 3.0f : 4.0f)};
+                customHudLayout = ui::layoutHud(game.hud, hudState, static_cast<float>(sw), static_cast<float>(sh), touchControlsVisible, frameSpot);
+                hudUnitFrameExtra = ui::unitFramePanelsHeight(game.hud, customHudLayout, frameSpot);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
                 for (const auto& pl : customHudLayout) {
                     if (game.hud.panels[static_cast<std::size_t>(pl.panelIndex)].background) {
@@ -5480,6 +5548,23 @@ struct AppContext {
                             }
                             const long long value = ui::sourceValue(r.source, hudState);
                             const long long maxV = ui::readoutMax(r, hudState);
+                            if (r.style == "gauge") {
+                                // A slim bar with "Label value/max" written inside it, like the HP and MP bars.
+                                const float ratio = maxV > 0 ? std::clamp(static_cast<float>(value) / static_cast<float>(maxV), 0.0f, 1.0f) : 0.0f;
+                                const SDL_FRect gr{w.x, w.y, w.w, w.h};
+                                render::ui::drawStyledBar(renderer, gr, ratio, 0.0f, cr, cg, cb, 235);
+                                if (maxV > 0 && value >= maxV) {
+                                    // Full: a bright rim, so a ready gauge catches the eye.
+                                    const Uint8 pulseA = static_cast<Uint8>(170.0f + 85.0f * std::sin(static_cast<float>(nowMs) * 0.008f));
+                                    SDL_SetRenderDrawColor(renderer, 255, 245, 200, pulseA);
+                                    SDL_RenderRect(renderer, &gr);
+                                }
+                                const std::string caption = (r.label.empty() ? "" : r.label + " ") + std::to_string(value) + (maxV > 0 ? "/" + std::to_string(maxV) : "");
+                                const float textScale = w.h < 13.0f ? 0.82f : 1.0f;
+                                SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
+                                drawScaledDebugText(renderer, gr.x + 4.0f, gr.y + std::max(0.0f, (gr.h - 12.0f * textScale) * 0.5f), textScale, caption);
+                                continue;
+                            }
                             float top = w.y;
                             if (!r.label.empty()) {
                                 SDL_SetRenderDrawColor(renderer, 225, 232, 245, 255);
@@ -5509,6 +5594,26 @@ struct AppContext {
                             if (!ui::parseColor(b.color, cr, cg, cb, ca)) { cr = 46; cg = 58; cb = 92; }
                             const float dim = w.enabled ? 1.0f : 0.45f;
                             const SDL_FRect br{w.x, w.y, w.w, w.h};
+                            if (b.shape == "round") {
+                                // A disc like the page's touch buttons; one that has just become usable glows.
+                                const float rad = std::min(br.w, br.h) * 0.5f;
+                                const float cxB = br.x + br.w * 0.5f, cyB = br.y + br.h * 0.5f;
+                                render::ui::drawDisc(renderer, cxB, cyB, rad, static_cast<Uint8>(cr * dim), static_cast<Uint8>(cg * dim), static_cast<Uint8>(cb * dim), w.enabled ? 235 : 190);
+                                render::ui::drawRing(renderer, cxB, cyB, rad, 2.0f, w.enabled ? 212 : 110, w.enabled ? 170 : 104, w.enabled ? 96 : 92, 240);
+                                if (w.enabled && !b.enableWhen.empty()) {
+                                    const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(nowMs) * 0.008f);
+                                    render::ui::drawRing(renderer, cxB, cyB, rad + 3.0f + pulse * 2.0f, 2.0f, 255, 236, 160, static_cast<Uint8>(120.0f + 120.0f * pulse));
+                                }
+                                const float lw = (gUiFont && gUiFont->isLoaded()) ? gUiFont->measureWidth(b.label, 0.82f) : static_cast<float>(b.label.size()) * 8.0f * 0.82f;
+                                SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(245 * dim), static_cast<Uint8>(248 * dim), static_cast<Uint8>(255 * dim), 255);
+                                drawScaledDebugText(renderer, cxB - lw * 0.5f, cyB - 5.0f, 0.82f, b.label);
+                                if (!b.badge.empty()) {
+                                    const std::string badge = ui::sourceText(b.badge, hudState);
+                                    SDL_SetRenderDrawColor(renderer, 255, 226, 140, 255);
+                                    drawScaledDebugText(renderer, cxB - static_cast<float>(badge.size()) * 3.0f, br.y + br.h - 12.0f, 0.8f, badge);
+                                }
+                                continue;
+                            }
                             drawPanel(renderer, br, static_cast<Uint8>(cr * dim), static_cast<Uint8>(cg * dim), static_cast<Uint8>(cb * dim), 230);
                             float labelY = br.y + (br.h - 12.0f) * 0.5f;
                             if (b.icon > 0) {
@@ -6050,13 +6155,27 @@ struct AppContext {
                         static_cast<int>(std::ceil(mmDst.h))
                     };
                     SDL_SetRenderClipRect(renderer, &mmClip);
-                    constexpr float kRadarRadiusTiles = 26.0f;
-                    const float pxPerTile = mmSize / (kRadarRadiusTiles * 2.0f);
-                    const float meCx = mmDst.x + mmSize * 0.5f;
-                    const float meCy = mmDst.y + mmSize * 0.5f;
+                    // Up to 26 tiles each way around you. A map that stands alone (no seamless neighbours) is fitted
+                    // instead: a small one fills the box, and a large one stops scrolling at its edges, so the box never
+                    // shows empty space beyond the map.
+                    float radarRadius = 26.0f;
+                    float viewCx = localTileX + 0.5f, viewCy = localTileY + 0.5f;
+                    if (nbDraws.empty()) {
+                        const float w = static_cast<float>(map.width), h = static_cast<float>(map.height);
+                        radarRadius = std::clamp(std::max(w, h) * 0.5f, 6.0f, 26.0f);
+                        auto fitAxis = [&](float c, float size) {
+                            return size <= radarRadius * 2.0f ? size * 0.5f : std::clamp(c, radarRadius, size - radarRadius);
+                        };
+                        viewCx = fitAxis(viewCx, w);
+                        viewCy = fitAxis(viewCy, h);
+                    }
+                    const float pxPerTile = mmSize / (radarRadius * 2.0f);
+                    const float boxCx = mmDst.x + mmSize * 0.5f;
+                    const float boxCy = mmDst.y + mmSize * 0.5f;
                     auto toMm = [&](float tx, float ty) -> std::pair<float, float> {
-                        return {meCx + (tx - localTileX) * pxPerTile, meCy + (ty - localTileY) * pxPerTile};
+                        return {boxCx + (tx - viewCx) * pxPerTile, boxCy + (ty - viewCy) * pxPerTile};
                     };
+                    const auto [meCx, meCy] = toMm(localTileX + 0.5f, localTileY + 0.5f);
 
                     // Draw cached neighbor maps first, then current map
                     for (const auto& nb : nbDraws) {
@@ -6234,24 +6353,54 @@ struct AppContext {
                             float qtY = badgeY + 26.0f;
                             int showCount = std::min(2, static_cast<int>(activeQs.size()));
                             if (touchControlsVisible) {
-                                int partyRows = 0;
-                                if (online && worldState.party.has_value()) {
-                                    for (const auto& cid : worldState.party->memberCharacterIds) {
-                                        if (cid != worldState.localCharacterId) ++partyRows;
-                                    }
-                                    partyRows = std::min(4, partyRows);
-                                }
+                                const int partyRows = online ? static_cast<int>(worldState.partyRows(4).size()) : 0;
                                 qtW = 204.0f;
                                 qtX = 10.0f;
-                                qtY = 10.0f + kPhoneStripH + 4.0f + static_cast<float>(partyRows) * 29.0f;
+                                qtY = 10.0f + kPhoneStripH + 4.0f + hudUnitFrameExtra + static_cast<float>(partyRows) * 29.0f;
                                 showCount = 1;
                             }
+                            // Objectives wrap onto a second line rather than being cut off; the title is shortened instead.
+                            const float lineMaxW = qtW - 24.0f;
+                            auto wrapObjective = [&](const std::string& text) {
+                                std::vector<std::string> lines;
+                                std::string rest = text;
+                                while (!rest.empty() && lines.size() < 2) {
+                                    if (measureUiText(rest) <= lineMaxW) { lines.push_back(rest); break; }
+                                    std::size_t cut = rest.size();
+                                    while (cut > 1 && measureUiText(rest.substr(0, cut)) > lineMaxW) --cut;
+                                    const std::size_t space = rest.rfind(' ', cut);
+                                    if (space != std::string::npos && space > 2) cut = space;
+                                    if (lines.size() == 1) {
+                                        std::string last = rest;
+                                        while (last.size() > 3 && measureUiText(last + "..") > lineMaxW) last.pop_back();
+                                        lines.push_back(last.size() < rest.size() ? last + ".." : last);
+                                        break;
+                                    }
+                                    lines.push_back(rest.substr(0, cut));
+                                    rest = rest.substr(cut);
+                                    while (!rest.empty() && rest.front() == ' ') rest.erase(rest.begin());
+                                    rest = "  " + rest;
+                                }
+                                return lines;
+                            };
+                            struct ObjLine { std::string text; bool done; };
+                            std::vector<std::vector<ObjLine>> objLines(static_cast<std::size_t>(showCount));
                             int totalRows = 0;
                             for (int qi = 0; qi < showCount; ++qi) {
                                 ++totalRows;
-                                const auto qit = questCatalog.find(activeQs[static_cast<std::size_t>(qi)]->questId);
-                                if (qit != questCatalog.end()) {
-                                    totalRows += std::min(2, static_cast<int>(qit->second.objectives.size()));
+                                const auto* qs = activeQs[static_cast<std::size_t>(qi)];
+                                const auto qit = questCatalog.find(qs->questId);
+                                if (qit == questCatalog.end()) continue;
+                                const int objCount = std::min(2, static_cast<int>(qit->second.objectives.size()));
+                                for (int oi = 0; oi < objCount; ++oi) {
+                                    const int cur = (static_cast<std::size_t>(oi) < qs->objectiveCounts.size()) ? qs->objectiveCounts[static_cast<std::size_t>(oi)] : 0;
+                                    const int req = qit->second.objectives[static_cast<std::size_t>(oi)].requiredCount;
+                                    const std::string line = "- " + qit->second.objectives[static_cast<std::size_t>(oi)].description +
+                                        " (" + std::to_string(cur) + "/" + std::to_string(req) + ")";
+                                    for (auto& l : wrapObjective(line)) {
+                                        objLines[static_cast<std::size_t>(qi)].push_back(ObjLine{std::move(l), cur >= req});
+                                        ++totalRows;
+                                    }
                                 }
                             }
                             const float qtH = 26.0f + static_cast<float>(totalRows) * 15.0f;
@@ -6271,23 +6420,17 @@ struct AppContext {
                                         if (c < qit->second.objectives[oi].requiredCount) { allDone = false; break; }
                                     }
                                 }
-                                if (qTitle.size() > 24) qTitle = qTitle.substr(0, 21) + "...";
+                                if (measureUiText(qTitle) > qtW - 20.0f) {
+                                    while (qTitle.size() > 3 && measureUiText(qTitle + "..") > qtW - 20.0f) qTitle.pop_back();
+                                    qTitle += "..";
+                                }
                                 SDL_SetRenderDrawColor(renderer, allDone ? 120 : 238, allDone ? 245 : 244, allDone ? 165 : 255, 255);
                                 drawScaledDebugText(renderer, qtX + 10.0f, rowY, 1.0f, qTitle);
                                 rowY += 15.0f;
-                                if (qit != questCatalog.end()) {
-                                    const int objCount = std::min(2, static_cast<int>(qit->second.objectives.size()));
-                                    for (int oi = 0; oi < objCount; ++oi) {
-                                        const int cur = (static_cast<std::size_t>(oi) < qs->objectiveCounts.size()) ? qs->objectiveCounts[static_cast<std::size_t>(oi)] : 0;
-                                        const int req = qit->second.objectives[static_cast<std::size_t>(oi)].requiredCount;
-                                        const bool objDone = (cur >= req);
-                                        std::string objLine = "- " + qit->second.objectives[static_cast<std::size_t>(oi)].description;
-                                        const std::string prog = " (" + std::to_string(cur) + "/" + std::to_string(req) + ")";
-                                        if (objLine.size() + prog.size() > 26) objLine = objLine.substr(0, 26 - prog.size() - 3) + "...";
-                                        SDL_SetRenderDrawColor(renderer, objDone ? 120 : 175, objDone ? 240 : 198, objDone ? 155 : 230, 255);
-                                        drawScaledDebugText(renderer, qtX + 14.0f, rowY, 1.0f, objLine + prog);
-                                        rowY += 15.0f;
-                                    }
+                                for (const auto& ol : objLines[static_cast<std::size_t>(qi)]) {
+                                    SDL_SetRenderDrawColor(renderer, ol.done ? 120 : 175, ol.done ? 240 : 198, ol.done ? 155 : 230, 255);
+                                    drawScaledDebugText(renderer, qtX + 14.0f, rowY, 1.0f, ol.text);
+                                    rowY += 15.0f;
                                 }
                             }
                         }
@@ -6629,66 +6772,60 @@ struct AppContext {
                 }
             }
 
-            // Compact Party HUD (left side under Unit Frame)
-            if (online && worldState.party.has_value() && !questsOpen && !characterOpen) {
-                const auto& pty = *worldState.party;
-                const int mCount = std::min(5, static_cast<int>(pty.memberCharacterIds.size()));
+            // Party frames (left, under the status frame): the other members, then the companions and pets with you.
+            const auto partyRowsNow = online ? worldState.partyRows(touchControlsVisible ? 4 : 5) : std::vector<state::PartyRow>{};
+            if (!partyRowsNow.empty() && !questsOpen && !characterOpen) {
+                auto hpColor = [&](float ratio) {
+                    if (ratio <= 0.25f) SDL_SetRenderDrawColor(renderer, 230, 70, 70, 245);
+                    else if (ratio <= 0.5f) SDL_SetRenderDrawColor(renderer, 236, 186, 70, 245);
+                    else SDL_SetRenderDrawColor(renderer, 64, 198, 96, 240);
+                };
                 if (touchControlsVisible) {
-                    // Phones: the other members as thin rows under the status strip, name over an HP bar.
-                    float ry = 10.0f + kPhoneStripH + 4.0f;
-                    for (int i = 0; i < mCount; ++i) {
-                        const std::string& cid = pty.memberCharacterIds[static_cast<std::size_t>(i)];
-                        if (cid == worldState.localCharacterId) continue;
-                        std::string mName = cid.substr(0, 10);
-                        float hpRatio = 1.0f;
-                        bool here = false;
-                        if (auto pit = worldState.players.find(cid); pit != worldState.players.end()) {
-                            mName = pit->second.name;
-                            hpRatio = std::clamp(static_cast<float>(pit->second.hp) / static_cast<float>(std::max(1, pit->second.maxHp)), 0.0f, 1.0f);
-                            here = true;
-                        }
+                    // Phones: thin rows under the status strip (and the game's gauges there), name over an HP bar.
+                    float ry = 10.0f + kPhoneStripH + 4.0f + hudUnitFrameExtra;
+                    for (const auto& row : partyRowsNow) {
                         const SDL_FRect rowR{10.0f, ry, kPhoneStripW * 0.72f, 26.0f};
                         drawPanel(renderer, rowR, 10, 16, 26, 170);
+                        std::string mName = (row.leader ? "* " : "") + row.name;
                         while (mName.size() > 3 && measureUiText(mName) > rowR.w - 12.0f) mName.pop_back();
-                        SDL_SetRenderDrawColor(renderer, here ? 226 : 150, here ? 236 : 160, here ? 252 : 180, 255);
-                        drawScaledDebugText(renderer, rowR.x + 6.0f, rowR.y + 3.0f, 1.0f, (cid == pty.leaderCharacterId ? "* " : "") + mName);
+                        if (!row.here) SDL_SetRenderDrawColor(renderer, 150, 160, 180, 255);
+                        else SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255); // the party colour of names over heads
+                        drawScaledDebugText(renderer, rowR.x + 6.0f, rowR.y + 3.0f, 1.0f, mName);
+                        const float ratio = row.maxHp > 0 ? std::clamp(static_cast<float>(row.hp) / static_cast<float>(row.maxHp), 0.0f, 1.0f) : 1.0f;
                         const SDL_FRect bg{rowR.x + 6.0f, rowR.y + 18.0f, rowR.w - 12.0f, 4.0f};
                         SDL_SetRenderDrawColor(renderer, 30, 36, 50, 230);
                         SDL_RenderFillRect(renderer, &bg);
-                        SDL_SetRenderDrawColor(renderer, 64, 198, 96, 240);
-                        const SDL_FRect fg{bg.x, bg.y, bg.w * (here ? hpRatio : 0.0f), bg.h};
+                        hpColor(ratio);
+                        const SDL_FRect fg{bg.x, bg.y, bg.w * (row.here ? ratio : 0.0f), bg.h};
                         SDL_RenderFillRect(renderer, &fg);
                         ry += 29.0f;
                     }
-                } else if (mCount > 0) {
+                } else {
+                    const int mCount = static_cast<int>(partyRowsNow.size());
                     const float pHudH = 28.0f + static_cast<float>(mCount) * 22.0f;
-                    const SDL_FRect pHudR{12.0f, 132.0f, 210.0f, pHudH};
+                    const SDL_FRect pHudR{12.0f, 132.0f + hudUnitFrameExtra, 210.0f, pHudH};
                     drawPanel(renderer, pHudR, 12, 16, 26, 200);
                     SDL_SetRenderDrawColor(renderer, 160, 215, 255, 255);
+                    const bool shareXp = worldState.party.has_value() ? worldState.party->shareXp : true;
                     drawScaledDebugText(renderer, pHudR.x + 10.0f, pHudR.y + 8.0f, 1.0f,
-                                        std::string("Party ") + (pty.shareXp ? "(XP Share)" : "(Solo XP)"));
+                                        std::string("Party ") + (worldState.party.has_value() ? (shareXp ? "(XP Share)" : "(Solo XP)") : ""));
                     for (int i = 0; i < mCount; ++i) {
-                        const std::string& cid = pty.memberCharacterIds[static_cast<std::size_t>(i)];
+                        const auto& row = partyRowsNow[static_cast<std::size_t>(i)];
                         const float ry = pHudR.y + 26.0f + static_cast<float>(i) * 22.0f;
-                        std::string mName = cid.substr(0, 10);
-                        float hpRatio = 1.0f;
-                        if (auto pit = worldState.players.find(cid); pit != worldState.players.end()) {
-                            mName = pit->second.name.substr(0, 12);
-                            hpRatio = std::clamp(static_cast<float>(pit->second.hp) / static_cast<float>(std::max(1, pit->second.maxHp)), 0.0f, 1.0f);
-                        }
-                        if (cid == pty.leaderCharacterId) mName = "(L) " + mName;
-                        SDL_SetRenderDrawColor(renderer, 232, 240, 255, 255);
+                        std::string mName = row.name.substr(0, 12);
+                        if (row.leader) mName = "(L) " + mName;
+                        SDL_SetRenderDrawColor(renderer, row.here ? 103 : 150, row.here ? 232 : 160, row.here ? 249 : 180, 255);
                         drawScaledDebugText(renderer, pHudR.x + 10.0f, ry, 1.0f, mName);
+                        const float ratio = row.maxHp > 0 ? std::clamp(static_cast<float>(row.hp) / static_cast<float>(row.maxHp), 0.0f, 1.0f) : 1.0f;
                         SDL_SetRenderDrawColor(renderer, 34, 42, 60, 230);
                         SDL_FRect barBg{pHudR.x + 128.0f, ry + 3.0f, 70.0f, 8.0f};
                         SDL_RenderFillRect(renderer, &barBg);
-                        SDL_SetRenderDrawColor(renderer, 64, 198, 96, 240);
-                        SDL_FRect barFg{pHudR.x + 128.0f, ry + 3.0f, 70.0f * hpRatio, 8.0f};
+                        hpColor(ratio);
+                        SDL_FRect barFg{pHudR.x + 128.0f, ry + 3.0f, 70.0f * (row.here ? ratio : 0.0f), 8.0f};
                         SDL_RenderFillRect(renderer, &barFg);
                     }
                 }
             }
-
             // Social & Mail Window [L]
             if (socialOpen) {
                 drawPanel(renderer, socialRect, 14, 18, 30, 245);
@@ -7488,7 +7625,8 @@ struct AppContext {
                 SDL_SetRenderDrawColor(renderer, 14, 18, 28, 200);
                 SDL_FRect xpBg{0.0f, static_cast<float>(sh) - 4.0f, static_cast<float>(sw), 4.0f};
                 SDL_RenderFillRect(renderer, &xpBg);
-                SDL_SetRenderDrawColor(renderer, 224, 178, 66, 240);
+                // The EXP bar's violet (as in the desktop unit frame), so it is not taken for the stamina bar's yellow.
+                SDL_SetRenderDrawColor(renderer, 150, 92, 220, 240);
                 SDL_FRect xpFg{0.0f, static_cast<float>(sh) - 4.0f, static_cast<float>(sw) * xpRatio, 4.0f};
                 SDL_RenderFillRect(renderer, &xpFg);
             }

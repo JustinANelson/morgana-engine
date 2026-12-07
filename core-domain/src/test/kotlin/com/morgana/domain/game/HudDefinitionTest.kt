@@ -78,4 +78,36 @@ class HudDefinitionTest {
         assertNull(HudAction.parse("hotbar:11"))
         assertNull(HudAction.parse("spell:0"))
     }
+
+    @Test
+    fun `conditions compare a source with a number`() {
+        assertEquals(HudCondition(HudSource("var", "link"), ">=", 100), HudCondition.parse("var:link>=100"))
+        assertEquals(HudCondition(HudSource("vital", "mp"), "<", 10), HudCondition.parse("vital:mp < 10"))
+        assertEquals(HudCondition(HudSource("level", ""), "!=", 5), HudCondition.parse("level!=5"))
+        assertEquals(HudCondition(HudSource("var", "ready"), ">", 0), HudCondition.parse("var:ready"))
+        assertNull(HudCondition.parse("var:link>=lots"))
+        assertNull(HudCondition.parse(">=3"))
+        assertNull(HudCondition.parse("nothing>1"))
+    }
+
+    @Test
+    fun `round buttons, gauges, the unit frame anchor and compared conditions validate`() {
+        val good = HudDefinition(
+            panels = listOf(HudPanel("frame", anchor = HudAnchor.UNIT_FRAME), panel),
+            readouts = listOf(HudReadout("link", "frame", "var:link", label = "Link", style = HudStyleName.GAUGE, max = 100)),
+            buttons = listOf(
+                HudButton("fin", "main", "Finisher", "command:/finisher", shape = HudButtonShape.ROUND, enableWhen = "var:link>=100"),
+                HudButton("low", "main", "Low", "do:potion", showWhen = "vital:hp<50")
+            )
+        )
+        assertEquals(emptyList<String>(), issues(good))
+        val bad = good.copy(buttons = listOf(
+            HudButton("fin", "main", "Finisher", "command:/finisher", shape = "oval", enableWhen = "var:link>=full"),
+            HudButton("low", "main", "Low", "do:potion", showWhen = "vital:nope<50")
+        ))
+        val found = issues(bad)
+        for (pointer in listOf("/hud/buttons/0/shape", "/hud/buttons/0/enableWhen", "/hud/buttons/1/showWhen")) {
+            assertTrue(pointer in found, "expected an issue at $pointer, got $found")
+        }
+    }
 }
