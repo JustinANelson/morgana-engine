@@ -376,7 +376,7 @@ Other registrations that already took part in the engine before plugins: `regist
 
 - `world.get_player(characterId)`: Returns snapshot table `{ id, name, map_id, tile_x, tile_y, vitals, stats, level, variables }` or `nil`.
 - `world.get_npc(mapId, instanceId)`: Returns snapshot table `{ id, npc_id, name, tile_x, tile_y, vitals }` or `nil`.
-- `world.get_map(mapId)`: Returns snapshot table `{ id, name, width, height, moral }` or `nil`.
+- `world.get_map(mapId)`: Returns snapshot table `{ id, name, width, height, moral, template_id, instance_tick }` or `nil`. For a copy of an instanced map (a dungeon, a generated floor) `template_id` is the map it was copied from and `instance_tick` the tick the copy was made, so a new copy on the same map id (a new run, a fresh layout) can be told apart; both are 0 for other maps.
 - `world.random(min, max)`: Returns a deterministic pseudo-random integer between `min` and `max` (inclusive) using the simulation's tick seed.
 
 ---
@@ -415,6 +415,8 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.item_count` | `(playerId, itemId)` | How many of the item the player carries in the bag (equipped items are not counted); 0 for an unknown player. A query: lets a plugin check a player can pay before it calls `world.remove_item` (which is skipped when the player has too few, with no signal back to Lua). |
 | `world.npcs_on_map` | `(mapId)` | Every monster instance on the map (dead ones too: check `is_alive`), each as `world.get_npc` returns, by instance id. A query. |
 | `world.despawn_npcs` | `(mapId, [npcId])` | Removes the monsters of that kind (all when omitted) from the map, with no loot or experience; nothing respawns them until `world.reset_map` or the map is swapped. Clients get a fresh snapshot. Needs the `state` capability. |
+| `world.spawn_npc` | `(mapId, npcId, x, y, [{ id, variant }])` | Places one NPC at the tile, or the nearest free tile within 3, and returns its instance id `spawn-<mapId>-<id>` (`id` defaults to a fresh one; a second spawn with an id already on the map is dropped). It never respawns. A monster takes the scale of its kind already on the map (else of any scaled monster) and rolls an enemy variant as usual; `variant = "none"` keeps it plain, another variant id forces it. Needs the `state` capability. |
+| `world.remove_npc` | `(mapId, instanceId)` | Takes that NPC off the map at once: no loot, experience or respawn. Needs the `state` capability. |
 | `world.reset_map` | `(mapId)` | Puts the map's monsters (at their spawn slots, full vitals), resource nodes, ground loot and projectiles back to a fresh start, and every tile a script changed back as the map file has it; players and world objects are untouched. Needs the `state` capability. |
 | `world.get_object` | `(id)` | The world object with that id as `{ id, kind, map_id, x, y, owner_id, guild_id, hp, data }`, or `nil`. |
 | `world.objects_on_map` | `(mapId)` | Every world object on the map, by id, each as above (`max_hp` is the most hit points its kind has). A query. |

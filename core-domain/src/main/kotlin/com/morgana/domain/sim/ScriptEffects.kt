@@ -256,6 +256,14 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             scheduleOnce(effect.id, effect.atMillis, effect.name, effect.warningsSeconds, effect.data, effect.warningMessage, effect.fireMessage)
         is ScriptEffect.CancelSchedule -> cancelSchedule(effect.id)
         is ScriptEffect.DespawnNpcs -> despawnNpcs(effect.mapId, effect.npcId, out)
+        is ScriptEffect.SpawnNpc -> spawnScriptNpc(effect, out)
+        is ScriptEffect.RemoveNpc -> {
+            val list = mapNpcs[effect.mapId] ?: return emptyList()
+            val gone = list.firstOrNull { it.instanceId == effect.instanceId } ?: return emptyList()
+            list.remove(gone)
+            val life = game.lifeVitalId
+            out.add(WorldSimulationEvent.NpcUpdated(gone.copy(vitals = gone.vitals + (life to VitalState(0, gone.vitals[life]?.max ?: 1)), respawnAtTick = 0L)))
+        }
         is ScriptEffect.ResetMap -> resetMapRuntime(effect.mapId, out)
         is ScriptEffect.PlaceObject -> placeWorldObject(effect.kind, effect.mapId, effect.x, effect.y, effect.ownerId, null, effect.data, out)
         is ScriptEffect.RemoveObject -> removeWorldObject(effect.id, effect.reason, out)

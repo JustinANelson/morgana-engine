@@ -311,6 +311,8 @@ object LuakSandbox {
                 table.set("width", LuaValue.valueOf(m.width))
                 table.set("height", LuaValue.valueOf(m.height))
                 table.set("moral", LuaValue.valueOf(m.moral))
+                table.set("template_id", LuaValue.valueOf(m.templateId))
+                table.set("instance_tick", if (m.instanceTick in 0..Int.MAX_VALUE.toLong()) LuaValue.valueOf(m.instanceTick.toInt()) else LuaValue.valueOf(m.instanceTick.toDouble()))
                 return table
             }
         })
@@ -521,6 +523,30 @@ object LuakSandbox {
                 val x = args.checkint(3)
                 val y = args.checkint(4)
                 effectsOut.add(ScriptEffect.WarpPlayer(playerId, mapId, x, y))
+                return LuaValue.NIL
+            }
+        })
+
+        // world.spawn_npc(map_id, npc_id, x, y [, { id = "name", variant = "none" | variant id }]): places one NPC (never respawns)
+        // and returns its instance id, "spawn-<map_id>-<id>" (id defaults to a fresh number). world.remove_npc(map_id, instance_id).
+        var spawnCounter = 0
+        world.set("spawn_npc", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val mapId = args.checkint(1)
+                val npcId = args.checkint(2)
+                val x = args.checkint(3)
+                val y = args.checkint(4)
+                val opts = if (args.istable(5)) args.checktable(5) else null
+                val name = opts?.get("id")?.takeIf { !it.isnil() }?.tojstring() ?: "${worldView.currentTick}-${spawnCounter++}-${worldView.random(1, 999_999)}"
+                val variant = opts?.get("variant")?.takeIf { !it.isnil() }?.tojstring()
+                val instanceId = "spawn-$mapId-$name"
+                effectsOut.add(ScriptEffect.SpawnNpc(mapId, npcId, x, y, instanceId, variant))
+                return LuaValue.valueOf(instanceId)
+            }
+        })
+        world.set("remove_npc", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                effectsOut.add(ScriptEffect.RemoveNpc(args.checkint(1), args.checkjstring(2)))
                 return LuaValue.NIL
             }
         })

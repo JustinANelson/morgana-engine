@@ -82,7 +82,11 @@ data class ScriptMapSnapshot(
     val name: String,
     val width: Int,
     val height: Int,
-    val moral: String
+    val moral: String,
+    /** For a copy of an instanced map (a dungeon, a generated floor), the map it was copied from; 0 for any other map. */
+    val templateId: Int = 0,
+    /** For such a copy, the tick it was made: a new copy (a new run, a fresh layout) on the same map id has a new value. 0 otherwise. */
+    val instanceTick: Long = 0L
 )
 
 /**

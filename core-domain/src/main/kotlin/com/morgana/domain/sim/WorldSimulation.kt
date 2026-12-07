@@ -428,6 +428,36 @@ class WorldSimulation(
         return removed
     }
 
+    /** Places a script's NPC (see [com.morgana.domain.script.ScriptEffect.SpawnNpc]); true when it was placed. */
+    internal fun spawnScriptNpc(effect: com.morgana.domain.script.ScriptEffect.SpawnNpc, out: MutableList<WorldSimulationEvent>): Boolean {
+        val map = maps[effect.mapId] ?: return false
+        val def = npcs[effect.npcId] ?: return false
+        val list = mapNpcs.getOrPut(map.id) { mutableListOf() }
+        if (effect.instanceId.isBlank() || list.any { it.instanceId == effect.instanceId }) return false
+        fun free(x: Int, y: Int) = map.isInBounds(x, y) && map.getCell(x, y)?.isBlocked != true &&
+            list.none { it.isAlive && it.tileX == x && it.tileY == y } && players.values.none { it.position.mapId == map.id && it.position.tileX == x && it.position.tileY == y }
+        val spot = (0..3).asSequence().flatMap { r ->
+            (-r..r).asSequence().flatMap { dy -> (-r..r).asSequence().filter { dx -> maxOf(kotlin.math.abs(dx), kotlin.math.abs(dy)) == r }.map { dx -> effect.x + dx to effect.y + dy } }
+        }.firstOrNull { (x, y) -> free(x, y) } ?: return false
+        val variant = when (effect.variant) {
+            null -> rollVariantForNpc(def)
+            "none" -> null
+            else -> game.definition.combat.enemyVariants.firstOrNull { it.id == effect.variant }
+        }
+        // A monster joins at the toughness of its kind already there, else of any scaled monster (a dungeon's difficulty).
+        val scale = if (def.behavior == NpcBehavior.PASSIVE || def.behavior == NpcBehavior.ATTACK_ON_SIGHT) {
+            (list.firstOrNull { it.npcId == def.id && it.scale != null } ?: list.firstOrNull { it.scale != null && it.ownerId == null })?.scale
+        } else null
+        val npc = MapNpcInstance(
+            instanceId = effect.instanceId, spawnSlotIndex = -1, npcId = def.id, mapId = map.id,
+            tileX = spot.first, tileY = spot.second, homeX = spot.first, homeY = spot.second,
+            vitals = spawnVitalsForNpc(def, variant, scale), variantId = variant?.id, scale = scale
+        )
+        list.add(npc)
+        out.add(WorldSimulationEvent.NpcUpdated(npc))
+        return true
+    }
+
     /** Puts the monsters, resource nodes, loot and projectiles of [mapId] back to a fresh start (see [com.morgana.domain.script.ScriptEffect.ResetMap]). */
     fun resetMapRuntime(mapId: Int, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean {
         restoreAllTiles(mapId, out)
@@ -1310,7 +1340,10 @@ class WorldSimulation(
 
         override fun getMap(mapId: Int): ScriptMapSnapshot? {
             val m = maps[mapId] ?: return null
+            val inst = instances[mapId]
             return ScriptMapSnapshot(
+                templateId = inst?.templateMapId ?: 0,
+                instanceTick = inst?.createdTick ?: 0L,
                 id = m.id,
                 name = m.name,
                 width = m.width,

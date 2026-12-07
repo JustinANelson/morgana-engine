@@ -109,6 +109,14 @@ class BossEncounterTest {
     }
 
     @Test
+    fun `an idle boss clears only its own adds, not NPCs a script placed on its map`() {
+        val sim = world()
+        sim.applyScriptEffect(com.morgana.domain.script.ScriptEffect.SpawnNpc(1, 21, 3, 3, "spawn-1-portal"))
+        repeat(5) { sim.stepTick() }
+        assertTrue(sim.mapNpcs.getValue(1).any { it.instanceId == "spawn-1-portal" }, "the boss is idle, and the script's NPC stays")
+    }
+
+    @Test
     fun `a boss with a lockout rewards a player once, then saves them to it`() {
         val sim = world()
         val prize = com.morgana.domain.item.ItemDefinition(id = 90, name = "Warden Crest", type = com.morgana.domain.item.ItemType.MATERIAL, maxStack = 1)

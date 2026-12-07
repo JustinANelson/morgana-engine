@@ -201,10 +201,10 @@ private fun WorldSimulation.summonAdd(boss: MapNpcInstance, npcId: Int, map: Map
     out.add(WorldSimulationEvent.NpcUpdated(add))
 }
 
-/** Removes the adds on [mapId] (monsters with no spawn slot), when their boss resets or dies. */
+/** Removes the adds on [mapId] (the monsters a boss summoned, `add-` ids), when their boss resets or dies. Other NPCs without a spawn slot (companions, script-placed ones) stay. */
 internal fun WorldSimulation.clearBossAdds(mapId: Int, out: MutableList<WorldSimulationEvent>) {
     val list = mapNpcs[mapId] ?: return
-    val gone = list.filter { it.spawnSlotIndex < 0 && it.ownerId == null }
+    val gone = list.filter { it.spawnSlotIndex < 0 && it.ownerId == null && it.instanceId.startsWith("add-") }
     if (gone.isEmpty()) return
     list.removeAll(gone.toSet())
     for (add in gone) {

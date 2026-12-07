@@ -261,6 +261,19 @@ sealed interface ScriptEffect {
     data class DespawnNpcs(val mapId: Int, val npcId: Int = 0) : ScriptEffect
 
     /**
+     * Puts one NPC of [npcId] on [mapId] at ([x], [y]), or the nearest free tile within 3, as instance [instanceId] (dropped if
+     * that id is already on the map or no tile is free). It never respawns. A monster takes the scale of the monsters already
+     * there (a dungeon's difficulty) and rolls an enemy variant as usual; [variant] `"none"` keeps it plain, another id forces
+     * that variant.
+     */
+    @Serializable
+    data class SpawnNpc(val mapId: Int, val npcId: Int, val x: Int, val y: Int, val instanceId: String, val variant: String? = null) : ScriptEffect
+
+    /** Takes NPC instance [instanceId] off [mapId] at once: no loot, no experience, no respawn. */
+    @Serializable
+    data class RemoveNpc(val mapId: Int, val instanceId: String) : ScriptEffect
+
+    /**
      * Puts the runtime of [mapId] back to a fresh start: monsters at their spawn slots with full vitals, resource nodes whole,
      * no loot on the ground and no projectiles in flight. Players and world objects are not touched.
      */

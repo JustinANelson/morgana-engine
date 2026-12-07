@@ -28,7 +28,7 @@ The scripting host allows game rules, custom slash commands, custom event comman
 
 1. **Strict Type Isolation**: Zero Luak classes (`Globals`, `LuaValue`, etc.) leak outside of `:script-luak`. The simulation and coordinator interact with scripting strictly through the engine-owned `ScriptRuntime` interface.
 2. **Determinism**: Scripts have no access to system clocks or native unseeded `math.random`. Time is read as `world.tick`; pseudo-randomness is accessed via `world.random(min, max)` backed by the simulation's seeded `RandomSource`.
-3. **Immutable Queries**: `world.get_player(id)`, `world.get_npc(mapId, instanceId)`, `world.get_map(mapId)`, and `world.get_entities_in_range(...)` return immutable snapshots of entity and world state.
+3. **Immutable Queries**: `world.get_player(id)`, `world.get_npc(mapId, instanceId)`, `world.get_map(mapId)` (with `template_id` and `instance_tick` for instance copies), and `world.get_entities_in_range(...)` return immutable snapshots of entity and world state.
 4. **Declarative Effects**: Scripts cannot directly mutate simulation memory. Mutations (damage, heal, give/remove items, warp, message, floating text, animation) are returned as declarative `ScriptEffect` items and applied via `SimInput.ExecuteScriptEffect`, preserving full deterministic replayability.
 
 ## Plugins and the system seams
