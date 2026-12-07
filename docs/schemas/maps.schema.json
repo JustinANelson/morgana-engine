@@ -155,6 +155,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "island": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.MapIsland"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -1129,6 +1139,22 @@
             "type": "object",
             "properties": {
                 "faceRows": {
+                    "type": "integer"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.map.MapIsland": {
+            "type": "object",
+            "properties": {
+                "soilHex": {
+                    "type": "string"
+                },
+                "rockHex": {
+                    "type": "string"
+                },
+                "depthTiles": {
                     "type": "integer"
                 }
             },

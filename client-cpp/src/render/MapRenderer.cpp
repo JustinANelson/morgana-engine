@@ -609,7 +609,8 @@ void MapRenderer::render(
 
     // The sky (or a dungeon's void) behind the far edge, the haze over distant ground and how much darker far ground is
     // drawn, all from the map's own setting (see Atmosphere).
-    const Atmosphere atmo = atmosphereFor(map.weather, map.indoors, map.ambientLightHex, daylight);
+    // A floating island always has open sky round it, even on a generated floor (which counts as indoors).
+    const Atmosphere atmo = atmosphereFor(map.weather, map.indoors && !map.island, map.ambientLightHex, daylight);
     const float tilePxFlat = ts * scale;
     auto fcol = [](const Rgb& c, float a) { return SDL_FColor{c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, a}; };
     auto gradient = [&](float y0, float y1, SDL_FColor top, SDL_FColor bottom) {
@@ -627,6 +628,55 @@ void MapRenderer::render(
     if (skyBottom > 0.0f) {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         gradient(0.0f, skyBottom + 1.0f, fcol(atmo.skyTop, 1.0f), fcol(atmo.skyHorizon, 1.0f));
+    }
+    if (map.island) {
+        // Open sky below the horizon as well (the island floats), deepening downward, and islets drifting far off.
+        const Rgb below{(atmo.skyHorizon.r + atmo.skyTop.r) * 0.5f, (atmo.skyHorizon.g + atmo.skyTop.g) * 0.5f,
+                        (atmo.skyHorizon.b + atmo.skyTop.b) * 0.5f};
+        gradient(std::max(0.0f, skyBottom), H, fcol(atmo.skyHorizon, 1.0f), fcol(below, 1.0f));
+        // Islets fill the open sky down to the map's far (north) edge where it shows, which near that edge is far below
+        // the horizon (the flat picture reaches on past the map).
+        float edgeY = skyBottom, ignoredEX = 0.0f;
+        proj.project(proj.flatPivotX, -camY * scale, ignoredEX, edgeY);
+        const float bandBottom = std::clamp(std::max(skyBottom, edgeY), 0.0f, H);
+        const float bandTop = bandBottom * 0.12f;
+        std::vector<Islet> islets;
+        isletLayout(6, W, bandTop, bandBottom, nowMs, islets);
+        Uint8 sr = 107, sg = 74, sb = 46, rr = 74, rg = 68, rb = 88;
+        parseHexRgb(map.islandSoilHex, sr, sg, sb);
+        parseHexRgb(map.islandRockHex, rr, rg, rb);
+        auto hazed = [&](float r, float g, float b, float k) {
+            return SDL_FColor{(r + (atmo.fog.r - r) * k) / 255.0f, (g + (atmo.fog.g - g) * k) / 255.0f, (b + (atmo.fog.b - b) * k) / 255.0f, 1.0f};
+        };
+        for (const Islet& is : islets) {
+            const float far = std::clamp((is.cy - bandTop) / std::max(1.0f, bandBottom - bandTop), 0.0f, 1.0f);
+            const float k = 0.15f + 0.45f * far;
+            const SDL_FColor rock = hazed(rr, rg, rb, k);
+            const SDL_FColor rockDeep = hazed(rr * 0.6f, rg * 0.6f, rb * 0.6f, k);
+            const SDL_FColor grass = hazed(94, 140, 74, k);
+            SDL_Vertex v[5]{};
+            v[0].position = SDL_FPoint{is.cx - is.w * 0.5f, is.cy}; v[0].color = rock;
+            v[1].position = SDL_FPoint{is.cx + is.w * 0.5f, is.cy}; v[1].color = rock;
+            v[2].position = SDL_FPoint{is.cx + is.w * 0.2f, is.cy + is.h * 0.55f}; v[2].color = rockDeep;
+            v[3].position = SDL_FPoint{is.cx + is.w * 0.04f, is.cy + is.h}; v[3].color = rockDeep;
+            v[4].position = SDL_FPoint{is.cx - is.w * 0.22f, is.cy + is.h * 0.5f}; v[4].color = rockDeep;
+            const int tri[9] = {0, 1, 2, 0, 2, 3, 0, 3, 4};
+            SDL_RenderGeometry(renderer, nullptr, v, 5, tri, 9);
+            // The grassy top: a flat ellipse.
+            SDL_Vertex cap[14]{};
+            int capIdx[36]{};
+            cap[0].position = SDL_FPoint{is.cx, is.cy}; cap[0].color = grass;
+            for (int q = 0; q < 12; ++q) {
+                const float a = 6.2831853f * static_cast<float>(q) / 12.0f;
+                cap[q + 1].position = SDL_FPoint{is.cx + std::cos(a) * is.w * 0.52f, is.cy + std::sin(a) * is.w * 0.12f};
+                cap[q + 1].color = grass;
+                capIdx[q * 3] = 0;
+                capIdx[q * 3 + 1] = q + 1;
+                capIdx[q * 3 + 2] = (q + 1) % 12 + 1;
+            }
+            SDL_RenderGeometry(renderer, nullptr, cap, 13, capIdx, 36);
+        }
+        (void)sr; (void)sg; (void)sb;
     }
     if (tiltGround_) {
         drawWarped(renderer, tiltGround_, static_cast<float>(fw), static_cast<float>(fh), proj,
@@ -872,6 +922,45 @@ void MapRenderer::renderFlat(
     drawLayerPass(renderer, map, world::MapLayer::MASK_1, x0, x1, y0, y1, camX, camY, scale, nowMs);
     drawLayerPass(renderer, map, world::MapLayer::MASK_2, x0, x1, y0, y1, camX, camY, scale, nowMs);
     if (standingMap_ == &map) drawFringe();
+
+    // A floating island's underside, hanging below its near (south) edge when tilted: soil over rock, narrowing to a
+    // ragged point, darker toward the bottom.
+    if (map.island && standingMap_ == &map) {
+        Uint8 sr = 107, sg = 74, sb = 46, rr = 74, rg = 68, rb = 88;
+        parseHexRgb(map.islandSoilHex, sr, sg, sb);
+        parseHexRgb(map.islandRockHex, rr, rg, rb);
+        const float edgeY = static_cast<float>(map.height) * ts;
+        const float maxDepth = static_cast<float>(map.islandDepthTiles) * ts;
+        const float colW = 8.0f;
+        const int cols = std::max(1, static_cast<int>(std::ceil(static_cast<float>(map.width) * ts / colW)));
+        auto c = [](float r, float g, float b, float k) { return SDL_FColor{r * k / 255.0f, g * k / 255.0f, b * k / 255.0f, 1.0f}; };
+        std::vector<SDL_Vertex> verts;
+        std::vector<int> idx;
+        verts.reserve(static_cast<std::size_t>(cols) * 8);
+        idx.reserve(static_cast<std::size_t>(cols) * 12);
+        auto quad = [&](float x0, float x1, float y0l, float y0r, float y1l, float y1r, SDL_FColor top, SDL_FColor bottom) {
+            const int b = static_cast<int>(verts.size());
+            verts.push_back(SDL_Vertex{SDL_FPoint{(x0 - camX) * scale, (y0l - camY) * scale}, top, SDL_FPoint{0, 0}});
+            verts.push_back(SDL_Vertex{SDL_FPoint{(x1 - camX) * scale, (y0r - camY) * scale}, top, SDL_FPoint{0, 0}});
+            verts.push_back(SDL_Vertex{SDL_FPoint{(x1 - camX) * scale, (y1r - camY) * scale}, bottom, SDL_FPoint{0, 0}});
+            verts.push_back(SDL_Vertex{SDL_FPoint{(x0 - camX) * scale, (y1l - camY) * scale}, bottom, SDL_FPoint{0, 0}});
+            for (int q : {0, 1, 2, 0, 2, 3}) idx.push_back(b + q);
+        };
+        for (int col = 0; col < cols; ++col) {
+            const float x0 = static_cast<float>(col) * colW;
+            const float x1 = std::min(static_cast<float>(map.width) * ts, x0 + colW);
+            if (x1 < camX - colW || x0 > camX + viewWorldW + colW) continue;
+            const float dl = islandDepthAt(col, cols, maxDepth);
+            const float dr = islandDepthAt(col + 1, cols, maxDepth);
+            const float sl = std::min(dl, ts * 0.6f), sr2 = std::min(dr, ts * 0.6f); // the soil band
+            quad(x0, x1, edgeY, edgeY, edgeY + sl, edgeY + sr2, c(sr, sg, sb, 0.95f), c(sr, sg, sb, 0.7f));
+            quad(x0, x1, edgeY + sl, edgeY + sr2, edgeY + dl, edgeY + dr, c(rr, rg, rb, 0.9f), c(rr, rg, rb, 0.4f));
+        }
+        if (!verts.empty()) {
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_RenderGeometry(renderer, nullptr, verts.data(), static_cast<int>(verts.size()), idx.data(), static_cast<int>(idx.size()));
+        }
+    }
 
     // Auras: glyph rings and halos on the ground under landmark NPCs (they lean back with the ground when tilted).
     {

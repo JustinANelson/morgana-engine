@@ -130,6 +130,11 @@ struct MapDefinition {
     std::string motesStyle;
     std::string motesColorHex = "#7FD4FF";
     float motesDensity = 0.5f;
+    /** `island`: drawn floating in open sky when tilted (an underside of soil over rock [islandDepthTiles] deep). */
+    bool island = false;
+    std::string islandSoilHex = "#6B4A2E";
+    std::string islandRockHex = "#4A4458";
+    int islandDepthTiles = 4;
 
     bool operator==(const MapDefinition&) const = default;
     const MapCell* cellAt(int x, int y) const;

@@ -376,6 +376,28 @@ static void testWorldFx() {
         {"motes", {{"style", "data"}, {"colorHex", "#112233"}, {"density", 0.25}}}});
     assert(motesMap.motesStyle == "data" && motesMap.motesColorHex == "#112233" && motesMap.motesDensity == 0.25f);
 
+    // Floating islands: the underside is 0 at the ends, deepest near the middle, never past its depth.
+    assert(render::islandDepthAt(0, 40, 128.0f) == 0.0f && render::islandDepthAt(40, 40, 128.0f) < 1.0f);
+    float deepest = 0.0f;
+    for (int c = 0; c <= 40; ++c) {
+        const float d = render::islandDepthAt(c, 40, 128.0f);
+        assert(d >= 0.0f && d <= 128.0f);
+        deepest = std::max(deepest, d);
+    }
+    assert(deepest > 90.0f && render::islandDepthAt(20, 40, 128.0f) > render::islandDepthAt(3, 40, 128.0f));
+    std::vector<render::Islet> islets, later;
+    render::isletLayout(6, 800.0f, 20.0f, 120.0f, 0, islets);
+    render::isletLayout(6, 800.0f, 20.0f, 120.0f, 20000, later);
+    assert(islets.size() == 6 && later.size() == 6);
+    for (const auto& is : islets) assert(is.cy >= 10.0f && is.cy <= 125.0f && is.w > 0.0f && is.cx >= -is.w && is.cx <= 800.0f + is.w);
+    assert(std::abs(islets[0].cx - later[0].cx) > 1.0f);
+    std::vector<render::Islet> noIslets;
+    render::isletLayout(6, 800.0f, 20.0f, 30.0f, 0, noIslets);
+    assert(noIslets.empty());
+    const auto islandMap = world::parseMapDefinition(nlohmann::json{{"id", 5}, {"name", "E"}, {"width", 1}, {"height", 1},
+        {"island", {{"rockHex", "#101010"}, {"depthTiles", 6}}}});
+    assert(islandMap.island && islandMap.islandRockHex == "#101010" && islandMap.islandDepthTiles == 6 && islandMap.islandSoilHex == "#6B4A2E");
+
     // An NPC's aura and a game's transition are read from content.
     const auto game = world::parseGameMetadata(nlohmann::json{{"ui", {{"mapTransition", "data"}}}});
     assert(game.mapTransition == "data");

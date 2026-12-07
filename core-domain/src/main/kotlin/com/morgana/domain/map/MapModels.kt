@@ -354,7 +354,9 @@ data class MapDefinition(
      */
     val walls: MapWalls? = null,
     /** Ambient particles drifting over the map (data bits, embers, dust, fireflies); null keeps the client's default motes. */
-    val motes: MapMotes? = null
+    val motes: MapMotes? = null,
+    /** Draw the map as an island floating in open sky (see [MapIsland]); null: the map simply ends at its edges. */
+    val island: MapIsland? = null
 ) {
     init {
         require(width in 5..256) { "Map width must be between 5 and 256 (got $width)" }
@@ -438,6 +440,31 @@ data class MapDefinition(
 data class MapWalls(val faceRows: Int = 2) {
     companion object {
         val FACE_ROWS = 1..3
+    }
+}
+
+/**
+ * Makes a client with a tilted camera draw the map as an island floating in open sky: sky all round instead of darkness
+ * beyond the edges (even on a generated floor, which counts as indoors), an earthy underside of [soilHex] over [rockHex]
+ * hanging [depthTiles] tiles below the near edge and narrowing to a point, and small islets drifting in the distance.
+ * Purely visual.
+ */
+@Serializable
+data class MapIsland(
+    val soilHex: String = "#6B4A2E",
+    val rockHex: String = "#4A4458",
+    val depthTiles: Int = 4
+) {
+    companion object {
+        val DEPTH_TILES = 1..12
+
+        /** What is wrong with [i], as (field, message) pairs; empty when it is valid. */
+        fun problems(i: MapIsland): List<Pair<String, String>> = buildList {
+            val hex = Regex("^#[0-9a-fA-F]{6}$")
+            if (!hex.matches(i.soilHex)) add("soilHex" to "Expected #RRGGBB, got '${i.soilHex}'")
+            if (!hex.matches(i.rockHex)) add("rockHex" to "Expected #RRGGBB, got '${i.rockHex}'")
+            if (i.depthTiles !in DEPTH_TILES) add("depthTiles" to "depthTiles must be 1 to 12")
+        }
     }
 }
 

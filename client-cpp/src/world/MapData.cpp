@@ -270,6 +270,13 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     out.moral = j.value("moral", std::string("SAFE_ZONE"));
     out.indoors = j.value("isIndoors", false);
     if (j.contains("walls") && j["walls"].is_object()) out.wallFaceRows = std::clamp(j["walls"].value("faceRows", 2), 1, 3);
+    if (j.contains("island") && j["island"].is_object()) {
+        const auto& isl = j["island"];
+        out.island = true;
+        out.islandSoilHex = isl.value("soilHex", out.islandSoilHex);
+        out.islandRockHex = isl.value("rockHex", out.islandRockHex);
+        out.islandDepthTiles = std::clamp(isl.value("depthTiles", 4), 1, 12);
+    }
     if (j.contains("motes") && j["motes"].is_object()) {
         const auto& m = j["motes"];
         out.motesStyle = m.value("style", std::string("data"));
@@ -431,6 +438,9 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map) {
         {"moral", map.moral}
     };
     if (map.wallFaceRows > 0) j["walls"] = {{"faceRows", map.wallFaceRows}};
+    if (map.island) {
+        j["island"] = {{"soilHex", map.islandSoilHex}, {"rockHex", map.islandRockHex}, {"depthTiles", map.islandDepthTiles}};
+    }
     if (!map.motesStyle.empty()) {
         j["motes"] = {{"style", map.motesStyle}, {"colorHex", map.motesColorHex}, {"density", map.motesDensity}};
     }

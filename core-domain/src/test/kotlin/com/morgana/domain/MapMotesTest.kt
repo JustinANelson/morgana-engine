@@ -2,6 +2,7 @@ package com.morgana.domain
 
 import com.morgana.domain.game.MorganaClassic
 import com.morgana.domain.map.MapDefinition
+import com.morgana.domain.map.MapIsland
 import com.morgana.domain.map.MapMotes
 import com.morgana.domain.validation.ContentCatalog
 import com.morgana.domain.validation.ContentValidator
@@ -9,9 +10,16 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class MapMotesTest {
-    private fun issues(m: MapMotes?) = ContentValidator.validate(
-        ContentCatalog(maps = mapOf(1 to MapDefinition(id = 1, name = "Plaza", motes = m))), MorganaClassic.COMPILED.definition
+    private fun issues(m: MapMotes?, island: MapIsland? = null) = ContentValidator.validate(
+        ContentCatalog(maps = mapOf(1 to MapDefinition(id = 1, name = "Plaza", motes = m, island = island))), MorganaClassic.COMPILED.definition
     ).issues.map { it.pointer }
+
+    @Test
+    fun `an island is checked field by field`() {
+        assertTrue(issues(null, MapIsland()).none { it.startsWith("/island") })
+        val bad = issues(null, MapIsland(soilHex = "brown", rockHex = "#GGGGGG", depthTiles = 0))
+        for (f in listOf("soilHex", "rockHex", "depthTiles")) assertTrue("/island/$f" in bad, "$f: $bad")
+    }
 
     @Test
     fun `valid motes pass and a map without them is unchanged`() {

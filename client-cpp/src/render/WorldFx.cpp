@@ -121,6 +121,33 @@ float mapTransitionDurationMs(int style) {
 
 unsigned fxHash(unsigned a, unsigned b) { return hash2(a, b); }
 
+float islandDepthAt(int col, int cols, float maxDepth) {
+    if (cols <= 0 || maxDepth <= 0.0f || col < 0 || col > cols) return 0.0f;
+    const float u = static_cast<float>(col) / static_cast<float>(cols);
+    // A blunt cone: deepest in the middle, rising to the edges, with ragged rock teeth.
+    const float cone = std::pow(std::max(0.0f, std::sin(3.14159265f * u)), 0.7f);
+    const float rag = 0.78f + 0.22f * static_cast<float>(hash2(static_cast<unsigned>(col), 4241u) % 1000u) / 1000.0f;
+    return std::clamp(maxDepth * cone * rag, 0.0f, maxDepth);
+}
+
+void isletLayout(int count, float width, float top, float bottom, std::uint64_t nowMs, std::vector<Islet>& out) {
+    if (count <= 0 || width <= 0.0f || bottom - top < 24.0f) return;
+    const float t = static_cast<float>(nowMs % 3600000ULL) * 0.001f;
+    for (int i = 0; i < count; ++i) {
+        const unsigned h = hash2(static_cast<unsigned>(i), 5527u);
+        const float fy = static_cast<float>(h % 1000u) / 1000.0f;            // 0 high .. 1 at the horizon
+        const float size = 1.0f - 0.6f * fy;                                  // further off = smaller
+        const float w = (26.0f + static_cast<float>((h >> 10) % 30u)) * size;
+        const float span = width + w * 2.0f;
+        const float drift = t * (2.0f + static_cast<float>((h >> 4) % 4u)) * size;
+        float cx = std::fmod(static_cast<float>((h >> 14) % 1000u) / 1000.0f * span + drift, span);
+        if (cx < 0.0f) cx += span;
+        cx -= w;
+        const float cy = top + (bottom - top) * (0.15f + 0.7f * fy) + std::sin(t * 0.6f + static_cast<float>(i)) * 2.5f * size;
+        out.push_back(Islet{cx, cy, w, w * 0.8f});
+    }
+}
+
 MoteStyle moteStyleFrom(const std::string& style, const std::string& colorHex, float density) {
     MoteStyle m;
     if (style == "data") m.kind = MoteStyle::DATA;

@@ -259,6 +259,9 @@ object ContentValidator {
             if (game.arena?.mapId == m.id && !m.instanced) {
                 error(col, m.id, "/instanced", "arena_not_instanced", "The arena map must be instanced so every match gets its own copy")
             }
+            m.island?.let { isl ->
+                com.morgana.domain.map.MapIsland.problems(isl).forEach { (f, msg) -> error(col, m.id, "/island/$f", "invalid_island", msg) }
+            }
             m.motes?.let { mo ->
                 com.morgana.domain.map.MapMotes.problems(mo).forEach { (f, msg) -> error(col, m.id, "/motes/$f", "invalid_motes", msg) }
             }

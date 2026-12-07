@@ -57,7 +57,9 @@ private class PackedMapSurrogate(
     /** How walls are drawn by a tilted camera (older peers ignore it). */
     val walls: com.morgana.domain.map.MapWalls? = null,
     /** Ambient particles (older peers ignore it). */
-    val motes: com.morgana.domain.map.MapMotes? = null
+    val motes: com.morgana.domain.map.MapMotes? = null,
+    /** Floating-island look (older peers ignore it). */
+    val island: com.morgana.domain.map.MapIsland? = null
 )
 
 /**
@@ -103,7 +105,8 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
             eventIds = map.eventIds, schemaVersion = map.schemaVersion, generator = map.generator,
             instanceOwner = map.instanceOwner, scaling = map.scaling, worldX = map.worldX, worldY = map.worldY,
             walls = map.walls,
-            motes = map.motes
+            motes = map.motes,
+            island = map.island
         )
     }
 
@@ -141,7 +144,8 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
                 schemaVersion = p.schemaVersion, generator = p.generator,
                 instanceOwner = p.instanceOwner, scaling = p.scaling, worldX = p.worldX, worldY = p.worldY,
                 walls = p.walls,
-                motes = p.motes
+                motes = p.motes,
+                island = p.island
             )
         } catch (e: IllegalArgumentException) {
             bad(e.message ?: "rejected by map rules")

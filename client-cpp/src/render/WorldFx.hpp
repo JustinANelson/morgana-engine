@@ -62,6 +62,23 @@ struct MoteRect {
  */
 void moteRects(const MoteStyle& motes, float width, float height, std::uint64_t nowMs, float px, std::vector<MoteRect>& out);
 
+/**
+ * How far an island's underside hangs below its near edge at column [col] of [cols] (0 at either end, deepest in the middle,
+ * ragged like rock), as a share of [maxDepth]: never more than [maxDepth], never negative.
+ */
+float islandDepthAt(int col, int cols, float maxDepth);
+
+/** A small island drifting in the distant sky: its top at ([cx], [cy]), [w] wide, its rocky underside [h] deep. */
+struct Islet {
+    float cx = 0.0f, cy = 0.0f, w = 0.0f, h = 0.0f;
+};
+
+/**
+ * [count] islets in the band from [top] to [bottom] of a [width]-wide screen at [nowMs]: each drifts slowly sideways (wrapping)
+ * and bobs a little; nearer the bottom (the horizon) they are smaller, as if further away. Empty when the band is too thin.
+ */
+void isletLayout(int count, float width, float top, float bottom, std::uint64_t nowMs, std::vector<Islet>& out);
+
 /** A small stable hash, for placing effect pieces the same way every frame. */
 unsigned fxHash(unsigned a, unsigned b);
 

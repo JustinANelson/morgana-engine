@@ -98,7 +98,8 @@ class PackedMapTest {
             id = 8, name = "Guild Hall", instanced = true, instanceOwner = com.morgana.domain.map.InstanceOwner.GUILD,
             scaling = com.morgana.domain.map.InstanceScaling(hpPercentPerMember = 40, tiers = listOf(com.morgana.domain.map.DifficultyTier("Hard", hpPercent = 150))),
             worldX = 24, worldY = -18, walls = com.morgana.domain.map.MapWalls(faceRows = 2),
-            motes = com.morgana.domain.map.MapMotes(style = "embers", colorHex = "#FF8844", density = 0.3f)
+            motes = com.morgana.domain.map.MapMotes(style = "embers", colorHex = "#FF8844", density = 0.3f),
+            island = com.morgana.domain.map.MapIsland(soilHex = "#705030", rockHex = "#403848", depthTiles = 5)
         )
         assertEquals(map, roundTrip(map))
     }
