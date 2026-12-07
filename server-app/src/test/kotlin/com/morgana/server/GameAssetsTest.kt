@@ -56,6 +56,24 @@ class GameAssetsTest {
     }
 
     @Test
+    fun `a tileset may ship a glow mask of the same size beside it`(@TempDir dir: Path) {
+        put(dir, "tilesets/3.png", png(64, 32))
+        put(dir, "tilesets/3_glow.png", png(64, 32))
+        val ok = GameAssets.scan(dir, "demo")
+        assertTrue(ok.errors.isEmpty(), ok.errors.toString())
+        assertEquals(AssetKind.TILESET, ok.manifest.assets.getValue("tilesets/3_glow.png").kind)
+        assertNotNull(ok.fileFor("tilesets/3_glow.png"))
+        // An old client that only understands tilesets and sprites still gets it.
+        assertTrue("tilesets/3_glow.png" in ok.manifestFor(artV2 = false).assets)
+
+        put(dir, "tilesets/4_glow.png", png(64, 32))
+        put(dir, "tilesets/3_glow.png", png(32, 32))
+        val bad = GameAssets.scan(dir, "demo")
+        assertTrue(bad.errors.any { "4_glow.png: glow mask without its sheet" in it }, bad.errors.toString())
+        assertTrue(bad.errors.any { "3_glow.png: must be the same size as its sheet" in it }, bad.errors.toString())
+    }
+
+    @Test
     fun `scanning is deterministic`(@TempDir dir: Path) {
         put(dir, "tilesets/2.png", png(64, 64))
         put(dir, "tilesets/1.png", png(32, 32))

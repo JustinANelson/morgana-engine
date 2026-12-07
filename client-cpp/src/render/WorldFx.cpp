@@ -275,4 +275,21 @@ void moteRects(const MoteStyle& motes, float width, float height, std::uint64_t 
     }
 }
 
+std::vector<std::uint8_t> glowingTiles(const std::uint32_t* pixels, int w, int h, int tileSize) {
+    if (!pixels || tileSize <= 0 || w < tileSize || h < tileSize) return {};
+    const int cols = w / tileSize, rows = h / tileSize;
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(cols * rows), 0);
+    for (int y = 0; y < rows * tileSize; ++y) {
+        for (int x = 0; x < cols * tileSize; ++x) {
+            if ((pixels[static_cast<std::size_t>(y) * w + x] & 0xFFu) != 0) out[static_cast<std::size_t>((y / tileSize) * cols + x / tileSize)] = 1;
+        }
+    }
+    return out;
+}
+
+float tileGlowPulse(std::uint64_t nowMs, int tx, int ty) {
+    const float phase = static_cast<float>(fxHash(static_cast<unsigned>(tx) * 7u + 3u, static_cast<unsigned>(ty) * 13u + 5u) % 628u) * 0.01f;
+    return 0.775f + 0.225f * std::sin(static_cast<float>(nowMs % 600000u) * 0.0021f + phase);
+}
+
 } // namespace morgana::render

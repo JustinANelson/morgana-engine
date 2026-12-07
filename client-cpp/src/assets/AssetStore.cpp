@@ -2,6 +2,7 @@
 #include <stb_image.h>
 
 #include "assets/AssetStore.hpp"
+#include "render/WorldFx.hpp"
 
 #include <filesystem>
 
@@ -18,6 +19,10 @@ void AssetStore::clear() {
     for (auto& [_, tex] : tilesets_) {
         if (tex) SDL_DestroyTexture(tex);
     }
+    for (auto& [_, glow] : tileGlows_) {
+        if (glow.texture) SDL_DestroyTexture(glow.texture);
+    }
+    tileGlows_.clear();
     for (auto& [_, tex] : icons_) {
         if (tex) SDL_DestroyTexture(tex);
     }
@@ -86,6 +91,23 @@ SDL_Texture* AssetStore::getTileset(int tilesetId) {
     SDL_Texture* tex = loadPngBuffer(path, buf) ? createNearestTexture(buf) : nullptr;
     tilesets_[tilesetId] = tex;
     return tex;
+}
+
+const AssetStore::TileGlow* AssetStore::getTilesetGlow(int tilesetId, int tileSize) {
+    if (tilesetId <= 0 || tileSize <= 0) return nullptr;
+    auto it = tileGlows_.find(tilesetId);
+    if (it == tileGlows_.end()) {
+        TileGlow glow;
+        render::RgbaBuffer buf;
+        if (loadPngBuffer("tilesets/" + std::to_string(tilesetId) + "_glow.png", buf)) {
+            glow.tiles = render::glowingTiles(buf.pixels.data(), buf.width, buf.height, tileSize);
+            glow.columns = buf.width / tileSize;
+            glow.texture = createNearestTexture(buf);
+            if (glow.texture) SDL_SetTextureBlendMode(glow.texture, SDL_BLENDMODE_ADD);
+        }
+        it = tileGlows_.emplace(tilesetId, std::move(glow)).first;
+    }
+    return it->second.texture ? &it->second : nullptr;
 }
 
 SDL_Texture* AssetStore::getIcon(int iconId) {

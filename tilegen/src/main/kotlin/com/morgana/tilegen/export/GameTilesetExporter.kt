@@ -79,18 +79,22 @@ object GameTilesetExporter {
         val autos = linkedMapOf<String, AutotileIndex>()
         val owned = mutableListOf<Int>()
 
+        var glow: com.morgana.tilegen.material.GlowSpec? = null
+        val glowed = mutableSetOf<Int>()
         fun write(img: TileImage): Int {
             val id = nextId++
             val file = tilesetsDir.resolve("$id.png")
             PngEncoder.writeToFile(img, file)
             written.add(file)
             owned += id
+            if (writeGlow(tilesetsDir, id, img, glow, written)) glowed += id
             return id
         }
 
         for (specFile in specFiles) {
             val rendered = TilesetSpecRenderer.renderJson(Files.readString(specFile))
             val spec = rendered.spec
+            glow = spec.glow
             val columns = spec.columns
             val tileSize = spec.tileSize
             val multi = rendered.props.filterValues { it.widthTiles != 1 || it.heightTiles != 1 }
@@ -148,8 +152,26 @@ object GameTilesetExporter {
             val f = tilesetsDir.resolve("$old.png")
             if (Files.deleteIfExists(f)) removed.add(f)
         }
+        removeStaleGlow(tilesetsDir, previous + owned, glowed, removed)
         Files.writeString(indexFile, indexJson(firstId, owned, tiles, props, autos))
         return Result(written, removed, tiles, props, autos, nextId)
+    }
+
+    /** Writes `<id>_glow.png` when [glow] is set and [img] has glowing pixels; true if it did. */
+    private fun writeGlow(dir: Path, id: Int, img: TileImage, glow: com.morgana.tilegen.material.GlowSpec?, written: MutableList<Path>): Boolean {
+        val mask = glow?.let { com.morgana.tilegen.material.GlowMask.of(img, it) } ?: return false
+        val file = dir.resolve("${id}_glow.png")
+        PngEncoder.writeToFile(mask, file)
+        written.add(file)
+        return true
+    }
+
+    /** Deletes the glow masks of [ids] that this export did not write ([glowed]), so a mask never outlives its sheet's glow. */
+    private fun removeStaleGlow(dir: Path, ids: Collection<Int>, glowed: Set<Int>, removed: MutableList<Path>) {
+        for (id in ids.toSet()) if (id !in glowed) {
+            val f = dir.resolve("${id}_glow.png")
+            if (Files.deleteIfExists(f)) removed.add(f)
+        }
     }
 
 
@@ -232,16 +254,20 @@ object GameTilesetExporter {
         val owned = mutableListOf<Int>()
         val packs = mutableListOf<Pack>()
 
+        var glow: com.morgana.tilegen.material.GlowSpec? = null
+        val glowed = mutableSetOf<Int>()
         fun write(id: Int, img: TileImage) {
             val file = tilesetsDir.resolve("$id.png")
             PngEncoder.writeToFile(img, file)
             written.add(file)
             owned += id
+            if (writeGlow(tilesetsDir, id, img, glow, written)) glowed += id
         }
 
         for ((packIndex, specFile) in specFiles.withIndex()) {
             val rendered = TilesetSpecRenderer.renderJson(Files.readString(specFile))
             val spec = rendered.spec
+            glow = spec.glow
             val ts = spec.tileSize
             val base = firstId + packIndex * PACK_STRIDE
             val multi = rendered.props.filterValues { it.widthTiles != 1 || it.heightTiles != 1 }
@@ -363,6 +389,7 @@ object GameTilesetExporter {
             val f = tilesetsDir.resolve("$old.png")
             if (Files.deleteIfExists(f)) removed.add(f)
         }
+        removeStaleGlow(tilesetsDir, previous + owned, glowed, removed)
         val nextFree = firstId + specFiles.size * PACK_STRIDE
         Files.writeString(indexFile, indexJson(firstId, owned, tiles, props, autos, packs))
         return Result(written, removed, tiles, props, autos, nextFree, packs)

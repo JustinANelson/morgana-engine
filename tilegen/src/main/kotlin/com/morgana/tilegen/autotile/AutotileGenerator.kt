@@ -11,6 +11,7 @@ import com.morgana.tilegen.material.PixelStyle
 import com.morgana.tilegen.material.TileNoise
 import kotlin.math.hypot
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 /**
  * Built-in terrain/material transition pairs for autotile sheet generation.
@@ -33,9 +34,11 @@ enum class TerrainPair {
  * inner band on the upper-left edges and a shaded one on the lower-right ones, and a translucent shadow on the
  * background. [LUSH] also breaks the silhouette into grass-like tufts that jut over the edge. [SHORE] renders
  * recessed water or lava shorelines where the land bank overhangs and casts shadow into the liquid, with pale
- * shallow-water foam/highlight along the inner shore.
+ * shallow-water foam/highlight along the inner shore. [RAISED] is [OUTLINED] with height: below every lower open edge
+ * the foreground shows a short darker face (about 3 px at 32 px tiles, darkest at its foot), like a kerb, and casts its
+ * shadow from the foot of that face, so paving reads as a slab standing above what it meets.
  */
-enum class AutotileEdge { SOFT, OUTLINED, LUSH, SHORE }
+enum class AutotileEdge { SOFT, OUTLINED, LUSH, SHORE, RAISED }
 
 /**
  * Visual parameters controlling how a foreground terrain transitions onto a background terrain.
@@ -275,13 +278,30 @@ class AutotileGenerator(
         }
 
         val lush = style.edge == AutotileEdge.LUSH
+        // RAISED: a face hangs below each lower open edge; its pixels are background pixels with foreground [lip] rows above.
+        val lip = if (style.edge == AutotileEdge.RAISED) (3f * tileSize / 32f).roundToInt().coerceAtLeast(2) else 0
+        fun faceRow(px: Int, py: Int): Int {
+            if (lip == 0 || covered(px, py)) return 0
+            for (k in 1..lip) if (covered(px, py - k)) return k
+            return 0
+        }
+        fun caster(px: Int, py: Int) = covered(px, py) || faceRow(px, py) > 0
+        if (lip > 0) {
+            for (py in 0 until tileSize) for (px in 0 until tileSize) {
+                val k = faceRow(px, py)
+                if (k == 0) continue
+                val src = foreground.getPixel(px, (py - k).coerceAtLeast(0))
+                val foot = k == lip || !(faceRow(px, py + 1) > k)
+                out.setPixel(px, py, shade(src, if (foot) 0.42f else 0.62f - 0.06f * (k - 1)))
+            }
+        }
         if (style.shadow > 0f) {
             val transShadow = rgba(14, 18, 28, (style.shadow * 135f).toInt().coerceIn(0, 255))
             for (py in 0 until tileSize) {
                 for (px in 0 until tileSize) {
-                    if (covered(px, py)) continue
+                    if (caster(px, py)) continue
                     // Shadow falls down and to the right of the raised terrain (light from the upper left).
-                    if (covered(px - 1, py - 1) || covered(px - 2, py - 1) || covered(px - 1, py - 2)) {
+                    if (caster(px - 1, py - 1) || caster(px - 2, py - 1) || caster(px - 1, py - 2)) {
                         val cur = out.getPixel(px, py)
                         out.setPixel(px, py, if ((cur and 0xFF) == 0) transShadow else shade(cur, 1f - style.shadow))
                     }

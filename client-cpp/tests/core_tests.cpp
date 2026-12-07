@@ -318,6 +318,22 @@ static void testStandingProps() {
     assert(std::fabs(y + h - (gy - 32.0f * k)) < 0.01f);
 }
 
+static void testGlowingTiles() {
+    // A 4 x 2 tile mask (2 px tiles): only tile (1, 0) and tile (3, 1) hold an opaque pixel.
+    std::vector<std::uint32_t> px(8 * 4, 0u);
+    px[0 * 8 + 3] = 0x40F0EAFFu;
+    px[3 * 8 + 6] = 0x40F0EA80u;
+    const auto tiles = render::glowingTiles(px.data(), 8, 4, 2);
+    assert(tiles.size() == 8);
+    for (int i = 0; i < 8; ++i) assert(tiles[i] == ((i == 1 || i == 7) ? 1 : 0));
+    assert(render::glowingTiles(px.data(), 1, 1, 2).empty());
+    for (std::uint64_t t = 0; t < 20000; t += 997) {
+        const float p = render::tileGlowPulse(t, 3, 4);
+        assert(p >= 0.549f && p <= 1.001f);
+    }
+    assert(render::tileGlowPulse(5000, 3, 4) == render::tileGlowPulse(5000, 3, 4));
+}
+
 static void testNameLabelFade() {
     assert(ui::nameLabelFade(30.0f, 0, false) == 1.0f);   // no range: every name
     assert(ui::nameLabelFade(4.0f, 6, false) == 1.0f);    // within range
@@ -1920,6 +1936,7 @@ int main() {
     testWorldFx();
     testGrade();
     testNameLabelFade();
+    testGlowingTiles();
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();

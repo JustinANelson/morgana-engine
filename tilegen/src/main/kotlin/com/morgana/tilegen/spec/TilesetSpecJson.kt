@@ -79,6 +79,18 @@ object TilesetSpecJson {
             )
         } ?: emptyList()
 
+        val glow = root.optObj("glow")?.let { g ->
+            val colors = g.optArr("colors")?.items?.mapIndexed { i, c ->
+                SpecPalettes.parseHexRgba((c as? JsonValue.Str)?.value ?: throw SpecException("glow.colors[$i] must be a string"))
+            } ?: throw SpecException("glow.colors is required")
+            try {
+                com.morgana.tilegen.material.GlowSpec(colors, g.optFloat("hueTolerance") ?: 20f, g.optFloat("minSaturation") ?: 0.6f,
+                    g.optFloat("minValue") ?: 0.5f)
+            } catch (e: IllegalArgumentException) {
+                throw SpecException("glow: ${e.message}")
+            }
+        }
+
         return TilesetSpec(
             name = name,
             seed = seed,
@@ -91,6 +103,7 @@ object TilesetSpecJson {
             cliffs = cliffs,
             props = props,
             stamps = stamps,
+            glow = glow,
             finish = finish
         )
     }
@@ -170,6 +183,12 @@ object TilesetSpecJson {
                 append("    {${parts.joinToString(", ")}}$comma\n")
             }
             append("  ]")
+        }
+
+        spec.glow?.let { g ->
+            val colors = g.colors.joinToString(", ") { quote("#%06X".format((it ushr 8) and 0xFFFFFF)) }
+            append(",\n  \"glow\": {\"colors\": [$colors], \"hueTolerance\": ${g.hueTolerance}, " +
+                "\"minSaturation\": ${g.minSaturation}, \"minValue\": ${g.minValue}}")
         }
 
         append("\n}")

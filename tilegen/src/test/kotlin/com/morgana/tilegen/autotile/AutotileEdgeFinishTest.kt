@@ -43,6 +43,28 @@ class AutotileEdgeFinishTest {
     }
 
     @Test
+    fun `a raised edge hangs a darker face below the lower edge only`() {
+        val gen = AutotileGenerator(5L, 32)
+        val fg = tile(grass, "fg")
+        val bg = TileImage(32, 32)  // transparent, as in an alpha autotile
+        val outlined = gen.renderAutotileTile(fg, bg, 0, AutotileMode.BLOB_47, AutotileStyle(margin = 6f, wobbleAmplitude = 0f, edge = AutotileEdge.OUTLINED, shadow = 0f))
+        val raised = gen.renderAutotileTile(fg, bg, 0, AutotileMode.BLOB_47, AutotileStyle(margin = 6f, wobbleAmplitude = 0f, edge = AutotileEdge.RAISED, shadow = 0f))
+        // Below the island's bottom edge (inset 6 px), three rows that were clear are now an opaque face darker than the fill.
+        val x = 16
+        val bottom = (0 until 32).last { (outlined.getPixel(x, it) and 0xFF) != 0 }
+        for (k in 1..3) {
+            val p = raised.getPixel(x, bottom + k)
+            assertEquals(0xFF, p and 0xFF, "face row $k is opaque")
+            assertTrue(luma(p) < luma(fg.getPixel(x, bottom)), "face row $k is darker")
+        }
+        assertEquals(0, raised.getPixel(x, bottom + 4) and 0xFF, "the face is three rows deep")
+        // Nothing above the top edge.
+        val top = (0 until 32).first { (outlined.getPixel(x, it) and 0xFF) != 0 }
+        assertEquals(0, raised.getPixel(x, top - 1) and 0xFF)
+        assertEquals(outlined.getPixel(x, 16), raised.getPixel(x, 16))
+    }
+
+    @Test
     fun `finished edges outline the silhouette and darken it against the fill`() {
         val gen = AutotileGenerator(5L, 32)
         val fg = tile(grass, "fg")

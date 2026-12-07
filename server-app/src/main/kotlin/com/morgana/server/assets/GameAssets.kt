@@ -19,6 +19,7 @@ import javax.imageio.ImageIO
  * Layout (all PNG, file name is the numeric id the content refers to):
  * ```
  * assets/tilesets/<tilesetId>.png    width and height multiples of the game's tileArtSize (32 unless game.json says otherwise)
+ * assets/tilesets/<tilesetId>_glow.png  optional glow mask for that sheet (same size; its opaque pixels are drawn glowing)
  * assets/sprites/<spriteId>.png      3 frame columns x 4 direction rows (DOWN, LEFT, RIGHT, UP): width % 3 == 0, height % 4 == 0
  * assets/icons/<iconId>.png          one square image (item icons)
  * assets/paperdolls/<id>.png         one square image drawn over the character
@@ -70,6 +71,8 @@ class GameAssets private constructor(
         const val MAX_DIMENSION = 4096
 
         private val PICTURE_NAME_PATTERN = Regex("[a-zA-Z0-9_-]{1,48}")
+        /** A tileset's glow mask: `<positive id>_glow.png`. */
+        private val GLOW_NAME = Regex("[1-9][0-9]*_glow\\.png")
 
         private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
@@ -131,6 +134,24 @@ class GameAssets private constructor(
                         if (musicBytes.size < 4 || !musicBytes.copyOfRange(0, 4).contentEquals(OGG_SIGNATURE)) { errors += "$label: not an OGG Vorbis file"; continue }
                         total += musicSize
                         entries[rel] = AssetManifestEntry(path = rel, sha256 = sha256Hex(musicBytes), sizeBytes = musicSize, kind = kind)
+                        files[rel] = file
+                        continue
+                    }
+                    if (kind == AssetKind.TILESET && GLOW_NAME.matches(name)) {
+                        // A glow mask rides with its sheet: same id, same size, served as part of the tileset.
+                        val sheet = dir.resolve(name.removeSuffix("_glow.png") + ".png")
+                        if (!Files.isRegularFile(sheet)) { errors += "$label: glow mask without its sheet $folder/${sheet.fileName}"; continue }
+                        val size = Files.size(file)
+                        if (size > MAX_FILE_BYTES) { errors += "$label: $size bytes exceeds the $MAX_FILE_BYTES byte limit"; continue }
+                        val bytes = Files.readAllBytes(file)
+                        val dims = pngSize(bytes)
+                        if (dims == null) { errors += "$label: not a valid PNG"; continue }
+                        val sheetDims = pngSize(Files.readAllBytes(sheet))
+                        if (sheetDims != null && sheetDims != dims) {
+                            errors += "$label: must be the same size as its sheet (${sheetDims.first}x${sheetDims.second}, is ${dims.first}x${dims.second})"; continue
+                        }
+                        total += size
+                        entries[rel] = AssetManifestEntry(path = rel, sha256 = sha256Hex(bytes), sizeBytes = size, kind = kind)
                         files[rel] = file
                         continue
                     }

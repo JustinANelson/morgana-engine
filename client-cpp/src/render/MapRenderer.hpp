@@ -182,6 +182,13 @@ private:
      * prop are covered by it and those in front are not.
      */
     struct StandingCard { int x; int y; int anchor; std::uint8_t flags; };
+    /**
+     * Draws the glowing pixels of [tile] (the game's `tilesets/<id>_glow.png`) over it at [dst], additively, pulsing per
+     * world tile ([wx], [wy]) and with a one-pixel halo unless on a phone; nothing when the tile has no glow.
+     */
+    void drawTileGlow(SDL_Renderer* renderer, const world::TileRef& tile, const SDL_FRect& src, const SDL_FRect& dst, float ts,
+                      std::uint64_t nowMs, int wx, int wy, float alpha = 1.0f);
+
     void drawStandingCards(SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
                            const std::vector<StandingCard>& cards, std::size_t& next, float untilWorldY,
                            float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras);
@@ -220,6 +227,8 @@ private:
     SDL_Texture* shadowTexture_ = nullptr;
     SDL_Texture* targetReticleTexture_ = nullptr;
     SDL_Texture* glowTexture_ = nullptr;
+    /** Glowing tiles get a halo (four more draws) unless the client is on a touch device (extras.lowQuality). */
+    bool tileGlowHalo_ = true;
     bool lastTilted_ = false;
     TiltProjection lastProj_;
     float lastCamX_ = 0.0f, lastCamY_ = 0.0f, lastScale_ = 1.0f;

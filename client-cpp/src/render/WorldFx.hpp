@@ -115,4 +115,13 @@ ShadowQuad castShadowQuad(const GradeStyle& g, float length, float left, float r
 /** A small stable hash, for placing effect pieces the same way every frame. */
 unsigned fxHash(unsigned a, unsigned b);
 
+/**
+ * Which tiles of a [w] x [h] glow mask (packed RGBA, 0xRRGGBBAA) hold any glowing pixel: one byte per tile in reading
+ * order, [tileSize] pixels a side, so the renderer spends extra draws only on tiles that glow.
+ */
+std::vector<std::uint8_t> glowingTiles(const std::uint32_t* pixels, int w, int h, int tileSize);
+
+/** How bright a glowing tile at world tile ([tx], [ty]) is at [nowMs]: a slow pulse, 0.55 to 1, offset per tile. */
+float tileGlowPulse(std::uint64_t nowMs, int tx, int ty);
+
 } // namespace morgana::render

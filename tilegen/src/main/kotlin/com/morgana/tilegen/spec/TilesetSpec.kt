@@ -357,6 +357,8 @@ data class TilesetSpec(
     val cliffs: List<CliffLayerSpec> = emptyList(),
     val props: List<PropLayerSpec> = emptyList(),
     val stamps: List<StampSpec> = emptyList(),
+    /** When set, the game exporter writes a glow mask `<id>_glow.png` beside every sheet that has glowing pixels. */
+    val glow: com.morgana.tilegen.material.GlowSpec? = null,
     /** Sheet-wide finishing pass ([com.morgana.tilegen.material.RmxpFinish] for `RMXP`); `NONE` keeps the raw drawing. */
     val finish: com.morgana.tilegen.material.TileFinish = com.morgana.tilegen.material.TileFinish.NONE
 ) {

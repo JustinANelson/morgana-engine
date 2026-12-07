@@ -249,8 +249,29 @@ void MapRenderer::drawLayerPass(
             };
             SDL_RenderTexture(renderer, tex, &src, &dst);
             if (faded) SDL_SetTextureAlphaMod(tex, 255);
+            drawTileGlow(renderer, *opt, src, dst, ts, nowMs, tx, ty, faded ? 0.45f : 1.0f);
         }
     }
+}
+
+void MapRenderer::drawTileGlow(SDL_Renderer* renderer, const world::TileRef& tile, const SDL_FRect& src, const SDL_FRect& dst,
+                               float ts, std::uint64_t nowMs, int wx, int wy, float alpha) {
+    const auto* glow = assets_.getTilesetGlow(tile.tilesetId, static_cast<int>(ts));
+    if (!glow || !glow->glows(static_cast<int>(src.x / ts), static_cast<int>(src.y / ts))) return;
+    const float a = std::clamp(tileGlowPulse(nowMs, wx, wy) * alpha, 0.0f, 1.0f);
+    if (tileGlowHalo_) {
+        // A soft one-pixel halo first (in screen pixels, at least the size of one art pixel), then the pixels themselves.
+        const float o = std::max(1.0f, dst.w / ts);
+        SDL_SetTextureAlphaModFloat(glow->texture, a * 0.3f);
+        const float off[4][2] = {{-o, 0.0f}, {o, 0.0f}, {0.0f, -o}, {0.0f, o}};
+        for (const auto& d : off) {
+            const SDL_FRect h{dst.x + d[0], dst.y + d[1], dst.w, dst.h};
+            SDL_RenderTexture(renderer, glow->texture, &src, &h);
+        }
+    }
+    SDL_SetTextureAlphaModFloat(glow->texture, a * 0.85f);
+    SDL_RenderTexture(renderer, glow->texture, &src, &dst);
+    SDL_SetTextureAlphaModFloat(glow->texture, 1.0f);
 }
 
 SDL_Texture* MapRenderer::tileSource(const world::TileRef& tile, float ts, std::uint64_t nowMs, SDL_FRect& src) {
@@ -358,6 +379,7 @@ void MapRenderer::drawStandingCards(
                 if (faded) SDL_SetTextureAlphaMod(tex, 115);
                 SDL_RenderTexture(renderer, tex, &src, &dst);
                 if (faded) SDL_SetTextureAlphaMod(tex, 255);
+                drawTileGlow(renderer, *opt, src, dst, ts, nowMs, c.x, c.y, faded ? 0.45f : 1.0f);
             }
         };
         if (c.flags & StandingProps::kWallFace) {
@@ -546,6 +568,7 @@ void MapRenderer::render(
     const RenderWorldExtras& extras
 ) {
     const float tilt = std::clamp(extras.tilt, 0.0f, 1.0f);
+    tileGlowHalo_ = !extras.lowQuality;
     lastTilted_ = false;
     if (tilt <= 0.001f || screenWidth <= 0 || screenHeight <= 0) {
         renderFlat(renderer, map, spriteProfile, camCenterTileX, camCenterTileY, entities, screenWidth, screenHeight, zoomScale,
