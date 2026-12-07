@@ -193,6 +193,16 @@ static void testSkillButtonLabel() {
     assert(world::skillButtonLabel(s) == "Fan");
 }
 
+static void testSpriteProfileDefaults() {
+    // The server leaves out fields at their default: a 32 px game's sprites block arrives without cellWidth.
+    const auto p = world::parseSpriteProfile(nlohmann::json::parse(R"({"cellHeight":48,"paperdollingV2":true})"));
+    assert(p.cellWidth == 32);
+    assert(p.cellHeight == 48);
+    assert(p.paperdollingV2);
+    const auto big = world::parseSpriteProfile(nlohmann::json::parse(R"({"cellWidth":64,"cellHeight":64})"));
+    assert(big.cellWidth == 64 && big.cellHeight == 64);
+}
+
 static void testTiltProjection() {
     render::TiltProjection p;
     p.t = 0.85f; p.c = 0.7f; p.screenH = 720.0f;
@@ -1540,6 +1550,7 @@ int main() {
     testProtocolPackets();
     testPaperdollComposer();
     testSkillButtonLabel();
+    testSpriteProfileDefaults();
     testCustomHud();
     testHudMenuButtons();
     testPluginWindowLayout();

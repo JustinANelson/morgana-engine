@@ -502,7 +502,7 @@ struct AppContext {
             const std::string mname = map.name.empty() ? ("Map " + std::to_string(map.id)) : map.name;
             tag = "[Online - " + cname + " @ " + mname + "]";
         }
-        const std::string title = "Morgana Realms C++ (SDL3) - " + game.name + " " + tag;
+        const std::string title = (game.name.empty() ? std::string("Morgana Realms") : game.name) + " " + tag;
         if (title != lastWindowTitle) {
             SDL_SetWindowTitle(window, title.c_str());
             lastWindowTitle = title;
@@ -600,9 +600,9 @@ struct AppContext {
             return options.empty() ? std::string() : (options.front().name.empty() ? options.front().id : options.front().name);
         };
         if (row == 0) {
-            if (charList.classes.empty()) return {"Style", "Melee"};
+            if (charList.classes.empty()) return {"Class", "Melee"};
             const int ci = std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1);
-            return {"Style", charList.classes[static_cast<std::size_t>(ci)].name};
+            return {"Class", charList.classes[static_cast<std::size_t>(ci)].name};
         }
         if (!appearanceCatalog.has_value()) return {"", ""};
         const auto& cat = *appearanceCatalog;
@@ -4670,6 +4670,14 @@ struct AppContext {
                 drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 36.0f, 1.0f, "N: Create Character   Esc: Quit");
             }
 
+            // The selected character stands at the bottom of the info panel, under its class blurb: as large as fits
+            // (half steps from 1.5x to 3x so pixels stay even).
+            auto selectPreviewRect = [&](float cellW, float cellH) {
+                const float room = rightRect.h - 172.0f;
+                const float scale = std::clamp(std::floor(room / cellH * 2.0f) * 0.5f, 1.5f, 3.0f);
+                const float w = cellW * scale, h = cellH * scale;
+                return SDL_FRect{rightRect.x + (rightRect.w - w) * 0.5f, rightRect.y + rightRect.h - h - 10.0f, w, h};
+            };
             const std::vector<protocol::PaperdollLayer>* previewLayers = &localBaseLayers;
             int previewSpriteFallback = 0;
             int previewBodySprite = 0;
@@ -4689,6 +4697,35 @@ struct AppContext {
                     previewSpriteFallback = selSlot.spriteId;
                     previewSlotTag = "sprite:" + selSlot.id + ":" + std::to_string(selSlot.spriteId);
                 }
+                // The class blurb under the name, wrapped to the panel, so picking a character says what it plays like.
+                for (const auto& cs : charList.classes) {
+                    if (cs.id != selSlot.classId || cs.description.empty()) continue;
+                    SDL_SetRenderDrawColor(renderer, 150, 170, 200, 255);
+                    const float wrapW = rightRect.w - 32.0f;
+                    std::istringstream words(cs.description);
+                    std::string word, line;
+                    float ly = rightRect.y + 110.0f;
+                    int lines = 0;
+                    while (words >> word && lines < 3) {
+                        if (!line.empty() && measureUiText(line + " " + word) > wrapW) {
+                            drawScaledDebugText(renderer, rightRect.x + 16.0f, ly, 1.0f, line);
+                            ly += 16.0f;
+                            ++lines;
+                            line.clear();
+                        }
+                        line += (line.empty() ? "" : " ") + word;
+                    }
+                    if (!line.empty() && lines < 3) drawScaledDebugText(renderer, rightRect.x + 16.0f, ly, 1.0f, line);
+                    break;
+                }
+            } else if (creatingChar && localBaseLayers.empty() && !charList.classes.empty()) {
+                // No appearance options (the game gives each class its own body): show the chosen class's sprite.
+                const auto& cs = charList.classes[static_cast<std::size_t>(
+                    std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1))];
+                if (cs.spriteId > 0 && assets->getSpriteSheet(cs.spriteId) != nullptr) {
+                    previewSpriteFallback = cs.spriteId;
+                    previewSlotTag = "class:" + std::to_string(cs.id) + ":" + std::to_string(cs.spriteId);
+                }
             }
 
             if (previewSpriteFallback > 0) {
@@ -4705,7 +4742,7 @@ struct AppContext {
                 if (previewTex) {
                     const float pw = static_cast<float>(game.sprites.cellWidth) * 2.0f;
                     const float ph = static_cast<float>(game.sprites.cellHeight) * 2.0f;
-                    SDL_FRect dst = creatingChar ? createPreviewRect(pw * 0.5f, ph * 0.5f) : SDL_FRect{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
+                    SDL_FRect dst = creatingChar ? createPreviewRect(pw * 0.5f, ph * 0.5f) : selectPreviewRect(pw * 0.5f, ph * 0.5f);
                     SDL_RenderTexture(renderer, previewTex, nullptr, &dst);
                 }
             } else if (!previewLayers->empty()) {
@@ -4730,7 +4767,7 @@ struct AppContext {
                 if (previewTex) {
                     const float pw = static_cast<float>(game.sprites.cellWidth) * 2.0f;
                     const float ph = static_cast<float>(game.sprites.cellHeight) * 2.0f;
-                    SDL_FRect dst = creatingChar ? createPreviewRect(pw * 0.5f, ph * 0.5f) : SDL_FRect{rightRect.x + (rightRect.w - pw) * 0.5f, rightRect.y + 136.0f, pw, ph};
+                    SDL_FRect dst = creatingChar ? createPreviewRect(pw * 0.5f, ph * 0.5f) : selectPreviewRect(pw * 0.5f, ph * 0.5f);
                     SDL_RenderTexture(renderer, previewTex, nullptr, &dst);
                 }
             }

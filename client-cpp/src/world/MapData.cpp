@@ -93,8 +93,10 @@ SpriteProfile parseSpriteProfile(const nlohmann::json& sprites) {
     SpriteProfile profile;
     if (sprites.is_object()) {
         const auto s = withoutNulls(sprites);
-        profile.cellWidth = s.value("cellWidth", 64);
-        profile.cellHeight = s.value("cellHeight", 64);
+        // A missing size means the engine's default cell (SpriteProfile.CLASSIC_CELL_SIZE, 32 px): the server leaves out
+        // fields that hold their default, so a 32 px game's character list arrives without cellWidth.
+        profile.cellWidth = s.value("cellWidth", 32);
+        profile.cellHeight = s.value("cellHeight", 32);
         profile.paperdollingV2 = s.value("paperdollingV2", false);
         if (s.contains("stateFrames") && s["stateFrames"].is_object()) {
             const auto& sf = s["stateFrames"];
