@@ -19,6 +19,7 @@ import com.morgana.domain.item.EquipmentSlot
 import com.morgana.domain.sim.OptionalModule
 import com.morgana.domain.sim.WorldSimulation
 import com.morgana.domain.sim.WorldSimulationEvent
+import com.morgana.domain.sim.afterSkillHit
 import com.morgana.domain.sim.applyDamageToNpc
 import com.morgana.domain.sim.tellPlayer
 import com.morgana.domain.sim.isHostileNpc
@@ -623,6 +624,22 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
         geometry: CharacterState = player
     ): HitResult {
         val (damage, crit) = damageOf(sim, player, npc, hit, st.skillId)
+        val result = landHit(sim, player, npc, hit, st, out, geometry, damage, crit)
+        // The observers (scripts) hear of the hit once its damage, reaction and knockback are in place.
+        if (damage > 0) {
+            val after = sim.mapNpcs[npc.mapId]?.firstOrNull { it.instanceId == npc.instanceId }
+            sim.afterSkillHit(player.id, com.morgana.domain.script.ScriptSkillHit(
+                st.skillId, hit.reaction.name, npc.mapId, npc.instanceId, npc.npcId, after?.tileX ?: npc.tileX, after?.tileY ?: npc.tileY,
+                damage, crit, killed = after?.isAlive != true
+            ), out)
+        }
+        return result
+    }
+
+    private fun landHit(
+        sim: WorldSimulation, player: CharacterState, npc: MapNpcInstance, hit: SkillHit, st: ActionState, out: MutableList<WorldSimulationEvent>,
+        geometry: CharacterState, damage: Int, crit: Boolean
+    ): HitResult {
         val electric = hit.electric || (hit.critElectrifies && (crit || st.electrified))
         val result = HitResult(crit, electric)
         if (damage > 0) {

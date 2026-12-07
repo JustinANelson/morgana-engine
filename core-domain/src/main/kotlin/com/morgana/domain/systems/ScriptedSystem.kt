@@ -149,6 +149,14 @@ object ScriptedSystem :
         for (hook in hooks) sim.apply(hook.afterAttack!!.invoke(snapshot, view), out)
     }
 
+    override fun afterSkillHit(sim: WorldSimulation, attackerId: String, hit: com.morgana.domain.script.ScriptSkillHit, out: MutableList<WorldSimulationEvent>) {
+        val hooks = sim.scripts.registry.combatObserverHooks().filter { it.afterSkillHit != null && sim.active(it.moduleId) }
+        if (hooks.isEmpty()) return
+        val view = sim.asScriptWorldView()
+        val snapshot = view.getPlayer(attackerId) ?: return
+        for (hook in hooks) sim.apply(hook.afterSkillHit!!.invoke(snapshot, hit, view), out)
+    }
+
     override fun afterStruck(sim: WorldSimulation, victim: CharacterState, out: MutableList<WorldSimulationEvent>): CharacterState {
         val hooks = sim.scripts.registry.combatObserverHooks().filter { it.afterStruck != null && sim.active(it.moduleId) }
         if (hooks.isEmpty()) return victim

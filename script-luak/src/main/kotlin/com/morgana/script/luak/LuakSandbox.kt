@@ -909,6 +909,22 @@ object LuakSandbox {
         return t
     }
 
+    /** A landed skill hit for `register.combat_observer`'s `after_skill_hit`. */
+    fun skillHitToTable(h: com.morgana.domain.script.ScriptSkillHit): LuaTable {
+        val t = LuaValue.tableOf()
+        t.set("skill_id", LuaValue.valueOf(h.skillId))
+        t.set("reaction", LuaValue.valueOf(h.reaction))
+        t.set("map_id", LuaValue.valueOf(h.mapId))
+        t.set("instance_id", LuaValue.valueOf(h.instanceId))
+        t.set("npc_id", LuaValue.valueOf(h.npcId))
+        t.set("x", LuaValue.valueOf(h.tileX))
+        t.set("y", LuaValue.valueOf(h.tileY))
+        t.set("damage", LuaValue.valueOf(h.damage))
+        t.set("crit", LuaValue.valueOf(h.crit))
+        t.set("killed", LuaValue.valueOf(h.killed))
+        return t
+    }
+
     fun playerToTable(p: ScriptPlayerSnapshot): LuaTable {
         val t = LuaValue.tableOf()
         t.set("px", LuaValue.valueOf(p.pixelX))

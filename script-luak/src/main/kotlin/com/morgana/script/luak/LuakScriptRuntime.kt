@@ -404,7 +404,10 @@ class LuakScriptRuntime(
                 fun fn(name: String): LuaFunction? = t.get(name).let { if (it != null && it.isfunction()) it as LuaFunction else null }
                 val afterAttack = fn("after_attack")
                 val afterStruck = fn("after_struck")
-                if (afterAttack == null && afterStruck == null) throw LuaError("register.combat_observer: give after_attack, after_struck or both")
+                val afterSkillHit = fn("after_skill_hit")
+                if (afterAttack == null && afterStruck == null && afterSkillHit == null) {
+                    throw LuaError("register.combat_observer: give after_attack, after_struck, after_skill_hit or several")
+                }
                 registry.registerCombatObserverHook(
                     ScriptCombatObserverHook(
                         moduleId = moduleId,
@@ -422,6 +425,15 @@ class LuakScriptRuntime(
                                 val effects = mutableListOf<ScriptEffect>()
                                 runQuery(moduleId, budget.actionInstructions, emptyList(), view, effects) { w ->
                                     f.call(LuakSandbox.playerToTable(player), w)
+                                    effects.toList()
+                                }
+                            }
+                        },
+                        afterSkillHit = afterSkillHit?.let { f ->
+                            { player, hit, view ->
+                                val effects = mutableListOf<ScriptEffect>()
+                                runQuery(moduleId, budget.actionInstructions, emptyList(), view, effects) { w ->
+                                    f.call(LuakSandbox.playerToTable(player), LuakSandbox.skillHitToTable(hit), w)
                                     effects.toList()
                                 }
                             }

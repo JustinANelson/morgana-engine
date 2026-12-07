@@ -79,6 +79,9 @@ interface CombatObserver {
 
     /** [victim] has just taken a hit; returns the character as it should now be (observers are applied one after another). */
     fun afterStruck(sim: WorldSimulation, victim: CharacterState, out: MutableList<WorldSimulationEvent>): CharacterState = victim
+
+    /** [attackerId]'s action-combat skill has just landed [hit] on a monster (its damage, reaction and knockback already applied). */
+    fun afterSkillHit(sim: WorldSimulation, attackerId: String, hit: com.morgana.domain.script.ScriptSkillHit, out: MutableList<WorldSimulationEvent>) {}
 }
 
 /**
@@ -288,6 +291,10 @@ internal fun WorldSimulation.interruptActivities(characterId: String, out: Mutab
 
 internal fun WorldSimulation.afterAttack(attackerId: String, out: MutableList<WorldSimulationEvent>) {
     for (observer in combatObservers) if (isOn(observer)) observer.afterAttack(this, attackerId, out)
+}
+
+internal fun WorldSimulation.afterSkillHit(attackerId: String, hit: com.morgana.domain.script.ScriptSkillHit, out: MutableList<WorldSimulationEvent>) {
+    for (observer in combatObservers) if (isOn(observer)) observer.afterSkillHit(this, attackerId, hit, out)
 }
 
 internal fun WorldSimulation.afterStruck(victim: CharacterState, out: MutableList<WorldSimulationEvent>): CharacterState =

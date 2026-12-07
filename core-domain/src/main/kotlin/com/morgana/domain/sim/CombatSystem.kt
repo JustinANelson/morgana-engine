@@ -205,7 +205,14 @@ private fun WorldSimulation.stepFreeProjectile(proj: MapProjectile, mapId: Int, 
             if (segmentDistance2(proj.px, proj.py, nx, ny, npc.bodyX(ts) + reachNpc.shiftTilesX * ts + ts / 2f, npc.bodyY(ts) + reachNpc.shiftTilesY * ts + ts / 2f) > reach2) continue
             applyDamageToNpc(attacker, npc, proj.damage, isCrit = proj.crit, out = out)
             if (proj.crit) actionCrit(attacker, out)
-            if (proj.actionSkillId > 0) onActionCombatHitLanded(attacker.id, proj.actionSkillId, out, target = npc)
+            if (proj.actionSkillId > 0) {
+                onActionCombatHitLanded(attacker.id, proj.actionSkillId, out, target = npc)
+                val after = mapNpcs[npc.mapId]?.firstOrNull { it.instanceId == npc.instanceId }
+                afterSkillHit(attacker.id, com.morgana.domain.script.ScriptSkillHit(
+                    proj.actionSkillId, "NONE", npc.mapId, npc.instanceId, npc.npcId, after?.tileX ?: npc.tileX, after?.tileY ?: npc.tileY,
+                    proj.damage, proj.crit, killed = after?.isAlive != true
+                ), out)
+            }
             hitSomething = true
             hitIds = hitIds + npc.instanceId
             if (!proj.pierce) break

@@ -287,8 +287,10 @@ end }
 #### `register.on_interrupt(function(player, world))`
 Told when a character is pulled away from what they were doing: they die, or an arena match starts. Use it to wind down your own state. It may cause effects, but any that would change **that character** (damage, healing, items, warp, status, experience, vitals) are dropped, because the engine is part-way through changing them; messages to them, state, and effects on other characters and monsters are applied. Action budget.
 
-#### `register.combat_observer{ after_attack, after_struck }`
+#### `register.combat_observer{ after_attack, after_struck, after_skill_hit }`
 Reacts to the blows of a fight; give either or both. `after_attack(attacker, world)` runs when a player lands a hit with a weapon (an unarmed hit does not count). `after_struck(victim, world)` runs when a player has taken a hit. Both may cause effects; as with `on_interrupt`, effects that would change the struck character are dropped from `after_struck` (react on others, on messages and on state). Action budget.
+
+`after_skill_hit(attacker, hit, world)` runs when an action-combat skill (or its projectile) lands on a monster, after the hit's damage, reaction and knockback are applied. `hit` has `skill_id`, `reaction` (`NONE`, `STAGGER`, `KNOCKDOWN`, `AIRBORNE` or `GRAB`; projectiles give `NONE`), `map_id`, `instance_id`, `npc_id`, `x`, `y`, `damage`, `crit` and `killed`. Use it for follow-ups such as link or combo bonuses (`world.damage_npc` does not call it again).
 
 #### `register.on_kill(function(killer, xp, world))`
 Told when a player kills a monster and how much experience it earned them. Effects may change the killer (give an item, award experience, heal). Action budget.

@@ -140,7 +140,27 @@ class ScriptInterruptHook(
 class ScriptCombatObserverHook(
     val moduleId: String,
     val afterAttack: ((attacker: ScriptPlayerSnapshot, world: ScriptWorldView) -> List<ScriptEffect>)? = null,
-    val afterStruck: ((victim: ScriptPlayerSnapshot, world: ScriptWorldView) -> List<ScriptEffect>)? = null
+    val afterStruck: ((victim: ScriptPlayerSnapshot, world: ScriptWorldView) -> List<ScriptEffect>)? = null,
+    /** Runs when a character's action-combat skill (or its projectile) lands on a monster; see [ScriptSkillHit]. */
+    val afterSkillHit: ((attacker: ScriptPlayerSnapshot, hit: ScriptSkillHit, world: ScriptWorldView) -> List<ScriptEffect>)? = null
+)
+
+/**
+ * One action-combat skill hit on a monster, as a plugin sees it: the skill, the hit reaction it applied (`NONE`, `STAGGER`,
+ * `KNOCKDOWN`, `AIRBORNE` or `GRAB`), the monster (map, instance, NPC id, tile), the damage dealt, whether it was critical and
+ * whether the monster died of it. A projectile's hit carries no reaction.
+ */
+data class ScriptSkillHit(
+    val skillId: Int,
+    val reaction: String,
+    val mapId: Int,
+    val instanceId: String,
+    val npcId: Int,
+    val tileX: Int,
+    val tileY: Int,
+    val damage: Int,
+    val crit: Boolean,
+    val killed: Boolean
 )
 
 /**

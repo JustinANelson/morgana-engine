@@ -5,7 +5,7 @@ description: "Sandboxed Lua scripting runtime powered by Luak with deterministic
 tags: [scripting, lua, luak, sandbox, simulation]
 status: stable
 code: ["core-domain/src/main/kotlin/com/morgana/domain/script/ScriptSystemHooks.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptTiles.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/ScriptedSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptRuntime.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptContentTree.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuakScriptRuntime.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuakSandbox.kt"]
-symbols: ["ScriptRuntime", "LuakScriptRuntime", "LuakSandbox", "ScriptEffect", "ScriptBudget", "ScriptedSystem", "ScriptMonsterHook", "ScriptRequirementHook", "ScriptFightHook", "ScriptPluginManifest", "ScriptTickHook", "ScriptItemUseHook", "ScriptActionGateHook", "ScriptInterruptHook", "ScriptCombatObserverHook", "ScriptKillHook", "ScriptedTicks", "ScriptWarpHook", "ScriptedWarps", "ScriptEnterTileHook", "ScriptTileSnapshot", "ScriptTileAttributes", "ScriptTileQueries", "tileToTable"]
+symbols: ["ScriptRuntime", "LuakScriptRuntime", "LuakSandbox", "ScriptEffect", "ScriptBudget", "ScriptedSystem", "ScriptMonsterHook", "ScriptRequirementHook", "ScriptFightHook", "ScriptPluginManifest", "ScriptTickHook", "ScriptItemUseHook", "ScriptActionGateHook", "ScriptInterruptHook", "ScriptCombatObserverHook", "ScriptSkillHit", "ScriptKillHook", "ScriptedTicks", "ScriptWarpHook", "ScriptedWarps", "ScriptEnterTileHook", "ScriptTileSnapshot", "ScriptTileAttributes", "ScriptTileQueries", "tileToTable"]
 generated: { by: antigravity/agent, at: 2026-11-08T15:33:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
@@ -45,7 +45,7 @@ A Lua **plugin** is a script module that takes part in the kernel's [system seam
 | `register.item_use{ items, use }` | `ScriptItemUseHook` | `ItemUseHandler` |
 | `register.action_gate{ activities, blocks }` | `ScriptActionGateHook` | `ActionGate` |
 | `register.on_interrupt(fn)` | `ScriptInterruptHook` | `ActivityInterrupter` |
-| `register.combat_observer{ after_attack, after_struck }` | `ScriptCombatObserverHook` | `CombatObserver` |
+| `register.combat_observer{ after_attack, after_struck, after_skill_hit }` | `ScriptCombatObserverHook` (`ScriptSkillHit`) | `CombatObserver` |
 | `register.on_kill(fn)` | `ScriptKillHook` | `KillObserver` |
 | `register.warp(fn)` | `ScriptWarpHook` | `WarpRouter` (`ScriptedWarps`, installed before instancing) |
 | `register.on_enter_tile(fn)` / `{ maps, tags, run }` | `ScriptEnterTileHook` | `TileEntryObserver` (after a step onto another tile of the same map) |
