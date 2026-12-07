@@ -511,6 +511,11 @@ static void addItem(std::unordered_map<int, ItemSummary>& catalog, const nlohman
     item.price = j.value("price", 0);
     item.description = j.value("description", "");
     item.levelReq = j.value("levelReq", 1);
+    if (j.contains("classReqIds") && j["classReqIds"].is_array()) {
+        for (const auto& cid : j["classReqIds"]) {
+            if (cid.is_number_integer()) item.classReqIds.push_back(cid.get<int>());
+        }
+    }
     item.attackDamage = j.value("attackDamage", 0);
     item.armorDefense = j.value("armorDefense", 0);
     if (j.contains("equipSlot") && j["equipSlot"].is_string()) {

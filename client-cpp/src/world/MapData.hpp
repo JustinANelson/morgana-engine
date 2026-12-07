@@ -135,6 +135,7 @@ struct ItemSummary {
     int price = 0;
     std::string description;
     int levelReq = 1;
+    std::vector<int> classReqIds;
     int attackDamage = 0;
     int armorDefense = 0;
     std::string equipSlot;
