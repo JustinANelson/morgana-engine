@@ -189,6 +189,7 @@ public:
     std::optional<protocol::TextInputPromptPacket> activeTextInput;
     std::string textInputDraft;
     std::optional<protocol::PluginWindowDto> activePluginWindow;
+    std::uint64_t pluginWindowSerial = 0; // counts PluginWindow packets, so the UI knows when the window changed
     std::unordered_map<std::string, std::string> pluginInputValues;
     std::optional<ActivePictureOverlay> activePicture;
     std::optional<protocol::OfflineTrainingReportPacket> offlineTrainingReport;

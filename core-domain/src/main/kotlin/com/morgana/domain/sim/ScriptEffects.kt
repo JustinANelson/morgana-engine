@@ -3,6 +3,7 @@ package com.morgana.domain.sim
 import com.morgana.domain.entity.MapProjectile
 import com.morgana.domain.script.ScriptCapability
 import com.morgana.domain.script.ScriptEffect
+import com.morgana.domain.script.ScriptWindow
 import com.morgana.domain.spatial.Direction
 import com.morgana.domain.spatial.WorldPosition
 import com.morgana.domain.stats.VitalState
@@ -158,6 +159,20 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
                     colorHex = effect.colorHex
                 )
             )
+        }
+        is ScriptEffect.SetWorldText -> {
+            val key = effect.key.trim()
+            if (key.isEmpty() || key.length > ScriptEffect.SetWorldText.MAX_KEY) return emptyList()
+            val value = effect.value.take(ScriptEffect.SetWorldText.MAX_VALUE)
+            if (value.isEmpty()) worldStringVariables.remove(key) else worldStringVariables[key] = value
+        }
+        is ScriptEffect.OpenWindow -> {
+            if (players[effect.playerId] == null) return emptyList()
+            out.add(WorldSimulationEvent.ScriptWindowOpened(effect.playerId, effect.window.clipped()))
+        }
+        is ScriptEffect.CloseWindow -> {
+            if (players[effect.playerId] == null) return emptyList()
+            out.add(WorldSimulationEvent.ScriptWindowClosed(effect.playerId, ScriptWindow.safeName(effect.name)))
         }
         is ScriptEffect.NpcSay -> {
             val npc = mapNpcs[effect.mapId]?.firstOrNull { it.instanceId == effect.npcInstanceId } ?: return emptyList()

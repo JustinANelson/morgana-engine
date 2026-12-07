@@ -1,6 +1,15 @@
 package com.morgana.server.plugins
 
 import com.morgana.domain.entity.CharacterState
+import com.morgana.domain.script.ScriptCommandDefinition
+import com.morgana.domain.script.ScriptCommandResult
+import com.morgana.domain.script.ScriptEffect
+import com.morgana.domain.script.ScriptWindow
+import com.morgana.domain.script.ScriptWindowButton
+import com.morgana.domain.script.ScriptWindowInput
+import com.morgana.domain.script.ScriptWindowRow
+import com.morgana.protocol.ChatChannel
+import com.morgana.protocol.PluginWindowRow
 import com.morgana.domain.sim.WorldSimulation
 import com.morgana.persistence.MorganaDataStore
 import com.morgana.protocol.ClientPacket
@@ -180,5 +189,52 @@ class PluginUiTest {
         assertThrows(IllegalArgumentException::class.java) { ctx.sendMessage("c1", "other:tick") }
         assertThrows(IllegalArgumentException::class.java) { ctx.openWindow("c1", window.copy(title = "t".repeat(500))) }
         manager.close()
+    }
+
+    @Test
+    fun `a script window is shown as a plugin window and its buttons and rows run the script's hook`(@TempDir dir: Path) {
+        val c = coordinator(dir)
+        val rec = Recorder()
+        c.hookRegistry.register(rec)
+        val presses = mutableListOf<Map<String, String>>()
+        val reg = c.simulation.scripts.registry
+        reg.registerCommand(ScriptCommandDefinition("board") { player, _, _ ->
+            ScriptCommandResult(true, effects = listOf(ScriptEffect.OpenWindow(player.id, ScriptWindow("board", "The Board",
+                rows = listOf(ScriptWindowRow("Thread one", "juno.dat", action = "open:1")),
+                buttons = listOf(ScriptWindowButton("close", "Close")),
+                inputs = listOf(ScriptWindowInput("text", maxLength = 4)),
+                hook = "board_hook"))))
+        })
+        reg.registerEventCommand("board_hook") { player, _, params, _ ->
+            presses += params
+            if (params["button"] == "close") listOf(ScriptEffect.CloseWindow(player.id, "board")) else emptyList()
+        }
+        val s = login(c, "Modern", ProtocolCapabilities.DEFAULT_CLIENT_CAPABILITIES)
+        c.handleClientPacket(s, ClientPacket.SendChat(ChatChannel.MAP, "/board"))
+        val shown = s.sent.filterIsInstance<ServerPacket.PluginWindow>().single().window
+        assertEquals("script:board", shown.id)
+        assertEquals("open:1", shown.rows.single().action)
+
+        c.handleClientPacket(s, ClientPacket.PluginAction("script:board", "open:1", mapOf("text" to "hello")))
+        c.handleClientPacket(s, ClientPacket.PluginAction("script:board", "open:2"))
+        assertEquals(listOf(mapOf("text" to "hell", "window" to "board", "button" to "open:1")), presses, "a row action counts; an invented one does not")
+        assertTrue(rec.actions.isEmpty(), "script windows do not reach Kotlin plugins")
+
+        c.handleClientPacket(s, ClientPacket.PluginAction("script:board", "close"))
+        assertTrue(s.sent.any { it is ServerPacket.PluginWindowClose && it.windowId == "script:board" })
+        assertTrue(c.openPluginWindowIds(c.simulation.players.values.single().id).isEmpty())
+    }
+
+    @Test
+    fun `a plugin window row with an action is pressable like a button`(@TempDir dir: Path) {
+        val c = coordinator(dir)
+        val rec = Recorder()
+        c.hookRegistry.register(rec)
+        val s = login(c, "Modern", ProtocolCapabilities.DEFAULT_CLIENT_CAPABILITIES)
+        c.openPluginWindow(c.simulation.players.values.single().id,
+            window.copy(rows = listOf(PluginWindowRow("AAPL", "12", action = "pick:aapl"), PluginWindowRow("Info"))))
+        c.handleClientPacket(s, ClientPacket.PluginAction("stocks:board", "pick:aapl"))
+        c.handleClientPacket(s, ClientPacket.PluginAction("stocks:board", ""))
+        assertEquals(listOf("stocks:board" to "pick:aapl"), rec.actions)
     }
 }

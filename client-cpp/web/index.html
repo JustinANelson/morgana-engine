@@ -716,6 +716,9 @@
     window.__morganaSyncSkills = (jsonStr) => {
       try {
         const data = JSON.parse(jsonStr);
+        // While a dialogue or window is open the joystick layer steps aside, so taps on its left side reach it.
+        joyArea.style.pointerEvents = data.modal ? 'none' : 'auto';
+        if (data.modal && joyPointerId !== null) resetJoystick();
         if (data.atk) {
           applyButtonVisual(btnAtk, data.atk.icon, data.atk.l || 'ATK', data.atk.cd || 0);
         }

@@ -394,6 +394,8 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.warp_player` | `(playerId, mapId, x, y)` | Teleports player to destination coordinate. |
 | `world.broadcast` | `(message, [mapId], [colorHex])` | Broadcasts chat message (to entire game or map). |
 | `world.send_message` | `(playerId, message, [colorHex])` | Sends private chat message to a player. |
+| `world.open_window` | `(playerId, window)` | Opens (or replaces, by `name`) a window for the player: `{ name, title, lines = {...}, rows = {{label, value, action}}, buttons = {{id, label, enabled}}, inputs = {{id, label, hint, initial, max}}, hook }`. The client word-wraps `lines`, scrolls when the text does not fit, lays buttons out in a grid and lets the player tap a row that has an `action`. Pressing a button or tapping such a row runs the `register.event_command` named `hook` with params `window` (the name), `button` (the button id or row action) and each input's text under its id; event id 0. Cut to 30 lines of 300 characters, 60 rows (cells 80), 12 buttons, 6 inputs, a 60-character title; a name keeps letters, digits, `_` and `-`. Needs the `message` capability and a client with `plugin_ui`. |
+| `world.close_window` | `(playerId, name)` | Closes the player's window `name`, if it is open. `message` capability. |
 | `world.npc_say` | `(mapId, npcInstanceId, message, [colorHex])` | The NPC (an `instance_id` from `world.npcs_on_map`) says a line in map chat under its own name, with a speech bubble over it; at most 200 characters. Needs the `message` capability. |
 | `world.floating_text` | `(mapId, x, y, text, [category], [colorHex])` | Spawns animated floating combat/info text. |
 | `world.trigger_animation` | `(mapId, x, y, animId, [soundId])` | Spawns visual animation effect on a tile. |
@@ -418,6 +420,7 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.remove_object` | `(id, [reason])` | Takes a world object away (`reason` goes to observers). Needs the `state` capability. |
 | `world.damage_object` | `(id, amount)` | Hurts a world object; it is destroyed at 0 HP. Needs the `state` capability. |
 | `world.set_object_data` | `(id, table)` | Replaces what is kept on a world object (string, number and boolean values, kept as strings). Needs the `state` capability. |
+| `world.set_world_text` | `(key, value)` | Sets world text: a world string variable, the kind events read as `{world:key}`, **kept in the server's save** (unlike `set_state`), so it is how a script keeps something across restarts (forum posts, a record board). Keys up to 64 characters; values cut to 2000; `nil` or `""` deletes. Needs the `state` capability. |
 | `world.set_state` | `(key, table)` | Stores `table` (string, number and boolean values, kept as strings) under `key` in the simulation's script state; `nil` or `{}` deletes the key. Hooks are stateless, so this is how a script remembers anything between ticks. Hashed for replays, not saved. |
 
 ### Tile Functions
@@ -444,6 +447,8 @@ Tile changes are **runtime state**: every rule sees them at once (movement, mons
 | `world.get_weapon_set(id)` | The `weapon_sets` definition (`entries`, `edges`, `inputBufferTicks`, ...), or `nil`. |
 | `world.get_state(key)` | A table of the strings stored by `world.set_state`, or `nil`. Convert numbers with `tonumber`. |
 | `world.state_keys(prefix)` | Sorted array of state keys starting with `prefix`. |
+| `world.get_world_text(key)` | The world text (world string variable) `key`, or `nil`. |
+| `world.world_text_keys(prefix)` | Sorted array of world text keys starting with `prefix`. |
 
 Players, NPCs and range-query entities also carry `px` / `py`, the centre of the character in world pixels (a tile is 32).
 

@@ -246,7 +246,7 @@ enum class ServerUiWindowType {
 /**
  * A window a server plugin describes with data, so a game can show its own screen (a stock market, a crop-breeding bench)
  * with the standard client. The client draws [title], the [lines] of text, a two-column table of [rows] and the [buttons]; a
- * button press goes back as [ClientPacket.PluginAction]. Sending a window with an id that is already open replaces it.
+ * button press (or a tap on a row that has an action) goes back as [ClientPacket.PluginAction]. Sending a window with an id that is already open replaces it.
  * Needs the [ProtocolCapabilities.PLUGIN_UI] capability.
  */
 @Serializable
@@ -278,7 +278,7 @@ data class PluginWindowDto(
         id.isEmpty() || id.length > MAX_ID -> "window id must be 1-$MAX_ID characters"
         title.length > MAX_TITLE -> "title is longer than $MAX_TITLE characters"
         lines.size > MAX_LINES || lines.any { it.length > MAX_LINE } -> "at most $MAX_LINES lines of $MAX_LINE characters"
-        rows.size > MAX_ROWS || rows.any { it.label.length > MAX_CELL || it.value.length > MAX_CELL } -> "at most $MAX_ROWS rows with cells up to $MAX_CELL characters"
+        rows.size > MAX_ROWS || rows.any { it.label.length > MAX_CELL || it.value.length > MAX_CELL || it.action.length > MAX_ID } -> "at most $MAX_ROWS rows with cells up to $MAX_CELL characters"
         buttons.size > MAX_BUTTONS || buttons.any { it.id.isEmpty() || it.id.length > MAX_ID || it.label.length > MAX_LABEL } -> "at most $MAX_BUTTONS buttons with labels up to $MAX_LABEL characters"
         buttons.map { it.id }.toSet().size != buttons.size -> "button ids must be unique"
         inputs.size > MAX_INPUTS || inputs.any { it.id.isEmpty() || it.id.length > MAX_ID || it.label.length > MAX_LABEL || it.hint.length > MAX_LABEL || it.initial.length > MAX_INPUT_TEXT || it.maxLength !in 1..MAX_INPUT_TEXT } -> "at most $MAX_INPUTS inputs, with a text limit between 1 and $MAX_INPUT_TEXT"
@@ -287,8 +287,9 @@ data class PluginWindowDto(
     }
 }
 
+/** A table row; a row with an [action] can be tapped, which sends a [ClientPacket.PluginAction] with that id as its button id. */
 @Serializable
-data class PluginWindowRow(val label: String, val value: String = "")
+data class PluginWindowRow(val label: String, val value: String = "", val action: String = "")
 
 /** A text field in a plugin window. [hint] is the grey text shown while it is empty; the player can type at most [maxLength] characters. */
 @Serializable

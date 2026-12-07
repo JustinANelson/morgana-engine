@@ -145,6 +145,12 @@ interface ScriptWorldView {
     /** Keys of script state that start with [prefix], in sorted order. */
     fun stateKeys(prefix: String): List<String> = emptyList()
 
+    /** The world text (world string variable) [key], or null. Lua: `world.get_world_text`. See [ScriptEffect.SetWorldText]. */
+    fun getWorldText(key: String): String? = null
+
+    /** World text keys that start with [prefix], in sorted order. Lua: `world.world_text_keys`. */
+    fun worldTextKeys(prefix: String): List<String> = emptyList()
+
     /** The tile ([x], [y]) of [mapId] as it is now (with any runtime change), or null off the map. Lua: `world.get_tile`. */
     fun getTile(mapId: Int, x: Int, y: Int): ScriptTileSnapshot? = null
 

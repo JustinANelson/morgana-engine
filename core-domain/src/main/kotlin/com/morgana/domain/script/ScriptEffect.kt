@@ -88,6 +88,28 @@ sealed interface ScriptEffect {
     ) : ScriptEffect
 
     /**
+     * Sets the world text [key] (a world string variable, the kind events read with `{world:key}`) to [value]. World text
+     * is kept in the server's save, unlike [SetState], so it is how a script keeps something across restarts (a forum, a
+     * record board). An empty [value] deletes the key. A key longer than [MAX_KEY] or blank is ignored; the value is cut to
+     * [MAX_VALUE] characters.
+     */
+    @Serializable
+    data class SetWorldText(val key: String, val value: String) : ScriptEffect {
+        companion object {
+            const val MAX_KEY = 64
+            const val MAX_VALUE = 2000
+        }
+    }
+
+    /** Opens (or replaces, by name) the script window [window] for the player [playerId]. Ignored when they are not in the world. */
+    @Serializable
+    data class OpenWindow(val playerId: String, val window: ScriptWindow) : ScriptEffect
+
+    /** Closes the script window called [name] for the player [playerId], if it is open. */
+    @Serializable
+    data class CloseWindow(val playerId: String, val name: String) : ScriptEffect
+
+    /**
      * An NPC says [message] in map chat: a line from the NPC's name to everyone on its map, with a speech bubble over it.
      * Ignored when no NPC with [npcInstanceId] is on [mapId]. The text is cut to [MAX_NPC_SAY] characters.
      */

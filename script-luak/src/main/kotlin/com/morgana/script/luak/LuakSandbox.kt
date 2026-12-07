@@ -4,6 +4,10 @@ import com.morgana.domain.script.ScriptEffect
 import com.morgana.domain.script.ScriptEntitySnapshot
 import com.morgana.domain.script.ScriptNpcSnapshot
 import com.morgana.domain.script.ScriptPlayerSnapshot
+import com.morgana.domain.script.ScriptWindow
+import com.morgana.domain.script.ScriptWindowButton
+import com.morgana.domain.script.ScriptWindowInput
+import com.morgana.domain.script.ScriptWindowRow
 import com.morgana.domain.script.ScriptWorldView
 import com.morgana.domain.spatial.Direction
 import net.blueva.luak.Globals
@@ -350,6 +354,74 @@ object LuakSandbox {
                 val arr = LuaValue.tableOf(keys.size, 0)
                 keys.forEachIndexed { i, k -> arr.set(i + 1, LuaValue.valueOf(k)) }
                 return arr
+            }
+        })
+
+        // world.get_world_text(key): a world string variable (kept in the server's save), or nil.
+        world.set("get_world_text", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val v = worldView.getWorldText(arg?.checkjstring() ?: return LuaValue.NIL) ?: return LuaValue.NIL
+                return LuaValue.valueOf(v)
+            }
+        })
+
+        // world.world_text_keys(prefix): sorted array of world text keys starting with prefix.
+        world.set("world_text_keys", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val keys = worldView.worldTextKeys(arg?.checkjstring() ?: return LuaValue.NIL)
+                val arr = LuaValue.tableOf(keys.size, 0)
+                keys.forEachIndexed { i, k -> arr.set(i + 1, LuaValue.valueOf(k)) }
+                return arr
+            }
+        })
+
+        // world.set_world_text(key, value): sets a world string variable (saved); nil or "" deletes it.
+        world.set("set_world_text", object : TwoArgFunction() {
+            override fun call(arg1: LuaValue?, arg2: LuaValue?): LuaValue? {
+                val key = arg1?.checkjstring() ?: return LuaValue.NIL
+                val value = if (arg2 == null || arg2.isnil()) "" else arg2.tojstring()
+                effectsOut.add(ScriptEffect.SetWorldText(key, value))
+                return LuaValue.NIL
+            }
+        })
+
+        // world.open_window(player_id, { name, title, lines, rows, buttons, inputs, hook }): see docs/API_REFERENCE.md.
+        world.set("open_window", object : TwoArgFunction() {
+            override fun call(arg1: LuaValue?, arg2: LuaValue?): LuaValue? {
+                val playerId = arg1?.checkjstring() ?: return LuaValue.NIL
+                val t = arg2?.checktable() ?: return LuaValue.NIL
+                fun str(v: LuaValue, key: String, def: String = ""): String {
+                    val x = v.get(key) ?: return def
+                    return if (x.isnil()) def else x.tojstring() ?: def
+                }
+                fun list(key: String): List<LuaValue> {
+                    val arr = t.get(key) ?: return emptyList()
+                    if (!arr.istable()) return emptyList()
+                    return (1..arr.length()).mapNotNull { arr.get(it) }.filter { !it.isnil() }
+                }
+                val window = ScriptWindow(
+                    name = str(t, "name", "window"),
+                    title = str(t, "title"),
+                    lines = list("lines").map { it.tojstring() ?: "" },
+                    rows = list("rows").filter { it.istable() }.map { ScriptWindowRow(str(it, "label"), str(it, "value"), str(it, "action")) },
+                    buttons = list("buttons").filter { it.istable() }.map {
+                        ScriptWindowButton(str(it, "id"), str(it, "label"), it.get("enabled")?.let { e -> e.isnil() || e.toboolean() } ?: true)
+                    },
+                    inputs = list("inputs").filter { it.istable() }.map {
+                        ScriptWindowInput(str(it, "id"), str(it, "label"), str(it, "hint"), str(it, "initial"), str(it, "max", "100").toDoubleOrNull()?.toInt() ?: 100)
+                    },
+                    hook = str(t, "hook")
+                )
+                effectsOut.add(ScriptEffect.OpenWindow(playerId, window))
+                return LuaValue.NIL
+            }
+        })
+
+        // world.close_window(player_id, name)
+        world.set("close_window", object : TwoArgFunction() {
+            override fun call(arg1: LuaValue?, arg2: LuaValue?): LuaValue? {
+                effectsOut.add(ScriptEffect.CloseWindow(arg1?.checkjstring() ?: return LuaValue.NIL, arg2?.checkjstring() ?: return LuaValue.NIL))
+                return LuaValue.NIL
             }
         })
 

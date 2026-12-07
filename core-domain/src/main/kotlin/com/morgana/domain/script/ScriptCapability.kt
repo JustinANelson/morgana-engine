@@ -44,12 +44,13 @@ object ScriptCapability {
         is ScriptEffect.GiveItem, is ScriptEffect.RemoveItem -> INVENTORY
         is ScriptEffect.WarpPlayer -> TELEPORT
         is ScriptEffect.ApplyStatus, is ScriptEffect.RemoveStatus -> STATUS
-        is ScriptEffect.BroadcastMessage, is ScriptEffect.SendPlayerMessage, is ScriptEffect.SendMail, is ScriptEffect.NpcSay -> MESSAGE
+        is ScriptEffect.BroadcastMessage, is ScriptEffect.SendPlayerMessage, is ScriptEffect.SendMail, is ScriptEffect.NpcSay,
+        is ScriptEffect.OpenWindow, is ScriptEffect.CloseWindow -> MESSAGE
         is ScriptEffect.EmitFloatingText, is ScriptEffect.TriggerAnimation -> VISUAL
         is ScriptEffect.SpawnProjectile -> PROJECTILE
         is ScriptEffect.AwardExperience, is ScriptEffect.SetPlayerVariable, is ScriptEffect.SetRunSeed -> PROGRESSION
         is ScriptEffect.ConsumeVital -> VITAL
-        is ScriptEffect.SetState, is ScriptEffect.ScheduleOnce, is ScriptEffect.CancelSchedule,
+        is ScriptEffect.SetState, is ScriptEffect.SetWorldText, is ScriptEffect.ScheduleOnce, is ScriptEffect.CancelSchedule,
         is ScriptEffect.PlaceObject, is ScriptEffect.RemoveObject, is ScriptEffect.DamageObject, is ScriptEffect.HealObject, is ScriptEffect.SetObjectData,
         is ScriptEffect.DespawnNpcs, is ScriptEffect.ResetMap -> STATE
         is ScriptEffect.SetTileLayer, is ScriptEffect.SetTileAttribute, is ScriptEffect.RestoreTile -> TILES

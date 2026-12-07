@@ -576,6 +576,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             textInputDraft = msg.defaultValue;
         } else if constexpr (std::is_same_v<T, protocol::PluginWindowPacket>) {
             activePluginWindow = msg.window;
+            ++pluginWindowSerial;
             pluginInputValues.clear();
             for (const auto& inp : msg.window.inputs) {
                 pluginInputValues[inp.id] = inp.initial;

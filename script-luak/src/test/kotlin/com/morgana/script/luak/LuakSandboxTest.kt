@@ -22,6 +22,9 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
+import com.morgana.domain.script.ScriptWindowButton
+import com.morgana.domain.script.ScriptWindowInput
+import com.morgana.domain.script.ScriptWindowRow
 import kotlin.random.Random
 
 class LuakSandboxTest {
@@ -259,6 +262,47 @@ class LuakSandboxTest {
         assertEquals(ScriptEffect.NpcSay(1, "npc-1", "Nice meteor!", "#A7F3D0"), cmdRes.effects[7])
         assertTrue(cmdRes.effects[8] is ScriptEffect.EmitFloatingText)
         assertTrue(cmdRes.effects[9] is ScriptEffect.TriggerAnimation)
+    }
+
+    @Test
+    fun `script windows and world text are built from lua tables`() {
+        val runtime = LuakScriptRuntime()
+        val texts = mapOf("forum.t1" to "Where do the silent gates go?", "forum.t2" to "WTS Data Scrap", "news" to "x")
+        val world = object : ScriptWorldView by MockWorldView() {
+            override fun getWorldText(key: String): String? = texts[key]
+            override fun worldTextKeys(prefix: String): List<String> = texts.keys.filter { it.startsWith(prefix) }.sorted()
+        }
+        val script = """
+            register.event_command("board", function(player, event_id, params, world)
+                local keys = world.world_text_keys("forum.")
+                local rows = {}
+                for _, k in ipairs(keys) do table.insert(rows, { label = world.get_world_text(k), value = k, action = "open:" .. k }) end
+                world.open_window(player.id, {
+                    name = "forum", title = "The Board", hook = "board",
+                    lines = { "Threads: " .. #keys, tostring(world.get_world_text("missing")) },
+                    rows = rows,
+                    buttons = { { id = "new", label = "New thread" }, { id = "off", label = "Off", enabled = false } },
+                    inputs = { { id = "text", label = "Post", hint = "Say something", max = 120 } },
+                })
+                world.set_world_text("forum.t3", params.text)
+                world.set_world_text("forum.t1", nil)
+                world.close_window(player.id, "forum")
+            end)
+        """.trimIndent()
+        runtime.loadModule("board_mod", script, world)
+        val effects = runtime.registry.executeEventCommand("board", MockWorldView().player, 0, mapOf("text" to "hello"), world)!!
+        val open = effects[0] as ScriptEffect.OpenWindow
+        assertEquals("hero-1", open.playerId)
+        val w = open.window
+        assertEquals("forum", w.name)
+        assertEquals("board", w.hook)
+        assertEquals(listOf("Threads: 2", "nil"), w.lines)
+        assertEquals(ScriptWindowRow("Where do the silent gates go?", "forum.t1", "open:forum.t1"), w.rows[0])
+        assertEquals(listOf(ScriptWindowButton("new", "New thread", true), ScriptWindowButton("off", "Off", false)), w.buttons)
+        assertEquals(ScriptWindowInput("text", "Post", "Say something", "", 120), w.inputs.single())
+        assertEquals(ScriptEffect.SetWorldText("forum.t3", "hello"), effects[1])
+        assertEquals(ScriptEffect.SetWorldText("forum.t1", ""), effects[2])
+        assertEquals(ScriptEffect.CloseWindow("hero-1", "forum"), effects[3])
     }
 
     @Test

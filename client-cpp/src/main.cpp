@@ -23,6 +23,7 @@
 #include "render/UiSkin.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
+#include "ui/PluginWindowLayout.hpp"
 #include "world/MapData.hpp"
 
 #include <SDL3/SDL.h>
@@ -87,6 +88,12 @@ static bool parseHostPort(const std::string& spec, std::string& host, int& port)
 }
 
 static const render::FontRenderer* gUiFont = nullptr;
+
+/** Width of [text] as drawScaledDebugText draws it at scale 1 (the UI font, else SDL's 8 px debug font). */
+static float measureUiText(const std::string& text) {
+    if (gUiFont && gUiFont->isLoaded()) return gUiFont->measureWidth(text);
+    return 8.0f * static_cast<float>(text.size());
+}
 
 static void drawScaledDebugText(SDL_Renderer* renderer, float x, float y, float scale, const std::string& text) {
     if (text.empty()) return;
@@ -319,6 +326,9 @@ struct AppContext {
     int marketScrollOffset = 0;
     int selectedGuildBankSlot = -1;
     int activePluginInputIdx = 0;
+    float pluginScroll = 0.0f;              // how far the plugin window's text area is scrolled
+    std::uint64_t pluginWindowSeen = 0;     // the WorldState::pluginWindowSerial the scroll belongs to
+    std::string pluginViewKey;              // id + title of that window: a refresh of the same view keeps the scroll
     bool minimapVisible = true;
     bool touchControlsVisible = false;
     ClientScreen lastNotifiedScreen = ClientScreen::AUTH_FAILED;
@@ -2430,7 +2440,8 @@ struct AppContext {
             fullSs << "{\"atk\":{\"l\":\"ATK\",\"icon\":" << atkIcon << ",\"cd\":" << atkCd << "},"
                    << "\"skills\":" << skSs.str() << ","
                    << "\"pot\":{\"icon\":" << potIcon << ",\"cnt\":" << potCnt << ",\"cd\":" << potCd << "},"
-                   << "\"tgt\":" << (selectedTargetId.empty() ? 0 : 1) << "}";
+                   << "\"tgt\":" << (selectedTargetId.empty() ? 0 : 1) << ","
+                   << "\"modal\":" << (prevModalOpen ? 1 : 0) << "}";
             const std::string skJson = fullSs.str();
             if (skJson != lastSkillSyncJson) {
                 lastSkillSyncJson = skJson;
@@ -2645,10 +2656,22 @@ struct AppContext {
         const float textInH = 170.0f;
         const SDL_FRect textInRect{(static_cast<float>(sw) - textInW) * 0.5f, (static_cast<float>(sh) - textInH) * 0.5f, textInW, textInH};
 
-        const float plugW = std::min(480.0f, static_cast<float>(sw) - 24.0f);
-        const float plugH = 380.0f;
-        const SDL_FRect plugRect{(static_cast<float>(sw) - plugW) * 0.5f, (static_cast<float>(sh) - plugH) * 0.5f, plugW, plugH};
-        const SDL_FRect plugCloseRect{plugRect.x + plugRect.w - 66.0f, plugRect.y + 8.0f, 56.0f, 24.0f};
+        ui::PluginWindowLayout plugLayout;
+        if (worldState.activePluginWindow.has_value()) {
+            const auto& pwin = *worldState.activePluginWindow;
+            if (worldState.pluginWindowSerial != pluginWindowSeen) {
+                pluginWindowSeen = worldState.pluginWindowSerial;
+                const std::string key = pwin.id + "\n" + pwin.title;
+                if (key != pluginViewKey) pluginScroll = 0.0f;
+                pluginViewKey = key;
+                activePluginInputIdx = 0;
+            }
+            plugLayout = ui::layoutPluginWindow(pwin, static_cast<float>(sw), static_cast<float>(sh), pluginScroll, measureUiText);
+            pluginScroll = plugLayout.scroll;
+        } else {
+            pluginViewKey.clear();
+        }
+        const SDL_FRect plugRect{plugLayout.window.x, plugLayout.window.y, plugLayout.window.w, plugLayout.window.h};
 
         const float trW = std::min(380.0f, static_cast<float>(sw) - 24.0f);
         const float trH = 210.0f;
@@ -2725,7 +2748,7 @@ struct AppContext {
             }
             if (worldState.activePluginWindow.has_value()) {
                 const auto& pw = *worldState.activePluginWindow;
-                if (pointInRect(mx, my, plugCloseRect)) {
+                if (plugLayout.close.contains(mx, my)) {
                     const std::string wid = pw.id;
                     worldState.activePluginWindow.reset();
                     worldState.pluginInputValues.clear();
@@ -2734,24 +2757,31 @@ struct AppContext {
                     }
                     return;
                 }
-                const int inpCount = std::min(4, static_cast<int>(pw.inputs.size()));
-                const float inpBaseY = plugRect.y + plugRect.h - 52.0f - static_cast<float>(inpCount) * 32.0f;
-                for (int i = 0; i < inpCount; ++i) {
-                    const SDL_FRect inpR{plugRect.x + 16.0f, inpBaseY + static_cast<float>(i) * 32.0f, plugRect.w - 32.0f, 26.0f};
-                    if (pointInRect(mx, my, inpR)) {
-                        activePluginInputIdx = i;
+                if (plugLayout.scrollable && plugLayout.scrollUp.contains(mx, my)) {
+                    pluginScroll = std::max(0.0f, pluginScroll - plugLayout.content.h * 0.75f);
+                    return;
+                }
+                if (plugLayout.scrollable && plugLayout.scrollDown.contains(mx, my)) {
+                    pluginScroll = std::min(plugLayout.maxScroll, pluginScroll + plugLayout.content.h * 0.75f);
+                    return;
+                }
+                for (std::size_t i = 0; i < plugLayout.inputs.size(); ++i) {
+                    if (plugLayout.inputs[i].contains(mx, my)) {
+                        activePluginInputIdx = static_cast<int>(i);
                         return;
                     }
                 }
-                const int btnCount = std::min(4, static_cast<int>(pw.buttons.size()));
-                if (btnCount > 0 && online && ws.isConnected()) {
-                    const float bw = (plugRect.w - 32.0f - static_cast<float>(btnCount - 1) * 8.0f) / static_cast<float>(btnCount);
-                    for (int i = 0; i < btnCount; ++i) {
-                        const auto& btn = pw.buttons[static_cast<std::size_t>(i)];
-                        if (!btn.enabled) continue;
-                        const SDL_FRect bR{plugRect.x + 16.0f + static_cast<float>(i) * (bw + 8.0f), plugRect.y + plugRect.h - 42.0f, bw, 28.0f};
-                        if (pointInRect(mx, my, bR)) {
+                if (online && ws.isConnected()) {
+                    for (std::size_t i = 0; i < plugLayout.buttons.size(); ++i) {
+                        const auto& btn = pw.buttons[i];
+                        if (btn.enabled && plugLayout.buttons[i].contains(mx, my)) {
                             ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, btn.id, worldState.pluginInputValues}));
+                            return;
+                        }
+                    }
+                    for (const auto& tr : plugLayout.tapRows) {
+                        if (tr.rect.contains(mx, my)) {
+                            ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, tr.action, worldState.pluginInputValues}));
                             return;
                         }
                     }
@@ -3701,6 +3731,8 @@ struct AppContext {
                 }
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID && !editorMode) {
                 lmbAttackHeld = false;
+            } else if (ev.type == SDL_EVENT_MOUSE_WHEEL && worldState.activePluginWindow.has_value()) {
+                pluginScroll = std::clamp(pluginScroll - ev.wheel.y * ui::kPwScrollStep, 0.0f, plugLayout.maxScroll);
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
                 handleWorldTap(ev.button.x, ev.button.y, true);
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_RIGHT && ev.button.which != SDL_TOUCH_MOUSEID) {
@@ -6612,53 +6644,67 @@ struct AppContext {
                 drawScaledDebugText(renderer, okBtn.x + 38.0f, okBtn.y + 8.0f, 1.0f, "OK");
             }
 
-            // Plugin UI Window (s_plugin_window)
+            // Plugin UI Window (s_plugin_window): see ui/PluginWindowLayout
             if (worldState.activePluginWindow.has_value()) {
                 const auto& pw = *worldState.activePluginWindow;
+                const auto& L = plugLayout;
+                auto fr = [](const ui::PwRect& r) { return SDL_FRect{r.x, r.y, r.w, r.h}; };
                 drawPanel(renderer, plugRect, 14, 18, 30, 246);
                 SDL_SetRenderDrawColor(renderer, 245, 220, 125, 255);
                 drawScaledDebugText(renderer, plugRect.x + 16.0f, plugRect.y + 14.0f, 1.0f, pw.title);
-                drawPanel(renderer, plugCloseRect, 50, 34, 42, 235);
+                drawPanel(renderer, fr(L.close), 50, 34, 42, 235);
                 SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
-                drawScaledDebugText(renderer, plugCloseRect.x + 10.0f, plugCloseRect.y + 8.0f, 1.0f, "Close");
+                drawScaledDebugText(renderer, L.close.x + 10.0f, L.close.y + 6.0f, 1.0f, "Close");
 
-                float py = plugRect.y + 44.0f;
-                for (std::size_t i = 0; i < pw.lines.size() && i < 4; ++i) {
-                    SDL_SetRenderDrawColor(renderer, 225, 236, 252, 255);
-                    drawScaledDebugText(renderer, plugRect.x + 16.0f, py, 1.0f, pw.lines[i].substr(0, 56));
-                    py += 18.0f;
+                for (const auto& tr : L.tapRows) drawPanel(renderer, fr(tr.rect), 26, 38, 64, 238);
+                for (const auto& t : L.texts) {
+                    switch (t.kind) {
+                        case ui::PwTextKind::LINE: SDL_SetRenderDrawColor(renderer, 225, 236, 252, 255); break;
+                        case ui::PwTextKind::ROW_LABEL: SDL_SetRenderDrawColor(renderer, 175, 200, 232, 255); break;
+                        case ui::PwTextKind::ROW_VALUE: SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255); break;
+                        case ui::PwTextKind::ACTION_LABEL: SDL_SetRenderDrawColor(renderer, 245, 250, 255, 255); break;
+                        case ui::PwTextKind::ACTION_VALUE: SDL_SetRenderDrawColor(renderer, 150, 170, 205, 255); break;
+                    }
+                    drawScaledDebugText(renderer, t.x, t.y, 1.0f, t.text);
                 }
-                for (std::size_t i = 0; i < pw.rows.size() && py < plugRect.y + 210.0f; ++i) {
-                    SDL_SetRenderDrawColor(renderer, 175, 200, 232, 255);
-                    drawScaledDebugText(renderer, plugRect.x + 16.0f, py, 1.0f, pw.rows[i].label.substr(0, 26));
+                if (L.scrollable) {
+                    const bool canUp = L.scroll > 0.5f;
+                    const bool canDown = L.scroll < L.maxScroll - 0.5f;
+                    drawPanel(renderer, fr(L.scrollUp), canUp ? 40 : 24, canUp ? 92 : 30, canUp ? 132 : 42, 240);
+                    drawPanel(renderer, fr(L.scrollDown), canDown ? 40 : 24, canDown ? 92 : 30, canDown ? 132 : 42, 240);
                     SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255);
-                    drawScaledDebugText(renderer, plugRect.x + plugRect.w * 0.52f, py, 1.0f, pw.rows[i].value.substr(0, 26));
-                    py += 20.0f;
+                    drawScaledDebugText(renderer, L.scrollUp.x + 7.0f, L.scrollUp.y + 7.0f, 1.0f, "Up");
+                    drawScaledDebugText(renderer, L.scrollDown.x + 3.0f, L.scrollDown.y + 7.0f, 1.0f, "Dn");
+                    // The scroll bar between the arrows.
+                    const float trackTop = L.scrollUp.y + L.scrollUp.h + 4.0f;
+                    const float trackH = std::max(8.0f, L.scrollDown.y - 4.0f - trackTop);
+                    const float thumbH = std::max(12.0f, trackH * L.content.h / std::max(L.content.h, L.contentHeight));
+                    const float thumbY = trackTop + (trackH - thumbH) * (L.maxScroll > 0.0f ? L.scroll / L.maxScroll : 0.0f);
+                    drawPanel(renderer, SDL_FRect{L.scrollUp.x + 10.0f, trackTop, 8.0f, trackH}, 22, 28, 44, 220);
+                    drawPanel(renderer, SDL_FRect{L.scrollUp.x + 10.0f, thumbY, 8.0f, thumbH}, 90, 120, 170, 240);
                 }
-                const int inpCount = std::min(4, static_cast<int>(pw.inputs.size()));
-                const float inpBaseY = plugRect.y + plugRect.h - 52.0f - static_cast<float>(inpCount) * 32.0f;
-                for (int i = 0; i < inpCount; ++i) {
-                    const auto& inp = pw.inputs[static_cast<std::size_t>(i)];
-                    const SDL_FRect inpR{plugRect.x + 16.0f, inpBaseY + static_cast<float>(i) * 32.0f, plugRect.w - 32.0f, 26.0f};
-                    const bool focused = (activePluginInputIdx == i);
+                for (std::size_t i = 0; i < L.inputs.size(); ++i) {
+                    const auto& inp = pw.inputs[i];
+                    const SDL_FRect inpR = fr(L.inputs[i]);
+                    const bool focused = (activePluginInputIdx == static_cast<int>(i));
                     drawPanel(renderer, inpR, focused ? 28 : 18, focused ? 42 : 24, focused ? 68 : 38, 240);
                     auto vit = worldState.pluginInputValues.find(inp.id);
                     const std::string& val = (vit != worldState.pluginInputValues.end()) ? vit->second : inp.initial;
-                    const std::string showTxt = val.empty() ? inp.hint : val;
+                    std::string showTxt = (inp.label.empty() ? "" : (inp.label + ": ")) + (val.empty() ? inp.hint : val) + (focused ? "_" : "");
+                    // Show the end of a long entry, which is where the typing happens.
+                    while (showTxt.size() > 1 && measureUiText(showTxt) > inpR.w - 16.0f) showTxt.erase(0, 1);
                     SDL_SetRenderDrawColor(renderer, val.empty() ? 130 : 240, val.empty() ? 145 : 248, val.empty() ? 170 : 255, 255);
-                    drawScaledDebugText(renderer, inpR.x + 8.0f, inpR.y + 7.0f, 1.0f,
-                                        (inp.label.empty() ? "" : (inp.label + ": ")) + showTxt + (focused ? "_" : ""));
+                    drawScaledDebugText(renderer, inpR.x + 8.0f, inpR.y + 7.0f, 1.0f, showTxt);
                 }
-                const int btnCount = std::min(4, static_cast<int>(pw.buttons.size()));
-                if (btnCount > 0) {
-                    const float bw = (plugRect.w - 32.0f - static_cast<float>(btnCount - 1) * 8.0f) / static_cast<float>(btnCount);
-                    for (int i = 0; i < btnCount; ++i) {
-                        const auto& btn = pw.buttons[static_cast<std::size_t>(i)];
-                        const SDL_FRect bR{plugRect.x + 16.0f + static_cast<float>(i) * (bw + 8.0f), plugRect.y + plugRect.h - 42.0f, bw, 28.0f};
-                        drawPanel(renderer, bR, btn.enabled ? 40 : 26, btn.enabled ? 92 : 30, btn.enabled ? 132 : 42, 240);
-                        SDL_SetRenderDrawColor(renderer, btn.enabled ? 245 : 140, btn.enabled ? 250 : 150, 255, 255);
-                        drawScaledDebugText(renderer, bR.x + 10.0f, bR.y + 8.0f, 1.0f, btn.label.substr(0, 16));
-                    }
+                for (std::size_t i = 0; i < L.buttons.size(); ++i) {
+                    const auto& btn = pw.buttons[i];
+                    const SDL_FRect bR = fr(L.buttons[i]);
+                    drawPanel(renderer, bR, btn.enabled ? 40 : 26, btn.enabled ? 92 : 30, btn.enabled ? 132 : 42, 240);
+                    std::string label = btn.label;
+                    while (label.size() > 1 && measureUiText(label) > bR.w - 12.0f) label.pop_back();
+                    const float lw = measureUiText(label);
+                    SDL_SetRenderDrawColor(renderer, btn.enabled ? 245 : 140, btn.enabled ? 250 : 150, 255, 255);
+                    drawScaledDebugText(renderer, bR.x + std::max(6.0f, (bR.w - lw) * 0.5f), bR.y + 9.0f, 1.0f, label);
                 }
             }
 

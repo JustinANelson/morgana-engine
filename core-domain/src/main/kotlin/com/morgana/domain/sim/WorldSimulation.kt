@@ -1065,6 +1065,19 @@ class WorldSimulation(
 
     fun selectDialogueChoice(characterId: String, eventId: Int, choiceIndex: Int): List<WorldSimulationEvent> = selectDialogueChoiceImpl(characterId, eventId, choiceIndex)
 
+    /**
+     * The player pressed [button] (a button id or a row action) in the script window [window], whose `event_command` is
+     * [hook]: runs that hook with params `window`, `button` and the window's input text ([values], by input id).
+     * Nothing happens when the hook is not registered or the player is not in the world.
+     */
+    fun scriptWindowAction(characterId: String, hook: String, window: String, button: String, values: Map<String, String>): List<WorldSimulationEvent> {
+        val view = asScriptWorldView()
+        val snapshot = view.getPlayer(characterId) ?: return emptyList()
+        val params = values + mapOf("window" to window, "button" to button)
+        val effects = scripts.registry.executeEventCommand(hook, snapshot, 0, params, view) ?: return emptyList()
+        return effects.flatMap { applyScriptEffect(it) }
+    }
+
     fun submitTextInput(characterId: String, eventId: Int, value: String = "", cancelled: Boolean = false): List<WorldSimulationEvent> =
         submitTextInputImpl(characterId, eventId, value, cancelled)
 
@@ -1353,6 +1366,10 @@ class WorldSimulation(
 
         override fun stateKeys(prefix: String): List<String> =
             scriptState.tailMap(prefix, true).keys.takeWhile { it.startsWith(prefix) }.toList()
+
+        override fun getWorldText(key: String): String? = worldStringVariables[key]
+
+        override fun worldTextKeys(prefix: String): List<String> = worldStringVariables.keys.filter { it.startsWith(prefix) }.sorted()
 
         override fun getSpell(spellId: Int): SpellDefinition? = spells[spellId]
 

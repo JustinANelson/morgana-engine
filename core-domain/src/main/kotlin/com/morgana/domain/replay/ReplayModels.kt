@@ -148,6 +148,12 @@ sealed interface SimInput {
     @Serializable data class SelectDialogueChoice(val characterId: String, val eventId: Int, val choiceIndex: Int) : SimInput {
         override fun applyTo(sim: WorldSimulation) = sim.selectDialogueChoice(characterId, eventId, choiceIndex)
     }
+    /** A press in a script window (see [WorldSimulation.scriptWindowAction]). */
+    @Serializable data class ScriptWindowAction(
+        val characterId: String, val hook: String, val window: String, val button: String, val values: Map<String, String> = emptyMap()
+    ) : SimInput {
+        override fun applyTo(sim: WorldSimulation) = sim.scriptWindowAction(characterId, hook, window, button, values)
+    }
     @Serializable data class SubmitTextInput(val characterId: String, val eventId: Int, val value: String = "", val cancelled: Boolean = false) : SimInput {
         override fun applyTo(sim: WorldSimulation) = sim.submitTextInput(characterId, eventId, value, cancelled)
     }

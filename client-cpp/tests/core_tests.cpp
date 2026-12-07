@@ -10,6 +10,7 @@
 #include "render/PaperdollComposer.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
+#include "ui/PluginWindowLayout.hpp"
 #include "world/MapData.hpp"
 
 #undef NDEBUG
@@ -181,6 +182,51 @@ static void testSkillButtonLabel() {
     assert(world::skillButtonLabel(s) == "Extraord");
     s.shortName = "Fan";
     assert(world::skillButtonLabel(s) == "Fan");
+}
+
+static void testPluginWindowLayout() {
+    const ui::TextMeasure m = [](const std::string& s) { return 8.0f * static_cast<float>(s.size()); };
+    // Word wrap: whole words, long words cut, newlines kept.
+    auto w = ui::wrapText("the silent places are quiet for a reason", 80.0f, m);
+    assert(w.size() == 4 && w[0] == "the silent" && w[2] == "quiet for" && w[3] == "a reason");
+    assert(ui::wrapText("abcdefghijklmnop", 40.0f, m).size() == 4);
+    assert(ui::wrapText("a\nb", 400.0f, m).size() == 2);
+    assert(ui::wrapText("", 100.0f, m).size() == 1);
+
+    // A forum-like window: a header line, many tappable threads, an input and four buttons, on a phone screen.
+    protocol::PluginWindowDto dto;
+    dto.id = "script:forum";
+    dto.title = "The Board";
+    dto.lines = {"Threads, newest first. Tap one to read it."};
+    for (int i = 0; i < 20; ++i) dto.rows.push_back({"Thread " + std::to_string(i), "juno.dat - 3 replies", "open:" + std::to_string(i)});
+    dto.inputs.push_back({"text", "Post", "Say something", "", 200});
+    for (const char* b : {"New thread", "Refresh", "Older", "Newer"}) dto.buttons.push_back({b, b, true});
+    auto L = ui::layoutPluginWindow(dto, 390.0f, 700.0f, 0.0f, m);
+    assert(L.window.w == 374.0f && L.window.h == 560.0f);
+    assert(L.scrollable && L.maxScroll > 0.0f && L.scroll == 0.0f);
+    assert(L.buttons.size() == 4);
+    assert(L.buttons[0].y < L.buttons[3].y || L.buttons[0].y == L.buttons[3].y); // a grid of 3 + 1 at this width
+    assert(L.buttons[3].y > L.buttons[0].y);
+    assert(L.inputs.size() == 1 && L.inputs[0].y + L.inputs[0].h <= L.buttons[0].y);
+    assert(L.content.y + L.content.h <= L.inputs[0].y);
+    assert(!L.tapRows.empty() && L.tapRows.front().action == "open:0");
+    for (const auto& tr : L.tapRows) assert(tr.rect.y >= L.content.y && tr.rect.y + tr.rect.h <= L.content.y + L.content.h + 0.5f);
+    for (const auto& t : L.texts) assert(t.y >= L.content.y && t.x + m(t.text) <= L.content.x + L.content.w + 0.5f);
+
+    // Scrolling to the end shows the last thread; asking for too much is clamped.
+    auto end = ui::layoutPluginWindow(dto, 390.0f, 700.0f, 99999.0f, m);
+    assert(end.scroll == end.maxScroll);
+    assert(end.tapRows.back().action == "open:19");
+    assert(end.tapRows.front().action != "open:0");
+
+    // A short window does not scroll and gives the text area its whole width.
+    protocol::PluginWindowDto small;
+    small.title = "Hi";
+    small.lines = {"one line"};
+    small.rows = {{"Gold", "100", ""}};
+    auto S = ui::layoutPluginWindow(small, 1280.0f, 720.0f, 50.0f, m);
+    assert(!S.scrollable && S.scroll == 0.0f && S.content.w == 560.0f - 32.0f);
+    assert(S.texts.size() == 3 && S.texts[1].text == "Gold" && S.texts[2].x > S.texts[1].x);
 }
 
 static void testCustomHud() {
@@ -784,12 +830,14 @@ static void testWorldStateAndGameplayPackets() {
         "pkt": "s_plugin_window",
         "window": {
             "id": "demo:win", "title": "Plugin",
-            "lines": ["Hello"], "rows": [{"label": "Gold", "value": "100"}],
+            "lines": ["Hello"], "rows": [{"label": "Gold", "value": "100"}, {"label": "Thread", "action": "open:1"}],
             "inputs": [{"id": "qty", "label": "Qty", "hint": "1", "initial": "5", "maxLength": 10}],
             "buttons": [{"id": "ok", "label": "Confirm", "enabled": true}]
         }
     })"), 2310);
     assert(ws.activePluginWindow.has_value() && ws.pluginInputValues.at("qty") == "5");
+    assert(ws.activePluginWindow->rows.size() == 2 && ws.activePluginWindow->rows[0].action.empty() && ws.activePluginWindow->rows[1].action == "open:1");
+    assert(ws.pluginWindowSerial == 1);
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_plugin_window_close", "windowId": "demo:win"})"), 2315);
     assert(!ws.activePluginWindow.has_value());
 
@@ -1433,6 +1481,7 @@ int main() {
     testPaperdollComposer();
     testSkillButtonLabel();
     testCustomHud();
+    testPluginWindowLayout();
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();

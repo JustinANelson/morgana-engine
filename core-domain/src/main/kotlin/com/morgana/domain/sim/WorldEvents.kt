@@ -125,6 +125,12 @@ sealed interface WorldSimulationEvent {
         val label: String = ""
     ) : WorldSimulationEvent
 
+    /** A script opened (or replaced) the window [window] for [characterId] (`world.open_window`); the server shows it. */
+    data class ScriptWindowOpened(val characterId: String, val window: com.morgana.domain.script.ScriptWindow) : WorldSimulationEvent
+
+    /** A script closed its window [name] for [characterId]. */
+    data class ScriptWindowClosed(val characterId: String, val name: String) : WorldSimulationEvent
+
     data class ChatEmitted(
         val channel: String,
         val mapId: Int,

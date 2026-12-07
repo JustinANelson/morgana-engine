@@ -123,6 +123,9 @@ interface ClientSession {
 private val MODERATION_COMMANDS = setOf("kick", "mute", "unmute", "mutes", "ban", "unban", "bans", "report", "reports", "modlog")
 
 /** Population and tick-time samples kept for the admin panel: one a minute, so three hours. */
+/** Id prefix of windows Lua scripts open (`world.open_window`), so they never clash with a Kotlin plugin's `<pluginId>:<name>`. */
+private const val SCRIPT_WINDOW_PREFIX = "script:"
+
 private const val MAX_METRIC_SAMPLES = 180
 
 /** Entity moves are sent to each viewer in one packet every this many ticks. */
@@ -417,6 +420,7 @@ class MorganaWorldCoordinator(
         lastPlayerSent.remove(charId)
         tips.forget(charId)
         pluginWindows.remove(charId)
+        scriptWindowHooks.remove(charId)
         val player = simulation.players[charId]
         if (player != null) {
             persistenceWriter.saveCharacterNow(player)
@@ -1445,16 +1449,24 @@ class MorganaWorldCoordinator(
                 val me = simulation.players[charId] ?: return
                 // Only buttons of a window this server opened for this player, and only enabled ones.
                 val window = pluginWindows[charId]?.get(packet.windowId)
-                val button = window?.buttons?.firstOrNull { it.id == packet.buttonId }
-                if (window != null && button != null && button.enabled) {
+                val pressable = window != null && packet.buttonId.isNotEmpty() &&
+                    (window.buttons.any { it.id == packet.buttonId && it.enabled } || window.rows.any { it.action == packet.buttonId })
+                if (window != null && pressable) {
                     // Keep only the window's own inputs, each cut to its limit.
                     val values = window.inputs.mapNotNull { input -> packet.values[input.id]?.let { input.id to it.take(input.maxLength) } }.toMap()
-                    hookRegistry.dispatchPluginAction(me, packet.windowId, packet.buttonId, values, simulation)
+                    val scriptHook = scriptWindowHooks[charId]?.get(packet.windowId)
+                    if (scriptHook != null) {
+                        dispatchEvents(runInput(SimInput.ScriptWindowAction(charId, scriptHook, packet.windowId.removePrefix(SCRIPT_WINDOW_PREFIX), packet.buttonId, values)))
+                    } else {
+                        hookRegistry.dispatchPluginAction(me, packet.windowId, packet.buttonId, values, simulation)
+                    }
                 }
             }
             is ClientPacket.PluginWindowClosed -> {
                 val me = simulation.players[charId] ?: return
-                if (pluginWindows[charId]?.remove(packet.windowId) != null) hookRegistry.dispatchPluginWindowClosed(me, packet.windowId, simulation)
+                if (pluginWindows[charId]?.remove(packet.windowId) != null && scriptWindowHooks[charId]?.remove(packet.windowId) == null) {
+                    hookRegistry.dispatchPluginWindowClosed(me, packet.windowId, simulation)
+                }
             }
             else -> {}
         }
@@ -1462,6 +1474,27 @@ class MorganaWorldCoordinator(
 
     /** The plugin windows currently open for each character (what the server sent and has not closed), keyed by character id. */
     private val pluginWindows: MutableMap<String, MutableMap<String, PluginWindowDto>> = HashMap()
+
+    /** For windows a Lua script opened (`world.open_window`, ids `script:<name>`): the `event_command` each one's presses run. */
+    private val scriptWindowHooks: MutableMap<String, MutableMap<String, String>> = HashMap()
+
+    /** Shows a script's window with the standard plugin window; a press comes back as [SimInput.ScriptWindowAction]. */
+    private fun openScriptWindow(characterId: String, window: com.morgana.domain.script.ScriptWindow) {
+        val dto = PluginWindowDto(
+            id = SCRIPT_WINDOW_PREFIX + window.name,
+            title = window.title,
+            lines = window.lines,
+            rows = window.rows.map { com.morgana.protocol.PluginWindowRow(it.label, it.value, it.action) },
+            buttons = window.buttons.map { com.morgana.protocol.PluginWindowButton(it.id, it.label, it.enabled) },
+            inputs = window.inputs.map { com.morgana.protocol.PluginWindowInput(it.id, it.label, it.hint, it.initial, it.maxLength) }
+        )
+        val problem = dto.problem()
+        if (problem != null) {
+            org.slf4j.LoggerFactory.getLogger("ScriptWindow").warn("Script window {} for {} not shown: {}", dto.id, characterId, problem)
+            return
+        }
+        if (openPluginWindow(characterId, dto)) scriptWindowHooks.getOrPut(characterId) { HashMap() }[dto.id] = window.hook
+    }
 
     private fun supportsPluginUi(characterId: String): Boolean {
         val session = sessionByCharacterId[characterId] ?: return false
@@ -3394,6 +3427,11 @@ class MorganaWorldCoordinator(
                     sessionByCharacterId[ev.characterId]?.send(
                         ServerPacket.ShowPicture(ev.pictureId, ev.title, ev.durationTicks)
                     )
+                }
+                is WorldSimulationEvent.ScriptWindowOpened -> openScriptWindow(ev.characterId, ev.window)
+                is WorldSimulationEvent.ScriptWindowClosed -> {
+                    val id = SCRIPT_WINDOW_PREFIX + ev.name
+                    if (closePluginWindow(ev.characterId, id)) scriptWindowHooks[ev.characterId]?.remove(id)
                 }
                 is WorldSimulationEvent.ChatEmitted -> {
                     val ch = runCatching { ChatChannel.valueOf(ev.channel) }.getOrDefault(ChatChannel.SYSTEM)

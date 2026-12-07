@@ -362,6 +362,7 @@ struct MailMessage {
 struct PluginWindowRow {
     std::string label;
     std::string value;
+    std::string action; // non-empty: the row can be tapped, sending a PluginAction with this as its button id
 };
 
 struct PluginWindowInput {

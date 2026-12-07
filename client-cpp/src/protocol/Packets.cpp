@@ -1384,7 +1384,7 @@ ServerPacket decodeServerJson(const std::string& payload) {
             }
             if (jw.contains("rows") && jw["rows"].is_array()) {
                 for (const auto& jr : jw["rows"]) {
-                    p.window.rows.push_back(PluginWindowRow{jr.value("label", ""), jr.value("value", "")});
+                    p.window.rows.push_back(PluginWindowRow{jr.value("label", ""), jr.value("value", ""), jr.value("action", "")});
                 }
             }
             if (jw.contains("buttons") && jw["buttons"].is_array()) {

@@ -96,6 +96,7 @@ add_library(morgana_core STATIC
     src/render/PaperdollComposer.cpp
     src/state/WorldState.cpp
     src/ui/CustomHud.cpp
+    src/ui/PluginWindowLayout.cpp
     src/world/MapData.cpp
 )
 target_include_directories(morgana_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -152,7 +153,7 @@ else()
 endif()
 
 target_compile_definitions(morgana_client PRIVATE
-    MORGANA_CLIENT_VERSION="0.34.0"
+    MORGANA_CLIENT_VERSION="0.35.0"
     MORGANA_BUILD_SHA="${MORGANA_GIT_SHA}"
 )
 target_include_directories(morgana_client PRIVATE
