@@ -278,6 +278,64 @@ void MapRenderer::drawStandingCards(
         if (groundWorld > untilWorldY) break;
         const auto* cell = map.cellAt(c.x, c.y);
         if (!cell) continue;
+        // Your own character behind a raised wall or prop sees through it.
+        const bool behind = extras.hasFocusEntity &&
+            std::abs(static_cast<float>(c.x) - extras.focusTileX) <= 1.25f &&
+            extras.focusTileY <= static_cast<float>(c.anchor) + 0.01f;
+        if (c.flags & StandingProps::kWallTop) {
+            // The lid of a wall: the cell's tile as a flat quad lifted to the face's height over the row it covers.
+            const auto& opt = cell->layers[static_cast<int>(world::MapLayer::GROUND)];
+            if (!opt.has_value()) continue;
+            SDL_FRect src{};
+            SDL_Texture* tex = tileSource(*opt, ts, nowMs, src);
+            if (!tex) continue;
+            float tw = 1.0f, th = 1.0f;
+            SDL_GetTextureSize(tex, &tw, &th);
+            const float lift = static_cast<float>(standing_.wallFaceRows) * ts * scale;
+            const float fl = (c.x * ts - camX) * scale, fr = ((c.x + 1) * ts - camX) * scale;
+            const float ft = (c.anchor * ts - camY) * scale, fb = ((c.anchor + 1) * ts - camY) * scale;
+            const bool faded = behind && extras.focusTileY >= static_cast<float>(c.anchor - standing_.wallFaceRows) - 2.5f;
+            const float a = faded ? 0.45f : 1.0f;
+            const int quad[6] = {0, 1, 2, 0, 2, 3};
+            // The side of the block, where the wall ends left or right and that side faces the camera: the same tile,
+            // shaded, as a vertical plane from the ground up to the lid.
+            const auto isWallCell = [&](int x, int y) {
+                return (standing_.flagsAt(x, y) & (StandingProps::kWallTop | StandingProps::kWallFace)) != 0;
+            };
+            for (int side = 0; side < 2; ++side) {
+                const int nx = side == 0 ? c.x - 1 : c.x + 1;
+                if (isWallCell(nx, c.y)) continue;
+                const float ex = side == 0 ? fl : fr;
+                float ax = 0.0f, ay = 0.0f;
+                proj.project(ex, fb, ax, ay);
+                if (side == 0 ? ax <= proj.screenPivotX : ax >= proj.screenPivotX) continue; // facing away
+                SDL_Vertex sv[4]{};
+                const float sy[4] = {ft, fb, fb, ft};
+                const float sh[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+                for (int k = 0; k < 4; ++k) {
+                    proj.project(ex, sy[k], sv[k].position.x, sv[k].position.y);
+                    sv[k].position.y -= lift * proj.scaleAt(sy[k]) * sh[k];
+                    sv[k].color = SDL_FColor{0.58f, 0.58f, 0.64f, a};
+                    // The tile's columns run up the side, its rows along it.
+                    sv[k].tex_coord = SDL_FPoint{(src.x + src.w * (sh[k] > 0.5f ? 0.0f : 1.0f)) / tw,
+                                                 (src.y + src.h * (k == 1 || k == 2 ? 1.0f : 0.0f)) / th};
+                }
+                SDL_RenderGeometry(renderer, tex, sv, 4, quad, 6);
+            }
+            SDL_Vertex v[4]{};
+            const float fx[4] = {fl, fr, fr, fl};
+            const float fy[4] = {ft, ft, fb, fb};
+            const float u[4] = {src.x, src.x + src.w, src.x + src.w, src.x};
+            const float w[4] = {src.y, src.y, src.y + src.h, src.y + src.h};
+            for (int k = 0; k < 4; ++k) {
+                proj.project(fx[k], fy[k], v[k].position.x, v[k].position.y);
+                v[k].position.y -= lift * proj.scaleAt(fy[k]);
+                v[k].color = SDL_FColor{1.0f, 1.0f, 1.0f, a};
+                v[k].tex_coord = SDL_FPoint{u[k] / tw, w[k] / th};
+            }
+            SDL_RenderGeometry(renderer, tex, v, 4, quad, 6);
+            continue;
+        }
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         const float bottom = static_cast<float>(c.anchor - c.y) * ts * scale;
         proj.uprightRect((c.x * ts - camX) * scale, ((c.x + 1) * ts - camX) * scale, (groundWorld - camY) * scale,
@@ -287,12 +345,9 @@ void MapRenderer::drawStandingCards(
         if (r <= l || b <= t) continue;
         const SDL_FRect dst{l, t, r - l, b - t};
         // A character behind the prop sees through it, as under a flat canopy.
-        const bool faded = extras.hasFocusEntity &&
-            std::abs(static_cast<float>(c.x) - extras.focusTileX) <= 1.25f &&
-            extras.focusTileY <= static_cast<float>(c.anchor) + 0.01f &&
-            extras.focusTileY >= static_cast<float>(c.y) - 1.75f;
-        auto drawLayers = [&](const world::MapLayer* layers) {
-            for (int i = 0; i < 2; ++i) {
+        const bool faded = behind && extras.focusTileY >= static_cast<float>(c.y) - 1.75f;
+        auto drawLayers = [&](const world::MapLayer* layers, int count) {
+            for (int i = 0; i < count; ++i) {
                 const auto& opt = cell->layers[static_cast<int>(layers[i])];
                 if (!opt.has_value()) continue;
                 SDL_FRect src{};
@@ -303,8 +358,12 @@ void MapRenderer::drawStandingCards(
                 if (faded) SDL_SetTextureAlphaMod(tex, 255);
             }
         };
-        if (c.flags & StandingProps::kMaskStands) drawLayers(kMaskLayers);
-        if (c.flags & StandingProps::kFringeStands) drawLayers(kFringeLayers);
+        if (c.flags & StandingProps::kWallFace) {
+            static constexpr world::MapLayer kGroundLayer[] = {world::MapLayer::GROUND};
+            drawLayers(kGroundLayer, 1);
+        }
+        if (c.flags & StandingProps::kMaskStands) drawLayers(kMaskLayers, 2);
+        if (c.flags & StandingProps::kFringeStands) drawLayers(kFringeLayers, 2);
     }
 }
 
@@ -922,7 +981,7 @@ void MapRenderer::renderFlat(
     const bool withCards = proj && standingMap_ == &map;
     if (withCards) {
         const int cy1 = std::min(map.height - 1, y1 + 10);
-        for (int ty = y0; ty <= cy1; ++ty) {
+        for (int ty = std::max(0, y0 - standing_.wallFaceRows); ty <= cy1; ++ty) {
             for (int tx = x0; tx <= x1; ++tx) {
                 const std::uint8_t f = standing_.flagsAt(tx, ty);
                 if (f) cards.push_back(StandingCard{tx, ty, standing_.anchorAt(tx, ty), f});

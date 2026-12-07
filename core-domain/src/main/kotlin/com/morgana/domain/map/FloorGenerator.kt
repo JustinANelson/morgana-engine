@@ -415,7 +415,12 @@ object FloorGeneration {
         }
         val map = template.copy(
             id = mapId, width = w, height = h, cells = cells, npcSpawns = spawns, generator = null,
-            neighbors = MapNeighborLinks(), isIndoors = true
+            neighbors = MapNeighborLinks(), isIndoors = true,
+            walls = when {
+                ws != null -> MapWalls(ws.faceRows)
+                g.wallFaceTile != null -> MapWalls(1)
+                else -> template.walls
+            }
         )
         return GeneratedFloor(map, entryX, entryY, stairsX, stairsY, rooms, exitRoom, loot)
     }

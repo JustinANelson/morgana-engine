@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "seed": 4208861222,
-    "contentFingerprint": "3650a29a182e5013",
+    "contentFingerprint": "3b872fab27e9363c",
     "inputs": [
         {
             "_type": "com.morgana.domain.replay.SimInput.SpawnPlayer",

@@ -53,7 +53,9 @@ private class PackedMapSurrogate(
     val instanceOwner: com.morgana.domain.map.InstanceOwner = com.morgana.domain.map.InstanceOwner.PARTY,
     val scaling: com.morgana.domain.map.InstanceScaling? = null,
     val worldX: Int? = null,
-    val worldY: Int? = null
+    val worldY: Int? = null,
+    /** How walls are drawn by a tilted camera (older peers ignore it). */
+    val walls: com.morgana.domain.map.MapWalls? = null
 )
 
 /**
@@ -97,7 +99,8 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
             zoneId = map.zoneId, instanced = map.instanced,
             neighbors = map.neighbors, palette = palette, runs = runs, npcSpawns = map.npcSpawns,
             eventIds = map.eventIds, schemaVersion = map.schemaVersion, generator = map.generator,
-            instanceOwner = map.instanceOwner, scaling = map.scaling, worldX = map.worldX, worldY = map.worldY
+            instanceOwner = map.instanceOwner, scaling = map.scaling, worldX = map.worldX, worldY = map.worldY,
+            walls = map.walls
         )
     }
 
@@ -133,7 +136,8 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
                 zoneId = p.zoneId, instanced = p.instanced,
                 neighbors = p.neighbors, cells = cells, npcSpawns = p.npcSpawns, eventIds = p.eventIds,
                 schemaVersion = p.schemaVersion, generator = p.generator,
-                instanceOwner = p.instanceOwner, scaling = p.scaling, worldX = p.worldX, worldY = p.worldY
+                instanceOwner = p.instanceOwner, scaling = p.scaling, worldX = p.worldX, worldY = p.worldY,
+                walls = p.walls
             )
         } catch (e: IllegalArgumentException) {
             bad(e.message ?: "rejected by map rules")

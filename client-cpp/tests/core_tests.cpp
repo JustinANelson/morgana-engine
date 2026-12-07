@@ -274,6 +274,27 @@ static void testStandingProps() {
     assert(sp2.anchorAt(0, 4) == 4 && sp2.anchorAt(0, 3) == 4 && sp2.anchorAt(0, 2) == 4);
     assert(sp2.anchorAt(0, 1) == 1 && sp2.anchorAt(0, 0) == 1);
 
+    // Walls (faceRows 2): a 1 x 7 column, wall on rows 0-4 and floor on 5-6. Rows 3-4 are the face (base 4), rows 0-2
+    // are tops lifted onto it (covering rows 2-4). Without `walls` nothing about them stands.
+    world::MapDefinition wm;
+    wm.width = 1; wm.height = 7; wm.tileSize = 32;
+    wm.cells.resize(7);
+    const int GR = static_cast<int>(world::MapLayer::GROUND);
+    for (int y = 0; y < 7; ++y) { wm.cells[static_cast<std::size_t>(y)].layers[GR] = t; wm.cells[static_cast<std::size_t>(y)].blocked = y < 5; }
+    assert(render::StandingProps::compute(wm).flagsAt(0, 3) == 0);
+    wm.wallFaceRows = 2;
+    const auto sw = render::StandingProps::compute(wm);
+    assert(sw.wallFaceRows == 2);
+    assert(sw.flagsAt(0, 4) == render::StandingProps::kWallFace && sw.anchorAt(0, 4) == 4);
+    assert(sw.flagsAt(0, 3) == render::StandingProps::kWallFace && sw.anchorAt(0, 3) == 4);
+    for (int y = 0; y <= 2; ++y) assert(sw.flagsAt(0, y) == render::StandingProps::kWallTop && sw.anchorAt(0, y) == y + 2);
+    assert(sw.flagsAt(0, 5) == 0 && sw.flagsAt(0, 6) == 0);
+    // A blocked cell with a MASK tile is a prop footprint, not wall.
+    wm.cells[4].layers[MASK] = t;
+    const auto sw2 = render::StandingProps::compute(wm);
+    assert(sw2.flagsAt(0, 4) == render::StandingProps::kMaskStands);
+    assert(sw2.flagsAt(0, 3) == render::StandingProps::kWallTop); // its base is no longer wall
+
     // The upright card: on the ground line, full height (not squashed by c), scaled by depth like a character.
     render::TiltProjection p;
     p.t = 0.85f; p.c = 0.7f; p.screenH = 720.0f;

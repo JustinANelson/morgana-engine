@@ -49,6 +49,39 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
             }
         }
     }
+    // Walls: faces stand on their base, tops are lifted onto them.
+    const int faceRows = map.wallFaceRows;
+    out.wallFaceRows = faceRows > 0 ? std::min(faceRows, 3) : 0;
+    if (out.wallFaceRows > 0) {
+        const auto isWall = [&](int x, int y) {
+            const auto* c = map.cellAt(x, y);
+            return c && c->blocked && c->layers[static_cast<int>(world::MapLayer::GROUND)].has_value() &&
+                   !c->layers[static_cast<int>(world::MapLayer::MASK_1)].has_value() &&
+                   !c->layers[static_cast<int>(world::MapLayer::MASK_2)].has_value();
+        };
+        for (int y = 0; y < out.height; ++y) {
+            for (int x = 0; x < out.width; ++x) {
+                if (!isWall(x, y)) continue;
+                const auto i = idx(x, y);
+                // A face when one of the F cells below it (itself included) is the base: wall all the way down to it,
+                // and open floor (inside the map) right below the base.
+                int base = -1;
+                for (int d = 0; d < out.wallFaceRows; ++d) {
+                    const int by = y + d;
+                    if (by >= out.height || !isWall(x, by)) break;
+                    if (by + 1 < out.height && !isWall(x, by + 1) && !map.isBlocked(x, by + 1)) { base = by; break; }
+                }
+                if (base >= 0) {
+                    out.anchorRow[i] = base;
+                    out.flags[i] |= kWallFace;
+                } else {
+                    out.anchorRow[i] = y + out.wallFaceRows;
+                    out.flags[i] |= kWallTop;
+                }
+            }
+        }
+    }
+
     // Spread to joined fringe tiles that have no footprint of their own (a canopy wider than its trunk).
     constexpr int kDx[4] = {-1, 1, 0, 0};
     constexpr int kDy[4] = {0, 0, -1, 1};

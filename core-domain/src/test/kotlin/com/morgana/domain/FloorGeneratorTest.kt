@@ -156,6 +156,8 @@ class FloorGeneratorTest {
                 assertEquals(a.loot, b.loot, where)
                 assertEquals(FloorGeneration.generate(dressed, 1_000_000, seed).map, b.map, "$where: the same seed dresses a floor the same way")
                 val m = b.map
+                assertEquals(com.morgana.domain.map.MapWalls(set.faceRows), m.walls, "$where: a wall set marks the floor's walls")
+                assertEquals(null, a.map.walls, "$where: plain walls lie flat")
                 fun floorAt(x: Int, y: Int) = m.isInBounds(x, y) && m.getCell(x, y)!!.attribute != TileAttribute.Blocked
                 val used = HashSet<Int>()
                 for (y in 0 until m.height) for (x in 0 until m.width) {

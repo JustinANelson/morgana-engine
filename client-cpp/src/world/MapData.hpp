@@ -121,6 +121,8 @@ struct MapDefinition {
     std::string moral = "SAFE_ZONE"; // MapMoral: SAFE_ZONE, OPEN_PVP, ARENA, INSTANCED_DUNGEON, ...
     std::vector<MapLight> lights;
     std::vector<MapCell> cells;
+    /** `walls.faceRows`: how many rows of a wall are its face (1 to 3), so a tilted camera can raise walls; 0 = flat. */
+    int wallFaceRows = 0;
 
     bool operator==(const MapDefinition&) const = default;
     const MapCell* cellAt(int x, int y) const;

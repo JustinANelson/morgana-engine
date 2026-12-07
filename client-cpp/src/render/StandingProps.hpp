@@ -19,11 +19,20 @@ namespace morgana::render {
  *   as that row is not above them.
  * - Every other FRINGE tile (an awning over a road, an arch with no footprint) stays on the ground.
  *
+ * Walls (only on a map with `walls`, [world::MapDefinition::wallFaceRows] F): a blocked cell whose only tile is on
+ * GROUND is wall. The face is the wall cell with open floor right below it and the wall cells above it, F rows in all:
+ * they stand on the base's front edge like a prop. Every other wall cell is a wall top, lifted to the face's height and
+ * moved F rows nearer, so the tops sit on the face like the lid of a box.
+ *
  * Pure and cheap (one pass and a flood fill); [MapRenderer] keeps one per map revision.
  */
 struct StandingProps {
     static constexpr std::uint8_t kMaskStands = 1;   // the cell's MASK tiles stand (it is a footprint)
     static constexpr std::uint8_t kFringeStands = 2; // the cell's FRINGE tiles stand
+    static constexpr std::uint8_t kWallFace = 4;     // a wall face: its GROUND tile stands
+    static constexpr std::uint8_t kWallTop = 8;      // a wall top: its GROUND tile is lifted (anchorRow: the row it covers)
+
+    int wallFaceRows = 0; // the map's face height in rows; 0 when its walls lie flat
 
     int width = 0;
     int height = 0;

@@ -259,6 +259,11 @@ object ContentValidator {
             if (game.arena?.mapId == m.id && !m.instanced) {
                 error(col, m.id, "/instanced", "arena_not_instanced", "The arena map must be instanced so every match gets its own copy")
             }
+            m.walls?.let { w ->
+                if (w.faceRows !in com.morgana.domain.map.MapWalls.FACE_ROWS) {
+                    error(col, m.id, "/walls/faceRows", "out_of_range", "faceRows must be 1 to 3")
+                }
+            }
             m.scaling?.let { s ->
                 if (!m.instanced) error(col, m.id, "/scaling", "scaling_not_instanced", "scaling only means something on an instanced map")
                 if (s.maxMembers !in 1..50) error(col, m.id, "/scaling/maxMembers", "out_of_range", "maxMembers must be 1 to 50")

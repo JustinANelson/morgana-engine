@@ -347,7 +347,12 @@ data class MapDefinition(
      * or both null. Maps that touch along an edge are walked between without a warp (see [WorldLayout]).
      */
     val worldX: Int? = null,
-    val worldY: Int? = null
+    val worldY: Int? = null,
+    /**
+     * How the map's walls are drawn, so a client with a tilted camera can raise them (see [MapWalls]). Generated floors
+     * with a wall face set it themselves; null (default): walls lie flat like any tile.
+     */
+    val walls: MapWalls? = null
 ) {
     init {
         require(width in 5..256) { "Map width must be between 5 and 256 (got $width)" }
@@ -422,6 +427,18 @@ data class MapDefinition(
  * A monster is rescaled when more players arrive only while it is untouched (full life, no target); the dungeon grows
  * with the party and never shrinks mid-run. Pure arithmetic in [scaleFor].
  */
+/**
+ * The walls of a map drawn the RPG Maker way: every blocked cell whose only tile is on GROUND is wall, a wall cell with
+ * open floor right below it is the base of its face, and the [faceRows] wall cells from the base up are the face (the
+ * rest are wall tops). A client with a tilted camera stands the face up and lifts the tops to the face's height.
+ */
+@Serializable
+data class MapWalls(val faceRows: Int = 2) {
+    companion object {
+        val FACE_ROWS = 1..3
+    }
+}
+
 @Serializable
 data class InstanceScaling(
     val hpPercentPerMember: Int = 60,
