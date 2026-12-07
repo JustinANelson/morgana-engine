@@ -249,7 +249,7 @@ internal fun WorldSimulation.eventConditionHolds(player: CharacterState, conditi
             QuestCheck.READY_TO_COMPLETE -> {
                 val def = quests[condition.targetId]
                 state?.status == QuestStatus.IN_PROGRESS && def != null &&
-                    def.objectives.indices.all { state.objectiveCounts.getOrElse(it) { 0 } >= def.objectives[it].requiredCount }
+                    def.objectives.indices.all { effectiveObjectiveCount(player, state, def, it) >= def.objectives[it].requiredCount }
             }
         }
     }
@@ -526,10 +526,15 @@ internal fun WorldSimulation.runEventSteps(
                 val previous = player.quests[cmd.questId]
                 val coolingDown = qDef != null && qDef.cooldownTicks > 0L && previous != null && previous.status == QuestStatus.COMPLETED && !questReady(qDef, previous)
                 if (qDef != null && !coolingDown && (previous == null || qDef.repeatable)) {
+                    val initialCounts = qDef.objectives.map { obj ->
+                        if (obj.type == QuestObjectiveType.COLLECT_ITEM) {
+                            player.inventory.totalCountOf(obj.targetId).coerceAtMost(obj.requiredCount)
+                        } else 0
+                    }
                     val qState = PlayerQuestState(
                         questId = qDef.id,
                         status = QuestStatus.IN_PROGRESS,
-                        objectiveCounts = List(qDef.objectives.size) { 0 }
+                        objectiveCounts = initialCounts
                     )
                     val updated = player.copy(quests = player.quests + (qDef.id to qState))
                     players[characterId] = updated
@@ -698,6 +703,21 @@ internal fun WorldSimulation.advanceQuestProgress(
     }
 }
 
+internal fun WorldSimulation.effectiveObjectiveCount(
+    player: CharacterState,
+    state: PlayerQuestState,
+    def: com.morgana.domain.event.QuestDefinition,
+    index: Int
+): Int {
+    val recorded = state.objectiveCounts.getOrElse(index) { 0 }
+    val obj = def.objectives.getOrNull(index) ?: return recorded
+    return if (obj.type == QuestObjectiveType.COLLECT_ITEM) {
+        maxOf(recorded, player.inventory.totalCountOf(obj.targetId))
+    } else {
+        recorded
+    }
+}
+
 internal fun WorldSimulation.completeQuestIfEligible(
     characterId: String,
     questId: Int,
@@ -711,7 +731,7 @@ internal fun WorldSimulation.completeQuestIfEligible(
     // Verify all objectives satisfied
     for (i in qDef.objectives.indices) {
         val required = qDef.objectives[i].requiredCount
-        val current = qState.objectiveCounts.getOrElse(i) { 0 }
+        val current = effectiveObjectiveCount(player, qState, qDef, i)
         if (current < required) return
     }
 

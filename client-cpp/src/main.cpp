@@ -739,7 +739,7 @@ struct AppContext {
             if (!ne.alive) continue;
             const float d = std::hypot(ne.visX - localTileX, ne.visY - localTileY);
             if (!isHostileKind(ne)) {
-                if (d <= 1.8f) {
+                if (d <= 2.2f) {
                     if (auto nit = npcCatalog.find(ne.npcId); nit != npcCatalog.end()) {
                         if (nit->second.behavior == "SHOP" || nit->second.behavior == "VENDOR") return "shop";
                     }
@@ -6142,8 +6142,8 @@ struct AppContext {
                         render::ui::drawFantasyPanel(renderer, SDL_FRect{offX, offY, offW, 18.0f}, 48, 16, 20, 225, false);
                         SDL_SetRenderDrawColor(renderer, 255, 145, 145, 255);
                         drawScaledDebugText(renderer, offX + 12.0f, offY + 5.0f, 1.0f, online ? "Reconnecting..." : "Offline Mode");
-                    } else if (!modalOpen && !touchControlsVisible && sh >= 480 && !worldState.quests.empty()) {
-                        // Compact Pinned Quest Tracker (up to 2 active quests)
+                    } else if (!modalOpen && !inventoryOpen && !characterOpen && !questsOpen && sh >= 420 && !worldState.quests.empty()) {
+                        // Compact Pinned Quest Tracker (up to 2 active quests on desktop, 1 on touch)
                         std::vector<const protocol::PlayerQuestState*> activeQs;
                         for (const auto& [_, qs] : worldState.quests) {
                             if (qs.status != "COMPLETED") activeQs.push_back(&qs);
@@ -6152,10 +6152,23 @@ struct AppContext {
                             std::sort(activeQs.begin(), activeQs.end(), [](const auto* a, const auto* b) {
                                 return a->questId < b->questId;
                             });
-                            const float qtW = std::max(badgeW, 196.0f);
-                            const float qtX = static_cast<float>(sw) - qtW - 16.0f;
-                            const float qtY = badgeY + 26.0f;
-                            const int showCount = std::min(2, static_cast<int>(activeQs.size()));
+                            float qtW = std::max(badgeW, 196.0f);
+                            float qtX = static_cast<float>(sw) - qtW - 16.0f;
+                            float qtY = badgeY + 26.0f;
+                            int showCount = std::min(2, static_cast<int>(activeQs.size()));
+                            if (touchControlsVisible) {
+                                int partyRows = 0;
+                                if (online && worldState.party.has_value()) {
+                                    for (const auto& cid : worldState.party->memberCharacterIds) {
+                                        if (cid != worldState.localCharacterId) ++partyRows;
+                                    }
+                                    partyRows = std::min(4, partyRows);
+                                }
+                                qtW = 204.0f;
+                                qtX = 10.0f;
+                                qtY = 10.0f + kPhoneStripH + 4.0f + static_cast<float>(partyRows) * 29.0f;
+                                showCount = 1;
+                            }
                             int totalRows = 0;
                             for (int qi = 0; qi < showCount; ++qi) {
                                 ++totalRows;
@@ -6165,16 +6178,24 @@ struct AppContext {
                                 }
                             }
                             const float qtH = 26.0f + static_cast<float>(totalRows) * 15.0f;
-                            render::ui::drawFantasyPanel(renderer, SDL_FRect{qtX, qtY, qtW, qtH}, 12, 16, 26, 205, true);
+                            drawWindowPanel(renderer, SDL_FRect{qtX, qtY, qtW, qtH}, 205);
                             SDL_SetRenderDrawColor(renderer, 250, 218, 120, 255);
-                            drawScaledDebugText(renderer, qtX + 10.0f, qtY + 7.0f, 1.0f, "Active Quests");
+                            drawScaledDebugText(renderer, qtX + 10.0f, qtY + 7.0f, 1.0f, touchControlsVisible ? "Quest" : "Active Quests");
                             float rowY = qtY + 24.0f;
                             for (int qi = 0; qi < showCount; ++qi) {
                                 const auto* qs = activeQs[static_cast<std::size_t>(qi)];
                                 const auto qit = questCatalog.find(qs->questId);
                                 std::string qTitle = (qit != questCatalog.end()) ? qit->second.name : ("Quest #" + std::to_string(qs->questId));
+                                bool allDone = false;
+                                if (qit != questCatalog.end() && !qit->second.objectives.empty()) {
+                                    allDone = true;
+                                    for (std::size_t oi = 0; oi < qit->second.objectives.size(); ++oi) {
+                                        const int c = (oi < qs->objectiveCounts.size()) ? qs->objectiveCounts[oi] : 0;
+                                        if (c < qit->second.objectives[oi].requiredCount) { allDone = false; break; }
+                                    }
+                                }
                                 if (qTitle.size() > 24) qTitle = qTitle.substr(0, 21) + "...";
-                                SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
+                                SDL_SetRenderDrawColor(renderer, allDone ? 120 : 238, allDone ? 245 : 244, allDone ? 165 : 255, 255);
                                 drawScaledDebugText(renderer, qtX + 10.0f, rowY, 1.0f, qTitle);
                                 rowY += 15.0f;
                                 if (qit != questCatalog.end()) {
@@ -6182,10 +6203,11 @@ struct AppContext {
                                     for (int oi = 0; oi < objCount; ++oi) {
                                         const int cur = (static_cast<std::size_t>(oi) < qs->objectiveCounts.size()) ? qs->objectiveCounts[static_cast<std::size_t>(oi)] : 0;
                                         const int req = qit->second.objectives[static_cast<std::size_t>(oi)].requiredCount;
+                                        const bool objDone = (cur >= req);
                                         std::string objLine = "- " + qit->second.objectives[static_cast<std::size_t>(oi)].description;
                                         const std::string prog = " (" + std::to_string(cur) + "/" + std::to_string(req) + ")";
                                         if (objLine.size() + prog.size() > 26) objLine = objLine.substr(0, 26 - prog.size() - 3) + "...";
-                                        SDL_SetRenderDrawColor(renderer, 175, 198, 230, 255);
+                                        SDL_SetRenderDrawColor(renderer, objDone ? 120 : 175, objDone ? 240 : 198, objDone ? 155 : 230, 255);
                                         drawScaledDebugText(renderer, qtX + 14.0f, rowY, 1.0f, objLine + prog);
                                         rowY += 15.0f;
                                     }
@@ -6198,7 +6220,7 @@ struct AppContext {
 
             // Quest Log Panel
             if (questsOpen) {
-                drawPanel(renderer, questRect, 14, 18, 30, 238);
+                drawWindowPanel(renderer, questRect, 248);
                 SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
                 drawScaledDebugText(renderer, questRect.x + 14.0f, questRect.y + 14.0f, 1.0f, "Quest Log");
                 drawPanel(renderer, questCloseRect, 50, 34, 42, 235);
@@ -6223,8 +6245,17 @@ struct AppContext {
                         const auto qit = questCatalog.find(qs->questId);
                         const std::string qname = (qit != questCatalog.end()) ? qit->second.name : ("Quest #" + std::to_string(qs->questId));
                         const bool done = (qs->status == "COMPLETED");
-                        SDL_SetRenderDrawColor(renderer, done ? 120 : 250, done ? 235 : 215, done ? 150 : 105, 255);
-                        drawScaledDebugText(renderer, questRect.x + 14.0f, qy, 1.0f, (done ? "[Done] " : "[Active] ") + qname);
+                        bool ready = false;
+                        if (!done && qit != questCatalog.end() && !qit->second.objectives.empty()) {
+                            ready = true;
+                            for (std::size_t oi = 0; oi < qit->second.objectives.size(); ++oi) {
+                                const int c = (oi < qs->objectiveCounts.size()) ? qs->objectiveCounts[oi] : 0;
+                                if (c < qit->second.objectives[oi].requiredCount) { ready = false; break; }
+                            }
+                        }
+                        SDL_SetRenderDrawColor(renderer, (done || ready) ? 120 : 250, (done || ready) ? 235 : 215, (done || ready) ? 150 : 105, 255);
+                        const std::string tag = done ? "[Done] " : (ready ? "[Ready] " : "[Active] ");
+                        drawScaledDebugText(renderer, questRect.x + 14.0f, qy, 1.0f, tag + qname);
                         qy += 16.0f;
                         if (!done && qit != questCatalog.end()) {
                             for (std::size_t oi = 0; oi < qit->second.objectives.size(); ++oi) {

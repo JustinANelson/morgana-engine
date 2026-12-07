@@ -378,7 +378,6 @@ internal fun WorldSimulation.pickupGroundItemImpl(characterId: String): List<Wor
         currentPlayer = currentPlayer.copy(inventory = mut.updatedInventory)
         dirtyMaps.add(mapId)
         pickedTotals[itemDef.id] = (pickedTotals[itemDef.id] ?: 0) + mut.addedAmount
-        advanceQuestProgress(characterId, QuestObjectiveType.COLLECT_ITEM, itemDef.id, mut.addedAmount, out)
     }
 
     if (pickedTotals.isEmpty()) {
@@ -386,6 +385,10 @@ internal fun WorldSimulation.pickupGroundItemImpl(characterId: String): List<Wor
     }
 
     players[characterId] = currentPlayer
+    for ((itemId, qty) in pickedTotals) {
+        advanceQuestProgress(characterId, QuestObjectiveType.COLLECT_ITEM, itemId, qty, out)
+    }
+    currentPlayer = players[characterId] ?: currentPlayer
     for (mapId in dirtyMaps) {
         out.add(WorldSimulationEvent.GroundItemsChanged(mapId, mapGroundItems[mapId]?.toList().orEmpty()))
     }

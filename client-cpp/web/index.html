@@ -852,13 +852,15 @@
           applyButtonVisual(btn, info.icon, info.l || `S${i + 1}`, info.cd || 0, info.req || 0);
         });
         btnTgt.classList.toggle('has-target', !!data.tgt);
-        // One context button: Talk / Shop / Loot / Use near things to interact with, Target near enemies, dimmed Use when idle.
-        contextAction = data.ctx || 'use';
+        // One context button: Talk / Shop / Loot / Use near things to interact with, Target near enemies; hidden when idle.
+        contextAction = data.ctx || 'idle';
+        const showCtx = contextAction !== 'idle';
+        btnUse.style.display = showCtx ? 'flex' : 'none';
         btnUse.classList.toggle('ctx-tgt', contextAction === 'tgt');
         btnUse.classList.toggle('ctx-talk', contextAction === 'talk');
         btnUse.classList.toggle('ctx-shop', contextAction === 'shop');
         btnUse.classList.toggle('ctx-loot', contextAction === 'loot');
-        btnUse.classList.toggle('ctx-idle', contextAction === 'idle');
+        btnUse.classList.toggle('ctx-idle', false);
         btnUse.classList.toggle('has-target', contextAction === 'tgt' && !!data.tgt);
         const ctxIco = btnUse.querySelector('.tgt-ico');
         if (ctxIco) ctxIco.style.display = contextAction === 'tgt' ? '' : 'none';
