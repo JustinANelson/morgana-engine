@@ -13,7 +13,7 @@ stale_after: 2027-05-13T00:00:00Z
 
 The `ignore` [optional module](/server/optional_modules.md) (on by default). The list is `CharacterState.ignoredNames` (up to 100 names, compared ignoring case), saved with the character.
 
-**What it hides** (`isIgnoredBy`, `deliverChat`): for the player who ignores, chat on the map, emote, global, party and guild channels, role-play speech, whispers, mail, and party and guild invitations from the ignored player never arrive. The ignored player is **not told**: a whisper still shows on their own screen, an invitation says "Invitation sent", mail is the one exception and is refused with "is not accepting letters from you" (the sender would otherwise lose the attachment). System messages and staff broadcasts are never filtered.
+**What it hides** (`isIgnoredBy`, `deliverChat`): for the player who ignores, chat on the map, emote, global, party and guild channels, role-play speech, whispers, mail, and party and guild invitations from the ignored player never arrive ([whispers](/systems/whispers.md) included). The ignored player is **not told**: a whisper still shows on their own screen, an invitation says "Invitation sent", mail is the one exception and is refused with "is not accepting letters from you" (the sender would otherwise lose the attachment). System messages and staff broadcasts are never filtered.
 
 **Staff cannot be ignored** (access level above `PLAYER`), so a moderator talking to a player always gets through. `changeIgnore` refuses it and points to the report command (see [moderation](/server/moderation.md)).
 

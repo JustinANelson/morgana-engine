@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+* **Feature** - **Whispers** (`server-app`): `/w <name> <text>` (`/whisper`, `/tell`) and `/r <text>` send private lines between online characters on the `WHISPER` channel ("From"/"To" sender names), with mutes and ignore lists applied. When nobody of that name is online and the game's scripts register the same command, the line is theirs (whispering to NPCs). Test: `WhisperServerTest`. See `wiki/systems/whispers.md`.
 * **Feature** - **Skill-hit observer** (`core-domain`, `script-luak`): `CombatObserver.afterSkillHit` and Lua `register.combat_observer{ after_skill_hit = function(attacker, hit, world) }` report each landed action-combat skill hit on a monster (skill, reaction such as `KNOCKDOWN` or `AIRBORNE`, target, damage, crit, killed), after its effects are applied, so games can build link and combo follow-ups. Projectile hits report reaction `NONE`. Test: `LuaSkillHitObserverTest`. See `wiki/systems/scripting.md`.
 * **Release** - **Client v0.39.1** (`client-cpp`): version bump for a fresh itch.io upload; no client code changes.
 * **Fix** - **Lua memory ceiling per call** (`script-luak`): hook closures run on a module's load-time `Globals`, whose allocation counter was never reset, so a long-running server ended up failing every call with "not enough memory" and the circuit breaker disabled the module. `LuakScriptRuntime` now resets every module's counter at the start of each call. Test: `LuakSandboxTest` (memory ceiling per call).

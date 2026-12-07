@@ -1625,7 +1625,57 @@ class MorganaWorldCoordinator(
      */
     private fun handleServerCommand(session: ClientSession, charId: String, line: String): Boolean =
         handleIpCommand(session, charId, line) || handlePluginCommand(session, charId, line) || handleModerationCommand(session, charId, line) ||
-            handleIgnoreCommand(session, charId, line) || handleRolePlayCommand(session, charId, line) || handleTipsCommand(session, charId, line)
+            handleIgnoreCommand(session, charId, line) || handleRolePlayCommand(session, charId, line) || handleTipsCommand(session, charId, line) ||
+            handleWhisperCommand(session, charId, line)
+
+    /** Who last whispered to each character (character id to sender name), for `/r`. Not saved. */
+    private val lastWhisperFrom = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * `/w <name> <text>` (also `/whisper` and `/tell`) whispers to an online character; `/r <text>` answers whoever
+     * whispered last. The recipient sees "From <sender>" and the sender "To <recipient>", on the whisper channel. When no
+     * character of that name is online and the game's scripts register the same command, the line is left to them (a game can
+     * let players whisper to its NPCs).
+     */
+    private fun handleWhisperCommand(session: ClientSession, charId: String, line: String): Boolean {
+        val trimmed = line.trim().removePrefix("/")
+        val verb = trimmed.substringBefore(' ').lowercase()
+        val rest = trimmed.substringAfter(' ', "").trim()
+        val (targetName, text) = when (verb) {
+            "w", "whisper", "tell" -> rest.substringBefore(' ') to rest.substringAfter(' ', "").trim()
+            "r" -> (lastWhisperFrom[charId] ?: run {
+                if (simulation.scripts.registry.getCommand(verb) != null) return false
+                sendSystemMessage(session, "Nobody has whispered to you yet."); return true
+            }) to rest
+            else -> return false
+        }
+        val sender = simulation.players[charId] ?: return true
+        if (targetName.isEmpty() || text.isEmpty()) {
+            sendSystemMessage(session, if (verb.startsWith("r")) "Usage: /r <message>" else "Usage: /w <name> <message>")
+            return true
+        }
+        val target = simulation.players.values.firstOrNull { it.name.equals(targetName, ignoreCase = true) }
+        if (target == null) {
+            if (simulation.scripts.registry.getCommand(verb) != null) return false
+            sendSystemMessage(session, "No player named \"$targetName\" is online.")
+            return true
+        }
+        if (target.id == charId) {
+            sendSystemMessage(session, "You whisper to yourself. Nobody hears it.")
+            return true
+        }
+        if (refuseIfMuted(session, sender)) return true
+        hookRegistry.dispatchPlayerChat(sender, ChatChannel.WHISPER, text, simulation)
+        fun packet(name: String) = ServerPacket.ChatBroadcast(
+            channel = ChatChannel.WHISPER, senderEntityId = sender.id, senderName = name, message = text, showOverheadBubble = false
+        )
+        if (!isIgnoredBy(target.id, sender)) {
+            sessionByCharacterId[target.id]?.send(packet("From ${sender.name}"))
+            lastWhisperFrom[target.id] = sender.name
+        }
+        session.send(packet("To ${target.name}"))
+        return true
+    }
 
     /** `/tips off`, `/tips on` and `/tips reset` (show every tip again). */
     private fun handleTipsCommand(session: ClientSession, charId: String, line: String): Boolean {

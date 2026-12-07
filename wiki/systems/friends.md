@@ -19,4 +19,4 @@ The `friends` [optional module](/server/optional_modules.md) (on by default). Th
 
 **Client**: `ClientWorldState.friends`; the **Friends** entry in the Menu opens a window listing friends (offline ones muted) with a Mail button (opens the [mail](/systems/mail.md) window addressed to them), a remove button, and an add box.
 
-**Not built yet**: friend requests that need acceptance, notes, whisper from the list, and showing the friend's map name.
+**Not built yet**: friend requests that need acceptance, notes, whispering from the list (type [`/w <name>`](/systems/whispers.md) for now), and showing the friend's map name.
