@@ -123,6 +123,7 @@ struct MapDefinition {
     std::vector<MapCell> cells;
     /** `walls.faceRows`: how many rows of a wall are its face (1 to 3), so a tilted camera can raise walls; 0 = flat. */
     int wallFaceRows = 0;
+    bool indoors = false; // `isIndoors`: interiors and dungeons (no sky; the far side fades to dark)
 
     bool operator==(const MapDefinition&) const = default;
     const MapCell* cellAt(int x, int y) const;

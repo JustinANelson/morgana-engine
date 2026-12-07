@@ -9,6 +9,7 @@
 #include "protocol/Packets.hpp"
 #include "render/TiltProjection.hpp"
 #include "render/StandingProps.hpp"
+#include "render/Atmosphere.hpp"
 #include "render/PaperdollComposer.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
@@ -310,6 +311,29 @@ static void testStandingProps() {
     p.project(900.0f, 1000.0f, gx, gy);
     assert(k < 1.0f && std::fabs(w - 64.0f * k) < 0.01f && std::fabs(h - 32.0f * k) < 0.01f);
     assert(std::fabs(y + h - (gy - 32.0f * k)) < 0.01f);
+}
+
+static void testAtmosphere() {
+    using render::atmosphereFor;
+    using render::fogAlphaAt;
+    const auto day = atmosphereFor("NONE", false, "#FFFFFF", 1.0f);
+    const auto night = atmosphereFor("NONE", false, "#FFFFFF", 0.0f);
+    assert(day.skyTop.b > night.skyTop.b && day.fog.r > night.fog.r);     // night is darker
+    const auto dungeon = atmosphereFor("NONE", true, "#FFFFFF", 1.0f);
+    assert(dungeon.fog.r < 60.0f && dungeon.fogStartTiles < day.fogStartTiles && dungeon.fogMaxAlpha > day.fogMaxAlpha);
+    const auto foggy = atmosphereFor("FOG", false, "#FFFFFF", 1.0f);
+    assert(foggy.fogStartTiles < day.fogStartTiles && foggy.fogMaxAlpha >= 0.8f);
+    const auto ash = atmosphereFor("ASH", false, "#FFFFFF", 1.0f);
+    assert(ash.fog.r > ash.fog.b);                                         // ash haze is warm
+    const auto badHex = atmosphereFor("NONE", false, "not-a-colour", 1.0f);
+    assert(badHex.fog.r == day.fog.r);                                     // a bad colour falls back to white light
+    // Haze: none before it begins, smooth, at most fogMaxAlpha.
+    assert(fogAlphaAt(day, 0.0f) == 0.0f && fogAlphaAt(day, day.fogStartTiles) == 0.0f);
+    const float mid = fogAlphaAt(day, (day.fogStartTiles + day.fogFullTiles) * 0.5f);
+    assert(mid > 0.0f && mid < day.fogMaxAlpha);
+    assert(std::fabs(fogAlphaAt(day, day.fogFullTiles + 50.0f) - day.fogMaxAlpha) < 1e-5f);
+    float last = 0.0f;
+    for (float t = 0.0f; t < 30.0f; t += 0.5f) { const float a = fogAlphaAt(day, t); assert(a >= last); last = a; }
 }
 
 static void testPluginWindowLayout() {
@@ -1738,6 +1762,7 @@ int main() {
     testPluginWindowLayout();
     testTiltProjection();
     testStandingProps();
+    testAtmosphere();
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();

@@ -140,8 +140,12 @@ private:
         float* outCamY
     );
 
-    /** Draws [texture] (a flat picture [w] x [h]) on the screen through [proj], as a mesh of strips. */
-    void drawWarped(SDL_Renderer* renderer, SDL_Texture* texture, float w, float h, const TiltProjection& proj);
+    /**
+     * Draws [texture] (a flat picture [w] x [h]) on the screen through [proj], as a mesh of strips; ground [farDepth]
+     * flat pixels ahead of the focus and beyond is drawn [farShade] darker (0 = no shading).
+     */
+    void drawWarped(SDL_Renderer* renderer, SDL_Texture* texture, float w, float h, const TiltProjection& proj,
+                    float farShade = 0.0f, float farDepth = 1.0f);
     SDL_Texture* ensureTarget(SDL_Renderer* renderer, SDL_Texture*& tex, int w, int h);
 
     void drawLayerPass(

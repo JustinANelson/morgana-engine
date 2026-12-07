@@ -1,4 +1,5 @@
 #include "render/MapRenderer.hpp"
+#include "render/Atmosphere.hpp"
 #include "core/WorldZoom.hpp"
 #include "ui/NameLabels.hpp"
 
@@ -605,19 +606,31 @@ void MapRenderer::render(
     lastCamY_ = camY;
     lastScale_ = scale;
 
-    // The sky behind the far edge: a dusk gradient from the top of the screen to where the plane begins.
+    // The sky (or a dungeon's void) behind the far edge, the haze over distant ground and how much darker far ground is
+    // drawn, all from the map's own setting (see Atmosphere).
+    const Atmosphere atmo = atmosphereFor(map.weather, map.indoors, map.ambientLightHex, daylight);
+    const float tilePxFlat = ts * scale;
+    auto fcol = [](const Rgb& c, float a) { return SDL_FColor{c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, a}; };
+    auto gradient = [&](float y0, float y1, SDL_FColor top, SDL_FColor bottom) {
+        if (y1 <= y0) return;
+        SDL_Vertex v[4]{};
+        v[0].position = SDL_FPoint{0.0f, y0}; v[0].color = top;
+        v[1].position = SDL_FPoint{W, y0};    v[1].color = top;
+        v[2].position = SDL_FPoint{W, y1};    v[2].color = bottom;
+        v[3].position = SDL_FPoint{0.0f, y1}; v[3].color = bottom;
+        const int quad[6] = {0, 1, 2, 0, 2, 3};
+        SDL_RenderGeometry(renderer, nullptr, v, 4, quad, 6);
+    };
     float skyBottom = 0.0f, ignoredX = 0.0f;
     proj.project(proj.flatPivotX, 0.0f, ignoredX, skyBottom);
     if (skyBottom > 0.0f) {
-        const int bands = 16;
-        for (int i = 0; i < bands; ++i) {
-            const float a = static_cast<float>(i) / static_cast<float>(bands - 1);
-            SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(28 + a * 40), static_cast<Uint8>(46 + a * 60), static_cast<Uint8>(92 + a * 70), 255);
-            SDL_FRect band{0.0f, skyBottom * static_cast<float>(i) / bands, W, skyBottom / bands + 1.0f};
-            SDL_RenderFillRect(renderer, &band);
-        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        gradient(0.0f, skyBottom + 1.0f, fcol(atmo.skyTop, 1.0f), fcol(atmo.skyHorizon, 1.0f));
     }
-    if (tiltGround_) drawWarped(renderer, tiltGround_, static_cast<float>(fw), static_cast<float>(fh), proj);
+    if (tiltGround_) {
+        drawWarped(renderer, tiltGround_, static_cast<float>(fw), static_cast<float>(fh), proj,
+                   atmo.farShade, atmo.fogFullTiles * tilePxFlat);
+    }
 
     renderFlat(renderer, map, spriteProfile, ccx, ccy, entities, fw, fh, zoomScale, nowMs, daylight, extras,
                kStageEntities, &proj, false, nullptr, nullptr);
@@ -630,6 +643,29 @@ void MapRenderer::render(
                    kStageOverlay, nullptr, false, nullptr, nullptr);
         SDL_SetRenderTarget(renderer, prev);
         drawWarped(renderer, tiltOverlay_, static_cast<float>(fw), static_cast<float>(fh), proj);
+    }
+
+    // Distance haze: strips from the horizon down to where it begins, each edge as strong as the ground there.
+    {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        const int strips = 10;
+        float prevY = 0.0f, prevA = 0.0f;
+        for (int i = 0; i <= strips; ++i) {
+            // From the far edge of the flat picture (top) to the haze's start, in tiles ahead of the focus.
+            const float farTiles = proj.flatPivotY / std::max(1.0f, tilePxFlat);
+            const float tiles = farTiles + (atmo.fogStartTiles - farTiles) * static_cast<float>(i) / strips;
+            float sx = 0.0f, sy = 0.0f;
+            proj.project(proj.flatPivotX, proj.flatPivotY - tiles * tilePxFlat, sx, sy);
+            const float a = fogAlphaAt(atmo, tiles);
+            if (i == 0) {
+                // Above the far edge (where the sky ends) the haze is as strong as at the edge.
+                gradient(0.0f, sy, fcol(atmo.fog, 0.0f), fcol(atmo.fog, a));
+            } else {
+                gradient(prevY, sy, fcol(atmo.fog, prevA), fcol(atmo.fog, a));
+            }
+            prevY = sy;
+            prevA = a;
+        }
     }
 
     // Text and markers stand upright over the tilted world instead of lying on it.
@@ -674,7 +710,8 @@ SDL_Texture* MapRenderer::ensureTarget(SDL_Renderer* renderer, SDL_Texture*& tex
     return tex;
 }
 
-void MapRenderer::drawWarped(SDL_Renderer* renderer, SDL_Texture* texture, float w, float h, const TiltProjection& proj) {
+void MapRenderer::drawWarped(SDL_Renderer* renderer, SDL_Texture* texture, float w, float h, const TiltProjection& proj,
+                             float farShade, float farDepth) {
     // Strips are dense where the plane is far (it changes fastest there); a homography is not affine, so many rows.
     const int rows = 64;
     const int cols = 8;
@@ -686,7 +723,9 @@ void MapRenderer::drawWarped(SDL_Renderer* renderer, SDL_Texture* texture, float
             const float fx = w * static_cast<float>(c) / cols;
             SDL_Vertex v{};
             proj.project(fx, fy, v.position.x, v.position.y);
-            v.color = SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f};
+            const float depth = std::clamp((proj.flatPivotY - fy) / std::max(1.0f, farDepth), 0.0f, 1.0f);
+            const float shade = 1.0f - farShade * depth;
+            v.color = SDL_FColor{shade, shade, shade, 1.0f};
             v.tex_coord = SDL_FPoint{fx / w, fy / h};
             verts.push_back(v);
         }
