@@ -142,6 +142,8 @@ struct MapDefinition {
     float gradeStrength = 0.5f;
     std::string gradeLightFrom = "north_west";
     float gradeVignette = 0.3f;
+    float gradeShadows = 0.0f;      // cast shadows of standing things, 0 none to 1 dark (tilted camera)
+    float gradeShadowLength = 0.6f; // times the caster's height
 
     bool operator==(const MapDefinition&) const = default;
     const MapCell* cellAt(int x, int y) const;

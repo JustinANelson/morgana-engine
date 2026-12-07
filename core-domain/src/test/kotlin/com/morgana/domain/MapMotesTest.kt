@@ -19,8 +19,9 @@ class MapMotesTest {
     fun `a grade is checked field by field`() {
         assertTrue(issues(null, grade = MapGrade()).none { it.startsWith("/grade") })
         for (side in MapGrade.SIDES) assertTrue(issues(null, grade = MapGrade(lightFrom = side)).none { it.startsWith("/grade") }, side)
-        val bad = issues(null, grade = MapGrade(keyHex = "warm", shadowHex = "#12345", strength = 1.5f, lightFrom = "up", vignette = -0.1f))
-        for (f in listOf("keyHex", "shadowHex", "strength", "lightFrom", "vignette")) assertTrue("/grade/$f" in bad, "$f: $bad")
+        val bad = issues(null, grade = MapGrade(keyHex = "warm", shadowHex = "#12345", strength = 1.5f, lightFrom = "up", vignette = -0.1f,
+            shadows = 2f, shadowLength = 0f))
+        for (f in listOf("keyHex", "shadowHex", "strength", "lightFrom", "vignette", "shadows", "shadowLength")) assertTrue("/grade/$f" in bad, "$f: $bad")
     }
 
     @Test

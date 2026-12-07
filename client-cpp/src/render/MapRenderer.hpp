@@ -184,6 +184,13 @@ private:
                            const std::vector<StandingCard>& cards, std::size_t& next, float untilWorldY,
                            float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras);
 
+    /**
+     * Tilted: the shadows standing props and wall faces cast on the ground (the map's `grade` light), plus a soft contact
+     * shadow under each prop's footprint, for the cells of the [fw] x [fh] flat picture at camera ([camX], [camY]).
+     */
+    void drawCastShadows(SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj, float camX,
+                         float camY, float scale, int fw, int fh, std::uint64_t nowMs);
+
     /** The map's own ambient particles (`motes`) over a [w] x [h] screen, [px] screen pixels to a world pixel; false if it has none. */
     bool drawMapMotes(SDL_Renderer* renderer, const world::MapDefinition& map, float w, float h, std::uint64_t nowMs, float px);
 

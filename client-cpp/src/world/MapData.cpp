@@ -317,6 +317,8 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
         out.gradeStrength = std::clamp(gr.value("strength", 0.5f), 0.0f, 1.0f);
         out.gradeLightFrom = gr.value("lightFrom", out.gradeLightFrom);
         out.gradeVignette = std::clamp(gr.value("vignette", 0.3f), 0.0f, 1.0f);
+        out.gradeShadows = std::clamp(gr.value("shadows", 0.0f), 0.0f, 1.0f);
+        out.gradeShadowLength = std::clamp(gr.value("shadowLength", 0.6f), 0.1f, 3.0f);
     }
     if (j.contains("motes") && j["motes"].is_object()) {
         const auto& m = j["motes"];
@@ -501,7 +503,8 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map) {
     }
     if (map.grade) {
         j["grade"] = {{"keyHex", map.gradeKeyHex}, {"shadowHex", map.gradeShadowHex}, {"strength", map.gradeStrength},
-                      {"lightFrom", map.gradeLightFrom}, {"vignette", map.gradeVignette}};
+                      {"lightFrom", map.gradeLightFrom}, {"vignette", map.gradeVignette}, {"shadows", map.gradeShadows},
+                      {"shadowLength", map.gradeShadowLength}};
     }
     if (!map.motesStyle.empty()) {
         j["motes"] = {{"style", map.motesStyle}, {"colorHex", map.motesColorHex}, {"density", map.motesDensity}};

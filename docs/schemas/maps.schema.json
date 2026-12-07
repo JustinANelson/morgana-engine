@@ -1159,6 +1159,12 @@
                 },
                 "vignette": {
                     "type": "number"
+                },
+                "shadows": {
+                    "type": "number"
+                },
+                "shadowLength": {
+                    "type": "number"
                 }
             },
             "required": [],

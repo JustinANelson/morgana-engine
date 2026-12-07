@@ -683,6 +683,8 @@ void MapRenderer::render(
                    atmo.farShade, atmo.fogFullTiles * tilePxFlat);
     }
 
+    drawCastShadows(renderer, map, proj, camX, camY, scale, fw, fh, nowMs);
+
     renderFlat(renderer, map, spriteProfile, ccx, ccy, entities, fw, fh, zoomScale, nowMs, daylight, extras,
                kStageEntities, &proj, false, nullptr, nullptr);
 
@@ -763,6 +765,72 @@ SDL_Texture* MapRenderer::ensureTarget(SDL_Renderer* renderer, SDL_Texture*& tex
         SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
     }
     return tex;
+}
+
+void MapRenderer::drawCastShadows(SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
+                                  float camX, float camY, float scale, int fw, int fh, std::uint64_t nowMs) {
+    if (!map.grade || map.gradeShadows <= 0.0f) return;
+    const GradeStyle g = gradeStyleFrom(true, map.gradeKeyHex, map.gradeShadowHex, map.gradeStrength, map.gradeLightFrom,
+                                        map.gradeVignette);
+    const float ts = static_cast<float>(std::max(1, map.tileSize));
+    // Cells of the flat picture, with a margin for shadows reaching in from just outside it.
+    const int reach = 1 + static_cast<int>(std::ceil(map.gradeShadowLength * 3.0f));
+    const int x0 = std::max(0, static_cast<int>(std::floor(camX / ts)) - reach);
+    const int y0 = std::max(0, static_cast<int>(std::floor(camY / ts)) - reach);
+    const int x1 = std::min(map.width - 1, static_cast<int>(std::ceil((camX + fw / scale) / ts)) + reach);
+    const int y1 = std::min(map.height - 1, static_cast<int>(std::ceil((camY + fh / scale) / ts)) + reach);
+    const float alpha = 0.2f + 0.55f * map.gradeShadows;
+    const int quad[6] = {0, 1, 2, 0, 2, 3};
+    auto toScreen = [&](float wx, float wy, SDL_FPoint& out) { proj.project((wx - camX) * scale, (wy - camY) * scale, out.x, out.y); };
+    static constexpr world::MapLayer kMask[] = {world::MapLayer::MASK_1, world::MapLayer::MASK_2};
+    static constexpr world::MapLayer kFringe[] = {world::MapLayer::FRINGE_1, world::MapLayer::FRINGE_2};
+    static constexpr world::MapLayer kGround[] = {world::MapLayer::GROUND};
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            const std::uint8_t f = standing_.flagsAt(x, y);
+            if (!(f & (StandingProps::kMaskStands | StandingProps::kFringeStands | StandingProps::kWallFace))) continue;
+            const int anchor = standing_.anchorAt(x, y);
+            if (anchor < 0) continue;
+            const auto* cell = map.cellAt(x, y);
+            if (!cell) continue;
+            const float groundY = static_cast<float>(anchor + 1) * ts;
+            const float bottom = static_cast<float>(anchor - y) * ts;
+            const ShadowQuad q = castShadowQuad(g, map.gradeShadowLength, x * ts, (x + 1) * ts, groundY, bottom, bottom + ts);
+            SDL_Vertex v[4]{};
+            for (int k = 0; k < 4; ++k) toScreen(q.x[k], q.y[k], v[k].position);
+            auto shade = [&](const world::MapLayer* layers, int count) {
+                for (int i = 0; i < count; ++i) {
+                    const auto& opt = cell->layers[static_cast<int>(layers[i])];
+                    if (!opt.has_value()) continue;
+                    SDL_FRect src{};
+                    SDL_Texture* tex = tileSource(*opt, ts, nowMs, src);
+                    if (!tex) continue;
+                    float tw = 1.0f, th = 1.0f;
+                    SDL_GetTextureSize(tex, &tw, &th);
+                    const float us[4] = {src.x, src.x + src.w, src.x + src.w, src.x};
+                    const float vs[4] = {src.y, src.y, src.y + src.h, src.y + src.h};
+                    for (int k = 0; k < 4; ++k) {
+                        v[k].color = SDL_FColor{0.0f, 0.0f, 0.05f, alpha};
+                        v[k].tex_coord = SDL_FPoint{us[k] / tw, vs[k] / th};
+                    }
+                    SDL_RenderGeometry(renderer, tex, v, 4, quad, 6);
+                }
+            };
+            if (f & StandingProps::kWallFace) shade(kGround, 1);
+            if (f & StandingProps::kMaskStands) shade(kMask, 2);
+            if (f & StandingProps::kFringeStands) shade(kFringe, 2);
+            // A soft contact shadow where a prop meets the ground.
+            if ((f & StandingProps::kMaskStands) && anchor == y && shadowTexture_) {
+                SDL_FPoint c{};
+                toScreen((x + 0.5f) * ts, groundY - ts * 0.12f, c);
+                const float k = proj.scaleAt((groundY - camY) * scale) * scale;
+                const SDL_FRect dst{c.x - ts * 0.62f * k, c.y - ts * 0.2f * k, ts * 1.24f * k, ts * 0.4f * k};
+                SDL_SetTextureAlphaMod(shadowTexture_, static_cast<Uint8>(std::clamp(alpha * 1.4f, 0.0f, 1.0f) * 255.0f));
+                SDL_RenderTexture(renderer, shadowTexture_, nullptr, &dst);
+                SDL_SetTextureAlphaMod(shadowTexture_, 255);
+            }
+        }
+    }
 }
 
 bool MapRenderer::drawMapMotes(SDL_Renderer* renderer, const world::MapDefinition& map, float w, float h, std::uint64_t nowMs,

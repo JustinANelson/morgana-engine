@@ -339,6 +339,15 @@ static void testGrade() {
         }
     }
     assert(render::gradeAt(render::GradeStyle{}, 1.0f, 1.0f).vignette == 0.0f); // inactive: nothing
+    // A card lit from the west throws its shadow east, longer for its top than its foot; its foot stays on the ground line.
+    const auto sq = render::castShadowQuad(g, 0.5f, 32.0f, 64.0f, 100.0f, 0.0f, 32.0f);
+    assert(sq.x[3] == 32.0f && sq.y[3] == 100.0f && sq.x[2] == 64.0f);             // bottom corners: the footprint edge
+    assert(std::abs(sq.x[0] - 48.0f) < 1e-3f && std::abs(sq.y[0] - 92.8f) < 1e-3f);  // top-left: 16 east, leaning 7.2 away
+    const auto lifted = render::castShadowQuad(nw, 1.0f, 0.0f, 32.0f, 64.0f, 32.0f, 64.0f);
+    assert(lifted.x[3] > 0.0f && lifted.y[3] > 64.0f && lifted.x[0] > lifted.x[3]); // from the north-west: falls south-east
+    const auto withShadows = world::parseMapDefinition(nlohmann::json::parse(
+        R"({"id": 3, "name": "P", "width": 2, "height": 2, "grade": {"shadows": 0.6, "shadowLength": 9}})"));
+    assert(withShadows.gradeShadows == 0.6f && withShadows.gradeShadowLength == 3.0f);
     // The wire form: absent means no grade; present fills the fields (defaults where left out).
     const auto plain = world::parseMapDefinition(nlohmann::json::parse(R"({"id": 3, "name": "P", "width": 2, "height": 2})"));
     assert(!plain.grade);

@@ -100,7 +100,7 @@ class PackedMapTest {
             worldX = 24, worldY = -18, walls = com.morgana.domain.map.MapWalls(faceRows = 2),
             motes = com.morgana.domain.map.MapMotes(style = "embers", colorHex = "#FF8844", density = 0.3f),
             island = com.morgana.domain.map.MapIsland(soilHex = "#705030", rockHex = "#403848", depthTiles = 5),
-            grade = com.morgana.domain.map.MapGrade(keyHex = "#FFC27A", shadowHex = "#4C5C96", strength = 0.6f, lightFrom = "west", vignette = 0.4f)
+            grade = com.morgana.domain.map.MapGrade(keyHex = "#FFC27A", shadowHex = "#4C5C96", strength = 0.6f, lightFrom = "west", vignette = 0.4f, shadows = 0.5f, shadowLength = 1.2f)
         )
         assertEquals(map, roundTrip(map))
     }

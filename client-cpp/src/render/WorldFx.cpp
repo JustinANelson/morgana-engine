@@ -185,6 +185,21 @@ GradeSample gradeAt(const GradeStyle& g, float u, float v) {
     return s;
 }
 
+ShadowQuad castShadowQuad(const GradeStyle& g, float length, float left, float right, float groundY, float bottom, float top) {
+    ShadowQuad q;
+    // A card has no depth, so light from the side would lay its shadow flat along a line: the more sideways the light, the
+    // more the shadow also leans away from the camera (north), as a low sun behind the scene would throw it.
+    const float sx = -g.lx * length;
+    const float sy = -g.ly * length - 0.45f * length * (1.0f - std::abs(g.ly));
+    const float zs[4] = {top, top, bottom, bottom};
+    const float xs[4] = {left, right, right, left};
+    for (int k = 0; k < 4; ++k) {
+        q.x[k] = xs[k] + sx * zs[k];
+        q.y[k] = groundY + sy * zs[k];
+    }
+    return q;
+}
+
 MoteStyle moteStyleFrom(const std::string& style, const std::string& colorHex, float density) {
     MoteStyle m;
     if (style == "data") m.kind = MoteStyle::DATA;

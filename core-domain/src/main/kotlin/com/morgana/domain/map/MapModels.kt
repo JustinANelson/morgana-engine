@@ -474,7 +474,8 @@ data class MapIsland(
  * A colour grade a client lays over the world (not the interface), purely for mood: a warm key light glowing in from
  * the [lightFrom] side of the screen in [keyHex], the opposite side shaded towards [shadowHex], both scaled by
  * [strength] (0 none to 1 strong), and a [vignette] (0 none to 1 heavy) darkening the screen's edges. So a town can sit
- * in a low dusk sun and a dungeon in cold shade without repainting a tile.
+ * in a low dusk sun and a dungeon in cold shade without repainting a tile. With a tilted camera, props and walls that stand
+ * up also cast [shadows] (0 none to 1 dark) away from the light, [shadowLength] times their height long (a low sun: long).
  */
 @Serializable
 data class MapGrade(
@@ -482,10 +483,13 @@ data class MapGrade(
     val shadowHex: String = "#5A6B9A",
     val strength: Float = 0.5f,
     val lightFrom: String = "north_west",
-    val vignette: Float = 0.3f
+    val vignette: Float = 0.3f,
+    val shadows: Float = 0f,
+    val shadowLength: Float = 0.6f
 ) {
     companion object {
         val SIDES = listOf("north", "north_east", "east", "south_east", "south", "south_west", "west", "north_west")
+        val SHADOW_LENGTH = 0.1f..3f
 
         /** What is wrong with [g], as (field, message) pairs; empty when it is valid. */
         fun problems(g: MapGrade): List<Pair<String, String>> = buildList {
@@ -495,6 +499,8 @@ data class MapGrade(
             if (g.strength !in 0f..1f) add("strength" to "strength must be 0 to 1")
             if (g.lightFrom !in SIDES) add("lightFrom" to "lightFrom must be one of ${SIDES.joinToString()}")
             if (g.vignette !in 0f..1f) add("vignette" to "vignette must be 0 to 1")
+            if (g.shadows !in 0f..1f) add("shadows" to "shadows must be 0 to 1")
+            if (g.shadowLength !in SHADOW_LENGTH) add("shadowLength" to "shadowLength must be 0.1 to 3")
         }
     }
 }

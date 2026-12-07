@@ -100,6 +100,18 @@ struct GradeSample {
 };
 GradeSample gradeAt(const GradeStyle& g, float u, float v);
 
+/**
+ * The shadow an upright card casts on the ground, in world pixels: the card spans [left]..[right] along the ground line
+ * [groundY] and rises from height [bottom] to [top] above it. Each point at height z falls (-lx, -ly) * [length] * z away
+ * from where it stands (plus a lean away from the camera the more sideways the light comes, since a card has no depth),
+ * so the shadow points away from the light. Corners: top-left, top-right, bottom-right, bottom-left
+ * (the card's own corners, so a texture maps straight across).
+ */
+struct ShadowQuad {
+    float x[4]{}, y[4]{};
+};
+ShadowQuad castShadowQuad(const GradeStyle& g, float length, float left, float right, float groundY, float bottom, float top);
+
 /** A small stable hash, for placing effect pieces the same way every frame. */
 unsigned fxHash(unsigned a, unsigned b);
 
