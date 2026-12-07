@@ -6115,17 +6115,20 @@ struct AppContext {
                     float badgeY = mmBox.y + mmBox.h + 4.0f;
                     if (touchControlsVisible) {
                         // Phones: the place name sits in a band along the minimap's bottom edge, no coordinates.
+                        // Smaller type than the rest of the HUD (kBandScale) so most place names fit the small map whole.
+                        constexpr float kBandScale = 0.78f;
                         std::string inName = zoneName;
                         const float bandW = mmBox.w - 8.0f;
-                        if (measureUiText(inName) > bandW - 8.0f) {
-                            while (inName.size() > 3 && measureUiText(inName + "..") > bandW - 8.0f) inName.pop_back();
+                        const auto bandTextW = [&](const std::string& t) { return measureUiText(t) * kBandScale; };
+                        if (bandTextW(inName) > bandW - 6.0f) {
+                            while (inName.size() > 3 && bandTextW(inName + "..") > bandW - 6.0f) inName.pop_back();
                             inName += "..";
                         }
-                        const SDL_FRect band{mmBox.x + 4.0f, mmBox.y + mmBox.h - 22.0f, bandW, 18.0f};
+                        const SDL_FRect band{mmBox.x + 4.0f, mmBox.y + mmBox.h - 18.0f, bandW, 14.0f};
                         SDL_SetRenderDrawColor(renderer, 8, 12, 20, 200);
                         SDL_RenderFillRect(renderer, &band);
                         SDL_SetRenderDrawColor(renderer, 92, 214, 236, 255);
-                        drawScaledDebugText(renderer, band.x + (band.w - measureUiText(inName)) * 0.5f, band.y + 3.0f, 1.0f, inName);
+                        drawScaledDebugText(renderer, band.x + (band.w - bandTextW(inName)) * 0.5f, band.y + 2.0f, kBandScale, inName);
                         badgeW = mmBox.w;
                         badgeX = mmBox.x;
                         badgeY = portraitHud ? (mmBox.y + mmBox.h + 48.0f) : (mmBox.y + mmBox.h - 20.0f);

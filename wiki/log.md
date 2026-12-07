@@ -2,6 +2,7 @@
 
 ## 2026-12-06
 
+* **Fix** - **Phone minimap place name (client v0.38.0)** (`client-cpp`): the band inside the minimap draws at 0.78 scale so names like "Nullgate Plaza" fit whole.
 * **Fix** - **`COLLECT_ITEM` quest tracking, auto-hide context button, and touch Quest Tracker** (`core-domain`, `client-cpp`): `InventorySystem.kt` now advances `COLLECT_ITEM` quest progress after persisting the updated inventory (previously `players[characterId] = currentPlayer` overwrote the quest update), and `EventSystem.kt` (`effectiveObjectiveCount`, `StartQuest`, `READY_TO_COMPLETE`, `completeQuestIfEligible`) counts matching items already in the bag. In `client-cpp`, `#btn-use` hides when `idle`, widens friendly NPC interact range to `2.2` tiles (`TALK` / `SHOP` / `LOOT` / `USE` / `TGT`), and touch screens gain a compact pinned Quest Tracker under the unit/party strip.
 
 * **Improve** - **Context-aware touch interact button (`TALK` / `SHOP` / `LOOT` / `USE` / `TGT`)** (`client-cpp`): `touchContextAction()` now checks nearby ground items (`loot`), resources (`use`), friendly NPCs (`shop` for `SHOP`/`VENDOR`, `talk` otherwise), and nearby monsters (`tgt`), falling back to dimmed `idle` when nothing is in range; `web/index.html` styles and labels `#btn-use` accordingly.
