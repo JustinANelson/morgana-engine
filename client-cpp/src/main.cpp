@@ -220,6 +220,7 @@ struct AppContext {
     std::string gameDir;
     std::string username;
     std::string preferredChar;
+    bool preferredCharCreateSent = false; // --char made its character once already
 
     world::GameMetadata game;
     nlohmann::json rawGameDefinition = nlohmann::json::object();
@@ -367,6 +368,7 @@ struct AppContext {
     float daylight = 1.0f;
     bool nightMode = false;
     bool screenShakeEnabled = true;
+    int cameraTilt = 0; // 0 flat, 1 tilted, 2 steep (render::RenderWorldExtras::tilt)
     float shakeIntensity = 0.0f;
     float hitStopRemainingSec = 0.0f;
     std::mt19937 rng{20261205u};
@@ -904,6 +906,7 @@ struct AppContext {
 
     bool screenToWorldPx(float mx, float my, int sw, int sh, float& outWorldX, float& outWorldY) const {
         if (map.width <= 0 || map.height <= 0) return false;
+        if (mapRenderer && mapRenderer->lastFrameTilted()) return mapRenderer->tiltedScreenToWorld(mx, my, outWorldX, outWorldY);
         const float density = SDL_GetWindowDisplayScale(window);
         const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
         const float scale = static_cast<float>(std::clamp(zScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
@@ -1602,6 +1605,7 @@ struct AppContext {
         s.autoGatherEnabled = autoGatherEnabled;
         s.autoPotionThresholdPercent = autoPotionThresholdPercent;
         s.screenShakeEnabled = screenShakeEnabled;
+        s.cameraTilt = cameraTilt;
         s.rumbleEnabled = rumbleEnabled;
         s.tvSafeArea = tvSafeArea;
         s.colorblindPalette = colorblindPalette;
@@ -1655,6 +1659,7 @@ struct AppContext {
         autoGatherEnabled = s.autoGatherEnabled;
         autoPotionThresholdPercent = s.autoPotionThresholdPercent;
         screenShakeEnabled = s.screenShakeEnabled;
+        cameraTilt = s.cameraTilt;
         rumbleEnabled = s.rumbleEnabled;
         tvSafeArea = s.tvSafeArea;
         colorblindPalette = s.colorblindPalette;
@@ -2116,7 +2121,12 @@ struct AppContext {
                             }
                         }
 
-                        if (matchedPreferred) {
+                        if (!matchedPreferred && !preferredChar.empty() && cl.characters.empty() && cl.message.empty() && !preferredCharCreateSent) {
+                            // --char on an account with no characters (a developer or test login): make it, class 1.
+                            preferredCharCreateSent = true;
+                            ws.sendText(protocol::encodeClientJson(protocol::CreateCharacterPacket{preferredChar, 1, 0, std::nullopt}));
+                            statusBanner = "Creating " + preferredChar + "...";
+                        } else if (matchedPreferred) {
                             ws.sendText(protocol::encodeClientJson(protocol::ChooseCharacterPacket{matchedPreferred->id}));
                             statusBanner = "Entering world as " + matchedPreferred->name + "...";
                             screen = ClientScreen::CONNECTING;
@@ -3125,7 +3135,9 @@ struct AppContext {
                 const SDL_FRect appBtnR{setRect.x + 176.0f, setRect.y + 260.0f, 146.0f, 28.0f};
                 const SDL_FRect autoPotBtnR{setRect.x + 16.0f, setRect.y + 298.0f, 146.0f, 28.0f};
                 const SDL_FRect cbBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 28.0f};
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 306.0f, 30.0f};
+                const SDL_FRect camBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 146.0f, 30.0f};
+                const SDL_FRect logoutBtnR{setRect.x + 176.0f, setRect.y + 336.0f, 146.0f, 30.0f};
+                if (pointInRect(mx, my, camBtnR)) { cameraTilt = (cameraTilt + 1) % 3; savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, bgmMinus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f); savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, bgmPlus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f); savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, sfxMinus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f); savePersistedSettings(); return; }
@@ -3747,6 +3759,10 @@ struct AppContext {
             } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
                 handleWorldTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh), false);
             } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
+                if (ev.key.key == SDLK_F7 && !chatOpen && !worldState.activeTextInput.has_value()) {
+                    cameraTilt = (cameraTilt + 1) % 3;
+                    savePersistedSettings();
+                }
                 if (ev.key.key == SDLK_F1 && !chatOpen && !worldState.activeTextInput.has_value()) {
                     editorMode = !editorMode;
                     editorStrokeActive = false;
@@ -4692,6 +4708,7 @@ struct AppContext {
                 shakeOffX = (std::sin(tS * 1.7f) * shakeIntensity) / 32.0f;
                 shakeOffY = (std::cos(tS * 2.3f) * shakeIntensity) / 32.0f;
             }
+            extras.tilt = cameraTilt == 0 ? 0.0f : (cameraTilt == 1 ? 0.6f : 1.0f);
             mapRenderer->render(renderer, map, game.sprites, camTileX + shakeOffX, camTileY + shakeOffY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
 
             // Live Map Editor Viewport Overlays (grid, blocked tiles, brush footprint)
@@ -6092,10 +6109,12 @@ struct AppContext {
                 drawToggleBtn(autoPotBtnR, autoPotTxt, 10);
                 const SDL_FRect cbBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 28.0f};
                 drawToggleBtn(cbBtnR, colorblindPalette ? "CB Mode: On" : "CB Mode: Off", -1);
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 306.0f, 30.0f};
+                const SDL_FRect camBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 146.0f, 30.0f};
+                drawToggleBtn(camBtnR, cameraTilt == 0 ? "Camera: Flat" : (cameraTilt == 1 ? "Camera: Tilted" : "Camera: Steep"), -1);
+                const SDL_FRect logoutBtnR{setRect.x + 176.0f, setRect.y + 336.0f, 146.0f, 30.0f};
                 drawPanel(renderer, logoutBtnR, 128, 38, 46, 245);
                 SDL_SetRenderDrawColor(renderer, 255, 232, 232, 255);
-                drawScaledDebugText(renderer, logoutBtnR.x + 122.0f, logoutBtnR.y + 9.0f, 1.0f, "Log Out");
+                drawScaledDebugText(renderer, logoutBtnR.x + 44.0f, logoutBtnR.y + 9.0f, 1.0f, "Log Out");
             }
 
             // Appearance Customizer Panel

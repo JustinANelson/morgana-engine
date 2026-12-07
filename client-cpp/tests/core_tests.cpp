@@ -7,6 +7,7 @@
 #include "editor/EventEditSession.hpp"
 #include "editor/MapEditSession.hpp"
 #include "protocol/Packets.hpp"
+#include "render/TiltProjection.hpp"
 #include "render/PaperdollComposer.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
@@ -182,6 +183,33 @@ static void testSkillButtonLabel() {
     assert(world::skillButtonLabel(s) == "Extraord");
     s.shortName = "Fan";
     assert(world::skillButtonLabel(s) == "Fan");
+}
+
+static void testTiltProjection() {
+    render::TiltProjection p;
+    p.t = 0.85f; p.c = 0.7f; p.screenH = 720.0f;
+    p.flatPivotX = 900.0f; p.flatPivotY = 1500.0f;
+    p.screenPivotX = 640.0f; p.screenPivotY = 432.0f;
+    float x = 0.0f, y = 0.0f;
+    p.project(900.0f, 1500.0f, x, y);
+    assert(std::fabs(x - 640.0f) < 0.01f && std::fabs(y - 432.0f) < 0.01f); // the focus stays put
+    assert(p.scaleAt(1000.0f) < 1.0f && p.scaleAt(1800.0f) > 1.0f);        // far is smaller, near is bigger
+    // Straight lines stay straight (a homography): three points on a slanted flat line stay collinear.
+    float ax, ay, bx, by, cx, cy;
+    p.project(500.0f, 1000.0f, ax, ay);
+    p.project(700.0f, 1300.0f, bx, by);
+    p.project(900.0f, 1600.0f, cx, cy);
+    assert(std::fabs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) < 0.5f);
+    // unproject is the inverse, near and far.
+    for (float fy : {300.0f, 1200.0f, 1500.0f, 2000.0f}) {
+        float sx, sy, rx, ry;
+        p.project(1234.0f, fy, sx, sy);
+        assert(p.unproject(sx, sy, rx, ry));
+        assert(std::fabs(rx - 1234.0f) < 0.05f && std::fabs(ry - fy) < 0.05f);
+    }
+    // Above the horizon there is no ground.
+    float hx, hy;
+    assert(!p.unproject(640.0f, -5000.0f, hx, hy));
 }
 
 static void testPluginWindowLayout() {
@@ -1482,6 +1510,7 @@ int main() {
     testSkillButtonLabel();
     testCustomHud();
     testPluginWindowLayout();
+    testTiltProjection();
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();

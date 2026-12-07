@@ -64,6 +64,10 @@ MapRenderer::~MapRenderer() {
         SDL_DestroyTexture(targetReticleTexture_);
         targetReticleTexture_ = nullptr;
     }
+    if (tiltGround_) SDL_DestroyTexture(tiltGround_);
+    if (tiltOverlay_) SDL_DestroyTexture(tiltOverlay_);
+    tiltGround_ = nullptr;
+    tiltOverlay_ = nullptr;
     if (glowTexture_) {
         SDL_DestroyTexture(glowTexture_);
         glowTexture_ = nullptr;
@@ -313,6 +317,161 @@ void MapRenderer::render(
     float daylight,
     const RenderWorldExtras& extras
 ) {
+    const float tilt = std::clamp(extras.tilt, 0.0f, 1.0f);
+    lastTilted_ = false;
+    if (tilt <= 0.001f || screenWidth <= 0 || screenHeight <= 0) {
+        renderFlat(renderer, map, spriteProfile, camCenterTileX, camCenterTileY, entities, screenWidth, screenHeight, zoomScale,
+                   nowMs, daylight, extras, kStageAll, nullptr, true, nullptr, nullptr);
+        return;
+    }
+    // The tilted camera: draw a flat picture big enough to fill the screen once leaned back, warp the ground and the
+    // overlay onto the leaning plane, and draw the characters upright in between, each placed and scaled by depth.
+    const float W = static_cast<float>(screenWidth);
+    const float H = static_cast<float>(screenHeight);
+    TiltProjection proj;
+    proj.t = 0.85f * tilt;
+    proj.c = 1.0f - 0.30f * tilt;
+    proj.screenH = H;
+    proj.screenPivotX = W * 0.5f;
+    proj.screenPivotY = H * (0.5f + 0.10f * tilt);
+    // How far up and down the flat picture must reach for the screen's top and bottom edges.
+    const float denomTop = proj.c - proj.t * proj.screenPivotY / H;
+    const float uTop = std::min(3.0f * H, proj.screenPivotY / std::max(0.08f, denomTop));
+    const float down = H - proj.screenPivotY;
+    const float uBottom = -down / (proj.c + proj.t * down / H);
+    const float kTop = 1.0f / (1.0f + proj.t * uTop / H);
+    const int maxSide = 4096;
+    const int fw = std::min(maxSide, static_cast<int>(std::ceil(W / kTop)) + 64);
+    const int fh = std::min(maxSide, static_cast<int>(std::ceil(uTop - uBottom)) + 64);
+    const float scale = static_cast<float>(std::clamp(zoomScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+    const float tilePx = static_cast<float>(std::max(1, map.tileSize)) * scale;
+    // Centre the flat picture so that the camera's focus sits uTop (+ margin) from its top.
+    const float wantPivotY = std::min(static_cast<float>(fh) - 32.0f, uTop + 32.0f);
+    const float ccx = camCenterTileX;
+    const float ccy = camCenterTileY + (static_cast<float>(fh) * 0.5f - wantPivotY) / tilePx;
+
+    SDL_Texture* prev = SDL_GetRenderTarget(renderer);
+    float camX = 0.0f, camY = 0.0f;
+    if (ensureTarget(renderer, tiltGround_, fw, fh)) {
+        SDL_SetRenderTarget(renderer, tiltGround_);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
+        SDL_RenderClear(renderer);
+        renderFlat(renderer, map, spriteProfile, ccx, ccy, entities, fw, fh, zoomScale, nowMs, daylight, extras,
+                   kStageGround, nullptr, false, &camX, &camY);
+        SDL_SetRenderTarget(renderer, prev);
+    }
+    const float ts = static_cast<float>(map.tileSize);
+    proj.flatPivotX = ((camCenterTileX + 0.5f) * ts - camX) * scale;
+    proj.flatPivotY = ((camCenterTileY + 0.5f) * ts - camY) * scale;
+    lastTilted_ = true;
+    lastProj_ = proj;
+    lastCamX_ = camX;
+    lastCamY_ = camY;
+    lastScale_ = scale;
+
+    // The sky behind the far edge: a dusk gradient from the top of the screen to where the plane begins.
+    float skyBottom = 0.0f, ignoredX = 0.0f;
+    proj.project(proj.flatPivotX, 0.0f, ignoredX, skyBottom);
+    if (skyBottom > 0.0f) {
+        const int bands = 16;
+        for (int i = 0; i < bands; ++i) {
+            const float a = static_cast<float>(i) / static_cast<float>(bands - 1);
+            SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(28 + a * 40), static_cast<Uint8>(46 + a * 60), static_cast<Uint8>(92 + a * 70), 255);
+            SDL_FRect band{0.0f, skyBottom * static_cast<float>(i) / bands, W, skyBottom / bands + 1.0f};
+            SDL_RenderFillRect(renderer, &band);
+        }
+    }
+    if (tiltGround_) drawWarped(renderer, tiltGround_, static_cast<float>(fw), static_cast<float>(fh), proj);
+
+    renderFlat(renderer, map, spriteProfile, ccx, ccy, entities, fw, fh, zoomScale, nowMs, daylight, extras,
+               kStageEntities, &proj, false, nullptr, nullptr);
+
+    if (ensureTarget(renderer, tiltOverlay_, fw, fh)) {
+        SDL_SetRenderTarget(renderer, tiltOverlay_);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
+        SDL_RenderClear(renderer);
+        renderFlat(renderer, map, spriteProfile, ccx, ccy, entities, fw, fh, zoomScale, nowMs, daylight, extras,
+                   kStageOverlay, nullptr, false, nullptr, nullptr);
+        SDL_SetRenderTarget(renderer, prev);
+        drawWarped(renderer, tiltOverlay_, static_cast<float>(fw), static_cast<float>(fh), proj);
+    }
+}
+
+bool MapRenderer::tiltedScreenToWorld(float sx, float sy, float& worldX, float& worldY) const {
+    if (!lastTilted_) return false;
+    float fx = 0.0f, fy = 0.0f;
+    if (!lastProj_.unproject(sx, sy, fx, fy)) return false;
+    worldX = fx / lastScale_ + lastCamX_;
+    worldY = fy / lastScale_ + lastCamY_;
+    return true;
+}
+
+SDL_Texture* MapRenderer::ensureTarget(SDL_Renderer* renderer, SDL_Texture*& tex, int w, int h) {
+    if (tex) {
+        float tw = 0.0f, th = 0.0f;
+        SDL_GetTextureSize(tex, &tw, &th);
+        if (static_cast<int>(tw) == w && static_cast<int>(th) == h) return tex;
+        SDL_DestroyTexture(tex);
+        tex = nullptr;
+    }
+    tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, w, h);
+    if (tex) {
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+    }
+    return tex;
+}
+
+void MapRenderer::drawWarped(SDL_Renderer* renderer, SDL_Texture* texture, float w, float h, const TiltProjection& proj) {
+    // Strips are dense where the plane is far (it changes fastest there); a homography is not affine, so many rows.
+    const int rows = 64;
+    const int cols = 8;
+    std::vector<SDL_Vertex> verts;
+    verts.reserve(static_cast<std::size_t>((rows + 1) * (cols + 1)));
+    for (int r = 0; r <= rows; ++r) {
+        const float fy = h * static_cast<float>(r) / rows;
+        for (int c = 0; c <= cols; ++c) {
+            const float fx = w * static_cast<float>(c) / cols;
+            SDL_Vertex v{};
+            proj.project(fx, fy, v.position.x, v.position.y);
+            v.color = SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f};
+            v.tex_coord = SDL_FPoint{fx / w, fy / h};
+            verts.push_back(v);
+        }
+    }
+    std::vector<int> idx;
+    idx.reserve(static_cast<std::size_t>(rows * cols * 6));
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+            const int a = r * (cols + 1) + c;
+            const int b = a + 1;
+            const int d = a + (cols + 1);
+            const int e = d + 1;
+            idx.insert(idx.end(), {a, b, d, b, e, d});
+        }
+    }
+    SDL_RenderGeometry(renderer, texture, verts.data(), static_cast<int>(verts.size()), idx.data(), static_cast<int>(idx.size()));
+}
+
+void MapRenderer::renderFlat(
+    SDL_Renderer* renderer,
+    const world::MapDefinition& map,
+    const world::SpriteProfile& spriteProfile,
+    float camCenterTileX,
+    float camCenterTileY,
+    const std::vector<RenderEntity>& entities,
+    int screenWidth,
+    int screenHeight,
+    int zoomScale,
+    std::uint64_t nowMs,
+    float daylight,
+    const RenderWorldExtras& extras,
+    unsigned stages,
+    const TiltProjection* proj,
+    bool clampCamera,
+    float* outCamX,
+    float* outCamY
+) {
     ensureShadowTexture(renderer);
     ensureTargetReticleTexture(renderer);
     ensureGlowTexture(renderer);
@@ -337,14 +496,21 @@ void MapRenderer::render(
             if (nb.dy > 0) maxCamY = std::max(maxCamY, static_cast<float>(nb.dy + nb.map->height) * ts - viewWorldH);
         }
     }
-    camX = core::WorldZoom::snap(std::clamp(camX, minCamX, maxCamX), zoomScale);
-    camY = core::WorldZoom::snap(std::clamp(camY, minCamY, maxCamY), zoomScale);
+    if (clampCamera) {
+        camX = std::clamp(camX, minCamX, maxCamX);
+        camY = std::clamp(camY, minCamY, maxCamY);
+    }
+    camX = core::WorldZoom::snap(camX, zoomScale);
+    camY = core::WorldZoom::snap(camY, zoomScale);
+    if (outCamX) *outCamX = camX;
+    if (outCamY) *outCamY = camY;
 
     const int x0 = std::max(0, static_cast<int>(std::floor(camX / ts)) - 1);
     const int y0 = std::max(0, static_cast<int>(std::floor(camY / ts)) - 1);
     const int x1 = std::min(map.width - 1, static_cast<int>(std::ceil((camX + viewWorldW) / ts)) + 1);
     const int y1 = std::min(map.height - 1, static_cast<int>(std::ceil((camY + viewWorldH) / ts)) + 1);
 
+    if (stages & kStageGround) {
     if (extras.neighborMaps) {
         for (const auto& nb : *extras.neighborMaps) {
             if (!nb.map || nb.map->width <= 0 || nb.map->height <= 0) continue;
@@ -509,6 +675,11 @@ void MapRenderer::render(
         }
     }
 
+    } // ground stage
+
+    if (stages & kStageEntities) {
+    float baseScaleX = 1.0f, baseScaleY = 1.0f;
+    SDL_GetRenderScale(renderer, &baseScaleX, &baseScaleY);
     // Y-sort entities back-to-front by tileY
     std::vector<const RenderEntity*> sorted;
     sorted.reserve(entities.size());
@@ -520,8 +691,18 @@ void MapRenderer::render(
     const float cw = static_cast<float>(spriteProfile.cellWidth);
     const float ch = static_cast<float>(spriteProfile.cellHeight);
     for (const RenderEntity* e : sorted) {
-        const float footX = (e->tileX + 0.5f) * ts - camX;
-        const float footY = (e->tileY + 1.0f) * ts - camY;
+        float footX = (e->tileX + 0.5f) * ts - camX;
+        float footY = (e->tileY + 1.0f) * ts - camY;
+        if (proj) {
+            // Upright on the tilted ground: place the feet where the plane puts them and scale by depth. With the
+            // render scale set to k, drawing at footX * scale lands at k * footX * scale, so divide that back out.
+            float sx = 0.0f, sy = 0.0f;
+            proj->project(footX * scale, footY * scale, sx, sy);
+            const float k = proj->scaleAt(footY * scale);
+            SDL_SetRenderScale(renderer, baseScaleX * k, baseScaleY * k);
+            footX = sx / (k * scale);
+            footY = sy / (k * scale);
+        }
 
         if (shadowTexture_) {
             SDL_FRect shDst{
@@ -703,6 +884,10 @@ void MapRenderer::render(
         }
     }
 
+    SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
+    } // entities stage
+
+    if (!(stages & kStageOverlay)) return;
     drawLayerPass(renderer, map, world::MapLayer::FRINGE_1, x0, x1, y0, y1, camX, camY, scale, nowMs,
                   extras.hasFocusEntity, extras.focusTileX, extras.focusTileY);
     drawLayerPass(renderer, map, world::MapLayer::FRINGE_2, x0, x1, y0, y1, camX, camY, scale, nowMs,

@@ -4,10 +4,12 @@
 #include "protocol/Packets.hpp"
 #include "render/FontRenderer.hpp"
 #include "render/PaperdollComposer.hpp"
+#include "render/TiltProjection.hpp"
 #include "state/WorldState.hpp"
 #include "world/MapData.hpp"
 
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -63,7 +65,10 @@ struct RenderWorldExtras {
     bool hasFocusEntity = false;
     float focusTileX = 0.0f;
     float focusTileY = 0.0f;
+    /** Camera tilt, 0 (flat, top-down) to 1 (strong): the ground is drawn as a plane leaning away, characters stay upright. */
+    float tilt = 0.0f;
 };
+
 
 /**
  * Renders a Morgana Engine map (GROUND -> MASK_1 -> MASK_2 -> Y-sorted Entities -> FRINGE_1 -> FRINGE_2)
@@ -94,7 +99,44 @@ public:
         const RenderWorldExtras& extras = {}
     );
 
+    /**
+     * When the last frame was drawn with the camera tilted: the world pixel under screen point (sx, sy), so clicks and
+     * taps land where the player sees them. False when the camera was flat (use the flat mapping) or above the horizon.
+     */
+    bool tiltedScreenToWorld(float sx, float sy, float& worldX, float& worldY) const;
+    bool lastFrameTilted() const { return lastTilted_; }
+
 private:
+    static constexpr unsigned kStageGround = 1u;   // tile layers under entities, ground items, objects
+    static constexpr unsigned kStageEntities = 2u; // the Y-sorted characters and monsters
+    static constexpr unsigned kStageOverlay = 4u;  // fringe layers, effects, text, weather, light
+    static constexpr unsigned kStageAll = 7u;
+
+    /** The top-down picture, or some of its [stages]; with [proj], entities are placed and scaled by it. */
+    void renderFlat(
+        SDL_Renderer* renderer,
+        const world::MapDefinition& map,
+        const world::SpriteProfile& spriteProfile,
+        float camCenterTileX,
+        float camCenterTileY,
+        const std::vector<RenderEntity>& entities,
+        int screenWidth,
+        int screenHeight,
+        int zoomScale,
+        std::uint64_t nowMs,
+        float daylight,
+        const RenderWorldExtras& extras,
+        unsigned stages,
+        const TiltProjection* proj,
+        bool clampCamera,
+        float* outCamX,
+        float* outCamY
+    );
+
+    /** Draws [texture] (a flat picture [w] x [h]) on the screen through [proj], as a mesh of strips. */
+    void drawWarped(SDL_Renderer* renderer, SDL_Texture* texture, float w, float h, const TiltProjection& proj);
+    SDL_Texture* ensureTarget(SDL_Renderer* renderer, SDL_Texture*& tex, int w, int h);
+
     void drawLayerPass(
         SDL_Renderer* renderer,
         const world::MapDefinition& map,
@@ -126,6 +168,11 @@ private:
     SDL_Texture* shadowTexture_ = nullptr;
     SDL_Texture* targetReticleTexture_ = nullptr;
     SDL_Texture* glowTexture_ = nullptr;
+    bool lastTilted_ = false;
+    TiltProjection lastProj_;
+    float lastCamX_ = 0.0f, lastCamY_ = 0.0f, lastScale_ = 1.0f;
+    SDL_Texture* tiltGround_ = nullptr;  // the flat ground, for the tilted camera
+    SDL_Texture* tiltOverlay_ = nullptr; // the flat overlay (fringe, effects), for the tilted camera
     std::unordered_map<std::string, SDL_Texture*> entityFrameCache_;
     std::unordered_map<int, SDL_Texture*> plainSpriteTextures_;
 };

@@ -18,6 +18,7 @@ struct ClientSettings {
     bool rumbleEnabled = true;
     bool tvSafeArea = false;
     bool colorblindPalette = false;
+    int cameraTilt = 0; // 0 flat (top-down), 1 tilted, 2 steep
     float uiScale = 1.0f;
 };
 
