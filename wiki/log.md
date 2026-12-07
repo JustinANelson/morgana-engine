@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+* **Release** - **Client v0.39.2** (`client-cpp`): version bump for a fresh itch.io upload; no client code changes.
 * **Feature** - **Floor theme weather** (`core-domain`): `FloorTheme` gains `weather` and `weatherIntensity` (0 to 1, validated), which replace the template map's fixed weather on a themed generated floor, so a frozen theme can snow and a drowned one rain (shown indoors too in games without weather zones). Test: `FloorThemeTest`. See `wiki/systems/procedural_floors.md`.
 * **Fix** - **Boss adds cleanup** (`core-domain`): an idle or dead boss cleared every NPC without a spawn slot on its map, so NPCs a script placed there vanished on the next tick. `clearBossAdds` now removes only the boss's own `add-` monsters. Test: `BossEncounterTest`.
 * **Feature** - **Script-placed NPCs** (`core-domain`, `script-luak`): Lua `world.spawn_npc(map, npc, x, y, { id, variant })` places one NPC that never respawns (`ScriptEffect.SpawnNpc`; nearest free tile, the map's monster scale, the usual variant roll unless `variant` says otherwise) and returns its instance id; `world.remove_npc(map, instance)` (`ScriptEffect.RemoveNpc`) takes one away. `world.get_map` gains `template_id` and `instance_tick` so scripts can tell a fresh copy of an instanced map from an old one. Test: `LuaSpawnNpcTest`. See `docs/API_REFERENCE.md`.
