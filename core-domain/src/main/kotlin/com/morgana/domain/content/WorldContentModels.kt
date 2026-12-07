@@ -123,6 +123,8 @@ data class NpcDefinition(
     val encounter: BossEncounter? = null,
     /** Makes this NPC a pet a player can adopt, summon and grow; null for everything else. See [PetTraits]. */
     val pet: PetTraits? = null,
+    /** Makes this NPC a companion a script can bring along with a character; null for everything else. See [CompanionTraits]. */
+    val companion: CompanionTraits? = null,
     /**
      * A telegraphed strike: when [telegraphTicks] > 0 the monster does not hit at once. It stops, the client marks the danger zone on the
      * ground, and when the time is up whoever stands in the zone is hit, so a player can step out or dodge. [telegraphKind]: "slam" (a circle

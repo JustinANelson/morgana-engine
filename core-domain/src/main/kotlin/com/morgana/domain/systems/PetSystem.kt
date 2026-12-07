@@ -27,7 +27,9 @@ import com.morgana.domain.spatial.Direction
 import com.morgana.domain.stats.VitalState
 import kotlin.math.abs
 
-private fun petInstanceId(ownerId: String) = "pet-$ownerId"
+private const val PET_PREFIX = "pet-"
+
+private fun petInstanceId(ownerId: String) = "$PET_PREFIX$ownerId"
 
 /** The live pet NPC of [ownerId], wherever it stands. */
 internal fun WorldSimulation.petOf(ownerId: String): MapNpcInstance? =
@@ -161,7 +163,7 @@ object PetSystem : TickParticipant, ChatCommandHandler, ItemUseHandler, KillObse
 internal fun WorldSimulation.tickPets(out: MutableList<WorldSimulationEvent>) {
     // Pets whose owner left, dismissed them or swapped to another pet go away.
     for ((mapId, list) in mapNpcs) {
-        val gone = list.filter { n -> n.ownerId != null && players[n.ownerId]?.activePetNpcId != n.npcId }
+        val gone = list.filter { n -> n.ownerId != null && n.instanceId.startsWith(PET_PREFIX) && players[n.ownerId]?.activePetNpcId != n.npcId }
         if (gone.isEmpty()) continue
         list.removeAll(gone.toSet())
         for (pet in gone) out.add(WorldSimulationEvent.NpcUpdated(pet.copy(vitals = deadLife(pet), respawnAtTick = 0L)))
@@ -241,30 +243,43 @@ private fun WorldSimulation.stepPet(owner: CharacterState, start: MapNpcInstance
         return
     }
     if (dist(target.first, target.second) > wanted && currentTick - pet.lastMoveTick >= def.moveSpeedTicks.coerceAtLeast(4)) {
-        // Try the way straight at the target first, then the other axis, then around: anything that does not take it further off.
-        val dx = (target.first - pet.tileX).coerceIn(-1, 1)
-        val dy = (target.second - pet.tileY).coerceIn(-1, 1)
-        val horizontalFirst = abs(target.first - pet.tileX) >= abs(target.second - pet.tileY)
-        val order = listOfNotNull(
-            if (horizontalFirst) Direction.fromDelta(dx, 0) else Direction.fromDelta(0, dy),
-            if (horizontalFirst) Direction.fromDelta(0, dy) else Direction.fromDelta(dx, 0),
-            if (horizontalFirst) Direction.UP else Direction.LEFT, if (horizontalFirst) Direction.DOWN else Direction.RIGHT
-        ).distinct()
-        val here = dist(target.first, target.second)
-        // A second pass lets it sidestep an obstacle (its owner, another monster) by a step that does not close in.
-        passes@ for (closer in listOf(true, false)) {
-            for (dir in order) {
-                val next = pet.tileCoord.step(dir)
-                if (closer && abs(next.x - target.first) + abs(next.y - target.second) > here) continue
-                if (next.x == owner.position.tileX && next.y == owner.position.tileY) continue
-                if (list.any { it.instanceId != pet.instanceId && it.isAlive && it.tileX == next.x && it.tileY == next.y }) continue
-                if (canNpcStepTo(map, pet.tileCoord, next, dir)) {
-                    pet = pet.copy(tileX = next.x, tileY = next.y, direction = dir, lastMoveTick = currentTick)
-                    list[idx()] = pet
-                    out.add(WorldSimulationEvent.NpcUpdated(pet))
-                    break@passes
-                }
+        stepFollowerToward(owner, pet, target, map, list, out)
+    }
+}
+
+/**
+ * One step of a follower (a pet or a companion, an owned NPC in [list]) toward [target]: the way straight at it first, then
+ * the other axis, then around, anything that does not take it further off; a second pass sidesteps an obstacle (its owner,
+ * another NPC) by a step that does not close in. Returns the follower as it stands after the step.
+ */
+internal fun WorldSimulation.stepFollowerToward(
+    owner: CharacterState, start: MapNpcInstance, target: Pair<Int, Int>, map: MapDefinition,
+    list: MutableList<MapNpcInstance>, out: MutableList<WorldSimulationEvent>
+): MapNpcInstance {
+    var pet = start
+    val dx = (target.first - pet.tileX).coerceIn(-1, 1)
+    val dy = (target.second - pet.tileY).coerceIn(-1, 1)
+    val horizontalFirst = abs(target.first - pet.tileX) >= abs(target.second - pet.tileY)
+    val order = listOfNotNull(
+        if (horizontalFirst) Direction.fromDelta(dx, 0) else Direction.fromDelta(0, dy),
+        if (horizontalFirst) Direction.fromDelta(0, dy) else Direction.fromDelta(dx, 0),
+        if (horizontalFirst) Direction.UP else Direction.LEFT, if (horizontalFirst) Direction.DOWN else Direction.RIGHT
+    ).distinct()
+    val here = abs(pet.tileX - target.first) + abs(pet.tileY - target.second)
+    passes@ for (closer in listOf(true, false)) {
+        for (dir in order) {
+            val next = pet.tileCoord.step(dir)
+            if (closer && abs(next.x - target.first) + abs(next.y - target.second) > here) continue
+            if (next.x == owner.position.tileX && next.y == owner.position.tileY) continue
+            if (list.any { it.instanceId != pet.instanceId && it.isAlive && it.tileX == next.x && it.tileY == next.y }) continue
+            if (canNpcStepTo(map, pet.tileCoord, next, dir)) {
+                pet = pet.copy(tileX = next.x, tileY = next.y, direction = dir, lastMoveTick = currentTick)
+                val i = list.indexOfFirst { it.instanceId == pet.instanceId }
+                if (i >= 0) list[i] = pet
+                out.add(WorldSimulationEvent.NpcUpdated(pet))
+                break@passes
             }
         }
     }
+    return pet
 }

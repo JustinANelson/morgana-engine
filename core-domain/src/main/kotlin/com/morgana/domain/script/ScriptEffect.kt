@@ -232,6 +232,13 @@ sealed interface ScriptEffect {
         val amount: Int = 0
     ) : ScriptEffect
 
+    /**
+     * Sets the companions travelling with [playerId] to [npcIds] (NPCs with a `companion` section, in order, no repeats); ids
+     * that are not companions are dropped and the list is cut to the game's `maxCompanions`. An empty list sends them all home.
+     */
+    @Serializable
+    data class SetCompanions(val playerId: String, val npcIds: List<Int>) : ScriptEffect
+
     /** Takes a world object away, with [reason] for observers. */
     @Serializable
     data class RemoveObject(val id: String, val reason: String = "removed") : ScriptEffect

@@ -34,6 +34,7 @@ import com.morgana.domain.systems.GuildWarState
 import com.morgana.domain.systems.GuildWarSystem
 import com.morgana.domain.systems.InstancingSystem
 import com.morgana.domain.systems.PetSystem
+import com.morgana.domain.systems.CompanionSystem
 import com.morgana.domain.systems.PromotionSystem
 import com.morgana.domain.systems.RebirthSystem
 import com.morgana.domain.systems.GuildDonationSystem
@@ -388,7 +389,7 @@ class WorldSimulation(
     init {
         // The engine's own systems; the order is the order they run in within a seam.
         listOf(
-            RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem,
+            RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem,
             StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
             ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, CombatStanceSystem,
             ScriptedWarps, // before instancing: a plugin sees a warp as it was made, and its redirect is routed again
@@ -1269,7 +1270,8 @@ class WorldSimulation(
                 ammoItemId = p.equipment.getEquipped(EquipmentSlot.AMMO)?.itemId,
                 pixelX = (p.position.pixelX + com.morgana.domain.script.PIXELS_PER_TILE / 2).toInt(),
                 pixelY = (p.position.pixelY + com.morgana.domain.script.PIXELS_PER_TILE / 2).toInt(),
-                variables = p.variables
+                variables = p.variables,
+                companionNpcIds = p.companionNpcIds
             )
         }
 

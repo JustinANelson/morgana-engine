@@ -498,6 +498,9 @@
                 "maxInventorySlots": {
                     "type": "integer"
                 },
+                "maxCompanions": {
+                    "type": "integer"
+                },
                 "maxBankSlots": {
                     "type": "integer"
                 },

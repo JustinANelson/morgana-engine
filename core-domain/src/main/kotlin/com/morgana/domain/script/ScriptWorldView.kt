@@ -28,7 +28,9 @@ data class ScriptPlayerSnapshot(
     val pixelX: Int = x * PIXELS_PER_TILE + PIXELS_PER_TILE / 2,
     val pixelY: Int = y * PIXELS_PER_TILE + PIXELS_PER_TILE / 2,
     /** The character's saved variables (written by `set_variable` events and `world.set_variable`). */
-    val variables: Map<String, Int> = emptyMap()
+    val variables: Map<String, Int> = emptyMap(),
+    /** Companion NPC ids travelling with the character (`world.set_companions`). */
+    val companionNpcIds: List<Int> = emptyList()
 )
 
 /** Pixels in a tile, as scripts see the world. */

@@ -125,6 +125,8 @@ data class GameDefinition(
     val lifeskillMastery: LifeskillMasteryConfig? = null,
     /** Maximum inventory slots reachable via bag expansion consumables. */
     val maxInventorySlots: Int = 48,
+    /** Most companions (NPCs with a `companion` section) a character can have along at once (0 to 8); see `world.set_companions`. */
+    val maxCompanions: Int = 2,
     /** Maximum bank vault slots reachable via vault expansion consumables. */
     val maxBankSlots: Int = 96,
     /** Optional character creation & in-game styling catalog (skin, hair, basic shirt & pants); null disables customization. */

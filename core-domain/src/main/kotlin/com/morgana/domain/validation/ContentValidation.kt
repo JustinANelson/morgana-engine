@@ -496,6 +496,16 @@ object ContentValidator {
                 if (p.damagePerLevelPercent !in 0..1000) error(col, n.id, "/pet/damagePerLevelPercent", "out_of_range", "damagePerLevelPercent must be 0 to 1000")
                 if (p.followDistance !in 1..10) error(col, n.id, "/pet/followDistance", "out_of_range", "followDistance must be 1 to 10")
             }
+            n.companion?.let { c ->
+                if (n.behavior != com.morgana.domain.content.NpcBehavior.FRIENDLY_ROAM) error(col, n.id, "/behavior", "companion_not_friendly", "A companion NPC must have behavior FRIENDLY_ROAM so nothing attacks it")
+                if (n.pet != null) error(col, n.id, "/companion", "pet_and_companion", "An NPC cannot be both a pet and a companion")
+                if (c.followDistance !in 1..10) error(col, n.id, "/companion/followDistance", "out_of_range", "followDistance must be 1 to 10")
+                if (c.engageRangeTiles !in 0..16) error(col, n.id, "/companion/engageRangeTiles", "out_of_range", "engageRangeTiles must be 0 to 16")
+                if (c.attackRangeTiles !in 1..10) error(col, n.id, "/companion/attackRangeTiles", "out_of_range", "attackRangeTiles must be 1 to 10")
+                if (c.damagePerOwnerLevelPercent !in 0..1000) error(col, n.id, "/companion/damagePerOwnerLevelPercent", "out_of_range", "damagePerOwnerLevelPercent must be 0 to 1000")
+                if (c.regroupTiles !in 4..40) error(col, n.id, "/companion/regroupTiles", "out_of_range", "regroupTiles must be 4 to 40")
+                if (c.attackAnimationId != 0) ref(col, n.id, "/companion/attackAnimationId", ContentCollection.ANIMATIONS, c.attackAnimationId, c.attackAnimationId in cat.animations)
+            }
             n.encounter?.let { enc ->
                 if (enc.phases.isEmpty()) error(col, n.id, "/encounter/phases", "missing_required", "A boss encounter needs at least one phase")
                 if (enc.lockoutTicks < 0) error(col, n.id, "/encounter/lockoutTicks", "out_of_range", "lockoutTicks must be 0 or more")

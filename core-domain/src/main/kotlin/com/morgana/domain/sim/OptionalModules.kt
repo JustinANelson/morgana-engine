@@ -64,6 +64,7 @@ enum class OptionalModule(
     GUILD_BANK("guildBank", "Guild bank", "A shared vault for each guild (needs a guildBank section in the game rules).", setOf(SystemTags.RPG), setOf("guilds")),
     GUILD_DONATIONS("guildDonations", "Guild donations", "Members donate materials to raise their guild's level and perks (needs a guildDonations section in the game rules).", setOf(SystemTags.RPG), setOf("guilds")),
     PETS("pets", "Pets", "Followers that fight beside their owner and level up (needs pet monsters in the content).", setOf(SystemTags.RPG, SystemTags.FARMING)),
+    COMPANIONS("companions", "Companions", "Allies that scripts bring along with a character; they follow and fight beside them (needs companion NPCs in the content).", setOf(SystemTags.RPG, SystemTags.ROGUELIKE)),
     STALLS("stalls", "Player stalls", "Players set up a stall and sell from it while they stand still.", setOf(SystemTags.RPG)),
     DURABILITY("durability", "Gear wear", "Weapons and armour wear out with use and can be repaired (needs a durability section in the game rules).", setOf(SystemTags.RPG, SystemTags.ROGUELIKE)),
     GEAR_UPGRADES("gearUpgrades", "Gear upgrades", "Sockets, gems, tier and quality upgrades on worn gear (needs a gearUpgrade section in the game rules).", setOf(SystemTags.RPG)),

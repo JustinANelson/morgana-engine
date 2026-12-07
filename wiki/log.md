@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+* **Feature** - **Companions** (`core-domain`, `script-luak`): a new system (`CompanionSystem`, module `companions`) for allies scripts bring along with a character: `NpcDefinition.companion` (`CompanionTraits`), `CharacterState.companionNpcIds`, `game.json` `maxCompanions` (default 2), Lua `world.set_companions` and the player table's `companions`. They follow across maps and instances, engage monsters near their character in melee or from range with line of sight, and scale with its level; their damage is the character's. Pets now clear only their own instances and share the stepping code. Tests: `CompanionTest`. See `wiki/systems/companions.md`.
 * **Feature** - **Skills from gear (client v0.39.0)** (`core-domain`, `client-cpp`): `ItemDefinition.grantedActionSkillIds` lets worn gear grant action skills, used with the new `c_action` `skill` (`params.skillId`); `skillLearnUses` teaches the skill for good after that many uses (`CharacterState.itemSkillUses`, `learnedItemSkillIds`). Validated (known skill ids, wearable gear only); empty fields stay out of the state hash. The C++ client fills free skill-bar buttons with gear skills. Tests: `ItemGrantedSkillsTest`, client `core_tests`. See `wiki/systems/action_combat.md`.
 
 ## 2026-12-06

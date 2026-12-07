@@ -1,0 +1,139 @@
+package com.morgana.domain.systems
+
+import com.morgana.domain.content.NpcDefinition
+import com.morgana.domain.entity.CharacterState
+import com.morgana.domain.entity.MapNpcInstance
+import com.morgana.domain.map.MapDefinition
+import com.morgana.domain.sim.GameSystem
+import com.morgana.domain.sim.OptionalModule
+import com.morgana.domain.sim.TickParticipant
+import com.morgana.domain.sim.TickStage
+import com.morgana.domain.sim.WorldSimulation
+import com.morgana.domain.sim.WorldSimulationEvent
+import com.morgana.domain.sim.applyDamageToNpc
+import com.morgana.domain.sim.isHostileNpc
+import com.morgana.domain.spatial.Direction
+import com.morgana.domain.stats.VitalState
+import kotlin.math.abs
+import kotlin.math.max
+
+private const val COMPANION_PREFIX = "companion-"
+
+private fun companionInstanceId(ownerId: String, npcId: Int) = "$COMPANION_PREFIX$ownerId-$npcId"
+
+/** The companion's damage for an owner of [ownerLevel]: `attackDamage` grown by `damagePerOwnerLevelPercent` per level above the first. */
+internal fun companionDamage(def: NpcDefinition, ownerLevel: Int): Int {
+    val traits = def.companion ?: return 0
+    return (def.attackDamage.toLong() * (100 + (ownerLevel - 1).coerceAtLeast(0) * traits.damagePerOwnerLevelPercent) / 100)
+        .toInt().coerceAtLeast(1)
+}
+
+/**
+ * Companions as a system: allies that scripts attach to a character (`world.set_companions`, `CharacterState.companionNpcIds`).
+ * Each tick every companion is placed beside its character, follows it across maps and instances, engages the nearest monster
+ * near its character (one already hunting the character first) and strikes it in melee or from range, its damage counting as
+ * the character's. See `CompanionTraits`.
+ */
+object CompanionSystem : TickParticipant, GameSystem {
+    override val key: String = OptionalModule.COMPANIONS.configKey
+    override val stage = TickStage.AFTER_EVENTS
+
+    override fun onTick(sim: WorldSimulation, out: MutableList<WorldSimulationEvent>) = sim.tickCompanions(out)
+}
+
+internal fun WorldSimulation.tickCompanions(out: MutableList<WorldSimulationEvent>) {
+    // Companions whose character left or no longer has them along go away.
+    for ((_, list) in mapNpcs) {
+        val gone = list.filter { n ->
+            n.instanceId.startsWith(COMPANION_PREFIX) && players[n.ownerId]?.companionNpcIds?.contains(n.npcId) != true
+        }
+        if (gone.isEmpty()) continue
+        list.removeAll(gone.toSet())
+        for (c in gone) out.add(WorldSimulationEvent.NpcUpdated(c.copy(vitals = goneLife(c), respawnAtTick = 0L)))
+    }
+    for (owner in players.values.toList()) {
+        if (owner.companionNpcIds.isEmpty()) continue
+        val map = maps[owner.position.mapId] ?: continue
+        for (npcId in owner.companionNpcIds) {
+            val def = npcs[npcId]?.takeIf { it.companion != null } ?: continue
+            val id = companionInstanceId(owner.id, npcId)
+            var live = mapNpcs.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.instanceId == id } }
+            if (live != null && live.mapId != map.id) {
+                val stale = live
+                mapNpcs[stale.mapId]?.removeAll { it.instanceId == id }
+                out.add(WorldSimulationEvent.NpcUpdated(stale.copy(vitals = goneLife(stale), respawnAtTick = 0L)))
+                live = null
+            }
+            if (live == null) placeCompanion(owner, def, map, out) else stepCompanion(owner, live, def, map, out)
+        }
+    }
+}
+
+private fun WorldSimulation.goneLife(n: MapNpcInstance): Map<String, VitalState> =
+    n.vitals + (game.lifeVitalId to VitalState(0, n.vitals[game.lifeVitalId]?.max ?: 1))
+
+private fun WorldSimulation.placeCompanion(owner: CharacterState, def: NpcDefinition, map: MapDefinition, out: MutableList<WorldSimulationEvent>) {
+    val list = mapNpcs.getOrPut(map.id) { mutableListOf() }
+    val ox = owner.position.tileX
+    val oy = owner.position.tileY
+    val ring = listOf(-1 to 0, 1 to 0, 0 to 1, 0 to -1, -1 to 1, 1 to 1, -1 to -1, 1 to -1, -2 to 0, 2 to 0, 0 to 2, 0 to -2)
+    val spot = ring.map { (dx, dy) -> ox + dx to oy + dy }.firstOrNull { (x, y) ->
+        map.isInBounds(x, y) && map.getCell(x, y)?.isBlocked != true && list.none { it.isAlive && it.tileX == x && it.tileY == y }
+    } ?: (ox to oy)
+    val c = MapNpcInstance(
+        instanceId = companionInstanceId(owner.id, def.id), spawnSlotIndex = -1, npcId = def.id, mapId = map.id,
+        tileX = spot.first, tileY = spot.second, homeX = spot.first, homeY = spot.second,
+        vitals = spawnVitalsForNpc(def, null), ownerId = owner.id, direction = owner.position.direction
+    )
+    list.add(c)
+    out.add(WorldSimulationEvent.NpcUpdated(c))
+}
+
+private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcInstance, def: NpcDefinition, map: MapDefinition, out: MutableList<WorldSimulationEvent>) {
+    val traits = def.companion ?: return
+    val list = mapNpcs[start.mapId] ?: return
+    var me = start
+    val ox = owner.position.tileX
+    val oy = owner.position.tileY
+    fun cheb(ax: Int, ay: Int, bx: Int, by: Int) = max(abs(ax - bx), abs(ay - by))
+
+    // 1. A monster near its character: one hunting the character first, then the nearest to the companion.
+    val fighting = traits.engageRangeTiles > 0 && owner.isAlive(game.lifeVitalId) && !owner.isGhost
+    val foe = if (!fighting) null else list
+        .filter { isHostileNpc(it) && it.ownerId == null && cheb(it.tileX, it.tileY, ox, oy) <= traits.engageRangeTiles }
+        .minWithOrNull(compareBy({ if (it.targetEntityId == owner.id) 0 else 1 }, { cheb(it.tileX, it.tileY, me.tileX, me.tileY) }, { it.instanceId }))
+
+    if (foe == null && cheb(me.tileX, me.tileY, ox, oy) > traits.regroupTiles) {
+        list.removeAll { it.instanceId == me.instanceId }
+        out.add(WorldSimulationEvent.NpcUpdated(me.copy(vitals = goneLife(me), respawnAtTick = 0L)))
+        placeCompanion(owner, def, map, out)
+        return
+    }
+
+    if (foe != null) {
+        val reach = cheb(me.tileX, me.tileY, foe.tileX, foe.tileY)
+        val inReach = reach <= traits.attackRangeTiles && (reach <= 1 || com.morgana.domain.script.ScriptTileQueries.lineOfSight(map, me.tileX, me.tileY, foe.tileX, foe.tileY) { x, y ->
+            map.getCell(x, y)?.isBlocked == true
+        })
+        if (inReach) {
+            if (currentTick - me.lastAttackTick >= def.attackSpeedTicks) {
+                val dir = Direction.fromDelta((foe.tileX - me.tileX).coerceIn(-1, 1), (foe.tileY - me.tileY).coerceIn(-1, 1)) ?: me.direction
+                me = me.copy(direction = dir, lastAttackTick = currentTick)
+                list[list.indexOfFirst { it.instanceId == me.instanceId }] = me
+                out.add(WorldSimulationEvent.NpcUpdated(me))
+                if (traits.attackAnimationId != 0) {
+                    out.add(WorldSimulationEvent.AnimationTriggered(foe.mapId, foe.tileX, foe.tileY, traits.attackAnimationId, casterEntityId = me.instanceId))
+                }
+                applyDamageToNpc(owner, foe, companionDamage(def, owner.level), isCrit = false, out = out)
+            }
+            return
+        }
+        if (currentTick - me.lastMoveTick >= def.moveSpeedTicks.coerceAtLeast(4)) stepFollowerToward(owner, me, foe.tileX to foe.tileY, map, list, out)
+        return
+    }
+
+    // 2. Otherwise keep near its character.
+    if (abs(me.tileX - ox) + abs(me.tileY - oy) > traits.followDistance && currentTick - me.lastMoveTick >= def.moveSpeedTicks.coerceAtLeast(4)) {
+        stepFollowerToward(owner, me, ox to oy, map, list, out)
+    }
+}

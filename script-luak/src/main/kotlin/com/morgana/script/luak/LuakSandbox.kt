@@ -650,6 +650,16 @@ object LuakSandbox {
             }
         })
 
+        // world.set_companions(player_id, { npc_id, ... }): the companions travelling with the player (empty table = none).
+        world.set("set_companions", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val table = args.checktable(2)
+                val ids = (1..table.length()).mapNotNull { i -> table.get(i).takeIf { it.isint() }?.toint() }
+                effectsOut.add(ScriptEffect.SetCompanions(args.checkjstring(1), ids))
+                return LuaValue.NIL
+            }
+        })
+
         // world.set_run_seed(player_id, seed): the seed of the next generated floor this player opens, as `/seed`; 0 clears it.
         world.set("set_run_seed", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
@@ -921,6 +931,10 @@ object LuakSandbox {
         val variables = LuaValue.tableOf()
         for ((k, v) in p.variables) variables.set(k, LuaValue.valueOf(v))
         t.set("variables", variables)
+
+        val companions = LuaValue.tableOf()
+        p.companionNpcIds.forEachIndexed { i, id -> companions.set(i + 1, LuaValue.valueOf(id)) }
+        t.set("companions", companions)
 
         val attrs = LuaValue.tableOf()
         for ((k, v) in p.attributes) {

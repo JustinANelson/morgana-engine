@@ -284,6 +284,15 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             players[player.id] = updated
             out.add(WorldSimulationEvent.CharacterUpdated(updated))
         }
+        is ScriptEffect.SetCompanions -> {
+            val player = players[effect.playerId] ?: return emptyList()
+            val cap = game.definition.maxCompanions.coerceIn(0, 8)
+            val ids = effect.npcIds.distinct().filter { npcs[it]?.companion != null }.take(cap)
+            if (ids == player.companionNpcIds) return emptyList()
+            val updated = player.copy(companionNpcIds = ids)
+            players[player.id] = updated
+            out.add(WorldSimulationEvent.CharacterUpdated(updated))
+        }
         is ScriptEffect.SendMail -> {
             if (players[effect.playerId] == null || effect.senderName.isBlank()) return emptyList()
             val subject = effect.subject.trim()

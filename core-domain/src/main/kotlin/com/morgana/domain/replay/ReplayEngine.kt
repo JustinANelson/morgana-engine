@@ -12,6 +12,7 @@ object StateHasher {
     private const val DEFAULT_STANCE_FIELDS = ", stance=PVE, stanceArmsAtTick=-1, lastCombatTick=-1"
     private const val DEFAULT_EQUIP_PROF_FIELDS = ", equipmentProficiencyLevels={}, equipmentProficiencyHits={}, learnedUltimateSkillIds=[], equippedUltimateSkillId=0"
     private const val DEFAULT_ITEM_SKILL_FIELDS = ", learnedItemSkillIds=[], itemSkillUses={}"
+    private const val DEFAULT_COMPANION_FIELDS = ", companionNpcIds=[]"
 
     fun canonicalState(sim: WorldSimulation): String = buildString {
         append("tick=").append(sim.currentTick).append('\n')
@@ -35,6 +36,7 @@ object StateHasher {
                 .replace(DEFAULT_STANCE_FIELDS, "")
                 .replace(DEFAULT_EQUIP_PROF_FIELDS, "")
                 .replace(DEFAULT_ITEM_SKILL_FIELDS, "")
+                .replace(DEFAULT_COMPANION_FIELDS, "")
         ).append('\n')
         append("npcs=").append(sim.mapNpcs).append('\n')
         append("ground=").append(sim.mapGroundItems).append('\n')

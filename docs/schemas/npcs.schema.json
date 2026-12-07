@@ -111,6 +111,16 @@
                         }
                     ]
                 },
+                "companion": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.content.CompanionTraits"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "telegraphTicks": {
                     "type": "integer"
                 },
@@ -261,6 +271,31 @@
                 },
                 "fights": {
                     "type": "boolean"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.content.CompanionTraits": {
+            "type": "object",
+            "properties": {
+                "followDistance": {
+                    "type": "integer"
+                },
+                "engageRangeTiles": {
+                    "type": "integer"
+                },
+                "attackRangeTiles": {
+                    "type": "integer"
+                },
+                "damagePerOwnerLevelPercent": {
+                    "type": "integer"
+                },
+                "attackAnimationId": {
+                    "type": "integer"
+                },
+                "regroupTiles": {
+                    "type": "integer"
                 }
             },
             "required": [],

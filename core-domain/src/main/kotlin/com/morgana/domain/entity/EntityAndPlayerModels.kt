@@ -132,6 +132,8 @@ data class CharacterState(
     val pets: Map<Int, PetState> = emptyMap(),
     /** The pet that follows this character right now (npc id), or 0 for none. */
     val activePetNpcId: Int = 0,
+    /** Companion NPCs (ids of NPCs with a `companion` section) travelling with this character, set by scripts; see `CompanionTraits`. */
+    val companionNpcIds: List<Int> = emptyList(),
     /** Kills per monster kind (npc id), kept when the game has a `bestiary` section. */
     val bestiary: Map<Int, Int> = emptyMap(),
     /** Arena rating (see `ArenaDefinition`); 0 until the first match, then the rating after each one. */

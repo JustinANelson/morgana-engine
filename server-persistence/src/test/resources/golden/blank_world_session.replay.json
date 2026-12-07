@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "seed": 4208861222,
-    "contentFingerprint": "13ccd17d2d2016eb",
+    "contentFingerprint": "3650a29a182e5013",
     "inputs": [
         {
             "_type": "com.morgana.domain.replay.SimInput.SpawnPlayer",
@@ -211,6 +211,7 @@
                 "instanceReturn": null,
                 "pets": {},
                 "activePetNpcId": 0,
+                "companionNpcIds": [],
                 "bestiary": {},
                 "arenaRating": 0,
                 "arenaWins": 0,
