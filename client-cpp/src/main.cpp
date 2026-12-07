@@ -384,6 +384,7 @@ struct AppContext {
     bool nightMode = false;
     bool screenShakeEnabled = true;
     int cameraTilt = 0; // 0 flat, 1 tilted, 2 steep (render::RenderWorldExtras::tilt)
+    bool cameraTiltChosen = false; // the player picked cameraTilt; until then the game's `ui.camera` decides
     float shakeIntensity = 0.0f;
     float hitStopRemainingSec = 0.0f;
     std::mt19937 rng{20261205u};
@@ -1431,6 +1432,7 @@ struct AppContext {
 
     void setGame(world::GameMetadata metadata) {
         game = std::move(metadata);
+        if (!cameraTiltChosen) cameraTilt = game.defaultCameraTilt;
         if (game.appearance.has_value()) {
             appearanceCatalog = game.appearance;
             choice = appearanceCatalog->normalize(choice);
@@ -1808,6 +1810,7 @@ struct AppContext {
         s.autoPotionThresholdPercent = autoPotionThresholdPercent;
         s.screenShakeEnabled = screenShakeEnabled;
         s.cameraTilt = cameraTilt;
+        s.cameraTiltChosen = cameraTiltChosen;
         s.rumbleEnabled = rumbleEnabled;
         s.tvSafeArea = tvSafeArea;
         s.colorblindPalette = colorblindPalette;
@@ -1862,6 +1865,7 @@ struct AppContext {
         autoPotionThresholdPercent = s.autoPotionThresholdPercent;
         screenShakeEnabled = s.screenShakeEnabled;
         cameraTilt = s.cameraTilt;
+        cameraTiltChosen = s.cameraTiltChosen;
         rumbleEnabled = s.rumbleEnabled;
         tvSafeArea = s.tvSafeArea;
         colorblindPalette = s.colorblindPalette;
@@ -3357,7 +3361,7 @@ struct AppContext {
                 const SDL_FRect cbBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 28.0f};
                 const SDL_FRect camBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 146.0f, 30.0f};
                 const SDL_FRect logoutBtnR{setRect.x + 176.0f, setRect.y + 336.0f, 146.0f, 30.0f};
-                if (pointInRect(mx, my, camBtnR)) { cameraTilt = (cameraTilt + 1) % 3; savePersistedSettings(); return; }
+                if (pointInRect(mx, my, camBtnR)) { cameraTilt = (cameraTilt + 1) % 3; cameraTiltChosen = true; savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, bgmMinus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f); savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, bgmPlus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f); savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, sfxMinus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f); savePersistedSettings(); return; }
@@ -3989,6 +3993,7 @@ struct AppContext {
             } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
                 if (ev.key.key == SDLK_F7 && !chatOpen && !worldState.activeTextInput.has_value()) {
                     cameraTilt = (cameraTilt + 1) % 3;
+                    cameraTiltChosen = true;
                     savePersistedSettings();
                 }
                 if (ev.key.key == SDLK_F1 && !chatOpen && !worldState.activeTextInput.has_value()) {

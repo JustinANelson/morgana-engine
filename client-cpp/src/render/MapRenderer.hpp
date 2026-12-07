@@ -1,9 +1,12 @@
 #pragma once
 
+#include <functional>
+
 #include "assets/AssetStore.hpp"
 #include "protocol/Packets.hpp"
 #include "render/FontRenderer.hpp"
 #include "render/PaperdollComposer.hpp"
+#include "render/StandingProps.hpp"
 #include "render/TiltProjection.hpp"
 #include "state/WorldState.hpp"
 #include "world/MapData.hpp"
@@ -158,6 +161,29 @@ private:
         float focusTileY = 0.0f
     );
 
+    /** The tile [tile] shows at [nowMs]: its texture and source rectangle; null when its tileset is missing. */
+    SDL_Texture* tileSource(const world::TileRef& tile, float ts, std::uint64_t nowMs, SDL_FRect& src);
+
+    /**
+     * Tilted camera: the standing tiles of [map] (see [StandingProps]) in view, drawn as upright cards. The ones whose
+     * ground line is at or before flat world y [untilWorldY] and not drawn yet are drawn now, so characters behind a
+     * prop are covered by it and those in front are not.
+     */
+    struct StandingCard { int x; int y; int anchor; std::uint8_t flags; };
+    void drawStandingCards(SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
+                           const std::vector<StandingCard>& cards, std::size_t& next, float untilWorldY,
+                           float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras);
+
+    /** Floating combat text, drawn upright over where [toScreen] puts a character's feet (screen pixels, scale k). */
+    void drawFloatingTexts(SDL_Renderer* renderer, const world::MapDefinition& map, const world::SpriteProfile& spriteProfile,
+                           const RenderWorldExtras& extras,
+                           const std::function<void(float worldX, float worldY, float& sx, float& sy, float& k)>& toScreen);
+
+    /** Quest guide markers (on screen) and edge arrows (off screen), with [toScreen] from world pixels to the screen. */
+    void drawQuestGuides(SDL_Renderer* renderer, const world::MapDefinition& map, const RenderWorldExtras& extras,
+                         float screenW, float screenH, float playerPx, float playerPy, float ts, std::uint64_t nowMs,
+                         const std::function<void(float worldX, float worldY, float& sx, float& sy)>& toScreen);
+
     void ensureShadowTexture(SDL_Renderer* renderer);
     void ensureTargetReticleTexture(SDL_Renderer* renderer);
     void ensureGlowTexture(SDL_Renderer* renderer);
@@ -177,6 +203,12 @@ private:
     float lastCamX_ = 0.0f, lastCamY_ = 0.0f, lastScale_ = 1.0f;
     SDL_Texture* tiltGround_ = nullptr;  // the flat ground, for the tilted camera
     SDL_Texture* tiltOverlay_ = nullptr; // the flat overlay (fringe, effects), for the tilted camera
+    // Tilted camera only: the map whose standing tiles are drawn upright this frame (null otherwise).
+    const world::MapDefinition* standingMap_ = nullptr;
+    StandingProps standing_;
+    int standingMapId_ = -1;
+    int standingRevision_ = -1;
+    const void* standingCells_ = nullptr;
     std::unordered_map<std::string, SDL_Texture*> entityFrameCache_;
     std::unordered_map<int, SDL_Texture*> plainSpriteTextures_;
 };

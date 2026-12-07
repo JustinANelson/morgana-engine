@@ -94,6 +94,7 @@ add_library(morgana_core STATIC
     src/editor/MapEditSession.cpp
     src/protocol/Packets.cpp
     src/render/PaperdollComposer.cpp
+    src/render/StandingProps.cpp
     src/state/WorldState.cpp
     src/ui/CustomHud.cpp
     src/ui/NameLabels.cpp
@@ -154,7 +155,7 @@ else()
 endif()
 
 target_compile_definitions(morgana_client PRIVATE
-    MORGANA_CLIENT_VERSION="0.40.1"
+    MORGANA_CLIENT_VERSION="0.41.0"
     MORGANA_BUILD_SHA="${MORGANA_GIT_SHA}"
 )
 target_include_directories(morgana_client PRIVATE

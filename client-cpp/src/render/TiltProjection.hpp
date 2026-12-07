@@ -27,6 +27,22 @@ struct TiltProjection {
         outX = screenPivotX + (flatX - flatPivotX) * k;
         outY = screenPivotY - c * u * k;
     }
+    /**
+     * An upright card standing on the ground line at flat [groundY], from flat x [left] to [right], covering the band
+     * [bottom] to [top] pixels above the ground (unscaled): its screen rectangle. Upright things are not squashed by
+     * [c], only scaled by depth, like the characters.
+     */
+    void uprightRect(float left, float right, float groundY, float bottom, float top,
+                     float& outX, float& outY, float& outW, float& outH) const {
+        float lx = 0.0f, ly = 0.0f, rx = 0.0f, ry = 0.0f;
+        project(left, groundY, lx, ly);
+        project(right, groundY, rx, ry);
+        const float k = scaleAt(groundY);
+        outX = lx;
+        outW = rx - lx;
+        outY = ly - top * k;
+        outH = (top - bottom) * k;
+    }
     /** The inverse of project: the flat point under a screen point; false above the horizon. */
     bool unproject(float screenX, float screenY, float& outX, float& outY) const {
         const float d = screenY - screenPivotY;

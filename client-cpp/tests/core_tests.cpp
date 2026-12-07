@@ -8,6 +8,7 @@
 #include "editor/MapEditSession.hpp"
 #include "protocol/Packets.hpp"
 #include "render/TiltProjection.hpp"
+#include "render/StandingProps.hpp"
 #include "render/PaperdollComposer.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
@@ -229,6 +230,65 @@ static void testTiltProjection() {
     // Above the horizon there is no ground.
     float hx, hy;
     assert(!p.unproject(640.0f, -5000.0f, hx, hy));
+}
+
+static void testStandingProps() {
+    // A 5 x 6 map: a tree with a trunk footprint at (2,4) and a three-wide canopy on rows 1-3 (the side columns have no
+    // footprint), a lone blocked rock at (0,5), an awning at (4,0) with no footprint, and a fringe tile at (1,5) below
+    // the tree's row that must not join it.
+    world::MapDefinition m;
+    m.width = 5; m.height = 6; m.tileSize = 32;
+    m.cells.resize(30);
+    auto at = [&](int x, int y) -> world::MapCell& { return m.cells[static_cast<std::size_t>(y * 5 + x)]; };
+    const world::TileRef t{1, 0, 0};
+    const int MASK = static_cast<int>(world::MapLayer::MASK_1);
+    const int FR = static_cast<int>(world::MapLayer::FRINGE_1);
+    at(2, 4).layers[MASK] = t; at(2, 4).blocked = true;
+    for (int y = 1; y <= 3; ++y) for (int x = 1; x <= 3; ++x) at(x, y).layers[FR] = t;
+    at(0, 5).layers[MASK] = t; at(0, 5).blocked = true;
+    at(4, 0).layers[FR] = t;
+    at(1, 4).layers[FR] = t; // joins the canopy at (1,3) on the trunk's own row
+    at(1, 5).layers[FR] = t; // below the anchor row: never joins
+    const auto sp = render::StandingProps::compute(m);
+    assert(sp.anchorAt(2, 4) == 4 && (sp.flagsAt(2, 4) & render::StandingProps::kMaskStands));
+    for (int y = 1; y <= 3; ++y) for (int x = 1; x <= 3; ++x) {
+        assert(sp.anchorAt(x, y) == 4);
+        assert(sp.flagsAt(x, y) & render::StandingProps::kFringeStands);
+    }
+    assert(sp.anchorAt(1, 4) == 4);                 // same row as the footprint: stands at ground level
+    assert(sp.anchorAt(1, 5) == -1);                // in front of the footprint: lies on the ground
+    assert(sp.anchorAt(0, 5) == 5 && sp.flagsAt(0, 5) == render::StandingProps::kMaskStands);
+    assert(sp.anchorAt(4, 0) == -1 && sp.flagsAt(4, 0) == 0); // no footprint: stays flat
+    assert(sp.anchorAt(-1, 0) == -1 && sp.anchorAt(9, 9) == -1);
+
+    // Two props stacked in one column keep their own rows.
+    world::MapDefinition s2;
+    s2.width = 1; s2.height = 5; s2.tileSize = 32;
+    s2.cells.resize(5);
+    s2.cells[0].layers[FR] = t;
+    s2.cells[1].layers[MASK] = t; s2.cells[1].blocked = true; s2.cells[1].layers[FR] = t;
+    s2.cells[2].layers[FR] = t;
+    s2.cells[3].layers[FR] = t;
+    s2.cells[4].layers[MASK] = t; s2.cells[4].blocked = true;
+    const auto sp2 = render::StandingProps::compute(s2);
+    assert(sp2.anchorAt(0, 4) == 4 && sp2.anchorAt(0, 3) == 4 && sp2.anchorAt(0, 2) == 4);
+    assert(sp2.anchorAt(0, 1) == 1 && sp2.anchorAt(0, 0) == 1);
+
+    // The upright card: on the ground line, full height (not squashed by c), scaled by depth like a character.
+    render::TiltProjection p;
+    p.t = 0.85f; p.c = 0.7f; p.screenH = 720.0f;
+    p.flatPivotX = 900.0f; p.flatPivotY = 1500.0f;
+    p.screenPivotX = 640.0f; p.screenPivotY = 432.0f;
+    float x, y, w, h, gx, gy;
+    p.uprightRect(900.0f, 964.0f, 1500.0f, 0.0f, 64.0f, x, y, w, h);
+    p.project(900.0f, 1500.0f, gx, gy);
+    assert(std::fabs(x - gx) < 0.01f && std::fabs(y + h - gy) < 0.01f);
+    assert(std::fabs(w - 64.0f) < 0.01f && std::fabs(h - 64.0f) < 0.01f);
+    p.uprightRect(900.0f, 964.0f, 1000.0f, 32.0f, 64.0f, x, y, w, h); // farther: smaller, and lifted off the ground
+    const float k = p.scaleAt(1000.0f);
+    p.project(900.0f, 1000.0f, gx, gy);
+    assert(k < 1.0f && std::fabs(w - 64.0f * k) < 0.01f && std::fabs(h - 32.0f * k) < 0.01f);
+    assert(std::fabs(y + h - (gy - 32.0f * k)) < 0.01f);
 }
 
 static void testPluginWindowLayout() {
@@ -1656,6 +1716,7 @@ int main() {
     testHudMenuButtons();
     testPluginWindowLayout();
     testTiltProjection();
+    testStandingProps();
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();

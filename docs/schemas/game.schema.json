@@ -975,6 +975,9 @@
                 },
                 "layout": {
                     "type": "string"
+                },
+                "camera": {
+                    "type": "string"
                 }
             },
             "required": [],

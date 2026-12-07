@@ -4,9 +4,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <sstream>
 
 namespace morgana::render {
+
+void parseHexRgb(const std::string& hex, Uint8& r, Uint8& g, Uint8& b);
 
 static float measureMapText(const FontRenderer* font, const std::string& text, float scale = 1.0f) {
     return font ? font->measureWidth(text, scale) : (static_cast<float>(text.size()) * 8.0f * scale);
@@ -213,22 +216,22 @@ void MapRenderer::drawLayerPass(
 ) {
     const float ts = static_cast<float>(map.tileSize);
     const int layerIdx = static_cast<int>(layer);
+    // With the camera tilted, tiles that stand up are drawn upright among the characters instead (drawStandingCards).
+    std::uint8_t skipBit = 0;
+    if (standingMap_ == &map) {
+        skipBit = (layer == world::MapLayer::MASK_1 || layer == world::MapLayer::MASK_2) ? StandingProps::kMaskStands
+                : (layer == world::MapLayer::FRINGE_1 || layer == world::MapLayer::FRINGE_2) ? StandingProps::kFringeStands : 0;
+    }
     for (int ty = y0; ty <= y1; ++ty) {
         for (int tx = x0; tx <= x1; ++tx) {
             const auto* cell = map.cellAt(tx, ty);
             if (!cell) continue;
             const auto& opt = cell->layers[layerIdx];
             if (!opt.has_value()) continue;
-            const auto& tile = *opt;
-            SDL_Texture* tex = assets_.getTileset(tile.tilesetId);
+            if (skipBit && (standing_.flagsAt(tx, ty) & skipBit)) continue;
+            SDL_FRect src{};
+            SDL_Texture* tex = tileSource(*opt, ts, nowMs, src);
             if (!tex) continue;
-
-            int srcX = tile.srcTileX;
-            if (tile.animationFrames > 1) {
-                const std::uint64_t frame = (nowMs / static_cast<std::uint64_t>(tile.animationSpeedMs)) %
-                    static_cast<std::uint64_t>(tile.animationFrames);
-                srcX += static_cast<int>(frame) * tile.animationFrameStep;
-            }
 
             const bool faded = fadeNearFocus &&
                 std::abs(static_cast<float>(tx) - focusTileX) <= 1.25f &&
@@ -236,7 +239,6 @@ void MapRenderer::drawLayerPass(
                 (static_cast<float>(ty) - focusTileY) <= 0.45f;
             if (faded) SDL_SetTextureAlphaMod(tex, 115);
 
-            SDL_FRect src{srcX * ts, tile.srcTileY * ts, ts, ts};
             SDL_FRect dst{
                 std::round((tx * ts - camX) * scale),
                 std::round((ty * ts - camY) * scale),
@@ -245,6 +247,170 @@ void MapRenderer::drawLayerPass(
             };
             SDL_RenderTexture(renderer, tex, &src, &dst);
             if (faded) SDL_SetTextureAlphaMod(tex, 255);
+        }
+    }
+}
+
+SDL_Texture* MapRenderer::tileSource(const world::TileRef& tile, float ts, std::uint64_t nowMs, SDL_FRect& src) {
+    SDL_Texture* tex = assets_.getTileset(tile.tilesetId);
+    if (!tex) return nullptr;
+    int srcX = tile.srcTileX;
+    if (tile.animationFrames > 1) {
+        const std::uint64_t frame = (nowMs / static_cast<std::uint64_t>(std::max(1, tile.animationSpeedMs))) %
+            static_cast<std::uint64_t>(tile.animationFrames);
+        srcX += static_cast<int>(frame) * tile.animationFrameStep;
+    }
+    src = SDL_FRect{srcX * ts, tile.srcTileY * ts, ts, ts};
+    return tex;
+}
+
+void MapRenderer::drawStandingCards(
+    SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
+    const std::vector<StandingCard>& cards, std::size_t& next, float untilWorldY,
+    float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras
+) {
+    const float ts = static_cast<float>(map.tileSize);
+    static constexpr world::MapLayer kMaskLayers[] = {world::MapLayer::MASK_1, world::MapLayer::MASK_2};
+    static constexpr world::MapLayer kFringeLayers[] = {world::MapLayer::FRINGE_1, world::MapLayer::FRINGE_2};
+    for (; next < cards.size(); ++next) {
+        const StandingCard& c = cards[next];
+        const float groundWorld = static_cast<float>(c.anchor + 1) * ts;
+        if (groundWorld > untilWorldY) break;
+        const auto* cell = map.cellAt(c.x, c.y);
+        if (!cell) continue;
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        const float bottom = static_cast<float>(c.anchor - c.y) * ts * scale;
+        proj.uprightRect((c.x * ts - camX) * scale, ((c.x + 1) * ts - camX) * scale, (groundWorld - camY) * scale,
+                         bottom, bottom + ts * scale, x, y, w, h);
+        // Snap both edges, so neighbouring cards meet without a seam.
+        const float l = std::round(x), r = std::round(x + w), t = std::round(y), b = std::round(y + h);
+        if (r <= l || b <= t) continue;
+        const SDL_FRect dst{l, t, r - l, b - t};
+        // A character behind the prop sees through it, as under a flat canopy.
+        const bool faded = extras.hasFocusEntity &&
+            std::abs(static_cast<float>(c.x) - extras.focusTileX) <= 1.25f &&
+            extras.focusTileY <= static_cast<float>(c.anchor) + 0.01f &&
+            extras.focusTileY >= static_cast<float>(c.y) - 1.75f;
+        auto drawLayers = [&](const world::MapLayer* layers) {
+            for (int i = 0; i < 2; ++i) {
+                const auto& opt = cell->layers[static_cast<int>(layers[i])];
+                if (!opt.has_value()) continue;
+                SDL_FRect src{};
+                SDL_Texture* tex = tileSource(*opt, ts, nowMs, src);
+                if (!tex) continue;
+                if (faded) SDL_SetTextureAlphaMod(tex, 115);
+                SDL_RenderTexture(renderer, tex, &src, &dst);
+                if (faded) SDL_SetTextureAlphaMod(tex, 255);
+            }
+        };
+        if (c.flags & StandingProps::kMaskStands) drawLayers(kMaskLayers);
+        if (c.flags & StandingProps::kFringeStands) drawLayers(kFringeLayers);
+    }
+}
+
+void MapRenderer::drawFloatingTexts(
+    SDL_Renderer* renderer, const world::MapDefinition& map, const world::SpriteProfile& spriteProfile,
+    const RenderWorldExtras& extras,
+    const std::function<void(float worldX, float worldY, float& sx, float& sy, float& k)>& toScreen
+) {
+    if (!extras.floatingTexts) return;
+    const float ts = static_cast<float>(map.tileSize);
+    for (const auto& ft : *extras.floatingTexts) {
+        const float progress = std::clamp(ft.ageSec / std::max(0.1f, ft.durationSec), 0.0f, 1.0f);
+        const float alphaF = (progress > 0.65f) ? (1.0f - (progress - 0.65f) / 0.35f) : 1.0f;
+        const Uint8 alpha = static_cast<Uint8>(std::clamp(alphaF, 0.0f, 1.0f) * 255.0f);
+        Uint8 r = 255, g = 90, b = 90;
+        parseHexRgb(ft.colorHex, r, g, b);
+        const float pop = (progress < 0.18f) ? (1.0f - progress / 0.18f) : 0.0f;
+        const float textScale = ft.isCrit ? (1.15f + 0.30f * pop) : (1.0f + 0.18f * pop);
+        const float arcHop = std::sin(std::min(1.0f, progress * 1.4f) * 3.14159f) * 10.0f;
+        const float textW = measureMapText(extras.font, ft.text, textScale);
+        float sx = 0.0f, sy = 0.0f, k = 1.0f;
+        toScreen((ft.tileX + ft.vx * ft.ageSec + 0.5f) * ts, (ft.tileY + 1.0f) * ts, sx, sy, k);
+        // Starts above the name line over a character's head (see the name pass), so the two never overlap.
+        const float headTop = sy - static_cast<float>(spriteProfile.cellHeight) * k;
+        const float fx = std::round(sx - textW * 0.5f);
+        const float fy = std::round(headTop - 34.0f - ft.ageSec * 28.0f - arcHop);
+        drawOutlinedMapText(renderer, extras.font, fx, fy, ft.text, r, g, b, alpha, textScale);
+    }
+}
+
+void MapRenderer::drawQuestGuides(
+    SDL_Renderer* renderer, const world::MapDefinition& map, const RenderWorldExtras& extras,
+    float screenW, float screenH, float playerPx, float playerPy, float ts, std::uint64_t nowMs,
+    const std::function<void(float worldX, float worldY, float& sx, float& sy)>& toScreen
+) {
+    if (!extras.questGuides) return;
+    {
+        const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(nowMs) * 0.006f);
+        const Uint8 alpha = static_cast<Uint8>(175.0f + pulse * 80.0f);
+        const float margin = 52.0f;
+        for (const auto& qg : *extras.questGuides) {
+            if (qg.mapId != 0 && qg.mapId != map.id) continue;
+            const bool isTurnIn = (qg.kind == "TURN_IN");
+            const char* sym = isTurnIn ? "?" : "!";
+            const std::string& lbl = !qg.label.empty() ? qg.label : qg.targetMapName;
+            const float worldX = (qg.tileX + 0.5f) * ts;
+            const float worldY = (qg.tileY + 0.25f) * ts;
+            float qsx = 0.0f, qsy = 0.0f;
+            toScreen(worldX, worldY, qsx, qsy);
+            const float qx = std::round(qsx);
+            const float qy = std::round(qsy);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+
+            const bool onScreen = (qx >= margin && qx <= screenW - margin &&
+                                   qy >= margin && qy <= screenH - margin);
+            if (onScreen) {
+                SDL_FRect marker{qx - 8.0f, qy - 8.0f, 16.0f, 16.0f};
+                SDL_SetRenderDrawColor(renderer, 14, 18, 28, 220);
+                SDL_FRect border{marker.x - 1.5f, marker.y - 1.5f, marker.w + 3.0f, marker.h + 3.0f};
+                SDL_RenderFillRect(renderer, &border);
+                SDL_SetRenderDrawColor(renderer, isTurnIn ? 255 : 245, isTurnIn ? 215 : 195, isTurnIn ? 75 : 60, alpha);
+                SDL_RenderFillRect(renderer, &marker);
+                drawMapText(renderer, extras.font, qx - 3.5f, qy - 6.0f, sym, 20, 24, 34, 255);
+                if (!lbl.empty()) {
+                    drawOutlinedMapText(renderer, extras.font, qx + 12.0f, qy - 6.0f, lbl.substr(0, 28), 255, 232, 130, alpha);
+                }
+            } else {
+                const float cxScreen = screenW * 0.5f;
+                const float cyScreen = screenH * 0.5f;
+                const float dx = qx - cxScreen;
+                const float dy = qy - cyScreen;
+                const float len = std::max(1.0f, std::hypot(dx, dy));
+                const float ux = dx / len;
+                const float uy = dy / len;
+                const float halfW = std::max(40.0f, cxScreen - margin);
+                const float halfH = std::max(40.0f, cyScreen - margin);
+                const float tx = (std::abs(ux) > 1e-4f) ? (halfW / std::abs(ux)) : 1e9f;
+                const float ty = (std::abs(uy) > 1e-4f) ? (halfH / std::abs(uy)) : 1e9f;
+                const float tEdge = std::min(tx, ty);
+                const float ex = std::round(cxScreen + ux * tEdge);
+                const float ey = std::round(cyScreen + uy * tEdge);
+                const int tilesDist = std::max(1, static_cast<int>(std::round(std::hypot(worldX - playerPx, worldY - playerPy) / ts)));
+
+                // Edge directional badge + arrow tip
+                SDL_FRect pill{ex - 11.0f, ey - 11.0f, 22.0f, 22.0f};
+                SDL_SetRenderDrawColor(renderer, 14, 18, 28, 225);
+                SDL_FRect border{pill.x - 1.5f, pill.y - 1.5f, pill.w + 3.0f, pill.h + 3.0f};
+                SDL_RenderFillRect(renderer, &border);
+                SDL_SetRenderDrawColor(renderer, isTurnIn ? 255 : 245, isTurnIn ? 215 : 195, isTurnIn ? 75 : 60, alpha);
+                SDL_RenderFillRect(renderer, &pill);
+                drawMapText(renderer, extras.font, ex - 3.5f, ey - 6.5f, sym, 18, 22, 32, 255);
+
+                const float tipX = ex + ux * 16.0f;
+                const float tipY = ey + uy * 16.0f;
+                const float pxN = -uy * 5.0f;
+                const float pyN = ux * 5.0f;
+                SDL_SetRenderDrawColor(renderer, 255, 232, 130, alpha);
+                SDL_RenderLine(renderer, ex + ux * 9.0f + pxN, ey + uy * 9.0f + pyN, tipX, tipY);
+                SDL_RenderLine(renderer, ex + ux * 9.0f - pxN, ey + uy * 9.0f - pyN, tipX, tipY);
+
+                const std::string tag = (lbl.empty() ? "" : (lbl.substr(0, 18) + " ")) + std::to_string(tilesDist) + "t";
+                const float tagW = measureMapText(extras.font, tag);
+                const float txLbl = std::clamp(ex - tagW * 0.5f, 12.0f, std::max(12.0f, screenW - tagW - 12.0f));
+                const float tyLbl = (ey > cyScreen) ? (ey - 27.0f) : (ey + 16.0f);
+                drawOutlinedMapText(renderer, extras.font, txLbl, tyLbl, tag, 255, 232, 130, alpha);
+            }
         }
     }
 }
@@ -290,7 +456,7 @@ SDL_Texture* MapRenderer::getOrComposeEntityFrame(
     return tex;
 }
 
-static void parseHexRgb(const std::string& hex, Uint8& r, Uint8& g, Uint8& b) {
+void parseHexRgb(const std::string& hex, Uint8& r, Uint8& g, Uint8& b) {
     r = 255; g = 90; b = 90;
     if (hex.size() == 7 && hex[0] == '#') {
         unsigned int val = 0;
@@ -351,6 +517,16 @@ void MapRenderer::render(
     const float ccx = camCenterTileX;
     const float ccy = camCenterTileY + (static_cast<float>(fh) * 0.5f - wantPivotY) / tilePx;
 
+    // Which tiles stand up; recomputed when the map, its revision or its cell storage changes.
+    if (standingMapId_ != map.id || standingRevision_ != map.revision || standingCells_ != map.cells.data() ||
+        standing_.width != map.width || standing_.height != map.height) {
+        standing_ = StandingProps::compute(map);
+        standingMapId_ = map.id;
+        standingRevision_ = map.revision;
+        standingCells_ = map.cells.data();
+    }
+    standingMap_ = &map;
+
     SDL_Texture* prev = SDL_GetRenderTarget(renderer);
     float camX = 0.0f, camY = 0.0f;
     if (ensureTarget(renderer, tiltGround_, fw, fh)) {
@@ -396,6 +572,22 @@ void MapRenderer::render(
         SDL_SetRenderTarget(renderer, prev);
         drawWarped(renderer, tiltOverlay_, static_cast<float>(fw), static_cast<float>(fh), proj);
     }
+
+    // Text and markers stand upright over the tilted world instead of lying on it.
+    const float pScale = scale;
+    const float pCamX = camX, pCamY = camY;
+    drawFloatingTexts(renderer, map, spriteProfile, extras, [&](float wx, float wy, float& sx, float& sy, float& k) {
+        proj.project((wx - pCamX) * pScale, (wy - pCamY) * pScale, sx, sy);
+        k = proj.scaleAt((wy - pCamY) * pScale) * pScale;
+    });
+    if (extras.questGuides && !extras.questGuides->empty()) {
+        const float playerPx = extras.hasFocusEntity ? (extras.focusTileX + 0.5f) * ts : (camCenterTileX + 0.5f) * ts;
+        const float playerPy = extras.hasFocusEntity ? (extras.focusTileY + 0.5f) * ts : (camCenterTileY + 0.5f) * ts;
+        drawQuestGuides(renderer, map, extras, W, H, playerPx, playerPy, ts, nowMs, [&](float wx, float wy, float& sx, float& sy) {
+            proj.project((wx - pCamX) * pScale, (wy - pCamY) * pScale, sx, sy);
+        });
+    }
+    standingMap_ = nullptr;
 }
 
 bool MapRenderer::tiltedScreenToWorld(float sx, float sy, float& worldX, float& worldY) const {
@@ -511,6 +703,34 @@ void MapRenderer::renderFlat(
     const int x1 = std::min(map.width - 1, static_cast<int>(std::ceil((camX + viewWorldW) / ts)) + 1);
     const int y1 = std::min(map.height - 1, static_cast<int>(std::ceil((camY + viewWorldH) / ts)) + 1);
 
+    // FRINGE_1 and FRINGE_2, this map's and its neighbours'. Flat: over the characters, so they walk behind roofs and
+    // canopies. Tilted: the tiles that stand are drawn upright with the characters, and the rest lie on the ground.
+    auto drawFringe = [&]() {
+        const bool fade = extras.hasFocusEntity && standingMap_ == nullptr; // lying on the ground hides nobody
+        drawLayerPass(renderer, map, world::MapLayer::FRINGE_1, x0, x1, y0, y1, camX, camY, scale, nowMs,
+                      fade, extras.focusTileX, extras.focusTileY);
+        drawLayerPass(renderer, map, world::MapLayer::FRINGE_2, x0, x1, y0, y1, camX, camY, scale, nowMs,
+                      fade, extras.focusTileX, extras.focusTileY);
+
+        if (extras.neighborMaps) {
+            for (const auto& nb : *extras.neighborMaps) {
+                if (!nb.map || nb.map->width <= 0 || nb.map->height <= 0) continue;
+                if (nb.dx == 0 && nb.dy == 0) continue;
+                const float nts = static_cast<float>(std::max(1, nb.map->tileSize));
+                const float nbCamX = camX - static_cast<float>(nb.dx) * ts;
+                const float nbCamY = camY - static_cast<float>(nb.dy) * ts;
+                const int nx0 = std::max(0, static_cast<int>(std::floor(nbCamX / nts)) - 1);
+                const int ny0 = std::max(0, static_cast<int>(std::floor(nbCamY / nts)) - 1);
+                const int nx1 = std::min(nb.map->width - 1, static_cast<int>(std::ceil((nbCamX + viewWorldW) / nts)) + 1);
+                const int ny1 = std::min(nb.map->height - 1, static_cast<int>(std::ceil((nbCamY + viewWorldH) / nts)) + 1);
+                if (nx0 <= nx1 && ny0 <= ny1) {
+                    drawLayerPass(renderer, *nb.map, world::MapLayer::FRINGE_1, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
+                    drawLayerPass(renderer, *nb.map, world::MapLayer::FRINGE_2, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
+                }
+            }
+        }
+    };
+
     if (stages & kStageGround) {
     if (extras.neighborMaps) {
         for (const auto& nb : *extras.neighborMaps) {
@@ -534,6 +754,7 @@ void MapRenderer::renderFlat(
     drawLayerPass(renderer, map, world::MapLayer::GROUND, x0, x1, y0, y1, camX, camY, scale, nowMs);
     drawLayerPass(renderer, map, world::MapLayer::MASK_1, x0, x1, y0, y1, camX, camY, scale, nowMs);
     drawLayerPass(renderer, map, world::MapLayer::MASK_2, x0, x1, y0, y1, camX, camY, scale, nowMs);
+    if (standingMap_ == &map) drawFringe();
 
     // Boss telegraphs (pulsing red danger zones under entities)
     if (extras.bossTelegraphs && !extras.bossTelegraphs->empty()) {
@@ -694,7 +915,26 @@ void MapRenderer::renderFlat(
     // Names are drawn after every character, in one pass that keeps them apart (see placeNameLabels).
     struct PendingName { const RenderEntity* e; float cx; float y; float w; bool target; };
     std::vector<PendingName> names;
+    // Tilted: the standing tiles in view (and some rows below it, since a tall prop rooted off screen still shows),
+    // back to front, drawn between the characters by their ground line.
+    std::vector<StandingCard> cards;
+    std::size_t nextCard = 0;
+    const bool withCards = proj && standingMap_ == &map;
+    if (withCards) {
+        const int cy1 = std::min(map.height - 1, y1 + 10);
+        for (int ty = y0; ty <= cy1; ++ty) {
+            for (int tx = x0; tx <= x1; ++tx) {
+                const std::uint8_t f = standing_.flagsAt(tx, ty);
+                if (f) cards.push_back(StandingCard{tx, ty, standing_.anchorAt(tx, ty), f});
+            }
+        }
+        std::stable_sort(cards.begin(), cards.end(), [](const StandingCard& a, const StandingCard& b) { return a.anchor < b.anchor; });
+    }
     for (const RenderEntity* e : sorted) {
+        if (withCards) {
+            SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
+            drawStandingCards(renderer, map, *proj, cards, nextCard, (e->tileY + 1.0f) * ts, camX, camY, scale, nowMs, extras);
+        }
         float footX = (e->tileX + 0.5f) * ts - camX;
         float footY = (e->tileY + 1.0f) * ts - camY;
         float depthK = 1.0f; // the tilted camera's scale at this entity (1 when flat)
@@ -893,6 +1133,9 @@ void MapRenderer::renderFlat(
     }
 
     SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
+    if (withCards) {
+        drawStandingCards(renderer, map, *proj, cards, nextCard, std::numeric_limits<float>::max(), camX, camY, scale, nowMs, extras);
+    }
 
     // Names: yourself first, then your target, your party, other players, friendly characters and monsters last. A name
     // that would cover one placed before it moves up a line or two, or (if it is no one in particular) is left out.
@@ -951,28 +1194,8 @@ void MapRenderer::renderFlat(
     } // entities stage
 
     if (!(stages & kStageOverlay)) return;
-    drawLayerPass(renderer, map, world::MapLayer::FRINGE_1, x0, x1, y0, y1, camX, camY, scale, nowMs,
-                  extras.hasFocusEntity, extras.focusTileX, extras.focusTileY);
-    drawLayerPass(renderer, map, world::MapLayer::FRINGE_2, x0, x1, y0, y1, camX, camY, scale, nowMs,
-                  extras.hasFocusEntity, extras.focusTileX, extras.focusTileY);
-
-    if (extras.neighborMaps) {
-        for (const auto& nb : *extras.neighborMaps) {
-            if (!nb.map || nb.map->width <= 0 || nb.map->height <= 0) continue;
-            if (nb.dx == 0 && nb.dy == 0) continue;
-            const float nts = static_cast<float>(std::max(1, nb.map->tileSize));
-            const float nbCamX = camX - static_cast<float>(nb.dx) * ts;
-            const float nbCamY = camY - static_cast<float>(nb.dy) * ts;
-            const int nx0 = std::max(0, static_cast<int>(std::floor(nbCamX / nts)) - 1);
-            const int ny0 = std::max(0, static_cast<int>(std::floor(nbCamY / nts)) - 1);
-            const int nx1 = std::min(nb.map->width - 1, static_cast<int>(std::ceil((nbCamX + viewWorldW) / nts)) + 1);
-            const int ny1 = std::min(nb.map->height - 1, static_cast<int>(std::ceil((nbCamY + viewWorldH) / nts)) + 1);
-            if (nx0 <= nx1 && ny0 <= ny1) {
-                drawLayerPass(renderer, *nb.map, world::MapLayer::FRINGE_1, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
-                drawLayerPass(renderer, *nb.map, world::MapLayer::FRINGE_2, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
-            }
-        }
-    }
+    // Tilted: the fringe that does not stand up was drawn on the ground, under the characters (ground stage).
+    if (standingMap_ == nullptr) drawFringe();
 
     // Skill FX (effect-specific animations matching MorganaWorldRenderer)
     if (extras.skillEffects && !extras.skillEffects->empty()) {
@@ -1171,78 +1394,12 @@ void MapRenderer::renderFlat(
         }
     }
 
-    // Quest guide directional waypoints (on-screen markers + off-screen edge compass)
-    if (extras.questGuides && !extras.questGuides->empty()) {
-        const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(nowMs) * 0.006f);
-        const Uint8 alpha = static_cast<Uint8>(175.0f + pulse * 80.0f);
+    // Quest guide directional waypoints (on-screen markers + off-screen edge compass). Tilted: drawn upright by render().
+    if (extras.questGuides && !extras.questGuides->empty() && standingMap_ == nullptr) {
         const float playerPx = (extras.hasFocusEntity ? (extras.focusTileX + 0.5f) * ts : camX + viewWorldW * 0.5f);
         const float playerPy = (extras.hasFocusEntity ? (extras.focusTileY + 0.5f) * ts : camY + viewWorldH * 0.5f);
-        const float margin = 52.0f;
-        for (const auto& qg : *extras.questGuides) {
-            if (qg.mapId != 0 && qg.mapId != map.id) continue;
-            const bool isTurnIn = (qg.kind == "TURN_IN");
-            const char* sym = isTurnIn ? "?" : "!";
-            const std::string& lbl = !qg.label.empty() ? qg.label : qg.targetMapName;
-            const float worldX = (qg.tileX + 0.5f) * ts;
-            const float worldY = (qg.tileY + 0.25f) * ts;
-            const float qx = std::round((worldX - camX) * scale);
-            const float qy = std::round((worldY - camY) * scale);
-            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-
-            const bool onScreen = (qx >= margin && qx <= static_cast<float>(screenWidth) - margin &&
-                                   qy >= margin && qy <= static_cast<float>(screenHeight) - margin);
-            if (onScreen) {
-                SDL_FRect marker{qx - 8.0f, qy - 8.0f, 16.0f, 16.0f};
-                SDL_SetRenderDrawColor(renderer, 14, 18, 28, 220);
-                SDL_FRect border{marker.x - 1.5f, marker.y - 1.5f, marker.w + 3.0f, marker.h + 3.0f};
-                SDL_RenderFillRect(renderer, &border);
-                SDL_SetRenderDrawColor(renderer, isTurnIn ? 255 : 245, isTurnIn ? 215 : 195, isTurnIn ? 75 : 60, alpha);
-                SDL_RenderFillRect(renderer, &marker);
-                drawMapText(renderer, extras.font, qx - 3.5f, qy - 6.0f, sym, 20, 24, 34, 255);
-                if (!lbl.empty()) {
-                    drawOutlinedMapText(renderer, extras.font, qx + 12.0f, qy - 6.0f, lbl.substr(0, 28), 255, 232, 130, alpha);
-                }
-            } else {
-                const float cxScreen = static_cast<float>(screenWidth) * 0.5f;
-                const float cyScreen = static_cast<float>(screenHeight) * 0.5f;
-                const float dx = qx - cxScreen;
-                const float dy = qy - cyScreen;
-                const float len = std::max(1.0f, std::hypot(dx, dy));
-                const float ux = dx / len;
-                const float uy = dy / len;
-                const float halfW = std::max(40.0f, cxScreen - margin);
-                const float halfH = std::max(40.0f, cyScreen - margin);
-                const float tx = (std::abs(ux) > 1e-4f) ? (halfW / std::abs(ux)) : 1e9f;
-                const float ty = (std::abs(uy) > 1e-4f) ? (halfH / std::abs(uy)) : 1e9f;
-                const float tEdge = std::min(tx, ty);
-                const float ex = std::round(cxScreen + ux * tEdge);
-                const float ey = std::round(cyScreen + uy * tEdge);
-                const int tilesDist = std::max(1, static_cast<int>(std::round(std::hypot(worldX - playerPx, worldY - playerPy) / ts)));
-
-                // Edge directional badge + arrow tip
-                SDL_FRect pill{ex - 11.0f, ey - 11.0f, 22.0f, 22.0f};
-                SDL_SetRenderDrawColor(renderer, 14, 18, 28, 225);
-                SDL_FRect border{pill.x - 1.5f, pill.y - 1.5f, pill.w + 3.0f, pill.h + 3.0f};
-                SDL_RenderFillRect(renderer, &border);
-                SDL_SetRenderDrawColor(renderer, isTurnIn ? 255 : 245, isTurnIn ? 215 : 195, isTurnIn ? 75 : 60, alpha);
-                SDL_RenderFillRect(renderer, &pill);
-                drawMapText(renderer, extras.font, ex - 3.5f, ey - 6.5f, sym, 18, 22, 32, 255);
-
-                const float tipX = ex + ux * 16.0f;
-                const float tipY = ey + uy * 16.0f;
-                const float pxN = -uy * 5.0f;
-                const float pyN = ux * 5.0f;
-                SDL_SetRenderDrawColor(renderer, 255, 232, 130, alpha);
-                SDL_RenderLine(renderer, ex + ux * 9.0f + pxN, ey + uy * 9.0f + pyN, tipX, tipY);
-                SDL_RenderLine(renderer, ex + ux * 9.0f - pxN, ey + uy * 9.0f - pyN, tipX, tipY);
-
-                const std::string tag = (lbl.empty() ? "" : (lbl.substr(0, 18) + " ")) + std::to_string(tilesDist) + "t";
-                const float tagW = measureMapText(extras.font, tag);
-                const float txLbl = std::clamp(ex - tagW * 0.5f, 12.0f, std::max(12.0f, static_cast<float>(screenWidth) - tagW - 12.0f));
-                const float tyLbl = (ey > cyScreen) ? (ey - 27.0f) : (ey + 16.0f);
-                drawOutlinedMapText(renderer, extras.font, txLbl, tyLbl, tag, 255, 232, 130, alpha);
-            }
-        }
+        drawQuestGuides(renderer, map, extras, static_cast<float>(screenWidth), static_cast<float>(screenHeight), playerPx, playerPy, ts, nowMs,
+                        [&](float wx, float wy, float& sx, float& sy) { sx = (wx - camX) * scale; sy = (wy - camY) * scale; });
     }
 
     // Combat & ambient particles
@@ -1261,24 +1418,13 @@ void MapRenderer::renderFlat(
         }
     }
 
-    // Floating combat / XP text (arcing hop + scale pop + crisp outline)
-    if (extras.floatingTexts) {
-        for (const auto& ft : *extras.floatingTexts) {
-            const float progress = std::clamp(ft.ageSec / std::max(0.1f, ft.durationSec), 0.0f, 1.0f);
-            const float alphaF = (progress > 0.65f) ? (1.0f - (progress - 0.65f) / 0.35f) : 1.0f;
-            const Uint8 alpha = static_cast<Uint8>(std::clamp(alphaF, 0.0f, 1.0f) * 255.0f);
-            Uint8 r = 255, g = 90, b = 90;
-            parseHexRgb(ft.colorHex, r, g, b);
-            const float pop = (progress < 0.18f) ? (1.0f - progress / 0.18f) : 0.0f;
-            const float textScale = ft.isCrit ? (1.15f + 0.30f * pop) : (1.0f + 0.18f * pop);
-            const float arcHop = std::sin(std::min(1.0f, progress * 1.4f) * 3.14159f) * 10.0f;
-            const float textW = measureMapText(extras.font, ft.text, textScale);
-            const float fx = std::round(((ft.tileX + ft.vx * ft.ageSec + 0.5f) * ts - camX) * scale - textW * 0.5f);
-            // Starts above the name line over a character's head (see the name pass), so the two never overlap.
-            const float headTop = ((ft.tileY + 1.0f) * ts - static_cast<float>(spriteProfile.cellHeight) - camY) * scale;
-            const float fy = std::round(headTop - 34.0f - ft.ageSec * 28.0f - arcHop);
-            drawOutlinedMapText(renderer, extras.font, fx, fy, ft.text, r, g, b, alpha, textScale);
-        }
+    // Floating combat / XP text (arcing hop + scale pop + crisp outline). Tilted: drawn upright by render().
+    if (standingMap_ == nullptr) {
+        drawFloatingTexts(renderer, map, spriteProfile, extras, [&](float wx, float wy, float& sx, float& sy, float& k) {
+            sx = (wx - camX) * scale;
+            sy = (wy - camY) * scale;
+            k = scale;
+        });
     }
 
     // Procedural map weather (RAIN / STORM / SNOW)

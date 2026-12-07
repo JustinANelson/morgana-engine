@@ -48,6 +48,10 @@ object GameDefinitionValidator {
         if (definition.name.isBlank() || definition.name.length > 60) error("/name", "must be 1 to 60 characters")
         if (definition.description.length > 400) error("/description", "must be at most 400 characters")
         if (definition.tags.size > 16) error("/tags", "must list at most 16 tags")
+        definition.ui?.let { ui ->
+            if (ui.layout !in UiLayout.ALL) error("/ui/layout", "'${ui.layout}' must be one of ${UiLayout.ALL.joinToString()}")
+            if (ui.camera !in UiCamera.ALL) error("/ui/camera", "'${ui.camera}' must be one of ${UiCamera.ALL.joinToString()}")
+        }
         if (definition.inventorySlots !in 8..Inventory.MAX_SLOTS_LIMIT) error("/inventorySlots", "must be 8 to ${Inventory.MAX_SLOTS_LIMIT} (got ${definition.inventorySlots})")
         definition.tags.forEachIndexed { i, tag ->
             if (tag.isBlank() || tag.length > 24) error("/tags/$i", "must be 1 to 24 characters")

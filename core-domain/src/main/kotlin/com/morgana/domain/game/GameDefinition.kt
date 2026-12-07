@@ -547,8 +547,21 @@ data class UiProfile(
      * Where the action buttons go: `classic` (the bottom hotbar on a keyboard, a button grid on touch) or `ring` (a large
      * Attack button with four round skill buttons in an arc, a potion and a Dodge button, the same on every platform).
      */
-    val layout: String = UiLayout.CLASSIC
+    val layout: String = UiLayout.CLASSIC,
+    /**
+     * How the client's camera looks at the map until the player picks another view in Settings: `flat` (straight down),
+     * `tilted` (a perspective tilt, upright characters and props, a sky at the horizon) or `steep`.
+     */
+    val camera: String = UiCamera.FLAT
 )
+
+/** The values of [UiProfile.camera]. */
+object UiCamera {
+    const val FLAT = "flat"
+    const val TILTED = "tilted"
+    const val STEEP = "steep"
+    val ALL = listOf(FLAT, TILTED, STEEP)
+}
 
 /** The values of [UiProfile.layout]. */
 object UiLayout {

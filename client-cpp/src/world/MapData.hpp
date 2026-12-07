@@ -69,6 +69,8 @@ struct GameMetadata {
     std::vector<EquipmentPassiveCategorySummary> equipmentPassives;
     /** The game's own panels, readouts and buttons (`hud`); empty when the game has none. */
     ui::HudDef hud;
+    /** The camera the game opens with (`ui.camera`): 0 flat, 1 tilted, 2 steep. The player's own choice wins. */
+    int defaultCameraTilt = 0;
 };
 
 struct TileRef {

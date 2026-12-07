@@ -376,4 +376,11 @@ class GameDefinitionValidatorTest {
         assertIssue(p(mapOf(10 to 0)), "/sprites/uiHeights/10", "between 1 and")
         assertIssue(p(mapOf(10 to 49)), "/sprites/uiHeights/10", "between 1 and")
     }
+
+    @Test
+    fun `ui camera and layout must be known names`() {
+        assertTrue(issues(classic.copy(ui = UiProfile(camera = UiCamera.TILTED, layout = UiLayout.RING))).none { it.pointer.startsWith("/ui") })
+        assertIssue(classic.copy(ui = UiProfile(camera = "isometric")), "/ui/camera", "must be one of flat, tilted, steep")
+        assertIssue(classic.copy(ui = UiProfile(layout = "grid")), "/ui/layout", "must be one of classic, ring")
+    }
 }
