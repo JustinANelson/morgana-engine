@@ -53,6 +53,14 @@ static void testProtocolPackets() {
     const std::string pingJson = protocol::encodeClientJson(protocol::PingPacket{12345});
     assert(nlohmann::json::parse(pingJson).at("clientTimestampMs") == 12345);
 
+    // The server leaves out fields at their default: a dead monster's hp vital arrives without "cur" and must read as 0.
+    const auto deadNpc = protocol::decodeServerJson(
+        R"({"pkt":"s_npc_sync","npc":{"instanceId":"m1","npcId":20,"vitals":{"hp":{"max":46}}}})");
+    assert(std::holds_alternative<protocol::NpcUpdatedPacket>(deadNpc));
+    assert(std::get<protocol::NpcUpdatedPacket>(deadNpc).npc.hp == 0);
+    assert(std::get<protocol::NpcUpdatedPacket>(deadNpc).npc.maxHp == 46);
+    assert(!std::get<protocol::NpcUpdatedPacket>(deadNpc).npc.alive);
+
     const auto pongPkt = protocol::decodeServerJson(R"({"pkt":"s_pong","clientTimestampMs":12345,"serverTick":99})");
     assert(std::holds_alternative<protocol::PongPacket>(pongPkt));
     assert(std::get<protocol::PongPacket>(pongPkt).clientTimestampMs == 12345);
@@ -296,6 +304,10 @@ static void testCustomHud() {
     assert(ui::conditionHolds("", st));
     assert(ui::conditionHolds("var:static", st));
     assert(!ui::conditionHolds("switch:c_on", st));
+    assert(ui::conditionHolds("town", st) && !ui::conditionHolds("combat", st));
+    st.combat = true;
+    assert(ui::conditionHolds("combat", st) && !ui::conditionHolds("town", st));
+    st.combat = false;
     assert(ui::readoutMax(def.readouts[0], st) == 100);
     assert(ui::readoutMax(def.readouts[1], st) == 120);
     ui::HudReadoutDef xpBar;

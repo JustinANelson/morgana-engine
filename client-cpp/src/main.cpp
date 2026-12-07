@@ -675,16 +675,33 @@ struct AppContext {
     }
 
     bool isHostileNpc(const state::NpcEntity& ne) const {
-        if (!ne.alive || ne.maxHp <= 0) return false;
+        return ne.alive && isHostileKind(ne);
+    }
+
+    /** True for a monster (whatever its state): an NPC with hit points whose behaviour is not one of the friendly kinds. */
+    bool isHostileKind(const state::NpcEntity& ne) const {
+        if (ne.maxHp <= 0) return false;
         if (auto it = npcCatalog.find(ne.npcId); it != npcCatalog.end() && !it->second.behavior.empty()) {
             std::string beh = it->second.behavior;
             for (char& ch : beh) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-            if (beh == "FRIENDLY" || beh == "SHOP" || beh == "GUARD" || beh == "QUEST" ||
-                beh == "BANKER" || beh == "CRAFTER" || beh == "MERCHANT") {
-                return false;
-            }
+            // Only the fighting behaviours (NpcBehavior PASSIVE, ATTACK_ON_SIGHT) are monsters; shopkeepers, bankers,
+            // quest givers, guards and roaming townsfolk are not.
+            if (beh != "PASSIVE" && beh != "ATTACK_ON_SIGHT") return false;
         }
         return true;
+    }
+
+    /**
+     * Whether the map is a place for fighting: any map that is not a safe zone, or a safe zone that has monsters on it
+     * (dead ones too, so a cleared field keeps its controls). Towns get none of the combat controls (touch ATK, TGT, skills)
+     * and the HUD sources `combat` / `town` follow it.
+     */
+    bool onCombatMap() const {
+        if (!map.moral.empty() && map.moral != "SAFE_ZONE") return true;
+        for (const auto& [_, ne] : worldState.npcs) {
+            if (isHostileKind(ne)) return true;
+        }
+        return false;
     }
 
     std::unordered_map<std::string, std::string> computeAimParams(
@@ -1912,6 +1929,7 @@ struct AppContext {
         s.points = worldState.unspentStatPoints;
         if (const auto* lp = worldState.localPlayer()) s.name = lp->name;
         s.map = map.name;
+        s.combat = onCombatMap();
         s.position = std::to_string(static_cast<int>(std::floor(localTileX + 0.5f))) + ", " +
             std::to_string(static_cast<int>(std::floor(localTileY + 0.5f)));
         for (const auto& [id, v] : worldState.vitals) s.vitals[id] = ui::HudSourceState::Vital{v.cur, v.max};
@@ -2451,7 +2469,8 @@ struct AppContext {
                    << "\"skills\":" << skSs.str() << ","
                    << "\"pot\":{\"icon\":" << potIcon << ",\"cnt\":" << potCnt << ",\"cd\":" << potCd << "},"
                    << "\"tgt\":" << (selectedTargetId.empty() ? 0 : 1) << ","
-                   << "\"modal\":" << (prevModalOpen ? 1 : 0) << "}";
+                   << "\"modal\":" << (prevModalOpen ? 1 : 0) << ","
+                   << "\"combat\":" << (onCombatMap() ? 1 : 0) << "}";
             const std::string skJson = fullSs.str();
             if (skJson != lastSkillSyncJson) {
                 lastSkillSyncJson = skJson;
@@ -2609,7 +2628,7 @@ struct AppContext {
         const float modalT = modalOpen ? std::clamp(static_cast<float>(nowMs - modalOpenMs) / 140.0f, 0.0f, 1.0f) : 0.0f;
         const float modalEase = 1.0f - (1.0f - modalT) * (1.0f - modalT) * (1.0f - modalT);
         const bool showHotbar = !modalOpen && !touchControlsVisible && (sw >= static_cast<int>(hotbarW) + 20);
-        const bool showActionBar = desktopDock && !modalOpen && (sw >= static_cast<int>(dockW) + 20);
+        const bool showActionBar = desktopDock && !modalOpen && onCombatMap() && (sw >= static_cast<int>(dockW) + 20);
         auto hotbarSlotRect = [&](int idx) -> SDL_FRect {
             return SDL_FRect{hotbarX + 6.0f + static_cast<float>(idx - hotbarFirst) * (hotbarSlotSize + hotbarGap), hotbarY + 6.0f, hotbarSlotSize, hotbarSlotSize};
         };
@@ -3427,16 +3446,12 @@ struct AppContext {
                 return;
             }
             if (online && screen == ClientScreen::IN_WORLD) {
-                const float density = SDL_GetWindowDisplayScale(window);
-                const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
-                const float scale = static_cast<float>(std::clamp(zScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+                // Through screenToWorldPx so a tap picks the right tile under the tilted camera too.
                 const float ts = static_cast<float>(std::max(1, map.tileSize));
-                const float vw = static_cast<float>(sw) / scale;
-                const float vh = static_cast<float>(sh) / scale;
-                const float cx = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
-                const float cy = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
-                const float tapTileX = (mx / scale + cx) / ts - 0.5f;
-                const float tapTileY = (my / scale + cy) / ts - 0.5f;
+                float tapWx = 0.0f, tapWy = 0.0f;
+                if (!screenToWorldPx(mx, my, sw, sh, tapWx, tapWy)) return;
+                const float tapTileX = tapWx / ts - 0.5f;
+                const float tapTileY = tapWy / ts - 0.5f;
                 std::string bestId;
                 float bestDist = 1.15f;
                 for (const auto& [nid, ne] : worldState.npcs) {
@@ -5809,9 +5824,15 @@ struct AppContext {
                         std::to_string(static_cast<int>(std::floor(localTileY + 0.5f))) + ")";
                     // Badge width follows its text (8 px a glyph), so long zone names are not cut. With touch
                     // controls the badges sit left of the minimap: the column under it belongs to the action cluster.
-                    const std::size_t maxBadgeChars = touchControlsVisible ? 24 : 30;
-                    const std::string clippedCoord = (coordText.size() > maxBadgeChars) ? (coordText.substr(0, maxBadgeChars - 3) + "...") : coordText;
-                    const float badgeW = std::max(mmBox.w, static_cast<float>(clippedCoord.size()) * 8.0f + 12.0f);
+                    // Measured with the real font: a long name drops the coordinates first, then is shortened to fit.
+                    const float maxBadgeTextW = touchControlsVisible ? 230.0f : 280.0f;
+                    std::string clippedCoord = coordText;
+                    if (measureUiText(clippedCoord) > maxBadgeTextW) clippedCoord = zoneName;
+                    if (measureUiText(clippedCoord) > maxBadgeTextW) {
+                        while (clippedCoord.size() > 4 && measureUiText(clippedCoord + "...") > maxBadgeTextW) clippedCoord.pop_back();
+                        clippedCoord += "...";
+                    }
+                    const float badgeW = std::max(mmBox.w, measureUiText(clippedCoord) + 14.0f);
                     const bool portraitHud = portraitTouchLayout(sw, sh);
                     const float badgeX = (touchControlsVisible && !portraitHud) ? (mmBox.x - badgeW - 6.0f) : (mmBox.x + mmBox.w - badgeW);
                     const float badgeY = portraitHud ? (mmBox.y + mmBox.h + 48.0f) : touchControlsVisible ? mmBox.y : (mmBox.y + mmBox.h + 4.0f);
@@ -7014,7 +7035,7 @@ struct AppContext {
                         }
                     }
                     // In action combat keys 1-4 fire skills, so slots 2-4 are click-only.
-                    const std::string keyLbl = (desktopDock && i < 4) ? "" : (i == 9) ? "0" : std::to_string(i + 1);
+                    const std::string keyLbl = (showActionBar && i < 4) ? "" : (i == 9) ? "0" : std::to_string(i + 1);
                     SDL_SetRenderDrawColor(renderer, 165, 185, 215, 255);
                     drawScaledDebugText(renderer, sr.x + 4.0f, sr.y + 3.0f, 1.0f, keyLbl);
                 }

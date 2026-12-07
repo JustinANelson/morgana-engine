@@ -117,6 +117,8 @@ long long sourceValue(const std::string& source, const HudSourceState& s) {
     if (kind == "points") return s.points;
     if (kind == "ping") return s.pingMs;
     if (kind == "fps") return s.fps;
+    if (kind == "combat") return s.combat ? 1 : 0;
+    if (kind == "town") return s.combat ? 0 : 1;
     if (kind == "vital") return lookup(s.vitals, arg, HudSourceState::Vital{}).cur;
     if (kind == "attribute") return lookup(s.attributes, arg, 0);
     if (kind == "var") return lookup(s.variables, arg, 0);

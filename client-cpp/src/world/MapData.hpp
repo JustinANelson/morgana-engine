@@ -116,6 +116,7 @@ struct MapDefinition {
     std::string weather = "NONE";
     float weatherIntensity = 0.5f;
     std::string ambientLightHex = "#FFFFFF";
+    std::string moral = "SAFE_ZONE"; // MapMoral: SAFE_ZONE, OPEN_PVP, ARENA, INSTANCED_DUNGEON, ...
     std::vector<MapLight> lights;
     std::vector<MapCell> cells;
 

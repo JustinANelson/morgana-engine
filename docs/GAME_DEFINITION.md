@@ -221,9 +221,11 @@ separate lists: a readout never reacts to input, and a button shows data only by
 **Buttons**: `id`, `panel`, `label`, `action`, `key`, `icon` (item icon id), `badge` (a source), `showWhen`, `enableWhen`,
 `width`, `height`, `color`.
 
-**Sources**: `level`, `xp`, `points`, `name`, `map`, `position`, `ping`, `fps`, `vital:<id>`, `attribute:<id>`,
-`var:<name>`, `switch:<name>`, `text:<name>`, `item:<item id>` (how many are carried). `showWhen` and `enableWhen` hold
-while the source is above zero (or on).
+**Sources**: `level`, `xp`, `points`, `name`, `map`, `position`, `ping`, `fps`, `combat`, `town`, `vital:<id>`,
+`attribute:<id>`, `var:<name>`, `switch:<name>`, `text:<name>`, `item:<item id>` (how many are carried). `showWhen` and
+`enableWhen` hold while the source is above zero (or on). `combat` is 1 on a map meant for fighting (any `moral` but
+`SAFE_ZONE`, or a safe zone with monsters on it) and `town` is 1 everywhere else, so a button can belong to one or the other;
+the client also puts its touch combat buttons (attack, target, skills) and desktop combat dock away in towns.
 
 **Actions**: `command:/...` (a slash command, normally one a script registered with `register.command`);
 `do:` `attack`, `interact`, `pickup`, `jump`, `run`, `potion`, `target`, `stance`, `more`; `open:` `menu`, `character`,

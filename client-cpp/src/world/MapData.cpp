@@ -260,6 +260,7 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     out.weather = j.value("weather", "NONE");
     out.weatherIntensity = j.value("weatherIntensity", 0.5f);
     out.ambientLightHex = j.value("ambientLightHex", "#FFFFFF");
+    out.moral = j.value("moral", std::string("SAFE_ZONE"));
     if (j.contains("lights") && j["lights"].is_array()) {
         for (const auto& jl : j["lights"]) {
             if (!jl.is_object()) continue;
@@ -411,7 +412,8 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map) {
         {"bgmTrackId", map.bgmTrackId},
         {"weather", map.weather},
         {"weatherIntensity", map.weatherIntensity},
-        {"ambientLightHex", map.ambientLightHex}
+        {"ambientLightHex", map.ambientLightHex},
+        {"moral", map.moral}
     };
 
     if (!map.lights.empty()) {

@@ -519,8 +519,8 @@ ServerPacket decodeServerJson(const std::string& payload) {
         if (jp.contains("position")) pl.position = parsePos(jp["position"]);
         if (jp.contains("vitals") && jp["vitals"].is_object() && jp["vitals"].contains("hp")) {
             const auto& hpv = jp["vitals"]["hp"];
-            pl.hp = hpv.value("cur", hpv.value("current", 100));
-            pl.maxHp = hpv.value("max", 100);
+            pl.hp = hpv.value("cur", hpv.value("current", 0));
+            pl.maxHp = hpv.value("max", 0);
         }
         pl.isGhost = jp.value("isGhost", false);
         if (jp.contains("castingSpellId") && jp["castingSpellId"].is_number_integer()) {
@@ -557,8 +557,10 @@ ServerPacket decodeServerJson(const std::string& payload) {
                 }
             }
             if (lifeObj) {
-                n.hp = lifeObj->value("cur", n.hp);
-                n.maxHp = lifeObj->value("max", n.maxHp);
+                // The server leaves out a field holding its default (VitalState.cur/max default 0), so a missing
+                // "cur" is a dead monster at 0, not the legacy fallback.
+                n.hp = lifeObj->value("cur", lifeObj->value("current", 0));
+                n.maxHp = lifeObj->value("max", 0);
             }
         }
         const long long respawnAt = jn.value("respawnAtTick", 0LL);
@@ -719,18 +721,18 @@ ServerPacket decodeServerJson(const std::string& payload) {
                 }
                 if (c["vitals"].contains("hp")) {
                     const auto& hpv = c["vitals"]["hp"];
-                    p.hp = hpv.value("cur", hpv.value("current", 100));
-                    p.maxHp = hpv.value("max", 100);
+                    p.hp = hpv.value("cur", hpv.value("current", 0));
+                    p.maxHp = hpv.value("max", 0);
                 }
                 if (c["vitals"].contains("mp")) {
                     const auto& mpv = c["vitals"]["mp"];
-                    p.mp = mpv.value("cur", mpv.value("current", 20));
-                    p.maxMp = mpv.value("max", 20);
+                    p.mp = mpv.value("cur", mpv.value("current", 0));
+                    p.maxMp = mpv.value("max", 0);
                 }
                 if (c["vitals"].contains("stamina")) {
                     const auto& stv = c["vitals"]["stamina"];
-                    p.stamina = stv.value("cur", stv.value("current", 100));
-                    p.maxStamina = stv.value("max", 100);
+                    p.stamina = stv.value("cur", stv.value("current", 0));
+                    p.maxStamina = stv.value("max", 0);
                 }
             }
             p.unspentStatPoints = c.value("unspentStatPoints", 0);

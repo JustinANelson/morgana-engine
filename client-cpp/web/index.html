@@ -726,11 +726,16 @@
         if (data.atk) {
           applyButtonVisual(btnAtk, data.atk.icon, data.atk.l || 'ATK', data.atk.cd || 0);
         }
+        // Towns (maps for no fighting) put away the combat buttons; USE and the quick slot stay.
+        const combat = data.combat !== 0;
+        btnAtk.style.display = combat ? '' : 'none';
+        btnTgt.style.display = combat ? '' : 'none';
+        if (!combat) stopAtkHold();
         const list = Array.isArray(data.skills) ? data.skills : [];
         skillBtns.forEach((btn, i) => {
           if (!btn) return;
           const info = list[i];
-          if (!info) {
+          if (!info || !combat) {
             btn.style.display = 'none';
             return;
           }

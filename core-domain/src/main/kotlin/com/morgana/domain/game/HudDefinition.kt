@@ -180,13 +180,14 @@ object HudStyleName {
  * Where a readout gets its value: `kind` or `kind:name`.
  *
  * Plain kinds: `level`, `xp` (with the amount to the next level), `points` (unspent stat points), `name`, `map`,
- * `position`, `ping`, `fps`. Named kinds: `vital:<id>` (current and maximum), `attribute:<id>`, `var:<name>` (a character
+ * `position`, `ping`, `fps`, `combat` (1 on a map for fighting: not a safe zone, or one with monsters), `town` (its
+ * opposite). Named kinds: `vital:<id>` (current and maximum), `attribute:<id>`, `var:<name>` (a character
  * variable, set by events or Lua), `switch:<name>`, `text:<name>` (a character string variable), `item:<id>` (how many the
  * bag holds).
  */
 data class HudSource(val kind: String, val name: String) {
     companion object {
-        val PLAIN: List<String> = listOf("level", "xp", "points", "name", "map", "position", "ping", "fps")
+        val PLAIN: List<String> = listOf("level", "xp", "points", "name", "map", "position", "ping", "fps", "combat", "town")
         val NAMED: List<String> = listOf("vital", "attribute", "var", "switch", "text", "item")
 
         /** The parsed source, or null when [text] is not one. */

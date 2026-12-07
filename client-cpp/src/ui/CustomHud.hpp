@@ -75,6 +75,7 @@ struct HudSourceState {
     std::string name;
     std::string map;
     std::string position;
+    bool combat = false; // the `combat` source (1 on a map for fighting), `town` its opposite
     int pingMs = 0;
     int fps = 0;
     struct Vital { int cur = 0; int max = 0; };
