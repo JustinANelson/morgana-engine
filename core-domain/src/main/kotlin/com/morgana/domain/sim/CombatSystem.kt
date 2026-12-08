@@ -1627,10 +1627,30 @@ internal fun WorldSimulation.grantXpToCharacter(characterId: String, amount: Lon
         )
     )
     if (levelsGained > 0) {
+        val attrParts = game.definition.attributes.mapNotNull { ad ->
+            val before = current.attributes[ad.id] ?: ad.base
+            val after = leveled.attributes[ad.id] ?: ad.base
+            val delta = after - before
+            if (delta > 0) "+$delta ${ad.short}" else null
+        }
+        val vitalParts = game.definition.vitals.mapNotNull { vd ->
+            val before = current.vitals[vd.id]?.max ?: 0
+            val after = leveled.vitals[vd.id]?.max ?: 0
+            val delta = after - before
+            if (delta > 0) "+$delta ${vd.short}" else null
+        }
+        val statSummary = listOf(attrParts.joinToString(", "), vitalParts.joinToString(", "))
+            .filter { it.isNotEmpty() }
+            .joinToString(" | ")
+        val levelMsg = if (statSummary.isNotEmpty()) {
+            "Level up! You are now level ${leveled.level}. ($statSummary)"
+        } else {
+            "Level up! You are now level ${leveled.level}."
+        }
         out.add(
             WorldSimulationEvent.ChatEmitted(
                 channel = "SYSTEM", mapId = leveled.position.mapId, senderId = "system", senderName = "System",
-                targetCharacterId = leveled.id, message = "Level up! You are now level ${leveled.level}.",
+                targetCharacterId = leveled.id, message = levelMsg,
                 showOverheadBubble = false, notice = "LEVEL"
             )
         )
@@ -1644,6 +1664,19 @@ internal fun WorldSimulation.grantXpToCharacter(characterId: String, amount: Lon
                 colorHex = "#FACC15"
             )
         )
+        if (statSummary.isNotEmpty()) {
+            out.add(
+                WorldSimulationEvent.FloatingTextEmitted(
+                    mapId = leveled.position.mapId,
+                    tileX = leveled.position.tileX,
+                    tileY = leveled.position.tileY + 1,
+                    text = statSummary,
+                    category = "LEVEL_UP_STATS",
+                    colorHex = "#86EFAC",
+                    targetCharacterId = leveled.id
+                )
+            )
+        }
         // Announce any action-combat skills newly unlocked at the new level(s).
         val unlockedIds = weaponSets.values
             .filter { it.slot == com.morgana.domain.content.WeaponSetSlot.MAIN && (it.classIds.isEmpty() || leveled.classId in it.classIds) && it.levelReq <= leveled.level }
