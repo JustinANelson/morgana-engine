@@ -923,13 +923,21 @@ struct AppContext {
 
         if (!aimed && !cands.empty()) {
             constexpr float AUTO_RANGE = 224.0f;
-            constexpr float LOCK_KEEP = 1.6f;
+            constexpr float LOCK_KEEP = 1.15f;
+            float nearestDist = 1e9f;
+            for (const auto& c : cands) {
+                nearestDist = std::min(nearestDist, std::hypot(c.x - px, c.y - py));
+            }
             if (!selectedTargetId.empty()) {
                 for (const auto& c : cands) {
-                    if (c.id == selectedTargetId && std::hypot(c.x - px, c.y - py) <= AUTO_RANGE * LOCK_KEEP) {
-                        aimX = c.x;
-                        aimY = c.y;
-                        aimed = true;
+                    if (c.id == selectedTargetId) {
+                        const float selDist = std::hypot(c.x - px, c.y - py);
+                        const bool closeOverride = (nearestDist <= 96.0f && selDist > nearestDist + 48.0f);
+                        if (selDist <= AUTO_RANGE * LOCK_KEEP && !closeOverride) {
+                            aimX = c.x;
+                            aimY = c.y;
+                            aimed = true;
+                        }
                         break;
                     }
                 }
@@ -940,8 +948,8 @@ struct AppContext {
                 for (const auto& c : cands) {
                     const float dist = std::hypot(c.x - px, c.y - py);
                     if (dist > AUTO_RANGE) continue;
-                    const float nearScore = 100.0f - std::clamp(dist / AUTO_RANGE, 0.0f, 1.0f) * 60.0f;
-                    const float val = nearScore + (c.hpFrac < 0.35f ? 15.0f : 0.0f);
+                    const float nearScore = 100.0f - std::clamp(dist / AUTO_RANGE, 0.0f, 1.0f) * 85.0f;
+                    const float val = nearScore + (c.hpFrac < 0.35f ? 6.0f : 0.0f);
                     if (val > bestVal) {
                         bestVal = val;
                         bestId = c.id;
