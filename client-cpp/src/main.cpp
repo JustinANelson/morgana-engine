@@ -391,6 +391,7 @@ struct AppContext {
     bool mapTransitionPending = false;      // a warp was seen; start the transition when the new map is shown
     bool touchSeen = false; // a finger touched the screen: a phone or tablet, so the tilted view draws less far ground
     std::map<SDL_FingerID, SDL_FPoint> fingers; // fingers on the world view, in screen pixels
+    std::map<SDL_FingerID, std::uint64_t> fingerLastMs; // last seen timestamp per finger for stale-touch pruning
     float pinchStartDist = 0.0f; // > 0 while two fingers pinch: their distance when the current zoom step began
     float shakeIntensity = 0.0f;
     float hitStopRemainingSec = 0.0f;
@@ -2212,8 +2213,9 @@ struct AppContext {
      * goes no further. Ignored while a dialogue, text box or plugin window has the screen.
      */
     bool tapCustomHud(float x, float y) {
-        if (screen != ClientScreen::IN_WORLD || worldState.activeTextInput.has_value() ||
-            worldState.activePluginWindow.has_value() || worldState.activeDialogue.has_value()) {
+        if (screen != ClientScreen::IN_WORLD || prevModalOpen || (worldState.activeShopId > 0) ||
+            worldState.activeTextInput.has_value() || worldState.activePluginWindow.has_value() ||
+            worldState.activeDialogue.has_value()) {
             return false;
         }
         for (const auto& pl : customHudLayout) {
@@ -2801,8 +2803,9 @@ struct AppContext {
         const SDL_FRect charUnequipRect{charRect.x + charRect.w - 108.0f, charRect.y + charRect.h - 40.0f, 94.0f, 28.0f};
 
         const float shopW = std::min(380.0f, static_cast<float>(sw) - 24.0f);
-        const float shopH = 360.0f;
-        const SDL_FRect shopRect{std::max(12.0f, (static_cast<float>(sw) - shopW) * 0.5f - (inventoryOpen && sw > 760 ? 120.0f : 0.0f)), 58.0f, shopW, shopH};
+        const float shopH = std::min(360.0f, static_cast<float>(sh) - 24.0f);
+        const float shopY = std::clamp(58.0f, 12.0f, std::max(12.0f, static_cast<float>(sh) - shopH - 12.0f));
+        const SDL_FRect shopRect{std::max(12.0f, (static_cast<float>(sw) - shopW) * 0.5f - (inventoryOpen && sw > 760 ? 120.0f : 0.0f)), shopY, shopW, shopH};
         const SDL_FRect shopCloseRect{shopRect.x + shopRect.w - 66.0f, shopRect.y + 8.0f, 56.0f, 24.0f};
         const SDL_FRect shopBagRect{shopRect.x + shopRect.w - 122.0f, shopRect.y + 8.0f, 48.0f, 24.0f};
         const SDL_FRect shopBuybackBtnRect{shopRect.x + shopRect.w - 204.0f, shopRect.y + 8.0f, 74.0f, 24.0f};
@@ -2839,8 +2842,11 @@ struct AppContext {
         const float hotbarY = desktopDock ? (dockY - hotbarSlotSize - 12.0f - 6.0f) : (static_cast<float>(sh) - 58.0f);
         const bool craftOpen = !worldState.activeCraftingStation.empty();
         const bool modalOpen = quickChatOpen || worldState.activeDialogue.has_value() || shopOpen || craftOpen || bankOpen || guildBankOpen || settingsOpen || appearanceOpen || worldMapOpen || socialOpen || marketOpen || skillsOpen || worldState.tradeSession.has_value() || worldState.activeStall.has_value() || worldState.activeTextInput.has_value() || worldState.activePluginWindow.has_value() || worldState.offlineTrainingReport.has_value();
-        if (modalOpen && !prevModalOpen) {
-            modalOpenMs = nowMs;
+        if (modalOpen != prevModalOpen) {
+            if (modalOpen) modalOpenMs = nowMs;
+            fingers.clear();
+            fingerLastMs.clear();
+            pinchStartDist = 0.0f;
         }
         prevModalOpen = modalOpen;
         const float modalT = modalOpen ? std::clamp(static_cast<float>(nowMs - modalOpenMs) / 140.0f, 0.0f, 1.0f) : 0.0f;
@@ -3327,6 +3333,7 @@ struct AppContext {
                         }
                     }
                 }
+                if (pointInRect(mx, my, shopRect)) return;
             }
             if (worldMapOpen) {
                 if (pointInRect(mx, my, wMapCloseRect)) {
@@ -3783,8 +3790,14 @@ struct AppContext {
                 running = false;
             } else if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
                 lmbAttackHeld = false;
+                fingers.clear();
+                fingerLastMs.clear();
+                pinchStartDist = 0.0f;
             } else if (ev.type == SDL_EVENT_WILL_ENTER_BACKGROUND || ev.type == SDL_EVENT_DID_ENTER_BACKGROUND) {
                 lmbAttackHeld = false;
+                fingers.clear();
+                fingerLastMs.clear();
+                pinchStartDist = 0.0f;
                 if (audioEngine) audioEngine->setSuspended(true);
                 touchDx = 0.0f;
                 touchDy = 0.0f;
@@ -4012,19 +4025,36 @@ struct AppContext {
                 }
             } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
                 touchSeen = true;
-                fingers[ev.tfinger.fingerID] = SDL_FPoint{ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh)};
-                if (fingers.size() == 2) {
-                    // A second finger starts a pinch rather than a second tap.
-                    const SDL_FPoint a = fingers.begin()->second, b = std::next(fingers.begin())->second;
-                    pinchStartDist = std::hypot(a.x - b.x, a.y - b.y);
-                } else if (fingers.size() == 1) {
-                    handleWorldTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh), false);
+                for (auto it = fingerLastMs.begin(); it != fingerLastMs.end();) {
+                    if (nowMs > it->second + 4000ULL) {
+                        fingers.erase(it->first);
+                        it = fingerLastMs.erase(it);
+                    } else {
+                        ++it;
+                    }
+                }
+                const float fx = ev.tfinger.x * static_cast<float>(sw);
+                const float fy = ev.tfinger.y * static_cast<float>(sh);
+                if (modalOpen || inventoryOpen || characterOpen || questsOpen) {
+                    pinchStartDist = 0.0f;
+                    handleWorldTap(fx, fy, false);
+                } else {
+                    fingers[ev.tfinger.fingerID] = SDL_FPoint{fx, fy};
+                    fingerLastMs[ev.tfinger.fingerID] = nowMs;
+                    if (fingers.size() == 2) {
+                        // A second finger starts a pinch rather than a second tap.
+                        const SDL_FPoint a = fingers.begin()->second, b = std::next(fingers.begin())->second;
+                        pinchStartDist = std::hypot(a.x - b.x, a.y - b.y);
+                    } else if (fingers.size() == 1) {
+                        handleWorldTap(fx, fy, false);
+                    }
                 }
             } else if (ev.type == SDL_EVENT_FINGER_MOTION) {
                 auto it = fingers.find(ev.tfinger.fingerID);
                 if (it != fingers.end()) {
                     it->second = SDL_FPoint{ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh)};
-                    if (fingers.size() == 2 && pinchStartDist > 0.0f) {
+                    fingerLastMs[ev.tfinger.fingerID] = nowMs;
+                    if (!modalOpen && fingers.size() == 2 && pinchStartDist > 0.0f) {
                         const SDL_FPoint a = fingers.begin()->second, b = std::next(fingers.begin())->second;
                         const float d = std::hypot(a.x - b.x, a.y - b.y);
                         const int delta = core::WorldZoom::pinchDelta(pinchStartDist, d);
@@ -4037,6 +4067,7 @@ struct AppContext {
                 }
             } else if (ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED) {
                 fingers.erase(ev.tfinger.fingerID);
+                fingerLastMs.erase(ev.tfinger.fingerID);
                 if (fingers.size() < 2 && pinchStartDist > 0.0f) {
                     pinchStartDist = 0.0f;
                     savePersistedSettings();

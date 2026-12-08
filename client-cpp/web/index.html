@@ -1009,6 +1009,10 @@
       wasmMod?._morgana_set_touch_move?.(0, 0);
     }
 
+    touchControls.addEventListener('touchstart', (e) => {
+      if (e.target !== touchControls) e.stopPropagation();
+    }, { passive: true });
+
     joyArea.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       // A game's own HUD buttons (game.json hud) can sit where the joystick listens; they get the tap first.
