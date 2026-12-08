@@ -622,6 +622,21 @@ object LuakSandbox {
             }
         })
 
+        world.set("skill_effect", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val mapId = args.checkint(1)
+                val effect = args.checkjstring(2)
+                val fromX = (args.checkdouble(3).toFloat() + 0.5f) * 32f
+                val fromY = (args.checkdouble(4).toFloat() + 0.5f) * 32f
+                val toX = (args.checkdouble(5).toFloat() + 0.5f) * 32f
+                val toY = (args.checkdouble(6).toFloat() + 0.5f) * 32f
+                val radius = args.optdouble(7, 24.0).toFloat()
+                val spanTicks = args.optint(8, 8)
+                effectsOut.add(ScriptEffect.EmitSkillEffect(mapId, effect, fromX, fromY, toX, toY, radius, spanTicks))
+                return LuaValue.NIL
+            }
+        })
+
         world.set("spawn_projectile", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 val mapId = args.checkint(1)

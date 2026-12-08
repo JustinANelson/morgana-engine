@@ -229,6 +229,23 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
                 )
             )
         }
+        is ScriptEffect.EmitSkillEffect -> {
+            out.add(
+                WorldSimulationEvent.SkillEffect(
+                    mapId = effect.mapId,
+                    tileX = (effect.toX / 32f).toInt(),
+                    tileY = (effect.toY / 32f).toInt(),
+                    effect = effect.effect,
+                    fromX = effect.fromX,
+                    fromY = effect.fromY,
+                    toX = effect.toX,
+                    toY = effect.toY,
+                    radius = effect.radius,
+                    delayTicks = 0,
+                    spanTicks = effect.spanTicks.coerceIn(1, 60)
+                )
+            )
+        }
         is ScriptEffect.SpawnProjectile -> {
             val proj = MapProjectile(
                 projectileId = nextId("proj"),

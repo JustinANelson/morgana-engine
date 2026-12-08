@@ -120,7 +120,7 @@ private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcIn
         }
         .minWithOrNull(compareBy({ if (it.targetEntityId == owner.id) 0 else 1 }, { cheb(it.tileX, it.tileY, me.tileX, me.tileY) }, { it.instanceId }))
 
-    if (foe == null && cheb(me.tileX, me.tileY, ox, oy) > traits.regroupTiles) {
+    if (cheb(me.tileX, me.tileY, ox, oy) > traits.regroupTiles) {
         list.removeAll { it.instanceId == me.instanceId }
         out.add(WorldSimulationEvent.NpcUpdated(me.copy(vitals = goneLife(me), respawnAtTick = 0L)))
         placeCompanion(owner, def, map, out)

@@ -963,6 +963,9 @@ ServerPacket decodeServerJson(const std::string& payload) {
         p.tileY = j.value("tileY", 0);
         p.animationId = j.value("animationId", 0);
         p.soundId = j.value("soundId", "");
+        if (j.contains("casterEntityId") && j["casterEntityId"].is_string()) {
+            p.casterEntityId = j["casterEntityId"].get<std::string>();
+        }
         return p;
     }
     if (pkt == "s_boss_telegraph") {

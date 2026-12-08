@@ -104,7 +104,7 @@ class QuestGuidesAndMarkersTest {
         cells[7 * 10 + 8] = MapCell(attribute = TileAttribute.ResourceNode(resourceId = 50))
         val map = MapDefinition(
             id = 1,
-            name = "Camelot",
+            name = "Ironkeep",
             width = 10,
             height = 10,
             cells = cells,

@@ -25,5 +25,7 @@ data class CompanionTraits(
     /** Beyond this many tiles from its character (and not fighting) it is put back beside them (4 to 40). */
     val regroupTiles: Int = 14,
     /** Whether the companion body spawns on `SAFE_ZONE` maps (false = "meet at the gate" MMO hub mode). */
-    val followInSafeZone: Boolean = true
+    val followInSafeZone: Boolean = true,
+    /** Optional NPC id of a map resident hidden per-viewer while this companion is active (null = match by name). */
+    val hidesNpcId: Int? = null
 )

@@ -85,6 +85,8 @@ HudDef parseHud(const nlohmann::json& hud) {
             d.width = num(r, "width", d.width);
             d.height = num(r, "height", d.height);
             d.showWhen = str(r, "showWhen");
+            d.warnAt = integer(r, "warnAt", -1);
+            d.warnEffect = str(r, "warnEffect");
             def.readouts.push_back(std::move(d));
         }
     }

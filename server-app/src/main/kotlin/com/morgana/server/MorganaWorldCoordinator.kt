@@ -3898,9 +3898,14 @@ class MorganaWorldCoordinator(
         s.copy(position = com.morgana.domain.spatial.WorldPosition(0, 0, 0), vitals = s.vitals.filterKeys { it == "hp" })
 
     private fun isShadowedByCompanion(viewer: CharacterState?, npc: com.morgana.domain.entity.MapNpcInstance): Boolean {
+        if (!simulation.modules.isEnabled(OptionalModule.COMPANIONS)) return false
         if (viewer == null || npc.ownerId != null || viewer.companionNpcIds.isEmpty()) return false
-        val npcName = simulation.npcs[npc.npcId]?.name ?: return false
-        return viewer.companionNpcIds.any { cid -> simulation.npcs[cid]?.name == npcName }
+        val npcName = simulation.npcs[npc.npcId]?.name
+        return viewer.companionNpcIds.any { cid ->
+            val def = simulation.npcs[cid] ?: return@any false
+            val hidesId = def.companion?.hidesNpcId
+            if (hidesId != null) hidesId == npc.npcId else (npcName != null && def.name == npcName)
+        }
     }
 
     private fun syncShadowedResidentForCompanion(

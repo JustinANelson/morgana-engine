@@ -13,14 +13,14 @@ import org.junit.jupiter.api.Test
 class NpcAuraTest {
     @Test
     fun `an npc has no aura unless it says so`() {
-        assertNull(NpcDefinition(id = 2, name = "Orin").aura)
+        assertNull(NpcDefinition(id = 2, name = "Keeper").aura)
         assertEquals(40, NpcAura().radiusPixels)
     }
 
     @Test
     fun `validation keeps an aura in range`() {
         fun codes(a: NpcAura) = ContentValidator.validate(
-            ContentCatalog(npcs = mapOf(2 to NpcDefinition(id = 2, name = "Orin", aura = a))), MorganaClassic.COMPILED.definition
+            ContentCatalog(npcs = mapOf(2 to NpcDefinition(id = 2, name = "Keeper", aura = a))), MorganaClassic.COMPILED.definition
         ).issues.map { it.code to it.pointer }
         assertTrue(codes(NpcAura()).none { it.second.startsWith("/aura") })
         assertTrue(codes(NpcAura(style = NpcAura.STYLE_HALO, rings = 1)).none { it.second.startsWith("/aura") })

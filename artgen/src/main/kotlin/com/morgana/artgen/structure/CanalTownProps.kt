@@ -8,10 +8,10 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * Canal-town architectural props: monumental Nullgate Arch and dusk Mediterranean townhouses.
+ * Canal-town architectural props: monumental rune portal arch and dusk Mediterranean townhouses.
  */
 internal object CanalTownProps {
-    fun drawNullgateArch(
+    fun drawRunePortalArch(
         img: TileImage,
         w: Int,
         h: Int,

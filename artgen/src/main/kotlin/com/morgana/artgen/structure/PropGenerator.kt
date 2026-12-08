@@ -284,8 +284,8 @@ enum class PropKind(val widthTiles: Int, val heightTiles: Int) {
     ROUND_TOWER(3, 4),
     TURRET(3, 4),
 
-    /** 5x4 monumental stepped sandstone/obsidian Nullgate arch ring with glowing cyan glyph panels. */
-    NULLGATE_ARCH(5, 4),
+    /** 5x4 monumental stepped stone portal arch ring with glowing cyan glyph panels. */
+    RUNE_PORTAL_ARCH(5, 4),
 
     /** 4x5 tall dusk canal-town townhouse with pitched roof, balcony, lit amber windows, and arched doorway. */
     CANAL_TOWNHOUSE(4, 5),
@@ -476,7 +476,7 @@ class PropGenerator(
                 primaryPalette ?: PalettePresets.GUNMETAL_STEEL,
                 secondaryPalette ?: PalettePresets.CRT_GREEN
             )
-            PropKind.NULLGATE_ARCH -> CanalTownProps.drawNullgateArch(
+            PropKind.RUNE_PORTAL_ARCH -> CanalTownProps.drawRunePortalArch(
                 canvas,
                 w,
                 h,

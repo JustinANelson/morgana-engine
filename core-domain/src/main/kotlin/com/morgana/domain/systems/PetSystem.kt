@@ -1,5 +1,6 @@
 package com.morgana.domain.systems
 
+import com.morgana.domain.script.ScriptTileQueries
 import com.morgana.domain.sim.GameSystem
 import com.morgana.domain.sim.OptionalModule
 import com.morgana.domain.sim.WorldSimulation
@@ -257,6 +258,36 @@ internal fun WorldSimulation.stepFollowerToward(
     list: MutableList<MapNpcInstance>, out: MutableList<WorldSimulationEvent>
 ): MapNpcInstance {
     var pet = start
+    val maxNodes = 2048
+    val unlocked = unlockedDoors[map.id]?.keys ?: emptySet()
+    val depleted = mapResources[map.id]?.filterValues { it.depleted }?.keys ?: emptySet()
+    val canTraverseTile: (com.morgana.domain.spatial.TileCoord, com.morgana.domain.spatial.TileCoord, Direction) -> Boolean = { from, to, dir ->
+        if (!map.isInBounds(to) || !map.isInBounds(from)) canNpcStepTo(map, from, to, dir)
+        else map.canTraverse(from, to, dir, isNpc = true, unlockedDoors = unlocked, depletedResources = depleted) &&
+            !isTileBlockedByObject(map.id, to.x, to.y)
+    }
+    val isHostileAt: (Int, Int) -> Boolean = { x, y ->
+        list.any { it.instanceId != pet.instanceId && it.isAlive && it.ownerId == null && it.tileX == x && it.tileY == y }
+    }
+    val path = ScriptTileQueries.findPath(map, pet.tileX, pet.tileY, target.first, target.second, maxNodes) { from, to, dir ->
+        if (to.x == target.first && to.y == target.second) return@findPath canTraverseTile(from, to, dir)
+        canNpcStepTo(map, from, to, dir)
+    } ?: ScriptTileQueries.findPath(map, pet.tileX, pet.tileY, target.first, target.second, maxNodes) { from, to, dir ->
+        canTraverseTile(from, to, dir) && ((to.x == target.first && to.y == target.second) || !isHostileAt(to.x, to.y))
+    }
+    if (!path.isNullOrEmpty()) {
+        val next = path[0]
+        val isGoalOwner = next.x == owner.position.tileX && next.y == owner.position.tileY && path.size == 1
+        if (!isGoalOwner && !isHostileAt(next.x, next.y)) {
+            val dir = Direction.fromDelta((next.x - pet.tileX).coerceIn(-1, 1), (next.y - pet.tileY).coerceIn(-1, 1)) ?: pet.direction
+            pet = pet.copy(tileX = next.x, tileY = next.y, direction = dir, lastMoveTick = currentTick)
+            val i = list.indexOfFirst { it.instanceId == pet.instanceId }
+            if (i >= 0) list[i] = pet
+            out.add(WorldSimulationEvent.NpcUpdated(pet))
+            return pet
+        }
+    }
+
     val dx = (target.first - pet.tileX).coerceIn(-1, 1)
     val dy = (target.second - pet.tileY).coerceIn(-1, 1)
     val horizontalFirst = abs(target.first - pet.tileX) >= abs(target.second - pet.tileY)

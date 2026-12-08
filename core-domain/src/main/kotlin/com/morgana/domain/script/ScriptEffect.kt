@@ -152,6 +152,18 @@ sealed interface ScriptEffect {
     ) : ScriptEffect
 
     @Serializable
+    data class EmitSkillEffect(
+        val mapId: Int,
+        val effect: String,
+        val fromX: Float,
+        val fromY: Float,
+        val toX: Float,
+        val toY: Float,
+        val radius: Float = 24f,
+        val spanTicks: Int = 8
+    ) : ScriptEffect
+
+    @Serializable
     data class SpawnProjectile(
         val mapId: Int,
         val sourceEntityId: String,

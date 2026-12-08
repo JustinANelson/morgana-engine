@@ -2302,12 +2302,13 @@ struct AppContext {
             else if (arg == "market") toggleMarket();
             else if (arg == "party" || arg == "guild" || arg == "friends") toggleSocial();
             else if (arg == "spells" || arg == "mastery") toggleSkills();
-            else if (arg == "chat") { chatOpen = true; chatDraft.clear(); }
+            else if (arg == "chat") { if (!onCombatMap()) { chatOpen = true; chatDraft.clear(); } }
             else std::cerr << "[hud] action not supported yet: " << action << "\n";
         }
     }
 
     bool handleChatTap(float mx, float my) {
+        if (onCombatMap()) return false;
         if (lastChatBoxRect.w <= 0.0f || lastChatBoxRect.h <= 0.0f) return false;
         auto inR = [&](const SDL_FRect& r) {
             return r.w > 0.0f && r.h > 0.0f && mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
@@ -4975,8 +4976,10 @@ struct AppContext {
                     } else if (runHudKey(ev.key.key, SDL_GetTicks())) {
                         // A key the game's own HUD binds (`hud.buttons[].key`) wins over the engine's binding.
                     } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
-                        chatOpen = true;
-                        chatDraft.clear();
+                        if (!onCombatMap()) {
+                            chatOpen = true;
+                            chatDraft.clear();
+                        }
                     } else if (ev.key.key == SDLK_I) toggleInventory();
                     else if (ev.key.key == SDLK_V && !modalOpen) {
                         quickChatOpen = true;
@@ -5823,8 +5826,8 @@ struct AppContext {
                     }
                     entities.push_back(render::RenderEntity{
                         nid, resolvedName, resolveNpcSprite(ne.spriteId, ne.npcId),
-                        ne.visX, ne.visY, ne.direction, ne.moving, false, ne.hp, ne.maxHp, {}, bubbleFor(nid),
-                        false, -1.0f, 0ULL, false, 0ULL, ne.hitFlashSec, std::move(qm), npcNameKind(ne)
+                        ne.visX, ne.visY, ne.direction, ne.moving, (nowMs < ne.attackUntilMs), ne.hp, ne.maxHp, {}, bubbleFor(nid),
+                        false, -1.0f, ne.attackStartMs, false, 0ULL, ne.hitFlashSec, std::move(qm), npcNameKind(ne)
                     });
                     entities.back().aura = npcAura(ne.npcId);
                     entities.back().corrupted = isCorr;
@@ -6109,6 +6112,31 @@ struct AppContext {
                     const SDL_FRect dst{portraitR.x + 2.0f, portraitR.y + 2.0f, portraitR.w - 4.0f, portraitR.h - 4.0f};
                     SDL_RenderTexture(renderer, previewTex, &src, &dst);
                 }
+            } else if (lp && lp->spriteId > 0 && assets) {
+                const std::string key = "sprite:" + std::to_string(lp->spriteId);
+                if (!previewTex || previewKey != key) {
+                    clearPreview();
+                    previewKey = key;
+                    if (const auto* sheet = assets->getSpriteSheet(lp->spriteId)) {
+                        const int cw = std::clamp(game.sprites.cellWidth, 16, sheet->width);
+                        const int ch = std::clamp(game.sprites.cellHeight, 16, sheet->height);
+                        render::RgbaBuffer cell(cw, ch);
+                        for (int y = 0; y < ch; ++y) {
+                            for (int x = 0; x < cw; ++x) {
+                                cell.pixels[static_cast<std::size_t>(y * cw + x)] =
+                                    sheet->pixels[static_cast<std::size_t>(y * sheet->width + x)];
+                            }
+                        }
+                        previewTex = assets->createNearestTexture(cell);
+                    }
+                }
+                if (previewTex) {
+                    const float cw = static_cast<float>(std::max(16, game.sprites.cellWidth));
+                    const float ch = static_cast<float>(std::max(16, game.sprites.cellHeight));
+                    const SDL_FRect src{cw * 0.16f, ch * 0.04f, cw * 0.68f, ch * 0.56f};
+                    const SDL_FRect dst{portraitR.x + 2.0f, portraitR.y + 2.0f, portraitR.w - 4.0f, portraitR.h - 4.0f};
+                    SDL_RenderTexture(renderer, previewTex, &src, &dst);
+                }
             }
             render::ui::drawPortraitFrame(renderer, portraitR);
 
@@ -6206,6 +6234,31 @@ struct AppContext {
                             const SDL_FRect dst{pPort.x + 2.0f, pPort.y + 2.0f, pPort.w - 4.0f, pPort.h - 4.0f};
                             SDL_RenderTexture(renderer, previewTex, &src, &dst);
                         }
+                    } else if (lp && lp->spriteId > 0 && assets) {
+                        const std::string key = "sprite:" + std::to_string(lp->spriteId);
+                        if (!previewTex || previewKey != key) {
+                            clearPreview();
+                            previewKey = key;
+                            if (const auto* sheet = assets->getSpriteSheet(lp->spriteId)) {
+                                const int cw = std::clamp(game.sprites.cellWidth, 16, sheet->width);
+                                const int ch = std::clamp(game.sprites.cellHeight, 16, sheet->height);
+                                render::RgbaBuffer cell(cw, ch);
+                                for (int y = 0; y < ch; ++y) {
+                                    for (int x = 0; x < cw; ++x) {
+                                        cell.pixels[static_cast<std::size_t>(y * cw + x)] =
+                                            sheet->pixels[static_cast<std::size_t>(y * sheet->width + x)];
+                                    }
+                                }
+                                previewTex = assets->createNearestTexture(cell);
+                            }
+                        }
+                        if (previewTex) {
+                            const float cw = static_cast<float>(std::max(16, game.sprites.cellWidth));
+                            const float ch = static_cast<float>(std::max(16, game.sprites.cellHeight));
+                            const SDL_FRect src{cw * 0.16f, ch * 0.04f, cw * 0.68f, ch * 0.56f};
+                            const SDL_FRect dst{pPort.x + 2.0f, pPort.y + 2.0f, pPort.w - 4.0f, pPort.h - 4.0f};
+                            SDL_RenderTexture(renderer, previewTex, &src, &dst);
+                        }
                     }
                     contentX = pPort.x + pPort.w + 6.0f;
                 }
@@ -6234,23 +6287,8 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
                     drawScaledDebugText(renderer, r.x + 4.0f, r.y + 1.0f, 1.0f, v.shortName + " " + std::to_string(v.cur) + "/" + std::to_string(v.max));
                 }
-                // Further vitals + Terminal Static/Link slivers at the bottom of the card
-                if (isTermSkin && onCombatMap()) {
-                    const auto stVal = worldState.variables.count("static") ? worldState.variables.at("static") : 0;
-                    const auto lkVal = worldState.variables.count("link") ? worldState.variables.at("link") : 0;
-                    const float halfW = (barAreaW - 4.0f) * 0.5f;
-                    const SDL_FRect sBg{contentX, stripR.y + 51.0f, halfW, 5.0f};
-                    const SDL_FRect lBg{contentX + halfW + 4.0f, stripR.y + 51.0f, halfW, 5.0f};
-                    SDL_SetRenderDrawColor(renderer, 22, 32, 46, 230);
-                    SDL_RenderFillRect(renderer, &sBg);
-                    SDL_RenderFillRect(renderer, &lBg);
-                    SDL_SetRenderDrawColor(renderer, 34, 211, 238, 240);
-                    const SDL_FRect sFg{sBg.x, sBg.y, sBg.w * std::clamp(static_cast<float>(stVal) / 100.0f, 0.0f, 1.0f), sBg.h};
-                    SDL_RenderFillRect(renderer, &sFg);
-                    SDL_SetRenderDrawColor(renderer, 232, 121, 249, 240);
-                    const SDL_FRect lFg{lBg.x, lBg.y, lBg.w * std::clamp(static_cast<float>(lkVal) / 100.0f, 0.0f, 1.0f), lBg.h};
-                    SDL_RenderFillRect(renderer, &lFg);
-                } else if (vitalViews.size() > 2) {
+                // Further vitals at the bottom of the card
+                if (vitalViews.size() > 2) {
                     const std::size_t extra = std::min<std::size_t>(2, vitalViews.size() - 2);
                     const float sw2 = (barAreaW - 4.0f * static_cast<float>(extra - 1)) / static_cast<float>(extra);
                     for (std::size_t k = 0; k < extra; ++k) {
@@ -6482,6 +6520,12 @@ struct AppContext {
             chatUpBtnRect = {0.0f, 0.0f, 0.0f, 0.0f};
             chatDownBtnRect = {0.0f, 0.0f, 0.0f, 0.0f};
             chatCloseBtnRect = {0.0f, 0.0f, 0.0f, 0.0f};
+            const bool chatAllowed = !onCombatMap();
+            if (!chatAllowed) {
+                chatOpen = false;
+                chatExpanded = false;
+                chatScrollOffset = 0;
+            }
             const int maxChatLines = chatExpanded ? (touchControlsVisible ? 8 : 12) : (touchControlsVisible ? 3 : 6);
             std::vector<std::size_t> visibleChatIdx;
             if (!worldState.chatLog.empty()) {
@@ -6512,7 +6556,7 @@ struct AppContext {
             const float chatY = touchControlsVisible
                 ? std::max(84.0f, static_cast<float>(sh) - 20.0f - chatBoxH)
                 : (static_cast<float>(sh) - chatBoxH - 10.0f);
-            const bool showChatPanel = (chatLines > 0 || chatOpen || chatExpanded) && !(characterOpen && touchControlsVisible && !chatOpen && !chatExpanded);
+            const bool showChatPanel = chatAllowed && (chatLines > 0 || chatOpen || chatExpanded) && !(characterOpen && touchControlsVisible && !chatOpen && !chatExpanded);
             if (showChatPanel) {
                 float boxAlphaF = 1.0f;
                 if (ephemeralChat && !chatOpen && !chatExpanded && !visibleChatIdx.empty()) {
@@ -6574,7 +6618,7 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 140, 158, 188, static_cast<Uint8>(255.0f * boxAlphaF));
                     drawScaledDebugText(renderer, 18.0f, chatY + chatHdrH + 6.0f + static_cast<float>(chatLines) * 16.0f, 1.0f, "[Enter: Chat | E: Use | I: Bag | Ctrl: Atk]");
                 }
-            } else if (touchControlsVisible && !characterOpen) {
+            } else if (chatAllowed && touchControlsVisible && !characterOpen) {
                 lastChatBoxRect = SDL_FRect{10.0f, static_cast<float>(sh) - 52.0f, 76.0f, 38.0f};
                 drawPanel(renderer, lastChatBoxRect, 10, 18, 32, 175);
                 SDL_SetRenderDrawColor(renderer, 103, 232, 249, 230);
@@ -9407,14 +9451,20 @@ struct AppContext {
                 render::drawGlitchBurst(renderer, elapsed / 260.0f, static_cast<float>(sw), static_cast<float>(sh));
             }
         }
-        if (render::ui::skinMode() == render::ui::SkinMode::Terminal && onCombatMap()) {
-            const int stVal = worldState.variables.count("static") ? static_cast<int>(worldState.variables.at("static")) : 0;
-            if (stVal >= 60) {
-                const float intensity = std::clamp(static_cast<float>(stVal - 60) / 40.0f, 0.0f, 1.0f);
+        if (!game.hud.readouts.empty()) {
+            const auto hudSt = customHudState();
+            for (const auto& r : game.hud.readouts) {
+                if (r.warnEffect != "glitch_edges" || r.warnAt < 0) continue;
+                if (r.showWhen == "combat" && !onCombatMap()) continue;
+                if (r.showWhen == "town" && onCombatMap()) continue;
+                const long long val = ui::sourceValue(r.source, hudSt);
+                if (val < r.warnAt) continue;
+                const long long maxV = ui::readoutMax(r, hudSt);
+                const float denom = static_cast<float>(std::max<long long>(1, (maxV > r.warnAt ? maxV : r.warnAt + 40) - r.warnAt));
+                const float intensity = std::clamp(static_cast<float>(val - r.warnAt) / denom, 0.0f, 1.0f);
                 const float pulse = 0.6f + 0.4f * std::sin(static_cast<float>(nowMs) * 0.012f);
                 const Uint8 edgeA = static_cast<Uint8>((28.0f + 56.0f * intensity) * pulse);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-                // Cyan / magenta edge vignette
                 SDL_SetRenderDrawColor(renderer, 34, 211, 238, edgeA);
                 SDL_FRect topEdge{0.0f, 0.0f, static_cast<float>(sw), 6.0f};
                 SDL_FRect botEdge{0.0f, static_cast<float>(sh) - 6.0f, static_cast<float>(sw), 6.0f};
@@ -9425,7 +9475,6 @@ struct AppContext {
                 SDL_FRect rightEdge{static_cast<float>(sw) - 6.0f, 0.0f, 6.0f, static_cast<float>(sh)};
                 SDL_RenderFillRect(renderer, &leftEdge);
                 SDL_RenderFillRect(renderer, &rightEdge);
-                // Flickering horizontal glitch scanline bars (~120ms cadence)
                 const std::uint64_t bucket = nowMs / 120ULL;
                 const int barCount = 2 + static_cast<int>(intensity * 2.5f);
                 for (int gi = 0; gi < barCount; ++gi) {
@@ -9438,6 +9487,7 @@ struct AppContext {
                     SDL_FRect gBar{gx, gy, gw, gh};
                     SDL_RenderFillRect(renderer, &gBar);
                 }
+                break;
             }
         }
         if (crtOverlay) {
@@ -9717,7 +9767,7 @@ int main(int argc, char* argv[]) {
 #ifdef __EMSCRIPTEN__
     std::string gameDir = "/game";
 #else
-    std::string gameDir = "../../Trevena/game";
+    std::string gameDir = "../games/blank";
 #endif
     int mapId = 0;
     bool smoke = false;

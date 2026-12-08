@@ -881,6 +881,7 @@ struct TriggerAnimationPacket {
     int tileY = 0;
     int animationId = 0;
     std::string soundId;
+    std::string casterEntityId;
 };
 
 struct BossTelegraphPacket {

@@ -383,36 +383,6 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                                    10, 255, 238, 135, 3.2f, 0.36f, 3.2f, 2.0f, true, true);
                     }
                 }
-                const float txPx = (static_cast<float>(msg.tileX) + 0.5f) * 32.0f;
-                const float tyPx = (static_cast<float>(msg.tileY) + 0.5f) * 32.0f;
-                if (msg.text == "REWRITTEN") {
-                    float lxPx = txPx, lyPx = tyPx;
-                    if (auto lit = players.find(localCharacterId); lit != players.end()) {
-                        lxPx = (lit->second.visX + 0.5f) * 32.0f;
-                        lyPx = (lit->second.visY + 0.4f) * 32.0f;
-                    }
-                    skillEffects.push_back(SkillEffectEntry{"TETHER", lxPx, lyPx, txPx, tyPx, 24.0f, 0.0f, 0.42f});
-                    spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.4f,
-                               12, 34, 211, 238, 2.6f, 0.42f, 3.6f, -1.2f);
-                    spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.4f,
-                               8, 232, 121, 249, 2.4f, 0.38f, 3.0f, -1.0f);
-                    pendingHitStopSec = std::max(pendingHitStopSec, 0.045f);
-                    pendingShake = std::max(pendingShake, 4.5f);
-                    pendingGlitchBurst = true;
-                } else if (msg.text.rfind("LINK", 0) == 0) {
-                    skillEffects.push_back(SkillEffectEntry{"LINK_RING", txPx, tyPx, txPx, tyPx, 28.0f, 0.0f, 0.36f});
-                    spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.5f,
-                               8, 232, 121, 249, 2.4f, 0.35f, 3.2f, -0.5f);
-                } else if (msg.text == "FINISHER" || msg.text == "PARTY FINISHER") {
-                    skillEffects.push_back(SkillEffectEntry{"FINISHER_BURST", txPx, tyPx, txPx, tyPx, 96.0f, 0.0f, 0.55f});
-                    spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.5f,
-                               20, 232, 121, 249, 3.0f, 0.52f, 5.5f, -0.8f);
-                    spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.5f,
-                               14, 34, 211, 238, 2.8f, 0.48f, 4.8f, -0.8f);
-                    pendingHitStopSec = std::max(pendingHitStopSec, 0.06f);
-                    pendingShake = std::max(pendingShake, 6.0f);
-                    pendingGlitchBurst = true;
-                }
                 floatingTexts.push_back(FloatingTextEntry{
                     static_cast<float>(msg.tileX),
                     static_cast<float>(msg.tileY),
@@ -566,6 +536,12 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             if (!msg.soundId.empty()) pendingSounds.push_back(msg.soundId);
         } else if constexpr (std::is_same_v<T, protocol::TriggerAnimationPacket>) {
             if (!msg.soundId.empty()) pendingSounds.push_back(msg.soundId);
+            if (!msg.casterEntityId.empty()) {
+                if (auto nit = npcs.find(msg.casterEntityId); nit != npcs.end()) {
+                    nit->second.attackStartMs = nowMs;
+                    nit->second.attackUntilMs = nowMs + 340ULL;
+                }
+            }
             if ((msg.mapId == 0 || msg.mapId == activeMapId) && msg.animationId > 0) {
                 float angleDeg = 0.0f;
                 const PlayerEntity* bestAttacker = nullptr;
@@ -603,6 +579,22 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                             default: angleDeg = 0.0f; break;
                         }
                     }
+                } else if (!msg.casterEntityId.empty()) {
+                    if (auto nit = npcs.find(msg.casterEntityId); nit != npcs.end()) {
+                        const float dx = static_cast<float>(msg.tileX) - nit->second.visX;
+                        const float dy = static_cast<float>(msg.tileY) - nit->second.visY;
+                        if (std::hypot(dx, dy) > 0.25f) {
+                            angleDeg = std::atan2(dy, dx) * (180.0f / 3.14159265f);
+                        } else {
+                            switch (protocol::primaryCardinal(nit->second.direction)) {
+                                case protocol::Direction::RIGHT: angleDeg = 0.0f; break;
+                                case protocol::Direction::DOWN: angleDeg = 90.0f; break;
+                                case protocol::Direction::LEFT: angleDeg = 180.0f; break;
+                                case protocol::Direction::UP: angleDeg = 270.0f; break;
+                                default: angleDeg = 0.0f; break;
+                            }
+                        }
+                    }
                 }
                 activeAnimations.push_back(ActiveAnimationEntry{
                     msg.tileX, msg.tileY, msg.animationId, 0.0f, 0.6f, angleDeg, true
@@ -631,7 +623,25 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                     0.0f,
                     std::max(0.2f, static_cast<float>(msg.spanTicks) * 0.05f)
                 });
-                spawnBurst(msg.toX / 32.0f, msg.toY / 32.0f, 8, 175, 225, 255, 2.2f, 0.38f, 3.0f, 1.5f);
+                const float toTileX = msg.toX / 32.0f;
+                const float toTileY = msg.toY / 32.0f;
+                if (msg.effect == "TETHER") {
+                    spawnBurst(toTileX, toTileY, 12, 34, 211, 238, 2.6f, 0.42f, 3.6f, -1.2f, true, true);
+                    spawnBurst(toTileX, toTileY, 8, 232, 121, 249, 2.4f, 0.38f, 3.0f, -1.0f, true, true);
+                    pendingHitStopSec = std::max(pendingHitStopSec, 0.045f);
+                    pendingShake = std::max(pendingShake, 4.5f);
+                    pendingGlitchBurst = true;
+                } else if (msg.effect == "PULSE_RING") {
+                    spawnBurst(toTileX, toTileY, 8, 232, 121, 249, 2.4f, 0.35f, 3.2f, -0.5f, true, true);
+                } else if (msg.effect == "RADIAL_BURST") {
+                    spawnBurst(toTileX, toTileY, 20, 232, 121, 249, 3.0f, 0.52f, 5.5f, -0.8f, true, true);
+                    spawnBurst(toTileX, toTileY, 14, 34, 211, 238, 2.8f, 0.48f, 4.8f, -0.8f, true, true);
+                    pendingHitStopSec = std::max(pendingHitStopSec, 0.06f);
+                    pendingShake = std::max(pendingShake, 6.0f);
+                    pendingGlitchBurst = true;
+                } else {
+                    spawnBurst(toTileX, toTileY, 8, 175, 225, 255, 2.2f, 0.38f, 3.0f, 1.5f, true, true);
+                }
             }
         } else if constexpr (std::is_same_v<T, protocol::ChatBroadcastPacket>) {
             addChatLine(msg.senderName, msg.message, msg.colorHex, nowMs);

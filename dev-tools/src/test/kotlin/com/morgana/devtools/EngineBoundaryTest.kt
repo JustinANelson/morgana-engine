@@ -25,11 +25,17 @@ class EngineBoundaryTest {
     /** Names of games and of game-specific content: an engine source file mentioning one is coupled to that game. */
     private val gameNames = listOf(
         "Lanternfall", "Hearthvale", "MorganaClassic", "morgana-classic", "Conquer", "Emberdeep", "White River", "WhiteRiver", "white-river",
-        "Trevana", "Trevena", "trevena", "tail4e16", "morgana-realms", "tutorial-village", "Tutorial Village"
+        "Trevana", "Trevena", "trevena", "tail4e16", "morgana-realms", "tutorial-village", "Tutorial Village",
+        "ProjectFragment", "project_fragment", "Nullgate", "NULLGATE", "dothack", ".hack"
     )
 
     /** Files that may name a game today. Empty means the engine is clean. */
     private val knownGameNameLeaks: Set<String> = emptySet()
+
+    /** `client-cpp` files that still carry legacy game-themed comments/UI until refactored. */
+    private val knownClientCppGameLeaks: Set<String> = setOf(
+        "client-cpp/src/main.cpp"
+    )
 
     /** Files that may build a `games/<folder>` path. Tooling and the realm templates need the default `games/blank`. */
     private val knownGamePathUsers: Set<String> = setOf(
@@ -64,6 +70,16 @@ class EngineBoundaryTest {
     }
 
     @Test
+    fun `client-cpp sources do not name a shipped game`() {
+        val dir = repoRoot.resolve("client-cpp/src")
+        val sources = if (!Files.isDirectory(dir)) emptyList() else Files.walk(dir).use { s ->
+            s.filter { Files.isRegularFile(it) && (it.toString().endsWith(".cpp") || it.toString().endsWith(".hpp")) }.toList()
+        }.map { repoRoot.relativize(it).toString().replace('\\', '/') to Files.readAllLines(it) }
+        val found = filesMatching(sources) { line -> gameNames.any { line.contains(it) } }
+        assertOnly(found, knownClientCppGameLeaks, "A shipped game is named in client-cpp")
+    }
+
+    @Test
     fun `engine sources only build game folder paths in the known tooling files`() {
         val found = filesMatching(mainSources()) { it.contains("games/") }
         assertOnly(found, knownGamePathUsers, "A games/ path is built")
@@ -93,7 +109,7 @@ class EngineBoundaryTest {
     @Test
     fun `no module below the clients depends on a client module`() {
         val client = Regex("""^import com\.morgana\.(client|server)\.""")
-        val offenders = mainSources(listOf("core-domain", "shared-protocol", "server-persistence", "tilegen", "script-luak")).flatMap { (file, lines) ->
+        val offenders = mainSources(listOf("core-domain", "shared-protocol", "server-persistence", "artgen", "script-luak")).flatMap { (file, lines) ->
             lines.filter { client.containsMatchIn(it) }.map { "$file: $it" }
         }
         assertTrue(offenders.isEmpty(), "Lower layers import client or server code:\n" + offenders.joinToString("\n"))

@@ -46,7 +46,7 @@ object ScriptCapability {
         is ScriptEffect.ApplyStatus, is ScriptEffect.RemoveStatus -> STATUS
         is ScriptEffect.BroadcastMessage, is ScriptEffect.SendPlayerMessage, is ScriptEffect.SendMail, is ScriptEffect.NpcSay,
         is ScriptEffect.OpenWindow, is ScriptEffect.CloseWindow -> MESSAGE
-        is ScriptEffect.EmitFloatingText, is ScriptEffect.TriggerAnimation -> VISUAL
+        is ScriptEffect.EmitFloatingText, is ScriptEffect.TriggerAnimation, is ScriptEffect.EmitSkillEffect -> VISUAL
         is ScriptEffect.SpawnProjectile -> PROJECTILE
         is ScriptEffect.AwardExperience, is ScriptEffect.SetPlayerVariable, is ScriptEffect.SetRunSeed -> PROGRESSION
         is ScriptEffect.ConsumeVital -> VITAL

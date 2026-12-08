@@ -65,7 +65,11 @@ data class HudReadout(
     val width: Int = 160,
     val height: Int = 16,
     /** Shown only while this condition holds (see [HudCondition]); empty always shows. */
-    val showWhen: String = ""
+    val showWhen: String = "",
+    /** Optional threshold at which [warnEffect] activates (null = none). */
+    val warnAt: Int? = null,
+    /** Optional screen warning effect when value >= [warnAt] (e.g. `"glitch_edges"`). */
+    val warnEffect: String = ""
 )
 
 /** One thing the player can press, by touch, mouse or [key]. */

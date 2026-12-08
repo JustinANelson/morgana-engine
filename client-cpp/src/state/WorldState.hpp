@@ -56,6 +56,8 @@ struct NpcEntity {
     float hitRecoilY = 0.0f;
     int levelBonus = 0;
     std::string ownerId;
+    std::uint64_t attackStartMs = 0;
+    std::uint64_t attackUntilMs = 0;
 };
 
 /** One row of the party frames: another member of your party, or a companion or pet travelling with you. */

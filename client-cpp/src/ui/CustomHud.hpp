@@ -37,6 +37,8 @@ struct HudReadoutDef {
     float width = 160.0f;
     float height = 16.0f;
     std::string showWhen;
+    int warnAt = -1;
+    std::string warnEffect;
 };
 
 struct HudButtonDef {

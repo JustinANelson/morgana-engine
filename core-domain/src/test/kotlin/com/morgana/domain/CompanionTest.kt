@@ -122,6 +122,28 @@ class CompanionTest {
     }
 
     @Test
+    fun `companions path around walls instead of getting stuck`() {
+        val sim = world()
+        // U-shaped wall at x=8 blocking the direct line between companion (near x=5,y=5) and owner (x=12,y=5).
+        val baseMap = sim.maps.getValue(1)
+        val cells = baseMap.cells.toMutableList()
+        fun block(x: Int, y: Int) {
+            val idx = baseMap.cellIndex(x, y)
+            cells[idx] = cells[idx].copy(attribute = com.morgana.domain.map.TileAttribute.Blocked)
+        }
+        for (y in 2..8) block(8, y)
+        for (x in 5..8) { block(x, 2); block(x, 8) }
+        sim.registerMap(baseMap.copy(cells = cells))
+
+        sim.applyScriptEffect(ScriptEffect.SetCompanions("h", listOf(40)))
+        sim.stepTick()
+        sim.spawnOrUpdatePlayer(sim.players.getValue("h").copy(position = WorldPosition.fromTile(1, 12, 5, Direction.DOWN)))
+        repeat(120) { sim.stepTick() }
+        val c = sim.party().single()
+        assertTrue(abs(c.tileX - 12) + abs(c.tileY - 5) <= 3, "companion navigated around wall to owner: ${c.tileX},${c.tileY}")
+    }
+
+    @Test
     fun `validation keeps companions friendly and in range`() {
         val bad = blade.copy(behavior = NpcBehavior.ATTACK_ON_SIGHT, companion = CompanionTraits(attackRangeTiles = 0))
         val codes = ContentValidator.validate(ContentCatalog(npcs = mapOf(40 to bad)), MorganaClassic.COMPILED.definition).issues.map { it.code to it.pointer }

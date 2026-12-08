@@ -1213,50 +1213,6 @@ void MapRenderer::renderFlat(
         }
     }
 
-    // Ground items (bobbing real item icons, with golden pouch fallback)
-    if (extras.groundItems) {
-        const float bob = std::sin(static_cast<float>(nowMs) * 0.005f) * 2.0f;
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        for (const auto& gi : *extras.groundItems) {
-            const float gx = std::round(((gi.tileX + 0.5f) * ts - camX) * scale);
-            const float gy = std::round(((gi.tileY + 0.55f) * ts - camY + bob) * scale);
-            if (shadowTexture_) {
-                const float shW = 16.0f * scale;
-                const float shH = 7.0f * scale;
-                const float shY = std::round(((gi.tileY + 0.80f) * ts - camY) * scale);
-                SDL_FRect gSh{gx - shW * 0.5f, shY - shH * 0.5f, shW, shH};
-                SDL_RenderTexture(renderer, shadowTexture_, nullptr, &gSh);
-            }
-            SDL_Texture* iconTex = nullptr;
-            if (extras.itemCatalog) {
-                if (auto iit = extras.itemCatalog->find(gi.itemId); iit != extras.itemCatalog->end() && iit->second.iconId > 0) {
-                    iconTex = assets_.getIcon(iit->second.iconId);
-                }
-            }
-            if (iconTex) {
-                const float bgSz = 18.0f * scale;
-                const float icSz = 20.0f * scale;
-                SDL_SetRenderDrawColor(renderer, 12, 16, 24, 150);
-                SDL_FRect bgR{gx - bgSz * 0.5f, gy - bgSz * 0.5f, bgSz, bgSz};
-                SDL_RenderFillRect(renderer, &bgR);
-                SDL_FRect icR{gx - icSz * 0.5f, gy - icSz * 0.5f, icSz, icSz};
-                SDL_RenderTexture(renderer, iconTex, nullptr, &icR);
-            } else {
-                const float sz = 10.0f * scale;
-                SDL_SetRenderDrawColor(renderer, 14, 16, 22, 220);
-                SDL_FRect outer{gx - sz * 0.5f - 1.0f, gy - sz * 0.5f - 1.0f, sz + 2.0f, sz + 2.0f};
-                SDL_RenderFillRect(renderer, &outer);
-                SDL_SetRenderDrawColor(renderer, 248, 200, 72, 255);
-                SDL_FRect inner{gx - sz * 0.5f, gy - sz * 0.5f, sz, sz};
-                SDL_RenderFillRect(renderer, &inner);
-            }
-            if (gi.quantity > 1) {
-                const std::string qty = std::to_string(gi.quantity);
-                drawMapText(renderer, extras.font, gx + 7.0f * scale, gy - 8.0f * scale, qty, 255, 255, 255, 255);
-            }
-        }
-    }
-
     // World objects (walls, chests, totems)
     if (extras.worldObjects && !extras.worldObjects->empty()) {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
@@ -1273,31 +1229,6 @@ void MapRenderer::renderFlat(
             if (!wo.kind.empty()) {
                 drawMapText(renderer, extras.font, wx + 6.0f, wy + 8.0f, wo.kind.substr(0, 4), 240, 230, 210, 255);
             }
-        }
-    }
-
-    // Health orbs (bobbing crimson healing orbs)
-    if (extras.healthOrbs && !extras.healthOrbs->empty()) {
-        const float bob = std::sin(static_cast<float>(nowMs) * 0.006f) * 2.5f;
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        for (const auto& orb : *extras.healthOrbs) {
-            const float ox = std::round(((orb.x + 0.5f) * ts - camX) * scale);
-            const float oy = std::round(((orb.y + 0.5f) * ts - camY + bob) * scale);
-            if (shadowTexture_) {
-                const float shW = 12.0f * scale;
-                const float shH = 5.0f * scale;
-                const float shY = std::round(((orb.y + 0.78f) * ts - camY) * scale);
-                SDL_FRect oSh{ox - shW * 0.5f, shY - shH * 0.5f, shW, shH};
-                SDL_RenderTexture(renderer, shadowTexture_, nullptr, &oSh);
-            }
-            const float halo = 12.0f * scale;
-            const float core = 6.0f * scale;
-            SDL_SetRenderDrawColor(renderer, 225, 42, 68, 120);
-            SDL_FRect hRect{ox - halo * 0.5f, oy - halo * 0.5f, halo, halo};
-            SDL_RenderFillRect(renderer, &hRect);
-            SDL_SetRenderDrawColor(renderer, 255, 185, 195, 245);
-            SDL_FRect cRect{ox - core * 0.5f, oy - core * 0.5f, core, core};
-            SDL_RenderFillRect(renderer, &cRect);
         }
     }
 
@@ -1434,6 +1365,10 @@ void MapRenderer::renderFlat(
                 static_cast<int>((nowMs / 135) % static_cast<std::uint64_t>(std::max(1, spriteProfile.walkFrames)));
         } else {
             col = static_cast<int>((nowMs / 260) % static_cast<std::uint64_t>(std::max(1, spriteProfile.idleFrames)));
+        }
+        if (const auto* baseSheet = assets_.getSpriteSheet(e->spriteId);
+            baseSheet && (col + 1) * spriteProfile.cellWidth > baseSheet->width) {
+            col = 0;
         }
 
         if (isPortalGate) {
@@ -1636,6 +1571,98 @@ void MapRenderer::renderFlat(
             overlays.push_back(PendingOverlay{
                 e, headX, hpY, castY, cursorY - 30.0f, cursorY - 36.0f, depthK, hasHp, hasCast
             });
+        }
+    }
+
+    // Ground items & health orbs (standing upright when the world is tilted).
+    if ((extras.groundItems && !extras.groundItems->empty()) || (extras.healthOrbs && !extras.healthOrbs->empty())) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        if (extras.groundItems) {
+            const float bob = std::sin(static_cast<float>(nowMs) * 0.005f) * 2.0f;
+            for (const auto& gi : *extras.groundItems) {
+                float footX = (gi.tileX + 0.5f) * ts - camX;
+                float footY = (gi.tileY + 0.80f) * ts - camY;
+                if (proj) {
+                    float sx = 0.0f, sy = 0.0f;
+                    proj->project(footX * scale, footY * scale, sx, sy);
+                    const float k = proj->scaleAt(footY * scale);
+                    SDL_SetRenderScale(renderer, baseScaleX * k, baseScaleY * k);
+                    footX = sx / (k * scale);
+                    footY = sy / (k * scale);
+                } else {
+                    SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
+                }
+                const float gx = std::round(footX * scale);
+                const float shY = std::round(footY * scale);
+                const float gy = std::round((footY - 0.35f * ts + bob) * scale);
+                if (shadowTexture_) {
+                    const float shW = 16.0f * scale;
+                    const float shH = 7.0f * scale;
+                    SDL_FRect gSh{gx - shW * 0.5f, shY - shH * 0.5f, shW, shH};
+                    SDL_RenderTexture(renderer, shadowTexture_, nullptr, &gSh);
+                }
+                SDL_Texture* iconTex = nullptr;
+                if (extras.itemCatalog) {
+                    if (auto iit = extras.itemCatalog->find(gi.itemId); iit != extras.itemCatalog->end() && iit->second.iconId > 0) {
+                        iconTex = assets_.getIcon(iit->second.iconId);
+                    }
+                }
+                if (iconTex) {
+                    const float bgSz = 18.0f * scale;
+                    const float icSz = 20.0f * scale;
+                    SDL_SetRenderDrawColor(renderer, 12, 16, 24, 150);
+                    SDL_FRect bgR{gx - bgSz * 0.5f, gy - bgSz * 0.5f, bgSz, bgSz};
+                    SDL_RenderFillRect(renderer, &bgR);
+                    SDL_FRect icR{gx - icSz * 0.5f, gy - icSz * 0.5f, icSz, icSz};
+                    SDL_RenderTexture(renderer, iconTex, nullptr, &icR);
+                } else {
+                    const float sz = 10.0f * scale;
+                    SDL_SetRenderDrawColor(renderer, 14, 16, 22, 220);
+                    SDL_FRect outer{gx - sz * 0.5f - 1.0f, gy - sz * 0.5f - 1.0f, sz + 2.0f, sz + 2.0f};
+                    SDL_RenderFillRect(renderer, &outer);
+                    SDL_SetRenderDrawColor(renderer, 248, 200, 72, 255);
+                    SDL_FRect inner{gx - sz * 0.5f, gy - sz * 0.5f, sz, sz};
+                    SDL_RenderFillRect(renderer, &inner);
+                }
+                if (gi.quantity > 1) {
+                    const std::string qty = std::to_string(gi.quantity);
+                    drawMapText(renderer, extras.font, gx + 7.0f * scale, gy - 8.0f * scale, qty, 255, 255, 255, 255);
+                }
+            }
+        }
+        if (extras.healthOrbs && !extras.healthOrbs->empty()) {
+            const float bob = std::sin(static_cast<float>(nowMs) * 0.006f) * 2.5f;
+            for (const auto& orb : *extras.healthOrbs) {
+                float footX = (orb.x + 0.5f) * ts - camX;
+                float footY = (orb.y + 0.78f) * ts - camY;
+                if (proj) {
+                    float sx = 0.0f, sy = 0.0f;
+                    proj->project(footX * scale, footY * scale, sx, sy);
+                    const float k = proj->scaleAt(footY * scale);
+                    SDL_SetRenderScale(renderer, baseScaleX * k, baseScaleY * k);
+                    footX = sx / (k * scale);
+                    footY = sy / (k * scale);
+                } else {
+                    SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
+                }
+                const float ox = std::round(footX * scale);
+                const float shY = std::round(footY * scale);
+                const float oy = std::round((footY - 0.30f * ts + bob) * scale);
+                if (shadowTexture_) {
+                    const float shW = 12.0f * scale;
+                    const float shH = 5.0f * scale;
+                    SDL_FRect oSh{ox - shW * 0.5f, shY - shH * 0.5f, shW, shH};
+                    SDL_RenderTexture(renderer, shadowTexture_, nullptr, &oSh);
+                }
+                const float halo = 12.0f * scale;
+                const float core = 6.0f * scale;
+                SDL_SetRenderDrawColor(renderer, 225, 42, 68, 120);
+                SDL_FRect hRect{ox - halo * 0.5f, oy - halo * 0.5f, halo, halo};
+                SDL_RenderFillRect(renderer, &hRect);
+                SDL_SetRenderDrawColor(renderer, 255, 185, 195, 245);
+                SDL_FRect cRect{ox - core * 0.5f, oy - core * 0.5f, core, core};
+                SDL_RenderFillRect(renderer, &cRect);
+            }
         }
     }
 
@@ -1990,14 +2017,14 @@ void MapRenderer::renderFlat(
                 }
                 drawAdditiveRing(fx2, fy2, baseR * (1.1f - 0.85f * p), 2.2f * scale, 18, 0.13f, 0.83f, 0.93f, 0.9f * fade);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            } else if (ef == "LINK_RING") {
+            } else if (ef == "PULSE_RING") {
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
                 const float fade = 1.0f - p;
                 const float r = baseR * (0.4f + 0.85f * p);
                 drawAdditiveRing(fx2, fy2, r, 2.5f * scale * (1.0f - 0.5f * p), 20, 0.91f, 0.47f, 0.97f, 0.9f * fade);
                 drawAdditiveRing(fx2, fy2, r * 0.65f, 1.8f * scale, 16, 1.0f, 0.85f, 1.0f, 0.75f * fade);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            } else if (ef == "FINISHER_BURST") {
+            } else if (ef == "RADIAL_BURST") {
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
                 const float fade = 1.0f - p;
                 const float r = baseR * (0.2f + 1.05f * p);

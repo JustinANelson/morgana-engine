@@ -107,7 +107,7 @@ SpriteProfile parseSpriteProfile(const nlohmann::json& sprites) {
             profile.harvestFrames = sf.value("harvest", 4);
             profile.jumpFrames = sf.value("jump", 3);
             profile.hurtFrames = sf.value("hurt", 2);
-            profile.pickupFrames = sf.value("pickup", 4);
+            profile.pickupFrames = sf.value("pickup", 0);
         }
         if (s.contains("uiHeights") && s["uiHeights"].is_object()) {
             for (const auto& [k, v] : s["uiHeights"].items()) {
