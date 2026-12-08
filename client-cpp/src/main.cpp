@@ -9645,6 +9645,29 @@ struct AppContext {
                 }
             }
 #endif
+            if (hoverTip.active && !touchControlsVisible) {
+                const float tipW = 248.0f;
+                const float tipH = 48.0f + static_cast<float>(hoverTip.lines.size()) * 14.0f;
+                float tipX = lastMouseX + 16.0f;
+                float tipY = lastMouseY + 14.0f;
+                if (tipX + tipW > static_cast<float>(sw) - 10.0f) tipX = lastMouseX - tipW - 12.0f;
+                if (tipY + tipH > static_cast<float>(sh) - 10.0f) tipY = lastMouseY - tipH - 12.0f;
+                tipX = std::clamp(tipX, 10.0f, std::max(10.0f, static_cast<float>(sw) - tipW - 10.0f));
+                tipY = std::clamp(tipY, 10.0f, std::max(10.0f, static_cast<float>(sh) - tipH - 10.0f));
+                drawPanel(renderer, SDL_FRect{tipX, tipY, tipW, tipH}, 12, 16, 26, 246);
+                SDL_SetRenderDrawColor(renderer, 250, 218, 120, 255);
+                drawScaledDebugText(renderer, tipX + 10.0f, tipY + 10.0f, 1.0f, hoverTip.title);
+                if (!hoverTip.subtitle.empty()) {
+                    SDL_SetRenderDrawColor(renderer, 155, 185, 225, 255);
+                    drawScaledDebugText(renderer, tipX + 10.0f, tipY + 25.0f, 0.9f, hoverTip.subtitle);
+                }
+                float hty = tipY + 41.0f;
+                for (const auto& hl : hoverTip.lines) {
+                    SDL_SetRenderDrawColor(renderer, hl.r, hl.g, hl.b, 255);
+                    drawScaledDebugText(renderer, tipX + 10.0f, hty, 0.9f, hl.text);
+                    hty += 14.0f;
+                }
+            }
         }
 
         if (screen != ClientScreen::IN_WORLD) {
@@ -9756,29 +9779,6 @@ struct AppContext {
                     SDL_RenderFillRect(renderer, &gBar);
                 }
                 break;
-            }
-        }
-        if (hoverTip.active && !touchControlsVisible) {
-            const float tipW = 248.0f;
-            const float tipH = 48.0f + static_cast<float>(hoverTip.lines.size()) * 14.0f;
-            float tipX = lastMouseX + 16.0f;
-            float tipY = lastMouseY + 14.0f;
-            if (tipX + tipW > static_cast<float>(sw) - 10.0f) tipX = lastMouseX - tipW - 12.0f;
-            if (tipY + tipH > static_cast<float>(sh) - 10.0f) tipY = lastMouseY - tipH - 12.0f;
-            tipX = std::clamp(tipX, 10.0f, std::max(10.0f, static_cast<float>(sw) - tipW - 10.0f));
-            tipY = std::clamp(tipY, 10.0f, std::max(10.0f, static_cast<float>(sh) - tipH - 10.0f));
-            drawPanel(renderer, SDL_FRect{tipX, tipY, tipW, tipH}, 12, 16, 26, 246);
-            SDL_SetRenderDrawColor(renderer, 250, 218, 120, 255);
-            drawScaledDebugText(renderer, tipX + 10.0f, tipY + 10.0f, 1.0f, hoverTip.title);
-            if (!hoverTip.subtitle.empty()) {
-                SDL_SetRenderDrawColor(renderer, 155, 185, 225, 255);
-                drawScaledDebugText(renderer, tipX + 10.0f, tipY + 25.0f, 0.9f, hoverTip.subtitle);
-            }
-            float hty = tipY + 41.0f;
-            for (const auto& hl : hoverTip.lines) {
-                SDL_SetRenderDrawColor(renderer, hl.r, hl.g, hl.b, 255);
-                drawScaledDebugText(renderer, tipX + 10.0f, hty, 0.9f, hl.text);
-                hty += 14.0f;
             }
         }
         if (crtOverlay) {
