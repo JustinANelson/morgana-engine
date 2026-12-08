@@ -775,6 +775,9 @@ object GameDefinitionValidator {
             if (id <= 0) error("/sprites/uiHeights/$id", "sprite ids start at 1")
             if (height < 1 || height > sprites.cellHeight) error("/sprites/uiHeights/$id", "must be between 1 and the cell height (${sprites.cellHeight})")
         }
+        for (id in sprites.bakedGear) {
+            if (id <= 0) error("/sprites/bakedGear", "sprite ids start at 1 (found $id)")
+        }
         if (sprites.cellHeight.toLong() * SpriteProfile.DIRECTIONS > SpriteProfile.MAX_SHEET_EDGE) {
             error(
                 "/sprites/cellHeight",

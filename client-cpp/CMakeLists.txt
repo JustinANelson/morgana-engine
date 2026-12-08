@@ -159,7 +159,7 @@ else()
 endif()
 
 target_compile_definitions(morgana_client PRIVATE
-    MORGANA_CLIENT_VERSION="0.52.1"
+    MORGANA_CLIENT_VERSION="0.53.0"
     MORGANA_BUILD_SHA="${MORGANA_GIT_SHA}"
 )
 target_include_directories(morgana_client PRIVATE

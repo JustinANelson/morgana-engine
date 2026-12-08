@@ -35,18 +35,75 @@ GateWindowText parseGateWindowLines(const std::vector<std::string>& lines) {
     return g;
 }
 
-std::vector<GateStatusEntry> gateStatusEntries(const GateWindowText& g) {
-    std::vector<GateStatusEntry> out;
-    if (!g.theme.empty()) out.push_back({"Theme", g.theme});
-    if (!g.shape.empty()) out.push_back({"Shape", g.shape});
-    if (!g.danger.empty()) out.push_back({"Danger", g.danger});
-    if (!g.depth.empty()) out.push_back({"Depth", g.depth});
-    return out;
+namespace {
+std::string trim(std::string s) {
+    while (!s.empty() && (s.back() == ' ' || s.back() == '.')) s.pop_back();
+    while (!s.empty() && s.front() == ' ') s.erase(s.begin());
+    return s;
+}
+std::string capitalized(std::string s) {
+    if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = static_cast<char>(s[0] - 'a' + 'A');
+    return s;
+}
+} // namespace
+
+std::vector<GateMatrixRow> gateMatrixRows(const GateWindowText& g, const std::string partWords[3]) {
+    // Theme: "overgrowth: Briar Hen, Thicket Sprite, Mossfur" -> mood and monsters.
+    std::string mood, monsters;
+    if (!g.theme.empty()) {
+        const auto colon = g.theme.find(": ");
+        mood = trim(colon == std::string::npos ? g.theme : g.theme.substr(0, colon));
+        if (colon != std::string::npos) monsters = trim(g.theme.substr(colon + 2));
+    }
+    // Shape: "catacombs, 2 floors; guardian: the Hall Sentinel" -> "catacombs, 2 floors".
+    std::string layout;
+    if (!g.shape.empty()) layout = trim(g.shape.substr(0, g.shape.find(';')));
+    // Danger: "Nightmare. Brutal: Monsters hit a quarter harder." -> tier "Nightmare", trait "Brutal".
+    std::string tier, trait;
+    if (!g.danger.empty()) {
+        const auto dot = g.danger.find('.');
+        tier = trim(dot == std::string::npos ? g.danger : g.danger.substr(0, dot));
+        if (dot != std::string::npos) {
+            const std::string rest = g.danger.substr(dot + 1);
+            const auto colon = rest.find(':');
+            if (colon != std::string::npos) trait = trim(rest.substr(0, colon));
+        }
+    }
+    // Depth: "3 floors. Area level 6+ (you: 8). ..." -> "6+".
+    std::string level;
+    if (const auto at = g.depth.find("Area level "); at != std::string::npos) {
+        const auto start = at + 11;
+        auto end = g.depth.find_first_of(" .(", start);
+        level = g.depth.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    }
+    if (level.empty() && !tier.empty()) level = tier;
+
+    auto named = [&](int part, const std::string& detail) {
+        if (partWords[part].empty()) return std::string();
+        return detail.empty() ? capitalized(partWords[part]) : capitalized(partWords[part]) + " (" + detail + ")";
+    };
+    std::string cache;
+    if (!partWords[2].empty()) cache = (trait == "Rich" || trait == "Learned") ? trait : "Standard";
+    std::string danger = tier.empty() ? std::string() : (trait.empty() ? tier : tier + ", " + trait);
+
+    return {
+        {"Field Type", "Field", named(0, mood), {true, false, false}},
+        {"Dungeon", "Dungeon", named(1, layout), {false, true, false}},
+        {"Area Level", "Level", level, {false, false, true}},
+        {"Monsters", "Monsters", partWords[0].empty() ? std::string() : monsters, {true, false, true}},
+        {"Items / Cache", "Cache", cache, {false, true, true}},
+        {"Danger / Trait", "Danger", danger, {false, false, true}},
+    };
 }
 
 std::string gateHelperText(const GateWindowText& g, int activePart, bool partFilled[3]) {
     if (partFilled[0] && partFilled[1] && partFilled[2]) {
-        return g.cleared ? "Address ready (cleared before). Tap Gate In to open it." : "Address ready. Tap Gate In to open it.";
+        // The danger word's trait, in full ("Brutal: Monsters hit a quarter harder."), since the matrix shows only its name.
+        std::string trait;
+        if (const auto dot = g.danger.find(". "); dot != std::string::npos && g.danger.find(':', dot) != std::string::npos) {
+            trait = g.danger.substr(dot + 2) + " ";
+        }
+        return trait + (g.cleared ? "Cleared before. Tap Gate In to open it." : "Tap Gate In to open it.");
     }
     static const char* kParts[3] = {"Part A: pick a Theme word.", "Part B: pick a Shape word.", "Part C: pick a Danger word."};
     if (activePart < 0 || activePart > 2) activePart = 0;

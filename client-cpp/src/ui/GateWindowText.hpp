@@ -23,14 +23,18 @@ struct GateWindowText {
 
 GateWindowText parseGateWindowLines(const std::vector<std::string>& lines);
 
-/** One STATUS panel entry: a short label and the script's text for it. */
-struct GateStatusEntry {
-    std::string label;
-    std::string text;
+/**
+ * The six STATUS matrix rows (Field Type, Dungeon, Area Level, Monsters, Items / Cache, Danger / Trait), each with
+ * a short value read from the script's lines ("" until the words it depends on are picked) and which of parts A, B
+ * and C feed it; a dot shows for each fed part that is picked. [partWords] are the picked words (empty when not).
+ */
+struct GateMatrixRow {
+    const char* label;
+    const char* shortLabel;  // for narrow (phone) panels
+    std::string value;
+    bool parts[3];
 };
-
-/** The STATUS panel's entries in order (Theme, Shape, Danger, Depth), only those the script sent. */
-std::vector<GateStatusEntry> gateStatusEntries(const GateWindowText& g);
+std::vector<GateMatrixRow> gateMatrixRows(const GateWindowText& g, const std::string partWords[3]);
 
 /** The hint under the panels: what to pick in the active part (0 Theme, 1 Shape, 2 Danger), or that the address is ready. */
 std::string gateHelperText(const GateWindowText& g, int activePart, bool partFilled[3]);

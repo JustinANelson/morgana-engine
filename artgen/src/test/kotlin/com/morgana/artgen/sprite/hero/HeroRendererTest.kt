@@ -95,4 +95,24 @@ class HeroRendererTest {
         Files.createDirectories(dir)
         PngEncoder.writeToFile(out, dir.resolve("hero-preview.png"))
     }
+
+    @Test
+    fun `a body marked sheet false fits its gear but leaves its sprite file alone`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
+        val spec = HeroSpecJson.parse(
+            """
+            {"cellWidth": 64, "cellHeight": 64,
+             "bodies": [{"id": 1, "name": "blade", "build": "slim", "attack": "twin", "sheet": false},
+                        {"id": 2, "name": "heavy", "build": "broad", "attack": "chop"}],
+             "gear": [{"id": 17, "kind": "twin_daggers", "color": "#c4cad6", "accent": "#5a3a2a", "body": "blade"}]}
+            """
+        )
+        val handDrawn = dir.resolve("assets/sprites/1.png")
+        Files.createDirectories(handDrawn.parent)
+        Files.write(handDrawn, byteArrayOf(1, 2, 3))
+        val r = com.morgana.artgen.export.HeroSheetExporter.export(dir, spec)
+        assertEquals(listOf(1, 2, 3), Files.readAllBytes(handDrawn).map { it.toInt() }, "the hand-drawn sheet is untouched")
+        assertTrue(Files.exists(dir.resolve("assets/sprites/2.png")))
+        assertTrue(Files.exists(dir.resolve("assets/paperdolls/17.png")), "gear fitted to the unwritten body is still drawn")
+        assertEquals(setOf(2), r.uiHeights.keys)
+    }
 }

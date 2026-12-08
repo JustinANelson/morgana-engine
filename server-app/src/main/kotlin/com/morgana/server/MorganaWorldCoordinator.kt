@@ -3756,6 +3756,7 @@ class MorganaWorldCoordinator(
 
     private fun toPublicSnapshot(player: CharacterState): PublicPlayerSnapshot {
         val guildTag = player.guildId?.let { simulation.guilds[it]?.tag }.orEmpty()
+        val bakedGear = simulation.game.definition.sprites?.hasBakedGear(player.spriteId) == true
         return PublicPlayerSnapshot(
             characterId = player.id,
             name = player.name,
@@ -3771,11 +3772,12 @@ class MorganaWorldCoordinator(
             pkPoints = player.pkPoints,
             vitals = player.vitals,
             position = player.position,
-            paperdollSpriteIds = player.equipment.paperdollLayers(simulation.items),
+            paperdollSpriteIds = if (bakedGear) emptyList() else player.equipment.paperdollLayers(simulation.items),
             paperdollLayers = if (simulation.game.definition.sprites?.paperdollingV2 == true) {
                 com.morgana.domain.item.PaperdollComposer.resolveCharacterLayers(
                     baseLayers = player.paperdollBaseLayers,
-                    equipment = player.equipment,
+                    // A sprite whose art already shows its gear (sprites.bakedGear) gets no equipment layers drawn over it.
+                    equipment = if (bakedGear) com.morgana.domain.item.EquipmentLoadout() else player.equipment,
                     itemCatalog = simulation.items,
                     direction = player.position.direction,
                     classId = player.classId,

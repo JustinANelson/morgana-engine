@@ -83,7 +83,11 @@ data class HeroGear(
     val variant: Int = 0
 )
 
-data class HeroBodyEntry(val id: Int, val look: HeroLook)
+/**
+ * A body of the spec. With [sheet] false the body is only the shape gear is fitted to (`"body": "<name>"`) and its
+ * sprite sheet is not written, so a hand-drawn sheet can own that sprite id.
+ */
+data class HeroBodyEntry(val id: Int, val look: HeroLook, val sheet: Boolean = true)
 
 /** A character art spec: bodies (sprite ids) and gear (paperdoll ids), all drawn by [HeroRenderer]. */
 data class HeroSheetSpec(
@@ -146,6 +150,7 @@ object HeroSpecJson {
             if (height !in 0.8f..1.15f) throw SpecException("$p.height must be 0.8..1.15")
             HeroBodyEntry(
                 id = num(o, "id")?.toInt() ?: throw SpecException("$p.id is required"),
+                sheet = (o.entries["sheet"] as? JsonValue.Bool)?.value ?: true,
                 look = HeroLook(
                     name = str(o, "name") ?: throw SpecException("$p.name is required"),
                     build = enumOf(o, "build", HeroBuild.AVERAGE, p),

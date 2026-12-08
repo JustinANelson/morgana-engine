@@ -9,7 +9,7 @@ import java.nio.file.Path
 /**
  * Writes a [HeroSheetSpec] into a game: every body to `assets/sprites/<id>.png` and every gear piece to
  * `assets/paperdolls/<id>.png`. It writes only the ids the spec lists (those files belong to the spec; draw hand-made art
- * in other ids) and never deletes anything.
+ * in other ids, or mark a body `"sheet": false` to keep it only for fitting gear) and never deletes anything.
  */
 object HeroSheetExporter {
     data class Result(val written: List<Path>, val uiHeights: Map<Int, Int>)
@@ -20,6 +20,7 @@ object HeroSheetExporter {
         val written = mutableListOf<Path>()
         val heights = linkedMapOf<Int, Int>()
         for (b in spec.bodies) {
+            if (!b.sheet) continue // a body kept only to fit gear to; its sprite id holds hand-drawn art
             val sheet = HeroRenderer.sheet(b.look, spec.frames, cellW = spec.cellWidth, cellH = spec.cellHeight)
             val f = sprites.resolve("${b.id}.png")
             PngEncoder.writeToFile(sheet, f)

@@ -172,4 +172,47 @@ class GameAssetsImportTest {
             updated.player.paperdollLayers
         )
     }
+
+    @Test
+    fun `a sprite listed in sprites bakedGear gets no equipment paperdoll layers`(@TempDir dir: Path) {
+        val gameDir = com.morgana.server.TestGames.blank(dir.resolve("baked"))
+        val loaded = com.morgana.persistence.GameDefinitionLoader.load(gameDir).game.definition
+        val optedIn = loaded.copy(sprites = com.morgana.domain.game.SpriteProfile(paperdollingV2 = true, bakedGear = setOf(77)))
+        Files.writeString(gameDir.resolve(com.morgana.persistence.GameDefinitionLoader.FILE_NAME), com.morgana.persistence.GameDefinitionLoader.encode(optedIn))
+
+        val coordinator = MorganaWorldCoordinator(
+            MorganaDataStore(rootDir = dir.resolve("data-baked"), gameDir = gameDir),
+            ownerPolicy = OwnerPolicy(dir.resolve("data-baked")) { "Owner" }
+        )
+        val owner = Session("s1")
+        val observer = Session("s2")
+        coordinator.onSessionConnected(owner)
+        coordinator.onSessionConnected(observer)
+        coordinator.handleClientPacket(
+            owner,
+            ClientPacket.Authenticate("Owner", "Password123!", registerIfNew = true, protocolVersion = PROTOCOL_VERSION, capabilities = listOf(ProtocolCapabilities.ART_V2))
+        )
+        coordinator.handleClientPacket(
+            observer,
+            ClientPacket.Authenticate("Watcher", "Password123!", registerIfNew = true, protocolVersion = PROTOCOL_VERSION, capabilities = listOf(ProtocolCapabilities.ART_V2))
+        )
+        val ownerId = owner.characterId!!
+        val helm = com.morgana.domain.item.ItemDefinition(
+            id = 9001, name = "Crimson Helm", type = com.morgana.domain.item.ItemType.HELMET, iconId = 1, paperdollSpriteId = 401
+        )
+        coordinator.handleClientPacket(owner, ClientPacket.SaveItemDefinition(helm))
+        coordinator.handleClientPacket(owner, ClientPacket.AdminSlashCommand("/item 9001 1"))
+        // The owner's character uses sprite 77, whose art already shows its gear.
+        coordinator.simulation.spawnOrUpdatePlayer(coordinator.simulation.players.getValue(ownerId).copy(spriteId = 77))
+        observer.sent.clear()
+
+        val slotIndex = coordinator.simulation.players.getValue(ownerId).inventory.slots.indexOfFirst { it?.itemId == 9001 }
+        coordinator.handleClientPacket(owner, ClientPacket.UseInventorySlot(slotIndex))
+
+        assertTrue(coordinator.simulation.players.getValue(ownerId).equipment.equipped.values.any { it.itemId == 9001 }, "the helm is worn")
+        val updated = observer.sent.filterIsInstance<ServerPacket.PlayerUpdated>().last { it.player.characterId == ownerId }
+        assertEquals(77, updated.player.spriteId)
+        assertEquals(emptyList<Int>(), updated.player.paperdollSpriteIds)
+        assertEquals(emptyList<com.morgana.domain.item.PaperdollLayer>(), updated.player.paperdollLayers)
+    }
 }

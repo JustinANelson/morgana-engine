@@ -685,8 +685,17 @@ data class SpriteProfile(
      * 48 px cell). Name plates, bars, chat bubbles and damage text rise to this height instead of the whole cell, so
      * short sprites do not float their labels above empty space. Default: the cell height.
      */
-    val uiHeights: Map<Int, Int> = emptyMap()
+    val uiHeights: Map<Int, Int> = emptyMap(),
+    /**
+     * Sprite ids whose art already shows the character's weapons and armour (a hand-drawn hero holding its own
+     * blades). Worn gear is not drawn over them as paperdoll layers, since layers made for another body would not line
+     * up; the gear still counts. Default: none, so every sprite gets its gear layers.
+     */
+    val bakedGear: Set<Int> = emptySet()
 ) {
+    /** True when [spriteId]'s art includes its gear, so no equipment paperdoll layers are drawn on it. */
+    fun hasBakedGear(spriteId: Int): Boolean = spriteId in bakedGear
+
     /** Draw scale of [spriteId]: its entry in [scales], or 1. */
     fun scaleOf(spriteId: Int): Float = scales[spriteId] ?: 1f
 
