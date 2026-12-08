@@ -306,12 +306,13 @@ void WebSocketClient::readerLoop() {}
 
 namespace {
 std::mutex gAndroidWsMutex;
+std::mutex gBridgeClassMutex;
 WebSocketClient* gActiveAndroidWs = nullptr;
 jclass gBridgeClass = nullptr;
 
 jclass getBridgeClass(JNIEnv* env) {
     if (!env) return nullptr;
-    std::lock_guard<std::mutex> lock(gAndroidWsMutex);
+    std::lock_guard<std::mutex> lock(gBridgeClassMutex);
     if (!gBridgeClass) {
         jclass local = env->FindClass("com/morgana/client/MorganaNetBridge");
         if (env->ExceptionCheck()) {
