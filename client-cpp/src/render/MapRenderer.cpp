@@ -1536,7 +1536,14 @@ void MapRenderer::renderFlat(
                     const float thick = (1.5f + 4.5f * std::sin(t * 3.14159f * 0.65f)) * scale * (1.0f - prog * 0.4f);
                     const float ca = std::cos(ang), sa = std::sin(ang);
                     const float alpha = fade * (0.2f + 0.8f * t);
-                    const SDL_FColor col{0.65f + 0.35f * t, 0.92f + 0.08f * t, 1.0f, alpha * 0.72f};
+                    SDL_FColor col{0.65f + 0.35f * t, 0.92f + 0.08f * t, 1.0f, alpha * 0.72f};
+                    if (e->spriteId == 2 || e->spriteId == 271 || e->spriteId == 275) {
+                        col = SDL_FColor{0.98f, 0.84f + 0.14f * t, 0.42f + 0.40f * t, alpha * 0.78f};
+                    } else if (e->spriteId == 3 || e->spriteId == 272 || e->spriteId == 274) {
+                        col = SDL_FColor{0.72f + 0.24f * t, 0.45f + 0.35f * t, 1.0f, alpha * 0.78f};
+                    } else if (e->spriteId == 4 || e->spriteId == 273 || e->spriteId == 276) {
+                        col = SDL_FColor{1.0f, 0.36f + 0.45f * t, 0.38f + 0.40f * t, alpha * 0.78f};
+                    }
                     sVerts.push_back(SDL_Vertex{SDL_FPoint{cx + ca * rOuter, cy + sa * rOuter}, col, SDL_FPoint{0, 0}});
                     sVerts.push_back(SDL_Vertex{SDL_FPoint{cx + ca * (rOuter - thick), cy + sa * (rOuter - thick)}, col, SDL_FPoint{0, 0}});
                     if (i > 0) {
