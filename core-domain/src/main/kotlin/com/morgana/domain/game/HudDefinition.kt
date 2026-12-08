@@ -69,7 +69,9 @@ data class HudReadout(
     /** Optional threshold at which [warnEffect] activates (null = none). */
     val warnAt: Int? = null,
     /** Optional screen warning effect when value >= [warnAt] (e.g. `"glitch_edges"`). */
-    val warnEffect: String = ""
+    val warnEffect: String = "",
+    /** Optional hover tooltip text for desktop mouseovers. */
+    val tooltip: String = ""
 )
 
 /** One thing the player can press, by touch, mouse or [key]. */
@@ -100,7 +102,9 @@ data class HudButton(
      * On touch screens the button is not drawn: it is a row in the phone Menu instead (for things used now and then, such
      * as a notice board). Its `showWhen` and `enableWhen` still apply. Keyboard and mouse layouts draw it as usual.
      */
-    val menu: Boolean = false
+    val menu: Boolean = false,
+    /** Optional hover tooltip text for desktop mouseovers. */
+    val tooltip: String = ""
 )
 
 /** The built-in HUD pieces a game can switch off with `hud.hide`. */

@@ -87,6 +87,7 @@ HudDef parseHud(const nlohmann::json& hud) {
             d.showWhen = str(r, "showWhen");
             d.warnAt = integer(r, "warnAt", -1);
             d.warnEffect = str(r, "warnEffect");
+            d.tooltip = str(r, "tooltip");
             def.readouts.push_back(std::move(d));
         }
     }
@@ -108,6 +109,7 @@ HudDef parseHud(const nlohmann::json& hud) {
             d.color = str(b, "color");
             d.shape = str(b, "shape", d.shape);
             if (b.contains("menu") && b["menu"].is_boolean()) d.menu = b["menu"].get<bool>();
+            d.tooltip = str(b, "tooltip");
             def.buttons.push_back(std::move(d));
         }
     }

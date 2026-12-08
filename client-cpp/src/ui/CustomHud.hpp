@@ -39,6 +39,7 @@ struct HudReadoutDef {
     std::string showWhen;
     int warnAt = -1;
     std::string warnEffect;
+    std::string tooltip;
 };
 
 struct HudButtonDef {
@@ -56,6 +57,7 @@ struct HudButtonDef {
     std::string color;
     std::string shape = "rect"; // "round": a disc as wide as the smaller side
     bool menu = false; // on touch: a row in the Menu instead of a drawn button
+    std::string tooltip;
 };
 
 struct HudDef {

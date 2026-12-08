@@ -6633,6 +6633,104 @@ struct AppContext {
                 drawScaledDebugText(renderer, lastChatBoxRect.x + 22.0f, lastChatBoxRect.y + 15.0f, 1.0f, "Chat");
             }
 
+            struct HoverTipLine { std::string text; Uint8 r; Uint8 g; Uint8 b; };
+            struct DeferredHoverTip {
+                bool active = false;
+                std::string title;
+                std::string subtitle;
+                std::vector<HoverTipLine> lines;
+            } hoverTip;
+            auto wrapTipLines = [](const std::string& text, std::vector<HoverTipLine>& out, Uint8 r, Uint8 g, Uint8 b, std::size_t maxChars = 34, int maxLines = 4) {
+                std::size_t pos = 0;
+                int count = 0;
+                while (pos < text.size() && count < maxLines) {
+                    std::size_t end = std::min(text.size(), pos + maxChars);
+                    if (end < text.size()) {
+                        const std::size_t sp = text.rfind(' ', end);
+                        if (sp != std::string::npos && sp > pos) end = sp;
+                    }
+                    out.push_back({text.substr(pos, end - pos), r, g, b});
+                    pos = (end < text.size() && text[end] == ' ') ? (end + 1) : end;
+                    ++count;
+                }
+            };
+            auto populateItemTip = [&](const world::ItemSummary& def, const protocol::InventorySlot* inst, int priceOverride = 0) {
+                hoverTip.active = true;
+                hoverTip.lines.clear();
+                hoverTip.title = def.name + (inst && inst->plus > 0 ? (" +" + std::to_string(inst->plus)) : "");
+                const int showPrice = (priceOverride > 0) ? priceOverride : def.price;
+                hoverTip.subtitle = (def.type.empty() ? "Item" : def.type) + "  |  " + std::to_string(showPrice) + " " + currencyName;
+                if (inst && !inst->rarity.empty() && inst->rarity != "normal" && inst->rarity != "common") {
+                    std::string rLabel = inst->rarity;
+                    rLabel[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(rLabel[0])));
+                    Uint8 rr = 229, rg = 231, rb = 235;
+                    if (inst->rarity == "refined" || inst->rarity == "magic") { rr = 96; rg = 165; rb = 250; }
+                    else if (inst->rarity == "rare" || inst->rarity == "super" || inst->rarity == "legendary") { rr = 250; rg = 204; rb = 21; }
+                    else if (inst->rarity == "relic") { rr = 251; rg = 146; rb = 60; }
+                    hoverTip.lines.push_back({"Quality: " + rLabel, rr, rg, rb});
+                }
+                if (inst && !inst->sockets.empty()) {
+                    std::string sNames;
+                    for (std::size_t si = 0; si < inst->sockets.size(); ++si) {
+                        if (si > 0) sNames += ", ";
+                        const int gid = inst->sockets[si];
+                        if (gid > 0) {
+                            auto git = itemCatalog.find(gid);
+                            sNames += (git != itemCatalog.end()) ? git->second.name : ("Mod #" + std::to_string(gid));
+                        } else {
+                            sNames += "Empty";
+                        }
+                    }
+                    hoverTip.lines.push_back({"Sockets: " + sNames, 192, 132, 252});
+                }
+                int atk = def.attackDamage;
+                int arm = def.armorDefense;
+                for (const auto& fa : def.fixedAffixes) {
+                    if (fa.stat == "ATTACK_DAMAGE") atk += fa.value;
+                    else if (fa.stat == "ARMOR_DEFENSE") arm += fa.value;
+                }
+                if (inst) {
+                    for (const auto& ra : inst->affixes) {
+                        if (ra.stat == "ATTACK_DAMAGE") atk += ra.value;
+                        else if (ra.stat == "ARMOR_DEFENSE") arm += ra.value;
+                    }
+                }
+                if (atk > 0) hoverTip.lines.push_back({"ATK " + std::to_string(atk), 235, 240, 250});
+                if (arm > 0) hoverTip.lines.push_back({"DEF " + std::to_string(arm), 235, 240, 250});
+                auto upStr = [](std::string s) {
+                    for (char& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+                    return s;
+                };
+                for (const auto& [ak, av] : def.attributeBonuses) {
+                    if (av != 0) hoverTip.lines.push_back({(av > 0 ? "+" : "") + std::to_string(av) + " " + upStr(ak), 150, 220, 255});
+                }
+                for (const auto& [vk, vv] : def.vitalMaxBonuses) {
+                    if (vv != 0) hoverTip.lines.push_back({(vv > 0 ? "+" : "") + std::to_string(vv) + " Max " + upStr(vk), 150, 240, 195});
+                }
+                auto fmtAffix = [&](const std::string& stat, const std::string& statId, int value) -> std::string {
+                    const std::string sign = value > 0 ? "+" : "";
+                    auto pctBp = [](int bp) { const int whole = bp / 100, frac = std::abs(bp % 100) / 10; return std::to_string(whole) + (frac ? "." + std::to_string(frac) : ""); };
+                    if (stat == "CRIT_CHANCE_BP") return sign + pctBp(value) + "% Crit";
+                    if (stat == "DODGE_CHANCE_BP") return sign + pctBp(value) + "% Dodge";
+                    if (stat == "LIFE_LEECH_PERCENT") return sign + std::to_string(value) + "% Life Leech";
+                    if (stat == "MAGIC_FIND_PERCENT") return sign + std::to_string(value) + "% Magic Find";
+                    if (stat == "ATTRIBUTE") return sign + std::to_string(value) + " " + upStr(statId);
+                    if (stat == "VITAL_MAX") return sign + std::to_string(value) + " Max " + upStr(statId);
+                    return "";
+                };
+                for (const auto& fa : def.fixedAffixes) {
+                    const std::string ln = fmtAffix(fa.stat, fa.statId, fa.value);
+                    if (!ln.empty()) hoverTip.lines.push_back({ln, 253, 186, 116});
+                }
+                if (inst) {
+                    for (const auto& ra : inst->affixes) {
+                        const std::string ln = fmtAffix(ra.stat, ra.statId, ra.value);
+                        if (!ln.empty()) hoverTip.lines.push_back({ln, 125, 211, 252});
+                    }
+                }
+                if (!def.description.empty()) wrapTipLines(def.description, hoverTip.lines, 200, 215, 238);
+            };
+
             // The game's own HUD (`hud` in game.json): its panels, readouts and buttons, over the built-in HUD.
             customHudLayout.clear();
             hudUnitFrameExtra = 0.0f;
@@ -6660,10 +6758,24 @@ struct AppContext {
                                 SDL_SetRenderDrawColor(renderer, tinted ? cr : 235, tinted ? cg : 240, tinted ? cb : 255, 255);
                                 const std::string text = (r.label.empty() ? "" : r.label + " ") + ui::sourceText(r.source, hudState);
                                 drawScaledDebugText(renderer, w.x, w.y + std::max(0.0f, (w.h - 12.0f) * 0.5f), 1.0f, text);
+                                if (!touchControlsVisible && !r.tooltip.empty() && pointInRect(lastMouseX, lastMouseY, SDL_FRect{w.x, w.y, w.w, w.h})) {
+                                    hoverTip.active = true;
+                                    hoverTip.title = r.label.empty() ? r.id : r.label;
+                                    hoverTip.subtitle = ui::sourceText(r.source, hudState);
+                                    hoverTip.lines.clear();
+                                    wrapTipLines(r.tooltip, hoverTip.lines, 210, 224, 245);
+                                }
                                 continue;
                             }
                             const long long value = ui::sourceValue(r.source, hudState);
                             const long long maxV = ui::readoutMax(r, hudState);
+                            if (!touchControlsVisible && !r.tooltip.empty() && pointInRect(lastMouseX, lastMouseY, SDL_FRect{w.x, w.y, w.w, w.h})) {
+                                hoverTip.active = true;
+                                hoverTip.title = r.label.empty() ? r.id : r.label;
+                                hoverTip.subtitle = std::to_string(value) + (maxV > 0 ? "/" + std::to_string(maxV) : "");
+                                hoverTip.lines.clear();
+                                wrapTipLines(r.tooltip, hoverTip.lines, 210, 224, 245);
+                            }
                             if (r.style == "gauge") {
                                 // A slim bar with "Label value/max" written inside it, like the HP and MP bars.
                                 const float ratio = maxV > 0 ? std::clamp(static_cast<float>(value) / static_cast<float>(maxV), 0.0f, 1.0f) : 0.0f;
@@ -6754,6 +6866,13 @@ struct AppContext {
                                 SDL_SetRenderDrawColor(renderer, 170, 185, 210, 255);
                                 drawScaledDebugText(renderer, br.x + 3.0f, br.y + 2.0f, 0.75f, b.key);
                             }
+                            if (!touchControlsVisible && pointInRect(lastMouseX, lastMouseY, br)) {
+                                hoverTip.active = true;
+                                hoverTip.title = b.label + (b.key.empty() ? "" : (" [" + b.key + "]"));
+                                hoverTip.subtitle = w.enabled ? "Ready" : (b.enableWhen.empty() ? "Locked" : ("Requires " + b.enableWhen));
+                                hoverTip.lines.clear();
+                                wrapTipLines(b.tooltip.empty() ? b.action : b.tooltip, hoverTip.lines, 210, 224, 245);
+                            }
                         }
                     }
                 }
@@ -6797,6 +6916,23 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, 110, 245, 145, 255);
                         SDL_FRect pip{bRect.x + btnW - 7.0f, bRect.y + 3.0f, 4.0f, 4.0f};
                         SDL_RenderFillRect(renderer, &pip);
+                    }
+                    if (pointInRect(lastMouseX, lastMouseY, bRect)) {
+                        static const char* kMenuTitles[7] = {"Bag [I]", "Character [C]", "Quests [J]", "Skills [K]", "World Map [M]", "Social [O]", "Settings [Esc]"};
+                        static const char* kMenuTips[7] = {
+                            "View items, consumables, mods, and equipment.",
+                            "Inspect attributes, allocate stat points, and view equipped gear.",
+                            "Track active contracts and objectives.",
+                            "Inspect class skills and weapon arts.",
+                            "View the world map overview.",
+                            "View party roster, friends, and guild.",
+                            "Camera, CRT scanlines, audio, and display options."
+                        };
+                        hoverTip.active = true;
+                        hoverTip.title = kMenuTitles[bi];
+                        hoverTip.subtitle = isAct ? "Open" : "Click to open";
+                        hoverTip.lines.clear();
+                        wrapTipLines(kMenuTips[bi], hoverTip.lines, 210, 224, 245);
                     }
                 }
             }
@@ -7126,6 +7262,18 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, 240, 255, 240, 255);
                         drawScaledDebugText(renderer, plusBtn.x + 10.0f, plusBtn.y + 6.0f, 1.0f, "+");
                     }
+                    if (!touchControlsVisible && pointInRect(lastMouseX, lastMouseY, SDL_FRect{charRect.x + 12.0f, ry - 2.0f, 138.0f, 22.0f})) {
+                        hoverTip.active = true;
+                        hoverTip.title = ad.name + " (" + ad.shortName + ")";
+                        hoverTip.subtitle = "Current: " + std::to_string(val) + " (Base " + std::to_string(ad.base) + ")";
+                        hoverTip.lines.clear();
+                        std::string attrTip = "Character attribute.";
+                        if (ad.id == "str") attrTip = "Increases melee Attack Power and Max HP.";
+                        else if (ad.id == "agi") attrTip = "Increases Crit Chance, Dodge Chance, and Max Stamina.";
+                        else if (ad.id == "int") attrTip = "Increases Spell Power, Max MP, and MP Regen.";
+                        else if (ad.id == "vit") attrTip = "Increases Defense, Max HP, and HP Regen.";
+                        wrapTipLines(attrTip, hoverTip.lines, 210, 224, 245);
+                    }
                 }
                 const float ptsY = charRect.y + 48.0f + static_cast<float>(attrCount) * 24.0f;
                 SDL_SetRenderDrawColor(renderer, 150, 225, 175, 255);
@@ -7157,10 +7305,20 @@ struct AppContext {
                                 SDL_FRect dst{slotRect.x + 4.0f, slotRect.y + 4.0f, 36.0f, 36.0f};
                                 SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
                             }
+                            if (!touchControlsVisible && pointInRect(lastMouseX, lastMouseY, slotRect)) {
+                                populateItemTip(itemIt->second, &eqIt->second);
+                            }
                         }
                     } else {
                         SDL_SetRenderDrawColor(renderer, 115, 130, 158, 255);
                         drawScaledDebugText(renderer, slotRect.x + 9.0f, slotRect.y + 18.0f, 1.0f, es.label.substr(0, 3));
+                        if (!touchControlsVisible && pointInRect(lastMouseX, lastMouseY, slotRect)) {
+                            hoverTip.active = true;
+                            hoverTip.title = es.label + " Slot";
+                            hoverTip.subtitle = "Empty";
+                            hoverTip.lines.clear();
+                            wrapTipLines("Equip gear for this slot from your Bag [I].", hoverTip.lines, 200, 215, 238);
+                        }
                     }
                 }
 
@@ -7244,6 +7402,10 @@ struct AppContext {
                         drawPanel(renderer, buyBtn, 40, 108, 72, 245);
                         SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
                         drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, "Buy");
+                        if (!touchControlsVisible && iit != itemCatalog.end() &&
+                            pointInRect(lastMouseX, lastMouseY, SDL_FRect{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f})) {
+                            populateItemTip(iit->second, &be.stack, be.price);
+                        }
                     }
                 } else if (sit != shopCatalog.end()) {
                     const auto& shop = sit->second;
@@ -7274,6 +7436,10 @@ struct AppContext {
                         drawPanel(renderer, buyBtn, 40, 108, 72, 245);
                         SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
                         drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, "Buy");
+                        if (!touchControlsVisible && iit != itemCatalog.end() &&
+                            pointInRect(lastMouseX, lastMouseY, SDL_FRect{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f})) {
+                            populateItemTip(iit->second, nullptr, cost);
+                        }
                     }
                     if (shopScrollOffset > 0) {
                         drawPanel(renderer, shopPrevRect, 34, 48, 74, 235);
@@ -9033,6 +9199,54 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, st.r, st.g, st.b, 255);
                         drawScaledDebugText(renderer, sr.x + (sr.w - static_cast<float>(nm.size()) * 8.0f) * 0.5f, sr.y + sr.h - 11.0f, 1.0f, nm);
                     }
+                    if (!touchControlsVisible && pointInRect(lastMouseX, lastMouseY, sr)) {
+                        if (i <= 5 && skillId > 0) {
+                            if (auto sit = actionSkillCatalog.find(skillId); sit != actionSkillCatalog.end()) {
+                                hoverTip.active = true;
+                                hoverTip.title = sit->second.name + " [" + st.key + "]";
+                                std::string sub;
+                                for (const auto& [vId, amt] : sit->second.costs) {
+                                    if (amt > 0) {
+                                        if (!sub.empty()) sub += " | ";
+                                        sub += std::to_string(amt) + " " + vId;
+                                    }
+                                }
+                                if (locked) sub = "Locked (Lv " + std::to_string(reqLv) + ")";
+                                else if (cdUntil > nowMs) sub = "Cooldown " + std::to_string((cdUntil - nowMs + 999) / 1000) + "s";
+                                else if (sub.empty()) sub = "Ready";
+                                hoverTip.subtitle = sub;
+                                hoverTip.lines.clear();
+                                if (i == 0) hoverTip.lines.push_back({"Primary attack chain.", 210, 224, 245});
+                                else if (i == 5) hoverTip.lines.push_back({"Evade dash with invulnerability frames.", 210, 224, 245});
+                                else if (sit->second.groundTarget) hoverTip.lines.push_back({"Ground-targeted skill (radius " + std::to_string(static_cast<int>(sit->second.radiusPixels)) + "px).", 210, 224, 245});
+                                else hoverTip.lines.push_back({"Action Skill (" + std::string(st.name) + ").", 210, 224, 245});
+                            }
+                        } else if (i == 6) {
+                            if (!worldState.hotbar.empty() && worldState.hotbar[0].type == "ITEM" && worldState.hotbar[0].targetId > 0) {
+                                if (auto iit = itemCatalog.find(worldState.hotbar[0].targetId); iit != itemCatalog.end()) {
+                                    populateItemTip(iit->second, nullptr);
+                                }
+                            } else {
+                                hoverTip.active = true;
+                                hoverTip.title = "Quick Consumable [R]";
+                                hoverTip.subtitle = "Empty";
+                                hoverTip.lines.clear();
+                                wrapTipLines("Bind a consumable to Hotbar 1 from your Bag [I].", hoverTip.lines, 200, 215, 238);
+                            }
+                        } else if (i == 7) {
+                            hoverTip.active = true;
+                            hoverTip.title = "Interact [E]";
+                            hoverTip.subtitle = "Action";
+                            hoverTip.lines.clear();
+                            wrapTipLines("Talk to NPCs or activate Data Altars, Portals, and Caches.", hoverTip.lines, 210, 224, 245);
+                        } else if (i == 8) {
+                            hoverTip.active = true;
+                            hoverTip.title = "Target Lock [Tab]";
+                            hoverTip.subtitle = selectedTargetId.empty() ? "No Target" : "Locked";
+                            hoverTip.lines.clear();
+                            wrapTipLines("Cycle target lock onto nearby monsters.", hoverTip.lines, 210, 224, 245);
+                        }
+                    }
                 }
             }
 
@@ -9079,6 +9293,22 @@ struct AppContext {
                     const std::string keyLbl = (showActionBar && i < 4) ? "" : (i == 9) ? "0" : std::to_string(i + 1);
                     SDL_SetRenderDrawColor(renderer, 165, 185, 215, 255);
                     drawScaledDebugText(renderer, sr.x + 4.0f, sr.y + 3.0f, 1.0f, keyLbl);
+                    if (!touchControlsVisible && pointInRect(lastMouseX, lastMouseY, sr) && i < static_cast<int>(worldState.hotbar.size())) {
+                        const auto& hs = worldState.hotbar[static_cast<std::size_t>(i)];
+                        if (hs.type == "ITEM" && hs.targetId > 0) {
+                            if (auto iit = itemCatalog.find(hs.targetId); iit != itemCatalog.end()) {
+                                populateItemTip(iit->second, nullptr);
+                            }
+                        } else if (hs.type == "SPELL" && hs.targetId > 0) {
+                            if (auto sit = spellCatalog.find(hs.targetId); sit != spellCatalog.end()) {
+                                hoverTip.active = true;
+                                hoverTip.title = sit->second.name + (keyLbl.empty() ? "" : (" [" + keyLbl + "]"));
+                                hoverTip.subtitle = sit->second.mpCost > 0 ? (std::to_string(sit->second.mpCost) + " MP") : "Spell";
+                                hoverTip.lines.clear();
+                                hoverTip.lines.push_back({"Hotbar spell.", 210, 224, 245});
+                            }
+                        }
+                    }
                 }
             }
 
@@ -9526,6 +9756,29 @@ struct AppContext {
                     SDL_RenderFillRect(renderer, &gBar);
                 }
                 break;
+            }
+        }
+        if (hoverTip.active && !touchControlsVisible) {
+            const float tipW = 248.0f;
+            const float tipH = 48.0f + static_cast<float>(hoverTip.lines.size()) * 14.0f;
+            float tipX = lastMouseX + 16.0f;
+            float tipY = lastMouseY + 14.0f;
+            if (tipX + tipW > static_cast<float>(sw) - 10.0f) tipX = lastMouseX - tipW - 12.0f;
+            if (tipY + tipH > static_cast<float>(sh) - 10.0f) tipY = lastMouseY - tipH - 12.0f;
+            tipX = std::clamp(tipX, 10.0f, std::max(10.0f, static_cast<float>(sw) - tipW - 10.0f));
+            tipY = std::clamp(tipY, 10.0f, std::max(10.0f, static_cast<float>(sh) - tipH - 10.0f));
+            drawPanel(renderer, SDL_FRect{tipX, tipY, tipW, tipH}, 12, 16, 26, 246);
+            SDL_SetRenderDrawColor(renderer, 250, 218, 120, 255);
+            drawScaledDebugText(renderer, tipX + 10.0f, tipY + 10.0f, 1.0f, hoverTip.title);
+            if (!hoverTip.subtitle.empty()) {
+                SDL_SetRenderDrawColor(renderer, 155, 185, 225, 255);
+                drawScaledDebugText(renderer, tipX + 10.0f, tipY + 25.0f, 0.9f, hoverTip.subtitle);
+            }
+            float hty = tipY + 41.0f;
+            for (const auto& hl : hoverTip.lines) {
+                SDL_SetRenderDrawColor(renderer, hl.r, hl.g, hl.b, 255);
+                drawScaledDebugText(renderer, tipX + 10.0f, hty, 0.9f, hl.text);
+                hty += 14.0f;
             }
         }
         if (crtOverlay) {
