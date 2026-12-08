@@ -17,6 +17,7 @@
 #include "ui/NameLabels.hpp"
 #include "ui/GateWindowText.hpp"
 #include "ui/PluginWindowLayout.hpp"
+#include "ui/TouchControlsLayout.hpp"
 #include "world/MapData.hpp"
 
 #undef NDEBUG
@@ -1969,8 +1970,108 @@ static void testHudLabelsPartyAndLoot() {
     assert(chat.chatLog.size() == 4);
 }
 
+static void testTouchControlsLayout() {
+    // 1. Landscape combat layout matches web index.html CSS coordinates.
+    ui::TouchLayoutInput in;
+    in.screenW = 800.0f;
+    in.screenH = 400.0f;
+    in.combatMap = true;
+    in.portraitLayout = false;
+    in.contextAction = "tgt";
+    in.skillVisible = {true, true, false, true, true};
+    in.hasPotion = true;
+    const auto lay = ui::computeTouchLayout(in);
+
+    assert(std::abs(lay.joyArea.x - 0.0f) < 0.01f);
+    assert(std::abs(lay.joyArea.y - 104.0f) < 0.01f);
+    assert(std::abs(lay.joyArea.w - 336.0f) < 0.01f);
+    assert(std::abs(lay.joyArea.h - 296.0f) < 0.01f);
+
+    // anchorR = 800 - 10 = 790, anchorB = 400 - 14 = 386
+    // atk: right=10, bottom=10, diam=90 -> cx = 790 - 10 - 45 = 735, cy = 386 - 10 - 45 = 331, r = 45
+    assert(lay.atk.visible);
+    assert(std::abs(lay.atk.cx - 735.0f) < 0.01f);
+    assert(std::abs(lay.atk.cy - 331.0f) < 0.01f);
+    assert(std::abs(lay.atk.r - 45.0f) < 0.01f);
+
+    assert(lay.skills[0].visible);
+    assert(lay.skills[1].visible);
+    assert(!lay.skills[2].visible);
+    assert(lay.skills[3].visible);
+    assert(lay.skills[4].visible);
+    assert(lay.context.visible);
+    assert(std::abs(lay.context.r - 26.0f) < 0.01f);
+    assert(lay.potion.visible);
+
+    // Menu button in landscape: top=10, right=10, w=72, h=44
+    assert(std::abs(lay.menuBtn.x - 718.0f) < 0.01f);
+    assert(std::abs(lay.menuBtn.y - 10.0f) < 0.01f);
+
+    // 2. Non-combat town layout: hides ATK & skills, enlarges USE to 72px at (18, 18), hides when idle.
+    in.combatMap = false;
+    in.contextAction = "talk";
+    const auto townLay = ui::computeTouchLayout(in);
+    assert(!townLay.atk.visible);
+    for (int i = 0; i < 5; ++i) assert(!townLay.skills[static_cast<std::size_t>(i)].visible);
+    assert(townLay.context.visible);
+    assert(std::abs(townLay.context.r - 36.0f) < 0.01f);
+    assert(std::abs(townLay.context.cx - (790.0f - 18.0f - 36.0f)) < 0.01f);
+    assert(std::abs(townLay.context.cy - (386.0f - 18.0f - 36.0f)) < 0.01f);
+
+    in.contextAction = "idle";
+    const auto idleLay = ui::computeTouchLayout(in);
+    assert(!idleLay.context.visible);
+
+    // 3. Portrait layout offsets menu button by +110px.
+    in.screenW = 390.0f;
+    in.screenH = 844.0f;
+    in.portraitLayout = true;
+    const auto portLay = ui::computeTouchLayout(in);
+    assert(std::abs(portLay.menuBtn.y - 120.0f) < 0.01f);
+
+    // 4. Menu drawer uses 2 columns on short screens (<= 560px) and 1 column on tall screens.
+    std::vector<ui::TouchMenuRow> rows = {
+        {"hdr", "// MENU", false, true, false, -1},
+        {"bag", "Items", true, false, false, -1},
+        {"skills", "Skills", true, false, false, -1},
+        {"logout", "Log Out", true, false, true, -1},
+    };
+    const auto shortDrawer = ui::computeTouchMenuDrawer(lay, 400.0f, rows);
+    assert(shortDrawer.twoColumns);
+    assert(shortDrawer.rowRects.size() == rows.size());
+    assert(std::abs(shortDrawer.rowRects[1].y - shortDrawer.rowRects[2].y) < 0.01f);
+
+    const auto tallDrawer = ui::computeTouchMenuDrawer(portLay, 844.0f, rows);
+    assert(!tallDrawer.twoColumns);
+    assert(tallDrawer.rowRects[2].y > tallDrawer.rowRects[1].y);
+
+    // 5. Joystick deadzone (< 0.18), 40px clamp, hit-test, and attack repeat (360ms).
+    ui::TouchControlState st;
+    assert(st.hitTestButton(lay, 735.0f, 331.0f) == ui::TouchButtonId::Atk);
+    assert(st.hitTestButton(lay, 730.0f, 25.0f) == ui::TouchButtonId::MenuBtn);
+    assert(st.inJoyArea(lay, 100.0f, 200.0f));
+    assert(!st.inJoyArea(lay, 100.0f, 50.0f));
+
+    st.startJoystick(1, 120.0f, 240.0f);
+    st.updateJoystick(124.0f, 240.0f); // 4/40 = 0.10 < 0.18 deadzone
+    assert(st.moveX == 0.0f && st.moveY == 0.0f);
+    st.updateJoystick(220.0f, 240.0f); // +100px clamped to +40px -> moveX = 1.0
+    assert(std::abs(st.knobOffsetX - 40.0f) < 0.01f);
+    assert(std::abs(st.moveX - 1.0f) < 0.01f);
+
+    st.startAtkHold(2, 1000ULL);
+    assert(!st.shouldRepeatAttack(1359ULL));
+    assert(st.shouldRepeatAttack(1360ULL));
+    assert(!st.shouldRepeatAttack(1500ULL));
+
+    st.menuOpen = true;
+    st.resetAll();
+    assert(!st.joyActive && !st.atkHeld && !st.menuOpen && st.moveX == 0.0f && st.moveY == 0.0f);
+}
+
 int main() {
     testWorldZoom();
+    testTouchControlsLayout();
     testHudLabelsPartyAndLoot();
     testServerContent();
     testAssetSync();

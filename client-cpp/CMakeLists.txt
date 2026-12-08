@@ -102,6 +102,7 @@ add_library(morgana_core STATIC
     src/ui/NameLabels.cpp
     src/ui/GateWindowText.cpp
     src/ui/PluginWindowLayout.cpp
+    src/ui/TouchControlsLayout.cpp
     src/world/MapData.cpp
 )
 target_include_directories(morgana_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

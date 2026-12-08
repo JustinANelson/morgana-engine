@@ -25,6 +25,7 @@
 #include "ui/CustomHud.hpp"
 #include "ui/GateWindowText.hpp"
 #include "ui/PluginWindowLayout.hpp"
+#include "ui/TouchControlsLayout.hpp"
 #include "world/MapData.hpp"
 
 #include <SDL3/SDL.h>
@@ -360,6 +361,7 @@ struct AppContext {
     float gateWordScroll = 0.0f;            // scroll offset for the active part's word list
     bool minimapVisible = true;
     bool touchControlsVisible = false;
+    ui::TouchControlState touchState;
     ClientScreen lastNotifiedScreen = ClientScreen::AUTH_FAILED;
     int lastUiModalSync = -1;
     std::uint64_t lastSkillSyncMs = 0;
@@ -1734,6 +1736,9 @@ struct AppContext {
         charSyncedOnce = false;
         worldState = state::WorldState{};
         resetSessionUi();
+        touchState.resetAll();
+        touchDx = 0.0f;
+        touchDy = 0.0f;
 #ifdef __EMSCRIPTEN__
         screen = ClientScreen::AUTH_FAILED;
         statusBanner = "Logged out. Press ESC to exit.";
@@ -1752,6 +1757,9 @@ struct AppContext {
         charSyncedOnce = false;
         worldState = state::WorldState{};
         resetSessionUi();
+        touchState.resetAll();
+        touchDx = 0.0f;
+        touchDy = 0.0f;
         clearGameContent();
         username = user.empty() ? "Admin" : user;
         std::string host;
@@ -1779,6 +1787,9 @@ struct AppContext {
         charSyncedOnce = false;
         worldState = state::WorldState{};
         resetSessionUi();
+        touchState.resetAll();
+        touchDx = 0.0f;
+        touchDy = 0.0f;
         clearGameContent();
         loadLocalContent(0);
         screen = ClientScreen::IN_WORLD;
@@ -2712,6 +2723,11 @@ struct AppContext {
         syncWindowTitle();
         if (screen != lastNotifiedScreen) {
             lastNotifiedScreen = screen;
+            if (screen != ClientScreen::IN_WORLD) {
+                touchState.resetAll();
+                touchDx = 0.0f;
+                touchDy = 0.0f;
+            }
 #ifdef __EMSCRIPTEN__
             EM_ASM({ window.__morganaSetInWorld?.($0 !== 0); }, screen == ClientScreen::IN_WORLD ? 1 : 0);
 #endif
@@ -3034,6 +3050,12 @@ struct AppContext {
         auto hotbarSlotRect = [&](int idx) -> SDL_FRect {
             return SDL_FRect{hotbarX + 6.0f + static_cast<float>(idx - hotbarFirst) * (hotbarSlotSize + hotbarGap), hotbarY + 6.0f, hotbarSlotSize, hotbarSlotSize};
         };
+        const bool anyTouchModalOpen = modalOpen || inventoryOpen || characterOpen || questsOpen;
+        if (anyTouchModalOpen && (touchState.joyActive || touchState.atkHeld || touchState.menuOpen)) {
+            touchState.resetAll();
+            touchDx = 0.0f;
+            touchDy = 0.0f;
+        }
         // The skill a dock slot fires (0 when empty), with its token: same mapping as the touch buttons.
         auto dockSkill = [&](int i) -> std::pair<std::string, int> {
             const auto* wset = activeWeaponSet();
@@ -3041,20 +3063,84 @@ struct AppContext {
                 if (wset) for (const auto& e : wset->entries) if (e.input == "LMB") return {"LMB", e.skillId};
                 return {"LMB", 0};
             }
-            if (i == 4) return {"F", worldState.equippedUltimateSkillId};
-            if (i == 5) {
-                if (wset) for (const auto& e : wset->entries) if (e.input == "SPACE") return {"SPACE", e.skillId};
-                return {"SPACE", 0};
-            }
-            if (i >= 1 && i <= 3 && wset) {
-                int n = 0;
-                for (const auto& e : wset->entries) {
-                    if (e.input == "LMB" || e.input == "SPACE" || e.input == "F") continue;
-                    if (++n == i) return {e.input, e.skillId};
-                }
+            if (i >= 1 && i <= 5) {
+                const auto bar = skillBarSlots();
+                const auto& bs = bar[static_cast<std::size_t>(i - 1)];
+                return {bs.token, bs.skillId};
             }
             return {"", 0};
         };
+
+#ifndef __EMSCRIPTEN__
+        const auto touchBarSlots = skillBarSlots();
+        const std::string touchCtx = touchContextAction();
+        const bool touchCombatMap = onCombatMap();
+        ui::TouchLayout touchLayout{};
+        std::vector<ui::TouchMenuRow> touchMenuRows;
+        if (screen == ClientScreen::IN_WORLD && touchControlsVisible) {
+            float safeTop = 0.0f, safeRight = 0.0f, safeBottom = 0.0f, safeLeft = 0.0f;
+            SDL_Rect safeRect{};
+            if (SDL_GetWindowSafeArea(window, &safeRect) && safeRect.w > 0 && safeRect.h > 0) {
+                safeLeft = std::max(0.0f, static_cast<float>(safeRect.x) * mouseToLogicalX);
+                safeTop = std::max(0.0f, static_cast<float>(safeRect.y) * mouseToLogicalY);
+                safeRight = std::max(0.0f, static_cast<float>(rawSw - (safeRect.x + safeRect.w)) * mouseToLogicalX);
+                safeBottom = std::max(0.0f, static_cast<float>(rawSh - (safeRect.y + safeRect.h)) * mouseToLogicalY);
+            }
+            ui::TouchLayoutInput tIn;
+            tIn.screenW = static_cast<float>(sw);
+            tIn.screenH = static_cast<float>(sh);
+            tIn.safeTop = safeTop;
+            tIn.safeRight = safeRight;
+            tIn.safeBottom = safeBottom;
+            tIn.safeLeft = safeLeft;
+            tIn.combatMap = touchCombatMap;
+            tIn.portraitLayout = portraitTouchLayout(sw, sh);
+            tIn.contextAction = touchCtx;
+            if (game.actionCombat) {
+                for (int s = 0; s < 5; ++s) {
+                    tIn.skillVisible[static_cast<std::size_t>(s)] = (touchBarSlots[static_cast<std::size_t>(s)].skillId > 0);
+                }
+            }
+            tIn.hasPotion = !worldState.hotbar.empty() && worldState.hotbar[0].targetId > 0;
+            touchLayout = ui::computeTouchLayout(tIn);
+
+            if (touchState.menuOpen) {
+                const bool isTerm = (render::ui::skinMode() == render::ui::SkinMode::Terminal);
+                bool hasCustomTrade = false;
+                const auto hudSt = customHudState();
+                std::vector<int> menuHudIdx;
+                if (!game.hud.empty()) {
+                    menuHudIdx = ui::menuButtons(game.hud, hudSt);
+                    for (int bi : menuHudIdx) {
+                        const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
+                        if (b.id == "trades" || b.label == "Trade") hasCustomTrade = true;
+                    }
+                }
+                touchMenuRows.push_back({"hdr_menu", "// MENU", false, true, false, -1});
+                touchMenuRows.push_back({"bag", "Items", true, false, false, -1});
+                touchMenuRows.push_back({"skills", "Skills", true, false, false, -1});
+                touchMenuRows.push_back({"quests", "Quests", true, false, false, -1});
+                touchMenuRows.push_back({"char", "Status", true, false, false, -1});
+                for (int bi : menuHudIdx) {
+                    const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
+                    touchMenuRows.push_back({"hud", b.label.empty() ? "?" : b.label, ui::conditionHolds(b.enableWhen, hudSt), false, false, bi});
+                }
+                touchMenuRows.push_back({"chat", "Chat", true, false, false, -1});
+                if (!worldState.worldMapOverview.empty()) {
+                    touchMenuRows.push_back({"map", "Map", true, false, false, -1});
+                }
+                touchMenuRows.push_back({"social", isTerm ? "Friends" : "Party & Social", true, false, false, -1});
+                if (!hasCustomTrade) {
+                    touchMenuRows.push_back({"market", "Market", true, false, false, -1});
+                }
+                touchMenuRows.push_back({"hdr_sys", "// SYSTEM", false, true, false, -1});
+                touchMenuRows.push_back({"zoom", "Zoom", true, false, false, -1});
+                touchMenuRows.push_back({"settings", "Settings", true, false, false, -1});
+                touchMenuRows.push_back({"mute", (audioEngine && audioEngine->isMuted()) ? "Unmute" : "Mute", true, false, false, -1});
+                touchMenuRows.push_back({"logout", "Log Out", true, false, true, -1});
+            }
+        }
+#endif
 
         const float wMapW = std::min(660.0f, static_cast<float>(sw) - 24.0f);
         const float wMapH = std::min(420.0f, static_cast<float>(sh) - 24.0f);
@@ -4103,27 +4189,42 @@ struct AppContext {
                 const float tapTileY = tapWy / ts - 0.5f;
                 std::string bestId;
                 float bestDist = 1.15f;
+                bool bestFriendly = false;
+                float bestFriendlyDist = 999.0f;
                 for (const auto& [nid, ne] : worldState.npcs) {
                     if (!ne.alive) continue;
                     const float d = std::hypot(ne.visX - tapTileX, ne.visY - tapTileY);
-                    if (d < bestDist) { bestDist = d; bestId = nid; }
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestId = nid;
+                        bestFriendly = !isHostileKind(ne);
+                        bestFriendlyDist = std::hypot(ne.visX - localTileX, ne.visY - localTileY);
+                    }
                 }
                 for (const auto& [pid, pe] : worldState.players) {
                     if (pid == worldState.localCharacterId) continue;
                     const float d = std::hypot(pe.visX - tapTileX, pe.visY - tapTileY);
-                    if (d < bestDist) { bestDist = d; bestId = pid; }
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestId = pid;
+                        bestFriendly = false;
+                    }
                 }
                 selectedTargetId = bestId;
                 if (fromMouse && !modalOpen && !editorMode) {
-                    hasMousePos = true;
-                    lastMouseX = mx;
-                    lastMouseY = my;
-                    lmbAttackHeld = true;
-                    float wx = 0.0f, wy = 0.0f;
-                    if (screenToWorldPx(mx, my, sw, sh, wx, wy)) {
-                        triggerAttack(nowMs, &wx, &wy);
-                    } else {
-                        triggerAttack(nowMs);
+                    if (bestFriendly && bestFriendlyDist <= 2.6f) {
+                        triggerInteract();
+                    } else if (onCombatMap()) {
+                        hasMousePos = true;
+                        lastMouseX = mx;
+                        lastMouseY = my;
+                        lmbAttackHeld = true;
+                        float wx = 0.0f, wy = 0.0f;
+                        if (screenToWorldPx(mx, my, sw, sh, wx, wy)) {
+                            triggerAttack(nowMs, &wx, &wy);
+                        } else {
+                            triggerAttack(nowMs);
+                        }
                     }
                 }
             }
@@ -4227,12 +4328,16 @@ struct AppContext {
                 fingers.clear();
                 fingerLastMs.clear();
                 pinchStartDist = 0.0f;
+                touchState.resetAll();
+                touchDx = 0.0f;
+                touchDy = 0.0f;
             } else if (ev.type == SDL_EVENT_WILL_ENTER_BACKGROUND || ev.type == SDL_EVENT_DID_ENTER_BACKGROUND) {
                 lmbAttackHeld = false;
                 fingers.clear();
                 fingerLastMs.clear();
                 pinchStartDist = 0.0f;
                 if (audioEngine) audioEngine->setSuspended(true);
+                touchState.resetAll();
                 touchDx = 0.0f;
                 touchDy = 0.0f;
             } else if (ev.type == SDL_EVENT_WILL_ENTER_FOREGROUND || ev.type == SDL_EVENT_DID_ENTER_FOREGROUND) {
@@ -4460,9 +4565,11 @@ struct AppContext {
                     }
                 }
             } else if (ev.type == SDL_EVENT_MOUSE_MOTION && ev.motion.which != SDL_TOUCH_MOUSEID) {
+                const float lx = ev.motion.x * mouseToLogicalX;
+                const float ly = ev.motion.y * mouseToLogicalY;
                 hasMousePos = true;
-                lastMouseX = ev.motion.x;
-                lastMouseY = ev.motion.y;
+                lastMouseX = lx;
+                lastMouseY = ly;
                 if (editorMode) {
                     const float density = SDL_GetWindowDisplayScale(window);
                     const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
@@ -4472,8 +4579,8 @@ struct AppContext {
                     const float vh = static_cast<float>(sh) / scale;
                     const float cx = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
                     const float cy = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
-                    editorHoverTileX = static_cast<int>(std::floor((ev.motion.x / scale + cx) / ts));
-                    editorHoverTileY = static_cast<int>(std::floor((ev.motion.y / scale + cy) / ts));
+                    editorHoverTileX = static_cast<int>(std::floor((lx / scale + cx) / ts));
+                    editorHoverTileY = static_cast<int>(std::floor((ly / scale + cy) / ts));
                     if (editorStrokeActive && !editorUi.wantCaptureMouse() &&
                         mapEditor.tool != editor::MapEditorTool::RECTANGLE &&
                         mapEditor.apply(editorHoverTileX, editorHoverTileY, editorStrokeSecondary)) {
@@ -4482,14 +4589,14 @@ struct AppContext {
                     }
                 }
                 hoveredInvSlot = -1;
-                if (inventoryOpen && pointInRect(ev.motion.x, ev.motion.y, invRect)) {
+                if (inventoryOpen && pointInRect(lx, ly, invRect)) {
                     const float gridX = invRect.x + 16.0f;
                     const float gridY = invRect.y + 40.0f;
                     for (int i = 0; i < 20; ++i) {
                         const int col = i % 5;
                         const int row = i / 5;
                         const SDL_FRect sr{gridX + col * 52.0f, gridY + row * 52.0f, 46.0f, 46.0f};
-                        if (pointInRect(ev.motion.x, ev.motion.y, sr)) {
+                        if (pointInRect(lx, ly, sr)) {
                             hoveredInvSlot = invPage * 20 + i;
                             break;
                         }
@@ -4498,6 +4605,8 @@ struct AppContext {
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.which != SDL_TOUCH_MOUSEID && editorMode) {
                 if (!editorUi.wantCaptureMouse() &&
                     (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT)) {
+                    const float lx = ev.button.x * mouseToLogicalX;
+                    const float ly = ev.button.y * mouseToLogicalY;
                     const float density = SDL_GetWindowDisplayScale(window);
                     const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
                     const float scale = static_cast<float>(std::clamp(zScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
@@ -4506,8 +4615,8 @@ struct AppContext {
                     const float vh = static_cast<float>(sh) / scale;
                     const float cx = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
                     const float cy = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
-                    const int tx = static_cast<int>(std::floor((ev.button.x / scale + cx) / ts));
-                    const int ty = static_cast<int>(std::floor((ev.button.y / scale + cy) / ts));
+                    const int tx = static_cast<int>(std::floor((lx / scale + cx) / ts));
+                    const int ty = static_cast<int>(std::floor((ly / scale + cy) / ts));
                     editorHoverTileX = tx;
                     editorHoverTileY = ty;
                     const bool sec = (ev.button.button == SDL_BUTTON_RIGHT);
@@ -4548,12 +4657,19 @@ struct AppContext {
                 const int maxLines = touchControlsVisible ? 8 : 12;
                 const int maxOff = std::max(0, static_cast<int>(worldState.chatLog.size()) - maxLines);
                 chatScrollOffset = std::clamp(chatScrollOffset + (ev.wheel.y > 0.0f ? 2 : -2), 0, maxOff);
+            } else if (ev.type == SDL_EVENT_MOUSE_WHEEL && !modalOpen && !editorMode) {
+                const int delta = (ev.wheel.y > 0.0f) ? 1 : (ev.wheel.y < 0.0f ? -1 : 0);
+                if (delta != 0) {
+                    const int current = core::WorldZoom::resolve(zoomSetting, sw, sh, SDL_GetWindowDisplayScale(window));
+                    zoomSetting = core::WorldZoom::step(current, delta);
+                    savePersistedSettings();
+                }
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
-                handleWorldTap(ev.button.x, ev.button.y, true);
+                handleWorldTap(ev.button.x * mouseToLogicalX, ev.button.y * mouseToLogicalY, true);
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_RIGHT && ev.button.which != SDL_TOUCH_MOUSEID) {
                 if (game.actionCombat && !modalOpen && !editorMode) {
                     float wx = 0.0f, wy = 0.0f;
-                    if (screenToWorldPx(ev.button.x, ev.button.y, sw, sh, wx, wy)) {
+                    if (screenToWorldPx(ev.button.x * mouseToLogicalX, ev.button.y * mouseToLogicalY, sw, sh, wx, wy)) {
                         triggerActionToken("RMB", nowMs, 0, &wx, &wy);
                     } else {
                         triggerActionToken("RMB", nowMs);
@@ -4571,37 +4687,124 @@ struct AppContext {
                 }
                 const float fx = ev.tfinger.x * static_cast<float>(sw);
                 const float fy = ev.tfinger.y * static_cast<float>(sh);
-                if (modalOpen || inventoryOpen || characterOpen || questsOpen) {
-                    pinchStartDist = 0.0f;
-                    handleWorldTap(fx, fy, false);
-                } else {
-                    fingers[ev.tfinger.fingerID] = SDL_FPoint{fx, fy};
-                    fingerLastMs[ev.tfinger.fingerID] = nowMs;
-                    if (fingers.size() == 2) {
-                        // A second finger starts a pinch rather than a second tap.
-                        const SDL_FPoint a = fingers.begin()->second, b = std::next(fingers.begin())->second;
-                        pinchStartDist = std::hypot(a.x - b.x, a.y - b.y);
-                    } else if (fingers.size() == 1) {
+                bool consumedByTouchUi = false;
+#ifndef __EMSCRIPTEN__
+                if (touchControlsVisible) {
+                    const std::int64_t fid = static_cast<std::int64_t>(ev.tfinger.fingerID);
+                    if (anyTouchModalOpen) {
+                        touchState.resetAll();
+                        touchDx = 0.0f;
+                        touchDy = 0.0f;
+                    } else if (touchState.menuOpen) {
+                        const auto drawer = ui::computeTouchMenuDrawer(touchLayout, static_cast<float>(sh), touchMenuRows);
+                        for (std::size_t ri = 0; ri < touchMenuRows.size(); ++ri) {
+                            const auto& row = touchMenuRows[ri];
+                            if (row.isHeader || !row.enabled || !drawer.rowRects[ri].contains(fx, fy)) continue;
+                            if (row.id == "bag") toggleInventory();
+                            else if (row.id == "skills") toggleSkills();
+                            else if (row.id == "quests") toggleQuests();
+                            else if (row.id == "char") toggleCharacter();
+                            else if (row.id == "hud") runHudButton(row.hudButtonIndex);
+                            else if (row.id == "chat") { chatOpen = true; chatDraft.clear(); }
+                            else if (row.id == "map") toggleWorldMap();
+                            else if (row.id == "social") toggleSocial();
+                            else if (row.id == "market") toggleMarket();
+                            else if (row.id == "zoom") { zoomSetting = core::WorldZoom::nextSetting(zoomSetting); savePersistedSettings(); }
+                            else if (row.id == "settings") toggleSettings();
+                            else if (row.id == "mute") toggleMute();
+                            else if (row.id == "logout") logout();
+                            if (row.id != "zoom" && row.id != "mute") touchState.menuOpen = false;
+                            consumedByTouchUi = true;
+                            break;
+                        }
+                        if (!consumedByTouchUi) {
+                            touchState.menuOpen = false;
+                            consumedByTouchUi = true;
+                        }
+                    } else {
+                        const auto hit = touchState.hitTestButton(touchLayout, fx, fy);
+                        if (hit == ui::TouchButtonId::MenuBtn) {
+                            touchState.menuOpen = true;
+                            consumedByTouchUi = true;
+                        } else if (hit == ui::TouchButtonId::Atk) {
+                            touchState.startAtkHold(fid, nowMs);
+                            triggerAttack(nowMs);
+                            consumedByTouchUi = true;
+                        } else if (hit >= ui::TouchButtonId::Skill1 && hit <= ui::TouchButtonId::Skill5) {
+                            const int sIdx = static_cast<int>(hit) - static_cast<int>(ui::TouchButtonId::Skill1) + 1;
+                            triggerActionSkillIndex(sIdx, nowMs);
+                            consumedByTouchUi = true;
+                        } else if (hit == ui::TouchButtonId::Context) {
+                            if (touchCtx == "tgt") cycleHostileTarget();
+                            else triggerInteract();
+                            consumedByTouchUi = true;
+                        } else if (hit == ui::TouchButtonId::Potion) {
+                            activateHotbarSlot(0, nowMs);
+                            consumedByTouchUi = true;
+                        } else if (!touchState.joyActive && touchState.inJoyArea(touchLayout, fx, fy)) {
+                            if (!tapCustomHud(fx, fy)) {
+                                touchState.startJoystick(fid, fx, fy);
+                                touchDx = touchState.moveX;
+                                touchDy = touchState.moveY;
+                            }
+                            consumedByTouchUi = true;
+                        }
+                    }
+                }
+#endif
+                if (!consumedByTouchUi) {
+                    if (anyTouchModalOpen) {
+                        pinchStartDist = 0.0f;
                         handleWorldTap(fx, fy, false);
+                    } else {
+                        fingers[ev.tfinger.fingerID] = SDL_FPoint{fx, fy};
+                        fingerLastMs[ev.tfinger.fingerID] = nowMs;
+                        if (fingers.size() == 2) {
+                            // A second finger starts a pinch rather than a second tap.
+                            const SDL_FPoint a = fingers.begin()->second, b = std::next(fingers.begin())->second;
+                            pinchStartDist = std::hypot(a.x - b.x, a.y - b.y);
+                        } else if (fingers.size() == 1) {
+                            handleWorldTap(fx, fy, false);
+                        }
                     }
                 }
             } else if (ev.type == SDL_EVENT_FINGER_MOTION) {
-                auto it = fingers.find(ev.tfinger.fingerID);
-                if (it != fingers.end()) {
-                    it->second = SDL_FPoint{ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh)};
-                    fingerLastMs[ev.tfinger.fingerID] = nowMs;
-                    if (!modalOpen && fingers.size() == 2 && pinchStartDist > 0.0f) {
-                        const SDL_FPoint a = fingers.begin()->second, b = std::next(fingers.begin())->second;
-                        const float d = std::hypot(a.x - b.x, a.y - b.y);
-                        const int delta = core::WorldZoom::pinchDelta(pinchStartDist, d);
-                        if (delta != 0) {
-                            const int current = core::WorldZoom::resolve(zoomSetting, sw, sh, SDL_GetWindowDisplayScale(window));
-                            zoomSetting = core::WorldZoom::step(current, delta);
-                            pinchStartDist = d;
+                const float fx = ev.tfinger.x * static_cast<float>(sw);
+                const float fy = ev.tfinger.y * static_cast<float>(sh);
+                const std::int64_t fid = static_cast<std::int64_t>(ev.tfinger.fingerID);
+                if (touchState.joyActive && fid == touchState.joyFingerId) {
+                    touchState.updateJoystick(fx, fy);
+                    touchDx = touchState.moveX;
+                    touchDy = touchState.moveY;
+                } else if (touchState.atkHeld && fid == touchState.atkFingerId) {
+                    // Attack finger stays bound to the ATK button.
+                } else {
+                    auto it = fingers.find(ev.tfinger.fingerID);
+                    if (it != fingers.end()) {
+                        it->second = SDL_FPoint{fx, fy};
+                        fingerLastMs[ev.tfinger.fingerID] = nowMs;
+                        if (!modalOpen && fingers.size() == 2 && pinchStartDist > 0.0f) {
+                            const SDL_FPoint a = fingers.begin()->second, b = std::next(fingers.begin())->second;
+                            const float d = std::hypot(a.x - b.x, a.y - b.y);
+                            const int delta = core::WorldZoom::pinchDelta(pinchStartDist, d);
+                            if (delta != 0) {
+                                const int current = core::WorldZoom::resolve(zoomSetting, sw, sh, SDL_GetWindowDisplayScale(window));
+                                zoomSetting = core::WorldZoom::step(current, delta);
+                                pinchStartDist = d;
+                            }
                         }
                     }
                 }
             } else if (ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED) {
+                const std::int64_t fid = static_cast<std::int64_t>(ev.tfinger.fingerID);
+                if (touchState.joyActive && fid == touchState.joyFingerId) {
+                    touchState.resetJoystick();
+                    touchDx = 0.0f;
+                    touchDy = 0.0f;
+                }
+                if (touchState.atkHeld && fid == touchState.atkFingerId) {
+                    touchState.stopAtkHold();
+                }
                 fingers.erase(ev.tfinger.fingerID);
                 fingerLastMs.erase(ev.tfinger.fingerID);
                 if (fingers.size() < 2 && pinchStartDist > 0.0f) {
@@ -4701,8 +4904,12 @@ struct AppContext {
                         if (idx < std::min(kMaxDialogueChoices, static_cast<int>(dlg.choiceLabels.size()))) chooseDialogue(idx);
                     }
                 } else {
-                    if (ev.key.key == SDLK_ESCAPE) {
-                        if (worldState.offlineTrainingReport.has_value()) {
+                    if (ev.key.key == SDLK_ESCAPE || ev.key.key == SDLK_AC_BACK) {
+                        if (touchState.menuOpen) {
+                            touchState.menuOpen = false;
+                        } else if (quickChatOpen) {
+                            quickChatOpen = false;
+                        } else if (worldState.offlineTrainingReport.has_value()) {
                             worldState.offlineTrainingReport.reset();
                         } else if (worldState.activePicture.has_value()) {
                             worldState.activePicture.reset();
@@ -4745,10 +4952,25 @@ struct AppContext {
                         } else if (inventoryOpen) {
                             inventoryOpen = false;
                             selectedInvSlot = -1;
-        hoveredInvSlot = -1;
-        invPage = 0;
+                            hoveredInvSlot = -1;
+                            invPage = 0;
+                        } else if (chatExpanded) {
+                            chatExpanded = false;
+                        } else if (!selectedTargetId.empty()) {
+                            selectedTargetId.clear();
                         } else {
-                            running = false;
+                            settingsOpen = true;
+                        }
+                    } else if (quickChatOpen) {
+                        if (ev.key.key == SDLK_UP) quickChatIdx = (quickChatIdx + 5) % 6;
+                        else if (ev.key.key == SDLK_DOWN) quickChatIdx = (quickChatIdx + 1) % 6;
+                        else if (ev.key.key == SDLK_V) quickChatOpen = false;
+                        else if (ev.key.key >= SDLK_1 && ev.key.key <= SDLK_6) {
+                            sendChatMessage(kQuickChatPresets[ev.key.key - SDLK_1]);
+                            quickChatOpen = false;
+                        } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
+                            sendChatMessage(kQuickChatPresets[std::clamp(quickChatIdx, 0, 5)]);
+                            quickChatOpen = false;
                         }
                     } else if (runHudKey(ev.key.key, SDL_GetTicks())) {
                         // A key the game's own HUD binds (`hud.buttons[].key`) wins over the engine's binding.
@@ -4759,20 +4981,10 @@ struct AppContext {
                     else if (ev.key.key == SDLK_V && !modalOpen) {
                         quickChatOpen = true;
                         quickChatIdx = 0;
-                    } else if (quickChatOpen) {
-                        if (ev.key.key == SDLK_UP) quickChatIdx = (quickChatIdx + 5) % 6;
-                        else if (ev.key.key == SDLK_DOWN) quickChatIdx = (quickChatIdx + 1) % 6;
-                        else if (ev.key.key >= SDLK_1 && ev.key.key <= SDLK_6) {
-                            sendChatMessage(kQuickChatPresets[ev.key.key - SDLK_1]);
-                            quickChatOpen = false;
-                        } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
-                            sendChatMessage(kQuickChatPresets[std::clamp(quickChatIdx, 0, 5)]);
-                            quickChatOpen = false;
-                        }
                     }
                     else if (ev.key.key == SDLK_P) toggleCharacter();
                     else if (ev.key.key == SDLK_Q) {
-                        if (game.actionCombat) triggerActionToken("Q", nowMs);
+                        if (game.actionCombat) { if (!modalOpen) triggerActionToken("Q", nowMs); }
                         else toggleQuests();
                     }
                     else if (ev.key.key == SDLK_J) toggleQuests();
@@ -4782,19 +4994,25 @@ struct AppContext {
                     else if (ev.key.key == SDLK_L) toggleSocial();
                     else if (ev.key.key == SDLK_B) toggleMarket();
                     else if (ev.key.key == SDLK_U) toggleSkills();
-                    else if (ev.key.key == SDLK_T) requestTradeWithTarget();
-                    else if (ev.key.key == SDLK_TAB) {
+                    else if (ev.key.key == SDLK_T && !modalOpen) requestTradeWithTarget();
+                    else if (ev.key.key == SDLK_TAB && !modalOpen) {
                         cycleHostileTarget();
                     }
-                    else if (ev.key.key == SDLK_M) toggleWorldMap();
-                    else if (ev.key.key == SDLK_R && game.actionCombat) activateHotbarSlot(0, nowMs);
-                    else if (ev.key.key == SDLK_V) minimapVisible = !minimapVisible;
-                    else if (ev.key.key == SDLK_E) triggerInteract();
+                    else if (ev.key.key == SDLK_M) {
+                        if (ev.key.mod & SDL_KMOD_SHIFT) {
+                            minimapVisible = !minimapVisible;
+                            savePersistedSettings();
+                        } else {
+                            toggleWorldMap();
+                        }
+                    }
+                    else if (ev.key.key == SDLK_R && game.actionCombat && !modalOpen) activateHotbarSlot(0, nowMs);
+                    else if (ev.key.key == SDLK_E && !modalOpen) triggerInteract();
                     else if (ev.key.key == SDLK_Z) zoomSetting = core::WorldZoom::nextSetting(zoomSetting);
                     else if (ev.key.key == SDLK_N) { nightMode = !nightMode; daylight = nightMode ? 0.35f : 1.0f; }
-                    else if (ev.key.key == SDLK_F && game.actionCombat) triggerActionToken("F", nowMs);
-                    else if (ev.key.key == SDLK_LSHIFT && game.actionCombat) triggerActionToken("SPACE", nowMs);
-                    else if (ev.key.key == SDLK_SPACE) {
+                    else if (ev.key.key == SDLK_F && game.actionCombat && !modalOpen) triggerActionToken("F", nowMs);
+                    else if (ev.key.key == SDLK_LSHIFT && game.actionCombat && !modalOpen) triggerActionToken("SPACE", nowMs);
+                    else if (ev.key.key == SDLK_SPACE && !modalOpen) {
                         if (game.actionCombat) triggerActionToken("SPACE", nowMs);
                         else triggerAttack(nowMs);
                     }
@@ -4810,9 +5028,9 @@ struct AppContext {
                             online && ws.isConnected()) {
                             const int itemId = worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)]->itemId;
                             ws.sendText(protocol::encodeClientJson(protocol::SetHotbarSlotPacket{hbIdx, "ITEM", itemId}));
-                        } else if (game.actionCombat && hbIdx >= 0 && hbIdx < 4) {
+                        } else if (game.actionCombat && hbIdx >= 0 && hbIdx < 4 && !modalOpen) {
                             triggerActionSkillIndex(hbIdx + 1, nowMs);
-                        } else {
+                        } else if (!modalOpen) {
                             activateHotbarSlot(hbIdx, nowMs);
                         }
                     } else if (ev.key.key == SDLK_0) {
@@ -4822,7 +5040,7 @@ struct AppContext {
                             online && ws.isConnected()) {
                             const int itemId = worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)]->itemId;
                             ws.sendText(protocol::encodeClientJson(protocol::SetHotbarSlotPacket{9, "ITEM", itemId}));
-                        } else {
+                        } else if (!modalOpen) {
                             activateHotbarSlot(9, nowMs);
                         }
                     } else if (ev.key.key == SDLK_H && appearanceCatalog.has_value() && !appearanceCatalog->hairStyles.empty()) {
@@ -4982,7 +5200,7 @@ struct AppContext {
         if (screen == ClientScreen::IN_WORLD) {
             const bool* keys = SDL_GetKeyboardState(nullptr);
             float dx = 0.0f, dy = 0.0f;
-            if (!chatOpen && !worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value()) {
+            if (!modalOpen && !chatOpen && !worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value()) {
                 if (keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT]) dx -= 1.0f;
                 if (keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]) dx += 1.0f;
                 if (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]) dy -= 1.0f;
@@ -5026,6 +5244,11 @@ struct AppContext {
                 dx += touchDx;
                 dy += touchDy;
             }
+#ifndef __EMSCRIPTEN__
+            if (touchControlsVisible && !anyTouchModalOpen && touchCombatMap && touchState.shouldRepeatAttack(nowMs)) {
+                triggerAttack(nowMs);
+            }
+#endif
 
             localMoving = (dx != 0.0f || dy != 0.0f);
             if (localMoving && !worldState.localIsGhost && audioEngine) {
@@ -8638,6 +8861,7 @@ struct AppContext {
                     int iconId = 0;
                     int skillId = 0;
                     bool locked = false;
+                    bool lowCost = false;
                     int reqLv = 0;
                     std::uint64_t cdUntil = 0;
                     std::string cdKey;
@@ -8649,6 +8873,10 @@ struct AppContext {
                             if (!isActionSkillUnlocked(skillId)) {
                                 locked = true;
                                 reqLv = sit->second.weaponProficiencyLevelReq > 0 ? sit->second.weaponProficiencyLevelReq : sit->second.levelReq;
+                            } else {
+                                for (const auto& [vital, amount] : sit->second.costs) {
+                                    if (localVitalCur(vital) < amount) lowCost = true;
+                                }
                             }
                         }
                         if (auto cdIt = worldState.skillCooldownUntilMs.find(skillId); skillId > 0 && cdIt != worldState.skillCooldownUntilMs.end()) {
@@ -8666,10 +8894,10 @@ struct AppContext {
                     }
                     const float pad = (i == 0) ? 8.0f : 6.0f;
                     if (SDL_Texture* iconTex = iconId > 0 ? assets->getIcon(iconId) : nullptr) {
-                        if (locked) SDL_SetTextureAlphaMod(iconTex, 110);
+                        if (locked || lowCost) SDL_SetTextureAlphaMod(iconTex, 110);
                         SDL_FRect dst{sr.x + pad, sr.y + pad, sr.w - 2.0f * pad, sr.h - 2.0f * pad};
                         SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
-                        if (locked) SDL_SetTextureAlphaMod(iconTex, 255);
+                        if (locked || lowCost) SDL_SetTextureAlphaMod(iconTex, 255);
                     } else if (i >= 7) {
                         // Use / Target: drawn glyphs, as on the touch buttons
                         const float cx = sr.x + sr.w * 0.5f, cy = sr.y + sr.h * 0.5f - 2.0f;
@@ -8914,6 +9142,197 @@ struct AppContext {
                 SDL_SetRenderDrawColor(renderer, 255, 220, 215, 255);
                 drawScaledDebugText(renderer, dx + 16.0f, dy + 9.0f, 1.0f, discMsg);
             }
+
+#ifndef __EMSCRIPTEN__
+            if (touchControlsVisible && !anyTouchModalOpen) {
+                const bool isTerm = (render::ui::skinMode() == render::ui::SkinMode::Terminal);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+
+                // Virtual analog joystick (appears where the left thumb touches)
+                if (touchState.joyActive) {
+                    if (isTerm) {
+                        render::ui::drawDisc(renderer, touchState.joyOriginX, touchState.joyOriginY, ui::TouchLayout::kJoyBaseRadius, 8, 22, 42, 125);
+                        render::ui::drawRing(renderer, touchState.joyOriginX, touchState.joyOriginY, ui::TouchLayout::kJoyBaseRadius, 2.0f, 56, 232, 255, 170);
+                        render::ui::drawDisc(renderer, touchState.joyOriginX + touchState.knobOffsetX, touchState.joyOriginY + touchState.knobOffsetY, ui::TouchLayout::kJoyKnobRadius, 56, 232, 255, 185);
+                        render::ui::drawRing(renderer, touchState.joyOriginX + touchState.knobOffsetX, touchState.joyOriginY + touchState.knobOffsetY, ui::TouchLayout::kJoyKnobRadius, 2.0f, 224, 247, 255, 230);
+                    } else {
+                        render::ui::drawDisc(renderer, touchState.joyOriginX, touchState.joyOriginY, ui::TouchLayout::kJoyBaseRadius, 18, 26, 42, 115);
+                        render::ui::drawRing(renderer, touchState.joyOriginX, touchState.joyOriginY, ui::TouchLayout::kJoyBaseRadius, 2.0f, 147, 164, 196, 140);
+                        render::ui::drawDisc(renderer, touchState.joyOriginX + touchState.knobOffsetX, touchState.joyOriginY + touchState.knobOffsetY, ui::TouchLayout::kJoyKnobRadius, 90, 160, 255, 185);
+                        render::ui::drawRing(renderer, touchState.joyOriginX + touchState.knobOffsetX, touchState.joyOriginY + touchState.knobOffsetY, ui::TouchLayout::kJoyKnobRadius, 2.0f, 232, 238, 252, 210);
+                    }
+                }
+
+                auto drawTouchCircleBtn = [&](const ui::TouchCircle& c, Uint8 fr, Uint8 fg, Uint8 fb, Uint8 rr, Uint8 rg, Uint8 rb,
+                                              int iconId, const std::string& label, int cdSec, int reqLv, bool lowCost,
+                                              int count, bool targetCrosshair, bool activeGlow) {
+                    if (!c.visible) return;
+                    const float scale = (reqLv > 0) ? 0.55f : (lowCost ? 0.65f : 1.0f);
+                    render::ui::drawDisc(renderer, c.cx, c.cy, c.r,
+                        static_cast<Uint8>(fr * scale), static_cast<Uint8>(fg * scale), static_cast<Uint8>(fb * scale),
+                        (reqLv > 0) ? 140 : 230);
+                    render::ui::drawRing(renderer, c.cx, c.cy, c.r, activeGlow ? 2.5f : 2.0f, rr, rg, rb, 240);
+                    if (activeGlow) {
+                        render::ui::drawRing(renderer, c.cx, c.cy, c.r + 3.0f, 1.5f, rr, rg, rb, 165);
+                    }
+                    bool drewArt = false;
+                    if (iconId > 0) {
+                        if (SDL_Texture* tex = assets->getIcon(iconId)) {
+                            const float isz = c.r * 1.15f;
+                            if (reqLv > 0 || lowCost) SDL_SetTextureAlphaMod(tex, 125);
+                            SDL_FRect dst{c.cx - isz * 0.5f, c.cy - isz * 0.5f - (label.empty() ? 0.0f : 3.0f), isz, isz};
+                            SDL_RenderTexture(renderer, tex, nullptr, &dst);
+                            if (reqLv > 0 || lowCost) SDL_SetTextureAlphaMod(tex, 255);
+                            drewArt = true;
+                        }
+                    } else if (targetCrosshair) {
+                        SDL_SetRenderDrawColor(renderer, 255, 226, 160, 245);
+                        const SDL_FRect box{c.cx - 6.0f, c.cy - 9.0f, 12.0f, 12.0f};
+                        SDL_RenderRect(renderer, &box);
+                        SDL_RenderLine(renderer, c.cx - 9.0f, c.cy - 3.0f, c.cx + 9.0f, c.cy - 3.0f);
+                        SDL_RenderLine(renderer, c.cx, c.cy - 12.0f, c.cx, c.cy + 6.0f);
+                        drewArt = true;
+                    }
+                    if (!label.empty()) {
+                        const float lblScale = (c.r >= 40.0f) ? 0.92f : 0.72f;
+                        const float lw = measureUiText(label) * lblScale;
+                        const float ly = drewArt ? (c.cy + c.r * 0.34f) : (c.cy - 5.0f * lblScale);
+                        SDL_SetRenderDrawColor(renderer, 244, 247, 255, 255);
+                        drawScaledDebugText(renderer, c.cx - lw * 0.5f, ly, lblScale, label);
+                    }
+                    if (count > 0) {
+                        const std::string cs = "x" + std::to_string(count);
+                        const float cw = measureUiText(cs) * 0.75f;
+                        SDL_SetRenderDrawColor(renderer, 255, 232, 158, 255);
+                        drawScaledDebugText(renderer, c.cx + c.r * 0.55f - cw * 0.5f, c.cy + c.r * 0.42f, 0.75f, cs);
+                    }
+                    if (cdSec > 0 || reqLv > 0) {
+                        render::ui::drawDisc(renderer, c.cx, c.cy, c.r - 2.0f, 8, 12, 20, 195);
+                        const std::string ov = (cdSec > 0) ? (std::to_string(cdSec) + "s") : ("Lv" + std::to_string(reqLv));
+                        const float ow = measureUiText(ov) * 0.88f;
+                        SDL_SetRenderDrawColor(renderer, 255, 216, 122, 255);
+                        drawScaledDebugText(renderer, c.cx - ow * 0.5f, c.cy - 5.0f, 0.88f, ov);
+                    }
+                };
+
+                // ATK button
+                if (touchLayout.atk.visible) {
+                    int atkIcon = 0, atkCd = 0;
+                    if (const auto* wset = activeWeaponSet(); wset && !wset->entries.empty()) {
+                        const int pid = wset->entries[0].skillId;
+                        if (auto sit = actionSkillCatalog.find(pid); sit != actionSkillCatalog.end()) atkIcon = sit->second.iconId;
+                        if (auto cdIt = worldState.skillCooldownUntilMs.find(pid); cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) {
+                            atkCd = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                        }
+                    }
+                    if (isTerm) drawTouchCircleBtn(touchLayout.atk, 72, 20, 32, 245, 158, 11, atkIcon, "ATK", atkCd, 0, false, -1, false, touchState.atkHeld);
+                    else drawTouchCircleBtn(touchLayout.atk, 168, 42, 48, 212, 166, 86, atkIcon, "ATK", atkCd, 0, false, -1, false, touchState.atkHeld);
+                }
+
+                // Skill buttons 1..4 + Dash (5)
+                for (int s = 0; s < 5; ++s) {
+                    const auto& c = touchLayout.skills[static_cast<std::size_t>(s)];
+                    if (!c.visible) continue;
+                    const int sid = touchBarSlots[static_cast<std::size_t>(s)].skillId;
+                    std::string lbl = (s == 4) ? "Dash" : (s == 3 && !touchBarSlots[3].gear ? "ULT" : touchBarSlots[static_cast<std::size_t>(s)].token);
+                    int iconId = 0, reqLv = 0, cdSec = 0;
+                    bool lowCost = false;
+                    if (auto sit = actionSkillCatalog.find(sid); sid > 0 && sit != actionSkillCatalog.end()) {
+                        if (auto b = world::skillButtonLabel(sit->second); !b.empty()) lbl = b;
+                        iconId = sit->second.iconId;
+                        if (!isActionSkillUnlocked(sid)) {
+                            reqLv = sit->second.weaponProficiencyLevelReq > 0 ? sit->second.weaponProficiencyLevelReq : sit->second.levelReq;
+                        } else {
+                            for (const auto& [vital, amount] : sit->second.costs) {
+                                if (localVitalCur(vital) < amount) lowCost = true;
+                            }
+                        }
+                    }
+                    if (auto cdIt = worldState.skillCooldownUntilMs.find(sid); sid > 0 && cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) {
+                        cdSec = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                    }
+                    if (s == 4) {
+                        if (isTerm) drawTouchCircleBtn(c, 10, 48, 66, 103, 232, 249, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false);
+                        else drawTouchCircleBtn(c, 28, 94, 112, 136, 216, 232, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false);
+                    } else {
+                        if (isTerm) drawTouchCircleBtn(c, 18, 28, 64, 56, 232, 249, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false);
+                        else drawTouchCircleBtn(c, 62, 38, 102, 201, 164, 100, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false);
+                    }
+                }
+
+                // Context button (TALK / SHOP / LOOT / USE / TGT)
+                if (touchLayout.context.visible) {
+                    Uint8 fr = 32, fg = 98, fb = 64, rr = 138, rg = 230, rb = 176;
+                    std::string lbl = "USE";
+                    bool cross = false, glow = false;
+                    if (touchCtx == "tgt") {
+                        lbl = "TGT"; cross = true; glow = !selectedTargetId.empty();
+                        fr = 126; fg = 82; fb = 24;
+                        rr = glow ? 255 : 240; rg = glow ? 106 : 192; rb = glow ? 90 : 96;
+                    } else if (touchCtx == "talk") {
+                        lbl = "TALK"; fr = 14; fg = 92; fb = 114; rr = 103; rg = 232; rb = 249;
+                    } else if (touchCtx == "shop") {
+                        lbl = "SHOP"; fr = 122; fg = 88; fb = 18; rr = 250; rg = 204; rb = 21;
+                    } else if (touchCtx == "loot") {
+                        lbl = "LOOT"; fr = 24; fg = 110; fb = 64; rr = 74; rg = 222; rb = 128;
+                    }
+                    drawTouchCircleBtn(touchLayout.context, fr, fg, fb, rr, rg, rb, 0, lbl, 0, 0, false, -1, cross, glow);
+                }
+
+                // Quick Potion / Slot 1 button
+                if (touchLayout.potion.visible && !worldState.hotbar.empty()) {
+                    const auto& hs = worldState.hotbar[0];
+                    int potIcon = 0, potCnt = -1, potCd = 0;
+                    if (hs.type == "ITEM" && hs.targetId > 0) {
+                        if (auto iit = itemCatalog.find(hs.targetId); iit != itemCatalog.end()) potIcon = iit->second.iconId;
+                        potCnt = worldState.countItem(hs.targetId);
+                    } else if (hs.type == "SPELL" && hs.targetId > 0) {
+                        if (auto sit = spellCatalog.find(hs.targetId); sit != spellCatalog.end()) potIcon = sit->second.iconId;
+                        if (auto cdIt = worldState.spellCooldownUntilMs.find(hs.targetId); cdIt != worldState.spellCooldownUntilMs.end() && cdIt->second > nowMs) {
+                            potCd = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                        }
+                    }
+                    if (potIcon > 0) {
+                        if (isTerm) drawTouchCircleBtn(touchLayout.potion, 54, 16, 30, 251, 113, 133, potIcon, "", potCd, 0, false, potCnt, false, false);
+                        else drawTouchCircleBtn(touchLayout.potion, 108, 30, 42, 226, 144, 136, potIcon, "", potCd, 0, false, potCnt, false, false);
+                    }
+                }
+
+                // Top-right Menu button
+                {
+                    const SDL_FRect mr{touchLayout.menuBtn.x, touchLayout.menuBtn.y, touchLayout.menuBtn.w, touchLayout.menuBtn.h};
+                    render::ui::drawFantasyPanel(renderer, mr, isTerm ? 8 : 18, isTerm ? 20 : 24, isTerm ? 38 : 38, 232, false);
+                    const float mw = measureUiText("Menu");
+                    SDL_SetRenderDrawColor(renderer, isTerm ? 224 : 246, isTerm ? 247 : 231, isTerm ? 255 : 193, 255);
+                    drawScaledDebugText(renderer, mr.x + (mr.w - mw) * 0.5f, mr.y + (mr.h - 10.0f) * 0.5f, 1.0f, "Menu");
+                }
+
+                // Slide-down Menu Drawer
+                if (touchState.menuOpen) {
+                    const auto drawer = ui::computeTouchMenuDrawer(touchLayout, static_cast<float>(sh), touchMenuRows);
+                    const SDL_FRect dp{drawer.panel.x, drawer.panel.y, drawer.panel.w, drawer.panel.h};
+                    render::ui::drawFantasyPanel(renderer, dp, 6, 12, 20, 242, false);
+                    for (std::size_t ri = 0; ri < touchMenuRows.size(); ++ri) {
+                        const auto& row = touchMenuRows[ri];
+                        const auto& rr = drawer.rowRects[ri];
+                        if (rr.y + rr.h > dp.y + dp.h - 2.0f) continue;
+                        if (row.isHeader) {
+                            SDL_SetRenderDrawColor(renderer, 103, 232, 249, 200);
+                            drawScaledDebugText(renderer, rr.x + 6.0f, rr.y + 5.0f, 0.85f, row.label);
+                        } else {
+                            const SDL_FRect rRect{rr.x, rr.y, rr.w, rr.h};
+                            if (row.isDanger) {
+                                render::ui::drawFantasyPanel(renderer, rRect, 112, 30, 38, 232, false);
+                            } else {
+                                render::ui::drawFantasyPanel(renderer, rRect, 14, 24, 38, row.enabled ? 215 : 130, false);
+                            }
+                            SDL_SetRenderDrawColor(renderer, row.enabled ? 230 : 125, row.enabled ? 246 : 140, row.enabled ? 255 : 165, 255);
+                            drawScaledDebugText(renderer, rr.x + 10.0f, rr.y + (rr.h - 10.0f) * 0.5f, 0.95f, row.label);
+                        }
+                    }
+                }
+            }
+#endif
         }
 
         if (screen != ClientScreen::IN_WORLD) {
