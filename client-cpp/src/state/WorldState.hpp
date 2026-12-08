@@ -32,6 +32,8 @@ struct PlayerEntity {
     int castTotalTicks = 0;
     int castRemainingTicks = 0;
     float hitFlashSec = 0.0f;
+    float hitRecoilX = 0.0f;
+    float hitRecoilY = 0.0f;
     float dustTimerSec = 0.0f;
 };
 
@@ -50,6 +52,8 @@ struct NpcEntity {
     bool alive = true;
     bool moving = false;
     float hitFlashSec = 0.0f;
+    float hitRecoilX = 0.0f;
+    float hitRecoilY = 0.0f;
     int levelBonus = 0;
     std::string ownerId;
 };
@@ -98,6 +102,8 @@ struct ParticleEntry {
     float ageSec = 0.0f;
     float durationSec = 0.45f;
     float gravity = 0.0f;
+    bool additive = false;
+    bool streak = false;
 };
 
 struct ChatLogEntry {
@@ -146,6 +152,8 @@ struct ActiveAnimationEntry {
     int animationId = 0;
     float ageSec = 0.0f;
     float durationSec = 0.6f;
+    float angleDeg = 0.0f;
+    bool additive = true;
 };
 
 struct ActivePictureOverlay {
@@ -234,6 +242,7 @@ public:
     std::vector<ActiveAnimationEntry> activeAnimations;
     float pendingShake = 0.0f;
     float pendingHitStopSec = 0.0f;
+    bool pendingGlitchBurst = false;
     std::uint32_t fxSeed = 0x51A7BEEFu;
     std::deque<ToastEntry> toasts;
     std::vector<std::string> pendingSounds;
@@ -281,7 +290,9 @@ public:
         float speed,
         float duration,
         float size = 3.0f,
-        float gravity = 0.0f
+        float gravity = 0.0f,
+        bool additive = false,
+        bool streak = false
     );
 
     const PlayerEntity* localPlayer() const;

@@ -246,7 +246,8 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 pendingShake = std::max(pendingShake, 3.5f);
             } else if (hadSelf && msg.hp < prevHp && !msg.isGhost) {
                 pe.hitFlashSec = 0.16f;
-                spawnBurst(pe.visX + 0.5f, pe.visY + 0.45f, 6, 245, 72, 72, 2.0f, 0.36f, 3.0f, 3.5f);
+                pe.hitRecoilY = 2.5f;
+                spawnBurst(pe.visX + 0.5f, pe.visY + 0.45f, 6, 245, 72, 72, 2.0f, 0.36f, 3.0f, 3.5f, true, true);
                 pendingShake = std::max(pendingShake, 4.5f);
             }
         } else if constexpr (std::is_same_v<T, protocol::PlayerUpdatedPacket>) {
@@ -274,8 +275,9 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             pe.paperdollLayers = sp.paperdollLayers;
             if (!isNew && sp.hp < prevHp && !sp.isGhost) {
                 pe.hitFlashSec = 0.16f;
+                pe.hitRecoilY = 2.5f;
                 if (sp.characterId == localCharacterId) {
-                    spawnBurst(pe.visX + 0.5f, pe.visY + 0.45f, 6, 245, 72, 72, 2.0f, 0.36f, 3.0f, 3.5f);
+                    spawnBurst(pe.visX + 0.5f, pe.visY + 0.45f, 6, 245, 72, 72, 2.0f, 0.36f, 3.0f, 3.5f, true, true);
                     pendingShake = std::max(pendingShake, 4.5f);
                 }
             }
@@ -310,12 +312,22 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             if (!isNew && wasAlive) {
                 if (sn.alive && sn.hp < prevHp) {
                     ne.hitFlashSec = 0.14f;
-                    spawnBurst(ne.visX + 0.5f, ne.visY + 0.45f, 7, 255, 212, 118, 2.4f, 0.34f, 3.0f, 4.0f);
+                    if (const PlayerEntity* lp = localPlayer()) {
+                        const float dx = ne.visX - lp->visX, dy = ne.visY - lp->visY;
+                        const float d = std::hypot(dx, dy);
+                        if (d > 0.05f) {
+                            ne.hitRecoilX = (dx / d) * 3.5f;
+                            ne.hitRecoilY = (dy / d) * 3.5f;
+                        } else {
+                            ne.hitRecoilY = -3.0f;
+                        }
+                    }
+                    spawnBurst(ne.visX + 0.5f, ne.visY + 0.45f, 7, 255, 212, 118, 2.4f, 0.34f, 3.0f, 4.0f, true, true);
                     if (prevHp - sn.hp >= std::max(15, ne.maxHp / 4)) {
                         pendingShake = std::max(pendingShake, 3.0f);
                     }
                 } else if (!sn.alive) {
-                    spawnBurst(ne.visX + 0.5f, ne.visY + 0.5f, 16, 235, 195, 130, 2.8f, 0.55f, 3.5f, 2.2f);
+                    spawnBurst(ne.visX + 0.5f, ne.visY + 0.5f, 16, 235, 195, 130, 2.8f, 0.55f, 3.5f, 2.2f, true, true);
                     pendingHitStopSec = std::max(pendingHitStopSec, 0.035f);
                     pendingShake = std::max(pendingShake, 4.0f);
                 }
@@ -364,6 +376,42 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 const bool crit = (msg.text.find('!') != std::string::npos || msg.text.find("CRIT") != std::string::npos);
                 if (!msg.text.empty() && msg.text[0] == '-') {
                     pendingSounds.push_back(crit ? "crit" : "hit");
+                    if (crit) {
+                        pendingHitStopSec = std::max(pendingHitStopSec, 0.025f);
+                        pendingShake = std::max(pendingShake, 3.5f);
+                        spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.45f,
+                                   10, 255, 238, 135, 3.2f, 0.36f, 3.2f, 2.0f, true, true);
+                    }
+                }
+                const float txPx = (static_cast<float>(msg.tileX) + 0.5f) * 32.0f;
+                const float tyPx = (static_cast<float>(msg.tileY) + 0.5f) * 32.0f;
+                if (msg.text == "REWRITTEN") {
+                    float lxPx = txPx, lyPx = tyPx;
+                    if (auto lit = players.find(localCharacterId); lit != players.end()) {
+                        lxPx = (lit->second.visX + 0.5f) * 32.0f;
+                        lyPx = (lit->second.visY + 0.4f) * 32.0f;
+                    }
+                    skillEffects.push_back(SkillEffectEntry{"TETHER", lxPx, lyPx, txPx, tyPx, 24.0f, 0.0f, 0.42f});
+                    spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.4f,
+                               12, 34, 211, 238, 2.6f, 0.42f, 3.6f, -1.2f);
+                    spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.4f,
+                               8, 232, 121, 249, 2.4f, 0.38f, 3.0f, -1.0f);
+                    pendingHitStopSec = std::max(pendingHitStopSec, 0.045f);
+                    pendingShake = std::max(pendingShake, 4.5f);
+                    pendingGlitchBurst = true;
+                } else if (msg.text.rfind("LINK", 0) == 0) {
+                    skillEffects.push_back(SkillEffectEntry{"LINK_RING", txPx, tyPx, txPx, tyPx, 28.0f, 0.0f, 0.36f});
+                    spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.5f,
+                               8, 232, 121, 249, 2.4f, 0.35f, 3.2f, -0.5f);
+                } else if (msg.text == "FINISHER" || msg.text == "PARTY FINISHER") {
+                    skillEffects.push_back(SkillEffectEntry{"FINISHER_BURST", txPx, tyPx, txPx, tyPx, 96.0f, 0.0f, 0.55f});
+                    spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.5f,
+                               20, 232, 121, 249, 3.0f, 0.52f, 5.5f, -0.8f);
+                    spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.5f,
+                               14, 34, 211, 238, 2.8f, 0.48f, 4.8f, -0.8f);
+                    pendingHitStopSec = std::max(pendingHitStopSec, 0.06f);
+                    pendingShake = std::max(pendingShake, 6.0f);
+                    pendingGlitchBurst = true;
                 }
                 floatingTexts.push_back(FloatingTextEntry{
                     static_cast<float>(msg.tileX),
@@ -519,7 +567,46 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
         } else if constexpr (std::is_same_v<T, protocol::TriggerAnimationPacket>) {
             if (!msg.soundId.empty()) pendingSounds.push_back(msg.soundId);
             if ((msg.mapId == 0 || msg.mapId == activeMapId) && msg.animationId > 0) {
-                activeAnimations.push_back(ActiveAnimationEntry{msg.tileX, msg.tileY, msg.animationId, 0.0f, 0.6f});
+                float angleDeg = 0.0f;
+                const PlayerEntity* bestAttacker = nullptr;
+                float bestDist = 4.5f;
+                if (auto lit = players.find(localCharacterId); lit != players.end()) {
+                    const float d = std::hypot(static_cast<float>(msg.tileX) - lit->second.visX,
+                                               static_cast<float>(msg.tileY) - lit->second.visY);
+                    if (d < bestDist && lit->second.attackUntilMs >= nowMs) {
+                        bestAttacker = &lit->second;
+                        bestDist = d;
+                    }
+                }
+                if (!bestAttacker) {
+                    for (const auto& [_, pe] : players) {
+                        if (pe.attackUntilMs < nowMs) continue;
+                        const float d = std::hypot(static_cast<float>(msg.tileX) - pe.visX,
+                                                   static_cast<float>(msg.tileY) - pe.visY);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            bestAttacker = &pe;
+                        }
+                    }
+                }
+                if (bestAttacker) {
+                    const float dx = static_cast<float>(msg.tileX) - bestAttacker->visX;
+                    const float dy = static_cast<float>(msg.tileY) - bestAttacker->visY;
+                    if (std::hypot(dx, dy) > 0.25f) {
+                        angleDeg = std::atan2(dy, dx) * (180.0f / 3.14159265f);
+                    } else {
+                        switch (protocol::primaryCardinal(bestAttacker->direction)) {
+                            case protocol::Direction::RIGHT: angleDeg = 0.0f; break;
+                            case protocol::Direction::DOWN: angleDeg = 90.0f; break;
+                            case protocol::Direction::LEFT: angleDeg = 180.0f; break;
+                            case protocol::Direction::UP: angleDeg = 270.0f; break;
+                            default: angleDeg = 0.0f; break;
+                        }
+                    }
+                }
+                activeAnimations.push_back(ActiveAnimationEntry{
+                    msg.tileX, msg.tileY, msg.animationId, 0.0f, 0.6f, angleDeg, true
+                });
             }
         } else if constexpr (std::is_same_v<T, protocol::BossTelegraphPacket>) {
             if (msg.mapId == 0 || msg.mapId == activeMapId) {
@@ -626,6 +713,14 @@ void WorldState::stepInterpolation(float dt) {
 
     for (auto& [id, pe] : players) {
         if (pe.hitFlashSec > 0.0f) pe.hitFlashSec = std::max(0.0f, pe.hitFlashSec - dt);
+        if (std::abs(pe.hitRecoilX) > 0.01f || std::abs(pe.hitRecoilY) > 0.01f) {
+            const float decay = std::max(0.0f, 1.0f - dt * 18.0f);
+            pe.hitRecoilX *= decay;
+            pe.hitRecoilY *= decay;
+        } else {
+            pe.hitRecoilX = 0.0f;
+            pe.hitRecoilY = 0.0f;
+        }
         if (pe.moving) {
             pe.dustTimerSec += dt;
             if (pe.dustTimerSec >= 0.26f) {
@@ -640,6 +735,14 @@ void WorldState::stepInterpolation(float dt) {
     }
     for (auto& [_, ne] : npcs) {
         if (ne.hitFlashSec > 0.0f) ne.hitFlashSec = std::max(0.0f, ne.hitFlashSec - dt);
+        if (std::abs(ne.hitRecoilX) > 0.01f || std::abs(ne.hitRecoilY) > 0.01f) {
+            const float decay = std::max(0.0f, 1.0f - dt * 18.0f);
+            ne.hitRecoilX *= decay;
+            ne.hitRecoilY *= decay;
+        } else {
+            ne.hitRecoilX = 0.0f;
+            ne.hitRecoilY = 0.0f;
+        }
         advanceLinear(ne.visX, ne.visY, ne.targetX, ne.targetY, ne.moving);
     }
     for (auto& [_, sm] : seamMotion) {
@@ -754,7 +857,9 @@ void WorldState::spawnBurst(
     float speed,
     float duration,
     float size,
-    float gravity
+    float gravity,
+    bool additive,
+    bool streak
 ) {
     for (int i = 0; i < count; ++i) {
         if (particles.size() >= 220) {
@@ -775,7 +880,9 @@ void WorldState::spawnBurst(
             b,
             0.0f,
             duration,
-            gravity
+            gravity,
+            additive,
+            streak
         });
     }
 }

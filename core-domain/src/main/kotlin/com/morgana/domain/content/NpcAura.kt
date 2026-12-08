@@ -25,7 +25,8 @@ data class NpcAura(
     companion object {
         const val STYLE_GLYPH_RINGS = "glyph_rings"
         const val STYLE_HALO = "halo"
-        val STYLES = listOf(STYLE_GLYPH_RINGS, STYLE_HALO)
+        const val STYLE_PORTAL_GATE = "portal_gate"
+        val STYLES = listOf(STYLE_GLYPH_RINGS, STYLE_HALO, STYLE_PORTAL_GATE)
         val RADIUS = 8..256
         val RINGS = 1..4
         val GLYPHS = 3..48

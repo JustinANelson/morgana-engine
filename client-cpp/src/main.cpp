@@ -2606,6 +2606,10 @@ struct AppContext {
                 triggerRumble(38000, 26000, 140);
                 worldState.pendingHitStopSec = 0.0f;
             }
+            if (worldState.pendingGlitchBurst) {
+                glitchBurstStartMs = nowMs;
+                worldState.pendingGlitchBurst = false;
+            }
             float visualDt = dt;
             if (hitStopRemainingSec > 0.0f) {
                 hitStopRemainingSec = std::max(0.0f, hitStopRemainingSec - dt);
@@ -5572,6 +5576,8 @@ struct AppContext {
                         inParty = std::find(mem.begin(), mem.end(), id) != mem.end();
                     }
                     entities.back().nameKind = isLocal ? render::NameKind::SELF : inParty ? render::NameKind::PARTY : render::NameKind::OTHER_PLAYER;
+                    entities.back().hitRecoilX = pe.hitRecoilX;
+                    entities.back().hitRecoilY = pe.hitRecoilY;
                 }
                 std::unordered_set<std::string> nextLiveCorrupted;
                 for (const auto& [nid, ne] : worldState.npcs) {
@@ -5599,6 +5605,8 @@ struct AppContext {
                     });
                     entities.back().aura = npcAura(ne.npcId);
                     entities.back().corrupted = isCorr;
+                    entities.back().hitRecoilX = ne.hitRecoilX;
+                    entities.back().hitRecoilY = ne.hitRecoilY;
                 }
                 liveCorruptedIds = std::move(nextLiveCorrupted);
                 for (const auto& sm : worldState.seamMaps) {
@@ -5714,7 +5722,15 @@ struct AppContext {
                 if (elapsed >= render::mapTransitionDurationMs(style)) {
                     mapTransitionStartMs = 0;
                 } else {
-                    render::drawMapTransition(renderer, style, elapsed, static_cast<float>(sw), static_cast<float>(sh));
+                    std::uint8_t tr = 60, tg = 170, tb = 230;
+                    if (!map.motesStyle.empty() && !map.motesColorHex.empty()) {
+                        const auto ms = render::moteStyleFrom(map.motesStyle, map.motesColorHex, 0.5f);
+                        tr = ms.r; tg = ms.g; tb = ms.b;
+                    } else if (map.grade && !map.gradeKeyHex.empty()) {
+                        const auto ms = render::moteStyleFrom("data", map.gradeKeyHex, 0.5f);
+                        tr = ms.r; tg = ms.g; tb = ms.b;
+                    }
+                    render::drawMapTransition(renderer, style, elapsed, static_cast<float>(sw), static_cast<float>(sh), tr, tg, tb);
                 }
             }
 

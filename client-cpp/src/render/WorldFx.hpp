@@ -8,7 +8,7 @@ namespace morgana::render {
 
 /** An NPC's ground light (`aura` on the NPC definition). style 0 = none. */
 struct AuraStyle {
-    enum Kind { NONE = 0, GLYPH_RINGS = 1, HALO = 2 };
+    enum Kind { NONE = 0, GLYPH_RINGS = 1, HALO = 2, PORTAL_GATE = 3 };
     int kind = NONE;
     std::uint8_t r = 127, g = 212, b = 255;
     float radius = 40.0f; // world pixels

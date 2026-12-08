@@ -1079,37 +1079,106 @@ void MapRenderer::renderFlat(
 
     // Auras: glyph rings and halos on the ground under landmark NPCs (they lean back with the ground when tilted).
     {
+        ensureGlowTexture(renderer);
         std::vector<AuraSegment> segs;
         for (const RenderEntity& e : entities) {
             if (e.aura.kind == AuraStyle::NONE) continue;
             const float cx = (e.tileX + 0.5f) * ts, cy = (e.tileY + 0.75f) * ts;
             if (cx + e.aura.radius < camX || cx - e.aura.radius > camX + viewWorldW ||
                 cy + e.aura.radius < camY || cy - e.aura.radius > camY + viewWorldH) continue;
+            if (glowTexture_ && (e.aura.kind == AuraStyle::GLYPH_RINGS || e.aura.kind == AuraStyle::PORTAL_GATE)) {
+                const float pulse = 0.85f + 0.15f * std::sin(static_cast<float>(nowMs) * 0.003f);
+                const float rad = e.aura.radius * (e.aura.kind == AuraStyle::PORTAL_GATE ? 2.1f : 1.45f) * scale * pulse;
+                const float gx = (cx - camX) * scale;
+                const float gy = (cy - camY) * scale;
+                SDL_SetTextureColorMod(glowTexture_, e.aura.r, e.aura.g, e.aura.b);
+                SDL_SetTextureAlphaMod(glowTexture_, e.aura.kind == AuraStyle::PORTAL_GATE ? 130 : 80);
+                SDL_FRect gDst{gx - rad, gy - rad * 0.75f, rad * 2.0f, rad * 1.5f};
+                SDL_RenderTexture(renderer, glowTexture_, nullptr, &gDst);
+                SDL_SetTextureColorMod(glowTexture_, 255, 255, 255);
+                SDL_SetTextureAlphaMod(glowTexture_, 255);
+            }
+            if (e.aura.kind == AuraStyle::PORTAL_GATE) {
+                AuraStyle groundHalo = e.aura;
+                groundHalo.kind = AuraStyle::HALO;
+                segs.clear();
+                auraSegments(groundHalo, cx, cy, nowMs, segs);
+                drawAuraSegments(renderer, groundHalo, segs, camX, camY, scale, std::max(1.0f, scale * 0.9f));
+                continue;
+            }
             segs.clear();
             auraSegments(e.aura, cx, cy, nowMs, segs);
             drawAuraSegments(renderer, e.aura, segs, camX, camY, scale, std::max(1.0f, scale * 0.9f));
         }
     }
 
-    // Boss telegraphs (pulsing red danger zones under entities)
+    // Boss telegraphs (terminal-style circular danger zones with scanline fill, expanding inner ring & corner brackets)
     if (extras.bossTelegraphs && !extras.bossTelegraphs->empty()) {
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         for (const auto& bt : *extras.bossTelegraphs) {
             const float progress = std::clamp(bt.ageSec / std::max(0.05f, bt.durationSec), 0.0f, 1.0f);
-            const float side = static_cast<float>(bt.radius * 2 + 1) * ts * scale;
-            const float bx = std::round((static_cast<float>(bt.centerX - bt.radius) * ts - camX) * scale);
-            const float by = std::round((static_cast<float>(bt.centerY - bt.radius) * ts - camY) * scale);
-            SDL_FRect outer{bx, by, side, side};
-            SDL_SetRenderDrawColor(renderer, 220, 42, 42, 55);
-            SDL_RenderFillRect(renderer, &outer);
-            const float innerSide = side * progress;
-            SDL_FRect inner{bx + (side - innerSide) * 0.5f, by + (side - innerSide) * 0.5f, innerSide, innerSide};
-            SDL_SetRenderDrawColor(renderer, 245, 68, 52, 95);
-            SDL_RenderFillRect(renderer, &inner);
-            SDL_SetRenderDrawColor(renderer, 255, 110, 90, 220);
-            SDL_RenderRect(renderer, &outer);
+            const float cx = ((static_cast<float>(bt.centerX) + 0.5f) * ts - camX) * scale;
+            const float cy = ((static_cast<float>(bt.centerY) + 0.5f) * ts - camY) * scale;
+            const float outerR = (static_cast<float>(bt.radius) + 0.5f) * ts * scale;
+            const bool imminent = progress >= 0.85f;
+            const float flash = imminent ? (0.5f + 0.5f * std::sin(progress * 60.0f)) : 0.0f;
+
+            constexpr int kSegs = 24;
+            std::vector<SDL_Vertex> fVerts;
+            std::vector<int> fIdx;
+            fVerts.reserve(kSegs + 2);
+            fIdx.reserve(kSegs * 3);
+            const SDL_FColor centerC{0.92f, 0.15f + 0.3f * flash, 0.15f + 0.3f * flash, 0.14f + 0.10f * flash};
+            const SDL_FColor edgeC{0.96f, 0.22f + 0.35f * flash, 0.20f + 0.35f * flash, 0.28f + 0.18f * flash};
+            fVerts.push_back(SDL_Vertex{{cx, cy}, centerC, {0, 0}});
+            for (int i = 0; i <= kSegs; ++i) {
+                const float a = static_cast<float>(i) * 6.2831853f / kSegs;
+                fVerts.push_back(SDL_Vertex{{cx + std::cos(a) * outerR, cy + std::sin(a) * outerR}, edgeC, {0, 0}});
+                if (i > 0) fIdx.insert(fIdx.end(), {0, i, i + 1});
+            }
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_RenderGeometry(renderer, nullptr, fVerts.data(), static_cast<int>(fVerts.size()), fIdx.data(), static_cast<int>(fIdx.size()));
+
+            // Expanding inner charge ring + outer rim (additive)
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+            auto drawRingQuads = [&](float r, float halfW, const SDL_FColor& col) {
+                if (r <= 1.0f) return;
+                std::vector<SDL_Vertex> rVerts;
+                std::vector<int> rIdx;
+                rVerts.reserve((kSegs + 1) * 2);
+                rIdx.reserve(kSegs * 6);
+                const float rIn = std::max(0.5f, r - halfW);
+                const float rOut = r + halfW;
+                for (int i = 0; i <= kSegs; ++i) {
+                    const float a = static_cast<float>(i) * 6.2831853f / kSegs;
+                    const float ca = std::cos(a), sa = std::sin(a);
+                    rVerts.push_back(SDL_Vertex{{cx + ca * rOut, cy + sa * rOut}, col, {0, 0}});
+                    rVerts.push_back(SDL_Vertex{{cx + ca * rIn, cy + sa * rIn}, col, {0, 0}});
+                    if (i > 0) {
+                        const int b = (i - 1) * 2;
+                        rIdx.insert(rIdx.end(), {b, b + 2, b + 3, b, b + 3, b + 1});
+                    }
+                }
+                SDL_RenderGeometry(renderer, nullptr, rVerts.data(), static_cast<int>(rVerts.size()), rIdx.data(), static_cast<int>(rIdx.size()));
+            };
+            drawRingQuads(outerR, 1.5f * scale, SDL_FColor{1.0f, 0.35f + 0.5f * flash, 0.3f + 0.5f * flash, 0.78f});
+            drawRingQuads(outerR * progress, 2.0f * scale, SDL_FColor{1.0f, 0.55f + 0.45f * flash, 0.45f + 0.55f * flash, 0.85f});
+
+            // Terminal corner brackets around the danger bounding box
+            const float bx = cx - outerR, by = cy - outerR, side = outerR * 2.0f;
+            const float arm = std::min(12.0f * scale, outerR * 0.35f);
+            const float thk = std::max(1.5f, 1.5f * scale);
+            SDL_SetRenderDrawColor(renderer, 255, static_cast<Uint8>(110 + 135 * flash), static_cast<Uint8>(95 + 145 * flash), 210);
+            SDL_FRect br[8] = {
+                {bx, by, arm, thk}, {bx, by, thk, arm},
+                {bx + side - arm, by, arm, thk}, {bx + side - thk, by, thk, arm},
+                {bx, by + side - thk, arm, thk}, {bx, by + side - arm, thk, arm},
+                {bx + side - arm, by + side - thk, arm, thk}, {bx + side - thk, by + side - arm, thk, arm}
+            };
+            SDL_RenderFillRects(renderer, br, 8);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+
             if (!bt.label.empty()) {
-                drawMapText(renderer, extras.font, bx + 6.0f, by + 6.0f, bt.label, 255, 220, 210, 255);
+                drawMapText(renderer, extras.font, cx - outerR * 0.5f, cy - outerR + 6.0f * scale, bt.label, 255, 225, 215, 255);
             }
         }
     }
@@ -1298,7 +1367,8 @@ void MapRenderer::renderFlat(
             footY = sy / (k * scale);
         }
 
-        if (shadowTexture_) {
+        const bool isPortalGate = (e->aura.kind == AuraStyle::PORTAL_GATE);
+        if (shadowTexture_ && !isPortalGate) {
             SDL_FRect shDst{
                 std::round((footX - 14.0f) * scale),
                 std::round((footY - 7.0f) * scale),
@@ -1366,11 +1436,20 @@ void MapRenderer::renderFlat(
             col = static_cast<int>((nowMs / 260) % static_cast<std::uint64_t>(std::max(1, spriteProfile.idleFrames)));
         }
 
-        if (SDL_Texture* tex = getOrComposeEntityFrame(spriteProfile, *e, col)) {
+        if (isPortalGate) {
+            drawPortalGateVortex(
+                renderer, e->aura,
+                footX * scale,
+                (footY - e->aura.radius * 1.35f) * scale,
+                e->aura.radius * 0.82f * scale,
+                e->aura.radius * 1.05f * scale,
+                nowMs, scale
+            );
+        } else if (SDL_Texture* tex = getOrComposeEntityFrame(spriteProfile, *e, col)) {
             if (e->isGhost) SDL_SetTextureAlphaMod(tex, 125);
             SDL_FRect dst{
-                std::round((footX - cw * 0.5f) * scale),
-                std::round((footY - ch) * scale),
+                std::round((footX - cw * 0.5f + e->hitRecoilX) * scale),
+                std::round((footY - ch + e->hitRecoilY) * scale),
                 cw * scale,
                 ch * scale
             };
@@ -1438,27 +1517,85 @@ void MapRenderer::renderFlat(
                 }
             }
             if (e->isGhost) SDL_SetTextureAlphaMod(tex, 255);
+
+            // Rewrite-ready lock-on indicator on weakened Corrupted monsters (<= 25% HP).
+            if (e->corrupted && !e->isGhost && e->maxHp > 0 && (e->hp * 100 <= e->maxHp * 25)) {
+                const float pulse = 0.55f + 0.45f * std::sin(static_cast<float>(nowMs) * 0.011f);
+                const float expand = (1.0f - pulse) * 3.0f * scale;
+                const float bx0 = dst.x + dst.w * 0.14f - expand;
+                const float by0 = dst.y + dst.h * 0.18f - expand;
+                const float bx1 = dst.x + dst.w * 0.86f + expand;
+                const float by1 = dst.y + dst.h * 0.94f + expand;
+                const float arm = 6.0f * scale;
+                const float thk = std::max(1.5f, 1.5f * scale);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawColor(renderer, 34, 211, 238, static_cast<Uint8>(175.0f + 75.0f * pulse));
+                SDL_FRect brackets[8] = {
+                    {bx0, by0, arm, thk}, {bx0, by0, thk, arm},
+                    {bx1 - arm, by0, arm, thk}, {bx1 - thk, by0, thk, arm},
+                    {bx0, by1 - thk, arm, thk}, {bx0, by1 - arm, thk, arm},
+                    {bx1 - arm, by1 - thk, arm, thk}, {bx1 - thk, by1 - arm, thk, arm}
+                };
+                SDL_RenderFillRects(renderer, brackets, 8);
+                // Pulsing cyan diamond pip above the sprite
+                const float dx = (bx0 + bx1) * 0.5f;
+                const float dy = by0 - 5.0f * scale;
+                const float dr = 3.5f * scale * (0.85f + 0.25f * pulse);
+                const SDL_FColor dc{0.13f, 0.83f, 0.93f, 0.75f + 0.25f * pulse};
+                SDL_Vertex dVerts[4] = {
+                    {{dx, dy - dr}, dc, {0, 0}},
+                    {{dx + dr, dy}, dc, {0, 0}},
+                    {{dx, dy + dr}, dc, {0, 0}},
+                    {{dx - dr, dy}, dc, {0, 0}}
+                };
+                const int dIdx[6] = {0, 1, 2, 0, 2, 3};
+                SDL_RenderGeometry(renderer, nullptr, dVerts, 4, dIdx, 6);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            }
         }
 
         if (e->attacking) {
             const std::uint64_t elapsed = (nowMs >= e->attackStartMs) ? (nowMs - e->attackStartMs) : 0ULL;
-            const float prog = std::clamp(static_cast<float>(elapsed) / 360.0f, 0.0f, 1.0f);
-            const Uint8 slashAlpha = static_cast<Uint8>(210.0f * (1.0f - prog));
-            float ox = 0.0f, oy = 0.0f;
-            switch (protocol::primaryCardinal(e->direction)) {
-                case protocol::Direction::UP: oy = -18.0f; break;
-                case protocol::Direction::DOWN: oy = 6.0f; break;
-                case protocol::Direction::LEFT: ox = -18.0f; oy = -8.0f; break;
-                case protocol::Direction::RIGHT: ox = 18.0f; oy = -8.0f; break;
-                default: break;
+            const float prog = std::clamp(static_cast<float>(elapsed) / 260.0f, 0.0f, 1.0f);
+            if (prog < 1.0f) {
+                float baseAng = 0.0f;
+                switch (protocol::primaryCardinal(e->direction)) {
+                    case protocol::Direction::RIGHT: baseAng = 0.0f; break;
+                    case protocol::Direction::DOWN:  baseAng = 1.5707963f; break;
+                    case protocol::Direction::LEFT:  baseAng = 3.1415926f; break;
+                    case protocol::Direction::UP:    baseAng = -1.5707963f; break;
+                    default: break;
+                }
+                const float cx = (footX + std::cos(baseAng) * 6.0f) * scale;
+                const float cy = (footY - 14.0f + std::sin(baseAng) * 6.0f) * scale;
+                const float rOuter = (15.0f + prog * 5.0f) * scale;
+                const float sweep = 1.85f;
+                const float headAng = baseAng - sweep * 0.5f + sweep * prog;
+                const float tailAng = headAng - 1.05f * (1.0f - prog * 0.35f);
+                constexpr int kSegs = 6;
+                std::vector<SDL_Vertex> sVerts;
+                std::vector<int> sIdx;
+                sVerts.reserve((kSegs + 1) * 2);
+                sIdx.reserve(kSegs * 6);
+                const float fade = (1.0f - prog);
+                for (int i = 0; i <= kSegs; ++i) {
+                    const float t = static_cast<float>(i) / kSegs;
+                    const float ang = tailAng + (headAng - tailAng) * t;
+                    const float thick = (1.5f + 4.5f * std::sin(t * 3.14159f * 0.65f)) * scale * (1.0f - prog * 0.4f);
+                    const float ca = std::cos(ang), sa = std::sin(ang);
+                    const float alpha = fade * (0.2f + 0.8f * t);
+                    const SDL_FColor col{0.65f + 0.35f * t, 0.92f + 0.08f * t, 1.0f, alpha * 0.72f};
+                    sVerts.push_back(SDL_Vertex{SDL_FPoint{cx + ca * rOuter, cy + sa * rOuter}, col, SDL_FPoint{0, 0}});
+                    sVerts.push_back(SDL_Vertex{SDL_FPoint{cx + ca * (rOuter - thick), cy + sa * (rOuter - thick)}, col, SDL_FPoint{0, 0}});
+                    if (i > 0) {
+                        const int b = (i - 1) * 2;
+                        sIdx.insert(sIdx.end(), {b, b + 2, b + 3, b, b + 3, b + 1});
+                    }
+                }
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_RenderGeometry(renderer, nullptr, sVerts.data(), static_cast<int>(sVerts.size()), sIdx.data(), static_cast<int>(sIdx.size()));
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             }
-            const float sx = std::round((footX + ox) * scale);
-            const float sy = std::round((footY - 16.0f + oy) * scale);
-            const float sz = 14.0f * scale;
-            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 255, 225, 130, slashAlpha);
-            SDL_FRect slashR{sx - sz * 0.5f, sy - sz * 0.5f, sz, sz};
-            SDL_RenderRect(renderer, &slashR);
         }
 
         const bool isTarget = !extras.selectedTargetId.empty() && e->id == extras.selectedTargetId;
@@ -1673,6 +1810,45 @@ void MapRenderer::renderFlat(
             SDL_FRect d{cx - sz * 0.5f, cy - sz * 0.5f, sz, sz};
             SDL_RenderFillRect(renderer, &d);
         };
+        auto drawAdditiveQuadSeg = [&](float x0, float y0, float x1, float y1, float halfW,
+                                       float cr, float cg, float cb, float ca) {
+            const float dx = x1 - x0, dy = y1 - y0;
+            const float len = std::hypot(dx, dy);
+            if (len < 0.5f) return;
+            const float nx = -dy / len * halfW, ny = dx / len * halfW;
+            const SDL_FColor c{cr, cg, cb, ca};
+            SDL_Vertex v[4] = {
+                {{x0 + nx, y0 + ny}, c, {0, 0}},
+                {{x1 + nx, y1 + ny}, c, {0, 0}},
+                {{x1 - nx, y1 - ny}, c, {0, 0}},
+                {{x0 - nx, y0 - ny}, c, {0, 0}}
+            };
+            const int idx[6] = {0, 1, 2, 0, 2, 3};
+            SDL_RenderGeometry(renderer, nullptr, v, 4, idx, 6);
+        };
+        auto drawAdditiveRing = [&](float cx, float cy, float r, float halfW, int segs,
+                                    float cr, float cg, float cb, float ca) {
+            if (r <= 0.5f || segs < 4) return;
+            std::vector<SDL_Vertex> verts;
+            std::vector<int> idx;
+            verts.reserve(static_cast<std::size_t>(segs + 1) * 2);
+            idx.reserve(static_cast<std::size_t>(segs) * 6);
+            const SDL_FColor c{cr, cg, cb, ca};
+            const float step = 6.2831853f / static_cast<float>(segs);
+            const float rIn = std::max(0.5f, r - halfW);
+            const float rOut = r + halfW;
+            for (int i = 0; i <= segs; ++i) {
+                const float a = static_cast<float>(i) * step;
+                const float ca0 = std::cos(a), sa0 = std::sin(a);
+                verts.push_back(SDL_Vertex{{cx + ca0 * rOut, cy + sa0 * rOut}, c, {0, 0}});
+                verts.push_back(SDL_Vertex{{cx + ca0 * rIn, cy + sa0 * rIn}, c, {0, 0}});
+                if (i > 0) {
+                    const int b = (i - 1) * 2;
+                    idx.insert(idx.end(), {b, b + 2, b + 3, b, b + 3, b + 1});
+                }
+            }
+            SDL_RenderGeometry(renderer, nullptr, verts.data(), static_cast<int>(verts.size()), idx.data(), static_cast<int>(idx.size()));
+        };
         for (const auto& fx : *extras.skillEffects) {
             const float p = std::clamp(fx.ageSec / std::max(0.05f, fx.durationSec), 0.0f, 1.0f);
             const Uint8 alpha = static_cast<Uint8>(235.0f * (1.0f - p * 0.85f));
@@ -1718,14 +1894,16 @@ void MapRenderer::renderFlat(
                     }
                 }
             } else if (ef == "FROST_NOVA") {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                const float fade = 1.0f - p * 0.85f;
                 const float r = baseR * (0.25f + 0.75f * p);
-                drawCircleRing(fx2, fy2, r, 20, 125, 225, 255, alpha);
-                drawCircleRing(fx2, fy2, r * 0.7f, 16, 220, 248, 255, alpha);
-                SDL_SetRenderDrawColor(renderer, 175, 238, 255, alpha);
+                drawAdditiveRing(fx2, fy2, r, 2.2f * scale, 20, 0.49f, 0.88f, 1.0f, 0.85f * fade);
+                drawAdditiveRing(fx2, fy2, r * 0.7f, 1.4f * scale, 16, 0.86f, 0.97f, 1.0f, 0.75f * fade);
                 for (int i = 0; i < 8; ++i) {
                     const float a = static_cast<float>(i) * 0.785398f + p * 0.4f;
-                    SDL_RenderLine(renderer, fx2, fy2, fx2 + std::cos(a) * r, fy2 + std::sin(a) * r);
+                    drawAdditiveQuadSeg(fx2, fy2, fx2 + std::cos(a) * r, fy2 + std::sin(a) * r, 1.2f * scale, 0.68f, 0.93f, 1.0f, 0.7f * fade);
                 }
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "METEOR") {
                 drawCircleRing(fx2, fy2, baseR, 20, 255, 105, 45, alpha);
                 if (p < 0.55f) {
@@ -1736,10 +1914,14 @@ void MapRenderer::renderFlat(
                     drawDot(mx, my, 8.0f * scale, 255, 235, 140, 255);
                 } else {
                     const float boom = (p - 0.55f) / 0.45f;
-                    drawCircleRing(fx2, fy2, baseR * (0.3f + 0.9f * boom), 20, 255, 180, 70, alpha);
+                    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                    drawAdditiveRing(fx2, fy2, baseR * (0.3f + 0.9f * boom), 3.0f * scale, 20, 1.0f, 0.7f, 0.27f, 0.85f * (1.0f - boom));
+                    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
                     drawDot(fx2, fy2, 22.0f * scale * (1.0f - boom), 255, 140, 40, alpha);
                 }
             } else if (ef == "BOLT" || ef == "SHOCK" || ef == "ELECTRIFY") {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                const float fade = 1.0f - p * 0.85f;
                 const float dx = fx2 - fx1;
                 const float dy = fy2 - fy1;
                 const float len = std::max(1.0f, std::hypot(dx, dy));
@@ -1751,36 +1933,84 @@ void MapRenderer::renderFlat(
                     const float jit = (s < 5) ? std::sin(static_cast<float>(nowMs) * 0.04f + static_cast<float>(s) * 2.1f) * 9.0f * scale : 0.0f;
                     const float px1 = fx1 + dx * t + nx * jit;
                     const float py1 = fy1 + dy * t + ny * jit;
-                    SDL_SetRenderDrawColor(renderer, 110, 210, 255, alpha);
-                    SDL_RenderLine(renderer, px0, py0, px1, py1);
-                    SDL_SetRenderDrawColor(renderer, 245, 252, 255, alpha);
-                    SDL_RenderLine(renderer, px0 + 1.0f, py0, px1 + 1.0f, py1);
+                    drawAdditiveQuadSeg(px0, py0, px1, py1, 2.0f * scale, 0.43f, 0.82f, 1.0f, 0.78f * fade);
+                    drawAdditiveQuadSeg(px0, py0, px1, py1, 0.9f * scale, 0.96f, 0.99f, 1.0f, 0.9f * fade);
                     px0 = px1; py0 = py1;
                 }
-                drawCircleRing(fx2, fy2, baseR * (0.4f + 0.6f * p), 14, 160, 235, 255, alpha);
+                drawAdditiveRing(fx2, fy2, baseR * (0.4f + 0.6f * p), 1.8f * scale, 14, 0.63f, 0.92f, 1.0f, 0.82f * fade);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "BLINK" || ef == "BASH" || ef == "DASH" || ef == "DUST") {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                const float fade = 1.0f - p * 0.85f;
                 const bool violet = (ef == "BLINK");
-                const Uint8 cr = violet ? 190 : 225, cg = violet ? 120 : 205, cb = violet ? 255 : 165;
-                for (int i = 0; i <= 6; ++i) {
-                    const float t = static_cast<float>(i) / 6.0f;
-                    drawDot(fx1 + (fx2 - fx1) * t, fy1 + (fy2 - fy1) * t, (8.0f - t * 3.0f) * scale, cr, cg, cb, alpha);
-                }
-                drawCircleRing(fx2, fy2, baseR * (0.35f + 0.65f * p), 14, cr, cg, cb, alpha);
+                const float cr = violet ? 0.75f : 0.88f, cg = violet ? 0.47f : 0.80f, cb = violet ? 1.0f : 0.65f;
+                drawAdditiveQuadSeg(fx1, fy1, fx2, fy2, 2.5f * scale * (1.0f - p * 0.5f), cr, cg, cb, 0.65f * fade);
+                drawAdditiveRing(fx2, fy2, baseR * (0.35f + 0.65f * p), 1.8f * scale, 14, cr, cg, cb, 0.8f * fade);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "PULL") {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                const float fade = 1.0f - p * 0.85f;
                 const float r = baseR * (1.0f - 0.75f * p);
-                drawCircleRing(fx2, fy2, r, 16, 110, 235, 255, alpha);
-                drawCircleRing(fx2, fy2, r * 0.6f, 12, 220, 250, 255, alpha);
+                drawAdditiveRing(fx2, fy2, r, 2.0f * scale, 16, 0.43f, 0.92f, 1.0f, 0.85f * fade);
+                drawAdditiveRing(fx2, fy2, r * 0.6f, 1.4f * scale, 12, 0.86f, 0.98f, 1.0f, 0.75f * fade);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "SPIN" || ef == "SHOCKWAVE" || ef == "EMPOWER_BURST" || ef == "EMPOWER_PULSE") {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                const float fade = 1.0f - p * 0.85f;
                 const float r = baseR * (0.3f + 0.8f * p);
-                drawCircleRing(fx2, fy2, r, 18, 255, 220, 100, alpha);
-                drawCircleRing(fx2, fy2, r * 0.65f, 14, 255, 248, 200, alpha);
+                drawAdditiveRing(fx2, fy2, r, 2.4f * scale, 18, 1.0f, 0.86f, 0.39f, 0.85f * fade);
+                drawAdditiveRing(fx2, fy2, r * 0.65f, 1.6f * scale, 14, 1.0f, 0.97f, 0.78f, 0.75f * fade);
                 for (int i = 0; i < 6; ++i) {
                     const float a = p * 8.0f + static_cast<float>(i) * 1.0472f;
                     drawDot(fx2 + std::cos(a) * r, fy2 + std::sin(a) * r, 4.5f * scale, 255, 240, 150, alpha);
                 }
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "TELEGRAPH_CIRCLE" || ef == "TELEGRAPH_LINE") {
                 drawCircleRing(fx2, fy2, baseR, 20, 255, 70, 60, alpha);
                 drawCircleRing(fx2, fy2, baseR * p, 16, 255, 130, 110, alpha);
+            } else if (ef == "TETHER") {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                const float fade = 1.0f - p;
+                const float dx = fx2 - fx1, dy = fy2 - fy1;
+                const float len = std::max(1.0f, std::hypot(dx, dy));
+                const float nx = -dy / len, ny = dx / len;
+                constexpr int kSteps = 10;
+                float prevX0 = fx1, prevY0 = fy1, prevX1 = fx1, prevY1 = fy1;
+                for (int s = 1; s <= kSteps; ++s) {
+                    const float t = static_cast<float>(s) / kSteps;
+                    const float env = std::sin(t * 3.1415926f);
+                    const float wave = std::sin(t * 9.0f - p * 16.0f) * 7.0f * scale * env;
+                    const float cx = fx1 + dx * t;
+                    const float cy = fy1 + dy * t;
+                    const float xA = cx + nx * wave, yA = cy + ny * wave;
+                    const float xB = cx - nx * wave, yB = cy - ny * wave;
+                    drawAdditiveQuadSeg(prevX0, prevY0, xA, yA, 1.8f * scale, 0.13f, 0.83f, 0.93f, 0.85f * fade);
+                    drawAdditiveQuadSeg(prevX1, prevY1, xB, yB, 1.5f * scale, 0.91f, 0.47f, 0.97f, 0.75f * fade);
+                    prevX0 = xA; prevY0 = yA; prevX1 = xB; prevY1 = yB;
+                }
+                drawAdditiveRing(fx2, fy2, baseR * (1.1f - 0.85f * p), 2.2f * scale, 18, 0.13f, 0.83f, 0.93f, 0.9f * fade);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            } else if (ef == "LINK_RING") {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                const float fade = 1.0f - p;
+                const float r = baseR * (0.4f + 0.85f * p);
+                drawAdditiveRing(fx2, fy2, r, 2.5f * scale * (1.0f - 0.5f * p), 20, 0.91f, 0.47f, 0.97f, 0.9f * fade);
+                drawAdditiveRing(fx2, fy2, r * 0.65f, 1.8f * scale, 16, 1.0f, 0.85f, 1.0f, 0.75f * fade);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            } else if (ef == "FINISHER_BURST") {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                const float fade = 1.0f - p;
+                const float r = baseR * (0.2f + 1.05f * p);
+                drawAdditiveRing(fx2, fy2, r, 4.0f * scale * (1.0f - 0.4f * p), 28, 0.91f, 0.47f, 0.97f, 0.92f * fade);
+                drawAdditiveRing(fx2, fy2, r * 0.72f, 2.8f * scale, 24, 0.13f, 0.83f, 0.93f, 0.85f * fade);
+                for (int i = 0; i < 8; ++i) {
+                    const float a = static_cast<float>(i) * 0.7853981f + p * 0.6f;
+                    const float inner = r * 0.25f;
+                    drawAdditiveQuadSeg(fx2 + std::cos(a) * inner, fy2 + std::sin(a) * inner,
+                                        fx2 + std::cos(a) * r, fy2 + std::sin(a) * r,
+                                        2.0f * scale * fade, 1.0f, 0.9f, 1.0f, 0.85f * fade);
+                }
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else {
                 SDL_SetRenderDrawColor(renderer, 110, 220, 255, alpha);
                 SDL_RenderLine(renderer, fx1, fy1, fx2, fy2);
@@ -1847,7 +2077,19 @@ void MapRenderer::renderFlat(
             const float ax = std::round(((aa.tileX + 0.5f) * ts - camX) * scale - drawW * 0.5f);
             const float ay = std::round(((aa.tileY + 0.5f) * ts - camY) * scale - drawH * 0.5f);
             SDL_FRect dst{ax, ay, drawW, drawH};
-            SDL_RenderTexture(renderer, tex, &src, &dst);
+            SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureAlphaMod(tex, 255);
+            SDL_RenderTextureRotated(renderer, tex, &src, &dst, static_cast<double>(aa.angleDeg), nullptr, SDL_FLIP_NONE);
+            if (aa.additive) {
+                const float glowW = drawW * 1.06f;
+                const float glowH = drawH * 1.06f;
+                SDL_FRect gDst{ax - (glowW - drawW) * 0.5f, ay - (glowH - drawH) * 0.5f, glowW, glowH};
+                SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
+                SDL_SetTextureAlphaMod(tex, 145);
+                SDL_RenderTextureRotated(renderer, tex, &src, &gDst, static_cast<double>(aa.angleDeg), nullptr, SDL_FLIP_NONE);
+                SDL_SetTextureAlphaMod(tex, 255);
+                SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+            }
         }
     }
 
@@ -1861,18 +2103,39 @@ void MapRenderer::renderFlat(
 
     // Combat & ambient particles
     if (extras.particles && !extras.particles->empty()) {
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         for (const auto& pt : *extras.particles) {
             const float progress = std::clamp(pt.ageSec / std::max(0.05f, pt.durationSec), 0.0f, 1.0f);
             const float alphaF = 1.0f - progress * progress;
             const Uint8 alpha = static_cast<Uint8>(std::clamp(alphaF, 0.0f, 1.0f) * 235.0f);
             const float sz = std::max(1.5f, pt.size * (1.0f - 0.35f * progress) * (0.65f + 0.35f * scale));
-            const float px = std::round((pt.tileX * ts - camX) * scale - sz * 0.5f);
-            const float py = std::round((pt.tileY * ts - camY) * scale - sz * 0.5f);
-            SDL_SetRenderDrawColor(renderer, pt.r, pt.g, pt.b, alpha);
-            SDL_FRect pRect{px, py, sz, sz};
-            SDL_RenderFillRect(renderer, &pRect);
+            const float cx = (pt.tileX * ts - camX) * scale;
+            const float cy = (pt.tileY * ts - camY) * scale;
+            SDL_SetRenderDrawBlendMode(renderer, pt.additive ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND);
+            const float spd = std::hypot(pt.vx, pt.vy);
+            if (pt.streak && spd > 0.35f) {
+                const float dirX = pt.vx / spd, dirY = pt.vy / spd;
+                const float tailLen = std::min(14.0f * scale, spd * 2.4f * scale) * (1.0f - 0.45f * progress);
+                const float nx = -dirY * (sz * 0.45f), ny = dirX * (sz * 0.45f);
+                const float tx = cx - dirX * tailLen, ty = cy - dirY * tailLen;
+                const SDL_FColor headC{pt.r / 255.0f, pt.g / 255.0f, pt.b / 255.0f, alphaF * 0.92f};
+                const SDL_FColor tailC{pt.r / 255.0f, pt.g / 255.0f, pt.b / 255.0f, 0.0f};
+                SDL_Vertex v[4] = {
+                    {{cx + nx, cy + ny}, headC, {0, 0}},
+                    {{cx - nx, cy - ny}, headC, {0, 0}},
+                    {{tx - nx * 0.3f, ty - ny * 0.3f}, tailC, {0, 0}},
+                    {{tx + nx * 0.3f, ty + ny * 0.3f}, tailC, {0, 0}}
+                };
+                const int idx[6] = {0, 1, 2, 0, 2, 3};
+                SDL_RenderGeometry(renderer, nullptr, v, 4, idx, 6);
+            } else {
+                const float px = std::round(cx - sz * 0.5f);
+                const float py = std::round(cy - sz * 0.5f);
+                SDL_SetRenderDrawColor(renderer, pt.r, pt.g, pt.b, alpha);
+                SDL_FRect pRect{px, py, sz, sz};
+                SDL_RenderFillRect(renderer, &pRect);
+            }
         }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
     }
 
     // Floating combat / XP text (arcing hop + scale pop + crisp outline). Tilted: drawn upright by render().

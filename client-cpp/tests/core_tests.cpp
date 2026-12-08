@@ -391,6 +391,8 @@ static void testWorldFx() {
     assert(a.kind == AuraStyle::GLYPH_RINGS && a.r == 255 && a.g == 128 && a.b == 0);
     assert(a.radius == 256.0f && a.rings == 4 && a.glyphs == 3 && a.turnMs == 500.0f);
     assert(render::auraStyleFrom("spiral", "#000000", 40, 3, 12, 8000).kind == AuraStyle::NONE);
+    const AuraStyle pg = render::auraStyleFrom("portal_gate", "#42F0EA", 42, 3, 14, 11000);
+    assert(pg.kind == AuraStyle::PORTAL_GATE && pg.r == 0x42 && pg.g == 0xF0 && pg.b == 0xEA);
 
     const AuraStyle rings = render::auraStyleFrom("glyph_rings", "#7FD4FF", 40, 3, 12, 8000);
     std::vector<render::AuraSegment> s0, s1, s2;

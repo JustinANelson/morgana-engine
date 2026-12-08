@@ -34,6 +34,122 @@ void drawAuraSegments(SDL_Renderer* renderer, const AuraStyle& aura, const std::
     SDL_SetRenderDrawBlendMode(renderer, prev);
 }
 
+void drawPortalGateVortex(SDL_Renderer* renderer, const AuraStyle& aura, float cx, float cy, float rx, float ry,
+                          std::uint64_t nowMs, float scale) {
+    if (rx <= 1.0f || ry <= 1.0f) return;
+    const float tSec = static_cast<float>(nowMs % 600000ULL) * 0.001f;
+    const float pulse = 0.5f + 0.5f * std::sin(tSec * 2.4f);
+    const float ar = aura.r / 255.0f, ag = aura.g / 255.0f, ab = aura.b / 255.0f;
+
+    SDL_BlendMode prev = SDL_BLENDMODE_BLEND;
+    SDL_GetRenderDrawBlendMode(renderer, &prev);
+
+    // 1. Inner energy membrane: deep midnight-indigo core -> pulsing cyan/teal rim
+    {
+        constexpr int kSlices = 28;
+        std::vector<SDL_Vertex> verts;
+        std::vector<int> idx;
+        verts.reserve(kSlices + 2);
+        idx.reserve(kSlices * 3);
+        const SDL_FColor coreCol{0.03f, 0.07f, 0.16f, 0.82f};
+        const SDL_FColor rimCol{ar * 0.65f, ag * 0.85f, ab * 0.95f, 0.35f + 0.20f * pulse};
+        verts.push_back(SDL_Vertex{{cx, cy}, coreCol, {0, 0}});
+        for (int i = 0; i <= kSlices; ++i) {
+            const float a = static_cast<float>(i) * 6.2831853f / kSlices;
+            verts.push_back(SDL_Vertex{{cx + std::cos(a) * rx, cy + std::sin(a) * ry}, rimCol, {0, 0}});
+            if (i > 0) {
+                idx.insert(idx.end(), {0, i, i + 1});
+            }
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_RenderGeometry(renderer, nullptr, verts.data(), static_cast<int>(verts.size()), idx.data(), static_cast<int>(idx.size()));
+    }
+
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+
+    // 2. Counter-rotating upright glyph rings + stroke glyphs
+    std::vector<SDL_Vertex> gVerts;
+    std::vector<int> gIdx;
+    auto pushSeg = [&](float x0, float y0, float x1, float y1, float halfW, const SDL_FColor& c) {
+        const float dx = x1 - x0, dy = y1 - y0;
+        const float len = std::max(0.001f, std::hypot(dx, dy));
+        const float nx = -dy / len * halfW, ny = dx / len * halfW;
+        const int base = static_cast<int>(gVerts.size());
+        gVerts.push_back(SDL_Vertex{{x0 + nx, y0 + ny}, c, {0, 0}});
+        gVerts.push_back(SDL_Vertex{{x1 + nx, y1 + ny}, c, {0, 0}});
+        gVerts.push_back(SDL_Vertex{{x1 - nx, y1 - ny}, c, {0, 0}});
+        gVerts.push_back(SDL_Vertex{{x0 - nx, y0 - ny}, c, {0, 0}});
+        for (int q : {0, 1, 2, 0, 2, 3}) gIdx.push_back(base + q);
+    };
+
+    const float turnPeriodSec = std::max(1.0f, aura.turnMs * 0.001f);
+    for (int ring = 0; ring < 2; ++ring) {
+        const float rScale = (ring == 0) ? 0.92f : 0.62f;
+        const float dir = (ring == 0) ? 1.0f : -1.45f;
+        const float rot = tSec * (6.2831853f / turnPeriodSec) * dir;
+        const float rrx = rx * rScale, rry = ry * rScale;
+        constexpr int kRingSegs = 28;
+        const SDL_FColor ringCol{ar, ag, ab, ring == 0 ? (0.55f + 0.25f * pulse) : (0.45f + 0.2f * pulse)};
+        for (int i = 0; i < kRingSegs; ++i) {
+            const float a0 = static_cast<float>(i) * 6.2831853f / kRingSegs;
+            const float a1 = static_cast<float>(i + 1) * 6.2831853f / kRingSegs;
+            pushSeg(cx + std::cos(a0) * rrx, cy + std::sin(a0) * rry,
+                    cx + std::cos(a1) * rrx, cy + std::sin(a1) * rry, 0.95f * scale, ringCol);
+        }
+        const int glyphCount = (ring == 0) ? std::max(6, aura.glyphs) : std::max(4, aura.glyphs / 2);
+        for (int g = 0; g < glyphCount; ++g) {
+            const float ang = rot + static_cast<float>(g) * 6.2831853f / glyphCount;
+            const float gx = cx + std::cos(ang) * rrx;
+            const float gy = cy + std::sin(ang) * rry;
+            const float sz = (2.4f + (ring == 0 ? 0.6f : 0.0f)) * scale;
+            const float flicker = 0.55f + 0.45f * std::sin(tSec * 5.0f + static_cast<float>(g * 3 + ring));
+            const SDL_FColor gc{std::min(1.0f, ar + 0.25f), std::min(1.0f, ag + 0.2f), 1.0f, 0.78f * flicker};
+            pushSeg(gx - sz, gy, gx + sz, gy, 0.8f * scale, gc);
+            pushSeg(gx, gy - sz, gx, gy + sz, 0.8f * scale, gc);
+        }
+    }
+
+    // 3. Rising vertical data-stream filaments inside the opening
+    constexpr int kStreams = 7;
+    for (int i = 0; i < kStreams; ++i) {
+        const float normX = -0.68f + 1.36f * (static_cast<float>(i) / (kStreams - 1));
+        const float sx = cx + normX * rx;
+        const float maxH = ry * std::sqrt(std::max(0.05f, 1.0f - normX * normX));
+        const float phase = std::fmod(tSec * (0.65f + 0.12f * (i % 3)) + static_cast<float>(i) * 0.29f, 1.0f);
+        const float yBot = cy + maxH * (1.0f - phase * 1.5f);
+        const float segLen = ry * (0.28f + 0.14f * ((i + 1) % 2));
+        const float y0 = std::clamp(yBot, cy - maxH, cy + maxH);
+        const float y1 = std::clamp(yBot - segLen, cy - maxH, cy + maxH);
+        if (y0 - y1 > 1.0f) {
+            const float fade = std::sin(phase * 3.1415926f);
+            pushSeg(sx, y0, sx, y1, 1.1f * scale, SDL_FColor{0.65f, 0.96f, 1.0f, 0.68f * fade});
+        }
+    }
+    if (!gVerts.empty()) {
+        SDL_RenderGeometry(renderer, nullptr, gVerts.data(), static_cast<int>(gVerts.size()), gIdx.data(), static_cast<int>(gIdx.size()));
+    }
+
+    // 4. Orbiting holographic glyph panels around the arch perimeter
+    constexpr int kPanels = 6;
+    const float pw = 7.0f * scale;
+    const float ph = 9.0f * scale;
+    for (int i = 0; i < kPanels; ++i) {
+        const float ang = tSec * 0.45f + static_cast<float>(i) * (6.2831853f / kPanels);
+        const float px = cx + std::cos(ang) * (rx * 1.24f);
+        const float py = cy + std::sin(ang) * (ry * 1.16f) + std::sin(tSec * 2.2f + static_cast<float>(i)) * 2.5f * scale;
+        const Uint8 pA = static_cast<Uint8>(135.0f + 75.0f * (0.5f + 0.5f * std::sin(tSec * 3.0f + static_cast<float>(i * 2))));
+        SDL_FRect panel{px - pw * 0.5f, py - ph * 0.5f, pw, ph};
+        SDL_SetRenderDrawColor(renderer, aura.r, aura.g, aura.b, static_cast<Uint8>(pA * 0.35f));
+        SDL_RenderFillRect(renderer, &panel);
+        SDL_SetRenderDrawColor(renderer, 165, 252, 250, pA);
+        SDL_RenderRect(renderer, &panel);
+        SDL_FRect bar{panel.x + 1.5f * scale, panel.y + 2.5f * scale, pw - 3.0f * scale, 1.2f * scale};
+        SDL_RenderFillRect(renderer, &bar);
+    }
+
+    SDL_SetRenderDrawBlendMode(renderer, prev);
+}
+
 void drawGrade(SDL_Renderer* renderer, const GradeStyle& grade, float w, float h) {
     if (!grade.active || w <= 0.0f || h <= 0.0f) return;
     constexpr int N = 9; // vertices a side; the grade's ramps are smooth enough for linear steps between them
@@ -74,7 +190,8 @@ void drawGrade(SDL_Renderer* renderer, const GradeStyle& grade, float w, float h
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 }
 
-void drawMapTransition(SDL_Renderer* renderer, int style, float elapsedMs, float w, float h) {
+void drawMapTransition(SDL_Renderer* renderer, int style, float elapsedMs, float w, float h,
+                       std::uint8_t tr, std::uint8_t tg, std::uint8_t tb) {
     const float dur = mapTransitionDurationMs(style);
     if (dur <= 0.0f || elapsedMs < 0.0f || elapsedMs >= dur) return;
     const float p = elapsedMs / dur;       // 0 just arrived .. 1 done
@@ -106,7 +223,7 @@ void drawMapTransition(SDL_Renderer* renderer, int style, float elapsedMs, float
         const float shift = (static_cast<float>(hsh % 200) / 100.0f - 1.0f) * w * 0.6f * left * left;
         const float bw = w * (0.2f + static_cast<float>((hsh >> 8) % 60) / 100.0f);
         const float x = (w - bw) * static_cast<float>((hsh >> 16) % 100) / 100.0f + shift;
-        SDL_SetRenderDrawColor(renderer, 60, 170, 230, static_cast<Uint8>(90.0f * left));
+        SDL_SetRenderDrawColor(renderer, tr, tg, tb, static_cast<Uint8>(95.0f * left));
         SDL_FRect band{x, y, bw, bandH};
         SDL_RenderFillRect(renderer, &band);
     }
@@ -114,7 +231,10 @@ void drawMapTransition(SDL_Renderer* renderer, int style, float elapsedMs, float
     if (p < 0.35f) {
         const float q = p / 0.35f;
         const float beamH = std::max(2.0f, h * q);
-        SDL_SetRenderDrawColor(renderer, 200, 240, 255, static_cast<Uint8>(200.0f * (1.0f - q)));
+        const Uint8 br = static_cast<Uint8>(std::min(255, static_cast<int>(tr) / 2 + 128));
+        const Uint8 bg = static_cast<Uint8>(std::min(255, static_cast<int>(tg) / 2 + 128));
+        const Uint8 bb = static_cast<Uint8>(std::min(255, static_cast<int>(tb) / 2 + 128));
+        SDL_SetRenderDrawColor(renderer, br, bg, bb, static_cast<Uint8>(200.0f * (1.0f - q)));
         SDL_FRect beam{0, (h - beamH) * 0.5f, w, beamH};
         SDL_RenderFillRect(renderer, &beam);
     }

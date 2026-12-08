@@ -44,7 +44,9 @@ void circle(std::vector<AuraSegment>& out, float cx, float cy, float r, float al
 
 AuraStyle auraStyleFrom(const std::string& style, const std::string& colorHex, int radiusPixels, int rings, int glyphsPerRing, int turnMillis) {
     AuraStyle a;
-    a.kind = style == "glyph_rings" ? AuraStyle::GLYPH_RINGS : (style == "halo" ? AuraStyle::HALO : AuraStyle::NONE);
+    a.kind = style == "glyph_rings" ? AuraStyle::GLYPH_RINGS
+           : (style == "halo" ? AuraStyle::HALO
+           : (style == "portal_gate" ? AuraStyle::PORTAL_GATE : AuraStyle::NONE));
     std::string h = colorHex;
     if (!h.empty() && h[0] == '#') h.erase(0, 1);
     if (h.size() == 6) {

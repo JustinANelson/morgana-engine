@@ -49,6 +49,8 @@ struct RenderEntity {
     /** A ground light drawn under it (an NPC's `aura`); kind NONE for none. */
     AuraStyle aura;
     bool corrupted = false;
+    float hitRecoilX = 0.0f;
+    float hitRecoilY = 0.0f;
 };
 
 struct NeighborMapDraw {
