@@ -109,6 +109,24 @@ private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcIn
     // 1. A monster near its character: one hunting the character first, then the nearest to the companion.
     // Tactics (`party_order`): 0 = Balanced, 1 = Aggressive (+range/+15% dmg), 2 = Defensive (guard owner only, tight follow).
     val order = owner.variables["party_order"] ?: 0
+    // Defensive / Triage order: ranged (Invoker) companions heal the owner when HP drops below 60%.
+    if (order == 2 && traits.attackRangeTiles >= 3 && owner.isAlive(game.lifeVitalId) && !owner.isGhost) {
+        val ownerHp = owner.vitals[game.lifeVitalId]
+        if (ownerHp != null && ownerHp.max > 0 && ownerHp.cur * 100 < ownerHp.max * 60 && currentTick - me.lastAttackTick >= def.attackSpeedTicks * 2) {
+            val healAmt = (ownerHp.max * 20 / 100).coerceAtLeast(10)
+            val nextHp = (ownerHp.cur + healAmt).coerceAtMost(ownerHp.max)
+            val healedOwner = owner.copy(vitals = owner.vitals + (game.lifeVitalId to ownerHp.copy(cur = nextHp)))
+            players[owner.id] = healedOwner
+            val dir = Direction.fromDelta((ox - me.tileX).coerceIn(-1, 1), (oy - me.tileY).coerceIn(-1, 1)) ?: me.direction
+            me = me.copy(direction = dir, lastAttackTick = currentTick)
+            list[list.indexOfFirst { it.instanceId == me.instanceId }] = me
+            out.add(WorldSimulationEvent.NpcUpdated(me))
+            out.add(WorldSimulationEvent.CharacterUpdated(healedOwner))
+            out.add(WorldSimulationEvent.AnimationTriggered(map.id, ox, oy, 15, casterEntityId = me.instanceId))
+            out.add(WorldSimulationEvent.FloatingTextEmitted(map.id, ox, oy, "+$healAmt", "HEAL", "#4ADE80", targetCharacterId = owner.id))
+            return
+        }
+    }
     val engageRange = if (order == 1) traits.engageRangeTiles + 2 else traits.engageRangeTiles
     val followDist = if (order == 2) 1 else traits.followDistance
     val fighting = traits.engageRangeTiles > 0 && owner.isAlive(game.lifeVitalId) && !owner.isGhost
