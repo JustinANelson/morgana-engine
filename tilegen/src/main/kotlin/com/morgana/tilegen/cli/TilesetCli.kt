@@ -328,6 +328,16 @@ object TilesetCli {
                     out.println("${result.tiles.size} tiles, ${result.props.size} props, ${result.autotiles.size} autotiles indexed; next free id ${result.nextFreeId}")
                     0
                 }
+                "heroes" -> {
+                    // heroes --spec <file.json> --game <folder>: bodies to assets/sprites/<id>.png, gear to assets/paperdolls/<id>.png
+                    val specPath = Paths.get(flags["spec"] ?: error("Missing --spec <hero spec JSON> for 'heroes'"))
+                    val game = Paths.get(flags["game"] ?: error("Missing --game <game folder> for 'heroes'"))
+                    val spec = com.morgana.tilegen.sprite.hero.HeroSpecJson.parse(Files.readString(specPath))
+                    val r = com.morgana.tilegen.export.HeroSheetExporter.export(game, spec)
+                    out.println("Wrote ${r.written.size} sheets (${spec.bodies.size} bodies, ${spec.gear.size} gear) into $game/assets")
+                    out.println("uiHeights: " + r.uiHeights.entries.joinToString(", ") { "\"${it.key}\": ${it.value}" })
+                    0
+                }
                 "mount" -> {
                     // mount [job] [--cart] [--coat bay|chestnut|black|white|dun] [--rider none] [--out dir]: a horse sheet, four facings
                     // (S, W, E, N) by two idle frames and four walk frames, with or without a paper-doll rider.
@@ -769,6 +779,7 @@ object TilesetCli {
               paperdoll <jobs|monsters|all|pack|spec|jobName> [--size 32] [--frames 2] [--directions] [--layers] [--theme <name>] [--ancestry <name>] [--actions <list|all|lpc>] [--attachments <list>] [--style painted_25d|jrpg_32bit] [--seed 1337] [--out <dir>] [--split]
               spec <file.json> [--out <dir>] [--split]
               gametilesets --game <game folder> --specs <folder|a.json,b.json> [--first-id 100] [--layout rpgmaker]   (writes owned tilesets from the id up, plus tilesets.index.json; rpgmaker writes A1 to E role sheets per spec, ten ids apart)
+              heroes --spec <hero spec.json> --game <game folder>   (draws posed 32 x 48 character bodies to assets/sprites/<id>.png and worn-gear overlays to assets/paperdolls/<id>.png; writes only the ids the spec lists)
               schema
             """.trimIndent()
         )
