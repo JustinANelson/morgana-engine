@@ -509,17 +509,27 @@ static void testGateWindowText() {
     assert(g.danger.rfind("Nightmare.", 0) == 0);
     assert(g.depth.rfind("3 floors. Area level 6+", 0) == 0); // the old client looked for "Area"/"Lv" and never found it
     assert(g.party == "Party: just you (0/2)");
-    auto entries = ui::gateStatusEntries(g);
-    assert(entries.size() == 4 && entries[0].label == "Theme" && entries[3].label == "Depth");
+    const std::string picked[3] = {"static", "labyrinth", "abyss"};
+    auto rows = ui::gateMatrixRows(g, picked);
+    assert(rows.size() == 6);
+    assert(rows[0].value == "Static (broken signal)");
+    assert(rows[1].value == "Labyrinth (catacombs, 2 floors)");
+    assert(rows[2].value == "6+");
+    assert(rows[3].value == "Signal Raptor, Glitch Wisp, Static Ape");
+    assert(rows[4].value == "Standard");
+    assert(rows[5].value == "Nightmare, Brutal");
+    assert(rows[3].parts[0] && rows[3].parts[2] && !rows[3].parts[1]);
 
-    // Only a theme picked: one entry, and the hint asks for the part that is active and still empty.
+    // Only a theme picked: the theme rows fill, the others stay empty, and the hint asks for the next empty part.
     auto partial = ui::parseGateWindowLines({"ADDRESS > Static ___ of the ___", lines[1], lines[6]});
-    assert(ui::gateStatusEntries(partial).size() == 1);
+    const std::string themeWord[3] = {"static", "", ""};
+    auto prow = ui::gateMatrixRows(partial, themeWord);
+    assert(prow[0].value == "Static (broken signal)" && prow[1].value.empty() && prow[2].value.empty() && prow[5].value.empty());
     bool themeOnly[3] = {true, false, false};
     assert(ui::gateHelperText(partial, 1, themeOnly) == "Part B: pick a Shape word.");
     assert(ui::gateHelperText(partial, 0, themeOnly) == "Part B: pick a Shape word."); // the filled part points on to an empty one
     bool all[3] = {true, true, true};
-    assert(ui::gateHelperText(g, 2, all) == "Address ready. Tap Gate In to open it.");
+    assert(ui::gateHelperText(g, 2, all) == "Brutal: Monsters hit a quarter harder. +25% experience. Tap Gate In to open it.");
     assert(ui::parseGateWindowLines({"ADDRESS > Static Labyrinth of the Abyss [CLEARED]"}).cleared);
 }
 
@@ -1490,6 +1500,9 @@ static void testClientSettingsRoundTrip() {
     s.tvSafeArea = true;
     s.colorblindPalette = true;
     s.uiScale = 1.25f;
+    s.lastServer = "play.example.com:7002";
+    s.lastUseTls = true;
+    s.lastUsername = "HeroOne";
 
     const std::string json = core::serializeClientSettings(s);
     const core::ClientSettings loaded = core::parseClientSettings(json);
@@ -1507,10 +1520,14 @@ static void testClientSettingsRoundTrip() {
     assert(loaded.tvSafeArea == true);
     assert(loaded.colorblindPalette == true);
     assert(std::abs(loaded.uiScale - 1.25f) < 0.001f);
+    assert(loaded.lastServer == "play.example.com:7002");
+    assert(loaded.lastUseTls == true);
+    assert(loaded.lastUsername == "HeroOne");
 
-    // Clamping and malformed JSON fallback
+    // Clamping, omitted login fields, and malformed JSON fallback
     const auto clamped = core::parseClientSettings(R"({"bgmVolume": 2.5, "sfxVolume": -1.0, "zoomSetting": 99, "uiScale": 3.0, "autoPotionThresholdPercent": 80})");
     assert(clamped.bgmVolume == 1.0f && clamped.sfxVolume == 0.0f && clamped.zoomSetting == 3 && clamped.uiScale == 1.5f && clamped.autoPotionThresholdPercent == 50);
+    assert(clamped.lastServer.empty() && clamped.lastUseTls == false && clamped.lastUsername.empty());
 
     const auto fallback = core::parseClientSettings("{not valid json");
     assert(std::abs(fallback.bgmVolume - 0.35f) < 0.001f && fallback.rumbleEnabled == true && fallback.colorblindPalette == false);

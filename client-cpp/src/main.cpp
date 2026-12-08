@@ -55,6 +55,7 @@
 using namespace morgana;
 
 enum class ClientScreen {
+    LOGIN,
     CONNECTING,
     CHARACTER_SELECT,
     IN_WORLD,
@@ -427,6 +428,11 @@ struct AppContext {
     std::uint64_t modalOpenMs = 0;
     float footstepTimerSec = 0.0f;
     std::unordered_map<int, std::uint64_t> skillCooldownTotalMs;
+    std::string loginServer = "127.0.0.1:7002";
+    bool loginTls = false;
+    std::string loginUser = "Admin";
+    std::string loginPass;
+    int loginFocus = 0; // -1 none, 0 server, 1 username, 2 password
     core::ClientLog clientLog;
     bool editorMode = false;
     bool editorStrokeActive = false;
@@ -526,7 +532,9 @@ struct AppContext {
 
     void syncWindowTitle() {
         std::string tag;
-        if (!online) {
+        if (screen == ClientScreen::LOGIN) {
+            tag = "[Connect]";
+        } else if (!online) {
             tag = "[Offline]";
         } else if (screen == ClientScreen::AUTH_FAILED) {
             tag = "[Auth Failed]";
@@ -1521,7 +1529,7 @@ struct AppContext {
     }
 
     /** Offline viewing only: the game folder on disk, if there is one. Online, everything comes from the server. */
-    void loadLocalContent(int mapId) {
+    bool loadLocalContent(int mapId) {
         library.useLocal(gameDir);
         reloadArt();
         try {
@@ -1531,12 +1539,13 @@ struct AppContext {
             map = world::loadMapDefinition(formatMapPath(gameDir, mapId > 0 ? mapId : world::findFirstMapId(gameDir)));
         } catch (const std::exception& ex) {
             std::cerr << "[game] no local game to view offline: " << ex.what() << "\n";
-            return;
+            return false;
         }
         localTileX = camTileX = static_cast<float>(std::max(1, map.width)) * 0.5f;
         localTileY = camTileY = static_cast<float>(std::max(1, map.height)) * 0.5f;
         predPx = localTileX * static_cast<float>(std::max(1, map.tileSize));
         predPy = localTileY * static_cast<float>(std::max(1, map.tileSize));
+        return true;
     }
 
     /** Draws and plays from the files the library now names. */
@@ -1725,10 +1734,14 @@ struct AppContext {
         charSyncedOnce = false;
         worldState = state::WorldState{};
         resetSessionUi();
+#ifdef __EMSCRIPTEN__
         screen = ClientScreen::AUTH_FAILED;
         statusBanner = "Logged out. Press ESC to exit.";
-#ifdef __EMSCRIPTEN__
         EM_ASM({ window.__morganaOnLogout?.(); });
+#else
+        screen = ClientScreen::LOGIN;
+        loginFocus = 2;
+        statusBanner = "Logged out.";
 #endif
     }
 
@@ -1883,6 +1896,9 @@ struct AppContext {
         s.colorblindPalette = colorblindPalette;
         s.crtOverlay = crtOverlay;
         s.uiScale = uiScale;
+        s.lastServer = loginServer;
+        s.lastUseTls = loginTls;
+        s.lastUsername = loginUser;
         const std::string json = core::serializeClientSettings(s);
 #ifdef __EMSCRIPTEN__
         EM_ASM({
@@ -1939,6 +1955,29 @@ struct AppContext {
         colorblindPalette = s.colorblindPalette;
         crtOverlay = s.crtOverlay;
         uiScale = s.uiScale;
+        if (!s.lastServer.empty()) loginServer = s.lastServer;
+        loginTls = s.lastUseTls;
+        if (!s.lastUsername.empty()) loginUser = s.lastUsername;
+    }
+
+    static std::string trimCopy(const std::string& v) {
+        const std::size_t first = v.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return {};
+        const std::size_t last = v.find_last_not_of(" \t\r\n");
+        return v.substr(first, last - first + 1);
+    }
+
+    void submitLogin() {
+        loginServer = trimCopy(loginServer);
+        loginUser = trimCopy(loginUser);
+        if (loginServer.empty()) {
+            statusBanner = "Enter a server address (host:port).";
+            loginFocus = 0;
+            return;
+        }
+        if (loginUser.empty()) loginUser = "Admin";
+        savePersistedSettings();
+        connectOnline(loginServer, loginTls, loginUser, loginPass);
     }
 
     void saveEditedMapToServer() {
@@ -2654,7 +2693,8 @@ struct AppContext {
 #else
         const bool nameTyping = nameFocused;
 #endif
-        const bool wantTextInput = (screen == ClientScreen::CHARACTER_SELECT && creatingChar && nameTyping) ||
+        const bool wantTextInput = (screen == ClientScreen::LOGIN && loginFocus >= 0) ||
+            (screen == ClientScreen::CHARACTER_SELECT && creatingChar && nameTyping) ||
             (screen == ClientScreen::IN_WORLD && (chatOpen || worldState.activeTextInput.has_value() ||
              (worldState.activePluginWindow.has_value() && !worldState.activePluginWindow->inputs.empty())));
         if (wantTextInput && !textInputActive) {
@@ -2792,10 +2832,40 @@ struct AppContext {
         }
 #endif
 
-        int sw = 1280, sh = 720;
-        SDL_GetWindowSize(window, &sw, &sh);
-        int pw = sw, ph = sh;
+        int rawSw = 1280, rawSh = 720;
+        SDL_GetWindowSize(window, &rawSw, &rawSh);
+        int pw = rawSw, ph = rawSh;
         SDL_GetWindowSizeInPixels(window, &pw, &ph);
+        int sw = rawSw, sh = rawSh;
+#ifdef __ANDROID__
+        if (pw == rawSw && ph == rawSh) {
+            const float ds = std::max(1.0f, SDL_GetWindowDisplayScale(window));
+            if (ds > 1.01f) {
+                sw = std::max(1, static_cast<int>(std::lround(static_cast<float>(pw) / ds)));
+                sh = std::max(1, static_cast<int>(std::lround(static_cast<float>(ph) / ds)));
+            }
+        }
+#endif
+        const float mouseToLogicalX = static_cast<float>(sw) / static_cast<float>(std::max(1, rawSw));
+        const float mouseToLogicalY = static_cast<float>(sh) / static_cast<float>(std::max(1, rawSh));
+
+        const float loginW = std::min(460.0f, static_cast<float>(sw) - 24.0f);
+        const float loginH = std::min(308.0f, static_cast<float>(sh) - 24.0f);
+        const float loginX = std::max(12.0f, (static_cast<float>(sw) - loginW) * 0.5f);
+        const float loginY = (touchControlsVisible || sh < 460)
+            ? 12.0f
+            : std::max(12.0f, (static_cast<float>(sh) - loginH) * 0.5f);
+        const float loginInnerW = loginW - 36.0f;
+        const float tlsW = 112.0f;
+        const SDL_FRect serverBoxRect{loginX + 18.0f, loginY + 70.0f, std::max(120.0f, loginInnerW - tlsW - 8.0f), 32.0f};
+        const SDL_FRect tlsBtnRect{serverBoxRect.x + serverBoxRect.w + 8.0f, serverBoxRect.y, tlsW, 32.0f};
+        const SDL_FRect userBoxRect{loginX + 18.0f, loginY + 128.0f, loginInnerW, 32.0f};
+        const SDL_FRect passBoxRect{loginX + 18.0f, loginY + 186.0f, loginInnerW, 32.0f};
+        const SDL_FRect connectBtnRect{loginX + 18.0f, loginY + 234.0f, loginInnerW, 38.0f};
+        const float statusBoxW = std::min(640.0f, static_cast<float>(sw) - 24.0f);
+        const float statusBoxH = 192.0f;
+        const SDL_FRect statusBoxRect{(static_cast<float>(sw) - statusBoxW) * 0.5f, (static_cast<float>(sh) - statusBoxH) * 0.5f, statusBoxW, statusBoxH};
+        const SDL_FRect statusBackBtnRect{statusBoxRect.x + statusBoxRect.w - 172.0f, statusBoxRect.y + statusBoxRect.h - 48.0f, 150.0f, 34.0f};
 
         const float panelW = std::min(780.0f, static_cast<float>(sw) - 24.0f);
         const bool createForm = screen == ClientScreen::CHARACTER_SELECT && creatingChar;
@@ -4055,6 +4125,23 @@ struct AppContext {
             }
         };
 
+        auto handleLoginTap = [&](float mx, float my) {
+            if (pointInRect(mx, my, serverBoxRect)) {
+                loginFocus = 0;
+            } else if (pointInRect(mx, my, userBoxRect)) {
+                loginFocus = 1;
+            } else if (pointInRect(mx, my, passBoxRect)) {
+                loginFocus = 2;
+            } else if (pointInRect(mx, my, tlsBtnRect)) {
+                loginTls = !loginTls;
+            } else if (pointInRect(mx, my, connectBtnRect)) {
+                loginFocus = -1;
+                submitLogin();
+            } else {
+                loginFocus = -1;
+            }
+        };
+
         auto handleCharSelectTap = [&](float mx, float my) {
             if (creatingChar) {
                 if (pointInRect(mx, my, nameBoxRect)) {
@@ -4161,6 +4248,65 @@ struct AppContext {
                 if (gamepadActive) {
                     gamepadDisconnectUntilMs = nowMs + 5000ULL;
                 }
+            } else if (screen == ClientScreen::LOGIN) {
+                auto activeLoginField = [&]() -> std::string* {
+                    if (loginFocus == 0) return &loginServer;
+                    if (loginFocus == 1) return &loginUser;
+                    if (loginFocus == 2) return &loginPass;
+                    return nullptr;
+                };
+                auto maxLoginFieldLen = [&]() -> std::size_t {
+                    if (loginFocus == 0) return 128;
+                    if (loginFocus == 1) return 32;
+                    return 64;
+                };
+                if (ev.type == SDL_EVENT_TEXT_INPUT) {
+                    if (std::string* dst = activeLoginField()) {
+                        const std::string added = ev.text.text ? ev.text.text : "";
+                        const std::size_t cap = maxLoginFieldLen();
+                        for (char ch : added) {
+                            if (ch >= 32 && ch < 127 && dst->size() < cap) dst->push_back(ch);
+                        }
+                    }
+                } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
+                    handleLoginTap(ev.button.x * mouseToLogicalX, ev.button.y * mouseToLogicalY);
+                } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
+                    touchSeen = true;
+                    handleLoginTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh));
+                } else if (ev.type == SDL_EVENT_KEY_DOWN) {
+                    if (ev.key.key == SDLK_BACKSPACE) {
+                        if (std::string* dst = activeLoginField(); dst && !dst->empty()) {
+                            dst->pop_back();
+                        }
+                    } else if (!ev.key.repeat) {
+                        if (ev.key.key == SDLK_TAB) {
+                            loginFocus = (loginFocus + 1) % 3;
+                        } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
+                            if (loginFocus >= 0 && loginFocus < 2) {
+                                ++loginFocus;
+                            } else {
+                                loginFocus = -1;
+                                submitLogin();
+                            }
+                        } else if (ev.key.key == SDLK_V && (ev.key.mod & SDL_KMOD_CTRL)) {
+                            if (std::string* dst = activeLoginField()) {
+                                if (char* clip = SDL_GetClipboardText()) {
+                                    const std::size_t cap = maxLoginFieldLen();
+                                    for (const char* p = clip; *p && dst->size() < cap; ++p) {
+                                        if (*p >= 32 && *p < 127) dst->push_back(*p);
+                                    }
+                                    SDL_free(clip);
+                                }
+                            }
+                        } else if (ev.key.key == SDLK_ESCAPE || ev.key.key == SDLK_AC_BACK) {
+                            if (loginFocus >= 0) {
+                                loginFocus = -1;
+                            } else {
+                                running = false;
+                            }
+                        }
+                    }
+                }
             } else if (screen == ClientScreen::CHARACTER_SELECT) {
                 if (ev.type == SDL_EVENT_TEXT_INPUT && creatingChar && nameFocused) {
                     appendCharName(ev.text.text ? ev.text.text : "");
@@ -4184,8 +4330,9 @@ struct AppContext {
                         cycleCreateRow(0, +1);
                     }
                 } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
-                    handleCharSelectTap(ev.button.x, ev.button.y);
+                    handleCharSelectTap(ev.button.x * mouseToLogicalX, ev.button.y * mouseToLogicalY);
                 } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
+                    touchSeen = true;
                     handleCharSelectTap(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh));
                 } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
                     if (ev.key.key == SDLK_ESCAPE) {
@@ -4250,8 +4397,31 @@ struct AppContext {
                     }
                 }
             } else if (screen == ClientScreen::CONNECTING || screen == ClientScreen::AUTH_FAILED) {
-                if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat && ev.key.key == SDLK_ESCAPE) {
-                    running = false;
+                auto returnToLogin = [&]() {
+                    ws.disconnect();
+                    online = false;
+                    if (screen == ClientScreen::CONNECTING) statusBanner.clear();
+                    screen = ClientScreen::LOGIN;
+                    loginFocus = 2;
+                };
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
+                    if (pointInRect(ev.button.x * mouseToLogicalX, ev.button.y * mouseToLogicalY, statusBackBtnRect)) {
+                        returnToLogin();
+                    }
+                } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
+                    touchSeen = true;
+                    if (pointInRect(ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh), statusBackBtnRect)) {
+                        returnToLogin();
+                    }
+                } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
+                    if (ev.key.key == SDLK_ESCAPE || ev.key.key == SDLK_AC_BACK ||
+                        (screen == ClientScreen::AUTH_FAILED && (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER))) {
+#ifdef __EMSCRIPTEN__
+                        running = false;
+#else
+                        returnToLogin();
+#endif
+                    }
                 }
             } else if (ev.type == SDL_EVENT_TEXT_INPUT && (chatOpen || worldState.activeTextInput.has_value() ||
                        (worldState.activePluginWindow.has_value() && !worldState.activePluginWindow->inputs.empty()))) {
@@ -5049,23 +5219,81 @@ struct AppContext {
 #endif
         }
 
-        if (screen == ClientScreen::CONNECTING || screen == ClientScreen::AUTH_FAILED) {
-            const float boxW = 640.0f;
-            const float boxH = 180.0f;
-            const SDL_FRect box{(sw - boxW) * 0.5f, (sh - boxH) * 0.5f, boxW, boxH};
-            drawPanel(renderer, box, 24, 30, 44, 240);
+        if (screen == ClientScreen::LOGIN) {
+            drawPanel(renderer, SDL_FRect{loginX, loginY, loginW, loginH}, 22, 27, 39, 245);
+            SDL_SetRenderDrawColor(renderer, 212, 174, 96, 210);
+            SDL_RenderLine(renderer, loginX + 18.0f, loginY + 42.0f, loginX + loginW - 18.0f, loginY + 42.0f);
+            SDL_SetRenderDrawColor(renderer, 235, 240, 250, 255);
+            drawScaledDebugText(renderer, loginX + 18.0f, loginY + 14.0f, 1.8f, "Morgana Realms - Connect");
+
+            const bool caretOn = ((SDL_GetTicks() / 500) % 2 == 0);
+            auto drawLoginField = [&](int idx, const SDL_FRect& r, const char* label, const std::string& val, const char* placeholder, bool masked) {
+                SDL_SetRenderDrawColor(renderer, 175, 195, 225, 255);
+                drawScaledDebugText(renderer, r.x, r.y - 16.0f, 1.0f, label);
+                if (loginFocus == idx) {
+                    drawPanel(renderer, SDL_FRect{r.x - 2.0f, r.y - 2.0f, r.w + 4.0f, r.h + 4.0f}, 90, 140, 220, 255);
+                }
+                drawPanel(renderer, r, 12, 15, 24, 255);
+                std::string shown = masked ? std::string(val.size(), '*') : val;
+                const int maxChars = std::max(8, static_cast<int>((r.w - 18.0f) / 8.0f));
+                if (static_cast<int>(shown.size()) > maxChars) {
+                    shown = shown.substr(shown.size() - static_cast<std::size_t>(maxChars));
+                }
+                if (shown.empty() && loginFocus != idx) {
+                    SDL_SetRenderDrawColor(renderer, 130, 145, 170, 255);
+                    drawScaledDebugText(renderer, r.x + 8.0f, r.y + 10.0f, 1.0f, placeholder);
+                } else {
+                    SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
+                    drawScaledDebugText(renderer, r.x + 8.0f, r.y + 10.0f, 1.0f, shown + ((loginFocus == idx && caretOn) ? "_" : ""));
+                }
+            };
+
+            drawLoginField(0, serverBoxRect, "Server (host:port)", loginServer, "127.0.0.1:7002", false);
+            drawPanel(renderer, tlsBtnRect, loginTls ? 44 : 34, loginTls ? 105 : 46, loginTls ? 82 : 70, 245);
+            SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
+            drawScaledDebugText(renderer, tlsBtnRect.x + 12.0f, tlsBtnRect.y + 10.0f, 1.0f, loginTls ? "TLS: ON" : "TLS: OFF");
+
+            drawLoginField(1, userBoxRect, "Username", loginUser, "Admin", false);
+            drawLoginField(2, passBoxRect, "Password", loginPass, "(optional / password)", true);
+
+            drawPanel(renderer, connectBtnRect, 40, 118, 76, 245);
+            SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
+            const std::string connectLbl = "Connect";
+            const float connectLblW = measureUiText(connectLbl);
+            drawScaledDebugText(renderer, connectBtnRect.x + (connectBtnRect.w - connectLblW) * 0.5f, connectBtnRect.y + 12.0f, 1.0f, connectLbl);
+
+            if (!statusBanner.empty()) {
+                SDL_SetRenderDrawColor(renderer, 255, 150, 120, 255);
+                const std::string msg = statusBanner.size() > 54 ? (statusBanner.substr(0, 51) + "...") : statusBanner;
+                drawScaledDebugText(renderer, loginX + 18.0f, loginY + loginH - 22.0f, 1.0f, msg);
+            }
+        } else if (screen == ClientScreen::CONNECTING || screen == ClientScreen::AUTH_FAILED) {
+            drawPanel(renderer, statusBoxRect, 24, 30, 44, 240);
             SDL_SetRenderDrawColor(renderer, screen == ClientScreen::AUTH_FAILED ? 255 : 220, screen == ClientScreen::AUTH_FAILED ? 110 : 230, 120, 255);
             drawScaledDebugText(
                 renderer,
-                box.x + 28.0f,
-                box.y + 32.0f,
+                statusBoxRect.x + 24.0f,
+                statusBoxRect.y + 28.0f,
                 2.0f,
                 screen == ClientScreen::AUTH_FAILED ? "Connection / Auth Failed" : "Connecting to Realm..."
             );
             SDL_SetRenderDrawColor(renderer, 225, 232, 244, 255);
-            drawScaledDebugText(renderer, box.x + 28.0f, box.y + 84.0f, 1.0f, statusBanner);
+            const std::string shownBanner = statusBanner.size() > 68 ? (statusBanner.substr(0, 65) + "...") : statusBanner;
+            drawScaledDebugText(renderer, statusBoxRect.x + 24.0f, statusBoxRect.y + 84.0f, 1.0f, shownBanner);
             SDL_SetRenderDrawColor(renderer, 150, 166, 194, 255);
-            drawScaledDebugText(renderer, box.x + 28.0f, box.y + 132.0f, 1.0f, "Press ESC to exit");
+            drawScaledDebugText(renderer, statusBoxRect.x + 24.0f, statusBoxRect.y + statusBoxRect.h - 36.0f, 1.0f,
+#ifdef __EMSCRIPTEN__
+                "Press ESC to exit"
+#else
+                "Esc: Back to Login"
+#endif
+            );
+#ifndef __EMSCRIPTEN__
+            drawPanel(renderer, statusBackBtnRect, 45, 64, 96, 245);
+            SDL_SetRenderDrawColor(renderer, 235, 242, 255, 255);
+            drawScaledDebugText(renderer, statusBackBtnRect.x + 22.0f, statusBackBtnRect.y + 10.0f, 1.0f,
+                screen == ClientScreen::CONNECTING ? "Cancel" : "Back to Login");
+#endif
         } else if (screen == ClientScreen::CHARACTER_SELECT) {
             drawPanel(renderer, SDL_FRect{panelX, panelY, panelW, panelH}, 22, 27, 39, 245);
             SDL_SetRenderDrawColor(renderer, 212, 174, 96, 210);
@@ -8058,39 +8286,63 @@ struct AppContext {
                     drawScaledDebugText(renderer, G.statusPanel.x + 100.0f, G.statusPanel.y + 7.0f, 0.85f, "CLEARED");
                 }
 
-                // What the picked words mean, as the script describes them (Theme, Shape, Danger, Depth), wrapped to the
-                // panel and kept above the Bookmark / Event / Recent quick rows; the party line goes last when it fits.
+                // The A|B|C matrix: one row per area property, its value as the script describes it, and a dot in the
+                // column of each part (A theme, B shape, C danger) that feeds it once that part is picked. On a narrow
+                // (phone) panel the dot columns shrink and the labels shorten so the values keep room.
                 {
                     constexpr float kScale = 0.86f;
-                    constexpr float kLineH = 16.0f;
-                    const float textX = G.statusPanel.x + 10.0f;
-                    const float textW = G.statusPanel.w - 20.0f;
+                    const float matX = G.statusPanel.x + 10.0f;
+                    const float matY = G.statusPanel.y + 28.0f;
+                    const bool narrow = G.statusPanel.w < 330.0f;
+                    const float colW = narrow ? 18.0f : 30.0f;
+                    const float colGap = 4.0f;
+                    const float colAreaW = 3.0f * colW + 2.0f * colGap;
+                    const float colX0 = G.statusPanel.x + G.statusPanel.w - colAreaW - 8.0f;
+                    constexpr float kRowH = 18.0f;
+                    const auto rows = ui::gateMatrixRows(G.text, G.partWords);
+                    const float colH = static_cast<float>(rows.size()) * kRowH + 4.0f;
+                    for (int c = 0; c < 3; ++c) {
+                        const SDL_FRect rail{colX0 + static_cast<float>(c) * (colW + colGap), matY, colW, colH};
+                        drawPanel(renderer, rail, c == gateActivePart ? 18 : 10, c == gateActivePart ? 58 : 28, c == gateActivePart ? 92 : 48, 220);
+                        SDL_SetRenderDrawColor(renderer, 56, 214, 248, c == gateActivePart ? 235 : 140);
+                        SDL_RenderRect(renderer, &rail);
+                    }
+                    float labelW = 0.0f;
+                    for (const auto& r : rows) labelW = std::max(labelW, measureUiText(narrow ? r.shortLabel : r.label) * kScale);
+                    const float valueX = matX + labelW + 8.0f;
+                    const float valueW = std::max(0.0f, colX0 - 6.0f - valueX);
+                    for (std::size_t si = 0; si < rows.size(); ++si) {
+                        const auto& r = rows[si];
+                        const float sy = matY + 4.0f + static_cast<float>(si) * kRowH;
+                        SDL_SetRenderDrawColor(renderer, 150, 190, 215, 255);
+                        drawScaledDebugText(renderer, matX, sy, kScale, narrow ? r.shortLabel : r.label);
+                        std::string v = r.value.empty() ? "---" : r.value;
+                        if (measureUiText(v) * kScale > valueW) {
+                            while (v.size() > 1 && measureUiText(v + "..") * kScale > valueW) v.pop_back();
+                            v += "..";
+                        }
+                        SDL_SetRenderDrawColor(renderer, r.value.empty() ? 110 : 235, r.value.empty() ? 130 : 248, r.value.empty() ? 155 : 255, 255);
+                        drawScaledDebugText(renderer, valueX, sy, kScale, v);
+                        for (int c = 0; c < 3; ++c) {
+                            if (!r.parts[c] || G.partWords[c].empty()) continue;
+                            const float px = colX0 + static_cast<float>(c) * (colW + colGap) + colW * 0.5f - 4.0f;
+                            SDL_SetRenderDrawColor(renderer, si >= 3 ? 255 : 103, si >= 3 ? 120 : 232, si >= 3 ? 165 : 249, 255);
+                            const SDL_FRect pip{px, sy + 1.0f, 8.0f, 8.0f};
+                            SDL_RenderFillRect(renderer, &pip);
+                        }
+                    }
+                    // The party line under the matrix, when the quick rows leave room for it.
                     float limitY = G.statusPanel.y + G.statusPanel.h - 6.0f;
                     for (const SDL_FRect* q : {&G.bookmarkRow, &G.eventRow, &G.recentRow}) {
                         if (q->h > 0.0f) limitY = std::min(limitY, q->y - 4.0f);
                     }
-                    const ui::TextMeasure measureScaled = [](const std::string& t) { return measureUiText(t) * kScale; };
-                    float y = G.statusPanel.y + 28.0f;
-                    auto drawWrapped = [&](const std::string& text, Uint8 r, Uint8 g, Uint8 b) {
-                        for (const auto& ln : ui::wrapText(text, textW, measureScaled)) {
-                            if (y + kLineH > limitY) return false;
-                            SDL_SetRenderDrawColor(renderer, r, g, b, 255);
-                            drawScaledDebugText(renderer, textX, y, kScale, ln);
-                            y += kLineH;
-                        }
-                        return true;
-                    };
-                    const auto entries = ui::gateStatusEntries(G.text);
-                    if (entries.empty()) {
-                        drawWrapped("Pick a word for each part. What it means shows here.", 160, 190, 215);
+                    const float partyY = matY + colH + 6.0f;
+                    if (!G.text.party.empty() && partyY + 14.0f <= limitY) {
+                        std::string party = G.text.party;
+                        while (party.size() > 3 && measureUiText(party) * 0.85f > G.statusPanel.w - 20.0f) party.pop_back();
+                        SDL_SetRenderDrawColor(renderer, 160, 220, 245, 255);
+                        drawScaledDebugText(renderer, matX, partyY, 0.85f, party);
                     }
-                    for (const auto& e : entries) {
-                        const bool activeEntry = (e.label == "Theme" && gateActivePart == 0) || (e.label == "Shape" && gateActivePart == 1) ||
-                                                 (e.label == "Danger" && gateActivePart == 2);
-                        if (!drawWrapped(e.label + ": " + e.text, activeEntry ? 255 : 200, activeEntry ? 255 : 230, activeEntry ? 255 : 248)) break;
-                        y += 3.0f;
-                    }
-                    if (!G.text.party.empty()) drawWrapped(G.text.party, 160, 220, 245);
                 }
 
                 if (G.bookmarkRowIdx >= 0) {
@@ -9034,6 +9286,7 @@ int main(int argc, char* argv[]) {
 #endif
     int mapId = 0;
     bool smoke = false;
+    bool explicitGameDir = false;
 #ifdef __EMSCRIPTEN__
     std::string cacheDir = "/cache";
 #else
@@ -9047,7 +9300,7 @@ int main(int argc, char* argv[]) {
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
-        if (arg == "--game" && i + 1 < argc) gameDir = argv[++i];
+        if (arg == "--game" && i + 1 < argc) { gameDir = argv[++i]; explicitGameDir = true; }
         else if (arg == "--map" && i + 1 < argc) mapId = std::atoi(argv[++i]);
         else if (arg == "--connect" && i + 1 < argc) connectSpec = argv[++i];
         else if (arg == "--tls") useTls = true;
@@ -9090,10 +9343,24 @@ int main(int argc, char* argv[]) {
     ctx->username = username;
     ctx->preferredChar = preferredChar;
     ctx->newCharName = preferredChar.empty() ? username : preferredChar;
-    if (connectSpec.empty()) {
+#ifdef __ANDROID__
+    ctx->touchControlsVisible = true;
+    ctx->touchSeen = true;
+#endif
+    if (!connectSpec.empty()) {
+        ctx->clearGameContent();
+    } else if (explicitGameDir) {
         ctx->loadLocalContent(mapId);
     } else {
+#ifdef __ANDROID__
         ctx->clearGameContent();
+        ctx->screen = ClientScreen::LOGIN;
+#else
+        if (!ctx->loadLocalContent(mapId)) {
+            ctx->clearGameContent();
+            ctx->screen = ClientScreen::LOGIN;
+        }
+#endif
     }
 
     if (!connectSpec.empty()) {
@@ -9172,6 +9439,7 @@ int main(int argc, char* argv[]) {
     for (const std::string& fp : {
              gameDir + "/assets/fonts/ui.ttf",
              std::string("/engine_assets/ui_font.ttf"),
+             std::string("ui_font.ttf"),
              std::string("assets/ui_font.ttf"),
              std::string("../assets/ui_font.ttf")
          }) {

@@ -25,7 +25,7 @@ User-facing build and usage notes live in `client-cpp/README.md`. What the retir
 
 ## Talking to the server
 It speaks the JSON wire format of [`:shared-protocol`](/architecture/shared_protocol.md) over WebSocket only (`src/net/WebSocketClient`,
-native and browser), so it needs the server's WebSocket port ([web client](/architecture/client_web.md) for the server side). Online, the
+native, Android OkHttp JNI bridge with cached `MorganaNetBridge` class ref, Apple `NSURLSession`, and browser), so it needs the server's WebSocket port ([web client](/architecture/client_web.md) for the server side). Without `--connect` or a local `--game` folder (including on Android), the client opens a native `ClientScreen::LOGIN` form (server, TLS toggle, username, password; last server/TLS/username persisted in `ClientSettings`) instead of falling through to an empty world. Online, the
 game definition, content catalog and maps come from the server (`s_auth_res`, `s_map_snapshot`, live admin updates), and art and audio are
 downloaded from the asset manifest, verified by SHA-256 and cached (`src/assets/AssetSync`). Offline it reads a local game folder.
 
@@ -34,7 +34,7 @@ downloaded from the asset manifest, verified by SHA-256 and cached (`src/assets/
 ([seamless world](/systems/seamless_world.md)) and are interpolated through `WorldState::seamMotion` (`SeamEntityMotion`, keyed `p:`/`n:`
 plus the id, snapping when a jump is over four tiles), so they move smoothly across a border instead of stepping at the seam-view rate.
 `src/render/MapRenderer` draws layers, autotiles, flips and turns, shadows, particles, 2D lighting with map point lights, weather and
-the minimap; `UiSkin` and `FontRenderer` draw the HUD.
+the minimap; `UiSkin` and `FontRenderer` (loading TTF bytes via `SDL_LoadFile`, compatible with Android `AssetManager` APK assets) draw the HUD, with Android HiDPI logical scaling derived from `SDL_GetWindowDisplayScale`.
 
 ## Audio
 `src/audio/AudioEngine`: music with crossfade, sound effects with pitch variation, footsteps by tile material (falling back to a quiet

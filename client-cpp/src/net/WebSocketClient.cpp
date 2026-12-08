@@ -307,9 +307,23 @@ void WebSocketClient::readerLoop() {}
 namespace {
 std::mutex gAndroidWsMutex;
 WebSocketClient* gActiveAndroidWs = nullptr;
+jclass gBridgeClass = nullptr;
 
-jclass findBridgeClass(JNIEnv* env) {
-    return env ? env->FindClass("com/morgana/client/MorganaNetBridge") : nullptr;
+jclass getBridgeClass(JNIEnv* env) {
+    if (!env) return nullptr;
+    std::lock_guard<std::mutex> lock(gAndroidWsMutex);
+    if (!gBridgeClass) {
+        jclass local = env->FindClass("com/morgana/client/MorganaNetBridge");
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            local = nullptr;
+        }
+        if (local) {
+            gBridgeClass = static_cast<jclass>(env->NewGlobalRef(local));
+            env->DeleteLocalRef(local);
+        }
+    }
+    return gBridgeClass;
 }
 } // namespace
 
@@ -355,7 +369,7 @@ void WebSocketClient::handleAsyncOpen() {
     connected_.store(true);
     std::lock_guard<std::mutex> lock(sendMutex_);
     JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
-    jclass cls = findBridgeClass(env);
+    jclass cls = getBridgeClass(env);
     jmethodID mid = cls ? env->GetStaticMethodID(cls, "wsSendText", "(Ljava/lang/String;)Z") : nullptr;
     while (!pendingOutbox_.empty() && env && cls && mid) {
         jstring jmsg = env->NewStringUTF(pendingOutbox_.front().c_str());
@@ -363,7 +377,6 @@ void WebSocketClient::handleAsyncOpen() {
         env->DeleteLocalRef(jmsg);
         pendingOutbox_.pop_front();
     }
-    if (cls) env->DeleteLocalRef(cls);
 }
 
 void WebSocketClient::handleAsyncMessage(const char* data, std::size_t len, bool isText) {
@@ -384,14 +397,13 @@ bool WebSocketClient::connect(const std::string& host, int port, bool useTls, co
     lastError_.clear();
 
     JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
-    jclass cls = findBridgeClass(env);
+    jclass cls = getBridgeClass(env);
     if (!env || !cls) {
         lastError_ = "MorganaNetBridge class not found";
         return false;
     }
     jmethodID mid = env->GetStaticMethodID(cls, "wsConnect", "(JLjava/lang/String;)Z");
     if (!mid) {
-        env->DeleteLocalRef(cls);
         lastError_ = "MorganaNetBridge.wsConnect missing";
         return false;
     }
@@ -407,7 +419,6 @@ bool WebSocketClient::connect(const std::string& host, int port, bool useTls, co
     jstring jurl = env->NewStringUTF(url.c_str());
     const jboolean ok = env->CallStaticBooleanMethod(cls, mid, static_cast<jlong>(reinterpret_cast<intptr_t>(this)), jurl);
     env->DeleteLocalRef(jurl);
-    env->DeleteLocalRef(cls);
     if (!ok) {
         opening_.store(false);
         lastError_ = "Android wsConnect failed";
@@ -429,11 +440,10 @@ void WebSocketClient::disconnect() {
         pendingOutbox_.clear();
     }
     JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
-    jclass cls = findBridgeClass(env);
+    jclass cls = getBridgeClass(env);
     if (env && cls) {
         jmethodID mid = env->GetStaticMethodID(cls, "wsClose", "()V");
         if (mid) env->CallStaticVoidMethod(cls, mid);
-        env->DeleteLocalRef(cls);
     }
 }
 
@@ -441,16 +451,14 @@ bool WebSocketClient::sendText(const std::string& text) {
     std::lock_guard<std::mutex> lock(sendMutex_);
     if (connected_.load()) {
         JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
-        jclass cls = findBridgeClass(env);
+        jclass cls = getBridgeClass(env);
         jmethodID mid = cls ? env->GetStaticMethodID(cls, "wsSendText", "(Ljava/lang/String;)Z") : nullptr;
         if (!env || !cls || !mid) {
-            if (cls) env->DeleteLocalRef(cls);
             return false;
         }
         jstring jmsg = env->NewStringUTF(text.c_str());
         const jboolean ok = env->CallStaticBooleanMethod(cls, mid, jmsg);
         env->DeleteLocalRef(jmsg);
-        env->DeleteLocalRef(cls);
         return ok == JNI_TRUE;
     }
     if (opening_.load()) {

@@ -29,7 +29,10 @@ std::string serializeClientSettings(const ClientSettings& s) {
         {"crtOverlay", s.crtOverlay},
         {"cameraTilt", std::clamp(s.cameraTilt, 0, 2)},
         {"cameraTiltChosen", s.cameraTiltChosen},
-        {"uiScale", std::clamp(s.uiScale, 1.0f, 1.5f)}
+        {"uiScale", std::clamp(s.uiScale, 1.0f, 1.5f)},
+        {"lastServer", s.lastServer},
+        {"lastUseTls", s.lastUseTls},
+        {"lastUsername", s.lastUsername}
     };
     return j.dump(2);
 }
@@ -58,6 +61,15 @@ ClientSettings parseClientSettings(const std::string& jsonText) {
         s.colorblindPalette = j.value("colorblindPalette", s.colorblindPalette);
         s.crtOverlay = j.value("crtOverlay", s.crtOverlay);
         s.uiScale = std::clamp(j.value("uiScale", s.uiScale), 1.0f, 1.5f);
+        if (j.contains("lastServer") && j["lastServer"].is_string()) {
+            s.lastServer = j["lastServer"].get<std::string>();
+        }
+        if (j.contains("lastUseTls") && j["lastUseTls"].is_boolean()) {
+            s.lastUseTls = j["lastUseTls"].get<bool>();
+        }
+        if (j.contains("lastUsername") && j["lastUsername"].is_string()) {
+            s.lastUsername = j["lastUsername"].get<std::string>();
+        }
     } catch (...) {
         return ClientSettings{};
     }

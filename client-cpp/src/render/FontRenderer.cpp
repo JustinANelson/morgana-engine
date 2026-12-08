@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <fstream>
+#include <cstring>
 #include <vector>
 
 namespace morgana::render {
@@ -20,14 +20,15 @@ FontRenderer::~FontRenderer() {
 
 bool FontRenderer::load(SDL_Renderer* renderer, const std::string& ttfPath, float pixelHeight) {
     if (!renderer) return false;
-    std::ifstream in(ttfPath, std::ios::binary | std::ios::ate);
-    if (!in.is_open()) return false;
-    const auto sz = in.tellg();
-    if (sz <= 0) return false;
-    std::vector<unsigned char> ttfBytes(static_cast<std::size_t>(sz));
-    in.seekg(0, std::ios::beg);
-    in.read(reinterpret_cast<char*>(ttfBytes.data()), sz);
-    if (!in) return false;
+    std::size_t sz = 0;
+    void* raw = SDL_LoadFile(ttfPath.c_str(), &sz);
+    if (!raw || sz == 0) {
+        if (raw) SDL_free(raw);
+        return false;
+    }
+    std::vector<unsigned char> ttfBytes(sz);
+    std::memcpy(ttfBytes.data(), raw, sz);
+    SDL_free(raw);
 
     stbtt_fontinfo info{};
     if (!stbtt_InitFont(&info, ttfBytes.data(), 0)) return false;
