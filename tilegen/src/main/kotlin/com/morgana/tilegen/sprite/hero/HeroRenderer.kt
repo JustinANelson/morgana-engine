@@ -161,17 +161,23 @@ object HeroRenderer {
         // Face.
         val eye = Mat(intArrayOf(look.eyes, look.eyes, look.eyes, look.eyes, look.eyes))
         val dark = Mat(intArrayOf(0x1E1A26FF, 0x1E1A26FF, 0x1E1A26FF, 0x1E1A26FF, 0x1E1A26FF))
+        val catch = Mat(intArrayOf(0xF4F8FFFF.toInt(), 0xF4F8FFFF.toInt(), 0xF4F8FFFF.toInt(), 0xF4F8FFFF.toInt(), 0xF4F8FFFF.toInt()))
         val hx = view.sx(h); val hy = view.sy(h)
-        val ey = floor(hy + 0.6f).toInt()
+        val ey = floor(hy + 0.8f).toInt()
         when (view.facing) {
-            HeroFacing.S -> for (s in listOf(-1, 1)) {
-                val ex = floor(hx + s * 2.4f).toInt()
-                c.detail(ex, ey, dark, 0, hp); c.detail(ex, ey + 1, eye, 0, hp)
+            HeroFacing.S -> {
+                val lx = floor(hx - 2.6f).toInt()
+                val rx = floor(hx + 1.2f).toInt()
+                for (ex in listOf(lx, rx)) {
+                    c.detail(ex, ey, catch, 0, hp); c.detail(ex + 1, ey, dark, 0, hp)
+                    c.detail(ex, ey + 1, eye, 0, hp); c.detail(ex + 1, ey + 1, eye, 0, hp)
+                }
             }
             HeroFacing.E, HeroFacing.W -> {
                 val dir = if (view.facing == HeroFacing.E) 1 else -1
-                val ex = floor(hx + dir * 3.4f).toInt()
-                c.detail(ex, ey, dark, 0, hp); c.detail(ex, ey + 1, eye, 0, hp)
+                val ex = floor(hx + dir * 2.8f).toInt()
+                c.detail(ex, ey, catch, 0, hp); c.detail(ex - dir, ey, dark, 0, hp)
+                c.detail(ex, ey + 1, eye, 0, hp)
             }
             HeroFacing.N -> {}
         }
@@ -184,14 +190,36 @@ object HeroRenderer {
         val h = pose.head
         val r = sk.headR + 0.9f
         val p = c.newPart()
-        // How far down the hair comes: high over the face, low at the back.
+        // Sculpted bangs and cheek-framing side locks.
         val fringe: (V3) -> Float = when (look.hair) {
-            HairStyle.BOB -> { n -> if (n.z > 0.35f) 0.22f else -0.62f }
-            HairStyle.SWEPT -> { n -> if (n.z > 0.35f) 0.14f + n.x * 0.32f else -0.45f }
-            HairStyle.LONG -> { n -> if (n.z > 0.35f) 0.24f else -0.7f }
-            else -> { n -> if (n.z > 0.35f) 0.3f else -0.4f + n.z * 0.3f }
+            HairStyle.BOB -> { n ->
+                when {
+                    n.z > 0.25f -> 0.20f + kotlin.math.sin(n.x * 9f) * 0.14f
+                    abs(n.x) > 0.62f && n.y > -0.45f -> -0.45f
+                    else -> -0.62f
+                }
+            }
+            HairStyle.SWEPT -> { n ->
+                when {
+                    n.z > 0.25f -> 0.14f + n.x * 0.28f + kotlin.math.sin(n.x * 9f) * 0.14f
+                    abs(n.x) > 0.62f && n.y > -0.45f -> -0.45f
+                    else -> -0.48f
+                }
+            }
+            HairStyle.LONG -> { n ->
+                when {
+                    n.z > 0.25f -> 0.22f + kotlin.math.sin(n.x * 9f) * 0.14f
+                    abs(n.x) > 0.62f && n.y > -0.45f -> -0.45f
+                    else -> -0.7f
+                }
+            }
+            else -> { n -> if (n.z > 0.25f) 0.26f + kotlin.math.sin(n.x * 9f) * 0.14f else -0.42f + n.z * 0.3f }
         }
-        val radial: ((Float) -> Float)? = if (look.hair == HairStyle.SPIKY) { a -> if (abs(a) < 1.9f) 1.3f * max(0f, cos(a * 3.2f)) else 0f } else null
+        val radial: ((Float) -> Float)? = when (look.hair) {
+            HairStyle.SPIKY -> { a -> if (abs(a) < 2.0f) 1.7f * max(0f, cos(a * 3.4f)) else 0f }
+            HairStyle.SWEPT -> { a -> if (a in 0.2f..1.9f) 1.0f * max(0f, cos((a - 0.9f) * 2.2f)) else 0f }
+            else -> null
+        }
         c.sphere(h + V3(0f, 0.4f, -0.2f), r, m, p, radial = radial) { n -> if (n.y > fringe(n) || (n.z < -0.25f && n.y > fringe(n) - 0.2f)) m else null }
         when (look.hair) {
             HairStyle.LONG -> c.capsule(h + V3(0f, 0f, -2.6f), h + V3(0f, -sk.headR - 5f, -2.8f), r - 0.8f, r - 1.6f, m, p)
@@ -233,14 +261,16 @@ object HeroRenderer {
         val acc = Mat.of(g.accent, shiny = g.kind in setOf(HeroGearKind.HARNESS, HeroGearKind.COAT))
         val steel = Mat.of(g.color, shiny = true)
         when (g.kind) {
-            HeroGearKind.DAGGER -> blade(c, pose, 0, 6.5f, 0.85f, steel, acc, g.variant)
-            HeroGearKind.TWIN_DAGGERS -> { blade(c, pose, 0, 6.5f, 0.85f, steel, acc, g.variant); blade(c, pose, 1, 6.5f, 0.85f, steel, acc, g.variant) }
-            HeroGearKind.SWORD -> blade(c, pose, 0, 10f, 0.95f, steel, acc, g.variant)
-            HeroGearKind.GREATSWORD -> blade(c, pose, 0, 15f, 1.45f, steel, acc, g.variant)
+            HeroGearKind.DAGGER -> blade(c, pose, 0, 8.5f, 1.15f, steel, acc, g.variant)
+            HeroGearKind.TWIN_DAGGERS -> { blade(c, pose, 0, 8.5f, 1.15f, steel, acc, g.variant); blade(c, pose, 1, 8.5f, 1.15f, steel, acc, g.variant) }
+            HeroGearKind.SWORD -> blade(c, pose, 0, 11f, 1.1f, steel, acc, g.variant)
+            HeroGearKind.GREATSWORD -> blade(c, pose, 0, 16.5f, 1.85f, steel, acc, g.variant)
             HeroGearKind.STAFF -> staff(c, pose, m, acc, g.variant)
             HeroGearKind.BUCKLER -> shield(c, sk, pose, m, acc, round = true)
             HeroGearKind.TOWER_SHIELD -> shield(c, sk, pose, m, acc, round = false)
-            HeroGearKind.CAP -> c.sphere(pose.head + V3(0f, 0.6f, -0.2f), sk.headR + 1.3f, m) { n -> if (n.y > (if (n.z > 0.3f) 0.42f else 0.05f)) (if (n.y < 0.58f && n.z > 0.3f) acc else m) else null }
+            HeroGearKind.CAP -> c.sphere(pose.head + V3(0f, 0.7f, -0.2f), sk.headR + 1.3f, m) { n ->
+                if (n.y > (if (n.z > 0.25f) 0.46f else 0.08f)) (if (n.y < 0.60f && n.z > 0.25f) acc else m) else null
+            }
             HeroGearKind.HELM -> {
                 c.sphere(pose.head + V3(0f, 0.3f, -0.1f), sk.headR + 1.5f, m) { n ->
                     when {
@@ -279,9 +309,17 @@ object HeroRenderer {
         val across = V3(d.z, 0f, -d.x).let { if (it.len() < 0.2f) V3(1f, 0f, 0f) else it.norm() }
         c.capsule(hand - d * 2.2f, hand + d * 0.6f, 0.75f, 0.75f, hilt, p)
         val guard = hand + d * 1.1f
-        c.capsule(guard - across * (1.4f + width), guard + across * (1.4f + width), 0.7f, 0.7f, hilt, p)
-        c.capsule(guard + d * 0.6f, hand + d * (1.2f + length), width, 0.35f, steel, p, bias = 0.1f)
-        if (variant == 1) c.capsule(hand + d * (length * 0.45f) + across * width, hand + d * (length * 0.75f) + across * (width + 1.2f), 0.6f, 0.3f, steel, p)
+        c.capsule(guard - across * (1.7f + width), guard + across * (1.7f + width), 0.75f, 0.75f, hilt, p)
+        c.capsule(guard + d * 0.6f, hand + d * (1.2f + length), width, 0.4f, steel, p, bias = 0.25f)
+        if (variant == 1) c.capsule(hand + d * (length * 0.45f) + across * width, hand + d * (length * 0.75f) + across * (width + 1.2f), 0.6f, 0.3f, steel, p, bias = 0.2f)
+        if (pose.state == HeroState.ATTACK && d.z > 0.5f) {
+            val tip = hand + d * (1.2f + length)
+            val trailMid = tip - d * (length * 0.45f) + across * (width * 1.4f) + V3(0f, 1.8f, -1.2f)
+            val trailEnd = guard + d * (length * 0.25f) + across * (width * 1.8f) + V3(0f, 2.6f, -2.0f)
+            val arcPart = c.newPart()
+            c.capsule(tip - d * 0.8f, trailMid, 0.85f, 0.55f, steel, arcPart, bias = 0.25f)
+            c.capsule(trailMid, trailEnd, 0.55f, 0.25f, steel, arcPart, bias = 0.05f)
+        }
     }
 
     private fun staff(c: HeroCanvas, pose: Pose, wood: Mat, accent: Mat, variant: Int) {
@@ -291,14 +329,14 @@ object HeroRenderer {
         // A staff stands with its head up whatever way a blade would point; it only levels out in a thrust.
         val d = if (g.y < 0.2f && pose.state != HeroState.ATTACK) V3(0.12f, 1f, 0.18f).norm() else if (g.y < 0f) g * -1f else g
         val butt = hand - d * 8f
-        val tip = hand + d * 13f
-        c.capsule(butt, tip, 0.8f, 0.8f, wood, p)
+        val tip = hand + d * 13.5f
+        c.capsule(butt, tip, 0.85f, 0.85f, wood, p)
         if (variant == 1) {
-            c.capsule(tip - d * 1.5f, tip + d * 1.2f, 1.6f, 1.6f, accent, p)
-            c.sphere(tip + d * 2.6f, 1.6f, Mat.of(0xF0F4FFFF.toInt(), shiny = true), p, bias = 0.3f)
+            c.capsule(tip - d * 1.6f, tip + d * 1.3f, 1.8f, 1.8f, accent, p)
+            c.sphere(tip + d * 2.9f, 2.1f, Mat.of(0xF0F4FFFF.toInt(), shiny = true), p, bias = 0.35f)
         } else {
-            c.sphere(tip + d * 1.2f, 2f, accent, p, bias = 0.15f)
-            c.capsule(tip - d * 0.8f, tip + d * 0.4f, 1.3f, 1.3f, wood, p)
+            c.sphere(tip + d * 1.4f, 2.3f, accent, p, bias = 0.2f)
+            c.capsule(tip - d * 0.9f, tip + d * 0.5f, 1.45f, 1.45f, wood, p)
         }
     }
 
@@ -313,13 +351,23 @@ object HeroRenderer {
     private fun coat(c: HeroCanvas, sk: Skeleton, pose: Pose, m: Mat, acc: Mat) {
         val p = c.newPart()
         for (i in 0..1) {
-            c.capsule(pose.shoulder[i], pose.elbow[i], sk.armR + 0.65f, sk.armR + 0.5f, m, p)
-            c.capsule(pose.elbow[i], pose.hand[i] - (pose.hand[i] - pose.elbow[i]).norm() * 0.6f, sk.armR + 0.5f, sk.armR + 0.6f, m, p)
+            c.capsule(pose.shoulder[i], pose.elbow[i], sk.armR + 0.8f, sk.armR + 0.55f, m, p)
+            val wrist = pose.hand[i] - (pose.hand[i] - pose.elbow[i]).norm() * 0.6f
+            c.capsule(pose.elbow[i], wrist, sk.armR + 0.55f, sk.armR + 0.7f, m, p)
+            c.capsule(pose.elbow[i].lerp(wrist, 0.72f), wrist, sk.armR + 0.75f, sk.armR + 0.85f, acc, p)
         }
-        c.trunk(torso(sk, pose, 0.55f), m, p) { x, y, z -> if (z > 0.6f && abs(x) < 0.14f) acc else if (y > sk.shoulderY + 0.2f) acc else m }
-        // Tails: open at the front so the legs show.
-        c.trunk(skirt(sk, pose, sk.hipY + 1.2f, 6.5f, 1.5f, 2.8f), m, p, roundTop = false) { x, y, z ->
-            if (z > 0.2f && abs(x) < 0.72f) null else if (y < 7.6f) acc else m
+        // Open V-front lapel so shirt, belt, and scarf remain visible.
+        c.trunk(torso(sk, pose, 0.6f), m, p) { x, y, z ->
+            when {
+                z > 0.45f && abs(x) < 0.34f && y > sk.hipY + 2.0f -> null
+                z > 0.40f && abs(x) in 0.34f..0.48f && y > sk.hipY + 2.0f -> acc
+                y > sk.shoulderY - 0.1f -> acc
+                else -> m
+            }
+        }
+        // Flared, split coat tails so legs and boots stay clearly visible.
+        c.trunk(skirt(sk, pose, sk.hipY + 1.2f, 6.2f, 1.6f, 3.5f), m, p, roundTop = false) { x, y, z ->
+            if (z > 0.1f && abs(x) < 0.75f) null else if (y < 7.4f) acc else m
         }
     }
 
@@ -347,7 +395,14 @@ object HeroRenderer {
             c.capsule(pose.shoulder[i], pose.elbow[i], sk.armR + 0.7f, sk.armR + 0.7f, m, p)
             c.capsule(pose.elbow[i], pose.hand[i] - (pose.hand[i] - pose.elbow[i]).norm() * 0.4f, sk.armR + 0.7f, sk.armR + 1.9f, m, p)
         }
-        c.trunk(torso(sk, pose, 0.5f), m, p) { x, _, z -> if (z > 0.7f && abs(x) < 0.17f) acc else m }
+        c.trunk(torso(sk, pose, 0.5f), m, p) { x, y, z ->
+            when {
+                y > sk.shoulderY - 1.2f && z > 0.55f && abs(x) < 0.24f -> null
+                y in sk.hipY - 0.4f..sk.hipY + 1.2f -> acc
+                z > 0.7f && abs(x) < 0.17f -> acc
+                else -> m
+            }
+        }
         c.trunk(skirt(sk, pose, sk.hipY + 1f, 0.6f, 1.7f, 4.2f), m, p, roundTop = false, depthBias = 3f) { x, y, z -> if (y < 1.8f || (z > 0.8f && abs(x) < 0.17f)) acc else m }
         // A short mantle over the shoulders.
         val mantle = pose.chest

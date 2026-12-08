@@ -13,8 +13,8 @@ import kotlin.math.sqrt
 /** A five-step colour ramp (deep shadow to highlight) for one material; [shiny] metals take harder light. */
 internal class Mat(val ramp: IntArray, val shiny: Boolean = false) {
     companion object {
-        fun of(base: Int, shiny: Boolean = false, spread: Float = 0.30f): Mat =
-            Mat(PaletteRamp.fromBaseColor(base, 5, hueShift = 0.05f, valueSpread = if (shiny) spread + 0.08f else spread).colors, shiny)
+        fun of(base: Int, shiny: Boolean = false, spread: Float = 0.36f): Mat =
+            Mat(PaletteRamp.fromBaseColor(base, 5, hueShift = 0.07f, valueSpread = if (shiny) spread + 0.08f else spread).colors, shiny)
     }
 }
 
@@ -243,12 +243,12 @@ internal class HeroCanvas(val w: Int, val h: Int, val view: View) {
                 if (nx !in 0 until w || ny !in 0 until h) continue
                 val j = ny * w + nx
                 if (mat[j] == null || part[j] == part[i]) continue
-                if (depth[j] > depth[i] + 1.4f) { nearer = true; break }
+                if (depth[j] > depth[i] + 0.95f) { nearer = true; break }
             }
             if (nearer) t[i] = max(0, t[i] - 1) - if (t[i] >= 3) 1 else 0
             // Rim light on the shadow side against empty space.
             val right = if (x + 1 < w) mat[i + 1] else null
-            if (right == null && t[i] <= 1 && y > 0) t[i] = t[i] + 1
+            if (right == null && t[i] <= 2 && y > 0) t[i] = t[i] + 1
         }
         for (i in 0 until w * h) if (keep[i]) out.pixels[i] = mat[i]!!.ramp[t[i]]
         // Outline.
@@ -271,7 +271,7 @@ internal class HeroCanvas(val w: Int, val h: Int, val view: View) {
 
     private fun outlineOf(c: Int): Int {
         val r = (c ushr 24) and 0xFF; val g = (c ushr 16) and 0xFF; val b = (c ushr 8) and 0xFF
-        return PaletteRamp.rgba((r * 0.45f + 20 * 0.55f).toInt(), (g * 0.45f + 22 * 0.55f).toInt(), (b * 0.45f + 32 * 0.55f).toInt())
+        return PaletteRamp.rgba((r * 0.22f + 16 * 0.78f).toInt(), (g * 0.22f + 14 * 0.78f).toInt(), (b * 0.22f + 26 * 0.78f).toInt())
     }
 
     companion object {

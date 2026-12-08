@@ -27,15 +27,15 @@ internal data class V3(val x: Float, val y: Float, val z: Float) {
 internal class Skeleton(look: HeroLook) {
     val s = look.height
     val hipY = 14f * s
-    val shoulderY = 25.5f * s
-    val headY = shoulderY + 7.4f
-    val headR = 6.9f * (0.85f + 0.15f * s)
-    val shoulderHalf = when (look.build) { HeroBuild.SLIM -> 4.3f; HeroBuild.AVERAGE -> 4.8f; HeroBuild.BROAD -> 5.6f }
-    val hipHalf = when (look.build) { HeroBuild.SLIM -> 2.1f; HeroBuild.AVERAGE -> 2.3f; HeroBuild.BROAD -> 2.7f }
-    val armR = when (look.build) { HeroBuild.SLIM -> 1.35f; HeroBuild.AVERAGE -> 1.5f; HeroBuild.BROAD -> 1.85f }
-    val thighR = when (look.build) { HeroBuild.SLIM -> 1.85f; HeroBuild.AVERAGE -> 2.05f; HeroBuild.BROAD -> 2.45f }
+    val shoulderY = 26.5f * s
+    val headY = shoulderY + 6.6f
+    val headR = 5.5f * (0.85f + 0.15f * s)
+    val shoulderHalf = when (look.build) { HeroBuild.SLIM -> 5.1f; HeroBuild.AVERAGE -> 5.6f; HeroBuild.BROAD -> 6.4f }
+    val hipHalf = when (look.build) { HeroBuild.SLIM -> 2.7f; HeroBuild.AVERAGE -> 3.0f; HeroBuild.BROAD -> 3.4f }
+    val armR = when (look.build) { HeroBuild.SLIM -> 1.45f; HeroBuild.AVERAGE -> 1.65f; HeroBuild.BROAD -> 1.95f }
+    val thighR = when (look.build) { HeroBuild.SLIM -> 2.0f; HeroBuild.AVERAGE -> 2.2f; HeroBuild.BROAD -> 2.6f }
     val shinR = thighR - 0.3f
-    val torsoD = when (look.build) { HeroBuild.SLIM -> 2.6f; HeroBuild.AVERAGE -> 2.9f; HeroBuild.BROAD -> 3.4f }
+    val torsoD = when (look.build) { HeroBuild.SLIM -> 3.0f; HeroBuild.AVERAGE -> 3.3f; HeroBuild.BROAD -> 3.8f }
     val ankleY = 1.3f
     val thigh = (hipY - 0.5f - ankleY) * 0.5f + 0.05f
     val shin = thigh
@@ -84,22 +84,34 @@ internal object HeroPoser {
         var root = V3.ZERO
         var lean = 0f
         var headTilt = 0f
-        val feet = arrayOf(V3(sk.hipHalf, sk.ankleY, 0.4f), V3(-sk.hipHalf, sk.ankleY, -0.2f))
-        val restHand = { i: Int -> V3(side[i] * (sk.shoulderHalf + 1.1f), sk.hipY + 0.2f, 0.6f) }
+        val feet = arrayOf(V3(sk.hipHalf + 0.45f, sk.ankleY, 0.9f), V3(-(sk.hipHalf + 0.45f), sk.ankleY, -0.7f))
+        val restHand = { i: Int -> V3(side[i] * (sk.shoulderHalf + 1.7f), sk.hipY + 1.4f, 1.5f) }
         val hands = arrayOf(restHand(0), restHand(1))
-        val grips = arrayOf(V3(0.3f, -1f, 0.5f).norm(), V3(-0.3f, -1f, 0.5f).norm())
+        val grips = when (style) {
+            AttackStyle.TWIN -> arrayOf(V3(0.75f, -0.45f, 0.55f).norm(), V3(-0.75f, -0.45f, 0.55f).norm())
+            AttackStyle.CHOP -> arrayOf(V3(0.65f, 0.65f, 0.40f).norm(), V3(-0.3f, -1f, 0.5f).norm())
+            AttackStyle.THRUST -> arrayOf(V3(0.22f, 0.95f, 0.28f).norm(), V3(-0.3f, -1f, 0.5f).norm())
+        }
         var breath = 0f
         when (state) {
             HeroState.IDLE -> {
-                if (frame % 2 == 1) breath = -0.7f
+                if (style == AttackStyle.TWIN) {
+                    hands[0] = V3(side[0] * (sk.shoulderHalf + 1.7f), sk.hipY + 2.0f, 1.5f)
+                    hands[1] = V3(side[1] * (sk.shoulderHalf + 1.7f), sk.hipY + 2.0f, 1.5f)
+                }
+                if (frame % 2 == 1) {
+                    breath = -0.8f
+                    hands[0] = hands[0] + V3(0f, -0.4f, 0.2f)
+                    hands[1] = hands[1] + V3(0f, -0.4f, 0.2f)
+                }
             }
             HeroState.WALK -> {
                 val sw = cos(2f * PI.toFloat() * k)
                 val sn = sin(2f * PI.toFloat() * k)
-                feet[0] = V3(sk.hipHalf, sk.ankleY + max(0f, -sn) * 1.6f, 3.4f * sw)
-                feet[1] = V3(-sk.hipHalf, sk.ankleY + max(0f, sn) * 1.6f, -3.4f * sw)
-                hands[0] = V3(sk.shoulderHalf + 1f, sk.hipY + 0.8f + abs(sw) * 0.4f, -2.8f * sw + 0.5f)
-                hands[1] = V3(-(sk.shoulderHalf + 1f), sk.hipY + 0.8f + abs(sw) * 0.4f, 2.8f * sw + 0.5f)
+                feet[0] = V3(sk.hipHalf + 0.45f, sk.ankleY + max(0f, -sn) * 1.6f, 3.4f * sw)
+                feet[1] = V3(-(sk.hipHalf + 0.45f), sk.ankleY + max(0f, sn) * 1.6f, -3.4f * sw)
+                hands[0] = V3(sk.shoulderHalf + 1.5f, sk.hipY + 0.8f + abs(sw) * 0.4f, -2.8f * sw + 0.5f)
+                hands[1] = V3(-(sk.shoulderHalf + 1.5f), sk.hipY + 0.8f + abs(sw) * 0.4f, 2.8f * sw + 0.5f)
                 if (abs(sw) > 0.5f) root = V3(0f, -0.8f, 0f)
                 lean = 0.7f
             }
