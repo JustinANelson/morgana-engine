@@ -3,7 +3,7 @@ type: Architecture
 title: "Module Graph and Dependency Rules"
 description: "The Gradle module layout, who may depend on whom, and why the boundaries exist."
 tags: [architecture, gradle]
-code: ["settings.gradle.kts", "core-domain/build.gradle.kts", "shared-protocol/build.gradle.kts", "server-persistence/build.gradle.kts", "server-app/build.gradle.kts", "script-luak/build.gradle.kts", "plugin-example/build.gradle.kts", "dev-tools/build.gradle.kts", "tilegen/build.gradle.kts"]
+code: ["settings.gradle.kts", "core-domain/build.gradle.kts", "shared-protocol/build.gradle.kts", "server-persistence/build.gradle.kts", "server-app/build.gradle.kts", "script-luak/build.gradle.kts", "plugin-example/build.gradle.kts", "dev-tools/build.gradle.kts", "artgen/build.gradle.kts"]
 symbols: ["kotlinx-serialization-core", "netty-all"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
@@ -14,8 +14,8 @@ stale_after: 2027-05-06T00:00:00Z
 ```
 client-cpp (CMake, C++20 + SDL3) ==WebSocket/JSON==> server-app   (no Gradle dependency; speaks the shared-protocol wire format)
 shared-protocol --> core-domain
-game-art --> tilegen    (tooling for the bundled games; no engine module depends on it)
-map-builder --> core-domain, server-persistence, tilegen  (tooling; no engine module depends on it)
+game-art --> artgen    (tooling for the bundled games; no engine module depends on it)
+map-builder --> core-domain, server-persistence, artgen  (tooling; no engine module depends on it)
 script-luak --> luak-core-jvm (vendored in third-party/)
 server-app --> server-persistence --> core-domain
 server-app --> shared-protocol, core-domain, script-luak
@@ -29,10 +29,10 @@ dev-tools  (standalone: snakeyaml only)
 | `shared-protocol` | core-domain (`api`), serialization json + cbor |
 | `server-persistence` | core-domain (`api`), serialization json |
 | `server-app` | core-domain, shared-protocol, server-persistence, Netty, coroutines, SLF4J, Logback (runtime) |
-| `map-builder` | core-domain + server-persistence + tilegen; compiles map recipes into map files ([map-builder](/architecture/map_builder.md)) |
+| `map-builder` | core-domain + server-persistence + artgen; compiles map recipes into map files ([map-builder](/architecture/map_builder.md)) |
 | `game-tests` | Tests of the bundled games' content (test-only module; engine tests never depend on a game) |
-| `tilegen` | Kotlin stdlib only; procedural 32x32 tile generation ([tilegen](/architecture/tilegen.md)) |
-| `game-art` | tilegen; per-game sprite kits and exporters ([game-art](/architecture/game_art.md)) |
+| `artgen` | Kotlin stdlib only; procedural 32x32 tile generation ([artgen](/architecture/artgen.md)) |
+| `game-art` | artgen; per-game sprite kits and exporters ([game-art](/architecture/game_art.md)) |
 | `script-luak` | the only module that may depend on Luak (vendored, checksum-pinned); today only smoke tests, the script host and its `ScriptRuntime` port arrive in phase 2 |
 | `client-cpp` | Not a Gradle module: a CMake project (SDL3, Dear ImGui) that talks to the server over WebSocket with the JSON wire format ([client-cpp](/architecture/client_cpp.md)) |
 | `plugin-example` | compile-only against server-app, core-domain and shared-protocol; builds `hello-plugin.jar`, an example [server plugin](/playbooks/write_a_server_plugin.md) that is never part of the server |

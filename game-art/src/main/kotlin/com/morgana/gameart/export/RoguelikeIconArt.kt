@@ -1,19 +1,19 @@
 package com.morgana.gameart.export
 
-import com.morgana.tilegen.*
-import com.morgana.tilegen.material.*
-import com.morgana.tilegen.spec.*
-import com.morgana.tilegen.sprite.*
-import com.morgana.tilegen.structure.*
-import com.morgana.tilegen.export.*
-import com.morgana.tilegen.autotile.*
+import com.morgana.artgen.*
+import com.morgana.artgen.material.*
+import com.morgana.artgen.spec.*
+import com.morgana.artgen.sprite.*
+import com.morgana.artgen.structure.*
+import com.morgana.artgen.export.*
+import com.morgana.artgen.autotile.*
 import com.morgana.gameart.sprite.*
 import com.morgana.gameart.whiteriver.*
 
-import com.morgana.tilegen.TileImage
-import com.morgana.tilegen.material.PaletteRamp
-import com.morgana.tilegen.material.PixelDither
-import com.morgana.tilegen.material.SpriteFinish
+import com.morgana.artgen.TileImage
+import com.morgana.artgen.material.PaletteRamp
+import com.morgana.artgen.material.PixelDither
+import com.morgana.artgen.material.SpriteFinish
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot

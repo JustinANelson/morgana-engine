@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "Module: game-art"
-description: "Tooling, not engine: the shared 32 x 48 sprite kit, the public games' art exporters and the command line, on top of the generic :tilegen generators."
+description: "Tooling, not engine: the shared 32 x 48 sprite kit, the public games' art exporters and the command line, on top of the generic :artgen generators."
 tags: [module, tooling, assets, sprites, games]
 code: ["game-art/src/main/kotlin/com/morgana/gameart", "game-art/build.gradle.kts", "game-art/specs"]
 symbols: ["GameArtCli", "LpcRpgArtExporter", "VfxArt", "PngFinish", "RoguelikeGameExporter", "RoguelikeIconArt", "RpgSpriteGenerator", "RpgNpcKind", "RpgEnemyKind", "WhiteRiverPlayerGenerator"]
@@ -11,7 +11,7 @@ stale_after: 2027-05-21T00:00:00Z
 
 # Module: `:game-art`
 
-`:tilegen` is the generic pixel-art toolkit; it knows no game. `:game-art` holds everything that is specific to one of the bundled games and nothing else: a game's NPC, monster and class sprite kits, the JSON specs for its class looks (`game-art/specs/`), and the exporters that write the result into that game's `assets/` in the engine layout. It depends on `:tilegen`; no engine module depends on it, and the engine boundary test (`EngineBoundaryTest`) does not let an engine module name a game.
+`:artgen` is the generic pixel-art toolkit; it knows no game. `:game-art` holds everything that is specific to one of the bundled games and nothing else: a game's NPC, monster and class sprite kits, the JSON specs for its class looks (`game-art/specs/`), and the exporters that write the result into that game's `assets/` in the engine layout. It depends on `:artgen`; no engine module depends on it, and the engine boundary test (`EngineBoundaryTest`) does not let an engine module name a game.
 
 | Package | Role |
 | :--- | :--- |
@@ -20,7 +20,7 @@ stale_after: 2027-05-21T00:00:00Z
 | `whiteriver` | Player, enemy, item and skill generators for the action RPG. |
 | `cli` | `GameArtCli`; run `.\gradlew.bat :game-art:run "--args=<command> ..."` from the repository root. Commands: `sprites <npcs|enemies|all>`, `roguelike export --game <folder> [--only ...] [--enemies 201:ratling,202:apparition]` (`--enemies` draws any `RpgEnemyKind` at sprite ids of the game's choosing, for games built on the template), `whiteriver <players|enemies|items|skills|all>`. |
 
-Per-game tileset specs are plain JSON that tilegen's `gametilesets` command renders (`--specs <folder>`); the public games keep theirs in their own folders. A private game's own exporter, specs and tests stay local and gitignored, next to the game: run a local-only exporter with `.\gradlew.bat :game-art:runLocal -PmainClass=<its main class> --args="..."`, which runs any main class on this module's classpath. See [tilegen](/architecture/tilegen.md).
+Per-game tileset specs are plain JSON that artgen's `gametilesets` command renders (`--specs <folder>`); the public games keep theirs in their own folders. A private game's own exporter, specs and tests stay local and gitignored, next to the game: run a local-only exporter with `.\gradlew.bat :game-art:runLocal -PmainClass=<its main class> --args="..."`, which runs any main class on this module's classpath. See [artgen](/architecture/artgen.md).
 
 ## LPC 64 x 64 art, effects and the RMXP finish
 `LpcRpgArtExporter` (`lpc-rpg --game <folder> [--only sprites,icons,projectiles,animations,paperdolls,appearance] [--finish rmxp]`) draws 64 x 64 LPC-layout NPCs, monsters, worn-gear paper dolls, appearance layers, icons, projectiles and spell effects.

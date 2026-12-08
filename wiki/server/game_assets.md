@@ -3,8 +3,8 @@ type: Concept
 title: "Game-Owned Art"
 description: "A game ships its own tileset and sprite PNGs in its assets/ folder; the server validates, advertises and serves them."
 tags: [server, assets, content, pipeline]
-code: ["server-app/src/main/kotlin/com/morgana/server/assets/GameAssets.kt", "server-app/src/main/kotlin/com/morgana/server/assets/AssetHttpHandler.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerRuntime.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "tilegen/src/main/kotlin/com/morgana/tilegen/ThemedTilesetGenerator.kt", "server-app/src/main/kotlin/com/morgana/server/assets/ArtCheck.kt"]
-symbols: ["GameAssets", "AssetHttpHandler", "AssetsConfig", "resolveAssetBaseUrl", "assetManifest", "assetBaseUrl", "ThemedTilesetGenerator", "TilesetTheme", "ArtCheck"]
+code: ["server-app/src/main/kotlin/com/morgana/server/assets/GameAssets.kt", "server-app/src/main/kotlin/com/morgana/server/assets/AssetHttpHandler.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerRuntime.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "server-app/src/main/kotlin/com/morgana/server/assets/ArtCheck.kt"]
+symbols: ["GameAssets", "AssetHttpHandler", "AssetsConfig", "resolveAssetBaseUrl", "assetManifest", "assetBaseUrl", "ArtCheck"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-09T12:00:00Z }
 stale_after: 2027-05-08T00:00:00Z
 ---
@@ -38,7 +38,7 @@ The file name is the positive integer id the content already uses (`tilesets/1.p
 
 Procedural tilesets can also be directly generated and exported with custom parameters via:
 `.\gradlew.bat :client-desktop:generateTileset "-PtilesetArgs=--game games/<game> [--id 1] [--theme classic|farm|dungeon|spaceship] [--rows 3] [--seed 1337] [--export-tiles <dir>] [--bundle <dir>] [--force]"`
-`GenerateTilesetTool` uses `ProceduralTilesetGenerator` and `ThemedTilesetGenerator` from the [tilegen module](/architecture/tilegen.md) (for `farm`, `dungeon` and `spaceship` 32x32 tile sets, optionally exporting individual 32x32 tile PNGs with `--export-tiles` or bundling a folder of 32x32 PNGs with `--bundle`) and validates the output with `GameAssets.scan`. Tested by `GenerateTilesetToolTest` (and the generators by `ThemedTilesetGeneratorTest` in `:tilegen`).
+(History: the libGDX `:client-desktop` tasks above were retired on 2026-12-06 and `ProceduralTilesetGenerator` / `ThemedTilesetGenerator` were removed on 2026-12-07; generate tilesets now with the [artgen](/architecture/artgen.md) CLI, e.g. `gametilesets`.) `GenerateTilesetTool` used them (for `farm`, `dungeon` and `spaceship` 32x32 tile sets, optionally exporting individual 32x32 tile PNGs with `--export-tiles` or bundling a folder of 32x32 PNGs with `--bundle`) and validates the output with `GameAssets.scan`. It was tested by `GenerateTilesetToolTest`.
 
 `games/blank` ships no art and draws with the procedural fallback; `exportGameArt` gives a game editable copies to start from. [Lanternfall](/content/roguelike_game.md) ships item icons, and Emberdeep (deleted 2026-11-19) ships its own tilesets (2 to 6), monster sprites (101 to 120) and icons, converted from 16 px Time Fantasy sheets by its `tools/art.py`.
 

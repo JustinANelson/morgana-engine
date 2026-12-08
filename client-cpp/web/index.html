@@ -256,7 +256,8 @@
       text-align: left;
       font-family: inherit;
       font-size: 0.82rem;
-      padding: 7px 10px;
+      min-height: 44px;
+      padding: 8px 12px;
       background: transparent;
       border: 1px solid transparent;
       border-radius: 2px;
@@ -274,6 +275,188 @@
       color: rgba(103, 232, 249, 0.95);
     }
     #menu-drawer button:disabled { opacity: 0.45; }
+    .menu-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 5px;
+      font-size: 0.64rem;
+      font-weight: 700;
+      border-radius: 3px;
+      background: #06b6d4;
+      color: #031520;
+      vertical-align: middle;
+    }
+    #menu-btn.has-new::after {
+      content: 'NEW';
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      padding: 1px 4px;
+      font-size: 0.58rem;
+      background: #22d3ee;
+      color: #04131d;
+      border-radius: 3px;
+      border: 1px solid #a5f3fc;
+    }
+    /* Altimit-style Terminal OS Desktop overlay (world-within-a-world) */
+    #os-desktop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+      color: #e6f6ff;
+      background: linear-gradient(125deg, #2b1806 0%, #6b3b0c 36%, #b46914 68%, #472408 100%);
+      overflow: hidden;
+    }
+    #os-desktop[data-wp="cyan"] { background: linear-gradient(125deg, #061826 0%, #0d3a54 42%, #155e75 72%, #071928 100%); }
+    #os-desktop[data-wp="midnight"] { background: linear-gradient(125deg, #090d1a 0%, #17213d 48%, #263561 78%, #0c1224 100%); }
+    #os-desktop[data-wp="violet"] { background: linear-gradient(125deg, #160926 0%, #3b1759 44%, #612687 76%, #1c0b2e 100%); }
+    #os-desktop::before {
+      content: '[ TERMINAL OS v6.0 ]';
+      position: absolute;
+      right: 22px;
+      bottom: 18px;
+      font-size: clamp(1rem, 2.8vw, 1.8rem);
+      letter-spacing: 0.22em;
+      color: rgba(255, 255, 255, 0.16);
+      pointer-events: none;
+    }
+    .os-shell {
+      position: relative;
+      display: flex;
+      width: 100%;
+      height: 100%;
+    }
+    .os-dock {
+      width: 112px;
+      flex-shrink: 0;
+      background: rgba(6, 10, 18, 0.88);
+      border-right: 1px solid rgba(103, 232, 249, 0.35);
+      display: flex;
+      flex-direction: column;
+      padding: 10px 6px;
+      gap: 4px;
+      overflow-y: auto;
+    }
+    .os-dock button {
+      position: relative;
+      text-align: left;
+      padding: 10px 8px;
+      min-height: 44px;
+      background: rgba(12, 20, 34, 0.65);
+      border: 1px solid rgba(103, 232, 249, 0.2);
+      border-radius: 3px;
+      color: #d8f3ff;
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+    }
+    .os-dock button.active {
+      background: rgba(14, 116, 144, 0.72);
+      border-color: #67e8f9;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.28);
+    }
+    .os-dock button.jack-in {
+      background: rgba(8, 76, 98, 0.85);
+      border-color: #22d3ee;
+      color: #a5f3fc;
+    }
+    .os-dock .os-badge {
+      display: inline-block;
+      margin-left: 4px;
+      padding: 1px 4px;
+      font-size: 0.58rem;
+      background: #22d3ee;
+      color: #031520;
+      border-radius: 2px;
+    }
+    .os-main {
+      flex: 1;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .os-window {
+      width: min(760px, 100%);
+      height: min(460px, 100%);
+      background: rgba(16, 20, 28, 0.90);
+      border: 2px solid #d4a656;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .os-titlebar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 12px;
+      background: rgba(120, 74, 18, 0.82);
+      border-bottom: 1px solid #d4a656;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #fff3d6;
+    }
+    .os-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 0.84rem;
+    }
+    .os-mail-row {
+      display: grid;
+      grid-template-columns: 140px 1fr auto;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 10px;
+      min-height: 40px;
+      background: rgba(24, 30, 42, 0.85);
+      border: 1px solid rgba(212, 166, 86, 0.25);
+      cursor: pointer;
+    }
+    .os-mail-row.unread { color: #86efac; border-color: rgba(134, 239, 172, 0.45); }
+    .os-mail-row.sel { background: rgba(30, 64, 96, 0.85); border-color: #67e8f9; }
+    .os-mail-pane {
+      padding: 12px;
+      background: rgba(8, 12, 20, 0.82);
+      border: 1px solid rgba(103, 232, 249, 0.3);
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .os-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .os-btn {
+      min-height: 40px;
+      padding: 8px 14px;
+      background: rgba(20, 58, 86, 0.9);
+      border: 1px solid rgba(103, 232, 249, 0.55);
+      color: #e6f6ff;
+      font-family: inherit;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .os-btn.danger { background: rgba(110, 32, 42, 0.9); border-color: #f87171; }
+    .os-news-card {
+      padding: 10px 12px;
+      background: rgba(12, 18, 28, 0.82);
+      border-left: 3px solid #67e8f9;
+    }
+    .os-news-card h4 { margin: 0 0 4px; color: #a5f3fc; font-size: 0.86rem; }
+    .os-news-card p { margin: 0; color: #dbeafe; line-height: 1.4; font-size: 0.8rem; }
+    @media (max-width: 600px) {
+      .os-dock { width: 88px; }
+      .os-main { padding: 8px; }
+      .os-mail-row { grid-template-columns: 96px 1fr auto; font-size: 0.76rem; }
+    }
     #game-menu { display: contents; }
     @media (max-height: 560px) {
       #menu-drawer { grid-template-columns: 1fr 1fr; min-width: 300px; }
@@ -286,7 +469,9 @@
       font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
       font-weight: 700;
       letter-spacing: 0.06em;
-      padding: 6px 12px;
+      min-height: 44px;
+      min-width: 72px;
+      padding: 10px 16px;
       border-radius: 2px;
       border: 2px solid #8a6a3a;
       box-shadow: inset 0 0 0 1px #2a1f12, inset 0 0 0 2px rgba(212, 166, 86, 0.35), 0 3px 8px rgba(0, 0, 0, 0.55);
@@ -357,8 +542,8 @@
       position: absolute;
       right: max(10px, env(safe-area-inset-right, 0px));
       bottom: max(14px, env(safe-area-inset-bottom, 0px));
-      width: 220px;
-      height: 204px;
+      width: 256px;
+      height: 240px;
       pointer-events: none;
       touch-action: none;
     }
@@ -381,16 +566,16 @@
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55), inset 0 0 8px rgba(0, 0, 0, 0.35);
     }
     .skill-icon {
-      width: 26px;
-      height: 26px;
+      width: 30px;
+      height: 30px;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
       pointer-events: none;
       display: none;
     }
     #btn-atk .skill-icon {
-      width: 36px;
-      height: 36px;
+      width: 44px;
+      height: 44px;
     }
     .skill-lbl {
       font-size: 0.58rem;
@@ -419,29 +604,29 @@
       pointer-events: none;
     }
     #btn-atk {
-      right: 12px;
-      bottom: 12px;
-      width: 74px;
-      height: 74px;
-      font-size: 0.92rem;
+      right: 10px;
+      bottom: 10px;
+      width: 90px;
+      height: 90px;
+      font-size: 1.0rem;
       background: radial-gradient(circle at 35% 30%, rgba(224, 68, 72, 0.92), rgba(132, 24, 30, 0.92));
       border: 2px solid #d4a656;
     }
     .radial-skill {
-      width: 46px;
-      height: 46px;
+      width: 54px;
+      height: 54px;
       background: radial-gradient(circle at 35% 30%, rgba(92, 58, 142, 0.90), rgba(38, 22, 68, 0.92));
       border: 2px solid #c9a464;
     }
-    #btn-skl-1 { right: 109px; bottom: 11px; }
-    #btn-skl-2 { right: 100px; bottom: 65px; }
-    #btn-skl-3 { right: 60px; bottom: 103px; }
-    #btn-skl-4 { right: 6px; bottom: 108px; }
+    #btn-skl-1 { right: 116px; bottom: 10px; }
+    #btn-skl-2 { right: 108px; bottom: 74px; }
+    #btn-skl-3 { right: 64px; bottom: 120px; }
+    #btn-skl-4 { right: 8px; bottom: 124px; }
     #btn-skl-5 {
-      right: 173px;
-      bottom: 22px;
-      width: 44px;
-      height: 44px;
+      right: 184px;
+      bottom: 18px;
+      width: 52px;
+      height: 52px;
       background: radial-gradient(circle at 35% 30%, rgba(42, 134, 152, 0.90), rgba(18, 62, 78, 0.92));
       border: 2px solid #88d8e8;
     }
@@ -473,19 +658,19 @@
       opacity: 0.45;
     }
     #btn-use {
-      right: 164px;
-      bottom: 77px;
-      width: 44px;
-      height: 44px;
-      font-size: 0.68rem;
+      right: 176px;
+      bottom: 82px;
+      width: 52px;
+      height: 52px;
+      font-size: 0.74rem;
       background: radial-gradient(circle at 35% 30%, rgba(48, 138, 90, 0.90), rgba(20, 68, 44, 0.92));
       border: 2px solid #8ae6b0;
     }
     #btn-pot {
-      right: 91px;
-      bottom: 158px;
-      width: 44px;
-      height: 44px;
+      right: 100px;
+      bottom: 172px;
+      width: 52px;
+      height: 52px;
       background: radial-gradient(circle at 35% 30%, rgba(146, 46, 58, 0.90), rgba(74, 18, 28, 0.92));
       border: 2px solid #e29088;
     }
@@ -573,6 +758,127 @@
       font: 14px monospace;
       outline: none;
     }
+
+    /* Terminal HUD skin (.hack-inspired translucent deep-navy + cyan/amber glass) */
+    body.skin-terminal #launcher {
+      background: rgba(4, 10, 22, 0.90);
+    }
+    body.skin-terminal .card {
+      background: rgba(8, 20, 38, 0.92);
+      border: 1px solid #38e8ff;
+      border-radius: 2px;
+      box-shadow: 0 0 24px rgba(56, 232, 255, 0.16), 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+    body.skin-terminal .card h1 {
+      color: #67e8f9;
+      font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+      letter-spacing: 0.06em;
+    }
+    body.skin-terminal #launcher button {
+      background: linear-gradient(180deg, rgba(16, 120, 152, 0.92), rgba(8, 56, 82, 0.95));
+      border: 1px solid #38e8ff;
+      border-radius: 2px;
+      color: #e6fbff;
+    }
+    body.skin-terminal #launcher button.secondary {
+      background: rgba(10, 24, 44, 0.86);
+      border-color: rgba(56, 232, 255, 0.45);
+    }
+    body.skin-terminal #top-bar #menu-btn {
+      border-radius: 0;
+      border: 1px solid #38e8ff;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      background: rgba(8, 20, 38, 0.86);
+      box-shadow: 0 0 12px rgba(56, 232, 255, 0.25);
+      color: #e0f7ff;
+    }
+    body.skin-terminal #top-bar #menu-btn::before {
+      background: #f59e0b;
+      left: 3px;
+      top: 3px;
+    }
+    body.skin-terminal #top-bar #menu-btn::after {
+      background: #38e8ff;
+      right: 3px;
+      top: 3px;
+    }
+    body.skin-terminal #joy-zone {
+      background: rgba(8, 22, 42, 0.48);
+      border: 2px solid rgba(56, 232, 255, 0.65);
+      box-shadow: 0 0 12px rgba(56, 232, 255, 0.18);
+    }
+    body.skin-terminal #joy-knob {
+      background: rgba(56, 232, 255, 0.72);
+      border: 2px solid #e0f7ff;
+    }
+    body.skin-terminal .touch-btn {
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, rgba(16, 42, 74, 0.84), rgba(6, 16, 32, 0.88));
+      border: 1.5px solid rgba(56, 232, 255, 0.82);
+      box-shadow: 0 0 10px rgba(56, 232, 255, 0.18), inset 0 0 8px rgba(56, 232, 255, 0.14);
+      color: #e6fbff;
+    }
+    #touch-actions.non-combat #btn-use {
+      right: 18px;
+      bottom: 18px;
+      width: 72px;
+      height: 72px;
+      font-size: 0.92rem;
+    }
+    body.skin-terminal #btn-atk {
+      background: radial-gradient(circle at 35% 30%, rgba(120, 36, 48, 0.86), rgba(38, 12, 24, 0.90));
+      border: 2px solid #f59e0b;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.35), inset 0 0 10px rgba(245, 158, 11, 0.20);
+    }
+    body.skin-terminal .radial-skill {
+      background: radial-gradient(circle at 35% 30%, rgba(28, 38, 86, 0.84), rgba(10, 18, 42, 0.88));
+      border: 1.5px solid rgba(56, 232, 255, 0.78);
+    }
+    body.skin-terminal #btn-skl-5 {
+      background: radial-gradient(circle at 35% 30%, rgba(14, 72, 92, 0.86), rgba(6, 26, 42, 0.90));
+      border: 1.5px solid #67e8f9;
+    }
+    body.skin-terminal #btn-pot {
+      background: radial-gradient(circle at 35% 30%, rgba(86, 24, 42, 0.84), rgba(26, 10, 22, 0.88));
+      border: 1.5px solid #fb7185;
+    }
+    body.skin-terminal #btn-use.ctx-talk {
+      background: radial-gradient(circle at 35% 30%, rgba(14, 96, 122, 0.90), rgba(6, 32, 52, 0.92));
+      border-color: #38e8ff;
+      box-shadow: 0 0 14px rgba(56, 232, 255, 0.55);
+    }
+    body.skin-terminal #btn-use.ctx-tgt.has-target {
+      border-color: #f59e0b;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.65);
+    }
+    body.skin-terminal .skill-cd {
+      background: rgba(4, 12, 24, 0.82);
+      color: #67e8f9;
+    }
+    body.skin-terminal #mobile-chat {
+      background: rgba(8, 20, 38, 0.94);
+      border: 1px solid #38e8ff;
+      border-radius: 2px;
+      box-shadow: 0 0 16px rgba(56, 232, 255, 0.22);
+    }
+    body.skin-terminal #mobile-chat input {
+      background: rgba(4, 12, 24, 0.92);
+      border-color: rgba(56, 232, 255, 0.55);
+      border-radius: 2px;
+      color: #e6fbff;
+    }
+    body.skin-terminal #mobile-chat button {
+      min-height: 44px;
+      min-width: 52px;
+      border-radius: 2px;
+      border: 1px solid #38e8ff;
+      background: rgba(16, 92, 122, 0.92);
+      color: #e6fbff;
+    }
+    body.skin-terminal #mobile-chat button.secondary {
+      background: rgba(38, 22, 34, 0.9);
+      border-color: rgba(245, 158, 11, 0.65);
+    }
   </style>
 </head>
 <body>
@@ -585,6 +891,7 @@
 
     <div id="menu-drawer">
       <div class="menu-head">// MENU</div>
+      <button id="desktop-btn" type="button" aria-label="Open Terminal OS Desktop" style="display:none">Desktop <span class="menu-badge" id="desktop-mail-badge" style="display:none">NEW</span></button>
       <button id="btn-bag" type="button" aria-label="Toggle inventory">Items</button>
       <button id="skills-btn" type="button" aria-label="Assign skill slots">Skills</button>
       <button id="quests-btn" type="button" aria-label="Toggle quest log">Quests</button>
@@ -601,6 +908,29 @@
       <button id="fs-btn" type="button" aria-label="Toggle fullscreen">Fullscreen</button>
       <button id="touch-toggle" type="button" aria-label="Toggle touch controls">Touch</button>
       <button id="logout-btn" type="button" aria-label="Log out" style="background:rgba(130,36,44,0.88);border-color:#8f3a44;">Log Out</button>
+    </div>
+
+    <div id="os-desktop" data-wp="amber" role="dialog" aria-label="Terminal OS Desktop">
+      <div class="os-shell">
+        <div class="os-dock">
+          <button type="button" class="jack-in" id="os-jack-in">THE WORLD</button>
+          <button type="button" data-os-tab="mailer" class="active">MAILER <span class="os-badge" id="os-mail-badge" style="display:none">NEW</span></button>
+          <button type="button" data-os-tab="news">NEWS</button>
+          <button type="button" data-os-tab="board" id="os-board-btn">BOARD</button>
+          <button type="button" data-os-tab="accessory">ACCESSORY</button>
+          <button type="button" data-os-tab="audio">AUDIO</button>
+          <button type="button" data-os-tab="data">DATA</button>
+        </div>
+        <div class="os-main">
+          <div class="os-window">
+            <div class="os-titlebar">
+              <span id="os-win-title">VISUAL MAILER ver 6.0</span>
+              <button type="button" id="os-close-btn" class="os-btn" style="min-height:30px;padding:4px 10px;">Back to Game</button>
+            </div>
+            <div class="os-body" id="os-body"></div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- The character name box of the creation form: a real text box laid over the one the game draws. -->
@@ -854,6 +1184,7 @@
         }
         // Towns (maps for no fighting) put away the combat buttons; USE and the quick slot stay.
         const combat = data.combat !== 0;
+        document.getElementById('touch-actions')?.classList.toggle('non-combat', !combat);
         btnAtk.style.display = combat ? '' : 'none';
         btnTgt.style.display = combat ? '' : 'none';
         if (!combat) stopAtkHold();
@@ -890,6 +1221,22 @@
           ctxLbl.textContent = labels[contextAction] || 'USE';
         }
         syncGameMenu(Array.isArray(data.menu) ? data.menu : []);
+        const isTerm = document.body.classList.contains('skin-terminal');
+        const desktopBtn = document.getElementById('desktop-btn');
+        const desktopBadge = document.getElementById('desktop-mail-badge');
+        const unread = data.unreadMail || 0;
+        if (desktopBtn) desktopBtn.style.display = isTerm ? '' : 'none';
+        if (desktopBadge) desktopBadge.style.display = (isTerm && unread > 0) ? 'inline-block' : 'none';
+        if (menuBtn) menuBtn.classList.toggle('has-new', isTerm && unread > 0);
+        if (mapBtn) mapBtn.style.display = data.hasWorldMap ? '' : 'none';
+        if (marketBtn) marketBtn.style.display = data.hasCustomTrade ? 'none' : '';
+        if (socialBtn) socialBtn.textContent = isTerm ? 'Friends' : 'Party & Social';
+        if (isTerm && !window.__morganaBootedDesktop) {
+          window.__morganaBootedDesktop = true;
+          if (localStorage.getItem('morgana_boot_desktop') === '1') {
+            window.__morganaOpenDesktop?.();
+          }
+        }
         if (data.pot && data.pot.icon > 0) {
           btnPot.style.display = 'flex';
           applyButtonVisual(btnPot, data.pot.icon, '', data.pot.cd || 0);
@@ -957,10 +1304,13 @@
       wasmMod?._morgana_logout?.();
       closeDrawer();
     });
-    chatBtn.addEventListener('click', () => {
+    window.__morganaOpenMobileChat = () => {
       closeDrawer();
       mobileChat.style.display = 'flex';
       mobileChatInput.focus();
+    };
+    chatBtn.addEventListener('click', () => {
+      window.__morganaOpenMobileChat();
     });
     mobileChatClose.addEventListener('click', () => {
       mobileChat.style.display = 'none';
@@ -1255,6 +1605,328 @@
       if (tlsInput.checked) args.push('--tls');
       launch(args);
     });
+
+    // .hack-style Web Audio synth cues (boot, jack-in, mail ping, gate lock/warp)
+    window.__morganaPlayTone = (kind) => {
+      try {
+        if (muteBtn && /unmute/i.test(muteBtn.textContent || '')) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = window.__morganaAudioCtx || (window.__morganaAudioCtx = new AC());
+        if (ctx.state === 'suspended') ctx.resume();
+        const now = ctx.currentTime;
+        const seq = {
+          boot: [[440, 0, 0.09], [554.37, 0.07, 0.09], [659.25, 0.14, 0.15]],
+          jackin: [[523.25, 0, 0.07], [659.25, 0.05, 0.07], [783.99, 0.10, 0.08], [1046.5, 0.15, 0.14]],
+          mail: [[880, 0, 0.06], [1174.66, 0.06, 0.11]],
+          gate_lock: [[740, 0, 0.04], [987.77, 0.035, 0.05]],
+          gate_warp: [[330, 0, 0.09], [495, 0.06, 0.09], [740, 0.12, 0.10], [990, 0.17, 0.16]],
+        }[kind];
+        if (!seq) return;
+        seq.forEach(([freq, off, dur]) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = kind === 'gate_warp' ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, now + off);
+          gain.gain.setValueAtTime(0.06, now + off);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + off + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + off);
+          osc.stop(now + off + dur + 0.01);
+        });
+      } catch {}
+    };
+
+    // Altimit-style Terminal OS Desktop overlay
+    (() => {
+      const osEl = document.getElementById('os-desktop');
+      const osBody = document.getElementById('os-body');
+      const osTitle = document.getElementById('os-win-title');
+      const osMailBadge = document.getElementById('os-mail-badge');
+      const osJackIn = document.getElementById('os-jack-in');
+      const osClose = document.getElementById('os-close-btn');
+      const osBoard = document.getElementById('os-board-btn');
+      const desktopBtn = document.getElementById('desktop-btn');
+      let osTab = 'mailer';
+      let osSelMailId = null;
+      let osPoll = null;
+      const savedWp = localStorage.getItem('morgana_os_wp') || 'amber';
+      if (osEl) osEl.dataset.wp = savedWp;
+
+      function readDesktopState() {
+        try {
+          if (!wasmMod?.ccall) return null;
+          const raw = wasmMod.ccall('morgana_desktop_state', 'string', [], []);
+          return raw ? JSON.parse(raw) : null;
+        } catch { return null; }
+      }
+      function mailAction(act, id) {
+        wasmMod?.ccall?.('morgana_mail_action', null, ['string', 'string'], [act, id || '']);
+        setTimeout(renderDesktop, 180);
+      }
+      function renderDesktop() {
+        if (!osEl || osEl.style.display !== 'flex') return;
+        const st = readDesktopState() || { unreadMail: 0, story: 0, level: 1, name: '', gold: 0, crt: 0, gameName: 'World', mails: [] };
+        osJackIn.textContent = (st.gameName || 'THE WORLD').toUpperCase();
+        osMailBadge.style.display = st.unreadMail > 0 ? 'inline-block' : 'none';
+        document.querySelectorAll('.os-dock button[data-os-tab]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.osTab === osTab);
+        });
+        osBody.replaceChildren();
+
+        if (osTab === 'mailer') {
+          osTitle.textContent = 'VISUAL MAILER ver 6.0';
+          const hdr = document.createElement('div');
+          hdr.textContent = st.unreadMail > 0 ? `You have ${st.unreadMail} new mail(s).` : `Inbox (${st.mails.length} message(s)).`;
+          hdr.style.color = st.unreadMail > 0 ? '#86efac' : '#cbd5e1';
+          osBody.appendChild(hdr);
+          if (!st.mails.length) {
+            const emp = document.createElement('div');
+            emp.textContent = 'No messages in your inbox.';
+            emp.style.color = '#94a3b8';
+            osBody.appendChild(emp);
+          } else {
+            st.mails.forEach((m) => {
+              const row = document.createElement('div');
+              row.className = 'os-mail-row' + (m.read ? '' : ' unread') + (m.id === osSelMailId ? ' sel' : '');
+              const sEl = document.createElement('span'); sEl.textContent = m.sender;
+              const subEl = document.createElement('span'); subEl.textContent = m.subject + (m.attachment && !m.claimed ? ' [Item]' : '');
+              const stEl = document.createElement('span'); stEl.textContent = m.read ? 'READ' : 'NEW';
+              row.append(sEl, subEl, stEl);
+              row.addEventListener('click', () => {
+                osSelMailId = m.id;
+                window.__morganaPlayTone?.('mail');
+                if (!m.read) mailAction('READ', m.id);
+                else renderDesktop();
+              });
+              osBody.appendChild(row);
+            });
+            const sel = st.mails.find((m) => m.id === osSelMailId) || st.mails[0];
+            if (sel) {
+              osSelMailId = sel.id;
+              const pane = document.createElement('div');
+              pane.className = 'os-mail-pane';
+              pane.textContent = `From: ${sel.sender}\nSubject: ${sel.subject}\n\n${sel.body}` + (sel.attachment ? `\n\n[Attachment: ${sel.attachment}${sel.claimed ? ' - Claimed' : ''}]` : '');
+              osBody.appendChild(pane);
+              const act = document.createElement('div');
+              act.className = 'os-actions';
+              const refB = document.createElement('button'); refB.type = 'button'; refB.className = 'os-btn'; refB.textContent = 'Refresh';
+              refB.addEventListener('click', () => mailAction('REFRESH', ''));
+              act.appendChild(refB);
+              if (sel.attachment && !sel.claimed) {
+                const clmB = document.createElement('button'); clmB.type = 'button'; clmB.className = 'os-btn'; clmB.textContent = 'Claim Item';
+                clmB.addEventListener('click', () => mailAction('CLAIM', sel.id));
+                act.appendChild(clmB);
+              }
+              const replyMap = [
+                { sender: 'Yuki', subject: 'Registered yet?', topic: 'yuki_reg', label: 'Reply to Yuki' },
+                { sender: 'Yuki', subject: 'Did your screen flicker too?', topic: 'yuki_flicker', label: 'Reply to Yuki' },
+                { sender: 'juno.dat', subject: 'off-game: about the silent areas', topic: 'juno_silent', label: 'Reply to juno.dat' },
+                { sender: 'The Archivist', subject: '', topic: 'archivist_warn', label: 'Reply Anyway (Risky)' },
+              ];
+              const match = replyMap.find((r) => sel.sender === r.sender && (!r.subject || sel.subject === r.subject));
+              if (match && !(st.replied && st.replied[match.topic])) {
+                const repB = document.createElement('button'); repB.type = 'button'; repB.className = 'os-btn'; repB.textContent = match.label;
+                repB.addEventListener('click', () => {
+                  wasmMod?.ccall?.('morgana_run_command', null, ['string'], [`/mailreply ${match.topic}`]);
+                  setTimeout(() => mailAction('REFRESH', ''), 260);
+                });
+                act.appendChild(repB);
+              }
+              const delB = document.createElement('button'); delB.type = 'button'; delB.className = 'os-btn danger'; delB.textContent = 'Delete';
+              delB.addEventListener('click', () => { osSelMailId = null; mailAction('DELETE', sel.id); });
+              act.appendChild(delB);
+              osBody.appendChild(act);
+            }
+          }
+        } else if (osTab === 'news') {
+          osTitle.textContent = 'NET NEWS // HEADLINES';
+          const items = [
+            { min: 0, title: 'Patch 1.0.4 Live: Three-Word Chaos Gates', body: 'Operators confirm three-word gate addressing is now active at Nullgate Plaza. Some users report cyan enemy nameplates; Ops classifies this as a harmless UI glitch.' },
+            { min: 0, title: 'Tech Bulletin: Headset Firmware Advisory', body: 'Users experiencing brief visual static during extended sessions should take a break in a safe plaza zone.' },
+            { min: 1, title: 'Forum Rumor: Unregistered Mailer Sender', body: 'Players report receiving encrypted mail signed "The Archivist" with unknown gate keywords. Ops denies any official involvement.' },
+            { min: 2, title: 'Safety Notice: Unlisted "Silent" Addresses', body: 'Areas generated with unlisted words are outside standard support. Do not enter alone.' },
+            { min: 4, title: 'Grid Anomaly: Starter Sector Drift Reported', body: 'Several players report that the starter address "ashen expanse of the cradle" no longer resolves to standard field terrain.' },
+            { min: 5, title: 'Emergency Ops Memo: Unauthorized Core Extraction', body: 'Extracting Virus Cores from anomalous monsters violates TOS. Accounts carrying 3 or more cores are flagged for automated review.' },
+            { min: 6, title: 'Breaking: Zero Sector Stabilized', body: 'Network telemetry across Nullgate Plaza returned to normal parameters following a deep-sector Keyframe recovery.' },
+          ];
+          items.filter((x) => (st.story || 0) >= x.min).forEach((x) => {
+            const c = document.createElement('div'); c.className = 'os-news-card';
+            const h = document.createElement('h4'); h.textContent = x.title;
+            const p = document.createElement('p'); p.textContent = x.body;
+            c.append(h, p);
+            osBody.appendChild(c);
+          });
+        } else if (osTab === 'board') {
+          osTitle.textContent = 'THE BOARD // PLAYER BBS';
+          const threads = [
+            { id: 'arch', cat: 'RUMOR', min: 0, title: "mail from 'the Archivist'?", posts: [
+              ['kettle_', 'anyone else get mail from someone called the Archivist? no subject line, just weird gate words.'],
+              ['juno.dat', 'keeping a log. if they send you words, check them at the Gate Terminal.'],
+            ]},
+            { id: 'guard', cat: 'GUIDE', min: 0, title: 'Guardian board: post your kills', posts: [
+              ['HexBolt', 'cleared the Labyrinth guardian solo at lv 4. bring potions and watch the red ground telegraphs.'],
+              ['Kestrel_9', 'easy with a full party -- grab PellPell and juno.dat from the plaza.'],
+            ]},
+            { id: 'grotto', cat: 'GUIDE', min: 0, title: 'grotto layouts & Gott Statues', posts: [
+              ['Orrin_K', "The caverns of 'grotto' wind narrow, yet their Data Caches shine twice as bright when you bring allies."],
+              ['Tamsin', 'having a companion in your party triggers the Gott Statue bonus gold + Clean Fragment!'],
+            ]},
+            { id: 'mascot', cat: 'PLAZA', min: 0, title: 'raising the Plaza Mascot & /order', posts: [
+              ['Tamsin', 'you can open Menu -> Mascot in Nullgate Plaza and feed it Clean Fragments!'],
+              ['Mossgrave', 'also use Menu -> Party or /order <balanced|aggressive|defensive> to set companion tactics.'],
+            ]},
+            { id: 'rewrite', cat: 'RUMOR', min: 1, title: 'cyan monsters, Rewrite & Static', posts: [
+              ['juno.dat', 'if a monster flickers cyan, wear it down below 25% HP and hit Rewrite (G).'],
+              ['mossback', 'my Static bar is above 60 and my screen keeps glitching cyan/magenta! Use Menu -> Gate Out to extract.'],
+            ]},
+            { id: 'study', cat: 'RUMOR', min: 3, title: 'secret room at gilded labyrinth eclipse', posts: [
+              ['Kestrel_9', 'swear i found a hidden study behind those three words. left a note on the desk.'],
+              ['juno.dat', "don't post everything -- let people explore!"],
+            ]},
+            { id: 'anom', cat: 'ANOMALY', min: 4, title: 'ashen expanse of the cradle broke?!', posts: [
+              ['Mossgrave', 'went to farm starter mobs and ended up in a wrecked plaza. something big is happening.'],
+              ['Fragment Operations', 'NOTICE: Sector routing is nominal. Locking thread.'],
+            ]},
+            { id: 'zero', cat: 'ANOMALY', min: 5, title: 'Virus Cores & the Zero Sector', posts: [
+              ['sable', 'corrupted monsters in deep or volatile gates drop Virus Cores on Rewrite now.'],
+              ['juno.dat', "three of them unlock 'zero'. bring your best gear before diving in."],
+            ]},
+          ];
+          const vis = threads.filter((t) => (st.story || 0) >= t.min);
+          if (!window.__osBoardSel || !vis.some((t) => t.id === window.__osBoardSel)) window.__osBoardSel = vis[0]?.id;
+          vis.forEach((t) => {
+            const row = document.createElement('div');
+            row.className = 'os-mail-row' + (t.id === window.__osBoardSel ? ' sel' : '');
+            const cEl = document.createElement('span'); cEl.textContent = `[${t.cat}]`; cEl.style.color = t.cat === 'ANOMALY' ? '#f87171' : '#67e8f9';
+            const tEl = document.createElement('span'); tEl.textContent = t.title;
+            const nEl = document.createElement('span'); nEl.textContent = `${t.posts.length} posts`;
+            row.append(cEl, tEl, nEl);
+            row.addEventListener('click', () => { window.__osBoardSel = t.id; window.__morganaPlayTone?.('gate_lock'); renderDesktop(); });
+            osBody.appendChild(row);
+          });
+          const active = vis.find((t) => t.id === window.__osBoardSel);
+          if (active) {
+            const pane = document.createElement('div');
+            pane.className = 'os-mail-pane';
+            active.posts.forEach(([auth, msg]) => {
+              const line = document.createElement('div');
+              line.style.marginBottom = '6px';
+              const aSpan = document.createElement('strong');
+              aSpan.textContent = `${auth}: `;
+              aSpan.style.color = auth === 'Fragment Operations' ? '#fbbf24' : '#67e8f9';
+              const mSpan = document.createElement('span');
+              mSpan.textContent = msg;
+              line.append(aSpan, mSpan);
+              pane.appendChild(line);
+            });
+            osBody.appendChild(pane);
+          }
+          const form = document.createElement('div');
+          form.className = 'os-mail-pane';
+          form.style.display = 'flex';
+          form.style.flexDirection = 'column';
+          form.style.gap = '6px';
+          const tIn = document.createElement('input'); tIn.placeholder = 'Thread title...'; tIn.style.cssText = 'padding:8px;background:#081220;color:#e6f6ff;border:1px solid #38e8ff;';
+          const bIn = document.createElement('input'); bIn.placeholder = 'Message...'; bIn.style.cssText = 'padding:8px;background:#081220;color:#e6f6ff;border:1px solid #38e8ff;';
+          const act = document.createElement('div'); act.className = 'os-actions';
+          const postB = document.createElement('button'); postB.type = 'button'; postB.className = 'os-btn'; postB.textContent = 'Post to Board';
+          postB.addEventListener('click', () => {
+            const tt = tIn.value.trim(), bb = bIn.value.trim();
+            if (!tt || !bb) return;
+            wasmMod?.ccall?.('morgana_run_command', null, ['string'], [`/post ${tt} | ${bb}`]);
+            tIn.value = ''; bIn.value = '';
+          });
+          const liveB = document.createElement('button'); liveB.type = 'button'; liveB.className = 'os-btn'; liveB.textContent = 'Open Live In-Game Board';
+          liveB.addEventListener('click', () => { closeDesktop(); wasmMod?.ccall?.('morgana_run_command', null, ['string'], ['/board']); });
+          act.append(postB, liveB);
+          form.append(tIn, bIn, act);
+          osBody.appendChild(form);
+        } else if (osTab === 'accessory') {
+          osTitle.textContent = 'ACCESSORY // DESKTOP & DISPLAY';
+          const wpLbl = document.createElement('div'); wpLbl.textContent = 'Desktop Wallpaper Theme:';
+          osBody.appendChild(wpLbl);
+          const row = document.createElement('div'); row.className = 'os-actions';
+          [['amber', 'Altimit Amber'], ['cyan', 'Terminal Cyan'], ['midnight', 'Midnight Blue'], ['violet', 'Neural Violet']].forEach(([id, lbl]) => {
+            const b = document.createElement('button'); b.type = 'button'; b.className = 'os-btn'; b.textContent = lbl;
+            b.addEventListener('click', () => {
+              osEl.dataset.wp = id;
+              localStorage.setItem('morgana_os_wp', id);
+            });
+            row.appendChild(b);
+          });
+          osBody.appendChild(row);
+          const crtBtn = document.createElement('button'); crtBtn.type = 'button'; crtBtn.className = 'os-btn';
+          crtBtn.textContent = `CRT Scanline Overlay: ${st.crt ? 'ON' : 'OFF'}`;
+          crtBtn.addEventListener('click', () => { wasmMod?._morgana_toggle_crt?.(); setTimeout(renderDesktop, 60); });
+          const bootOn = localStorage.getItem('morgana_boot_desktop') === '1';
+          const bootBtn = document.createElement('button'); bootBtn.type = 'button'; bootBtn.className = 'os-btn';
+          bootBtn.textContent = `Boot to Desktop on Login: ${bootOn ? 'ON' : 'OFF'}`;
+          bootBtn.addEventListener('click', () => {
+            localStorage.setItem('morgana_boot_desktop', bootOn ? '0' : '1');
+            renderDesktop();
+          });
+          osBody.append(crtBtn, bootBtn);
+        } else if (osTab === 'audio') {
+          osTitle.textContent = 'AUDIO // SYSTEM SOUND';
+          const info = document.createElement('div'); info.textContent = 'Toggle game client audio output.';
+          const mBtn = document.createElement('button'); mBtn.type = 'button'; mBtn.className = 'os-btn';
+          mBtn.textContent = muteBtn ? muteBtn.textContent : 'Toggle Mute';
+          mBtn.addEventListener('click', () => { muteBtn?.click(); setTimeout(renderDesktop, 60); });
+          osBody.append(info, mBtn);
+        } else if (osTab === 'data') {
+          osTitle.textContent = 'DATA // ACCOUNT & LOGOUT';
+          const objectives = [
+            'Visit the Gate Terminal in the plaza.',
+            'Rewrite 3 Corrupted monsters (Rewrite, key G).',
+            'Open a Data Cache in an area whose first word is "silent".',
+            'Reach the bottom of an "oblivion" dungeon and open its Data Cache.',
+            'Open the broken address "ashen expanse of the cradle".',
+            'Collect 3 Virus Cores by Rewriting Corrupted monsters.',
+            'Enter a dungeon with the "zero" danger word and open its bottom Data Cache.',
+            'Nullgate core stabilized. (Act 2 complete.)',
+          ];
+          const pane = document.createElement('div');
+          pane.className = 'os-mail-pane';
+          pane.textContent = `Character: ${st.name || '---'}\nLevel: ${st.level}\nGold: ${st.gold}g\nVirus Cores: ${st.virusCores || 0}\nUnread Mail: ${st.unreadMail}\n\nCurrent Thread (${st.story || 0}):\n${objectives[st.story || 0] || objectives[7]}`;
+          const loBtn = document.createElement('button'); loBtn.type = 'button'; loBtn.className = 'os-btn danger';
+          loBtn.textContent = 'Switch Character / Log Out';
+          loBtn.addEventListener('click', () => { closeDesktop(); logoutBtn?.click(); });
+          osBody.append(pane, loBtn);
+        }
+      }
+      function openDesktop() {
+        if (!osEl) return;
+        closeDrawer();
+        osEl.style.display = 'flex';
+        window.__morganaPlayTone?.('boot');
+        wasmMod?.ccall?.('morgana_mail_action', null, ['string', 'string'], ['REFRESH', '']);
+        renderDesktop();
+        clearInterval(osPoll);
+        osPoll = setInterval(renderDesktop, 700);
+      }
+      window.__morganaOpenDesktop = openDesktop;
+      function closeDesktop() {
+        if (!osEl) return;
+        osEl.style.display = 'none';
+        window.__morganaPlayTone?.('jackin');
+        clearInterval(osPoll);
+        osPoll = null;
+        const flash = document.createElement('div');
+        flash.style.cssText = 'position:fixed;inset:0;z-index:50;pointer-events:none;background:radial-gradient(circle,rgba(103,232,249,0.55),rgba(6,18,36,0.92));transition:opacity 260ms ease-out;opacity:1;';
+        document.body.appendChild(flash);
+        requestAnimationFrame(() => { flash.style.opacity = '0'; });
+        setTimeout(() => flash.remove(), 280);
+        canvas.focus();
+      }
+      desktopBtn?.addEventListener('click', openDesktop);
+      osJackIn?.addEventListener('click', closeDesktop);
+      osClose?.addEventListener('click', closeDesktop);
+      document.querySelectorAll('.os-dock button[data-os-tab]').forEach((b) => {
+        b.addEventListener('click', () => { osTab = b.dataset.osTab; renderDesktop(); });
+      });
+    })();
 
     if (params.get('auto') === 'offline') {
       launch(['--game', '/game']);

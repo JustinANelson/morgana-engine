@@ -3704,7 +3704,8 @@ class MorganaWorldCoordinator(
         val playersOnMap = simulation.players.values
             .filter { it.position.mapId == mapId }
             .map { toPublicSnapshot(it) }
-        val npcsOnMap = simulation.mapNpcs[mapId]?.toList().orEmpty()
+        val viewerChar = session.characterId?.let { simulation.players[it] }
+        val npcsOnMap = simulation.mapNpcs[mapId]?.filterNot { isShadowedByCompanion(viewerChar, it) }.orEmpty()
         val groundOnMap = simulation.mapGroundItems[mapId]?.toList().orEmpty()
         val projOnMap = simulation.mapProjectiles[mapId]?.toList().orEmpty()
         val resOnMap = simulation.mapResources[mapId]?.values?.toList().orEmpty()
@@ -3834,11 +3835,13 @@ class MorganaWorldCoordinator(
         }
     }
 
-    private fun broadcastToMap(mapId: Int, packet: ServerPacket) {
+    private fun broadcastToMap(mapId: Int, packet: ServerPacket, exclude: ((CharacterState) -> Boolean)? = null) {
         // Encoded at most once, however many players are on the map (encoding per recipient was most of a busy tick).
         val encoded = lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(packet) }
         for (p in simulation.players.values) {
-            if (p.position.mapId == mapId) sessionByCharacterId[p.id]?.sendEncoded(packet) { encoded.value }
+            if (p.position.mapId == mapId && exclude?.invoke(p) != true) {
+                sessionByCharacterId[p.id]?.sendEncoded(packet) { encoded.value }
+            }
         }
     }
 
@@ -3847,11 +3850,15 @@ class MorganaWorldCoordinator(
      * just moved is announced to the viewers of both its old and new places), plus [alwaysTo]. With area-of-interest buckets
      * off this is [broadcastToMap].
      */
-    private fun broadcastNear(mapId: Int, tileX: Int, tileY: Int, packet: ServerPacket, alsoX: Int = tileX, alsoY: Int = tileY, alwaysTo: String? = null) {
-        val aoi = areaOfInterest ?: return broadcastToMap(mapId, packet)
+    private fun broadcastNear(
+        mapId: Int, tileX: Int, tileY: Int, packet: ServerPacket,
+        alsoX: Int = tileX, alsoY: Int = tileY, alwaysTo: String? = null,
+        exclude: ((CharacterState) -> Boolean)? = null
+    ) {
+        val aoi = areaOfInterest ?: return broadcastToMap(mapId, packet, exclude)
         val encoded = lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(packet) }
         for (p in simulation.players.values) {
-            if (p.position.mapId != mapId) continue
+            if (p.position.mapId != mapId || exclude?.invoke(p) == true) continue
             val px = p.position.tileX
             val py = p.position.tileY
             if (p.id == alwaysTo || aoi.sees(px, py, tileX, tileY) || aoi.sees(px, py, alsoX, alsoY)) {
@@ -3888,10 +3895,52 @@ class MorganaWorldCoordinator(
     private fun lookOf(s: PublicPlayerSnapshot): PublicPlayerSnapshot =
         s.copy(position = com.morgana.domain.spatial.WorldPosition(0, 0, 0), vitals = s.vitals.filterKeys { it == "hp" })
 
+    private fun isShadowedByCompanion(viewer: CharacterState?, npc: com.morgana.domain.entity.MapNpcInstance): Boolean {
+        if (viewer == null || npc.ownerId != null || viewer.companionNpcIds.isEmpty()) return false
+        val npcName = simulation.npcs[npc.npcId]?.name ?: return false
+        return viewer.companionNpcIds.any { cid -> simulation.npcs[cid]?.name == npcName }
+    }
+
+    private fun syncShadowedResidentForCompanion(
+        companion: com.morgana.domain.entity.MapNpcInstance,
+        prev: com.morgana.domain.entity.MapNpcInstance?
+    ) {
+        val ownerId = companion.ownerId ?: return
+        val owner = simulation.players[ownerId] ?: return
+        if (owner.position.mapId != companion.mapId) return
+        val wasActive = prev != null && prev.isAlive && prev.mapId == companion.mapId
+        val isActive = companion.isAlive
+        if (wasActive == isActive) return
+        val session = sessionByCharacterId[ownerId] ?: return
+        val compName = simulation.npcs[companion.npcId]?.name ?: return
+        val lifeId = simulation.game.lifeVitalId
+        for (worldNpc in simulation.mapNpcs[companion.mapId].orEmpty()) {
+            if (worldNpc.ownerId != null) continue
+            if (simulation.npcs[worldNpc.npcId]?.name != compName) continue
+            val pkt = if (isActive) {
+                ServerPacket.NpcUpdated(
+                    worldNpc.copy(
+                        vitals = worldNpc.vitals + (lifeId to com.morgana.domain.stats.VitalState(0, worldNpc.vitals[lifeId]?.max ?: 1)),
+                        respawnAtTick = 0L
+                    )
+                )
+            } else {
+                ServerPacket.NpcUpdated(worldNpc)
+            }
+            session.send(pkt)
+        }
+    }
+
     private fun broadcastNpcUpdate(npc: com.morgana.domain.entity.MapNpcInstance) {
         val before = lastEntityTile.put("n:${npc.instanceId}", npc.tileX to npc.tileY) ?: (npc.tileX to npc.tileY)
         val prev = lastNpcSent[npc.instanceId]
         val full = ServerPacket.NpcUpdated(npc)
+        val hideShadowed: ((CharacterState) -> Boolean)? = if (npc.ownerId == null) {
+            { p -> isShadowedByCompanion(p, npc) }
+        } else {
+            syncShadowedResidentForCompanion(npc, prev)
+            null
+        }
         val onlyMoved = prev != null && prev.mapId == npc.mapId && npcLook(prev) == npcLook(npc)
         if (onlyMoved) {
             if (prev!!.tileX == npc.tileX && prev.tileY == npc.tileY && prev.direction == npc.direction && prev.subPixel == npc.subPixel &&
@@ -3899,15 +3948,19 @@ class MorganaWorldCoordinator(
             ) return // only cooldown clocks and threat changed: no client reads them
             lastNpcSent[npc.instanceId] = npc
             val moved = ServerPacket.NpcMoved(npc.instanceId, npc.tileX, npc.tileY, npc.direction, 0L, npc.subPixel, npc.pixelX, npc.pixelY, npc.wanderX, npc.wanderY)
-            broadcastNearDelta(npc.mapId, npc.tileX, npc.tileY, before.first, before.second, full, moved)
+            broadcastNearDelta(npc.mapId, npc.tileX, npc.tileY, before.first, before.second, full, moved, exclude = hideShadowed)
             val across = crossBorderViewers(npc.mapId, npc.tileX, npc.tileY)
             if (across.isNotEmpty()) {
                 val movedAcross = moved.copy(mapId = npc.mapId)
-                for (viewer in across) queueMove(viewer, movedAcross)
+                for (viewer in across) {
+                    if (hideShadowed == null || simulation.players[viewer]?.let { !hideShadowed(it) } != false) {
+                        queueMove(viewer, movedAcross)
+                    }
+                }
             }
         } else {
             lastNpcSent[npc.instanceId] = npc
-            broadcastNear(npc.mapId, npc.tileX, npc.tileY, full, before.first, before.second)
+            broadcastNear(npc.mapId, npc.tileX, npc.tileY, full, before.first, before.second, exclude = hideShadowed)
             crossBorderSend(npc.mapId, npc.tileX, npc.tileY, full)
         }
     }
@@ -3950,12 +4003,13 @@ class MorganaWorldCoordinator(
      * gets the small [compact] packet; anyone else who can see it now gets the [full] one.
      */
     private fun broadcastNearDelta(
-        mapId: Int, tileX: Int, tileY: Int, alsoX: Int, alsoY: Int, full: ServerPacket, compact: ServerPacket, alwaysTo: String? = null
+        mapId: Int, tileX: Int, tileY: Int, alsoX: Int, alsoY: Int, full: ServerPacket, compact: ServerPacket,
+        alwaysTo: String? = null, exclude: ((CharacterState) -> Boolean)? = null
     ) {
         val aoi = areaOfInterest
         val fullText = lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(full) }
         for (p in simulation.players.values) {
-            if (p.position.mapId != mapId) continue
+            if (p.position.mapId != mapId || exclude?.invoke(p) == true) continue
             val session = sessionByCharacterId[p.id] ?: continue
             if (aoi == null) { queueMove(p.id, compact); continue }
             val seesNew = aoi.sees(p.position.tileX, p.position.tileY, tileX, tileY)

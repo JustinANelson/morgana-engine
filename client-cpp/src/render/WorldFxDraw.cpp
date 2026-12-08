@@ -121,4 +121,57 @@ void drawMapTransition(SDL_Renderer* renderer, int style, float elapsedMs, float
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 }
 
+void drawCrtOverlay(SDL_Renderer* renderer, float w, float h, std::uint64_t nowMs) {
+    if (w <= 0.0f || h <= 0.0f) return;
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    // Crisp, subtle horizontal scanlines so pixel art stays readable.
+    SDL_SetRenderDrawColor(renderer, 4, 8, 16, 24);
+    for (float y = 0.0f; y < h; y += 3.0f) {
+        SDL_FRect line{0.0f, y, w, 1.0f};
+        SDL_RenderFillRect(renderer, &line);
+    }
+    // Faint slow-rolling refresh band.
+    const float rollY = std::fmod(static_cast<float>(nowMs) * 0.045f, h + 40.0f) - 20.0f;
+    SDL_SetRenderDrawColor(renderer, 80, 200, 245, 9);
+    SDL_FRect roll{0.0f, rollY, w, 16.0f};
+    SDL_RenderFillRect(renderer, &roll);
+    // Subtle corner/edge shadow framing.
+    SDL_SetRenderDrawColor(renderer, 2, 6, 12, 34);
+    SDL_FRect topEdge{0.0f, 0.0f, w, 4.0f};
+    SDL_FRect botEdge{0.0f, h - 4.0f, w, 4.0f};
+    SDL_FRect leftEdge{0.0f, 0.0f, 4.0f, h};
+    SDL_FRect rightEdge{w - 4.0f, 0.0f, 4.0f, h};
+    SDL_RenderFillRect(renderer, &topEdge);
+    SDL_RenderFillRect(renderer, &botEdge);
+    SDL_RenderFillRect(renderer, &leftEdge);
+    SDL_RenderFillRect(renderer, &rightEdge);
+}
+
+void drawGlitchBurst(SDL_Renderer* renderer, float progress01, float w, float h) {
+    if (w <= 0.0f || h <= 0.0f || progress01 < 0.0f || progress01 >= 1.0f) return;
+    const float fade = 1.0f - progress01;
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+    for (int i = 0; i < 10; ++i) {
+        const unsigned hsh = fxHash(static_cast<unsigned>(i), static_cast<unsigned>(progress01 * 20.0f) + 31u);
+        const float y = h * (0.1f + 0.8f * static_cast<float>(hsh % 100) / 100.0f);
+        const float bh = 2.0f + static_cast<float>((hsh >> 8) % 8);
+        const float bw = w * (0.25f + 0.55f * static_cast<float>((hsh >> 16) % 100) / 100.0f);
+        const float bx = (w - bw) * static_cast<float>((hsh >> 20) % 100) / 100.0f;
+        if (i % 2 == 0) {
+            SDL_SetRenderDrawColor(renderer, 56, 238, 255, static_cast<Uint8>(95.0f * fade));
+        } else {
+            SDL_SetRenderDrawColor(renderer, 232, 72, 245, static_cast<Uint8>(85.0f * fade));
+        }
+        SDL_FRect band{bx, y, bw, bh};
+        SDL_RenderFillRect(renderer, &band);
+    }
+    if (progress01 < 0.25f) {
+        const float q = 1.0f - progress01 / 0.25f;
+        SDL_SetRenderDrawColor(renderer, 210, 250, 255, static_cast<Uint8>(110.0f * q));
+        SDL_FRect flash{0.0f, h * 0.48f, w, 4.0f};
+        SDL_RenderFillRect(renderer, &flash);
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+}
+
 } // namespace morgana::render

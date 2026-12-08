@@ -10,11 +10,11 @@ import com.morgana.gameart.whiteriver.WhiteRiverEnemyGenerator
 import com.morgana.gameart.whiteriver.WhiteRiverItemGenerator
 import com.morgana.gameart.whiteriver.WhiteRiverPlayerGenerator
 import com.morgana.gameart.whiteriver.WhiteRiverSkillGenerator
-import com.morgana.tilegen.NamedTile
-import com.morgana.tilegen.export.ExportResult
-import com.morgana.tilegen.export.TilesetExporter
-import com.morgana.tilegen.material.PixelStyle
-import com.morgana.tilegen.sprite.PaperDollAction
+import com.morgana.artgen.NamedTile
+import com.morgana.artgen.export.ExportResult
+import com.morgana.artgen.export.TilesetExporter
+import com.morgana.artgen.material.PixelStyle
+import com.morgana.artgen.sprite.PaperDollAction
 import java.io.PrintStream
 import java.nio.file.Paths
 import kotlin.system.exitProcess
@@ -44,7 +44,7 @@ object GameArtCli {
                     val frames = flags["frames"]?.toInt() ?: 2
                     val directions = "directions" in flags || target == "all"
 
-                    fun exportGroup(sub: String, name: String, sheet: com.morgana.tilegen.TileImage, tiles: List<NamedTile>, cols: Int) {
+                    fun exportGroup(sub: String, name: String, sheet: com.morgana.artgen.TileImage, tiles: List<NamedTile>, cols: Int) {
                         val res = TilesetExporter.exportNamedSheet(
                             name = name,
                             sheet = sheet,

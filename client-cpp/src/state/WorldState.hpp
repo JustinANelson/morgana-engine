@@ -64,6 +64,7 @@ struct PartyRow {
     bool leader = false;
     bool companion = false;
     int npcId = 0;         // a companion's NPC id, for its catalog name when the server sends none
+    int spriteId = 0;      // sprite sheet id for party-frame head portraits
 };
 
 struct SeamEntityMotion {

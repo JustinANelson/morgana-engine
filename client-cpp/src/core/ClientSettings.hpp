@@ -18,6 +18,7 @@ struct ClientSettings {
     bool rumbleEnabled = true;
     bool tvSafeArea = false;
     bool colorblindPalette = false;
+    bool crtOverlay = false;
     int cameraTilt = 0; // 0 flat (top-down), 1 tilted, 2 steep
     bool cameraTiltChosen = false; // the player picked [cameraTilt]; otherwise the game's `ui.camera` is used
     float uiScale = 1.0f;

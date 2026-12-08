@@ -3,7 +3,7 @@ package com.morgana.mapbuilder
 import com.morgana.domain.map.InstanceOwner
 import com.morgana.domain.map.MapLayer
 import com.morgana.domain.map.TileAttribute
-import com.morgana.tilegen.autotile.AutotileBitmask
+import com.morgana.artgen.autotile.AutotileBitmask
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals

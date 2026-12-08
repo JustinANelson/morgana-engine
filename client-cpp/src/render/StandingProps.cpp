@@ -23,8 +23,16 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
     };
     const auto isFootprint = [&](int x, int y) {
         const auto* c = map.cellAt(x, y);
-        return c && c->blocked && (c->layers[static_cast<int>(world::MapLayer::MASK_1)].has_value() ||
-                                   c->layers[static_cast<int>(world::MapLayer::MASK_2)].has_value());
+        if (!c || !c->blocked) return false;
+        const auto& m1 = c->layers[static_cast<int>(world::MapLayer::MASK_1)];
+        const auto& m2 = c->layers[static_cast<int>(world::MapLayer::MASK_2)];
+        if (!m1.has_value() && !m2.has_value()) return false;
+        // Animated water placed on MASK_1 (e.g., alpha-autotiled canals) has no upper fringe and must lie flat.
+        if (m1.has_value() && m1->animationFrames > 1 && !m2.has_value() &&
+            !hasFringe(x, y) && (y == 0 || !hasFringe(x, y - 1))) {
+            return false;
+        }
+        return true;
     };
 
     std::deque<std::pair<int, int>> queue;

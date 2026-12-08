@@ -26,6 +26,7 @@ std::string serializeClientSettings(const ClientSettings& s) {
         {"rumbleEnabled", s.rumbleEnabled},
         {"tvSafeArea", s.tvSafeArea},
         {"colorblindPalette", s.colorblindPalette},
+        {"crtOverlay", s.crtOverlay},
         {"cameraTilt", std::clamp(s.cameraTilt, 0, 2)},
         {"cameraTiltChosen", s.cameraTiltChosen},
         {"uiScale", std::clamp(s.uiScale, 1.0f, 1.5f)}
@@ -55,6 +56,7 @@ ClientSettings parseClientSettings(const std::string& jsonText) {
         s.cameraTilt = std::clamp(j.value("cameraTilt", s.cameraTilt), 0, 2);
         s.cameraTiltChosen = j.value("cameraTiltChosen", s.cameraTiltChosen);
         s.colorblindPalette = j.value("colorblindPalette", s.colorblindPalette);
+        s.crtOverlay = j.value("crtOverlay", s.crtOverlay);
         s.uiScale = std::clamp(j.value("uiScale", s.uiScale), 1.0f, 1.5f);
     } catch (...) {
         return ClientSettings{};

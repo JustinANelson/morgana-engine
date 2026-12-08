@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>artgen preview</title>
+<style>
+  :root { --bg:#14161c; --panel:#1c1f27; --line:#2c303b; --text:#d9dce4; --dim:#8a90a0; --accent:#6cc4a4; --warn:#e2b55a; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; }
+  aside { width:300px; border-right:1px solid var(--line); display:flex; flex-direction:column; background:var(--panel); }
+  aside header { padding:10px; border-bottom:1px solid var(--line); }
+  aside h1 { font-size:15px; margin:0 0 8px; }
+  #filter { width:100%; padding:6px 8px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:4px; }
+  #onlyAnim { margin-top:6px; color:var(--dim); font-size:12px; display:block; }
+  #list { overflow:auto; flex:1; padding:4px 0; }
+  .group { color:var(--dim); font-size:11px; padding:8px 10px 2px; word-break:break-all; }
+  .item { padding:4px 10px 4px 18px; cursor:pointer; display:flex; gap:6px; align-items:center; }
+  .item:hover { background:#252935; }
+  .item.sel { background:#2d3444; }
+  .item .n { flex:1; word-break:break-all; }
+  .badge { font-size:10px; padding:1px 5px; border-radius:8px; background:#2f4a40; color:var(--accent); }
+  .badge.warn { background:#4a3d22; color:var(--warn); }
+  main { flex:1; overflow:auto; padding:14px 18px; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin-bottom:12px; }
+  .bar label { color:var(--dim); font-size:12px; display:flex; gap:6px; align-items:center; }
+  select, input[type=number] { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:3px 4px; }
+  input[type=number] { width:58px; }
+  button { background:#2a2f3b; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:4px 10px; cursor:pointer; }
+  button:hover { background:#343a49; }
+  h2 { font-size:16px; margin:0 0 2px; word-break:break-all; }
+  .meta { color:var(--dim); font-size:12px; margin-bottom:10px; }
+  .note { padding:6px 10px; border-radius:4px; margin-bottom:10px; font-size:13px; }
+  .note.warn { background:#3a3220; color:var(--warn); }
+  .note.ok { background:#203a30; color:var(--accent); }
+  .section { margin:16px 0 6px; color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+  #players { display:flex; flex-wrap:wrap; gap:14px; }
+  .player { text-align:center; }
+  .player .cap { color:var(--dim); font-size:12px; margin-top:4px; }
+  canvas { image-rendering:pixelated; display:block; border:1px solid var(--line); border-radius:3px; }
+  #sheetWrap { overflow:auto; max-width:100%; }
+  #hover { color:var(--dim); font-size:12px; min-height:18px; }
+  #empty { color:var(--dim); margin-top:40px; }
+  @media (max-width: 800px) {
+    body { flex-direction:column; height:auto; }
+    aside { width:auto; max-height:38vh; border-right:none; border-bottom:1px solid var(--line); }
+    main { padding:10px; }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <header>
+    <h1>artgen preview</h1>
+    <input id="filter" placeholder="filter files…">
+    <label id="onlyAnim"><input type="checkbox" id="animOnly"> only sheets with .anim.json</label>
+  </header>
+  <div id="list"></div>
+</aside>
+<main>
+  <div id="empty">Pick a sheet on the left. Sheets with a <code>&lt;name&gt;.anim.json</code> beside them (written by
+    <code>tools/sprite-tools/sprite_walk.py</code>) play their animations; engine hero sheets (23 columns, 4 rows) are
+    recognised too.</div>
+  <div id="view" hidden>
+    <h2 id="title"></h2>
+    <div class="meta" id="meta"></div>
+    <div id="notes"></div>
+    <div class="bar">
+      <label>Layout <select id="layout"><option value="auto">auto</option><option value="engine">engine hero (23 cols)</option><option value="custom">custom</option></select></label>
+      <label id="customBox" hidden>frame <input type="number" id="cw" min="1"> × <input type="number" id="ch" min="1"></label>
+      <label>Animation <select id="anim"></select></label>
+      <label>FPS <input type="number" id="fps" min="1" max="60"></label>
+      <label>Zoom <input type="range" id="zoom" min="1" max="10" value="4"> <span id="zoomV">4×</span></label>
+      <label>Background <select id="bg"><option value="dark">dark</option><option value="light">light</option><option value="checker">checker</option><option value="grass">grass</option><option value="stone">stone</option></select></label>
+      <label><input type="checkbox" id="onion"> onion skin</label>
+      <button id="play">Pause</button><button id="prev">◀</button><button id="next">▶</button>
+      <span id="frameNo" class="meta" style="margin:0"></span>
+    </div>
+    <div class="section">Directions</div>
+    <div id="players"></div>
+    <div id="stageBox">
+      <div class="section">Walk test</div>
+      <canvas id="stage"></canvas>
+    </div>
+    <div class="section">Sheet</div>
+    <div id="hover"></div>
+    <div id="sheetWrap"><canvas id="sheet"></canvas></div>
+  </div>
+</main>
+<script>
+const ENGINE = [["idle",2],["walk",4],["attack",4],["cast",4],["harvest",4],["jump",3],["hurt",2]];
+const ENGINE_ROWS = ["down","left","right","up"];
+const BG = { dark:["#1b1e26","#1b1e26"], light:["#e9e6dc","#e9e6dc"], checker:["#3a3d46","#2e3139"], grass:["#4f7a3a","#476f34"], stone:["#6d6a63","#65625b"] };
+const $ = id => document.getElementById(id);
+let entries = [], current = null, img = null, layout = null, animIdx = 0;
+let playing = true, frame = 0, lastTick = 0, fps = 8, zoom = 4, stageT = 0, lastStage = 0;
+
+const key = e => e.root + ":" + e.path;
+const parseAnim = e => { try { return e.anim ? e.anim : null; } catch (_) { return null; } };
+
+function engineLike(e) {
+  return e.width % 23 === 0 && e.height % 4 === 0 && [32, 48, 64].includes(e.width / 23);
+}
+
+function computeLayout(e, mode) {
+  const a = parseAnim(e);
+  if (mode === "custom") {
+    const fw = +$("cw").value || e.width, fh = +$("ch").value || e.height;
+    const cols = Math.max(1, Math.floor(e.width / fw)), rows = Math.max(1, Math.floor(e.height / fh));
+    return { fw, fh, rows: [...Array(rows)].map((_, i) => "row " + i), anims: [{ name: "all", start: 0, frames: cols, fps: 8 }], missing: [] };
+  }
+  if (mode === "engine" || (mode === "auto" && !a && engineLike(e))) {
+    const fw = Math.floor(e.width / 23), fh = Math.floor(e.height / 4);
+    let s = 0; const anims = ENGINE.map(([name, n]) => { const r = { name, start: s, frames: n, fps: name === "walk" ? 8 : 6 }; s += n; return r; });
+    return { fw, fh, rows: ENGINE_ROWS, anims, missing: [] };
+  }
+  if (a) {
+    const fw = a.frameWidth, fh = a.frameHeight;
+    const rows = a.rows || [...Array(Math.floor(e.height / fh))].map((_, i) => "row " + i);
+    const anims = (a.animations && a.animations.length) ? a.animations : [{ name: "all", start: 0, frames: Math.floor(e.width / fw), fps: 8 }];
+    return { fw, fh, rows, anims, missing: a.missing || [] };
+  }
+  return { fw: e.width, fh: e.height, rows: ["image"], anims: [{ name: "image", start: 0, frames: 1, fps: 1 }], missing: [] };
+}
+
+function renderList() {
+  const f = $("filter").value.toLowerCase(), only = $("animOnly").checked;
+  const list = $("list"); list.innerHTML = "";
+  let group = null;
+  for (const e of entries) {
+    if (only && !e.anim) continue;
+    if (f && !e.path.toLowerCase().includes(f)) continue;
+    const dir = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : ".";
+    const g = e.root + ":" + dir;
+    if (g !== group) { group = g; const d = document.createElement("div"); d.className = "group"; d.textContent = dir; list.appendChild(d); }
+    const it = document.createElement("div");
+    it.className = "item" + (current && key(current) === key(e) ? " sel" : "");
+    const n = document.createElement("span"); n.className = "n"; n.textContent = e.path.slice(e.path.lastIndexOf("/") + 1); it.appendChild(n);
+    if (e.anim) { const b = document.createElement("span"); b.className = "badge" + ((e.anim.missing || []).length ? " warn" : ""); b.textContent = (e.anim.missing || []).length ? "anim · todo" : "anim"; it.appendChild(b); }
+    else if (engineLike(e)) { const b = document.createElement("span"); b.className = "badge"; b.textContent = "hero"; it.appendChild(b); }
+    it.onclick = () => select(e);
+    list.appendChild(it);
+  }
+}
+
+function select(e, keepState) {
+  current = e;
+  location.hash = encodeURIComponent(key(e));
+  const i = new Image();
+  i.onload = () => { img = i; rebuild(keepState); };
+  i.src = "img?r=" + e.root + "&p=" + encodeURIComponent(e.path) + "&t=" + e.modified;
+  renderList();
+}
+
+function rebuild(keepState) {
+  const e = current;
+  $("empty").hidden = true; $("view").hidden = false;
+  $("customBox").hidden = $("layout").value !== "custom";
+  if ($("layout").value === "custom" && !$("cw").value) { $("cw").value = e.width; $("ch").value = e.height; }
+  layout = computeLayout(e, $("layout").value);
+  $("title").textContent = e.path;
+  $("meta").textContent = `${e.width}×${e.height} px · frames ${layout.fw}×${layout.fh} · ${Math.floor(e.width / layout.fw)} cols × ${layout.rows.length} rows · updated ${new Date(e.modified).toLocaleTimeString()}`;
+  const notes = $("notes"); notes.innerHTML = "";
+  if (e.animError) notes.insertAdjacentHTML("beforeend", `<div class="note warn"></div>`), notes.lastChild.textContent = e.animError;
+  if (layout.missing.length) { const d = document.createElement("div"); d.className = "note warn"; d.textContent = "Still to draw (using the standing pose for now): " + layout.missing.join(", "); notes.appendChild(d); }
+  const sel = $("anim"), prevName = keepState && sel.value;
+  sel.innerHTML = layout.anims.map((a, i) => `<option value="${i}">${a.name} (${a.frames})</option>`).join("");
+  const keep = layout.anims.findIndex(a => a.name === prevName);
+  animIdx = keep >= 0 ? keep : Math.max(0, layout.anims.findIndex(a => a.name === "walk"));
+  sel.value = animIdx;
+  if (!keepState || keep < 0) { fps = layout.anims[animIdx].fps || 8; $("fps").value = fps; frame = 0; }
+  buildPlayers(); drawSheet();
+}
+
+function buildPlayers() {
+  const box = $("players"); box.innerHTML = "";
+  layout.rows.forEach((name, r) => {
+    const d = document.createElement("div"); d.className = "player";
+    const c = document.createElement("canvas"); c.width = layout.fw * zoom; c.height = layout.fh * zoom; c.dataset.row = r;
+    const cap = document.createElement("div"); cap.className = "cap"; cap.textContent = name;
+    d.appendChild(c); d.appendChild(cap); box.appendChild(d);
+  });
+  const dirs = ["down", "left", "right", "up"].every(n => layout.rows.includes(n));
+  const walk = layout.anims.find(a => a.name === "walk");
+  $("stageBox").hidden = !(dirs && walk);
+  const s = $("stage"), sz = Math.max(1, Math.round(zoom / 2));
+  s.width = Math.max(layout.fw * 5, 240) * sz; s.height = Math.max(layout.fh * 3, 160) * sz;
+}
+
+function paintBg(ctx, w, h, tile) {
+  const [a, b] = BG[$("bg").value];
+  ctx.fillStyle = a; ctx.fillRect(0, 0, w, h);
+  if (a === b) return;
+  ctx.fillStyle = b;
+  for (let y = 0; y < h; y += tile) for (let x = (y / tile) % 2 ? tile : 0; x < w; x += tile * 2) ctx.fillRect(x, y, tile, tile);
+}
+
+function cell(ctx, col, row, dx, dy, s, alpha) {
+  ctx.globalAlpha = alpha == null ? 1 : alpha;
+  ctx.drawImage(img, col * layout.fw, row * layout.fh, layout.fw, layout.fh, dx, dy, layout.fw * s, layout.fh * s);
+  ctx.globalAlpha = 1;
+}
+
+function drawPlayers() {
+  const a = layout.anims[animIdx];
+  const f = frame % a.frames;
+  $("frameNo").textContent = `frame ${f + 1}/${a.frames}`;
+  for (const c of $("players").querySelectorAll("canvas")) {
+    const ctx = c.getContext("2d"); ctx.imageSmoothingEnabled = false;
+    paintBg(ctx, c.width, c.height, 8 * zoom);
+    const r = +c.dataset.row;
+    if ($("onion").checked && a.frames > 1) cell(ctx, a.start + (f + a.frames - 1) % a.frames, r, 0, 0, zoom, 0.3);
+    cell(ctx, a.start + f, r, 0, 0, zoom);
+  }
+}
+
+function drawStage(dt) {
+  if ($("stageBox").hidden) return;
+  const walk = layout.anims.find(a => a.name === "walk");
+  const s = $("stage"), sz = Math.max(1, Math.round(zoom / 2)), ctx = s.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  const W = s.width / sz, H = s.height / sz;
+  paintBg(ctx, s.width, s.height, 16 * sz);
+  const m = 8, x0 = m, y0 = m, x1 = W - layout.fw - m, y1 = H - layout.fh - m;
+  const legs = [[x1 - x0, "right"], [y1 - y0, "down"], [x1 - x0, "left"], [y1 - y0, "up"]];
+  const per = legs.reduce((t, l) => t + l[0], 0);
+  if (playing) stageT = (stageT + dt * 32) % per;   // 32 px per second
+  let t = stageT, x = x0, y = y0, dir = "right";
+  for (const [len, d] of legs) {
+    if (t <= len) { dir = d; if (d === "right") x = x0 + t; if (d === "down") { x = x1; y = y0 + t; } if (d === "left") { x = x1 - t; y = y1; } if (d === "up") { y = y1 - t; } break; }
+    t -= len;
+    if (d === "right") x = x1; if (d === "down") y = y1; if (d === "left") x = x0;
+  }
+  const f = Math.floor(stageT / per * per / 32 * (walk.fps || fps)) % walk.frames;
+  cell(ctx, walk.start + f, layout.rows.indexOf(dir), Math.round(x) * sz, Math.round(y) * sz, sz);
+}
+
+function drawSheet() {
+  const c = $("sheet"), s = Math.max(1, Math.round(zoom / 2)), ctx = c.getContext("2d");
+  c.width = img.width * s; c.height = img.height * s;
+  ctx.imageSmoothingEnabled = false;
+  paintBg(ctx, c.width, c.height, 8 * s);
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  ctx.strokeStyle = "rgba(255,255,255,0.12)"; ctx.lineWidth = 1;
+  for (let x = layout.fw; x < img.width; x += layout.fw) { ctx.beginPath(); ctx.moveTo(x * s + .5, 0); ctx.lineTo(x * s + .5, c.height); ctx.stroke(); }
+  for (let y = layout.fh; y < img.height; y += layout.fh) { ctx.beginPath(); ctx.moveTo(0, y * s + .5); ctx.lineTo(c.width, y * s + .5); ctx.stroke(); }
+  const a = layout.anims[animIdx];
+  ctx.strokeStyle = "rgba(108,196,164,0.8)";
+  ctx.strokeRect(a.start * layout.fw * s + .5, .5, a.frames * layout.fw * s - 1, c.height - 1);
+}
+
+$("sheet").onmousemove = ev => {
+  if (!layout) return;
+  const s = Math.max(1, Math.round(zoom / 2)), r = ev.target.getBoundingClientRect();
+  const col = Math.floor((ev.clientX - r.left) / s / layout.fw), row = Math.floor((ev.clientY - r.top) / s / layout.fh);
+  const an = layout.anims.find(a => col >= a.start && col < a.start + a.frames);
+  $("hover").textContent = `column ${col}, row ${row}` + (layout.rows[row] ? ` (${layout.rows[row]})` : "") + (an ? ` · ${an.name} frame ${col - an.start + 1}` : "");
+};
+
+function tick(ts) {
+  const dt = lastStage ? (ts - lastStage) / 1000 : 0; lastStage = ts;
+  if (img && layout) {
+    if (playing && ts - lastTick >= 1000 / fps) { frame++; lastTick = ts; drawPlayers(); }
+    drawStage(dt);
+  }
+  requestAnimationFrame(tick);
+}
+
+async function poll() {
+  try {
+    const data = await (await fetch("api/list")).json();
+    const old = new Map(entries.map(e => [key(e), e.modified]));
+    const changed = data.entries.length !== entries.length || data.entries.some(e => old.get(key(e)) !== e.modified);
+    entries = data.entries.map(e => e);
+    if (changed) renderList();
+    if (current) {
+      const now = entries.find(e => key(e) === key(current));
+      if (now && now.modified !== current.modified) select(now, true);
+    } else if (location.hash) {
+      const want = decodeURIComponent(location.hash.slice(1)), e = entries.find(x => key(x) === want);
+      if (e) select(e);
+    }
+  } catch (_) { /* server restarting */ }
+}
+
+$("filter").oninput = renderList;
+$("animOnly").onchange = renderList;
+$("layout").onchange = () => current && rebuild();
+$("cw").onchange = $("ch").onchange = () => current && rebuild();
+$("anim").onchange = () => { animIdx = +$("anim").value; fps = layout.anims[animIdx].fps || fps; $("fps").value = fps; frame = 0; drawPlayers(); drawSheet(); };
+$("fps").onchange = () => { fps = Math.max(1, +$("fps").value || 8); };
+$("zoom").oninput = () => { zoom = +$("zoom").value; $("zoomV").textContent = zoom + "×"; if (layout) { buildPlayers(); drawPlayers(); drawSheet(); } };
+$("bg").onchange = () => { if (layout) { drawPlayers(); drawSheet(); } };
+$("onion").onchange = () => layout && drawPlayers();
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; };
+$("prev").onclick = () => { playing = false; $("play").textContent = "Play"; const n = layout.anims[animIdx].frames; frame = ((frame % n) + n - 1) % n; drawPlayers(); };
+$("next").onclick = () => { playing = false; $("play").textContent = "Play"; frame++; drawPlayers(); };
+if (innerWidth < 800) { zoom = 3; $("zoom").value = 3; $("zoomV").textContent = "3×"; }
+addEventListener("hashchange", () => {
+  const want = decodeURIComponent(location.hash.slice(1)), e = entries.find(x => key(x) === want);
+  if (e && (!current || key(e) !== key(current))) select(e);
+});
+poll(); setInterval(poll, 2000);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

@@ -1,10 +1,12 @@
 package com.morgana.domain.sim
 
 import com.morgana.domain.content.NpcBehavior
+import com.morgana.domain.content.NpcDefinition
 import com.morgana.domain.entity.CharacterState
 import com.morgana.domain.entity.MapGroundItem
 import com.morgana.domain.entity.MapResourceState
 import com.morgana.domain.event.EventDefinition
+import com.morgana.domain.event.EventTriggerType
 import com.morgana.domain.event.QuestObjectiveType
 import com.morgana.domain.item.EquipmentSlot
 import com.morgana.domain.item.ItemType
@@ -109,9 +111,47 @@ internal fun WorldSimulation.playerInteractFacingImpl(characterId: String): List
         }
     }
 
-    // 2. Check facing NPC
+    // 2. Check facing NPC first, then fall back to nearest interactive NPC within 2 tiles (Chebyshev)
+    val px = player.position.tileX
+    val py = player.position.tileY
+    val dir = player.position.direction
+    fun isInteractiveNpc(def: NpcDefinition): Boolean =
+        def.behavior == NpcBehavior.SHOPKEEPER ||
+            def.behavior == NpcBehavior.BANKER ||
+            def.behavior == NpcBehavior.GUILD_BANKER ||
+            def.behavior == NpcBehavior.QUEST_GIVER ||
+            def.behavior == NpcBehavior.FRIENDLY_ROAM ||
+            def.eventId > 0 ||
+            def.shopId > 0 ||
+            def.chatGreeting.isNotBlank()
+
+    // An event on the faced or current tile (a fire, a sign) wins over the nearby-NPC fallback below, so standing at
+    // a cooking fire next to its cook still opens the fire.
+    val exactEvent = events.values.any {
+        (it.mapId == contentMapId(fMapId) && it.tileX == fTile.x && it.tileY == fTile.y) ||
+            (it.mapId == contentMapId(mapId) && it.tileX == px && it.tileY == py)
+    }
     val facingNpc = mapNpcs[fMapId]?.firstOrNull {
         it.isAlive && it.tileX == fTile.x && it.tileY == fTile.y
+    } ?: if (exactEvent) null else mapNpcs[mapId]?.filter {
+        if (!it.isAlive) return@filter false
+        val dx = kotlin.math.abs(it.tileX - px)
+        val dy = kotlin.math.abs(it.tileY - py)
+        if (max(dx, dy) > 2) return@filter false
+        val def = npcs[it.npcId] ?: return@filter false
+        def.behavior != NpcBehavior.ATTACK_ON_SIGHT && isInteractiveNpc(def)
+    }?.minByOrNull {
+        val dx = it.tileX - px
+        val dy = it.tileY - py
+        val distSq = dx * dx + dy * dy
+        val inFront = when (dir) {
+            Direction.UP -> dy < 0
+            Direction.DOWN -> dy > 0
+            Direction.LEFT -> dx < 0
+            Direction.RIGHT -> dx > 0
+            else -> false
+        }
+        distSq * 2 + (if (inFront) 0 else 1)
     }
     if (facingNpc != null) {
         val npcDef = npcs[facingNpc.npcId]
@@ -164,10 +204,20 @@ internal fun WorldSimulation.playerInteractFacingImpl(characterId: String): List
         }
     }
 
-    // 3. Check facing or current tile EventDefinition (ACTION_INTERACT)
+    // 3. Check facing or current tile EventDefinition (ACTION_INTERACT), or nearest within 2 tiles
+    val cMapId = contentMapId(mapId)
     val mapEvent = events.values.firstOrNull {
         (it.mapId == contentMapId(fMapId) && it.tileX == fTile.x && it.tileY == fTile.y) ||
-            (it.mapId == contentMapId(mapId) && it.tileX == player.position.tileX && it.tileY == player.position.tileY)
+            (it.mapId == cMapId && it.tileX == px && it.tileY == py)
+    } ?: events.values.filter {
+        if (it.mapId != cMapId) return@filter false
+        val page = resolveActiveEventPage(player, it) ?: return@filter false
+        if (page.trigger != EventTriggerType.ACTION_INTERACT) return@filter false
+        max(kotlin.math.abs(it.tileX - px), kotlin.math.abs(it.tileY - py)) <= 2
+    }.minByOrNull {
+        val dx = it.tileX - px
+        val dy = it.tileY - py
+        dx * dx + dy * dy
     }
     if (mapEvent != null) {
         val page = resolveActiveEventPage(player, mapEvent)

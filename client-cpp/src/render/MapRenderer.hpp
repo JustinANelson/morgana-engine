@@ -48,6 +48,7 @@ struct RenderEntity {
     NameKind nameKind = NameKind::OTHER_PLAYER;
     /** A ground light drawn under it (an NPC's `aura`); kind NONE for none. */
     AuraStyle aura;
+    bool corrupted = false;
 };
 
 struct NeighborMapDraw {

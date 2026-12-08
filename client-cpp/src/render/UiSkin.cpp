@@ -7,8 +7,29 @@ namespace morgana::render::ui {
 
 namespace {
 
+SkinMode g_skinMode = SkinMode::Classic;
+
 inline Uint8 scaleAlpha(Uint8 base, float factor) {
     return static_cast<Uint8>(std::clamp(static_cast<float>(base) * factor, 0.0f, 255.0f));
+}
+
+inline void drawTerminalBrackets(SDL_Renderer* renderer, const SDL_FRect& r, float aScale) {
+    const float len = std::min(8.0f, std::min(r.w, r.h) * 0.25f);
+    if (len < 3.0f) return;
+    const Uint8 amberA = scaleAlpha(235, aScale);
+    const Uint8 cyanA = scaleAlpha(240, aScale);
+    // Amber outer corner pips + cyan L-brackets
+    SDL_SetRenderDrawColor(renderer, 245, 184, 65, amberA);
+    SDL_RenderLine(renderer, r.x + 1.0f, r.y + 1.0f, r.x + len, r.y + 1.0f);
+    SDL_RenderLine(renderer, r.x + 1.0f, r.y + 1.0f, r.x + 1.0f, r.y + len);
+    SDL_RenderLine(renderer, r.x + r.w - len - 1.0f, r.y + r.h - 2.0f, r.x + r.w - 2.0f, r.y + r.h - 2.0f);
+    SDL_RenderLine(renderer, r.x + r.w - 2.0f, r.y + r.h - len - 1.0f, r.x + r.w - 2.0f, r.y + r.h - 2.0f);
+
+    SDL_SetRenderDrawColor(renderer, 88, 240, 255, cyanA);
+    SDL_RenderLine(renderer, r.x + r.w - len - 1.0f, r.y + 1.0f, r.x + r.w - 2.0f, r.y + 1.0f);
+    SDL_RenderLine(renderer, r.x + r.w - 2.0f, r.y + 1.0f, r.x + r.w - 2.0f, r.y + len);
+    SDL_RenderLine(renderer, r.x + 1.0f, r.y + r.h - 2.0f, r.x + len, r.y + r.h - 2.0f);
+    SDL_RenderLine(renderer, r.x + 1.0f, r.y + r.h - len - 1.0f, r.x + 1.0f, r.y + r.h - 2.0f);
 }
 
 inline void drawCornerRivets(SDL_Renderer* renderer, const SDL_FRect& r, float aScale) {
@@ -33,6 +54,9 @@ inline void drawCornerRivets(SDL_Renderer* renderer, const SDL_FRect& r, float a
 
 } // namespace
 
+void setSkinMode(SkinMode mode) { g_skinMode = mode; }
+SkinMode skinMode() { return g_skinMode; }
+
 void drawFantasyPanel(
     SDL_Renderer* renderer,
     const SDL_FRect& r,
@@ -46,6 +70,49 @@ void drawFantasyPanel(
 
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
     const float aScale = std::clamp(static_cast<float>(bgA) / 255.0f, 0.0f, 1.0f);
+
+    if (g_skinMode == SkinMode::Terminal) {
+        // Translucent deep-navy glass
+        SDL_SetRenderDrawColor(renderer, 4, 10, 22, scaleAlpha(95, aScale));
+        SDL_FRect shadow{r.x + 2.0f, r.y + 2.0f, r.w, r.h};
+        SDL_RenderFillRect(renderer, &shadow);
+
+        SDL_SetRenderDrawColor(renderer, 8, 20, 38, scaleAlpha(bgA, 0.84f));
+        SDL_RenderFillRect(renderer, &r);
+
+        // Faint horizontal terminal scanlines/grid on larger panels
+        if (r.h >= 36.0f && r.w >= 48.0f) {
+            SDL_SetRenderDrawColor(renderer, 56, 220, 255, scaleAlpha(14, aScale));
+            for (float sy = r.y + 6.0f; sy < r.y + r.h - 4.0f; sy += 6.0f) {
+                SDL_RenderLine(renderer, r.x + 2.0f, sy, r.x + r.w - 3.0f, sy);
+            }
+        }
+        if (ornate && r.h >= 24.0f) {
+            SDL_SetRenderDrawColor(renderer, 42, 205, 240, scaleAlpha(34, aScale));
+            SDL_FRect hdr{r.x + 2.0f, r.y + 2.0f, std::max(0.0f, r.w - 4.0f), 3.0f};
+            SDL_RenderFillRect(renderer, &hdr);
+        }
+
+        // 1px dark outer edge + glowing cyan/teal inner frame
+        SDL_SetRenderDrawColor(renderer, 6, 12, 22, scaleAlpha(240, aScale));
+        SDL_RenderRect(renderer, &r);
+        if (r.w >= 6.0f && r.h >= 6.0f) {
+            const float ix0 = r.x + 1.0f;
+            const float iy0 = r.y + 1.0f;
+            const float ix1 = r.x + r.w - 2.0f;
+            const float iy1 = r.y + r.h - 2.0f;
+            SDL_SetRenderDrawColor(renderer, 56, 232, 255, scaleAlpha(215, aScale));
+            SDL_RenderLine(renderer, ix0, iy0, ix1, iy0);
+            SDL_RenderLine(renderer, ix0, iy0, ix0, iy1);
+            SDL_SetRenderDrawColor(renderer, 24, 148, 178, scaleAlpha(210, aScale));
+            SDL_RenderLine(renderer, ix0, iy1, ix1, iy1);
+            SDL_RenderLine(renderer, ix1, iy0, ix1, iy1);
+        }
+        if (ornate && r.w >= 36.0f && r.h >= 24.0f) {
+            drawTerminalBrackets(renderer, r, aScale);
+        }
+        return;
+    }
 
     // Outer drop shadow
     SDL_SetRenderDrawColor(renderer, 4, 6, 10, scaleAlpha(115, aScale));
@@ -160,15 +227,41 @@ void drawStyledBar(
         }
     }
 
-    // Thin outer bronze/dark rim
-    SDL_SetRenderDrawColor(renderer, 118, 96, 60, scaleAlpha(210, aScale));
-    SDL_RenderRect(renderer, &r);
+    // Thin outer bronze/dark rim (or glowing cyan rim in Terminal skin)
+    if (g_skinMode == SkinMode::Terminal) {
+        if (clampedRatio > 0.02f && r.w >= 12.0f) {
+            const float pipX = std::min(r.x + r.w - 2.0f, r.x + r.w * clampedRatio - 1.0f);
+            SDL_SetRenderDrawColor(renderer, 235, 252, 255, scaleAlpha(210, aScale));
+            SDL_FRect pip{pipX, r.y + 1.0f, 1.5f, std::max(1.0f, r.h - 2.0f)};
+            SDL_RenderFillRect(renderer, &pip);
+        }
+        SDL_SetRenderDrawColor(renderer, 52, 210, 238, scaleAlpha(220, aScale));
+        SDL_RenderRect(renderer, &r);
+    } else {
+        SDL_SetRenderDrawColor(renderer, 118, 96, 60, scaleAlpha(210, aScale));
+        SDL_RenderRect(renderer, &r);
+    }
 }
 
 void drawPortraitFrame(SDL_Renderer* renderer, const SDL_FRect& r) {
     if (!renderer || r.w <= 2.0f || r.h <= 2.0f) return;
 
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+
+    if (g_skinMode == SkinMode::Terminal) {
+        SDL_SetRenderDrawColor(renderer, 6, 12, 22, 240);
+        SDL_RenderRect(renderer, &r);
+        SDL_FRect inner1{r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f};
+        SDL_SetRenderDrawColor(renderer, 64, 234, 255, 240);
+        SDL_RenderRect(renderer, &inner1);
+        if (r.w >= 8.0f && r.h >= 8.0f) {
+            SDL_FRect inner2{r.x + 2.0f, r.y + 2.0f, r.w - 4.0f, r.h - 4.0f};
+            SDL_SetRenderDrawColor(renderer, 14, 42, 66, 220);
+            SDL_RenderRect(renderer, &inner2);
+        }
+        drawTerminalBrackets(renderer, r, 1.0f);
+        return;
+    }
 
     // Outer dark ink rim
     SDL_SetRenderDrawColor(renderer, 10, 12, 18, 245);
@@ -206,6 +299,19 @@ void drawToastPill(
     if (clampedAlpha <= 0.01f) return;
 
     const Uint8 bgA = static_cast<Uint8>(222.0f * clampedAlpha);
+    if (g_skinMode == SkinMode::Terminal) {
+        drawFantasyPanel(renderer, r, 8, 20, 38, bgA, false);
+        if (r.w >= 8.0f && r.h >= 6.0f) {
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 56, 238, 255, static_cast<Uint8>(245.0f * clampedAlpha));
+            SDL_FRect stripe{r.x + 2.0f, r.y + 2.0f, 3.0f, r.h - 4.0f};
+            SDL_RenderFillRect(renderer, &stripe);
+            SDL_SetRenderDrawColor(renderer, 245, 184, 65, static_cast<Uint8>(245.0f * clampedAlpha));
+            SDL_FRect pip{r.x + 2.0f, r.y + 2.0f, 3.0f, 3.0f};
+            SDL_RenderFillRect(renderer, &pip);
+        }
+        return;
+    }
     drawFantasyPanel(renderer, r, 14, 19, 30, bgA, false);
 
     // Crisp 3px left accent stripe
@@ -229,15 +335,23 @@ SDL_FColor fcolor(Uint8 r, Uint8 g, Uint8 b, Uint8 a) {
 
 void drawDisc(SDL_Renderer* renderer, float cx, float cy, float radius, Uint8 r, Uint8 g, Uint8 b, Uint8 a) {
     if (radius <= 0.5f) return;
+    Uint8 cr = r, cg = g, cb = b, ca = a;
+    if (g_skinMode == SkinMode::Terminal) {
+        // Translucent deep-navy tech-glass core tinted with the button's colour.
+        cr = static_cast<Uint8>(std::clamp(8.0f * 0.60f + static_cast<float>(r) * 0.40f, 0.0f, 255.0f));
+        cg = static_cast<Uint8>(std::clamp(22.0f * 0.60f + static_cast<float>(g) * 0.40f, 0.0f, 255.0f));
+        cb = static_cast<Uint8>(std::clamp(40.0f * 0.60f + static_cast<float>(b) * 0.40f, 0.0f, 255.0f));
+        ca = static_cast<Uint8>(std::clamp(static_cast<float>(a) * 0.86f, 0.0f, 255.0f));
+    }
     SDL_Vertex verts[kDiscSegments + 2];
     int idx[kDiscSegments * 3];
     // Centre lighter, rim darker: a small radial gradient like the page's touch buttons.
     verts[0] = SDL_Vertex{SDL_FPoint{cx - radius * 0.25f, cy - radius * 0.3f},
-                          fcolor(static_cast<Uint8>(std::min(255, r + 40)), static_cast<Uint8>(std::min(255, g + 40)), static_cast<Uint8>(std::min(255, b + 40)), a), SDL_FPoint{0, 0}};
+                          fcolor(static_cast<Uint8>(std::min(255, cr + 40)), static_cast<Uint8>(std::min(255, cg + 40)), static_cast<Uint8>(std::min(255, cb + 40)), ca), SDL_FPoint{0, 0}};
     for (int i = 0; i <= kDiscSegments; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(kDiscSegments) * 6.2831853f;
         verts[i + 1] = SDL_Vertex{SDL_FPoint{cx + std::cos(t) * radius, cy + std::sin(t) * radius},
-                                  fcolor(static_cast<Uint8>(r * 0.55f), static_cast<Uint8>(g * 0.55f), static_cast<Uint8>(b * 0.55f), a), SDL_FPoint{0, 0}};
+                                  fcolor(static_cast<Uint8>(cr * 0.55f), static_cast<Uint8>(cg * 0.55f), static_cast<Uint8>(cb * 0.55f), ca), SDL_FPoint{0, 0}};
     }
     for (int i = 0; i < kDiscSegments; ++i) {
         idx[i * 3] = 0;
@@ -270,6 +384,13 @@ void drawRing(SDL_Renderer* renderer, float cx, float cy, float radius, float th
     }
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
     SDL_RenderGeometry(renderer, nullptr, verts, (kDiscSegments + 1) * 2, idx, kDiscSegments * 6);
+    if (g_skinMode == SkinMode::Terminal && thickness >= 2.0f && a > 40) {
+        // Crisp 1px outer cyan-tinted halo rim.
+        const Uint8 hr = static_cast<Uint8>(std::min(255, static_cast<int>(r) + 40));
+        const Uint8 hg = static_cast<Uint8>(std::min(255, static_cast<int>(g) + 70));
+        const Uint8 hb = static_cast<Uint8>(std::min(255, static_cast<int>(b) + 80));
+        drawRing(renderer, cx, cy, radius + 1.0f, 1.0f, hr, hg, hb, static_cast<Uint8>(a / 2));
+    }
 }
 
 } // namespace morgana::render::ui

@@ -12,6 +12,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 
 ## Architecture
 
+* [Module: artgen](/architecture/artgen.md) - Creator tool: engine-free pixel-art generator (themed tiles, autotiles, props, structures, paper-doll characters and monsters, JSON tileset specs) with a command-line tool; only the starter tileset is used at runtime.
 * [Build and Toolchain Versions](/architecture/build_toolchain.md) - Pinned versions of Gradle, Kotlin, JDK, and every major library.
 * [Module: client-android](/architecture/client_android.md) - The Android launcher with LibGDX natives packaging and emulator loopback defaults.
 * [Module: client-core](/architecture/client_core.md) - The platform-independent LibGDX client: state, renderer, HUD, F1 editor, networking, assets, audio.
@@ -20,13 +21,12 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Module: client-web](/architecture/client_web.md) - The browser client: client-core compiled to JavaScript by gdx-teavm, talking to the server over WebSocket.
 * [Module: core-domain](/architecture/core_domain.md) - The pure Kotlin rules engine: models, the 20 TPS simulation, and content validation.
 * [Module: dev-tools](/architecture/dev_tools.md) - Repository tooling that keeps the wiki healthy: lint, index generation, and change-impact lookup.
-* [Module: game-art](/architecture/game_art.md) - Tooling, not engine: the shared 32 x 48 sprite kit, the public games' art exporters and the command line, on top of the generic :tilegen generators.
+* [Module: game-art](/architecture/game_art.md) - Tooling, not engine: the shared 32 x 48 sprite kit, the public games' art exporters and the command line, on top of the generic :artgen generators.
 * [Module: map-builder](/architecture/map_builder.md) - Tooling, not engine: compiles map recipes (JSON terrain, paths, walls, props, warps and enemy camps) into map documents using the tile index a tileset export wrote.
 * [Module Graph and Dependency Rules](/architecture/module_graph.md) - The Gradle module layout, who may depend on whom, and why the boundaries exist.
 * [Module: server-app](/architecture/server_app.md) - The dedicated authoritative server: Netty transport, coordinator, tick loop, owner policy, hot reload, and CLI tools.
 * [Module: server-persistence](/architecture/server_persistence.md) - JSON document collections, repositories, content loader, schema exporter, Tiled converter, and the game scaffolder.
 * [Module: shared-protocol](/architecture/shared_protocol.md) - Client/server packet definitions and the JSON/CBOR codec.
-* [Module: tilegen](/architecture/tilegen.md) - Creator tool: engine-free pixel-art generator (themed tiles, autotiles, props, structures, paper-doll characters and monsters, JSON tileset specs) with a command-line tool; only the starter tileset is used at runtime.
 
 ## Domain Concepts
 

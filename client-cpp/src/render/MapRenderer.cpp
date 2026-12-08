@@ -1,5 +1,6 @@
 #include "render/MapRenderer.hpp"
 #include "render/Atmosphere.hpp"
+#include "render/UiSkin.hpp"
 #include "render/WorldFxDraw.hpp"
 #include "core/WorldZoom.hpp"
 #include "ui/NameLabels.hpp"
@@ -698,6 +699,27 @@ void MapRenderer::render(
                 capIdx[q * 3 + 2] = (q + 1) % 12 + 1;
             }
             SDL_RenderGeometry(renderer, nullptr, cap, 13, capIdx, 36);
+            // Distant floating ruins silhouette on larger sky islets.
+            if (is.w >= 26.0f) {
+                const SDL_FColor ruinCol = hazed(rr * 0.88f, rg * 0.88f, rb * 0.94f, std::min(1.0f, k + 0.1f));
+                SDL_SetRenderDrawColor(renderer,
+                                       static_cast<Uint8>(std::clamp(ruinCol.r * 255.0f, 0.0f, 255.0f)),
+                                       static_cast<Uint8>(std::clamp(ruinCol.g * 255.0f, 0.0f, 255.0f)),
+                                       static_cast<Uint8>(std::clamp(ruinCol.b * 255.0f, 0.0f, 255.0f)),
+                                       255);
+                const float pw = std::max(2.0f, is.w * 0.08f);
+                const float ph = std::max(5.0f, is.w * 0.24f);
+                const float p1x = is.cx - is.w * 0.22f;
+                const float p2x = is.cx + is.w * 0.12f;
+                SDL_FRect p1{p1x, is.cy - ph, pw, ph};
+                SDL_FRect p2{p2x, is.cy - ph * 0.78f, pw, ph * 0.78f};
+                SDL_RenderFillRect(renderer, &p1);
+                SDL_RenderFillRect(renderer, &p2);
+                if (static_cast<int>(is.w) % 2 == 0) {
+                    SDL_FRect lintel{p1x - 1.0f, is.cy - ph, (p2x - p1x) + pw * 0.6f, std::max(2.0f, pw * 0.7f)};
+                    SDL_RenderFillRect(renderer, &lintel);
+                }
+            }
         }
         (void)sr; (void)sg; (void)sb;
     }
@@ -1225,9 +1247,22 @@ void MapRenderer::renderFlat(
 
     const float cw = static_cast<float>(spriteProfile.cellWidth);
     const float ch = static_cast<float>(spriteProfile.cellHeight);
-    // Names are drawn after every character, in one pass that keeps them apart (see placeNameLabels).
+    // Names and entity UI overlays (HP/cast bars, nameplates, quest badges, speech bubbles) are drawn after every
+    // character and standing prop, in strict back-to-front order, so they never clip behind sprites or walls.
     struct PendingName { const RenderEntity* e; float cx; float y; float w; bool target; float fade; };
+    struct PendingOverlay {
+        const RenderEntity* e;
+        float cx;
+        float hpY;
+        float castY;
+        float questY;
+        float bubbleY;
+        float depthK;
+        bool hasHp;
+        bool hasCast;
+    };
     std::vector<PendingName> names;
+    std::vector<PendingOverlay> overlays;
     // Tilted: the standing tiles in view (and some rows below it, since a tall prop rooted off screen still shows),
     // back to front, drawn between the characters by their ground line.
     std::vector<StandingCard> cards;
@@ -1293,12 +1328,30 @@ void MapRenderer::renderFlat(
                 SDL_SetRenderDrawColor(renderer, 255, 220, 75, retAlpha);
                 SDL_RenderRect(renderer, &ring);
             }
+            if (ui::skinMode() == ui::SkinMode::Terminal) {
+                const float bx0 = std::round((footX - cw * 0.42f * pulse) * scale);
+                const float bx1 = std::round((footX + cw * 0.42f * pulse) * scale);
+                const float by0 = std::round((footY - ch * 0.92f * pulse) * scale);
+                const float by1 = std::round((footY - 2.0f) * scale);
+                const float bLen = std::max(5.0f, 8.0f * scale);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(renderer, 56, 238, 255, retAlpha);
+                SDL_RenderLine(renderer, bx0, by0, bx0 + bLen, by0);
+                SDL_RenderLine(renderer, bx0, by0, bx0, by0 + bLen);
+                SDL_RenderLine(renderer, bx1, by0, bx1 - bLen, by0);
+                SDL_RenderLine(renderer, bx1, by0, bx1, by0 + bLen);
+                SDL_SetRenderDrawColor(renderer, 245, 184, 65, retAlpha);
+                SDL_RenderLine(renderer, bx0, by1, bx0 + bLen, by1);
+                SDL_RenderLine(renderer, bx0, by1, bx0, by1 - bLen);
+                SDL_RenderLine(renderer, bx1, by1, bx1 - bLen, by1);
+                SDL_RenderLine(renderer, bx1, by1, bx1, by1 - bLen);
+            }
         }
 
         int col = 0;
         if (e->attacking) {
             const std::uint64_t elapsed = (nowMs >= e->attackStartMs) ? (nowMs - e->attackStartMs) : 0ULL;
-            const int atkIdx = std::clamp(static_cast<int>(elapsed / 65ULL), 0, std::max(1, spriteProfile.attackFrames) - 1);
+            const int atkIdx = std::clamp(static_cast<int>(elapsed / 85ULL), 0, std::max(1, spriteProfile.attackFrames) - 1);
             col = spriteProfile.idleFrames + spriteProfile.walkFrames + atkIdx;
         } else if (e->pickingUp && spriteProfile.pickupFrames > 0) {
             const std::uint64_t elapsed = (nowMs >= e->pickupStartMs) ? (nowMs - e->pickupStartMs) : 0ULL;
@@ -1321,10 +1374,50 @@ void MapRenderer::renderFlat(
                 cw * scale,
                 ch * scale
             };
+            auto drawEntityFrame = [&](const SDL_FRect* srcRect, const SDL_FRect& dstRect) {
+                if (e->corrupted && !e->isGhost) {
+                    const unsigned eh = fxHash(static_cast<unsigned>(e->spriteId),
+                                               static_cast<unsigned>(e->id.size()));
+                    const std::uint64_t cycle = (nowMs + (eh % 1100u)) % 1400ULL;
+                    const bool glitchBurst = cycle < 160ULL;
+                    const float jitter = glitchBurst ? 3.0f : 1.5f;
+                    // Subtle cyan/magenta chromatic ghost behind corrupted entities.
+                    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
+                    SDL_SetTextureAlphaMod(tex, glitchBurst ? 115 : 65);
+                    SDL_SetTextureColorMod(tex, 56, 238, 255);
+                    SDL_FRect cDst{dstRect.x - jitter, dstRect.y, dstRect.w, dstRect.h};
+                    SDL_RenderTexture(renderer, tex, srcRect, &cDst);
+                    SDL_SetTextureColorMod(tex, 232, 72, 245);
+                    SDL_FRect mDst{dstRect.x + jitter, dstRect.y, dstRect.w, dstRect.h};
+                    SDL_RenderTexture(renderer, tex, srcRect, &mDst);
+                    SDL_SetTextureColorMod(tex, 255, 255, 255);
+                    SDL_SetTextureAlphaMod(tex, 255);
+                    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+
+                    if (glitchBurst) {
+                        // Slipping horizontal scanline slices.
+                        const float sliceH = dstRect.h / 3.0f;
+                        const float srcBaseX = srcRect ? srcRect->x : 0.0f;
+                        const float srcBaseY = srcRect ? srcRect->y : 0.0f;
+                        const float srcW = srcRect ? srcRect->w : cw;
+                        const float srcSliceH = (srcRect ? srcRect->h : ch) / 3.0f;
+                        for (int sIdx = 0; sIdx < 3; ++sIdx) {
+                            const unsigned sh = fxHash(eh + static_cast<unsigned>(sIdx),
+                                                       static_cast<unsigned>(nowMs / 45ULL));
+                            const float dx = (static_cast<float>(sh % 7) - 3.0f) * 1.4f;
+                            SDL_FRect sSrc{srcBaseX, srcBaseY + srcSliceH * static_cast<float>(sIdx), srcW, srcSliceH};
+                            SDL_FRect sDst{dstRect.x + dx, dstRect.y + sliceH * static_cast<float>(sIdx), dstRect.w, sliceH};
+                            SDL_RenderTexture(renderer, tex, &sSrc, &sDst);
+                        }
+                        return;
+                    }
+                }
+                SDL_RenderTexture(renderer, tex, srcRect, &dstRect);
+            };
             if (e->paperdollLayers.empty()) {
                 const int dirRow = static_cast<int>(protocol::primaryCardinal(e->direction));
                 SDL_FRect src{col * cw, dirRow * ch, cw, ch};
-                SDL_RenderTexture(renderer, tex, &src, &dst);
+                drawEntityFrame(&src, dst);
                 if (e->hitFlash > 0.01f) {
                     const Uint8 flashA = static_cast<Uint8>(std::clamp(e->hitFlash / 0.14f, 0.0f, 1.0f) * 220.0f);
                     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
@@ -1334,7 +1427,7 @@ void MapRenderer::renderFlat(
                     SDL_SetTextureAlphaMod(tex, 255);
                 }
             } else {
-                SDL_RenderTexture(renderer, tex, nullptr, &dst);
+                drawEntityFrame(nullptr, dst);
                 if (e->hitFlash > 0.01f) {
                     const Uint8 flashA = static_cast<Uint8>(std::clamp(e->hitFlash / 0.14f, 0.0f, 1.0f) * 220.0f);
                     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
@@ -1368,26 +1461,60 @@ void MapRenderer::renderFlat(
             SDL_RenderRect(renderer, &slashR);
         }
 
-        if (e->castProgress >= 0.0f) {
-            const float cBarW = 30.0f * scale;
-            const float cBarH = 4.0f * scale;
-            const float cbx = std::round((footX - 15.0f) * scale);
-            const float cby = std::round((footY - 62.0f) * scale);
-            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 14, 16, 22, 220);
-            SDL_FRect cbg{cbx - 1.0f, cby - 1.0f, cBarW + 2.0f, cBarH + 2.0f};
-            SDL_RenderFillRect(renderer, &cbg);
-            SDL_SetRenderDrawColor(renderer, 145, 110, 245, 245);
-            SDL_FRect cfg{cbx, cby, cBarW * std::clamp(e->castProgress, 0.0f, 1.0f), cBarH};
-            SDL_RenderFillRect(renderer, &cfg);
+        const bool isTarget = !extras.selectedTargetId.empty() && e->id == extras.selectedTargetId;
+        // Names of others far from the player fade out (game.json `ui.nameRangeTiles`), so a crowd is not a wall of text.
+        const bool alwaysNamed = isTarget || e->nameKind == NameKind::SELF || e->nameKind == NameKind::PARTY || !e->questMarker.empty();
+        const float nameFade = extras.hasFocusEntity
+            ? morgana::ui::nameLabelFade(std::hypot(e->tileX - extras.focusTileX, e->tileY - extras.focusTileY), extras.nameRangeTiles, alwaysNamed)
+            : 1.0f;
+
+        const float visH = spriteProfile.uiHeightFor(e->spriteId);
+        const float headX = footX * scale * depthK;
+        const float headY = (footY - visH) * scale * depthK;
+        float cursorY = headY - 4.0f * depthK;
+
+        const bool hasHp = (e->maxHp > 0 && e->hp < e->maxHp);
+        const bool hasCast = (e->castProgress >= 0.0f);
+        float hpY = 0.0f;
+        float castY = 0.0f;
+        if (hasHp) {
+            const float barH = 4.0f * scale * depthK;
+            hpY = cursorY - barH;
+            cursorY -= (barH + 3.0f * depthK);
+        }
+        if (hasCast) {
+            const float cBarH = 4.0f * scale * depthK;
+            castY = cursorY - cBarH;
+            cursorY -= (cBarH + 3.0f * depthK);
         }
 
-        if (e->maxHp > 0 && e->hp < e->maxHp) {
-            const float barW = 28.0f * scale;
-            const float barH = 4.0f * scale;
-            const float bx = std::round((footX - 14.0f) * scale);
-            const float by = std::round((footY - 56.0f) * scale);
-            const float ratio = std::clamp(static_cast<float>(e->hp) / static_cast<float>(e->maxHp), 0.0f, 1.0f);
+        if ((!e->name.empty() || isTarget) && nameFade > 0.0f) {
+            names.push_back(PendingName{
+                e, headX, cursorY - 14.0f,
+                e->name.empty() ? 0.0f : measureMapText(extras.font, e->name), isTarget, nameFade
+            });
+        }
+
+        if (hasHp || hasCast || !e->questMarker.empty() || !e->speechBubble.empty()) {
+            overlays.push_back(PendingOverlay{
+                e, headX, hpY, castY, cursorY - 30.0f, cursorY - 36.0f, depthK, hasHp, hasCast
+            });
+        }
+    }
+
+    SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
+    if (withCards) {
+        drawStandingCards(renderer, map, *proj, cards, nextCard, std::numeric_limits<float>::max(), camX, camY, scale, nowMs, extras);
+    }
+
+    // 1. HP bars & Cast bars (deferred above characters & standing props).
+    for (const auto& ov : overlays) {
+        if (ov.hasHp) {
+            const float barW = 28.0f * scale * ov.depthK;
+            const float barH = 4.0f * scale * ov.depthK;
+            const float bx = std::round(ov.cx - barW * 0.5f);
+            const float by = std::round(ov.hpY);
+            const float ratio = std::clamp(static_cast<float>(ov.e->hp) / static_cast<float>(ov.e->maxHp), 0.0f, 1.0f);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(renderer, 14, 16, 22, 225);
             SDL_FRect bg{bx - 1.0f, by - 1.0f, barW + 2.0f, barH + 2.0f};
@@ -1401,65 +1528,26 @@ void MapRenderer::renderFlat(
                 SDL_RenderFillRect(renderer, &hi);
             }
         }
-
-        const bool isTarget = !extras.selectedTargetId.empty() && e->id == extras.selectedTargetId;
-        // Names of others far from the player fade out (game.json `ui.nameRangeTiles`), so a crowd is not a wall of text.
-        const bool alwaysNamed = isTarget || e->nameKind == NameKind::SELF || e->nameKind == NameKind::PARTY || !e->questMarker.empty();
-        const float nameFade = extras.hasFocusEntity
-            ? ui::nameLabelFade(std::hypot(e->tileX - extras.focusTileX, e->tileY - extras.focusTileY), extras.nameRangeTiles, alwaysNamed)
-            : 1.0f;
-        if ((!e->name.empty() || isTarget) && nameFade > 0.0f) {
-            // In the base render scale: the tilted camera draws this entity at depthK times it.
-            names.push_back(PendingName{
-                e, footX * scale * depthK, ((footY - ch) * scale - 16.0f) * depthK,
-                e->name.empty() ? 0.0f : measureMapText(extras.font, e->name), isTarget, nameFade
-            });
-        }
-
-        if (!e->questMarker.empty()) {
-            const bool isTurnIn = (e->questMarker == "TURN_IN");
-            const bool isAvail = (e->questMarker == "AVAILABLE");
-            const float bob = std::sin(static_cast<float>(nowMs) * 0.006f) * 3.0f;
-            const float qmx = std::round(footX * scale);
-            const float qmy = std::round((footY - ch) * scale - 32.0f + bob);
-            const Uint8 bgR = (isTurnIn || isAvail) ? 245 : 130;
-            const Uint8 bgG = (isTurnIn || isAvail) ? 198 : 145;
-            const Uint8 bgB = (isTurnIn || isAvail) ? 52 : 170;
+        if (ov.hasCast) {
+            const float cBarW = 30.0f * scale * ov.depthK;
+            const float cBarH = 4.0f * scale * ov.depthK;
+            const float cbx = std::round(ov.cx - cBarW * 0.5f);
+            const float cby = std::round(ov.castY);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_FRect badge{qmx - 8.0f, qmy - 9.0f, 16.0f, 18.0f};
-            SDL_SetRenderDrawColor(renderer, 14, 18, 28, 230);
-            SDL_FRect border{badge.x - 1.5f, badge.y - 1.5f, badge.w + 3.0f, badge.h + 3.0f};
-            SDL_RenderFillRect(renderer, &border);
-            SDL_SetRenderDrawColor(renderer, bgR, bgG, bgB, 255);
-            SDL_RenderFillRect(renderer, &badge);
-            const char* sym = isAvail ? "!" : "?";
-            drawMapText(renderer, extras.font, qmx - 3.5f, qmy - 6.5f, sym, 18, 22, 32, 255);
+            SDL_SetRenderDrawColor(renderer, 14, 16, 22, 220);
+            SDL_FRect cbg{cbx - 1.0f, cby - 1.0f, cBarW + 2.0f, cBarH + 2.0f};
+            SDL_RenderFillRect(renderer, &cbg);
+            SDL_SetRenderDrawColor(renderer, 145, 110, 245, 245);
+            SDL_FRect cfg{cbx, cby, cBarW * std::clamp(ov.e->castProgress, 0.0f, 1.0f), cBarH};
+            SDL_RenderFillRect(renderer, &cfg);
         }
-
-        if (!e->speechBubble.empty()) {
-            const float textW = measureMapText(extras.font, e->speechBubble);
-            const float bx = std::round(footX * scale - textW * 0.5f);
-            const float by = std::round((footY - ch) * scale - 36.0f);
-            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_FRect bubble{bx - 6.0f, by - 4.0f, textW + 12.0f, 19.0f};
-            SDL_SetRenderDrawColor(renderer, 18, 24, 36, 225);
-            SDL_RenderFillRect(renderer, &bubble);
-            SDL_SetRenderDrawColor(renderer, 165, 195, 245, 235);
-            SDL_RenderRect(renderer, &bubble);
-            drawMapText(renderer, extras.font, bx, by, e->speechBubble, 248, 250, 255, 255);
-        }
-    }
-
-    SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
-    if (withCards) {
-        drawStandingCards(renderer, map, *proj, cards, nextCard, std::numeric_limits<float>::max(), camX, camY, scale, nowMs, extras);
     }
 
     // Names: yourself first, then your target, your party, other players, friendly characters and monsters last. A name
     // that would cover one placed before it moves up a line or two, or (if it is no one in particular) is left out.
     if (!names.empty()) {
         constexpr float kNameH = 14.0f;
-        std::vector<ui::NameLabelRequest> reqs;
+        std::vector<morgana::ui::NameLabelRequest> reqs;
         reqs.reserve(names.size());
         for (const auto& n : names) {
             int prio = 5;
@@ -1472,9 +1560,9 @@ void MapRenderer::renderFlat(
             }
             if (n.target) prio = 1;
             const bool must = n.target || n.e->nameKind == NameKind::SELF || !n.e->questMarker.empty();
-            reqs.push_back(ui::NameLabelRequest{n.cx, n.y, n.w + 4.0f, kNameH, prio, must});
+            reqs.push_back(morgana::ui::NameLabelRequest{n.cx, n.y, n.w + 4.0f, kNameH, prio, must});
         }
-        const auto spots = ui::placeNameLabels(reqs, kNameH, 2);
+        const auto spots = morgana::ui::placeNameLabels(reqs, kNameH, 2);
         const float bob = std::sin(static_cast<float>(nowMs) * 0.008f) * 3.0f;
         for (std::size_t i = 0; i < names.size(); ++i) {
             if (!spots[i]) continue;
@@ -1509,6 +1597,56 @@ void MapRenderer::renderFlat(
                 }
             }
         }
+    }
+
+    // 3. Quest markers (above nameplates).
+    for (const auto& ov : overlays) {
+        if (ov.e->questMarker.empty()) continue;
+        const bool isTurnIn = (ov.e->questMarker == "TURN_IN");
+        const bool isAvail = (ov.e->questMarker == "AVAILABLE");
+        const float bob = std::sin(static_cast<float>(nowMs) * 0.006f) * 3.0f;
+        const float qmx = std::round(ov.cx);
+        const float qmy = std::round(ov.questY + bob);
+        const Uint8 bgR = (isTurnIn || isAvail) ? 245 : 130;
+        const Uint8 bgG = (isTurnIn || isAvail) ? 198 : 145;
+        const Uint8 bgB = (isTurnIn || isAvail) ? 52 : 170;
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_FRect badge{qmx - 8.0f, qmy - 9.0f, 16.0f, 18.0f};
+        SDL_SetRenderDrawColor(renderer, 14, 18, 28, 230);
+        SDL_FRect border{badge.x - 1.5f, badge.y - 1.5f, badge.w + 3.0f, badge.h + 3.0f};
+        SDL_RenderFillRect(renderer, &border);
+        SDL_SetRenderDrawColor(renderer, bgR, bgG, bgB, 255);
+        SDL_RenderFillRect(renderer, &badge);
+        const char* sym = isAvail ? "!" : "?";
+        drawMapText(renderer, extras.font, qmx - 3.5f, qmy - 6.5f, sym, 18, 22, 32, 255);
+    }
+
+    // 4. Speech bubbles (topmost entity UI layer).
+    for (const auto& ov : overlays) {
+        if (ov.e->speechBubble.empty()) continue;
+        const float textW = measureMapText(extras.font, ov.e->speechBubble);
+        const float bx = std::round(ov.cx - textW * 0.5f);
+        const float by = std::round(ov.bubbleY);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_FRect bubble{bx - 6.0f, by - 4.0f, textW + 12.0f, 19.0f};
+        if (ui::skinMode() == ui::SkinMode::Terminal) {
+            SDL_SetRenderDrawColor(renderer, 8, 20, 38, 218);
+            SDL_RenderFillRect(renderer, &bubble);
+            SDL_SetRenderDrawColor(renderer, 24, 148, 178, 210);
+            SDL_RenderRect(renderer, &bubble);
+            SDL_SetRenderDrawColor(renderer, 56, 238, 255, 245);
+            SDL_FRect topLine{bubble.x, bubble.y, bubble.w, 2.0f};
+            SDL_RenderFillRect(renderer, &topLine);
+            SDL_SetRenderDrawColor(renderer, 245, 184, 65, 245);
+            SDL_FRect pip{bubble.x, bubble.y, 3.0f, 3.0f};
+            SDL_RenderFillRect(renderer, &pip);
+        } else {
+            SDL_SetRenderDrawColor(renderer, 18, 24, 36, 225);
+            SDL_RenderFillRect(renderer, &bubble);
+            SDL_SetRenderDrawColor(renderer, 165, 195, 245, 235);
+            SDL_RenderRect(renderer, &bubble);
+        }
+        drawMapText(renderer, extras.font, bx, by, ov.e->speechBubble, 248, 250, 255, 255);
     }
     } // entities stage
 

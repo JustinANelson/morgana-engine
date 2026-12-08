@@ -306,6 +306,9 @@
                 },
                 "regroupTiles": {
                     "type": "integer"
+                },
+                "followInSafeZone": {
+                    "type": "boolean"
                 }
             },
             "required": [],

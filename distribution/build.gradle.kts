@@ -9,7 +9,7 @@ import org.apache.tools.ant.filters.ReplaceTokens
 
 dependencies {
     implementation(project(":server-app"))
-    implementation(project(":tilegen"))
+    implementation(project(":artgen"))
 }
 
 val sdkName = "morgana-sdk-${project.version}"

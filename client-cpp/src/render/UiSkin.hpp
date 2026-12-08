@@ -4,6 +4,10 @@
 
 namespace morgana::render::ui {
 
+enum class SkinMode { Classic, Terminal };
+void setSkinMode(SkinMode mode);
+SkinMode skinMode();
+
 /**
  * Draws a beveled antique-bronze fantasy frame with outer drop shadow,
  * subtle top sheen, bottom vignette, and optional brass corner rivets.

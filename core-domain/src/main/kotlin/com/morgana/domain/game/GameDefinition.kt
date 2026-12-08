@@ -563,8 +563,17 @@ data class UiProfile(
      * fade out over the next two tiles. Your own name, your target, your party and anyone with a quest marker always show.
      * 0 (default): every name in view.
      */
-    val nameRangeTiles: Int = 0
+    val nameRangeTiles: Int = 0,
+    /** HUD panel/bar theme: `classic` (antique bronze/gold) or `terminal` (translucent navy with cyan/amber lines). */
+    val skin: String = UiSkinStyle.CLASSIC
 )
+
+/** The values of [UiProfile.skin]. */
+object UiSkinStyle {
+    const val CLASSIC = "classic"
+    const val TERMINAL = "terminal"
+    val ALL = listOf(CLASSIC, TERMINAL)
+}
 
 /** The values of [UiProfile.mapTransition]. */
 object UiMapTransition {

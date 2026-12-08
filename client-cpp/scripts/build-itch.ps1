@@ -29,12 +29,19 @@ New-Item -ItemType Directory -Path $DistDir | Out-Null
 
 # The sign-in page carries the bundled game's name (game.json "name") instead of the engine's.
 $gameName = "Morgana Realms"
-try { $gameName = (Get-Content -Raw (Join-Path $GameDir "game.json") | ConvertFrom-Json).name } catch {}
-if (-not $gameName) { $gameName = "Morgana Realms" }
+$uiSkin = "classic"
+try {
+    $gameCfg = Get-Content -Raw (Join-Path $GameDir "game.json") | ConvertFrom-Json
+    if ($gameCfg.name) { $gameName = $gameCfg.name }
+    if ($gameCfg.ui -and $gameCfg.ui.skin) { $uiSkin = [string]$gameCfg.ui.skin }
+} catch {}
 $html = Get-Content -Raw -Encoding UTF8 (Join-Path $ProjectRoot "web\index.html")
 $html = $html.Replace("<title>Morgana Realms</title>", "<title>$gameName</title>")
 $html = $html.Replace("<h1>Morgana Realms</h1>", "<h1>$gameName</h1>")
 $html = $html.Replace('<p class="subtitle">C++ / SDL3 WebAssembly Client</p>', '<p class="subtitle">Sign in. A new name makes a new account.</p>')
+if ($uiSkin -eq "terminal") {
+    $html = $html.Replace("<body>", '<body class="skin-terminal">')
+}
 [System.IO.File]::WriteAllText((Join-Path $DistDir "index.html"), $html, (New-Object System.Text.UTF8Encoding $false))
 Copy-Item (Join-Path $BuildDir "morgana_client.js") (Join-Path $DistDir "morgana_client.js")
 Copy-Item (Join-Path $BuildDir "morgana_client.wasm") (Join-Path $DistDir "morgana_client.wasm")

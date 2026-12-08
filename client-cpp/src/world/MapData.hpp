@@ -3,6 +3,7 @@
 #include "protocol/Packets.hpp"
 #include "ui/CustomHud.hpp"
 
+#include <algorithm>
 #include <array>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -25,6 +26,14 @@ struct SpriteProfile {
     int hurtFrames = 2;
     int pickupFrames = 4;
     bool paperdollingV2 = false;
+    std::unordered_map<int, int> uiHeights;
+
+    float uiHeightFor(int spriteId) const {
+        if (auto it = uiHeights.find(spriteId); it != uiHeights.end() && it->second > 0) {
+            return static_cast<float>(std::clamp(it->second, 16, cellHeight));
+        }
+        return static_cast<float>(cellHeight);
+    }
 };
 
 struct AttributeDef {
@@ -73,6 +82,8 @@ struct GameMetadata {
     int defaultCameraTilt = 0;
     /** `ui.mapTransition`: what is shown on changing map (`none`, `fade`, `data`). */
     std::string mapTransition = "none";
+    /** `ui.skin`: HUD panel/bar theme (`classic` or `terminal`). */
+    std::string uiSkin = "classic";
     /** `ui.nameRangeTiles`: names of others shown within this many tiles (fading over two more); 0 = every name. */
     int nameRangeTiles = 0;
 };

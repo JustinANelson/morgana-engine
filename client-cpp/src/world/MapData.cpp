@@ -109,6 +109,15 @@ SpriteProfile parseSpriteProfile(const nlohmann::json& sprites) {
             profile.hurtFrames = sf.value("hurt", 2);
             profile.pickupFrames = sf.value("pickup", 4);
         }
+        if (s.contains("uiHeights") && s["uiHeights"].is_object()) {
+            for (const auto& [k, v] : s["uiHeights"].items()) {
+                if (v.is_number_integer()) {
+                    try {
+                        profile.uiHeights[std::stoi(k)] = v.get<int>();
+                    } catch (...) {}
+                }
+            }
+        }
     }
     return profile;
 }
@@ -125,6 +134,7 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
         out.defaultCameraTilt = cam == "tilted" ? 1 : (cam == "steep" ? 2 : 0);
         out.mapTransition = j["ui"].value("mapTransition", std::string("none"));
         out.nameRangeTiles = std::clamp(j["ui"].value("nameRangeTiles", 0), 0, 64);
+        out.uiSkin = j["ui"].value("skin", std::string("classic"));
     }
     if (j.contains("combat") && j["combat"].is_object()) {
         out.actionCombat = (j["combat"].value("module", "") == "action");

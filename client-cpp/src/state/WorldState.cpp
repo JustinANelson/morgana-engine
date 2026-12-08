@@ -793,6 +793,7 @@ std::vector<PartyRow> WorldState::partyRows(std::size_t limit) const {
                 r.name = pit->second.name;
                 r.hp = pit->second.hp;
                 r.maxHp = pit->second.maxHp;
+                r.spriteId = pit->second.spriteId;
                 r.here = true;
             }
             rows.push_back(std::move(r));
@@ -813,6 +814,7 @@ std::vector<PartyRow> WorldState::partyRows(std::size_t limit) const {
             r.here = true;
             r.companion = true;
             r.npcId = ne->npcId;
+            r.spriteId = ne->spriteId;
             rows.push_back(std::move(r));
         }
     }

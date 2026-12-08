@@ -26,7 +26,7 @@ include(
     ":shared-protocol",
     ":server-persistence",
     ":server-app",
-    ":tilegen",
+    ":artgen",
     ":game-art",
     ":game-tests",
     ":map-builder",

@@ -4,6 +4,7 @@ import com.morgana.domain.content.NpcDefinition
 import com.morgana.domain.entity.CharacterState
 import com.morgana.domain.entity.MapNpcInstance
 import com.morgana.domain.map.MapDefinition
+import com.morgana.domain.map.MapMoral
 import com.morgana.domain.sim.GameSystem
 import com.morgana.domain.sim.OptionalModule
 import com.morgana.domain.sim.TickParticipant
@@ -56,8 +57,16 @@ internal fun WorldSimulation.tickCompanions(out: MutableList<WorldSimulationEven
         val map = maps[owner.position.mapId] ?: continue
         for (npcId in owner.companionNpcIds) {
             val def = npcs[npcId]?.takeIf { it.companion != null } ?: continue
+            val traits = def.companion ?: continue
             val id = companionInstanceId(owner.id, npcId)
             var live = mapNpcs.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.instanceId == id } }
+            if (!traits.followInSafeZone && map.moral == MapMoral.SAFE_ZONE) {
+                if (live != null) {
+                    mapNpcs[live.mapId]?.removeAll { it.instanceId == id }
+                    out.add(WorldSimulationEvent.NpcUpdated(live.copy(vitals = goneLife(live), respawnAtTick = 0L)))
+                }
+                continue
+            }
             if (live != null && live.mapId != map.id) {
                 val stale = live
                 mapNpcs[stale.mapId]?.removeAll { it.instanceId == id }
@@ -98,9 +107,17 @@ private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcIn
     fun cheb(ax: Int, ay: Int, bx: Int, by: Int) = max(abs(ax - bx), abs(ay - by))
 
     // 1. A monster near its character: one hunting the character first, then the nearest to the companion.
+    // Tactics (`party_order`): 0 = Balanced, 1 = Aggressive (+range/+15% dmg), 2 = Defensive (guard owner only, tight follow).
+    val order = owner.variables["party_order"] ?: 0
+    val engageRange = if (order == 1) traits.engageRangeTiles + 2 else traits.engageRangeTiles
+    val followDist = if (order == 2) 1 else traits.followDistance
     val fighting = traits.engageRangeTiles > 0 && owner.isAlive(game.lifeVitalId) && !owner.isGhost
     val foe = if (!fighting) null else list
-        .filter { isHostileNpc(it) && it.ownerId == null && cheb(it.tileX, it.tileY, ox, oy) <= traits.engageRangeTiles }
+        .filter {
+            isHostileNpc(it) && it.ownerId == null &&
+                cheb(it.tileX, it.tileY, ox, oy) <= engageRange &&
+                (order != 2 || it.targetEntityId == owner.id)
+        }
         .minWithOrNull(compareBy({ if (it.targetEntityId == owner.id) 0 else 1 }, { cheb(it.tileX, it.tileY, me.tileX, me.tileY) }, { it.instanceId }))
 
     if (foe == null && cheb(me.tileX, me.tileY, ox, oy) > traits.regroupTiles) {
@@ -124,7 +141,9 @@ private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcIn
                 if (traits.attackAnimationId != 0) {
                     out.add(WorldSimulationEvent.AnimationTriggered(foe.mapId, foe.tileX, foe.tileY, traits.attackAnimationId, casterEntityId = me.instanceId))
                 }
-                applyDamageToNpc(owner, foe, companionDamage(def, owner.level), isCrit = false, out = out)
+                val baseDmg = companionDamage(def, owner.level)
+                val finalDmg = if (order == 1) (baseDmg * 115 / 100).coerceAtLeast(1) else baseDmg
+                applyDamageToNpc(owner, foe, finalDmg, isCrit = false, out = out)
             }
             return
         }
@@ -133,7 +152,7 @@ private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcIn
     }
 
     // 2. Otherwise keep near its character.
-    if (abs(me.tileX - ox) + abs(me.tileY - oy) > traits.followDistance && currentTick - me.lastMoveTick >= def.moveSpeedTicks.coerceAtLeast(4)) {
+    if (abs(me.tileX - ox) + abs(me.tileY - oy) > followDist && currentTick - me.lastMoveTick >= def.moveSpeedTicks.coerceAtLeast(4)) {
         stepFollowerToward(owner, me, ox to oy, map, list, out)
     }
 }

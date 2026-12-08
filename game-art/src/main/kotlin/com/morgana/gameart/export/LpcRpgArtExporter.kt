@@ -3,33 +3,33 @@ package com.morgana.gameart.export
 import com.morgana.gameart.sprite.RpgEnemyKind
 import com.morgana.gameart.sprite.RpgNpcKind
 import com.morgana.gameart.sprite.RpgSpriteGenerator
-import com.morgana.tilegen.TileImage
-import com.morgana.tilegen.export.PngEncoder
-import com.morgana.tilegen.material.PalettePresets
-import com.morgana.tilegen.material.PaletteRamp
-import com.morgana.tilegen.material.PixelStyle
-import com.morgana.tilegen.material.RmxpFinish
-import com.morgana.tilegen.sprite.AttachmentKind
-import com.morgana.tilegen.sprite.BodyAncestry
-import com.morgana.tilegen.sprite.Direction8
-import com.morgana.tilegen.sprite.FeetStyle
-import com.morgana.tilegen.sprite.GloveStyle
-import com.morgana.tilegen.sprite.HairStyle
-import com.morgana.tilegen.sprite.HeadgearKind
-import com.morgana.tilegen.sprite.LegsStyle
-import com.morgana.tilegen.sprite.LpcMountRenderer
-import com.morgana.tilegen.sprite.MountPalette
-import com.morgana.tilegen.sprite.PaperDollAction
-import com.morgana.tilegen.sprite.PaperDollJob
-import com.morgana.tilegen.sprite.PaperDollLoadout
-import com.morgana.tilegen.sprite.PaperDollProportions
-import com.morgana.tilegen.sprite.PaperDollSlot
-import com.morgana.tilegen.sprite.PaperDollTheme
-import com.morgana.tilegen.sprite.PaperDollThemes
-import com.morgana.tilegen.sprite.PaperDollSpriteGenerator
-import com.morgana.tilegen.sprite.ShieldKind
-import com.morgana.tilegen.sprite.TorsoStyle
-import com.morgana.tilegen.sprite.WeaponKind
+import com.morgana.artgen.TileImage
+import com.morgana.artgen.export.PngEncoder
+import com.morgana.artgen.material.PalettePresets
+import com.morgana.artgen.material.PaletteRamp
+import com.morgana.artgen.material.PixelStyle
+import com.morgana.artgen.material.RmxpFinish
+import com.morgana.artgen.sprite.AttachmentKind
+import com.morgana.artgen.sprite.BodyAncestry
+import com.morgana.artgen.sprite.Direction8
+import com.morgana.artgen.sprite.FeetStyle
+import com.morgana.artgen.sprite.GloveStyle
+import com.morgana.artgen.sprite.HairStyle
+import com.morgana.artgen.sprite.HeadgearKind
+import com.morgana.artgen.sprite.LegsStyle
+import com.morgana.artgen.sprite.LpcMountRenderer
+import com.morgana.artgen.sprite.MountPalette
+import com.morgana.artgen.sprite.PaperDollAction
+import com.morgana.artgen.sprite.PaperDollJob
+import com.morgana.artgen.sprite.PaperDollLoadout
+import com.morgana.artgen.sprite.PaperDollProportions
+import com.morgana.artgen.sprite.PaperDollSlot
+import com.morgana.artgen.sprite.PaperDollTheme
+import com.morgana.artgen.sprite.PaperDollThemes
+import com.morgana.artgen.sprite.PaperDollSpriteGenerator
+import com.morgana.artgen.sprite.ShieldKind
+import com.morgana.artgen.sprite.TorsoStyle
+import com.morgana.artgen.sprite.WeaponKind
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -466,8 +466,8 @@ object LpcRpgArtExporter {
             writePng("paperdolls", 70, sheet(shoot = false) { dir, action, f ->
                 val (layers, _) = doll.generateLayeredFrame(baseNeutral, dir, action, f, PixelStyle.MORGANA)
                 val bodyOnly = buildMap {
-                    layers[com.morgana.tilegen.sprite.PaperDollSlot.BODY]?.let { put(com.morgana.tilegen.sprite.PaperDollSlot.BODY, it) }
-                    layers[com.morgana.tilegen.sprite.PaperDollSlot.EYES]?.let { put(com.morgana.tilegen.sprite.PaperDollSlot.EYES, it) }
+                    layers[com.morgana.artgen.sprite.PaperDollSlot.BODY]?.let { put(com.morgana.artgen.sprite.PaperDollSlot.BODY, it) }
+                    layers[com.morgana.artgen.sprite.PaperDollSlot.EYES]?.let { put(com.morgana.artgen.sprite.PaperDollSlot.EYES, it) }
                 }
                 doll.compositeLayers(bodyOnly, dir, action, includeShadow = false)
             })
@@ -486,8 +486,8 @@ object LpcRpgArtExporter {
                 writePng("paperdolls", id, sheet(shoot = false) { dir, action, f ->
                     val (layers, _) = doll.generateLayeredFrame(loadout, dir, action, f, PixelStyle.MORGANA)
                     val hairOnly = buildMap {
-                        layers[com.morgana.tilegen.sprite.PaperDollSlot.HAIR_BACK]?.let { put(com.morgana.tilegen.sprite.PaperDollSlot.HAIR_BACK, it) }
-                        layers[com.morgana.tilegen.sprite.PaperDollSlot.HAIR_FRONT]?.let { put(com.morgana.tilegen.sprite.PaperDollSlot.HAIR_FRONT, it) }
+                        layers[com.morgana.artgen.sprite.PaperDollSlot.HAIR_BACK]?.let { put(com.morgana.artgen.sprite.PaperDollSlot.HAIR_BACK, it) }
+                        layers[com.morgana.artgen.sprite.PaperDollSlot.HAIR_FRONT]?.let { put(com.morgana.artgen.sprite.PaperDollSlot.HAIR_FRONT, it) }
                     }
                     doll.compositeLayers(hairOnly, dir, action, includeShadow = false)
                 })
@@ -503,7 +503,7 @@ object LpcRpgArtExporter {
                 val loadout = baseNeutral.copy(torsoStyle = torso)
                 writePng("paperdolls", id, sheet(shoot = false) { dir, action, f ->
                     val (layers, _) = doll.generateLayeredFrame(loadout, dir, action, f, PixelStyle.MORGANA)
-                    layers[com.morgana.tilegen.sprite.PaperDollSlot.TORSO] ?: TileImage(CELL_W, CELL_H)
+                    layers[com.morgana.artgen.sprite.PaperDollSlot.TORSO] ?: TileImage(CELL_W, CELL_H)
                 })
             }
 
@@ -518,8 +518,8 @@ object LpcRpgArtExporter {
                 writePng("paperdolls", id, sheet(shoot = false) { dir, action, f ->
                     val (layers, _) = doll.generateLayeredFrame(loadout, dir, action, f, PixelStyle.MORGANA)
                     val legsOnly = buildMap {
-                        layers[com.morgana.tilegen.sprite.PaperDollSlot.LEGS]?.let { put(com.morgana.tilegen.sprite.PaperDollSlot.LEGS, it) }
-                        layers[com.morgana.tilegen.sprite.PaperDollSlot.FEET]?.let { put(com.morgana.tilegen.sprite.PaperDollSlot.FEET, it) }
+                        layers[com.morgana.artgen.sprite.PaperDollSlot.LEGS]?.let { put(com.morgana.artgen.sprite.PaperDollSlot.LEGS, it) }
+                        layers[com.morgana.artgen.sprite.PaperDollSlot.FEET]?.let { put(com.morgana.artgen.sprite.PaperDollSlot.FEET, it) }
                     }
                     doll.compositeLayers(legsOnly, dir, action, includeShadow = false)
                 })

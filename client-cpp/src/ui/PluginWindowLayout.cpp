@@ -86,9 +86,14 @@ std::vector<Item> buildItems(const protocol::PluginWindowDto& w, float width, co
                 it.texts.push_back(PwText{8.0f, ty, v, PwTextKind::ACTION_VALUE});
                 ty += kPwLineHeight;
             }
-            it.height = ty + 5.0f;
+            const float rawH = ty + 5.0f;
+            it.height = std::max(40.0f, rawH);
+            if (it.height > rawH) {
+                const float pad = (it.height - rawH) * 0.5f;
+                for (auto& txt : it.texts) txt.y += pad;
+            }
             it.action = row.action;
-            y += it.height + 4.0f;
+            y += it.height + 6.0f;
         } else if (measure(row.label) <= width * 0.45f && measure(row.value) <= width * 0.5f) {
             it.texts.push_back(PwText{0.0f, 0.0f, row.label, PwTextKind::ROW_LABEL});
             if (!row.value.empty()) it.texts.push_back(PwText{width * 0.48f, 0.0f, row.value, PwTextKind::ROW_VALUE});
@@ -122,7 +127,7 @@ PluginWindowLayout layoutPluginWindow(const protocol::PluginWindowDto& w, float 
     const float W = std::max(160.0f, std::min(560.0f, sw - 16.0f));
     const float H = std::max(160.0f, std::min(560.0f, sh - 16.0f));
     L.window = PwRect{(sw - W) * 0.5f, (sh - H) * 0.5f, W, H};
-    L.close = PwRect{L.window.x + W - 66.0f, L.window.y + 8.0f, 56.0f, 24.0f};
+    L.close = PwRect{L.window.x + W - 80.0f, L.window.y + 6.0f, 72.0f, 34.0f};
 
     // Buttons: a grid at the bottom, as many columns as fit at 96 px or more each.
     const int nb = std::min(kPwMaxButtons, static_cast<int>(w.buttons.size()));
@@ -133,25 +138,25 @@ PluginWindowLayout layoutPluginWindow(const protocol::PluginWindowDto& w, float 
         const int cols = std::min(nb, fit);
         const int rows = (nb + cols - 1) / cols;
         const float bw = (inner - static_cast<float>(cols - 1) * 8.0f) / static_cast<float>(cols);
-        const float bh = 30.0f;
-        const float top = bottom - static_cast<float>(rows) * bh - static_cast<float>(rows - 1) * 6.0f;
+        const float bh = 40.0f;
+        const float top = bottom - static_cast<float>(rows) * bh - static_cast<float>(rows - 1) * 8.0f;
         for (int i = 0; i < nb; ++i) {
             const int r = i / cols;
             const int c = i % cols;
-            L.buttons.push_back(PwRect{L.window.x + 16.0f + static_cast<float>(c) * (bw + 8.0f), top + static_cast<float>(r) * (bh + 6.0f), bw, bh});
+            L.buttons.push_back(PwRect{L.window.x + 16.0f + static_cast<float>(c) * (bw + 8.0f), top + static_cast<float>(r) * (bh + 8.0f), bw, bh});
         }
         bottom = top - 8.0f;
     }
     // Inputs: stacked above the buttons.
     const int ni = std::min(kPwMaxInputs, static_cast<int>(w.inputs.size()));
     if (ni > 0) {
-        const float top = bottom - static_cast<float>(ni) * 34.0f + 6.0f;
+        const float top = bottom - static_cast<float>(ni) * 42.0f + 6.0f;
         for (int i = 0; i < ni; ++i) {
-            L.inputs.push_back(PwRect{L.window.x + 16.0f, top + static_cast<float>(i) * 34.0f, W - 32.0f, 28.0f});
+            L.inputs.push_back(PwRect{L.window.x + 16.0f, top + static_cast<float>(i) * 42.0f, W - 32.0f, 36.0f});
         }
         bottom = top - 8.0f;
     }
-    const float contentTop = L.window.y + 40.0f;
+    const float contentTop = L.window.y + 46.0f;
     L.content = PwRect{L.window.x + 16.0f, contentTop, W - 32.0f, std::max(kPwLineHeight, bottom - contentTop)};
 
     float total = 0.0f;
@@ -159,11 +164,11 @@ PluginWindowLayout layoutPluginWindow(const protocol::PluginWindowDto& w, float 
     if (total > L.content.h + 0.5f) {
         // Too tall: make room for the scroll arrows on the right and lay out again at the narrower width.
         L.scrollable = true;
-        L.content.w -= 36.0f;
+        L.content.w -= 46.0f;
         items = buildItems(w, L.content.w, measure, total);
-        const float ax = L.window.x + W - 16.0f - 28.0f;
-        L.scrollUp = PwRect{ax, L.content.y, 28.0f, 28.0f};
-        L.scrollDown = PwRect{ax, L.content.y + L.content.h - 28.0f, 28.0f, 28.0f};
+        const float ax = L.window.x + W - 16.0f - 40.0f;
+        L.scrollUp = PwRect{ax, L.content.y, 40.0f, 40.0f};
+        L.scrollDown = PwRect{ax, L.content.y + L.content.h - 40.0f, 40.0f, 40.0f};
     }
     L.contentHeight = total;
     L.maxScroll = std::max(0.0f, total - L.content.h);

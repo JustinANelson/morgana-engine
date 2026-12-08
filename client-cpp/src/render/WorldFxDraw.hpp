@@ -24,4 +24,10 @@ void drawGrade(SDL_Renderer* renderer, const GradeStyle& grade, float w, float h
 /** Draws a map transition [elapsedMs] after the new map appeared over the whole [w] x [h] screen; nothing once it is over. */
 void drawMapTransition(SDL_Renderer* renderer, int style, float elapsedMs, float w, float h);
 
+/** Draws an optional subtle CRT scanline & vignette pass over the [w] x [h] viewport. */
+void drawCrtOverlay(SDL_Renderer* renderer, float w, float h, std::uint64_t nowMs);
+
+/** Draws a brief slipping-scanline & chromatic glitch burst (progress01 in 0..1) for corruption/finisher impacts. */
+void drawGlitchBurst(SDL_Renderer* renderer, float progress01, float w, float h);
+
 } // namespace morgana::render

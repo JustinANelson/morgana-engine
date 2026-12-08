@@ -1,59 +1,58 @@
 package com.morgana.gameart.export
 
-import com.morgana.tilegen.*
-import com.morgana.tilegen.material.*
-import com.morgana.tilegen.spec.*
-import com.morgana.tilegen.sprite.*
-import com.morgana.tilegen.structure.*
-import com.morgana.tilegen.export.*
-import com.morgana.tilegen.autotile.*
+import com.morgana.artgen.*
+import com.morgana.artgen.material.*
+import com.morgana.artgen.spec.*
+import com.morgana.artgen.sprite.*
+import com.morgana.artgen.structure.*
+import com.morgana.artgen.export.*
+import com.morgana.artgen.autotile.*
 import com.morgana.gameart.sprite.*
 import com.morgana.gameart.whiteriver.*
 
-import com.morgana.tilegen.ThemedTilesetGenerator
-import com.morgana.tilegen.TileImage
-import com.morgana.tilegen.material.DecalKind
-import com.morgana.tilegen.material.MaterialPattern
-import com.morgana.tilegen.material.MaterialSpec
-import com.morgana.tilegen.material.MaterialTileGenerator
-import com.morgana.tilegen.material.PalettePresets
-import com.morgana.tilegen.material.PaletteRamp
-import com.morgana.tilegen.material.PixelDither
-import com.morgana.tilegen.material.PixelStyle
-import com.morgana.tilegen.material.TileDecals
-import com.morgana.tilegen.sprite.AttachmentKind
-import com.morgana.tilegen.sprite.BodyAncestry
-import com.morgana.tilegen.sprite.Direction8
-import com.morgana.tilegen.sprite.FeetStyle
-import com.morgana.tilegen.sprite.HairStyle
+import com.morgana.artgen.TileImage
+import com.morgana.artgen.material.DecalKind
+import com.morgana.artgen.material.MaterialPattern
+import com.morgana.artgen.material.MaterialSpec
+import com.morgana.artgen.material.MaterialTileGenerator
+import com.morgana.artgen.material.PalettePresets
+import com.morgana.artgen.material.PaletteRamp
+import com.morgana.artgen.material.PixelDither
+import com.morgana.artgen.material.PixelStyle
+import com.morgana.artgen.material.TileDecals
+import com.morgana.artgen.sprite.AttachmentKind
+import com.morgana.artgen.sprite.BodyAncestry
+import com.morgana.artgen.sprite.Direction8
+import com.morgana.artgen.sprite.FeetStyle
+import com.morgana.artgen.sprite.HairStyle
 import com.morgana.gameart.sprite.RpgEnemyKind
 import com.morgana.gameart.sprite.RpgNpcKind
 import com.morgana.gameart.sprite.RpgSpriteGenerator
-import com.morgana.tilegen.sprite.HeadgearKind
-import com.morgana.tilegen.sprite.LegsStyle
-import com.morgana.tilegen.sprite.PaperDollAction
-import com.morgana.tilegen.sprite.PaperDollJob
-import com.morgana.tilegen.sprite.PaperDollLoadout
-import com.morgana.tilegen.sprite.PaperDollProportions
-import com.morgana.tilegen.sprite.PaperDollSlot
-import com.morgana.tilegen.sprite.PaperDollSpriteGenerator
-import com.morgana.tilegen.sprite.PaperDollTheme
-import com.morgana.tilegen.sprite.PaperDollThemes
-import com.morgana.tilegen.sprite.ShieldKind
-import com.morgana.tilegen.sprite.TorsoStyle
-import com.morgana.tilegen.sprite.WeaponKind
-import com.morgana.tilegen.structure.BuildingGenerator
-import com.morgana.tilegen.structure.BuildingKind
-import com.morgana.tilegen.structure.BuildingRoof
-import com.morgana.tilegen.structure.BuildingTheme
-import com.morgana.tilegen.structure.DungeonTheme
-import com.morgana.tilegen.structure.DungeonTilesetGenerator
-import com.morgana.tilegen.structure.GroundDetailGenerator
-import com.morgana.tilegen.structure.PavingGenerator
-import com.morgana.tilegen.structure.PavingKind
-import com.morgana.tilegen.structure.PlazaGenerator
-import com.morgana.tilegen.structure.PropGenerator
-import com.morgana.tilegen.structure.PropKind
+import com.morgana.artgen.sprite.HeadgearKind
+import com.morgana.artgen.sprite.LegsStyle
+import com.morgana.artgen.sprite.PaperDollAction
+import com.morgana.artgen.sprite.PaperDollJob
+import com.morgana.artgen.sprite.PaperDollLoadout
+import com.morgana.artgen.sprite.PaperDollProportions
+import com.morgana.artgen.sprite.PaperDollSlot
+import com.morgana.artgen.sprite.PaperDollSpriteGenerator
+import com.morgana.artgen.sprite.PaperDollTheme
+import com.morgana.artgen.sprite.PaperDollThemes
+import com.morgana.artgen.sprite.ShieldKind
+import com.morgana.artgen.sprite.TorsoStyle
+import com.morgana.artgen.sprite.WeaponKind
+import com.morgana.artgen.structure.BuildingGenerator
+import com.morgana.artgen.structure.BuildingKind
+import com.morgana.artgen.structure.BuildingRoof
+import com.morgana.artgen.structure.BuildingTheme
+import com.morgana.artgen.structure.DungeonTheme
+import com.morgana.artgen.structure.DungeonTilesetGenerator
+import com.morgana.artgen.structure.GroundDetailGenerator
+import com.morgana.artgen.structure.PavingGenerator
+import com.morgana.artgen.structure.PavingKind
+import com.morgana.artgen.structure.PlazaGenerator
+import com.morgana.artgen.structure.PropGenerator
+import com.morgana.artgen.structure.PropKind
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -231,7 +230,7 @@ object RoguelikeGameExporter {
         // 1.png: 4x4 town paving (pale cobble, warm flagstone, road cobble, ember cobble)
         val pavingGen = PavingGenerator(seed = seed)
         val pavingTiles = PavingKind.entries.flatMap { pavingGen.generate(it, 4) }
-        out[1] = ThemedTilesetGenerator(seed).bundleTiles(pavingTiles.map { it.image }, columns = 4)
+        out[1] = TileImage.bundle(pavingTiles.map { it.image }, columns = 4)
 
         // 2.png: Forgemaster's Smithy (4x3, ember walls + slate roof)
         out[2] = BuildingGenerator(seed = seed + 1, theme = BuildingTheme.EMBER)

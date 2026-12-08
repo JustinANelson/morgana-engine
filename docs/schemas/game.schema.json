@@ -984,6 +984,9 @@
                 },
                 "nameRangeTiles": {
                     "type": "integer"
+                },
+                "skin": {
+                    "type": "string"
                 }
             },
             "required": [],

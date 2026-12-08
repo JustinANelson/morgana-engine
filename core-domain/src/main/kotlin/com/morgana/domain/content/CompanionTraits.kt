@@ -23,5 +23,7 @@ data class CompanionTraits(
     /** Animation played on the target when it strikes (0 = none). */
     val attackAnimationId: Int = 0,
     /** Beyond this many tiles from its character (and not fighting) it is put back beside them (4 to 40). */
-    val regroupTiles: Int = 14
+    val regroupTiles: Int = 14,
+    /** Whether the companion body spawns on `SAFE_ZONE` maps (false = "meet at the gate" MMO hub mode). */
+    val followInSafeZone: Boolean = true
 )

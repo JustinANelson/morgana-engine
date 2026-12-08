@@ -1,7 +1,7 @@
 package com.morgana.gameart.export
 
-import com.morgana.tilegen.TileImage
-import com.morgana.tilegen.material.PaletteRamp
+import com.morgana.artgen.TileImage
+import com.morgana.artgen.material.PaletteRamp
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.math.abs
