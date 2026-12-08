@@ -58,6 +58,9 @@ struct NpcEntity {
     std::string ownerId;
     std::uint64_t attackStartMs = 0;
     std::uint64_t attackUntilMs = 0;
+    float estSpeed = 0.0f;
+    float moveHoldSec = 0.0f;
+    float sinceStepSec = 0.0f;
 };
 
 /** One row of the party frames: another member of your party, or a companion or pet travelling with you. */

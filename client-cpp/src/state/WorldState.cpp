@@ -297,12 +297,23 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             ne.name = sn.name;
             ne.spriteId = sn.spriteId;
             ne.direction = sn.direction;
-            ne.targetX = sn.subPixel ? (sn.pixelX / 32.0f) : static_cast<float>(sn.tileX);
-            ne.targetY = sn.subPixel ? (sn.pixelY / 32.0f) : static_cast<float>(sn.tileY);
+            const float newTx = sn.subPixel ? (sn.pixelX / 32.0f) : static_cast<float>(sn.tileX);
+            const float newTy = sn.subPixel ? (sn.pixelY / 32.0f) : static_cast<float>(sn.tileY);
+            const float stepDelta = std::hypot(newTx - ne.targetX, newTy - ne.targetY);
+            if (!isNew && stepDelta > 0.01f && stepDelta <= 3.0f) {
+                const float dtStep = std::clamp(ne.sinceStepSec, 0.14f, 0.90f);
+                const float measured = std::clamp(stepDelta / dtStep, 1.8f, 6.2f);
+                ne.estSpeed = (ne.estSpeed > 0.1f) ? (ne.estSpeed * 0.5f + measured * 0.5f) : measured;
+                ne.sinceStepSec = 0.0f;
+            }
+            ne.targetX = newTx;
+            ne.targetY = newTy;
             if (isNew || (wasDead && sn.alive) || !sn.alive || std::hypot(ne.targetX - ne.visX, ne.targetY - ne.visY) > 3.0f) {
                 ne.visX = ne.targetX;
                 ne.visY = ne.targetY;
                 ne.moving = false;
+                ne.moveHoldSec = 0.0f;
+                ne.sinceStepSec = 0.0f;
             }
             ne.hp = sn.hp;
             ne.maxHp = sn.maxHp;
@@ -335,12 +346,22 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
         } else if constexpr (std::is_same_v<T, protocol::NpcMovedPacket>) {
             if (auto it = npcs.find(msg.move.instanceId); it != npcs.end()) {
                 it->second.direction = msg.move.direction;
-                it->second.targetX = msg.move.subPixel ? (msg.move.pixelX / 32.0f) : static_cast<float>(msg.move.tileX);
-                it->second.targetY = msg.move.subPixel ? (msg.move.pixelY / 32.0f) : static_cast<float>(msg.move.tileY);
+                const float newTx = msg.move.subPixel ? (msg.move.pixelX / 32.0f) : static_cast<float>(msg.move.tileX);
+                const float newTy = msg.move.subPixel ? (msg.move.pixelY / 32.0f) : static_cast<float>(msg.move.tileY);
+                const float stepDelta = std::hypot(newTx - it->second.targetX, newTy - it->second.targetY);
+                if (stepDelta > 0.01f && stepDelta <= 3.0f) {
+                    const float dtStep = std::clamp(it->second.sinceStepSec, 0.14f, 0.90f);
+                    const float measured = std::clamp(stepDelta / dtStep, 1.8f, 6.2f);
+                    it->second.estSpeed = (it->second.estSpeed > 0.1f) ? (it->second.estSpeed * 0.5f + measured * 0.5f) : measured;
+                    it->second.sinceStepSec = 0.0f;
+                }
+                it->second.targetX = newTx;
+                it->second.targetY = newTy;
                 if (!it->second.alive) {
                     it->second.visX = it->second.targetX;
                     it->second.visY = it->second.targetY;
                     it->second.moving = false;
+                    it->second.moveHoldSec = 0.0f;
                 }
             }
         } else if constexpr (std::is_same_v<T, protocol::PlayerMovedPacket>) {
@@ -353,12 +374,22 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             for (const auto& nm : msg.npcs) {
                 if (auto it = npcs.find(nm.instanceId); it != npcs.end()) {
                     it->second.direction = nm.direction;
-                    it->second.targetX = nm.subPixel ? (nm.pixelX / 32.0f) : static_cast<float>(nm.tileX);
-                    it->second.targetY = nm.subPixel ? (nm.pixelY / 32.0f) : static_cast<float>(nm.tileY);
+                    const float newTx = nm.subPixel ? (nm.pixelX / 32.0f) : static_cast<float>(nm.tileX);
+                    const float newTy = nm.subPixel ? (nm.pixelY / 32.0f) : static_cast<float>(nm.tileY);
+                    const float stepDelta = std::hypot(newTx - it->second.targetX, newTy - it->second.targetY);
+                    if (stepDelta > 0.01f && stepDelta <= 3.0f) {
+                        const float dtStep = std::clamp(it->second.sinceStepSec, 0.14f, 0.90f);
+                        const float measured = std::clamp(stepDelta / dtStep, 1.8f, 6.2f);
+                        it->second.estSpeed = (it->second.estSpeed > 0.1f) ? (it->second.estSpeed * 0.5f + measured * 0.5f) : measured;
+                        it->second.sinceStepSec = 0.0f;
+                    }
+                    it->second.targetX = newTx;
+                    it->second.targetY = newTy;
                     if (!it->second.alive) {
                         it->second.visX = it->second.targetX;
                         it->second.visY = it->second.targetY;
                         it->second.moving = false;
+                        it->second.moveHoldSec = 0.0f;
                     }
                 }
             }
@@ -763,7 +794,30 @@ void WorldState::stepInterpolation(float dt) {
             ne.hitRecoilX = 0.0f;
             ne.hitRecoilY = 0.0f;
         }
-        advanceLinear(ne.visX, ne.visY, ne.targetX, ne.targetY, ne.moving);
+        ne.sinceStepSec = std::min(ne.sinceStepSec + dt, 2.0f);
+        const float dx = ne.targetX - ne.visX;
+        const float dy = ne.targetY - ne.visY;
+        const float dist = std::hypot(dx, dy);
+        if (dist > 3.0f) {
+            ne.visX = ne.targetX;
+            ne.visY = ne.targetY;
+            ne.moveHoldSec = 0.0f;
+            ne.moving = false;
+        } else {
+            if (dist > 0.001f) {
+                const float baseSpeed = (ne.estSpeed > 0.1f) ? ne.estSpeed : (!ne.ownerId.empty() ? 4.8f : 2.4f);
+                const float catchUp = (dist > 1.25f) ? (dist - 1.25f) * 4.0f : 0.0f;
+                const float step = std::min(dist, (baseSpeed + catchUp) * dt);
+                ne.visX += (dx / dist) * step;
+                ne.visY += (dy / dist) * step;
+            }
+            if (dist > 0.02f) {
+                ne.moveHoldSec = 0.22f;
+            } else {
+                ne.moveHoldSec = std::max(0.0f, ne.moveHoldSec - dt);
+            }
+            ne.moving = (dist > 0.02f) || (ne.moveHoldSec > 0.0f);
+        }
     }
     for (auto& [_, sm] : seamMotion) {
         advanceLinear(sm.visX, sm.visY, sm.targetX, sm.targetY, sm.moving);

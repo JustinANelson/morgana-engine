@@ -6654,7 +6654,7 @@ struct AppContext {
                     ++count;
                 }
             };
-            auto populateItemTip = [&](const world::ItemSummary& def, const protocol::InventorySlot* inst, int priceOverride = 0) {
+            auto populateItemTip = [&](const world::ItemSummary& def, const protocol::InventorySlot* inst, int priceOverride = 0, bool compareEquipped = false) {
                 hoverTip.active = true;
                 hoverTip.lines.clear();
                 hoverTip.title = def.name + (inst && inst->plus > 0 ? (" +" + std::to_string(inst->plus)) : "");
@@ -6695,8 +6695,69 @@ struct AppContext {
                         else if (ra.stat == "ARMOR_DEFENSE") arm += ra.value;
                     }
                 }
-                if (atk > 0) hoverTip.lines.push_back({"ATK " + std::to_string(atk), 235, 240, 250});
-                if (arm > 0) hoverTip.lines.push_back({"DEF " + std::to_string(arm), 235, 240, 250});
+                int eqAtk = 0, eqArm = 0;
+                bool hasEqMatch = false;
+                bool slotIsEquip = false;
+                if (compareEquipped) {
+                    std::string cmpSlot = def.equipSlot;
+                    if (cmpSlot.empty() && def.type == "WEAPON") cmpSlot = "WEAPON";
+                    if (!cmpSlot.empty()) {
+                        slotIsEquip = true;
+                        auto eqIt = worldState.equipped.find(cmpSlot);
+                        if (eqIt == worldState.equipped.end() && cmpSlot == "MAIN_HAND") {
+                            eqIt = worldState.equipped.find("WEAPON");
+                        }
+                        if (eqIt != worldState.equipped.end() && eqIt->second.itemId > 0) {
+                            if (auto eqDefIt = itemCatalog.find(eqIt->second.itemId); eqDefIt != itemCatalog.end()) {
+                                hasEqMatch = true;
+                                eqAtk = eqDefIt->second.attackDamage;
+                                eqArm = eqDefIt->second.armorDefense;
+                                for (const auto& fa : eqDefIt->second.fixedAffixes) {
+                                    if (fa.stat == "ATTACK_DAMAGE") eqAtk += fa.value;
+                                    else if (fa.stat == "ARMOR_DEFENSE") eqArm += fa.value;
+                                }
+                                for (const auto& ra : eqIt->second.affixes) {
+                                    if (ra.stat == "ATTACK_DAMAGE") eqAtk += ra.value;
+                                    else if (ra.stat == "ARMOR_DEFENSE") eqArm += ra.value;
+                                }
+                            }
+                        }
+                    }
+                    if (slotIsEquip) {
+                        if (!hasEqMatch) {
+                            hoverTip.lines.push_back({"EMPTY SLOT (Upgrade)", 103, 232, 249});
+                        } else {
+                            const int scoreDiff = (atk - eqAtk) + (arm - eqArm);
+                            if (scoreDiff > 0) hoverTip.lines.push_back({"UPGRADE vs equipped", 120, 245, 145});
+                            else if (scoreDiff < 0) hoverTip.lines.push_back({"DOWNGRADE vs equipped", 255, 120, 120});
+                            else hoverTip.lines.push_back({"EVEN vs equipped", 200, 215, 238});
+                        }
+                    }
+                }
+                if (atk > 0 || (hasEqMatch && eqAtk > 0)) {
+                    std::string s = "ATK " + std::to_string(atk);
+                    Uint8 sr = 235, sg = 240, sb = 250;
+                    if (hasEqMatch && atk != eqAtk) {
+                        const int d = atk - eqAtk;
+                        s += (d > 0 ? " (+" : " (") + std::to_string(d) + ")";
+                        sr = (d > 0) ? 120 : 255;
+                        sg = (d > 0) ? 245 : 120;
+                        sb = (d > 0) ? 145 : 120;
+                    }
+                    hoverTip.lines.push_back({s, sr, sg, sb});
+                }
+                if (arm > 0 || (hasEqMatch && eqArm > 0)) {
+                    std::string s = "DEF " + std::to_string(arm);
+                    Uint8 sr = 235, sg = 240, sb = 250;
+                    if (hasEqMatch && arm != eqArm) {
+                        const int d = arm - eqArm;
+                        s += (d > 0 ? " (+" : " (") + std::to_string(d) + ")";
+                        sr = (d > 0) ? 120 : 255;
+                        sg = (d > 0) ? 245 : 120;
+                        sb = (d > 0) ? 145 : 120;
+                    }
+                    hoverTip.lines.push_back({s, sr, sg, sb});
+                }
                 auto upStr = [](std::string s) {
                     for (char& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
                     return s;
@@ -7404,7 +7465,7 @@ struct AppContext {
                         drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, "Buy");
                         if (!touchControlsVisible && iit != itemCatalog.end() &&
                             pointInRect(lastMouseX, lastMouseY, SDL_FRect{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f})) {
-                            populateItemTip(iit->second, &be.stack, be.price);
+                            populateItemTip(iit->second, &be.stack, be.price, true);
                         }
                     }
                 } else if (sit != shopCatalog.end()) {
@@ -7429,8 +7490,38 @@ struct AppContext {
                         }
                         SDL_SetRenderDrawColor(renderer, 236, 242, 255, 255);
                         drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 7.0f, 1.0f, iname);
+                        std::string priceStr = std::to_string(cost) + "g";
+                        bool isUpgrade = false;
+                        if (iit != itemCatalog.end()) {
+                            std::string cmpSlot = iit->second.equipSlot;
+                            if (cmpSlot.empty() && iit->second.type == "WEAPON") cmpSlot = "WEAPON";
+                            if (!cmpSlot.empty()) {
+                                int vScore = iit->second.attackDamage + iit->second.armorDefense;
+                                for (const auto& fa : iit->second.fixedAffixes) {
+                                    if (fa.stat == "ATTACK_DAMAGE" || fa.stat == "ARMOR_DEFENSE") vScore += fa.value;
+                                }
+                                auto eqIt = worldState.equipped.find(cmpSlot);
+                                if (eqIt == worldState.equipped.end() && cmpSlot == "MAIN_HAND") eqIt = worldState.equipped.find("WEAPON");
+                                if (eqIt == worldState.equipped.end() || eqIt->second.itemId <= 0) {
+                                    isUpgrade = true;
+                                } else if (auto eqDefIt = itemCatalog.find(eqIt->second.itemId); eqDefIt != itemCatalog.end()) {
+                                    int eqScore = eqDefIt->second.attackDamage + eqDefIt->second.armorDefense;
+                                    for (const auto& fa : eqDefIt->second.fixedAffixes) {
+                                        if (fa.stat == "ATTACK_DAMAGE" || fa.stat == "ARMOR_DEFENSE") eqScore += fa.value;
+                                    }
+                                    for (const auto& ra : eqIt->second.affixes) {
+                                        if (ra.stat == "ATTACK_DAMAGE" || ra.stat == "ARMOR_DEFENSE") eqScore += ra.value;
+                                    }
+                                    if (vScore > eqScore) isUpgrade = true;
+                                }
+                            }
+                        }
                         SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
-                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 1.0f, std::to_string(cost) + "g");
+                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 1.0f, priceStr);
+                        if (isUpgrade) {
+                            SDL_SetRenderDrawColor(renderer, 120, 245, 145, 255);
+                            drawScaledDebugText(renderer, shopRect.x + 52.0f + static_cast<float>(priceStr.size()) * 8.0f + 8.0f, ry + 21.0f, 1.0f, "[UP]");
+                        }
 
                         const SDL_FRect buyBtn{shopRect.x + shopRect.w - 74.0f, ry + 4.0f, 60.0f, 28.0f};
                         drawPanel(renderer, buyBtn, 40, 108, 72, 245);
@@ -7438,7 +7529,7 @@ struct AppContext {
                         drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, "Buy");
                         if (!touchControlsVisible && iit != itemCatalog.end() &&
                             pointInRect(lastMouseX, lastMouseY, SDL_FRect{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f})) {
-                            populateItemTip(iit->second, nullptr, cost);
+                            populateItemTip(iit->second, nullptr, cost, true);
                         }
                     }
                     if (shopScrollOffset > 0) {
