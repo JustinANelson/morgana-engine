@@ -23,6 +23,7 @@
 #include "render/UiSkin.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
+#include "ui/GateWindowText.hpp"
 #include "ui/PluginWindowLayout.hpp"
 #include "world/MapData.hpp"
 
@@ -3022,10 +3023,8 @@ struct AppContext {
             int bookmarkRowIdx = -1;
             int eventRowIdx = -1;
             int recentRowIdx = -1;
-            bool isCleared = false;
-            std::string areaLevel = "---";
-            std::string partyText = "Party: just you";
-            std::string helperText = "Select 3 keywords for Part A, B, and C.";
+            ui::GateWindowText text;  // the script's Theme/Shape/Danger/Depth/Party lines, for the STATUS panel
+            std::string helperText;
             float maxScroll = 0.0f;
             bool scrollable = false;
         };
@@ -3079,14 +3078,9 @@ struct AppContext {
                     g.recentRowIdx = i;
                 }
             }
-            for (const auto& line : pw.lines) {
-                if (line.find("[CLEARED]") != std::string::npos) g.isCleared = true;
-                if (line.rfind("Party:", 0) == 0) g.partyText = line;
-                else if (line.rfind("Area", 0) == 0 || line.find("Lv") != std::string::npos) g.areaLevel = line;
-                if (gateActivePart == 0 && line.rfind("Theme:", 0) == 0) g.helperText = line;
-                else if (gateActivePart == 1 && line.rfind("Shape:", 0) == 0) g.helperText = line;
-                else if (gateActivePart == 2 && line.rfind("Danger:", 0) == 0) g.helperText = line;
-            }
+            g.text = ui::parseGateWindowLines(pw.lines);
+            bool filled[3] = {!g.partWords[0].empty(), !g.partWords[1].empty(), !g.partWords[2].empty()};
+            g.helperText = ui::gateHelperText(g.text, gateActivePart, filled);
 
             const int activePart = std::clamp(gateActivePart, 0, 2);
             const auto& activeRows = partBuckets[activePart];
@@ -8053,57 +8047,51 @@ struct AppContext {
                     drawPanel(renderer, SDL_FRect{G.wordScrollUp.x + 15.0f, thumbY, 8.0f, thumbH}, 56, 214, 248, 240);
                 }
 
-                // Right Panel: STATUS 3-column A|B|C matrix
+                // Right Panel: STATUS
                 drawPanel(renderer, G.statusPanel, 8, 20, 38, 232);
                 drawPanel(renderer, SDL_FRect{G.statusPanel.x + 6.0f, G.statusPanel.y + 4.0f, 82.0f, 18.0f}, 18, 72, 108, 245);
                 SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
                 drawScaledDebugText(renderer, G.statusPanel.x + 14.0f, G.statusPanel.y + 7.0f, 0.9f, "STATUS");
-                if (G.isCleared) {
+                if (G.text.cleared) {
                     drawPanel(renderer, SDL_FRect{G.statusPanel.x + 94.0f, G.statusPanel.y + 4.0f, 76.0f, 18.0f}, 20, 88, 56, 245);
                     SDL_SetRenderDrawColor(renderer, 134, 239, 172, 255);
                     drawScaledDebugText(renderer, G.statusPanel.x + 100.0f, G.statusPanel.y + 7.0f, 0.85f, "CLEARED");
                 }
 
-                const float matX = G.statusPanel.x + 10.0f;
-                const float matY = G.statusPanel.y + 28.0f;
-                const float colAreaW = 108.0f;
-                const float colW = 30.0f;
-                const float colX0 = G.statusPanel.x + G.statusPanel.w - colAreaW - 8.0f;
-                const float colH = 112.0f;
-                for (int c = 0; c < 3; ++c) {
-                    const SDL_FRect rail{colX0 + static_cast<float>(c) * (colW + 4.0f), matY, colW, colH};
-                    drawPanel(renderer, rail, c == gateActivePart ? 18 : 10, c == gateActivePart ? 58 : 28, c == gateActivePart ? 92 : 48, 220);
-                    SDL_SetRenderDrawColor(renderer, 56, 214, 248, c == gateActivePart ? 235 : 140);
-                    SDL_RenderRect(renderer, &rail);
-                }
-                const char* statLabels[6] = {"Field Type", "Dungeon", "Area Level", "Monsters", "Items / Cache", "Danger / Trait"};
-                const bool hasA = !G.partWords[0].empty();
-                const bool hasB = !G.partWords[1].empty();
-                const bool hasC = !G.partWords[2].empty();
-                const bool pips[6][3] = {
-                    {hasA, false, false},
-                    {false, hasB, false},
-                    {false, false, hasC},
-                    {hasA, false, hasC},
-                    {false, hasB, hasC},
-                    {false, false, hasC},
-                };
-                for (int si = 0; si < 6; ++si) {
-                    const float sy = matY + 4.0f + static_cast<float>(si) * 18.0f;
-                    SDL_SetRenderDrawColor(renderer, 200, 230, 248, 255);
-                    drawScaledDebugText(renderer, matX, sy, 0.86f, statLabels[si]);
-                    for (int c = 0; c < 3; ++c) {
-                        if (!pips[si][c]) continue;
-                        const float px = colX0 + static_cast<float>(c) * (colW + 4.0f) + colW * 0.5f - 4.0f;
-                        SDL_SetRenderDrawColor(renderer, si >= 3 ? 255 : 103, si >= 3 ? 120 : 232, si >= 3 ? 165 : 249, 255);
-                        const SDL_FRect pip{px, sy + 1.0f, 8.0f, 8.0f};
-                        SDL_RenderFillRect(renderer, &pip);
+                // What the picked words mean, as the script describes them (Theme, Shape, Danger, Depth), wrapped to the
+                // panel and kept above the Bookmark / Event / Recent quick rows; the party line goes last when it fits.
+                {
+                    constexpr float kScale = 0.86f;
+                    constexpr float kLineH = 16.0f;
+                    const float textX = G.statusPanel.x + 10.0f;
+                    const float textW = G.statusPanel.w - 20.0f;
+                    float limitY = G.statusPanel.y + G.statusPanel.h - 6.0f;
+                    for (const SDL_FRect* q : {&G.bookmarkRow, &G.eventRow, &G.recentRow}) {
+                        if (q->h > 0.0f) limitY = std::min(limitY, q->y - 4.0f);
                     }
+                    const ui::TextMeasure measureScaled = [](const std::string& t) { return measureUiText(t) * kScale; };
+                    float y = G.statusPanel.y + 28.0f;
+                    auto drawWrapped = [&](const std::string& text, Uint8 r, Uint8 g, Uint8 b) {
+                        for (const auto& ln : ui::wrapText(text, textW, measureScaled)) {
+                            if (y + kLineH > limitY) return false;
+                            SDL_SetRenderDrawColor(renderer, r, g, b, 255);
+                            drawScaledDebugText(renderer, textX, y, kScale, ln);
+                            y += kLineH;
+                        }
+                        return true;
+                    };
+                    const auto entries = ui::gateStatusEntries(G.text);
+                    if (entries.empty()) {
+                        drawWrapped("Pick a word for each part. What it means shows here.", 160, 190, 215);
+                    }
+                    for (const auto& e : entries) {
+                        const bool activeEntry = (e.label == "Theme" && gateActivePart == 0) || (e.label == "Shape" && gateActivePart == 1) ||
+                                                 (e.label == "Danger" && gateActivePart == 2);
+                        if (!drawWrapped(e.label + ": " + e.text, activeEntry ? 255 : 200, activeEntry ? 255 : 230, activeEntry ? 255 : 248)) break;
+                        y += 3.0f;
+                    }
+                    if (!G.text.party.empty()) drawWrapped(G.text.party, 160, 220, 245);
                 }
-                std::string sumLine = G.areaLevel != "---" ? G.areaLevel : G.partyText;
-                while (sumLine.size() > 3 && measureUiText(sumLine) > G.statusPanel.w - 20.0f) sumLine.pop_back();
-                SDL_SetRenderDrawColor(renderer, 160, 220, 245, 255);
-                drawScaledDebugText(renderer, matX, matY + colH + 6.0f, 0.85f, sumLine);
 
                 if (G.bookmarkRowIdx >= 0) {
                     const auto& br = pw.rows[static_cast<std::size_t>(G.bookmarkRowIdx)];

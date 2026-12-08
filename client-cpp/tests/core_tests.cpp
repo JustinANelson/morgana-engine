@@ -15,6 +15,7 @@
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
 #include "ui/NameLabels.hpp"
+#include "ui/GateWindowText.hpp"
 #include "ui/PluginWindowLayout.hpp"
 #include "world/MapData.hpp"
 
@@ -489,6 +490,37 @@ static void testAtmosphere() {
     assert(std::fabs(fogAlphaAt(day, day.fogFullTiles + 50.0f) - day.fogMaxAlpha) < 1e-5f);
     float last = 0.0f;
     for (float t = 0.0f; t < 30.0f; t += 0.5f) { const float a = fogAlphaAt(day, t); assert(a >= last); last = a; }
+}
+
+static void testGateWindowText() {
+    // The lines Project Fragment's gate window sends once all three words are picked.
+    const std::vector<std::string> lines = {
+        "ADDRESS > Static Labyrinth of the Abyss [UNEXPLORED]",
+        "Theme: broken signal: Signal Raptor, Glitch Wisp, Static Ape",
+        "Shape: catacombs, 2 floors; guardian: the Hall Sentinel",
+        "Danger: Nightmare. Brutal: Monsters hit a quarter harder. +25% experience.",
+        "Depth: 3 floors. Area level 6+ (you: 8). Monsters grow with your party's level.",
+        "Event today: Drowned Expanse of the Rift (anyone may open it: +50% experience, Rich caches)",
+        "Party: just you (0/2)",
+    };
+    auto g = ui::parseGateWindowLines(lines);
+    assert(g.address == lines[0] && !g.cleared);
+    assert(g.theme == "broken signal: Signal Raptor, Glitch Wisp, Static Ape");
+    assert(g.danger.rfind("Nightmare.", 0) == 0);
+    assert(g.depth.rfind("3 floors. Area level 6+", 0) == 0); // the old client looked for "Area"/"Lv" and never found it
+    assert(g.party == "Party: just you (0/2)");
+    auto entries = ui::gateStatusEntries(g);
+    assert(entries.size() == 4 && entries[0].label == "Theme" && entries[3].label == "Depth");
+
+    // Only a theme picked: one entry, and the hint asks for the part that is active and still empty.
+    auto partial = ui::parseGateWindowLines({"ADDRESS > Static ___ of the ___", lines[1], lines[6]});
+    assert(ui::gateStatusEntries(partial).size() == 1);
+    bool themeOnly[3] = {true, false, false};
+    assert(ui::gateHelperText(partial, 1, themeOnly) == "Part B: pick a Shape word.");
+    assert(ui::gateHelperText(partial, 0, themeOnly) == "Part B: pick a Shape word."); // the filled part points on to an empty one
+    bool all[3] = {true, true, true};
+    assert(ui::gateHelperText(g, 2, all) == "Address ready. Tap Gate In to open it.");
+    assert(ui::parseGateWindowLines({"ADDRESS > Static Labyrinth of the Abyss [CLEARED]"}).cleared);
 }
 
 static void testPluginWindowLayout() {
@@ -1930,6 +1962,7 @@ int main() {
     testCustomHud();
     testHudMenuButtons();
     testPluginWindowLayout();
+    testGateWindowText();
     testTiltProjection();
     testStandingProps();
     testAtmosphere();
