@@ -325,4 +325,12 @@ sealed interface ScriptEffect {
         val key: String,
         val values: Map<String, String> = emptyMap()
     ) : ScriptEffect
+
+    /** Runs a gear upgrade (`ENHANCE`, `UPGRADE_LEVEL`, `ADD_SOCKET`, `SOCKET_GEM`, `UPGRADE_QUALITY`) on [slot] for [playerId]. */
+    @Serializable
+    data class UpgradeGear(
+        val playerId: String,
+        val kind: String,
+        val slot: String
+    ) : ScriptEffect
 }

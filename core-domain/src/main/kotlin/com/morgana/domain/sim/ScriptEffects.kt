@@ -343,6 +343,29 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             players[player.id] = updated
             out.add(WorldSimulationEvent.CharacterUpdated(updated))
         }
+        is ScriptEffect.UpgradeGear -> {
+            val k = com.morgana.domain.event.GearUpgradeKind.values().firstOrNull {
+                it.name.equals(effect.kind, ignoreCase = true)
+            } ?: return emptyList()
+            val eqSlot = com.morgana.domain.item.EquipmentSlot(effect.slot.uppercase())
+            val matId = when (k) {
+                com.morgana.domain.event.GearUpgradeKind.ENHANCE -> 2
+                com.morgana.domain.event.GearUpgradeKind.ADD_SOCKET,
+                com.morgana.domain.event.GearUpgradeKind.UPGRADE_QUALITY -> 5
+                com.morgana.domain.event.GearUpgradeKind.SOCKET_GEM,
+                com.morgana.domain.event.GearUpgradeKind.UPGRADE_LEVEL -> 0
+            }
+            val cmd = com.morgana.domain.event.EventCommand.UpgradeGear(
+                kind = k,
+                slot = eqSlot,
+                materialItemId = matId,
+                amount = 1,
+                successPercent = 100
+            )
+            for (handler in eventCommandHandlers) {
+                if (handler.handle(this, effect.playerId, cmd, out)) break
+            }
+        }
     }
     return out
 }

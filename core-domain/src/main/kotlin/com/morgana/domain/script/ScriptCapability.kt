@@ -41,7 +41,7 @@ object ScriptCapability {
     fun requiredCapability(effect: ScriptEffect): String = when (effect) {
         is ScriptEffect.DamagePlayer, is ScriptEffect.DamageNpc -> DAMAGE
         is ScriptEffect.HealPlayer, is ScriptEffect.HealNpc -> HEAL
-        is ScriptEffect.GiveItem, is ScriptEffect.RemoveItem -> INVENTORY
+        is ScriptEffect.GiveItem, is ScriptEffect.RemoveItem, is ScriptEffect.UpgradeGear -> INVENTORY
         is ScriptEffect.WarpPlayer -> TELEPORT
         is ScriptEffect.ApplyStatus, is ScriptEffect.RemoveStatus -> STATUS
         is ScriptEffect.BroadcastMessage, is ScriptEffect.SendPlayerMessage, is ScriptEffect.SendMail, is ScriptEffect.NpcSay,

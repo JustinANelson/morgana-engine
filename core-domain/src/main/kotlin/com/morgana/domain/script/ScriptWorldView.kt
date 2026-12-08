@@ -139,6 +139,9 @@ interface ScriptWorldView {
     /** How many of [itemId] the player carries in the bag (equipped items are not counted); 0 when the player is unknown. Exposed to Lua as `world.item_count(player_id, item_id)`. */
     fun itemCount(playerId: String, itemId: Int): Int = 0
 
+    /** Equipped gear snapshot per slot (`WEAPON`, `ARMOR`, `ACCESSORY`, etc.) with item metadata and evolution costs. Lua: `world.equipped_gear(player_id)`. */
+    fun equippedGear(playerId: String): Map<String, Map<String, Any>> = emptyMap()
+
     /** Every player on [mapId], by id. Exposed to Lua as `world.players_on_map(map_id)`. */
     fun playersOnMap(mapId: Int): List<ScriptPlayerSnapshot> = emptyList()
 

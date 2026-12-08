@@ -1309,6 +1309,33 @@ class WorldSimulation(
 
         override fun itemCount(playerId: String, itemId: Int): Int = players[playerId]?.inventory?.totalCountOf(itemId) ?: 0
 
+        override fun equippedGear(playerId: String): Map<String, Map<String, Any>> {
+            val p = players[playerId] ?: return emptyMap()
+            val maxSockets = game.definition.gearUpgrade?.maxSockets ?: 0
+            val out = linkedMapOf<String, Map<String, Any>>()
+            val slotList = game.definition.equipmentSlots?.takeIf { it.isNotEmpty() }?.map { EquipmentSlot(it.id) } ?: EquipmentSlot.CLASSIC
+            for (slot in slotList) {
+                val stack = p.equipment.getEquipped(slot) ?: continue
+                val def = items[stack.itemId]
+                val nextId = def?.nextTierItemId ?: 0
+                val nextName = if (nextId > 0) (items[nextId]?.name ?: "") else ""
+                val evolveCosts = def?.upgradeCost?.materials?.mapKeys { it.key.toString() } ?: emptyMap()
+                out[slot.name] = mapOf(
+                    "item_id" to stack.itemId,
+                    "name" to (def?.name ?: "Item #${stack.itemId}"),
+                    "plus" to stack.plus,
+                    "rarity" to (stack.rolls?.rarity ?: "common"),
+                    "sockets" to stack.sockets.size,
+                    "filled_sockets" to stack.sockets.count { it > 0 },
+                    "max_sockets" to maxSockets,
+                    "next_tier_id" to nextId,
+                    "next_tier_name" to nextName,
+                    "evolve_costs" to evolveCosts
+                )
+            }
+            return out
+        }
+
         override fun playersOnMap(mapId: Int): List<ScriptPlayerSnapshot> =
             players.values.filter { it.position.mapId == mapId }.sortedBy { it.id }.mapNotNull { getPlayer(it.id) }
 

@@ -340,6 +340,9 @@ object LuakSandbox {
         world.set("get_weapon_set", object : OneArgFunction() {
             override fun call(arg: LuaValue?): LuaValue? = treeToLua(worldView.getContent("weapon_set", arg?.checkint() ?: return LuaValue.NIL))
         })
+        world.set("equipped_gear", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? = treeToLua(worldView.equippedGear(arg?.checkjstring() ?: return LuaValue.NIL))
+        })
 
         world.set("get_state", object : OneArgFunction() {
             override fun call(arg: LuaValue?): LuaValue? {
@@ -705,6 +708,12 @@ object LuakSandbox {
         world.set("set_run_seed", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 effectsOut.add(ScriptEffect.SetRunSeed(args.checkjstring(1), args.checklong(2)))
+                return LuaValue.NIL
+            }
+        })
+        world.set("upgrade_gear", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                effectsOut.add(ScriptEffect.UpgradeGear(args.checkjstring(1), args.checkjstring(2), args.checkjstring(3)))
                 return LuaValue.NIL
             }
         })
