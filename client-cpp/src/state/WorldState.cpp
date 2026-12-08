@@ -540,6 +540,16 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 if (auto nit = npcs.find(msg.casterEntityId); nit != npcs.end()) {
                     nit->second.attackStartMs = nowMs;
                     nit->second.attackUntilMs = nowMs + 340ULL;
+                    const float dx = static_cast<float>(msg.tileX) - nit->second.visX;
+                    const float dy = static_cast<float>(msg.tileY) - nit->second.visY;
+                    if (std::abs(dx) > 0.1f || std::abs(dy) > 0.1f) {
+                        if (std::abs(dx) >= std::abs(dy)) {
+                            nit->second.direction = (dx >= 0.0f) ? protocol::Direction::RIGHT : protocol::Direction::LEFT;
+                        } else {
+                            nit->second.direction = (dy >= 0.0f) ? protocol::Direction::DOWN : protocol::Direction::UP;
+                        }
+                    }
+                    spawnBurst(nit->second.visX + 0.5f, nit->second.visY + 0.45f, 5, 165, 243, 252, 2.0f, 0.25f, 2.5f, 2.5f, true, true);
                 }
             }
             if ((msg.mapId == 0 || msg.mapId == activeMapId) && msg.animationId > 0) {

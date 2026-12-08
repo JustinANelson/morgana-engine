@@ -174,6 +174,13 @@ struct MapProjectile {
     float remainingPixels = 0.0f;
 };
 
+struct RolledAffix {
+    std::string id;
+    std::string stat;
+    std::string statId;
+    int value = 0;
+};
+
 struct InventorySlot {
     int itemId = 0;
     int amount = 1;
@@ -181,6 +188,7 @@ struct InventorySlot {
     std::string rarity;
     int compositionPoints = 0;
     std::vector<int> sockets;
+    std::vector<RolledAffix> affixes;
 };
 
 struct HotbarSlot {

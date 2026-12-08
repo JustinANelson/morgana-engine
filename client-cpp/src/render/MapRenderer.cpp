@@ -1382,9 +1382,26 @@ void MapRenderer::renderFlat(
             );
         } else if (SDL_Texture* tex = getOrComposeEntityFrame(spriteProfile, *e, col)) {
             if (e->isGhost) SDL_SetTextureAlphaMod(tex, 125);
+            float lungeX = 0.0f;
+            float lungeY = 0.0f;
+            if (e->attacking) {
+                const std::uint64_t atkElapsed = (nowMs >= e->attackStartMs) ? (nowMs - e->attackStartMs) : 0ULL;
+                const float atkProg = std::clamp(static_cast<float>(atkElapsed) / 260.0f, 0.0f, 1.0f);
+                if (atkProg < 1.0f) {
+                    const float lunge = std::sin(atkProg * 3.1415926f) * 8.0f;
+                    switch (protocol::primaryCardinal(e->direction)) {
+                        case protocol::Direction::RIGHT: lungeX = lunge; break;
+                        case protocol::Direction::LEFT:  lungeX = -lunge; break;
+                        case protocol::Direction::DOWN:  lungeY = lunge; break;
+                        case protocol::Direction::UP:    lungeY = -lunge; break;
+                        default: break;
+                    }
+                    lungeY -= std::sin(atkProg * 3.1415926f) * 2.5f;
+                }
+            }
             SDL_FRect dst{
-                std::round((footX - cw * 0.5f + e->hitRecoilX) * scale),
-                std::round((footY - ch + e->hitRecoilY) * scale),
+                std::round((footX - cw * 0.5f + e->hitRecoilX + lungeX) * scale),
+                std::round((footY - ch + e->hitRecoilY + lungeY) * scale),
                 cw * scale,
                 ch * scale
             };
@@ -1501,9 +1518,9 @@ void MapRenderer::renderFlat(
                     case protocol::Direction::UP:    baseAng = -1.5707963f; break;
                     default: break;
                 }
-                const float cx = (footX + std::cos(baseAng) * 6.0f) * scale;
-                const float cy = (footY - 14.0f + std::sin(baseAng) * 6.0f) * scale;
-                const float rOuter = (15.0f + prog * 5.0f) * scale;
+                const float cx = (footX + std::cos(baseAng) * 8.0f) * scale;
+                const float cy = (footY - 24.0f + std::sin(baseAng) * 8.0f) * scale;
+                const float rOuter = (22.0f + prog * 8.0f) * scale;
                 const float sweep = 1.85f;
                 const float headAng = baseAng - sweep * 0.5f + sweep * prog;
                 const float tailAng = headAng - 1.05f * (1.0f - prog * 0.35f);

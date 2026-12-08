@@ -6929,10 +6929,22 @@ struct AppContext {
                             if (eqIt == worldState.equipped.end() && cmpSlot == "MAIN_HAND") {
                                 eqIt = worldState.equipped.find("WEAPON");
                             }
+                            auto totalAtk = [](const world::ItemSummary& d, const protocol::InventorySlot& sl) {
+                                int v = d.attackDamage;
+                                for (const auto& fa : d.fixedAffixes) if (fa.stat == "ATTACK_DAMAGE") v += fa.value;
+                                for (const auto& ra : sl.affixes) if (ra.stat == "ATTACK_DAMAGE") v += ra.value;
+                                return v;
+                            };
+                            auto totalDef = [](const world::ItemSummary& d, const protocol::InventorySlot& sl) {
+                                int v = d.armorDefense;
+                                for (const auto& fa : d.fixedAffixes) if (fa.stat == "ARMOR_DEFENSE") v += fa.value;
+                                for (const auto& ra : sl.affixes) if (ra.stat == "ARMOR_DEFENSE") v += ra.value;
+                                return v;
+                            };
                             if (eqIt != worldState.equipped.end() && eqIt->second.itemId > 0) {
                                 if (auto eqDefIt = itemCatalog.find(eqIt->second.itemId); eqDefIt != itemCatalog.end()) {
-                                    eqAtk = eqDefIt->second.attackDamage;
-                                    eqDef = eqDefIt->second.armorDefense;
+                                    eqAtk = totalAtk(eqDefIt->second, eqIt->second);
+                                    eqDef = totalDef(eqDefIt->second, eqIt->second);
                                     hasEquippedMatch = true;
                                 }
                             }
@@ -6940,14 +6952,15 @@ struct AppContext {
 
                         struct StatLine { std::string text; Uint8 r; Uint8 g; Uint8 b; };
                         std::vector<StatLine> statLines;
-                        if (!tipSlot.rarity.empty() && tipSlot.rarity != "normal") {
+                        if (!tipSlot.rarity.empty() && tipSlot.rarity != "normal" && tipSlot.rarity != "common") {
                             std::string rLabel = tipSlot.rarity;
                             rLabel[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(rLabel[0])));
                             Uint8 rr = 229, rg = 231, rb = 235;
                             if (tipSlot.rarity == "refined" || tipSlot.rarity == "magic") { rr = 96; rg = 165; rb = 250; }
-                            else if (tipSlot.rarity == "unique") { rr = 192; rg = 132; rb = 252; }
+                            else if (tipSlot.rarity == "rare" || tipSlot.rarity == "super" || tipSlot.rarity == "legendary") { rr = 250; rg = 204; rb = 21; }
+                            else if (tipSlot.rarity == "relic") { rr = 251; rg = 146; rb = 60; }
+                            else if (tipSlot.rarity == "unique" || tipSlot.rarity == "epic") { rr = 192; rg = 132; rb = 252; }
                             else if (tipSlot.rarity == "elite") { rr = 239; rg = 68; rb = 68; }
-                            else if (tipSlot.rarity == "super" || tipSlot.rarity == "legendary") { rr = 250; rg = 204; rb = 21; }
                             statLines.push_back({"Quality: " + rLabel, rr, rg, rb});
                         }
                         if (tipSlot.compositionPoints > 0) {
@@ -6976,11 +6989,21 @@ struct AppContext {
                         if (isEquippableItem(def) && !classReqSatisfied(def)) {
                             statLines.push_back({"Cannot equip (Class)", 255, 115, 115});
                         }
-                        if (def.attackDamage > 0 || (hasEquippedMatch && eqAtk > 0)) {
-                            std::string s = "ATK " + std::to_string(def.attackDamage);
+                        int itemAtk = def.attackDamage;
+                        int itemDef = def.armorDefense;
+                        for (const auto& fa : def.fixedAffixes) {
+                            if (fa.stat == "ATTACK_DAMAGE") itemAtk += fa.value;
+                            else if (fa.stat == "ARMOR_DEFENSE") itemDef += fa.value;
+                        }
+                        for (const auto& ra : tipSlot.affixes) {
+                            if (ra.stat == "ATTACK_DAMAGE") itemAtk += ra.value;
+                            else if (ra.stat == "ARMOR_DEFENSE") itemDef += ra.value;
+                        }
+                        if (itemAtk > 0 || (hasEquippedMatch && eqAtk > 0)) {
+                            std::string s = "ATK " + std::to_string(itemAtk);
                             Uint8 sr = 235, sg = 240, sb = 250;
-                            if (hasEquippedMatch && def.attackDamage != eqAtk) {
-                                const int d = def.attackDamage - eqAtk;
+                            if (hasEquippedMatch && itemAtk != eqAtk) {
+                                const int d = itemAtk - eqAtk;
                                 s += (d > 0 ? " (+" : " (") + std::to_string(d) + ")";
                                 sr = (d > 0) ? (colorblindPalette ? 96 : 120) : (colorblindPalette ? 245 : 255);
                                 sg = (d > 0) ? (colorblindPalette ? 205 : 245) : (colorblindPalette ? 140 : 120);
@@ -6988,11 +7011,11 @@ struct AppContext {
                             }
                             statLines.push_back({s, sr, sg, sb});
                         }
-                        if (def.armorDefense > 0 || (hasEquippedMatch && eqDef > 0)) {
-                            std::string s = "DEF " + std::to_string(def.armorDefense);
+                        if (itemDef > 0 || (hasEquippedMatch && eqDef > 0)) {
+                            std::string s = "DEF " + std::to_string(itemDef);
                             Uint8 sr = 235, sg = 240, sb = 250;
-                            if (hasEquippedMatch && def.armorDefense != eqDef) {
-                                const int d = def.armorDefense - eqDef;
+                            if (hasEquippedMatch && itemDef != eqDef) {
+                                const int d = itemDef - eqDef;
                                 s += (d > 0 ? " (+" : " (") + std::to_string(d) + ")";
                                 sr = (d > 0) ? (colorblindPalette ? 96 : 120) : (colorblindPalette ? 245 : 255);
                                 sg = (d > 0) ? (colorblindPalette ? 205 : 245) : (colorblindPalette ? 140 : 120);
@@ -7000,32 +7023,39 @@ struct AppContext {
                             }
                             statLines.push_back({s, sr, sg, sb});
                         }
-                        int bonusCount = 0;
+                        auto upperId = [](std::string s) {
+                            for (char& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+                            return s;
+                        };
                         for (const auto& [ak, av] : def.attributeBonuses) {
-                            if (av == 0 || bonusCount >= 3) continue;
-                            statLines.push_back({(av > 0 ? "+" : "") + std::to_string(av) + " " + ak, 150, 220, 255});
-                            ++bonusCount;
+                            if (av == 0) continue;
+                            statLines.push_back({(av > 0 ? "+" : "") + std::to_string(av) + " " + upperId(ak), 150, 220, 255});
                         }
                         for (const auto& [vk, vv] : def.vitalMaxBonuses) {
-                            if (vv == 0 || bonusCount >= 3) continue;
-                            statLines.push_back({(vv > 0 ? "+" : "") + std::to_string(vv) + " Max " + vk, 150, 240, 195});
-                            ++bonusCount;
+                            if (vv == 0) continue;
+                            statLines.push_back({(vv > 0 ? "+" : "") + std::to_string(vv) + " Max " + upperId(vk), 150, 240, 195});
                         }
                         if (def.unique) statLines.push_back({"Boss Unique (no sockets)", 251, 146, 60});
-                        for (const auto& fa : def.fixedAffixes) {
-                            const std::string sign = fa.value > 0 ? "+" : "";
+                        auto formatAffix = [&](const std::string& stat, const std::string& statId, int value) -> std::string {
+                            const std::string sign = value > 0 ? "+" : "";
                             auto pctBp = [](int bp) { const int whole = bp / 100, frac = std::abs(bp % 100) / 10; return std::to_string(whole) + (frac ? "." + std::to_string(frac) : ""); };
-                            std::string line;
-                            if (fa.stat == "CRIT_CHANCE_BP") line = sign + pctBp(fa.value) + "% Crit";
-                            else if (fa.stat == "DODGE_CHANCE_BP") line = sign + pctBp(fa.value) + "% Dodge";
-                            else if (fa.stat == "LIFE_LEECH_PERCENT") line = sign + std::to_string(fa.value) + "% Life Leech";
-                            else if (fa.stat == "MAGIC_FIND_PERCENT") line = sign + std::to_string(fa.value) + "% Magic Find";
-                            else if (fa.stat == "ATTRIBUTE") line = sign + std::to_string(fa.value) + " " + fa.statId;
-                            else if (fa.stat == "VITAL_MAX") line = sign + std::to_string(fa.value) + " Max " + fa.statId;
-                            else if (fa.stat == "ATTACK_DAMAGE") line = sign + std::to_string(fa.value) + " ATK";
-                            else if (fa.stat == "ARMOR_DEFENSE") line = sign + std::to_string(fa.value) + " DEF";
-                            else continue;
-                            statLines.push_back({line, 253, 186, 116});
+                            if (stat == "CRIT_CHANCE_BP") return sign + pctBp(value) + "% Crit";
+                            if (stat == "DODGE_CHANCE_BP") return sign + pctBp(value) + "% Dodge";
+                            if (stat == "LIFE_LEECH_PERCENT") return sign + std::to_string(value) + "% Life Leech";
+                            if (stat == "MAGIC_FIND_PERCENT") return sign + std::to_string(value) + "% Magic Find";
+                            if (stat == "ATTRIBUTE") return sign + std::to_string(value) + " " + upperId(statId);
+                            if (stat == "VITAL_MAX") return sign + std::to_string(value) + " Max " + upperId(statId);
+                            if (stat == "ATTACK_DAMAGE") return sign + std::to_string(value) + " ATK";
+                            if (stat == "ARMOR_DEFENSE") return sign + std::to_string(value) + " DEF";
+                            return "";
+                        };
+                        for (const auto& fa : def.fixedAffixes) {
+                            const std::string line = formatAffix(fa.stat, fa.statId, fa.value);
+                            if (!line.empty()) statLines.push_back({line, 253, 186, 116});
+                        }
+                        for (const auto& ra : tipSlot.affixes) {
+                            const std::string line = formatAffix(ra.stat, ra.statId, ra.value);
+                            if (!line.empty()) statLines.push_back({line, 125, 211, 252});
                         }
 
                         std::vector<std::string> descLines;

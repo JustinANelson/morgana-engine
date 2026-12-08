@@ -764,8 +764,22 @@ ServerPacket decodeServerJson(const std::string& payload) {
                 slot.amount = js.value("amount", 1);
                 slot.plus = js.value("plus", 0);
                 slot.compositionPoints = js.value("compositionPoints", 0);
-                if (js.contains("rolls") && js["rolls"].is_object() && js["rolls"].contains("rarity") && js["rolls"]["rarity"].is_string()) {
-                    slot.rarity = js["rolls"]["rarity"].get<std::string>();
+                if (js.contains("rolls") && js["rolls"].is_object()) {
+                    const auto& jr = js["rolls"];
+                    if (jr.contains("rarity") && jr["rarity"].is_string()) {
+                        slot.rarity = jr["rarity"].get<std::string>();
+                    }
+                    if (jr.contains("affixes") && jr["affixes"].is_array()) {
+                        for (const auto& ja : jr["affixes"]) {
+                            if (!ja.is_object()) continue;
+                            RolledAffix ra;
+                            ra.id = ja.value("id", "");
+                            ra.stat = ja.value("stat", "");
+                            ra.statId = ja.value("statId", "");
+                            ra.value = ja.value("value", 0);
+                            if (!ra.stat.empty() && ra.value != 0) slot.affixes.push_back(std::move(ra));
+                        }
+                    }
                 }
                 if (js.contains("sockets") && js["sockets"].is_array()) {
                     for (const auto& jso : js["sockets"]) {
@@ -852,11 +866,7 @@ ServerPacket decodeServerJson(const std::string& payload) {
                 c["bank"].contains("slots") && c["bank"]["slots"].is_array()) {
                 for (const auto& js : c["bank"]["slots"]) {
                     if (js.is_object()) {
-                        InventorySlot slot;
-                        slot.itemId = js.value("itemId", 0);
-                        slot.amount = js.value("amount", 1);
-                        slot.plus = js.value("plus", 0);
-                        p.bankSlots.push_back(slot);
+                        p.bankSlots.push_back(parseInvSlot(js));
                     } else {
                         p.bankSlots.push_back(std::nullopt);
                     }
