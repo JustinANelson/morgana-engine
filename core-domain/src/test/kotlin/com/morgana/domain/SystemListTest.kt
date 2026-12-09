@@ -77,7 +77,7 @@ class SystemListTest {
         assertEquals(4, keys.count { it == "luaPlugins" }, "the Lua plugins system is four objects: the system, its warp router and a tick participant per stage")
         assertTrue(keys.all { OptionalModule.fromConfigKey(it) != null }, "each key is an OptionalModule, so server.json and the F1 panel know it")
         assertEquals(
-            setOf("rebirth", "promotion", "arena", "runLifecycle", "boons", "skillTrees", "guildWar", "pets", "companions", "stalls", "durability", "gearUpgrades", "respec", "guildDonations", "threat", "bossEncounters", "instancing", "scheduler", "worldState", "territory", "combatStance", "luaPlugins"),
+            setOf("rebirth", "promotion", "arena", "runLifecycle", "boons", "skillTrees", "guildWar", "pets", "companions", "stalls", "durability", "gearUpgrades", "respec", "guildDonations", "threat", "bossEncounters", "instancing", "scheduler", "worldState", "territory", "combatStance", "grapple", "luaPlugins"),
             keys.toSet()
         )
     }

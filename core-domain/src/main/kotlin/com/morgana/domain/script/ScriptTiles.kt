@@ -92,11 +92,12 @@ object ScriptTileAttributes {
         is TileAttribute.SoundEmitter -> "sound_emitter"
         is TileAttribute.ZGateway -> "z_gateway"
         is TileAttribute.ZBlock -> "z_block"
+        TileAttribute.GrappleAnchor -> "grapple_anchor"
     }
 
     fun toTree(attribute: TileAttribute): Map<String, Any?> {
         val fields: Map<String, Any?> = when (attribute) {
-            TileAttribute.None, TileAttribute.Blocked, TileAttribute.NpcAvoid, TileAttribute.BankTile -> emptyMap()
+            TileAttribute.None, TileAttribute.Blocked, TileAttribute.NpcAvoid, TileAttribute.BankTile, TileAttribute.GrappleAnchor -> emptyMap()
             is TileAttribute.DirectionalBlock -> mapOf(
                 "blockUp" to attribute.blockUp, "blockDown" to attribute.blockDown,
                 "blockLeft" to attribute.blockLeft, "blockRight" to attribute.blockRight
@@ -192,6 +193,7 @@ object ScriptTileAttributes {
             "sound_emitter" -> TileAttribute.SoundEmitter(str("soundId"), int("radiusTiles", 8), int("intervalTicks", 60))
             "z_gateway" -> TileAttribute.ZGateway(int("targetZ", 1), direction("direction", required = false))
             "z_block" -> TileAttribute.ZBlock(int("zLevel", 0))
+            "grapple_anchor" -> TileAttribute.GrappleAnchor
             else -> throw IllegalArgumentException("unknown tile attribute type '$type'")
         }
     }

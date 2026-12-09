@@ -207,6 +207,11 @@ sealed interface TileAttribute {
     data class ZBlock(
         val zLevel: Int = 0
     ) : TileAttribute
+
+    /** Target anchor for grapple / hookshot traversal across blocked gaps. */
+    @Serializable
+    @SerialName("grapple_anchor")
+    data object GrappleAnchor : TileAttribute
 }
 
 /** Who shares one copy of an instanced map. */

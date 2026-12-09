@@ -2,6 +2,7 @@ package com.morgana.domain.sim
 
 import com.morgana.domain.systems.ArenaMatch
 import com.morgana.domain.systems.CombatStanceSystem
+import com.morgana.domain.systems.GrappleSystem
 import com.morgana.domain.systems.SchedulerSystem
 import com.morgana.domain.systems.WorldObjectResult
 import com.morgana.domain.systems.WorldStateSystem
@@ -391,7 +392,7 @@ class WorldSimulation(
         listOf(
             RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem,
             StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
-            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, CombatStanceSystem,
+            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, CombatStanceSystem, GrappleSystem,
             ScriptedWarps, // before instancing: a plugin sees a warp as it was made, and its redirect is routed again
             InstancingSystem,
             ScriptedSystem, // last: the engine's own systems give their opinion before a game's Lua plugins

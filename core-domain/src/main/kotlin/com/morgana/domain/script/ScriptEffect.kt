@@ -164,6 +164,12 @@ sealed interface ScriptEffect {
     ) : ScriptEffect
 
     @Serializable
+    data class GrapplePlayer(
+        val characterId: String,
+        val maxRange: Int = 6
+    ) : ScriptEffect
+
+    @Serializable
     data class SpawnProjectile(
         val mapId: Int,
         val sourceEntityId: String,

@@ -132,6 +132,9 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             checkQuestVisitMap(updated, updated.position.mapId, out)
             fireMapEntryEvents(player.id, out)
         }
+        is ScriptEffect.GrapplePlayer -> {
+            out.addAll(com.morgana.domain.systems.GrappleSystem.grapple(this, effect.characterId, effect.maxRange))
+        }
         is ScriptEffect.ApplyStatus -> {
             val player = players[effect.targetPlayerId] ?: return emptyList()
             val filtered = player.statusEffects.filterNot { it.id == effect.effect.id }

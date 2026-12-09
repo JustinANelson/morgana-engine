@@ -530,6 +530,15 @@ object LuakSandbox {
             }
         })
 
+        world.set("grapple", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val playerId = args.checkjstring(1)
+                val maxRange = args.optint(2, 6)
+                effectsOut.add(ScriptEffect.GrapplePlayer(playerId, maxRange))
+                return LuaValue.NIL
+            }
+        })
+
         // world.spawn_npc(map_id, npc_id, x, y [, { id = "name", variant = "none" | variant id }]): places one NPC (never respawns)
         // and returns its instance id, "spawn-<map_id>-<id>" (id defaults to a fresh number). world.remove_npc(map_id, instance_id).
         var spawnCounter = 0
