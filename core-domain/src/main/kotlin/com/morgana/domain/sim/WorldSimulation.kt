@@ -1,6 +1,7 @@
 package com.morgana.domain.sim
 
 import com.morgana.domain.systems.ArenaMatch
+import com.morgana.domain.systems.BountySystem
 import com.morgana.domain.systems.CombatStanceSystem
 import com.morgana.domain.systems.GrappleSystem
 import com.morgana.domain.systems.SchedulerSystem
@@ -195,6 +196,9 @@ class WorldSimulation(
 
     /** Player stalls by seller character id (see `StallDefinition`); in memory only, a stall closes when its seller leaves. */
     val stalls: MutableMap<String, Stall> = linkedMapOf()
+
+    /** Active player bounties (`characterId -> currency amount`), claimed on PvP kills. */
+    val bounties: MutableMap<String, Long> = linkedMapOf()
 
     /** Active dungeon runs keyed by instance owner key (`party:<id>` or `solo:<charId>`). Not saved; hashed when non-empty. */
     val activeRuns: MutableMap<String, com.morgana.domain.game.DungeonRunState> = linkedMapOf()
@@ -392,7 +396,7 @@ class WorldSimulation(
         listOf(
             RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem,
             StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
-            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, CombatStanceSystem, GrappleSystem,
+            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, CombatStanceSystem, GrappleSystem, BountySystem,
             ScriptedWarps, // before instancing: a plugin sees a warp as it was made, and its redirect is routed again
             InstancingSystem,
             ScriptedSystem, // last: the engine's own systems give their opinion before a game's Lua plugins

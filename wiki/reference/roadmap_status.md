@@ -143,7 +143,7 @@ Gaps identified by comparing Morgana's README, wiki, roadmap, tile attributes, a
 **Recommended first three (self-contained optional modules):**
 - [x] **M** **Z-levels / bridges**: walkable height layers so characters can walk both over and under bridges (beyond the existing six visual layers and roof fade), enabling multi-level towns and dungeons. *(Done 2026-12-09: `OptionalModule.Z_LEVELS`, `WorldPosition.zLevel`, `TileAttribute.ZGateway`/`ZBlock`, bridge-layer rendering in `client-cpp`.)*
 - [x] **M** **Grapple / hookshot traversal**: pulls characters across blocked-tile gaps, complementing `SLIDE` tiles for dungeon exploration. *(Done 2026-12-09: `OptionalModule.GRAPPLE`, `TileAttribute.GrappleAnchor`, `GrappleSystem`, `/grapple`, and `world.grapple` Lua effect.)*
-- [ ] **M** **Bounties**: player bounty board pairing with `OPEN_PVP` maps and `COMBAT_STANCE`.
+- [x] **M** **Bounties**: player bounty board pairing with `OPEN_PVP` maps and `COMBAT_STANCE`. *(Done 2026-12-09: `OptionalModule.BOUNTIES`, `BountySystem`, `/bounty` board/check/set, and PvP kill payouts.)*
 
 ### Worth building
 - [ ] **M** **Bag items**: container items carried in inventory (and storable in the bank) so extra inventory space can be earned.

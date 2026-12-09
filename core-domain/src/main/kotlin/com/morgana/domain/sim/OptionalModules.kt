@@ -80,7 +80,8 @@ enum class OptionalModule(
     COMBAT_STANCE("combatStance", "Combat stance", "A SAFE / PvE / PvP stance each character chooses (/stance), with per-map permission, arming and disarming times, and forced PvP in an attack window (needs combatStance in the game rules).", setOf(SystemTags.SURVIVAL, SystemTags.RPG)),
     SCHEDULER("scheduler", "Scheduler", "Real-world-time events: weekly resets, daily bonuses, timed windows with advance warnings in chat and for Lua plugins (needs schedules in the game rules).", setOf(SystemTags.SURVIVAL, SystemTags.RPG, SystemTags.ROLEPLAY)),
     Z_LEVELS("zLevels", "Z-levels and bridges", "Walkable height layers so characters can cross both over and under bridges.", setOf(SystemTags.RPG, SystemTags.ROGUELIKE, SystemTags.ROLEPLAY)),
-    GRAPPLE("grapple", "Grapple and hookshot", "Pulls characters across gaps of blocked tiles to grapple anchor tiles.", setOf(SystemTags.RPG, SystemTags.ROGUELIKE));
+    GRAPPLE("grapple", "Grapple and hookshot", "Pulls characters across gaps of blocked tiles to grapple anchor tiles.", setOf(SystemTags.RPG, SystemTags.ROGUELIKE)),
+    BOUNTIES("bounties", "Player bounties", "Place and claim currency bounties on players in PvP (/bounty).", setOf(SystemTags.RPG, SystemTags.SURVIVAL));
 
     companion object {
         fun fromConfigKey(key: String): OptionalModule? = entries.firstOrNull { it.configKey == key }

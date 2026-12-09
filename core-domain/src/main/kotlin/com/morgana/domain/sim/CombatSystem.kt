@@ -134,7 +134,7 @@ internal fun WorldSimulation.tickProjectiles(out: MutableList<WorldSimulationEve
                     )
                     updated = afterStruck(updated, out)
                     if (!updated.isAlive(lifeId)) {
-                        updated = handlePlayerDeath(updated, map, out)
+                        updated = handlePlayerDeath(updated, map, out, if (proj.isFromPlayer) proj.sourceEntityId else null)
                     }
                     players[updated.id] = updated
                     out.add(WorldSimulationEvent.CharacterUpdated(updated))
@@ -1782,7 +1782,7 @@ internal fun WorldSimulation.applyPvpDamage(
             players[updatedAttacker.id] = updatedAttacker
             out.add(WorldSimulationEvent.CharacterUpdated(updatedAttacker))
         }
-        updatedDefender = handlePlayerDeath(updatedDefender, map, out)
+        updatedDefender = handlePlayerDeath(updatedDefender, map, out, attacker.id)
     }
 
     players[updatedDefender.id] = updatedDefender
@@ -1792,10 +1792,14 @@ internal fun WorldSimulation.applyPvpDamage(
 internal fun WorldSimulation.handlePlayerDeath(
     player: CharacterState,
     map: MapDefinition?,
-    out: MutableList<WorldSimulationEvent>
+    out: MutableList<WorldSimulationEvent>,
+    killerPlayerId: String? = null
 ): CharacterState {
     // Falling in an arena match costs nothing: the player leaves the fight with full life (see ArenaSystem).
     arbitratedDeath(player, out)?.let { return it }
+    if (killerPlayerId != null && killerPlayerId != player.id && modules.isEnabled(OptionalModule.BOUNTIES)) {
+        com.morgana.domain.systems.BountySystem.onPlayerKilled(this, killerPlayerId, player, out)
+    }
     val oldMapId = player.position.mapId
     interruptActivities(player.id, out)
     var currentInv = player.inventory

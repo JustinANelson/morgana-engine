@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+* **Feature** - **Player bounties optional module** (`core-domain`): added `OptionalModule.BOUNTIES` (`bounties`), `BountySystem` (`/bounty [board | check <player> | set <player> <amount>]`), `WorldSimulation.bounties`, and PvP kill bounty claims in `CombatSystem.handlePlayerDeath`. Test: `BountySystemTest`.
+
 * **Feature** - **Grapple / hookshot traversal optional module** (`core-domain`, `script-luak`): added `OptionalModule.GRAPPLE` (`grapple`), `TileAttribute.GrappleAnchor` (`grapple_anchor`), `GrappleSystem` (`/grapple [range]`, pulling across blocked gaps with `TETHER` FX and landing on the anchor or the tile before a blocked post), and `world.grapple(player_id, [max_range])` (`ScriptEffect.GrapplePlayer`). Test: `GrappleSystemTest`.
 
 * **Feature** - **Z-levels / bridges optional module** (`core-domain`, `client-cpp`): added `OptionalModule.Z_LEVELS` (`zLevels`), `WorldPosition.zLevel`, `TileAttribute.ZGateway` (`z_gateway`) and `TileAttribute.ZBlock` (`z_block`), per-layer traversal and elevated NPC bypass in `MovementSystem`, and `FRINGE_1` bridge-deck sorting in `MapRenderer.cpp` (`zLevel == 0` under `FRINGE_1`, `zLevel >= 1` over `FRINGE_1` and under `FRINGE_2`). Tests: `ZLevelsTest`, `morgana_core_tests`.
