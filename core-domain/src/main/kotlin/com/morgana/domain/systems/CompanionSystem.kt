@@ -89,16 +89,26 @@ private fun WorldSimulation.placeCompanion(owner: CharacterState, def: NpcDefini
     val spot = ring.map { (dx, dy) -> ox + dx to oy + dy }.firstOrNull { (x, y) ->
         map.isInBounds(x, y) && map.getCell(x, y)?.isBlocked != true && list.none { it.isAlive && it.tileX == x && it.tileY == y }
     } ?: (ox to oy)
+    val compLevel = (owner.variables["comp_lv_${def.id - 10}"] ?: owner.level).coerceIn(1, 99)
+    val baseVitals = spawnVitalsForNpc(def, null)
+    val scaledVitals = if (compLevel > 1) {
+        val v = baseVitals[game.lifeVitalId]
+        if (v != null) {
+            val scaledMax = v.max + (compLevel - 1) * 28
+            baseVitals + (game.lifeVitalId to VitalState(scaledMax, scaledMax))
+        } else baseVitals
+    } else baseVitals
     val c = MapNpcInstance(
         instanceId = companionInstanceId(owner.id, def.id), spawnSlotIndex = -1, npcId = def.id, mapId = map.id,
         tileX = spot.first, tileY = spot.second, homeX = spot.first, homeY = spot.second,
-        vitals = spawnVitalsForNpc(def, null), ownerId = owner.id, direction = owner.position.direction
+        vitals = scaledVitals, ownerId = owner.id, direction = owner.position.direction
     )
     list.add(c)
     out.add(WorldSimulationEvent.NpcUpdated(c))
 }
 
 private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcInstance, def: NpcDefinition, map: MapDefinition, out: MutableList<WorldSimulationEvent>) {
+    if (!start.isAlive) return
     val traits = def.companion ?: return
     val list = mapNpcs[start.mapId] ?: return
     var me = start
