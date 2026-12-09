@@ -231,6 +231,12 @@ static bool isBlockingAttribute(const nlohmann::json& attr) {
     return type == "blocked" || type == "resource_node";
 }
 
+static bool isWarpAttribute(const nlohmann::json& attr) {
+    if (!attr.is_object()) return false;
+    const std::string type = attr.value("pkt", attr.value("_type", attr.value("type", "none")));
+    return type == "warp";
+}
+
 /**
  * The glow of a `light_source` tile attribute ([attr], on the tile at [x], [y]; its radius in pixels over [tileSize]),
  * or nothing for any other attribute. Missing fields take the server's defaults (the wire leaves defaults out).
@@ -273,9 +279,15 @@ static MapCell parseCell(const nlohmann::json& cj) {
             if (ls.contains(kLayers[i])) cell.layers[i] = parseTileRef(ls[kLayers[i]]);
         }
     }
-    if (cj.contains("attribute")) cell.blocked = isBlockingAttribute(cj["attribute"]);
+    if (cj.contains("attribute")) {
+        cell.blocked = isBlockingAttribute(cj["attribute"]);
+        cell.isWarp = isWarpAttribute(cj["attribute"]);
+    }
     if (cj.contains("extraAttributes") && cj["extraAttributes"].is_array()) {
-        for (const auto& extra : cj["extraAttributes"]) cell.blocked = cell.blocked || isBlockingAttribute(extra);
+        for (const auto& extra : cj["extraAttributes"]) {
+            cell.blocked = cell.blocked || isBlockingAttribute(extra);
+            cell.isWarp = cell.isWarp || isWarpAttribute(extra);
+        }
     }
     return cell;
 }
@@ -442,14 +454,19 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
         }
 
         std::vector<bool> attrBlocked;
+        std::vector<bool> attrWarp;
         if (tiles.contains("attributes") && tiles["attributes"].is_array()) {
             attrBlocked.reserve(tiles["attributes"].size());
+            attrWarp.reserve(tiles["attributes"].size());
             for (const auto& attr : tiles["attributes"]) {
                 bool blk = false;
+                bool wrp = false;
                 if (attr.is_object()) {
                     blk = isBlockingAttribute(attr);
+                    wrp = isWarpAttribute(attr);
                 }
                 attrBlocked.push_back(blk);
+                attrWarp.push_back(wrp);
             }
         }
 
@@ -466,22 +483,22 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
                     const std::size_t end = (comma == std::string::npos) ? rowStr.size() : comma;
                     const std::string token = rowStr.substr(pos, end - pos);
                     bool cellBlocked = false;
+                    bool cellWarp = false;
                     std::size_t tpos = 0;
                     while (tpos <= token.size()) {
                         const std::size_t plus = token.find('+', tpos);
                         const std::size_t tend = (plus == std::string::npos) ? token.size() : plus;
                         const int aIdx = std::atoi(token.substr(tpos, tend - tpos).c_str());
-                        if (aIdx >= 1 && static_cast<std::size_t>(aIdx) <= attrBlocked.size() &&
-                            attrBlocked[static_cast<std::size_t>(aIdx - 1)]) {
-                            cellBlocked = true;
-                            break;
+                        if (aIdx >= 1 && static_cast<std::size_t>(aIdx) <= attrBlocked.size()) {
+                            if (attrBlocked[static_cast<std::size_t>(aIdx - 1)]) cellBlocked = true;
+                            if (attrWarp[static_cast<std::size_t>(aIdx - 1)]) cellWarp = true;
                         }
                         if (plus == std::string::npos) break;
                         tpos = plus + 1;
                     }
-                    if (cellBlocked) {
-                        out.cells[static_cast<std::size_t>(y * out.width + x)].blocked = true;
-                    }
+                    auto& dstCell = out.cells[static_cast<std::size_t>(y * out.width + x)];
+                    if (cellBlocked) dstCell.blocked = true;
+                    if (cellWarp) dstCell.isWarp = true;
                     ++x;
                     if (comma == std::string::npos) break;
                     pos = comma + 1;

@@ -109,6 +109,7 @@ enum class MapLayer : int {
 struct MapCell {
     std::array<std::optional<TileRef>, 5> layers;
     bool blocked = false;
+    bool isWarp = false;
     bool operator==(const MapCell&) const = default;
 };
 

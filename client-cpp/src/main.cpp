@@ -51,6 +51,7 @@
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 using namespace morgana;
@@ -369,6 +370,7 @@ struct AppContext {
     std::string selectedTargetId;
     int craftScrollOffset = 0;
     std::unordered_map<int, SDL_Texture*> minimapTextures;
+    std::unordered_map<int, std::unordered_set<int>> discoveredWarps;
     std::unordered_map<int, SDL_Texture*> partyPortraitTextures;
 
     std::optional<protocol::CharacterAppearanceCatalog> appearanceCatalog;
@@ -467,6 +469,7 @@ struct AppContext {
             if (tex) SDL_DestroyTexture(tex);
         }
         minimapTextures.clear();
+        discoveredWarps.clear();
         for (auto& [_, tex] : partyPortraitTextures) {
             if (tex) SDL_DestroyTexture(tex);
         }
@@ -7642,9 +7645,43 @@ struct AppContext {
                         SDL_RenderLine(renderer, x1, y1, x1, y1 - bLen);
                     }
 
+                    const bool hideDistant = onCombatMap();
+                    auto rvit = worldState.variables.find("radar_map_id");
+                    const bool mapRevealed = (rvit != worldState.variables.end() && rvit->second == map.id);
+                    constexpr float kDetectRadius = 9.0f;
+
+                    // Discovered stairs / warps on combat maps stay marked on the minimap once seen or revealed by Radar Pulse
+                    if (hideDistant) {
+                        auto& seen = discoveredWarps[map.id];
+                        for (int wy = 0; wy < map.height; ++wy) {
+                            for (int wx = 0; wx < map.width; ++wx) {
+                                const auto* cell = map.cellAt(wx, wy);
+                                if (!cell || !cell->isWarp) continue;
+                                if (mapRevealed || std::hypot(static_cast<float>(wx) - localTileX, static_cast<float>(wy) - localTileY) <= kDetectRadius) {
+                                    seen.insert(wy * map.width + wx);
+                                }
+                            }
+                        }
+                        for (int idx : seen) {
+                            const int wx = idx % map.width;
+                            const int wy = idx / map.width;
+                            auto [sx, sy] = toMm(static_cast<float>(wx) + 0.5f, static_cast<float>(wy) + 0.5f);
+                            SDL_SetRenderDrawColor(renderer, 56, 189, 248, 255);
+                            SDL_FRect outer{sx - 3.0f, sy - 3.0f, 6.0f, 6.0f};
+                            SDL_RenderFillRect(renderer, &outer);
+                            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+                            SDL_FRect inner{sx - 1.5f, sy - 1.5f, 3.0f, 3.0f};
+                            SDL_RenderFillRect(renderer, &inner);
+                        }
+                    }
+
                     // Resource nodes (on-map + seamless neighbors)
                     for (const auto& [_, res] : renderResources) {
                         if (res.depleted) continue;
+                        if (hideDistant && !mapRevealed &&
+                            std::hypot(static_cast<float>(res.tileX) - localTileX, static_cast<float>(res.tileY) - localTileY) > kDetectRadius) {
+                            continue;
+                        }
                         auto [rx, ry] = toMm(static_cast<float>(res.tileX) + 0.5f, static_cast<float>(res.tileY) + 0.5f);
                         SDL_SetRenderDrawColor(renderer, 90, 210, 125, 220);
                         SDL_FRect rDot{rx - 1.0f, ry - 1.0f, 2.0f, 2.0f};
@@ -7670,6 +7707,11 @@ struct AppContext {
                     };
                     for (const auto& [_, ne] : worldState.npcs) {
                         if (!ne.alive) continue;
+                        const bool isCompanion = ne.instanceId.rfind("companion-", 0) == 0;
+                        if (hideDistant && !mapRevealed && !isCompanion &&
+                            std::hypot(ne.visX - localTileX, ne.visY - localTileY) > kDetectRadius) {
+                            continue;
+                        }
                         drawNpcDot(ne.visX, ne.visY, ne);
                     }
                     for (const auto& sm : worldState.seamMaps) {
