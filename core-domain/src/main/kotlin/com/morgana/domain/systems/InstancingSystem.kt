@@ -47,17 +47,25 @@ object InstancingSystem : WarpRouter, GameSystem {
  */
 internal fun themedFloorTemplate(template: MapDefinition, opener: CharacterState): MapDefinition {
     val g = template.generator ?: return template
-    if (g.themes.isEmpty()) return template
-    val theme = g.themeFor(opener.variables[g.themeVariable] ?: 0) ?: return template
-    return template.copy(
-        generator = g.withTheme(theme),
-        ambientLightHex = theme.ambientLightHex ?: template.ambientLightHex,
-        bgmTrackId = theme.bgmTrackId ?: template.bgmTrackId,
-        weather = theme.weather ?: template.weather,
-        weatherIntensity = theme.weatherIntensity ?: template.weatherIntensity,
-        motes = theme.motes ?: template.motes,
-        grade = theme.grade ?: template.grade
-    )
+    val theme = if (g.themes.isNotEmpty()) g.themeFor(opener.variables[g.themeVariable] ?: 0) else null
+    var result = if (theme != null) {
+        template.copy(
+            generator = g.withTheme(theme),
+            ambientLightHex = theme.ambientLightHex ?: template.ambientLightHex,
+            bgmTrackId = theme.bgmTrackId ?: template.bgmTrackId,
+            weather = theme.weather ?: template.weather,
+            weatherIntensity = theme.weatherIntensity ?: template.weatherIntensity,
+            motes = theme.motes ?: template.motes,
+            grade = theme.grade ?: template.grade
+        )
+    } else {
+        template
+    }
+    val tg = result.generator ?: return result
+    if (tg.bonusLootVariable.isNotBlank() && (opener.variables[tg.bonusLootVariable] ?: 0) > 0 && tg.bonusLootMax > 0) {
+        result = result.copy(generator = tg.copy(lootMin = tg.bonusLootMin, lootMax = tg.bonusLootMax))
+    }
+    return result
 }
 
 /** The difficulty tier the player who opens a copy of [template] gets: what their `tierVariable` asks for, as far as their level allows. */

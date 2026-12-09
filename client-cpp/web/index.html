@@ -644,6 +644,11 @@
       border-color: #67e8f9;
       box-shadow: 0 0 10px rgba(34, 211, 238, 0.45), 0 4px 14px rgba(0, 0, 0, 0.55);
     }
+    #btn-use.ctx-open {
+      background: radial-gradient(circle at 35% 30%, rgba(180, 114, 20, 0.92), rgba(92, 54, 10, 0.94));
+      border-color: #fbbf24;
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.5), 0 4px 14px rgba(0, 0, 0, 0.55);
+    }
     #btn-use.ctx-shop {
       background: radial-gradient(circle at 35% 30%, rgba(168, 124, 28, 0.92), rgba(82, 56, 12, 0.94));
       border-color: #facc15;
@@ -1209,6 +1214,7 @@
         btnUse.style.display = showCtx ? 'flex' : 'none';
         btnUse.classList.toggle('ctx-tgt', contextAction === 'tgt');
         btnUse.classList.toggle('ctx-talk', contextAction === 'talk');
+        btnUse.classList.toggle('ctx-open', contextAction === 'open');
         btnUse.classList.toggle('ctx-shop', contextAction === 'shop');
         btnUse.classList.toggle('ctx-loot', contextAction === 'loot');
         btnUse.classList.toggle('ctx-idle', false);
@@ -1217,7 +1223,7 @@
         if (ctxIco) ctxIco.style.display = contextAction === 'tgt' ? '' : 'none';
         const ctxLbl = btnUse.querySelector('.skill-lbl');
         if (ctxLbl) {
-          const labels = { tgt: 'TGT', talk: 'TALK', shop: 'SHOP', loot: 'LOOT', use: 'USE', idle: 'USE' };
+          const labels = { tgt: 'TGT', talk: 'TALK', open: 'OPEN', shop: 'SHOP', loot: 'LOOT', use: 'USE', idle: 'USE' };
           ctxLbl.textContent = labels[contextAction] || 'USE';
         }
         syncGameMenu(Array.isArray(data.menu) ? data.menu : []);

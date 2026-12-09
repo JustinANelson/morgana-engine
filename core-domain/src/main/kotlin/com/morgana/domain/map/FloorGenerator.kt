@@ -80,6 +80,10 @@ data class FloorGenerator(
     /** Loot piles on the floor. */
     val lootMin: Int = 1,
     val lootMax: Int = 3,
+    /** Optional player variable (> 0) that overrides [lootMin]..[lootMax] with [bonusLootMin]..[bonusLootMax] when set. */
+    val bonusLootVariable: String = "",
+    val bonusLootMin: Int = 0,
+    val bonusLootMax: Int = 0,
     /** Item level of the gear lying on this floor, for games with `loot` rules (deeper floors, better rolls). */
     val itemLevel: Int = 1,
     /**
@@ -557,6 +561,7 @@ object FloorGeneration {
         if (g.decorationChanceBp !in 0..10_000) bad("decorationChanceBp", "decorationChanceBp must be 0..10000")
         if (g.monstersPerRoomMin < 0 || g.monstersPerRoomMax !in g.monstersPerRoomMin..MAX_PER_ROOM) bad("monstersPerRoomMin", "need 0 <= monstersPerRoomMin <= monstersPerRoomMax <= $MAX_PER_ROOM")
         if (g.lootMin < 0 || g.lootMax !in g.lootMin..MAX_LOOT) bad("lootMin", "need 0 <= lootMin <= lootMax <= $MAX_LOOT")
+        if (g.bonusLootMin < 0 || g.bonusLootMax !in g.bonusLootMin..MAX_LOOT) bad("bonusLootMin", "need 0 <= bonusLootMin <= bonusLootMax <= $MAX_LOOT")
         if (g.itemLevel !in 1..LootRules.MAX_ITEM_LEVEL) bad("itemLevel", "itemLevel must be 1..${LootRules.MAX_ITEM_LEVEL} (got ${g.itemLevel})")
         g.decorations.forEachIndexed { i, d -> if (d.weight < 1) bad("decorations/$i/weight", "weight must be at least 1") }
         g.floorVariants.forEachIndexed { i, d -> if (d.weight < 1) bad("floorVariants/$i/weight", "weight must be at least 1") }

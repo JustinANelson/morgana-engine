@@ -829,6 +829,17 @@ struct AppContext {
                 if (d <= 2.6f) {
                     if (auto nit = npcCatalog.find(ne.npcId); nit != npcCatalog.end()) {
                         if (nit->second.behavior == "SHOP" || nit->second.behavior == "SHOPKEEPER" || nit->second.behavior == "VENDOR") return "shop";
+                        std::string lname = nit->second.name;
+                        for (char& ch : lname) {
+                            if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+                        }
+                        auto has = [&](const char* kw) { return lname.find(kw) != std::string::npos; };
+                        if (has("chest") || has("cache") || has("monument") || has("crate") || has("barrel") || has("box") || has("vault")) {
+                            return "open";
+                        }
+                        if (has("shrine") || has("altar") || has("portal") || has("terminal") || has("gate") || has("nullgate") || has("console") || has("pillar") || has("obelisk")) {
+                            return "use";
+                        }
                     }
                     return "talk";
                 }
@@ -9674,6 +9685,8 @@ struct AppContext {
                         rr = glow ? 255 : 240; rg = glow ? 106 : 192; rb = glow ? 90 : 96;
                     } else if (touchCtx == "talk") {
                         lbl = "TALK"; fr = 14; fg = 92; fb = 114; rr = 103; rg = 232; rb = 249;
+                    } else if (touchCtx == "open") {
+                        lbl = "OPEN"; fr = 138; fg = 88; fb = 16; rr = 251; rg = 191; rb = 36;
                     } else if (touchCtx == "shop") {
                         lbl = "SHOP"; fr = 122; fg = 88; fb = 18; rr = 250; rg = 204; rb = 21;
                     } else if (touchCtx == "loot") {
