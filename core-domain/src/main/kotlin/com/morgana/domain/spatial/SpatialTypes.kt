@@ -91,7 +91,8 @@ data class WorldPosition(
     val tileY: Int,
     val pixelX: Float = tileX * DEFAULT_TILE_SIZE.toFloat(),
     val pixelY: Float = tileY * DEFAULT_TILE_SIZE.toFloat(),
-    val direction: Direction = Direction.DOWN
+    val direction: Direction = Direction.DOWN,
+    val zLevel: Int = 0
 ) {
     val tileCoord: TileCoord
         get() = TileCoord(tileX, tileY)
@@ -120,14 +121,22 @@ data class WorldPosition(
     companion object {
         const val DEFAULT_TILE_SIZE: Int = 32
 
-        fun fromTile(mapId: Int, tileX: Int, tileY: Int, direction: Direction = Direction.DOWN, tileSize: Int = DEFAULT_TILE_SIZE): WorldPosition =
+        fun fromTile(
+            mapId: Int,
+            tileX: Int,
+            tileY: Int,
+            direction: Direction = Direction.DOWN,
+            tileSize: Int = DEFAULT_TILE_SIZE,
+            zLevel: Int = 0
+        ): WorldPosition =
             WorldPosition(
                 mapId = mapId,
                 tileX = tileX,
                 tileY = tileY,
                 pixelX = (tileX * tileSize).toFloat(),
                 pixelY = (tileY * tileSize).toFloat(),
-                direction = direction
+                direction = direction,
+                zLevel = zLevel
             )
     }
 }

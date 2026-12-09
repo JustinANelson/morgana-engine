@@ -988,13 +988,11 @@ void MapRenderer::renderFlat(
     const int x1 = std::min(map.width - 1, static_cast<int>(std::ceil((camX + viewWorldW) / ts)) + 1);
     const int y1 = std::min(map.height - 1, static_cast<int>(std::ceil((camY + viewWorldH) / ts)) + 1);
 
-    // FRINGE_1 and FRINGE_2, this map's and its neighbours'. Flat: over the characters, so they walk behind roofs and
-    // canopies. Tilted: the tiles that stand are drawn upright with the characters, and the rest lie on the ground.
-    auto drawFringe = [&]() {
+    // FRINGE_1 and FRINGE_2, this map's and its neighbours'. Flat: FRINGE_1 sits between zLevel==0 (under bridge)
+    // and zLevel>=1 (over bridge), and FRINGE_2 sits over everyone. Tilted: standing props draw upright with characters.
+    auto drawFringeLayer = [&](world::MapLayer fl) {
         const bool fade = extras.hasFocusEntity && standingMap_ == nullptr; // lying on the ground hides nobody
-        drawLayerPass(renderer, map, world::MapLayer::FRINGE_1, x0, x1, y0, y1, camX, camY, scale, nowMs,
-                      fade, extras.focusTileX, extras.focusTileY);
-        drawLayerPass(renderer, map, world::MapLayer::FRINGE_2, x0, x1, y0, y1, camX, camY, scale, nowMs,
+        drawLayerPass(renderer, map, fl, x0, x1, y0, y1, camX, camY, scale, nowMs,
                       fade, extras.focusTileX, extras.focusTileY);
 
         if (extras.neighborMaps) {
@@ -1009,11 +1007,14 @@ void MapRenderer::renderFlat(
                 const int nx1 = std::min(nb.map->width - 1, static_cast<int>(std::ceil((nbCamX + viewWorldW) / nts)) + 1);
                 const int ny1 = std::min(nb.map->height - 1, static_cast<int>(std::ceil((nbCamY + viewWorldH) / nts)) + 1);
                 if (nx0 <= nx1 && ny0 <= ny1) {
-                    drawLayerPass(renderer, *nb.map, world::MapLayer::FRINGE_1, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
-                    drawLayerPass(renderer, *nb.map, world::MapLayer::FRINGE_2, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
+                    drawLayerPass(renderer, *nb.map, fl, nx0, nx1, ny0, ny1, nbCamX, nbCamY, scale, nowMs);
                 }
             }
         }
+    };
+    auto drawFringe = [&]() {
+        drawFringeLayer(world::MapLayer::FRINGE_1);
+        drawFringeLayer(world::MapLayer::FRINGE_2);
     };
 
     if (stages & kStageGround) {
@@ -1237,15 +1238,18 @@ void MapRenderer::renderFlat(
 
     } // ground stage
 
-    if (stages & kStageEntities) {
+    auto drawEntitiesStage = [&](int minZ, int maxZ) {
     float baseScaleX = 1.0f, baseScaleY = 1.0f;
     SDL_GetRenderScale(renderer, &baseScaleX, &baseScaleY);
-    // Y-sort entities back-to-front by tileY
+    // Y-sort entities back-to-front by zLevel then tileY
     std::vector<const RenderEntity*> sorted;
     sorted.reserve(entities.size());
-    for (const auto& e : entities) sorted.push_back(&e);
+    for (const auto& e : entities) {
+        if (e.zLevel >= minZ && e.zLevel <= maxZ) sorted.push_back(&e);
+    }
+    if (sorted.empty() && standingMap_ == nullptr) return;
     std::stable_sort(sorted.begin(), sorted.end(), [](const RenderEntity* a, const RenderEntity* b) {
-        return a->tileY < b->tileY;
+        return a->zLevel != b->zLevel ? (a->zLevel < b->zLevel) : (a->tileY < b->tileY);
     });
 
     const float cw = static_cast<float>(spriteProfile.cellWidth);
@@ -1839,11 +1843,20 @@ void MapRenderer::renderFlat(
         }
         drawMapText(renderer, extras.font, bx, by, ov.e->speechBubble, 248, 250, 255, 255);
     }
-    } // entities stage
+    }; // drawEntitiesStage
+
+    if (stages & kStageEntities) {
+        drawEntitiesStage(0, (standingMap_ == nullptr && (stages & kStageOverlay)) ? 0 : 99);
+    }
 
     if (!(stages & kStageOverlay)) return;
     // Tilted: the fringe that does not stand up was drawn on the ground, under the characters (ground stage).
-    if (standingMap_ == nullptr) drawFringe();
+    // Flat: draw FRINGE_1 (bridge deck), then elevated (zLevel >= 1) entities walking on top, then FRINGE_2.
+    if (standingMap_ == nullptr) {
+        drawFringeLayer(world::MapLayer::FRINGE_1);
+        drawEntitiesStage(1, 99);
+        drawFringeLayer(world::MapLayer::FRINGE_2);
+    }
 
     // Skill FX (effect-specific animations matching MorganaWorldRenderer)
     if (extras.skillEffects && !extras.skillEffects->empty()) {

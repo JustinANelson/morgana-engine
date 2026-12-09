@@ -91,7 +91,7 @@ class SystemListTest {
         assertEquals(
             setOf(
                 "parties", "guilds", "trading", "crafting", "projectiles", "subTileMovement", "softSeams", "rolePlayChat", "friends",
-                "exploration", "ignore", "market", "mail", "guildBank"
+                "exploration", "ignore", "market", "mail", "guildBank", "zLevels"
             ),
             kernelChecked
         )

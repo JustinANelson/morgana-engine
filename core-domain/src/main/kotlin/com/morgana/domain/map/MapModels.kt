@@ -192,6 +192,21 @@ sealed interface TileAttribute {
         val radiusTiles: Int = 8,
         val intervalTicks: Int = 60
     ) : TileAttribute
+
+    /** Switches a walking character's height layer (e.g. stepping onto or off a bridge ramp). */
+    @Serializable
+    @SerialName("z_gateway")
+    data class ZGateway(
+        val targetZ: Int = 1,
+        val direction: Direction? = null
+    ) : TileAttribute
+
+    /** Blocks passage only for characters on [zLevel] (allowing underpasses/overpasses on other height layers). */
+    @Serializable
+    @SerialName("z_block")
+    data class ZBlock(
+        val zLevel: Int = 0
+    ) : TileAttribute
 }
 
 /** Who shares one copy of an instanced map. */
@@ -399,7 +414,9 @@ data class MapDefinition(
         direction: Direction,
         isNpc: Boolean = false,
         unlockedDoors: Set<TileCoord> = emptySet(),
-        depletedResources: Set<TileCoord> = emptySet()
+        depletedResources: Set<TileCoord> = emptySet(),
+        zLevel: Int = 0,
+        zLevelsEnabled: Boolean = false
     ): Boolean {
         if (!isInBounds(to)) return false
         val sourceCell = getCell(from)
@@ -417,6 +434,7 @@ data class MapDefinition(
                 is TileAttribute.NpcAvoid -> !isNpc
                 is TileAttribute.KeyDoor -> to in unlockedDoors
                 is TileAttribute.ResourceNode -> to in depletedResources
+                is TileAttribute.ZBlock -> !zLevelsEnabled || attr.zLevel != zLevel
                 else -> true
             }
         }

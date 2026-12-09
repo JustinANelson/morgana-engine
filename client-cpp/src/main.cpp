@@ -5894,6 +5894,7 @@ struct AppContext {
                     entities.back().nameKind = isLocal ? render::NameKind::SELF : inParty ? render::NameKind::PARTY : render::NameKind::OTHER_PLAYER;
                     entities.back().hitRecoilX = pe.hitRecoilX;
                     entities.back().hitRecoilY = pe.hitRecoilY;
+                    entities.back().zLevel = pe.zLevel;
                 }
                 std::unordered_set<std::string> nextLiveCorrupted;
                 for (const auto& [nid, ne] : worldState.npcs) {
@@ -5938,6 +5939,7 @@ struct AppContext {
                         entities.push_back(render::RenderEntity{
                             sp.characterId, sp.name, sp.spriteId, px, py, sp.position.direction, mv, false, sp.hp, sp.maxHp, sp.paperdollLayers, {}, sp.isGhost
                         });
+                        entities.back().zLevel = sp.position.zLevel;
                     }
                     for (const auto& sn : sm.npcs) {
                         if (!sn.alive) continue;

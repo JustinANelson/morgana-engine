@@ -90,6 +90,8 @@ object ScriptTileAttributes {
         is TileAttribute.Slide -> "slide"
         is TileAttribute.LightSource -> "light_source"
         is TileAttribute.SoundEmitter -> "sound_emitter"
+        is TileAttribute.ZGateway -> "z_gateway"
+        is TileAttribute.ZBlock -> "z_block"
     }
 
     fun toTree(attribute: TileAttribute): Map<String, Any?> {
@@ -121,6 +123,11 @@ object ScriptTileAttributes {
             is TileAttribute.SoundEmitter -> mapOf(
                 "soundId" to attribute.soundId, "radiusTiles" to attribute.radiusTiles, "intervalTicks" to attribute.intervalTicks
             )
+            is TileAttribute.ZGateway -> listOfNotNull(
+                "targetZ" to attribute.targetZ,
+                attribute.direction?.let { "direction" to it.name }
+            ).toMap()
+            is TileAttribute.ZBlock -> mapOf("zLevel" to attribute.zLevel)
         }
         return linkedMapOf<String, Any?>("type" to typeOf(attribute)) + fields
     }
@@ -183,6 +190,8 @@ object ScriptTileAttributes {
             "slide" -> TileAttribute.Slide(direction("direction", required = true)!!)
             "light_source" -> TileAttribute.LightSource(float("radiusPixels", 128f), str("colorHex", "#FFAA44"), float("intensity", 0.85f), bool("flicker", true))
             "sound_emitter" -> TileAttribute.SoundEmitter(str("soundId"), int("radiusTiles", 8), int("intervalTicks", 60))
+            "z_gateway" -> TileAttribute.ZGateway(int("targetZ", 1), direction("direction", required = false))
+            "z_block" -> TileAttribute.ZBlock(int("zLevel", 0))
             else -> throw IllegalArgumentException("unknown tile attribute type '$type'")
         }
     }

@@ -141,7 +141,7 @@ The plugin system works end to end (loader, lifecycle, veto and reply hooks, sto
 Gaps identified by comparing Morgana's README, wiki, roadmap, tile attributes, and event commands against the Mirage / Intersect / NIN Online / Mirage Realms family. Follows the same `**P**` (permanent) / `**M**` (optional module) key as above.
 
 **Recommended first three (self-contained optional modules):**
-- [ ] **M** **Z-levels / bridges**: walkable height layers so characters can walk both over and under bridges (beyond the existing six visual layers and roof fade), enabling multi-level towns and dungeons.
+- [x] **M** **Z-levels / bridges**: walkable height layers so characters can walk both over and under bridges (beyond the existing six visual layers and roof fade), enabling multi-level towns and dungeons. *(Done 2026-12-09: `OptionalModule.Z_LEVELS`, `WorldPosition.zLevel`, `TileAttribute.ZGateway`/`ZBlock`, bridge-layer rendering in `client-cpp`.)*
 - [ ] **M** **Grapple / hookshot traversal**: pulls characters across blocked-tile gaps, complementing `SLIDE` tiles for dungeon exploration.
 - [ ] **M** **Bounties**: player bounty board pairing with `OPEN_PVP` maps and `COMBAT_STANCE`.
 

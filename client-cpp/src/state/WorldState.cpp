@@ -121,6 +121,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 pe.level = sp.level;
                 pe.spriteId = sp.spriteId;
                 pe.direction = sp.position.direction;
+                pe.zLevel = sp.position.zLevel;
                 pe.targetX = posToTileX(sp.position);
                 pe.targetY = posToTileY(sp.position);
                 if (seamlessTransition) {
@@ -229,6 +230,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             pe.level = msg.level;
             pe.spriteId = msg.spriteId;
             pe.direction = msg.position.direction;
+            pe.zLevel = msg.position.zLevel;
             pe.targetX = posToTileX(msg.position);
             pe.targetY = posToTileY(msg.position);
             pe.visX = pe.targetX;
@@ -260,6 +262,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             pe.level = sp.level;
             pe.spriteId = sp.spriteId;
             pe.direction = sp.position.direction;
+            pe.zLevel = sp.position.zLevel;
             pe.targetX = posToTileX(sp.position);
             pe.targetY = posToTileY(sp.position);
             if (isNew || std::hypot(pe.targetX - pe.visX, pe.targetY - pe.visY) > 3.0f) {
@@ -367,6 +370,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
         } else if constexpr (std::is_same_v<T, protocol::PlayerMovedPacket>) {
             if (auto it = players.find(msg.move.characterId); it != players.end()) {
                 it->second.direction = msg.move.position.direction;
+                it->second.zLevel = msg.move.position.zLevel;
                 it->second.targetX = posToTileX(msg.move.position);
                 it->second.targetY = posToTileY(msg.move.position);
             }
@@ -396,6 +400,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             for (const auto& pm : msg.players) {
                 if (auto it = players.find(pm.characterId); it != players.end()) {
                     it->second.direction = pm.position.direction;
+                    it->second.zLevel = pm.position.zLevel;
                     it->second.targetX = posToTileX(pm.position);
                     it->second.targetY = posToTileY(pm.position);
                 }

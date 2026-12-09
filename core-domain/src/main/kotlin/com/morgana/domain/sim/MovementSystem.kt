@@ -157,8 +157,10 @@ internal fun WorldSimulation.movePlayerImpl(
         val unlocked = unlockedDoors[currentMap.id]?.keys ?: emptySet()
         val depleted = mapResources[currentMap.id]?.filterValues { it.depleted }?.keys ?: emptySet()
         // A body in the way: a live monster, or a blocking world object (a wall someone built).
+        val zLevelsOn = modules.isEnabled(OptionalModule.Z_LEVELS)
         val npcAtTarget = (mapNpcs[currentMap.id]?.any {
-            it.isAlive && it.tileX == targetCoord.x && it.tileY == targetCoord.y
+            it.isAlive && it.tileX == targetCoord.x && it.tileY == targetCoord.y &&
+                (!zLevelsOn || player.position.zLevel == 0)
         } ?: false) || isTileBlockedByObject(currentMap.id, targetCoord.x, targetCoord.y)
         val traversable = if (player.isFlying && mayFlyOver(currentMap)) {
             currentMap.isInBounds(targetCoord)
@@ -168,7 +170,9 @@ internal fun WorldSimulation.movePlayerImpl(
             direction = direction,
             isNpc = false,
             unlockedDoors = unlocked,
-            depletedResources = depleted
+            depletedResources = depleted,
+            zLevel = player.position.zLevel,
+            zLevelsEnabled = zLevelsOn
         )
         // Free pixel movement: a blocked diagonal step slides along whichever single axis is open.
         if ((!traversable || npcAtTarget) && mode == MovementMode.SUB_TILE && deltaPixelsX != 0f && deltaPixelsY != 0f) {
@@ -232,8 +236,16 @@ internal fun WorldSimulation.movePlayerImpl(
                         tileX = slideCoord.x,
                         tileY = slideCoord.y,
                         direction = destAttr.direction,
-                        tileSize = currentMap.tileSize
+                        tileSize = currentMap.tileSize,
+                        zLevel = updatedPlayer.position.zLevel
                     )
+                )
+            }
+        }
+        is TileAttribute.ZGateway -> {
+            if (modules.isEnabled(OptionalModule.Z_LEVELS) && (destAttr.direction == null || destAttr.direction == direction)) {
+                updatedPlayer = updatedPlayer.copy(
+                    position = updatedPlayer.position.copy(zLevel = destAttr.targetZ.coerceIn(0, 3))
                 )
             }
         }

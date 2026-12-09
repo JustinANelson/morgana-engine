@@ -78,7 +78,8 @@ enum class OptionalModule(
     WORLD_STATE("worldState", "World state", "Things placed on a map that stay there: walls, chests, signs, the base of base building and claims (needs worldObjects in the game rules).", setOf(SystemTags.SURVIVAL, SystemTags.FARMING, SystemTags.RPG, SystemTags.ROLEPLAY)),
     TERRITORY("territory", "Territory", "Claim land: only owners (and their guild or friends) build on it, claims keep apart and hold a limited number of pieces, safe zones and timed attack windows (needs territory and worldObjects in the game rules).", setOf(SystemTags.SURVIVAL, SystemTags.RPG), setOf("worldState")),
     COMBAT_STANCE("combatStance", "Combat stance", "A SAFE / PvE / PvP stance each character chooses (/stance), with per-map permission, arming and disarming times, and forced PvP in an attack window (needs combatStance in the game rules).", setOf(SystemTags.SURVIVAL, SystemTags.RPG)),
-    SCHEDULER("scheduler", "Scheduler", "Real-world-time events: weekly resets, daily bonuses, timed windows with advance warnings in chat and for Lua plugins (needs schedules in the game rules).", setOf(SystemTags.SURVIVAL, SystemTags.RPG, SystemTags.ROLEPLAY));
+    SCHEDULER("scheduler", "Scheduler", "Real-world-time events: weekly resets, daily bonuses, timed windows with advance warnings in chat and for Lua plugins (needs schedules in the game rules).", setOf(SystemTags.SURVIVAL, SystemTags.RPG, SystemTags.ROLEPLAY)),
+    Z_LEVELS("zLevels", "Z-levels and bridges", "Walkable height layers so characters can cross both over and under bridges.", setOf(SystemTags.RPG, SystemTags.ROGUELIKE, SystemTags.ROLEPLAY));
 
     companion object {
         fun fromConfigKey(key: String): OptionalModule? = entries.firstOrNull { it.configKey == key }

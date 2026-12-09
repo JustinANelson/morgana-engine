@@ -51,6 +51,7 @@ struct RenderEntity {
     bool corrupted = false;
     float hitRecoilX = 0.0f;
     float hitRecoilY = 0.0f;
+    int zLevel = 0;
 };
 
 struct NeighborMapDraw {

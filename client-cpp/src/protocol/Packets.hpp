@@ -100,6 +100,7 @@ struct WorldPosition {
     bool subPixel = false;
     float pixelX = 0.0f;
     float pixelY = 0.0f;
+    int zLevel = 0;
 };
 
 struct PublicPlayerSnapshot {

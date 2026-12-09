@@ -488,6 +488,7 @@ ServerPacket decodeServerJson(const std::string& payload) {
         pos.tileX = jp.value("tileX", 0);
         pos.tileY = jp.value("tileY", 0);
         pos.direction = directionFromString(jp.value("direction", "DOWN"));
+        pos.zLevel = jp.value("zLevel", 0);
         if (jp.contains("pixelX") && jp.contains("pixelY")) {
             pos.subPixel = true;
             pos.pixelX = jp.value("pixelX", 0.0f);
