@@ -3194,12 +3194,13 @@ struct AppContext {
         const SDL_FRect textInRect{(static_cast<float>(sw) - textInW) * 0.5f, (static_cast<float>(sh) - textInH) * 0.5f, textInW, textInH};
 
         struct GateUiLayout {
-            SDL_FRect win{}, close{}, partTabs[3]{}, wordPanel{}, wordClip{}, wordScrollUp{}, wordScrollDn{}, statusPanel{}, bookmarkRow{}, eventRow{}, recentRow{};
+            SDL_FRect win{}, close{}, partTabs[3]{}, wordPanel{}, wordClip{}, wordScrollUp{}, wordScrollDn{}, statusPanel{}, questRow{}, bookmarkRow{}, eventRow{}, recentRow{};
             std::vector<SDL_FRect> footerBtns;
             std::vector<SDL_FRect> wordRects;
             std::vector<int> wordIndices;
             std::string partWords[3];
             int partPickedRow[3] = {-1, -1, -1};
+            int questRowIdx = -1;
             int bookmarkRowIdx = -1;
             int eventRowIdx = -1;
             int recentRowIdx = -1;
@@ -3250,6 +3251,8 @@ struct AppContext {
                 } else if (r.action.rfind("d:", 0) == 0 || r.label.find("Danger") != std::string::npos) {
                     partBuckets[2].push_back(i);
                     if (r.label.rfind("> ", 0) == 0) { g.partPickedRow[2] = i; g.partWords[2] = extractWord(r.value); }
+                } else if (r.action.rfind("q:", 0) == 0 && g.questRowIdx < 0) {
+                    g.questRowIdx = i;
                 } else if (r.action == "e") {
                     g.eventRowIdx = i;
                 } else if (r.action.rfind("b:", 0) == 0 && g.bookmarkRowIdx < 0) {
@@ -3302,6 +3305,11 @@ struct AppContext {
             if (g.bookmarkRowIdx >= 0) {
                 quickY -= 26.0f;
                 g.bookmarkRow = SDL_FRect{g.statusPanel.x + 8.0f, quickY, g.statusPanel.w - 16.0f, 24.0f};
+                quickY -= 3.0f;
+            }
+            if (g.questRowIdx >= 0) {
+                quickY -= 26.0f;
+                g.questRow = SDL_FRect{g.statusPanel.x + 8.0f, quickY, g.statusPanel.w - 16.0f, 24.0f};
             }
 
             // Footer buttons (up to 6: Gate In, Save/Unsave, Random, Share, Clear, Close)
@@ -3478,6 +3486,13 @@ struct AppContext {
                             }
                             return;
                         }
+                    }
+                    if (gateLayout.questRowIdx >= 0 && pointInRect(mx, my, gateLayout.questRow)) {
+                        ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, pw.rows[static_cast<std::size_t>(gateLayout.questRowIdx)].action, worldState.pluginInputValues}));
+#ifdef __EMSCRIPTEN__
+                        EM_ASM({ window.__morganaPlayTone?.('gate_warp'); });
+#endif
+                        return;
                     }
                     if (gateLayout.bookmarkRowIdx >= 0 && pointInRect(mx, my, gateLayout.bookmarkRow)) {
                         ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, pw.rows[static_cast<std::size_t>(gateLayout.bookmarkRowIdx)].action, worldState.pluginInputValues}));
@@ -8922,7 +8937,7 @@ struct AppContext {
                     }
                     // The party line under the matrix, when the quick rows leave room for it.
                     float limitY = G.statusPanel.y + G.statusPanel.h - 6.0f;
-                    for (const SDL_FRect* q : {&G.bookmarkRow, &G.eventRow, &G.recentRow}) {
+                    for (const SDL_FRect* q : {&G.questRow, &G.bookmarkRow, &G.eventRow, &G.recentRow}) {
                         if (q->h > 0.0f) limitY = std::min(limitY, q->y - 4.0f);
                     }
                     const float partyY = matY + colH + 6.0f;
@@ -8934,6 +8949,14 @@ struct AppContext {
                     }
                 }
 
+                if (G.questRowIdx >= 0) {
+                    const auto& qr = pw.rows[static_cast<std::size_t>(G.questRowIdx)];
+                    drawPanel(renderer, G.questRow, 74, 34, 96, 242);
+                    SDL_SetRenderDrawColor(renderer, 253, 224, 71, 255);
+                    std::string qt = "Quest: " + qr.value;
+                    while (qt.size() > 3 && measureUiText(qt) > G.questRow.w - 14.0f) qt.pop_back();
+                    drawScaledDebugText(renderer, G.questRow.x + 8.0f, G.questRow.y + 6.0f, 0.88f, qt);
+                }
                 if (G.bookmarkRowIdx >= 0) {
                     const auto& br = pw.rows[static_cast<std::size_t>(G.bookmarkRowIdx)];
                     drawPanel(renderer, G.bookmarkRow, 56, 46, 16, 238);
