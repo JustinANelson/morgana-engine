@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+* **Improve** - **Dynamic tone-coded `A | B | C` matrix in `gate` script window** (`client-cpp`): added `GatePipTone` (`None`, `Neutral`, `Positive`, `Hazard`) and optional `Matrix:` 6×3 tone grid parsing to `GateWindowText`; `gateMatrixRows` now surfaces Theme/Shape/Danger cache modifiers (`Plentiful`, `Treasury`, `Stockpile`, `Sanctuary`, `Rich`, `Learned`, `Gilded`, `Bountiful`) and computes fallback tones when `Matrix:` is omitted; `main.cpp` renders `A`/`B`/`C` column headers, glowing tone-colored gem pips, and `".."` truncation on long `Party:` lines. Test: `morgana_core_tests` (`testGateWindowText`).
+
 * **Fix** - **iPhone Safari fullscreen and itch.io iframe viewport sizing** (`client-cpp/web`): locked `html`/`body`/`#app` against iOS Safari rubber-band scrolling (`position: fixed; inset: 0`), synced `#app` dimensions and offsets via `window.visualViewport` (`--app-w`/`--app-h`/`--app-ox`/`--app-oy`) on `resize`, `orientationchange`, and `fullscreenchange`, added `apple-mobile-web-app-capable` / `black-translucent` meta tags, and hid `#fs-btn` when the Fullscreen API is unsupported (e.g., iPhone Safari) while supporting `webkitRequestFullscreen` where available.
 
 * **Feature** - **Player bounties optional module** (`core-domain`): added `OptionalModule.BOUNTIES` (`bounties`), `BountySystem` (`/bounty [board | check <player> | set <player> <amount>]`), `WorldSimulation.bounties`, and PvP kill bounty claims in `CombatSystem.handlePlayerDeath`. Test: `BountySystemTest`.

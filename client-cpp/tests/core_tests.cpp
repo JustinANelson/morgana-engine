@@ -523,6 +523,35 @@ static void testGateWindowText() {
     assert(rows[4].value == "Standard");
     assert(rows[5].value == "Nightmare, Brutal");
     assert(rows[3].parts[0] && rows[3].parts[2] && !rows[3].parts[1]);
+    assert(rows[0].tones[0] == ui::GatePipTone::Neutral);
+    assert(rows[3].tones[2] == ui::GatePipTone::Hazard);
+    assert(rows[5].tones[2] == ui::GatePipTone::Hazard);
+
+    // Explicit Matrix line from script drives per-keyword columns and polarity tones, while unpicked columns stay None.
+    auto withMatrix = ui::parseGateWindowLines({
+        "ADDRESS > Volcanic Crypt of the Zenith [UNEXPLORED]",
+        "Theme: Ember [Savage]: +1 Portal per floor & +10% XP",
+        "Shape: tunnels [Treasury]: +2 extra Data Chests & loose floor drops",
+        "Danger: Nightmare. Rich: Archive Monuments hold half again the gold and a second piece of gear.",
+        "Depth: 3 floors. Area level 6+ (you: 8).",
+        "Matrix: P..,BB.,.BP,P.P,.GG,PP.",
+        "Party: just you (0/2)",
+    });
+    const std::string modPicked[3] = {"volcanic", "crypt", "zenith"};
+    auto mrows = ui::gateMatrixRows(withMatrix, modPicked);
+    assert(mrows[0].tones[0] == ui::GatePipTone::Hazard && mrows[0].tones[1] == ui::GatePipTone::None && mrows[0].tones[2] == ui::GatePipTone::None);
+    assert(mrows[1].tones[0] == ui::GatePipTone::Neutral && mrows[1].tones[1] == ui::GatePipTone::Neutral && mrows[1].tones[2] == ui::GatePipTone::None);
+    assert(mrows[2].tones[0] == ui::GatePipTone::None && mrows[2].tones[1] == ui::GatePipTone::Neutral && mrows[2].tones[2] == ui::GatePipTone::Hazard);
+    assert(mrows[3].tones[0] == ui::GatePipTone::Hazard && mrows[3].tones[1] == ui::GatePipTone::None && mrows[3].tones[2] == ui::GatePipTone::Hazard);
+    assert(mrows[4].tones[0] == ui::GatePipTone::None && mrows[4].tones[1] == ui::GatePipTone::Positive && mrows[4].tones[2] == ui::GatePipTone::Positive);
+    assert(mrows[4].value == "Treasury, Rich");
+    assert(mrows[5].tones[0] == ui::GatePipTone::Hazard && mrows[5].tones[1] == ui::GatePipTone::Hazard && mrows[5].tones[2] == ui::GatePipTone::None);
+    assert(!mrows[0].parts[1] && mrows[4].parts[1] && mrows[4].parts[2]);
+
+    const std::string onlyThemeMod[3] = {"volcanic", "", ""};
+    auto mpartial = ui::gateMatrixRows(withMatrix, onlyThemeMod);
+    assert(mpartial[0].tones[0] == ui::GatePipTone::Hazard);
+    assert(mpartial[1].tones[1] == ui::GatePipTone::None && mpartial[4].tones[2] == ui::GatePipTone::None);
 
     // Only a theme picked: the theme rows fill, the others stay empty, and the hint asks for the next empty part.
     auto partial = ui::parseGateWindowLines({"ADDRESS > Static ___ of the ___", lines[1], lines[6]});

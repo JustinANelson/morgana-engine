@@ -30,6 +30,8 @@ GateWindowText parseGateWindowLines(const std::vector<std::string>& lines) {
             g.eventToday = rest;
         } else if (startsWith(line, "Party:", nullptr)) {
             g.party = line;
+        } else if (startsWith(line, "Matrix: ", &rest)) {
+            g.matrix = rest;
         }
     }
     return g;
@@ -44,6 +46,34 @@ std::string trim(std::string s) {
 std::string capitalized(std::string s) {
     if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = static_cast<char>(s[0] - 'a' + 'A');
     return s;
+}
+GatePipTone parseToneChar(char c) {
+    switch (c) {
+        case 'B': case 'b': return GatePipTone::Neutral;
+        case 'G': case 'g': return GatePipTone::Positive;
+        case 'P': case 'p': case 'R': case 'r': return GatePipTone::Hazard;
+        default: return GatePipTone::None;
+    }
+}
+bool parseMatrixSpec(const std::string& spec, GatePipTone out[6][3]) {
+    if (spec.empty()) return false;
+    int row = 0;
+    int col = 0;
+    for (char c : spec) {
+        if (c == ' ' || c == '\t') continue;
+        if (c == ',') {
+            if (col != 3) return false;
+            ++row;
+            col = 0;
+            continue;
+        }
+        if (row >= 6 || col >= 3) return false;
+        if (c != '.' && c != 'B' && c != 'b' && c != 'G' && c != 'g' && c != 'P' && c != 'p' && c != 'R' && c != 'r') {
+            return false;
+        }
+        out[row][col++] = parseToneChar(c);
+    }
+    return row == 5 && col == 3;
 }
 } // namespace
 
@@ -82,11 +112,27 @@ std::vector<GateMatrixRow> gateMatrixRows(const GateWindowText& g, const std::st
         if (partWords[part].empty()) return std::string();
         return detail.empty() ? capitalized(partWords[part]) : capitalized(partWords[part]) + " (" + detail + ")";
     };
+
     std::string cache;
-    if (!partWords[2].empty()) cache = (trait == "Rich" || trait == "Learned") ? trait : "Standard";
+    auto appendCache = [&](const std::string& tag) {
+        if (tag.empty()) return;
+        if (!cache.empty()) cache += ", ";
+        cache += tag;
+    };
+    if (!partWords[0].empty() && g.theme.find("[Plentiful]") != std::string::npos) appendCache("Plentiful");
+    if (!partWords[1].empty()) {
+        if (g.shape.find("[Treasury]") != std::string::npos) appendCache("Treasury");
+        else if (g.shape.find("[Stockpile]") != std::string::npos) appendCache("Stockpile");
+        else if (g.shape.find("[Sanctuary]") != std::string::npos) appendCache("Sanctuary");
+    }
+    if (!partWords[2].empty() && (trait == "Rich" || trait == "Learned" || trait == "Gilded" || trait == "Bountiful")) {
+        appendCache(trait);
+    }
+    if (cache.empty() && !partWords[2].empty()) cache = "Standard";
+
     std::string danger = tier.empty() ? std::string() : (trait.empty() ? tier : tier + ", " + trait);
 
-    return {
+    std::vector<GateMatrixRow> rows = {
         {"Field Type", "Field", named(0, mood), {true, false, false}},
         {"Dungeon", "Dungeon", named(1, layout), {false, true, false}},
         {"Area Level", "Level", level, {false, false, true}},
@@ -94,6 +140,47 @@ std::vector<GateMatrixRow> gateMatrixRows(const GateWindowText& g, const std::st
         {"Items / Cache", "Cache", cache, {false, true, true}},
         {"Danger / Trait", "Danger", danger, {false, false, true}},
     };
+
+    GatePipTone parsed[6][3]{};
+    if (parseMatrixSpec(g.matrix, parsed)) {
+        for (std::size_t ri = 0; ri < rows.size(); ++ri) {
+            for (int c = 0; c < 3; ++c) {
+                rows[ri].tones[c] = partWords[c].empty() ? GatePipTone::None : parsed[ri][c];
+                rows[ri].parts[c] = (rows[ri].tones[c] != GatePipTone::None);
+            }
+        }
+        return rows;
+    }
+
+    // Fallback tone computation when no explicit Matrix line was provided.
+    const bool themeHazard = g.theme.find("[Savage]") != std::string::npos;
+    const bool themePos = g.theme.find("[Plentiful]") != std::string::npos;
+    const bool shapeHazard = g.shape.find("[Swarm]") != std::string::npos;
+    const bool shapePos = g.shape.find("[Treasury]") != std::string::npos
+        || g.shape.find("[Stockpile]") != std::string::npos
+        || g.shape.find("[Sanctuary]") != std::string::npos;
+    const bool dangerPos = (trait == "Calm" || trait == "Rich" || trait == "Learned" || trait == "Gilded"
+        || trait == "Bountiful" || trait == "Purified");
+    const bool dangerHazard = (tier == "Nightmare" || trait == "Brutal" || trait == "Volatile"
+        || trait == "Swift" || trait == "Haunted" || trait == "Frenzied");
+
+    rows[0].tones[0] = themeHazard ? GatePipTone::Hazard : (themePos ? GatePipTone::Positive : GatePipTone::Neutral);
+    rows[1].tones[1] = shapeHazard ? GatePipTone::Hazard : (shapePos ? GatePipTone::Positive : GatePipTone::Neutral);
+    rows[2].tones[2] = (tier == "Nightmare") ? GatePipTone::Hazard : (tier == "Normal" ? GatePipTone::Positive : GatePipTone::Neutral);
+    rows[3].tones[0] = themeHazard ? GatePipTone::Hazard : GatePipTone::Neutral;
+    rows[3].tones[2] = (trait == "Calm") ? GatePipTone::Positive : (dangerHazard ? GatePipTone::Hazard : GatePipTone::Neutral);
+    rows[4].tones[1] = shapePos ? GatePipTone::Positive : GatePipTone::Neutral;
+    rows[4].tones[2] = (trait == "Rich" || trait == "Learned" || trait == "Gilded" || trait == "Bountiful" || trait == "Volatile")
+        ? GatePipTone::Positive : GatePipTone::Neutral;
+    rows[5].tones[2] = dangerPos ? GatePipTone::Positive : (dangerHazard ? GatePipTone::Hazard : GatePipTone::Neutral);
+
+    for (auto& r : rows) {
+        for (int c = 0; c < 3; ++c) {
+            if (!r.parts[c] || partWords[c].empty()) r.tones[c] = GatePipTone::None;
+            r.parts[c] = (r.tones[c] != GatePipTone::None);
+        }
+    }
+    return rows;
 }
 
 std::string gateHelperText(const GateWindowText& g, int activePart, bool partFilled[3]) {

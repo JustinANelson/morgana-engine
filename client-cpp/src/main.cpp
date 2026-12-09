@@ -9002,8 +9002,15 @@ struct AppContext {
                     constexpr float kRowH = 18.0f;
                     const auto rows = ui::gateMatrixRows(G.text, G.partWords);
                     const float colH = static_cast<float>(rows.size()) * kRowH + 4.0f;
+                    static const char* kColLetters[3] = {"A", "B", "C"};
                     for (int c = 0; c < 3; ++c) {
-                        const SDL_FRect rail{colX0 + static_cast<float>(c) * (colW + colGap), matY, colW, colH};
+                        const float railX = colX0 + static_cast<float>(c) * (colW + colGap);
+                        const float hdrW = measureUiText(kColLetters[c]) * 0.85f;
+                        if (c == gateActivePart) SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
+                        else SDL_SetRenderDrawColor(renderer, 110, 165, 195, 210);
+                        drawScaledDebugText(renderer, railX + (colW - hdrW) * 0.5f, G.statusPanel.y + 7.0f, 0.85f, kColLetters[c]);
+
+                        const SDL_FRect rail{railX, matY, colW, colH};
                         drawPanel(renderer, rail, c == gateActivePart ? 18 : 10, c == gateActivePart ? 58 : 28, c == gateActivePart ? 92 : 48, 220);
                         SDL_SetRenderDrawColor(renderer, 56, 214, 248, c == gateActivePart ? 235 : 140);
                         SDL_RenderRect(renderer, &rail);
@@ -9025,11 +9032,32 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, r.value.empty() ? 110 : 235, r.value.empty() ? 130 : 248, r.value.empty() ? 155 : 255, 255);
                         drawScaledDebugText(renderer, valueX, sy, kScale, v);
                         for (int c = 0; c < 3; ++c) {
-                            if (!r.parts[c] || G.partWords[c].empty()) continue;
-                            const float px = colX0 + static_cast<float>(c) * (colW + colGap) + colW * 0.5f - 4.0f;
-                            SDL_SetRenderDrawColor(renderer, si >= 3 ? 255 : 103, si >= 3 ? 120 : 232, si >= 3 ? 165 : 249, 255);
-                            const SDL_FRect pip{px, sy + 1.0f, 8.0f, 8.0f};
+                            const ui::GatePipTone tone = r.tones[c];
+                            if (tone == ui::GatePipTone::None || G.partWords[c].empty()) continue;
+                            const float cx = colX0 + static_cast<float>(c) * (colW + colGap) + colW * 0.5f;
+                            const float cy = sy + 5.0f;
+                            Uint8 gr = 56, gg = 214, gb = 248, ga = 70;
+                            Uint8 br = 56, bg = 214, bb = 248;
+                            Uint8 hr = 215, hg = 250, hb = 255;
+                            if (tone == ui::GatePipTone::Positive) {
+                                gr = 74; gg = 222; gb = 128; ga = 75;
+                                br = 74; bg = 222; bb = 128;
+                                hr = 220; hg = 255; hb = 232;
+                            } else if (tone == ui::GatePipTone::Hazard) {
+                                gr = 244; gg = 114; gb = 182; ga = 75;
+                                br = 255; bg = 105; bb = 160;
+                                hr = 255; hg = 224; hb = 238;
+                            }
+                            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                            SDL_SetRenderDrawColor(renderer, gr, gg, gb, ga);
+                            const SDL_FRect glow{cx - 6.0f, cy - 6.0f, 12.0f, 12.0f};
+                            SDL_RenderFillRect(renderer, &glow);
+                            SDL_SetRenderDrawColor(renderer, br, bg, bb, 255);
+                            const SDL_FRect pip{cx - 4.0f, cy - 4.0f, 8.0f, 8.0f};
                             SDL_RenderFillRect(renderer, &pip);
+                            SDL_SetRenderDrawColor(renderer, hr, hg, hb, 255);
+                            const SDL_FRect core{cx - 2.0f, cy - 2.0f, 4.0f, 4.0f};
+                            SDL_RenderFillRect(renderer, &core);
                         }
                     }
                     // The party line under the matrix, when the quick rows leave room for it.
@@ -9040,7 +9068,11 @@ struct AppContext {
                     const float partyY = matY + colH + 6.0f;
                     if (!G.text.party.empty() && partyY + 14.0f <= limitY) {
                         std::string party = G.text.party;
-                        while (party.size() > 3 && measureUiText(party) * 0.85f > G.statusPanel.w - 20.0f) party.pop_back();
+                        const float maxPartyW = G.statusPanel.w - 20.0f;
+                        if (measureUiText(party) * 0.85f > maxPartyW) {
+                            while (party.size() > 3 && measureUiText(party + "..") * 0.85f > maxPartyW) party.pop_back();
+                            party += "..";
+                        }
                         SDL_SetRenderDrawColor(renderer, 160, 220, 245, 255);
                         drawScaledDebugText(renderer, matX, partyY, 0.85f, party);
                     }
