@@ -391,6 +391,34 @@ class FloorGeneratorTest {
     }
 
     @Test
+    fun `exitAtEntrance removes boss-room exit stairs, places entrance warp in arrival room, and puts boss room feature with boss`() {
+        val finalRecipe = recipe(boss = 9).copy(
+            exitAtEntrance = true,
+            features = listOf(WeightedSpawn(npcId = 16, weight = 1)),
+            featuresMin = 1,
+            featuresMax = 1
+        )
+        val finalFloor = FloorGeneration.generate(template(floor2, finalRecipe), 1_000_010, 7L)
+        assertFalse(finalFloor.map.getCell(finalFloor.stairsX, finalFloor.stairsY)!!.attribute is TileAttribute.Warp,
+            "final floor boss room should not have an exit stair")
+        val entranceCells = finalFloor.map.cells.withIndex().filter { (_, c) -> c.attribute == TileAttribute.Warp(hub, 5, 6) }
+        assertEquals(1, entranceCells.size, "entrance return warp should exist once")
+        val ex = entranceCells[0].index % finalFloor.map.width
+        val ey = entranceCells[0].index / finalFloor.map.width
+        assertTrue(finalFloor.rooms[0].contains(ex, ey), "entrance return warp should be in the arrival room")
+        assertEquals(1, Math.abs(ex - finalFloor.entryX) + Math.abs(ey - finalFloor.entryY), "entrance warp stands beside entry")
+        val monument = finalFloor.map.npcSpawns.single { it.npcId == 16 }
+        assertTrue(finalFloor.rooms[finalFloor.exitRoom].contains(monument.spawnX, monument.spawnY),
+            "Archive Monument feature should spawn in the boss room")
+
+        val upperRecipe = recipe(next = floor2).copy(exitAtEntrance = true)
+        val upperFloor = FloorGeneration.generate(template(floor1, upperRecipe), 1_000_011, 7L)
+        assertEquals(TileAttribute.Warp(floor2, 0, 0), upperFloor.map.getCell(upperFloor.stairsX, upperFloor.stairsY)!!.attribute)
+        assertTrue(upperFloor.map.cells.any { it.attribute == TileAttribute.Warp(hub, 5, 6) },
+            "upper floor should also have an entrance return warp")
+    }
+
+    @Test
     fun `the same inputs build the same floors`() {
         fun run(): String {
             val sim = world()

@@ -103,6 +103,10 @@ data class FloorGenerator(
     val exitMapId: Int = 0,
     val exitX: Int = 0,
     val exitY: Int = 0,
+    /** When true, stairs only appear when [nextMapId] != 0 (no exit stair in the boss room); an entrance return warp is placed in the arrival room instead. */
+    val exitAtEntrance: Boolean = false,
+    /** Optional tile for the entrance return warp when [exitAtEntrance] is true; falls back to [stairsTile]. */
+    val entranceTile: TilePlacement? = null,
     /** 0: a new floor every run. Anything else: always the same floor (for testing, or a shared "daily" layout). */
     val fixedSeed: Long = 0L,
     /**
@@ -336,9 +340,32 @@ object FloorGeneration {
         val stairsX = exitR.centerX
         val stairsY = if (exitRoom == 0 && exitR.height > 1) (exitR.centerY + 1).coerceAtMost(exitR.y + exitR.height - 1) else exitR.centerY
 
+        val hasStairs = g.nextMapId != 0 || !g.exitAtEntrance
         val taken = HashSet<Int>()
         taken += idx(entryX, entryY)
-        taken += idx(stairsX, stairsY)
+        if (hasStairs) taken += idx(stairsX, stairsY)
+
+        var entranceX = -1
+        var entranceY = -1
+        if (g.exitAtEntrance && g.exitMapId != 0) {
+            val besideEntry = listOf(entryX to entryY - 1, entryX - 1 to entryY, entryX + 1 to entryY, entryX to entryY + 1)
+                .firstOrNull { (x, y) -> x in 0 until w && y in 0 until h && floor[idx(x, y)] && idx(x, y) !in taken }
+                ?: run {
+                    var found: Pair<Int, Int>? = null
+                    for (ry in start.y until start.y + start.height) {
+                        for (rx in start.x until start.x + start.width) {
+                            if (floor[idx(rx, ry)] && idx(rx, ry) !in taken) { found = rx to ry; break }
+                        }
+                        if (found != null) break
+                    }
+                    found
+                }
+            if (besideEntry != null) {
+                entranceX = besideEntry.first
+                entranceY = besideEntry.second
+                taken += idx(entranceX, entranceY)
+            }
+        }
 
         // 4. Monsters, then the boss beside the stairs or exit. None of them respawn.
         val spawns = ArrayList<MapNpcSpawnSlot>()
@@ -394,9 +421,10 @@ object FloorGeneration {
         }
         val firstFeature = spawns.size
         if (g.features.isNotEmpty() && rooms.size > 1) {
-            repeat(rng.nextIntInclusive(g.featuresMin, g.featuresMax)) {
-                val room = rooms[1 + rng.nextInt(rooms.size - 1)]
-                val (x, y) = freeTileIn(room) ?: firstFreeTileOutside(rooms[0]) ?: return@repeat
+            val count = rng.nextIntInclusive(g.featuresMin, g.featuresMax)
+            for (fi in 0 until count) {
+                val room = if (fi == 0 && !hasStairs && g.bossNpcId != 0) exitR else rooms[1 + rng.nextInt(rooms.size - 1)]
+                val (x, y) = freeTileIn(room) ?: firstFreeTileOutside(rooms[0]) ?: continue
                 spawns += MapNpcSpawnSlot(spawns.size, pick(rng, g.features) { it.weight }.npcId, x, y, respawnTicks = 0)
             }
         }
@@ -490,14 +518,17 @@ object FloorGeneration {
                 i == shrineAt && shrine != null -> floorCell(shrine.tile, TileAttribute.Blocked).copy(
                     extraAttributes = listOf(TileAttribute.LightSource(shrine.lightRadiusPixels, shrine.lightHex, shrine.lightIntensity, flicker = false))
                 )
-                x == stairsX && y == stairsY -> floorCell(g.stairsTile, stairsWarp)
+                hasStairs && x == stairsX && y == stairsY -> floorCell(g.stairsTile, stairsWarp)
+                entranceX >= 0 && x == entranceX && y == entranceY -> floorCell(g.entranceTile ?: g.stairsTile, TileAttribute.Warp(g.exitMapId, g.exitX, g.exitY)).copy(
+                    extraAttributes = listOf(TileAttribute.LightSource(96f, "#38BDF8", 0.9f, flicker = false))
+                )
                 i !in taken && g.decorations.isNotEmpty() && rng.rollBasisPoints(g.decorationChanceBp) ->
                     floorCell(pick(rng, g.decorations) { it.weight }.tile)
                 else -> floorCell(null)
             }
             // The statue's upper tiles hang over whatever is above it (wall, or a corridor past a thin wall, like a
             // canopy), never over the stairs.
-            val upper = shrineAbove[i]?.takeIf { !(x == stairsX && y == stairsY) }
+            val upper = shrineAbove[i]?.takeIf { !(hasStairs && x == stairsX && y == stairsY) }
             if (upper == null) cell else cell.copy(layers = cell.layers + (MapLayer.FRINGE_1 to upper))
         }
         val map = template.copy(
