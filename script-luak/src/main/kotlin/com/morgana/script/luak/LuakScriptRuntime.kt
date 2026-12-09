@@ -12,6 +12,7 @@ import com.morgana.domain.script.ScriptActionGateHook
 import com.morgana.domain.script.ScriptActivity
 import com.morgana.domain.script.ScriptCombatObserverHook
 import com.morgana.domain.script.ScriptFightHook
+import com.morgana.domain.script.ScriptHealthStatus
 import com.morgana.domain.script.ScriptInterruptHook
 import com.morgana.domain.script.ScriptItemSubject
 import com.morgana.domain.script.ScriptItemUseHook
@@ -67,9 +68,16 @@ class LuakScriptRuntime(
      */
     private val moduleGlobals = mutableMapOf<String, Globals>()
 
-    /** Starts every module's memory tally again, so the ceiling applies to one call, as it does to the per-call globals. */
-    private fun freshMemory() {
+    /**
+     * Applies per-call instruction and memory limits to both the per-call globals [g] and every loaded module's
+     * load-time globals (Luak charges instructions and allocations to the Globals that owns the running closure).
+     */
+    private fun armLimits(g: Globals, instructions: Long) {
+        g.budget = Budget().apply { this.instructions = instructions }
+        g.memoryceiling = budget.memoryCeilingBytes
+        g.startmemorycount()
         for (mg in moduleGlobals.values) {
+            mg.budget = Budget().apply { this.instructions = instructions }
             mg.memoryceiling = budget.memoryCeilingBytes
             mg.startmemorycount()
         }
@@ -80,6 +88,8 @@ class LuakScriptRuntime(
     companion object {
         const val MAX_CONSECUTIVE_FAILURES = 5
         private val PLUGIN_ID = Regex("[a-z][a-z0-9_-]{1,31}")
+        private const val HEALTH_PROBE_SOURCE = "local s = 0; for i = 1, 5 do s = s + i end; return s == 15"
+        private const val HEALTH_PROBE_INSTRUCTIONS = 1_000L
     }
 
     override fun loadModule(moduleId: String, source: String, world: ScriptWorldView): ScriptCompilationResult {
@@ -766,10 +776,7 @@ class LuakScriptRuntime(
         if (disabledModules.contains(moduleId)) return default
         val g = LuakSandbox.createGlobals()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
-        g.budget = Budget().apply { this.instructions = instructions }
-        g.memoryceiling = budget.memoryCeilingBytes
-        g.startmemorycount()
-        freshMemory()
+        armLimits(g, instructions)
         return try {
             val result = call(worldTable)
             recordSuccess(moduleId)
@@ -799,10 +806,7 @@ class LuakScriptRuntime(
         val argsTable = LuaValue.tableOf(args.size, 0)
         args.forEachIndexed { i, arg -> argsTable.set(i + 1, LuaValue.valueOf(arg)) }
 
-        g.budget = Budget().apply { instructions = budget.commandInstructions }
-        g.memoryceiling = budget.memoryCeilingBytes
-        g.startmemorycount()
-        freshMemory()
+        armLimits(g, budget.commandInstructions)
 
         return try {
             val result = fn.call(playerTable, argsTable, worldTable)
@@ -834,10 +838,7 @@ class LuakScriptRuntime(
             paramsTable.set(k, LuaValue.valueOf(v))
         }
 
-        g.budget = Budget().apply { instructions = budget.formulaInstructions }
-        g.memoryceiling = budget.memoryCeilingBytes
-        g.startmemorycount()
-        freshMemory()
+        armLimits(g, budget.formulaInstructions)
 
         return try {
             val result = fn.call(paramsTable, worldTable)
@@ -871,10 +872,7 @@ class LuakScriptRuntime(
             paramsTable.set(k, LuaValue.valueOf(v))
         }
 
-        g.budget = Budget().apply { instructions = budget.eventInstructions }
-        g.memoryceiling = budget.memoryCeilingBytes
-        g.startmemorycount()
-        freshMemory()
+        armLimits(g, budget.eventInstructions)
 
         return try {
             fn.invoke(LuaValue.varargsOf(arrayOf(playerTable, LuaValue.valueOf(eventId), paramsTable, worldTable)))
@@ -908,10 +906,7 @@ class LuakScriptRuntime(
             paramsTable.set(k, LuaValue.valueOf(v))
         }
 
-        g.budget = Budget().apply { instructions = budget.eventInstructions }
-        g.memoryceiling = budget.memoryCeilingBytes
-        g.startmemorycount()
-        freshMemory()
+        armLimits(g, budget.eventInstructions)
 
         return try {
             val res = fn.invoke(LuaValue.varargsOf(arrayOf(playerTable, LuaValue.valueOf(eventId), paramsTable, worldTable)))
@@ -943,10 +938,7 @@ class LuakScriptRuntime(
             paramsTable.set(k, LuaValue.valueOf(v))
         }
 
-        g.budget = Budget().apply { instructions = budget.actionInstructions }
-        g.memoryceiling = budget.memoryCeilingBytes
-        g.startmemorycount()
-        freshMemory()
+        armLimits(g, budget.actionInstructions)
 
         return try {
             fn.call(LuaValue.valueOf(characterId), paramsTable, worldTable)
@@ -972,10 +964,7 @@ class LuakScriptRuntime(
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
 
-        g.budget = Budget().apply { instructions = budget.actionInstructions }
-        g.memoryceiling = budget.memoryCeilingBytes
-        g.startmemorycount()
-        freshMemory()
+        armLimits(g, budget.actionInstructions)
 
         return try {
             fn.call(LuaValue.valueOf(characterId), worldTable)
@@ -1005,10 +994,7 @@ class LuakScriptRuntime(
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
 
-        g.budget = Budget().apply { instructions = budget.actionInstructions }
-        g.memoryceiling = budget.memoryCeilingBytes
-        g.startmemorycount()
-        freshMemory()
+        armLimits(g, budget.actionInstructions)
 
         return try {
             val targetVal = if (targetEntityId != null) LuaValue.valueOf(targetEntityId) else LuaValue.NIL
@@ -1045,10 +1031,7 @@ class LuakScriptRuntime(
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
 
-        g.budget = Budget().apply { instructions = budget.actionInstructions }
-        g.memoryceiling = budget.memoryCeilingBytes
-        g.startmemorycount()
-        freshMemory()
+        armLimits(g, budget.actionInstructions)
 
         return try {
             fn.call(worldTable)
@@ -1081,10 +1064,7 @@ class LuakScriptRuntime(
             paramsTable.set(k, LuaValue.valueOf(v))
         }
 
-        g.budget = Budget().apply { instructions = budget.actionInstructions }
-        g.memoryceiling = budget.memoryCeilingBytes
-        g.startmemorycount()
-        freshMemory()
+        armLimits(g, budget.actionInstructions)
 
         return try {
             fn.invoke(
@@ -1131,4 +1111,43 @@ class LuakScriptRuntime(
     override fun hasModule(moduleId: String): Boolean = compiledPrototypes.containsKey(moduleId)
     override fun loadedModules(): List<String> = compiledPrototypes.keys.toList()
     override fun isModuleDisabled(moduleId: String): Boolean = disabledModules.contains(moduleId)
+
+    override fun probeHealth(): ScriptHealthStatus {
+        val disabled = disabledModules.sorted()
+        if (disabled.isNotEmpty()) {
+            return ScriptHealthStatus(
+                healthy = false,
+                disabledModules = disabled,
+                lastError = "Disabled script module(s): ${disabled.joinToString(", ")}"
+            )
+        }
+        val g = LuakSandbox.createGlobals()
+        val proto = try {
+            g.compile(HEALTH_PROBE_SOURCE, "__health_probe__")
+        } catch (e: Exception) {
+            return ScriptHealthStatus(
+                healthy = false,
+                lastError = e.message ?: "Health probe compile error"
+            )
+        }
+        armLimits(g, HEALTH_PROBE_INSTRUCTIONS)
+        val targets = if (moduleGlobals.isEmpty()) listOf("__runtime__" to g) else moduleGlobals.entries.map { it.key to it.value }
+        for ((moduleId, targetGlobals) in targets) {
+            try {
+                val res = targetGlobals.bind(proto, targetGlobals).call()
+                if (res != LuaValue.TRUE) {
+                    return ScriptHealthStatus(
+                        healthy = false,
+                        lastError = "Health probe returned unexpected result in '$moduleId': $res"
+                    )
+                }
+            } catch (e: Exception) {
+                return ScriptHealthStatus(
+                    healthy = false,
+                    lastError = "Health probe failed in '$moduleId': ${e.message ?: e::class.simpleName}"
+                )
+            }
+        }
+        return ScriptHealthStatus(healthy = true)
+    }
 }

@@ -224,10 +224,88 @@ static std::optional<TileRef> parseTileRef(const nlohmann::json& j) {
     return t;
 }
 
-static bool isBlockingAttribute(const nlohmann::json& attr) {
-    if (!attr.is_object()) return false;
+static std::string attributeTypeOf(const nlohmann::json& attr) {
+    if (!attr.is_object()) return "none";
     // "pkt" on the wire, "_type" or "type" in files.
-    const std::string type = attr.value("pkt", attr.value("_type", attr.value("type", "none")));
+    return attr.value("pkt", attr.value("_type", attr.value("type", std::string("none"))));
+}
+
+static nlohmann::json normalizeAttribute(const nlohmann::json& attr, const char* disc) {
+    nlohmann::json out = attr.is_object() ? attr : nlohmann::json::object();
+    const std::string t = attributeTypeOf(out);
+    out.erase("pkt");
+    out.erase("_type");
+    out.erase("type");
+    out[disc] = t;
+    return out;
+}
+
+static void recomputeCellFlags(MapCell& cell) {
+    cell.blocked = false;
+    cell.isWarp = false;
+    for (const auto& a : cell.attributes) {
+        const std::string t = attributeTypeOf(a);
+        if (t == "blocked" || t == "resource_node") cell.blocked = true;
+        if (t == "warp") cell.isWarp = true;
+    }
+}
+
+bool setCellBlockedAttribute(MapCell& cell, bool setBlocked) {
+    if (setBlocked) {
+        for (const auto& a : cell.attributes) {
+            if (attributeTypeOf(a) == "blocked") {
+                const bool wasBlocked = cell.blocked;
+                recomputeCellFlags(cell);
+                return !wasBlocked;
+            }
+        }
+        cell.attributes.insert(cell.attributes.begin(), nlohmann::json{{"_type", "blocked"}});
+        recomputeCellFlags(cell);
+        return true;
+    } else {
+        const std::size_t before = cell.attributes.size();
+        cell.attributes.erase(
+            std::remove_if(cell.attributes.begin(), cell.attributes.end(), [](const nlohmann::json& a) {
+                return attributeTypeOf(a) == "blocked";
+            }),
+            cell.attributes.end()
+        );
+        const bool changed = (cell.attributes.size() != before) || cell.blocked;
+        recomputeCellFlags(cell);
+        return changed;
+    }
+}
+
+void setCellLightAttribute(MapCell& cell, float radiusPixels, const std::string& colorHex, float intensity, bool flicker) {
+    nlohmann::json lightAttr{
+        {"_type", "light_source"},
+        {"radiusPixels", radiusPixels},
+        {"colorHex", colorHex},
+        {"intensity", intensity},
+        {"flicker", flicker}
+    };
+    for (auto& a : cell.attributes) {
+        if (attributeTypeOf(a) == "light_source") {
+            a = std::move(lightAttr);
+            return;
+        }
+    }
+    cell.attributes.push_back(std::move(lightAttr));
+}
+
+bool removeCellLightAttribute(MapCell& cell) {
+    const std::size_t before = cell.attributes.size();
+    cell.attributes.erase(
+        std::remove_if(cell.attributes.begin(), cell.attributes.end(), [](const nlohmann::json& a) {
+            return attributeTypeOf(a) == "light_source";
+        }),
+        cell.attributes.end()
+    );
+    return cell.attributes.size() != before;
+}
+
+static bool isBlockingAttribute(const nlohmann::json& attr) {
+    const std::string type = attributeTypeOf(attr);
     return type == "blocked" || type == "resource_node";
 }
 
@@ -279,16 +357,19 @@ static MapCell parseCell(const nlohmann::json& cj) {
             if (ls.contains(kLayers[i])) cell.layers[i] = parseTileRef(ls[kLayers[i]]);
         }
     }
-    if (cj.contains("attribute")) {
-        cell.blocked = isBlockingAttribute(cj["attribute"]);
-        cell.isWarp = isWarpAttribute(cj["attribute"]);
+    if (cj.contains("attribute") && cj["attribute"].is_object()) {
+        if (attributeTypeOf(cj["attribute"]) != "none") {
+            cell.attributes.push_back(normalizeAttribute(cj["attribute"], "_type"));
+        }
     }
     if (cj.contains("extraAttributes") && cj["extraAttributes"].is_array()) {
         for (const auto& extra : cj["extraAttributes"]) {
-            cell.blocked = cell.blocked || isBlockingAttribute(extra);
-            cell.isWarp = cell.isWarp || isWarpAttribute(extra);
+            if (extra.is_object() && attributeTypeOf(extra) != "none") {
+                cell.attributes.push_back(normalizeAttribute(extra, "_type"));
+            }
         }
     }
+    recomputeCellFlags(cell);
     return cell;
 }
 
@@ -324,6 +405,15 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     out.ambientLightHex = j.value("ambientLightHex", "#FFFFFF");
     out.moral = j.value("moral", std::string("SAFE_ZONE"));
     out.indoors = j.value("isIndoors", false);
+    for (const auto& [k, v] : j.items()) {
+        if (k == "id" || k == "revision" || k == "name" || k == "width" || k == "height" || k == "tileSize" ||
+            k == "bgmTrackId" || k == "weather" || k == "weatherIntensity" || k == "ambientLightHex" ||
+            k == "moral" || k == "walls" || k == "island" || k == "grade" || k == "motes" ||
+            k == "isIndoors" || k == "lights" || k == "palette" || k == "runs" || k == "cells" || k == "tiles") {
+            continue;
+        }
+        out.extraFields[k] = v;
+    }
     if (j.contains("walls") && j["walls"].is_object()) out.wallFaceRows = std::clamp(j["walls"].value("faceRows", 2), 1, 3);
     if (j.contains("island") && j["island"].is_object()) {
         const auto& isl = j["island"];
@@ -453,24 +543,19 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
             }
         }
 
-        std::vector<bool> attrBlocked;
-        std::vector<bool> attrWarp;
+        std::vector<std::optional<nlohmann::json>> attrObjects;
         if (tiles.contains("attributes") && tiles["attributes"].is_array()) {
-            attrBlocked.reserve(tiles["attributes"].size());
-            attrWarp.reserve(tiles["attributes"].size());
+            attrObjects.reserve(tiles["attributes"].size());
             for (const auto& attr : tiles["attributes"]) {
-                bool blk = false;
-                bool wrp = false;
-                if (attr.is_object()) {
-                    blk = isBlockingAttribute(attr);
-                    wrp = isWarpAttribute(attr);
+                if (attr.is_object() && attributeTypeOf(attr) != "none") {
+                    attrObjects.push_back(normalizeAttribute(attr, "_type"));
+                } else {
+                    attrObjects.push_back(std::nullopt);
                 }
-                attrBlocked.push_back(blk);
-                attrWarp.push_back(wrp);
             }
         }
 
-        if (!attrBlocked.empty() && tiles.contains("attributeRows") && tiles["attributeRows"].is_array()) {
+        if (!attrObjects.empty() && tiles.contains("attributeRows") && tiles["attributeRows"].is_array()) {
             const auto& rows = tiles["attributeRows"];
             const int rowCount = std::min(out.height, static_cast<int>(rows.size()));
             for (int y = 0; y < rowCount; ++y) {
@@ -482,23 +567,25 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
                     const std::size_t comma = rowStr.find(',', pos);
                     const std::size_t end = (comma == std::string::npos) ? rowStr.size() : comma;
                     const std::string token = rowStr.substr(pos, end - pos);
-                    bool cellBlocked = false;
-                    bool cellWarp = false;
+                    auto& dstCell = out.cells[static_cast<std::size_t>(y * out.width + x)];
                     std::size_t tpos = 0;
                     while (tpos <= token.size()) {
                         const std::size_t plus = token.find('+', tpos);
                         const std::size_t tend = (plus == std::string::npos) ? token.size() : plus;
                         const int aIdx = std::atoi(token.substr(tpos, tend - tpos).c_str());
-                        if (aIdx >= 1 && static_cast<std::size_t>(aIdx) <= attrBlocked.size()) {
-                            if (attrBlocked[static_cast<std::size_t>(aIdx - 1)]) cellBlocked = true;
-                            if (attrWarp[static_cast<std::size_t>(aIdx - 1)]) cellWarp = true;
+                        if (aIdx >= 1 && static_cast<std::size_t>(aIdx) <= attrObjects.size()) {
+                            const auto& maybeAttr = attrObjects[static_cast<std::size_t>(aIdx - 1)];
+                            if (maybeAttr.has_value()) {
+                                dstCell.attributes.push_back(*maybeAttr);
+                                if (auto l = lightFromAttribute(*maybeAttr, x, y, out.tileSize)) {
+                                    out.lights.push_back(*l);
+                                }
+                            }
                         }
                         if (plus == std::string::npos) break;
                         tpos = plus + 1;
                     }
-                    auto& dstCell = out.cells[static_cast<std::size_t>(y * out.width + x)];
-                    if (cellBlocked) dstCell.blocked = true;
-                    if (cellWarp) dstCell.isWarp = true;
+                    recomputeCellFlags(dstCell);
                     ++x;
                     if (comma == std::string::npos) break;
                     pos = comma + 1;
@@ -509,22 +596,21 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     return out;
 }
 
-nlohmann::json serializeMapDefinition(const MapDefinition& map) {
+nlohmann::json serializeMapDefinition(const MapDefinition& map, const char* attrDiscriminator) {
     static constexpr const char* kLayerNames[5] = {"GROUND", "MASK_1", "MASK_2", "FRINGE_1", "FRINGE_2"};
 
-    nlohmann::json j{
-        {"id", map.id},
-        {"revision", map.revision},
-        {"name", map.name},
-        {"width", map.width},
-        {"height", map.height},
-        {"tileSize", map.tileSize},
-        {"bgmTrackId", map.bgmTrackId},
-        {"weather", map.weather},
-        {"weatherIntensity", map.weatherIntensity},
-        {"ambientLightHex", map.ambientLightHex},
-        {"moral", map.moral}
-    };
+    nlohmann::json j = map.extraFields.is_object() ? map.extraFields : nlohmann::json::object();
+    j["id"] = map.id;
+    j["revision"] = map.revision;
+    j["name"] = map.name;
+    j["width"] = map.width;
+    j["height"] = map.height;
+    j["tileSize"] = map.tileSize;
+    j["bgmTrackId"] = map.bgmTrackId;
+    j["weather"] = map.weather;
+    j["weatherIntensity"] = map.weatherIntensity;
+    j["ambientLightHex"] = map.ambientLightHex;
+    j["moral"] = map.moral;
     if (map.wallFaceRows > 0) j["walls"] = {{"faceRows", map.wallFaceRows}};
     if (map.island) {
         j["island"] = {{"soilHex", map.islandSoilHex}, {"rockHex", map.islandRockHex}, {"depthTiles", map.islandDepthTiles}};
@@ -542,6 +628,20 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map) {
     if (!map.lights.empty()) {
         nlohmann::json jLights = nlohmann::json::array();
         for (const auto& ml : map.lights) {
+            bool backedByCellAttr = false;
+            if (map.width > 0 && map.height > 0) {
+                const int tx = static_cast<int>(std::round(ml.tileX));
+                const int ty = static_cast<int>(std::round(ml.tileY));
+                if (const auto* c = map.cellAt(tx, ty)) {
+                    for (const auto& a : c->attributes) {
+                        if (attributeTypeOf(a) == "light_source") {
+                            backedByCellAttr = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (backedByCellAttr) continue;
             jLights.push_back({
                 {"tileX", ml.tileX},
                 {"tileY", ml.tileY},
@@ -551,13 +651,26 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map) {
                 {"flicker", ml.flicker}
             });
         }
-        j["lights"] = std::move(jLights);
+        if (!jLights.empty()) {
+            j["lights"] = std::move(jLights);
+        }
     }
 
     auto cellToJson = [&](const MapCell& c) -> nlohmann::json {
         nlohmann::json jc = nlohmann::json::object();
-        if (c.blocked) {
-            jc["attribute"] = nlohmann::json{{"type", "blocked"}};
+        std::vector<nlohmann::json> attrs = c.attributes;
+        if (attrs.empty() && c.blocked) {
+            attrs.push_back(nlohmann::json{{"_type", "blocked"}});
+        }
+        if (!attrs.empty()) {
+            jc["attribute"] = normalizeAttribute(attrs[0], attrDiscriminator);
+            if (attrs.size() > 1) {
+                nlohmann::json extras = nlohmann::json::array();
+                for (std::size_t ai = 1; ai < attrs.size(); ++ai) {
+                    extras.push_back(normalizeAttribute(attrs[ai], attrDiscriminator));
+                }
+                jc["extraAttributes"] = std::move(extras);
+            }
         }
         nlohmann::json jLayers = nlohmann::json::object();
         for (int li = 0; li < 5; ++li) {

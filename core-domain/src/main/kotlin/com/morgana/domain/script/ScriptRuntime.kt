@@ -9,6 +9,15 @@ sealed interface ScriptCompilationResult {
 }
 
 /**
+ * Snapshot returned by [ScriptRuntime.probeHealth] describing whether scripting is operational.
+ */
+data class ScriptHealthStatus(
+    val healthy: Boolean,
+    val disabledModules: List<String> = emptyList(),
+    val lastError: String? = null
+)
+
+/**
  * Engine port for sandboxed scripting runtimes.
  *
  * Implemented by :script-luak using Luak, with zero Luak types leaking into domain or application layers.
@@ -39,6 +48,9 @@ interface ScriptRuntime {
 
     /** True when a module was switched off after repeated failures (its hooks do nothing and the systems it replaced come back). */
     fun isModuleDisabled(moduleId: String): Boolean = false
+
+    /** Runs a lightweight self-check against the scripting runtime and reports whether all loaded modules are healthy. */
+    fun probeHealth(): ScriptHealthStatus = ScriptHealthStatus(healthy = true)
 }
 
 /**

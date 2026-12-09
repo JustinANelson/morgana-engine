@@ -12,6 +12,7 @@
 #include "render/Atmosphere.hpp"
 #include "render/WorldFx.hpp"
 #include "render/PaperdollComposer.hpp"
+#include "state/ClientWatchdog.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
 #include "ui/NameLabels.hpp"
@@ -1702,6 +1703,93 @@ static void testMapEditSession() {
     assert(ed.revert() && !ed.isDirty() && ed.draft().lights.empty());
 }
 
+static void testMapSavePreservesAttributesAndMetadata() {
+    const nlohmann::json src = nlohmann::json::parse(R"({
+        "id": 77,
+        "name": "Dungeon Gate",
+        "revision": 3,
+        "width": 4,
+        "height": 2,
+        "tileSize": 32,
+        "zoneId": 2,
+        "instanced": true,
+        "instanceOwner": "PARTY",
+        "neighbors": { "northMapId": 12 },
+        "npcSpawns": [{ "npcId": 20, "x": 1, "y": 1 }],
+        "eventIds": [5, 9],
+        "generator": { "kind": "dungeon", "rooms": 8 },
+        "palette": [
+            {},
+            { "attribute": { "pkt": "warp", "targetMapId": 12, "targetX": 4, "targetY": 6 } },
+            { "attribute": { "pkt": "npc_avoid" } },
+            { "attribute": { "pkt": "slide", "direction": "RIGHT" } },
+            { "attribute": { "pkt": "heal_trap", "vitalType": "HP", "amount": -15 } },
+            { "attribute": { "pkt": "blocked" }, "extraAttributes": [{ "pkt": "light_source", "radiusPixels": 96.0, "colorHex": "#9DFFEA", "intensity": 0.9, "flicker": false }] }
+        ],
+        "runs": [3, 0, 1, 1, 1, 2, 1, 3, 1, 4, 1, 5]
+    })");
+
+    const auto loaded = world::parseMapDefinition(src);
+    assert(loaded.cells.size() == 8);
+    assert(loaded.cells[3].isWarp && !loaded.cells[3].blocked);
+    assert(loaded.cells[7].blocked && loaded.cells[7].attributes.size() == 2);
+    assert(loaded.lights.size() == 1);
+
+    editor::MapEditSession ed;
+    ed.load(loaded);
+
+    // Paint a tile, toggle BLOCK_ATTR on and off on the warp tile (3, 0) -> warp must stay intact
+    ed.selectTile(1, 0, 0);
+    assert(ed.apply(0, 0));
+    ed.tool = editor::MapEditorTool::BLOCK_ATTR;
+    assert(ed.apply(3, 0));
+    assert(ed.draft().isBlocked(3, 0) && ed.draft().cellAt(3, 0)->isWarp);
+    assert(ed.apply(3, 0, true));
+    assert(!ed.draft().isBlocked(3, 0) && ed.draft().cellAt(3, 0)->isWarp);
+
+    // Wire serialization ("pkt")
+    const auto wire = world::serializeMapDefinition(ed.draft(), "pkt");
+    assert(wire["zoneId"] == 2 && wire["instanced"] == true);
+    assert(wire["neighbors"]["northMapId"] == 12);
+    assert(wire["npcSpawns"].size() == 1 && wire["eventIds"].size() == 2);
+    assert(wire["generator"]["kind"] == "dungeon");
+    assert(!wire.contains("lights")); // light_source lives on cell 7, not duplicated
+
+    bool sawWarp = false, sawNpcAvoid = false, sawSlide = false, sawHealTrap = false, sawExtraLight = false;
+    for (const auto& entry : wire["palette"]) {
+        if (entry.contains("attribute")) {
+            const auto& a = entry["attribute"];
+            assert(a.contains("pkt") && !a.contains("_type") && !a.contains("type"));
+            const std::string t = a["pkt"].get<std::string>();
+            if (t == "warp") { sawWarp = true; assert(a["targetMapId"] == 12); }
+            if (t == "npc_avoid") sawNpcAvoid = true;
+            if (t == "slide") { sawSlide = true; assert(a["direction"] == "RIGHT"); }
+            if (t == "heal_trap") { sawHealTrap = true; assert(a["amount"] == -15); }
+        }
+        if (entry.contains("extraAttributes")) {
+            for (const auto& ex : entry["extraAttributes"]) {
+                assert(ex.contains("pkt") && !ex.contains("_type") && !ex.contains("type"));
+                if (ex["pkt"] == "light_source") sawExtraLight = true;
+            }
+        }
+    }
+    assert(sawWarp && sawNpcAvoid && sawSlide && sawHealTrap && sawExtraLight);
+
+    // Disk serialization ("_type") + round-trip
+    const auto disk = world::serializeMapDefinition(ed.draft(), "_type");
+    bool sawDiskWarp = false;
+    for (const auto& entry : disk["palette"]) {
+        if (entry.contains("attribute") && entry["attribute"].value("_type", "") == "warp") {
+            sawDiskWarp = true;
+            assert(!entry["attribute"].contains("pkt"));
+        }
+    }
+    assert(sawDiskWarp);
+
+    const auto reloaded = world::parseMapDefinition(wire);
+    assert(reloaded == ed.draft());
+}
+
 static void testEventEditSession() {
     // 1. Discriminator rewrite between disk ("_type") and wire ("pkt") across nested branches
     const nlohmann::json diskEv = nlohmann::json::parse(R"({
@@ -2069,6 +2157,74 @@ static void testTouchControlsLayout() {
     assert(!st.joyActive && !st.atkHeld && !st.menuOpen && st.moveX == 0.0f && st.moveY == 0.0f);
 }
 
+static void testClientWatchdog() {
+    state::ClientWatchdog wd;
+
+    // 1. Interaction response received before timeout -> no alert
+    wd.expectResponse(1000, "NPC interaction");
+    assert(wd.hasPendingResponse());
+    assert(wd.tick(2000).empty());
+    wd.onResponseReceived();
+    assert(!wd.hasPendingResponse());
+    assert(wd.tick(5000).empty());
+
+    // 2. Interaction timeout with no response -> emits WARNING naming the action
+    wd.expectResponse(5000, "NPC interaction");
+    auto alerts = wd.tick(7499);
+    assert(alerts.empty());
+    alerts = wd.tick(7500);
+    assert(alerts.size() == 1);
+    assert(alerts[0].kind == "WARNING");
+    assert(alerts[0].text.find("NPC interaction") != std::string::npos);
+    assert(!wd.hasPendingResponse());
+
+    // 3. Ping timeout after 10s -> WARNING, then GOOD on recovery pong
+    wd.onPingSent(10000);
+    assert(wd.tick(19999).empty());
+    alerts = wd.tick(20000);
+    assert(alerts.size() == 1);
+    assert(alerts[0].kind == "WARNING");
+    assert(alerts[0].title == "Server Unresponsive");
+    alerts = wd.onPongReceived(21000, 100, true, {});
+    assert(alerts.size() == 1);
+    assert(alerts[0].kind == "GOOD");
+    assert(alerts[0].title == "Connection Restored");
+
+    // 4. Server pong with healthy = false -> WARNING, then GOOD on recovery
+    alerts = wd.onPongReceived(26000, 200, false, {"scripts"});
+    assert(alerts.size() == 1);
+    assert(alerts[0].kind == "WARNING");
+    assert(alerts[0].text.find("scripts") != std::string::npos);
+    assert(!wd.isServerHealthy());
+    alerts = wd.onPongReceived(31000, 300, true, {});
+    assert(alerts.size() == 1);
+    assert(alerts[0].kind == "GOOD");
+    assert(wd.isServerHealthy());
+
+    // 5. Server pong with stalled serverTick across consecutive pongs -> WARNING, then GOOD when advancing
+    assert(wd.onPongReceived(36000, 300, true, {}).empty());
+    alerts = wd.onPongReceived(41000, 300, true, {});
+    assert(alerts.size() == 1);
+    assert(alerts[0].kind == "WARNING");
+    assert(alerts[0].title == "Server Stalled");
+    alerts = wd.onPongReceived(46000, 305, true, {});
+    assert(alerts.size() == 1);
+    assert(alerts[0].kind == "GOOD");
+
+    // 6. decodeServerJson for s_pong parses healthy & degradedSystems and defaults healthy=true when omitted
+    {
+        const auto pkt1 = protocol::decodeServerJson(R"({"pkt":"s_pong","clientTimestampMs":42,"serverTick":99})");
+        assert(std::holds_alternative<protocol::PongPacket>(pkt1));
+        const auto& p1 = std::get<protocol::PongPacket>(pkt1);
+        assert(p1.clientTimestampMs == 42 && p1.serverTick == 99 && p1.healthy && p1.degradedSystems.empty());
+
+        const auto pkt2 = protocol::decodeServerJson(R"({"pkt":"s_pong","clientTimestampMs":43,"serverTick":100,"healthy":false,"degradedSystems":["scripts"]})");
+        assert(std::holds_alternative<protocol::PongPacket>(pkt2));
+        const auto& p2 = std::get<protocol::PongPacket>(pkt2);
+        assert(!p2.healthy && p2.degradedSystems.size() == 1 && p2.degradedSystems[0] == "scripts");
+    }
+}
+
 int main() {
     testWorldZoom();
     testTouchControlsLayout();
@@ -2102,6 +2258,8 @@ int main() {
     testEventEditSession();
     testContentFormSession();
     testSeamMotionAndAudioFeedback();
+    testClientWatchdog();
+    testMapSavePreservesAttributesAndMetadata();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

@@ -97,6 +97,7 @@ add_library(morgana_core STATIC
     src/render/WorldFx.cpp
     src/render/PaperdollComposer.cpp
     src/render/StandingProps.cpp
+    src/state/ClientWatchdog.cpp
     src/state/WorldState.cpp
     src/ui/CustomHud.cpp
     src/ui/NameLabels.cpp

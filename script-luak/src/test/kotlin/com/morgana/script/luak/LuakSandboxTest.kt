@@ -489,5 +489,75 @@ class LuakSandboxTest {
         assertEquals(1, combatActionEffects!!.size)
         assertTrue(combatActionEffects[0] is ScriptEffect.BroadcastMessage)
     }
+
+    @Test
+    fun `instruction budget resets across repeated hook calls`() {
+        val world = MockWorldView()
+        val runtime = LuakScriptRuntime(
+            budget = ScriptBudget(commandInstructions = 500L, actionInstructions = 500L)
+        )
+        val script = """
+            register.command("spin", "small loop", 0, function(player, args, world)
+                local sum = 0
+                for i = 1, 40 do
+                    sum = sum + i
+                end
+                return tostring(sum)
+            end)
+        """.trimIndent()
+
+        val comp = runtime.loadModule("budget_mod", script, world)
+        assertTrue(comp is ScriptCompilationResult.Success)
+
+        val cmd = runtime.registry.getCommand("spin")
+        assertNotNull(cmd)
+
+        repeat(10) { i ->
+            val res = cmd!!.handler(world.player, emptyList(), world)
+            assertTrue(res.handled, "Call #$i should succeed with fresh instruction budget, got: ${res.feedbackMessage}")
+            assertEquals("820", res.feedbackMessage)
+        }
+        assertFalse(runtime.isModuleDisabled("budget_mod"))
+    }
+
+    @Test
+    fun `probeHealth returns healthy when runtime and loaded modules are operational`() {
+        val world = MockWorldView()
+        val runtime = LuakScriptRuntime()
+        assertTrue(runtime.probeHealth().healthy)
+
+        val comp = runtime.loadModule("ok_mod", "register.command('ping', '', 0, function() return 'ok' end)", world)
+        assertTrue(comp is ScriptCompilationResult.Success)
+
+        val status = runtime.probeHealth()
+        assertTrue(status.healthy)
+        assertTrue(status.disabledModules.isEmpty())
+        assertNull(status.lastError)
+    }
+
+    @Test
+    fun `probeHealth reports unhealthy with disabled module id after circuit breaker trips`() {
+        val world = MockWorldView()
+        val runtime = LuakScriptRuntime(
+            budget = ScriptBudget(commandInstructions = 100L)
+        )
+        val comp = runtime.loadModule(
+            "bad_mod",
+            "register.command('hang', '', 0, function() while true do end end)",
+            world
+        )
+        assertTrue(comp is ScriptCompilationResult.Success)
+        val cmd = runtime.registry.getCommand("hang")!!
+        repeat(LuakScriptRuntime.MAX_CONSECUTIVE_FAILURES) {
+            cmd.handler(world.player, emptyList(), world)
+        }
+        assertTrue(runtime.isModuleDisabled("bad_mod"))
+
+        val status = runtime.probeHealth()
+        assertFalse(status.healthy)
+        assertEquals(listOf("bad_mod"), status.disabledModules)
+        assertNotNull(status.lastError)
+        assertTrue(status.lastError!!.contains("bad_mod"))
+    }
 }
 

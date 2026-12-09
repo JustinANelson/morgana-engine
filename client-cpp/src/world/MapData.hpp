@@ -108,6 +108,8 @@ enum class MapLayer : int {
 
 struct MapCell {
     std::array<std::optional<TileRef>, 5> layers;
+    /** Canonical non-"none" tile attributes on this cell (stored with "_type" as discriminator). */
+    std::vector<nlohmann::json> attributes;
     bool blocked = false;
     bool isWarp = false;
     bool operator==(const MapCell&) const = default;
@@ -158,6 +160,8 @@ struct MapDefinition {
     float gradeVignette = 0.3f;
     float gradeShadows = 0.0f;      // cast shadows of standing things, 0 none to 1 dark (tilted camera)
     float gradeShadowLength = 0.6f; // times the caster's height
+    /** Preserved top-level map fields not actively edited (npcSpawns, eventIds, neighbors, zoneId, generator, etc.). */
+    nlohmann::json extraFields = nlohmann::json::object();
 
     bool operator==(const MapDefinition&) const = default;
     const MapCell* cellAt(int x, int y) const;
@@ -345,7 +349,10 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition);
 SpriteProfile parseSpriteProfile(const nlohmann::json& sprites);
 /** Reads a map in its wire form (palette and runs) or either file form. Throws on a malformed map. */
 MapDefinition parseMapDefinition(const nlohmann::json& map);
-nlohmann::json serializeMapDefinition(const MapDefinition& map);
+nlohmann::json serializeMapDefinition(const MapDefinition& map, const char* attrDiscriminator = "pkt");
+bool setCellBlockedAttribute(MapCell& cell, bool setBlocked);
+void setCellLightAttribute(MapCell& cell, float radiusPixels, const std::string& colorHex, float intensity, bool flicker);
+bool removeCellLightAttribute(MapCell& cell);
 ContentCatalog parseContentCatalog(const nlohmann::json& catalog);
 
 // Loaders for a local game folder (offline viewing and tests).

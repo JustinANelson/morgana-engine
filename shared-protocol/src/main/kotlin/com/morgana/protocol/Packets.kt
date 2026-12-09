@@ -875,7 +875,12 @@ sealed interface ServerPacket {
 
     @Serializable
     @SerialName("s_pong")
-    data class Pong(val clientTimestampMs: Long, val serverTick: Long) : ServerPacket
+    data class Pong(
+        val clientTimestampMs: Long,
+        val serverTick: Long,
+        val healthy: Boolean = true,
+        val degradedSystems: List<String> = emptyList()
+    ) : ServerPacket
 
     /** Pre-login metadata about the connected realm, including its playable character classes. */
     @Serializable

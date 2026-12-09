@@ -472,6 +472,12 @@ ServerPacket decodeServerJson(const std::string& payload) {
         PongPacket p;
         p.clientTimestampMs = j.value("clientTimestampMs", j.value("clientTimeMs", 0LL));
         p.serverTick = j.value("serverTick", j.value("serverTimeMs", 0LL));
+        p.healthy = j.value("healthy", true);
+        if (j.contains("degradedSystems") && j["degradedSystems"].is_array()) {
+            for (const auto& s : j["degradedSystems"]) {
+                if (s.is_string()) p.degradedSystems.push_back(s.get<std::string>());
+            }
+        }
         return p;
     }
 

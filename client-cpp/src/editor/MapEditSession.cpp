@@ -300,9 +300,8 @@ void MapEditSession::pickAt(int x, int y) {
 
 bool MapEditSession::toggleBlockAt(int x, int y, bool setBlocked) {
     auto* cell = draft_->cellAtMut(x, y);
-    if (!cell || cell->blocked == setBlocked) return false;
-    cell->blocked = setBlocked;
-    return true;
+    if (!cell) return false;
+    return world::setCellBlockedAttribute(*cell, setBlocked);
 }
 
 bool MapEditSession::editLightAt(int x, int y, bool remove) {
@@ -316,12 +315,27 @@ bool MapEditSession::editLightAt(int x, int y, bool remove) {
             }),
             draft_->lights.end()
         );
-        return draft_->lights.size() != beforeSz;
+        bool cellRemoved = false;
+        if (auto* cell = draft_->cellAtMut(x, y)) {
+            cellRemoved = world::removeCellLightAttribute(*cell);
+        }
+        return (draft_->lights.size() != beforeSz) || cellRemoved;
+    }
+    const float radiusTiles = std::clamp(lightRadius, 0.5f, 16.0f);
+    const float intensity = std::clamp(lightIntensity, 0.0f, 1.5f);
+    if (auto* cell = draft_->cellAtMut(x, y)) {
+        world::setCellLightAttribute(
+            *cell,
+            radiusTiles * static_cast<float>(std::max(1, draft_->tileSize)),
+            lightColorHex,
+            intensity,
+            lightFlicker
+        );
     }
     for (auto& ml : draft_->lights) {
         if (std::hypot(ml.tileX - fx, ml.tileY - fy) < 0.8f) {
-            ml.radiusTiles = std::clamp(lightRadius, 0.5f, 16.0f);
-            ml.intensity = std::clamp(lightIntensity, 0.0f, 1.5f);
+            ml.radiusTiles = radiusTiles;
+            ml.intensity = intensity;
             ml.colorHex = lightColorHex;
             ml.flicker = lightFlicker;
             return true;
@@ -330,9 +344,9 @@ bool MapEditSession::editLightAt(int x, int y, bool remove) {
     draft_->lights.push_back(world::MapLight{
         fx,
         fy,
-        std::clamp(lightRadius, 0.5f, 16.0f),
+        radiusTiles,
         lightColorHex,
-        std::clamp(lightIntensity, 0.0f, 1.5f),
+        intensity,
         lightFlicker
     });
     return true;

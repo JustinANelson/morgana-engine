@@ -21,6 +21,7 @@
 #include "render/MapRenderer.hpp"
 #include "render/PaperdollComposer.hpp"
 #include "render/UiSkin.hpp"
+#include "state/ClientWatchdog.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
 #include "ui/GateWindowText.hpp"
@@ -389,6 +390,7 @@ struct AppContext {
     bool nameBoxPublished = false;  // web: the page has been told where the name box is
     int selectedClassIdx = 0;
     std::uint64_t lastPingSentMs = 0;
+    state::ClientWatchdog watchdog;
     bool charSyncedOnce = false;
     bool textInputActive = false;
     std::string lastWindowTitle;
@@ -1369,9 +1371,25 @@ struct AppContext {
         lastSkillSyncJson.clear();
     }
 
+    void emitWatchdogAlerts(const std::vector<state::WatchdogAlert>& alerts, std::uint64_t nowMs) {
+        for (const auto& a : alerts) {
+            worldState.toasts.push_back(state::ToastEntry{a.title, a.text, a.kind, 0.0f, 5.0f});
+            while (worldState.toasts.size() > 3) worldState.toasts.pop_front();
+            const std::string color = (a.kind == "GOOD") ? "#4ADE80" : "#F87171";
+            worldState.addChatLine("Watchdog", a.text, color, nowMs);
+            std::cerr << "[watchdog][" << a.kind << "] " << a.title << ": " << a.text << "\n";
+        }
+    }
+
+    void sendPluginAction(const std::string& windowId, const std::string& actionId) {
+        ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{windowId, actionId, worldState.pluginInputValues}));
+        watchdog.expectResponse(SDL_GetTicks(), "window action");
+    }
+
     void triggerInteract() {
         if (screen != ClientScreen::IN_WORLD) return;
         if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
+            const std::string ctx = touchContextAction();
             const int ptx = static_cast<int>(std::round(localTileX));
             const int pty = static_cast<int>(std::round(localTileY));
             for (const auto& gi : worldState.groundItems) {
@@ -1384,6 +1402,11 @@ struct AppContext {
             }
             ws.sendText(protocol::encodeClientJson(protocol::PickupPacket{}));
             ws.sendText(protocol::encodeClientJson(protocol::InteractPacket{}));
+            if (ctx == "talk" || ctx == "shop" || ctx == "open" || ctx == "use") {
+                const char* label = (ctx == "talk") ? "NPC interaction"
+                    : (ctx == "shop" ? "shop interaction" : "object interaction");
+                watchdog.expectResponse(SDL_GetTicks(), label);
+            }
             if (autoGatherEnabled) {
                 for (const auto& [_, rn] : worldState.resources) {
                     if (!rn.depleted && (rn.mapId == 0 || rn.mapId == worldState.activeMapId) &&
@@ -1748,6 +1771,7 @@ struct AppContext {
         selectedEquipSlot.clear();
         selectedTargetId.clear();
         unackedMoves.clear();
+        watchdog.reset();
     }
 
     void logout() {
@@ -2017,7 +2041,7 @@ struct AppContext {
         if (!mapEditor.hasDraft() || !online || !ws.isConnected()) return;
         nlohmann::json pkt{
             {"pkt", "c_admin_save_map"},
-            {"map", world::serializeMapDefinition(mapEditor.draft())}
+            {"map", world::serializeMapDefinition(mapEditor.draft(), "pkt")}
         };
         ws.sendText(pkt.dump());
         mapEditor.markSaved();
@@ -2031,7 +2055,7 @@ struct AppContext {
         const std::string outPath = formatMapPath(gameDir, mapEditor.draft().id);
         std::ofstream out(outPath, std::ios::binary);
         if (out) {
-            out << world::serializeMapDefinition(mapEditor.draft()).dump(2);
+            out << world::serializeMapDefinition(mapEditor.draft(), "_type").dump(2);
             mapEditor.markSaved();
             map = mapEditor.draft();
             clearMinimap();
@@ -2410,6 +2434,7 @@ struct AppContext {
         worldState.activeDialogue.reset();
         if (online && ws.isConnected()) {
             ws.sendText(protocol::encodeClientJson(protocol::SelectDialogueChoicePacket{eventId, choiceIndex}));
+            watchdog.expectResponse(SDL_GetTicks(), "dialogue choice");
         }
     }
 
@@ -2423,6 +2448,7 @@ struct AppContext {
             if (ws.isConnected() && nowMs - lastPingSentMs >= 5000) {
                 lastPingSentMs = nowMs;
                 ws.sendText(protocol::encodeClientJson(protocol::PingPacket{static_cast<long long>(nowMs)}));
+                watchdog.onPingSent(nowMs);
             }
 
             inbox.clear();
@@ -2537,9 +2563,33 @@ struct AppContext {
                                 setCharName(preferredChar);
                             }
                         }
+                    } else if (std::holds_alternative<protocol::PongPacket>(pkt)) {
+                        const auto& pong = std::get<protocol::PongPacket>(pkt);
+                        emitWatchdogAlerts(
+                            watchdog.onPongReceived(nowMs, pong.serverTick, pong.healthy, pong.degradedSystems),
+                            nowMs
+                        );
                     } else if (std::holds_alternative<protocol::ChatBroadcastPacket>(pkt)) {
                         const auto& cb = std::get<protocol::ChatBroadcastPacket>(pkt);
                         std::cout << "[chat] " << cb.senderName << ": " << cb.message << "\n";
+                    }
+
+                    const bool isInteractionResponse =
+                        std::holds_alternative<protocol::OpenUiWindowPacket>(pkt) ||
+                        std::holds_alternative<protocol::PluginWindowPacket>(pkt) ||
+                        std::holds_alternative<protocol::PluginWindowClosePacket>(pkt) ||
+                        std::holds_alternative<protocol::TextInputPromptPacket>(pkt) ||
+                        std::holds_alternative<protocol::ChatBroadcastPacket>(pkt) ||
+                        std::holds_alternative<protocol::FloatingTextPacket>(pkt) ||
+                        std::holds_alternative<protocol::MapStateSnapshotPacket>(pkt) ||
+                        std::holds_alternative<protocol::GroundItemsUpdatedPacket>(pkt) ||
+                        std::holds_alternative<protocol::CharacterSyncPacket>(pkt) ||
+                        std::holds_alternative<protocol::ResourceNodeUpdatedPacket>(pkt) ||
+                        std::holds_alternative<protocol::WorldObjectsUpdatedPacket>(pkt) ||
+                        std::holds_alternative<protocol::TriggerAnimationPacket>(pkt) ||
+                        std::holds_alternative<protocol::PlaySoundPacket>(pkt);
+                    if (isInteractionResponse) {
+                        watchdog.onResponseReceived();
                     }
 
                     const int prevMapId = map.id;
@@ -2652,6 +2702,9 @@ struct AppContext {
             shakeIntensity = std::max(0.0f, shakeIntensity - dt * 18.0f);
             worldState.stepInterpolation(visualDt);
             if (screen == ClientScreen::IN_WORLD) {
+                if (ws.isConnected()) {
+                    emitWatchdogAlerts(watchdog.tick(nowMs), nowMs);
+                }
                 const float curLocalHpRatio = online
                     ? std::clamp(static_cast<float>(worldState.localHp) / static_cast<float>(std::max(1, worldState.localMaxHp)), 0.0f, 1.0f)
                     : 1.0f;
@@ -3473,7 +3526,7 @@ struct AppContext {
                         if (pointInRect(mx, my, gateLayout.wordRects[wi]) && pointInRect(mx, my, gateLayout.wordClip)) {
                             const auto& row = pw.rows[static_cast<std::size_t>(gateLayout.wordIndices[wi])];
                             if (!row.action.empty()) {
-                                ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, row.action, worldState.pluginInputValues}));
+                                sendPluginAction(pw.id, row.action);
 #ifdef __EMSCRIPTEN__
                                 EM_ASM({ window.__morganaPlayTone?.('gate_lock'); });
 #endif
@@ -3491,28 +3544,28 @@ struct AppContext {
                         }
                     }
                     if (gateLayout.questRowIdx >= 0 && pointInRect(mx, my, gateLayout.questRow)) {
-                        ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, pw.rows[static_cast<std::size_t>(gateLayout.questRowIdx)].action, worldState.pluginInputValues}));
+                        sendPluginAction(pw.id, pw.rows[static_cast<std::size_t>(gateLayout.questRowIdx)].action);
 #ifdef __EMSCRIPTEN__
                         EM_ASM({ window.__morganaPlayTone?.('gate_warp'); });
 #endif
                         return;
                     }
                     if (gateLayout.bookmarkRowIdx >= 0 && pointInRect(mx, my, gateLayout.bookmarkRow)) {
-                        ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, pw.rows[static_cast<std::size_t>(gateLayout.bookmarkRowIdx)].action, worldState.pluginInputValues}));
+                        sendPluginAction(pw.id, pw.rows[static_cast<std::size_t>(gateLayout.bookmarkRowIdx)].action);
 #ifdef __EMSCRIPTEN__
                         EM_ASM({ window.__morganaPlayTone?.('gate_warp'); });
 #endif
                         return;
                     }
                     if (gateLayout.eventRowIdx >= 0 && pointInRect(mx, my, gateLayout.eventRow)) {
-                        ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, pw.rows[static_cast<std::size_t>(gateLayout.eventRowIdx)].action, worldState.pluginInputValues}));
+                        sendPluginAction(pw.id, pw.rows[static_cast<std::size_t>(gateLayout.eventRowIdx)].action);
 #ifdef __EMSCRIPTEN__
                         EM_ASM({ window.__morganaPlayTone?.('gate_warp'); });
 #endif
                         return;
                     }
                     if (gateLayout.recentRowIdx >= 0 && pointInRect(mx, my, gateLayout.recentRow)) {
-                        ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, pw.rows[static_cast<std::size_t>(gateLayout.recentRowIdx)].action, worldState.pluginInputValues}));
+                        sendPluginAction(pw.id, pw.rows[static_cast<std::size_t>(gateLayout.recentRowIdx)].action);
 #ifdef __EMSCRIPTEN__
                         EM_ASM({ window.__morganaPlayTone?.('gate_warp'); });
 #endif
@@ -3521,7 +3574,7 @@ struct AppContext {
                     for (std::size_t bi = 0; bi < gateLayout.footerBtns.size(); ++bi) {
                         const auto& btn = pw.buttons[bi];
                         if (btn.enabled && pointInRect(mx, my, gateLayout.footerBtns[bi])) {
-                            ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, btn.id, worldState.pluginInputValues}));
+                            sendPluginAction(pw.id, btn.id);
 #ifdef __EMSCRIPTEN__
                             if (btn.id == "open") EM_ASM({ window.__morganaPlayTone?.('gate_warp'); });
                             else EM_ASM({ window.__morganaPlayTone?.('gate_lock'); });
@@ -3561,13 +3614,13 @@ struct AppContext {
                     for (std::size_t i = 0; i < plugLayout.buttons.size(); ++i) {
                         const auto& btn = pw.buttons[i];
                         if (btn.enabled && plugLayout.buttons[i].contains(mx, my)) {
-                            ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, btn.id, worldState.pluginInputValues}));
+                            sendPluginAction(pw.id, btn.id);
                             return;
                         }
                     }
                     for (const auto& tr : plugLayout.tapRows) {
                         if (tr.rect.contains(mx, my)) {
-                            ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{pw.id, tr.action, worldState.pluginInputValues}));
+                            sendPluginAction(pw.id, tr.action);
                             return;
                         }
                     }

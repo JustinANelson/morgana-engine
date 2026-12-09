@@ -136,3 +136,27 @@ The plugin system works end to end (loader, lifecycle, veto and reply hooks, sto
 - [ ] A permission model for plugins (today they are fully trusted code).
 - [ ] Engine checks through the module registry instead of the `OptionalModule` enum; a config schema, guard hooks and a client flag per module (item 7 above).
 - [ ] Try the design with a real farming or market plugin and fix what it shows.
+
+## Mirage-family feature review (2026-12-09)
+Gaps identified by comparing Morgana's README, wiki, roadmap, tile attributes, and event commands against the Mirage / Intersect / NIN Online / Mirage Realms family. Follows the same `**P**` (permanent) / `**M**` (optional module) key as above.
+
+**Recommended first three (self-contained optional modules):**
+- [ ] **M** **Z-levels / bridges**: walkable height layers so characters can walk both over and under bridges (beyond the existing six visual layers and roof fade), enabling multi-level towns and dungeons.
+- [ ] **M** **Grapple / hookshot traversal**: pulls characters across blocked-tile gaps, complementing `SLIDE` tiles for dungeon exploration.
+- [ ] **M** **Bounties**: player bounty board pairing with `OPEN_PVP` maps and `COMBAT_STANCE`.
+
+### Worth building
+- [ ] **M** **Bag items**: container items carried in inventory (and storable in the bank) so extra inventory space can be earned.
+- [ ] **M** **Realm offices with real permissions**: realm-wide player government (GM-assigned or elected leaders and council sharing delegated permissions); fits the RP module family.
+- [ ] **M** **Faction war windows**: scheduled raid windows with raid points and map capture alternating with peace hours, driven by the `SCHEDULER` module (faction-scale counterpart to guild territory claims).
+- [ ] **P** **Cutscenes**: camera pans, letterboxing, and scripted actor timelines (building on existing `show_picture` and `move_npc`).
+- [ ] **M** **Player-hosted missions**: let trusted players host roleplay missions that award progression and rewards to participants (extends GM tools in the RP backlog).
+
+### Smaller additions
+- [ ] **P/M** **Critter tiles**: ambient wandering creatures that cannot be fought.
+- [ ] **P** **Panorama, parallax, and fog-texture overlays**: scrolling background/foreground image layers on maps (distinct from existing `MapWeatherType.FOG` and tilted-camera distance haze).
+- [ ] **P/M** **Redeem codes, animation-authored camera shake, and death-loss protection items** *(client combat screen shake already exists; data-driven shake triggers on `AnimationDefinition` are still missing).*
+- [ ] **M** **Spell loadout caps**: per-game rule capping how many spells can be equipped at once.
+- [ ] **M** **Beds**: rest and respawn-point tiles/objects.
+
+**Priority note on existing roadmap items:** mounts, achievements and titles, factions and reputation, NPC schedules, duels, death-penalty presets, and OAuth/social login are already tracked in sections B–F above and were validated as high-value candidates to move up.

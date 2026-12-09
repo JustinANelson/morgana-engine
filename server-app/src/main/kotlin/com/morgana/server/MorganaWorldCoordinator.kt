@@ -147,6 +147,9 @@ private const val TICKS_PER_SECOND = 20
 /** How often (in ticks; 20 is one second) the simulation is told the real-world time for the scheduler. */
 private const val WALL_CLOCK_INTERVAL_TICKS = 20L
 
+/** How often (in ticks) the server runs a lightweight Lua heartbeat check. */
+private const val SCRIPT_HEARTBEAT_INTERVAL_TICKS = 100L
+
 /** Failed logins allowed per connection before it is closed. */
 private const val MAX_AUTH_FAILURES = 5
 
@@ -183,6 +186,12 @@ class MorganaWorldCoordinator(
     val limiter: PacketLimiter = PacketLimiter(
         packetLimits ?: ServerConfig.load(dataStore.rootDir).limits?.let { PacketLimitSettings(it.enabled, it.scale) } ?: PacketLimitSettings()
     ) { simulation.currentTick * 50L }
+
+    @Volatile
+    var lastScriptHealth: com.morgana.domain.script.ScriptHealthStatus = com.morgana.domain.script.ScriptHealthStatus(healthy = true)
+        private set
+
+    private var lastReportedScriptError: String? = null
 
     /** Where abuse (packet floods, repeated failed logins) is reported; the connection gate turns repeats into bans. */
     @Volatile
@@ -475,6 +484,7 @@ class MorganaWorldCoordinator(
         val events = runInput(SimInput.Tick(deltaMs))
         dispatchEvents(events)
         if (simulation.currentTick % WALL_CLOCK_INTERVAL_TICKS == 0L) reportWallClock()
+        if (simulation.currentTick % SCRIPT_HEARTBEAT_INTERVAL_TICKS == 0L) runScriptHeartbeat()
         applyQueuedMoves()
         expireGhosts()
         if (simulation.currentTick % SeamViews.INTERVAL_TICKS == 0L) sendSeamViews()
@@ -513,6 +523,47 @@ class MorganaWorldCoordinator(
         if (events.isEmpty()) return
         dispatchEvents(events)
         if (events.any { it is WorldSimulationEvent.ScheduleTriggered }) saveServerState()
+    }
+
+    /**
+     * Periodically probes the Lua runtime so a broken or disabled script module is logged and reported to online players
+     * immediately rather than silently failing on interactions.
+     */
+    fun runScriptHeartbeat() {
+        val status = simulation.scripts.probeHealth()
+        lastScriptHealth = status
+        if (!status.healthy) {
+            val reason = status.lastError ?: "disabled"
+            if (lastReportedScriptError != reason) {
+                org.slf4j.LoggerFactory.getLogger("ServerHeartbeat")
+                    .error("Lua script health check failed: {}", reason)
+                broadcastToAll(
+                    ServerPacket.ChatBroadcast(
+                        channel = ChatChannel.SYSTEM,
+                        senderEntityId = "",
+                        senderName = "Server",
+                        message = "Server warning: script system degraded ($reason). Some interactions may not work.",
+                        notice = com.morgana.protocol.NoticeKind.WARNING,
+                        showOverheadBubble = false
+                    )
+                )
+                lastReportedScriptError = reason
+            }
+        } else if (lastReportedScriptError != null) {
+            org.slf4j.LoggerFactory.getLogger("ServerHeartbeat")
+                .info("Lua script health check recovered.")
+            broadcastToAll(
+                ServerPacket.ChatBroadcast(
+                    channel = ChatChannel.SYSTEM,
+                    senderEntityId = "",
+                    senderName = "Server",
+                    message = "Server notice: script system recovered.",
+                    notice = com.morgana.protocol.NoticeKind.GOOD,
+                    showOverheadBubble = false
+                )
+            )
+            lastReportedScriptError = null
+        }
     }
 
     /** Applies one waiting movement step per session whose rate limit allows it this tick (oldest session first). */
@@ -630,7 +681,11 @@ class MorganaWorldCoordinator(
             is ClientPacket.Authenticate -> handleAuthentication(session, packet, check)
             is ClientPacket.ResumeSession -> handleResume(session, packet)
             is ClientPacket.ChooseCharacter, is ClientPacket.CreateCharacter, is ClientPacket.DeleteCharacter -> handleCharacterRequest(session, packet)
-            is ClientPacket.Ping -> session.send(ServerPacket.Pong(packet.clientTimestampMs, simulation.effectiveWorldTick()))
+            is ClientPacket.Ping -> {
+                val health = lastScriptHealth
+                val degraded = if (health.healthy) emptyList() else listOf("scripts")
+                session.send(ServerPacket.Pong(packet.clientTimestampMs, simulation.effectiveWorldTick(), health.healthy, degraded))
+            }
             is ClientPacket.RequestMapResync -> resyncMaps(session)
             is ClientPacket.RequestWorldMap -> sendWorldMapDetail(session)
             is ClientPacket.RequestRealmInfo -> session.send(

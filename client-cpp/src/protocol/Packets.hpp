@@ -756,6 +756,8 @@ struct ChatBroadcastPacket {
 struct PongPacket {
     long long clientTimestampMs = 0;
     long long serverTick = 0;
+    bool healthy = true;
+    std::vector<std::string> degradedSystems;
 };
 
 struct MapStateSnapshotPacket {
