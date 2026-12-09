@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Morgana Realms</title>
   <style>
     :root {
@@ -21,6 +24,8 @@
     }
     * { box-sizing: border-box; }
     html, body {
+      position: fixed;
+      inset: 0;
       margin: 0;
       padding: 0;
       width: 100%;
@@ -36,12 +41,16 @@
       min-inline-size: var(--target-size);
     }
     #app {
-      position: relative;
-      width: 100dvw;
-      height: 100dvh;
+      position: fixed;
+      inset: 0;
+      width: var(--app-w, 100%);
+      height: var(--app-h, 100dvh);
+      transform: translate3d(var(--app-ox, 0px), var(--app-oy, 0px), 0);
       display: flex;
       align-items: center;
       justify-content: center;
+      touch-action: none;
+      overflow: hidden;
       background: radial-gradient(circle at 50% 35%, #162033 0%, #0b0e16 75%);
     }
     canvas#canvas {
@@ -63,6 +72,7 @@
       padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
       background: rgba(10, 14, 22, 0.88);
       overflow-y: auto;
+      touch-action: pan-y;
       z-index: 10;
     }
     .card {
@@ -198,8 +208,9 @@
       background: rgba(14, 18, 30, 0.94);
       border: 1px solid var(--border);
       border-radius: 10px;
-      max-height: calc(100dvh - 64px);
+      max-height: calc(var(--app-h, 100dvh) - 64px);
       overflow-y: auto;
+      touch-action: pan-y;
     }
     #top-bar.desktop-mode {
       top: auto;
@@ -407,6 +418,7 @@
     .os-body {
       flex: 1;
       overflow-y: auto;
+      touch-action: pan-y;
       padding: 12px;
       display: flex;
       flex-direction: column;
@@ -1581,11 +1593,70 @@
       if (inNameBox(e.clientX, e.clientY)) openNameEditor();
       else canvas.focus();
     });
-    fsBtn.addEventListener('click', () => {
-      const app = document.getElementById('app');
-      if (!document.fullscreenElement) app.requestFullscreen?.();
-      else document.exitFullscreen?.();
+    const appEl = document.getElementById('app');
+    let syncingViewport = false;
+    function syncViewport(notifyResize = true) {
+      if (syncingViewport) return;
+      syncingViewport = true;
+      try {
+        const vv = window.visualViewport;
+        const w = Math.max(1, Math.round(vv ? vv.width : window.innerWidth));
+        const h = Math.max(1, Math.round(vv ? vv.height : window.innerHeight));
+        const ox = vv ? Math.round(vv.offsetLeft) : 0;
+        const oy = vv ? Math.round(vv.offsetTop) : 0;
+        const rootStyle = document.documentElement.style;
+        rootStyle.setProperty('--app-w', `${w}px`);
+        rootStyle.setProperty('--app-h', `${h}px`);
+        rootStyle.setProperty('--app-ox', `${ox}px`);
+        rootStyle.setProperty('--app-oy', `${oy}px`);
+        const activeTag = document.activeElement?.tagName;
+        if (oy !== 0 && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+          window.scrollTo(0, 0);
+        }
+        if (notifyResize) {
+          window.dispatchEvent(new Event('resize'));
+        }
+      } finally {
+        syncingViewport = false;
+      }
+    }
+    syncViewport(false);
+    window.addEventListener('resize', () => syncViewport(false));
+    window.addEventListener('orientationchange', () => {
+      syncViewport(true);
+      setTimeout(() => syncViewport(true), 250);
     });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => syncViewport(true));
+      window.visualViewport.addEventListener('scroll', () => syncViewport(false));
+    }
+
+    const canRequestFs = !!(appEl.requestFullscreen || appEl.webkitRequestFullscreen);
+    const fsEnabled = document.fullscreenEnabled !== false && document.webkitFullscreenEnabled !== false;
+    const fsSupported = canRequestFs && fsEnabled;
+    function syncFsLabel() {
+      const active = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      fsBtn.textContent = active ? 'Exit Fullscreen' : 'Fullscreen';
+    }
+    if (!fsSupported) {
+      fsBtn.style.display = 'none';
+    } else {
+      syncFsLabel();
+      fsBtn.addEventListener('click', () => {
+        const active = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        const p = active
+          ? (document.exitFullscreen?.() || document.webkitExitFullscreen?.())
+          : (appEl.requestFullscreen?.() || appEl.webkitRequestFullscreen?.());
+        Promise.resolve(p).catch(() => {});
+      });
+    }
+    const onFsChange = () => {
+      syncFsLabel();
+      syncViewport(true);
+      setTimeout(() => syncViewport(true), 250);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
 
     document.getElementById('btn-offline').addEventListener('click', () => {
       if (wasmMod) {
