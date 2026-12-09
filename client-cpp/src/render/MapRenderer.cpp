@@ -361,9 +361,12 @@ void MapRenderer::drawStandingCards(
             continue;
         }
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        const bool isStandingWarp = (c.flags & StandingProps::kWarpStands) != 0;
         const float bottom = static_cast<float>(c.anchor - c.y) * ts * scale;
-        proj.uprightRect((c.x * ts - camX) * scale, ((c.x + 1) * ts - camX) * scale, (groundWorld - camY) * scale,
-                         bottom, bottom + ts * scale, x, y, w, h);
+        const float cardH = isStandingWarp ? (ts * scale * 1.9f) : (ts * scale);
+        const float xPad = isStandingWarp ? (ts * 0.35f) : 0.0f;
+        proj.uprightRect(((c.x * ts - xPad) - camX) * scale, (((c.x + 1) * ts + xPad) - camX) * scale, (groundWorld - camY) * scale,
+                         bottom, bottom + cardH, x, y, w, h);
         // Snap both edges, so neighbouring cards meet without a seam.
         const float l = std::round(x), r = std::round(x + w), t = std::round(y), b = std::round(y + h);
         if (r <= l || b <= t) continue;

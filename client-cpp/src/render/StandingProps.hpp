@@ -31,6 +31,7 @@ struct StandingProps {
     static constexpr std::uint8_t kFringeStands = 2; // the cell's FRINGE tiles stand
     static constexpr std::uint8_t kWallFace = 4;     // a wall face: its GROUND tile stands
     static constexpr std::uint8_t kWallTop = 8;      // a wall top: its GROUND tile is lifted (anchorRow: the row it covers)
+    static constexpr std::uint8_t kWarpStands = 16;  // a warp/stair tile whose MASK stands upright and enlarged
 
     int wallFaceRows = 0; // the map's face height in rows; 0 when its walls lie flat
 

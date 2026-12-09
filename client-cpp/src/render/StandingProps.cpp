@@ -23,7 +23,7 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
     };
     const auto isFootprint = [&](int x, int y) {
         const auto* c = map.cellAt(x, y);
-        if (!c || !c->blocked) return false;
+        if (!c || (!c->blocked && !c->isWarp)) return false;
         const auto& m1 = c->layers[static_cast<int>(world::MapLayer::MASK_1)];
         const auto& m2 = c->layers[static_cast<int>(world::MapLayer::MASK_2)];
         if (!m1.has_value() && !m2.has_value()) return false;
@@ -43,6 +43,9 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
             if (!isFootprint(x, y)) continue;
             out.anchorRow[idx(x, y)] = y;
             out.flags[idx(x, y)] |= kMaskStands;
+            if (const auto* cell = map.cellAt(x, y); cell && cell->isWarp && !cell->blocked) {
+                out.flags[idx(x, y)] |= kWarpStands;
+            }
             for (int fy = y; fy >= 0; --fy) {
                 if (!hasFringe(x, fy)) {
                     if (fy == y) continue; // the footprint itself need not have fringe; the run starts above it
