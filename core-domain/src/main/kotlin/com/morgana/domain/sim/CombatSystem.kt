@@ -66,7 +66,7 @@ internal fun WorldSimulation.tickProjectiles(out: MutableList<WorldSimulationEve
             if (proj.isFromPlayer) {
                 val attacker = players[proj.sourceEntityId]
                 val matchingNpcs = mapNpcs[mapId].orEmpty().filter {
-                    it.isAlive && it.tileX == nextCoord.x && it.tileY == nextCoord.y && it.instanceId !in hitIds
+                    it.isAlive && it.tileX == nextCoord.x && it.tileY == nextCoord.y && it.instanceId !in hitIds && isHostileNpc(it)
                 }
                 val npcsToHit = if (proj.pierce) matchingNpcs else matchingNpcs.take(1)
                 for (targetNpc in npcsToHit) {
@@ -1286,6 +1286,7 @@ internal fun WorldSimulation.applyDamageToNpc(
     out: MutableList<WorldSimulationEvent>
 ) {
     val npcDef = npcs[npc.npcId] ?: return
+    if (!isHostileNpc(npc)) return
     val baseDamage = withClassDamage(attacker, rawDamage)
     val damage = if (game.definition.combat.levelGapDamageScaling) {
         val effLevel = (rolledVariant(npc)?.effectiveLevel(npcDef.level) ?: npcDef.level) + npcLevelShift(npc)
