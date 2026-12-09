@@ -7,7 +7,9 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $BuildDir = Join-Path $ProjectRoot "build-web"
 $DistDir = Join-Path $ProjectRoot "dist\itch"
-$ZipPath = Join-Path $ProjectRoot "dist\trevena-web-itch.zip"
+$GameSlug = (Split-Path (Split-Path $GameDir -Parent) -Leaf).ToLowerInvariant() -replace '[^a-z0-9_-]', ''
+if ([string]::IsNullOrWhiteSpace($GameSlug)) { $GameSlug = "game" }
+$ZipPath = Join-Path $ProjectRoot "dist\$GameSlug-web-itch.zip"
 
 if (-not (Test-Path $EmsdkDir)) {
     throw "Emscripten SDK not found at $EmsdkDir"
