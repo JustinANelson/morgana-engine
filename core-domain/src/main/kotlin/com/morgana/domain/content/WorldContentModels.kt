@@ -125,6 +125,8 @@ data class NpcDefinition(
     val pet: PetTraits? = null,
     /** Makes this NPC a companion a script can bring along with a character; null for everything else. See [CompanionTraits]. */
     val companion: CompanionTraits? = null,
+    /** Optional player variable name that must be > 0 for this world NPC to be visible to a player (blank = always visible). */
+    val visibleVariable: String = "",
     /**
      * A telegraphed strike: when [telegraphTicks] > 0 the monster does not hit at once. It stops, the client marks the danger zone on the
      * ground, and when the time is up whoever stands in the zone is hit, so a player can step out or dodge. [telegraphKind]: "slam" (a circle

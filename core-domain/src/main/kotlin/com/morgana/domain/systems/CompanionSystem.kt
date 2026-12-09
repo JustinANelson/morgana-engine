@@ -159,7 +159,8 @@ private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcIn
                 if (traits.attackAnimationId != 0) {
                     out.add(WorldSimulationEvent.AnimationTriggered(foe.mapId, foe.tileX, foe.tileY, traits.attackAnimationId, casterEntityId = me.instanceId))
                 }
-                val baseDmg = companionDamage(def, owner.level)
+                val compLevel = (owner.variables["comp_lv_${def.id - 10}"] ?: owner.level).coerceIn(1, 99)
+                val baseDmg = companionDamage(def, compLevel)
                 val finalDmg = if (order == 1) (baseDmg * 115 / 100).coerceAtLeast(1) else baseDmg
                 applyDamageToNpc(owner, foe, finalDmg, isCrit = false, out = out)
             }

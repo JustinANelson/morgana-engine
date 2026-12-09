@@ -416,6 +416,7 @@ class MorganaWorldCoordinator(
         sessionByCharacterId.remove(charId)
         questGuideKeys.remove(charId)
         viewerAreas.remove(charId)
+        revealedConditionalNpcs.remove(charId)
         lastEntityTile.remove("p:$charId")
         lastPlayerSent.remove(charId)
         tips.forget(charId)
@@ -3322,6 +3323,7 @@ class MorganaWorldCoordinator(
 
     /** Each online player's map and tile when their area of interest was last brought up to date. */
     private val viewerAreas = HashMap<String, Triple<Int, Int, Int>>()
+    private val revealedConditionalNpcs = HashMap<String, MutableSet<String>>()
 
     /** What each online character's quest guides were last worked out from (map and quest progress), so they are re-sent only on a change. */
     private val questGuideKeys = HashMap<String, Int>()
@@ -3386,6 +3388,7 @@ class MorganaWorldCoordinator(
                     sendQuestGuides(ev.character)
                     if (index !in superseded) broadcastPlayerUpdate(ev.character)
                     syncViewerArea(ev.character)
+                    syncConditionalNpcsForViewer(ev.character)
                     tips.onCharacterUpdated(ev.character.id)
                 }
                 is WorldSimulationEvent.PlayerMoved -> {
@@ -3705,7 +3708,15 @@ class MorganaWorldCoordinator(
             .filter { it.position.mapId == mapId }
             .map { toPublicSnapshot(it) }
         val viewerChar = session.characterId?.let { simulation.players[it] }
-        val npcsOnMap = simulation.mapNpcs[mapId]?.filterNot { isShadowedByCompanion(viewerChar, it) }.orEmpty()
+        val npcsOnMap = simulation.mapNpcs[mapId]?.filterNot { isHiddenForViewer(viewerChar, it) }.orEmpty()
+        if (viewerChar != null) {
+            val revealed = revealedConditionalNpcs.getOrPut(viewerChar.id) { HashSet() }
+            revealed.clear()
+            for (npc in npcsOnMap) {
+                val vis = simulation.npcs[npc.npcId]?.visibleVariable.orEmpty()
+                if (vis.isNotEmpty()) revealed.add(npc.instanceId)
+            }
+        }
         val groundOnMap = simulation.mapGroundItems[mapId]?.toList().orEmpty()
         val projOnMap = simulation.mapProjectiles[mapId]?.toList().orEmpty()
         val resOnMap = simulation.mapResources[mapId]?.values?.toList().orEmpty()
@@ -3897,6 +3908,29 @@ class MorganaWorldCoordinator(
     private fun lookOf(s: PublicPlayerSnapshot): PublicPlayerSnapshot =
         s.copy(position = com.morgana.domain.spatial.WorldPosition(0, 0, 0), vitals = s.vitals.filterKeys { it == "hp" })
 
+    private fun isHiddenForViewer(viewer: CharacterState?, npc: com.morgana.domain.entity.MapNpcInstance): Boolean {
+        if (isShadowedByCompanion(viewer, npc)) return true
+        if (npc.ownerId == null) {
+            val visVar = simulation.npcs[npc.npcId]?.visibleVariable.orEmpty()
+            if (visVar.isNotEmpty() && (viewer?.variables?.get(visVar) ?: 0) <= 0) return true
+        }
+        return false
+    }
+
+    private fun syncConditionalNpcsForViewer(character: CharacterState) {
+        val session = sessionByCharacterId[character.id] ?: return
+        val mapId = character.position.mapId
+        val revealed = revealedConditionalNpcs.getOrPut(character.id) { HashSet() }
+        for (npc in simulation.mapNpcs[mapId].orEmpty()) {
+            if (npc.ownerId != null) continue
+            val visVar = simulation.npcs[npc.npcId]?.visibleVariable.orEmpty()
+            if (visVar.isEmpty()) continue
+            if (!isHiddenForViewer(character, npc) && revealed.add(npc.instanceId)) {
+                session.send(ServerPacket.NpcUpdated(npc))
+            }
+        }
+    }
+
     private fun isShadowedByCompanion(viewer: CharacterState?, npc: com.morgana.domain.entity.MapNpcInstance): Boolean {
         if (!simulation.modules.isEnabled(OptionalModule.COMPANIONS)) return false
         if (viewer == null || npc.ownerId != null || viewer.companionNpcIds.isEmpty()) return false
@@ -3943,7 +3977,7 @@ class MorganaWorldCoordinator(
         val prev = lastNpcSent[npc.instanceId]
         val full = ServerPacket.NpcUpdated(npc)
         val hideShadowed: ((CharacterState) -> Boolean)? = if (npc.ownerId == null) {
-            { p -> isShadowedByCompanion(p, npc) }
+            { p -> isHiddenForViewer(p, npc) }
         } else {
             syncShadowedResidentForCompanion(npc, prev)
             null
@@ -4049,7 +4083,9 @@ class MorganaWorldCoordinator(
         val old = viewerAreas.put(character.id, Triple(mapId, x, y))
         if (old == null || old.first != mapId || !aoi.cellChanged(old.second, old.third, x, y)) return
         for (npc in simulation.mapNpcs[mapId].orEmpty()) {
-            if (aoi.newlyCovered(old.second, old.third, x, y, npc.tileX, npc.tileY)) session.send(ServerPacket.NpcUpdated(npc))
+            if (aoi.newlyCovered(old.second, old.third, x, y, npc.tileX, npc.tileY) && !isHiddenForViewer(character, npc)) {
+                session.send(ServerPacket.NpcUpdated(npc))
+            }
         }
         for (other in simulation.players.values) {
             if (other.id != character.id && other.position.mapId == mapId &&
