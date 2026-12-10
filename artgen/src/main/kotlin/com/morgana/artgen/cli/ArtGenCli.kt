@@ -223,6 +223,40 @@ object ArtGenCli {
                     out.println("uiHeights: " + r.uiHeights.entries.joinToString(", ") { "\"${it.key}\": ${it.value}" })
                     0
                 }
+                "icons" -> {
+                    val specPath = Paths.get(flags["spec"] ?: error("Missing --spec <icon spec JSON> for 'icons'"))
+                    val game = Paths.get(flags["game"] ?: error("Missing --game <game folder> for 'icons'"))
+                    val spec = com.morgana.artgen.icon.IconSpecJson.parse(Files.readString(specPath))
+                    val r = com.morgana.artgen.export.IconSheetExporter.export(game, spec)
+                    out.println("Wrote ${r.written.size} icon/projectile files (${spec.icons.size} icons, ${spec.projectiles.size} projectiles) into $game/assets")
+                    0
+                }
+                "vfx" -> {
+                    val specPath = Paths.get(flags["spec"] ?: error("Missing --spec <vfx spec JSON> for 'vfx'"))
+                    val game = Paths.get(flags["game"] ?: error("Missing --game <game folder> for 'vfx'"))
+                    val spec = com.morgana.artgen.vfx.VfxSpecJson.parse(Files.readString(specPath))
+                    val r = com.morgana.artgen.export.VfxSheetExporter.export(game, spec)
+                    out.println("Wrote ${r.written.size} animation strips into $game/assets/animations")
+                    0
+                }
+                "objects" -> {
+                    val specPath = Paths.get(flags["spec"] ?: error("Missing --spec <object spec JSON> for 'objects'"))
+                    val game = Paths.get(flags["game"] ?: error("Missing --game <game folder> for 'objects'"))
+                    val spec = com.morgana.artgen.sprite.ObjectSpriteSpecJson.parse(Files.readString(specPath))
+                    val r = com.morgana.artgen.export.ObjectSpriteExporter.export(game, spec)
+                    out.println("Wrote ${r.written.size} object sprite sheets into $game/assets/sprites")
+                    out.println("uiHeights: " + r.uiHeights.entries.joinToString(", ") { "\"${it.key}\": ${it.value}" })
+                    0
+                }
+                "monsters" -> {
+                    val specPath = Paths.get(flags["spec"] ?: error("Missing --spec <monster spec JSON> for 'monsters'"))
+                    val game = Paths.get(flags["game"] ?: error("Missing --game <game folder> for 'monsters'"))
+                    val spec = com.morgana.artgen.sprite.MonsterSpecJson.parse(Files.readString(specPath))
+                    val r = com.morgana.artgen.export.MonsterSheetExporter.export(game, spec)
+                    out.println("Wrote ${r.written.size} monster sprite sheets into $game/assets/sprites")
+                    out.println("uiHeights: " + r.uiHeights.entries.joinToString(", ") { "\"${it.key}\": ${it.value}" })
+                    0
+                }
                 "paperdoll" -> {
                     val target = (args.getOrNull(1)?.takeIf { !it.startsWith("--") } ?: "all").lowercase()
                     val size = flags["size"]?.toInt() ?: 32
@@ -628,6 +662,10 @@ object ArtGenCli {
               spec <file.json> [--out <dir>] [--split]
               gametilesets --game <game folder> --specs <folder|a.json,b.json> [--first-id 100] [--layout rpgmaker]   (writes owned tilesets from the id up, plus tilesets.index.json; rpgmaker writes A1 to E role sheets per spec, ten ids apart)
               heroes --spec <hero spec.json> --game <game folder>   (draws posed 32x48 / 48x64 character bodies to assets/sprites/<id>.png and worn-gear overlays to assets/paperdolls/<id>.png; writes only the ids the spec lists)
+              icons --spec <icon spec.json> --game <game folder>   (draws item icons to assets/icons/<id>.png and projectiles to assets/projectiles/<id>.png)
+              vfx --spec <vfx spec.json> --game <game folder>   (draws horizontal animation strips to assets/animations/<id>.png)
+              objects --spec <object spec.json> --game <game folder>   (draws 23x4 world-object sprite sheets to assets/sprites/<id>.png)
+              monsters --spec <monster spec.json> --game <game folder>   (draws 23x4 monster sprite sheets to assets/sprites/<id>.png)
               preview [--root <dir>[,<dir>...]] [--port 7070] [--lan]   (local web dashboard: browse PNG sheets under the roots, play <name>.anim.json animations and engine hero sheets per direction, walk test, auto-refresh; --lan lets a phone on the same network connect)
               schema
             """.trimIndent()

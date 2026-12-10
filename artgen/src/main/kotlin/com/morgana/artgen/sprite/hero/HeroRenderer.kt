@@ -323,6 +323,7 @@ object HeroRenderer {
             }
             HeroGearKind.SWORD -> blade(c, pose, 0, 12.5f, 1.25f, steel, acc, g.variant)
             HeroGearKind.GREATSWORD -> blade(c, pose, 0, 17.5f, 2.0f, steel, acc, g.variant)
+            HeroGearKind.AXE -> axe(c, pose, 0, 16.5f, steel, acc, g.variant)
             HeroGearKind.STAFF -> staff(c, pose, m, acc, g.variant)
             HeroGearKind.BUCKLER -> shield(c, sk, pose, m, acc, round = true)
             HeroGearKind.TOWER_SHIELD -> shield(c, sk, pose, m, acc, round = false)
@@ -393,6 +394,39 @@ object HeroRenderer {
             c.capsule(tip - d * 0.5f, p1, 0.95f, 0.75f, arcMat, arcPart, bias = 0.65f)
             c.capsule(p1, p2, 0.75f, 0.45f, arcMat, arcPart, bias = 0.45f)
             c.capsule(p2, p3, 0.45f, 0.20f, arcMat, arcPart, bias = 0.25f)
+        }
+    }
+
+    private fun axe(c: HeroCanvas, pose: Pose, i: Int, length: Float, steel: Mat, haft: Mat, variant: Int) {
+        val p = c.newPart()
+        val hand = pose.hand[i] + (pose.hand[i] - pose.elbow[i]).norm() * 0.55f
+        val d = pose.grip[i]
+        val across = V3(d.z, 0f, -d.x).let { if (it.len() < 0.2f) V3(1f, 0f, 0f) else it.norm() }
+        // Long haft + pommel cap
+        c.capsule(hand - d * 3.2f, hand + d * (length + 0.5f), 0.85f, 0.85f, haft, p)
+        c.sphere(hand - d * 3.4f, 1.15f, steel, p)
+        // Heavy crescent axe head near the tip
+        val headBase = hand + d * (length - 2.6f)
+        val headTip = hand + d * (length + 0.6f)
+        c.capsule(headBase, headTip, 1.35f, 1.25f, steel, p, bias = 0.35f)
+        c.capsule(headBase + across * 0.8f, headBase + across * 4.4f - d * 0.8f, 1.6f, 2.1f, steel, p, bias = 0.45f)
+        c.capsule(headTip + across * 0.8f, headTip + across * 4.8f + d * 1.1f, 1.5f, 1.9f, steel, p, bias = 0.45f)
+        c.capsule(headBase + across * 4.4f - d * 0.8f, headTip + across * 4.8f + d * 1.1f, 1.45f, 1.45f, steel, p, bias = 0.5f)
+        if (variant == 1) {
+            // Double-bit / spiked back edge
+            c.capsule(headBase - across * 0.8f, headBase - across * 3.6f - d * 0.6f, 1.25f, 1.55f, steel, p, bias = 0.35f)
+            c.capsule(headTip - across * 0.8f, headTip - across * 3.9f + d * 0.8f, 1.25f, 1.55f, steel, p, bias = 0.35f)
+        }
+        if (pose.state == HeroState.ATTACK && (d.z > 0.35f || abs(d.x) > 0.75f)) {
+            val edge = headTip + across * 4.8f
+            val sweepDir = if (d.x < 0f) 1f else -1f
+            val sweep = across * sweepDir
+            val p1 = edge + sweep * 2.4f + V3(0f, 1.4f, -0.4f)
+            val p2 = edge - d * 4.5f + sweep * 4.4f + V3(0f, 2.5f, -1.2f)
+            val arcMat = Mat.of(0xFFE6C8FF.toInt(), shiny = true)
+            val arcPart = c.newPart()
+            c.capsule(edge, p1, 1.1f, 0.75f, arcMat, arcPart, bias = 0.65f)
+            c.capsule(p1, p2, 0.75f, 0.3f, arcMat, arcPart, bias = 0.35f)
         }
     }
 

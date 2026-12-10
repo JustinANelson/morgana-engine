@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-10
+
+* **Feature** - **Spec-driven `icons`, `vfx`, `objects`, `monsters`, and `HeroGearKind.AXE` in `:artgen`** (`artgen`): added `HeroGearKind.AXE` to `HeroSpec`/`HeroRenderer` and four declarative JSON spec commands to `ArtGenCli` (`icons`, `vfx`, `objects`, `monsters`) with corresponding renderers, exporters, and `@TempDir` unit tests (`IconRendererTest`, `VfxRendererTest`, `ObjectSpriteRendererTest`, `MonsterSheetRendererTest`). Also removed experimental `tools/sprite-tools/` and its wiki reference. Tests: `:artgen:test`, `check`.
+
 ## 2026-12-09
 
 * **Feature** - **`noExitWarp` option on `FloorGenerator`** (`core-domain`): added `noExitWarp: Boolean = false` to `FloorGenerator` so multi-floor deeper/boss templates can suppress both boss-room and arrival-room walk-on exit warps (preventing accidental dungeon exits right next to arrival spawns). Test: `:core-domain:test`.

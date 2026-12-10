@@ -27,7 +27,8 @@ class HeroRendererTest {
            {"id": 6, "kind": "robe", "color": "#e0e0e0", "accent": "#e8b848", "body": "caster"},
            {"id": 7, "kind": "helm", "color": "#a8b0bc", "accent": "#d8b048"},
            {"id": 8, "kind": "boots", "color": "#6a4a30", "accent": "#8a6a48"},
-           {"id": 9, "kind": "buckler", "color": "#8a6038", "accent": "#b8bcc8"}
+           {"id": 9, "kind": "buckler", "color": "#8a6038", "accent": "#b8bcc8"},
+           {"id": 10, "kind": "axe", "color": "steel", "accent": "#5a3a28", "body": "heavy", "variant": 1}
          ]}
         """.trimIndent()
     )

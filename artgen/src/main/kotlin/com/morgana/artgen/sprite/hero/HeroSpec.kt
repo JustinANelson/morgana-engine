@@ -34,6 +34,7 @@ enum class HeroGearKind(val slot: String) {
     TWIN_DAGGERS("MAIN_HAND"),
     SWORD("MAIN_HAND"),
     GREATSWORD("MAIN_HAND"),
+    AXE("MAIN_HAND"),
     STAFF("MAIN_HAND"),
     BUCKLER("OFF_HAND"),
     TOWER_SHIELD("OFF_HAND"),
