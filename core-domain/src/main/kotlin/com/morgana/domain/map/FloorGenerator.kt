@@ -111,6 +111,8 @@ data class FloorGenerator(
     val exitAtEntrance: Boolean = false,
     /** Optional tile for the entrance return warp when [exitAtEntrance] is true; falls back to [stairsTile]. */
     val entranceTile: TilePlacement? = null,
+    /** When true, no walk-on exit warp is placed on this floor (neither in the boss room nor beside the arrival point). */
+    val noExitWarp: Boolean = false,
     /** 0: a new floor every run. Anything else: always the same floor (for testing, or a shared "daily" layout). */
     val fixedSeed: Long = 0L,
     /**
@@ -344,14 +346,14 @@ object FloorGeneration {
         val stairsX = exitR.centerX
         val stairsY = if (exitRoom == 0 && exitR.height > 1) (exitR.centerY + 1).coerceAtMost(exitR.y + exitR.height - 1) else exitR.centerY
 
-        val hasStairs = g.nextMapId != 0 || !g.exitAtEntrance
+        val hasStairs = g.nextMapId != 0 || (!g.exitAtEntrance && !g.noExitWarp)
         val taken = HashSet<Int>()
         taken += idx(entryX, entryY)
         if (hasStairs) taken += idx(stairsX, stairsY)
 
         var entranceX = -1
         var entranceY = -1
-        if (g.exitAtEntrance && g.exitMapId != 0) {
+        if (g.exitAtEntrance && !g.noExitWarp && g.exitMapId != 0) {
             val besideEntry = listOf(entryX to entryY - 1, entryX - 1 to entryY, entryX + 1 to entryY, entryX to entryY + 1)
                 .firstOrNull { (x, y) -> x in 0 until w && y in 0 until h && floor[idx(x, y)] && idx(x, y) !in taken }
                 ?: run {
@@ -578,7 +580,7 @@ object FloorGeneration {
             if (l.weight < 1) bad("loot/$i/weight", "weight must be at least 1")
             if (l.minAmount < 1 || l.maxAmount < l.minAmount) bad("loot/$i/minAmount", "need 1 <= minAmount <= maxAmount")
         }
-        if (g.nextMapId == 0 && g.exitMapId == 0) bad("exitMapId", "the last floor (nextMapId 0) needs an exitMapId to send the party back to")
+        if (g.nextMapId == 0 && !g.noExitWarp && g.exitMapId == 0) bad("exitMapId", "the last floor (nextMapId 0) needs an exitMapId to send the party back to")
         if (g.themes.isNotEmpty() && g.themeVariable.isBlank()) bad("themeVariable", "floor themes need a themeVariable (the player variable that picks one)")
         if (g.themes.size > MAX_THEMES) bad("themes", "at most $MAX_THEMES floor themes (got ${g.themes.size})")
         g.themes.forEachIndexed { t, theme ->

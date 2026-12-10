@@ -2,6 +2,8 @@
 
 ## 2026-12-09
 
+* **Feature** - **`noExitWarp` option on `FloorGenerator`** (`core-domain`): added `noExitWarp: Boolean = false` to `FloorGenerator` so multi-floor deeper/boss templates can suppress both boss-room and arrival-room walk-on exit warps (preventing accidental dungeon exits right next to arrival spawns). Test: `:core-domain:test`.
+
 * **Fix** - **3D perspective roof lids & side-walls on freestanding thin `kWallFace` strips** (`client-cpp`): cached a representative interior `kWallTop` tile (`standingWallTopTile_`) in `MapRenderer` when `standing_` is computed, and rendered full 3D perspective roof lids and camera-facing shaded vertical side-walls on freestanding 1–2 tile thick `kWallFace` wall strips instead of flat 2px cap bars. Test: `morgana_core_tests` (`All morgana_core_tests passed.`).
 
 * **Improve** - **Proportional 1.22× touch UI scaling on unfolded foldables & tablets** (`client-cpp`, `client-cpp/web`): scaled the logical HUD viewport (`sw`/`sh` divided by `1.22f` in `main.cpp`) when `touchControlsVisible && sw >= 660 && sh >= 600`, and paired it with a matching `@media (pointer: coarse) and (min-width: 660px) and (min-height: 600px)` CSS rule in `web/index.html` scaling `#touch-actions`, `#top-bar`, `#menu-drawer`, and `#joy-zone`/`#joy-knob` so HUD frames, minimap, fonts, and touch buttons stay proportional to folded phone layouts. Test: `morgana_core_tests` (`All morgana_core_tests passed.`).
