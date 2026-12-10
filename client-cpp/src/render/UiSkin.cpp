@@ -8,6 +8,7 @@ namespace morgana::render::ui {
 namespace {
 
 SkinMode g_skinMode = SkinMode::Classic;
+bool g_highContrast = false;
 
 inline Uint8 scaleAlpha(Uint8 base, float factor) {
     return static_cast<Uint8>(std::clamp(static_cast<float>(base) * factor, 0.0f, 255.0f));
@@ -57,6 +58,9 @@ inline void drawCornerRivets(SDL_Renderer* renderer, const SDL_FRect& r, float a
 void setSkinMode(SkinMode mode) { g_skinMode = mode; }
 SkinMode skinMode() { return g_skinMode; }
 
+void setHighContrast(bool enabled) { g_highContrast = enabled; }
+bool highContrast() { return g_highContrast; }
+
 void drawFantasyPanel(
     SDL_Renderer* renderer,
     const SDL_FRect& r,
@@ -77,11 +81,12 @@ void drawFantasyPanel(
         SDL_FRect shadow{r.x + 2.0f, r.y + 2.0f, r.w, r.h};
         SDL_RenderFillRect(renderer, &shadow);
 
-        SDL_SetRenderDrawColor(renderer, 8, 20, 38, scaleAlpha(bgA, 0.84f));
+        SDL_SetRenderDrawColor(renderer, g_highContrast ? 4 : 8, g_highContrast ? 10 : 20, g_highContrast ? 20 : 38,
+                               g_highContrast ? scaleAlpha(252, aScale) : scaleAlpha(bgA, 0.84f));
         SDL_RenderFillRect(renderer, &r);
 
         // Faint horizontal terminal scanlines/grid on larger panels
-        if (r.h >= 36.0f && r.w >= 48.0f) {
+        if (!g_highContrast && r.h >= 36.0f && r.w >= 48.0f) {
             SDL_SetRenderDrawColor(renderer, 56, 220, 255, scaleAlpha(14, aScale));
             for (float sy = r.y + 6.0f; sy < r.y + r.h - 4.0f; sy += 6.0f) {
                 SDL_RenderLine(renderer, r.x + 2.0f, sy, r.x + r.w - 3.0f, sy);
@@ -93,20 +98,29 @@ void drawFantasyPanel(
             SDL_RenderFillRect(renderer, &hdr);
         }
 
-        // 1px dark outer edge + glowing cyan/teal inner frame
-        SDL_SetRenderDrawColor(renderer, 6, 12, 22, scaleAlpha(240, aScale));
-        SDL_RenderRect(renderer, &r);
-        if (r.w >= 6.0f && r.h >= 6.0f) {
-            const float ix0 = r.x + 1.0f;
-            const float iy0 = r.y + 1.0f;
-            const float ix1 = r.x + r.w - 2.0f;
-            const float iy1 = r.y + r.h - 2.0f;
-            SDL_SetRenderDrawColor(renderer, 56, 232, 255, scaleAlpha(215, aScale));
-            SDL_RenderLine(renderer, ix0, iy0, ix1, iy0);
-            SDL_RenderLine(renderer, ix0, iy0, ix0, iy1);
-            SDL_SetRenderDrawColor(renderer, 24, 148, 178, scaleAlpha(210, aScale));
-            SDL_RenderLine(renderer, ix0, iy1, ix1, iy1);
-            SDL_RenderLine(renderer, ix1, iy0, ix1, iy1);
+        if (g_highContrast) {
+            SDL_SetRenderDrawColor(renderer, 180, 248, 255, scaleAlpha(250, aScale));
+            SDL_RenderRect(renderer, &r);
+            if (r.w >= 6.0f && r.h >= 6.0f) {
+                SDL_FRect inner{r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f};
+                SDL_RenderRect(renderer, &inner);
+            }
+        } else {
+            // 1px dark outer edge + glowing cyan/teal inner frame
+            SDL_SetRenderDrawColor(renderer, 6, 12, 22, scaleAlpha(240, aScale));
+            SDL_RenderRect(renderer, &r);
+            if (r.w >= 6.0f && r.h >= 6.0f) {
+                const float ix0 = r.x + 1.0f;
+                const float iy0 = r.y + 1.0f;
+                const float ix1 = r.x + r.w - 2.0f;
+                const float iy1 = r.y + r.h - 2.0f;
+                SDL_SetRenderDrawColor(renderer, 56, 232, 255, scaleAlpha(215, aScale));
+                SDL_RenderLine(renderer, ix0, iy0, ix1, iy0);
+                SDL_RenderLine(renderer, ix0, iy0, ix0, iy1);
+                SDL_SetRenderDrawColor(renderer, 24, 148, 178, scaleAlpha(210, aScale));
+                SDL_RenderLine(renderer, ix0, iy1, ix1, iy1);
+                SDL_RenderLine(renderer, ix1, iy0, ix1, iy1);
+            }
         }
         if (ornate && r.w >= 36.0f && r.h >= 24.0f) {
             drawTerminalBrackets(renderer, r, aScale);
@@ -120,7 +134,7 @@ void drawFantasyPanel(
     SDL_RenderFillRect(renderer, &shadow);
 
     // Main panel fill
-    SDL_SetRenderDrawColor(renderer, bgR, bgG, bgB, bgA);
+    SDL_SetRenderDrawColor(renderer, bgR, bgG, bgB, g_highContrast ? scaleAlpha(252, aScale) : bgA);
     SDL_RenderFillRect(renderer, &r);
 
     // Subtle warm top sheen + bottom vignette
@@ -154,6 +168,16 @@ void drawFantasyPanel(
         SDL_SetRenderDrawColor(renderer, 112, 88, 52, scaleAlpha(220, aScale));
         SDL_RenderLine(renderer, ix0, iy1, ix1, iy1);
         SDL_RenderLine(renderer, ix1, iy0, ix1, iy1);
+    }
+
+    if (g_highContrast) {
+        SDL_SetRenderDrawColor(renderer, 255, 240, 170, scaleAlpha(250, aScale));
+        SDL_RenderRect(renderer, &r);
+        if (r.w >= 6.0f && r.h >= 6.0f) {
+            SDL_FRect inner{r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f};
+            SDL_RenderRect(renderer, &inner);
+        }
+        return;
     }
 
     if (ornate && r.w >= 40.0f && r.h >= 28.0f) {

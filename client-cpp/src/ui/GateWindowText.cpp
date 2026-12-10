@@ -30,6 +30,8 @@ GateWindowText parseGateWindowLines(const std::vector<std::string>& lines) {
             g.eventToday = rest;
         } else if (startsWith(line, "Party:", nullptr)) {
             g.party = line;
+        } else if (startsWith(line, "Element: ", &rest)) {
+            g.element = rest;
         } else if (startsWith(line, "Matrix: ", &rest)) {
             g.matrix = rest;
         }

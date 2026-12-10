@@ -534,9 +534,11 @@ static void testGateWindowText() {
         "Shape: tunnels [Treasury]: +2 extra Data Chests & loose floor drops",
         "Danger: Nightmare. Rich: Archive Monuments hold half again the gold and a second piece of gear.",
         "Depth: 3 floors. Area level 6+ (you: 8).",
+        "Element: Volt (+30%)",
         "Matrix: P..,BB.,.BP,P.P,.GG,PP.",
         "Party: just you (0/2)",
     });
+    assert(withMatrix.element == "Volt (+30%)");
     const std::string modPicked[3] = {"volcanic", "crypt", "zenith"};
     auto mrows = ui::gateMatrixRows(withMatrix, modPicked);
     assert(mrows[0].tones[0] == ui::GatePipTone::Hazard && mrows[0].tones[1] == ui::GatePipTone::None && mrows[0].tones[2] == ui::GatePipTone::None);
@@ -593,6 +595,11 @@ static void testPluginWindowLayout() {
     assert(L.content.y + L.content.h <= L.inputs[0].y);
     assert(!L.tapRows.empty() && L.tapRows.front().action == "open:0");
     for (const auto& tr : L.tapRows) assert(tr.rect.y >= L.content.y && tr.rect.y + tr.rect.h <= L.content.y + L.content.h + 0.5f);
+    assert(ui::extractRankBadge("AREA CLEAR // RANK S") == "S");
+    assert(ui::extractRankBadge("area clear // rank a") == "A");
+    assert(ui::extractRankBadge("AREA CLEAR // RANK B") == "B");
+    assert(ui::extractRankBadge("AREA CLEAR // RANK C") == "C");
+    assert(ui::extractRankBadge("The Board").empty());
     for (const auto& t : L.texts) assert(t.y >= L.content.y && t.x + m(t.text) <= L.content.x + L.content.w + 0.5f);
 
     // Scrolling to the end shows the last thread; asking for too much is clamped.
@@ -1532,6 +1539,9 @@ static void testClientSettingsRoundTrip() {
     s.rumbleEnabled = false;
     s.tvSafeArea = true;
     s.colorblindPalette = true;
+    s.reducedMotion = true;
+    s.highContrast = true;
+    s.soundCaptions = true;
     s.uiScale = 1.25f;
     s.lastServer = "play.example.com:7002";
     s.lastUseTls = true;
@@ -1552,6 +1562,9 @@ static void testClientSettingsRoundTrip() {
     assert(loaded.rumbleEnabled == false);
     assert(loaded.tvSafeArea == true);
     assert(loaded.colorblindPalette == true);
+    assert(loaded.reducedMotion == true);
+    assert(loaded.highContrast == true);
+    assert(loaded.soundCaptions == true);
     assert(std::abs(loaded.uiScale - 1.25f) < 0.001f);
     assert(loaded.lastServer == "play.example.com:7002");
     assert(loaded.lastUseTls == true);

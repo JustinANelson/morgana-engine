@@ -1341,6 +1341,9 @@ class WorldSimulation(
             return out
         }
 
+        override fun allPlayers(): List<ScriptPlayerSnapshot> =
+            players.values.sortedBy { it.id }.mapNotNull { getPlayer(it.id) }
+
         override fun playersOnMap(mapId: Int): List<ScriptPlayerSnapshot> =
             players.values.filter { it.position.mapId == mapId }.sortedBy { it.id }.mapNotNull { getPlayer(it.id) }
 

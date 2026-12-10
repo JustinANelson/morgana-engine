@@ -90,11 +90,12 @@ private fun WorldSimulation.placeCompanion(owner: CharacterState, def: NpcDefini
         map.isInBounds(x, y) && map.getCell(x, y)?.isBlocked != true && list.none { it.isAlive && it.tileX == x && it.tileY == y }
     } ?: (ox to oy)
     val compLevel = (owner.variables["comp_lv_${def.id - 10}"] ?: owner.level).coerceIn(1, 99)
+    val bonusHp = (owner.variables["comp_hp_${def.id - 10}"] ?: 0).coerceAtLeast(0)
     val baseVitals = spawnVitalsForNpc(def, null)
-    val scaledVitals = if (compLevel > 1) {
+    val scaledVitals = if (compLevel > 1 || bonusHp > 0) {
         val v = baseVitals[game.lifeVitalId]
         if (v != null) {
-            val scaledMax = v.max + (compLevel - 1) * 28
+            val scaledMax = v.max + (compLevel - 1) * 28 + bonusHp
             baseVitals + (game.lifeVitalId to VitalState(scaledMax, scaledMax))
         } else baseVitals
     } else baseVitals
@@ -112,6 +113,19 @@ private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcIn
     val traits = def.companion ?: return
     val list = mapNpcs[start.mapId] ?: return
     var me = start
+    run {
+        val compLevel = (owner.variables["comp_lv_${def.id - 10}"] ?: owner.level).coerceIn(1, 99)
+        val bonusHp = (owner.variables["comp_hp_${def.id - 10}"] ?: 0).coerceAtLeast(0)
+        val baseMax = def.vitals[game.lifeVitalId] ?: 100
+        val targetMax = baseMax + (compLevel - 1) * 28 + bonusHp
+        val curVital = me.vitals[game.lifeVitalId]
+        if (curVital != null && curVital.max < targetMax) {
+            val delta = targetMax - curVital.max
+            me = me.copy(vitals = me.vitals + (game.lifeVitalId to VitalState((curVital.cur + delta).coerceAtMost(targetMax), targetMax)))
+            list[list.indexOfFirst { it.instanceId == me.instanceId }] = me
+            out.add(WorldSimulationEvent.NpcUpdated(me))
+        }
+    }
     val ox = owner.position.tileX
     val oy = owner.position.tileY
     fun cheb(ax: Int, ay: Int, bx: Int, by: Int) = max(abs(ax - bx), abs(ay - by))
@@ -170,7 +184,8 @@ private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcIn
                     out.add(WorldSimulationEvent.AnimationTriggered(foe.mapId, foe.tileX, foe.tileY, traits.attackAnimationId, casterEntityId = me.instanceId))
                 }
                 val compLevel = (owner.variables["comp_lv_${def.id - 10}"] ?: owner.level).coerceIn(1, 99)
-                val baseDmg = companionDamage(def, compLevel)
+                val bonusAtk = (owner.variables["comp_atk_${def.id - 10}"] ?: 0).coerceAtLeast(0)
+                val baseDmg = companionDamage(def, compLevel) + bonusAtk
                 val finalDmg = if (order == 1) (baseDmg * 115 / 100).coerceAtLeast(1) else baseDmg
                 applyDamageToNpc(owner, foe, finalDmg, isCrit = false, out = out)
             }

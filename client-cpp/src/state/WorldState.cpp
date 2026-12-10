@@ -246,11 +246,15 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             if (hadSelf && prevLevel > 0 && msg.level > prevLevel) {
                 spawnBurst(pe.visX + 0.5f, pe.visY + 0.4f, 24, 255, 224, 96, 2.2f, 0.95f, 3.5f, -1.6f);
                 pendingShake = std::max(pendingShake, 3.5f);
+                triggerFlash(0.18f, 255, 232, 130);
             } else if (hadSelf && msg.hp < prevHp && !msg.isGhost) {
                 pe.hitFlashSec = 0.16f;
                 pe.hitRecoilY = 2.5f;
                 spawnBurst(pe.visX + 0.5f, pe.visY + 0.45f, 6, 245, 72, 72, 2.0f, 0.36f, 3.0f, 3.5f, true, true);
                 pendingShake = std::max(pendingShake, 4.5f);
+                if (prevHp - msg.hp >= std::max(15, pe.maxHp / 5)) {
+                    triggerFlash(0.22f, 255, 58, 58);
+                }
             }
         } else if constexpr (std::is_same_v<T, protocol::PlayerUpdatedPacket>) {
             const auto& sp = msg.player;
@@ -282,6 +286,9 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 if (sp.characterId == localCharacterId) {
                     spawnBurst(pe.visX + 0.5f, pe.visY + 0.45f, 6, 245, 72, 72, 2.0f, 0.36f, 3.0f, 3.5f, true, true);
                     pendingShake = std::max(pendingShake, 4.5f);
+                    if (prevHp - sp.hp >= std::max(15, pe.maxHp / 5)) {
+                        triggerFlash(0.22f, 255, 58, 58);
+                    }
                 }
             }
         } else if constexpr (std::is_same_v<T, protocol::PlayerLeftMapPacket>) {
@@ -342,6 +349,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                     }
                 } else if (!sn.alive) {
                     spawnBurst(ne.visX + 0.5f, ne.visY + 0.5f, 16, 235, 195, 130, 2.8f, 0.55f, 3.5f, 2.2f, true, true);
+                    spawnBurst(ne.visX + 0.5f, ne.visY + 0.4f, 10, 120, 238, 255, 3.2f, 0.45f, 2.8f, -1.4f, true, true);
                     pendingHitStopSec = std::max(pendingHitStopSec, 0.035f);
                     pendingShake = std::max(pendingShake, 4.0f);
                 }
@@ -415,6 +423,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                     if (crit) {
                         pendingHitStopSec = std::max(pendingHitStopSec, 0.025f);
                         pendingShake = std::max(pendingShake, 3.5f);
+                        triggerFlash(0.12f, 255, 242, 175);
                         spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.45f,
                                    10, 255, 238, 135, 3.2f, 0.36f, 3.2f, 2.0f, true, true);
                     }
@@ -444,7 +453,13 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
         } else if constexpr (std::is_same_v<T, protocol::ProjectilesDeltaPacket>) {
             if (msg.mapId == 0 || msg.mapId == activeMapId) {
                 for (const auto& rid : msg.removedIds) {
-                    projectiles.erase(rid);
+                    if (auto it = projectiles.find(rid); it != projectiles.end()) {
+                        const auto& pr = it->second;
+                        const float ptx = pr.free ? (pr.px / 32.0f) : (static_cast<float>(pr.tileX) + 0.5f);
+                        const float pty = pr.free ? (pr.py / 32.0f) : (static_cast<float>(pr.tileY) + 0.5f);
+                        spawnBurst(ptx, pty, 6, 255, 224, 130, 2.2f, 0.24f, 2.6f, 1.0f, true, true);
+                        projectiles.erase(it);
+                    }
                 }
                 for (const auto& pr : msg.upserted) {
                     projectiles[pr.projectileId] = pr;
@@ -671,20 +686,53 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 });
                 const float toTileX = msg.toX / 32.0f;
                 const float toTileY = msg.toY / 32.0f;
-                if (msg.effect == "TETHER") {
+                std::string ef = msg.effect;
+                for (char& ch : ef) {
+                    if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+                }
+                if (ef == "TETHER") {
                     spawnBurst(toTileX, toTileY, 12, 34, 211, 238, 2.6f, 0.42f, 3.6f, -1.2f, true, true);
                     spawnBurst(toTileX, toTileY, 8, 232, 121, 249, 2.4f, 0.38f, 3.0f, -1.0f, true, true);
                     pendingHitStopSec = std::max(pendingHitStopSec, 0.045f);
                     pendingShake = std::max(pendingShake, 4.5f);
                     pendingGlitchBurst = true;
-                } else if (msg.effect == "PULSE_RING") {
+                } else if (ef == "LINK_RING") {
+                    spawnBurst(toTileX, toTileY, 10, 34, 211, 238, 2.8f, 0.40f, 3.2f, -0.6f, true, true);
+                    spawnBurst(toTileX, toTileY, 6, 253, 224, 71, 2.4f, 0.36f, 2.8f, -0.4f, true, true);
+                    pendingShake = std::max(pendingShake, 2.5f);
+                } else if (ef == "FINISHER_BURST") {
+                    spawnBurst(toTileX, toTileY, 24, 232, 121, 249, 3.4f, 0.55f, 5.5f, -0.8f, true, true);
+                    spawnBurst(toTileX, toTileY, 18, 34, 211, 238, 3.1f, 0.50f, 4.8f, -0.8f, true, true);
+                    spawnBurst(toTileX, toTileY, 10, 255, 248, 200, 3.6f, 0.42f, 3.8f, -1.0f, true, true);
+                    pendingHitStopSec = std::max(pendingHitStopSec, 0.065f);
+                    pendingShake = std::max(pendingShake, 6.5f);
+                    pendingGlitchBurst = true;
+                    triggerFlash(0.22f, 220, 245, 255);
+                } else if (ef == "PULSE_RING") {
                     spawnBurst(toTileX, toTileY, 8, 232, 121, 249, 2.4f, 0.35f, 3.2f, -0.5f, true, true);
-                } else if (msg.effect == "RADIAL_BURST") {
+                } else if (ef == "RADIAL_BURST") {
                     spawnBurst(toTileX, toTileY, 20, 232, 121, 249, 3.0f, 0.52f, 5.5f, -0.8f, true, true);
                     spawnBurst(toTileX, toTileY, 14, 34, 211, 238, 2.8f, 0.48f, 4.8f, -0.8f, true, true);
                     pendingHitStopSec = std::max(pendingHitStopSec, 0.06f);
                     pendingShake = std::max(pendingShake, 6.0f);
                     pendingGlitchBurst = true;
+                    triggerFlash(0.16f, 232, 180, 255);
+                } else if (ef == "HEAL_PULSE") {
+                    spawnBurst(toTileX, toTileY, 16, 74, 222, 128, 2.0f, 0.65f, 3.2f, -2.2f, true, true);
+                    spawnBurst(toTileX, toTileY, 12, 56, 189, 248, 1.8f, 0.65f, 2.8f, -2.2f, true, true);
+                    triggerFlash(0.14f, 100, 235, 210);
+                } else if (ef == "SHATTER") {
+                    spawnBurst(toTileX, toTileY, 14, 251, 191, 36, 3.6f, 0.45f, 3.2f, 7.5f, true, true);
+                    spawnBurst(toTileX, toTileY, 8, 214, 178, 132, 3.6f, 0.45f, 3.0f, 7.5f, false, false);
+                    pendingShake = std::max(pendingShake, 2.8f);
+                } else if (ef == "SCAN_WAVE") {
+                    spawnBurst(toTileX, toTileY, 12, 34, 211, 238, 4.6f, 0.45f, 3.0f, 0.0f, true, true);
+                } else if (ef == "TRAP_BLAST") {
+                    spawnBurst(toTileX, toTileY, 22, 255, 92, 56, 4.8f, 0.52f, 4.4f, 2.0f, true, true);
+                    spawnBurst(toTileX, toTileY, 14, 255, 210, 90, 4.8f, 0.48f, 3.6f, 2.0f, true, true);
+                    pendingHitStopSec = std::max(pendingHitStopSec, 0.05f);
+                    pendingShake = std::max(pendingShake, 6.5f);
+                    triggerFlash(0.24f, 255, 68, 56);
                 } else {
                     spawnBurst(toTileX, toTileY, 8, 175, 225, 255, 2.2f, 0.38f, 3.0f, 1.5f, true, true);
                 }
@@ -963,6 +1011,15 @@ void WorldState::spawnBurst(
             additive,
             streak
         });
+    }
+}
+
+void WorldState::triggerFlash(float alpha, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+    if (alpha > pendingFlashAlpha) {
+        pendingFlashAlpha = alpha;
+        pendingFlashR = r;
+        pendingFlashG = g;
+        pendingFlashB = b;
     }
 }
 

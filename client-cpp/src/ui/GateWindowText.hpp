@@ -26,6 +26,7 @@ struct GateWindowText {
     std::string depth;     // text after "Depth: " (floors and area level; sent once a shape and a danger are picked)
     std::string eventToday;
     std::string party;     // the whole "Party: ..." line
+    std::string element;   // text after "Element: " (e.g. "Volt (+30%)")
     std::string matrix;    // optional "Matrix: ..." 6x3 tone grid sent by the script
     bool cleared = false;  // the address carries "[CLEARED]"
 };

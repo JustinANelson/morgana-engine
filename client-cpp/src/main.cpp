@@ -421,8 +421,37 @@ struct AppContext {
     bool tvSafeArea = false;
     bool colorblindPalette = false;
     bool crtOverlay = false;
+    bool reducedMotion = false;
+    bool highContrast = false;
+    bool soundCaptions = false;
+    struct SoundCaptionEntry {
+        std::string text;
+        std::uint64_t createdMs = 0;
+    };
+    std::deque<SoundCaptionEntry> activeCaptions;
+
+    static const char* captionForSoundId(const std::string& snd) {
+        if (snd == "crit") return "[Critical Hit!]";
+        if (snd == "hit" || snd == "combat_hit") return "[Hit]";
+        if (snd == "level_up") return "[Level Up!]";
+        if (snd == "chest_open") return "[Chest Opened]";
+        if (snd == "door_open") return "[Door Opened]";
+        if (snd == "pickup") return "[Item Pickup]";
+        if (snd == "heal" || snd == "spell_heal") return "[Healing Pulse]";
+        if (snd == "fireball" || snd == "spell_fire") return "[Fire Spell]";
+        if (snd == "ice_cast" || snd == "spell_ice") return "[Frost Spell]";
+        if (snd == "spell_dark") return "[Shadow Spell]";
+        if (snd == "water_cast") return "[Water Spell]";
+        if (snd == "rock_cast") return "[Earth Spell]";
+        if (snd == "sword_blocked" || snd == "bow_blocked") return "[Attack Blocked]";
+        return "";
+    }
     std::string confirmDeleteCharId;
     std::uint64_t glitchBurstStartMs = 0;
+    float screenFlashAlpha = 0.0f;
+    std::uint8_t screenFlashR = 255;
+    std::uint8_t screenFlashG = 255;
+    std::uint8_t screenFlashB = 255;
     std::unordered_set<std::string> liveCorruptedIds;
     float uiScale = 1.0f;
     bool quickChatOpen = false;
@@ -1952,6 +1981,9 @@ struct AppContext {
         s.tvSafeArea = tvSafeArea;
         s.colorblindPalette = colorblindPalette;
         s.crtOverlay = crtOverlay;
+        s.reducedMotion = reducedMotion;
+        s.highContrast = highContrast;
+        s.soundCaptions = soundCaptions;
         s.uiScale = uiScale;
         s.lastServer = loginServer;
         s.lastUseTls = loginTls;
@@ -2011,6 +2043,10 @@ struct AppContext {
         tvSafeArea = s.tvSafeArea;
         colorblindPalette = s.colorblindPalette;
         crtOverlay = s.crtOverlay;
+        reducedMotion = s.reducedMotion;
+        highContrast = s.highContrast;
+        soundCaptions = s.soundCaptions;
+        render::ui::setHighContrast(highContrast);
         uiScale = s.uiScale;
         if (!s.lastServer.empty()) loginServer = s.lastServer;
         loginTls = s.lastUseTls;
@@ -2676,23 +2712,44 @@ struct AppContext {
                     std::cerr << "[error] packet failed (" << raw.substr(0, 40) << ")\n";
                 }
             }
-            if (worldState.pendingShake > 0.0f) {
-                if (screenShakeEnabled) {
-                    shakeIntensity = std::max(shakeIntensity, worldState.pendingShake);
-                }
-                const Uint16 lo = static_cast<Uint16>(std::min(65535.0f, worldState.pendingShake * 8000.0f));
-                const Uint16 hi = static_cast<Uint16>(std::min(65535.0f, worldState.pendingShake * 6500.0f));
-                triggerRumble(lo, hi, 110);
+            if (reducedMotion) {
                 worldState.pendingShake = 0.0f;
-            }
-            if (worldState.pendingHitStopSec > 0.0f) {
-                hitStopRemainingSec = std::max(hitStopRemainingSec, worldState.pendingHitStopSec);
-                triggerRumble(38000, 26000, 140);
                 worldState.pendingHitStopSec = 0.0f;
-            }
-            if (worldState.pendingGlitchBurst) {
-                glitchBurstStartMs = nowMs;
                 worldState.pendingGlitchBurst = false;
+                worldState.pendingFlashAlpha = 0.0f;
+                shakeIntensity = 0.0f;
+                hitStopRemainingSec = 0.0f;
+                screenFlashAlpha = 0.0f;
+                glitchBurstStartMs = 0;
+            } else {
+                if (worldState.pendingShake > 0.0f) {
+                    if (screenShakeEnabled) {
+                        shakeIntensity = std::max(shakeIntensity, worldState.pendingShake);
+                    }
+                    const Uint16 lo = static_cast<Uint16>(std::min(65535.0f, worldState.pendingShake * 8000.0f));
+                    const Uint16 hi = static_cast<Uint16>(std::min(65535.0f, worldState.pendingShake * 6500.0f));
+                    triggerRumble(lo, hi, 110);
+                    worldState.pendingShake = 0.0f;
+                }
+                if (worldState.pendingHitStopSec > 0.0f) {
+                    hitStopRemainingSec = std::max(hitStopRemainingSec, worldState.pendingHitStopSec);
+                    triggerRumble(38000, 26000, 140);
+                    worldState.pendingHitStopSec = 0.0f;
+                }
+                if (worldState.pendingGlitchBurst) {
+                    glitchBurstStartMs = nowMs;
+                    worldState.pendingGlitchBurst = false;
+                }
+                if (worldState.pendingFlashAlpha > 0.0f) {
+                    if (worldState.pendingFlashAlpha >= screenFlashAlpha) {
+                        screenFlashAlpha = worldState.pendingFlashAlpha;
+                        screenFlashR = worldState.pendingFlashR;
+                        screenFlashG = worldState.pendingFlashG;
+                        screenFlashB = worldState.pendingFlashB;
+                    }
+                    worldState.pendingFlashAlpha = 0.0f;
+                }
+                screenFlashAlpha = std::max(0.0f, screenFlashAlpha - dt * 1.45f);
             }
             float visualDt = dt;
             if (hitStopRemainingSec > 0.0f) {
@@ -2755,6 +2812,18 @@ struct AppContext {
             if (audioEngine) {
                 for (const auto& snd : worldState.pendingSounds) {
                     audioEngine->playSfx(snd);
+                    if (soundCaptions) {
+                        const char* cap = captionForSoundId(snd);
+                        if (cap && cap[0] != '\0') {
+                            const bool dup = !activeCaptions.empty() && activeCaptions.back().text == cap &&
+                                             nowMs >= activeCaptions.back().createdMs &&
+                                             (nowMs - activeCaptions.back().createdMs) < 400ULL;
+                            if (!dup) {
+                                activeCaptions.push_back(SoundCaptionEntry{cap, nowMs});
+                                while (activeCaptions.size() > 3) activeCaptions.pop_front();
+                            }
+                        }
+                    }
                 }
             }
             worldState.pendingSounds.clear();
@@ -3429,7 +3498,7 @@ struct AppContext {
         const SDL_FRect skillsCloseRect{skillsRect.x + skillsRect.w - closeW - 8.0f, skillsRect.y + 6.0f, closeW, closeH};
 
         const float setW = std::min(340.0f, static_cast<float>(sw) - 24.0f);
-        const float setH = std::min(424.0f, static_cast<float>(sh) - 16.0f);
+        const float setH = std::min(496.0f, static_cast<float>(sh) - 16.0f);
         const SDL_FRect setRect{(static_cast<float>(sw) - setW) * 0.5f, std::max(8.0f, (static_cast<float>(sh) - setH) * 0.5f), setW, setH};
         const SDL_FRect setCloseRect{setRect.x + setRect.w - closeW - 8.0f, setRect.y + 6.0f, closeW, closeH};
 
@@ -3967,9 +4036,35 @@ struct AppContext {
                 const SDL_FRect cbBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 28.0f};
                 const SDL_FRect camBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 146.0f, 28.0f};
                 const SDL_FRect crtBtnR{setRect.x + 176.0f, setRect.y + 336.0f, 146.0f, 28.0f};
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 372.0f, 306.0f, 30.0f};
+                const SDL_FRect redMotionBtnR{setRect.x + 16.0f, setRect.y + 374.0f, 146.0f, 28.0f};
+                const SDL_FRect hcBtnR{setRect.x + 176.0f, setRect.y + 374.0f, 146.0f, 28.0f};
+                const SDL_FRect captionsBtnR{setRect.x + 16.0f, setRect.y + 412.0f, 146.0f, 28.0f};
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 450.0f, 306.0f, 30.0f};
                 if (pointInRect(mx, my, camBtnR)) { cameraTilt = (cameraTilt + 1) % 3; cameraTiltChosen = true; savePersistedSettings(); return; }
                 if (pointInRect(mx, my, crtBtnR)) { crtOverlay = !crtOverlay; savePersistedSettings(); return; }
+                if (pointInRect(mx, my, redMotionBtnR)) {
+                    reducedMotion = !reducedMotion;
+                    if (reducedMotion) {
+                        shakeIntensity = 0.0f;
+                        hitStopRemainingSec = 0.0f;
+                        screenFlashAlpha = 0.0f;
+                        glitchBurstStartMs = 0;
+                    }
+                    savePersistedSettings();
+                    return;
+                }
+                if (pointInRect(mx, my, hcBtnR)) {
+                    highContrast = !highContrast;
+                    render::ui::setHighContrast(highContrast);
+                    savePersistedSettings();
+                    return;
+                }
+                if (pointInRect(mx, my, captionsBtnR)) {
+                    soundCaptions = !soundCaptions;
+                    if (!soundCaptions) activeCaptions.clear();
+                    savePersistedSettings();
+                    return;
+                }
                 if (audioEngine && pointInRect(mx, my, bgmMinus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f); savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, bgmPlus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f); savePersistedSettings(); return; }
                 if (audioEngine && pointInRect(mx, my, sfxMinus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f); savePersistedSettings(); return; }
@@ -5171,7 +5266,7 @@ struct AppContext {
                         focusedDialogueChoice = 0;
                     }
                 } else if (settingsOpen) {
-                    const int numSettings = 11;
+                    const int numSettings = 15;
                     if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP) {
                         focusedSettingIdx = (focusedSettingIdx + numSettings - 1) % numSettings;
                     } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
@@ -5196,6 +5291,27 @@ struct AppContext {
                             case 9: rumbleEnabled = !rumbleEnabled; savePersistedSettings(); triggerRumble(22000, 22000, 90); break;
                             case 10:
                                 autoPotionThresholdPercent = (autoPotionThresholdPercent == 0) ? 35 : (autoPotionThresholdPercent == 35 ? 50 : 0);
+                                savePersistedSettings();
+                                break;
+                            case 11: colorblindPalette = !colorblindPalette; savePersistedSettings(); break;
+                            case 12:
+                                reducedMotion = !reducedMotion;
+                                if (reducedMotion) {
+                                    shakeIntensity = 0.0f;
+                                    hitStopRemainingSec = 0.0f;
+                                    screenFlashAlpha = 0.0f;
+                                    glitchBurstStartMs = 0;
+                                }
+                                savePersistedSettings();
+                                break;
+                            case 13:
+                                highContrast = !highContrast;
+                                render::ui::setHighContrast(highContrast);
+                                savePersistedSettings();
+                                break;
+                            case 14:
+                                soundCaptions = !soundCaptions;
+                                if (!soundCaptions) activeCaptions.clear();
                                 savePersistedSettings();
                                 break;
                             default: break;
@@ -6033,6 +6149,8 @@ struct AppContext {
             extras.tilt = cameraTilt == 0 ? 0.0f : (cameraTilt == 1 ? 0.6f : 1.0f);
             extras.lowQuality = touchSeen;
             extras.nameRangeTiles = game.nameRangeTiles;
+            extras.colorblindPalette = colorblindPalette;
+            extras.highContrast = highContrast;
             mapRenderer->render(renderer, map, game.sprites, camTileX + shakeOffX, camTileY + shakeOffY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
             if (mapTransitionStartMs != 0) {
                 const int style = render::mapTransitionFrom(game.mapTransition);
@@ -8241,12 +8359,18 @@ struct AppContext {
                     : "AutoPot: Off";
                 drawToggleBtn(autoPotBtnR, autoPotTxt, 10);
                 const SDL_FRect cbBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 28.0f};
-                drawToggleBtn(cbBtnR, colorblindPalette ? "CB Mode: On" : "CB Mode: Off", -1);
+                drawToggleBtn(cbBtnR, colorblindPalette ? "CB Mode: On" : "CB Mode: Off", 11);
                 const SDL_FRect camBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 146.0f, 28.0f};
                 drawToggleBtn(camBtnR, cameraTilt == 0 ? "Camera: Flat" : (cameraTilt == 1 ? "Camera: Tilted" : "Camera: Steep"), -1);
                 const SDL_FRect crtBtnR{setRect.x + 176.0f, setRect.y + 336.0f, 146.0f, 28.0f};
                 drawToggleBtn(crtBtnR, crtOverlay ? "CRT: On" : "CRT: Off", -1);
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 372.0f, 306.0f, 30.0f};
+                const SDL_FRect redMotionBtnR{setRect.x + 16.0f, setRect.y + 374.0f, 146.0f, 28.0f};
+                drawToggleBtn(redMotionBtnR, reducedMotion ? "RedMotion: On" : "RedMotion: Off", 12);
+                const SDL_FRect hcBtnR{setRect.x + 176.0f, setRect.y + 374.0f, 146.0f, 28.0f};
+                drawToggleBtn(hcBtnR, highContrast ? "Contrast: High" : "Contrast: Std", 13);
+                const SDL_FRect captionsBtnR{setRect.x + 16.0f, setRect.y + 412.0f, 146.0f, 28.0f};
+                drawToggleBtn(captionsBtnR, soundCaptions ? "Captions: On" : "Captions: Off", 14);
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 450.0f, 306.0f, 30.0f};
                 drawPanel(renderer, logoutBtnR, 128, 38, 46, 245);
                 SDL_SetRenderDrawColor(renderer, 255, 232, 232, 255);
                 drawScaledDebugText(renderer, logoutBtnR.x + 124.0f, logoutBtnR.y + 9.0f, 1.0f, "Log Out");
@@ -8986,6 +9110,35 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 134, 239, 172, 255);
                     drawScaledDebugText(renderer, G.statusPanel.x + 100.0f, G.statusPanel.y + 7.0f, 0.85f, "CLEARED");
                 }
+                if (!G.text.element.empty()) {
+                    const bool narrowPill = G.statusPanel.w < 330.0f;
+                    const float colReserve = (narrowPill ? 18.0f : 30.0f) * 3.0f + 16.0f;
+                    const float pillX = G.statusPanel.x + (G.text.cleared ? 176.0f : 94.0f);
+                    const float maxPillW = G.statusPanel.x + G.statusPanel.w - colReserve - pillX - 6.0f;
+                    const float pillW = std::min(maxPillW, measureUiText(G.text.element) * 0.85f + 14.0f);
+                    if (pillW >= 36.0f) {
+                        std::string low;
+                        for (unsigned char ch : G.text.element) {
+                            low.push_back((ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : static_cast<char>(ch));
+                        }
+                        Uint8 er = 203, eg = 213, eb = 225;
+                        if (low.rfind("ember", 0) == 0 || low.rfind("fire", 0) == 0) { er = 249; eg = 115; eb = 22; }
+                        else if (low.rfind("tide", 0) == 0 || low.rfind("water", 0) == 0) { er = 56; eg = 189; eb = 248; }
+                        else if (low.rfind("void", 0) == 0 || low.rfind("dark", 0) == 0) { er = 168; eg = 85; eb = 247; }
+                        else if (low.rfind("solar", 0) == 0 || low.rfind("light", 0) == 0) { er = 250; eg = 204; eb = 21; }
+                        else if (low.rfind("volt", 0) == 0 || low.rfind("thunder", 0) == 0 || low.rfind("lightning", 0) == 0) { er = 34; eg = 211; eb = 238; }
+                        else if (low.rfind("gale", 0) == 0 || low.rfind("wind", 0) == 0 || low.rfind("earth", 0) == 0) { er = 74; eg = 222; eb = 128; }
+                        else if (low.rfind("frost", 0) == 0 || low.rfind("ice", 0) == 0) { er = 147; eg = 197; eb = 253; }
+                        const SDL_FRect epill{pillX, G.statusPanel.y + 4.0f, pillW, 18.0f};
+                        drawPanel(renderer, epill, er / 5, eg / 5, eb / 5, 242);
+                        SDL_SetRenderDrawColor(renderer, er, eg, eb, 235);
+                        SDL_RenderRect(renderer, &epill);
+                        std::string etxt = G.text.element;
+                        while (etxt.size() > 2 && measureUiText(etxt) * 0.85f > pillW - 10.0f) etxt.pop_back();
+                        SDL_SetRenderDrawColor(renderer, er, eg, eb, 255);
+                        drawScaledDebugText(renderer, epill.x + 6.0f, epill.y + 3.0f, 0.85f, etxt);
+                    }
+                }
 
                 // The A|B|C matrix: one row per area property, its value as the script describes it, and a dot in the
                 // column of each part (A theme, B shape, C danger) that feeds it once that part is picked. On a narrow
@@ -9135,30 +9288,95 @@ struct AppContext {
             } else if (worldState.activePluginWindow.has_value()) {
                 const auto& pw = *worldState.activePluginWindow;
                 const auto& L = plugLayout;
+                const bool isTerm = (render::ui::skinMode() == render::ui::SkinMode::Terminal);
                 auto fr = [](const ui::PwRect& r) { return SDL_FRect{r.x, r.y, r.w, r.h}; };
-                drawPanel(renderer, plugRect, 14, 18, 30, 246);
-                SDL_SetRenderDrawColor(renderer, 245, 220, 125, 255);
-                drawScaledDebugText(renderer, plugRect.x + 16.0f, plugRect.y + 14.0f, 1.0f, pw.title);
-                drawPanel(renderer, fr(L.close), 50, 34, 42, 235);
-                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
-                drawScaledDebugText(renderer, L.close.x + 10.0f, L.close.y + 6.0f, 1.0f, "Close");
+                if (isTerm) {
+                    drawPanel(renderer, plugRect, 8, 20, 38, 244);
+                    SDL_SetRenderDrawColor(renderer, 56, 214, 248, 220);
+                    SDL_RenderRect(renderer, &plugRect);
+                    const SDL_FRect hdr{plugRect.x + 2.0f, plugRect.y + 2.0f, plugRect.w - 4.0f, 34.0f};
+                    drawPanel(renderer, hdr, 14, 48, 76, 245);
+                    SDL_SetRenderDrawColor(renderer, 56, 214, 248, 190);
+                    SDL_RenderLine(renderer, hdr.x, hdr.y + hdr.h, hdr.x + hdr.w, hdr.y + hdr.h);
+                    SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
+                    drawScaledDebugText(renderer, plugRect.x + 16.0f, plugRect.y + 13.0f, 1.0f, pw.title);
 
-                for (const auto& tr : L.tapRows) drawPanel(renderer, fr(tr.rect), 26, 38, 64, 238);
+                    const std::string rank = ui::extractRankBadge(pw.title);
+                    if (!rank.empty()) {
+                        Uint8 br = 148, bg = 163, bb = 184;
+                        if (rank == "S") { br = 253; bg = 224; bb = 71; }
+                        else if (rank == "A") { br = 56; bg = 214; bb = 248; }
+                        else if (rank == "B") { br = 74; bg = 222; bb = 128; }
+                        const SDL_FRect badge{L.close.x - 84.0f, L.close.y + 2.0f, 76.0f, 26.0f};
+                        drawPanel(renderer, badge, br / 5, bg / 5, bb / 5, 242);
+                        SDL_SetRenderDrawColor(renderer, br, bg, bb, 255);
+                        SDL_RenderRect(renderer, &badge);
+                        const std::string btxt = "RANK " + rank;
+                        const float bw = measureUiText(btxt) * 0.9f;
+                        drawScaledDebugText(renderer, badge.x + (badge.w - bw) * 0.5f, badge.y + 6.0f, 0.9f, btxt);
+                    }
+
+                    const SDL_FRect closeR = fr(L.close);
+                    drawPanel(renderer, closeR, 18, 44, 68, 240);
+                    SDL_SetRenderDrawColor(renderer, 56, 214, 248, 200);
+                    SDL_RenderRect(renderer, &closeR);
+                    SDL_SetRenderDrawColor(renderer, 220, 245, 255, 255);
+                    drawScaledDebugText(renderer, L.close.x + 10.0f, L.close.y + 6.0f, 1.0f, "Close");
+                } else {
+                    drawPanel(renderer, plugRect, 14, 18, 30, 246);
+                    SDL_SetRenderDrawColor(renderer, 245, 220, 125, 255);
+                    drawScaledDebugText(renderer, plugRect.x + 16.0f, plugRect.y + 14.0f, 1.0f, pw.title);
+                    drawPanel(renderer, fr(L.close), 50, 34, 42, 235);
+                    SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                    drawScaledDebugText(renderer, L.close.x + 10.0f, L.close.y + 6.0f, 1.0f, "Close");
+                }
+
+                for (const auto& tr : L.tapRows) {
+                    const SDL_FRect trR = fr(tr.rect);
+                    if (isTerm) {
+                        drawPanel(renderer, trR, 14, 34, 60, 238);
+                        SDL_SetRenderDrawColor(renderer, 56, 214, 248, 150);
+                        SDL_RenderRect(renderer, &trR);
+                        SDL_SetRenderDrawColor(renderer, 56, 214, 248, 255);
+                        const SDL_FRect stripe{trR.x, trR.y, 4.0f, trR.h};
+                        SDL_RenderFillRect(renderer, &stripe);
+                    } else {
+                        drawPanel(renderer, trR, 26, 38, 64, 238);
+                    }
+                }
                 for (const auto& t : L.texts) {
-                    switch (t.kind) {
-                        case ui::PwTextKind::LINE: SDL_SetRenderDrawColor(renderer, 225, 236, 252, 255); break;
-                        case ui::PwTextKind::ROW_LABEL: SDL_SetRenderDrawColor(renderer, 175, 200, 232, 255); break;
-                        case ui::PwTextKind::ROW_VALUE: SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255); break;
-                        case ui::PwTextKind::ACTION_LABEL: SDL_SetRenderDrawColor(renderer, 245, 250, 255, 255); break;
-                        case ui::PwTextKind::ACTION_VALUE: SDL_SetRenderDrawColor(renderer, 150, 170, 205, 255); break;
+                    if (isTerm) {
+                        switch (t.kind) {
+                            case ui::PwTextKind::LINE:
+                                if (!t.text.empty() && t.text[0] == '[') SDL_SetRenderDrawColor(renderer, 140, 232, 255, 255);
+                                else SDL_SetRenderDrawColor(renderer, 225, 238, 252, 255);
+                                break;
+                            case ui::PwTextKind::ROW_LABEL: SDL_SetRenderDrawColor(renderer, 145, 205, 235, 255); break;
+                            case ui::PwTextKind::ROW_VALUE: SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255); break;
+                            case ui::PwTextKind::ACTION_LABEL: SDL_SetRenderDrawColor(renderer, 235, 248, 255, 255); break;
+                            case ui::PwTextKind::ACTION_VALUE: SDL_SetRenderDrawColor(renderer, 135, 195, 225, 255); break;
+                        }
+                    } else {
+                        switch (t.kind) {
+                            case ui::PwTextKind::LINE: SDL_SetRenderDrawColor(renderer, 225, 236, 252, 255); break;
+                            case ui::PwTextKind::ROW_LABEL: SDL_SetRenderDrawColor(renderer, 175, 200, 232, 255); break;
+                            case ui::PwTextKind::ROW_VALUE: SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255); break;
+                            case ui::PwTextKind::ACTION_LABEL: SDL_SetRenderDrawColor(renderer, 245, 250, 255, 255); break;
+                            case ui::PwTextKind::ACTION_VALUE: SDL_SetRenderDrawColor(renderer, 150, 170, 205, 255); break;
+                        }
                     }
                     drawScaledDebugText(renderer, t.x, t.y, 1.0f, t.text);
                 }
                 if (L.scrollable) {
                     const bool canUp = L.scroll > 0.5f;
                     const bool canDown = L.scroll < L.maxScroll - 0.5f;
-                    drawPanel(renderer, fr(L.scrollUp), canUp ? 40 : 24, canUp ? 92 : 30, canUp ? 132 : 42, 240);
-                    drawPanel(renderer, fr(L.scrollDown), canDown ? 40 : 24, canDown ? 92 : 30, canDown ? 132 : 42, 240);
+                    if (isTerm) {
+                        drawPanel(renderer, fr(L.scrollUp), canUp ? 20 : 12, canUp ? 74 : 24, canUp ? 108 : 40, 240);
+                        drawPanel(renderer, fr(L.scrollDown), canDown ? 20 : 12, canDown ? 74 : 24, canDown ? 108 : 40, 240);
+                    } else {
+                        drawPanel(renderer, fr(L.scrollUp), canUp ? 40 : 24, canUp ? 92 : 30, canUp ? 132 : 42, 240);
+                        drawPanel(renderer, fr(L.scrollDown), canDown ? 40 : 24, canDown ? 92 : 30, canDown ? 132 : 42, 240);
+                    }
                     SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255);
                     drawScaledDebugText(renderer, L.scrollUp.x + 7.0f, L.scrollUp.y + 7.0f, 1.0f, "Up");
                     drawScaledDebugText(renderer, L.scrollDown.x + 3.0f, L.scrollDown.y + 7.0f, 1.0f, "Dn");
@@ -9167,14 +9385,18 @@ struct AppContext {
                     const float trackH = std::max(8.0f, L.scrollDown.y - 4.0f - trackTop);
                     const float thumbH = std::max(12.0f, trackH * L.content.h / std::max(L.content.h, L.contentHeight));
                     const float thumbY = trackTop + (trackH - thumbH) * (L.maxScroll > 0.0f ? L.scroll / L.maxScroll : 0.0f);
-                    drawPanel(renderer, SDL_FRect{L.scrollUp.x + 10.0f, trackTop, 8.0f, trackH}, 22, 28, 44, 220);
-                    drawPanel(renderer, SDL_FRect{L.scrollUp.x + 10.0f, thumbY, 8.0f, thumbH}, 90, 120, 170, 240);
+                    drawPanel(renderer, SDL_FRect{L.scrollUp.x + 10.0f, trackTop, 8.0f, trackH}, isTerm ? 14 : 22, isTerm ? 24 : 28, isTerm ? 40 : 44, 220);
+                    drawPanel(renderer, SDL_FRect{L.scrollUp.x + 10.0f, thumbY, 8.0f, thumbH}, isTerm ? 56 : 90, isTerm ? 214 : 120, isTerm ? 248 : 170, 240);
                 }
                 for (std::size_t i = 0; i < L.inputs.size(); ++i) {
                     const auto& inp = pw.inputs[i];
                     const SDL_FRect inpR = fr(L.inputs[i]);
                     const bool focused = (activePluginInputIdx == static_cast<int>(i));
                     drawPanel(renderer, inpR, focused ? 28 : 18, focused ? 42 : 24, focused ? 68 : 38, 240);
+                    if (isTerm) {
+                        SDL_SetRenderDrawColor(renderer, 56, 214, 248, focused ? 240 : 120);
+                        SDL_RenderRect(renderer, &inpR);
+                    }
                     auto vit = worldState.pluginInputValues.find(inp.id);
                     const std::string& val = (vit != worldState.pluginInputValues.end()) ? vit->second : inp.initial;
                     std::string showTxt = (inp.label.empty() ? "" : (inp.label + ": ")) + (val.empty() ? inp.hint : val) + (focused ? "_" : "");
@@ -9186,7 +9408,15 @@ struct AppContext {
                 for (std::size_t i = 0; i < L.buttons.size(); ++i) {
                     const auto& btn = pw.buttons[i];
                     const SDL_FRect bR = fr(L.buttons[i]);
-                    drawPanel(renderer, bR, btn.enabled ? 40 : 26, btn.enabled ? 92 : 30, btn.enabled ? 132 : 42, 240);
+                    if (isTerm) {
+                        drawPanel(renderer, bR, btn.enabled ? 18 : 14, btn.enabled ? 74 : 24, btn.enabled ? 108 : 40, btn.enabled ? 242 : 220);
+                        if (btn.enabled) {
+                            SDL_SetRenderDrawColor(renderer, 86, 218, 248, 220);
+                            SDL_RenderRect(renderer, &bR);
+                        }
+                    } else {
+                        drawPanel(renderer, bR, btn.enabled ? 40 : 26, btn.enabled ? 92 : 30, btn.enabled ? 132 : 42, 240);
+                    }
                     std::string label = btn.label;
                     while (label.size() > 1 && measureUiText(label) > bR.w - 12.0f) label.pop_back();
                     const float lw = measureUiText(label);
@@ -9990,6 +10220,14 @@ struct AppContext {
             if (ea.contentActions.saveLocal) saveEditedContentLocal();
             if (ea.contentActions.revert) contentEditor.revert();
         }
+        if (screenFlashAlpha > 0.005f) {
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+            const Uint8 fa = static_cast<Uint8>(std::clamp(screenFlashAlpha, 0.0f, 0.35f) * 255.0f);
+            SDL_SetRenderDrawColor(renderer, screenFlashR, screenFlashG, screenFlashB, fa);
+            SDL_FRect fRect{0.0f, 0.0f, static_cast<float>(sw), static_cast<float>(sh)};
+            SDL_RenderFillRect(renderer, &fRect);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        }
         if (glitchBurstStartMs != 0) {
             const float elapsed = static_cast<float>(nowMs - glitchBurstStartMs);
             if (elapsed >= 260.0f) {
@@ -10009,35 +10247,68 @@ struct AppContext {
                 const long long maxV = ui::readoutMax(r, hudSt);
                 const float denom = static_cast<float>(std::max<long long>(1, (maxV > r.warnAt ? maxV : r.warnAt + 40) - r.warnAt));
                 const float intensity = std::clamp(static_cast<float>(val - r.warnAt) / denom, 0.0f, 1.0f);
-                const float pulse = 0.6f + 0.4f * std::sin(static_cast<float>(nowMs) * 0.012f);
-                const Uint8 edgeA = static_cast<Uint8>((28.0f + 56.0f * intensity) * pulse);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-                SDL_SetRenderDrawColor(renderer, 34, 211, 238, edgeA);
-                SDL_FRect topEdge{0.0f, 0.0f, static_cast<float>(sw), 6.0f};
-                SDL_FRect botEdge{0.0f, static_cast<float>(sh) - 6.0f, static_cast<float>(sw), 6.0f};
-                SDL_RenderFillRect(renderer, &topEdge);
-                SDL_RenderFillRect(renderer, &botEdge);
-                SDL_SetRenderDrawColor(renderer, 232, 121, 249, edgeA);
-                SDL_FRect leftEdge{0.0f, 0.0f, 6.0f, static_cast<float>(sh)};
-                SDL_FRect rightEdge{static_cast<float>(sw) - 6.0f, 0.0f, 6.0f, static_cast<float>(sh)};
-                SDL_RenderFillRect(renderer, &leftEdge);
-                SDL_RenderFillRect(renderer, &rightEdge);
-                const std::uint64_t bucket = nowMs / 120ULL;
-                const int barCount = 2 + static_cast<int>(intensity * 2.5f);
-                for (int gi = 0; gi < barCount; ++gi) {
-                    const std::uint64_t h = (bucket * 2654435761ULL + static_cast<std::uint64_t>(gi) * 97ULL);
-                    const float gy = static_cast<float>(h % static_cast<std::uint64_t>(std::max(32, sh - 8)));
-                    const float gh = 2.0f + static_cast<float>((h >> 8) % 4ULL);
-                    const float gx = static_cast<float>((h >> 12) % static_cast<std::uint64_t>(std::max(32, sw / 3)));
-                    const float gw = static_cast<float>(sw) * (0.28f + 0.45f * static_cast<float>((h >> 16) % 100ULL) / 100.0f);
-                    SDL_SetRenderDrawColor(renderer, (gi % 2 == 0) ? 34 : 232, (gi % 2 == 0) ? 211 : 121, (gi % 2 == 0) ? 238 : 249, static_cast<Uint8>(38.0f + 54.0f * intensity));
-                    SDL_FRect gBar{gx, gy, gw, gh};
-                    SDL_RenderFillRect(renderer, &gBar);
+                if (reducedMotion) {
+                    const Uint8 edgeA = static_cast<Uint8>(68.0f + 72.0f * intensity);
+                    SDL_SetRenderDrawColor(renderer, colorblindPalette ? 245 : 34, colorblindPalette ? 168 : 211, colorblindPalette ? 32 : 238, edgeA);
+                    SDL_FRect topEdge{0.0f, 0.0f, static_cast<float>(sw), 4.0f};
+                    SDL_FRect botEdge{0.0f, static_cast<float>(sh) - 4.0f, static_cast<float>(sw), 4.0f};
+                    SDL_FRect leftEdge{0.0f, 0.0f, 4.0f, static_cast<float>(sh)};
+                    SDL_FRect rightEdge{static_cast<float>(sw) - 4.0f, 0.0f, 4.0f, static_cast<float>(sh)};
+                    SDL_RenderFillRect(renderer, &topEdge);
+                    SDL_RenderFillRect(renderer, &botEdge);
+                    SDL_RenderFillRect(renderer, &leftEdge);
+                    SDL_RenderFillRect(renderer, &rightEdge);
+                } else {
+                    const float pulse = 0.6f + 0.4f * std::sin(static_cast<float>(nowMs) * 0.012f);
+                    const Uint8 edgeA = static_cast<Uint8>((28.0f + 56.0f * intensity) * pulse);
+                    SDL_SetRenderDrawColor(renderer, 34, 211, 238, edgeA);
+                    SDL_FRect topEdge{0.0f, 0.0f, static_cast<float>(sw), 6.0f};
+                    SDL_FRect botEdge{0.0f, static_cast<float>(sh) - 6.0f, static_cast<float>(sw), 6.0f};
+                    SDL_RenderFillRect(renderer, &topEdge);
+                    SDL_RenderFillRect(renderer, &botEdge);
+                    SDL_SetRenderDrawColor(renderer, 232, 121, 249, edgeA);
+                    SDL_FRect leftEdge{0.0f, 0.0f, 6.0f, static_cast<float>(sh)};
+                    SDL_FRect rightEdge{static_cast<float>(sw) - 6.0f, 0.0f, 6.0f, static_cast<float>(sh)};
+                    SDL_RenderFillRect(renderer, &leftEdge);
+                    SDL_RenderFillRect(renderer, &rightEdge);
+                    const std::uint64_t bucket = nowMs / 120ULL;
+                    const int barCount = 2 + static_cast<int>(intensity * 2.5f);
+                    for (int gi = 0; gi < barCount; ++gi) {
+                        const std::uint64_t h = (bucket * 2654435761ULL + static_cast<std::uint64_t>(gi) * 97ULL);
+                        const float gy = static_cast<float>(h % static_cast<std::uint64_t>(std::max(32, sh - 8)));
+                        const float gh = 2.0f + static_cast<float>((h >> 8) % 4ULL);
+                        const float gx = static_cast<float>((h >> 12) % static_cast<std::uint64_t>(std::max(32, sw / 3)));
+                        const float gw = static_cast<float>(sw) * (0.28f + 0.45f * static_cast<float>((h >> 16) % 100ULL) / 100.0f);
+                        SDL_SetRenderDrawColor(renderer, (gi % 2 == 0) ? 34 : 232, (gi % 2 == 0) ? 211 : 121, (gi % 2 == 0) ? 238 : 249, static_cast<Uint8>(38.0f + 54.0f * intensity));
+                        SDL_FRect gBar{gx, gy, gw, gh};
+                        SDL_RenderFillRect(renderer, &gBar);
+                    }
                 }
                 break;
             }
         }
-        if (crtOverlay) {
+        while (!activeCaptions.empty() && nowMs >= activeCaptions.front().createdMs &&
+               (nowMs - activeCaptions.front().createdMs) >= 2600ULL) {
+            activeCaptions.pop_front();
+        }
+        if (soundCaptions && !activeCaptions.empty()) {
+            float capY = static_cast<float>(sh) - (tvSafeArea ? 132.0f : 114.0f);
+            for (int ci = static_cast<int>(activeCaptions.size()) - 1; ci >= 0; --ci) {
+                const auto& cap = activeCaptions[static_cast<std::size_t>(ci)];
+                const std::uint64_t age = (nowMs >= cap.createdMs) ? (nowMs - cap.createdMs) : 0ULL;
+                const float alphaF = (age > 2100ULL) ? std::clamp(1.0f - static_cast<float>(age - 2100ULL) / 500.0f, 0.0f, 1.0f) : 1.0f;
+                const float tw = measureUiText(cap.text);
+                const float pw = tw + 22.0f;
+                const float ph = 22.0f;
+                const float px = (static_cast<float>(sw) - pw) * 0.5f;
+                render::ui::drawToastPill(renderer, SDL_FRect{px, capY, pw, ph}, 56, 224, 255, alphaF * 0.95f);
+                SDL_SetRenderDrawColor(renderer, 245, 250, 255, static_cast<Uint8>(255.0f * alphaF));
+                drawScaledDebugText(renderer, px + 11.0f, capY + 5.0f, 1.0f, cap.text);
+                capY -= (ph + 5.0f);
+            }
+        }
+        if (crtOverlay && !reducedMotion) {
             render::drawCrtOverlay(renderer, static_cast<float>(sw), static_cast<float>(sh), nowMs);
         }
         SDL_RenderPresent(renderer);

@@ -250,6 +250,10 @@ public:
     float pendingShake = 0.0f;
     float pendingHitStopSec = 0.0f;
     bool pendingGlitchBurst = false;
+    float pendingFlashAlpha = 0.0f;
+    std::uint8_t pendingFlashR = 255;
+    std::uint8_t pendingFlashG = 255;
+    std::uint8_t pendingFlashB = 255;
     std::uint32_t fxSeed = 0x51A7BEEFu;
     std::deque<ToastEntry> toasts;
     std::vector<std::string> pendingSounds;
@@ -301,6 +305,7 @@ public:
         bool additive = false,
         bool streak = false
     );
+    void triggerFlash(float alpha, std::uint8_t r, std::uint8_t g, std::uint8_t b);
 
     const PlayerEntity* localPlayer() const;
     PlayerEntity* localPlayerMut();

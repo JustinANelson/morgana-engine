@@ -150,4 +150,30 @@ class CompanionTest {
         assertTrue(("companion_not_friendly" to "/behavior") in codes, "$codes")
         assertTrue(("out_of_range" to "/companion/attackRangeTiles") in codes, "$codes")
     }
+
+    @Test
+    fun `comp_hp and comp_atk variables boost companion spawned HP and attack damage`() {
+        val baseSim = world()
+        baseSim.applyScriptEffect(ScriptEffect.SetCompanions("h", listOf(40)))
+        baseSim.stepTick()
+        val baseComp = baseSim.party().single()
+        val baseMaxHp = baseComp.vitals.getValue("hp").max
+        baseSim.addRat(baseComp.tileX + 1, baseComp.tileY)
+        repeat(6) { baseSim.stepTick() }
+        val baseDamageDealt = 500 - baseSim.ratHp()
+
+        val boostedSim = world()
+        boostedSim.spawnOrUpdatePlayer(
+            boostedSim.players.getValue("h").copy(variables = mapOf("comp_hp_30" to 120, "comp_atk_30" to 25))
+        )
+        boostedSim.applyScriptEffect(ScriptEffect.SetCompanions("h", listOf(40)))
+        boostedSim.stepTick()
+        val boostedComp = boostedSim.party().single()
+        val boostedMaxHp = boostedComp.vitals.getValue("hp").max
+        assertEquals(baseMaxHp + 120, boostedMaxHp)
+        boostedSim.addRat(boostedComp.tileX + 1, boostedComp.tileY)
+        repeat(6) { boostedSim.stepTick() }
+        val boostedDamageDealt = 500 - boostedSim.ratHp()
+        assertTrue(boostedDamageDealt > baseDamageDealt, "expected $boostedDamageDealt > $baseDamageDealt")
+    }
 }

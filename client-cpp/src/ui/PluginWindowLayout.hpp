@@ -55,6 +55,9 @@ constexpr int kPwMaxInputs = 6;
 /** Greedy word wrap to [maxWidth]; a word wider than the line is broken by characters. Empty text gives one empty line. */
 std::vector<std::string> wrapText(const std::string& text, float maxWidth, const TextMeasure& measure);
 
+/** Returns "S", "A", "B", or "C" when [title] contains "RANK S/A/B/C" (case-insensitive), else "". */
+std::string extractRankBadge(const std::string& title);
+
 /** Lays out [w] on a [sw] x [sh] screen with the text area scrolled by [scroll] pixels (clamped). */
 PluginWindowLayout layoutPluginWindow(const protocol::PluginWindowDto& w, float sw, float sh, float scroll, const TextMeasure& measure);
 

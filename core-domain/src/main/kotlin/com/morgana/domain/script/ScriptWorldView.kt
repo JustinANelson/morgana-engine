@@ -142,6 +142,9 @@ interface ScriptWorldView {
     /** Equipped gear snapshot per slot (`WEAPON`, `ARMOR`, `ACCESSORY`, etc.) with item metadata and evolution costs. Lua: `world.equipped_gear(player_id)`. */
     fun equippedGear(playerId: String): Map<String, Map<String, Any>> = emptyMap()
 
+    /** Every online player in the world, by id. Exposed to Lua as `world.players()`. */
+    fun allPlayers(): List<ScriptPlayerSnapshot> = emptyList()
+
     /** Every player on [mapId], by id. Exposed to Lua as `world.players_on_map(map_id)`. */
     fun playersOnMap(mapId: Int): List<ScriptPlayerSnapshot> = emptyList()
 

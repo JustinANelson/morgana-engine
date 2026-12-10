@@ -192,4 +192,18 @@ PluginWindowLayout layoutPluginWindow(const protocol::PluginWindowDto& w, float 
     return L;
 }
 
+std::string extractRankBadge(const std::string& title) {
+    std::string up;
+    up.reserve(title.size());
+    for (unsigned char c : title) {
+        if (c >= 'a' && c <= 'z') up.push_back(static_cast<char>(c - 'a' + 'A'));
+        else up.push_back(static_cast<char>(c));
+    }
+    const auto pos = up.find("RANK ");
+    if (pos == std::string::npos || pos + 5 >= up.size()) return {};
+    const char g = up[pos + 5];
+    if (g == 'S' || g == 'A' || g == 'B' || g == 'C') return std::string(1, g);
+    return {};
+}
+
 } // namespace morgana::ui

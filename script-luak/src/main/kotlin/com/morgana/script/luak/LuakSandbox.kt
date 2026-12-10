@@ -272,7 +272,15 @@ object LuakSandbox {
             }
         })
 
-        // world.players_on_map(map_id) and world.npcs_on_map(map_id): every player / monster instance on a map (monsters include dead ones: see is_alive).
+        // world.players(), world.players_on_map(map_id) and world.npcs_on_map(map_id): every player / monster instance (monsters include dead ones: see is_alive).
+        world.set("players", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val list = worldView.allPlayers()
+                val arr = LuaValue.tableOf(list.size, 0)
+                list.forEachIndexed { i, p -> arr.set(i + 1, playerToTable(p)) }
+                return arr
+            }
+        })
         world.set("players_on_map", object : OneArgFunction() {
             override fun call(arg: LuaValue?): LuaValue? {
                 val list = worldView.playersOnMap(arg?.checkint() ?: return LuaValue.NIL)

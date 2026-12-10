@@ -86,6 +86,8 @@ struct RenderWorldExtras {
     bool lowQuality = false;
     /** Names of others shown within this many tiles of the focus (game.json `ui.nameRangeTiles`); 0 = every name. */
     int nameRangeTiles = 0;
+    bool colorblindPalette = false;
+    bool highContrast = false;
 };
 
 
