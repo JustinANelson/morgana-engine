@@ -674,6 +674,11 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             }
         } else if constexpr (std::is_same_v<T, protocol::SkillEffectPacket>) {
             if (msg.mapId == 0 || msg.mapId == activeMapId) {
+                std::string ef = msg.effect;
+                for (char& ch : ef) {
+                    if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+                }
+                const float minDur = (ef == "FROST_NOVA") ? 0.45f : 0.2f;
                 skillEffects.push_back(SkillEffectEntry{
                     msg.effect,
                     msg.fromX,
@@ -682,14 +687,10 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                     msg.toY,
                     msg.radius,
                     0.0f,
-                    std::max(0.2f, static_cast<float>(msg.spanTicks) * 0.05f)
+                    std::max(minDur, static_cast<float>(msg.spanTicks) * 0.05f)
                 });
                 const float toTileX = msg.toX / 32.0f;
                 const float toTileY = msg.toY / 32.0f;
-                std::string ef = msg.effect;
-                for (char& ch : ef) {
-                    if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
-                }
                 if (ef == "TETHER") {
                     spawnBurst(toTileX, toTileY, 12, 34, 211, 238, 2.6f, 0.42f, 3.6f, -1.2f, true, true);
                     spawnBurst(toTileX, toTileY, 8, 232, 121, 249, 2.4f, 0.38f, 3.0f, -1.0f, true, true);
@@ -727,6 +728,10 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                     pendingShake = std::max(pendingShake, 2.8f);
                 } else if (ef == "SCAN_WAVE") {
                     spawnBurst(toTileX, toTileY, 12, 34, 211, 238, 4.6f, 0.45f, 3.0f, 0.0f, true, true);
+                } else if (ef == "FROST_NOVA") {
+                    spawnBurst(toTileX, toTileY, 16, 115, 228, 255, 3.8f, 0.48f, 3.2f, 0.4f, true, true);
+                    spawnBurst(toTileX, toTileY, 10, 232, 248, 255, 3.8f, 0.48f, 2.8f, 0.4f, true, true);
+                    pendingShake = std::max(pendingShake, 2.8f);
                 } else if (ef == "TRAP_BLAST") {
                     spawnBurst(toTileX, toTileY, 22, 255, 92, 56, 4.8f, 0.52f, 4.4f, 2.0f, true, true);
                     spawnBurst(toTileX, toTileY, 14, 255, 210, 90, 4.8f, 0.48f, 3.6f, 2.0f, true, true);

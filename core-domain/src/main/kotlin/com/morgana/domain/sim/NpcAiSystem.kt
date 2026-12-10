@@ -464,12 +464,36 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
                             npcList[idx] = npc
                         }
                     } else if (npcRules.casterKeepsDistance && npcAttackSpell != null && dist <= npcAttackSpell.rangeTiles) {
-                        // A caster in spell range holds its ground while the spell recharges instead of closing to melee.
+                        // A caster in spell range holds its ground or kites back if the target closes to melee.
+                        if (dist <= 2 && canMove && freeNpcMovement && !npc.statusEffects.any { it.preventsMovement }) {
+                            val ts = map.tileSize
+                            val cx = npc.bodyX(ts) + ts / 2f
+                            val cy = npc.bodyY(ts) + ts / 2f
+                            val tx = targetPlayer.position.pixelX + ts / 2f
+                            val ty = targetPlayer.position.pixelY + ts / 2f
+                            val kite = stepNpcPixels(
+                                npc, map, cx + (cx - tx), cy + (cy - ty),
+                                (ts.toFloat() / effectiveMoveSpeedTicks) * 0.75f
+                            )
+                            if (kite !== npc) {
+                                npc = kite.copy(lastMoveTick = currentTick)
+                                npcList[idx] = npc
+                                out.add(WorldSimulationEvent.NpcUpdated(npc))
+                            }
+                        }
                     } else if (canMove && freeNpcMovement && !npc.statusEffects.any { it.preventsMovement }) {
-                        // Free pixel movement: walk straight at the target every tick instead of hopping tile by tile.
+                        // Free pixel movement: fan out onto deterministic flanking slots when near the target.
                         val ts = map.tileSize
+                        var goalX = targetPlayer.position.pixelX + ts / 2f
+                        var goalY = targetPlayer.position.pixelY + ts / 2f
+                        if (dist in 2..4) {
+                            val slotAngle = (npc.instanceId.hashCode() and 3) * (kotlin.math.PI / 2.0) + 0.35
+                            val slotR = ts * 0.85f
+                            goalX += kotlin.math.cos(slotAngle).toFloat() * slotR
+                            goalY += kotlin.math.sin(slotAngle).toFloat() * slotR
+                        }
                         val moved = stepNpcPixels(
-                            npc, map, targetPlayer.position.pixelX + ts / 2f, targetPlayer.position.pixelY + ts / 2f,
+                            npc, map, goalX, goalY,
                             ts.toFloat() / effectiveMoveSpeedTicks
                         )
                         if (moved !== npc) {
@@ -563,10 +587,31 @@ internal fun WorldSimulation.stepNpcPixels(npc: MapNpcInstance, map: MapDefiniti
     val dist = kotlin.math.sqrt(dx * dx + dy * dy)
     if (dist < 1f) return npc
     val step = minOf(speed, dist)
-    val vx = dx / dist * step
-    val vy = dy / dist * step
     val gap = NPC_BODY_RADIUS * 2f
     val npcs = mapNpcs[map.id].orEmpty()
+    val sepRadius = gap * 1.45f
+    var sepX = 0f
+    var sepY = 0f
+    val selfCx = px + ts / 2f
+    val selfCy = py + ts / 2f
+    for (other in npcs) {
+        if (!other.isAlive || other.instanceId == npc.instanceId) continue
+        val ox = other.bodyX(ts) + ts / 2f
+        val oy = other.bodyY(ts) + ts / 2f
+        val sdx = selfCx - ox
+        val sdy = selfCy - oy
+        val sd = kotlin.math.sqrt(sdx * sdx + sdy * sdy)
+        if (sd > 0.5f && sd < sepRadius) {
+            val w = (1f - sd / sepRadius) * 0.65f
+            sepX += (sdx / sd) * w
+            sepY += (sdy / sd) * w
+        }
+    }
+    val steerX = dx / dist + sepX
+    val steerY = dy / dist + sepY
+    val steerLen = kotlin.math.sqrt(steerX * steerX + steerY * steerY)
+    val vx = (if (steerLen > 0.01f) steerX / steerLen else dx / dist) * step
+    val vy = (if (steerLen > 0.01f) steerY / steerLen else dy / dist) * step
 
     fun attempt(mx: Float, my: Float): MapNpcInstance? {
         if (mx == 0f && my == 0f) return null

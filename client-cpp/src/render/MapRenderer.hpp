@@ -243,6 +243,7 @@ private:
     // Tilted camera only: the map whose standing tiles are drawn upright this frame (null otherwise).
     const world::MapDefinition* standingMap_ = nullptr;
     StandingProps standing_;
+    std::optional<world::TileRef> standingWallTopTile_;
     int standingMapId_ = -1;
     int standingRevision_ = -1;
     const void* standingCells_ = nullptr;

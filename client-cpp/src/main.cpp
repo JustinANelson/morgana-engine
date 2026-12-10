@@ -3011,6 +3011,13 @@ struct AppContext {
             }
         }
 #endif
+        // Large touch viewports (unfolded foldables, tablets): scale logical UI up 1.22x to match the web shell's
+        // tablet media query so HUD frames, minimap, fonts, and custom HUD buttons stay proportional to folded phones.
+        if (touchControlsVisible && sw >= 660 && sh >= 600) {
+            constexpr float kTabletTouchScale = 1.22f;
+            sw = std::max(1, static_cast<int>(std::lround(static_cast<float>(sw) / kTabletTouchScale)));
+            sh = std::max(1, static_cast<int>(std::lround(static_cast<float>(sh) / kTabletTouchScale)));
+        }
         const float mouseToLogicalX = static_cast<float>(sw) / static_cast<float>(std::max(1, rawSw));
         const float mouseToLogicalY = static_cast<float>(sh) / static_cast<float>(std::max(1, rawSh));
 
@@ -6704,7 +6711,7 @@ struct AppContext {
 
             // Top-center RPG Toasts & New-Player Tips
             if (!worldState.toasts.empty()) {
-                float ty = 60.0f;
+                float ty = !worldState.partyRows().empty() ? std::max(94.0f, 18.0f + unitFrameH + 10.0f) : 64.0f;
                 for (const auto& t : worldState.toasts) {
                     const std::string msg = t.title.empty() ? t.text : (t.title + ": " + t.text);
                     const float textW = (gUiFont && gUiFont->isLoaded())
@@ -9796,17 +9803,19 @@ struct AppContext {
                 }
             }
 
-            // Sleek Bottom XP Progress Strip
-            if (online && !modalOpen) {
+            // Sleek Bottom XP Progress Strip (touch only; desktop shows EXP in the unit frame)
+            if (online && !modalOpen && touchControlsVisible) {
                 const long long xpNeeded = worldState.localXpToNext;
                 const float xpRatio = xpNeeded > 0 ? std::clamp(static_cast<float>(static_cast<double>(xp) / static_cast<double>(xpNeeded)), 0.0f, 1.0f) : 1.0f;
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-                SDL_SetRenderDrawColor(renderer, 14, 18, 28, 200);
-                SDL_FRect xpBg{0.0f, static_cast<float>(sh) - 4.0f, static_cast<float>(sw), 4.0f};
+                const float xpW = std::max(20.0f, static_cast<float>(sw) - 16.0f);
+                const float xpY = static_cast<float>(sh) - 1.5f;
+                SDL_SetRenderDrawColor(renderer, 10, 14, 24, 100);
+                SDL_FRect xpBg{8.0f, xpY, xpW, 1.5f};
                 SDL_RenderFillRect(renderer, &xpBg);
                 // The EXP bar's violet (as in the desktop unit frame), so it is not taken for the stamina bar's yellow.
-                SDL_SetRenderDrawColor(renderer, 150, 92, 220, 240);
-                SDL_FRect xpFg{0.0f, static_cast<float>(sh) - 4.0f, static_cast<float>(sw) * xpRatio, 4.0f};
+                SDL_SetRenderDrawColor(renderer, 142, 92, 224, 135);
+                SDL_FRect xpFg{8.0f, xpY, xpW * xpRatio, 1.5f};
                 SDL_RenderFillRect(renderer, &xpFg);
             }
 

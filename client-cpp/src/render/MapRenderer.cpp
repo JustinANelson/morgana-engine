@@ -323,12 +323,17 @@ void MapRenderer::drawStandingCards(
             const int quad[6] = {0, 1, 2, 0, 2, 3};
             // The side of the block, where the wall ends left or right and that side faces the camera: the same tile,
             // shaded, as a vertical plane from the ground up to the lid.
-            const auto isWallCell = [&](int x, int y) {
-                return (standing_.flagsAt(x, y) & (StandingProps::kWallTop | StandingProps::kWallFace)) != 0;
+            const auto hasFullHeightNeighbor = [&](int x, int y) {
+                const std::uint8_t nf = standing_.flagsAt(x, y);
+                if (nf & StandingProps::kWallTop) return true;
+                if ((nf & StandingProps::kWallFace) && standing_.wallFaceRows <= 1) return true;
+                // A wall-face cell only reaches the same top elevation if it is the top row of a full-height face.
+                return (nf & StandingProps::kWallFace) != 0 &&
+                       (standing_.anchorAt(x, y) - y + 1 >= standing_.wallFaceRows);
             };
             for (int side = 0; side < 2; ++side) {
                 const int nx = side == 0 ? c.x - 1 : c.x + 1;
-                if (isWallCell(nx, c.y)) continue;
+                if (hasFullHeightNeighbor(nx, c.y)) continue;
                 const float ex = side == 0 ? fl : fr;
                 float ax = 0.0f, ay = 0.0f;
                 proj.project(ex, fb, ax, ay);
@@ -389,6 +394,70 @@ void MapRenderer::drawStandingCards(
         if (c.flags & StandingProps::kWallFace) {
             static constexpr world::MapLayer kGroundLayer[] = {world::MapLayer::GROUND};
             drawLayers(kGroundLayer, 1);
+            if (c.y == 0 || (standing_.flagsAt(c.x, c.y - 1) & (StandingProps::kWallTop | StandingProps::kWallFace)) == 0) {
+                const int faceH = std::max(1, c.anchor - c.y + 1);
+                const float lift = static_cast<float>(faceH) * ts * scale;
+                const float fl = (c.x * ts - camX) * scale;
+                const float fr = ((c.x + 1) * ts - camX) * scale;
+                const float ft = (c.anchor * ts - camY) * scale;
+                const float fb = ((c.anchor + 1) * ts - camY) * scale;
+                const float a = faded ? 0.45f : 1.0f;
+                const int quad[6] = {0, 1, 2, 0, 2, 3};
+                SDL_FRect lidSrc{};
+                SDL_Texture* lidTex = standingWallTopTile_.has_value()
+                    ? tileSource(*standingWallTopTile_, ts, nowMs, lidSrc)
+                    : nullptr;
+                float ltw = 1.0f, lth = 1.0f;
+                if (lidTex) SDL_GetTextureSize(lidTex, &ltw, &lth);
+
+                // Shaded vertical side-walls where this freestanding thin wall ends next to open floor or a shorter wall.
+                for (int side = 0; side < 2; ++side) {
+                    const int nx = side == 0 ? c.x - 1 : c.x + 1;
+                    const std::uint8_t nf = standing_.flagsAt(nx, c.y);
+                    const bool neighborTallerOrEqual = (nf & StandingProps::kWallTop) ||
+                        ((nf & StandingProps::kWallFace) && (standing_.anchorAt(nx, c.y) - c.y + 1) >= faceH);
+                    if (neighborTallerOrEqual) continue;
+                    const float ex = side == 0 ? fl : fr;
+                    float ax = 0.0f, ay = 0.0f;
+                    proj.project(ex, fb, ax, ay);
+                    if (side == 0 ? ax <= proj.screenPivotX : ax >= proj.screenPivotX) continue;
+                    SDL_Vertex sv[4]{};
+                    const float sy[4] = {ft, fb, fb, ft};
+                    const float sh[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+                    for (int k = 0; k < 4; ++k) {
+                        proj.project(ex, sy[k], sv[k].position.x, sv[k].position.y);
+                        sv[k].position.y -= lift * proj.scaleAt(sy[k]) * sh[k];
+                        sv[k].color = lidTex
+                            ? SDL_FColor{0.58f, 0.58f, 0.64f, a}
+                            : SDL_FColor{0.16f, 0.13f, 0.12f, a};
+                        sv[k].tex_coord = lidTex
+                            ? SDL_FPoint{(lidSrc.x + lidSrc.w * (sh[k] > 0.5f ? 0.0f : 1.0f)) / ltw,
+                                         (lidSrc.y + lidSrc.h * (k == 1 || k == 2 ? 1.0f : 0.0f)) / lth}
+                            : SDL_FPoint{0.0f, 0.0f};
+                    }
+                    SDL_RenderGeometry(renderer, lidTex, sv, 4, quad, 6);
+                }
+
+                // 3D perspective roof lid over the freestanding wall strip.
+                SDL_Vertex v[4]{};
+                const float fx[4] = {fl, fr, fr, fl};
+                const float fy[4] = {ft, ft, fb, fb};
+                const float u[4] = {lidSrc.x, lidSrc.x + lidSrc.w, lidSrc.x + lidSrc.w, lidSrc.x};
+                const float wv[4] = {lidSrc.y, lidSrc.y, lidSrc.y + lidSrc.h, lidSrc.y + lidSrc.h};
+                for (int k = 0; k < 4; ++k) {
+                    proj.project(fx[k], fy[k], v[k].position.x, v[k].position.y);
+                    v[k].position.y -= lift * proj.scaleAt(fy[k]);
+                    v[k].color = lidTex
+                        ? SDL_FColor{1.0f, 1.0f, 1.0f, a}
+                        : SDL_FColor{0.21f, 0.17f, 0.15f, a};
+                    v[k].tex_coord = lidTex ? SDL_FPoint{u[k] / ltw, wv[k] / lth} : SDL_FPoint{0.0f, 0.0f};
+                }
+                SDL_RenderGeometry(renderer, lidTex, v, 4, quad, 6);
+                // Crisp sunlit masonry lip along the south front edge of the roof lid.
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(renderer, 142, 126, 108, faded ? 105 : 220);
+                SDL_RenderLine(renderer, v[3].position.x, v[3].position.y, v[2].position.x, v[2].position.y);
+            }
         }
         if (c.flags & StandingProps::kMaskStands) drawLayers(kMaskLayers, 2);
         if (c.flags & StandingProps::kFringeStands) drawLayers(kFringeLayers, 2);
@@ -600,15 +669,55 @@ void MapRenderer::render(
     const int fh = std::min(maxSide, static_cast<int>(std::ceil(uTop - uBottom)) + 64);
     const float scale = static_cast<float>(std::clamp(zoomScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
     const float tilePx = static_cast<float>(std::max(1, map.tileSize)) * scale;
+    float clampedCamTileX = camCenterTileX;
+    if (map.width * tilePx > W * 1.15f) {
+        bool hasWestNeighbor = false;
+        bool hasEastNeighbor = false;
+        if (extras.neighborMaps) {
+            for (const auto& nb : *extras.neighborMaps) {
+                if (!nb.map || nb.map->width <= 0 || nb.map->height <= 0) continue;
+                if (nb.dx < 0) hasWestNeighbor = true;
+                if (nb.dx > 0) hasEastNeighbor = true;
+            }
+        }
+        const float halfSpanTiles = (W * 0.5f) / (tilePx * 0.84f);
+        if (!hasWestNeighbor) {
+            clampedCamTileX = std::max(clampedCamTileX, std::min(map.width * 0.5f, halfSpanTiles));
+        }
+        if (!hasEastNeighbor) {
+            clampedCamTileX = std::min(clampedCamTileX, std::max(map.width * 0.5f, static_cast<float>(map.width) - halfSpanTiles));
+        }
+    }
     // Centre the flat picture so that the camera's focus sits uTop (+ margin) from its top.
     const float wantPivotY = std::min(static_cast<float>(fh) - 32.0f, uTop + 32.0f);
-    const float ccx = camCenterTileX;
+    const float ccx = clampedCamTileX;
     const float ccy = camCenterTileY + (static_cast<float>(fh) * 0.5f - wantPivotY) / tilePx;
 
     // Which tiles stand up; recomputed when the map, its revision or its cell storage changes.
     if (standingMapId_ != map.id || standingRevision_ != map.revision || standingCells_ != map.cells.data() ||
         standing_.width != map.width || standing_.height != map.height) {
         standing_ = StandingProps::compute(map);
+        standingWallTopTile_.reset();
+        if (standing_.wallFaceRows > 0) {
+            std::optional<world::TileRef> fallbackTop;
+            for (int wy = 0; wy < map.height && !standingWallTopTile_.has_value(); ++wy) {
+                for (int wx = 0; wx < map.width; ++wx) {
+                    if (!(standing_.flagsAt(wx, wy) & StandingProps::kWallTop)) continue;
+                    const auto* wc = map.cellAt(wx, wy);
+                    if (!wc) continue;
+                    const auto& g = wc->layers[static_cast<int>(world::MapLayer::GROUND)];
+                    if (!g.has_value()) continue;
+                    if (!fallbackTop.has_value()) fallbackTop = g;
+                    const bool interior = wx > 0 && wy > 0 && wx + 1 < map.width && wy + 1 < map.height &&
+                        (standing_.flagsAt(wx - 1, wy) & StandingProps::kWallTop) &&
+                        (standing_.flagsAt(wx + 1, wy) & StandingProps::kWallTop) &&
+                        (standing_.flagsAt(wx, wy - 1) & StandingProps::kWallTop) &&
+                        (standing_.flagsAt(wx, wy + 1) & StandingProps::kWallTop);
+                    if (interior) { standingWallTopTile_ = g; break; }
+                }
+            }
+            if (!standingWallTopTile_.has_value()) standingWallTopTile_ = fallbackTop;
+        }
         standingMapId_ = map.id;
         standingRevision_ = map.revision;
         standingCells_ = map.cells.data();
@@ -626,7 +735,7 @@ void MapRenderer::render(
         SDL_SetRenderTarget(renderer, prev);
     }
     const float ts = static_cast<float>(map.tileSize);
-    proj.flatPivotX = ((camCenterTileX + 0.5f) * ts - camX) * scale;
+    proj.flatPivotX = ((clampedCamTileX + 0.5f) * ts - camX) * scale;
     proj.flatPivotY = ((camCenterTileY + 0.5f) * ts - camY) * scale;
     lastTilted_ = true;
     lastProj_ = proj;
@@ -827,7 +936,10 @@ void MapRenderer::drawCastShadows(SDL_Renderer* renderer, const world::MapDefini
     const int y0 = std::max(0, static_cast<int>(std::floor(camY / ts)) - reach);
     const int x1 = std::min(map.width - 1, static_cast<int>(std::ceil((camX + fw / scale) / ts)) + reach);
     const int y1 = std::min(map.height - 1, static_cast<int>(std::ceil((camY + fh / scale) / ts)) + reach);
-    const float alpha = 0.2f + 0.55f * map.gradeShadows;
+    const float alpha = 0.14f + 0.42f * map.gradeShadows;
+    const float shR = (static_cast<float>(g.sr) / 255.0f) * 0.22f;
+    const float shG = (static_cast<float>(g.sg) / 255.0f) * 0.22f;
+    const float shB = (static_cast<float>(g.sb) / 255.0f) * 0.28f;
     const int quad[6] = {0, 1, 2, 0, 2, 3};
     auto toScreen = [&](float wx, float wy, SDL_FPoint& out) { proj.project((wx - camX) * scale, (wy - camY) * scale, out.x, out.y); };
     static constexpr world::MapLayer kMask[] = {world::MapLayer::MASK_1, world::MapLayer::MASK_2};
@@ -846,7 +958,7 @@ void MapRenderer::drawCastShadows(SDL_Renderer* renderer, const world::MapDefini
             const ShadowQuad q = castShadowQuad(g, map.gradeShadowLength, x * ts, (x + 1) * ts, groundY, bottom, bottom + ts);
             SDL_Vertex v[4]{};
             for (int k = 0; k < 4; ++k) toScreen(q.x[k], q.y[k], v[k].position);
-            auto shade = [&](const world::MapLayer* layers, int count) {
+            auto shade = [&](const world::MapLayer* layers, int count, float alphaScale = 1.0f) {
                 for (int i = 0; i < count; ++i) {
                     const auto& opt = cell->layers[static_cast<int>(layers[i])];
                     if (!opt.has_value()) continue;
@@ -858,13 +970,13 @@ void MapRenderer::drawCastShadows(SDL_Renderer* renderer, const world::MapDefini
                     const float us[4] = {src.x, src.x + src.w, src.x + src.w, src.x};
                     const float vs[4] = {src.y, src.y, src.y + src.h, src.y + src.h};
                     for (int k = 0; k < 4; ++k) {
-                        v[k].color = SDL_FColor{0.0f, 0.0f, 0.05f, alpha};
+                        v[k].color = SDL_FColor{shR, shG, shB, alpha * alphaScale};
                         v[k].tex_coord = SDL_FPoint{us[k] / tw, vs[k] / th};
                     }
                     SDL_RenderGeometry(renderer, tex, v, 4, quad, 6);
                 }
             };
-            if (f & StandingProps::kWallFace) shade(kGround, 1);
+            if (f & StandingProps::kWallFace) shade(kGround, 1, 0.75f);
             if (f & StandingProps::kMaskStands) shade(kMask, 2);
             if (f & StandingProps::kFringeStands) shade(kFringe, 2);
             // A soft contact shadow where a prop meets the ground.
@@ -1323,11 +1435,14 @@ void MapRenderer::renderFlat(
 
         const bool isPortalGate = (e->aura.kind == AuraStyle::PORTAL_GATE);
         if (shadowTexture_ && !isPortalGate) {
+            const bool hasAura = (e->aura.kind != AuraStyle::NONE);
+            const float shW = (hasAura ? 35.0f : 28.0f) * scale;
+            const float shH = (hasAura ? 15.6f : 12.0f) * scale;
             SDL_FRect shDst{
-                std::round((footX - 14.0f) * scale),
-                std::round((footY - 7.0f) * scale),
-                28.0f * scale,
-                12.0f * scale
+                std::round(footX * scale - shW * 0.5f),
+                std::round(footY * scale - shH * 0.58f),
+                shW,
+                shH
             };
             SDL_RenderTexture(renderer, shadowTexture_, nullptr, &shDst);
         }
@@ -1773,7 +1888,7 @@ void MapRenderer::renderFlat(
     // Names: yourself first, then your target, your party, other players, friendly characters and monsters last. A name
     // that would cover one placed before it moves up a line or two, or (if it is no one in particular) is left out.
     if (!names.empty()) {
-        constexpr float kNameH = 14.0f;
+        constexpr float kNameH = 15.0f;
         std::vector<morgana::ui::NameLabelRequest> reqs;
         reqs.reserve(names.size());
         for (const auto& n : names) {
@@ -1787,9 +1902,9 @@ void MapRenderer::renderFlat(
             }
             if (n.target) prio = 1;
             const bool must = n.target || n.e->nameKind == NameKind::SELF || !n.e->questMarker.empty();
-            reqs.push_back(morgana::ui::NameLabelRequest{n.cx, n.y, n.w + 4.0f, kNameH, prio, must});
+            reqs.push_back(morgana::ui::NameLabelRequest{n.cx, n.y, n.w + 10.0f, kNameH, prio, must});
         }
-        const auto spots = morgana::ui::placeNameLabels(reqs, kNameH, 2);
+        const auto spots = morgana::ui::placeNameLabels(reqs, kNameH, 3);
         const float bob = std::sin(static_cast<float>(nowMs) * 0.008f) * 3.0f;
         for (std::size_t i = 0; i < names.size(); ++i) {
             if (!spots[i]) continue;
@@ -1831,21 +1946,45 @@ void MapRenderer::renderFlat(
         if (ov.e->questMarker.empty()) continue;
         const bool isTurnIn = (ov.e->questMarker == "TURN_IN");
         const bool isAvail = (ov.e->questMarker == "AVAILABLE");
+        const bool isGold = isTurnIn || isAvail;
         const float bob = std::sin(static_cast<float>(nowMs) * 0.006f) * 3.0f;
         const float qmx = std::round(ov.cx);
         const float qmy = std::round(ov.questY + bob);
-        const Uint8 bgR = (isTurnIn || isAvail) ? 245 : 130;
-        const Uint8 bgG = (isTurnIn || isAvail) ? 198 : 145;
-        const Uint8 bgB = (isTurnIn || isAvail) ? 52 : 170;
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        SDL_FRect badge{qmx - 8.0f, qmy - 9.0f, 16.0f, 18.0f};
-        SDL_SetRenderDrawColor(renderer, 14, 18, 28, 230);
-        SDL_FRect border{badge.x - 1.5f, badge.y - 1.5f, badge.w + 3.0f, badge.h + 3.0f};
-        SDL_RenderFillRect(renderer, &border);
-        SDL_SetRenderDrawColor(renderer, bgR, bgG, bgB, 255);
-        SDL_RenderFillRect(renderer, &badge);
         const char* sym = isAvail ? "!" : "?";
-        drawMapText(renderer, extras.font, qmx - 3.5f, qmy - 6.5f, sym, 18, 22, 32, 255);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_FRect badge{qmx - 9.0f, qmy - 10.0f, 18.0f, 19.0f};
+        if (ui::skinMode() == ui::SkinMode::Terminal) {
+            SDL_SetRenderDrawColor(renderer, 10, 22, 38, 232);
+            SDL_RenderFillRect(renderer, &badge);
+            if (isGold) {
+                SDL_SetRenderDrawColor(renderer, 212, 166, 52, 235);
+            } else {
+                SDL_SetRenderDrawColor(renderer, 64, 158, 192, 225);
+            }
+            SDL_RenderRect(renderer, &badge);
+            SDL_FRect topBar{badge.x, badge.y, badge.w, 2.0f};
+            if (isGold) {
+                SDL_SetRenderDrawColor(renderer, 245, 200, 66, 255);
+            } else {
+                SDL_SetRenderDrawColor(renderer, 104, 204, 232, 255);
+            }
+            SDL_RenderFillRect(renderer, &topBar);
+            const Uint8 fgR = isGold ? 255 : 195;
+            const Uint8 fgG = isGold ? 230 : 238;
+            const Uint8 fgB = isGold ? 120 : 255;
+            drawMapText(renderer, extras.font, qmx - 2.5f, qmy - 5.5f, sym, 6, 10, 18, 220);
+            drawMapText(renderer, extras.font, qmx - 3.5f, qmy - 6.5f, sym, fgR, fgG, fgB, 255);
+        } else {
+            SDL_SetRenderDrawColor(renderer, 22, 20, 28, 235);
+            SDL_FRect border{badge.x - 1.0f, badge.y - 1.0f, badge.w + 2.0f, badge.h + 2.0f};
+            SDL_RenderFillRect(renderer, &border);
+            SDL_SetRenderDrawColor(renderer, isGold ? 245 : 92, isGold ? 198 : 118, isGold ? 52 : 152, 255);
+            SDL_RenderFillRect(renderer, &badge);
+            SDL_FRect hi{badge.x + 1.0f, badge.y + 1.0f, badge.w - 2.0f, 2.0f};
+            SDL_SetRenderDrawColor(renderer, isGold ? 255 : 148, isGold ? 232 : 178, isGold ? 132 : 212, 220);
+            SDL_RenderFillRect(renderer, &hi);
+            drawMapText(renderer, extras.font, qmx - 3.5f, qmy - 6.5f, sym, isGold ? 22 : 244, isGold ? 18 : 248, isGold ? 26 : 255, 255);
+        }
     }
 
     // 4. Speech bubbles (topmost entity UI layer).
@@ -2547,6 +2686,8 @@ void MapRenderer::renderFlat(
                     gr = 80; gg = 235; gb = 165;
                 } else if (ef == "SCAN_WAVE") {
                     gr = 45; gg = 220; gb = 245;
+                } else if (ef == "FROST_NOVA") {
+                    gr = 110; gg = 228; gb = 255;
                 } else if (ef == "SHATTER" || ef == "SPIN" || ef == "SHOCKWAVE") {
                     gr = 255; gg = 210; gb = 105;
                 } else if (ef == "FINISHER_BURST" || ef == "RADIAL_BURST" || ef == "TETHER" || ef == "LINK_RING") {

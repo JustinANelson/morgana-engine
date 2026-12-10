@@ -475,6 +475,27 @@
       #menu-drawer .menu-head { grid-column: 1 / -1; }
       #menu-drawer button { padding: 6px 10px; }
     }
+    @media (pointer: coarse) and (min-width: 660px) and (min-height: 600px) {
+      #touch-actions {
+        transform: scale(1.22);
+        transform-origin: bottom right;
+      }
+      #top-bar:not(.desktop-mode) {
+        transform: scale(1.22);
+        transform-origin: top right;
+      }
+      #menu-drawer:not(.desktop-mode) {
+        top: calc(max(10px, env(safe-area-inset-top, 0px)) + 68px);
+      }
+      #joy-zone {
+        width: 156px;
+        height: 156px;
+      }
+      #joy-knob {
+        width: 62px;
+        height: 62px;
+      }
+    }
     /* The Menu button wears the game's framed panel look: dark fill, bronze double rim, corner studs. */
     #top-bar #menu-btn {
       position: relative;
@@ -675,8 +696,8 @@
       opacity: 0.45;
     }
     #btn-use {
-      right: 176px;
-      bottom: 82px;
+      right: 194px;
+      bottom: 86px;
       width: 52px;
       height: 52px;
       font-size: 0.74rem;
@@ -684,8 +705,8 @@
       border: 2px solid #8ae6b0;
     }
     #btn-pot {
-      right: 100px;
-      bottom: 172px;
+      right: 136px;
+      bottom: 162px;
       width: 52px;
       height: 52px;
       background: radial-gradient(circle at 35% 30%, rgba(146, 46, 58, 0.90), rgba(74, 18, 28, 0.92));
