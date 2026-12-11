@@ -437,6 +437,60 @@ class MotionTest(unittest.TestCase):
         self.assertTrue(np.all((r > 8) & (r < 13.5)), "the smear runs along the tip's arc")
         self.assertTrue(np.all((xs <= 32) & (ys <= 32)), "and only through the quarter the blade turned through")
 
+    def test_legs_split_along_the_gap_between_them(self):
+        from rdbuild.rig import anatomy, leg_split, mask
+
+        img = figure("front")
+        an = anatomy(img)
+        crotch, split = leg_split(mask(img), an)
+        self.assertLessEqual(crotch, an.ymax)
+        lab = auto_parts(img, "front")
+        l, r = lab == PART_IDS["leg_l"], lab == PART_IDS["leg_r"]
+        self.assertTrue(l.any() and r.any())
+        self.assertLess(np.nonzero(l)[1].max(), np.nonzero(r)[1].min() + 1)
+
+    def test_profile_walk_steps_out_then_passes(self):
+        img, r = self.rig("left")
+        walk = r.clip("walk")
+        self.assertEqual(len(walk), 4)
+
+        def spread(mf):
+            low = mf.image[-6:, :, 3] == 255                  # the boots: the bottom rows
+            xs = np.nonzero(low.any(0))[0]
+            return xs.max() - xs.min()
+
+        self.assertGreater(spread(walk[0]), spread(walk[1]))   # contact wider than passing
+        self.assertGreater(spread(walk[2]), spread(walk[3]))
+        ground = io.bbox(img)[3]
+        for mf in walk:
+            body = mf.image.copy()
+            body[mf.weapons[..., 3] == 255] = 0
+            self.assertEqual(io.bbox(body)[3], ground)         # some foot is always on the ground
+
+    def test_one_handed_keys_resolve_to_the_weapon_hand(self):
+        from rdbuild.motion import CHOP_DOWN, CHOP_LEFT, resolve_hands
+
+        k = resolve_hands(CHOP_DOWN, "l", "down")[0]
+        self.assertEqual(k["l"][0], -CHOP_DOWN[0]["main"][0])  # mirrored facing the camera
+        self.assertEqual(k["l"][2], -CHOP_DOWN[0]["main"][2])
+        self.assertIn("r", k)
+        side = resolve_hands(CHOP_LEFT, "l", "left")[1]
+        self.assertEqual(side["l"], CHOP_LEFT[1]["main"])      # kept as written in profile
+        self.assertEqual(side["cut"], {"l": 0})
+
+    def test_a_chop_raises_the_weapon_then_strikes_low(self):
+        from rdbuild.motion import MotionRig
+
+        img = figure("left")                                    # one blade, in the screen-right hand
+        lab = auto_parts(img, "left")
+        r = MotionRig(img, lab, "left", synthetic_poses(), attack="chop")
+        att = r.clip("attack")
+        rest = np.nonzero(r.clip("idle")[0].weapons[..., 3])[0]
+        raised = np.nonzero(att[0].weapons[..., 3])[0]
+        struck = np.nonzero(att[2].weapons[..., 3])[0]
+        self.assertLess(raised.min(), rest.min() - 4)
+        self.assertGreater(struck.max(), raised.max())
+
     def test_fill_gaps_closes_pockets_but_not_the_outside(self):
         from rdbuild.motion import fill_gaps
 
@@ -499,6 +553,29 @@ class AsepriteRoundTripTest(unittest.TestCase):
             for i in (0, 5, 30, 91):
                 r, c = divmod(i, COLUMNS)
                 self.assertTrue(np.array_equal(back["body"][i], rows[ROWS[r]][c]), i)
+
+
+class PipelineCommandTest(unittest.TestCase):
+    def test_new_status_and_prepare(self):
+        from rdbuild.cli import main
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            make_project(root)
+            self.assertEqual(main(["new", "knight", "--project", str(root), "--sprite", "5", "--weapon", "9",
+                                   "--attack", "chop", "--heroes", "art-specs/heroes.json", "--body", "5"]), 0)
+            spec = json.loads((root / "art-specs" / "rd" / "assets" / "knight.json").read_text(encoding="utf-8"))
+            self.assertEqual(spec["output"], {"type": "sheet", "spriteId": 5, "paperdolls": {"weapon": 9}})
+            self.assertEqual(spec["motion"], {"heroes": "art-specs/heroes.json", "body": 5, "file": "poses.json"})
+            self.assertEqual(main(["new", "knight", "--project", str(root), "--sprite", "5"]), 1)   # no overwrite
+            a = load_asset(root / "art-specs" / "rd" / "assets" / "knight.json")
+            self.assertEqual(a.motion_source, (root / "art-specs" / "heroes.json", 5))
+            self.assertEqual(a.motion_path, root / "art-src" / "rd" / "knight" / "poses.json")
+            from rdbuild.cli import _steps
+
+            self.assertEqual([n for n, done in _steps(a) if not done], ["picks", "poses", "parts", "joints"])
+            self.assertEqual(main(["prepare", "knight", "--project", str(root)]), 0)   # stops at the picks
+            self.assertFalse(a.motion_path.exists())
 
 
 if __name__ == "__main__":

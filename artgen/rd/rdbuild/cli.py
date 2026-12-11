@@ -474,8 +474,136 @@ def cmd_status(args) -> int:
         lock = a.lock().get("keyframes", {})
         miss = a.missing_keys()
         stale = a.stale_keys()
+        todo = [n for n, done in _steps(a) if not done]
         print(f"{a.name:16s} {a.kind:8s} picked {len(lock)}/{len(a.keyframes)}"
-              + (f"  missing {miss}" if miss else "") + (f"  stale {stale}" if stale else ""))
+              + (f"  missing {miss}" if miss else "") + (f"  stale {stale}" if stale else "")
+              + (f"  to do: {', '.join(todo)}" if todo else "  ready to build"))
+    return 0
+
+
+# -------------------------------------------------------------------------------------------- pipeline steps
+
+ENGINE_ROOT = Path(__file__).resolve().parents[3]
+
+ATTACK_STYLES = ("twin", "chop", "thrust", "slash", "cast")
+
+
+def cmd_poses(args) -> int:
+    """Writes each asset's motion file from its hero spec body (`artgen hero-poses`, run through the engine's
+    Gradle build), unless it is there already (--force rewrites it)."""
+    import os
+    import subprocess
+
+    rc = 0
+    for a in _assets(args):
+        src = a.motion_source
+        if src is None or a.motion_path is None:
+            continue
+        heroes, body = src
+        out = a.motion_path
+        if out.is_file() and not args.force:
+            print(f"{a.name}: {out.name} is there (--force to rewrite)")
+            continue
+        if not heroes.is_file():
+            print(f"ERROR {a.name}: hero spec {heroes} not found", file=sys.stderr)
+            rc = 1
+            continue
+        out.parent.mkdir(parents=True, exist_ok=True)
+        gradlew = ENGINE_ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")
+        run_args = f"hero-poses --spec '{heroes.resolve()}' --body {body} --out '{out.resolve()}'"
+        r = subprocess.run([str(gradlew), "-q", ":artgen:run", f"--args={run_args}"], cwd=ENGINE_ROOT)
+        if r.returncode != 0 or not out.is_file():
+            print(f"ERROR {a.name}: hero-poses failed (exit {r.returncode})", file=sys.stderr)
+            rc = 1
+            continue
+        print(f"wrote {out}")
+    return rc
+
+
+def _steps(a: Asset) -> list[tuple[str, bool]]:
+    from .rig import ROWS
+
+    rows = [r for r in ROWS if a.raw_path(r).is_file() or (r == "right" and a.mirror_right)]
+    out = [("picks", not a.missing_keys())]
+    if a.motion_path is not None:
+        out.append(("poses", a.motion_path.is_file()))
+        out.append(("parts", bool(rows) and all(a.parts_path(r).is_file() for r in rows)))
+        out.append(("joints", bool(rows) and all(a.joints_path(r).is_file() for r in rows)))
+    return out
+
+
+def cmd_prepare(args) -> int:
+    """Every step between picked keyframes and `build` that needs no GPU, in order: the motion file, the part
+    masks, the skeletons. Steps already done are kept unless --force. Prints what to review and what is next."""
+    rc = 0
+    for a in _assets(args):
+        if a.output.get("type", "sheet") != "sheet":
+            continue
+        miss = a.missing_keys()
+        if miss:
+            print(f"{a.name}: keyframes not picked yet {miss}: run `explore {a.name}` then `pick` (or `serve`)")
+            continue
+        ns = argparse.Namespace(assets=[str(a.path)], project=args.project, all=False, force=args.force,
+                                aseprite=True)
+        if a.motion_source is not None:
+            rc |= cmd_poses(ns)
+        rc |= cmd_parts(ns)
+        if a.motion_path is not None:
+            rc |= cmd_joints(ns)
+        scratch = a.project.scratch(a.name)
+        print(f"{a.name}: review the part masks ({a.project.src(a.name) / (a.name + '_parts.aseprite')}, then "
+              f"`import-aseprite`) and the skeletons ({scratch / 'joints.png'}, fix joints/<row>.json by hand), then "
+              f"`build {a.name}`")
+    return rc
+
+
+def cmd_new(args) -> int:
+    """Writes a starting spec for a new character: the output ids, the attack style and the motion source are
+    filled in; the subject, identity and keyframe poses are placeholders to write before `explore`."""
+    project = Project.find(Path(args.project) if args.project else Path.cwd())
+    name = args.name[0]
+    path = project.asset_path(name)
+    if path.exists():
+        print(f"error: {path} already exists", file=sys.stderr)
+        return 1
+    output: dict = {"type": "sheet", "spriteId": args.sprite}
+    if args.weapon is not None:
+        output["paperdolls"] = {"weapon": args.weapon}
+    spec: dict = {
+        "name": name,
+        "kind": "hero",
+        "about": "TODO: what this asset is and where it is used.",
+        "output": output,
+        "palette": ["base.hex", f"{name}.hex"],
+        "subject": "TODO: one line, e.g. 'A broad-shouldered young warrior'",
+        "identity": [
+            "TODO: hair, face and eyes",
+            "TODO: torso clothing and its colours",
+            "TODO: legs and boots",
+            "TODO: what is held in each hand, and how",
+        ],
+        "mirrorRight": False,
+        "rig": "biped",
+        "attack": args.attack,
+        "accent": "#42f0ea",
+        "keyframes": {
+            "down": {"pose": "stands in a relaxed ready stance, feet apart, TODO: how the weapon is held"},
+            "left": {"pose": "stands turned fully sideways toward the left in a ready stance, one foot in front of "
+                             "the other, TODO: how the weapon is held",
+                     "extra": ["The body is turned ninety degrees, so only the side of the torso, one shoulder and one "
+                               "arm are seen, and the legs overlap one behind the other"]},
+            "right": {"pose": "stands turned fully sideways toward the right in a ready stance, one foot in front of "
+                              "the other, TODO: how the weapon is held",
+                      "extra": ["The body is turned ninety degrees, so only the side of the torso, one shoulder and "
+                                "one arm are seen, and the legs overlap one behind the other"]},
+            "up": {"pose": "stands in a relaxed ready stance, TODO: how the weapon is held"},
+        },
+    }
+    if args.heroes and args.body is not None:
+        spec["motion"] = {"heroes": args.heroes, "body": args.body, "file": "poses.json"}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+    print(f"wrote {path}: fill in the TODOs, add {name}.hex to the palettes, then `caption {name}` and `explore {name}`")
     return 0
 
 
@@ -497,8 +625,26 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--key")
     p.set_defaults(fn=cmd_caption)
 
-    p = common(sub.add_parser("status", help="picked / missing / stale keyframes per asset"))
+    p = common(sub.add_parser("status", help="picked / missing / stale keyframes and pipeline steps per asset"))
     p.set_defaults(fn=cmd_status)
+
+    p = sub.add_parser("new", help="write a starting spec for a new character")
+    p.add_argument("name", nargs=1)
+    p.add_argument("--project", help="folder holding art-specs/rd (default: found from the current folder)")
+    p.add_argument("--sprite", type=int, required=True, help="sprite sheet id the body is written to")
+    p.add_argument("--weapon", type=int, help="paperdoll id the weapon layer is written to")
+    p.add_argument("--attack", choices=ATTACK_STYLES, default="slash")
+    p.add_argument("--heroes", help="hero spec (from the project root) whose body gives the motion")
+    p.add_argument("--body", type=int, help="body id in that hero spec")
+    p.set_defaults(fn=cmd_new)
+
+    p = common(sub.add_parser("poses", help="write the motion file from the spec's hero body (artgen hero-poses)"))
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(fn=cmd_poses)
+
+    p = common(sub.add_parser("prepare", help="after picking: motion file, part masks, skeletons (no GPU)"))
+    p.add_argument("--force", action="store_true", help="redo steps that are already done")
+    p.set_defaults(fn=cmd_prepare)
 
     p = common(sub.add_parser("explore", help="(GPU) generate ranked candidates for unpicked keyframes"))
     p.add_argument("--key")

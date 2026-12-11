@@ -187,6 +187,41 @@ def thin_parts(m: np.ndarray, radius: int = 2, min_size: int = 10) -> np.ndarray
     return out
 
 
+def leg_split(m: np.ndarray, an: "Anatomy") -> tuple[int, np.ndarray]:
+    """Where the legs part: follows the gap between the legs up from the feet. Returns the crotch row (the top of
+    the gap; `an.leg_y` when there is none) and, per row, the column that divides left leg from right."""
+    h, w = m.shape
+    split = np.full(h, an.cx, int)
+    reach = an.core_half + 3
+    lo, hi = max(0, an.cx - reach), min(w, an.cx + reach + 1)
+    prev = None
+    top = None
+    for y in range(an.ymax, an.head_end, -1):
+        row = m[y, lo:hi]
+        xs = np.nonzero(row)[0]
+        if len(xs) < 2:
+            if prev is None:
+                continue
+            break
+        # holes between the first and last filled pixel, nearest the previous row's gap
+        holes = [x for x in range(xs[0] + 1, xs[-1]) if not row[x]]
+        if not holes:
+            if prev is None and y > an.ymax - 3:
+                continue                     # feet may touch at the very bottom
+            break
+        want = prev if prev is not None else an.cx - lo
+        x = min(holes, key=lambda v: abs(v - want))
+        if prev is not None and abs(x - prev) > 2:
+            break
+        prev = x
+        top = y
+        split[y] = lo + x
+    if top is None:
+        return an.leg_y, split
+    split[:top] = split[top]
+    return top, split
+
+
 def auto_parts(arr: np.ndarray, view: str, part_colours: Optional[dict[str, list[str]]] = None) -> np.ndarray:
     """A first split into parts from anatomy lines and colour: head above the shoulder line, a torso core as wide as
     the hips, arms outside the core, legs below the hip line split at the centre, light low-chroma pixels outside the
@@ -215,9 +250,15 @@ def auto_parts(arr: np.ndarray, view: str, part_colours: Optional[dict[str, list
     arms = body & ~in_core & (yy < an.leg_y + max(2, an.height // 10))
     labels[arms & side_l] = PART_IDS["arm_l"]
     labels[arms & ~side_l] = PART_IDS["arm_r"]
-    legs = body & (yy >= an.leg_y) & (labels == 0)
-    labels[legs & side_l] = PART_IDS["leg_l"]
-    labels[legs & ~side_l] = PART_IDS["leg_r"]
+    # the legs start a few pixels above the crotch (the thighs), and divide along the gap between them
+    crotch, split = leg_split(m, an)
+    leg_top = min(an.leg_y, crotch - max(2, an.height // 16))
+    thighs = body & (yy >= leg_top) & (yy < an.leg_y) & (np.abs(xx - an.cx) <= an.core_half + 1)
+    labels[thighs & (labels == PART_IDS["torso"])] = 0
+    legs = body & (yy >= leg_top) & (labels == 0)
+    leg_l = legs & (xx < split[:, None])
+    labels[leg_l] = PART_IDS["leg_l"]
+    labels[legs & ~leg_l] = PART_IDS["leg_r"]
     weapon = body & steel
     labels[weapon & side_l] = PART_IDS["weapon_l"]
     labels[weapon & ~side_l] = PART_IDS["weapon_r"]

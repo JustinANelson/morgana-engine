@@ -208,9 +208,22 @@ class Asset:
     @property
     def motion_path(self) -> Optional[Path]:
         """The poser's joints (`artgen hero-poses`) that animate this asset, or None for the cutout clips. The spec's
-        `"motion"` names a file in the asset's source folder."""
+        `"motion"` is either a file in the asset's source folder, or `{"heroes": <hero spec, from the project root>,
+        "body": <id>, "file": "poses.json"}`, from which `rd-build poses` writes that file."""
         m = self.raw.get("motion")
-        return self.project.src(self.name) / str(m) if m else None
+        if not m:
+            return None
+        if isinstance(m, dict):
+            return self.project.src(self.name) / str(m.get("file", "poses.json"))
+        return self.project.src(self.name) / str(m)
+
+    @property
+    def motion_source(self) -> Optional[tuple[Path, int]]:
+        """(hero spec, body id) the motion file is exported from, when the spec names them."""
+        m = self.raw.get("motion")
+        if isinstance(m, dict) and m.get("heroes") and m.get("body") is not None:
+            return self.project.root / str(m["heroes"]), int(m["body"])
+        return None
 
     def joints_path(self, key: str) -> Path:
         return self.project.src(self.name) / "joints" / f"{key}.json"
