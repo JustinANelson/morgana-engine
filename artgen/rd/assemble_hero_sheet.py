@@ -89,16 +89,13 @@ def _squash_stretch(arr: np.ndarray, delta_rows: int, anchor_y: Optional[int] = 
 
     out = np.zeros_like(arr)
     if delta_rows < 0:
-        # Remove abs(delta_rows) evenly spaced rows from torso band, shifting upper body down by abs(delta_rows).
         drop_count = min(abs(delta_rows), band_len - 2)
         drop_indices = {
             band_start + int(round((i + 1) * band_len / (drop_count + 1)))
             for i in range(drop_count)
         }
-        # Copy lower body below band_end anchored at ay.
         if band_end + 1 <= ymax:
             out[band_end + 1 : ymax + 1] = arr[band_end + 1 : ymax + 1]
-        # Pack kept band rows upward from band_end.
         dst_y = band_end
         for src_y in range(band_end, band_start - 1, -1):
             if src_y in drop_indices:
@@ -106,13 +103,11 @@ def _squash_stretch(arr: np.ndarray, delta_rows: int, anchor_y: Optional[int] = 
             if 0 <= dst_y < CELL:
                 out[dst_y] = arr[src_y]
             dst_y -= 1
-        # Shift head (ymin..band_start-1) down by drop_count so it meets dst_y seamlessly.
         for src_y in range(ymin, band_start):
             ny = src_y + drop_count
             if 0 <= ny < CELL:
                 out[ny] = arr[src_y]
     else:
-        # Stretch by duplicating rows in torso band, shifting head upward.
         add_count = delta_rows
         dup_indices = {
             band_start + int(round((i + 1) * band_len / (add_count + 1)))
@@ -160,34 +155,36 @@ def _shear_lean(arr: np.ndarray, top_dx: int, anchor_y: Optional[int] = None) ->
 
 
 def _walk_stride(arr: np.ndarray, row: int, phase: int) -> np.ndarray:
-    """Zero-tear alternating stride using waist-to-leg overlap compositing."""
-    xmin, ymin, xmax, ymax, _, waist_y, leg_y = _anatomy_lines(arr)
+    """Zero-tear alternating stride with knee lift, arm counter-swing, and waist-to-leg overlap."""
+    xmin, ymin, xmax, ymax, head_end, waist_y, leg_y = _anatomy_lines(arr)
+    w = max(1, xmax - xmin + 1)
     mid_x = (xmin + xmax) // 2
+    left_arm_x = xmin + int(round(w * 0.28))
+    right_arm_x = xmax - int(round(w * 0.28))
     fx, _ = _facing_vector(row)
 
     lower = np.zeros_like(arr)
     overlap_top = max(ymin, waist_y)
 
-    if row in (1, 2):  # side views: horizontal stride separation
-        front_dx = (2 if phase > 0 else -1) * fx
-        back_dx = (-2 if phase > 0 else 1) * fx
+    if row in (1, 2):  # side views: wide scissor leg separation + heel lift
+        front_dx = (3 if phase > 0 else -2) * fx
+        back_dx = (-3 if phase > 0 else 2) * fx
         for y in range(overlap_top, ymax + 1):
-            is_front = (y - overlap_top) >= (ymax - overlap_top) // 2
             for x in range(CELL):
                 if arr[y, x, 3] == 0:
                     continue
                 if y < leg_y:
-                    dx = 0
+                    dx, dy = 0, 0
                 else:
                     use_front = (x <= mid_x) if row == 1 else (x >= mid_x)
-                    dx = front_dx if (use_front or not is_front) else back_dx
-                    # Keep slight vertical lift on the trailing/leading heel for stride readability.
-                nx = x + dx
-                if 0 <= nx < CELL:
-                    lower[y, nx] = arr[y, x]
-    else:  # front/back views: alternating vertical boot step
-        left_dy = -1 if phase > 0 else 0
-        right_dy = 0 if phase > 0 else -1
+                    dx = front_dx if use_front else back_dx
+                    dy = -1 if not use_front and y >= ymax - 2 else 0
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < CELL and 0 <= ny < CELL:
+                    lower[ny, nx] = arr[y, x]
+    else:  # front/back views: -3px knee/boot lift on stepping leg
+        left_dy = -3 if phase > 0 else 0
+        right_dy = 0 if phase > 0 else -3
         for y in range(overlap_top, ymax + 1):
             for x in range(CELL):
                 if arr[y, x, 3] == 0:
@@ -197,10 +194,26 @@ def _walk_stride(arr: np.ndarray, row: int, phase: int) -> np.ndarray:
                 if 0 <= ny < CELL:
                     lower[ny, x] = arr[y, x]
 
+    # Upper body with counter-swinging outer arm bands between head_end and leg_y.
     upper = np.zeros_like(arr)
-    upper[ymin : leg_y + 2] = arr[ymin : leg_y + 2]
+    for y in range(ymin, min(CELL, leg_y + 2)):
+        for x in range(CELL):
+            if arr[y, x, 3] == 0:
+                continue
+            dy = 0
+            if head_end <= y <= leg_y:
+                if x <= left_arm_x:
+                    dy = 2 if phase > 0 else -2
+                elif x >= right_arm_x:
+                    dy = -2 if phase > 0 else 2
+            ny = y + dy
+            if 0 <= ny < CELL:
+                upper[ny, x] = arr[y, x]
+
     if row in (1, 2):
         upper = _shear_lean(upper, top_dx=fx * 1, anchor_y=leg_y)
+    else:
+        upper = _shift(upper, dx=1 if phase > 0 else -1, dy=0)
     return _composite_overlap(lower, upper)
 
 
@@ -208,29 +221,36 @@ def _facing_vector(row: int) -> tuple[int, int]:
     return {0: (0, 1), 1: (-1, 0), 2: (1, 0), 3: (0, -1)}[row]
 
 
-def _draw_arc(canvas: np.ndarray, cx: int, cy: int, row: int, radius: int, cross: bool = False) -> None:
+def _draw_diagonal_slash(canvas: np.ndarray, cx: int, cy: int, row: int, stroke: int = 1) -> None:
+    """Draw a wide, tapered diagonal sweeping crescent slash (stroke=1 forward, stroke=2 reverse cross)."""
     fx, fy = _facing_vector(row)
-    ax = cx + fx * 11
-    ay = cy + fy * 9
+    ax = cx + fx * 12
+    ay = cy + fy * 8
     pts: list[tuple[int, int, tuple[int, int, int, int]]] = []
+    radius = 15 if stroke == 1 else 16
+    flip = 1 if stroke == 1 else -1
+
     for t in range(-radius, radius + 1):
         u = t / max(1, radius)
-        curve = int(round((1.0 - u * u) * 6))
-        thick = 2 if abs(t) < radius // 2 else 1
+        # Taper thickness: 3px in the middle of the sweep, 1px at the tips.
+        thick = 3 if abs(u) < 0.45 else (2 if abs(u) < 0.78 else 1)
+        curve = int(round((1.0 - u * u) * 7))
+        diag = int(round(u * 9 * flip))
         for w in range(thick):
-            if fx == 0:
+            if fx == 0:  # down / up: sweep diagonally across front
                 px = ax + t
-                py = ay + fy * (curve - w)
+                py = ay + fy * (curve - w) + diag
+            else:  # left / right: wide vertical-diagonal sweep in front
+                px = ax + fx * (curve - w) + (diag // 2) * fx
+                py = ay + t + (diag // 3)
+            if w == 0 and abs(u) < 0.6:
+                col = SILVER_BRIGHT
+            elif w <= 1 and abs(u) < 0.85:
+                col = CYAN_BRIGHT
             else:
-                px = ax + fx * (curve - w)
-                py = ay + t
-            col = SILVER_BRIGHT if (w == 0 and abs(t) < radius // 2) else (CYAN_BRIGHT if abs(t) < radius - 1 else CYAN_CORE)
+                col = CYAN_CORE
             pts.append((px, py, col))
-        if cross:
-            if fx == 0:
-                pts.append((ax + t, ay - fy * (curve // 2) - fy * 3, CYAN_BRIGHT))
-            else:
-                pts.append((ax - fx * (curve // 2) - fx * 3, ay + t, CYAN_BRIGHT))
+
     for px, py, col in pts:
         for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
             qx, qy = px + ox, py + oy
@@ -239,6 +259,11 @@ def _draw_arc(canvas: np.ndarray, cx: int, cy: int, row: int, radius: int, cross
         if 0 <= px < CELL and 0 <= py < CELL:
             canvas[py, px] = col
 
+    if stroke == 2:
+        for sx, sy in ((ax - 6, ay - 6), (ax + 6, ay + 6), (ax + fx * 4, ay - 8)):
+            if 0 <= sx < CELL and 0 <= sy < CELL:
+                canvas[sy, sx] = SILVER_BRIGHT
+
 
 def _draw_cast_ring(canvas: np.ndarray, cx: int, cy: int, ymax: int, phase: int) -> None:
     if phase == 0:
@@ -246,7 +271,6 @@ def _draw_cast_ring(canvas: np.ndarray, cx: int, cy: int, ymax: int, phase: int)
             if 0 <= sx < CELL and 0 <= sy < CELL:
                 canvas[sy, sx] = CYAN_BRIGHT
     elif phase == 1:
-        # Perspective ground ellipse + rising sparks.
         for deg in range(0, 360, 18):
             rad = np.deg2rad(deg)
             px = cx + int(round(np.cos(rad) * 14))
@@ -307,7 +331,6 @@ def _hurt_flash(arr: np.ndarray, fx: int, fy: int, cx: int, cy: int) -> np.ndarr
     bright_interior = opaque & (lum > 320)
     out[interior] = HIT_CRIMSON
     out[bright_interior] = HIT_FLASH
-    # Impact spark on the hit-facing side.
     sx, sy = cx + fx * 10, cy + fy * 6
     for dx, dy in ((0, 0), (-2, -2), (2, -2), (-2, 2), (2, 2)):
         px, py = sx + dx, sy + dy
@@ -332,7 +355,9 @@ def build_frames_for_row(
     base: np.ndarray,
     row: int,
     *,
+    walk_pose: Optional[np.ndarray] = None,
     attack_pose: Optional[np.ndarray] = None,
+    attack2_pose: Optional[np.ndarray] = None,
     cast_pose: Optional[np.ndarray] = None,
     jump_pose: Optional[np.ndarray] = None,
 ) -> list[np.ndarray]:
@@ -346,26 +371,44 @@ def build_frames_for_row(
     frames.append(base.copy())
     frames.append(_flutter_edge(_squash_stretch(base, -1, anchor_y=ymax), row))
 
-    # 2..5: walk (4) — contact-left, passing-up, contact-right, passing-up
-    frames.append(_walk_stride(base, row, phase=1))
-    frames.append(_shift(base, dx=0, dy=-1))
-    frames.append(_walk_stride(base, row, phase=-1))
-    frames.append(_shift(base, dx=0, dy=-1))
+    # 2..5: walk (4) — Contact A, Passing (-2px bounce), Contact B, Passing (-2px bounce)
+    passing = _shift(_shear_lean(base, top_dx=fx * 1, anchor_y=ymax), dx=0, dy=-2)
+    if walk_pose is not None:
+        frames.append(walk_pose.copy())
+        frames.append(passing.copy())
+        if row in (0, 3):  # down/up: mirror walk_pose for true opposite-leg stride
+            contact_b = np.asarray(ImageOps.mirror(Image.fromarray(walk_pose, mode="RGBA")), dtype=np.uint8)
+        else:
+            contact_b = _walk_stride(base, row, phase=-1)
+        frames.append(contact_b)
+        frames.append(passing.copy())
+    else:
+        frames.append(_walk_stride(base, row, phase=1))
+        frames.append(passing.copy())
+        frames.append(_walk_stride(base, row, phase=-1))
+        frames.append(passing.copy())
 
-    # 6..9: attack (4) — windup recoil, active lunge + smear, peak cross-slash, follow-through
-    atk_src = attack_pose if attack_pose is not None else base
+    # 6..9: attack (4) — coiled windup, diagonal slash 1, reverse cross-slash 2, follow-through
+    atk1_src = attack_pose if attack_pose is not None else base
+    if attack2_pose is not None:
+        atk2_src = attack2_pose
+    elif attack_pose is not None and row in (0, 3):
+        atk2_src = np.asarray(ImageOps.mirror(Image.fromarray(attack_pose, mode="RGBA")), dtype=np.uint8)
+    else:
+        atk2_src = atk1_src
+
     frames.append(_shear_lean(_squash_stretch(base, -1, anchor_y=ymax), top_dx=-fx * 2, anchor_y=ymax))
 
-    a1 = _shift(_shear_lean(atk_src, top_dx=fx * 2), dx=fx * 3, dy=fy * 1)
-    _draw_arc(a1, cx + fx * 3, cy + fy * 1, row, radius=12, cross=False)
+    a1 = _shift(_shear_lean(atk1_src, top_dx=fx * 2), dx=fx * 2, dy=fy * 1)
+    _draw_diagonal_slash(a1, cx + fx * 2, cy + fy * 1, row, stroke=1)
     frames.append(a1)
 
-    a2 = _shift(_shear_lean(atk_src, top_dx=fx * 2), dx=fx * 4, dy=fy * 2)
-    _draw_arc(a2, cx + fx * 4, cy + fy * 2, row, radius=14, cross=True)
+    a2 = _shift(_shear_lean(atk2_src, top_dx=fx * 3), dx=fx * 3, dy=fy * 2)
+    _draw_diagonal_slash(a2, cx + fx * 3, cy + fy * 2, row, stroke=2)
     frames.append(a2)
 
     a3 = _shift(base, dx=fx * 1, dy=fy * 1)
-    for ox, oy in ((-4, 4), (4, -4)):
+    for ox, oy in ((-5, 5), (5, -5)):
         px, py = cx + fx * 10 + ox, cy + fy * 8 + oy
         if 0 <= px < CELL and 0 <= py < CELL and a3[py, px, 3] == 0:
             a3[py, px] = CYAN_DEEP
@@ -436,7 +479,9 @@ def assemble_sheet(
     left: np.ndarray,
     up: np.ndarray,
     *,
+    walk: tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray]] = (None, None, None, None),
     attack: tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray]] = (None, None, None, None),
+    attack2: tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray]] = (None, None, None, None),
     cast: tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray]] = (None, None, None, None),
     jump: tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray]] = (None, None, None, None),
 ) -> Image.Image:
@@ -446,7 +491,9 @@ def assemble_sheet(
         row_frames = build_frames_for_row(
             base,
             row_idx,
+            walk_pose=walk[row_idx],
             attack_pose=attack[row_idx],
+            attack2_pose=attack2[row_idx],
             cast_pose=cast[row_idx],
             jump_pose=jump[row_idx],
         )
@@ -467,9 +514,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--left", required=True, help="64x64 left-facing keyframe PNG")
     ap.add_argument("--up", required=True, help="64x64 back keyframe PNG")
     ap.add_argument("--out", required=True, help="Output 1472x256 sheet PNG")
-    ap.add_argument("--attack-down", default="", help="Optional 64x64 front attack keyframe PNG")
-    ap.add_argument("--attack-left", default="", help="Optional 64x64 left attack keyframe PNG (mirrored for right)")
-    ap.add_argument("--attack-up", default="", help="Optional 64x64 back attack keyframe PNG")
+    ap.add_argument("--walk-down", default="", help="Optional 64x64 front mid-stride walk keyframe PNG")
+    ap.add_argument("--walk-left", default="", help="Optional 64x64 left mid-stride walk keyframe PNG (mirrored for right)")
+    ap.add_argument("--walk-up", default="", help="Optional 64x64 back mid-stride walk keyframe PNG")
+    ap.add_argument("--attack-down", default="", help="Optional 64x64 front slash-1 attack keyframe PNG")
+    ap.add_argument("--attack-left", default="", help="Optional 64x64 left slash-1 attack keyframe PNG (mirrored for right)")
+    ap.add_argument("--attack-up", default="", help="Optional 64x64 back slash-1 attack keyframe PNG")
+    ap.add_argument("--attack2-down", default="", help="Optional 64x64 front slash-2 attack keyframe PNG")
+    ap.add_argument("--attack2-left", default="", help="Optional 64x64 left slash-2 attack keyframe PNG (mirrored for right)")
+    ap.add_argument("--attack2-up", default="", help="Optional 64x64 back slash-2 attack keyframe PNG")
     ap.add_argument("--cast-down", default="", help="Optional 64x64 front cast keyframe PNG")
     ap.add_argument("--cast-left", default="", help="Optional 64x64 left cast keyframe PNG (mirrored for right)")
     ap.add_argument("--cast-up", default="", help="Optional 64x64 back cast keyframe PNG")
@@ -482,13 +535,15 @@ def main(argv: list[str] | None = None) -> int:
     left = _load_rgba(Path(args.left))
     up = _load_rgba(Path(args.up))
 
+    walk = _optional_trio(args.walk_down or None, args.walk_left or None, args.walk_up or None)
     attack = _optional_trio(args.attack_down or None, args.attack_left or None, args.attack_up or None)
+    attack2 = _optional_trio(args.attack2_down or None, args.attack2_left or None, args.attack2_up or None)
     cast = _optional_trio(args.cast_down or None, args.cast_left or None, args.cast_up or None)
     jump = _optional_trio(args.jump_down or None, args.jump_left or None, args.jump_up or None)
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    assemble_sheet(down, left, up, attack=attack, cast=cast, jump=jump).save(out_path)
+    assemble_sheet(down, left, up, walk=walk, attack=attack, attack2=attack2, cast=cast, jump=jump).save(out_path)
     print(f"Wrote {out_path} ({COLS * CELL}x{ROWS * CELL}, {ROWS}x{COLS} cells)")
     return 0
 

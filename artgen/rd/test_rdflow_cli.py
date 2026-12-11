@@ -141,6 +141,39 @@ class AssembleHeroSheetTests(unittest.TestCase):
             self.assertFalse(np.array_equal(a_base[:64, 7 * 64 : 8 * 64], a_hyb[:64, 7 * 64 : 8 * 64]))
             self.assertFalse(np.array_equal(a_base[:64, 12 * 64 : 13 * 64], a_hyb[:64, 12 * 64 : 13 * 64]))
 
+    def test_optional_walk_and_attack2_keyframes_override_stride_and_combo(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            down = p / "down.png"
+            left = p / "left.png"
+            up = p / "up.png"
+            walk_d = p / "walk_d.png"
+            atk2_d = p / "atk2_d.png"
+            out_base = p / "base.png"
+            out_combo = p / "combo.png"
+            for path in (down, left, up):
+                _make_sprite(box=(20, 18, 44, 60), color=(180, 60, 60, 255)).save(path)
+            _make_sprite(box=(18, 18, 46, 60), color=(80, 200, 120, 255)).save(walk_d)
+            _make_sprite(box=(16, 16, 48, 60), color=(220, 120, 240, 255)).save(atk2_d)
+
+            assemble_hero_sheet.main(
+                ["--down", str(down), "--left", str(left), "--up", str(up), "--out", str(out_base)]
+            )
+            assemble_hero_sheet.main(
+                [
+                    "--down", str(down),
+                    "--left", str(left),
+                    "--up", str(up),
+                    "--walk-down", str(walk_d),
+                    "--attack2-down", str(atk2_d),
+                    "--out", str(out_combo),
+                ]
+            )
+            a_base = np.asarray(Image.open(out_base))
+            a_combo = np.asarray(Image.open(out_combo))
+            self.assertFalse(np.array_equal(a_base[:64, 2 * 64 : 3 * 64], a_combo[:64, 2 * 64 : 3 * 64]))
+            self.assertFalse(np.array_equal(a_base[:64, 8 * 64 : 9 * 64], a_combo[:64, 8 * 64 : 9 * 64]))
+
 
 class FakePipeline:
     load_calls = 0
