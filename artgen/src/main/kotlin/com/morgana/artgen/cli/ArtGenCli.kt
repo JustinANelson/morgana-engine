@@ -2,7 +2,6 @@ package com.morgana.artgen.cli
 
 import com.morgana.artgen.NamedTile
 import com.morgana.artgen.TileImage
-import com.morgana.artgen.rd.RdFlowRunner
 import com.morgana.artgen.sprite.PaperDollProportions
 import com.morgana.artgen.autotile.AutotileGenerator
 import com.morgana.artgen.autotile.AutotileMode
@@ -635,11 +634,6 @@ object ArtGenCli {
                     }
                     0
                 }
-                "rd" -> RdFlowRunner.run("rdflow_cli.py", args.drop(1), out, err)
-                "rd-sheet" -> RdFlowRunner.run("assemble_hero_sheet.py", args.drop(1), out, err)
-                "rd-refine-sheet" -> RdFlowRunner.run("refine_hero_sheet.py", args.drop(1), out, err)
-                "rd-aseprite" -> RdFlowRunner.run("aseprite_bridge.py", args.drop(1), out, err)
-                "rd-build" -> RdFlowRunner.run("rd_build.py", args.drop(1), out, err, allowSystemPython = true)
                 else -> {
                     err.println("Unknown command: $cmd")
                     printUsage(err)
@@ -757,11 +751,6 @@ object ArtGenCli {
               objects --spec <object spec.json> --game <game folder> [--update-ui-heights]   (draws 23x4 world-object sprite sheets to assets/sprites/<id>.png)
               monsters --spec <monster spec.json> --game <game folder> [--update-ui-heights]   (draws 23x4 monster sprite sheets to assets/sprites/<id>.png)
               batch --manifest <manifest.json> --game <game folder> [--update-ui-heights]   (runs tilesets, heroes, monsters, objects, icons, and vfx in one invocation)
-              rd "<caption...>" [--init-image <png> --strength 0.48] [--batch <manifest.json>] [--palette <file|hexes>] [--sheet] [--extract-palette <in.png> <out.hex>]   (local RD Flow 64 64x64 sprite generator & img2img)
-              rd-sheet --down <png> --left <png> --up <png> --out <sheet.png> [--attack-down <png> ...] [--cast-down <png> ...] [--jump-down <png> ...]   (assembles a 23x4 engine hero sprite sheet from 64x64 keyframes)
-              rd-refine-sheet --guide <23x4_sheet.png> --prompt <caption|file> --out <sheet.png> [--palette <file>] [--strength 0.44] [--aseprite-out <file.aseprite>]   (refines a HeroRenderer 23x4 pose guide sheet with RD Flow 64 SDEdit)
-              rd-aseprite <to-aseprite|to-png> ...   (converts between 23x4 engine PNG sheets and tagged 4-layer .aseprite projects)
-              rd-build <caption|status|explore|edit|pick|serve|parts|build|export-aseprite|import-aseprite|lint> [assets...]   (spec-driven RD Flow 64 sprite pipeline: picks, finishing, part rig, Aseprite round trip, lint; see artgen/rd/README.md)
               preview [--root <dir>[,<dir>...]] [--port 7070] [--lan]   (local web dashboard: browse PNG sheets under the roots, play <name>.anim.json animations and engine hero sheets per direction, walk test, auto-refresh; --lan lets a phone on the same network connect)
               schema
             """.trimIndent()
