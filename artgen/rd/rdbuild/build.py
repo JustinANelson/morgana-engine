@@ -15,9 +15,9 @@ from typing import Any, Optional
 import numpy as np
 
 from .finish import FinishReport, finish, fit_icon
-from .imageops import load_rgba, mirror, save_rgba
+from .imageops import binarize, load_rgba, mirror, save_rgba
 from .rig import CLIP_START, CLIPS, COLUMNS, PART_IDS, ROWS, Rig, auto_parts, render_row, rgba_to_labels
-from .spec import Asset
+from .spec import Asset, SpecError
 
 CELL = 64
 WEAPON_PARTS = {"weapon_l", "weapon_r"}
@@ -97,10 +97,55 @@ def override_path(asset: Asset, row: str, col: int, layer: str = "body") -> Path
     return asset.overrides_dir / f"{row}_{col:02d}{suffix}.png"
 
 
-def rig_rows(asset: Asset, res: BuildResult, *, split_weapons: bool) -> tuple[dict[str, list[np.ndarray]], dict[str, list[np.ndarray]]]:
+def joints_for(asset: Asset, key: str, img: np.ndarray, labels: np.ndarray, poses: dict) -> dict:
+    """The keyframe's skeleton: `joints/<key>.json` when someone fixed it by hand, else proposed from the parts."""
+    from .motion import propose_joints
+
+    path = asset.joints_path(key)
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return propose_joints(binarize(img), labels, key, poses["rows"][key]["idle"][0])
+
+
+def motion_rows(asset: Asset, res: BuildResult, *, split_weapons: bool) -> tuple[dict[str, list[np.ndarray]], dict[str, list[np.ndarray]]]:
+    """Rows animated by motion transfer from the poser's joints (see motion.py)."""
+    from .motion import MotionRig, effects, load_poses
+
+    poses = load_poses(asset.motion_path)
     body_rows: dict[str, list[np.ndarray]] = {}
     weapon_rows: dict[str, list[np.ndarray]] = {}
     for row in ROWS:
+        img = keyframe(asset, row, res)
+        if img is None:
+            continue
+        labels = labels_for(asset, row, img, res)
+        mr = MotionRig(img, labels, row, poses, joints=joints_for(asset, row, img, labels, poses))
+        frames = mr.all_frames()
+        effects(mr, Rig(img, labels, row, attack=asset.attack, accent=accent(asset)), frames)
+        flat = [mf for clip, n in CLIPS for mf in frames.get(clip, [])[:n]]
+        if split_weapons:
+            body = []
+            for mf in flat:
+                b = mf.image.copy()
+                b[mf.weapons[..., 3] == 255] = 0
+                body.append(b)
+            body_rows[row] = body
+            weapon_rows[row] = [mf.weapons for mf in flat]
+        else:
+            body_rows[row] = [mf.image for mf in flat]
+    return body_rows, weapon_rows
+
+
+def rig_rows(asset: Asset, res: BuildResult, *, split_weapons: bool) -> tuple[dict[str, list[np.ndarray]], dict[str, list[np.ndarray]]]:
+    body_rows: dict[str, list[np.ndarray]] = {}
+    weapon_rows: dict[str, list[np.ndarray]] = {}
+    if asset.motion_path is not None:
+        if not asset.motion_path.is_file():
+            raise SpecError(f"{asset.name}: motion file {asset.motion_path} not found (write it with artgen hero-poses)")
+        body_rows, weapon_rows = motion_rows(asset, res, split_weapons=split_weapons)
+    for row in ROWS:
+        if row in body_rows:
+            continue
         img = keyframe(asset, row, res)
         if img is None:
             continue

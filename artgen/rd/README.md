@@ -56,6 +56,7 @@ need the model venv and GPU, the rest run on any Python with numpy and Pillow):
 | `pick <asset> --key K <candidate>` / `serve` | records a pick (copies the raw PNG, writes lock.json); `serve` is a pick page on 127.0.0.1:7071 |
 | `palette <asset> --from down` | writes the asset's own palette file from a pick |
 | `parts <asset> [--force] [--aseprite]` | proposes part masks (head, torso, arms, legs, weapons, accessory) for the rig; fix them by hand in `<name>_parts.aseprite` |
+| `joints <asset> [--force]` | writes the keyframes' skeletons (`joints/<key>.json`) for motion transfer and a picture of them (`build/rd/<name>/joints.png`); fix a knee or hand by editing the numbers |
 | `build <asset> or --all [--game <dir>] [--update-ui-heights] [--dry-run]` | finishes picks, animates the 23 x 4 sheet with the part rig, applies overrides, writes the outputs the spec names |
 | `export-aseprite <asset>` / `import-aseprite <asset>` | round-trips the built sheet through Aseprite; changed cells become `overrides/<row>_<col>.png` |
 | `lint [asset]` | sheet size, binary alpha, palette, empty cells, foot drift, height, cross-view identity, and that no procedural spec claims the same ids |
@@ -64,6 +65,14 @@ Finishing is deterministic: binarize alpha, snap to the palette (OKLab), anchor 
 within 12% (otherwise the candidate is flagged for regeneration), remove stray pixels. The rig (`rig.py`,
 `clips.py`) moves limbs by whole pixels and rotates only weapons (RotSprite), so the drawn pixels stay hand-made;
 effects (smears, rings, dust, hurt flash) are snapped to the palette.
+
+**Motion transfer** (`motion.py`). With `"motion": "poses.json"` in the asset spec, the sheet is animated with the
+procedural poser's motion instead of the cutout clips: `artgen hero-poses --spec <heroes.json> --body <id> --out
+art-src/rd/<name>/poses.json` writes where the poser puts every joint in every frame, and the build bends the
+keyframe's own pixels to follow it (legs split at the knee, arms at the elbow, two-bone IK so planted feet stay
+planted, body bob and lean, a one-frame lag on accessories, weapons aimed along the poser's grip, contours where
+limbs cross, small tears closed). Only the poser's changes from its idle frame are applied, so the drawn stance is
+kept. Front and back steps are exaggerated 1.8x (`VIEW_GAIN`) because the poser's stride there is toward the viewer.
 
 Outputs an asset may name in `output`: `spriteId` (`assets/sprites/<id>.png`), `paperdolls.weapon` (weapons split
 onto their own paperdoll sheet), `hidePaperdolls` (writes a transparent `paperdolls/<id>_b<spriteId>.png` so gear

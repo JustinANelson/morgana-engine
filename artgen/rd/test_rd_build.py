@@ -8,6 +8,7 @@ Aseprite round-trip tests run only when Aseprite is installed.
 from __future__ import annotations
 
 import json
+import math
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from rdbuild import imageops as io  # noqa: E402
+from rdbuild.imageops import binarize  # noqa: E402
 from rdbuild.build import build, frame_rows, BuildResult, update_game_ui_heights, visible_height  # noqa: E402
 from rdbuild.finish import finish, fit_icon  # noqa: E402
 from rdbuild.lint import lint  # noqa: E402
@@ -289,6 +291,128 @@ class SpecBuildLintTest(unittest.TestCase):
             d = json.loads((g / "game.json").read_text())
             self.assertEqual(d["sprites"]["uiHeights"], {"2": 50, "9": 44})
             self.assertEqual(d["z"], 2)
+
+
+def synthetic_poses(step: float = 4.0) -> dict:
+    """Poses in the artgen hero-poses format: the rest stance in every frame, except that walk frames 0 and 2 move
+    one ankle forward and lift the knee (as a stride does), and attack frames swing the main blade round."""
+    from rdbuild.rig import CLIPS
+
+    def rest() -> dict:
+        j = {"hip": [32, 36, 0], "chest": [32, 22, 0], "head": [32, 14, 1],
+             "shoulder0": [26, 22, 0], "shoulder1": [38, 22, 0], "elbow0": [24, 29, 1], "elbow1": [40, 29, 1],
+             "hand0": [23, 36, 2], "hand1": [41, 36, 2], "hipJoint0": [29, 38, 0], "hipJoint1": [35, 38, 0],
+             "knee0": [29, 48, 1], "knee1": [35, 48, 1], "ankle0": [29, 58, 0], "ankle1": [35, 58, 0],
+             "tip0": [16, 44, 2], "tip1": [48, 44, 2]}
+        return {k: list(map(float, v)) for k, v in j.items()}
+
+    rows = {}
+    for view in ("down", "left", "right", "up"):
+        clips = {}
+        for clip, n in CLIPS:
+            frames = []
+            for f in range(n):
+                j = rest()
+                if clip == "walk" and f % 2 == 0:
+                    side = f // 2
+                    j[f"ankle{side}"][0] -= step
+                    j[f"knee{side}"][0] -= step / 2
+                    j[f"knee{side}"][1] -= 1
+                if clip == "attack":
+                    a = math.radians(-60 + 60 * f)
+                    j["tip0"] = [23 + 13 * math.sin(a), 36 + 13 * math.cos(a), 2.0]
+                frames.append(j)
+            clips[clip] = frames
+        rows[view] = clips
+    return {"cell": [64, 64], "frames": dict(CLIPS), "rows": rows}
+
+
+class MotionTest(unittest.TestCase):
+    def rig(self, view: str = "left"):
+        from rdbuild.motion import MotionRig
+
+        img = figure("left" if view in ("left", "right") else "front")
+        return img, MotionRig(img, auto_parts(img, view), view, synthetic_poses())
+
+    def test_ik_reaches_and_clamps(self):
+        from rdbuild.motion import _ik
+
+        a = np.array([0.0, 0.0])
+        j, e = _ik(a, np.array([0.0, 10.0]), 6, 6, np.array([1.0, 5.0]), np.array([1.0, 0.0]))
+        self.assertAlmostEqual(float(np.linalg.norm(e - [0, 10])), 0, places=3)
+        self.assertAlmostEqual(float(np.linalg.norm(j - a)), 6, places=3)
+        self.assertGreater(j[0], 0)                       # bends to the pole's side
+        _, e2 = _ik(a, np.array([0.0, 30.0]), 6, 6, np.array([1.0, 5.0]), np.array([1.0, 0.0]))
+        self.assertLessEqual(float(np.linalg.norm(e2)), 12.0)
+
+    def test_every_clip_has_its_frames_and_rest_is_the_keyframe(self):
+        img, r = self.rig("down")
+        frames = r.all_frames()
+        for clip, n in __import__("rdbuild.rig", fromlist=["CLIPS"]).CLIPS:
+            self.assertEqual(len(frames[clip]), n)
+        idle = frames["idle"][0].image
+        # the rest pose changes nothing but gap filling
+        self.assertLessEqual(int((idle[..., 3] != binarize(img)[..., 3]).sum()), 6)
+
+    def test_walk_moves_the_feet_and_keeps_them_on_the_ground(self):
+        img, r = self.rig("left")
+        walk = r.clip("walk")
+        ground = io.bbox(img)[3]
+        for mf in walk:
+            self.assertLessEqual(io.bbox(mf.image)[3], ground + 1)
+            self.assertGreaterEqual(io.bbox(mf.image)[3], ground - 2)
+        lower = slice(int(ground) - 10, int(ground) + 1)
+        self.assertGreater(int((walk[0].image[lower, :, 3] != walk[1].image[lower, :, 3]).sum()), 10)
+
+    def test_weapons_are_a_separate_layer_and_turn(self):
+        img, r = self.rig("down")
+        att = r.clip("attack")
+        for mf in att:
+            wm = mf.weapons[..., 3] == 255
+            self.assertTrue(wm.any())
+            self.assertTrue(np.array_equal(mf.weapons[wm], mf.image[wm]))
+        self.assertFalse(np.array_equal(att[0].weapons, att[3].weapons))
+
+    def test_fill_gaps_closes_pockets_but_not_the_outside(self):
+        from rdbuild.motion import fill_gaps
+
+        a = figure()
+        a[30, 30] = 0                                   # a one-pixel tear inside the coat
+        b = fill_gaps(a)
+        self.assertEqual(b[30, 30, 3], 255)
+        self.assertEqual(b[0, 0, 3], 0)
+
+    def test_build_with_motion_uses_the_poses(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            p = make_project(root)
+            spec_path = p.asset_path("hero")
+            spec = json.loads(spec_path.read_text())
+            spec["motion"] = "poses.json"
+            spec_path.write_text(json.dumps(spec))
+            a = load_asset(spec_path, p)
+            a.motion_path.parent.mkdir(parents=True, exist_ok=True)
+            a.motion_path.write_text(json.dumps(synthetic_poses(step=6.0)))
+            res = build(a, root / "game")
+            self.assertEqual(res.errors, [])
+            sheet = io.load_rgba(root / "game" / "assets" / "sprites" / "7.png")
+            walk0 = sheet[64:128, 2 * 64:3 * 64]
+            walk1 = sheet[64:128, 3 * 64:4 * 64]
+            self.assertFalse(np.array_equal(walk0, walk1))
+            self.assertEqual(lint(a, root / "game").errors, [])
+
+    def test_missing_motion_file_is_an_error(self):
+        from rdbuild.spec import SpecError
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            p = make_project(root)
+            spec_path = p.asset_path("hero")
+            spec = json.loads(spec_path.read_text())
+            spec["motion"] = "missing.json"
+            spec_path.write_text(json.dumps(spec))
+            with self.assertRaises(SpecError):
+                build(load_asset(spec_path, p), root / "game")
 
 
 class AsepriteRoundTripTest(unittest.TestCase):

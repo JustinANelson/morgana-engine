@@ -274,6 +274,48 @@ def cmd_parts(args) -> int:
     return 0
 
 
+def cmd_joints(args) -> int:
+    """Writes each keyframe's proposed skeleton to joints/<key>.json (kept unless --force) and a picture of it, so a
+    misplaced knee or hand can be fixed by editing the numbers; build reads the files when they exist."""
+    import json
+
+    from .build import BuildResult, joints_for, keyframe, labels_for
+    from .motion import joints_overlay, load_poses
+    from .rig import ROWS
+
+    rc = 0
+    for a in _assets(args):
+        if a.motion_path is None:
+            continue
+        if not a.motion_path.is_file():
+            print(f"ERROR {a.name}: motion file {a.motion_path} not found", file=sys.stderr)
+            rc = 1
+            continue
+        poses = load_poses(a.motion_path)
+        res = BuildResult(a.name)
+        pics = []
+        for row in ROWS:
+            img = keyframe(a, row, res)
+            if img is None:
+                continue
+            p = a.joints_path(row)
+            if args.force and p.is_file():
+                p.unlink()
+            labels = labels_for(a, row, img, res)
+            j = joints_for(a, row, img, labels, poses)
+            if not p.is_file():
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(json.dumps(j, indent=1) + "\n", encoding="utf-8")
+                print(f"wrote {p}")
+            pics.append(joints_overlay(img, j))
+        if pics:
+            import numpy as np
+
+            out = save_rgba(np.concatenate(pics, 1), a.project.scratch(a.name) / "joints.png")
+            print(f"preview {out}")
+    return rc
+
+
 def cmd_build(args) -> int:
     from .build import build
     from .report import write_report
@@ -486,6 +528,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="replace existing masks with fresh proposals")
     p.add_argument("--aseprite", action="store_true", help="also write <name>_parts.aseprite")
     p.set_defaults(fn=cmd_parts)
+
+    p = common(sub.add_parser("joints", help="write the keyframes' skeletons for motion transfer (to check or fix)"))
+    p.add_argument("--force", action="store_true", help="replace existing joint files with fresh proposals")
+    p.set_defaults(fn=cmd_joints)
 
     p = common(sub.add_parser("build", help="finish, rig and write game files (no GPU)"))
     p.add_argument("--game", help="game folder (default: <project>/game)")

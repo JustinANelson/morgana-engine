@@ -206,6 +206,16 @@ class Asset:
         return self.project.src(self.name) / "parts" / f"{key}.png"
 
     @property
+    def motion_path(self) -> Optional[Path]:
+        """The poser's joints (`artgen hero-poses`) that animate this asset, or None for the cutout clips. The spec's
+        `"motion"` names a file in the asset's source folder."""
+        m = self.raw.get("motion")
+        return self.project.src(self.name) / str(m) if m else None
+
+    def joints_path(self, key: str) -> Path:
+        return self.project.src(self.name) / "joints" / f"{key}.json"
+
+    @property
     def overrides_dir(self) -> Path:
         return self.project.src(self.name) / "overrides"
 

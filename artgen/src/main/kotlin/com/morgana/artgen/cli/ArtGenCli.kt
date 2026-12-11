@@ -225,6 +225,26 @@ object ArtGenCli {
                     if ("update-ui-heights" in flags) com.morgana.artgen.export.GameJsonUiHeightsUpdater.update(game, r.uiHeights)
                     0
                 }
+                "hero-poses" -> {
+                    // hero-poses --spec <file.json> --body <id> --out <poses.json> [--sheet <guide.png>]: the poser's joints per frame
+                    val specPath = Paths.get(flags["spec"] ?: error("Missing --spec <hero spec JSON> for 'hero-poses'"))
+                    val spec = com.morgana.artgen.sprite.hero.HeroSpecJson.parse(Files.readString(specPath))
+                    val id = (flags["body"] ?: error("Missing --body <id> for 'hero-poses'")).toInt()
+                    val body = spec.bodies.firstOrNull { it.id == id } ?: error("No body $id in $specPath")
+                    val outPath = Paths.get(flags["out"] ?: error("Missing --out <poses.json> for 'hero-poses'"))
+                    outPath.toAbsolutePath().parent?.let { Files.createDirectories(it) }
+                    Files.writeString(outPath, com.morgana.artgen.sprite.hero.HeroPoseExport.json(body.look, spec.frames, spec.cellWidth, spec.cellHeight))
+                    flags["sheet"]?.let {
+                        val sheetPath = Paths.get(it)
+                        sheetPath.toAbsolutePath().parent?.let { d -> Files.createDirectories(d) }
+                        com.morgana.artgen.export.PngEncoder.writeToFile(
+                            com.morgana.artgen.sprite.hero.HeroRenderer.sheet(body.look, spec.frames, cellW = spec.cellWidth, cellH = spec.cellHeight),
+                            sheetPath
+                        )
+                    }
+                    out.println("Wrote joints for body $id to $outPath")
+                    0
+                }
                 "icons" -> {
                     val specPath = Paths.get(flags["spec"] ?: error("Missing --spec <icon spec JSON> for 'icons'"))
                     val game = Paths.get(flags["game"] ?: error("Missing --game <game folder> for 'icons'"))
@@ -729,6 +749,7 @@ object ArtGenCli {
               spec <file.json> [--out <dir>] [--split]
               gametilesets --game <game folder> --specs <folder|a.json,b.json> [--first-id 100] [--layout rpgmaker]   (writes owned tilesets from the id up, plus tilesets.index.json; rpgmaker writes A1 to E role sheets per spec, ten ids apart)
               heroes --spec <hero spec.json> --game <game folder> [--update-ui-heights]   (draws posed 32x48 / 48x64 character bodies to assets/sprites/<id>.png and worn-gear overlays to assets/paperdolls/<id>.png; writes only the ids the spec lists)
+              hero-poses --spec <hero spec.json> --body <id> --out <poses.json> [--sheet <guide.png>]   (writes the poser's joints per frame as screen positions, for motion transfer onto other art)
               icons --spec <icon spec.json> --game <game folder>   (draws item icons to assets/icons/<id>.png and projectiles to assets/projectiles/<id>.png)
               vfx --spec <vfx spec.json> --game <game folder>   (draws horizontal animation strips to assets/animations/<id>.png)
               objects --spec <object spec.json> --game <game folder> [--update-ui-heights]   (draws 23x4 world-object sprite sheets to assets/sprites/<id>.png)
