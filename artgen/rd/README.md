@@ -25,3 +25,51 @@ Local **RD Flow 64** (`64×64` native RGBA pixel art) integration for Morgana En
 ```powershell
 .\artgen\rd\rd-flow-64\.venv\Scripts\python.exe -m unittest discover -s artgen/rd -v
 ```
+
+## Spec-driven production pipeline (`artgen rd-build`, `rd_build.py`)
+
+`rdflow_cli.py` above makes loose candidates. `rd_build.py` (package `rdbuild/`) turns them into finished game art from
+specs a game keeps in its own repository, so every asset can be rebuilt from text, picks and hand edits.
+
+A project root holds:
+
+```
+art-specs/rd/style.json            the art bible: per kind (hero, monster, icon, prop, portrait) views, proportions,
+                                   framing, rendering sentences and targets (height, footY, centerX, maxColors, ...)
+art-specs/rd/assets/<name>.json    one asset: subject, identity sentences (repeated in every view), keyframes
+                                   (down/left/right/up or any named key), palette files, output ids
+art-specs/palettes/*.hex           shared and per-asset palettes (the last file listed is the asset's own)
+art-src/rd/<name>/                 committed sources: raw/<key>.png picks, lock.json (caption hash, seed, weights),
+                                   parts/<key>.png part masks, overrides/ hand edits, <name>.aseprite
+build/rd/<name>/                   scratch: candidates, report.html, the assembled sheet (not committed)
+```
+
+Commands (`python artgen/rd/rd_build.py <cmd> --project <root>`, or `artgen rd-build ...`; only `explore` and `edit`
+need the model venv and GPU, the rest run on any Python with numpy and Pillow):
+
+| Command | What it does |
+| --- | --- |
+| `caption [asset ...] [--key K]` | prints the caption the spec builds (subject, pose, identity, view, framing, rendering) |
+| `status [asset]` | which keyframes are missing a pick or stale (caption changed since the pick) |
+| `explore <asset> [--key K] [-n 8] [--round N]` | generates candidates, finishes and scores them, writes a ranked contact sheet |
+| `edit <asset> --key K --from <png or key> [--strength 0.3] [--mirror] [--keep mask.png]` | img2img / inpaint from an existing image (local replacement for RD's paid edit tools) |
+| `pick <asset> --key K <candidate>` / `serve` | records a pick (copies the raw PNG, writes lock.json); `serve` is a pick page on 127.0.0.1:7071 |
+| `palette <asset> --from down` | writes the asset's own palette file from a pick |
+| `parts <asset> [--force] [--aseprite]` | proposes part masks (head, torso, arms, legs, weapons, accessory) for the rig; fix them by hand in `<name>_parts.aseprite` |
+| `build <asset> or --all [--game <dir>] [--update-ui-heights] [--dry-run]` | finishes picks, animates the 23 x 4 sheet with the part rig, applies overrides, writes the outputs the spec names |
+| `export-aseprite <asset>` / `import-aseprite <asset>` | round-trips the built sheet through Aseprite; changed cells become `overrides/<row>_<col>.png` |
+| `lint [asset]` | sheet size, binary alpha, palette, empty cells, foot drift, height, cross-view identity, and that no procedural spec claims the same ids |
+
+Finishing is deterministic: binarize alpha, snap to the palette (OKLab), anchor the feet and centre, rescale only
+within 12% (otherwise the candidate is flagged for regeneration), remove stray pixels. The rig (`rig.py`,
+`clips.py`) moves limbs by whole pixels and rotates only weapons (RotSprite), so the drawn pixels stay hand-made;
+effects (smears, rings, dust, hurt flash) are snapped to the palette.
+
+Outputs an asset may name in `output`: `spriteId` (`assets/sprites/<id>.png`), `paperdolls.weapon` (weapons split
+onto their own paperdoll sheet), `hidePaperdolls` (writes a transparent `paperdolls/<id>_b<spriteId>.png` so gear
+fitted to other bodies is hidden on this one), `iconId` (`assets/icons/<id>.png`, 64 x 64 by default, drawn
+filtered at about half size by the client) and `path` for stills. It writes only those files, and the `uiHeights`
+entry for its own sprite id when asked.
+
+Unit tests (no GPU): `python artgen/rd/test_rd_build.py -v` (the Aseprite round trip runs when Aseprite is found on
+`PATH`, `$ASEPRITE` or the Windows user `Path`).

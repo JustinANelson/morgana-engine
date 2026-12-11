@@ -22,6 +22,7 @@ games/<game>/assets/
   sprites/<spriteId>.png     default: 3 frame columns x 4 direction rows (DOWN, LEFT, RIGHT, UP; width % 3 == 0, height % 4 == 0); or exact cellWidth * totalFrames x cellHeight * 4 when game.json defines sprites (SpriteProfile)
   icons/<iconId>.png         one square image: an item's inventory icon (`iconId`)
   paperdolls/<id>.png        square overlay (8..256 px) or directional sheet matching `sprites` geometry (for an item's `paperdollSpriteId`)
+  paperdolls/<id>_b<body>.png optional: paperdoll <id> redrawn for body sprite <body>; the client uses it instead of <id>.png on that body (a transparent one hides the gear there)
   projectiles/<id>.png       one square image (an item's `projectileSpriteId`)
   animations/<id>.png        single square frame or horizontal strip of square frames (1..64) for a spell or combat effect (`spriteSheetId`)
   music/<trackId>.ogg        looping background music (OGG Vorbis, 4 MB max; <trackId> is lower-case letters, digits, "_" and is what a map's `bgmTrackId` names; overrides a built-in theme of the same id)

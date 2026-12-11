@@ -55,6 +55,26 @@ class RdFlowRunnerTest {
     }
 
     @Test
+    fun `systemPython finds python on a given PATH`(@TempDir tmp: Path) {
+        val win = System.getProperty("os.name").lowercase().contains("win")
+        val py = tmp.resolve(if (win) "python.exe" else "python3")
+        Files.writeString(py, "")
+        assertEquals(py, RdFlowRunner.systemPython(tmp.toString()))
+        assertNull(RdFlowRunner.systemPython(tmp.resolve("nothing").toString()))
+    }
+
+    @Test
+    fun `rd-build falls back to the system Python and runs without the model venv`() {
+        val rdDir = RdFlowRunner.resolveRdDir() ?: return
+        if (RdFlowRunner.systemPython() == null && RdFlowRunner.resolvePython(rdDir) == null) return
+        val outBuf = ByteArrayOutputStream()
+        val errBuf = ByteArrayOutputStream()
+        val code = ArtGenCli.run(arrayOf("rd-build", "--help"), PrintStream(outBuf), PrintStream(errBuf))
+        assertEquals(0, code, errBuf.toString())
+        assertTrue(outBuf.toString().contains("export-aseprite"), outBuf.toString())
+    }
+
+    @Test
     fun `ArtGenCli rd --help succeeds when local venv is installed`() {
         val rdDir = RdFlowRunner.resolveRdDir() ?: return
         if (RdFlowRunner.resolvePython(rdDir) == null) return

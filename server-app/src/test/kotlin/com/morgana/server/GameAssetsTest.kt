@@ -74,6 +74,22 @@ class GameAssetsTest {
     }
 
     @Test
+    fun `a paperdoll may ship a per-body variant beside it`(@TempDir dir: Path) {
+        put(dir, "paperdolls/27.png", png(64, 64))
+        put(dir, "paperdolls/27_b1.png", png(64, 64))
+        val ok = GameAssets.scan(dir, "demo")
+        assertTrue(ok.errors.isEmpty(), ok.errors.toString())
+        assertEquals(AssetKind.PAPERDOLL, ok.manifest.assets.getValue("paperdolls/27_b1.png").kind)
+        assertNotNull(ok.fileFor("paperdolls/27_b1.png"))
+
+        put(dir, "paperdolls/28_b2.png", png(30, 40))
+        put(dir, "paperdolls/29_x1.png", png(64, 64))
+        val bad = GameAssets.scan(dir, "demo")
+        assertTrue(bad.errors.any { "28_b2.png" in it && "square" in it }, bad.errors.toString())
+        assertTrue(bad.errors.any { "29_x1.png: name must be <positive id>.png" in it }, bad.errors.toString())
+    }
+
+    @Test
     fun `scanning is deterministic`(@TempDir dir: Path) {
         put(dir, "tilesets/2.png", png(64, 64))
         put(dir, "tilesets/1.png", png(32, 32))

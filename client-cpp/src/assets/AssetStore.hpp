@@ -47,7 +47,10 @@ public:
     SDL_Texture* getAnimation(int spriteSheetId);
     SDL_Texture* getProjectile(int spriteId);
     SDL_Texture* getPicture(const std::string& pictureId);
-    const render::RgbaBuffer* getPaperdollSheet(int spriteId);
+    /** A paperdoll sheet; with a body sprite id, `paperdolls/<id>_b<body>.png` wins over `paperdolls/<id>.png`. */
+    const render::RgbaBuffer* getPaperdollSheet(int spriteId, int bodySpriteId = 0);
+    /** Icons wider than this are drawn with linear filtering (64x64 icons shown at about half size). */
+    static constexpr int HIRES_ICON_MIN = 48;
     const render::RgbaBuffer* getSpriteSheet(int spriteId);
 
     SDL_Texture* createNearestTexture(const render::RgbaBuffer& buffer);
@@ -67,6 +70,8 @@ private:
     std::unordered_map<int, SDL_Texture*> projectiles_;
     std::unordered_map<std::string, SDL_Texture*> pictures_;
     std::unordered_map<int, render::RgbaBuffer> paperdolls_;
+    /** Per-body variants keyed by (paperdoll id << 32 | body sprite id); an empty buffer means "no variant". */
+    std::unordered_map<long long, render::RgbaBuffer> paperdollVariants_;
     std::unordered_map<int, render::RgbaBuffer> sprites_;
 };
 

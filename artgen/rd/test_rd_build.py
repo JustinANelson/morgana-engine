@@ -1,0 +1,317 @@
+"""Unit tests for rdbuild (no GPU, no model): run with
+
+    python artgen/rd/test_rd_build.py -v
+
+Aseprite round-trip tests run only when Aseprite is installed.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from rdbuild import imageops as io  # noqa: E402
+from rdbuild.build import build, frame_rows, BuildResult, update_game_ui_heights, visible_height  # noqa: E402
+from rdbuild.finish import finish, fit_icon  # noqa: E402
+from rdbuild.lint import lint  # noqa: E402
+from rdbuild.rig import COLUMNS, PART_IDS, ROWS, Rig, auto_parts, labels_to_rgba, rgba_to_labels, render_row  # noqa: E402
+from rdbuild.score import facing, identity_distance, score, symmetry  # noqa: E402
+from rdbuild.spec import Project, load_asset  # noqa: E402
+
+SKIN = (238, 192, 160)
+HAIR = (70, 50, 90)
+COAT = (40, 44, 70)
+DARK = (20, 16, 26)
+STEEL = (220, 226, 236)
+BOOT = (80, 50, 36)
+SCARF = (214, 69, 69)
+
+
+def figure(view: str = "front", height: int = 50, foot: int = 60) -> np.ndarray:
+    """A small synthetic figure: head, scarf tail, coat, legs and two blades (one blade in profile)."""
+    a = io.blank()
+    top = foot - height + 1
+    cx = 32
+    def rect(x0, y0, x1, y1, c):
+        a[y0:y1 + 1, x0:x1 + 1, :3] = c
+        a[y0:y1 + 1, x0:x1 + 1, 3] = 255
+    head_h = int(height * 0.4)
+    rect(cx - 8, top, cx + 7, top + head_h - 1, HAIR)
+    hx = cx - 9 if view == "left" else cx - 5
+    rect(hx, top + 5, hx + 9, top + head_h - 2, SKIN)
+    body_top = top + head_h
+    leg_y = top + int(height * 0.72)
+    rect(cx - 6, body_top, cx + 5, leg_y - 1, COAT)
+    rect(cx - 12, body_top + 1, cx - 7, leg_y + 2, COAT)       # arm l
+    rect(cx + 6, body_top + 1, cx + 11, leg_y + 2, COAT)       # arm r
+    rect(cx + 6, body_top, cx + 12, body_top + 1, SCARF)       # scarf tail
+    rect(cx - 5, leg_y, cx - 1, foot, BOOT)
+    rect(cx, leg_y, cx + 4, foot, BOOT)
+    edge = io.outline_pixels(a)
+    a[edge, :3] = DARK
+    for i in range(12):                                         # blades, diagonal and thin, out of the hands
+        y = leg_y + 2 + i // 2
+        if view != "left":
+            a[y, cx - 13 - i] = (*STEEL, 255)
+            a[y, cx - 13 - i + 1] = (*DARK, 255)
+        a[y, cx + 12 + i] = (*STEEL, 255)
+        a[y, cx + 12 + i - 1] = (*DARK, 255)
+    return a
+
+
+def make_project(root: Path, *, mirror_right: bool = True, palette: bool = True) -> Project:
+    (root / "art-specs" / "rd" / "assets").mkdir(parents=True)
+    (root / "art-specs" / "palettes").mkdir(parents=True)
+    style = {"kinds": {"hero": {"views": {"front": "Front view.", "left": "Faces left.", "right": "Faces right.",
+                                          "back": "Back view."},
+                                "rendering": "Dark outline.", "targets": {"height": 50, "heightTolerance": 2,
+                                                                          "footY": 60, "centerX": 32, "maxColors": 40}}}}
+    (root / "art-specs" / "rd" / "style.json").write_text(json.dumps(style))
+    spec = {"name": "hero", "kind": "hero", "subject": "A test hero", "identity": ["They wear a navy coat"],
+            "mirrorRight": mirror_right, "attack": "twin", "palette": ["hero.hex"],
+            "output": {"type": "sheet", "spriteId": 7, "paperdolls": {"weapon": 70}, "hidePaperdolls": [71]},
+            "partColours": {"accessory": ["#d64545"]},
+            "keyframes": {"down": {"pose": "stands"}, "left": {"pose": "stands"}, "right": {"pose": "stands"},
+                          "up": {"pose": "stands"}}}
+    (root / "art-specs" / "rd" / "assets" / "hero.json").write_text(json.dumps(spec))
+    project = Project(root)
+    raw = root / "art-src" / "rd" / "hero" / "raw"
+    for k, v in (("down", "front"), ("left", "left"), ("up", "back")):
+        io.save_rgba(figure(v), raw / f"{k}.png")
+    if palette:
+        cols = np.unique(np.concatenate([io.colours(figure("front")), io.colours(figure("left"))]), axis=0)
+        extra = np.asarray([[66, 240, 234], [255, 236, 236], [255, 236, 160]], np.uint8)
+        (root / "art-specs" / "palettes" / "hero.hex").write_text(
+            "\n".join(io.to_hex(c) for c in np.concatenate([cols, extra])))
+    game = root / "game"
+    (game / "assets").mkdir(parents=True)
+    (game / "game.json").write_text('{\n    "sprites": {\n        "uiHeights": {\n            "3": 40\n        }\n    }\n}\n')
+    return project
+
+
+class ImageOpsTest(unittest.TestCase):
+    def test_rotsprite_keeps_colours_and_size(self):
+        a = figure()
+        r = io.rotsprite(a, 37, (32, 40))
+        self.assertEqual(r.shape, a.shape)
+        self.assertTrue(set(map(tuple, io.colours(r).tolist())) <= set(map(tuple, io.colours(a).tolist())))
+        self.assertTrue(set(np.unique(r[..., 3]).tolist()) <= {0, 255})
+
+    def test_rotsprite_zero_is_identity(self):
+        a = figure()
+        self.assertTrue(np.array_equal(io.rotsprite(a, 0, (10, 10)), a))
+
+    def test_rotsprite_90_moves_a_point_clockwise(self):
+        a = io.blank()
+        a[40, 32] = (255, 0, 0, 255)          # below the pivot
+        r = io.rotsprite(a, 90, (32.5, 32.5))
+        ys, xs = np.nonzero(r[..., 3])
+        self.assertTrue(xs.mean() < 32)       # clockwise on screen: below -> left
+
+    def test_anchor_puts_feet_and_centre(self):
+        a = io.shift(figure(), 5, -3)
+        b = io.anchor(a, 60, 32)
+        self.assertEqual(io.bbox(b)[3], 60)
+        self.assertAlmostEqual(io.body_center_x(b), 32, delta=1)
+
+    def test_remove_orphans(self):
+        a = figure()
+        a[2, 2] = (255, 255, 255, 255)
+        b, n = io.remove_orphans(a)
+        self.assertEqual(b[2, 2, 3], 0)
+        self.assertGreaterEqual(n, 1)
+
+    def test_remap_palette_only_uses_palette(self):
+        a = figure()
+        pal = np.asarray([[0, 0, 0], [255, 255, 255], [200, 50, 50]], np.uint8)
+        b, worst = io.remap_palette(a, pal)
+        self.assertTrue(set(map(tuple, io.colours(b).tolist())) <= set(map(tuple, pal.tolist())))
+        self.assertGreater(worst, 0)
+
+    def test_reduce_2x(self):
+        a = figure()
+        b = io.reduce_2x(a)
+        self.assertEqual(b.shape, (32, 32, 4))
+        self.assertTrue(set(map(tuple, io.colours(b).tolist())) <= set(map(tuple, io.colours(a).tolist())))
+
+
+class FinishAndScoreTest(unittest.TestCase):
+    def test_finish_rescales_small_misses_and_flags_large_ones(self):
+        t = {"height": 50, "heightTolerance": 2, "footY": 60, "centerX": 32}
+        out, rep = finish(figure(height=54), t)
+        self.assertIsNotNone(rep.rescaled)
+        b = io.bbox(out)
+        self.assertLessEqual(abs((b[3] - b[1] + 1) - 50), 2)
+        _, rep2 = finish(figure(height=40), t)
+        self.assertTrue(rep2.needs_regen)
+
+    def test_fit_icon_sizes(self):
+        a = figure()
+        i64, _ = fit_icon(a, 64, 0.8)
+        i32, _ = fit_icon(a, 32, 0.8)
+        self.assertEqual(i64.shape[:2], (64, 64))
+        self.assertEqual(i32.shape[:2], (32, 32))
+
+    def test_symmetry_and_facing(self):
+        self.assertGreater(symmetry(figure("front")), symmetry(figure("left")))
+        # a head whose mass sits on its left (a three-quarter turn to the left) above a body
+        a = io.blank()
+        for i, y in enumerate(range(10, 30)):
+            a[y, 20:20 + max(4, 20 - i)] = (*HAIR, 255)
+        a[30:60, 24:34] = (*COAT, 255)
+        self.assertEqual(facing(a), "left")
+        self.assertEqual(facing(io.mirror(a)), "right")
+
+    def test_identity_distance(self):
+        self.assertAlmostEqual(identity_distance(figure(), figure()), 0.0)
+        other = figure()
+        other[other[..., 3] == 255, :3] = (0, 200, 0)
+        self.assertGreater(identity_distance(other, figure()), 0.5)
+
+    def test_score_penalises_wrong_view(self):
+        t = {"height": 50, "heightTolerance": 2}
+        good = score(figure("left"), view="left", targets=t)
+        bad = score(figure("front"), view="left", targets=t)
+        self.assertLess(good.penalty, bad.penalty)
+
+
+class RigTest(unittest.TestCase):
+    def test_auto_parts_finds_every_part(self):
+        labels = auto_parts(figure(), "front", {"accessory": ["#d64545"]})
+        present = {k for k, v in PART_IDS.items() if (labels == v).any()}
+        for p in ("head", "torso", "arm_l", "arm_r", "leg_l", "leg_r", "weapon_l", "weapon_r", "accessory"):
+            self.assertIn(p, present)
+        self.assertTrue(((labels > 0) == (figure()[..., 3] == 255)).all())
+
+    def test_labels_round_trip(self):
+        labels = auto_parts(figure(), "front")
+        self.assertTrue(np.array_equal(rgba_to_labels(labels_to_rgba(labels), figure()), labels))
+
+    def test_row_has_23_frames_and_no_new_colours_except_effects(self):
+        img = figure()
+        rig = Rig(img, auto_parts(img, "front"), "down", attack="twin")
+        frames = render_row(rig)
+        self.assertEqual(len(frames), COLUMNS)
+        base = set(map(tuple, io.colours(img).tolist())) | {rig.accent, (255, 236, 160), (255, 214, 214)}
+        for f in frames:
+            self.assertIsNotNone(io.bbox(f))
+            self.assertTrue(set(map(tuple, io.colours(f).tolist())) <= base)
+
+    def test_idle_feet_do_not_move(self):
+        img = figure()
+        frames = render_row(Rig(img, auto_parts(img, "front"), "down"))
+        self.assertEqual(io.bbox(frames[0])[3], io.bbox(frames[1])[3])
+
+    def test_weapon_split_partitions_the_frame(self):
+        img = figure()
+        rig = Rig(img, auto_parts(img, "front"), "down")
+        body = render_row(rig, exclude={"weapon_l", "weapon_r"})[0]
+        weap = render_row(rig, only={"weapon_l", "weapon_r"})[0]
+        self.assertFalse(((body[..., 3] == 255) & (weap[..., 3] == 255)).any())
+        self.assertTrue(np.array_equal(io.over(body, weap)[..., 3], img[..., 3]))
+
+
+class SpecBuildLintTest(unittest.TestCase):
+    def test_caption_order_and_stale_detection(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = make_project(Path(td))
+            a = load_asset(p.asset_path("hero"), p)
+            cap = a.caption("left")
+            self.assertTrue(cap.startswith("A test hero stands. They wear a navy coat. Faces left."))
+            self.assertIn("The background is transparent.", cap)
+            lock = a.lock()
+            lock["keyframes"]["left"] = {"caption_sha": "old"}
+            a.save_lock(lock)
+            self.assertEqual(a.stale_keys(), ["left"])
+
+    def test_palette_waits_for_the_assets_own_file(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = make_project(Path(td), palette=False)
+            self.assertIsNone(load_asset(p.asset_path("hero"), p).palette())
+
+    def test_build_writes_owned_files_and_passes_lint(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            p = make_project(root)
+            a = load_asset(p.asset_path("hero"), p)
+            game = root / "game"
+            res = build(a, game, update_ui_heights=True)
+            self.assertEqual(res.errors, [])
+            sheet = io.load_rgba(game / "assets" / "sprites" / "7.png")
+            self.assertEqual(sheet.shape[:2], (256, 1472))
+            self.assertTrue((game / "assets" / "paperdolls" / "70.png").is_file())
+            hidden = io.load_rgba(game / "assets" / "paperdolls" / "71_b7.png")
+            self.assertFalse(hidden[..., 3].any())
+            gj = json.loads((game / "game.json").read_text())
+            self.assertEqual(gj["sprites"]["uiHeights"]["7"], visible_height(sheet))
+            self.assertEqual(gj["sprites"]["uiHeights"]["3"], 40)
+            r = lint(a, game)
+            self.assertEqual(r.errors, [], r.errors)
+
+    def test_overrides_replace_frames_and_report_drift(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = make_project(Path(td))
+            a = load_asset(p.asset_path("hero"), p)
+            res = BuildResult(a.name)
+            body, _ = frame_rows(a, res)
+            edit = body["left"][3].copy()
+            edit[10, 10] = (255, 0, 255, 255)
+            io.save_rgba(edit, a.overrides_dir / "left_03.png")
+            (a.overrides_dir / "manifest.json").write_text(json.dumps({"left_03.png": "stale"}))
+            res2 = BuildResult(a.name)
+            body2, _ = frame_rows(a, res2)
+            self.assertTrue(np.array_equal(body2["left"][3], edit))
+            self.assertTrue(any("override" in n for n in res2.notes))
+
+    def test_lint_flags_procedural_spec_claiming_the_id(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            p = make_project(root)
+            (root / "art-specs" / "heroes.json").write_text(json.dumps({"bodies": [{"id": 7}], "gear": [{"id": 70}]}))
+            a = load_asset(p.asset_path("hero"), p)
+            build(a, root / "game")
+            errs = lint(a, root / "game").errors
+            self.assertTrue(any("sheet" in e for e in errs))
+            self.assertTrue(any("paperdoll 70" in e for e in errs))
+
+    def test_update_ui_heights_keeps_other_entries(self):
+        with tempfile.TemporaryDirectory() as td:
+            g = Path(td)
+            (g / "game.json").write_text('{"a": 1, "sprites": {"uiHeights": {"2": 50}}, "z": 2}')
+            update_game_ui_heights(g, {9: 44})
+            d = json.loads((g / "game.json").read_text())
+            self.assertEqual(d["sprites"]["uiHeights"], {"2": 50, "9": 44})
+            self.assertEqual(d["z"], 2)
+
+
+class AsepriteRoundTripTest(unittest.TestCase):
+    def setUp(self):
+        from rdbuild.aseprite import AsepriteMissing, find_aseprite
+        try:
+            find_aseprite()
+        except AsepriteMissing:
+            self.skipTest("Aseprite not installed")
+
+    def test_export_then_read_is_lossless(self):
+        from rdbuild.aseprite import export_sheet, read_layers
+        img = figure()
+        rows = {r: render_row(Rig(img, auto_parts(img, "front"), r)) for r in ROWS}
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "t.aseprite"
+            export_sheet(out, {"reference": rows, "body": rows})
+            back = read_layers(out)
+            self.assertEqual(len(back["body"]), COLUMNS * len(ROWS))
+            for i in (0, 5, 30, 91):
+                r, c = divmod(i, COLUMNS)
+                self.assertTrue(np.array_equal(back["body"][i], rows[ROWS[r]][c]), i)
+
+
+if __name__ == "__main__":
+    unittest.main()

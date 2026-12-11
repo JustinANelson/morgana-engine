@@ -617,6 +617,7 @@ object ArtGenCli {
                 }
                 "rd" -> RdFlowRunner.run("rdflow_cli.py", args.drop(1), out, err)
                 "rd-sheet" -> RdFlowRunner.run("assemble_hero_sheet.py", args.drop(1), out, err)
+                "rd-build" -> RdFlowRunner.run("rd_build.py", args.drop(1), out, err, allowSystemPython = true)
                 else -> {
                     err.println("Unknown command: $cmd")
                     printUsage(err)
@@ -735,6 +736,7 @@ object ArtGenCli {
               batch --manifest <manifest.json> --game <game folder> [--update-ui-heights]   (runs tilesets, heroes, monsters, objects, icons, and vfx in one invocation)
               rd "<caption...>" [--batch <manifest.json>] [--palette <file|hexes>] [--sheet] [--extract-palette <in.png> <out.hex>]   (local RD Flow 64 64x64 sprite generator)
               rd-sheet --down <png> --left <png> --up <png> --out <sheet.png> [--attack-down <png> ...] [--cast-down <png> ...] [--jump-down <png> ...]   (assembles a 23x4 engine hero sprite sheet from 64x64 keyframes)
+              rd-build <caption|status|explore|edit|pick|serve|parts|build|export-aseprite|import-aseprite|lint> [assets...]   (spec-driven RD Flow 64 sprite pipeline: picks, finishing, part rig, Aseprite round trip, lint; see artgen/rd/README.md)
               preview [--root <dir>[,<dir>...]] [--port 7070] [--lan]   (local web dashboard: browse PNG sheets under the roots, play <name>.anim.json animations and engine hero sheets per direction, walk test, auto-refresh; --lan lets a phone on the same network connect)
               schema
             """.trimIndent()

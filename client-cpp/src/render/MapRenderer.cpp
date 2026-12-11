@@ -604,7 +604,7 @@ SDL_Texture* MapRenderer::getOrComposeEntityFrame(
     const auto composed = PaperdollComposer::composeLayers(entity.paperdollLayers, cardinalDir);
     const RgbaBuffer result = PaperdollComposer::composeCell(
         composed, cardinalDir, profile.cellWidth, profile.cellHeight, column, static_cast<int>(cardinalDir),
-        [this](int id) { return assets_.getPaperdollSheet(id); }, assets_.getSpriteSheet(entity.spriteId)
+        [this, &entity](int id) { return assets_.getPaperdollSheet(id, entity.spriteId); }, assets_.getSpriteSheet(entity.spriteId)
     );
     SDL_Texture* tex = assets_.createNearestTexture(result);
     if (entityFrameCache_.size() > 512) invalidateCharacterCache();

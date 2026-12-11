@@ -5961,7 +5961,7 @@ struct AppContext {
                     );
                     const auto frame = render::PaperdollComposer::composeCell(
                         composed, protocol::Direction::DOWN, game.sprites.cellWidth, game.sprites.cellHeight, 0, 0,
-                        [this](int id) { return assets->getPaperdollSheet(id); },
+                        [this, previewBodySprite](int id) { return assets->getPaperdollSheet(id, previewBodySprite); },
                         previewBodySprite > 0 ? assets->getSpriteSheet(previewBodySprite) : nullptr
                     );
                     previewTex = assets->createNearestTexture(frame);
@@ -6319,7 +6319,7 @@ struct AppContext {
                     );
                     const auto frame = render::PaperdollComposer::composeCell(
                         composed, protocol::Direction::DOWN, game.sprites.cellWidth, game.sprites.cellHeight, 0, 0,
-                        [this](int id) { return assets->getPaperdollSheet(id); },
+                        [this, lp](int id) { return assets->getPaperdollSheet(id, lp ? lp->spriteId : 0); },
                         lp ? assets->getSpriteSheet(lp->spriteId) : nullptr
                     );
                     previewTex = assets->createNearestTexture(frame);
@@ -6441,7 +6441,7 @@ struct AppContext {
                             );
                             const auto frame = render::PaperdollComposer::composeCell(
                                 composed, protocol::Direction::DOWN, game.sprites.cellWidth, game.sprites.cellHeight, 0, 0,
-                                [this](int id) { return assets->getPaperdollSheet(id); },
+                                [this, lp](int id) { return assets->getPaperdollSheet(id, lp ? lp->spriteId : 0); },
                                 lp ? assets->getSpriteSheet(lp->spriteId) : nullptr
                             );
                             previewTex = assets->createNearestTexture(frame);

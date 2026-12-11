@@ -41,6 +41,7 @@ void AssetStore::clear() {
     projectiles_.clear();
     pictures_.clear();
     paperdolls_.clear();
+    paperdollVariants_.clear();
     sprites_.clear();
 }
 
@@ -116,6 +117,9 @@ SDL_Texture* AssetStore::getIcon(int iconId) {
     const std::string path = std::string("icons/") + std::to_string(iconId) + ".png";
     render::RgbaBuffer buf;
     SDL_Texture* tex = loadPngBuffer(path, buf) ? createNearestTexture(buf) : nullptr;
+    // Hi-res icons (64x64 drawn at about half size in slots, bars and tooltips) are filtered when scaled, so
+    // dropping every other pixel does not shimmer; 32px and smaller icons stay crisp nearest-neighbour.
+    if (tex && buf.width > HIRES_ICON_MIN) SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
     icons_[iconId] = tex;
     return tex;
 }
@@ -153,8 +157,18 @@ SDL_Texture* AssetStore::getPicture(const std::string& pictureId) {
     return tex;
 }
 
-const render::RgbaBuffer* AssetStore::getPaperdollSheet(int spriteId) {
+const render::RgbaBuffer* AssetStore::getPaperdollSheet(int spriteId, int bodySpriteId) {
     if (spriteId <= 0) return nullptr;
+    if (bodySpriteId > 0) {
+        const long long key = (static_cast<long long>(spriteId) << 32) | static_cast<unsigned int>(bodySpriteId);
+        auto vit = paperdollVariants_.find(key);
+        if (vit == paperdollVariants_.end()) {
+            render::RgbaBuffer vbuf;
+            loadPngBuffer("paperdolls/" + std::to_string(spriteId) + "_b" + std::to_string(bodySpriteId) + ".png", vbuf);
+            vit = paperdollVariants_.emplace(key, std::move(vbuf)).first;
+        }
+        if (!vit->second.pixels.empty()) return &vit->second;
+    }
     if (auto it = paperdolls_.find(spriteId); it != paperdolls_.end()) {
         return it->second.pixels.empty() ? nullptr : &it->second;
     }

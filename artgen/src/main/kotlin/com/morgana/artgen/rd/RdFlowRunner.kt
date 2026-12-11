@@ -41,12 +41,26 @@ object RdFlowRunner {
         return candidates.firstOrNull { Files.isRegularFile(it) }
     }
 
+    /** `python` (or `python3`) on PATH, for scripts that need only numpy and Pillow (rd-build without its GPU commands). */
+    fun systemPython(path: String? = System.getenv("PATH")): Path? {
+        val names = if (System.getProperty("os.name").lowercase().contains("win")) listOf("python.exe", "python3.exe") else listOf("python3", "python")
+        for (dir in (path ?: "").split(java.io.File.pathSeparatorChar)) {
+            if (dir.isBlank()) continue
+            for (n in names) {
+                val p = runCatching { Paths.get(dir, n) }.getOrNull() ?: continue
+                if (Files.isRegularFile(p) && !p.toString().contains("WindowsApps")) return p
+            }
+        }
+        return null
+    }
+
     fun run(
         scriptName: String,
         args: List<String>,
         out: PrintStream = System.out,
         err: PrintStream = System.err,
-        rdDirOverride: Path? = null
+        rdDirOverride: Path? = null,
+        allowSystemPython: Boolean = false
     ): Int {
         val rdDir = rdDirOverride ?: resolveRdDir()
         if (rdDir == null) {
@@ -58,7 +72,7 @@ object RdFlowRunner {
             err.println("Missing RD Flow script: $script")
             return 1
         }
-        val python = resolvePython(rdDir)
+        val python = resolvePython(rdDir) ?: if (allowSystemPython) systemPython() else null
         if (python == null) {
             err.println("Missing RD Flow 64 Python venv under ${rdDir.resolve("rd-flow-64").resolve(".venv")}.")
             err.println("See artgen/rd/README.md for setup instructions.")

@@ -23,6 +23,8 @@ import javax.imageio.ImageIO
  * assets/sprites/<spriteId>.png      3 frame columns x 4 direction rows (DOWN, LEFT, RIGHT, UP): width % 3 == 0, height % 4 == 0
  * assets/icons/<iconId>.png          one square image (item icons)
  * assets/paperdolls/<id>.png         one square image drawn over the character
+ * assets/paperdolls/<id>_b<body>.png  optional: that paperdoll redrawn for one body sprite (used instead of <id>.png
+ *                                    on that body; a fully transparent one hides the gear on it)
  * assets/projectiles/<id>.png        one square image
  * assets/animations/<id>.png         single square frame or horizontal strip of square frames (1..64) for spell/combat effects
  * assets/music/<trackId>.ogg         looping background music; <trackId> is what a map's bgmTrackId names (OGG Vorbis)
@@ -73,6 +75,8 @@ class GameAssets private constructor(
         private val PICTURE_NAME_PATTERN = Regex("[a-zA-Z0-9_-]{1,48}")
         /** A tileset's glow mask: `<positive id>_glow.png`. */
         private val GLOW_NAME = Regex("[1-9][0-9]*_glow\\.png")
+        /** A paperdoll redrawn for one body sprite: `<positive id>_b<positive body sprite id>.png`. */
+        val BODY_VARIANT_NAME = Regex("([1-9][0-9]*)_b([1-9][0-9]*)\\.png")
 
         private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
@@ -150,6 +154,20 @@ class GameAssets private constructor(
                         if (sheetDims != null && sheetDims != dims) {
                             errors += "$label: must be the same size as its sheet (${sheetDims.first}x${sheetDims.second}, is ${dims.first}x${dims.second})"; continue
                         }
+                        total += size
+                        entries[rel] = AssetManifestEntry(path = rel, sha256 = sha256Hex(bytes), sizeBytes = size, kind = kind)
+                        files[rel] = file
+                        continue
+                    }
+                    if (kind == AssetKind.PAPERDOLL && BODY_VARIANT_NAME.matches(name)) {
+                        // A per-body variant rides with its paperdoll id; it is not an id of its own.
+                        val size = Files.size(file)
+                        if (size > MAX_FILE_BYTES) { errors += "$label: $size bytes exceeds the $MAX_FILE_BYTES byte limit"; continue }
+                        val bytes = Files.readAllBytes(file)
+                        val dims = pngSize(bytes)
+                        if (dims == null) { errors += "$label: not a valid PNG"; continue }
+                        val problem = shapeProblem(kind, dims.first, dims.second, sprites, tileArtSize)
+                        if (problem != null) { errors += "$label: $problem (is ${dims.first}x${dims.second})"; continue }
                         total += size
                         entries[rel] = AssetManifestEntry(path = rel, sha256 = sha256Hex(bytes), sizeBytes = size, kind = kind)
                         files[rel] = file

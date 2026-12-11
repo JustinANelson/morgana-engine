@@ -73,3 +73,7 @@ dev-tickets/
 # Local RD Flow 64 runtime & generated sprite outputs
 artgen/rd/rd-flow-64/
 artgen/rd/generated_sprites/
+
+# rd-build prompt cache (encoded captions) and Python caches
+artgen/rd/.prompt-cache/
+artgen/rd/**/__pycache__/
