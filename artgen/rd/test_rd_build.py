@@ -404,6 +404,26 @@ class MotionTest(unittest.TestCase):
             for comp in _components(wm):
                 self.assertTrue((comp & near).any(), "a blade floats free of the body")
 
+    def test_twin_front_attack_raises_then_cuts_across_the_body(self):
+        from rdbuild.motion import MotionRig, effects
+
+        img = figure("front")
+        lab = auto_parts(img, "down")
+        r = MotionRig(img, lab, "down", synthetic_poses(), attack="twin")
+        frames = r.all_frames()
+        att = frames["attack"]
+        body_top = io.bbox(img)[1]
+        # wind-up: both blades above the waist
+        wy = np.nonzero(att[0].weapons[..., 3])[0]
+        self.assertLess(wy.min(), body_top + 25)
+        before = [mf.image.copy() for mf in att]
+        effects(r, Rig(img, lab, "down", attack="twin"), frames)
+        for i in (1, 2):
+            changed = np.any(att[i].image != before[i], axis=-1)
+            over_body = changed & (before[i][..., 3] == 255)
+            self.assertGreater(int(over_body.sum()), 5, "the cut is drawn across the body")
+        self.assertFalse(np.any(att[0].image != before[0]))
+
     def test_fill_gaps_closes_pockets_but_not_the_outside(self):
         from rdbuild.motion import fill_gaps
 

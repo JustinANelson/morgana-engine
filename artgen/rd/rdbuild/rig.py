@@ -372,7 +372,7 @@ class Rig:
 
     # ------------------------------------------------------------------------------------------------- effects
     def _fx_smear(self, out: np.ndarray, fr: Frame, side: str, start: float, end: float, pivot, radius: float,
-                  thick: int = 1) -> None:
+                  thick: int = 1, over: bool = False) -> None:
         steps = max(6, int(np.radians(abs(end - start)) * radius * 2))   # ~2 samples per pixel of arc
         col = (*self.light, 255)
         acc = (*self.accent, 255)
@@ -382,7 +382,7 @@ class Rig:
                 r = radius - k
                 x = int(round(pivot[0] + fr.body.dx - np.sin(a) * r))
                 y = int(round(pivot[1] + fr.body.dy + np.cos(a) * r))
-                if 0 <= x < out.shape[1] and 0 <= y < out.shape[0] and out[y, x, 3] == 0:
+                if 0 <= x < out.shape[1] and 0 <= y < out.shape[0] and (over or out[y, x, 3] == 0):
                     out[y, x] = col if k == 0 else acc
 
     def _fx_ring(self, out: np.ndarray, fr: Frame, phase: int) -> None:

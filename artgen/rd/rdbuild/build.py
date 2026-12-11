@@ -119,7 +119,7 @@ def motion_rows(asset: Asset, res: BuildResult, *, split_weapons: bool) -> tuple
         if img is None:
             continue
         labels = labels_for(asset, row, img, res)
-        mr = MotionRig(img, labels, row, poses, joints=joints_for(asset, row, img, labels, poses))
+        mr = MotionRig(img, labels, row, poses, joints=joints_for(asset, row, img, labels, poses), attack=asset.attack)
         frames = mr.all_frames()
         effects(mr, Rig(img, labels, row, attack=asset.attack, accent=accent(asset)), frames)
         flat = [mf for clip, n in CLIPS for mf in frames.get(clip, [])[:n]]
