@@ -734,7 +734,7 @@ object ArtGenCli {
               monsters --spec <monster spec.json> --game <game folder> [--update-ui-heights]   (draws 23x4 monster sprite sheets to assets/sprites/<id>.png)
               batch --manifest <manifest.json> --game <game folder> [--update-ui-heights]   (runs tilesets, heroes, monsters, objects, icons, and vfx in one invocation)
               rd "<caption...>" [--batch <manifest.json>] [--palette <file|hexes>] [--sheet] [--extract-palette <in.png> <out.hex>]   (local RD Flow 64 64x64 sprite generator)
-              rd-sheet --down <png> --left <png> --up <png> --out <sheet.png>   (assembles a 23x4 engine hero sprite sheet from 64x64 keyframes)
+              rd-sheet --down <png> --left <png> --up <png> --out <sheet.png> [--attack-down <png> ...] [--cast-down <png> ...] [--jump-down <png> ...]   (assembles a 23x4 engine hero sprite sheet from 64x64 keyframes)
               preview [--root <dir>[,<dir>...]] [--port 7070] [--lan]   (local web dashboard: browse PNG sheets under the roots, play <name>.anim.json animations and engine hero sheets per direction, walk test, auto-refresh; --lan lets a phone on the same network connect)
               schema
             """.trimIndent()

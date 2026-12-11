@@ -74,7 +74,7 @@ class ExtractPaletteAndVerifyTests(unittest.TestCase):
 
 
 class AssembleHeroSheetTests(unittest.TestCase):
-    def test_assembles_23x4_sheet(self) -> None:
+    def test_assembles_23x4_sheet_with_no_horizontal_tears(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             p = Path(td)
             down = p / "down.png"
@@ -92,6 +92,54 @@ class AssembleHeroSheetTests(unittest.TestCase):
             self.assertEqual(sheet.mode, "RGBA")
             arr = np.asarray(sheet)
             self.assertEqual(set(np.unique(arr[:, :, 3]).tolist()), {0, 255})
+
+            # Every grounded cell (all except airborne jump col 19) must have zero interior horizontal tear rows.
+            for r in range(4):
+                for c in range(23):
+                    cell = arr[r * 64 : (r + 1) * 64, c * 64 : (c + 1) * 64, 3]
+                    ys = np.where(cell == 255)[0]
+                    self.assertGreater(len(ys), 0, f"empty cell ({r},{c})")
+                    if c != 19:
+                        ymin, ymax = int(ys.min()), int(ys.max())
+                        for y in range(ymin, ymax + 1):
+                            self.assertTrue(
+                                np.any(cell[y] == 255),
+                                f"horizontal tear gap at row y={y} in cell ({r},{c})",
+                            )
+
+    def test_optional_action_keyframes_override_attack_and_cast(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            down = p / "down.png"
+            left = p / "left.png"
+            up = p / "up.png"
+            atk = p / "atk.png"
+            cast = p / "cast.png"
+            out_base = p / "base.png"
+            out_hybrid = p / "hybrid.png"
+            for path in (down, left, up):
+                _make_sprite(box=(20, 18, 44, 60), color=(180, 60, 60, 255)).save(path)
+            _make_sprite(box=(16, 18, 48, 60), color=(60, 180, 220, 255)).save(atk)
+            _make_sprite(box=(22, 14, 42, 58), color=(220, 200, 60, 255)).save(cast)
+
+            assemble_hero_sheet.main(
+                ["--down", str(down), "--left", str(left), "--up", str(up), "--out", str(out_base)]
+            )
+            assemble_hero_sheet.main(
+                [
+                    "--down", str(down),
+                    "--left", str(left),
+                    "--up", str(up),
+                    "--attack-down", str(atk),
+                    "--cast-down", str(cast),
+                    "--out", str(out_hybrid),
+                ]
+            )
+            a_base = np.asarray(Image.open(out_base))
+            a_hyb = np.asarray(Image.open(out_hybrid))
+            # Attack col 7 and cast col 12 on row 0 differ when custom poses are supplied.
+            self.assertFalse(np.array_equal(a_base[:64, 7 * 64 : 8 * 64], a_hyb[:64, 7 * 64 : 8 * 64]))
+            self.assertFalse(np.array_equal(a_base[:64, 12 * 64 : 13 * 64], a_hyb[:64, 12 * 64 : 13 * 64]))
 
 
 class FakePipeline:
