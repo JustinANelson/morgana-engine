@@ -412,10 +412,10 @@ class MotionTest(unittest.TestCase):
         r = MotionRig(img, lab, "down", synthetic_poses(), attack="twin")
         frames = r.all_frames()
         att = frames["attack"]
-        body_top = io.bbox(img)[1]
-        # wind-up: both blades above the waist
+        # wind-up: the blades are raised from where they rest
+        rest = np.nonzero(frames["idle"][0].weapons[..., 3])[0].min()
         wy = np.nonzero(att[0].weapons[..., 3])[0]
-        self.assertLess(wy.min(), body_top + 25)
+        self.assertLess(wy.min(), rest - 2)
         before = [mf.image.copy() for mf in att]
         effects(r, Rig(img, lab, "down", attack="twin"), frames)
         for i in (1, 2):

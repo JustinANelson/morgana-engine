@@ -378,7 +378,25 @@ class MotionRig:
 
     # ------------------------------------------------------------------ layers
     def _build_layers(self) -> None:
-        img, lab = self.image, self.labels
+        img, lab = self.image, self.labels.copy()
+        # crumbs of a limb or weapon cut off from the rest (a pixel or two) stay with the body, or they would
+        # float away with the limb
+        from .rig import _components
+
+        for name in ("arm_l", "arm_r", "leg_l", "leg_r", "weapon_l", "weapon_r"):
+            m = lab == PART_IDS[name]
+            if m.any():
+                for comp in _components(m):
+                    if comp.sum() < 5:
+                        # join whichever other part the crumb touches most
+                        ring = np.zeros_like(comp)
+                        for dy in (-1, 0, 1):
+                            for dx in (-1, 0, 1):
+                                ring |= np.roll(np.roll(comp, dy, 0), dx, 1)
+                        ring &= ~comp & (img[..., 3] == 255) & (lab != PART_IDS[name])
+                        ids, counts = np.unique(lab[ring], return_counts=True)
+                        lab[comp] = int(ids[counts.argmax()]) if len(ids) else PART_IDS["torso"]
+        self.labels = lab
         self.sprites: dict[str, Sprite] = {}
         for name in ("head", "torso", "accessory"):
             m = lab == PART_IDS[name]
@@ -435,6 +453,8 @@ class MotionRig:
         if "torso" in self.sprites:
             layers.append((chest_d, "torso", self.sprites["torso"].place(hip0, hip0 + root_i, 0.0, lean)))
         head_off = np.round(self._delta(fr, "head"))
+        if key is not None:
+            head_off = head_off + np.asarray(key["body"], float)
         if "head" in self.sprites:
             layers.append((_d(fr, "head") + 0.5, "head", self.sprites["head"].place(hip0, hip0 + head_off, 0.0, lean)))
         if "accessory" in self.sprites:
@@ -474,20 +494,28 @@ class MotionRig:
                 th_l = _angle(c0 - b0)
                 keyed = key is not None and limb == "arm" and s in key
                 if keyed:
-                    hx, hy = key[s][0], key[s][1]
+                    # keyed hands slide rather than bend: drawn arms are a sleeve edge and a fist, which break apart
+                    # when turned far; the fist moves the whole offset, the sleeve half of it, the blade turns
+                    off = np.array([key[s][0], key[s][1]], float)
                     a1 = a0 + root_i
-                    pole = np.array([-1.0 if s == "l" else 1.0, 0.0])
-                    b1, c1k = _ik(a1, c0 + root_i + np.array([hx, hy], float),
-                                  float(np.linalg.norm(b0 - a0)), float(np.linalg.norm(c0 - b0)), b0 + root_i, pole)
-                    d1 = _wrap(_angle(b1 - a1) - th_u)
-                    s1 = float(np.linalg.norm(b1 - a1) / max(1e-6, np.linalg.norm(b0 - a0)))
-                    d2 = _wrap(_angle(c1k - b1) - th_l)
-                    s2 = float(np.linalg.norm(c1k - b1) / max(1e-6, np.linalg.norm(c0 - b0)))
+                    b1 = b0 + root_i + np.round(off / 2)
+                    c1k = c0 + root_i + off
+                    d1, s1, d2, s2 = 0.0, 1.0, 0.0, 1.0
                 v = (c0 - b0) * s2
                 c1 = b1 + np.array([math.cos(d2) * v[0] - math.sin(d2) * v[1], math.sin(d2) * v[0] + math.cos(d2) * v[1]])
                 if keyed:
                     c1 = c1k
-                if limb == "leg":
+                if limb == "leg" and key is not None:
+                    # a keyed move is done from a planted stance: the hips ride the body, the feet stay put
+                    a1 = a0 + np.asarray(key["body"], float)
+                    l1 = float(np.linalg.norm(b0 - a0))
+                    l2 = float(np.linalg.norm(c0 - b0))
+                    b1, c1 = _ik(a1, c0.copy(), l1, l2, b0 + np.asarray(key["body"], float), b0 - (a0 + c0) / 2)
+                    d1 = _wrap(_angle(b1 - a1) - th_u)
+                    s1 = float(np.linalg.norm(b1 - a1) / max(1e-6, l1))
+                    d2 = _wrap(_angle(c1 - b1) - th_l)
+                    s2 = float(np.linalg.norm(c1 - b1) / max(1e-6, l2))
+                elif limb == "leg":
                     # feet go where the poser puts its feet (planted feet stay planted): two-bone IK on the drawn
                     # (foreshortened) lengths, the knee bending to the poser's side
                     dz = self._delta(fr, n_end)
