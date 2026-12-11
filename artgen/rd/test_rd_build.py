@@ -424,6 +424,19 @@ class MotionTest(unittest.TestCase):
             self.assertGreater(int(over_body.sum()), 5, "the cut is drawn across the body")
         self.assertFalse(np.any(att[0].image != before[0]))
 
+    def test_smear_follows_the_blade_tip(self):
+        from rdbuild.motion import _sweep
+
+        out = np.zeros((64, 64, 4), np.uint8)
+        weapons = np.zeros_like(out)
+        g = (32.0, 32.0)
+        _sweep(out, weapons, (g, (32.0, 20.0)), (g, (20.0, 32.0)), 0, (250, 250, 250), (60, 240, 230), False)
+        ys, xs = np.nonzero(out[..., 3])
+        self.assertTrue(len(xs) > 8)
+        r = np.hypot(xs + 0.5 - 32, ys + 0.5 - 32)
+        self.assertTrue(np.all((r > 8) & (r < 13.5)), "the smear runs along the tip's arc")
+        self.assertTrue(np.all((xs <= 32) & (ys <= 32)), "and only through the quarter the blade turned through")
+
     def test_fill_gaps_closes_pockets_but_not_the_outside(self):
         from rdbuild.motion import fill_gaps
 

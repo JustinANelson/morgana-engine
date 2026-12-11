@@ -39,26 +39,49 @@ VIEW_GAIN = {"down": 1.8, "up": 1.8, "left": 1.0, "right": 1.0}
 # (plus the smear) carries the swing, so a weapon never leaves the fist it is drawn in
 ARM_GAIN = 0.45
 
-# Facing the viewer (or away), the poser's twin attack only turns the blades down beside the legs, which reads as
-# nothing at sprite size. These keys replace its arms in the attack: screen-space hand offsets from the keyframe
-# (pixels), blade directions (degrees from straight down, clockwise on screen, the smear convention), whether the
-# blade is in front of the body, upper-body offset, and the smears each cut leaves: a crescent from one point to
-# another (pixels from the hips) bulging toward a direction. "l"/"r" are screen sides.
-# Wind-up with both blades raised, a right cut across the front, a left cut back the other way (an X), recover.
-TWIN_FRONT = [
-    {"body": (0, 1), "l": (-2, -5, 150, True), "r": (2, -5, -150, True), "smears": []},
-    {"body": (-1, 1), "l": (-2, -5, 150, True), "r": (-5, 1, 50, True), "smears": [("r", (9, -19), (-11, 5), (1, 1))]},
-    {"body": (1, 1), "l": (5, 1, -50, True), "r": (-4, 1, 40, True), "smears": [("l", (-9, -19), (11, 5), (-1, 1))]},
-    {"body": (0, 0), "l": (-1, -1, 60, True), "r": (1, -1, -60, True), "smears": []},
+# The poser's twin attack does not read at sprite size (blades turn down beside the legs, arms fling off), so the
+# attack is keyed by hand in every view. Per frame: the upper-body offset; per screen side ("l"/"r") the hand's
+# offset from the keyframe (pixels), the blade's direction (degrees from straight down, clockwise on screen) and
+# whether the arm and blade are in front of the body; and "cut", the blades whose tip sweep leaves a smear (the
+# smear follows the tip from the previous frame to this one; +1/-1 forces the way round, 0 the shorter way).
+# Facing the viewer: wind-up with both blades raised, a right cut over to the left, a left cut back (an X), recover.
+TWIN_DOWN = [
+    {"body": (0, 1), "l": (-1, -6, 140, True), "r": (1, -6, -140, True), "cut": {}},
+    {"body": (-1, 1), "l": (-1, -6, 140, True), "r": (-5, -2, 55, True), "cut": {"r": 0}},
+    {"body": (1, 1), "l": (5, -2, -55, True), "r": (1, -1, -30, True), "cut": {"l": 0}},
+    {"body": (0, 0), "l": (-1, -1, 45, True), "r": (1, -1, -45, True), "cut": {}},
 ]
+# Facing left: both blades drawn back and up, the near blade slashes forward, the far one follows through, recover.
+TWIN_LEFT = [
+    {"body": (1, 0), "l": (3, -3, -150, True), "r": (3, -3, -150, False), "cut": {}},
+    {"body": (-1, 1), "l": (-5, -1, 85, True), "r": (3, -3, -150, False), "cut": {"l": 0}},
+    {"body": (-2, 1), "l": (-2, 1, 30, True), "r": (-5, -2, 100, True), "cut": {"r": 0}},
+    {"body": (0, 0), "l": (0, -1, 40, True), "r": (0, -1, 40, False), "cut": {}},
+]
+
+
+def _mirror(keys: list) -> list:
+    out = []
+    for k in keys:
+        m = {"body": (-k["body"][0], k["body"][1]), "cut": {("r" if sd == "l" else "l"): -sp for sd, sp in k["cut"].items()}}
+        for sd in ("l", "r"):
+            x, y, deg, front = k[sd]
+            m["r" if sd == "l" else "l"] = (-x, y, -deg, front)
+        out.append(m)
+    return out
+
+
+def _behind(keys: list) -> list:
+    # seen from behind, the cuts go away from the viewer: the arms and blades cross behind the body
+    return [dict(k, l=(*k["l"][:3], not k["cut"] and i in (0, len(keys) - 1)),
+                 r=(*k["r"][:3], not k["cut"] and i in (0, len(keys) - 1))) for i, k in enumerate(keys)]
+
+
 CHOREO = {
-    ("twin", "down"): {"attack": TWIN_FRONT},
-    # seen from behind the cuts go away from the viewer: the same keys with the blades behind the body
-    # (wider cuts, so their ends sweep out past the silhouette that hides the middle)
-    ("twin", "up"): {"attack": [dict(k, l=(*k["l"][:3], k is TWIN_FRONT[0] or k is TWIN_FRONT[3]),
-                                     r=(*k["r"][:3], k is TWIN_FRONT[0] or k is TWIN_FRONT[3]),
-                                     smears=[(sd, (p1[0] * 1.6, p1[1] * 1.1), (p2[0] * 1.6, p2[1] + 2), b)
-                                             for sd, p1, p2, b in k["smears"]]) for k in TWIN_FRONT]},
+    ("twin", "down"): {"attack": TWIN_DOWN},
+    ("twin", "up"): {"attack": _behind(TWIN_DOWN)},
+    ("twin", "left"): {"attack": TWIN_LEFT},
+    ("twin", "right"): {"attack": _mirror(TWIN_LEFT)},
 }
 
 
@@ -226,26 +249,6 @@ def _carry(p: np.ndarray, a0: np.ndarray, a1: np.ndarray, th0: float, dth: float
     return a1 + np.array([math.cos(th1) * u - math.sin(th1) * v, math.sin(th1) * u + math.cos(th1) * v])
 
 
-def _crescent(p1: np.ndarray, p2: np.ndarray, bulge: np.ndarray, curve: float = 0.75) -> tuple[float, float, tuple, float]:
-    """A smear arc from p1 to p2 bowing toward `bulge`: (start deg, end deg, centre, radius) in the smear
-    convention (degrees from straight down, clockwise)."""
-    d = p2 - p1
-    L = float(np.linalg.norm(d))
-    R = max(L / 2 + 0.5, L * curve)
-    h = math.sqrt(max(0.0, R * R - (L / 2) ** 2))
-    n = np.array([-d[1], d[0]]) / max(1e-6, L)
-    mid = (p1 + p2) / 2
-    centre = mid - n * h if float(n @ bulge) > 0 else mid + n * h
-
-    def ang(q: np.ndarray) -> float:
-        v = q - centre
-        return math.degrees(math.atan2(-v[0], v[1]))
-
-    a1 = ang(p1)
-    a2 = a1 + ((ang(p2) - a1 + 180) % 360 - 180)
-    return a1, a2, (float(centre[0]), float(centre[1])), R
-
-
 def _split(m: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Pixels of a limb mask nearer the upper segment (a-b) and the lower one (b-c), overlapping at the joint."""
     ys, xs = np.nonzero(m)
@@ -347,7 +350,7 @@ class MotionFrame:
     weapons: np.ndarray
     tips: dict = field(default_factory=dict)       # side -> (grip xy, tip xy) after posing
     lift: float = 0.0                              # how far the feet are off the ground (jump)
-    smears: list = field(default_factory=list)     # (side, start deg, end deg, pivot xy, radius) from choreography
+    smears: list = field(default_factory=list)     # keyed cuts: (side, spin, in front of the body)
 
 
 class MotionRig:
@@ -460,6 +463,8 @@ class MotionRig:
         if "accessory" in self.sprites:
             # a tail trails the body by a frame
             lag = np.round(self._delta(prev, "hip")) if prev is not None else root_i
+            if key is not None:
+                lag = root_i                                # a keyed move carries the tail with the body
             acc_d = chest_d - 3 if self.view != "up" else _d(fr, "head") + 1
             layers.append((acc_d, "accessory", self.sprites["accessory"].place(hip0, hip0 + lag)))
 
@@ -494,13 +499,15 @@ class MotionRig:
                 th_l = _angle(c0 - b0)
                 keyed = key is not None and limb == "arm" and s in key
                 if keyed:
-                    # keyed hands slide rather than bend: drawn arms are a sleeve edge and a fist, which break apart
-                    # when turned far; the fist moves the whole offset, the sleeve half of it, the blade turns
+                    # the forearm and fist slide whole to the keyed hand (a drawn fist breaks if it is turned far);
+                    # the sleeve swings and stretches from the shoulder to meet them
                     off = np.array([key[s][0], key[s][1]], float)
                     a1 = a0 + root_i
-                    b1 = b0 + root_i + np.round(off / 2)
+                    b1 = b0 + root_i + off
                     c1k = c0 + root_i + off
-                    d1, s1, d2, s2 = 0.0, 1.0, 0.0, 1.0
+                    d1 = _wrap(_angle(b1 - a1) - th_u)
+                    s1 = float(np.clip(np.linalg.norm(b1 - a1) / max(1e-6, np.linalg.norm(b0 - a0)), 0.6, 1.6))
+                    d2, s2 = 0.0, 1.0
                 v = (c0 - b0) * s2
                 c1 = b1 + np.array([math.cos(d2) * v[0] - math.sin(d2) * v[1], math.sin(d2) * v[0] + math.cos(d2) * v[1]])
                 if keyed:
@@ -534,7 +541,7 @@ class MotionRig:
                 du = _d(fr, n_mid) * 0.5 + _d(fr, n_root) * 0.5
                 dl = _d(fr, n_mid) * 0.5 + _d(fr, n_end) * 0.5
                 if keyed:
-                    du = dl = (1e3 - 1) if key[s][3] else chest_d + 0.2
+                    du = dl = (1e3 - 1) if key[s][3] else chest_d - 0.2
                 layers.append((du, f"{limb}_{s}_up", self.sprites[f"{limb}_{s}_up"].place(a0, a1, th_u, d1, s1)))
                 layers.append((dl + 0.01, f"{limb}_{s}_lo", self.sprites[f"{limb}_{s}_lo"].place(b0, b1, th_l, d2, s2)))
                 if limb == "arm" and f"weapon_{s}" in self.sprites:
@@ -561,11 +568,8 @@ class MotionRig:
                     t1 = _carry(t0, g0, g1, th_w, dw, sw)
                     tips[s] = (tuple(g1), tuple(t1))
                     layers.append((w_depth, f"weapon_{s}", w_img))
-                    if keyed:
-                        for side_s, p1, p2, bulge in key["smears"]:
-                            if side_s == s:
-                                smears.append((s, *_crescent(hip0 + root_i + np.asarray(p1, float),
-                                                             hip0 + root_i + np.asarray(p2, float), np.asarray(bulge, float))))
+                    if keyed and s in key["cut"]:
+                        smears.append((s, int(key["cut"][s]), bool(key[s][3])))
 
         out = np.zeros_like(self.image)
         is_weapon = np.zeros(out.shape[:2], bool)
@@ -601,7 +605,6 @@ class MotionRig:
         weapons = np.zeros_like(out)
         weapons[is_weapon] = out[is_weapon]
         lift = max(0.0, -float(root[1])) if state == "jump" else 0.0
-        smears = [(sd, a, b, (pv[0], pv[1] + fix), r) for sd, a, b, pv, r in smears] if state != "jump" else smears
         return MotionFrame(image=out, weapons=weapons, tips=tips, lift=lift, smears=smears)
 
     def clip(self, state: str) -> list[MotionFrame]:
@@ -621,6 +624,39 @@ def _down_angle(v: np.ndarray) -> float:
     return math.degrees(math.atan2(-v[0], v[1]))
 
 
+def _sweep(out: np.ndarray, weapons: np.ndarray, frm: tuple, to: tuple, spin: int, light, accent,
+           over: bool) -> None:
+    """A smear along the path the blade tip takes between two frames: the grip slides from one place to the other
+    while the blade turns from one direction to the other (`spin` +1/-1 picks the way round, 0 the shorter), and
+    the tip traces the arc. Bright at the leading edge, an accent band inside it, tapering toward the start."""
+    (g0, t0), (g1, t1) = (np.asarray(frm[0], float), np.asarray(frm[1], float)), \
+                         (np.asarray(to[0], float), np.asarray(to[1], float))
+    a0 = math.atan2(t0[1] - g0[1], t0[0] - g0[0])
+    a1 = math.atan2(t1[1] - g1[1], t1[0] - g1[0])
+    turn = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
+    if spin and np.sign(turn) != spin:
+        turn += 2 * math.pi * spin
+    r0, r1 = float(np.linalg.norm(t0 - g0)), float(np.linalg.norm(t1 - g1))
+    blade = weapons[..., 3] == 255
+    steps = max(8, int(abs(turn) * max(r0, r1) * 2 + np.linalg.norm(g1 - g0) * 2))
+    col, acc = (*light, 255), (*accent, 255)
+    for i in range(steps + 1):
+        t = i / steps
+        if t < 0.12:
+            continue                                         # the trail starts a little after the old blade
+        g = g0 + (g1 - g0) * t
+        a = a0 + turn * t
+        r = r0 + (r1 - r0) * t
+        bands = ((0, col), (1, acc)) if t > 0.4 else ((0, col),)
+        if t > 0.7:
+            bands += ((2, acc),)
+        for k, c in bands:
+            x = int(round(g[0] + math.cos(a) * (r - k) - 0.5))
+            y = int(round(g[1] + math.sin(a) * (r - k) - 0.5))
+            if 0 <= x < out.shape[1] and 0 <= y < out.shape[0] and not blade[y, x] and (over or out[y, x, 3] == 0):
+                out[y, x] = c
+
+
 def effects(rig: "MotionRig", fx, frames: dict[str, list[MotionFrame]]) -> None:
     """Draws the clip effects onto posed frames in place: blade smears on the attack (on the weapon layer too, so a
     split weapon carries its own smear), the cast ring, the harvest glint, the jump shadow and landing dust, the hurt
@@ -629,32 +665,27 @@ def effects(rig: "MotionRig", fx, frames: dict[str, list[MotionFrame]]) -> None:
 
     empty = Frame()
     att = frames.get("attack", [])
+    keyed = any(m.smears for m in att)
     for i, mf in enumerate(att):
-        if mf.smears:
-            for s, start, end, pivot, radius in mf.smears:
+        prev = att[i - 1] if i else None
+        if prev is None:
+            continue
+        if keyed:
+            cuts = mf.smears
+        else:
+            cuts = []
+            for s, (g1, t1) in mf.tips.items():
+                if s in prev.tips:
+                    g0, t0 = prev.tips[s]
+                    turn = (_down_angle(np.subtract(t1, g1)) - _down_angle(np.subtract(t0, g0)) + 180) % 360 - 180
+                    if abs(turn) >= 35:
+                        cuts.append((s, 0, False))
+        for s, spin, over in cuts:
+            if s in prev.tips and s in mf.tips:
                 before = mf.image.copy()
-                front = rig.view == "down"          # seen from behind, the cut passes behind the body
-                fx._fx_smear(mf.image, empty, s, start, end, pivot, radius, thick=2, over=front)
+                _sweep(mf.image, mf.weapons, prev.tips[s], mf.tips[s], spin, fx.light, fx.accent, over)
                 new = np.any(mf.image != before, axis=-1)
                 mf.weapons[new] = mf.image[new]
-            continue
-        prev = att[i - 1] if i else None
-        if prev is None or any(m.smears for m in att):
-            continue
-        for s, (g1, t1) in mf.tips.items():
-            if s not in prev.tips:
-                continue
-            g0, t0 = prev.tips[s]
-            a0 = _down_angle(np.subtract(t0, g0))
-            a1 = _down_angle(np.subtract(t1, g1))
-            sweep = (a1 - a0 + 180) % 360 - 180
-            if abs(sweep) < 35:
-                continue
-            radius = float(np.linalg.norm(np.subtract(t1, g1)))
-            before = mf.image.copy()
-            fx._fx_smear(mf.image, empty, s, a1 - sweep, a1 - 6 * np.sign(sweep), g1, radius, thick=2)
-            new = np.any(mf.image != before, axis=-1)
-            mf.weapons[new] = mf.image[new]
     for i, mf in enumerate(frames.get("cast", [])):
         if i:
             fx._fx_ring(mf.image, empty, i)
