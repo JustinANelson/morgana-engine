@@ -23,7 +23,7 @@ ACTION_RANGES = {
 }
 
 
-def remove_orphan_pixels(arr: np.ndarray, min_component: int = 3) -> np.ndarray:
+def remove_orphan_pixels(arr: np.ndarray, min_component: int = 5) -> np.ndarray:
     """Drop isolated opaque 4-connected components smaller than min_component."""
     out = arr.copy()
     opaque = out[:, :, 3] >= 128
@@ -97,6 +97,34 @@ def stabilize_grounding(
     return shifted
 
 
+def _extra_components(cell: np.ndarray, min_size: int = 10) -> list[int]:
+    """Return sizes of secondary 4-connected opaque components >= min_size."""
+    op = cell[:, :, 3] == 255
+    h, w = op.shape
+    vis = np.zeros((h, w), dtype=bool)
+    sizes: list[int] = []
+    for y in range(h):
+        for x in range(w):
+            if not op[y, x] or vis[y, x]:
+                continue
+            count = 0
+            q: deque[tuple[int, int]] = deque([(y, x)])
+            vis[y, x] = True
+            while q:
+                cy, cx = q.popleft()
+                count += 1
+                for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    ny, nx = cy + dy, cx + dx
+                    if 0 <= ny < h and 0 <= nx < w and op[ny, nx] and not vis[ny, nx]:
+                        vis[ny, nx] = True
+                        q.append((ny, nx))
+            sizes.append(count)
+    if len(sizes) <= 1:
+        return []
+    sizes.sort(reverse=True)
+    return [s for s in sizes[1:] if s >= min_size]
+
+
 def analyze_sheet_coherence(
     sheet: Image.Image,
     palette: Optional[np.ndarray] = None,
@@ -124,6 +152,7 @@ def analyze_sheet_coherence(
     row_heights: list[list[int]] = [[] for _ in range(ROWS)]
     action_diffs: dict[str, list[float]] = {k: [] for k in ACTION_RANGES}
     bad_palette_cells: list[tuple[int, int]] = []
+    disconnected_cells: list[tuple[int, int, list[int]]] = []
 
     for r in range(ROWS):
         cells_r: list[np.ndarray] = []
@@ -137,6 +166,9 @@ def analyze_sheet_coherence(
             h = int(ys.max() - ys.min() + 1)
             if c != 19:
                 row_heights[r].append(h)
+                extra = _extra_components(cell, min_size=10)
+                if extra:
+                    disconnected_cells.append((r, c, extra))
 
             if allowed is not None:
                 uniq = np.unique(cell[cell[:, :, 3] == 255][:, :3], axis=0)
@@ -152,6 +184,8 @@ def analyze_sheet_coherence(
 
     if bad_palette_cells:
         errors.append(f"{len(bad_palette_cells)} cell(s) contain colours outside locked palette: {bad_palette_cells[:6]}")
+    if disconnected_cells:
+        errors.append(f"{len(disconnected_cells)} cell(s) have disconnected limb(s): {disconnected_cells[:6]}")
 
     height_ranges = [int(max(hs) - min(hs)) if hs else 0 for hs in row_heights]
     for r, hr in enumerate(height_ranges):

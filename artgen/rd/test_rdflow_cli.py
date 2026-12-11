@@ -255,6 +255,16 @@ class Img2ImgPolishAndAsepriteTests(unittest.TestCase):
         rep = sheet_polish.analyze_sheet_coherence(sheet)
         self.assertTrue(rep["ok"], rep["errors"])
 
+    def test_analyze_sheet_coherence_flags_disconnected_limb(self) -> None:
+        sprite = np.asarray(_make_sprite(box=(20, 18, 44, 60)), dtype=np.uint8)
+        sheet = assemble_hero_sheet.assemble_sheet(sprite, sprite, sprite)
+        arr = np.asarray(sheet, dtype=np.uint8).copy()
+        # Add a 16px detached island in row 0 col 7 (attack frame 1)
+        arr[10:14, 7 * 64 + 10 : 7 * 64 + 14] = (200, 50, 50, 255)
+        rep = sheet_polish.analyze_sheet_coherence(Image.fromarray(arr, mode="RGBA"))
+        self.assertFalse(rep["ok"])
+        self.assertTrue(any("disconnected limb" in e for e in rep["errors"]))
+
     def test_aseprite_round_trip_when_installed(self) -> None:
         exe = aseprite_bridge.resolve_aseprite()
         if exe is None:

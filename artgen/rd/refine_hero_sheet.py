@@ -70,9 +70,10 @@ def _assemble_grid(grid: list[list[Image.Image]]) -> Image.Image:
 def _polish_cell(img: Image.Image, col: int, *, clean_orphans: bool) -> Image.Image:
     arr = np.asarray(img.convert("RGBA"), dtype=np.uint8)
     if clean_orphans:
-        arr = remove_orphan_pixels(arr, min_component=3)
-    # Preserve jump apex vertical lift (col 19) while stabilizing grounded frames to y=60.
-    arr = stabilize_grounding(arr, target_bottom_y=60, target_center_x=None, preserve_y=(col == 19))
+        arr = remove_orphan_pixels(arr, min_component=5)
+    # Preserve jump apex vertical lift (col 19); give walk passing frames (3, 5) a subtle +1px bob.
+    target_y = 59 if col in (3, 5) else 60
+    arr = stabilize_grounding(arr, target_bottom_y=target_y, target_center_x=None, preserve_y=(col == 19))
     return Image.fromarray(arr, mode="RGBA")
 
 
@@ -110,6 +111,7 @@ def refine_sheet(
             seed=seed,
             shared_noise=True,
             palette=None,
+            preserve_interior_alpha=True,
             steps=steps,
             guidance=guidance,
             batch_size=1,
@@ -139,6 +141,7 @@ def refine_sheet(
                 seed=seed + r * 100,
                 shared_noise=True,
                 palette=palette,
+                preserve_interior_alpha=True,
                 steps=steps,
                 guidance=guidance,
                 batch_size=batch_size,
@@ -225,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
             seed=args.seed,
             shared_noise=False,
             palette=palette,
+            preserve_interior_alpha=True,
             steps=args.steps,
             guidance=args.guidance,
             batch_size=1,

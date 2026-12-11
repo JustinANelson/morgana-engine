@@ -33,6 +33,19 @@ def to_model(rgba: np.ndarray, device: torch.device | str) -> torch.Tensor:
     return t[0] if single else t
 
 
+def _interior_solid_mask(guide_np: np.ndarray) -> np.ndarray:
+    """Opaque pixels with at least 3 opaque 4-neighbors (protects limb/torso/neck interiors from cuts)."""
+    op = (guide_np[:, :, :, 3] >= 128).astype(np.int32)
+    padded = np.pad(op, ((0, 0), (1, 1), (1, 1)), mode="constant", constant_values=0)
+    neighbors = (
+        padded[:, :-2, 1:-1]
+        + padded[:, 2:, 1:-1]
+        + padded[:, 1:-1, :-2]
+        + padded[:, 1:-1, 2:]
+    )
+    return (op == 1) & (neighbors >= 3)
+
+
 def _sample_chunk(
     pipe,
     guide_chunk: list[Image.Image],
@@ -45,6 +58,7 @@ def _sample_chunk(
     transparent: bool,
     palette: Optional[np.ndarray],
     keep_masks: Optional[np.ndarray],
+    preserve_interior_alpha: bool,
     steps: int,
     guidance: float,
     shift: float = 3.0,
@@ -107,6 +121,11 @@ def _sample_chunk(
         if keep_masks is not None
         else None
     )
+    solid_t = (
+        torch.from_numpy(_interior_solid_mask(guide_np)).to(dev)
+        if preserve_interior_alpha
+        else None
+    )
 
     feats = None
     x_hat = x_guide
@@ -153,6 +172,8 @@ def _sample_chunk(
                 def expected(f):
                     lg = pipe.model.pointer_logits(f, pal["rgb"], pal["valid"], pal["ramp"], pal["level"])
                     lg[..., 1:] = lg[..., 1:].masked_fill(~pal["valid"].any(1)[:, None, None], float("-inf"))
+                    if solid_t is not None:
+                        lg[..., 0] = lg[..., 0].masked_fill(solid_t.view(B, n * n), float("-inf"))
                     p = lg.softmax(-1)
                     return p, (p @ Xpal).view(B, n, n, 4)
 
@@ -168,6 +189,8 @@ def _sample_chunk(
 
             sc = x_hat
             x = x + (t2 - t) * (x_hat - x) / (1.0 - t).clamp_min(1e-4)
+            if solid_t is not None:
+                x[..., 3] = torch.where(solid_t, x[..., 3].clamp_min(0.5), x[..., 3])
             if keep_t is not None:
                 x_clamp = t2 * x_guide + (1.0 - t2) * noise
                 x = torch.where(keep_t[..., None], x_clamp, x)
@@ -182,6 +205,8 @@ def _sample_chunk(
         else:
             logits = pipe.model.pointer_logits(feats, pal["rgb"], pal["valid"], pal["ramp"], pal["level"])
             logits[..., 1:] = logits[..., 1:].masked_fill(~pal["valid"].any(1)[:, None, None], float("-inf"))
+            if solid_t is not None:
+                logits[..., 0] = logits[..., 0].masked_fill(solid_t.view(B, n * n), float("-inf"))
             tokens = logits.argmax(-1).view(B, n, n)
 
     pal_cpu = pal["rgb"].cpu().numpy()
@@ -207,6 +232,7 @@ def sample_img2img(
     transparent: bool = True,
     palette: Optional[np.ndarray] = None,
     mask: Optional[np.ndarray] = None,
+    preserve_interior_alpha: bool = False,
     steps: int = 16,
     guidance: float = 4.0,
     batch_size: int = 4,
@@ -252,6 +278,7 @@ def sample_img2img(
                 transparent=transparent,
                 palette=palette,
                 keep_masks=chunk_mask,
+                preserve_interior_alpha=preserve_interior_alpha,
                 steps=steps,
                 guidance=guidance,
             )
