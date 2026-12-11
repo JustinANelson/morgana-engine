@@ -17,7 +17,10 @@ if str(RD_DIR) not in sys.path:
     sys.path.insert(0, str(RD_DIR))
 
 import assemble_hero_sheet  # noqa: E402
+import aseprite_bridge  # noqa: E402
 import rdflow_cli  # noqa: E402
+import rdflow_img2img  # noqa: E402
+import sheet_polish  # noqa: E402
 
 
 def _make_sprite(
@@ -220,6 +223,55 @@ class BatchCliTests(unittest.TestCase):
             self.assertEqual(FakePipeline.load_calls, 1)
             self.assertTrue((p / "o1" / "a_sheet.png").is_file())
             self.assertTrue((p / "o2" / "b_sheet.png").is_file())
+
+
+class Img2ImgPolishAndAsepriteTests(unittest.TestCase):
+    def test_to_model_and_from_model_round_trip(self) -> None:
+        rdflow_cli._ensure_rdflow_on_path()
+        from rdflow.flow import from_model, oklab_to_srgb
+
+        arr = np.zeros((64, 64, 4), dtype=np.uint8)
+        arr[20:30, 20:30] = (180, 90, 60, 255)
+        x = rdflow_img2img.to_model(arr, "cpu")
+        lab, op = from_model(x)
+        self.assertTrue(bool(op[25, 25].item()))
+        self.assertFalse(bool(op[5, 5].item()))
+        rgb = oklab_to_srgb(lab).numpy()
+        self.assertTrue(np.allclose(rgb[25, 25], [180, 90, 60], atol=2))
+
+    def test_remove_orphan_pixels_drops_isolated_speckles(self) -> None:
+        arr = np.zeros((64, 64, 4), dtype=np.uint8)
+        arr[20:40, 20:40] = (120, 120, 180, 255)
+        arr[5, 5] = (255, 0, 0, 255)  # 1px orphan
+        arr[6, 10:12] = (255, 0, 0, 255)  # 2px orphan
+        cleaned = sheet_polish.remove_orphan_pixels(arr, min_component=3)
+        self.assertEqual(cleaned[5, 5, 3], 0)
+        self.assertEqual(cleaned[6, 10, 3], 0)
+        self.assertEqual(cleaned[25, 25, 3], 255)
+
+    def test_analyze_sheet_coherence_reports_ok_on_valid_sheet(self) -> None:
+        sprite = np.asarray(_make_sprite(box=(20, 18, 44, 60)), dtype=np.uint8)
+        sheet = assemble_hero_sheet.assemble_sheet(sprite, sprite, sprite)
+        rep = sheet_polish.analyze_sheet_coherence(sheet)
+        self.assertTrue(rep["ok"], rep["errors"])
+
+    def test_aseprite_round_trip_when_installed(self) -> None:
+        exe = aseprite_bridge.resolve_aseprite()
+        if exe is None:
+            self.skipTest("aseprite.exe not installed")
+        sprite = np.asarray(_make_sprite(box=(20, 18, 44, 60)), dtype=np.uint8)
+        sheet = assemble_hero_sheet.assemble_sheet(sprite, sprite, sprite)
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            in_png = p / "in.png"
+            ase = p / "out.aseprite"
+            out_png = p / "roundtrip.png"
+            sheet.save(in_png)
+            aseprite_bridge.export_to_aseprite(in_png, ase, aseprite_exe=exe)
+            self.assertTrue(ase.is_file())
+            aseprite_bridge.import_from_aseprite(ase, out_png, aseprite_exe=exe)
+            with Image.open(out_png) as rt:
+                self.assertEqual(rt.size, (1472, 256))
 
 
 if __name__ == "__main__":

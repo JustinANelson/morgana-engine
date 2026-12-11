@@ -274,6 +274,10 @@ def _run_job(pipe: Any, job: dict[str, Any], base_dir: Path | None = None) -> tu
     guidance = float(job.get("guidance", 4.0))
     prefix = str(job.get("prefix", "sprite"))
     out_dir = Path(str(job.get("out", "./generated_sprites")))
+    init_image_arg = str(job.get("init_image", "") or "")
+    mask_arg = str(job.get("mask", "") or "")
+    strength = float(job.get("strength", 0.48))
+    shared_noise = bool(job.get("shared_noise", False))
 
     align_opt = job.get("align")
     do_align = transparent if align_opt is None else bool(align_opt)
@@ -283,15 +287,42 @@ def _run_job(pipe: Any, job: dict[str, Any], base_dir: Path | None = None) -> tu
     do_sheet = bool(job.get("sheet", False))
     scale = int(job.get("scale", 4))
 
-    images = pipe(
-        caption,
-        n=num,
-        seed=seed,
-        transparent=transparent,
-        palette=palette,
-        steps=steps,
-        guidance=guidance,
-    )
+    if init_image_arg:
+        import numpy as np
+        from PIL import Image
+        from rdflow_img2img import sample_img2img
+
+        init_path = _resolve_input_path(init_image_arg, base_dir)
+        guide_img = Image.open(init_path).convert("RGBA")
+        mask_arr = None
+        if mask_arg:
+            m_path = _resolve_input_path(mask_arg, base_dir)
+            m_img = Image.open(m_path).convert("RGBA")
+            mask_arr = np.asarray(m_img, dtype=np.uint8)[:, :, 3] >= 128
+        images = sample_img2img(
+            pipe,
+            [guide_img] * num,
+            caption,
+            strength=strength,
+            seed=seed,
+            shared_noise=shared_noise,
+            transparent=transparent,
+            palette=palette,
+            mask=mask_arr,
+            steps=steps,
+            guidance=guidance,
+            batch_size=min(4, max(1, num)),
+        )
+    else:
+        images = pipe(
+            caption,
+            n=num,
+            seed=seed,
+            transparent=transparent,
+            palette=palette,
+            steps=steps,
+            guidance=guidance,
+        )
 
     out_dir.mkdir(parents=True, exist_ok=True)
     saved: list[Path] = []
@@ -455,6 +486,27 @@ def build_parser() -> argparse.ArgumentParser:
         default=4.0,
         help="Classifier-free guidance scale (default: 4.0).",
     )
+    parser.add_argument(
+        "--init-image",
+        default="",
+        help="Optional 64x64 guide PNG for SDEdit img2img refinement.",
+    )
+    parser.add_argument(
+        "--strength",
+        type=float,
+        default=0.48,
+        help="Img2img noise strength 0.0..1.0 when --init-image is used (default: 0.48).",
+    )
+    parser.add_argument(
+        "--mask",
+        default="",
+        help="Optional 64x64 RGBA mask PNG (opaque pixels stay locked to --init-image).",
+    )
+    parser.add_argument(
+        "--shared-noise",
+        action="store_true",
+        help="Share base noise across candidates in --init-image mode.",
+    )
     return parser
 
 
@@ -525,6 +577,10 @@ def main(argv: list[str] | None = None) -> int:
             "verify": args.verify,
             "steps": args.steps,
             "guidance": args.guidance,
+            "init_image": args.init_image,
+            "strength": args.strength,
+            "mask": args.mask,
+            "shared_noise": args.shared_noise,
         }
         _, errs = _run_job(pipe, job)
         total_errors += errs
