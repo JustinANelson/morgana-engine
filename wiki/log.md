@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+* **Feature** - **Local RD Flow 64 integration (`artgen rd`, `artgen rd-sheet`) in `:artgen`** (`artgen`): added `RdFlowRunner`, `artgen/rd/rdflow_cli.py`, `artgen/rd/assemble_hero_sheet.py`, and `artgen/rd/test_rdflow_cli.py` so `:artgen` directly invokes the local `rd-flow-64/.venv` for `64 x 64` RGBA sprite generation, palette extraction/locking, batch manifests, contact sheets, and `23 x 4` hero sheet assembly. Tests: `RdFlowRunnerTest`, `test_rdflow_cli.py`.
 * **Feature** - **Spec-driven `icons`, `vfx`, `objects`, `monsters`, `batch`, `--update-ui-heights`, and `HeroGearKind.AXE` in `:artgen`** (`artgen`): added `HeroGearKind.AXE` to `HeroSpec`/`HeroRenderer`, declarative JSON spec commands (`icons`, `vfx`, `objects`, `monsters`, `batch`), frame caching in `ObjectSpriteRenderer`/`MonsterSheetRenderer`, and `GameJsonUiHeightsUpdater` (`--update-ui-heights`) with `@TempDir` unit tests (`IconRendererTest`, `VfxRendererTest`, `ObjectSpriteRendererTest`, `MonsterSheetRendererTest`, `ArtGenBatchAndUiHeightsTest`). Also fixed `LuaPluginSeamsTest` initial attack cooldown setup and removed experimental `tools/sprite-tools/` and its wiki reference. Tests: `:artgen:test`, `:script-luak:test`, `check`.
 
 ## 2026-12-09

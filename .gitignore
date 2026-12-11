@@ -69,3 +69,7 @@ TREVANA_OPS.md
 
 # One-time login tickets (see wiki/server/dev_login.md), wherever the data folder is.
 dev-tickets/
+
+# Local RD Flow 64 runtime & generated sprite outputs
+artgen/rd/rd-flow-64/
+artgen/rd/generated_sprites/

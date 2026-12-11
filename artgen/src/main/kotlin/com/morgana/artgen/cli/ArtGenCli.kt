@@ -2,6 +2,7 @@ package com.morgana.artgen.cli
 
 import com.morgana.artgen.NamedTile
 import com.morgana.artgen.TileImage
+import com.morgana.artgen.rd.RdFlowRunner
 import com.morgana.artgen.sprite.PaperDollProportions
 import com.morgana.artgen.autotile.AutotileGenerator
 import com.morgana.artgen.autotile.AutotileMode
@@ -614,6 +615,8 @@ object ArtGenCli {
                     }
                     0
                 }
+                "rd" -> RdFlowRunner.run("rdflow_cli.py", args.drop(1), out, err)
+                "rd-sheet" -> RdFlowRunner.run("assemble_hero_sheet.py", args.drop(1), out, err)
                 else -> {
                     err.println("Unknown command: $cmd")
                     printUsage(err)
@@ -730,6 +733,8 @@ object ArtGenCli {
               objects --spec <object spec.json> --game <game folder> [--update-ui-heights]   (draws 23x4 world-object sprite sheets to assets/sprites/<id>.png)
               monsters --spec <monster spec.json> --game <game folder> [--update-ui-heights]   (draws 23x4 monster sprite sheets to assets/sprites/<id>.png)
               batch --manifest <manifest.json> --game <game folder> [--update-ui-heights]   (runs tilesets, heroes, monsters, objects, icons, and vfx in one invocation)
+              rd "<caption...>" [--batch <manifest.json>] [--palette <file|hexes>] [--sheet] [--extract-palette <in.png> <out.hex>]   (local RD Flow 64 64x64 sprite generator)
+              rd-sheet --down <png> --left <png> --up <png> --out <sheet.png>   (assembles a 23x4 engine hero sprite sheet from 64x64 keyframes)
               preview [--root <dir>[,<dir>...]] [--port 7070] [--lan]   (local web dashboard: browse PNG sheets under the roots, play <name>.anim.json animations and engine hero sheets per direction, walk test, auto-refresh; --lan lets a phone on the same network connect)
               schema
             """.trimIndent()
