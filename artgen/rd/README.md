@@ -72,7 +72,7 @@ art-src/rd/<name>/poses.json` writes where the poser puts every joint in every f
 keyframe's own pixels to follow it (legs split at the knee, arms at the elbow, two-bone IK so planted feet stay
 planted, body bob and lean, a one-frame lag on accessories, weapons aimed along the poser's grip, contours where
 limbs cross, small tears closed). Only the poser's changes from its idle frame are applied, so the drawn stance is
-kept. Front and back steps are exaggerated 1.8x (`VIEW_GAIN`) because the poser's stride there is toward the viewer.
+kept. Front and back steps are exaggerated 1.8x (`VIEW_GAIN`) because the poser's stride there is toward the viewer. Arms follow the poser at 45% (`ARM_GAIN`) and each blade turns about its own grip pixel, so weapons stay in the fists; outside the jump the lower foot is held on the ground line, so lunges toward or away from the viewer do not read as hops.
 
 Outputs an asset may name in `output`: `spriteId` (`assets/sprites/<id>.png`), `paperdolls.weapon` (weapons split
 onto their own paperdoll sheet), `hidePaperdolls` (writes a transparent `paperdolls/<id>_b<spriteId>.png` so gear

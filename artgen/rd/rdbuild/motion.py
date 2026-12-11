@@ -35,6 +35,9 @@ SCALE_MIN = 0.05       # foreshortening below which a segment keeps its length
 OVERLAP = 2.0          # pixels each segment reaches past its joint, so bends do not tear
 # the poser's front and back steps are small (the stride is toward the viewer); exaggerate their foreshortening
 VIEW_GAIN = {"down": 1.8, "up": 1.8, "left": 1.0, "right": 1.0}
+# drawn arms are short and mostly inside the sleeves: they follow the poser only partly, and the blade's own turn
+# (plus the smear) carries the swing, so a weapon never leaves the fist it is drawn in
+ARM_GAIN = 0.45
 
 
 # ------------------------------------------------------------------------------------------------------- poses
@@ -159,10 +162,11 @@ class Sprite:
             self._big = _scale2x(_scale2x(_scale2x(self.arr)))
         return self._big
 
-    def place(self, a0: np.ndarray, a1: np.ndarray, th0: float = 0.0, dth: float = 0.0, s: float = 1.0) -> np.ndarray:
+    def place(self, a0: np.ndarray, a1: np.ndarray, th0: float = 0.0, dth: float = 0.0, s: float = 1.0,
+              exact: bool = False) -> np.ndarray:
         """Move point a0 to a1, turning by dth (radians, clockwise on screen) and stretching by s along direction th0."""
         h, w = self.arr.shape[:2]
-        if abs(math.degrees(dth)) < ROT_MIN and abs(s - 1) < SCALE_MIN:
+        if not exact and abs(math.degrees(dth)) < ROT_MIN and abs(s - 1) < SCALE_MIN:
             dx, dy = (int(round(v)) for v in (a1 - a0))
             out = np.zeros_like(self.arr)
             ys, xs = np.nonzero(self.arr[..., 3])
@@ -188,6 +192,16 @@ class Sprite:
         out = np.zeros_like(self.arr)
         out[inside] = self.big[by[inside], bx[inside]]
         return binarize(out)
+
+
+def _carry(p: np.ndarray, a0: np.ndarray, a1: np.ndarray, th0: float, dth: float, s: float) -> np.ndarray:
+    """Where Sprite.place(a0, a1, th0, dth, s) puts point p."""
+    th1 = th0 + dth
+    d = p - a0
+    u = math.cos(th0) * d[0] + math.sin(th0) * d[1]
+    v = -math.sin(th0) * d[0] + math.cos(th0) * d[1]
+    u *= s
+    return a1 + np.array([math.cos(th1) * u - math.sin(th1) * v, math.sin(th1) * u + math.cos(th1) * v])
 
 
 def _split(m: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -382,6 +396,7 @@ class MotionRig:
             layers.append((acc_d, "accessory", self.sprites["accessory"].place(hip0, hip0 + lag)))
 
         tips: dict = {}
+        feet_dy: list[float] = []
         for limb in ("leg", "arm"):
             joints = self.j.get("legs" if limb == "leg" else "arms", {})
             for s, jj in joints.items():
@@ -395,10 +410,16 @@ class MotionRig:
                 rel = self._delta(fr, n_root) - self._delta(fr, "hip")
                 a1 = a0 + (root + rel if limb == "leg" else root_i + rel)
                 d1, s1 = self._seg(fr, n_root, n_mid)
+                if limb == "arm":
+                    rel = rel * ARM_GAIN
+                    a1 = a0 + root_i + rel
+                    d1, s1 = d1 * ARM_GAIN, 1.0 + (s1 - 1.0) * ARM_GAIN
                 th_u = _angle(b0 - a0)
                 v = (b0 - a0) * s1
                 b1 = a1 + np.array([math.cos(d1) * v[0] - math.sin(d1) * v[1], math.sin(d1) * v[0] + math.cos(d1) * v[1]])
                 d2, s2 = self._seg(fr, n_mid, n_end)
+                if limb == "arm":
+                    d2, s2 = d2 * ARM_GAIN, 1.0 + (s2 - 1.0) * ARM_GAIN
                 th_l = _angle(c0 - b0)
                 v = (c0 - b0) * s2
                 c1 = b1 + np.array([math.cos(d2) * v[0] - math.sin(d2) * v[1], math.sin(d2) * v[0] + math.cos(d2) * v[1]])
@@ -413,6 +434,7 @@ class MotionRig:
                     l2 = float(np.linalg.norm(c0 - b0)) * s2
                     knee_pole = _p(fr, n_mid) - (_p(fr, n_root) + _p(fr, n_end)) / 2
                     b1, c1 = _ik(a1, target, l1, l2, b1, knee_pole)
+                    feet_dy.append(float(c1[1] - c0[1]))
                     d1 = _wrap(_angle(b1 - a1) - th_u)
                     s1 = float(np.linalg.norm(b1 - a1) / max(1e-6, np.linalg.norm(b0 - a0)))
                     d2 = _wrap(_angle(c1 - b1) - th_l)
@@ -426,15 +448,18 @@ class MotionRig:
                     dw, sw = self._seg(fr, n_end, tip_name)
                     wl = self.sprites[f"weapon_{s}"]
                     wy, wx = np.nonzero(wl.arr[..., 3])
-                    g0 = c0  # the hand holds the grip
+                    # the grip is the blade's own pixel nearest the hand; it goes wherever the forearm carries it,
+                    # so the hilt stays in the fist however far the blade turns
+                    near = int(((wx + 0.5 - c0[0]) ** 2 + (wy + 0.5 - c0[1]) ** 2).argmin())
+                    g0 = np.array([wx[near] + 0.5, wy[near] + 0.5])
+                    g1 = _carry(g0, b0, b1, th_l, d2, s2)
                     far = int(((wx + 0.5 - g0[0]) ** 2 + (wy + 0.5 - g0[1]) ** 2).argmax())
                     t0 = np.array([wx[far] + 0.5, wy[far] + 0.5])
                     th_w = _angle(t0 - g0)
                     sw = float(np.clip(sw, 0.5, 1.15))
-                    w_img = wl.place(g0, c1, th_w, dw, sw)
-                    vt = (t0 - g0) * sw
-                    t1 = c1 + np.array([math.cos(dw) * vt[0] - math.sin(dw) * vt[1], math.sin(dw) * vt[0] + math.cos(dw) * vt[1]])
-                    tips[s] = (tuple(c1), tuple(t1))
+                    w_img = wl.place(g0, g1, th_w, dw, sw, exact=True)
+                    t1 = _carry(t0, g0, g1, th_w, dw, sw)
+                    tips[s] = (tuple(g1), tuple(t1))
                     layers.append((_d(fr, tip_name) * 0.5 + _d(fr, n_end) * 0.5 + 0.02, f"weapon_{s}", w_img))
 
         out = np.zeros_like(self.image)
@@ -455,6 +480,18 @@ class MotionRig:
             owner[m] = name
             is_weapon[m] = name.startswith("weapon_")
         out = fill_gaps(out)
+        if state != "jump":
+            # a lunge toward or away from the viewer moves the poser's feet up or down the screen with the body; in a
+            # sprite that reads as hopping, so the lower foot is put back on the ground line
+            fix = -int(round(max(feet_dy))) if feet_dy else 0
+            if fix:
+                out = np.roll(out, fix, axis=0)
+                if fix > 0:
+                    out[:fix] = 0
+                else:
+                    out[fix:] = 0
+                is_weapon = np.roll(is_weapon, fix, axis=0)
+                tips = {k: ((g[0], g[1] + fix), (t[0], t[1] + fix)) for k, (g, t) in tips.items()}
         weapons = np.zeros_like(out)
         weapons[is_weapon] = out[is_weapon]
         lift = max(0.0, -float(root[1])) if state == "jump" else 0.0

@@ -373,6 +373,37 @@ class MotionTest(unittest.TestCase):
             self.assertTrue(np.array_equal(mf.weapons[wm], mf.image[wm]))
         self.assertFalse(np.array_equal(att[0].weapons, att[3].weapons))
 
+    def test_a_lunge_up_the_screen_keeps_the_feet_on_the_ground(self):
+        from rdbuild.motion import MotionRig
+
+        poses = synthetic_poses()
+        for fr in poses["rows"]["up"]["attack"]:
+            for v in fr.values():
+                v[1] -= 5                                  # the whole poser moves up the screen (away from us)
+        img = figure("front")
+        r = MotionRig(img, auto_parts(img, "up"), "up", poses)
+        lab = auto_parts(img, "up")
+        body0 = img.copy()
+        body0[np.isin(lab, [PART_IDS["weapon_l"], PART_IDS["weapon_r"]])] = 0
+        ground = io.bbox(body0)[3]
+        for mf in r.clip("attack"):
+            body = mf.image.copy()
+            body[mf.weapons[..., 3] == 255] = 0          # a swinging blade may dip below the feet
+            self.assertEqual(io.bbox(body)[3], ground)
+
+    def test_blades_stay_in_the_hands(self):
+        img, r = self.rig("left")
+        for mf in r.clip("attack"):
+            wm = mf.weapons[..., 3] == 255
+            body = (mf.image[..., 3] == 255) & ~wm
+            near = np.zeros_like(body)
+            for dy in range(-2, 3):
+                for dx in range(-2, 3):
+                    near |= np.roll(np.roll(body, dy, 0), dx, 1)
+            from rdbuild.rig import _components
+            for comp in _components(wm):
+                self.assertTrue((comp & near).any(), "a blade floats free of the body")
+
     def test_fill_gaps_closes_pockets_but_not_the_outside(self):
         from rdbuild.motion import fill_gaps
 
