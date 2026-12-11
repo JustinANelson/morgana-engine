@@ -121,6 +121,9 @@
                         }
                     ]
                 },
+                "visibleVariable": {
+                    "type": "string"
+                },
                 "telegraphTicks": {
                     "type": "integer"
                 },
@@ -309,6 +312,16 @@
                 },
                 "followInSafeZone": {
                     "type": "boolean"
+                },
+                "hidesNpcId": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [],

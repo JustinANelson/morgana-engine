@@ -337,6 +337,18 @@
                     "type": "object",
                     "properties": {
                         "_type": {
+                            "const": "grapple_anchor"
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
                             "const": "heal_trap"
                         },
                         "vitalType": {
@@ -580,6 +592,56 @@
                         "targetY"
                     ],
                     "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "z_block"
+                        },
+                        "zLevel": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "z_gateway"
+                        },
+                        "targetZ": {
+                            "type": "integer"
+                        },
+                        "direction": {
+                            "anyOf": [
+                                {
+                                    "type": "string",
+                                    "enum": [
+                                        "UP",
+                                        "DOWN",
+                                        "LEFT",
+                                        "RIGHT",
+                                        "UP_LEFT",
+                                        "UP_RIGHT",
+                                        "DOWN_LEFT",
+                                        "DOWN_RIGHT"
+                                    ]
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
                 }
             ]
         },
@@ -734,6 +796,15 @@
                 "lootMax": {
                     "type": "integer"
                 },
+                "bonusLootVariable": {
+                    "type": "string"
+                },
+                "bonusLootMin": {
+                    "type": "integer"
+                },
+                "bonusLootMax": {
+                    "type": "integer"
+                },
                 "itemLevel": {
                     "type": "integer"
                 },
@@ -773,6 +844,22 @@
                 },
                 "exitY": {
                     "type": "integer"
+                },
+                "exitAtEntrance": {
+                    "type": "boolean"
+                },
+                "entranceTile": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.map.TilePlacement"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "noExitWarp": {
+                    "type": "boolean"
                 },
                 "fixedSeed": {
                     "type": "integer"

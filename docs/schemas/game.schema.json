@@ -1101,6 +1101,22 @@
                 },
                 "showWhen": {
                     "type": "string"
+                },
+                "warnAt": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "warnEffect": {
+                    "type": "string"
+                },
+                "tooltip": {
+                    "type": "string"
                 }
             },
             "required": [
@@ -1154,6 +1170,9 @@
                 },
                 "menu": {
                     "type": "boolean"
+                },
+                "tooltip": {
+                    "type": "string"
                 }
             },
             "required": [

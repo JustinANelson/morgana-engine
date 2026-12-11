@@ -214,13 +214,14 @@ object ArtGenCli {
                     0
                 }
                 "heroes" -> {
-                    // heroes --spec <file.json> --game <folder>: bodies to assets/sprites/<id>.png, gear to assets/paperdolls/<id>.png
+                    // heroes --spec <file.json> --game <folder> [--update-ui-heights]: bodies to assets/sprites/<id>.png, gear to assets/paperdolls/<id>.png
                     val specPath = Paths.get(flags["spec"] ?: error("Missing --spec <hero spec JSON> for 'heroes'"))
                     val game = Paths.get(flags["game"] ?: error("Missing --game <game folder> for 'heroes'"))
                     val spec = com.morgana.artgen.sprite.hero.HeroSpecJson.parse(Files.readString(specPath))
                     val r = com.morgana.artgen.export.HeroSheetExporter.export(game, spec)
                     out.println("Wrote ${r.written.size} sheets (${spec.bodies.size} bodies, ${spec.gear.size} gear) into $game/assets")
                     out.println("uiHeights: " + r.uiHeights.entries.joinToString(", ") { "\"${it.key}\": ${it.value}" })
+                    if ("update-ui-heights" in flags) com.morgana.artgen.export.GameJsonUiHeightsUpdater.update(game, r.uiHeights)
                     0
                 }
                 "icons" -> {
@@ -246,6 +247,7 @@ object ArtGenCli {
                     val r = com.morgana.artgen.export.ObjectSpriteExporter.export(game, spec)
                     out.println("Wrote ${r.written.size} object sprite sheets into $game/assets/sprites")
                     out.println("uiHeights: " + r.uiHeights.entries.joinToString(", ") { "\"${it.key}\": ${it.value}" })
+                    if ("update-ui-heights" in flags) com.morgana.artgen.export.GameJsonUiHeightsUpdater.update(game, r.uiHeights)
                     0
                 }
                 "monsters" -> {
@@ -255,6 +257,67 @@ object ArtGenCli {
                     val r = com.morgana.artgen.export.MonsterSheetExporter.export(game, spec)
                     out.println("Wrote ${r.written.size} monster sprite sheets into $game/assets/sprites")
                     out.println("uiHeights: " + r.uiHeights.entries.joinToString(", ") { "\"${it.key}\": ${it.value}" })
+                    if ("update-ui-heights" in flags) com.morgana.artgen.export.GameJsonUiHeightsUpdater.update(game, r.uiHeights)
+                    0
+                }
+                "batch" -> {
+                    val manifestPath = Paths.get(flags["manifest"] ?: error("Missing --manifest <manifest.json> for 'batch'"))
+                    val game = Paths.get(flags["game"] ?: error("Missing --game <game folder> for 'batch'"))
+                    val baseDir = manifestPath.toAbsolutePath().normalize().parent
+                    val root = com.morgana.artgen.spec.JsonParser(Files.readString(manifestPath)).parse() as? com.morgana.artgen.spec.JsonValue.Obj
+                        ?: error("Manifest must be a JSON object")
+                    val allHeights = linkedMapOf<Int, Int>()
+
+                    (root.entries["tilesets"] as? com.morgana.artgen.spec.JsonValue.Obj)?.let { ts ->
+                        val orderRel = (ts.entries["order"] as? com.morgana.artgen.spec.JsonValue.Str)?.value
+                            ?: error("manifest.tilesets.order is required")
+                        val orderFile = baseDir.resolve(orderRel)
+                        val files = Files.readAllLines(orderFile)
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .map { orderFile.parent.resolve(it) }
+                        val firstId = (ts.entries["firstId"] as? com.morgana.artgen.spec.JsonValue.Num)?.value?.toInt() ?: 100
+                        val layoutStr = (ts.entries["layout"] as? com.morgana.artgen.spec.JsonValue.Str)?.value ?: "rpgmaker"
+                        val layout = if (layoutStr.equals("rpgmaker", ignoreCase = true)) GameTilesetExporter.Layout.RPG_MAKER else GameTilesetExporter.Layout.PER_SPEC
+                        val res = GameTilesetExporter.export(game, files, firstId, layout)
+                        out.println("Wrote ${res.written.size} tilesets (${res.tiles.size} tiles, ${res.props.size} props, ${res.autotiles.size} autotiles)")
+                    }
+                    (root.entries["heroes"] as? com.morgana.artgen.spec.JsonValue.Str)?.value?.let { rel ->
+                        val spec = com.morgana.artgen.sprite.hero.HeroSpecJson.parse(Files.readString(baseDir.resolve(rel)))
+                        val r = com.morgana.artgen.export.HeroSheetExporter.export(game, spec)
+                        allHeights.putAll(r.uiHeights)
+                        out.println("Wrote ${r.written.size} hero/paperdoll sheets")
+                    }
+                    (root.entries["monsters"] as? com.morgana.artgen.spec.JsonValue.Str)?.value?.let { rel ->
+                        val spec = com.morgana.artgen.sprite.MonsterSpecJson.parse(Files.readString(baseDir.resolve(rel)))
+                        val r = com.morgana.artgen.export.MonsterSheetExporter.export(game, spec)
+                        allHeights.putAll(r.uiHeights)
+                        out.println("Wrote ${r.written.size} monster sheets")
+                    }
+                    (root.entries["objects"] as? com.morgana.artgen.spec.JsonValue.Str)?.value?.let { rel ->
+                        val spec = com.morgana.artgen.sprite.ObjectSpriteSpecJson.parse(Files.readString(baseDir.resolve(rel)))
+                        val r = com.morgana.artgen.export.ObjectSpriteExporter.export(game, spec)
+                        allHeights.putAll(r.uiHeights)
+                        out.println("Wrote ${r.written.size} object sheets")
+                    }
+                    (root.entries["icons"] as? com.morgana.artgen.spec.JsonValue.Str)?.value?.let { rel ->
+                        val spec = com.morgana.artgen.icon.IconSpecJson.parse(Files.readString(baseDir.resolve(rel)))
+                        val r = com.morgana.artgen.export.IconSheetExporter.export(game, spec)
+                        out.println("Wrote ${r.written.size} icon/projectile files")
+                    }
+                    (root.entries["vfx"] as? com.morgana.artgen.spec.JsonValue.Str)?.value?.let { rel ->
+                        val spec = com.morgana.artgen.vfx.VfxSpecJson.parse(Files.readString(baseDir.resolve(rel)))
+                        val r = com.morgana.artgen.export.VfxSheetExporter.export(game, spec)
+                        out.println("Wrote ${r.written.size} animation strips")
+                    }
+                    if (allHeights.isNotEmpty()) {
+                        out.println("uiHeights: " + allHeights.entries.sortedBy { it.key }.joinToString(", ") { "\"${it.key}\": ${it.value}" })
+                        if ("update-ui-heights" in flags) {
+                            com.morgana.artgen.export.GameJsonUiHeightsUpdater.update(game, allHeights)?.let {
+                                out.println("Updated uiHeights in $it")
+                            }
+                        }
+                    }
                     0
                 }
                 "paperdoll" -> {
@@ -661,11 +724,12 @@ object ArtGenCli {
               paperdoll <jobs|monsters|all|pack|spec|jobName> [--size 32] [--frames 2] [--directions] [--layers] [--theme <name>] [--ancestry <name>] [--actions <list|all|lpc>] [--attachments <list>] [--style painted_25d|jrpg_32bit] [--seed 1337] [--out <dir>] [--split]
               spec <file.json> [--out <dir>] [--split]
               gametilesets --game <game folder> --specs <folder|a.json,b.json> [--first-id 100] [--layout rpgmaker]   (writes owned tilesets from the id up, plus tilesets.index.json; rpgmaker writes A1 to E role sheets per spec, ten ids apart)
-              heroes --spec <hero spec.json> --game <game folder>   (draws posed 32x48 / 48x64 character bodies to assets/sprites/<id>.png and worn-gear overlays to assets/paperdolls/<id>.png; writes only the ids the spec lists)
+              heroes --spec <hero spec.json> --game <game folder> [--update-ui-heights]   (draws posed 32x48 / 48x64 character bodies to assets/sprites/<id>.png and worn-gear overlays to assets/paperdolls/<id>.png; writes only the ids the spec lists)
               icons --spec <icon spec.json> --game <game folder>   (draws item icons to assets/icons/<id>.png and projectiles to assets/projectiles/<id>.png)
               vfx --spec <vfx spec.json> --game <game folder>   (draws horizontal animation strips to assets/animations/<id>.png)
-              objects --spec <object spec.json> --game <game folder>   (draws 23x4 world-object sprite sheets to assets/sprites/<id>.png)
-              monsters --spec <monster spec.json> --game <game folder>   (draws 23x4 monster sprite sheets to assets/sprites/<id>.png)
+              objects --spec <object spec.json> --game <game folder> [--update-ui-heights]   (draws 23x4 world-object sprite sheets to assets/sprites/<id>.png)
+              monsters --spec <monster spec.json> --game <game folder> [--update-ui-heights]   (draws 23x4 monster sprite sheets to assets/sprites/<id>.png)
+              batch --manifest <manifest.json> --game <game folder> [--update-ui-heights]   (runs tilesets, heroes, monsters, objects, icons, and vfx in one invocation)
               preview [--root <dir>[,<dir>...]] [--port 7070] [--lan]   (local web dashboard: browse PNG sheets under the roots, play <name>.anim.json animations and engine hero sheets per direction, walk test, auto-refresh; --lan lets a phone on the same network connect)
               schema
             """.trimIndent()

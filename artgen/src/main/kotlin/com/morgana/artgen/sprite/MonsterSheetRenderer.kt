@@ -32,13 +32,30 @@ object MonsterSheetRenderer {
         val accentColor = hsvToRgba((entry.hue + 38f) % 360f, (entry.saturation * 0.95f).coerceIn(0.15f, 0.95f), 0.85f)
         val bodyRamp = PaletteRamp.fromBaseColor(baseColor, 5)
         val accentRamp = PaletteRamp.fromBaseColor(accentColor, 5)
+        val cache = HashMap<String, TileImage>()
 
         for (facing in HeroFacing.entries) {
             var col = 0
             for (state in HeroState.entries) {
                 val n = frames[state] ?: 0
                 for (f in 0 until n) {
-                    val cell = renderCell(entry, facing, state, f, n, cellWidth, cellHeight, bodyRamp, accentRamp)
+                    val phaseKey = if (n <= 1) 0 else (f * 100) / n
+                    val isIdleOdd = state == HeroState.IDLE && f % 2 == 1
+                    val isWalk = state == HeroState.WALK
+                    val isJump = state == HeroState.JUMP
+                    val isAtk = state == HeroState.ATTACK && f in 1..2
+                    val isHurt = state == HeroState.HURT
+                    val key = buildString {
+                        append(facing.ordinal).append('|')
+                        append(if (isIdleOdd) 1 else 0).append('|')
+                        append(if (isWalk) phaseKey else -1).append('|')
+                        append(if (isJump) 1 else 0).append('|')
+                        append(if (isAtk) 1 else 0).append('|')
+                        append(if (isHurt) (f % 2) else -1)
+                    }
+                    val cell = cache.getOrPut(key) {
+                        renderCell(entry, facing, state, f, n, cellWidth, cellHeight, bodyRamp, accentRamp)
+                    }
                     out.drawImage(cell, 0, 0, cellWidth, cellHeight, col * cellWidth, facing.ordinal * cellHeight)
                     col++
                 }

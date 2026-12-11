@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "seed": 4208861222,
-    "contentFingerprint": "f2f0ca72e7a31575",
+    "contentFingerprint": "6f39f0bbecee25f6",
     "inputs": [
         {
             "_type": "com.morgana.domain.replay.SimInput.SpawnPlayer",
@@ -42,7 +42,8 @@
                     "tileY": 5,
                     "pixelX": 160.0,
                     "pixelY": 160.0,
-                    "direction": "DOWN"
+                    "direction": "DOWN",
+                    "zLevel": 0
                 },
                 "movementMode": "GRID_LOCKED",
                 "inventory": {
@@ -1255,39 +1256,39 @@
     "checkpoints": [
         {
             "tick": 25,
-            "hash": "ebb793bf922f5d81"
+            "hash": "2ba5ccd27177b618"
         },
         {
             "tick": 50,
-            "hash": "a3c26e25d7a0aea4"
+            "hash": "18d3327cdacdc7a1"
         },
         {
             "tick": 75,
-            "hash": "c318ac37666a5917"
+            "hash": "8458af4748a3325a"
         },
         {
             "tick": 100,
-            "hash": "2429283a6a79220e"
+            "hash": "c6646445b781fbd1"
         },
         {
             "tick": 125,
-            "hash": "ec317b0690ee08d3"
+            "hash": "60846c0f9e58bc94"
         },
         {
             "tick": 150,
-            "hash": "b4807a1a18e72f38"
+            "hash": "493c19e9e23a6da9"
         },
         {
             "tick": 175,
-            "hash": "140bc3e859364f2d"
+            "hash": "a0dc56c52bfc52c6"
         },
         {
             "tick": 200,
-            "hash": "47b328c1f0c5ce6b"
+            "hash": "63c317ac5cc9b43e"
         }
     ],
     "finalTick": 217,
-    "finalHash": "f863efa2f8d8001c",
+    "finalHash": "a90b3763131e59f7",
     "gaps": [],
     "startingEpochTicks": 0,
     "startingWorldSwitches": {},

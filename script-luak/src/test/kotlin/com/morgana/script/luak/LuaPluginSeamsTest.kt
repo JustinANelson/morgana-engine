@@ -326,7 +326,8 @@ class LuaPluginSeamsTest {
     @Test
     fun `a Lua combat observer sees weapon hits`() {
         val sim = world()
-        sim.hero("striker", 10, 11)
+        sim.ticks(15) // advance past initial attackSpeedTicks cooldown (lastAttackTick = 0)
+        sim.hero("striker", sim.ogre().tileX, sim.ogre().tileY + 1)
         // A weapon hit needs a weapon in hand: give the striker a sword and wield it.
         val sword = ItemDefinition(id = 20, name = "Sword", type = ItemType.WEAPON, attackDamage = 12, weaponType = "sword")
         sim.items[20] = sword

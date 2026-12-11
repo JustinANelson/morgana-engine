@@ -2,7 +2,7 @@
 
 ## 2026-12-10
 
-* **Feature** - **Spec-driven `icons`, `vfx`, `objects`, `monsters`, and `HeroGearKind.AXE` in `:artgen`** (`artgen`): added `HeroGearKind.AXE` to `HeroSpec`/`HeroRenderer` and four declarative JSON spec commands to `ArtGenCli` (`icons`, `vfx`, `objects`, `monsters`) with corresponding renderers, exporters, and `@TempDir` unit tests (`IconRendererTest`, `VfxRendererTest`, `ObjectSpriteRendererTest`, `MonsterSheetRendererTest`). Also removed experimental `tools/sprite-tools/` and its wiki reference. Tests: `:artgen:test`, `check`.
+* **Feature** - **Spec-driven `icons`, `vfx`, `objects`, `monsters`, `batch`, `--update-ui-heights`, and `HeroGearKind.AXE` in `:artgen`** (`artgen`): added `HeroGearKind.AXE` to `HeroSpec`/`HeroRenderer`, declarative JSON spec commands (`icons`, `vfx`, `objects`, `monsters`, `batch`), frame caching in `ObjectSpriteRenderer`/`MonsterSheetRenderer`, and `GameJsonUiHeightsUpdater` (`--update-ui-heights`) with `@TempDir` unit tests (`IconRendererTest`, `VfxRendererTest`, `ObjectSpriteRendererTest`, `MonsterSheetRendererTest`, `ArtGenBatchAndUiHeightsTest`). Also fixed `LuaPluginSeamsTest` initial attack cooldown setup and removed experimental `tools/sprite-tools/` and its wiki reference. Tests: `:artgen:test`, `:script-luak:test`, `check`.
 
 ## 2026-12-09
 

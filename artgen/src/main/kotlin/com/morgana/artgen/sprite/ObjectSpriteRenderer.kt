@@ -30,13 +30,20 @@ object ObjectSpriteRenderer {
         val p = PaletteRamp.fromBaseColor(entry.primary, 5)
         val s = PaletteRamp.fromBaseColor(entry.secondary, 5)
         val g = PaletteRamp.fromBaseColor(entry.glow, 5)
+        val animated = entry.kind == ObjectSpriteKind.SHRINE || entry.kind == ObjectSpriteKind.PORTAL
+        val cache = HashMap<Triple<HeroFacing, Int, Int>, TileImage>()
 
         for (facing in HeroFacing.entries) {
             var col = 0
             for (state in HeroState.entries) {
                 val n = frames[state] ?: 0
                 for (f in 0 until n) {
-                    val cell = renderCell(entry.kind, facing, state, f, n, cellWidth, cellHeight, p, s, g)
+                    val wobbleX = if (state == HeroState.HURT) (if (f % 2 == 0) -2 else 2) else 0
+                    val pulseKey = if (animated) f else 0
+                    val key = Triple(facing, wobbleX, pulseKey)
+                    val cell = cache.getOrPut(key) {
+                        renderCell(entry.kind, facing, state, f, n, cellWidth, cellHeight, p, s, g)
+                    }
                     out.drawImage(cell, 0, 0, cellWidth, cellHeight, col * cellWidth, facing.ordinal * cellHeight)
                     col++
                 }
