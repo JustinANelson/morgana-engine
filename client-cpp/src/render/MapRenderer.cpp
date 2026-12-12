@@ -222,8 +222,15 @@ void MapRenderer::drawLayerPass(
     // With the camera tilted, tiles that stand up are drawn upright among the characters instead (drawStandingCards).
     std::uint8_t skipBit = 0;
     if (standingMap_ == &map) {
-        skipBit = (layer == world::MapLayer::MASK_1 || layer == world::MapLayer::MASK_2) ? StandingProps::kMaskStands
-                : (layer == world::MapLayer::FRINGE_1 || layer == world::MapLayer::FRINGE_2) ? StandingProps::kFringeStands : 0;
+        if (layer == world::MapLayer::MASK_1) {
+            skipBit = StandingProps::kMaskStands;
+        } else if (layer == world::MapLayer::MASK_2) {
+            skipBit = StandingProps::kMaskStands | StandingProps::kElevatedProp;
+        } else if (layer == world::MapLayer::FRINGE_1) {
+            skipBit = StandingProps::kFringeStands | StandingProps::kElevatedDeck;
+        } else if (layer == world::MapLayer::FRINGE_2) {
+            skipBit = StandingProps::kFringeStands | StandingProps::kElevatedCanopy | StandingProps::kElevatedProp;
+        }
     }
     for (int ty = y0; ty <= y1; ++ty) {
         for (int tx = x0; tx <= x1; ++tx) {
@@ -298,7 +305,9 @@ void MapRenderer::drawStandingCards(
     static constexpr world::MapLayer kFringeLayers[] = {world::MapLayer::FRINGE_1, world::MapLayer::FRINGE_2};
     for (; next < cards.size(); ++next) {
         const StandingCard& c = cards[next];
-        const float groundWorld = static_cast<float>(c.anchor + 1) * ts;
+        const bool isElevatedProp = (c.flags & StandingProps::kElevatedProp) != 0;
+        const bool isElevatedDeck = !isElevatedProp && (c.flags & StandingProps::kElevatedDeck) != 0;
+        const float groundWorld = (static_cast<float>(c.anchor + 1) + (isElevatedDeck ? 0.45f : 0.0f)) * ts;
         if (groundWorld > untilWorldY) break;
         const auto* cell = map.cellAt(c.x, c.y);
         if (!cell) continue;
@@ -365,9 +374,114 @@ void MapRenderer::drawStandingCards(
             SDL_RenderGeometry(renderer, tex, v, 4, quad, 6);
             continue;
         }
+        if (isElevatedDeck) {
+            const auto& opt = cell->layers[static_cast<int>(world::MapLayer::FRINGE_1)];
+            if (!opt.has_value()) continue;
+            SDL_FRect src{};
+            SDL_Texture* tex = tileSource(*opt, ts, nowMs, src);
+            if (!tex) continue;
+            float tw = 1.0f, th = 1.0f;
+            SDL_GetTextureSize(tex, &tw, &th);
+            const float lift = kZLevelLiftTiles * ts * scale;
+            const float fl = (c.x * ts - camX) * scale;
+            const float fr = ((c.x + 1) * ts - camX) * scale;
+            const float ft = (c.y * ts - camY) * scale;
+            const float fb = ((c.y + 1) * ts - camY) * scale;
+            const bool faded = extras.hasFocusEntity && extras.focusZLevel == 0 &&
+                std::abs(static_cast<float>(c.x) - extras.focusTileX) <= 1.25f &&
+                extras.focusTileY >= static_cast<float>(c.y) - 1.25f &&
+                extras.focusTileY <= static_cast<float>(c.y) + 0.45f;
+            const float a = faded ? 0.45f : 1.0f;
+            const int quad[6] = {0, 1, 2, 0, 2, 3};
+            const bool isSolidSupport = cell->isBlockedAtZ(0);
+            const auto isSolidDeckAt = [&](int nx, int ny) {
+                if (!(standing_.flagsAt(nx, ny) & StandingProps::kElevatedDeck)) return false;
+                const auto* nc = map.cellAt(nx, ny);
+                return nc && nc->isBlockedAtZ(0);
+            };
+
+            if (isSolidSupport) {
+                // Full-height 3D stone side walls where the pier/dais meets open air or an open underpass span.
+                for (int side = 0; side < 2; ++side) {
+                    const int nx = side == 0 ? c.x - 1 : c.x + 1;
+                    if (isSolidDeckAt(nx, c.y)) continue;
+                    const float ex = side == 0 ? fl : fr;
+                    float ax = 0.0f, ay = 0.0f;
+                    proj.project(ex, fb, ax, ay);
+                    if (side == 0 ? ax <= proj.screenPivotX : ax >= proj.screenPivotX) continue;
+                    SDL_Vertex sv[4]{};
+                    const float sy[4] = {ft, fb, fb, ft};
+                    const float sh[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+                    for (int k = 0; k < 4; ++k) {
+                        proj.project(ex, sy[k], sv[k].position.x, sv[k].position.y);
+                        sv[k].position.y -= lift * proj.scaleAt(sy[k]) * sh[k];
+                        sv[k].color = SDL_FColor{0.48f, 0.50f, 0.58f, a};
+                        sv[k].tex_coord = SDL_FPoint{(src.x + src.w * (sh[k] > 0.5f ? 0.0f : 1.0f)) / tw,
+                                                     (src.y + src.h * (k == 1 || k == 2 ? 1.0f : 0.0f)) / th};
+                    }
+                    SDL_RenderGeometry(renderer, tex, sv, 4, quad, 6);
+                }
+                // Full-height 3D stone front face when the south edge drops to ground level.
+                if (c.y + 1 >= map.height || !(standing_.flagsAt(c.x, c.y + 1) & StandingProps::kElevatedDeck)) {
+                    SDL_Vertex fv[4]{};
+                    const float fxEdge[4] = {fl, fr, fr, fl};
+                    const float fhEdge[4] = {lift, lift, 0.0f, 0.0f};
+                    const float fuEdge[4] = {src.x, src.x + src.w, src.x + src.w, src.x};
+                    const float fvEdge[4] = {src.y, src.y, src.y + src.h, src.y + src.h};
+                    const float kEdge = proj.scaleAt(fb);
+                    for (int k = 0; k < 4; ++k) {
+                        proj.project(fxEdge[k], fb, fv[k].position.x, fv[k].position.y);
+                        fv[k].position.y -= fhEdge[k] * kEdge;
+                        fv[k].color = SDL_FColor{0.58f, 0.60f, 0.68f, a};
+                        fv[k].tex_coord = SDL_FPoint{fuEdge[k] / tw, fvEdge[k] / th};
+                    }
+                    SDL_RenderGeometry(renderer, tex, fv, 4, quad, 6);
+                }
+            } else if (c.y + 1 >= map.height || !(standing_.flagsAt(c.x, c.y + 1) & StandingProps::kElevatedDeck)) {
+                // Open walk-under span: thin 3D slab lip so the underpass stays bright and open.
+                const float thickness = 5.0f * scale;
+                const float lipH[4] = {lift, lift, std::max(0.0f, lift - thickness), std::max(0.0f, lift - thickness)};
+                const float lipX[4] = {fl, fr, fr, fl};
+                const float lipV[4] = {src.y + src.h - 2.0f, src.y + src.h - 2.0f, src.y + src.h, src.y + src.h};
+                const float lipU[4] = {src.x, src.x + src.w, src.x + src.w, src.x};
+                SDL_Vertex lv[4]{};
+                const float kEdge = proj.scaleAt(fb);
+                for (int k = 0; k < 4; ++k) {
+                    proj.project(lipX[k], fb, lv[k].position.x, lv[k].position.y);
+                    lv[k].position.y -= lipH[k] * kEdge;
+                    lv[k].color = SDL_FColor{0.42f, 0.44f, 0.52f, a};
+                    lv[k].tex_coord = SDL_FPoint{lipU[k] / tw, lipV[k] / th};
+                }
+                SDL_RenderGeometry(renderer, tex, lv, 4, quad, 6);
+            }
+
+            SDL_Vertex v[4]{};
+            const float fx[4] = {fl, fr, fr, fl};
+            const float fy[4] = {ft, ft, fb, fb};
+            const float u[4] = {src.x, src.x + src.w, src.x + src.w, src.x};
+            const float wv[4] = {src.y, src.y, src.y + src.h, src.y + src.h};
+            float minX = std::numeric_limits<float>::max(), minY = std::numeric_limits<float>::max();
+            float maxX = std::numeric_limits<float>::lowest(), maxY = std::numeric_limits<float>::lowest();
+            for (int k = 0; k < 4; ++k) {
+                proj.project(fx[k], fy[k], v[k].position.x, v[k].position.y);
+                v[k].position.y -= lift * proj.scaleAt(fy[k]);
+                v[k].color = SDL_FColor{1.0f, 1.0f, 1.0f, a};
+                v[k].tex_coord = SDL_FPoint{u[k] / tw, wv[k] / th};
+                minX = std::min(minX, v[k].position.x);
+                minY = std::min(minY, v[k].position.y);
+                maxX = std::max(maxX, v[k].position.x);
+                maxY = std::max(maxY, v[k].position.y);
+            }
+            SDL_RenderGeometry(renderer, tex, v, 4, quad, 6);
+            if (maxX > minX && maxY > minY) {
+                drawTileGlow(renderer, *opt, src, SDL_FRect{minX, minY, maxX - minX, maxY - minY}, ts, nowMs, c.x, c.y, a);
+            }
+            continue;
+        }
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
-        const bool isStandingWarp = (c.flags & StandingProps::kWarpStands) != 0;
-        const float bottom = static_cast<float>(c.anchor - c.y) * ts * scale;
+        const bool isStandingWarp = !isElevatedProp && (c.flags & StandingProps::kWarpStands) != 0;
+        const float elevOffset = isElevatedProp ? (kZLevelLiftTiles * ts * scale) : 0.0f;
+        const float bottom = elevOffset + static_cast<float>(c.anchor - c.y) * ts * scale;
         const float cardH = isStandingWarp ? (ts * scale * 1.9f) : (ts * scale);
         const float xPad = isStandingWarp ? (ts * 0.35f) : 0.0f;
         proj.uprightRect(((c.x * ts - xPad) - camX) * scale, (((c.x + 1) * ts + xPad) - camX) * scale, (groundWorld - camY) * scale,
@@ -377,7 +491,9 @@ void MapRenderer::drawStandingCards(
         if (r <= l || b <= t) continue;
         const SDL_FRect dst{l, t, r - l, b - t};
         // A character behind the prop sees through it, as under a flat canopy.
-        const bool faded = behind && extras.focusTileY >= static_cast<float>(c.y) - 1.75f;
+        const bool faded = behind &&
+            (!isElevatedProp || extras.focusZLevel >= 1) &&
+            extras.focusTileY >= static_cast<float>(c.y) - 1.75f;
         auto drawLayers = [&](const world::MapLayer* layers, int count) {
             for (int i = 0; i < count; ++i) {
                 const auto& opt = cell->layers[static_cast<int>(layers[i])];
@@ -391,6 +507,11 @@ void MapRenderer::drawStandingCards(
                 drawTileGlow(renderer, *opt, src, dst, ts, nowMs, c.x, c.y, faded ? 0.45f : 1.0f);
             }
         };
+        if (isElevatedProp) {
+            static constexpr world::MapLayer kElevLayers[] = {world::MapLayer::MASK_2, world::MapLayer::FRINGE_2};
+            drawLayers(kElevLayers, 2);
+            continue;
+        }
         if (c.flags & StandingProps::kWallFace) {
             static constexpr world::MapLayer kGroundLayer[] = {world::MapLayer::GROUND};
             drawLayers(kGroundLayer, 1);
@@ -461,6 +582,62 @@ void MapRenderer::drawStandingCards(
         }
         if (c.flags & StandingProps::kMaskStands) drawLayers(kMaskLayers, 2);
         if (c.flags & StandingProps::kFringeStands) drawLayers(kFringeLayers, 2);
+    }
+}
+
+void MapRenderer::drawElevatedCanopy(
+    SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
+    int x0, int x1, int y0, int y1, float camX, float camY, float scale,
+    std::uint64_t nowMs, const RenderWorldExtras& extras
+) {
+    const float ts = static_cast<float>(map.tileSize);
+    const float lift = 2.0f * kZLevelLiftTiles * ts * scale;
+    const int quad[6] = {0, 1, 2, 0, 2, 3};
+    const int cy1 = std::min(map.height - 1, y1 + 10);
+    for (int ty = std::max(0, y0 - 2); ty <= cy1; ++ty) {
+        for (int tx = x0; tx <= x1; ++tx) {
+            const std::uint8_t f = standing_.flagsAt(tx, ty);
+            if (!(f & StandingProps::kElevatedCanopy) || (f & StandingProps::kElevatedProp)) continue;
+            const auto* cell = map.cellAt(tx, ty);
+            if (!cell) continue;
+            const auto& opt = cell->layers[static_cast<int>(world::MapLayer::FRINGE_2)];
+            if (!opt.has_value()) continue;
+            SDL_FRect src{};
+            SDL_Texture* tex = tileSource(*opt, ts, nowMs, src);
+            if (!tex) continue;
+            float tw = 1.0f, th = 1.0f;
+            SDL_GetTextureSize(tex, &tw, &th);
+            const float fl = (tx * ts - camX) * scale;
+            const float fr = ((tx + 1) * ts - camX) * scale;
+            const float ft = (ty * ts - camY) * scale;
+            const float fb = ((ty + 1) * ts - camY) * scale;
+            const bool faded = extras.hasFocusEntity &&
+                std::abs(static_cast<float>(tx) - extras.focusTileX) <= 1.25f &&
+                extras.focusTileY >= static_cast<float>(ty) - 1.5f &&
+                extras.focusTileY <= static_cast<float>(ty) + 0.5f;
+            const float a = faded ? 0.45f : 1.0f;
+            SDL_Vertex v[4]{};
+            const float fx[4] = {fl, fr, fr, fl};
+            const float fy[4] = {ft, ft, fb, fb};
+            const float u[4] = {src.x, src.x + src.w, src.x + src.w, src.x};
+            const float wv[4] = {src.y, src.y, src.y + src.h, src.y + src.h};
+            float minX = std::numeric_limits<float>::max(), minY = std::numeric_limits<float>::max();
+            float maxX = std::numeric_limits<float>::lowest(), maxY = std::numeric_limits<float>::lowest();
+            for (int k = 0; k < 4; ++k) {
+                proj.project(fx[k], fy[k], v[k].position.x, v[k].position.y);
+                v[k].position.y -= lift * proj.scaleAt(fy[k]);
+                v[k].color = SDL_FColor{1.0f, 1.0f, 1.0f, a};
+                v[k].tex_coord = SDL_FPoint{u[k] / tw, wv[k] / th};
+                minX = std::min(minX, v[k].position.x);
+                minY = std::min(minY, v[k].position.y);
+                maxX = std::max(maxX, v[k].position.x);
+                maxY = std::max(maxY, v[k].position.y);
+            }
+            SDL_RenderGeometry(renderer, tex, v, 4, quad, 6);
+            if (maxX > minX && maxY > minY) {
+                drawTileGlow(renderer, *opt, src, SDL_FRect{minX, minY, maxX - minX, maxY - minY}, ts, nowMs, tx, ty, a);
+            }
+        }
     }
 }
 
@@ -948,11 +1125,38 @@ void MapRenderer::drawCastShadows(SDL_Renderer* renderer, const world::MapDefini
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
             const std::uint8_t f = standing_.flagsAt(x, y);
-            if (!(f & (StandingProps::kMaskStands | StandingProps::kFringeStands | StandingProps::kWallFace))) continue;
+            if (!(f & (StandingProps::kMaskStands | StandingProps::kFringeStands | StandingProps::kWallFace | StandingProps::kElevatedDeck))) continue;
             const int anchor = standing_.anchorAt(x, y);
             if (anchor < 0) continue;
             const auto* cell = map.cellAt(x, y);
             if (!cell) continue;
+            if (f & StandingProps::kElevatedDeck) {
+                const auto& opt = cell->layers[static_cast<int>(world::MapLayer::FRINGE_1)];
+                if (opt.has_value()) {
+                    SDL_FRect src{};
+                    SDL_Texture* tex = tileSource(*opt, ts, nowMs, src);
+                    if (tex) {
+                        float tw = 1.0f, th = 1.0f;
+                        SDL_GetTextureSize(tex, &tw, &th);
+                        const float offX = -g.lx * ts * 0.35f;
+                        const float offY = -g.ly * ts * 0.35f;
+                        const float wx0 = x * ts + offX, wx1 = (x + 1) * ts + offX;
+                        const float wy0 = y * ts + offY, wy1 = (y + 1) * ts + offY;
+                        const float qx[4] = {wx0, wx1, wx1, wx0};
+                        const float qy[4] = {wy0, wy0, wy1, wy1};
+                        const float us[4] = {src.x, src.x + src.w, src.x + src.w, src.x};
+                        const float vs[4] = {src.y, src.y, src.y + src.h, src.y + src.h};
+                        SDL_Vertex dv[4]{};
+                        for (int k = 0; k < 4; ++k) {
+                            toScreen(qx[k], qy[k], dv[k].position);
+                            dv[k].color = SDL_FColor{shR, shG, shB, alpha * 0.55f};
+                            dv[k].tex_coord = SDL_FPoint{us[k] / tw, vs[k] / th};
+                        }
+                        SDL_RenderGeometry(renderer, tex, dv, 4, quad, 6);
+                    }
+                }
+            }
+            if (!(f & (StandingProps::kMaskStands | StandingProps::kFringeStands | StandingProps::kWallFace))) continue;
             const float groundY = static_cast<float>(anchor + 1) * ts;
             const float bottom = static_cast<float>(anchor - y) * ts;
             const ShadowQuad q = castShadowQuad(g, map.gradeShadowLength, x * ts, (x + 1) * ts, groundY, bottom, bottom + ts);
@@ -1103,7 +1307,8 @@ void MapRenderer::renderFlat(
     // FRINGE_1 and FRINGE_2, this map's and its neighbours'. Flat: FRINGE_1 sits between zLevel==0 (under bridge)
     // and zLevel>=1 (over bridge), and FRINGE_2 sits over everyone. Tilted: standing props draw upright with characters.
     auto drawFringeLayer = [&](world::MapLayer fl) {
-        const bool fade = extras.hasFocusEntity && standingMap_ == nullptr; // lying on the ground hides nobody
+        const bool fade = extras.hasFocusEntity && standingMap_ == nullptr &&
+            (fl != world::MapLayer::FRINGE_1 || extras.focusZLevel == 0);
         drawLayerPass(renderer, map, fl, x0, x1, y0, y1, camX, camY, scale, nowMs,
                       fade, extras.focusTileX, extras.focusTileY);
 
@@ -1152,7 +1357,7 @@ void MapRenderer::renderFlat(
     drawLayerPass(renderer, map, world::MapLayer::GROUND, x0, x1, y0, y1, camX, camY, scale, nowMs);
     drawLayerPass(renderer, map, world::MapLayer::MASK_1, x0, x1, y0, y1, camX, camY, scale, nowMs);
     drawLayerPass(renderer, map, world::MapLayer::MASK_2, x0, x1, y0, y1, camX, camY, scale, nowMs);
-    if (standingMap_ == &map) drawFringe();
+    if (standingMap_ == &map) drawFringeLayer(world::MapLayer::FRINGE_1);
 
     // A floating island's underside, hanging below its near (south) edge when tilted: soil over rock, narrowing to a
     // ragged point, darker toward the bottom.
@@ -1366,18 +1571,32 @@ void MapRenderer::renderFlat(
 
     } // ground stage
 
-    auto drawEntitiesStage = [&](int minZ, int maxZ) {
+    auto drawEntitiesStage = [&](int minZ, int maxZ, bool includeCards) {
     float baseScaleX = 1.0f, baseScaleY = 1.0f;
     SDL_GetRenderScale(renderer, &baseScaleX, &baseScaleY);
-    // Y-sort entities back-to-front by zLevel then tileY
-    std::vector<const RenderEntity*> sorted;
+    auto effectiveZ = [&](const RenderEntity& e) -> int {
+        if (e.zLevel > 0) return e.zLevel;
+        if (standingMap_ == &map) {
+            const int tx = static_cast<int>(std::floor(e.tileX + 0.5f));
+            const int ty = static_cast<int>(std::floor(e.tileY + 0.5f));
+            if (standing_.flagsAt(tx, ty) & StandingProps::kElevatedDeck) {
+                if (const auto* c = map.cellAt(tx, ty); c && c->isBlockedAtZ(0)) return 1;
+            }
+        }
+        return 0;
+    };
+    // Y-sort entities back-to-front by effective zLevel then tileY
+    struct SortedEnt { const RenderEntity* e; int z; };
+    std::vector<SortedEnt> sorted;
     sorted.reserve(entities.size());
     for (const auto& e : entities) {
-        if (e.zLevel >= minZ && e.zLevel <= maxZ) sorted.push_back(&e);
+        const int ez = effectiveZ(e);
+        if (ez >= minZ && ez <= maxZ) sorted.push_back(SortedEnt{&e, ez});
     }
-    if (sorted.empty() && standingMap_ == nullptr) return;
-    std::stable_sort(sorted.begin(), sorted.end(), [](const RenderEntity* a, const RenderEntity* b) {
-        return a->zLevel != b->zLevel ? (a->zLevel < b->zLevel) : (a->tileY < b->tileY);
+    const bool withCards = includeCards && proj && standingMap_ == &map;
+    if (sorted.empty() && !withCards) return;
+    std::stable_sort(sorted.begin(), sorted.end(), [](const SortedEnt& a, const SortedEnt& b) {
+        return a.z != b.z ? (a.z < b.z) : (a.e->tileY < b.e->tileY);
     });
 
     const float cw = static_cast<float>(spriteProfile.cellWidth);
@@ -1402,18 +1621,27 @@ void MapRenderer::renderFlat(
     // back to front, drawn between the characters by their ground line.
     std::vector<StandingCard> cards;
     std::size_t nextCard = 0;
-    const bool withCards = proj && standingMap_ == &map;
     if (withCards) {
         const int cy1 = std::min(map.height - 1, y1 + 10);
         for (int ty = std::max(0, y0 - standing_.wallFaceRows); ty <= cy1; ++ty) {
             for (int tx = x0; tx <= x1; ++tx) {
-                const std::uint8_t f = standing_.flagsAt(tx, ty);
+                std::uint8_t f = 0;
+                if (minZ >= 1) {
+                    f = standing_.flagsAt(tx, ty) & StandingProps::kElevatedProp;
+                } else {
+                    f = standing_.flagsAt(tx, ty) & ~(StandingProps::kElevatedCanopy | StandingProps::kElevatedProp);
+                }
                 if (f) cards.push_back(StandingCard{tx, ty, standing_.anchorAt(tx, ty), f});
             }
         }
-        std::stable_sort(cards.begin(), cards.end(), [](const StandingCard& a, const StandingCard& b) { return a.anchor < b.anchor; });
+        std::stable_sort(cards.begin(), cards.end(), [](const StandingCard& a, const StandingCard& b) {
+            const int keyA = a.anchor * 2 + ((a.flags & StandingProps::kElevatedDeck) ? 1 : 0);
+            const int keyB = b.anchor * 2 + ((b.flags & StandingProps::kElevatedDeck) ? 1 : 0);
+            return keyA < keyB;
+        });
     }
-    for (const RenderEntity* e : sorted) {
+    for (const SortedEnt& se : sorted) {
+        const RenderEntity* e = se.e;
         if (withCards) {
             SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
             drawStandingCards(renderer, map, *proj, cards, nextCard, (e->tileY + 1.0f) * ts, camX, camY, scale, nowMs, extras);
@@ -1427,6 +1655,10 @@ void MapRenderer::renderFlat(
             float sx = 0.0f, sy = 0.0f;
             proj->project(footX * scale, footY * scale, sx, sy);
             const float k = proj->scaleAt(footY * scale);
+            if (se.z > 0) {
+                const float liftPx = static_cast<float>(se.z) * kZLevelLiftTiles * ts * scale;
+                sy -= liftPx * k;
+            }
             depthK = k;
             SDL_SetRenderScale(renderer, baseScaleX * k, baseScaleY * k);
             footX = sx / (k * scale);
@@ -1520,26 +1752,9 @@ void MapRenderer::renderFlat(
             );
         } else if (SDL_Texture* tex = getOrComposeEntityFrame(spriteProfile, *e, col)) {
             if (e->isGhost) SDL_SetTextureAlphaMod(tex, 125);
-            float lungeX = 0.0f;
-            float lungeY = 0.0f;
-            if (e->attacking) {
-                const std::uint64_t atkElapsed = (nowMs >= e->attackStartMs) ? (nowMs - e->attackStartMs) : 0ULL;
-                const float atkProg = std::clamp(static_cast<float>(atkElapsed) / 260.0f, 0.0f, 1.0f);
-                if (atkProg < 1.0f) {
-                    const float lunge = std::sin(atkProg * 3.1415926f) * 8.0f;
-                    switch (protocol::primaryCardinal(e->direction)) {
-                        case protocol::Direction::RIGHT: lungeX = lunge; break;
-                        case protocol::Direction::LEFT:  lungeX = -lunge; break;
-                        case protocol::Direction::DOWN:  lungeY = lunge; break;
-                        case protocol::Direction::UP:    lungeY = -lunge; break;
-                        default: break;
-                    }
-                    lungeY -= std::sin(atkProg * 3.1415926f) * 2.5f;
-                }
-            }
             SDL_FRect dst{
-                std::round((footX - cw * 0.5f + e->hitRecoilX + lungeX) * scale),
-                std::round((footY - ch + e->hitRecoilY + lungeY) * scale),
+                std::round((footX - cw * 0.5f + e->hitRecoilX) * scale),
+                std::round((footY - ch + e->hitRecoilY) * scale),
                 cw * scale,
                 ch * scale
             };
@@ -1672,42 +1887,164 @@ void MapRenderer::renderFlat(
                     case protocol::Direction::UP:    baseAng = -1.5707963f; break;
                     default: break;
                 }
-                const float cx = (footX + std::cos(baseAng) * 8.0f) * scale;
-                const float cy = (footY - 24.0f + std::sin(baseAng) * 8.0f) * scale;
-                const float rOuter = (22.0f + prog * 8.0f) * scale;
-                const float sweep = 1.85f;
-                const float headAng = baseAng - sweep * 0.5f + sweep * prog;
-                const float tailAng = headAng - 1.05f * (1.0f - prog * 0.35f);
-                constexpr int kSegs = 6;
-                std::vector<SDL_Vertex> sVerts;
-                std::vector<int> sIdx;
-                sVerts.reserve((kSegs + 1) * 2);
-                sIdx.reserve(kSegs * 6);
-                const float fade = (1.0f - prog);
-                for (int i = 0; i <= kSegs; ++i) {
-                    const float t = static_cast<float>(i) / kSegs;
-                    const float ang = tailAng + (headAng - tailAng) * t;
-                    const float thick = (1.5f + 4.5f * std::sin(t * 3.14159f * 0.65f)) * scale * (1.0f - prog * 0.4f);
-                    const float ca = std::cos(ang), sa = std::sin(ang);
-                    const float alpha = fade * (0.2f + 0.8f * t);
-                    SDL_FColor col{0.65f + 0.35f * t, 0.92f + 0.08f * t, 1.0f, alpha * 0.72f};
-                    if (e->spriteId == 2 || e->spriteId == 271 || e->spriteId == 275) {
-                        col = SDL_FColor{0.98f, 0.84f + 0.14f * t, 0.42f + 0.40f * t, alpha * 0.78f};
-                    } else if (e->spriteId == 3 || e->spriteId == 272 || e->spriteId == 274) {
-                        col = SDL_FColor{0.72f + 0.24f * t, 0.45f + 0.35f * t, 1.0f, alpha * 0.78f};
-                    } else if (e->spriteId == 4 || e->spriteId == 273 || e->spriteId == 276) {
-                        col = SDL_FColor{1.0f, 0.36f + 0.45f * t, 0.38f + 0.40f * t, alpha * 0.78f};
+                const float eased = 1.0f - (1.0f - prog) * (1.0f - prog);
+                const float fade = (1.0f - prog * prog);
+                const bool isInvokerCaster = (e->spriteId == 3 || e->spriteId == 272 || e->spriteId == 274);
+                if (isInvokerCaster) {
+                    const float castX = (footX + std::cos(baseAng) * 14.0f) * scale;
+                    const float castY = (footY - 26.0f + std::sin(baseAng) * 10.0f) * scale;
+                    const float ringR = (4.0f + eased * 11.0f) * scale;
+                    const float halfW = 1.4f * scale * (1.0f - prog * 0.4f);
+                    constexpr int kRingSegs = 12;
+                    std::vector<SDL_Vertex> rVerts;
+                    std::vector<int> rIdx;
+                    rVerts.reserve((kRingSegs + 1) * 2);
+                    rIdx.reserve(kRingSegs * 6);
+                    const SDL_FColor rc{0.26f, 0.90f, 1.0f, 0.72f * fade};
+                    for (int i = 0; i <= kRingSegs; ++i) {
+                        const float a = static_cast<float>(i) * (6.2831853f / kRingSegs);
+                        const float ca = std::cos(a), sa = std::sin(a);
+                        rVerts.push_back(SDL_Vertex{{castX + ca * (ringR + halfW), castY + sa * (ringR + halfW)}, rc, {0, 0}});
+                        rVerts.push_back(SDL_Vertex{{castX + ca * std::max(0.5f, ringR - halfW), castY + sa * std::max(0.5f, ringR - halfW)}, rc, {0, 0}});
+                        if (i > 0) {
+                            const int b = (i - 1) * 2;
+                            rIdx.insert(rIdx.end(), {b, b + 2, b + 3, b, b + 3, b + 1});
+                        }
                     }
-                    sVerts.push_back(SDL_Vertex{SDL_FPoint{cx + ca * rOuter, cy + sa * rOuter}, col, SDL_FPoint{0, 0}});
-                    sVerts.push_back(SDL_Vertex{SDL_FPoint{cx + ca * (rOuter - thick), cy + sa * (rOuter - thick)}, col, SDL_FPoint{0, 0}});
-                    if (i > 0) {
-                        const int b = (i - 1) * 2;
-                        sIdx.insert(sIdx.end(), {b, b + 2, b + 3, b, b + 3, b + 1});
+                    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                    SDL_RenderGeometry(renderer, nullptr, rVerts.data(), static_cast<int>(rVerts.size()), rIdx.data(), static_cast<int>(rIdx.size()));
+
+                    const float dr = 6.5f * (1.0f - prog * 0.65f) * scale;
+                    const SDL_FColor gc{0.86f, 0.99f, 1.0f, 0.92f * fade};
+                    SDL_Vertex gVerts[4] = {
+                        {{castX, castY - dr}, gc, {0, 0}},
+                        {{castX + dr, castY}, gc, {0, 0}},
+                        {{castX, castY + dr}, gc, {0, 0}},
+                        {{castX - dr, castY}, gc, {0, 0}}
+                    };
+                    const int gIdx[6] = {0, 1, 2, 0, 2, 3};
+                    SDL_RenderGeometry(renderer, nullptr, gVerts, 4, gIdx, 6);
+
+                    const float fl = dr * 1.65f;
+                    const float fw = 1.1f * scale * (1.0f - prog * 0.5f);
+                    SDL_Vertex hFlare[4] = {
+                        {{castX - fl, castY - fw}, gc, {0, 0}},
+                        {{castX + fl, castY - fw}, gc, {0, 0}},
+                        {{castX + fl, castY + fw}, gc, {0, 0}},
+                        {{castX - fl, castY + fw}, gc, {0, 0}}
+                    };
+                    SDL_Vertex vFlare[4] = {
+                        {{castX - fw, castY - fl}, gc, {0, 0}},
+                        {{castX + fw, castY - fl}, gc, {0, 0}},
+                        {{castX + fw, castY + fl}, gc, {0, 0}},
+                        {{castX - fw, castY + fl}, gc, {0, 0}}
+                    };
+                    SDL_RenderGeometry(renderer, nullptr, hFlare, 4, gIdx, 6);
+                    SDL_RenderGeometry(renderer, nullptr, vFlare, 4, gIdx, 6);
+                    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                } else {
+                const float cx = (footX + std::cos(baseAng) * 10.0f) * scale;
+                const float cy = (footY - 22.0f + std::sin(baseAng) * 8.0f) * scale;
+                const float rOuter = (22.0f + eased * 10.0f) * scale;
+                const float sweep = 2.05f;
+                const float minAng = baseAng - sweep * 0.5f;
+                const float headAng = minAng + sweep * eased;
+                const float tailAng = std::max(minAng, headAng - 1.25f * (1.0f - prog * 0.25f));
+
+                SDL_FColor outerCol{1.0f, 0.86f, 0.35f, 0.86f};
+                SDL_FColor coreCol{1.0f, 0.98f, 0.85f, 0.95f};
+                if (e->spriteId == 2 || e->spriteId == 271 || e->spriteId == 275) {
+                    outerCol = SDL_FColor{0.98f, 0.78f, 0.28f, 0.86f};
+                    coreCol = SDL_FColor{1.0f, 0.96f, 0.78f, 0.95f};
+                } else if (e->spriteId == 3 || e->spriteId == 272 || e->spriteId == 274) {
+                    outerCol = SDL_FColor{0.72f, 0.45f, 1.0f, 0.84f};
+                    coreCol = SDL_FColor{0.94f, 0.86f, 1.0f, 0.95f};
+                } else if (e->spriteId == 4 || e->spriteId == 273 || e->spriteId == 276) {
+                    outerCol = SDL_FColor{1.0f, 0.36f, 0.38f, 0.86f};
+                    coreCol = SDL_FColor{1.0f, 0.86f, 0.82f, 0.95f};
+                }
+
+                auto drawCrescent = [&](float radius, float maxThick, float aStart, float aEnd,
+                                        const SDL_FColor& oCol, const SDL_FColor& cCol, float alphaScale) {
+                    constexpr int kSegs = 12;
+                    std::vector<SDL_Vertex> sVerts;
+                    std::vector<int> sIdx;
+                    sVerts.reserve((kSegs + 1) * 4);
+                    sIdx.reserve(kSegs * 12);
+                    for (int i = 0; i <= kSegs; ++i) {
+                        const float t = static_cast<float>(i) / kSegs;
+                        const float ang = aStart + (aEnd - aStart) * t;
+                        const float thick = (1.2f + maxThick * std::sin(t * 3.14159f * 0.72f)) * scale;
+                        const float coreThick = thick * 0.38f;
+                        const float ca = std::cos(ang), sa = std::sin(ang);
+                        const float a = alphaScale * (0.15f + 0.85f * t);
+                        const SDL_FColor oc{oCol.r, oCol.g, oCol.b, oCol.a * a};
+                        const SDL_FColor cc{cCol.r, cCol.g, cCol.b, cCol.a * a};
+                        sVerts.push_back(SDL_Vertex{SDL_FPoint{cx + ca * radius, cy + sa * radius}, oc, SDL_FPoint{0, 0}});
+                        sVerts.push_back(SDL_Vertex{SDL_FPoint{cx + ca * (radius - thick), cy + sa * (radius - thick)}, oc, SDL_FPoint{0, 0}});
+                        sVerts.push_back(SDL_Vertex{SDL_FPoint{cx + ca * radius, cy + sa * radius}, cc, SDL_FPoint{0, 0}});
+                        sVerts.push_back(SDL_Vertex{SDL_FPoint{cx + ca * (radius - coreThick), cy + sa * (radius - coreThick)}, cc, SDL_FPoint{0, 0}});
+                        if (i > 0) {
+                            const int b = (i - 1) * 4;
+                            sIdx.insert(sIdx.end(), {b, b + 4, b + 5, b, b + 5, b + 1});
+                            sIdx.insert(sIdx.end(), {b + 2, b + 6, b + 7, b + 2, b + 7, b + 3});
+                        }
+                    }
+                    SDL_RenderGeometry(renderer, nullptr, sVerts.data(), static_cast<int>(sVerts.size()), sIdx.data(), static_cast<int>(sIdx.size()));
+                };
+
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                drawCrescent(rOuter, 5.8f * (1.0f - prog * 0.35f), tailAng, headAng, outerCol, coreCol, fade);
+
+                // Staggered second twin-blade counter-slash in electric cyan for Duelist
+                if ((e->spriteId == 1 || e->spriteId == 270) && prog > 0.18f) {
+                    const float prog2 = std::clamp((prog - 0.18f) / 0.82f, 0.0f, 1.0f);
+                    const float eased2 = 1.0f - (1.0f - prog2) * (1.0f - prog2);
+                    const float maxAng2 = baseAng + sweep * 0.5f;
+                    const float head2 = maxAng2 - sweep * eased2;
+                    const float tail2 = std::min(maxAng2, head2 + 1.15f * (1.0f - prog2 * 0.25f));
+                    const float fade2 = (1.0f - prog2 * prog2);
+                    drawCrescent(rOuter * 0.84f, 4.6f * (1.0f - prog2 * 0.35f), tail2, head2,
+                                 SDL_FColor{0.26f, 0.90f, 1.0f, 0.85f},
+                                 SDL_FColor{0.92f, 1.0f, 1.0f, 0.95f}, fade2);
+                }
+
+                // Leading-edge diamond glint and speed-streak sparks during peak swing
+                if (prog > 0.10f && prog < 0.78f) {
+                    const float tipX = cx + std::cos(headAng) * (rOuter - 1.5f * scale);
+                    const float tipY = cy + std::sin(headAng) * (rOuter - 1.5f * scale);
+                    const float sparkAlpha = fade * 0.9f;
+                    const float dr = 4.2f * scale * (1.0f - prog * 0.5f);
+                    const SDL_FColor gc{coreCol.r, coreCol.g, coreCol.b, sparkAlpha};
+                    SDL_Vertex gVerts[4] = {
+                        {{tipX, tipY - dr}, gc, {0, 0}},
+                        {{tipX + dr, tipY}, gc, {0, 0}},
+                        {{tipX, tipY + dr}, gc, {0, 0}},
+                        {{tipX - dr, tipY}, gc, {0, 0}}
+                    };
+                    const int gIdx[6] = {0, 1, 2, 0, 2, 3};
+                    SDL_RenderGeometry(renderer, nullptr, gVerts, 4, gIdx, 6);
+
+                    for (int sp = 0; sp < 3; ++sp) {
+                        const float spAng = headAng - 0.18f * static_cast<float>(sp);
+                        const float ca = std::cos(spAng), sa = std::sin(spAng);
+                        const float nx = -sa * 0.9f * scale, ny = ca * 0.9f * scale;
+                        const float r0 = rOuter + 1.0f * scale;
+                        const float r1 = r0 + (7.5f - sp * 1.5f) * scale * (0.4f + 0.6f * eased);
+                        const SDL_FColor scHead{outerCol.r, outerCol.g, outerCol.b, sparkAlpha * 0.85f};
+                        const SDL_FColor scTail{coreCol.r, coreCol.g, coreCol.b, 0.0f};
+                        SDL_Vertex spVerts[4] = {
+                            {{cx + ca * r0 + nx, cy + sa * r0 + ny}, scHead, {0, 0}},
+                            {{cx + ca * r0 - nx, cy + sa * r0 - ny}, scHead, {0, 0}},
+                            {{cx + ca * r1, cy + sa * r1}, scTail, {0, 0}},
+                            {{cx + ca * r1, cy + sa * r1}, scTail, {0, 0}}
+                        };
+                        SDL_RenderGeometry(renderer, nullptr, spVerts, 4, gIdx, 6);
                     }
                 }
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
-                SDL_RenderGeometry(renderer, nullptr, sVerts.data(), static_cast<int>(sVerts.size()), sIdx.data(), static_cast<int>(sIdx.size()));
+
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                }
             }
         }
 
@@ -2017,15 +2354,20 @@ void MapRenderer::renderFlat(
     }; // drawEntitiesStage
 
     if (stages & kStageEntities) {
-        drawEntitiesStage(0, (standingMap_ == nullptr && (stages & kStageOverlay)) ? 0 : 99);
+        if (proj && standingMap_ == &map) {
+            drawEntitiesStage(0, 0, true);
+            drawEntitiesStage(1, 99, true);
+            drawElevatedCanopy(renderer, map, *proj, x0, x1, y0, y1, camX, camY, scale, nowMs, extras);
+        } else {
+            drawEntitiesStage(0, (standingMap_ == nullptr && (stages & kStageOverlay)) ? 0 : 99, false);
+        }
     }
 
     if (!(stages & kStageOverlay)) return;
-    // Tilted: the fringe that does not stand up was drawn on the ground, under the characters (ground stage).
     // Flat: draw FRINGE_1 (bridge deck), then elevated (zLevel >= 1) entities walking on top, then FRINGE_2.
     if (standingMap_ == nullptr) {
         drawFringeLayer(world::MapLayer::FRINGE_1);
-        drawEntitiesStage(1, 99);
+        drawEntitiesStage(1, 99, false);
         drawFringeLayer(world::MapLayer::FRINGE_2);
     }
 

@@ -47,6 +47,7 @@ std::string toString(PaperdollSlot s) {
         case PaperdollSlot::MOUNT: return "MOUNT";
         case PaperdollSlot::BACK: return "BACK";
         case PaperdollSlot::BODY: return "BODY";
+        case PaperdollSlot::EYES: return "EYES";
         case PaperdollSlot::FEET: return "FEET";
         case PaperdollSlot::LEGS: return "LEGS";
         case PaperdollSlot::TORSO: return "TORSO";
@@ -64,6 +65,7 @@ std::string toString(PaperdollSlot s) {
 PaperdollSlot paperdollSlotFromString(const std::string& s) {
     if (s == "MOUNT") return PaperdollSlot::MOUNT;
     if (s == "BACK") return PaperdollSlot::BACK;
+    if (s == "EYES") return PaperdollSlot::EYES;
     if (s == "FEET") return PaperdollSlot::FEET;
     if (s == "LEGS") return PaperdollSlot::LEGS;
     if (s == "TORSO") return PaperdollSlot::TORSO;
@@ -87,7 +89,8 @@ CharacterAppearanceChoice CharacterAppearanceCatalog::defaultChoice() const {
         shirtStyles.empty() ? "" : shirtStyles.front().id,
         shirtColors.empty() ? "" : shirtColors.front().id,
         pantsStyles.empty() ? "" : pantsStyles.front().id,
-        pantsColors.empty() ? "" : pantsColors.front().id
+        pantsColors.empty() ? "" : pantsColors.front().id,
+        eyeColors.empty() ? "" : eyeColors.front().id
     };
 }
 
@@ -107,7 +110,8 @@ CharacterAppearanceChoice CharacterAppearanceCatalog::normalize(const CharacterA
         pickLayer(shirtStyles, c.shirtStyleId),
         pickColor(shirtColors, c.shirtColorId),
         pickLayer(pantsStyles, c.pantsStyleId),
-        pickColor(pantsColors, c.pantsColorId)
+        pickColor(pantsColors, c.pantsColorId),
+        pickColor(eyeColors, c.eyeColorId)
     };
 }
 
@@ -128,6 +132,9 @@ std::vector<PaperdollLayer> CharacterAppearanceCatalog::resolveBaseLayers(
 
     if (bodySpriteId > 0) {
         out.push_back(PaperdollLayer{PaperdollSlot::BODY, bodySpriteId, findColorHex(skinTones, norm.skinColorId), {}, false});
+    }
+    if (eyeSpriteId > 0) {
+        out.push_back(PaperdollLayer{PaperdollSlot::EYES, eyeSpriteId, findColorHex(eyeColors, norm.eyeColorId), {}, false});
     }
     if (int pantsId = findLayerSprite(pantsStyles, norm.pantsStyleId); pantsId > 0) {
         out.push_back(PaperdollLayer{PaperdollSlot::LEGS, pantsId, findColorHex(pantsColors, norm.pantsColorId), {}, false});
@@ -163,6 +170,7 @@ void from_json(const nlohmann::json& j, CharacterAppearanceChoice& out) {
     out.shirtColorId = j.value("shirtColorId", "");
     out.pantsStyleId = j.value("pantsStyleId", "");
     out.pantsColorId = j.value("pantsColorId", "");
+    out.eyeColorId = j.value("eyeColorId", "");
 }
 
 void to_json(nlohmann::json& j, const CharacterAppearanceChoice& in) {
@@ -173,12 +181,14 @@ void to_json(nlohmann::json& j, const CharacterAppearanceChoice& in) {
         {"shirtStyleId", in.shirtStyleId},
         {"shirtColorId", in.shirtColorId},
         {"pantsStyleId", in.pantsStyleId},
-        {"pantsColorId", in.pantsColorId}
+        {"pantsColorId", in.pantsColorId},
+        {"eyeColorId", in.eyeColorId}
     };
 }
 
 void from_json(const nlohmann::json& j, CharacterAppearanceCatalog& out) {
     out.bodySpriteId = j.value("bodySpriteId", 0);
+    out.eyeSpriteId = j.value("eyeSpriteId", 0);
     auto readColors = [&](const char* key, std::vector<AppearanceColorOption>& dst) {
         dst.clear();
         if (j.contains(key) && j[key].is_array()) {
@@ -200,6 +210,7 @@ void from_json(const nlohmann::json& j, CharacterAppearanceCatalog& out) {
         }
     };
     readColors("skinTones", out.skinTones);
+    readColors("eyeColors", out.eyeColors);
     readLayers("hairStyles", out.hairStyles);
     readColors("hairColors", out.hairColors);
     readLayers("shirtStyles", out.shirtStyles);

@@ -55,8 +55,8 @@
     }
     canvas#canvas {
       display: block;
-      width: 100%;
-      height: 100%;
+      width: 100% !important;
+      height: 100% !important;
       outline: none;
       touch-action: none;
       user-select: none;
@@ -1004,7 +1004,7 @@
         <p class="subtitle">C++ / SDL3 WebAssembly Client</p>
 
         <label for="server">Server (host:port)</label>
-        <input id="server" type="text" value="localhost:7002" autocomplete="off" />
+        <input id="server" type="text" value="legion-5-laptop.tail4e16.ts.net:443" autocomplete="off" />
 
         <label for="user">Username</label>
         <input id="user" type="text" value="Krynn1" autocomplete="username" />
@@ -1013,7 +1013,7 @@
         <input id="pass" type="password" value="password" autocomplete="current-password" />
 
         <label class="row" for="tls" style="cursor:pointer;">
-          <input id="tls" type="checkbox" />
+          <input id="tls" type="checkbox" checked />
           <span>Use Secure WebSocket (wss://)</span>
         </label>
 
@@ -1152,7 +1152,11 @@
     const passInput = document.getElementById('pass');
     const tlsInput = document.getElementById('tls');
 
-    if (location.protocol === 'https:') {
+    const isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (location.protocol !== 'https:' && isLocalHost) {
+      serverInput.value = 'localhost:7002';
+      tlsInput.checked = false;
+    } else {
       serverInput.value = 'legion-5-laptop.tail4e16.ts.net:443';
       tlsInput.checked = true;
     }
@@ -1690,7 +1694,7 @@
     });
 
     document.getElementById('btn-online').addEventListener('click', () => {
-      const host = serverInput.value.trim() || 'localhost:7002';
+      const host = serverInput.value.trim() || 'legion-5-laptop.tail4e16.ts.net:443';
       const user = userInput.value.trim() || 'Krynn1';
       const pass = passInput.value || 'password';
       if (wasmMod?.ccall) {

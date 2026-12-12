@@ -321,6 +321,63 @@ static void testStandingProps() {
     assert(std::fabs(y + h - (gy - 32.0f * k)) < 0.01f);
 }
 
+static void testZLayering() {
+    // 1. parseMapDefinition parses z_gateway and z_block attributes onto MapCell.
+    const nlohmann::json mapJson = {
+        {"id", 99},
+        {"name", "Z Bridge Test"},
+        {"width", 5},
+        {"height", 3},
+        {"tileSize", 32},
+        {"tiles", {
+            {"palette", {{{"tilesetId", 183}, {"srcTileX", 0}, {"srcTileY", 0}}}},
+            {"layers", {
+                {"GROUND", {"1,1,1,1,1", "1,1,1,1,1", "1,1,1,1,1"}},
+                {"MASK_1", {"0,0,0,0,0", "0,0,0,0,0", "0,1,0,1,0"}},
+                {"FRINGE_1", {"0,0,0,0,0", "1,1,1,1,1", "0,0,0,0,0"}},
+                {"FRINGE_2", {"0,0,1,0,0", "0,0,0,0,0", "0,0,0,0,0"}}
+            }},
+            {"attributes", {
+                {{"_type", "blocked"}},
+                {{"_type", "z_gateway"}, {"targetZ", 1}},
+                {{"_type", "z_block"}, {"zLevel", 1}},
+                {{"_type", "z_block"}, {"zLevel", 0}}
+            }},
+            {"attributeRows", {
+                "0,0,0,0,0",
+                "2,3+4,3,3+4,2",
+                "0,1,0,1,0"
+            }}
+        }}
+    };
+    const world::MapDefinition m = world::parseMapDefinition(mapJson);
+    const auto* ramp = m.cellAt(0, 1);
+    assert(ramp && ramp->isZGateway && ramp->zGatewayTarget == 1 && !ramp->isBlockedAtZ(0) && !ramp->isBlockedAtZ(1));
+    const auto* railAndUnder = m.cellAt(1, 1);
+    assert(railAndUnder && railAndUnder->isBlockedAtZ(0) && railAndUnder->isBlockedAtZ(1));
+    const auto* deckCenter = m.cellAt(2, 1);
+    assert(deckCenter && !deckCenter->isBlockedAtZ(0) && deckCenter->isBlockedAtZ(1));
+
+    // 2. StandingProps::compute classifies the connected FRINGE_1 bridge (including open center tile) as kElevatedDeck
+    //    even with blocked MASK_1 piers directly below at (1,2) and (3,2), and classifies FRINGE_2 as kElevatedCanopy.
+    const auto sp = render::StandingProps::compute(m);
+    for (int x = 0; x < 5; ++x) {
+        assert((sp.flagsAt(x, 1) & render::StandingProps::kElevatedDeck) != 0);
+        assert((sp.flagsAt(x, 1) & render::StandingProps::kFringeStands) == 0);
+    }
+    assert((sp.flagsAt(1, 2) & render::StandingProps::kMaskStands) != 0);
+    assert((sp.flagsAt(3, 2) & render::StandingProps::kMaskStands) != 0);
+    assert((sp.flagsAt(2, 0) & render::StandingProps::kElevatedCanopy) != 0);
+
+    // 3. Elevated prop (MASK_2 + FRINGE_2) standing on top of a kElevatedDeck dais gets kElevatedProp, not kElevatedCanopy.
+    world::MapDefinition dm = m;
+    dm.cells[static_cast<std::size_t>(1 * 5 + 2)].layers[static_cast<int>(world::MapLayer::MASK_2)] = world::TileRef{1, 0, 0};
+    const auto spDais = render::StandingProps::compute(dm);
+    assert((spDais.flagsAt(2, 1) & render::StandingProps::kElevatedProp) != 0);
+    assert((spDais.flagsAt(2, 0) & render::StandingProps::kElevatedProp) != 0);
+    assert((spDais.flagsAt(2, 0) & render::StandingProps::kElevatedCanopy) == 0);
+}
+
 static void testGlowingTiles() {
     // A 4 x 2 tile mask (2 px tiles): only tile (1, 0) and tile (3, 1) hold an opaque pixel.
     std::vector<std::uint32_t> px(8 * 4, 0u);
@@ -2283,6 +2340,7 @@ int main() {
     testGateWindowText();
     testTiltProjection();
     testStandingProps();
+    testZLayering();
     testAtmosphere();
     testWorldFx();
     testGrade();

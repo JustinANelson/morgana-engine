@@ -112,6 +112,14 @@ struct MapCell {
     std::vector<nlohmann::json> attributes;
     bool blocked = false;
     bool isWarp = false;
+    bool isZGateway = false;
+    int zGatewayTarget = 0;
+    std::uint8_t zBlockMask = 0;
+
+    bool hasZAttribute() const { return isZGateway || zBlockMask != 0; }
+    bool isBlockedAtZ(int zLevel) const {
+        return blocked || (zLevel >= 0 && zLevel < 8 && (zBlockMask & (1u << zLevel)) != 0);
+    }
     bool operator==(const MapCell&) const = default;
 };
 

@@ -16,10 +16,16 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
     if (n == 0) return out;
 
     const auto idx = [&](int x, int y) { return static_cast<std::size_t>(y * out.width + x); };
-    const auto hasFringe = [&](int x, int y) {
+    const auto hasFringe1 = [&](int x, int y) {
         const auto* c = map.cellAt(x, y);
-        return c && (c->layers[static_cast<int>(world::MapLayer::FRINGE_1)].has_value() ||
-                     c->layers[static_cast<int>(world::MapLayer::FRINGE_2)].has_value());
+        return c && c->layers[static_cast<int>(world::MapLayer::FRINGE_1)].has_value();
+    };
+    const auto hasFringe2 = [&](int x, int y) {
+        const auto* c = map.cellAt(x, y);
+        return c && c->layers[static_cast<int>(world::MapLayer::FRINGE_2)].has_value();
+    };
+    const auto hasFringe = [&](int x, int y) {
+        return hasFringe1(x, y) || hasFringe2(x, y);
     };
     const auto isFootprint = [&](int x, int y) {
         const auto* c = map.cellAt(x, y);
@@ -34,6 +40,38 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
         }
         return true;
     };
+
+    constexpr int kDx[4] = {-1, 1, 0, 0};
+    constexpr int kDy[4] = {0, 0, -1, 1};
+
+    // Pre-mark connected FRINGE_1 decks/bridges that carry z-level attributes so adjacent piers/walls do not
+    // swallow them as upright kFringeStands billboards.
+    std::deque<std::pair<int, int>> deckQueue;
+    for (int y = 0; y < out.height; ++y) {
+        for (int x = 0; x < out.width; ++x) {
+            const auto* c = map.cellAt(x, y);
+            if (!c || !c->hasZAttribute() || !hasFringe1(x, y) || isFootprint(x, y)) continue;
+            const auto i = idx(x, y);
+            out.flags[i] |= kElevatedDeck;
+            out.anchorRow[i] = y;
+            deckQueue.emplace_back(x, y);
+        }
+    }
+    while (!deckQueue.empty()) {
+        const auto [x, y] = deckQueue.front();
+        deckQueue.pop_front();
+        for (int d = 0; d < 4; ++d) {
+            const int nx = x + kDx[d];
+            const int ny = y + kDy[d];
+            if (nx < 0 || ny < 0 || nx >= out.width || ny >= out.height) continue;
+            const auto i = idx(nx, ny);
+            if (out.flags[i] & kElevatedDeck) continue;
+            if (!hasFringe1(nx, ny) || isFootprint(nx, ny)) continue;
+            out.flags[i] |= kElevatedDeck;
+            out.anchorRow[i] = ny;
+            deckQueue.emplace_back(nx, ny);
+        }
+    }
 
     std::deque<std::pair<int, int>> queue;
     // Footprints, nearest the viewer first, so where two props stack in one column the lower footprint keeps its own
@@ -52,7 +90,7 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
                     break;
                 }
                 const auto i = idx(x, fy);
-                if (out.flags[i] & kFringeStands) break;
+                if (out.flags[i] & (kFringeStands | kElevatedDeck)) break;
                 if (fy != y && isFootprint(x, fy)) break; // the next prop up starts here
                 out.anchorRow[i] = y;
                 out.flags[i] |= kFringeStands;
@@ -94,8 +132,6 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
     }
 
     // Spread to joined fringe tiles that have no footprint of their own (a canopy wider than its trunk).
-    constexpr int kDx[4] = {-1, 1, 0, 0};
-    constexpr int kDy[4] = {0, 0, -1, 1};
     while (!queue.empty()) {
         const auto [x, y] = queue.front();
         queue.pop_front();
@@ -105,11 +141,67 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
             const int ny = y + kDy[d];
             if (nx < 0 || ny < 0 || nx >= out.width || ny >= out.height) continue;
             const auto i = idx(nx, ny);
-            if (out.flags[i] & kFringeStands) continue;
+            if (out.flags[i] & (kFringeStands | kElevatedDeck)) continue;
             if (ny > anchor || !hasFringe(nx, ny)) continue;
             out.anchorRow[i] = anchor;
             out.flags[i] |= kFringeStands;
             queue.emplace_back(nx, ny);
+        }
+    }
+
+    // Props standing on top of a kElevatedDeck dais (MASK_2 footprint + FRINGE_2 canopy/upper body).
+    std::deque<std::pair<int, int>> elevPropQueue;
+    for (int y = out.height - 1; y >= 0; --y) {
+        for (int x = 0; x < out.width; ++x) {
+            const auto i = idx(x, y);
+            if (!(out.flags[i] & kElevatedDeck)) continue;
+            const auto* c = map.cellAt(x, y);
+            if (!c || !c->layers[static_cast<int>(world::MapLayer::MASK_2)].has_value()) continue;
+            out.flags[i] |= kElevatedProp;
+            out.anchorRow[i] = y;
+            for (int fy = y; fy >= 0; --fy) {
+                if (!hasFringe2(x, fy)) {
+                    if (fy == y) continue;
+                    break;
+                }
+                const auto fi = idx(x, fy);
+                if (out.flags[fi] & (kFringeStands | kElevatedProp)) break;
+                if (fy != y) {
+                    const auto* fc = map.cellAt(x, fy);
+                    if ((out.flags[fi] & kElevatedDeck) && fc && fc->layers[static_cast<int>(world::MapLayer::MASK_2)].has_value()) break;
+                }
+                out.anchorRow[fi] = y;
+                out.flags[fi] |= kElevatedProp;
+                elevPropQueue.emplace_back(x, fy);
+            }
+        }
+    }
+    while (!elevPropQueue.empty()) {
+        const auto [x, y] = elevPropQueue.front();
+        elevPropQueue.pop_front();
+        const int anchor = out.anchorRow[idx(x, y)];
+        for (int d = 0; d < 4; ++d) {
+            const int nx = x + kDx[d];
+            const int ny = y + kDy[d];
+            if (nx < 0 || ny < 0 || nx >= out.width || ny >= out.height) continue;
+            const auto ni = idx(nx, ny);
+            if (out.flags[ni] & (kFringeStands | kElevatedProp)) continue;
+            if (ny > anchor || !hasFringe2(nx, ny)) continue;
+            out.anchorRow[ni] = anchor;
+            out.flags[ni] |= kElevatedProp;
+            elevPropQueue.emplace_back(nx, ny);
+        }
+    }
+
+    // Remaining non-standing FRINGE_2 (overhead canopies) lift to z=2.
+    for (int y = 0; y < out.height; ++y) {
+        for (int x = 0; x < out.width; ++x) {
+            const auto i = idx(x, y);
+            if (out.flags[i] & (kFringeStands | kElevatedProp)) continue;
+            if (hasFringe2(x, y)) {
+                out.flags[i] |= kElevatedCanopy;
+                if (out.anchorRow[i] < 0) out.anchorRow[i] = y;
+            }
         }
     }
     return out;

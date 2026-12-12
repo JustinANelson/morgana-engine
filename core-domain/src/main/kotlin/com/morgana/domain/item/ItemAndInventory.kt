@@ -81,6 +81,7 @@ value class EquipmentSlot(val id: String) {
 @Serializable
 enum class PaperdollSlot {
     BODY,
+    EYES,
     HAIR,
     FEET,
     LEGS,
@@ -124,16 +125,17 @@ object PaperdollComposer {
         PaperdollSlot.MOUNT to 0,
         PaperdollSlot.BACK to 1,
         PaperdollSlot.BODY to 2,
-        PaperdollSlot.FEET to 3,
-        PaperdollSlot.LEGS to 4,
-        PaperdollSlot.TORSO to 5,
-        PaperdollSlot.HANDS to 6,
-        PaperdollSlot.HAIR to 7,
-        PaperdollSlot.ACCESSORY to 8,
-        PaperdollSlot.HEAD to 9,
-        PaperdollSlot.OFF_HAND to 10,
-        PaperdollSlot.MAIN_HAND to 11,
-        PaperdollSlot.TOOL to 12
+        PaperdollSlot.EYES to 3,
+        PaperdollSlot.FEET to 4,
+        PaperdollSlot.LEGS to 5,
+        PaperdollSlot.TORSO to 6,
+        PaperdollSlot.HANDS to 7,
+        PaperdollSlot.HAIR to 8,
+        PaperdollSlot.ACCESSORY to 9,
+        PaperdollSlot.HEAD to 10,
+        PaperdollSlot.OFF_HAND to 11,
+        PaperdollSlot.MAIN_HAND to 12,
+        PaperdollSlot.TOOL to 13
     )
 
     // Facing LEFT the main hand is the far hand, so it sits behind the body; RIGHT mirrors it with the off-hand.
@@ -143,14 +145,15 @@ object PaperdollComposer {
         PaperdollSlot.MAIN_HAND to 2,
         PaperdollSlot.TOOL to 3,
         PaperdollSlot.BODY to 4,
-        PaperdollSlot.FEET to 5,
-        PaperdollSlot.LEGS to 6,
-        PaperdollSlot.TORSO to 7,
-        PaperdollSlot.HANDS to 8,
-        PaperdollSlot.HAIR to 9,
-        PaperdollSlot.ACCESSORY to 10,
-        PaperdollSlot.HEAD to 11,
-        PaperdollSlot.OFF_HAND to 12
+        PaperdollSlot.EYES to 5,
+        PaperdollSlot.FEET to 6,
+        PaperdollSlot.LEGS to 7,
+        PaperdollSlot.TORSO to 8,
+        PaperdollSlot.HANDS to 9,
+        PaperdollSlot.HAIR to 10,
+        PaperdollSlot.ACCESSORY to 11,
+        PaperdollSlot.HEAD to 12,
+        PaperdollSlot.OFF_HAND to 13
     )
 
     private val DRAW_ORDER_RIGHT: Map<PaperdollSlot, Int> = mapOf(
@@ -158,15 +161,16 @@ object PaperdollComposer {
         PaperdollSlot.BACK to 1,
         PaperdollSlot.OFF_HAND to 2,
         PaperdollSlot.BODY to 3,
-        PaperdollSlot.FEET to 4,
-        PaperdollSlot.LEGS to 5,
-        PaperdollSlot.TORSO to 6,
-        PaperdollSlot.HANDS to 7,
-        PaperdollSlot.HAIR to 8,
-        PaperdollSlot.ACCESSORY to 9,
-        PaperdollSlot.HEAD to 10,
-        PaperdollSlot.MAIN_HAND to 11,
-        PaperdollSlot.TOOL to 12
+        PaperdollSlot.EYES to 4,
+        PaperdollSlot.FEET to 5,
+        PaperdollSlot.LEGS to 6,
+        PaperdollSlot.TORSO to 7,
+        PaperdollSlot.HANDS to 8,
+        PaperdollSlot.HAIR to 9,
+        PaperdollSlot.ACCESSORY to 10,
+        PaperdollSlot.HEAD to 11,
+        PaperdollSlot.MAIN_HAND to 12,
+        PaperdollSlot.TOOL to 13
     )
 
     // When facing UP, held gear draws behind the body/torso while capes/quivers (BACK) draw over the back.
@@ -176,14 +180,15 @@ object PaperdollComposer {
         PaperdollSlot.TOOL to 2,
         PaperdollSlot.OFF_HAND to 3,
         PaperdollSlot.BODY to 4,
-        PaperdollSlot.FEET to 5,
-        PaperdollSlot.LEGS to 6,
-        PaperdollSlot.TORSO to 7,
-        PaperdollSlot.HANDS to 8,
-        PaperdollSlot.HAIR to 9,
-        PaperdollSlot.ACCESSORY to 10,
-        PaperdollSlot.HEAD to 11,
-        PaperdollSlot.BACK to 12
+        PaperdollSlot.EYES to 5,
+        PaperdollSlot.FEET to 6,
+        PaperdollSlot.LEGS to 7,
+        PaperdollSlot.TORSO to 8,
+        PaperdollSlot.HANDS to 9,
+        PaperdollSlot.HAIR to 10,
+        PaperdollSlot.ACCESSORY to 11,
+        PaperdollSlot.HEAD to 12,
+        PaperdollSlot.BACK to 13
     )
 
     /** Returns draw order rank (`0` drawn first / furthest back) for [slot] when facing [direction]. */
@@ -225,7 +230,7 @@ object PaperdollComposer {
     ): List<PaperdollLayer> {
         val eqLayers = equipment.resolvedPaperdollLayers(itemCatalog, classId, topRarityId)
         val effectiveBase = baseLayers.filter { b ->
-            b.slot == PaperdollSlot.BODY || b.slot == PaperdollSlot.HAIR || eqLayers.none { it.slot == b.slot }
+            b.slot == PaperdollSlot.BODY || b.slot == PaperdollSlot.EYES || b.slot == PaperdollSlot.HAIR || eqLayers.none { it.slot == b.slot }
         }
         return composeLayers(effectiveBase + eqLayers, direction)
     }

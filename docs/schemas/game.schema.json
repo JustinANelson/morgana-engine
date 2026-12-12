@@ -3115,6 +3115,15 @@
                         "$ref": "#/$defs/com.morgana.domain.game.AppearanceColorOption"
                     }
                 },
+                "eyeSpriteId": {
+                    "type": "integer"
+                },
+                "eyeColors": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.AppearanceColorOption"
+                    }
+                },
                 "hairStyles": {
                     "type": "array",
                     "items": {

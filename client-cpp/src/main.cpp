@@ -35,6 +35,7 @@
 #include <nlohmann/json.hpp>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <emscripten/html5.h>
 #endif
 #include <algorithm>
 #include <array>
@@ -673,6 +674,7 @@ struct AppContext {
             case 5: cycleChoice(choice.shirtColorId, cat.shirtColors, delta); break;
             case 6: cycleChoice(choice.pantsStyleId, cat.pantsStyles, delta); break;
             case 7: cycleChoice(choice.pantsColorId, cat.pantsColors, delta); break;
+            case 8: cycleChoice(choice.eyeColorId, cat.eyeColors, delta); break;
             default: break;
         }
     }
@@ -698,6 +700,7 @@ struct AppContext {
             case 5: return cat.shirtColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Shirt Color"), nameOf(cat.shirtColors, choice.shirtColorId)};
             case 6: return cat.pantsStyles.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Pants"), nameOf(cat.pantsStyles, choice.pantsStyleId)};
             case 7: return cat.pantsColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Pants Color"), nameOf(cat.pantsColors, choice.pantsColorId)};
+            case 8: return cat.eyeColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Eyes"), nameOf(cat.eyeColors, choice.eyeColorId)};
             default: return {"", ""};
         }
     }
@@ -772,6 +775,7 @@ struct AppContext {
         choice.shirtColorId = pick(appearanceCatalog->shirtColors);
         choice.pantsStyleId = pick(appearanceCatalog->pantsStyles);
         choice.pantsColorId = pick(appearanceCatalog->pantsColors);
+        choice.eyeColorId = pick(appearanceCatalog->eyeColors);
         localBaseLayers = appearanceCatalog->resolveBaseLayers(choice);
         clearPreview();
         mapRenderer->invalidateCharacterCache();
@@ -2999,6 +3003,20 @@ struct AppContext {
 
         int rawSw = 1280, rawSh = 720;
         SDL_GetWindowSize(window, &rawSw, &rawSh);
+#ifdef __EMSCRIPTEN__
+        {
+            double cssW = 0.0, cssH = 0.0;
+            if (emscripten_get_element_css_size("#app", &cssW, &cssH) == EMSCRIPTEN_RESULT_SUCCESS &&
+                cssW > 1.0 && cssH > 1.0) {
+                const int targetW = std::max(1, static_cast<int>(std::lround(cssW)));
+                const int targetH = std::max(1, static_cast<int>(std::lround(cssH)));
+                if (targetW != rawSw || targetH != rawSh) {
+                    SDL_SetWindowSize(window, targetW, targetH);
+                    SDL_GetWindowSize(window, &rawSw, &rawSh);
+                }
+            }
+        }
+#endif
         int pw = rawSw, ph = rawSh;
         SDL_GetWindowSizeInPixels(window, &pw, &ph);
         int sw = rawSw, sh = rawSh;
@@ -3047,7 +3065,7 @@ struct AppContext {
         const float innerH = std::max(160.0f, panelH - 150.0f);
         // The creation form needs about 340 px of height for one column of options. On a short screen (a phone
         // held sideways) it hides the character list and puts the options in two columns instead.
-        constexpr int kCreateRows = 8;
+        constexpr int kCreateRows = 9;
         const bool compactForm = createForm && innerH < 76.0f + kCreateRows * 30.0f + 24.0f;
         const float leftW = compactForm ? 0.0f
                           : createForm ? std::clamp((panelW - 64.0f) * 0.3f, 150.0f, 220.0f)
@@ -3510,7 +3528,7 @@ struct AppContext {
         const SDL_FRect setCloseRect{setRect.x + setRect.w - closeW - 8.0f, setRect.y + 6.0f, closeW, closeH};
 
         const float appW = std::min(420.0f, static_cast<float>(sw) - 24.0f);
-        const float appH = 330.0f;
+        const float appH = std::min(356.0f, static_cast<float>(sh) - 16.0f);
         const SDL_FRect appRect{(static_cast<float>(sw) - appW) * 0.5f, (static_cast<float>(sh) - appH) * 0.5f, appW, appH};
         const SDL_FRect appCloseRect{appRect.x + appRect.w - closeW - 8.0f, appRect.y + 6.0f, closeW, closeH};
 
@@ -4127,7 +4145,7 @@ struct AppContext {
                     idField = vec[static_cast<std::size_t>(next)].id;
                     applyAppearanceChange();
                 };
-                for (int row = 0; row < 7; ++row) {
+                for (int row = 0; row < 8; ++row) {
                     const float ry = appRect.y + 46.0f + static_cast<float>(row) * 32.0f;
                     const SDL_FRect prevB{appRect.x + 132.0f, ry, 28.0f, 24.0f};
                     const SDL_FRect nextB{appRect.x + 168.0f, ry, 28.0f, 24.0f};
@@ -4142,6 +4160,7 @@ struct AppContext {
                         else if (row == 4) cycleOption(choice.shirtColorId, appearanceCatalog->shirtColors, delta);
                         else if (row == 5) cycleOption(choice.pantsStyleId, appearanceCatalog->pantsStyles, delta);
                         else if (row == 6) cycleOption(choice.pantsColorId, appearanceCatalog->pantsColors, delta);
+                        else if (row == 7) cycleOption(choice.eyeColorId, appearanceCatalog->eyeColors, delta);
                         return;
                     }
                 }
@@ -6126,6 +6145,12 @@ struct AppContext {
 
             const float density = SDL_GetWindowDisplayScale(window);
             const int zoomScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
+            int localZLevel = 0;
+            if (online) {
+                if (const auto pit = worldState.players.find(worldState.localCharacterId); pit != worldState.players.end()) {
+                    localZLevel = pit->second.zLevel;
+                }
+            }
             render::RenderWorldExtras extras{
                 &worldState.groundItems,
                 &worldState.projectiles,
@@ -6145,7 +6170,8 @@ struct AppContext {
                 &itemCatalog,
                 true,
                 localTileX,
-                localTileY
+                localTileY,
+                localZLevel
             };
             float shakeOffX = 0.0f, shakeOffY = 0.0f;
             if (screenShakeEnabled && shakeIntensity > 0.05f) {
@@ -8392,8 +8418,8 @@ struct AppContext {
                 SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
                 drawScaledDebugText(renderer, appCloseRect.x + 10.0f, appCloseRect.y + 8.0f, 1.0f, "Close");
 
-                static const char* kAppLabels[7] = {"Skin", "Hair", "Hair Col", "Shirt", "Shirt Col", "Pants", "Pants Col"};
-                for (int row = 0; row < 7; ++row) {
+                static const char* kAppLabels[8] = {"Skin", "Hair", "Hair Col", "Shirt", "Shirt Col", "Pants", "Pants Col", "Eyes"};
+                for (int row = 0; row < 8; ++row) {
                     const float ry = appRect.y + 46.0f + static_cast<float>(row) * 32.0f;
                     SDL_SetRenderDrawColor(renderer, 215, 228, 248, 255);
                     drawScaledDebugText(renderer, appRect.x + 16.0f, ry + 6.0f, 1.0f, kAppLabels[row]);

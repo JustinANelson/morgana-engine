@@ -77,3 +77,10 @@ artgen/rd/generated_sprites/
 # rd-build prompt cache (encoded captions) and Python caches
 artgen/rd/.prompt-cache/
 artgen/rd/**/__pycache__/
+
+# SpriteKiln isolated venv and caches
+artgen/spritekiln/.venv/
+artgen/spritekiln/**/__pycache__/
+
+# Local ComfyUI install and models
+artgen/comfyui/

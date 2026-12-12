@@ -243,10 +243,23 @@ static nlohmann::json normalizeAttribute(const nlohmann::json& attr, const char*
 static void recomputeCellFlags(MapCell& cell) {
     cell.blocked = false;
     cell.isWarp = false;
+    cell.isZGateway = false;
+    cell.zGatewayTarget = 0;
+    cell.zBlockMask = 0;
     for (const auto& a : cell.attributes) {
         const std::string t = attributeTypeOf(a);
         if (t == "blocked" || t == "resource_node") cell.blocked = true;
         if (t == "warp") cell.isWarp = true;
+        if (t == "z_gateway") {
+            cell.isZGateway = true;
+            cell.zGatewayTarget = a.value("targetZ", 1);
+        }
+        if (t == "z_block") {
+            const int zl = a.value("zLevel", 0);
+            if (zl >= 0 && zl < 8) {
+                cell.zBlockMask |= static_cast<std::uint8_t>(1u << zl);
+            }
+        }
     }
 }
 

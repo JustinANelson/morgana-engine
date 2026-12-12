@@ -30,14 +30,15 @@ int PaperdollComposer::drawOrderRank(protocol::PaperdollSlot slot, protocol::Dir
                 case S::TOOL: return 2;
                 case S::OFF_HAND: return 3;
                 case S::BODY: return 4;
-                case S::FEET: return 5;
-                case S::LEGS: return 6;
-                case S::TORSO: return 7;
-                case S::HANDS: return 8;
-                case S::HAIR: return 9;
-                case S::ACCESSORY: return 10;
-                case S::HEAD: return 11;
-                case S::BACK: return 12;
+                case S::EYES: return 5;
+                case S::FEET: return 6;
+                case S::LEGS: return 7;
+                case S::TORSO: return 8;
+                case S::HANDS: return 9;
+                case S::HAIR: return 10;
+                case S::ACCESSORY: return 11;
+                case S::HEAD: return 12;
+                case S::BACK: return 13;
             }
             break;
         case protocol::Direction::LEFT:
@@ -47,14 +48,15 @@ int PaperdollComposer::drawOrderRank(protocol::PaperdollSlot slot, protocol::Dir
                 case S::MAIN_HAND: return 2;
                 case S::TOOL: return 3;
                 case S::BODY: return 4;
-                case S::FEET: return 5;
-                case S::LEGS: return 6;
-                case S::TORSO: return 7;
-                case S::HANDS: return 8;
-                case S::HAIR: return 9;
-                case S::ACCESSORY: return 10;
-                case S::HEAD: return 11;
-                case S::OFF_HAND: return 12;
+                case S::EYES: return 5;
+                case S::FEET: return 6;
+                case S::LEGS: return 7;
+                case S::TORSO: return 8;
+                case S::HANDS: return 9;
+                case S::HAIR: return 10;
+                case S::ACCESSORY: return 11;
+                case S::HEAD: return 12;
+                case S::OFF_HAND: return 13;
             }
             break;
         case protocol::Direction::RIGHT:
@@ -63,15 +65,16 @@ int PaperdollComposer::drawOrderRank(protocol::PaperdollSlot slot, protocol::Dir
                 case S::BACK: return 1;
                 case S::OFF_HAND: return 2;
                 case S::BODY: return 3;
-                case S::FEET: return 4;
-                case S::LEGS: return 5;
-                case S::TORSO: return 6;
-                case S::HANDS: return 7;
-                case S::HAIR: return 8;
-                case S::ACCESSORY: return 9;
-                case S::HEAD: return 10;
-                case S::MAIN_HAND: return 11;
-                case S::TOOL: return 12;
+                case S::EYES: return 4;
+                case S::FEET: return 5;
+                case S::LEGS: return 6;
+                case S::TORSO: return 7;
+                case S::HANDS: return 8;
+                case S::HAIR: return 9;
+                case S::ACCESSORY: return 10;
+                case S::HEAD: return 11;
+                case S::MAIN_HAND: return 12;
+                case S::TOOL: return 13;
             }
             break;
         case protocol::Direction::DOWN:
@@ -80,16 +83,17 @@ int PaperdollComposer::drawOrderRank(protocol::PaperdollSlot slot, protocol::Dir
                 case S::MOUNT: return 0;
                 case S::BACK: return 1;
                 case S::BODY: return 2;
-                case S::FEET: return 3;
-                case S::LEGS: return 4;
-                case S::TORSO: return 5;
-                case S::HANDS: return 6;
-                case S::HAIR: return 7;
-                case S::ACCESSORY: return 8;
-                case S::HEAD: return 9;
-                case S::OFF_HAND: return 10;
-                case S::MAIN_HAND: return 11;
-                case S::TOOL: return 12;
+                case S::EYES: return 3;
+                case S::FEET: return 4;
+                case S::LEGS: return 5;
+                case S::TORSO: return 6;
+                case S::HANDS: return 7;
+                case S::HAIR: return 8;
+                case S::ACCESSORY: return 9;
+                case S::HEAD: return 10;
+                case S::OFF_HAND: return 11;
+                case S::MAIN_HAND: return 12;
+                case S::TOOL: return 13;
             }
             break;
     }
@@ -128,6 +132,7 @@ std::vector<protocol::PaperdollLayer> PaperdollComposer::resolveCharacterLayers(
     std::vector<protocol::PaperdollLayer> combined;
     for (const auto& b : baseLayers) {
         const bool keep = b.slot == protocol::PaperdollSlot::BODY ||
+            b.slot == protocol::PaperdollSlot::EYES ||
             b.slot == protocol::PaperdollSlot::HAIR ||
             std::none_of(equippedLayers.begin(), equippedLayers.end(), [&](const auto& eq) {
                 return eq.slot == b.slot;

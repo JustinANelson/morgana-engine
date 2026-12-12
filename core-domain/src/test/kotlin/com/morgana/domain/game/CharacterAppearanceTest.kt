@@ -20,6 +20,11 @@ class CharacterAppearanceTest {
             AppearanceColorOption("fair", "Fair", "#f5d0b5"),
             AppearanceColorOption("umber", "Umber", "#6e442c")
         ),
+        eyeSpriteId = 35,
+        eyeColors = listOf(
+            AppearanceColorOption("crimson", "Crimson", "#c8283c"),
+            AppearanceColorOption("emerald", "Emerald", "#2fa866")
+        ),
         hairStyles = listOf(
             AppearanceLayerOption("spiky", "Spiky", 40),
             AppearanceLayerOption("long", "Long", 42)
@@ -74,12 +79,15 @@ class CharacterAppearanceTest {
             shirtStyleId = "coat",
             shirtColorId = "navy",
             pantsStyleId = "skirt",
-            pantsColorId = "leather"
+            pantsColorId = "leather",
+            eyeColorId = "emerald"
         )
         val layers = cat.resolveBaseLayers(picked)
-        assertEquals(4, layers.size)
+        assertEquals(5, layers.size)
         assertEquals(70, layers.first { it.slot == PaperdollSlot.BODY }.spriteId)
         assertEquals("#6e442c", layers.first { it.slot == PaperdollSlot.BODY }.tintHex)
+        assertEquals(35, layers.first { it.slot == PaperdollSlot.EYES }.spriteId)
+        assertEquals("#2fa866", layers.first { it.slot == PaperdollSlot.EYES }.tintHex)
         assertEquals(42, layers.first { it.slot == PaperdollSlot.HAIR }.spriteId)
         assertEquals("#e8c468", layers.first { it.slot == PaperdollSlot.HAIR }.tintHex)
         assertEquals(52, layers.first { it.slot == PaperdollSlot.TORSO }.spriteId)

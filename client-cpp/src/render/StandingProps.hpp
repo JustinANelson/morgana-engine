@@ -27,11 +27,14 @@ namespace morgana::render {
  * Pure and cheap (one pass and a flood fill); [MapRenderer] keeps one per map revision.
  */
 struct StandingProps {
-    static constexpr std::uint8_t kMaskStands = 1;   // the cell's MASK tiles stand (it is a footprint)
-    static constexpr std::uint8_t kFringeStands = 2; // the cell's FRINGE tiles stand
-    static constexpr std::uint8_t kWallFace = 4;     // a wall face: its GROUND tile stands
-    static constexpr std::uint8_t kWallTop = 8;      // a wall top: its GROUND tile is lifted (anchorRow: the row it covers)
-    static constexpr std::uint8_t kWarpStands = 16;  // a warp/stair tile whose MASK stands upright and enlarged
+    static constexpr std::uint8_t kMaskStands = 1;    // the cell's MASK tiles stand (it is a footprint)
+    static constexpr std::uint8_t kFringeStands = 2;  // the cell's FRINGE tiles stand
+    static constexpr std::uint8_t kWallFace = 4;      // a wall face: its GROUND tile stands
+    static constexpr std::uint8_t kWallTop = 8;       // a wall top: its GROUND tile is lifted (anchorRow: the row it covers)
+    static constexpr std::uint8_t kWarpStands = 16;   // a warp/stair tile whose MASK stands upright and enlarged
+    static constexpr std::uint8_t kElevatedDeck = 32; // non-standing FRINGE_1 horizontal deck/bridge lifted at z=1
+    static constexpr std::uint8_t kElevatedCanopy = 64; // non-standing FRINGE_2 overhead canopy lifted at z=2
+    static constexpr std::uint8_t kElevatedProp = 128; // MASK_2/FRINGE_2 upright prop standing on a kElevatedDeck dais
 
     int wallFaceRows = 0; // the map's face height in rows; 0 when its walls lie flat
 

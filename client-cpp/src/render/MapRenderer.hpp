@@ -80,6 +80,7 @@ struct RenderWorldExtras {
     bool hasFocusEntity = false;
     float focusTileX = 0.0f;
     float focusTileY = 0.0f;
+    int focusZLevel = 0;
     /** Camera tilt, 0 (flat, top-down) to 1 (strong): the ground is drawn as a plane leaning away, characters stay upright. */
     float tilt = 0.0f;
     /** Phones: the tilted view's off-screen pictures are kept smaller (less far ground is drawn) to save fill rate. */
@@ -132,6 +133,7 @@ private:
     static constexpr unsigned kStageEntities = 2u; // the Y-sorted characters and monsters
     static constexpr unsigned kStageOverlay = 4u;  // fringe layers, effects, text, weather, light
     static constexpr unsigned kStageAll = 7u;
+    static constexpr float kZLevelLiftTiles = 1.75f;
 
     /** The top-down picture, or some of its [stages]; with [proj], entities are placed and scaled by it. */
     void renderFlat(
@@ -198,6 +200,9 @@ private:
     void drawStandingCards(SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
                            const std::vector<StandingCard>& cards, std::size_t& next, float untilWorldY,
                            float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras);
+    void drawElevatedCanopy(SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
+                            int x0, int x1, int y0, int y1, float camX, float camY, float scale,
+                            std::uint64_t nowMs, const RenderWorldExtras& extras);
 
     /**
      * Tilted: the shadows standing props and wall faces cast on the ground (the map's `grade` light), plus a soft contact

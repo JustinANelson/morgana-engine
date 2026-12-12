@@ -29,19 +29,22 @@ data class CharacterAppearanceChoice(
     val shirtStyleId: String = "",
     val shirtColorId: String = "",
     val pantsStyleId: String = "",
-    val pantsColorId: String = ""
+    val pantsColorId: String = "",
+    val eyeColorId: String = ""
 )
 
 /**
  * Data-driven character creation & in-game styling catalog configured in `game.json` (`appearance`).
  *
- * All layers use tintable neutral paperdoll sheets (`bodySpriteId`, `hairStyles`, `shirtStyles`, `pantsStyles`)
- * combined with colour swatches (`skinTones`, `hairColors`, `shirtColors`, `pantsColors`).
+ * All layers use tintable neutral paperdoll sheets (`bodySpriteId`, `eyeSpriteId`, `hairStyles`, `shirtStyles`, `pantsStyles`)
+ * combined with colour swatches (`skinTones`, `eyeColors`, `hairColors`, `shirtColors`, `pantsColors`).
  */
 @Serializable
 data class CharacterAppearanceCatalog(
     val bodySpriteId: Int = 0,
     val skinTones: List<AppearanceColorOption> = emptyList(),
+    val eyeSpriteId: Int = 0,
+    val eyeColors: List<AppearanceColorOption> = emptyList(),
     val hairStyles: List<AppearanceLayerOption> = emptyList(),
     val hairColors: List<AppearanceColorOption> = emptyList(),
     val shirtStyles: List<AppearanceLayerOption> = emptyList(),
@@ -57,7 +60,8 @@ data class CharacterAppearanceCatalog(
         shirtStyleId = shirtStyles.firstOrNull()?.id.orEmpty(),
         shirtColorId = shirtColors.firstOrNull()?.id.orEmpty(),
         pantsStyleId = pantsStyles.firstOrNull()?.id.orEmpty(),
-        pantsColorId = pantsColors.firstOrNull()?.id.orEmpty()
+        pantsColorId = pantsColors.firstOrNull()?.id.orEmpty(),
+        eyeColorId = eyeColors.firstOrNull()?.id.orEmpty()
     )
 
     /** Normalizes [choice] so any blank or unknown id falls back to the first valid option. */
@@ -76,7 +80,8 @@ data class CharacterAppearanceCatalog(
             shirtStyleId = pickLayer(shirtStyles, choice.shirtStyleId),
             shirtColorId = pickColor(shirtColors, choice.shirtColorId),
             pantsStyleId = pickLayer(pantsStyles, choice.pantsStyleId),
-            pantsColorId = pickColor(pantsColors, choice.pantsColorId)
+            pantsColorId = pickColor(pantsColors, choice.pantsColorId),
+            eyeColorId = pickColor(eyeColors, choice.eyeColorId)
         )
     }
 
@@ -87,6 +92,10 @@ data class CharacterAppearanceCatalog(
         if (bodySpriteId > 0) {
             val skinHex = skinTones.firstOrNull { it.id == norm.skinColorId }?.hex
             out += PaperdollLayer(slot = PaperdollSlot.BODY, spriteId = bodySpriteId, tintHex = skinHex)
+        }
+        if (eyeSpriteId > 0) {
+            val eyeHex = eyeColors.firstOrNull { it.id == norm.eyeColorId }?.hex
+            out += PaperdollLayer(slot = PaperdollSlot.EYES, spriteId = eyeSpriteId, tintHex = eyeHex)
         }
         val pants = pantsStyles.firstOrNull { it.id == norm.pantsStyleId }
         if (pants != null && pants.spriteId > 0) {
@@ -119,6 +128,7 @@ data class CharacterAppearanceCatalog(
             return list.firstOrNull { it.spriteId == spriteId }?.id ?: fallback
         }
         val body = layers.firstOrNull { it.slot == PaperdollSlot.BODY }
+        val eyes = layers.firstOrNull { it.slot == PaperdollSlot.EYES }
         val hair = layers.firstOrNull { it.slot == PaperdollSlot.HAIR }
         val shirt = layers.firstOrNull { it.slot == PaperdollSlot.TORSO }
         val pants = layers.firstOrNull { it.slot == PaperdollSlot.LEGS }
@@ -130,7 +140,8 @@ data class CharacterAppearanceCatalog(
                 shirtStyleId = matchLayer(shirtStyles, shirt?.spriteId, def.shirtStyleId),
                 shirtColorId = matchColor(shirtColors, shirt?.tintHex, def.shirtColorId),
                 pantsStyleId = matchLayer(pantsStyles, pants?.spriteId, def.pantsStyleId),
-                pantsColorId = matchColor(pantsColors, pants?.tintHex, def.pantsColorId)
+                pantsColorId = matchColor(pantsColors, pants?.tintHex, def.pantsColorId),
+                eyeColorId = matchColor(eyeColors, eyes?.tintHex, def.eyeColorId)
             )
         )
     }

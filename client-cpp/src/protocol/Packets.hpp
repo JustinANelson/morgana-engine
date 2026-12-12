@@ -19,6 +19,7 @@ enum class PaperdollSlot {
     MOUNT,
     BACK,
     BODY,
+    EYES,
     FEET,
     LEGS,
     TORSO,
@@ -59,11 +60,14 @@ struct CharacterAppearanceChoice {
     std::string shirtColorId;
     std::string pantsStyleId;
     std::string pantsColorId;
+    std::string eyeColorId;
 };
 
 struct CharacterAppearanceCatalog {
     int bodySpriteId = 0;
     std::vector<AppearanceColorOption> skinTones;
+    int eyeSpriteId = 0;
+    std::vector<AppearanceColorOption> eyeColors;
     std::vector<AppearanceLayerOption> hairStyles;
     std::vector<AppearanceColorOption> hairColors;
     std::vector<AppearanceLayerOption> shirtStyles;

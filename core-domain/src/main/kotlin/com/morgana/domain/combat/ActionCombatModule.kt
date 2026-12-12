@@ -814,6 +814,14 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
     /** Spreads each move window's displacement evenly over its ticks and applies the ticks that passed since the last call. */
     private fun applyMoves(sim: WorldSimulation, charId: String, st: ActionState, skill: ActionSkillDefinition, last: Int, out: MutableList<WorldSimulationEvent>) {
         if (skill.moves.isEmpty()) return
+        val set = sim.weaponSets[st.setId]
+        if (set != null && (
+                set.entries.any { it.input.equals("LMB", ignoreCase = true) && it.skillId == skill.id } ||
+                set.edges.any { it.input.equals("LMB", ignoreCase = true) && it.toSkillId == skill.id }
+            )
+        ) {
+            return
+        }
         var dx = 0.0
         var dy = 0.0
         val mover = sim.players[charId]
