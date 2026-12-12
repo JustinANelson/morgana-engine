@@ -393,14 +393,79 @@ void MapRenderer::drawStandingCards(
                 extras.focusTileY <= static_cast<float>(c.y) + 0.45f;
             const float a = faded ? 0.45f : 1.0f;
             const int quad[6] = {0, 1, 2, 0, 2, 3};
-            const bool isSolidSupport = cell->isBlockedAtZ(0);
+            const bool isRamp = cell->isZGateway && cell->zGatewayTarget >= 1;
+            const auto& gTile = cell->layers[static_cast<int>(world::MapLayer::GROUND)];
+            const bool isWaterUnder = gTile.has_value() && gTile->animationFrames > 1;
+            const bool isSolidSupport = !isRamp && cell->isBlockedAtZ(0) && !isWaterUnder;
             const auto isSolidDeckAt = [&](int nx, int ny) {
                 if (!(standing_.flagsAt(nx, ny) & StandingProps::kElevatedDeck)) return false;
                 const auto* nc = map.cellAt(nx, ny);
-                return nc && nc->isBlockedAtZ(0);
+                if (!nc || !nc->isBlockedAtZ(0) || (nc->isZGateway && nc->zGatewayTarget >= 1)) return false;
+                const auto& ng = nc->layers[static_cast<int>(world::MapLayer::GROUND)];
+                return !(ng.has_value() && ng->animationFrames > 1);
+            };
+            const auto isLowEntry = [&](int nx, int ny) {
+                const auto* nc = map.cellAt(nx, ny);
+                if (!nc) return false;
+                if (nc->isZGateway && nc->zGatewayTarget == 0) return true;
+                return !(standing_.flagsAt(nx, ny) & StandingProps::kElevatedDeck) && !nc->blocked;
             };
 
-            if (isSolidSupport) {
+            // Corner heights [NW, NE, SE, SW] in pixels
+            float ch[4] = {lift, lift, lift, lift};
+            if (isRamp) {
+                if (isLowEntry(c.x, c.y + 1)) {
+                    ch[2] = 0.0f; ch[3] = 0.0f;
+                } else if (isLowEntry(c.x, c.y - 1)) {
+                    ch[0] = 0.0f; ch[1] = 0.0f;
+                } else if (isLowEntry(c.x - 1, c.y)) {
+                    ch[0] = 0.0f; ch[3] = 0.0f;
+                } else if (isLowEntry(c.x + 1, c.y)) {
+                    ch[1] = 0.0f; ch[2] = 0.0f;
+                }
+            }
+
+            if (isRamp) {
+                // Carved stone side cheek walls along exposed edges of a sloped ramp
+                for (int side = 0; side < 2; ++side) {
+                    const int nx = side == 0 ? c.x - 1 : c.x + 1;
+                    if (standing_.flagsAt(nx, c.y) & StandingProps::kElevatedDeck) continue;
+                    const float ex = side == 0 ? fl : fr;
+                    float ax = 0.0f, ay = 0.0f;
+                    proj.project(ex, fb, ax, ay);
+                    if (side == 0 ? ax <= proj.screenPivotX : ax >= proj.screenPivotX) continue;
+                    const float topN = side == 0 ? ch[0] : ch[1];
+                    const float topS = side == 0 ? ch[3] : ch[2];
+                    if (topN <= 0.1f && topS <= 0.1f) continue;
+                    SDL_Vertex sv[4]{};
+                    const float sy[4] = {ft, fb, fb, ft};
+                    const float sh[4] = {0.0f, 0.0f, topS, topN};
+                    for (int k = 0; k < 4; ++k) {
+                        proj.project(ex, sy[k], sv[k].position.x, sv[k].position.y);
+                        sv[k].position.y -= sh[k] * proj.scaleAt(sy[k]);
+                        sv[k].color = SDL_FColor{0.46f, 0.48f, 0.56f, a};
+                        sv[k].tex_coord = SDL_FPoint{(src.x + src.w * (k >= 2 ? 0.0f : 1.0f)) / tw,
+                                                     (src.y + src.h * (k == 1 || k == 2 ? 1.0f : 0.0f)) / th};
+                    }
+                    SDL_RenderGeometry(renderer, tex, sv, 4, quad, 6);
+                }
+                // South front cheek if west/east ramp has height along south edge
+                if ((ch[3] > 0.1f || ch[2] > 0.1f) && !(standing_.flagsAt(c.x, c.y + 1) & StandingProps::kElevatedDeck)) {
+                    SDL_Vertex fv[4]{};
+                    const float fxEdge[4] = {fl, fr, fr, fl};
+                    const float fhEdge[4] = {ch[3], ch[2], 0.0f, 0.0f};
+                    const float fuEdge[4] = {src.x, src.x + src.w, src.x + src.w, src.x};
+                    const float fvEdge[4] = {src.y, src.y, src.y + src.h, src.y + src.h};
+                    const float kEdge = proj.scaleAt(fb);
+                    for (int k = 0; k < 4; ++k) {
+                        proj.project(fxEdge[k], fb, fv[k].position.x, fv[k].position.y);
+                        fv[k].position.y -= fhEdge[k] * kEdge;
+                        fv[k].color = SDL_FColor{0.54f, 0.56f, 0.64f, a};
+                        fv[k].tex_coord = SDL_FPoint{fuEdge[k] / tw, fvEdge[k] / th};
+                    }
+                    SDL_RenderGeometry(renderer, tex, fv, 4, quad, 6);
+                }
+            } else if (isSolidSupport) {
                 // Full-height 3D stone side walls where the pier/dais meets open air or an open underpass span.
                 for (int side = 0; side < 2; ++side) {
                     const int nx = side == 0 ? c.x - 1 : c.x + 1;
@@ -464,7 +529,7 @@ void MapRenderer::drawStandingCards(
             float maxX = std::numeric_limits<float>::lowest(), maxY = std::numeric_limits<float>::lowest();
             for (int k = 0; k < 4; ++k) {
                 proj.project(fx[k], fy[k], v[k].position.x, v[k].position.y);
-                v[k].position.y -= lift * proj.scaleAt(fy[k]);
+                v[k].position.y -= ch[k] * proj.scaleAt(fy[k]);
                 v[k].color = SDL_FColor{1.0f, 1.0f, 1.0f, a};
                 v[k].tex_coord = SDL_FPoint{u[k] / tw, wv[k] / th};
                 minX = std::min(minX, v[k].position.x);
@@ -1656,7 +1721,15 @@ void MapRenderer::renderFlat(
             proj->project(footX * scale, footY * scale, sx, sy);
             const float k = proj->scaleAt(footY * scale);
             if (se.z > 0) {
-                const float liftPx = static_cast<float>(se.z) * kZLevelLiftTiles * ts * scale;
+                float liftTiles = static_cast<float>(se.z) * kZLevelLiftTiles;
+                if (se.z == 1) {
+                    const int tx = static_cast<int>(std::floor(e->tileX + 0.5f));
+                    const int ty = static_cast<int>(std::floor(e->tileY + 0.5f));
+                    if (const auto* ec = map.cellAt(tx, ty); ec && ec->isZGateway && ec->zGatewayTarget >= 1) {
+                        liftTiles = 0.55f * kZLevelLiftTiles;
+                    }
+                }
+                const float liftPx = liftTiles * ts * scale;
                 sy -= liftPx * k;
             }
             depthK = k;
