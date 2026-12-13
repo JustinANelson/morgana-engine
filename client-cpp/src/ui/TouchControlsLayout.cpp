@@ -21,8 +21,8 @@ TouchLayout computeTouchLayout(const TouchLayoutInput& in) {
     const float joyTop = std::max(164.0f, safeTop + 164.0f);
     out.joyArea = TouchRect{0.0f, joyTop, sw * 0.42f, std::max(0.0f, sh - joyTop)};
 
-    const float menuW = 72.0f;
-    const float menuH = 44.0f;
+    const float menuW = 58.0f;
+    const float menuH = 28.0f;
     const float topInset = std::max(10.0f, safeTop);
     const float rightInset = std::max(10.0f, safeRight);
     out.menuBtn = TouchRect{
@@ -52,8 +52,8 @@ TouchLayout computeTouchLayout(const TouchLayoutInput& in) {
     } else {
         out.context = circleFromRB(18.0f, 18.0f, 72.0f, showCtx);
     }
-    out.potion = circleFromRB(100.0f, 172.0f, 52.0f, in.combatMap && in.hasPotion);
-    out.potion2 = circleFromRB(160.0f, 172.0f, 52.0f, in.combatMap && in.hasPotion2);
+    out.potion = circleFromRB(100.0f, 146.0f, 52.0f, in.combatMap && in.hasPotion);
+    out.potion2 = circleFromRB(160.0f, 146.0f, 52.0f, in.combatMap && in.hasPotion2);
 
     if (in.combatMap && in.cmdWheelOpen) {
         static constexpr float kDx[5] = { 58.0f, 112.0f, 166.0f, 58.0f, 112.0f };

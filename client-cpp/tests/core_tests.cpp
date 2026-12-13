@@ -2248,8 +2248,8 @@ static void testTouchControlsLayout() {
     assert(std::abs(lay.context.r - 26.0f) < 0.01f);
     assert(lay.potion.visible);
 
-    // Menu button in landscape: top=10, right=10, w=72, h=44
-    assert(std::abs(lay.menuBtn.x - 718.0f) < 0.01f);
+    // Menu button in landscape: top=10, right=10, w=58, h=28
+    assert(std::abs(lay.menuBtn.x - 732.0f) < 0.01f);
     assert(std::abs(lay.menuBtn.y - 10.0f) < 0.01f);
 
     // 2. Non-combat town layout: hides ATK & skills, enlarges USE to 72px at (18, 18), hides when idle.
@@ -2296,7 +2296,7 @@ static void testTouchControlsLayout() {
     // 5. Joystick deadzone (< 0.18), 40px clamp, hit-test, and attack repeat (360ms).
     ui::TouchControlState st;
     assert(st.hitTestButton(lay, 735.0f, 331.0f) == ui::TouchButtonId::Atk);
-    assert(st.hitTestButton(lay, 730.0f, 25.0f) == ui::TouchButtonId::MenuBtn);
+    assert(st.hitTestButton(lay, 740.0f, 25.0f) == ui::TouchButtonId::MenuBtn);
     assert(st.inJoyArea(lay, 100.0f, 200.0f));
     assert(!st.inJoyArea(lay, 100.0f, 50.0f));
 

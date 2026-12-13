@@ -338,6 +338,7 @@ struct AppContext {
     SDL_FRect chatDownBtnRect{0.0f, 0.0f, 0.0f, 0.0f};
     SDL_FRect chatCloseBtnRect{0.0f, 0.0f, 0.0f, 0.0f};
     SDL_FRect chatExpandBtnRect{0.0f, 0.0f, 0.0f, 0.0f};
+    SDL_FRect questCardInfoBtnRect{0.0f, 0.0f, 0.0f, 0.0f};
     std::string lastAutoLootSig;
     std::uint64_t lastAutoLootMs = 0;
     std::array<int, 5> assignedSkillSlots = {1, 2, 3, 4, 5};
@@ -546,8 +547,8 @@ struct AppContext {
         // A phone held sideways keeps the minimap small so the touch action cluster fits beneath it; held upright
         // the minimap sits beside the unit frame and the web shell's button row goes under both (portraitTouchLayout).
         const bool portrait = portraitTouchLayout(sw, sh);
-        const float mmSize = portrait ? 96.0f : (touchControlsVisible && sh < 380) ? 80.0f : (sh < 520) ? 96.0f : 128.0f;
-        const float topY = portrait ? (10.0f + safePadY) : touchControlsVisible ? (60.0f + safePadY) : (44.0f + safePadY);
+        const float mmSize = portrait ? 96.0f : (touchControlsVisible && sh < 440) ? 72.0f : (sh < 520) ? 88.0f : 120.0f;
+        const float topY = portrait ? (10.0f + safePadY) : touchControlsVisible ? (38.0f + safePadY) : (36.0f + safePadY);
         return SDL_FRect{static_cast<float>(sw) - mmSize - 20.0f - safePadX, topY, mmSize + 8.0f, mmSize + 8.0f};
     }
 
@@ -4618,6 +4619,10 @@ struct AppContext {
                     }
                 }
             }
+            if (!modalOpen && pointInRect(mx, my, questCardInfoBtnRect)) {
+                toggleQuests();
+                return;
+            }
             if (minimapVisible && !inventoryOpen && !modalOpen && map.width > 0 && map.height > 0) {
                 const SDL_FRect mmBox = minimapBoxRect(sw, sh);
                 if (pointInRect(mx, my, mmBox)) {
@@ -8511,8 +8516,10 @@ struct AppContext {
                         render::ui::drawFantasyPanel(renderer, SDL_FRect{offX, offY, offW, 18.0f}, 48, 16, 20, 225, false);
                         SDL_SetRenderDrawColor(renderer, 255, 145, 145, 255);
                         drawScaledDebugText(renderer, offX + 12.0f, offY + 5.0f, 1.0f, online ? "Reconnecting..." : "Offline Mode");
+                    questCardInfoBtnRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
                     } else if (!modalOpen && !inventoryOpen && !characterOpen && !questsOpen && sh >= 300 && !worldState.quests.empty()) {
-                        // Compact Pinned Quest Tracker (up to 2 active quests on desktop, 1 on touch)
+                        // Compact Pinned Quest Card directly under the minimap (with Info button for full Quest Log)
+                        questCardInfoBtnRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
                         std::vector<const protocol::PlayerQuestState*> activeQs;
                         for (const auto& [_, qs] : worldState.quests) {
                             if (qs.status != "COMPLETED") activeQs.push_back(&qs);
@@ -8521,21 +8528,16 @@ struct AppContext {
                             std::sort(activeQs.begin(), activeQs.end(), [](const auto* a, const auto* b) {
                                 return a->questId < b->questId;
                             });
+                            const SDL_FRect mmBox = minimapBoxRect(sw, sh);
+                            const bool mmShown = minimapVisible && !inventoryOpen && map.width > 0 && map.height > 0;
                             float qtW = std::max(badgeW, 196.0f);
-                            float qtX = static_cast<float>(sw) - qtW - 16.0f;
-                            float qtY = badgeY + 26.0f;
+                            float qtX = mmBox.x + mmBox.w - qtW;
+                            float qtY = mmShown ? (mmBox.y + mmBox.h + 6.0f) : (badgeY + 26.0f);
                             int showCount = std::min(2, static_cast<int>(activeQs.size()));
                             if (touchControlsVisible) {
-                                if (onCombatMap()) {
-                                    qtW = std::min(240.0f, std::max(170.0f, static_cast<float>(sw) - 380.0f));
-                                    qtX = std::clamp(static_cast<float>(sw) * 0.5f - qtW * 0.5f, 236.0f, std::max(236.0f, static_cast<float>(sw) - qtW - 136.0f));
-                                    qtY = 74.0f;
-                                } else {
-                                    const int partyRows = (online && !isTermSkin) ? static_cast<int>(worldState.partyRows(4).size()) : 0;
-                                    qtW = 204.0f;
-                                    qtX = 10.0f;
-                                    qtY = 10.0f + kPhoneStripH + 4.0f + hudUnitFrameExtra + static_cast<float>(partyRows) * 31.0f;
-                                }
+                                qtW = 148.0f;
+                                qtX = std::max(10.0f, mmBox.x + mmBox.w - qtW);
+                                qtY = mmShown ? (mmBox.y + mmBox.h + 4.0f) : 40.0f;
                                 showCount = 1;
                             }
                             // Objectives wrap onto a second line rather than being cut off; the title is shortened instead.
@@ -8597,25 +8599,35 @@ struct AppContext {
                                     const int req = qit->second.objectives[pickOi].requiredCount;
                                     objLine = "- " + qit->second.objectives[pickOi].description + " (" + std::to_string(cur) + "/" + std::to_string(req) + ")";
                                 }
-                                while (label.size() > 4 && measureUiText("> " + label) > qtW - 14.0f) {
+                                while (label.size() > 4 && measureUiText("> " + label) > qtW - 36.0f) {
                                     label.pop_back();
                                 }
                                 while (objLine.size() > 4 && measureUiText(objLine) > qtW - 14.0f) {
                                     objLine.pop_back();
                                 }
-                                const float boxH = objLine.empty() ? 24.0f : 40.0f;
+                                const float boxH = objLine.empty() ? 24.0f : 38.0f;
                                 drawWindowPanel(renderer, SDL_FRect{qtX, qtY, qtW, boxH}, 195);
                                 SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
                                 drawScaledDebugText(renderer, qtX + 8.0f, qtY + 6.0f, 1.0f, "> " + label);
+                                questCardInfoBtnRect = SDL_FRect{qtX + qtW - 23.0f, qtY + 3.0f, 19.0f, 16.0f};
+                                drawPanel(renderer, questCardInfoBtnRect, 18, 64, 96, 235);
+                                SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
+                                SDL_RenderRect(renderer, &questCardInfoBtnRect);
+                                drawScaledDebugText(renderer, questCardInfoBtnRect.x + 6.0f, questCardInfoBtnRect.y + 3.0f, 1.0f, "i");
                                 if (!objLine.empty()) {
                                     SDL_SetRenderDrawColor(renderer, 203, 213, 225, 255);
-                                    drawScaledDebugText(renderer, qtX + 10.0f, qtY + 22.0f, 1.0f, objLine);
+                                    drawScaledDebugText(renderer, qtX + 8.0f, qtY + 22.0f, 0.9f, objLine);
                                 }
                             } else {
                             const float qtH = 26.0f + static_cast<float>(totalRows) * 15.0f;
                             drawWindowPanel(renderer, SDL_FRect{qtX, qtY, qtW, qtH}, 205);
                             SDL_SetRenderDrawColor(renderer, 250, 218, 120, 255);
                             drawScaledDebugText(renderer, qtX + 10.0f, qtY + 7.0f, 1.0f, touchControlsVisible ? "Quest" : "Active Quests");
+                            questCardInfoBtnRect = SDL_FRect{qtX + qtW - 25.0f, qtY + 4.0f, 20.0f, 16.0f};
+                            drawPanel(renderer, questCardInfoBtnRect, 24, 52, 86, 235);
+                            SDL_SetRenderDrawColor(renderer, 165, 243, 252, 255);
+                            SDL_RenderRect(renderer, &questCardInfoBtnRect);
+                            drawScaledDebugText(renderer, questCardInfoBtnRect.x + 6.5f, questCardInfoBtnRect.y + 3.0f, 1.0f, "i");
                             float rowY = qtY + 24.0f;
                             for (int qi = 0; qi < showCount; ++qi) {
                                 const auto* qs = activeQs[static_cast<std::size_t>(qi)];
