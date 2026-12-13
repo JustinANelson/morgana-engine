@@ -5935,17 +5935,26 @@ struct AppContext {
                 const float speedTilesPerSec = 5.0f;
                 const float nx = localTileX + (dx / len) * speedTilesPerSec * dt;
                 const float ny = localTileY + (dy / len) * speedTilesPerSec * dt;
-                const int ntx = static_cast<int>(std::floor(nx + 0.5f));
-                const int cy = static_cast<int>(std::floor(localTileY + 0.8f));
-                if (const auto* cxCell = map.cellAt(ntx, cy); cxCell && !cxCell->isBlockedAtZ(predZ)) {
+                auto canStandAt = [&](float px, float py, int& outZ) -> bool {
+                    const int lx = static_cast<int>(std::floor(px + 0.20f));
+                    const int rx = static_cast<int>(std::floor(px + 0.80f));
+                    const int ty = static_cast<int>(std::floor(py + 0.15f));
+                    const int by = static_cast<int>(std::floor(py + 0.88f));
+                    const int pts[4][2] = {{lx, ty}, {rx, ty}, {lx, by}, {rx, by}};
+                    for (int k = 0; k < 4; ++k) {
+                        const auto* c = map.cellAt(pts[k][0], pts[k][1]);
+                        if (!c || c->isBlockedAtZ(outZ)) return false;
+                    }
+                    const int cx = static_cast<int>(std::floor(px + 0.5f));
+                    const int cy = static_cast<int>(std::floor(py + 0.5f));
+                    if (const auto* cc = map.cellAt(cx, cy); cc && cc->isZGateway) outZ = cc->zGatewayTarget;
+                    return true;
+                };
+                if (canStandAt(nx, localTileY, predZ)) {
                     localTileX = std::clamp(nx, 0.0f, static_cast<float>(std::max(1, map.width) - 1));
-                    if (cxCell->isZGateway) predZ = cxCell->zGatewayTarget;
                 }
-                const int cx = static_cast<int>(std::floor(localTileX + 0.5f));
-                const int nty = static_cast<int>(std::floor(ny + 0.8f));
-                if (const auto* cyCell = map.cellAt(cx, nty); cyCell && !cyCell->isBlockedAtZ(predZ)) {
+                if (canStandAt(localTileX, ny, predZ)) {
                     localTileY = std::clamp(ny, 0.0f, static_cast<float>(std::max(1, map.height) - 1));
-                    if (cyCell->isZGateway) predZ = cyCell->zGatewayTarget;
                 }
             }
 

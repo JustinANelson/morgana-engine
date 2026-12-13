@@ -85,7 +85,27 @@ private fun WorldSimulation.placeCompanion(owner: CharacterState, def: NpcDefini
     val list = mapNpcs.getOrPut(map.id) { mutableListOf() }
     val ox = owner.position.tileX
     val oy = owner.position.tileY
-    val ring = listOf(-1 to 0, 1 to 0, 0 to 1, 0 to -1, -1 to 1, 1 to 1, -1 to -1, 1 to -1, -2 to 0, 2 to 0, 0 to 2, 0 to -2)
+    val (fx, fy) = when (owner.position.direction.primaryCardinal()) {
+        Direction.UP -> 0 to -1
+        Direction.DOWN -> 0 to 1
+        Direction.LEFT -> -1 to 0
+        Direction.RIGHT -> 1 to 0
+        else -> 0 to 1
+    }
+    val bx = -fx
+    val by = -fy
+    val ring = listOf(
+        bx to by,
+        (if (fx == 0) -1 else bx) to (if (fy == 0) -1 else by),
+        (if (fx == 0) 1 else bx) to (if (fy == 0) 1 else by),
+        (if (fx == 0) -1 else 0) to (if (fy == 0) -1 else 0),
+        (if (fx == 0) 1 else 0) to (if (fy == 0) 1 else 0),
+        (bx * 2) to (by * 2),
+        (if (fx == 0) -1 else fx) to (if (fy == 0) -1 else fy),
+        (if (fx == 0) 1 else fx) to (if (fy == 0) 1 else fy),
+        fx to fy,
+        -2 to 0, 2 to 0, 0 to 2, 0 to -2
+    ).distinct()
     val spot = ring.map { (dx, dy) -> ox + dx to oy + dy }.firstOrNull { (x, y) ->
         map.isInBounds(x, y) && map.getCell(x, y)?.isBlocked != true && list.none { it.isAlive && it.tileX == x && it.tileY == y }
     } ?: (ox to oy)
@@ -193,12 +213,16 @@ private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcIn
             }
             return
         }
-        if (currentTick - me.lastMoveTick >= def.moveSpeedTicks.coerceAtLeast(4)) stepFollowerToward(owner, me, foe.tileX to foe.tileY, map, list, out)
+        val dist = abs(me.tileX - ox) + abs(me.tileY - oy)
+        val stepTicks = if (dist >= 4) 2L else def.moveSpeedTicks.coerceIn(2, 3).toLong()
+        if (currentTick - me.lastMoveTick >= stepTicks) stepFollowerToward(owner, me, foe.tileX to foe.tileY, map, list, out)
         return
     }
 
     // 2. Otherwise keep near its character.
-    if (abs(me.tileX - ox) + abs(me.tileY - oy) > followDist && currentTick - me.lastMoveTick >= def.moveSpeedTicks.coerceAtLeast(4)) {
+    val dist = abs(me.tileX - ox) + abs(me.tileY - oy)
+    val stepTicks = if (dist >= 4) 2L else def.moveSpeedTicks.coerceIn(2, 3).toLong()
+    if (dist > followDist && currentTick - me.lastMoveTick >= stepTicks) {
         stepFollowerToward(owner, me, ox to oy, map, list, out)
     }
 }

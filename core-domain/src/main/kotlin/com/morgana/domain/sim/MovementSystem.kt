@@ -87,7 +87,7 @@ internal fun WorldSimulation.movePlayerImpl(
         val dest = crossing.map
         val destCoord = TileCoord(crossing.tileX, crossing.tileY)
         if (dest.getCell(destCoord)?.isBlocked == true) return emptyList()
-        if (mapNpcs[dest.id]?.any { it.isAlive && it.tileX == destCoord.x && it.tileY == destCoord.y } == true) return emptyList()
+        if (mapNpcs[dest.id]?.any { it.isAlive && it.ownerId == null && it.tileX == destCoord.x && it.tileY == destCoord.y } == true) return emptyList()
         val position = if (mode == MovementMode.SUB_TILE) {
             player.position.copy(
                 mapId = dest.id, tileX = destCoord.x, tileY = destCoord.y, direction = direction,
@@ -157,13 +157,49 @@ internal fun WorldSimulation.movePlayerImpl(
     }
 
     // 2. Check traversal invariants on current map
+    val zLevelsOn = modules.isEnabled(OptionalModule.Z_LEVELS)
+    val unlocked = unlockedDoors[currentMap.id]?.keys ?: emptySet()
+    val depleted = mapResources[currentMap.id]?.filterValues { it.depleted }?.keys ?: emptySet()
+    if (mode == MovementMode.SUB_TILE && !(player.isFlying && mayFlyOver(currentMap))) {
+        val ts = currentMap.tileSize.toFloat()
+        val px = newPosCandidate.pixelX
+        val py = newPosCandidate.pixelY
+        val lx = kotlin.math.floor((px + ts * 0.20f) / ts).toInt()
+        val rx = kotlin.math.floor((px + ts * 0.80f) / ts).toInt()
+        val ty = kotlin.math.floor((py + ts * 0.15f) / ts).toInt()
+        val by = kotlin.math.floor((py + ts * 0.88f) / ts).toInt()
+        val zLv = player.position.zLevel
+        val from = player.position.tileCoord
+        fun cellBlocked(cx: Int, cy: Int): Boolean {
+            val toCoord = TileCoord(cx, cy)
+            if (toCoord == from) return false
+            return !currentMap.canTraverse(
+                from = from,
+                to = toCoord,
+                direction = direction,
+                isNpc = false,
+                unlockedDoors = unlocked,
+                depletedResources = depleted,
+                zLevel = zLv,
+                zLevelsEnabled = zLevelsOn
+            )
+        }
+        if (cellBlocked(lx, ty) || cellBlocked(rx, ty) || cellBlocked(lx, by) || cellBlocked(rx, by)) {
+            if (deltaPixelsX != 0f && deltaPixelsY != 0f) {
+                val horizontal = movePlayerImpl(characterId, if (deltaPixelsX < 0f) Direction.LEFT else Direction.RIGHT, mode, deltaPixelsX, 0f)
+                if (players[characterId]?.lastMoveTick == currentTick) return out + horizontal
+                val vertical = movePlayerImpl(characterId, if (deltaPixelsY < 0f) Direction.UP else Direction.DOWN, mode, 0f, deltaPixelsY)
+                return out + vertical
+            }
+            val turned = player.copy(position = player.position.copy(direction = direction))
+            players[characterId] = turned
+            out.add(WorldSimulationEvent.CharacterUpdated(turned))
+            return out
+        }
+    }
     if (targetCoord != player.position.tileCoord) {
-        val unlocked = unlockedDoors[currentMap.id]?.keys ?: emptySet()
-        val depleted = mapResources[currentMap.id]?.filterValues { it.depleted }?.keys ?: emptySet()
-        // A body in the way: a live monster, or a blocking world object (a wall someone built).
-        val zLevelsOn = modules.isEnabled(OptionalModule.Z_LEVELS)
         val npcAtTarget = (mapNpcs[currentMap.id]?.any {
-            it.isAlive && it.tileX == targetCoord.x && it.tileY == targetCoord.y &&
+            it.isAlive && it.ownerId == null && it.tileX == targetCoord.x && it.tileY == targetCoord.y &&
                 (!zLevelsOn || player.position.zLevel == 0)
         } ?: false) || isTileBlockedByObject(currentMap.id, targetCoord.x, targetCoord.y)
         val isDiagonalStep = targetCoord.x != player.position.tileCoord.x && targetCoord.y != player.position.tileCoord.y
