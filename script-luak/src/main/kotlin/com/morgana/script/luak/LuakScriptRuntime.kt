@@ -67,6 +67,7 @@ class LuakScriptRuntime(
      * kept growing for the life of the server until every hook failed with "not enough memory" and the module was disabled.
      */
     private val moduleGlobals = mutableMapOf<String, Globals>()
+    private var sharedTable = LuaTable()
 
     /**
      * Applies per-call instruction and memory limits to both the per-call globals [g] and every loaded module's
@@ -98,6 +99,7 @@ class LuakScriptRuntime(
         }
 
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val proto = try {
             g.compile(source, moduleId)
         } catch (e: Exception) {
@@ -775,6 +777,7 @@ class LuakScriptRuntime(
     ): T {
         if (disabledModules.contains(moduleId)) return default
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
         armLimits(g, instructions)
         return try {
@@ -799,6 +802,7 @@ class LuakScriptRuntime(
         }
 
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
         val playerTable = LuakSandbox.playerToTable(player)
@@ -830,6 +834,7 @@ class LuakScriptRuntime(
         }
 
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
 
@@ -863,6 +868,7 @@ class LuakScriptRuntime(
         }
 
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
         val playerTable = LuakSandbox.playerToTable(player)
@@ -897,6 +903,7 @@ class LuakScriptRuntime(
         }
 
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
         val playerTable = LuakSandbox.playerToTable(player)
@@ -930,6 +937,7 @@ class LuakScriptRuntime(
         }
 
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
 
@@ -961,6 +969,7 @@ class LuakScriptRuntime(
         }
 
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
 
@@ -991,6 +1000,7 @@ class LuakScriptRuntime(
         }
 
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
 
@@ -1028,6 +1038,7 @@ class LuakScriptRuntime(
         }
 
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
 
@@ -1056,6 +1067,7 @@ class LuakScriptRuntime(
         }
 
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val effects = mutableListOf<ScriptEffect>()
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
 
@@ -1103,6 +1115,7 @@ class LuakScriptRuntime(
     override fun reset() {
         compiledPrototypes.clear()
         moduleGlobals.clear()
+        sharedTable = LuaTable()
         moduleErrors.clear()
         disabledModules.clear()
         registry.clear()
@@ -1122,6 +1135,7 @@ class LuakScriptRuntime(
             )
         }
         val g = LuakSandbox.createGlobals()
+        g.set("shared", sharedTable)
         val proto = try {
             g.compile(HEALTH_PROBE_SOURCE, "__health_probe__")
         } catch (e: Exception) {

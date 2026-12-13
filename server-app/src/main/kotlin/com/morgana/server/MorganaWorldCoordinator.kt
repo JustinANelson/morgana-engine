@@ -326,7 +326,7 @@ class MorganaWorldCoordinator(
         for (scriptsDir in scriptDirs) {
             if (java.nio.file.Files.isDirectory(scriptsDir)) {
                 java.nio.file.Files.walk(scriptsDir).use { stream ->
-                    stream.filter { java.nio.file.Files.isRegularFile(it) && it.toString().endsWith(".lua") }.forEach { file ->
+                    stream.filter { java.nio.file.Files.isRegularFile(it) && it.toString().endsWith(".lua") }.sorted().forEach { file ->
                         val relPath = scriptsDir.relativize(file).toString().replace('\\', '/')
                         if (!simulation.scripts.hasModule(relPath)) {
                             val source = java.nio.file.Files.readString(file)

@@ -712,6 +712,61 @@
       background: radial-gradient(circle at 35% 30%, rgba(146, 46, 58, 0.90), rgba(74, 18, 28, 0.92));
       border: 2px solid #e29088;
     }
+    #btn-pot-2 {
+      right: 196px;
+      bottom: 162px;
+      width: 52px;
+      height: 52px;
+      background: radial-gradient(circle at 35% 30%, rgba(36, 86, 136, 0.90), rgba(16, 36, 66, 0.92));
+      border: 2px solid #7ab8f0;
+    }
+    #btn-cmd {
+      right: 254px;
+      bottom: 164px;
+      width: 48px;
+      height: 48px;
+      background: radial-gradient(circle at 35% 30%, rgba(32, 54, 92, 0.92), rgba(14, 24, 44, 0.95));
+      border: 2px solid #38bdf8;
+    }
+    #btn-cmd.open {
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.75);
+    }
+    #cmd-wheel {
+      display: none;
+      position: fixed;
+      right: 278px;
+      bottom: 188px;
+      width: 0;
+      height: 0;
+      z-index: 45;
+      pointer-events: none;
+    }
+    #cmd-wheel.open {
+      display: block;
+    }
+    .cmd-slice {
+      position: absolute;
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      margin-top: -23px;
+      border-radius: 50%;
+      color: #f8fafc;
+      font: 700 10px/1.1 system-ui, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+      pointer-events: auto;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+      touch-action: manipulation;
+    }
+    #cmd-heal   { transform: translate(-18px, -66px); background: rgba(22, 101, 52, 0.94); border: 2px solid #4ade80; }
+    #cmd-attack { transform: translate(-56px, -42px); background: rgba(127, 29, 29, 0.94); border: 2px solid #f87171; }
+    #cmd-revive { transform: translate(-70px,   0px); background: rgba(14, 78, 110, 0.94); border: 2px solid #38bdf8; }
+    #cmd-hold   { transform: translate(-56px,  42px); background: rgba(113, 63, 18, 0.94); border: 2px solid #facc15; }
+    #cmd-escape { transform: translate(-18px,  66px); background: rgba(51, 65, 85, 0.94); border: 2px solid #94a3b8; }
     #btn-tgt {
       right: 164px;
       bottom: 77px;
@@ -880,6 +935,10 @@
       background: radial-gradient(circle at 35% 30%, rgba(86, 24, 42, 0.84), rgba(26, 10, 22, 0.88));
       border: 1.5px solid #fb7185;
     }
+    body.skin-terminal #btn-pot-2 {
+      background: radial-gradient(circle at 35% 30%, rgba(16, 44, 62, 0.84), rgba(8, 20, 32, 0.88));
+      border: 1.5px solid #38bdf8;
+    }
     body.skin-terminal #btn-use.ctx-talk {
       background: radial-gradient(circle at 35% 30%, rgba(14, 96, 122, 0.90), rgba(6, 32, 52, 0.92));
       border-color: #38e8ff;
@@ -987,6 +1046,8 @@
       </div>
       <div id="touch-actions">
         <button id="btn-pot" class="touch-btn" type="button" aria-label="Quick Slot 1"><img class="skill-icon" alt="" /><span class="skill-lbl">Pot</span><span class="pot-cnt"></span><span class="skill-cd"></span></button>
+        <button id="btn-pot-2" class="touch-btn" type="button" aria-label="Quick Slot 2"><img class="skill-icon" alt="" /><span class="skill-lbl">Q2</span><span class="pot-cnt"></span><span class="skill-cd"></span></button>
+        <button id="btn-cmd" class="touch-btn" type="button" aria-label="Quick Action Wheel"><span class="skill-lbl">CMD</span><span class="key-hint">C</span></button>
         <button id="btn-use" class="touch-btn" type="button" aria-label="Use, or target the next enemy"><span class="tgt-ico" style="display:none"></span><span class="skill-lbl">USE</span><span class="key-hint">F</span></button>
         <button id="btn-tgt" class="touch-btn" type="button" aria-label="Target next enemy"><span class="tgt-ico"></span><span class="skill-lbl">TGT</span><span class="key-hint">Tab</span></button>
         <button id="btn-skl-1" class="touch-btn radial-skill" type="button" aria-label="Skill 1"><img class="skill-icon" alt="" /><span class="skill-lbl">S1</span><span class="skill-cd"></span></button>
@@ -995,6 +1056,13 @@
         <button id="btn-skl-4" class="touch-btn radial-skill" type="button" aria-label="Skill 4"><img class="skill-icon" alt="" /><span class="skill-lbl">S4</span><span class="skill-cd"></span></button>
         <button id="btn-skl-5" class="touch-btn" type="button" aria-label="Dash or Skill 5"><img class="skill-icon" alt="" /><span class="skill-lbl">Dash</span><span class="skill-cd"></span></button>
         <button id="btn-atk" class="touch-btn" type="button" aria-label="Attack"><img class="skill-icon" alt="" /><span class="skill-lbl">ATK</span><span class="skill-cd"></span></button>
+      </div>
+      <div id="cmd-wheel" aria-label="Quick Action Wheel">
+        <button id="cmd-heal" class="cmd-slice" data-cmd="/cmd heal" type="button">Heal!</button>
+        <button id="cmd-attack" class="cmd-slice" data-cmd="/cmd attack" type="button">Atk!</button>
+        <button id="cmd-revive" class="cmd-slice" data-cmd="/cmd revive" type="button">Rev!</button>
+        <button id="cmd-hold" class="cmd-slice" data-cmd="/cmd hold" type="button">Hold!</button>
+        <button id="cmd-escape" class="cmd-slice" data-cmd="/cmd escape" type="button">Esc!</button>
       </div>
     </div>
 
@@ -1066,6 +1134,7 @@
     const btnAtk = document.getElementById('btn-atk');
     const btnUse = document.getElementById('btn-use');
     const btnPot = document.getElementById('btn-pot');
+    const btnPot2 = document.getElementById('btn-pot-2');
     const btnBag = document.getElementById('btn-bag');
     const btnZoom = document.getElementById('btn-zoom');
     const btnTgt = document.getElementById('btn-tgt');
@@ -1164,6 +1233,7 @@
     const params = new URLSearchParams(location.search);
     if (params.get('connect')) serverInput.value = params.get('connect');
     if (params.get('user')) userInput.value = params.get('user');
+    if (params.get('pass')) passInput.value = params.get('pass');
     if (params.get('tls') === '1') tlsInput.checked = true;
 
     const isTouchDevice = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
@@ -1287,6 +1357,16 @@
           if (cntEl) cntEl.textContent = data.pot.cnt > 0 ? `x${data.pot.cnt}` : '';
         } else {
           btnPot.style.display = 'none';
+        }
+        if (btnPot2) {
+          if (data.pot2 && data.pot2.icon > 0) {
+            btnPot2.style.display = 'flex';
+            applyButtonVisual(btnPot2, data.pot2.icon, '', data.pot2.cd || 0);
+            const cntEl2 = btnPot2.querySelector('.pot-cnt');
+            if (cntEl2) cntEl2.textContent = data.pot2.cnt > 0 ? `x${data.pot2.cnt}` : '';
+          } else {
+            btnPot2.style.display = 'none';
+          }
         }
       } catch {}
     };
@@ -1447,6 +1527,40 @@
       e.preventDefault();
       wasmMod?._morgana_use_hotbar?.(0);
     });
+    btnPot2?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      wasmMod?._morgana_use_hotbar?.(1);
+    });
+    const btnCmd = document.getElementById('btn-cmd');
+    const cmdWheel = document.getElementById('cmd-wheel');
+    const toggleCmdWheel = (force) => {
+      const open = (typeof force === 'boolean') ? force : !cmdWheel?.classList.contains('open');
+      cmdWheel?.classList.toggle('open', open);
+      btnCmd?.classList.toggle('open', open);
+    };
+    btnCmd?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      toggleCmdWheel();
+    });
+    document.querySelectorAll('#cmd-wheel .cmd-slice').forEach((el) => {
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const cmd = el.getAttribute('data-cmd');
+        if (cmd) wasmMod?.ccall?.('morgana_run_command', null, ['string'], [cmd]);
+        toggleCmdWheel(false);
+      });
+    });
+    window.addEventListener('keydown', (e) => {
+      const tag = (document.activeElement?.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        toggleCmdWheel();
+      } else if (cmdWheel?.classList.contains('open') && e.key >= '1' && e.key <= '5') {
+        const cmds = ['/cmd heal', '/cmd attack', '/cmd revive', '/cmd hold', '/cmd escape'];
+        wasmMod?.ccall?.('morgana_run_command', null, ['string'], [cmds[Number(e.key) - 1]]);
+        toggleCmdWheel(false);
+      }
+    });
     btnUse.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (contextAction === 'tgt') wasmMod?._morgana_cycle_target?.();
@@ -1510,6 +1624,7 @@
             }
           }
         });
+        window.__morganaWasm = wasmMod;
       } catch (err) {
         statusText.textContent = `Failed to start: ${err?.message || err}`;
         console.error(err);
@@ -1705,6 +1820,7 @@
         return;
       }
       const args = ['--game', '/game', '--connect', host, '--user', user, '--pass', pass];
+      if (params.get('char')) args.push('--char', params.get('char'));
       if (tlsInput.checked) args.push('--tls');
       launch(args);
     });
@@ -2030,6 +2146,12 @@
         b.addEventListener('click', () => { osTab = b.dataset.osTab; renderDesktop(); });
       });
     })();
+
+    window.__morganaProbe = () => {
+      if (!wasmMod?.ccall) return { ready: false };
+      try { return JSON.parse(wasmMod.ccall('morgana_probe', 'string', [], [])); }
+      catch { return { ready: false }; }
+    };
 
     if (params.get('auto') === 'offline') {
       launch(['--game', '/game']);

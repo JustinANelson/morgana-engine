@@ -47,6 +47,22 @@ TouchLayout computeTouchLayout(const TouchLayoutInput& in) {
         out.context = circleFromRB(18.0f, 18.0f, 72.0f, showCtx);
     }
     out.potion = circleFromRB(100.0f, 172.0f, 52.0f, in.hasPotion);
+    out.potion2 = circleFromRB(160.0f, 172.0f, 52.0f, in.hasPotion2);
+    out.cmdToggle = circleFromRB(220.0f, 172.0f, 48.0f, in.combatMap);
+
+    if (in.combatMap && in.cmdWheelOpen) {
+        constexpr float kPi = 3.14159265f;
+        const float wheelR = 68.0f;
+        const float sliceR = 23.0f;
+        const float startDeg = 105.0f;
+        const float stepDeg = 37.5f;
+        for (int i = 0; i < 5; ++i) {
+            const float rad = (startDeg + static_cast<float>(i) * stepDeg) * (kPi / 180.0f);
+            const float sx = std::clamp(out.cmdToggle.cx + std::cos(rad) * wheelR, sliceR + 8.0f, sw - sliceR - 8.0f);
+            const float sy = std::clamp(out.cmdToggle.cy - std::sin(rad) * wheelR, sliceR + 8.0f, sh - sliceR - 8.0f);
+            out.cmdSlices[static_cast<std::size_t>(i)] = TouchCircle{sx, sy, sliceR, true};
+        }
+    }
 
     return out;
 }
@@ -122,6 +138,13 @@ TouchButtonId TouchControlState::hitTestButton(const TouchLayout& layout, float 
     if (layout.skills[4].contains(x, y)) return TouchButtonId::Skill5;
     if (layout.context.contains(x, y)) return TouchButtonId::Context;
     if (layout.potion.contains(x, y)) return TouchButtonId::Potion;
+    if (layout.potion2.contains(x, y)) return TouchButtonId::Potion2;
+    for (int i = 0; i < 5; ++i) {
+        if (layout.cmdSlices[static_cast<std::size_t>(i)].contains(x, y)) {
+            return static_cast<TouchButtonId>(static_cast<int>(TouchButtonId::CmdHeal) + i);
+        }
+    }
+    if (layout.cmdToggle.contains(x, y)) return TouchButtonId::CmdToggle;
     return TouchButtonId::None;
 }
 
@@ -191,6 +214,7 @@ void TouchControlState::resetAll() {
     resetJoystick();
     stopAtkHold();
     menuOpen = false;
+    cmdWheelOpen = false;
 }
 
 } // namespace morgana::ui

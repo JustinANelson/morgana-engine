@@ -328,6 +328,35 @@ static void testStandingProps() {
     p.project(900.0f, 1000.0f, gx, gy);
     assert(k < 1.0f && std::fabs(w - 64.0f * k) < 0.01f && std::fabs(h - 32.0f * k) < 0.01f);
     assert(std::fabs(y + h - (gy - 32.0f * k)) < 0.01f);
+
+    // Blocked building body rows with a ground MASK_1 overlay (different tileset from the building's FRINGE_1)
+    // must not break the column's upward FRINGE run or stand the ground overlay upright.
+    world::MapDefinition bm;
+    bm.width = 3; bm.height = 4; bm.tileSize = 32;
+    bm.cells.resize(12);
+    auto bat = [&](int bx, int by) -> world::MapCell& { return bm.cells[static_cast<std::size_t>(by * 3 + bx)]; };
+    const world::TileRef houseTile{189, 0, 0};
+    const world::TileRef groundOverlay{181, 0, 0};
+    for (int bx = 0; bx < 3; ++bx) {
+        bat(bx, 3).layers[MASK] = houseTile;
+        bat(bx, 3).blocked = true;
+        for (int by = 0; by < 3; ++by) {
+            bat(bx, by).layers[FR] = houseTile;
+            if (by >= 1) bat(bx, by).blocked = true;
+        }
+    }
+    bat(1, 1).layers[MASK] = groundOverlay;
+    bat(1, 2).layers[MASK] = groundOverlay;
+    const auto bsp = render::StandingProps::compute(bm);
+    for (int bx = 0; bx < 3; ++bx) {
+        assert(bsp.anchorAt(bx, 3) == 3 && (bsp.flagsAt(bx, 3) & render::StandingProps::kMaskStands) != 0);
+        for (int by = 0; by < 3; ++by) {
+            assert(bsp.anchorAt(bx, by) == 3);
+            assert((bsp.flagsAt(bx, by) & render::StandingProps::kFringeStands) != 0);
+        }
+    }
+    assert((bsp.flagsAt(1, 1) & render::StandingProps::kMaskStands) == 0);
+    assert((bsp.flagsAt(1, 2) & render::StandingProps::kMaskStands) == 0);
 }
 
 static void testZLayering() {
@@ -385,6 +414,26 @@ static void testZLayering() {
     assert((spDais.flagsAt(2, 1) & render::StandingProps::kElevatedProp) != 0);
     assert((spDais.flagsAt(2, 0) & render::StandingProps::kElevatedProp) != 0);
     assert((spDais.flagsAt(2, 0) & render::StandingProps::kElevatedCanopy) == 0);
+
+    // 4. A 1x2 prop whose FRINGE_1 head sits on a z_block(1)-only guardrail next to a kElevatedDeck dais
+    //    must keep kFringeStands and must not be swallowed into kElevatedDeck.
+    world::MapDefinition gm;
+    gm.width = 3; gm.height = 3; gm.tileSize = 32;
+    gm.cells.resize(9);
+    auto gat = [&](int gx, int gy) -> world::MapCell& { return gm.cells[static_cast<std::size_t>(gy * 3 + gx)]; };
+    const int F1 = static_cast<int>(world::MapLayer::FRINGE_1);
+    const int M1 = static_cast<int>(world::MapLayer::MASK_1);
+    gat(1, 0).layers[F1] = world::TileRef{184, 0, 0};
+    gat(1, 0).zBlockMask = (1u << 0); // dais edge at z=0
+    gat(1, 1).layers[F1] = world::TileRef{189, 12, 10};
+    gat(1, 1).zBlockMask = (1u << 1); // z_block(1)-only guardrail
+    gat(1, 2).layers[M1] = world::TileRef{189, 12, 11};
+    gat(1, 2).blocked = true;         // lamp base
+    const auto spGuard = render::StandingProps::compute(gm);
+    assert((spGuard.flagsAt(1, 0) & render::StandingProps::kElevatedDeck) != 0);
+    assert((spGuard.flagsAt(1, 1) & render::StandingProps::kElevatedDeck) == 0);
+    assert((spGuard.flagsAt(1, 1) & render::StandingProps::kFringeStands) != 0);
+    assert(spGuard.anchorAt(1, 1) == 2);
 }
 
 static void testGlowingTiles() {

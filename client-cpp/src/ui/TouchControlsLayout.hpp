@@ -42,7 +42,14 @@ enum class TouchButtonId {
     Skill4,
     Skill5,
     Context,
-    Potion
+    Potion,
+    Potion2,
+    CmdToggle,
+    CmdHeal,
+    CmdAttack,
+    CmdRevive,
+    CmdHold,
+    CmdEscape
 };
 
 struct TouchLayoutInput {
@@ -57,6 +64,8 @@ struct TouchLayoutInput {
     std::string contextAction = "idle"; // "idle", "use", "talk", "shop", "loot", "tgt"
     std::array<bool, 5> skillVisible{};
     bool hasPotion = false;
+    bool hasPotion2 = false;
+    bool cmdWheelOpen = false;
 };
 
 struct TouchLayout {
@@ -72,6 +81,9 @@ struct TouchLayout {
     std::array<TouchCircle, 5> skills{};
     TouchCircle context{};
     TouchCircle potion{};
+    TouchCircle potion2{};
+    TouchCircle cmdToggle{};
+    std::array<TouchCircle, 5> cmdSlices{};
 };
 
 TouchLayout computeTouchLayout(const TouchLayoutInput& in);
@@ -112,6 +124,7 @@ struct TouchControlState {
     std::uint64_t nextAtkRepeatMs = 0;
 
     bool menuOpen = false;
+    bool cmdWheelOpen = false;
 
     TouchButtonId hitTestButton(const TouchLayout& layout, float x, float y) const;
     bool inJoyArea(const TouchLayout& layout, float x, float y) const;

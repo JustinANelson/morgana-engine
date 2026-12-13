@@ -610,7 +610,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             if (!msg.casterEntityId.empty()) {
                 if (auto nit = npcs.find(msg.casterEntityId); nit != npcs.end()) {
                     nit->second.attackStartMs = nowMs;
-                    nit->second.attackUntilMs = nowMs + 340ULL;
+                    nit->second.attackUntilMs = nowMs + 380ULL;
                     const float dx = static_cast<float>(msg.tileX) - nit->second.visX;
                     const float dy = static_cast<float>(msg.tileY) - nit->second.visY;
                     if (std::abs(dx) > 0.1f || std::abs(dy) > 0.1f) {
@@ -621,6 +621,18 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                         }
                     }
                     spawnBurst(nit->second.visX + 0.5f, nit->second.visY + 0.45f, 5, 165, 243, 252, 2.0f, 0.25f, 2.5f, 2.5f, true, true);
+                    if (std::hypot(dx, dy) > 1.35f && (msg.mapId == 0 || msg.mapId == activeMapId) && msg.animationId != 15) {
+                        skillEffects.push_back(SkillEffectEntry{
+                            "BOLT",
+                            (nit->second.visX + 0.5f) * 32.0f,
+                            (nit->second.visY + 0.35f) * 32.0f,
+                            (static_cast<float>(msg.tileX) + 0.5f) * 32.0f,
+                            (static_cast<float>(msg.tileY) + 0.35f) * 32.0f,
+                            20.0f,
+                            0.0f,
+                            0.28f
+                        });
+                    }
                 }
             }
             if ((msg.mapId == 0 || msg.mapId == activeMapId) && msg.animationId > 0) {

@@ -211,6 +211,8 @@ private:
                          float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras);
     /** The current fade of the prop standing on cell ([x], [y]): 1 opaque, down to [kPropFadeAlpha]. */
     float propAlphaAt(int x, int y) const;
+    /** Vertical lift (in tiles) for an entity or focus box at continuous tile coords ([fx], [fy]) and [zLevel]. */
+    float surfaceLiftTiles(const world::MapDefinition& map, float fx, float fy, int zLevel) const;
 
     void drawStandingCards(SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
                            const std::vector<StandingCard>& cards, std::size_t& next, float untilWorldY,
@@ -264,6 +266,7 @@ private:
     const world::MapDefinition* standingMap_ = nullptr;
     StandingProps standing_;
     std::optional<world::TileRef> standingWallTopTile_;
+    std::optional<world::TileRef> standingWallFaceTile_;
     int standingMapId_ = -1;
     int standingRevision_ = -1;
     const void* standingCells_ = nullptr;
@@ -272,7 +275,9 @@ private:
      * whole house fades at once), or -1. Rebuilt with [standing_].
      */
     std::vector<int> propId_;
+    std::vector<bool> propIsLarge_;         // indexed by propId: true if width >= 4 or height >= 4
     std::unordered_map<int, float> propFade_; // props now (or still) see-through: id -> alpha, 1 opaque
+    std::unordered_map<int, float> cellFade_; // per-cell fade alpha for large props (key: y * width + x)
     std::uint64_t propFadeMs_ = 0;
     static constexpr float kPropFadeAlpha = 0.4f;
     static constexpr float kPropFadeMs = 150.0f;

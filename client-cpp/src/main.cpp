@@ -143,24 +143,36 @@ static bool pointInRect(float px, float py, const SDL_FRect& r) {
 static void predictSubTileStep(
     float& px,
     float& py,
+    int& zLevel,
     const protocol::MoveInputPacket& step,
     const world::MapDefinition& map,
     const std::unordered_map<int, protocol::TileOffset>* neighborOffsets = nullptr,
     const world::MapCache* mapCache = nullptr
 ) {
     const float ts = static_cast<float>(std::max(1, map.tileSize));
+    auto cellBlockedAtZ = [](const world::MapDefinition& m, int x, int y, int z) {
+        const auto* c = m.cellAt(x, y);
+        return !c || c->isBlockedAtZ(z);
+    };
+    const int curTx = static_cast<int>(std::floor((px + ts * 0.5f) / ts));
+    const int curTy = static_cast<int>(std::floor((py + ts * 0.5f) / ts));
     auto attempt = [&](float ox, float oy) -> bool {
         const float candPx = px + ox;
         const float candPy = py + oy;
         const int candTx = static_cast<int>(std::floor((candPx + ts * 0.5f) / ts));
         const int candTy = static_cast<int>(std::floor((candPy + ts * 0.5f) / ts));
         if (candTx >= 0 && candTx < map.width && candTy >= 0 && candTy < map.height) {
-            if (!map.isBlocked(candTx, candTy)) {
-                px = candPx;
-                py = candPy;
-                return true;
+            if (cellBlockedAtZ(map, candTx, candTy, zLevel)) return false;
+            if (candTx != curTx && candTy != curTy &&
+                (cellBlockedAtZ(map, candTx, curTy, zLevel) || cellBlockedAtZ(map, curTx, candTy, zLevel))) {
+                return false;
             }
-            return false;
+            px = candPx;
+            py = candPy;
+            if (const auto* dest = map.cellAt(candTx, candTy); dest && dest->isZGateway) {
+                zLevel = dest->zGatewayTarget;
+            }
+            return true;
         }
         if (neighborOffsets && mapCache) {
             for (const auto& [nbId, off] : *neighborOffsets) {
@@ -170,9 +182,12 @@ static void predictSubTileStep(
                 const int lx = candTx - off.dx;
                 const int ly = candTy - off.dy;
                 if (lx >= 0 && lx < nb->width && ly >= 0 && ly < nb->height) {
-                    if (!nb->isBlocked(lx, ly)) {
+                    if (!cellBlockedAtZ(*nb, lx, ly, zLevel)) {
                         px = candPx;
                         py = candPy;
+                        if (const auto* dest = nb->cellAt(lx, ly); dest && dest->isZGateway) {
+                            zLevel = dest->zGatewayTarget;
+                        }
                         return true;
                     }
                     return false;
@@ -292,6 +307,7 @@ struct AppContext {
     float camTileY = 83.0f;
     float predPx = 48.0f * 32.0f;
     float predPy = 83.0f * 32.0f;
+    int predZ = 0;
     float touchDx = 0.0f;
     float touchDy = 0.0f;
     std::deque<protocol::MoveInputPacket> unackedMoves;
@@ -2303,22 +2319,100 @@ struct AppContext {
         ws.sendText(protocol::encodeClientJson(protocol::SendChatPacket{kChatChannels[chatChannelIdx % 4], msg}));
     }
 
-    void activateHotbarSlot(int index, std::uint64_t /*nowMs*/) {
+    struct QuickSlotInfo {
+        std::string type;
+        int targetId = 0;
+        int iconId = 0;
+        int count = -1;
+        int cdSec = 0;
+    };
+
+    QuickSlotInfo resolveQuickSlot(int slotIndex, std::uint64_t nowMs) const {
+        QuickSlotInfo out;
+        if (slotIndex >= 0 && slotIndex < static_cast<int>(worldState.hotbar.size())) {
+            const auto& hs = worldState.hotbar[static_cast<std::size_t>(slotIndex)];
+            if (hs.targetId > 0) {
+                out.type = hs.type;
+                out.targetId = hs.targetId;
+                if (hs.type == "ITEM") {
+                    if (auto iit = itemCatalog.find(hs.targetId); iit != itemCatalog.end()) out.iconId = iit->second.iconId;
+                    out.count = worldState.countItem(hs.targetId);
+                } else if (hs.type == "SPELL") {
+                    if (auto sit = spellCatalog.find(hs.targetId); sit != spellCatalog.end()) out.iconId = sit->second.iconId;
+                    if (auto cdIt = worldState.spellCooldownUntilMs.find(hs.targetId);
+                        cdIt != worldState.spellCooldownUntilMs.end() && cdIt->second > nowMs) {
+                        out.cdSec = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                    }
+                }
+                return out;
+            }
+        }
+        if (slotIndex != 0 && slotIndex != 1) return out;
+        auto isHealConsumable = [](const world::ItemSummary& item) {
+            std::string hay = item.name + " " + item.description;
+            for (char& ch : hay) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            return hay.find("hp") != std::string::npos || hay.find("heal") != std::string::npos ||
+                   hay.find("patch") != std::string::npos || hay.find("restore") != std::string::npos ||
+                   hay.find("potion") != std::string::npos || hay.find("tonic") != std::string::npos ||
+                   hay.find("elixir") != std::string::npos;
+        };
+        int slot0Id = 0;
+        if (slotIndex == 1) {
+            slot0Id = resolveQuickSlot(0, nowMs).targetId;
+        }
+        int fallbackId = 0;
+        int fallbackIcon = 0;
+        for (const auto& slOpt : worldState.inventorySlots) {
+            if (!slOpt.has_value() || slOpt->itemId <= 0 || slOpt->amount <= 0) continue;
+            auto iit = itemCatalog.find(slOpt->itemId);
+            if (iit == itemCatalog.end() || iit->second.type != "CONSUMABLE") continue;
+            if (slotIndex == 1 && slOpt->itemId == slot0Id) continue;
+            if (slotIndex == 0 && isHealConsumable(iit->second)) {
+                out.type = "ITEM";
+                out.targetId = slOpt->itemId;
+                out.iconId = iit->second.iconId;
+                out.count = worldState.countItem(slOpt->itemId);
+                return out;
+            }
+            if (fallbackId == 0) {
+                fallbackId = slOpt->itemId;
+                fallbackIcon = iit->second.iconId;
+            }
+        }
+        if (fallbackId > 0) {
+            out.type = "ITEM";
+            out.targetId = fallbackId;
+            out.iconId = fallbackIcon;
+            out.count = worldState.countItem(fallbackId);
+        }
+        return out;
+    }
+
+    void activateHotbarSlot(int index, std::uint64_t nowMs) {
         if (screen != ClientScreen::IN_WORLD || !online || !ws.isConnected()) return;
-        if (index < 0 || index >= static_cast<int>(worldState.hotbar.size())) return;
-        const auto& hs = worldState.hotbar[static_cast<std::size_t>(index)];
-        if (hs.type == "ITEM" && hs.targetId > 0) {
+        std::string hType;
+        int hTarget = 0;
+        if (index >= 0 && index < static_cast<int>(worldState.hotbar.size())) {
+            hType = worldState.hotbar[static_cast<std::size_t>(index)].type;
+            hTarget = worldState.hotbar[static_cast<std::size_t>(index)].targetId;
+        }
+        if (hTarget <= 0 && (index == 0 || index == 1)) {
+            const auto q = resolveQuickSlot(index, nowMs);
+            hType = q.type;
+            hTarget = q.targetId;
+        }
+        if (hType == "ITEM" && hTarget > 0) {
             for (int i = 0; i < static_cast<int>(worldState.inventorySlots.size()); ++i) {
                 const auto& slotOpt = worldState.inventorySlots[static_cast<std::size_t>(i)];
-                if (slotOpt.has_value() && slotOpt->itemId == hs.targetId) {
+                if (slotOpt.has_value() && slotOpt->itemId == hTarget) {
                     ws.sendText(protocol::encodeClientJson(protocol::UseInventorySlotPacket{i}));
                     return;
                 }
             }
-        } else if (hs.type == "SPELL" && hs.targetId > 0) {
+        } else if (hType == "SPELL" && hTarget > 0) {
             const int tx = static_cast<int>(std::floor(localTileX + 0.5f));
             const int ty = static_cast<int>(std::floor(localTileY + 0.5f));
-            ws.sendText(protocol::encodeClientJson(protocol::CastSpellPacket{hs.targetId, selectedTargetId, tx, ty}));
+            ws.sendText(protocol::encodeClientJson(protocol::CastSpellPacket{hTarget, selectedTargetId, tx, ty}));
         }
     }
 
@@ -2669,10 +2763,12 @@ struct AppContext {
                         float srvPy = sync.position.subPixel
                             ? sync.position.pixelY
                             : static_cast<float>(sync.position.tileY) * ts;
+                        int srvZ = sync.position.zLevel;
                         if (!charSyncedOnce || (mapChanged && !seamlessMove)) {
                             unackedMoves.clear();
                             predPx = srvPx;
                             predPy = srvPy;
+                            predZ = srvZ;
                             localTileX = srvPx / ts;
                             localTileY = srvPy / ts;
                             camTileX = localTileX;
@@ -2686,10 +2782,11 @@ struct AppContext {
                                 localTileY += static_cast<float>(prevOffIt->second.dy);
                             }
                             for (const auto& step : unackedMoves) {
-                                predictSubTileStep(srvPx, srvPy, step, map, &worldState.neighborOffsets, &mapCache);
+                                predictSubTileStep(srvPx, srvPy, srvZ, step, map, &worldState.neighborOffsets, &mapCache);
                             }
                             predPx = srvPx;
                             predPy = srvPy;
+                            predZ = srvZ;
                         }
                         charSyncedOnce = true;
                     }
@@ -2959,24 +3056,13 @@ struct AppContext {
                 }
             }
             skSs << "]";
-            int potIcon = 0, potCnt = 0, potCd = 0;
-            if (!worldState.hotbar.empty()) {
-                const auto& hs = worldState.hotbar[0];
-                if (hs.type == "ITEM" && hs.targetId > 0) {
-                    if (auto iit = itemCatalog.find(hs.targetId); iit != itemCatalog.end()) potIcon = iit->second.iconId;
-                    potCnt = worldState.countItem(hs.targetId);
-                } else if (hs.type == "SPELL" && hs.targetId > 0) {
-                    if (auto sit = spellCatalog.find(hs.targetId); sit != spellCatalog.end()) potIcon = sit->second.iconId;
-                    if (auto cdIt = worldState.spellCooldownUntilMs.find(hs.targetId);
-                        cdIt != worldState.spellCooldownUntilMs.end() && cdIt->second > nowMs) {
-                        potCd = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
-                    }
-                }
-            }
+            const auto q0 = resolveQuickSlot(0, nowMs);
+            const auto q1 = resolveQuickSlot(1, nowMs);
             std::ostringstream fullSs;
             fullSs << "{\"atk\":{\"l\":\"ATK\",\"icon\":" << atkIcon << ",\"cd\":" << atkCd << "},"
                    << "\"skills\":" << skSs.str() << ","
-                   << "\"pot\":{\"icon\":" << potIcon << ",\"cnt\":" << potCnt << ",\"cd\":" << potCd << "},"
+                   << "\"pot\":{\"icon\":" << q0.iconId << ",\"cnt\":" << std::max(0, q0.count) << ",\"cd\":" << q0.cdSec << "},"
+                   << "\"pot2\":{\"icon\":" << q1.iconId << ",\"cnt\":" << std::max(0, q1.count) << ",\"cd\":" << q1.cdSec << "},"
                    << "\"tgt\":" << (selectedTargetId.empty() ? 0 : 1) << ","
                    << "\"modal\":" << ((prevModalOpen || inventoryOpen || characterOpen || questsOpen) ? 1 : 0) << ","
                    << "\"combat\":" << (onCombatMap() ? 1 : 0) << ","
@@ -3282,7 +3368,9 @@ struct AppContext {
                     tIn.skillVisible[static_cast<std::size_t>(s)] = (touchBarSlots[static_cast<std::size_t>(s)].skillId > 0);
                 }
             }
-            tIn.hasPotion = !worldState.hotbar.empty() && worldState.hotbar[0].targetId > 0;
+            tIn.hasPotion = resolveQuickSlot(0, nowMs).iconId > 0;
+            tIn.hasPotion2 = resolveQuickSlot(1, nowMs).iconId > 0;
+            tIn.cmdWheelOpen = touchState.cmdWheelOpen;
             touchLayout = ui::computeTouchLayout(tIn);
 
             if (touchState.menuOpen) {
@@ -4964,6 +5052,20 @@ struct AppContext {
                         } else if (hit == ui::TouchButtonId::Potion) {
                             activateHotbarSlot(0, nowMs);
                             consumedByTouchUi = true;
+                        } else if (hit == ui::TouchButtonId::Potion2) {
+                            activateHotbarSlot(1, nowMs);
+                            consumedByTouchUi = true;
+                        } else if (hit == ui::TouchButtonId::CmdToggle) {
+                            touchState.cmdWheelOpen = !touchState.cmdWheelOpen;
+                            consumedByTouchUi = true;
+                        } else if (hit >= ui::TouchButtonId::CmdHeal && hit <= ui::TouchButtonId::CmdEscape) {
+                            static constexpr const char* kCmdNames[5] = {
+                                "/cmd heal", "/cmd attack", "/cmd revive", "/cmd hold", "/cmd escape"
+                            };
+                            const int cIdx = static_cast<int>(hit) - static_cast<int>(ui::TouchButtonId::CmdHeal);
+                            sendChatMessage(kCmdNames[std::clamp(cIdx, 0, 4)]);
+                            touchState.cmdWheelOpen = false;
+                            consumedByTouchUi = true;
                         } else if (!touchState.joyActive && touchState.inJoyArea(touchLayout, fx, fy)) {
                             if (!tapCustomHud(fx, fy)) {
                                 touchState.startJoystick(fid, fx, fy);
@@ -5196,6 +5298,12 @@ struct AppContext {
                             sendChatMessage(kQuickChatPresets[std::clamp(quickChatIdx, 0, 5)]);
                             quickChatOpen = false;
                         }
+                    } else if (touchState.cmdWheelOpen && ev.key.key >= SDLK_1 && ev.key.key <= SDLK_5) {
+                        static constexpr const char* kCmdNames[5] = {
+                            "/cmd heal", "/cmd attack", "/cmd revive", "/cmd hold", "/cmd escape"
+                        };
+                        sendChatMessage(kCmdNames[ev.key.key - SDLK_1]);
+                        touchState.cmdWheelOpen = false;
                     } else if (runHudKey(ev.key.key, SDL_GetTicks())) {
                         // A key the game's own HUD binds (`hud.buttons[].key`) wins over the engine's binding.
                     } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
@@ -5207,6 +5315,9 @@ struct AppContext {
                     else if (ev.key.key == SDLK_V && !modalOpen) {
                         quickChatOpen = true;
                         quickChatIdx = 0;
+                    }
+                    else if (ev.key.key == SDLK_C && !modalOpen && onCombatMap()) {
+                        touchState.cmdWheelOpen = !touchState.cmdWheelOpen;
                     }
                     else if (ev.key.key == SDLK_P) toggleCharacter();
                     else if (ev.key.key == SDLK_Q) {
@@ -5541,7 +5652,7 @@ struct AppContext {
                                 localDir, protocol::MovementMode::SUB_TILE, dxPx, dyPx, ++moveSeq
                             };
                             ws.sendText(protocol::encodeClientJson(pkt));
-                            predictSubTileStep(predPx, predPy, pkt, map, &worldState.neighborOffsets, &mapCache);
+                            predictSubTileStep(predPx, predPy, predZ, pkt, map, &worldState.neighborOffsets, &mapCache);
                             unackedMoves.push_back(pkt);
                             if (unackedMoves.size() > 64) unackedMoves.pop_front();
                         }
@@ -5576,11 +5687,17 @@ struct AppContext {
                 const float speedTilesPerSec = 5.0f;
                 const float nx = localTileX + (dx / len) * speedTilesPerSec * dt;
                 const float ny = localTileY + (dy / len) * speedTilesPerSec * dt;
-                if (!map.isBlocked(static_cast<int>(std::floor(nx + 0.5f)), static_cast<int>(std::floor(localTileY + 0.8f)))) {
+                const int ntx = static_cast<int>(std::floor(nx + 0.5f));
+                const int cy = static_cast<int>(std::floor(localTileY + 0.8f));
+                if (const auto* cxCell = map.cellAt(ntx, cy); cxCell && !cxCell->isBlockedAtZ(predZ)) {
                     localTileX = std::clamp(nx, 0.0f, static_cast<float>(std::max(1, map.width) - 1));
+                    if (cxCell->isZGateway) predZ = cxCell->zGatewayTarget;
                 }
-                if (!map.isBlocked(static_cast<int>(std::floor(localTileX + 0.5f)), static_cast<int>(std::floor(ny + 0.8f)))) {
+                const int cx = static_cast<int>(std::floor(localTileX + 0.5f));
+                const int nty = static_cast<int>(std::floor(ny + 0.8f));
+                if (const auto* cyCell = map.cellAt(cx, nty); cyCell && !cyCell->isBlockedAtZ(predZ)) {
                     localTileY = std::clamp(ny, 0.0f, static_cast<float>(std::max(1, map.height) - 1));
+                    if (cyCell->isZGateway) predZ = cyCell->zGatewayTarget;
                 }
             }
 
@@ -10234,22 +10351,38 @@ struct AppContext {
                     drawTouchCircleBtn(touchLayout.context, fr, fg, fb, rr, rg, rb, 0, lbl, 0, 0, false, -1, cross, glow);
                 }
 
-                // Quick Potion / Slot 1 button
-                if (touchLayout.potion.visible && !worldState.hotbar.empty()) {
-                    const auto& hs = worldState.hotbar[0];
-                    int potIcon = 0, potCnt = -1, potCd = 0;
-                    if (hs.type == "ITEM" && hs.targetId > 0) {
-                        if (auto iit = itemCatalog.find(hs.targetId); iit != itemCatalog.end()) potIcon = iit->second.iconId;
-                        potCnt = worldState.countItem(hs.targetId);
-                    } else if (hs.type == "SPELL" && hs.targetId > 0) {
-                        if (auto sit = spellCatalog.find(hs.targetId); sit != spellCatalog.end()) potIcon = sit->second.iconId;
-                        if (auto cdIt = worldState.spellCooldownUntilMs.find(hs.targetId); cdIt != worldState.spellCooldownUntilMs.end() && cdIt->second > nowMs) {
-                            potCd = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
-                        }
+                // Quick Potion / Slot 1 & Slot 2 buttons
+                if (touchLayout.potion.visible) {
+                    const auto q0 = resolveQuickSlot(0, nowMs);
+                    if (q0.iconId > 0) {
+                        if (isTerm) drawTouchCircleBtn(touchLayout.potion, 54, 16, 30, 251, 113, 133, q0.iconId, "", q0.cdSec, 0, false, q0.count, false, false);
+                        else drawTouchCircleBtn(touchLayout.potion, 108, 30, 42, 226, 144, 136, q0.iconId, "", q0.cdSec, 0, false, q0.count, false, false);
                     }
-                    if (potIcon > 0) {
-                        if (isTerm) drawTouchCircleBtn(touchLayout.potion, 54, 16, 30, 251, 113, 133, potIcon, "", potCd, 0, false, potCnt, false, false);
-                        else drawTouchCircleBtn(touchLayout.potion, 108, 30, 42, 226, 144, 136, potIcon, "", potCd, 0, false, potCnt, false, false);
+                }
+                if (touchLayout.potion2.visible) {
+                    const auto q1 = resolveQuickSlot(1, nowMs);
+                    if (q1.iconId > 0) {
+                        if (isTerm) drawTouchCircleBtn(touchLayout.potion2, 16, 44, 62, 56, 189, 248, q1.iconId, "", q1.cdSec, 0, false, q1.count, false, false);
+                        else drawTouchCircleBtn(touchLayout.potion2, 28, 62, 92, 110, 174, 224, q1.iconId, "", q1.cdSec, 0, false, q1.count, false, false);
+                    }
+                }
+                if (touchLayout.cmdToggle.visible) {
+                    drawTouchCircleBtn(touchLayout.cmdToggle, 24, 34, 62, 56, 189, 248, 0, "CMD", 0, 0, false, -1, false, touchState.cmdWheelOpen);
+                    if (touchState.cmdWheelOpen) {
+                        struct CmdSliceStyle { const char* lbl; Uint8 fr, fg, fb, rr, rg, rb; };
+                        static constexpr CmdSliceStyle kSlices[5] = {
+                            { "Heal!",  16,  58, 34,  74, 222, 128 },
+                            { "Atk!",   68,  20, 24, 248, 113, 113 },
+                            { "Rev!",   14,  48, 68,  56, 189, 248 },
+                            { "Hold!",  66,  48, 12, 250, 204,  21 },
+                            { "Esc!",   38,  44, 58, 148, 163, 184 },
+                        };
+                        for (int i = 0; i < 5; ++i) {
+                            const auto& sc = touchLayout.cmdSlices[static_cast<std::size_t>(i)];
+                            if (!sc.visible) continue;
+                            const auto& st = kSlices[i];
+                            drawTouchCircleBtn(sc, st.fr, st.fg, st.fb, st.rr, st.rg, st.rb, 0, st.lbl, 0, 0, false, -1, false, false);
+                        }
                     }
                 }
 
@@ -10726,6 +10859,187 @@ EMSCRIPTEN_KEEPALIVE void morgana_toggle_crt() {
 EMSCRIPTEN_KEEPALIVE void morgana_run_command(const char* cmd) {
     if (!gApp || !cmd) return;
     gApp->sendChatMessage(std::string(cmd));
+}
+
+EMSCRIPTEN_KEEPALIVE const char* morgana_probe() {
+    static std::string buf;
+    if (!gApp) {
+        buf = "{\"ready\":false}";
+        return buf.c_str();
+    }
+    const char* screenStr = "UNKNOWN";
+    switch (gApp->screen) {
+        case ClientScreen::LOGIN: screenStr = "LOGIN"; break;
+        case ClientScreen::CONNECTING: screenStr = "CONNECTING"; break;
+        case ClientScreen::CHARACTER_SELECT: screenStr = "CHARACTER_SELECT"; break;
+        case ClientScreen::IN_WORLD: screenStr = "IN_WORLD"; break;
+        case ClientScreen::AUTH_FAILED: screenStr = "AUTH_FAILED"; break;
+    }
+    const auto* lp = gApp->worldState.localPlayer();
+    const float px = lp ? lp->visX : gApp->localTileX;
+    const float py = lp ? lp->visY : gApp->localTileY;
+    const int gold = (gApp->currencyItemId > 0) ? gApp->worldState.countItem(gApp->currencyItemId) : 0;
+
+    nlohmann::json playerObj = {
+        {"name", lp ? lp->name : gApp->username},
+        {"x", px},
+        {"y", py},
+        {"tileX", static_cast<int>(std::floor(px + 0.5f))},
+        {"tileY", static_cast<int>(std::floor(py + 0.5f))},
+        {"hp", gApp->worldState.localHp},
+        {"maxHp", gApp->worldState.localMaxHp},
+        {"mp", gApp->worldState.localMp},
+        {"maxMp", gApp->worldState.localMaxMp},
+        {"stamina", gApp->worldState.localStamina},
+        {"maxStamina", gApp->worldState.localMaxStamina},
+        {"level", gApp->worldState.localLevel},
+        {"xp", gApp->worldState.localXp},
+        {"xpToNext", gApp->worldState.localXpToNext},
+        {"gold", gold},
+        {"isGhost", gApp->worldState.localIsGhost},
+        {"moving", lp ? lp->moving : false}
+    };
+
+    struct NpcDist { const state::NpcEntity* npc; float dist; };
+    std::vector<NpcDist> nearNpcs;
+    nearNpcs.reserve(gApp->worldState.npcs.size());
+    for (const auto& [_, ne] : gApp->worldState.npcs) {
+        if (!ne.alive) continue;
+        const float dx = ne.visX - px;
+        const float dy = ne.visY - py;
+        nearNpcs.push_back({&ne, std::sqrt(dx * dx + dy * dy)});
+    }
+    std::sort(nearNpcs.begin(), nearNpcs.end(), [](const NpcDist& a, const NpcDist& b) {
+        return a.dist < b.dist;
+    });
+    nlohmann::json npcsArr = nlohmann::json::array();
+    const std::size_t maxNpcs = std::min<std::size_t>(nearNpcs.size(), 80);
+    for (std::size_t i = 0; i < maxNpcs; ++i) {
+        const auto* ne = nearNpcs[i].npc;
+        npcsArr.push_back({
+            {"id", ne->instanceId},
+            {"npcId", ne->npcId},
+            {"name", ne->name},
+            {"x", ne->visX},
+            {"y", ne->visY},
+            {"hp", ne->hp},
+            {"maxHp", ne->maxHp},
+            {"ownerId", ne->ownerId},
+            {"dist", nearNpcs[i].dist}
+        });
+    }
+
+    nlohmann::json groundArr = nlohmann::json::array();
+    const std::size_t maxGround = std::min<std::size_t>(gApp->worldState.groundItems.size(), 10);
+    for (std::size_t i = 0; i < maxGround; ++i) {
+        const auto& gi = gApp->worldState.groundItems[i];
+        groundArr.push_back({
+            {"itemId", gi.itemId},
+            {"x", gi.tileX},
+            {"y", gi.tileY},
+            {"amount", gi.quantity}
+        });
+    }
+
+    nlohmann::json dlgJson = nullptr;
+    if (gApp->worldState.activeDialogue.has_value()) {
+        const auto& d = *gApp->worldState.activeDialogue;
+        dlgJson = {
+            {"eventId", d.eventId},
+            {"speaker", d.speakerName},
+            {"text", d.dialogueText},
+            {"choices", d.choiceLabels}
+        };
+    }
+
+    nlohmann::json plugJson = nullptr;
+    if (gApp->worldState.activePluginWindow.has_value()) {
+        const auto& pw = *gApp->worldState.activePluginWindow;
+        nlohmann::json btns = nlohmann::json::array();
+        for (const auto& b : pw.buttons) {
+            btns.push_back({{"id", b.id}, {"label", b.label}, {"enabled", b.enabled}});
+        }
+        plugJson = {
+            {"id", pw.id},
+            {"title", pw.title},
+            {"buttons", btns}
+        };
+    }
+
+    nlohmann::json chatArr = nlohmann::json::array();
+    const std::size_t chatTotal = gApp->worldState.chatLog.size();
+    const std::size_t chatStart = chatTotal > 8 ? chatTotal - 8 : 0;
+    for (std::size_t i = chatStart; i < chatTotal; ++i) {
+        chatArr.push_back(gApp->worldState.chatLog[i].message);
+    }
+
+    nlohmann::json warpsArr = nlohmann::json::array();
+    {
+        const auto* m = gApp->mapCache.find(gApp->worldState.activeMapId);
+        if (!m) m = &gApp->map;
+        for (int wy = 0; wy < m->height; ++wy) {
+            for (int wx = 0; wx < m->width; ++wx) {
+                const auto* mc = m->cellAt(wx, wy);
+                if (!mc || !mc->isWarp) continue;
+                int targetMapId = 0;
+                for (const auto& attr : mc->attributes) {
+                    if (attr.is_object() && attr.value("_type", "") == "Warp") {
+                        targetMapId = attr.value("targetMapId", 0);
+                        break;
+                    }
+                }
+                warpsArr.push_back({{"x", wx}, {"y", wy}, {"targetMapId", targetMapId}});
+            }
+        }
+    }
+
+    nlohmann::json j = {
+        {"ready", true},
+        {"screen", screenStr},
+        {"inWorld", gApp->screen == ClientScreen::IN_WORLD},
+        {"connected", gApp->ws.isConnected()},
+        {"statusBanner", gApp->statusBanner},
+        {"mapId", gApp->worldState.activeMapId},
+        {"mapName", gApp->map.name},
+        {"mapWidth", gApp->map.width},
+        {"mapHeight", gApp->map.height},
+        {"inCombatMap", gApp->onCombatMap()},
+        {"player", playerObj},
+        {"npcs", npcsArr},
+        {"warps", warpsArr},
+        {"groundItems", groundArr},
+        {"dialogue", dlgJson},
+        {"pluginWindow", plugJson},
+        {"activeShopId", gApp->worldState.activeShopId},
+        {"modalOpen", gApp->prevModalOpen},
+        {"recentChat", chatArr}
+    };
+    buf = j.dump();
+    return buf.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE int morgana_is_walkable(int x, int y) {
+    if (!gApp) return 0;
+    const auto* m = gApp->mapCache.find(gApp->worldState.activeMapId);
+    if (!m) m = &gApp->map;
+    if (x < 0 || y < 0 || x >= m->width || y >= m->height) return 0;
+    const auto* c = m->cellAt(x, y);
+    return (c && !c->blocked) ? 1 : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_choose_dialogue(int choiceIndex) {
+    if (!gApp) return;
+    gApp->chooseDialogue(choiceIndex);
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_plugin_click(const char* buttonId) {
+    if (!gApp || !gApp->worldState.activePluginWindow.has_value() || !gApp->ws.isConnected()) return;
+    gApp->sendPluginAction(gApp->worldState.activePluginWindow->id, buttonId ? buttonId : "");
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_close_modal() {
+    if (!gApp) return;
+    gApp->closeActiveModal();
 }
 
 } // extern "C"

@@ -27,6 +27,22 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
     const auto hasFringe = [&](int x, int y) {
         return hasFringe1(x, y) || hasFringe2(x, y);
     };
+    const auto fringeMatchesTileset = [&](int x, int y, int tilesetId) {
+        const auto* c = map.cellAt(x, y);
+        if (!c || tilesetId < 0) return false;
+        const auto& f1 = c->layers[static_cast<int>(world::MapLayer::FRINGE_1)];
+        const auto& f2 = c->layers[static_cast<int>(world::MapLayer::FRINGE_2)];
+        return (f1.has_value() && f1->tilesetId == tilesetId) ||
+               (f2.has_value() && f2->tilesetId == tilesetId);
+    };
+    const auto footprintTileset = [&](int x, int y) -> int {
+        const auto* c = map.cellAt(x, y);
+        if (!c) return -1;
+        const auto& m2 = c->layers[static_cast<int>(world::MapLayer::MASK_2)];
+        if (m2.has_value()) return m2->tilesetId;
+        const auto& m1 = c->layers[static_cast<int>(world::MapLayer::MASK_1)];
+        return m1.has_value() ? m1->tilesetId : -1;
+    };
     const auto isFootprint = [&](int x, int y) {
         const auto* c = map.cellAt(x, y);
         if (!c || (!c->blocked && !c->isWarp)) return false;
@@ -52,7 +68,8 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
     for (int y = 0; y < out.height; ++y) {
         for (int x = 0; x < out.width; ++x) {
             const auto* c = map.cellAt(x, y);
-            if (!c || !c->hasZAttribute() || !hasFringe1(x, y) || isFootprint(x, y)) continue;
+            const bool isDeckSeed = c && c->hasZAttribute() && (c->isBlockedAtZ(0) || (c->isZGateway && c->zGatewayTarget >= 1));
+            if (!isDeckSeed || !hasFringe1(x, y) || isFootprint(x, y)) continue;
             const auto i = idx(x, y);
             out.flags[i] |= kElevatedDeck;
             out.anchorRow[i] = y;
@@ -68,7 +85,17 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
             if (nx < 0 || ny < 0 || nx >= out.width || ny >= out.height) continue;
             const auto i = idx(nx, ny);
             if (out.flags[i] & kElevatedDeck) continue;
-            if (!hasFringe1(nx, ny) || isFootprint(nx, ny)) continue;
+            const auto* nc = map.cellAt(nx, ny);
+            if (!nc || !hasFringe1(nx, ny) || isFootprint(nx, ny)) continue;
+            if (nc->isBlockedAtZ(1) && !nc->isBlockedAtZ(0)) {
+                const auto* cur = map.cellAt(x, y);
+                const auto& curF1 = cur->layers[static_cast<int>(world::MapLayer::FRINGE_1)];
+                const auto& nbF1 = nc->layers[static_cast<int>(world::MapLayer::FRINGE_1)];
+                const bool sameAsDeck = curF1.has_value() && nbF1.has_value() && curF1->tilesetId == nbF1->tilesetId;
+                const bool hasPropBelow = (ny + 1 < out.height) && isFootprint(nx, ny + 1) &&
+                    nbF1.has_value() && footprintTileset(nx, ny + 1) == nbF1->tilesetId;
+                if (!sameAsDeck || hasPropBelow) continue;
+            }
             out.flags[i] |= kElevatedDeck;
             out.anchorRow[i] = ny;
             deckQueue.emplace_back(nx, ny);
@@ -81,11 +108,22 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
     for (int y = out.height - 1; y >= 0; --y) {
         for (int x = 0; x < out.width; ++x) {
             if (!isFootprint(x, y)) continue;
+            // A blocked body cell with a ground MASK_1 overlay (different tileset from its continuing FRINGE)
+            // already claimed as kFringeStands by a footprint below it is not a separate standing prop.
+            if (out.flags[idx(x, y)] & kFringeStands) {
+                const auto* c = map.cellAt(x, y);
+                const auto& m1 = c->layers[static_cast<int>(world::MapLayer::MASK_1)];
+                const auto& m2 = c->layers[static_cast<int>(world::MapLayer::MASK_2)];
+                if (!m2.has_value() && m1.has_value() && !fringeMatchesTileset(x, y, m1->tilesetId)) {
+                    continue;
+                }
+            }
             out.anchorRow[idx(x, y)] = y;
             out.flags[idx(x, y)] |= kMaskStands;
             if (const auto* cell = map.cellAt(x, y); cell && cell->isWarp && !cell->blocked) {
                 out.flags[idx(x, y)] |= kWarpStands;
             }
+            const int fpTileset = footprintTileset(x, y);
             for (int fy = y; fy >= 0; --fy) {
                 if (!hasFringe(x, fy)) {
                     if (fy == y) continue; // the footprint itself need not have fringe; the run starts above it
@@ -93,7 +131,14 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
                 }
                 const auto i = idx(x, fy);
                 if (out.flags[i] & (kFringeStands | kElevatedDeck)) break;
-                if (fy != y && isFootprint(x, fy)) break; // the next prop up starts here
+                if (fy != y && isFootprint(x, fy)) {
+                    const auto* fc = map.cellAt(x, fy);
+                    const auto& fm1 = fc->layers[static_cast<int>(world::MapLayer::MASK_1)];
+                    const auto& fm2 = fc->layers[static_cast<int>(world::MapLayer::MASK_2)];
+                    const bool groundOverlayUnderFringe = fc && !fm2.has_value() && fm1.has_value() &&
+                        fm1->tilesetId != fpTileset && fringeMatchesTileset(x, fy, fpTileset);
+                    if (!groundOverlayUnderFringe) break; // the next prop up starts here
+                }
                 out.anchorRow[i] = y;
                 out.flags[i] |= kFringeStands;
                 queue.emplace_back(x, fy);
