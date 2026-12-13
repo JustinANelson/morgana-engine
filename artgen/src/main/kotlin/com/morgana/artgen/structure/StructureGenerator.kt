@@ -669,18 +669,19 @@ class StructureGenerator(
                             }
                         }
                         else -> {
-                            // Stone/earth stair tread + riser
+                            // Stone/earth stair tread + riser with progressive top-to-bottom shading
                             var base = faceMaterial.getPixel((x + stepIdx * 5) % tileSize, (y + stepIdx * 3) % tileSize)
-                            // Slightly warmer/lighter than raw cliff face so stairs stand out clearly
-                            base = shadePixel(base, 1.14f)
+                            base = shadePixel(base, 1.02f)
                             val treadFactor = when {
-                                inStep == 0 -> 1.26f // lit front lip of step
-                                inStep in 1..(stepH - 4) -> 1.06f // flat tread
+                                inStep == 0 -> 1.12f // lit front lip of step (avoids clipping to white)
+                                inStep in 1..(stepH - 4) -> 1.02f // flat tread
                                 inStep == stepH - 3 -> 0.52f // crisp riser top edge
                                 inStep == stepH - 2 -> 0.64f // riser face
                                 else -> 0.48f // shadow under riser
                             }
-                            var c = shadePixel(base, treadFactor)
+                            val stepProgress = ((if (isTop) 0 else 4) + stepIdx) / 7f
+                            val progFactor = 1.06f - 0.22f * stepProgress
+                            var c = shadePixel(base, treadFactor * progFactor)
                             // Subtle vertical stone seam every 8-10 px on treads
                             if (inStep < stepH - 3 && (x + stepIdx * 7) % 10 == 0) c = shadePixel(c, 0.80f)
                             // Top lip blend into upper plateau

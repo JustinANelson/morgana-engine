@@ -1018,7 +1018,12 @@ object MapCompiler {
             n = joined(x, y - 1), ne = joined(x + 1, y - 1), e = joined(x + 1, y), se = joined(x + 1, y + 1),
             s = joined(x, y + 1), sw = joined(x - 1, y + 1), w = joined(x - 1, y), nw = joined(x - 1, y - 1)
         )
-        if (mask == 255) return baseTile(recipe, index, def, x, y) to null
+        if (mask == 255) {
+            if (def.animatedFrames > 1) {
+                animated(index, def)?.let { return it to null }
+            }
+            return baseTile(recipe, index, def, x, y) to null
+        }
         // Pick the most common non-joined neighbor terrain to show through the transparent edge
         var bestId = baseId
         val counts = HashMap<Int, Int>(4)

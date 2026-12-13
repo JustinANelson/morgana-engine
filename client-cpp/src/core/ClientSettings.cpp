@@ -1,4 +1,5 @@
 #include "core/ClientSettings.hpp"
+#include "core/WorldZoom.hpp"
 
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -17,7 +18,7 @@ std::string serializeClientSettings(const ClientSettings& s) {
         {"sfxVolume", std::clamp(s.sfxVolume, 0.0f, 1.0f)},
         {"muted", s.muted},
         {"minimapVisible", s.minimapVisible},
-        {"zoomSetting", std::clamp(s.zoomSetting, 0, 3)},
+        {"zoomSetting", std::clamp(s.zoomSetting, WorldZoom::SETTING_MIN, WorldZoom::MAX)},
         {"ephemeralChat", s.ephemeralChat},
         {"autoLootEnabled", s.autoLootEnabled},
         {"autoGatherEnabled", s.autoGatherEnabled},
@@ -50,7 +51,7 @@ ClientSettings parseClientSettings(const std::string& jsonText) {
         s.sfxVolume = std::clamp(j.value("sfxVolume", s.sfxVolume), 0.0f, 1.0f);
         s.muted = j.value("muted", s.muted);
         s.minimapVisible = j.value("minimapVisible", s.minimapVisible);
-        s.zoomSetting = std::clamp(j.value("zoomSetting", s.zoomSetting), 0, 3);
+        s.zoomSetting = std::clamp(j.value("zoomSetting", s.zoomSetting), WorldZoom::SETTING_MIN, WorldZoom::MAX);
         s.ephemeralChat = j.value("ephemeralChat", s.ephemeralChat);
         s.autoLootEnabled = j.value("autoLootEnabled", s.autoLootEnabled);
         s.autoGatherEnabled = j.value("autoGatherEnabled", s.autoGatherEnabled);

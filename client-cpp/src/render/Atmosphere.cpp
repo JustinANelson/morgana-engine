@@ -43,7 +43,7 @@ Atmosphere atmosphereFor(const std::string& weather, bool indoors, const std::st
         const float day = std::clamp(daylight, 0.0f, 1.0f);
         a.skyTop = mix(Rgb{10, 14, 34}, Rgb{64, 118, 196}, day);
         a.skyHorizon = mix(Rgb{38, 46, 82}, Rgb{178, 206, 232}, day);
-        a.fog = mix(Rgb{30, 36, 64}, Rgb{196, 214, 230}, day);
+        a.fog = mix(Rgb{30, 36, 64}, Rgb{164, 186, 208}, day);
         // A warm or cold ambient light colours the haze a little, so a dusky map gets a dusky horizon.
         const Rgb tint = scaled(ambient, 1.0f / 255.0f);
         a.fog = Rgb{a.fog.r * (0.75f + 0.25f * tint.r), a.fog.g * (0.75f + 0.25f * tint.g), a.fog.b * (0.75f + 0.25f * tint.b)};

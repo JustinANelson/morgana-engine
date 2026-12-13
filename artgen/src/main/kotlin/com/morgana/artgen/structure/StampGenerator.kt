@@ -131,15 +131,14 @@ class StampGenerator(private val seed: Long = 1337L, private val tileSize: Int =
             else if (d < 1.4f) out.setPixel(px, py, darken(accent))
             else if (d < 2.1f) out.setPixel(px, py, mt(0))
         }
-        // The frame: dark outline, a bevelled band of band stone lit from the upper left, and a dark inner line.
+        // Soft outer frame: blend outer corners into the main sandstone ramp instead of a harsh dark square border.
         for (py in 0 until h) for (px in 0 until w) {
             val e = minOf(minOf(px, py), minOf(w - 1 - px, h - 1 - py))
             if (e >= frame) continue
-            val litSide = px < w - 1 - px && px == e || py < h - 1 - py && py == e
             val c = when (e) {
-                0, frame - 1 -> bt(0)
-                1 -> if (litSide) bt(bh) else bt(2)
-                else -> if (TileNoise.hash(px / 6, py / 6, seed + 11L) > 0.5f) bt(bh - 2) else bt(bh - 3)
+                0 -> mt(mh - 2)
+                1 -> if (TileNoise.hash(px, py, seed + 13L) > 0.45f) mt(mh - 2) else mt(mh - 3)
+                else -> if (TileNoise.hash(px / 6, py / 6, seed + 11L) > 0.5f) mt(mh - 2) else mt(mh - 3)
             }
             out.setPixel(px, py, c)
         }

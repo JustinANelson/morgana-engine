@@ -10,11 +10,23 @@ namespace morgana::core {
  */
 class WorldZoom {
 public:
+    static constexpr int FIT = -2;
+    static constexpr int HALF = -1;
+    static constexpr int SETTING_MIN = FIT;
+    static constexpr float MIN_SCALE = 0.15f;
     static constexpr int MIN = 1;
     static constexpr int MAX = 3;
     static constexpr int MIN_VISIBLE_SHORT_SIDE = 320;
 
     static int resolve(int setting, int screenWidth, int screenHeight, float density);
+    static float resolveScale(
+        int setting,
+        int screenWidth,
+        int screenHeight,
+        float density,
+        int mapWidthTiles = 0,
+        int mapHeightTiles = 0,
+        int tileSize = 32);
     static int autoScale(int screenWidth, int screenHeight, float density);
     static float cameraZoom(int scale);
     static float snap(float value, int scale);

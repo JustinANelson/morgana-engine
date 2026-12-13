@@ -1625,17 +1625,18 @@
       syncingViewport = true;
       try {
         const vv = window.visualViewport;
-        const w = Math.max(1, Math.round(vv ? vv.width : window.innerWidth));
-        const h = Math.max(1, Math.round(vv ? vv.height : window.innerHeight));
-        const ox = vv ? Math.round(vv.offsetLeft) : 0;
-        const oy = vv ? Math.round(vv.offsetTop) : 0;
+        const activeTag = document.activeElement?.tagName;
+        const editingText = (activeTag === 'INPUT' || activeTag === 'TEXTAREA');
+        const w = Math.max(1, Math.round(editingText && vv ? vv.width : window.innerWidth));
+        const h = Math.max(1, Math.round(editingText && vv ? vv.height : window.innerHeight));
+        const ox = (editingText && vv) ? Math.round(vv.offsetLeft) : 0;
+        const oy = (editingText && vv) ? Math.round(vv.offsetTop) : 0;
         const rootStyle = document.documentElement.style;
         rootStyle.setProperty('--app-w', `${w}px`);
         rootStyle.setProperty('--app-h', `${h}px`);
         rootStyle.setProperty('--app-ox', `${ox}px`);
         rootStyle.setProperty('--app-oy', `${oy}px`);
-        const activeTag = document.activeElement?.tagName;
-        if (oy !== 0 && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+        if (oy !== 0 && !editingText) {
           window.scrollTo(0, 0);
         }
         if (notifyResize) {

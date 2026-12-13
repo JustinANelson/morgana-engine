@@ -41,9 +41,18 @@ static void testWorldZoom() {
     assert(core::WorldZoom::autoScale(3840, 2160, 1.0f) == 3);
     assert(core::WorldZoom::autoScale(400, 800, 3.0f) == 1);
     assert(core::WorldZoom::nextSetting(0) == 1);
-    assert(core::WorldZoom::nextSetting(3) == 0);
+    assert(core::WorldZoom::nextSetting(3) == core::WorldZoom::HALF);
+    assert(core::WorldZoom::nextSetting(core::WorldZoom::HALF) == core::WorldZoom::FIT);
+    assert(core::WorldZoom::nextSetting(core::WorldZoom::FIT) == 0);
+    assert(core::WorldZoom::step(1, -1) == core::WorldZoom::HALF);
+    assert(core::WorldZoom::step(core::WorldZoom::HALF, -1) == core::WorldZoom::FIT);
+    assert(core::WorldZoom::step(core::WorldZoom::FIT, -1) == core::WorldZoom::FIT);
     assert(core::WorldZoom::label(0) == "Auto");
     assert(core::WorldZoom::label(3) == "3x");
+    assert(core::WorldZoom::label(core::WorldZoom::HALF) == "0.5x");
+    assert(core::WorldZoom::label(core::WorldZoom::FIT) == "Fit");
+    assert(core::WorldZoom::resolveScale(core::WorldZoom::HALF, 1280, 720, 1.0f, 64, 48, 32) == 0.5f);
+    assert(core::WorldZoom::resolveScale(core::WorldZoom::FIT, 1280, 720, 1.0f, 64, 48, 32) < 0.5f);
 }
 
 static void testProtocolPackets() {
@@ -2175,11 +2184,11 @@ static void testTouchControlsLayout() {
     assert(std::abs(lay.joyArea.h - 296.0f) < 0.01f);
 
     // anchorR = 800 - 10 = 790, anchorB = 400 - 14 = 386
-    // atk: right=10, bottom=10, diam=90 -> cx = 790 - 10 - 45 = 735, cy = 386 - 10 - 45 = 331, r = 45
+    // atk: right=10, bottom=10, diam=80 -> cx = 790 - 10 - 40 = 740, cy = 386 - 10 - 40 = 336, r = 40
     assert(lay.atk.visible);
-    assert(std::abs(lay.atk.cx - 735.0f) < 0.01f);
-    assert(std::abs(lay.atk.cy - 331.0f) < 0.01f);
-    assert(std::abs(lay.atk.r - 45.0f) < 0.01f);
+    assert(std::abs(lay.atk.cx - 740.0f) < 0.01f);
+    assert(std::abs(lay.atk.cy - 336.0f) < 0.01f);
+    assert(std::abs(lay.atk.r - 40.0f) < 0.01f);
 
     assert(lay.skills[0].visible);
     assert(lay.skills[1].visible);

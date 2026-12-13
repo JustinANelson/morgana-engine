@@ -1836,17 +1836,57 @@ class PropGenerator(
     private fun drawPaperLantern(img: TileImage, w: Int, h: Int, roof: PaletteRamp) {
         val lacquer = if (roof == PalettePresets.TERRACOTTA_BRICK) PalettePresets.LACQUER_RED else roof
         val gold = PalettePresets.CELESTIAL_GOLD
-        val cx = w / 2
+        val iron = PaletteRamp(intArrayOf(PaletteRamp.rgba(22, 26, 34), PaletteRamp.rgba(38, 44, 56), PaletteRamp.rgba(58, 66, 82), PaletteRamp.rgba(86, 97, 118)))
+        val stone = PaletteRamp(intArrayOf(PaletteRamp.rgba(42, 46, 54), PaletteRamp.rgba(70, 76, 88), PaletteRamp.rgba(107, 115, 133), PaletteRamp.rgba(148, 156, 174)))
 
-        // Hanging cord & top gold cap
-        for (y in 1..(h * 0.20f).toInt()) {
+        // Grounded stone plinth & dark-iron lamp post on the left, with an overhanging bracket arm
+        val postX = (w * 0.25f).toInt().coerceAtLeast(3)
+        val cx = (w * 0.59f).toInt()
+        val armY = (h * 0.14f).toInt().coerceAtLeast(3)
+
+        // Stone base plinth at bottom
+        for (py in (h - 4) until h) {
+            val halfW = if (py >= h - 2) 4 else 3
+            for (px in (postX - halfW)..(postX + halfW)) {
+                if (px in 0 until w) {
+                    val col = when {
+                        py == h - 4 -> stone.highlight
+                        py == h - 1 -> stone.shadow
+                        px == postX - halfW -> stone.shadow
+                        else -> stone.mid
+                    }
+                    img.setPixel(px, py, col)
+                }
+            }
+        }
+        // Vertical post shaft
+        for (py in armY until (h - 3)) {
+            img.setPixel(postX - 1, py, iron.shadow)
+            img.setPixel(postX, py, iron.mid)
+            img.setPixel(postX + 1, py, iron.highlight)
+        }
+        // Decorative finial cap on top of post
+        img.setPixel(postX, armY - 1, gold.mid)
+        // Horizontal bracket arm + curved brace reaching out to cx
+        for (px in postX..cx) {
+            img.setPixel(px, armY, iron.highlight)
+            img.setPixel(px, armY + 1, iron.shadow)
+        }
+        for (step in 1..4) {
+            val bx = postX + step
+            val by = armY + 5 - step
+            if (bx < w && by < h) img.setPixel(bx, by, iron.mid)
+        }
+
+        // Hanging cord from bracket arm to lantern
+        for (y in (armY + 1)..(h * 0.25f).toInt()) {
             img.setPixel(cx, y, gold.shadow)
         }
         // Lantern oval body with horizontal bamboo ribs and warm inner glow
-        val cy = h * 0.48f
-        val rx = w * 0.30f
-        val ry = h * 0.26f
-        for (y in (h * 0.20f).toInt()..(h * 0.76f).toInt()) {
+        val cy = h * 0.50f
+        val rx = w * 0.25f
+        val ry = h * 0.23f
+        for (y in (h * 0.25f).toInt()..(h * 0.75f).toInt()) {
             for (x in 0 until w) {
                 val dx = (x + 0.5f - cx) / rx
                 val dy = (y + 0.5f - cy) / ry

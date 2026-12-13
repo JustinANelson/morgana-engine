@@ -1,5 +1,32 @@
 # Directory Update Log
 
+## 2026-12-12
+
+* **Improve** - **Outer-bank atmosphere, bridge water shadows, loot toasts, safe-zone sparring HUD, and minimap POI markers** (`client-cpp`):
+  * Tuned `Atmosphere.hpp`/`Atmosphere.cpp` (`fogStartTiles = 13.0f`, `fogFullTiles = 29.0f`, `fogMaxAlpha = 0.26f`, softer daytime `fog` `Rgb{164, 186, 208}`) so distant outer-bank buildings and northern canal bridges stay solid and clear without a white-grey wash.
+  * Added dark arch-shaped water shadows under `kElevatedDeck` bridge cells over animated water in `MapRenderer.cpp` (`isWaterUnder`) to convey vertical boat clearance.
+  * Routed item-pickup `FloatingTextPacket` messages (e.g., `+1 Heavy Blade`) in `WorldState.cpp` to dedicated `"loot"` toasts rendered below the top-left HUD unit frame in `main.cpp`.
+  * Scoped `onCombatMap()` on `SAFE_ZONE` maps to proximity (`<= 7.5` tiles) to live targetable NPCs/dummies, added a `"SPARRING ZONE"` pill badge when active (`inSafeZoneSparring()`), and added color-coded minimap POI dots for portals/gates, bankers, and vendors across safe-zone towns (`hideDistant = false`).
+
+* **Improve** - **Tilted light pools, contact shadows, raised platform depth, progressive stairs, canal bridge railings/abutments, animated water shorelines, nameplate/quest marker anchoring, touch idle fade, and Android cutout support** (`client-cpp`, `artgen`, `map-builder`, `tools`):
+  * Projected `map.lights` directly onto the tilted main renderer (lifting `kElevatedDeck` lights by `kZLevelLiftTiles`) so additive light pools are preserved instead of discarded in `tiltOverlay_`.
+  * Strengthened `shadowTexture_`, decoupled contact shadows from `map.grade`, and added base contact shadows along exposed raised platform walls.
+  * Added vertical gradient shading, lit stone coping lips, dark recessed base trims, and deterministic crack/vine/drain column variants to raised platform walls (`isSolidSupport`); added low 3D stone parapet curbs and submerged stone abutments to canal bridges (`isWaterUnder`).
+  * Added animated water shoreline bank overhang shadows, stone/earth lips, oscillating foam/ripple strips, and per-tile specular glints in `MapRenderer.cpp`, plus animated interior tiles for `alphaAutotile` water in `MapCompiler.kt` and progressive top-to-bottom stair shading in `StructureGenerator.kt` (`buildStair`) and `MapRenderer.cpp`.
+  * Removed `!e->questMarker.empty()` from forced `alwaysNamed`/`must` nameplates and anchored quest markers directly above the NPC's placed nameplate or sprite head.
+  * Compacted the touch combat button cluster (`TouchControlsLayout.cpp`), faded/shrunk `ATK` and skill buttons when idle on `SAFE_ZONE` maps (`main.cpp`), enabled Android `layoutInDisplayCutoutMode` in `MorganaActivity.java` with `safeLeft` offset for the phone status strip, and added compound attribute `+` support to `render_map.py`. Test: `morgana_core_tests` (`All morgana_core_tests passed.`).
+* **Polish** - **Grounded lamp posts, stone arch canal bridges, readable minimap, skill costs/cooldowns, labeled stamina bar, full-bleed web viewport (`artgen`, `client-cpp`, `client-cpp/web`)**:
+  * Added grounded stone plinths, iron lamp posts, and bracket arms to `PAPER_LANTERN` in `PropGenerator.kt`.
+  * Updated `MapRenderer.cpp` canal bridges to warm sandstone parapets/abutments with arched undersides and animated exit water foam streaks, plus stronger canal bank stone lips.
+  * Updated `main.cpp` & `TouchControlsLayout.cpp` with skill cost badges, cooldown sweep & low-cost greying, labeled `STM` bar (`kPhoneStripH = 66`), clean `Menu` button with optional stat-point badge, high-contrast minimap with directional facing triangle, `"HP INF"` for `>= 9000` HP targets, and wider skill arc; updated `web/index.html` `syncViewport` so `#app` fills `100%` under mobile cutouts when not editing text. Fixed `MapRenderer.cpp` canal bridge water detection (`isCanalWaterCell`) so bridge end-spans over non-animated shore tiles render as open stone arches, softened `StampGenerator.kt` `RADIAL_PAVING` outer frame, and painted 2px `rimColor` stone quay coping in `AutotileGenerator.kt` `renderShoreFinish`. Test: `morgana_core_tests` (`All morgana_core_tests passed.`).
+* **Fix** - **Water tile border removal & seated canal bridge lift (`client-cpp`)**:
+  * Removed the `bankN/S/E/W` rectangle pass from `MapRenderer.cpp` (`drawLayerPass`) so interior animated water tiles no longer draw hard rectangular borders against adjacent non-animated `hub_water_alpha` shore tiles (keeping only the subtle per-tile specular `glint`).
+  * Lowered canal bridge lift in `MapRenderer.cpp` (`drawStandingCards` and `se.z == 1` entity lift) to `0.32f * kZLevelLiftTiles` so `hub_stone_bridge` sits flush into canal banks, and added a soft dark arch shadow over `openS` water spans alongside the animated foam shimmer. Test: `morgana_core_tests` (`All morgana_core_tests passed.`).
+* **Feature** - **Zoomed-out `0.5x` wide view & `Fit` whole-town overview (`client-cpp`)**:
+  * Extended `WorldZoom` (`HALF = -1`, `FIT = -2`, `MIN_SCALE = 0.15f`, `resolveScale`, ordered `step` ladder `{FIT, HALF, 1, 2, 3}`, `nextSetting` cycle, and `label`) and updated `ClientSettings` clamping so zoomed-out modes persist.
+  * Updated `MapRenderer::render` / `renderFlat` to accept `float zoomScale`, center maps smaller than the viewport (`viewWorldW >= map.width * ts`), and snap camera coordinates at fractional scales.
+  * Wired `resolveScale` across `main.cpp` (including `screenToWorldPx`), added `Fit` flat centered overview framing, added `-`/`=` keyboard zoom bindings alongside `Z` / mouse wheel / touch pinch / Menu -> Zoom / Settings -> Zoom, and updated `core_tests.cpp` (`testWorldZoom`). Test: `morgana_core_tests` (`All morgana_core_tests passed.`).
+
 ## 2026-12-10
 
 * **Update** - **Keyed walk and attacks, repeatable character steps (`rd-build`)** (`artgen`): the walk is a hand-keyed contact/passing cycle in every view (profile legs sheared, not turned), attacks are keyed for `twin`, `chop`, `slash` and `thrust`, and smears follow the blade tip. Part masks now start the legs at the thighs and split them along the gap between them. New commands `new`, `poses` and `prepare`; `status` lists the steps left. Tests: `test_rd_build.py` (`MotionTest`, `PipelineCommandTest`).

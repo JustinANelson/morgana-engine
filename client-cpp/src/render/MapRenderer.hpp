@@ -115,7 +115,7 @@ public:
         const std::vector<RenderEntity>& entities,
         int screenWidth,
         int screenHeight,
-        int zoomScale,
+        float zoomScale,
         std::uint64_t nowMs,
         float daylight = 1.0f,
         const RenderWorldExtras& extras = {}
@@ -145,7 +145,7 @@ private:
         const std::vector<RenderEntity>& entities,
         int screenWidth,
         int screenHeight,
-        int zoomScale,
+        float zoomScale,
         std::uint64_t nowMs,
         float daylight,
         const RenderWorldExtras& extras,

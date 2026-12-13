@@ -30,6 +30,8 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
     const auto isFootprint = [&](int x, int y) {
         const auto* c = map.cellAt(x, y);
         if (!c || (!c->blocked && !c->isWarp)) return false;
+        // Props standing on top of an elevated z=1 FRINGE_1 deck belong to kElevatedProp, not ground footprints.
+        if (c->hasZAttribute() && c->isBlockedAtZ(0) && hasFringe1(x, y)) return false;
         const auto& m1 = c->layers[static_cast<int>(world::MapLayer::MASK_1)];
         const auto& m2 = c->layers[static_cast<int>(world::MapLayer::MASK_2)];
         if (!m1.has_value() && !m2.has_value()) return false;

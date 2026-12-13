@@ -357,8 +357,12 @@ class AutotileGenerator(
                             else -> rimColor ?: transBank
                         }
                         out.setPixel(px, py, bank)
-                    } else if (adj2 && opaque && rimColor != null) {
-                        out.setPixel(px, py, blendRgba(cur, rimColor, 0.40f))
+                    } else if (adj2) {
+                        if (opaque && rimColor != null) {
+                            out.setPixel(px, py, blendRgba(cur, rimColor, 0.40f))
+                        } else if (!opaque && rimColor != null) {
+                            out.setPixel(px, py, blendRgba(rimColor, rgba(28, 34, 44, 200), 0.35f))
+                        }
                     }
                     continue
                 }

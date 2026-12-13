@@ -101,7 +101,7 @@ static const render::FontRenderer* gUiFont = nullptr;
 /** Width of [text] as drawScaledDebugText draws it at scale 1 (the UI font, else SDL's 8 px debug font). */
 /** The phone status strip (top left, in place of the portrait frame on touch screens). */
 static constexpr float kPhoneStripW = 210.0f;
-static constexpr float kPhoneStripH = 59.0f;
+static constexpr float kPhoneStripH = 66.0f;
 
 static float measureUiText(const std::string& text) {
     if (gUiFont && gUiFont->isLoaded()) return gUiFont->measureWidth(text);
@@ -365,6 +365,8 @@ struct AppContext {
     bool minimapVisible = true;
     bool touchControlsVisible = false;
     ui::TouchControlState touchState;
+    std::uint64_t lastCombatInputMs = 0;
+    float lastSafeLeft = 0.0f;
     ClientScreen lastNotifiedScreen = ClientScreen::AUTH_FAILED;
     int lastUiModalSync = -1;
     std::uint64_t lastSkillSyncMs = 0;
@@ -545,18 +547,20 @@ struct AppContext {
         for (int y = 0; y < m.height; ++y) {
             for (int x = 0; x < m.width; ++x) {
                 const auto* cell = m.cellAt(x, y);
-                std::uint32_t col = terminalMm ? 0x060E1BFFu : 0x101624FFu;
+                std::uint32_t col = terminalMm ? 0x050C17FFu : 0x101624FFu;
                 if (cell) {
                     if (cell->blocked) {
                         if (terminalMm) {
                             const bool border = isWalkableAt(x - 1, y) || isWalkableAt(x + 1, y) ||
                                                 isWalkableAt(x, y - 1) || isWalkableAt(x, y + 1);
-                            col = border ? 0x38BDF8FFu : 0x132B45FFu;
+                            const auto& gTile = cell->layers[static_cast<int>(world::MapLayer::GROUND)];
+                            const bool isWater = gTile.has_value() && gTile->animationFrames > 1;
+                            col = border ? 0x38BDF8C8u : (isWater ? 0x0D2C42FFu : 0x08111EFFu);
                         } else {
                             col = 0x3A4254FFu;
                         }
                     } else if (cell->layers[static_cast<int>(world::MapLayer::GROUND)].has_value()) {
-                        col = terminalMm ? 0x0B1E33FFu : 0x3E6B48FFu;
+                        col = terminalMm ? 0x1F4668FFu : 0x3E6B48FFu;
                     }
                 }
                 buf.pixels[static_cast<std::size_t>(y * m.width + x)] = col;
@@ -838,9 +842,14 @@ struct AppContext {
     bool onCombatMap() const {
         if (!map.moral.empty() && map.moral != "SAFE_ZONE") return true;
         for (const auto& [_, ne] : worldState.npcs) {
-            if (isHostileKind(ne)) return true;
+            if (!ne.alive || !isHostileKind(ne)) continue;
+            if (std::hypot(ne.visX - localTileX, ne.visY - localTileY) <= 7.5f) return true;
         }
         return false;
+    }
+
+    bool inSafeZoneSparring() const {
+        return (map.moral.empty() || map.moral == "SAFE_ZONE") && onCombatMap();
     }
 
     /**
@@ -1126,13 +1135,14 @@ struct AppContext {
         if (map.width <= 0 || map.height <= 0) return false;
         if (mapRenderer && mapRenderer->lastFrameTilted()) return mapRenderer->tiltedScreenToWorld(mx, my, outWorldX, outWorldY);
         const float density = SDL_GetWindowDisplayScale(window);
-        const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
-        const float scale = static_cast<float>(std::clamp(zScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+        const float scale = core::WorldZoom::resolveScale(zoomSetting, sw, sh, density, map.width, map.height, map.tileSize);
         const float ts = static_cast<float>(std::max(1, map.tileSize));
         const float vw = static_cast<float>(sw) / scale;
         const float vh = static_cast<float>(sh) / scale;
-        const float cx = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
-        const float cy = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
+        const float mapW = map.width * ts;
+        const float mapH = map.height * ts;
+        const float cx = (vw >= mapW) ? (mapW - vw) * 0.5f : std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, mapW - vw));
+        const float cy = (vh >= mapH) ? (mapH - vh) * 0.5f : std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, mapH - vh));
         outWorldX = mx / scale + cx;
         outWorldY = my / scale + cy;
         return true;
@@ -3263,6 +3273,7 @@ struct AppContext {
             tIn.safeRight = safeRight;
             tIn.safeBottom = safeBottom;
             tIn.safeLeft = safeLeft;
+            lastSafeLeft = safeLeft;
             tIn.combatMap = touchCombatMap;
             tIn.portraitLayout = portraitTouchLayout(sw, sh);
             tIn.contextAction = touchCtx;
@@ -4784,8 +4795,7 @@ struct AppContext {
                 lastMouseY = ly;
                 if (editorMode) {
                     const float density = SDL_GetWindowDisplayScale(window);
-                    const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
-                    const float scale = static_cast<float>(std::clamp(zScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+                    const float scale = core::WorldZoom::resolveScale(zoomSetting, sw, sh, density, map.width, map.height, map.tileSize);
                     const float ts = static_cast<float>(std::max(1, map.tileSize));
                     const float vw = static_cast<float>(sw) / scale;
                     const float vh = static_cast<float>(sh) / scale;
@@ -4820,8 +4830,7 @@ struct AppContext {
                     const float lx = ev.button.x * mouseToLogicalX;
                     const float ly = ev.button.y * mouseToLogicalY;
                     const float density = SDL_GetWindowDisplayScale(window);
-                    const int zScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
-                    const float scale = static_cast<float>(std::clamp(zScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+                    const float scale = core::WorldZoom::resolveScale(zoomSetting, sw, sh, density, map.width, map.height, map.tileSize);
                     const float ts = static_cast<float>(std::max(1, map.tileSize));
                     const float vw = static_cast<float>(sw) / scale;
                     const float vh = static_cast<float>(sh) / scale;
@@ -4940,10 +4949,12 @@ struct AppContext {
                             consumedByTouchUi = true;
                         } else if (hit == ui::TouchButtonId::Atk) {
                             touchState.startAtkHold(fid, nowMs);
+                            lastCombatInputMs = nowMs;
                             triggerAttack(nowMs);
                             consumedByTouchUi = true;
                         } else if (hit >= ui::TouchButtonId::Skill1 && hit <= ui::TouchButtonId::Skill5) {
                             const int sIdx = static_cast<int>(hit) - static_cast<int>(ui::TouchButtonId::Skill1) + 1;
+                            lastCombatInputMs = nowMs;
                             triggerActionSkillIndex(sIdx, nowMs);
                             consumedByTouchUi = true;
                         } else if (hit == ui::TouchButtonId::Context) {
@@ -5002,6 +5013,7 @@ struct AppContext {
                             if (delta != 0) {
                                 const int current = core::WorldZoom::resolve(zoomSetting, sw, sh, SDL_GetWindowDisplayScale(window));
                                 zoomSetting = core::WorldZoom::step(current, delta);
+                                savePersistedSettings();
                                 pinchStartDist = d;
                             }
                         }
@@ -5222,7 +5234,17 @@ struct AppContext {
                     }
                     else if (ev.key.key == SDLK_R && game.actionCombat && !modalOpen) activateHotbarSlot(0, nowMs);
                     else if (ev.key.key == SDLK_E && !modalOpen) triggerInteract();
-                    else if (ev.key.key == SDLK_Z) zoomSetting = core::WorldZoom::nextSetting(zoomSetting);
+                    else if (ev.key.key == SDLK_Z) { zoomSetting = core::WorldZoom::nextSetting(zoomSetting); savePersistedSettings(); }
+                    else if (ev.key.key == SDLK_MINUS && !modalOpen) {
+                        const int current = core::WorldZoom::resolve(zoomSetting, sw, sh, SDL_GetWindowDisplayScale(window));
+                        zoomSetting = core::WorldZoom::step(current, -1);
+                        savePersistedSettings();
+                    }
+                    else if (ev.key.key == SDLK_EQUALS && !modalOpen) {
+                        const int current = core::WorldZoom::resolve(zoomSetting, sw, sh, SDL_GetWindowDisplayScale(window));
+                        zoomSetting = core::WorldZoom::step(current, 1);
+                        savePersistedSettings();
+                    }
                     else if (ev.key.key == SDLK_N) { nightMode = !nightMode; daylight = nightMode ? 0.35f : 1.0f; }
                     else if (ev.key.key == SDLK_F && game.actionCombat && !modalOpen) triggerActionToken("F", nowMs);
                     else if (ev.key.key == SDLK_LSHIFT && game.actionCombat && !modalOpen) triggerActionToken("SPACE", nowMs);
@@ -5663,7 +5685,7 @@ struct AppContext {
             const float panX = static_cast<float>(map.width) * 0.5f + std::sin(tSec * 0.14f) * ampX;
             const float panY = static_cast<float>(map.height) * 0.5f + std::cos(tSec * 0.11f) * ampY;
             const float density = SDL_GetWindowDisplayScale(window);
-            const int bgZoom = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
+            const float bgZoom = core::WorldZoom::resolveScale(zoomSetting, sw, sh, density, map.width, map.height, map.tileSize);
             mapRenderer->render(renderer, map, game.sprites, panX, panY, {}, sw, sh, bgZoom, nowMs, 0.82f, {});
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(renderer, 8, 12, 22, 148);
@@ -6144,7 +6166,7 @@ struct AppContext {
             }
 
             const float density = SDL_GetWindowDisplayScale(window);
-            const int zoomScale = core::WorldZoom::resolve(zoomSetting, sw, sh, density);
+            const float zoomScale = core::WorldZoom::resolveScale(zoomSetting, sw, sh, density, map.width, map.height, map.tileSize);
             int localZLevel = 0;
             if (online) {
                 if (const auto pit = worldState.players.find(worldState.localCharacterId); pit != worldState.players.end()) {
@@ -6179,12 +6201,15 @@ struct AppContext {
                 shakeOffX = (std::sin(tS * 1.7f) * shakeIntensity) / 32.0f;
                 shakeOffY = (std::cos(tS * 2.3f) * shakeIntensity) / 32.0f;
             }
-            extras.tilt = cameraTilt == 0 ? 0.0f : (cameraTilt == 1 ? 0.6f : 1.0f);
+            const bool isFitOverview = (zoomSetting == core::WorldZoom::FIT);
+            extras.tilt = isFitOverview ? 0.0f : (cameraTilt == 0 ? 0.0f : (cameraTilt == 1 ? 0.6f : 1.0f));
             extras.lowQuality = touchSeen;
             extras.nameRangeTiles = game.nameRangeTiles;
             extras.colorblindPalette = colorblindPalette;
             extras.highContrast = highContrast;
-            mapRenderer->render(renderer, map, game.sprites, camTileX + shakeOffX, camTileY + shakeOffY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
+            const float renderCamX = isFitOverview ? (map.width * 0.5f) : (camTileX + shakeOffX);
+            const float renderCamY = isFitOverview ? (map.height * 0.5f) : (camTileY + shakeOffY);
+            mapRenderer->render(renderer, map, game.sprites, renderCamX, renderCamY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
             if (mapTransitionStartMs != 0) {
                 const int style = render::mapTransitionFrom(game.mapTransition);
                 const float elapsed = static_cast<float>(nowMs - mapTransitionStartMs);
@@ -6205,7 +6230,7 @@ struct AppContext {
 
             // Live Map Editor Viewport Overlays (grid, blocked tiles, brush footprint)
             if (editorMode && map.width > 0 && map.height > 0) {
-                const float scale = static_cast<float>(std::clamp(zoomScale, core::WorldZoom::MIN, core::WorldZoom::MAX));
+                const float scale = zoomScale;
                 const float ts = static_cast<float>(std::max(1, map.tileSize));
                 const float vw = static_cast<float>(sw) / scale;
                 const float vh = static_cast<float>(sh) / scale;
@@ -6444,7 +6469,7 @@ struct AppContext {
             };
             const bool isTermSkin = (render::ui::skinMode() == render::ui::SkinMode::Terminal);
             if (phoneStrip) {
-                const SDL_FRect stripR{10.0f, 10.0f, kPhoneStripW, unitFrameH};
+                const SDL_FRect stripR{std::max(10.0f, lastSafeLeft + 6.0f), 10.0f, kPhoneStripW, unitFrameH};
                 drawPanel(renderer, stripR, 8, 16, 28, isTermSkin ? 175 : 190);
                 SDL_SetRenderDrawColor(renderer, 92, 214, 236, 225);
                 SDL_RenderLine(renderer, stripR.x + 6.0f, stripR.y + 1.0f, stripR.x + stripR.w - 6.0f, stripR.y + 1.0f);
@@ -6530,19 +6555,13 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
                     drawScaledDebugText(renderer, r.x + 4.0f, r.y + 1.0f, 1.0f, v.shortName + " " + std::to_string(v.cur) + "/" + std::to_string(v.max));
                 }
-                // Further vitals at the bottom of the card
+                // Labeled third vital (e.g. STM) at the bottom of the phone strip
                 if (vitalViews.size() > 2) {
-                    const std::size_t extra = std::min<std::size_t>(2, vitalViews.size() - 2);
-                    const float sw2 = (barAreaW - 4.0f * static_cast<float>(extra - 1)) / static_cast<float>(extra);
-                    for (std::size_t k = 0; k < extra; ++k) {
-                        const auto& v = vitalViews[2 + k];
-                        const SDL_FRect r{contentX + static_cast<float>(k) * (sw2 + 4.0f), stripR.y + 51.0f, sw2, 4.0f};
-                        SDL_SetRenderDrawColor(renderer, 28, 34, 48, 230);
-                        SDL_RenderFillRect(renderer, &r);
-                        SDL_SetRenderDrawColor(renderer, v.r, v.g, v.b, 235);
-                        const SDL_FRect fg{r.x, r.y, r.w * vitalRatio(v), r.h};
-                        SDL_RenderFillRect(renderer, &fg);
-                    }
+                    const auto& v = vitalViews[2];
+                    const SDL_FRect r{contentX, stripR.y + 50.0f, barAreaW, 11.0f};
+                    render::ui::drawStyledBar(renderer, r, vitalRatio(v), v.trail, v.r, v.g, v.b, 235);
+                    SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
+                    drawScaledDebugText(renderer, r.x + 4.0f, r.y + 1.0f, 0.85f, v.shortName + " " + std::to_string(v.cur) + "/" + std::to_string(v.max));
                 }
             } else {
             // HP and MP: full-width bars with "HP 120/120" inside
@@ -6731,29 +6750,39 @@ struct AppContext {
                         240
                     );
                     SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
-                    drawScaledDebugText(renderer, tfX + 14.0f, tfY + 24.0f, 1.0f, "HP " + std::to_string(tHp) + "/" + std::to_string(tMaxHp));
+                    const std::string hpLabel = (tMaxHp >= 9000) ? "HP INF" : ("HP " + std::to_string(tHp) + "/" + std::to_string(tMaxHp));
+                    drawScaledDebugText(renderer, tfX + 14.0f, tfY + 24.0f, 1.0f, hpLabel);
                 }
             }
 
-            // Top-center RPG Toasts & New-Player Tips
+            // Top-center RPG Toasts & New-Player Tips (with loot toasts anchored below top-left unit frame)
             if (!worldState.toasts.empty()) {
                 float ty = !worldState.partyRows().empty() ? std::max(94.0f, 18.0f + unitFrameH + 10.0f) : 64.0f;
+                float lootY = std::max(96.0f, 18.0f + unitFrameH + 8.0f);
                 for (const auto& t : worldState.toasts) {
                     const std::string msg = t.title.empty() ? t.text : (t.title + ": " + t.text);
                     const float textW = (gUiFont && gUiFont->isLoaded())
                         ? gUiFont->measureWidth(msg, 1.0f)
                         : (static_cast<float>(msg.size()) * 8.0f);
                     const float tw = std::clamp(textW + 26.0f, 120.0f, std::max(140.0f, static_cast<float>(sw) - 40.0f));
-                    const float tx = (static_cast<float>(sw) - tw) * 0.5f;
                     const float remSec = std::max(0.0f, t.durationSec - t.ageSec);
                     const float tAlpha = (remSec < 0.6f) ? std::clamp(remSec / 0.6f, 0.0f, 1.0f) : 1.0f;
-                    Uint8 ar = 145, ag = 215, ab = 255;
-                    if (t.kind == "WARNING") { ar = 255; ag = 115; ab = 115; }
-                    else if (t.kind == "GOOD" || t.kind == "LEVEL") { ar = 248; ag = 212; ab = 92; }
-                    render::ui::drawToastPill(renderer, SDL_FRect{tx, ty, tw, 24.0f}, ar, ag, ab, tAlpha);
-                    SDL_SetRenderDrawColor(renderer, ar, ag, ab, static_cast<Uint8>(255.0f * tAlpha));
-                    drawScaledDebugText(renderer, tx + 13.0f, ty + 7.0f, 1.0f, msg);
-                    ty += 27.0f;
+                    if (t.kind == "loot") {
+                        const float lx = 12.0f;
+                        render::ui::drawToastPill(renderer, SDL_FRect{lx, lootY, tw, 22.0f}, 251, 191, 36, tAlpha);
+                        SDL_SetRenderDrawColor(renderer, 253, 224, 71, static_cast<Uint8>(255.0f * tAlpha));
+                        drawScaledDebugText(renderer, lx + 13.0f, lootY + 6.0f, 1.0f, msg);
+                        lootY += 25.0f;
+                    } else {
+                        const float tx = (static_cast<float>(sw) - tw) * 0.5f;
+                        Uint8 ar = 145, ag = 215, ab = 255;
+                        if (t.kind == "WARNING") { ar = 255; ag = 115; ab = 115; }
+                        else if (t.kind == "GOOD" || t.kind == "LEVEL") { ar = 248; ag = 212; ab = 92; }
+                        render::ui::drawToastPill(renderer, SDL_FRect{tx, ty, tw, 24.0f}, ar, ag, ab, tAlpha);
+                        SDL_SetRenderDrawColor(renderer, ar, ag, ab, static_cast<Uint8>(255.0f * tAlpha));
+                        drawScaledDebugText(renderer, tx + 13.0f, ty + 7.0f, 1.0f, msg);
+                        ty += 27.0f;
+                    }
                 }
             }
 
@@ -7851,7 +7880,7 @@ struct AppContext {
                         SDL_RenderLine(renderer, x1, y1, x1, y1 - bLen);
                     }
 
-                    const bool hideDistant = onCombatMap();
+                    const bool hideDistant = (!map.moral.empty() && map.moral != "SAFE_ZONE") && onCombatMap();
                     auto rvit = worldState.variables.find("radar_map_id");
                     const bool mapRevealed = (rvit != worldState.variables.end() && rvit->second == map.id);
                     constexpr float kDetectRadius = 9.0f;
@@ -7899,17 +7928,56 @@ struct AppContext {
                         auto qit = worldState.npcQuestMarkers.find(ne.npcId);
                         const bool hasQuestDot = (qit != worldState.npcQuestMarkers.end() &&
                             (qit->second == "AVAILABLE" || qit->second == "TURN_IN"));
+                        auto [nx, ny] = toMm(vx + 0.5f, vy + 0.5f);
+                        bool isPortalPoi = false;
+                        bool isBankPoi = false;
+                        bool isShopPoi = false;
+                        if (!hasQuestDot && !isHostileNpc(ne)) {
+                            if (auto nit = npcCatalog.find(ne.npcId); nit != npcCatalog.end()) {
+                                const std::string& beh = nit->second.behavior;
+                                if (beh == "BANKER") isBankPoi = true;
+                                else if (beh == "SHOPKEEPER" || beh == "SHOP" || beh == "VENDOR") isShopPoi = true;
+                                std::string lname = nit->second.name;
+                                for (char& ch : lname) {
+                                    if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+                                }
+                                if (lname.find("nullgate") != std::string::npos || lname.find("gate") != std::string::npos ||
+                                    lname.find("portal") != std::string::npos || lname.find("shrine") != std::string::npos) {
+                                    isPortalPoi = true;
+                                }
+                            }
+                        }
                         if (hasQuestDot) {
+                            SDL_SetRenderDrawColor(renderer, 14, 18, 26, 235);
+                            SDL_FRect qBg{nx - 4.0f, ny - 4.0f, 8.0f, 8.0f};
+                            SDL_RenderFillRect(renderer, &qBg);
                             SDL_SetRenderDrawColor(renderer, 255, 224, 72, 255);
+                            SDL_FRect dot{nx - 2.75f, ny - 2.75f, 5.5f, 5.5f};
+                            SDL_RenderFillRect(renderer, &dot);
+                        } else if (isPortalPoi) {
+                            SDL_SetRenderDrawColor(renderer, 56, 189, 248, 255);
+                            SDL_FRect dot{nx - 2.5f, ny - 2.5f, 5.0f, 5.0f};
+                            SDL_RenderFillRect(renderer, &dot);
+                            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+                            SDL_FRect core{nx - 1.0f, ny - 1.0f, 2.0f, 2.0f};
+                            SDL_RenderFillRect(renderer, &core);
+                        } else if (isBankPoi) {
+                            SDL_SetRenderDrawColor(renderer, 251, 191, 36, 255);
+                            SDL_FRect dot{nx - 2.25f, ny - 2.25f, 4.5f, 4.5f};
+                            SDL_RenderFillRect(renderer, &dot);
+                        } else if (isShopPoi) {
+                            SDL_SetRenderDrawColor(renderer, 52, 211, 153, 255);
+                            SDL_FRect dot{nx - 2.0f, ny - 2.0f, 4.0f, 4.0f};
+                            SDL_RenderFillRect(renderer, &dot);
                         } else if (isHostileNpc(ne)) {
                             SDL_SetRenderDrawColor(renderer, colorblindPalette ? 245 : 235, colorblindPalette ? 132 : 78, colorblindPalette ? 32 : 78, 255);
+                            SDL_FRect dot{nx - 1.5f, ny - 1.5f, 3.0f, 3.0f};
+                            SDL_RenderFillRect(renderer, &dot);
                         } else {
                             SDL_SetRenderDrawColor(renderer, colorblindPalette ? 96 : 250, colorblindPalette ? 200 : 205, colorblindPalette ? 255 : 85, 255);
+                            SDL_FRect dot{nx - 1.5f, ny - 1.5f, 3.0f, 3.0f};
+                            SDL_RenderFillRect(renderer, &dot);
                         }
-                        auto [nx, ny] = toMm(vx + 0.5f, vy + 0.5f);
-                        const float sz = hasQuestDot ? 5.0f : 3.0f;
-                        SDL_FRect dot{nx - sz * 0.5f, ny - sz * 0.5f, sz, sz};
-                        SDL_RenderFillRect(renderer, &dot);
                     };
                     for (const auto& [_, ne] : worldState.npcs) {
                         if (!ne.alive) continue;
@@ -7971,20 +8039,31 @@ struct AppContext {
                         SDL_RenderFillRect(renderer, &dot);
                     }
 
-                    SDL_SetRenderDrawColor(renderer, 80, 235, 255, 255);
-                    SDL_FRect meDot{meCx - 2.5f, meCy - 2.5f, 5.0f, 5.0f};
-                    SDL_RenderFillRect(renderer, &meDot);
-                    float fx = 0.0f, fy = 0.0f;
-                    switch (protocol::primaryCardinal(localDir)) {
-                        case protocol::Direction::LEFT: fx = -3.5f; break;
-                        case protocol::Direction::RIGHT: fx = 3.5f; break;
-                        case protocol::Direction::UP: fy = -3.5f; break;
-                        case protocol::Direction::DOWN: fy = 3.5f; break;
-                        default: break;
+                    // Directional facing triangle arrow for the local player on the minimap
+                    {
+                        float dirX = 0.0f, dirY = 1.0f;
+                        switch (protocol::primaryCardinal(localDir)) {
+                            case protocol::Direction::LEFT: dirX = -1.0f; dirY = 0.0f; break;
+                            case protocol::Direction::RIGHT: dirX = 1.0f; dirY = 0.0f; break;
+                            case protocol::Direction::UP: dirX = 0.0f; dirY = -1.0f; break;
+                            case protocol::Direction::DOWN: dirX = 0.0f; dirY = 1.0f; break;
+                            default: break;
+                        }
+                        const float perpX = -dirY, perpY = dirX;
+                        const float tip = 6.0f, back = 4.0f, wing = 4.5f;
+                        const SDL_FColor arrowCol{0.31f, 0.92f, 1.0f, 1.0f};
+                        const SDL_FColor outCol{0.05f, 0.08f, 0.14f, 0.95f};
+                        SDL_Vertex av[6] = {
+                            {{meCx + dirX * (tip + 1.5f), meCy + dirY * (tip + 1.5f)}, outCol, {0, 0}},
+                            {{meCx - dirX * (back + 1.0f) + perpX * (wing + 1.5f), meCy - dirY * (back + 1.0f) + perpY * (wing + 1.5f)}, outCol, {0, 0}},
+                            {{meCx - dirX * (back + 1.0f) - perpX * (wing + 1.5f), meCy - dirY * (back + 1.0f) - perpY * (wing + 1.5f)}, outCol, {0, 0}},
+                            {{meCx + dirX * tip, meCy + dirY * tip}, arrowCol, {0, 0}},
+                            {{meCx - dirX * back + perpX * wing, meCy - dirY * back + perpY * wing}, arrowCol, {0, 0}},
+                            {{meCx - dirX * back - perpX * wing, meCy - dirY * back - perpY * wing}, arrowCol, {0, 0}}
+                        };
+                        const int aIdx[6] = {0, 1, 2, 3, 4, 5};
+                        SDL_RenderGeometry(renderer, nullptr, av, 6, aIdx, 6);
                     }
-                    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
-                    SDL_FRect fPip{meCx + fx - 1.5f, meCy + fy - 1.5f, 3.0f, 3.0f};
-                    SDL_RenderFillRect(renderer, &fPip);
                     SDL_SetRenderClipRect(renderer, nullptr);
 
                     // Compact zone + coordinate badge tucked beneath minimap
@@ -8373,7 +8452,7 @@ struct AppContext {
                 drawToggleBtn(muteBtnR, (audioEngine && audioEngine->isMuted()) ? "Audio: Muted" : "Audio: On", 2);
                 drawToggleBtn(mmBtnR, minimapVisible ? "Minimap: On" : "Minimap: Off", 3);
                 drawToggleBtn(nightBtnR, nightMode ? "Time: Night" : "Time: Day", 4);
-                drawToggleBtn(zoomBtnR, "Zoom: " + std::to_string(zoomScale) + "x", 5);
+                drawToggleBtn(zoomBtnR, "Zoom: " + core::WorldZoom::label(zoomSetting == 0 ? core::WorldZoom::resolve(zoomSetting, sw, sh, density) : zoomSetting), 5);
                 drawToggleBtn(chatFadeBtnR, ephemeralChat ? "Chat: Fade" : "Chat: Always", 6);
                 drawToggleBtn(autoLootBtnR, autoLootEnabled ? "AutoLoot: On" : "AutoLoot: Off", 7);
                 drawToggleBtn(shakeBtnR, screenShakeEnabled ? "Shake: On" : "Shake: Off", 8);
@@ -9994,30 +10073,44 @@ struct AppContext {
                     }
                 }
 
+                const bool idleCombatButtons = (map.moral == "SAFE_ZONE") && !touchState.atkHeld && selectedTargetId.empty() &&
+                    (nowMs > lastCombatInputMs + 4000ULL);
+                const float combatOpacity = idleCombatButtons ? 0.38f : 1.0f;
+                const float combatRadius = idleCombatButtons ? 0.88f : 1.0f;
+
                 auto drawTouchCircleBtn = [&](const ui::TouchCircle& c, Uint8 fr, Uint8 fg, Uint8 fb, Uint8 rr, Uint8 rg, Uint8 rb,
                                               int iconId, const std::string& label, int cdSec, int reqLv, bool lowCost,
-                                              int count, bool targetCrosshair, bool activeGlow) {
+                                              int count, bool targetCrosshair, bool activeGlow,
+                                              float opacityScale = 1.0f, float radiusScale = 1.0f,
+                                              const std::string& costLabel = "", float cdFrac = 0.0f) {
                     if (!c.visible) return;
-                    const float scale = (reqLv > 0) ? 0.55f : (lowCost ? 0.65f : 1.0f);
-                    render::ui::drawDisc(renderer, c.cx, c.cy, c.r,
+                    const float cr = c.r * radiusScale;
+                    const float scale = (reqLv > 0) ? 0.55f : (lowCost ? 0.42f : 1.0f);
+                    const Uint8 discA = static_cast<Uint8>(std::clamp(((reqLv > 0 || lowCost) ? 150.0f : 230.0f) * opacityScale, 0.0f, 255.0f));
+                    const Uint8 ringA = static_cast<Uint8>(std::clamp((lowCost ? 140.0f : 240.0f) * opacityScale, 0.0f, 255.0f));
+                    const Uint8 fgA = static_cast<Uint8>(std::clamp((lowCost ? 150.0f : 255.0f) * opacityScale, 0.0f, 255.0f));
+                    render::ui::drawDisc(renderer, c.cx, c.cy, cr,
                         static_cast<Uint8>(fr * scale), static_cast<Uint8>(fg * scale), static_cast<Uint8>(fb * scale),
-                        (reqLv > 0) ? 140 : 230);
-                    render::ui::drawRing(renderer, c.cx, c.cy, c.r, activeGlow ? 2.5f : 2.0f, rr, rg, rb, 240);
+                        discA);
+                    render::ui::drawRing(renderer, c.cx, c.cy, cr, activeGlow ? 2.5f : 2.0f,
+                        lowCost ? 120 : rr, lowCost ? 130 : rg, lowCost ? 145 : rb, ringA);
                     if (activeGlow) {
-                        render::ui::drawRing(renderer, c.cx, c.cy, c.r + 3.0f, 1.5f, rr, rg, rb, 165);
+                        render::ui::drawRing(renderer, c.cx, c.cy, cr + 3.0f, 1.5f, rr, rg, rb,
+                            static_cast<Uint8>(std::clamp(165.0f * opacityScale, 0.0f, 255.0f)));
                     }
                     bool drewArt = false;
                     if (iconId > 0) {
                         if (SDL_Texture* tex = assets->getIcon(iconId)) {
-                            const float isz = c.r * 1.15f;
-                            if (reqLv > 0 || lowCost) SDL_SetTextureAlphaMod(tex, 125);
+                            const float isz = cr * 1.15f;
+                            const Uint8 texA = static_cast<Uint8>(std::clamp(((reqLv > 0 || lowCost) ? 110.0f : 255.0f) * opacityScale, 0.0f, 255.0f));
+                            if (texA < 255) SDL_SetTextureAlphaMod(tex, texA);
                             SDL_FRect dst{c.cx - isz * 0.5f, c.cy - isz * 0.5f - (label.empty() ? 0.0f : 3.0f), isz, isz};
                             SDL_RenderTexture(renderer, tex, nullptr, &dst);
-                            if (reqLv > 0 || lowCost) SDL_SetTextureAlphaMod(tex, 255);
+                            if (texA < 255) SDL_SetTextureAlphaMod(tex, 255);
                             drewArt = true;
                         }
                     } else if (targetCrosshair) {
-                        SDL_SetRenderDrawColor(renderer, 255, 226, 160, 245);
+                        SDL_SetRenderDrawColor(renderer, 255, 226, 160, static_cast<Uint8>(245.0f * opacityScale));
                         const SDL_FRect box{c.cx - 6.0f, c.cy - 9.0f, 12.0f, 12.0f};
                         SDL_RenderRect(renderer, &box);
                         SDL_RenderLine(renderer, c.cx - 9.0f, c.cy - 3.0f, c.cx + 9.0f, c.cy - 3.0f);
@@ -10025,23 +10118,35 @@ struct AppContext {
                         drewArt = true;
                     }
                     if (!label.empty()) {
-                        const float lblScale = (c.r >= 40.0f) ? 0.92f : 0.72f;
+                        const float lblScale = (cr >= 40.0f) ? 0.92f : 0.72f;
                         const float lw = measureUiText(label) * lblScale;
-                        const float ly = drewArt ? (c.cy + c.r * 0.34f) : (c.cy - 5.0f * lblScale);
-                        SDL_SetRenderDrawColor(renderer, 244, 247, 255, 255);
+                        const float ly = drewArt ? (c.cy + cr * 0.34f) : (c.cy - 5.0f * lblScale);
+                        SDL_SetRenderDrawColor(renderer, 244, 247, 255, fgA);
                         drawScaledDebugText(renderer, c.cx - lw * 0.5f, ly, lblScale, label);
+                    }
+                    if (!costLabel.empty() && reqLv <= 0 && cdSec <= 0) {
+                        const float cw = measureUiText(costLabel) * 0.65f;
+                        if (lowCost) SDL_SetRenderDrawColor(renderer, 255, 118, 118, fgA);
+                        else SDL_SetRenderDrawColor(renderer, 130, 232, 255, fgA);
+                        drawScaledDebugText(renderer, c.cx - cw * 0.5f, c.cy - cr * 0.78f, 0.65f, costLabel);
                     }
                     if (count > 0) {
                         const std::string cs = "x" + std::to_string(count);
                         const float cw = measureUiText(cs) * 0.75f;
-                        SDL_SetRenderDrawColor(renderer, 255, 232, 158, 255);
-                        drawScaledDebugText(renderer, c.cx + c.r * 0.55f - cw * 0.5f, c.cy + c.r * 0.42f, 0.75f, cs);
+                        SDL_SetRenderDrawColor(renderer, 255, 232, 158, fgA);
+                        drawScaledDebugText(renderer, c.cx + cr * 0.55f - cw * 0.5f, c.cy + cr * 0.42f, 0.75f, cs);
                     }
                     if (cdSec > 0 || reqLv > 0) {
-                        render::ui::drawDisc(renderer, c.cx, c.cy, c.r - 2.0f, 8, 12, 20, 195);
+                        const float sweepH = (cdSec > 0 && cdFrac > 0.0f) ? (cr * 1.9f * std::clamp(cdFrac, 0.1f, 1.0f)) : (cr * 1.9f);
+                        render::ui::drawDisc(renderer, c.cx, c.cy, cr - 2.0f, 8, 12, 20, static_cast<Uint8>(165.0f * opacityScale));
+                        if (cdSec > 0 && cdFrac > 0.0f) {
+                            SDL_SetRenderDrawColor(renderer, 56, 189, 248, static_cast<Uint8>(65.0f * opacityScale));
+                            SDL_FRect sweepR{c.cx - cr * 0.55f, c.cy + cr * 0.95f - sweepH, cr * 1.1f, sweepH};
+                            SDL_RenderFillRect(renderer, &sweepR);
+                        }
                         const std::string ov = (cdSec > 0) ? (std::to_string(cdSec) + "s") : ("Lv" + std::to_string(reqLv));
                         const float ow = measureUiText(ov) * 0.88f;
-                        SDL_SetRenderDrawColor(renderer, 255, 216, 122, 255);
+                        SDL_SetRenderDrawColor(renderer, 255, 216, 122, fgA);
                         drawScaledDebugText(renderer, c.cx - ow * 0.5f, c.cy - 5.0f, 0.88f, ov);
                     }
                 };
@@ -10056,8 +10161,8 @@ struct AppContext {
                             atkCd = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
                         }
                     }
-                    if (isTerm) drawTouchCircleBtn(touchLayout.atk, 72, 20, 32, 245, 158, 11, atkIcon, "ATK", atkCd, 0, false, -1, false, touchState.atkHeld);
-                    else drawTouchCircleBtn(touchLayout.atk, 168, 42, 48, 212, 166, 86, atkIcon, "ATK", atkCd, 0, false, -1, false, touchState.atkHeld);
+                    if (isTerm) drawTouchCircleBtn(touchLayout.atk, 72, 20, 32, 245, 158, 11, atkIcon, "ATK", atkCd, 0, false, -1, false, touchState.atkHeld, combatOpacity, combatRadius);
+                    else drawTouchCircleBtn(touchLayout.atk, 168, 42, 48, 212, 166, 86, atkIcon, "ATK", atkCd, 0, false, -1, false, touchState.atkHeld, combatOpacity, combatRadius);
                 }
 
                 // Skill buttons 1..4 + Dash (5)
@@ -10067,7 +10172,9 @@ struct AppContext {
                     const int sid = touchBarSlots[static_cast<std::size_t>(s)].skillId;
                     std::string lbl = (s == 4) ? "Dash" : (s == 3 && !touchBarSlots[3].gear ? "ULT" : touchBarSlots[static_cast<std::size_t>(s)].token);
                     int iconId = 0, reqLv = 0, cdSec = 0;
+                    float cdFrac = 0.0f;
                     bool lowCost = false;
+                    std::string costLabel;
                     if (auto sit = actionSkillCatalog.find(sid); sid > 0 && sit != actionSkillCatalog.end()) {
                         if (auto b = world::skillButtonLabel(sit->second); !b.empty()) lbl = b;
                         iconId = sit->second.iconId;
@@ -10076,19 +10183,34 @@ struct AppContext {
                         } else {
                             for (const auto& [vital, amount] : sit->second.costs) {
                                 if (localVitalCur(vital) < amount) lowCost = true;
+                                if (amount > 0 && costLabel.empty()) {
+                                    std::string vTag = (vital == "mp") ? "MP" : (vital == "stamina" ? "SP" : vital);
+                                    costLabel = std::to_string(amount) + vTag;
+                                }
                             }
                         }
                     }
                     if (auto cdIt = worldState.skillCooldownUntilMs.find(sid); sid > 0 && cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) {
-                        cdSec = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
+                        const std::uint64_t remMs = cdIt->second - nowMs;
+                        cdSec = static_cast<int>((remMs + 999) / 1000);
+                        cdFrac = std::clamp(static_cast<float>(remMs) / 5000.0f, 0.08f, 1.0f);
                     }
                     if (s == 4) {
-                        if (isTerm) drawTouchCircleBtn(c, 10, 48, 66, 103, 232, 249, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false);
-                        else drawTouchCircleBtn(c, 28, 94, 112, 136, 216, 232, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false);
+                        if (isTerm) drawTouchCircleBtn(c, 10, 48, 66, 103, 232, 249, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false, combatOpacity, combatRadius, costLabel, cdFrac);
+                        else drawTouchCircleBtn(c, 28, 94, 112, 136, 216, 232, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false, combatOpacity, combatRadius, costLabel, cdFrac);
                     } else {
-                        if (isTerm) drawTouchCircleBtn(c, 18, 28, 64, 56, 232, 249, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false);
-                        else drawTouchCircleBtn(c, 62, 38, 102, 201, 164, 100, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false);
+                        if (isTerm) drawTouchCircleBtn(c, 18, 28, 64, 56, 232, 249, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false, combatOpacity, combatRadius, costLabel, cdFrac);
+                        else drawTouchCircleBtn(c, 62, 38, 102, 201, 164, 100, iconId, lbl, cdSec, reqLv, lowCost, -1, false, false, combatOpacity, combatRadius, costLabel, cdFrac);
                     }
+                }
+
+                // Sparring zone indicator when stepping inside a Safe Zone training yard
+                if (inSafeZoneSparring() && touchLayout.atk.visible) {
+                    const float sx = touchLayout.atk.cx - 58.0f;
+                    const float sy = touchLayout.atk.cy - touchLayout.atk.r - 30.0f;
+                    render::ui::drawToastPill(renderer, SDL_FRect{sx, sy, 116.0f, 20.0f}, 251, 191, 36, 0.92f);
+                    SDL_SetRenderDrawColor(renderer, 253, 224, 71, 255);
+                    drawScaledDebugText(renderer, sx + 10.0f, sy + 5.0f, 0.85f, "SPARRING ZONE");
                 }
 
                 // Context button (TALK / SHOP / LOOT / USE / TGT)
@@ -10131,13 +10253,22 @@ struct AppContext {
                     }
                 }
 
-                // Top-right Menu button
+                // Top-right Menu button (clean bordered button, optional gold badge for unspent stat points)
                 {
                     const SDL_FRect mr{touchLayout.menuBtn.x, touchLayout.menuBtn.y, touchLayout.menuBtn.w, touchLayout.menuBtn.h};
-                    render::ui::drawFantasyPanel(renderer, mr, isTerm ? 8 : 18, isTerm ? 20 : 24, isTerm ? 38 : 38, 232, false);
+                    SDL_SetRenderDrawColor(renderer, isTerm ? 8 : 18, isTerm ? 20 : 24, isTerm ? 38 : 38, 232);
+                    SDL_RenderFillRect(renderer, &mr);
+                    SDL_SetRenderDrawColor(renderer, isTerm ? 56 : 185, isTerm ? 210 : 155, isTerm ? 248 : 96, 225);
+                    SDL_RenderRect(renderer, &mr);
                     const float mw = measureUiText("Menu");
                     SDL_SetRenderDrawColor(renderer, isTerm ? 224 : 246, isTerm ? 247 : 231, isTerm ? 255 : 193, 255);
                     drawScaledDebugText(renderer, mr.x + (mr.w - mw) * 0.5f, mr.y + (mr.h - 10.0f) * 0.5f, 1.0f, "Menu");
+                    if (worldState.unspentStatPoints > 0) {
+                        const std::string badge = std::to_string(worldState.unspentStatPoints);
+                        render::ui::drawDisc(renderer, mr.x + mr.w - 4.0f, mr.y + 4.0f, 8.0f, 220, 160, 28, 255);
+                        SDL_SetRenderDrawColor(renderer, 18, 20, 26, 255);
+                        drawScaledDebugText(renderer, mr.x + mr.w - 7.0f, mr.y + 0.0f, 0.8f, badge);
+                    }
                 }
 
                 // Slide-down Menu Drawer

@@ -17,9 +17,9 @@ struct Atmosphere {
     Rgb skyTop;
     Rgb skyHorizon;
     Rgb fog;
-    float fogStartTiles = 7.0f;  // haze begins this many tiles beyond the camera's focus
-    float fogFullTiles = 22.0f;  // and is at its strongest here
-    float fogMaxAlpha = 0.55f;   // 0..1 at its strongest
+    float fogStartTiles = 13.0f; // haze begins this many tiles beyond the camera's focus
+    float fogFullTiles = 29.0f;  // and is at its strongest here
+    float fogMaxAlpha = 0.26f;   // 0..1 at its strongest
     float farShade = 0.22f;      // far ground is drawn up to this much darker (0..1)
 };
 

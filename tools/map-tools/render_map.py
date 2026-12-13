@@ -25,7 +25,7 @@ def map_cells(m):
     palette, attributes = tiles.get("palette", []), tiles.get("attributes", [])
 
     def grid(rows):
-        return [int(n) for row in rows for n in row.split(",")]
+        return [int(n.split("+", 1)[0]) for row in rows for n in row.split(",")]
 
     layers = {name: grid(rows) for name, rows in tiles.get("layers", {}).items()}
     attr = grid(tiles["attributeRows"]) if "attributeRows" in tiles else [0] * (w * h)

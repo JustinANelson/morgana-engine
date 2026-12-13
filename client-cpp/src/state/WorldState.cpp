@@ -415,29 +415,49 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             }
         } else if constexpr (std::is_same_v<T, protocol::FloatingTextPacket>) {
             if (msg.mapId == 0 || msg.mapId == activeMapId) {
-                fxSeed = fxSeed * 1664525u + 1013904223u;
-                const float drift = (static_cast<float>(fxSeed & 0xFFu) / 255.0f - 0.5f) * 0.9f;
-                const bool crit = (msg.text.find('!') != std::string::npos || msg.text.find("CRIT") != std::string::npos);
-                if (!msg.text.empty() && msg.text[0] == '-') {
-                    pendingSounds.push_back(crit ? "crit" : "hit");
-                    if (crit) {
-                        pendingHitStopSec = std::max(pendingHitStopSec, 0.025f);
-                        pendingShake = std::max(pendingShake, 3.5f);
-                        triggerFlash(0.12f, 255, 242, 175);
-                        spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.45f,
-                                   10, 255, 238, 135, 3.2f, 0.36f, 3.2f, 2.0f, true, true);
+                auto isItemLootText = [](const std::string& s) -> bool {
+                    if (s.size() < 4 || s[0] != '+') return false;
+                    std::size_t i = 1;
+                    while (i < s.size() && s[i] >= '0' && s[i] <= '9') ++i;
+                    if (i == 1 || i >= s.size() || s[i] != ' ') return false;
+                    std::string rest = s.substr(i + 1);
+                    for (char& ch : rest) {
+                        if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
                     }
+                    if (rest.empty()) return false;
+                    for (const char* kw : {"xp", "gold", "g", "hp", "mp", "stm", "sp", "link", "static"}) {
+                        if (rest == kw) return false;
+                    }
+                    return true;
+                };
+                if (isItemLootText(msg.text)) {
+                    toasts.push_back(ToastEntry{"Loot", msg.text, "loot", 0.0f, 3.2f});
+                    while (toasts.size() > 3) toasts.pop_front();
+                } else {
+                    fxSeed = fxSeed * 1664525u + 1013904223u;
+                    const float drift = (static_cast<float>(fxSeed & 0xFFu) / 255.0f - 0.5f) * 0.9f;
+                    const bool crit = (msg.text.find('!') != std::string::npos || msg.text.find("CRIT") != std::string::npos);
+                    if (!msg.text.empty() && msg.text[0] == '-') {
+                        pendingSounds.push_back(crit ? "crit" : "hit");
+                        if (crit) {
+                            pendingHitStopSec = std::max(pendingHitStopSec, 0.025f);
+                            pendingShake = std::max(pendingShake, 3.5f);
+                            triggerFlash(0.12f, 255, 242, 175);
+                            spawnBurst(static_cast<float>(msg.tileX) + 0.5f, static_cast<float>(msg.tileY) + 0.45f,
+                                       10, 255, 238, 135, 3.2f, 0.36f, 3.2f, 2.0f, true, true);
+                        }
+                    }
+                    floatingTexts.push_back(FloatingTextEntry{
+                        static_cast<float>(msg.tileX),
+                        static_cast<float>(msg.tileY),
+                        msg.text,
+                        msg.colorHex,
+                        0.0f,
+                        crit ? 1.35f : 1.15f,
+                        drift,
+                        crit
+                    });
                 }
-                floatingTexts.push_back(FloatingTextEntry{
-                    static_cast<float>(msg.tileX),
-                    static_cast<float>(msg.tileY),
-                    msg.text,
-                    msg.colorHex,
-                    0.0f,
-                    crit ? 1.35f : 1.15f,
-                    drift,
-                    crit
-                });
             }
         } else if constexpr (std::is_same_v<T, protocol::GroundItemsUpdatedPacket>) {
             if (msg.mapId == 0 || msg.mapId == activeMapId) {

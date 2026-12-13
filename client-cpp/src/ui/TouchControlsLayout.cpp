@@ -33,12 +33,12 @@ TouchLayout computeTouchLayout(const TouchLayoutInput& in) {
         return TouchCircle{anchorR - right - r, anchorB - bottom - r, r, visible};
     };
 
-    out.atk = circleFromRB(10.0f, 10.0f, 90.0f, in.combatMap);
-    out.skills[0] = circleFromRB(116.0f, 10.0f, 54.0f, in.combatMap && in.skillVisible[0]);
-    out.skills[1] = circleFromRB(108.0f, 74.0f, 54.0f, in.combatMap && in.skillVisible[1]);
-    out.skills[2] = circleFromRB(64.0f, 120.0f, 54.0f, in.combatMap && in.skillVisible[2]);
-    out.skills[3] = circleFromRB(8.0f, 124.0f, 54.0f, in.combatMap && in.skillVisible[3]);
-    out.skills[4] = circleFromRB(184.0f, 18.0f, 52.0f, in.combatMap && in.skillVisible[4]);
+    out.atk = circleFromRB(10.0f, 10.0f, 80.0f, in.combatMap);
+    out.skills[0] = circleFromRB(110.0f, 12.0f, 48.0f, in.combatMap && in.skillVisible[0]);
+    out.skills[1] = circleFromRB(102.0f, 74.0f, 48.0f, in.combatMap && in.skillVisible[1]);
+    out.skills[2] = circleFromRB(60.0f, 118.0f, 48.0f, in.combatMap && in.skillVisible[2]);
+    out.skills[3] = circleFromRB(8.0f, 122.0f, 48.0f, in.combatMap && in.skillVisible[3]);
+    out.skills[4] = circleFromRB(172.0f, 18.0f, 46.0f, in.combatMap && in.skillVisible[4]);
 
     const bool showCtx = (in.contextAction != "idle");
     if (in.combatMap) {
