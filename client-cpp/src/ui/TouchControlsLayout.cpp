@@ -13,7 +13,13 @@ TouchLayout computeTouchLayout(const TouchLayoutInput& in) {
     const float safeRight = std::max(0.0f, in.safeRight);
     const float safeBottom = std::max(0.0f, in.safeBottom);
 
-    out.joyArea = TouchRect{0.0f, 104.0f, sw * 0.42f, std::max(0.0f, sh - 104.0f)};
+    const float leftInset = std::max(14.0f, in.safeLeft);
+    const float cmdTop = std::max(108.0f, safeTop + 108.0f);
+    const float cmdR = 24.0f;
+    out.cmdToggle = TouchCircle{leftInset + cmdR, cmdTop + cmdR, cmdR, in.combatMap};
+
+    const float joyTop = std::max(164.0f, safeTop + 164.0f);
+    out.joyArea = TouchRect{0.0f, joyTop, sw * 0.42f, std::max(0.0f, sh - joyTop)};
 
     const float menuW = 72.0f;
     const float menuH = 44.0f;
@@ -46,16 +52,15 @@ TouchLayout computeTouchLayout(const TouchLayoutInput& in) {
     } else {
         out.context = circleFromRB(18.0f, 18.0f, 72.0f, showCtx);
     }
-    out.potion = circleFromRB(100.0f, 172.0f, 52.0f, in.hasPotion);
-    out.potion2 = circleFromRB(160.0f, 172.0f, 52.0f, in.hasPotion2);
-    out.cmdToggle = circleFromRB(220.0f, 172.0f, 48.0f, in.combatMap);
+    out.potion = circleFromRB(100.0f, 172.0f, 52.0f, in.combatMap && in.hasPotion);
+    out.potion2 = circleFromRB(160.0f, 172.0f, 52.0f, in.combatMap && in.hasPotion2);
 
     if (in.combatMap && in.cmdWheelOpen) {
         constexpr float kPi = 3.14159265f;
-        const float wheelR = 68.0f;
+        const float wheelR = 72.0f;
         const float sliceR = 23.0f;
-        const float startDeg = 105.0f;
-        const float stepDeg = 37.5f;
+        const float startDeg = 35.0f;
+        const float stepDeg = -30.0f;
         for (int i = 0; i < 5; ++i) {
             const float rad = (startDeg + static_cast<float>(i) * stepDeg) * (kPi / 180.0f);
             const float sx = std::clamp(out.cmdToggle.cx + std::cos(rad) * wheelR, sliceR + 8.0f, sw - sliceR - 8.0f);

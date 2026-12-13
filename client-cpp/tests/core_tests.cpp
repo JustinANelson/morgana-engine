@@ -2228,9 +2228,9 @@ static void testTouchControlsLayout() {
     const auto lay = ui::computeTouchLayout(in);
 
     assert(std::abs(lay.joyArea.x - 0.0f) < 0.01f);
-    assert(std::abs(lay.joyArea.y - 104.0f) < 0.01f);
+    assert(std::abs(lay.joyArea.y - 164.0f) < 0.01f);
     assert(std::abs(lay.joyArea.w - 336.0f) < 0.01f);
-    assert(std::abs(lay.joyArea.h - 296.0f) < 0.01f);
+    assert(std::abs(lay.joyArea.h - 236.0f) < 0.01f);
 
     // anchorR = 800 - 10 = 790, anchorB = 400 - 14 = 386
     // atk: right=10, bottom=10, diam=80 -> cx = 790 - 10 - 40 = 740, cy = 386 - 10 - 40 = 336, r = 40
@@ -2257,6 +2257,9 @@ static void testTouchControlsLayout() {
     in.contextAction = "talk";
     const auto townLay = ui::computeTouchLayout(in);
     assert(!townLay.atk.visible);
+    assert(!townLay.potion.visible);
+    assert(!townLay.potion2.visible);
+    assert(!townLay.cmdToggle.visible);
     for (int i = 0; i < 5; ++i) assert(!townLay.skills[static_cast<std::size_t>(i)].visible);
     assert(townLay.context.visible);
     assert(std::abs(townLay.context.r - 36.0f) < 0.01f);

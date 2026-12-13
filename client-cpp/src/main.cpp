@@ -337,6 +337,7 @@ struct AppContext {
     SDL_FRect chatUpBtnRect{0.0f, 0.0f, 0.0f, 0.0f};
     SDL_FRect chatDownBtnRect{0.0f, 0.0f, 0.0f, 0.0f};
     SDL_FRect chatCloseBtnRect{0.0f, 0.0f, 0.0f, 0.0f};
+    SDL_FRect chatExpandBtnRect{0.0f, 0.0f, 0.0f, 0.0f};
     std::string lastAutoLootSig;
     std::uint64_t lastAutoLootMs = 0;
     std::array<int, 5> assignedSkillSlots = {1, 2, 3, 4, 5};
@@ -856,12 +857,7 @@ struct AppContext {
      * and the HUD sources `combat` / `town` follow it.
      */
     bool onCombatMap() const {
-        if (!map.moral.empty() && map.moral != "SAFE_ZONE") return true;
-        for (const auto& [_, ne] : worldState.npcs) {
-            if (!ne.alive || !isHostileKind(ne)) continue;
-            if (std::hypot(ne.visX - localTileX, ne.visY - localTileY) <= 7.5f) return true;
-        }
-        return false;
+        return !map.moral.empty() && map.moral != "SAFE_ZONE";
     }
 
     bool inSafeZoneSparring() const {
@@ -2505,6 +2501,7 @@ struct AppContext {
         };
         if (!inR(lastChatBoxRect)) return false;
         if (!chatExpanded) {
+            if (!inR(chatExpandBtnRect)) return false;
             chatExpanded = true;
             chatScrollOffset = 0;
             return true;
@@ -6909,6 +6906,7 @@ struct AppContext {
             chatUpBtnRect = {0.0f, 0.0f, 0.0f, 0.0f};
             chatDownBtnRect = {0.0f, 0.0f, 0.0f, 0.0f};
             chatCloseBtnRect = {0.0f, 0.0f, 0.0f, 0.0f};
+            chatExpandBtnRect = {0.0f, 0.0f, 0.0f, 0.0f};
             const bool chatAllowed = !onCombatMap();
             if (!chatAllowed) {
                 chatOpen = false;
@@ -6976,6 +6974,22 @@ struct AppContext {
                     drawChatHdrBtn(chatUpBtnRect, "^", 28, 44, 70);
                     drawChatHdrBtn(chatDownBtnRect, "v", 28, 44, 70);
                     drawChatHdrBtn(chatCloseBtnRect, "X", 92, 34, 44);
+                } else {
+                    const float eBtnW = touchControlsVisible ? 30.0f : 22.0f;
+                    const float eBtnH = touchControlsVisible ? 24.0f : 18.0f;
+                    chatExpandBtnRect = SDL_FRect{
+                        lastChatBoxRect.x + lastChatBoxRect.w - eBtnW - 4.0f,
+                        lastChatBoxRect.y + 4.0f,
+                        eBtnW,
+                        eBtnH
+                    };
+                    drawPanel(renderer, chatExpandBtnRect, 28, 52, 82, static_cast<Uint8>(225.0f * boxAlphaF));
+                    SDL_SetRenderDrawColor(renderer, 224, 244, 255, static_cast<Uint8>(255.0f * boxAlphaF));
+                    const float tw = 8.0f;
+                    drawScaledDebugText(renderer,
+                        chatExpandBtnRect.x + (chatExpandBtnRect.w - tw) * 0.5f,
+                        chatExpandBtnRect.y + (chatExpandBtnRect.h - 8.0f) * 0.5f,
+                        1.0f, "+");
                 }
                 int rowIdx = 0;
                 const std::size_t maxChars = std::max<std::size_t>(24, static_cast<std::size_t>((chatBoxW - 18.0f) / 7.5f));

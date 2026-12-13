@@ -539,7 +539,7 @@
     #joy-area {
       position: absolute;
       left: 0;
-      top: 104px;
+      top: calc(164px + env(safe-area-inset-top, 0px));
       width: 42%;
       bottom: 0;
       pointer-events: auto;
@@ -721,8 +721,10 @@
       border: 2px solid #7ab8f0;
     }
     #btn-cmd {
-      right: 254px;
-      bottom: 164px;
+      left: calc(14px + env(safe-area-inset-left, 0px));
+      top: calc(108px + env(safe-area-inset-top, 0px));
+      right: auto;
+      bottom: auto;
       width: 48px;
       height: 48px;
       background: radial-gradient(circle at 35% 30%, rgba(32, 54, 92, 0.92), rgba(14, 24, 44, 0.95));
@@ -734,8 +736,10 @@
     #cmd-wheel {
       display: none;
       position: fixed;
-      right: 278px;
-      bottom: 188px;
+      left: calc(38px + env(safe-area-inset-left, 0px));
+      top: calc(132px + env(safe-area-inset-top, 0px));
+      right: auto;
+      bottom: auto;
       width: 0;
       height: 0;
       z-index: 45;
@@ -762,11 +766,11 @@
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
       touch-action: manipulation;
     }
-    #cmd-heal   { transform: translate(-18px, -66px); background: rgba(22, 101, 52, 0.94); border: 2px solid #4ade80; }
-    #cmd-attack { transform: translate(-56px, -42px); background: rgba(127, 29, 29, 0.94); border: 2px solid #f87171; }
-    #cmd-revive { transform: translate(-70px,   0px); background: rgba(14, 78, 110, 0.94); border: 2px solid #38bdf8; }
-    #cmd-hold   { transform: translate(-56px,  42px); background: rgba(113, 63, 18, 0.94); border: 2px solid #facc15; }
-    #cmd-escape { transform: translate(-18px,  66px); background: rgba(51, 65, 85, 0.94); border: 2px solid #94a3b8; }
+    #cmd-heal   { transform: translate(58px, -42px); background: rgba(22, 101, 52, 0.94); border: 2px solid #4ade80; }
+    #cmd-attack { transform: translate(72px,  -6px); background: rgba(127, 29, 29, 0.94); border: 2px solid #f87171; }
+    #cmd-revive { transform: translate(66px,  32px); background: rgba(14, 78, 110, 0.94); border: 2px solid #38bdf8; }
+    #cmd-hold   { transform: translate(42px,  62px); background: rgba(113, 63, 18, 0.94); border: 2px solid #facc15; }
+    #cmd-escape { transform: translate( 6px,  72px); background: rgba(51, 65, 85, 0.94); border: 2px solid #94a3b8; }
     #btn-tgt {
       right: 164px;
       bottom: 77px;
@@ -1044,10 +1048,10 @@
       <div id="joy-zone">
         <div id="joy-knob"></div>
       </div>
+      <button id="btn-cmd" class="touch-btn" type="button" aria-label="Quick Action Wheel"><span class="skill-lbl">CMD</span><span class="key-hint">C</span></button>
       <div id="touch-actions">
         <button id="btn-pot" class="touch-btn" type="button" aria-label="Quick Slot 1"><img class="skill-icon" alt="" /><span class="skill-lbl">Pot</span><span class="pot-cnt"></span><span class="skill-cd"></span></button>
         <button id="btn-pot-2" class="touch-btn" type="button" aria-label="Quick Slot 2"><img class="skill-icon" alt="" /><span class="skill-lbl">Q2</span><span class="pot-cnt"></span><span class="skill-cd"></span></button>
-        <button id="btn-cmd" class="touch-btn" type="button" aria-label="Quick Action Wheel"><span class="skill-lbl">CMD</span><span class="key-hint">C</span></button>
         <button id="btn-use" class="touch-btn" type="button" aria-label="Use, or target the next enemy"><span class="tgt-ico" style="display:none"></span><span class="skill-lbl">USE</span><span class="key-hint">F</span></button>
         <button id="btn-tgt" class="touch-btn" type="button" aria-label="Target next enemy"><span class="tgt-ico"></span><span class="skill-lbl">TGT</span><span class="key-hint">Tab</span></button>
         <button id="btn-skl-1" class="touch-btn radial-skill" type="button" aria-label="Skill 1"><img class="skill-icon" alt="" /><span class="skill-lbl">S1</span><span class="skill-cd"></span></button>
@@ -1350,7 +1354,7 @@
             window.__morganaOpenDesktop?.();
           }
         }
-        if (data.pot && data.pot.icon > 0) {
+        if (combat && data.pot && data.pot.icon > 0) {
           btnPot.style.display = 'flex';
           applyButtonVisual(btnPot, data.pot.icon, '', data.pot.cd || 0);
           const cntEl = btnPot.querySelector('.pot-cnt');
@@ -1359,7 +1363,7 @@
           btnPot.style.display = 'none';
         }
         if (btnPot2) {
-          if (data.pot2 && data.pot2.icon > 0) {
+          if (combat && data.pot2 && data.pot2.icon > 0) {
             btnPot2.style.display = 'flex';
             applyButtonVisual(btnPot2, data.pot2.icon, '', data.pot2.cd || 0);
             const cntEl2 = btnPot2.querySelector('.pot-cnt');
@@ -1368,6 +1372,8 @@
             btnPot2.style.display = 'none';
           }
         }
+        if (btnCmd) btnCmd.style.display = combat ? 'flex' : 'none';
+        if (!combat) toggleCmdWheel(false);
       } catch {}
     };
 
