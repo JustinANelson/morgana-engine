@@ -1326,8 +1326,33 @@ class WorldSimulation(
                 val nextName = if (nextId > 0) (items[nextId]?.name ?: "") else ""
                 val evolveCosts = def?.upgradeCost?.materials?.mapKeys { it.key.toString() } ?: emptyMap()
                 out[slot.name] = mapOf(
+                    "equipped" to true,
+                    "slot_name" to slot.name,
                     "item_id" to stack.itemId,
                     "name" to (def?.name ?: "Item #${stack.itemId}"),
+                    "plus" to stack.plus,
+                    "rarity" to (stack.rolls?.rarity ?: "common"),
+                    "sockets" to stack.sockets.size,
+                    "filled_sockets" to stack.sockets.count { it > 0 },
+                    "max_sockets" to maxSockets,
+                    "next_tier_id" to nextId,
+                    "next_tier_name" to nextName,
+                    "evolve_costs" to evolveCosts
+                )
+            }
+            for ((idx, stack) in p.inventory.slots.withIndex()) {
+                if (stack == null) continue
+                val def = items[stack.itemId] ?: continue
+                val eqSlot = def.equipmentSlotOrNull() ?: continue
+                val nextId = def.nextTierItemId ?: 0
+                val nextName = if (nextId > 0) (items[nextId]?.name ?: "") else ""
+                val evolveCosts = def.upgradeCost?.materials?.mapKeys { it.key.toString() } ?: emptyMap()
+                out["BAG_$idx"] = mapOf(
+                    "equipped" to false,
+                    "bag_slot" to idx,
+                    "slot_name" to eqSlot.name,
+                    "item_id" to stack.itemId,
+                    "name" to def.name,
                     "plus" to stack.plus,
                     "rarity" to (stack.rolls?.rarity ?: "common"),
                     "sockets" to stack.sockets.size,

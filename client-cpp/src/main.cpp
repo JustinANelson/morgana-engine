@@ -379,6 +379,7 @@ struct AppContext {
     std::string pluginViewKey;              // id + title of that window: a refresh of the same view keeps the scroll
     int gateActivePart = 0;                 // .hack-style Gate Terminal active keyword slot (0=Theme, 1=Shape, 2=Danger)
     float gateWordScroll = 0.0f;            // scroll offset for the active part's word list
+    float forgeGearScroll = 0.0f;           // scroll offset for the Forge Held Equipment list
     bool minimapVisible = true;
     bool touchControlsVisible = false;
     ui::TouchControlState touchState;
@@ -3576,10 +3577,93 @@ struct AppContext {
             return g;
         };
 
+        struct ForgeUiLayout {
+            SDL_FRect win{}, close{};
+            SDL_FRect gearPanel{}, typePanel{}, matPanel{};
+            SDL_FRect gearClip{}, gearScrollUp{}, gearScrollDn{};
+            std::vector<SDL_FRect> gearRects, typeRects, matRects, footerBtns;
+            std::vector<int> gearIndices, typeIndices, matIndices;
+            float maxScroll = 0.0f;
+            bool scrollable = false;
+        };
+        auto layoutForgeUi = [&](const protocol::PluginWindowDto& pw) -> ForgeUiLayout {
+            ForgeUiLayout f;
+            const float winW = std::min(760.0f, static_cast<float>(sw) - 20.0f);
+            const float winH = std::min(440.0f, static_cast<float>(sh) - 20.0f);
+            f.win = SDL_FRect{(static_cast<float>(sw) - winW) * 0.5f, (static_cast<float>(sh) - winH) * 0.5f, winW, winH};
+            f.close = SDL_FRect{f.win.x + winW - 84.0f, f.win.y + 8.0f, 74.0f, 34.0f};
+
+            const float bannerY = f.win.y + 46.0f;
+            const float bannerH = 42.0f;
+            const float midY = bannerY + bannerH + 8.0f;
+            const float botH = 52.0f;
+            const float midH = std::max(140.0f, f.win.y + winH - botH - midY - 6.0f);
+            const float innerW = winW - 44.0f;
+            const float w1 = std::floor(innerW * 0.35f);
+            const float w2 = std::floor(innerW * 0.31f);
+            const float w3 = innerW - w1 - w2;
+            f.gearPanel = SDL_FRect{f.win.x + 14.0f, midY, w1, midH};
+            f.typePanel = SDL_FRect{f.gearPanel.x + w1 + 8.0f, midY, w2, midH};
+            f.matPanel = SDL_FRect{f.typePanel.x + w2 + 8.0f, midY, w3, midH};
+
+            std::vector<int> gearRows;
+            for (int i = 0; i < static_cast<int>(pw.rows.size()); ++i) {
+                const auto& r = pw.rows[static_cast<std::size_t>(i)];
+                if (r.action.rfind("g:", 0) == 0) gearRows.push_back(i);
+                else if (r.action.rfind("t:", 0) == 0) f.typeIndices.push_back(i);
+                else if (r.action.rfind("m:", 0) == 0) f.matIndices.push_back(i);
+            }
+
+            const float listTop = f.gearPanel.y + 26.0f;
+            const float listH = std::max(40.0f, f.gearPanel.h - 32.0f);
+            constexpr float rowH = 38.0f;
+            constexpr float rowGap = 4.0f;
+            const float totalH = static_cast<float>(gearRows.size()) * (rowH + rowGap);
+            f.scrollable = totalH > listH + 1.0f;
+            f.maxScroll = f.scrollable ? std::max(0.0f, totalH - listH) : 0.0f;
+            const float sc = std::clamp(forgeGearScroll, 0.0f, f.maxScroll);
+            const float scrollColW = f.scrollable ? 40.0f : 0.0f;
+            f.gearClip = SDL_FRect{f.gearPanel.x + 6.0f, listTop, f.gearPanel.w - 12.0f - scrollColW, listH};
+            if (f.scrollable) {
+                f.gearScrollUp = SDL_FRect{f.gearPanel.x + f.gearPanel.w - 40.0f, listTop, 34.0f, 34.0f};
+                f.gearScrollDn = SDL_FRect{f.gearPanel.x + f.gearPanel.w - 40.0f, listTop + listH - 34.0f, 34.0f, 34.0f};
+            }
+            for (std::size_t idx = 0; idx < gearRows.size(); ++idx) {
+                const float ry = listTop + static_cast<float>(idx) * (rowH + rowGap) - sc;
+                const SDL_FRect rr{f.gearClip.x, ry, f.gearClip.w, rowH};
+                if (rr.y + rr.h >= f.gearClip.y && rr.y <= f.gearClip.y + f.gearClip.h) {
+                    f.gearRects.push_back(rr);
+                    f.gearIndices.push_back(gearRows[idx]);
+                }
+            }
+            for (std::size_t idx = 0; idx < f.typeIndices.size(); ++idx) {
+                const float ry = listTop + static_cast<float>(idx) * (rowH + rowGap);
+                f.typeRects.push_back(SDL_FRect{f.typePanel.x + 6.0f, ry, f.typePanel.w - 12.0f, rowH});
+            }
+            for (std::size_t idx = 0; idx < f.matIndices.size(); ++idx) {
+                const float ry = listTop + static_cast<float>(idx) * (rowH + rowGap);
+                f.matRects.push_back(SDL_FRect{f.matPanel.x + 6.0f, ry, f.matPanel.w - 12.0f, rowH});
+            }
+
+            const int nBtns = std::min(4, static_cast<int>(pw.buttons.size()));
+            if (nBtns > 0) {
+                const float btnY = f.win.y + winH - 46.0f;
+                const float btnGap = 8.0f;
+                const float btnW = (winW - 28.0f - static_cast<float>(nBtns - 1) * btnGap) / static_cast<float>(nBtns);
+                for (int bi = 0; bi < nBtns; ++bi) {
+                    f.footerBtns.push_back(SDL_FRect{f.win.x + 14.0f + static_cast<float>(bi) * (btnW + btnGap), btnY, btnW, 38.0f});
+                }
+            }
+            return f;
+        };
+
         ui::PluginWindowLayout plugLayout;
         GateUiLayout gateLayout;
+        ForgeUiLayout forgeLayout;
         const bool isGateUi = worldState.activePluginWindow.has_value() &&
             (worldState.activePluginWindow->id == "gate" || worldState.activePluginWindow->id == "script:gate");
+        const bool isForgeUi = worldState.activePluginWindow.has_value() &&
+            (worldState.activePluginWindow->id == "forge" || worldState.activePluginWindow->id == "script:forge");
         if (worldState.activePluginWindow.has_value()) {
             const auto& pwin = *worldState.activePluginWindow;
             if (worldState.pluginWindowSerial != pluginWindowSeen) {
@@ -3588,6 +3672,7 @@ struct AppContext {
                 if (key != pluginViewKey) {
                     pluginScroll = 0.0f;
                     gateWordScroll = 0.0f;
+                    forgeGearScroll = 0.0f;
                     gateActivePart = 0;
                 }
                 pluginViewKey = key;
@@ -3596,6 +3681,9 @@ struct AppContext {
             if (isGateUi) {
                 gateLayout = layoutGateUi(pwin);
                 gateWordScroll = std::clamp(gateWordScroll, 0.0f, gateLayout.maxScroll);
+            } else if (isForgeUi) {
+                forgeLayout = layoutForgeUi(pwin);
+                forgeGearScroll = std::clamp(forgeGearScroll, 0.0f, forgeLayout.maxScroll);
             } else {
                 plugLayout = ui::layoutPluginWindow(pwin, static_cast<float>(sw), static_cast<float>(sh), pluginScroll, measureUiText);
                 pluginScroll = plugLayout.scroll;
@@ -3779,6 +3867,54 @@ struct AppContext {
                     }
                 }
                 if (pointInRect(mx, my, gateLayout.win)) return;
+            }
+            if (worldState.activePluginWindow.has_value() && isForgeUi) {
+                const auto& pw = *worldState.activePluginWindow;
+                if (pw.lines.size() >= 4) {
+                    worldState.pluginInputValues["gear_key"] = pw.lines[2];
+                    worldState.pluginInputValues["utype"] = pw.lines[3];
+                }
+                if (pointInRect(mx, my, forgeLayout.close)) {
+                    const std::string wid = pw.id;
+                    worldState.activePluginWindow.reset();
+                    worldState.pluginInputValues.clear();
+                    if (online && ws.isConnected()) {
+                        ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
+                    }
+                    return;
+                }
+                if (forgeLayout.scrollable && pointInRect(mx, my, forgeLayout.gearScrollUp)) {
+                    forgeGearScroll = std::max(0.0f, forgeGearScroll - 84.0f);
+                    return;
+                }
+                if (forgeLayout.scrollable && pointInRect(mx, my, forgeLayout.gearScrollDn)) {
+                    forgeGearScroll = std::min(forgeLayout.maxScroll, forgeGearScroll + 84.0f);
+                    return;
+                }
+                if (online && ws.isConnected()) {
+                    for (std::size_t gi = 0; gi < forgeLayout.gearRects.size(); ++gi) {
+                        if (pointInRect(mx, my, forgeLayout.gearRects[gi]) && pointInRect(mx, my, forgeLayout.gearClip)) {
+                            const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.gearIndices[gi])];
+                            if (!row.action.empty() && row.action != "g:NONE") sendPluginAction(pw.id, row.action);
+                            return;
+                        }
+                    }
+                    for (std::size_t ti = 0; ti < forgeLayout.typeRects.size(); ++ti) {
+                        if (pointInRect(mx, my, forgeLayout.typeRects[ti])) {
+                            const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.typeIndices[ti])];
+                            if (!row.action.empty()) sendPluginAction(pw.id, row.action);
+                            return;
+                        }
+                    }
+                    for (std::size_t bi = 0; bi < forgeLayout.footerBtns.size(); ++bi) {
+                        const auto& btn = pw.buttons[bi];
+                        if (btn.enabled && pointInRect(mx, my, forgeLayout.footerBtns[bi])) {
+                            sendPluginAction(pw.id, btn.id);
+                            return;
+                        }
+                    }
+                }
+                if (pointInRect(mx, my, forgeLayout.win)) return;
             }
             if (worldState.activePluginWindow.has_value()) {
                 const auto& pw = *worldState.activePluginWindow;
@@ -4967,6 +5103,8 @@ struct AppContext {
             } else if (ev.type == SDL_EVENT_MOUSE_WHEEL && worldState.activePluginWindow.has_value()) {
                 if (isGateUi) {
                     gateWordScroll = std::clamp(gateWordScroll - ev.wheel.y * 42.0f, 0.0f, gateLayout.maxScroll);
+                } else if (isForgeUi) {
+                    forgeGearScroll = std::clamp(forgeGearScroll - ev.wheel.y * 42.0f, 0.0f, forgeLayout.maxScroll);
                 } else {
                     pluginScroll = std::clamp(pluginScroll - ev.wheel.y * ui::kPwScrollStep, 0.0f, plugLayout.maxScroll);
                 }
@@ -5198,7 +5336,109 @@ struct AppContext {
                             ws.sendText(protocol::encodeClientJson(protocol::SubmitTextInputPacket{eid, val, false}));
                         }
                     }
-                } else if (worldState.activePluginWindow.has_value()) {
+                } else if (worldState.activePluginWindow.has_value() && isForgeUi) {
+                const auto& pw = *worldState.activePluginWindow;
+                const auto& F = forgeLayout;
+                drawPanel(renderer, F.win, 6, 18, 36, 242);
+                SDL_SetRenderDrawColor(renderer, 56, 214, 248, 255);
+                drawScaledDebugText(renderer, F.win.x + 16.0f, F.win.y + 14.0f, 1.05f, "FORGE // " + pw.title);
+                drawPanel(renderer, F.close, 56, 28, 38, 240);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, F.close.x + 16.0f, F.close.y + 11.0f, 1.0f, "Close");
+
+                const SDL_FRect banner{F.win.x + 14.0f, F.win.y + 46.0f, F.win.w - 28.0f, 42.0f};
+                drawPanel(renderer, banner, 10, 28, 52, 236);
+                if (!pw.lines.empty()) {
+                    SDL_SetRenderDrawColor(renderer, 224, 244, 255, 255);
+                    drawScaledDebugText(renderer, banner.x + 10.0f, banner.y + 6.0f, 0.95f, pw.lines[0]);
+                }
+                if (pw.lines.size() >= 2) {
+                    SDL_SetRenderDrawColor(renderer, 125, 211, 252, 255);
+                    drawScaledDebugText(renderer, banner.x + 10.0f, banner.y + 24.0f, 0.9f, pw.lines[1]);
+                }
+
+                // Panel 1: HELD EQUIPMENT
+                drawPanel(renderer, F.gearPanel, 8, 20, 38, 232);
+                drawPanel(renderer, SDL_FRect{F.gearPanel.x + 6.0f, F.gearPanel.y + 4.0f, 134.0f, 18.0f}, 18, 72, 108, 245);
+                SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
+                drawScaledDebugText(renderer, F.gearPanel.x + 12.0f, F.gearPanel.y + 7.0f, 0.85f, "HELD EQUIPMENT");
+                const SDL_Rect gearClipI{static_cast<int>(F.gearClip.x), static_cast<int>(F.gearClip.y), static_cast<int>(F.gearClip.w), static_cast<int>(F.gearClip.h)};
+                SDL_SetRenderClipRect(renderer, &gearClipI);
+                for (std::size_t gi = 0; gi < F.gearRects.size(); ++gi) {
+                    const auto& rr = F.gearRects[gi];
+                    const auto& row = pw.rows[static_cast<std::size_t>(F.gearIndices[gi])];
+                    const bool picked = (row.label.rfind("> ", 0) == 0);
+                    drawPanel(renderer, rr, picked ? 22 : 12, picked ? 86 : 30, picked ? 128 : 54, 238);
+                    SDL_SetRenderDrawColor(renderer, picked ? 103 : 42, picked ? 232 : 84, picked ? 249 : 132, 255);
+                    SDL_RenderRect(renderer, &rr);
+                    SDL_SetRenderDrawColor(renderer, picked ? 255 : 210, picked ? 255 : 230, 255, 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.85f, row.label);
+                    SDL_SetRenderDrawColor(renderer, 148, 210, 245, 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 20.0f, 0.9f, row.value);
+                }
+                SDL_SetRenderClipRect(renderer, nullptr);
+                if (F.scrollable) {
+                    drawPanel(renderer, F.gearScrollUp, 18, 46, 78, 235);
+                    drawScaledDebugText(renderer, F.gearScrollUp.x + 12.0f, F.gearScrollUp.y + 11.0f, 1.0f, "^");
+                    drawPanel(renderer, F.gearScrollDn, 18, 46, 78, 235);
+                    drawScaledDebugText(renderer, F.gearScrollDn.x + 12.0f, F.gearScrollDn.y + 11.0f, 1.0f, "v");
+                }
+
+                // Panel 2: UPGRADE TYPE
+                drawPanel(renderer, F.typePanel, 8, 20, 38, 232);
+                drawPanel(renderer, SDL_FRect{F.typePanel.x + 6.0f, F.typePanel.y + 4.0f, 118.0f, 18.0f}, 18, 72, 108, 245);
+                SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
+                drawScaledDebugText(renderer, F.typePanel.x + 12.0f, F.typePanel.y + 7.0f, 0.85f, "UPGRADE TYPE");
+                for (std::size_t ti = 0; ti < F.typeRects.size(); ++ti) {
+                    const auto& rr = F.typeRects[ti];
+                    const auto& row = pw.rows[static_cast<std::size_t>(F.typeIndices[ti])];
+                    const bool picked = (row.label.rfind("> ", 0) == 0);
+                    drawPanel(renderer, rr, picked ? 22 : 12, picked ? 86 : 30, picked ? 128 : 54, 238);
+                    SDL_SetRenderDrawColor(renderer, picked ? 103 : 42, picked ? 232 : 84, picked ? 249 : 132, 255);
+                    SDL_RenderRect(renderer, &rr);
+                    SDL_SetRenderDrawColor(renderer, picked ? 255 : 215, picked ? 255 : 235, 255, 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.88f, row.label);
+                    SDL_SetRenderDrawColor(renderer, 148, 210, 245, 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 20.0f, 0.85f, row.value);
+                }
+
+                // Panel 3: MATERIALS (Required vs Available)
+                drawPanel(renderer, F.matPanel, 8, 20, 38, 232);
+                drawPanel(renderer, SDL_FRect{F.matPanel.x + 6.0f, F.matPanel.y + 4.0f, 108.0f, 18.0f}, 18, 72, 108, 245);
+                SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
+                drawScaledDebugText(renderer, F.matPanel.x + 12.0f, F.matPanel.y + 7.0f, 0.85f, "MATERIALS");
+                for (std::size_t mi = 0; mi < F.matRects.size(); ++mi) {
+                    const auto& rr = F.matRects[mi];
+                    const auto& row = pw.rows[static_cast<std::size_t>(F.matIndices[mi])];
+                    const bool isOk = (row.action == "m:ok");
+                    const bool isShort = (row.action == "m:short");
+                    drawPanel(renderer, rr, isShort ? 56 : (isOk ? 14 : 12), isOk ? 56 : 26, isOk ? 34 : 48, 236);
+                    SDL_SetRenderDrawColor(renderer, isShort ? 248 : (isOk ? 74 : 72), isShort ? 113 : (isOk ? 222 : 165), isShort ? 113 : (isOk ? 128 : 210), 255);
+                    SDL_RenderRect(renderer, &rr);
+                    SDL_SetRenderDrawColor(renderer, 232, 244, 255, 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.88f, row.label);
+                    SDL_SetRenderDrawColor(renderer, isShort ? 252 : (isOk ? 134 : 165), isShort ? 165 : (isOk ? 239 : 215), isShort ? 165 : (isOk ? 172 : 245), 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 20.0f, 0.9f, row.value);
+                }
+
+                // Footer buttons
+                for (std::size_t bi = 0; bi < F.footerBtns.size(); ++bi) {
+                    const auto& btn = pw.buttons[bi];
+                    const auto& br = F.footerBtns[bi];
+                    const bool primary = (bi == 0);
+                    if (btn.enabled) {
+                        drawPanel(renderer, br, primary ? 18 : 20, primary ? 96 : 44, primary ? 138 : 76, 242);
+                        SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
+                    } else {
+                        drawPanel(renderer, br, 16, 22, 34, 210);
+                        SDL_SetRenderDrawColor(renderer, 75, 90, 115, 200);
+                    }
+                    SDL_RenderRect(renderer, &br);
+                    SDL_SetRenderDrawColor(renderer, btn.enabled ? 240 : 120, btn.enabled ? 252 : 135, btn.enabled ? 255 : 155, 255);
+                    const float tw = measureUiText(btn.label);
+                    drawScaledDebugText(renderer, br.x + (br.w - tw) * 0.5f, br.y + 13.0f, 1.0f, btn.label);
+                }
+            } else if (worldState.activePluginWindow.has_value()) {
                     const auto& pw = *worldState.activePluginWindow;
                     if (ev.key.key == SDLK_ESCAPE) {
                         const std::string wid = pw.id;
@@ -9561,6 +9801,108 @@ struct AppContext {
                     const float lw = measureUiText(label);
                     SDL_SetRenderDrawColor(renderer, btn.enabled ? 245 : 130, btn.enabled ? 250 : 145, 255, 255);
                     drawScaledDebugText(renderer, bR.x + std::max(6.0f, (bR.w - lw) * 0.5f), bR.y + 12.0f, 1.0f, label);
+                }
+            } else if (worldState.activePluginWindow.has_value() && isForgeUi) {
+                const auto& pw = *worldState.activePluginWindow;
+                const auto& F = forgeLayout;
+                drawPanel(renderer, F.win, 6, 18, 36, 242);
+                SDL_SetRenderDrawColor(renderer, 56, 214, 248, 255);
+                drawScaledDebugText(renderer, F.win.x + 16.0f, F.win.y + 14.0f, 1.05f, "FORGE // " + pw.title);
+                drawPanel(renderer, F.close, 56, 28, 38, 240);
+                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
+                drawScaledDebugText(renderer, F.close.x + 16.0f, F.close.y + 11.0f, 1.0f, "Close");
+
+                const SDL_FRect banner{F.win.x + 14.0f, F.win.y + 46.0f, F.win.w - 28.0f, 42.0f};
+                drawPanel(renderer, banner, 10, 28, 52, 236);
+                if (!pw.lines.empty()) {
+                    SDL_SetRenderDrawColor(renderer, 224, 244, 255, 255);
+                    drawScaledDebugText(renderer, banner.x + 10.0f, banner.y + 6.0f, 0.95f, pw.lines[0]);
+                }
+                if (pw.lines.size() >= 2) {
+                    SDL_SetRenderDrawColor(renderer, 125, 211, 252, 255);
+                    drawScaledDebugText(renderer, banner.x + 10.0f, banner.y + 24.0f, 0.9f, pw.lines[1]);
+                }
+
+                // Panel 1: HELD EQUIPMENT
+                drawPanel(renderer, F.gearPanel, 8, 20, 38, 232);
+                drawPanel(renderer, SDL_FRect{F.gearPanel.x + 6.0f, F.gearPanel.y + 4.0f, 134.0f, 18.0f}, 18, 72, 108, 245);
+                SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
+                drawScaledDebugText(renderer, F.gearPanel.x + 12.0f, F.gearPanel.y + 7.0f, 0.85f, "HELD EQUIPMENT");
+                const SDL_Rect gearClipI{static_cast<int>(F.gearClip.x), static_cast<int>(F.gearClip.y), static_cast<int>(F.gearClip.w), static_cast<int>(F.gearClip.h)};
+                SDL_SetRenderClipRect(renderer, &gearClipI);
+                for (std::size_t gi = 0; gi < F.gearRects.size(); ++gi) {
+                    const auto& rr = F.gearRects[gi];
+                    const auto& row = pw.rows[static_cast<std::size_t>(F.gearIndices[gi])];
+                    const bool picked = (row.label.rfind("> ", 0) == 0);
+                    drawPanel(renderer, rr, picked ? 22 : 12, picked ? 86 : 30, picked ? 128 : 54, 238);
+                    SDL_SetRenderDrawColor(renderer, picked ? 103 : 42, picked ? 232 : 84, picked ? 249 : 132, 255);
+                    SDL_RenderRect(renderer, &rr);
+                    SDL_SetRenderDrawColor(renderer, picked ? 255 : 210, picked ? 255 : 230, 255, 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.85f, row.label);
+                    SDL_SetRenderDrawColor(renderer, 148, 210, 245, 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 20.0f, 0.9f, row.value);
+                }
+                SDL_SetRenderClipRect(renderer, nullptr);
+                if (F.scrollable) {
+                    drawPanel(renderer, F.gearScrollUp, 18, 46, 78, 235);
+                    drawScaledDebugText(renderer, F.gearScrollUp.x + 12.0f, F.gearScrollUp.y + 11.0f, 1.0f, "^");
+                    drawPanel(renderer, F.gearScrollDn, 18, 46, 78, 235);
+                    drawScaledDebugText(renderer, F.gearScrollDn.x + 12.0f, F.gearScrollDn.y + 11.0f, 1.0f, "v");
+                }
+
+                // Panel 2: UPGRADE TYPE
+                drawPanel(renderer, F.typePanel, 8, 20, 38, 232);
+                drawPanel(renderer, SDL_FRect{F.typePanel.x + 6.0f, F.typePanel.y + 4.0f, 118.0f, 18.0f}, 18, 72, 108, 245);
+                SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
+                drawScaledDebugText(renderer, F.typePanel.x + 12.0f, F.typePanel.y + 7.0f, 0.85f, "UPGRADE TYPE");
+                for (std::size_t ti = 0; ti < F.typeRects.size(); ++ti) {
+                    const auto& rr = F.typeRects[ti];
+                    const auto& row = pw.rows[static_cast<std::size_t>(F.typeIndices[ti])];
+                    const bool picked = (row.label.rfind("> ", 0) == 0);
+                    drawPanel(renderer, rr, picked ? 22 : 12, picked ? 86 : 30, picked ? 128 : 54, 238);
+                    SDL_SetRenderDrawColor(renderer, picked ? 103 : 42, picked ? 232 : 84, picked ? 249 : 132, 255);
+                    SDL_RenderRect(renderer, &rr);
+                    SDL_SetRenderDrawColor(renderer, picked ? 255 : 215, picked ? 255 : 235, 255, 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.88f, row.label);
+                    SDL_SetRenderDrawColor(renderer, 148, 210, 245, 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 20.0f, 0.85f, row.value);
+                }
+
+                // Panel 3: MATERIALS (Required vs Available)
+                drawPanel(renderer, F.matPanel, 8, 20, 38, 232);
+                drawPanel(renderer, SDL_FRect{F.matPanel.x + 6.0f, F.matPanel.y + 4.0f, 108.0f, 18.0f}, 18, 72, 108, 245);
+                SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
+                drawScaledDebugText(renderer, F.matPanel.x + 12.0f, F.matPanel.y + 7.0f, 0.85f, "MATERIALS");
+                for (std::size_t mi = 0; mi < F.matRects.size(); ++mi) {
+                    const auto& rr = F.matRects[mi];
+                    const auto& row = pw.rows[static_cast<std::size_t>(F.matIndices[mi])];
+                    const bool isOk = (row.action == "m:ok");
+                    const bool isShort = (row.action == "m:short");
+                    drawPanel(renderer, rr, isShort ? 56 : (isOk ? 14 : 12), isOk ? 56 : 26, isOk ? 34 : 48, 236);
+                    SDL_SetRenderDrawColor(renderer, isShort ? 248 : (isOk ? 74 : 72), isShort ? 113 : (isOk ? 222 : 165), isShort ? 113 : (isOk ? 128 : 210), 255);
+                    SDL_RenderRect(renderer, &rr);
+                    SDL_SetRenderDrawColor(renderer, 232, 244, 255, 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.88f, row.label);
+                    SDL_SetRenderDrawColor(renderer, isShort ? 252 : (isOk ? 134 : 165), isShort ? 165 : (isOk ? 239 : 215), isShort ? 165 : (isOk ? 172 : 245), 255);
+                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 20.0f, 0.9f, row.value);
+                }
+
+                // Footer buttons
+                for (std::size_t bi = 0; bi < F.footerBtns.size(); ++bi) {
+                    const auto& btn = pw.buttons[bi];
+                    const auto& br = F.footerBtns[bi];
+                    const bool primary = (bi == 0);
+                    if (btn.enabled) {
+                        drawPanel(renderer, br, primary ? 18 : 20, primary ? 96 : 44, primary ? 138 : 76, 242);
+                        SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
+                    } else {
+                        drawPanel(renderer, br, 16, 22, 34, 210);
+                        SDL_SetRenderDrawColor(renderer, 75, 90, 115, 200);
+                    }
+                    SDL_RenderRect(renderer, &br);
+                    SDL_SetRenderDrawColor(renderer, btn.enabled ? 240 : 120, btn.enabled ? 252 : 135, btn.enabled ? 255 : 155, 255);
+                    const float tw = measureUiText(btn.label);
+                    drawScaledDebugText(renderer, br.x + (br.w - tw) * 0.5f, br.y + 13.0f, 1.0f, btn.label);
                 }
             } else if (worldState.activePluginWindow.has_value()) {
                 const auto& pw = *worldState.activePluginWindow;
