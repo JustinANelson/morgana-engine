@@ -1153,8 +1153,12 @@ struct AppContext {
         const float vh = static_cast<float>(sh) / scale;
         const float mapW = map.width * ts;
         const float mapH = map.height * ts;
-        const float cx = (vw >= mapW) ? (mapW - vw) * 0.5f : std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, mapW - vw));
-        const float cy = (vh >= mapH) ? (mapH - vh) * 0.5f : std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, mapH - vh));
+        const float padX = vw * 0.30f;
+        const float padY = vh * 0.30f;
+        const float minCx = -padX, maxCx = mapW - vw + padX;
+        const float minCy = -padY, maxCy = mapH - vh + padY;
+        const float cx = (minCx >= maxCx) ? (mapW - vw) * 0.5f : std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, minCx, maxCx);
+        const float cy = (minCy >= maxCy) ? (mapH - vh) * 0.5f : std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, minCy, maxCy);
         outWorldX = mx / scale + cx;
         outWorldY = my / scale + cy;
         return true;
@@ -3025,7 +3029,8 @@ struct AppContext {
                     const int sid = bs.skillId;
                     std::string lbl = slot == 4 ? "Dash" : (slot == 3 && !bs.gear ? "ULT" : bs.token);
                     if (sid <= 0) {
-                        skSs << "{\"l\":\"\",\"icon\":0,\"cd\":0,\"req\":0}";
+                        if (slot < 4) skSs << "{\"l\":\"LOCK\",\"icon\":0,\"cd\":0,\"req\":0,\"locked\":1}";
+                        else skSs << "{\"l\":\"\",\"icon\":0,\"cd\":0,\"req\":0}";
                         continue;
                     }
                     int iconId = 0;
@@ -3362,7 +3367,7 @@ struct AppContext {
             tIn.contextAction = touchCtx;
             if (game.actionCombat) {
                 for (int s = 0; s < 5; ++s) {
-                    tIn.skillVisible[static_cast<std::size_t>(s)] = (touchBarSlots[static_cast<std::size_t>(s)].skillId > 0);
+                    tIn.skillVisible[static_cast<std::size_t>(s)] = (s < 4) || (touchBarSlots[static_cast<std::size_t>(s)].skillId > 0);
                 }
             }
             tIn.hasPotion = resolveQuickSlot(0, nowMs).iconId > 0;
@@ -4884,8 +4889,11 @@ struct AppContext {
                     const float ts = static_cast<float>(std::max(1, map.tileSize));
                     const float vw = static_cast<float>(sw) / scale;
                     const float vh = static_cast<float>(sh) / scale;
-                    const float cx = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
-                    const float cy = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
+                    const float padX = vw * 0.30f, padY = vh * 0.30f;
+                    const float minCx = -padX, maxCx = map.width * ts - vw + padX;
+                    const float minCy = -padY, maxCy = map.height * ts - vh + padY;
+                    const float cx = (minCx >= maxCx) ? (map.width * ts - vw) * 0.5f : std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, minCx, maxCx);
+                    const float cy = (minCy >= maxCy) ? (map.height * ts - vh) * 0.5f : std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, minCy, maxCy);
                     editorHoverTileX = static_cast<int>(std::floor((lx / scale + cx) / ts));
                     editorHoverTileY = static_cast<int>(std::floor((ly / scale + cy) / ts));
                     if (editorStrokeActive && !editorUi.wantCaptureMouse() &&
@@ -4919,8 +4927,11 @@ struct AppContext {
                     const float ts = static_cast<float>(std::max(1, map.tileSize));
                     const float vw = static_cast<float>(sw) / scale;
                     const float vh = static_cast<float>(sh) / scale;
-                    const float cx = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
-                    const float cy = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
+                    const float padX = vw * 0.30f, padY = vh * 0.30f;
+                    const float minCx = -padX, maxCx = map.width * ts - vw + padX;
+                    const float minCy = -padY, maxCy = map.height * ts - vh + padY;
+                    const float cx = (minCx >= maxCx) ? (map.width * ts - vw) * 0.5f : std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, minCx, maxCx);
+                    const float cy = (minCy >= maxCy) ? (map.height * ts - vh) * 0.5f : std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, minCy, maxCy);
                     const int tx = static_cast<int>(std::floor((lx / scale + cx) / ts));
                     const int ty = static_cast<int>(std::floor((ly / scale + cy) / ts));
                     editorHoverTileX = tx;
@@ -6348,8 +6359,11 @@ struct AppContext {
                 const float ts = static_cast<float>(std::max(1, map.tileSize));
                 const float vw = static_cast<float>(sw) / scale;
                 const float vh = static_cast<float>(sh) / scale;
-                const float camX = std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, 0.0f, std::max(0.0f, map.width * ts - vw));
-                const float camY = std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, 0.0f, std::max(0.0f, map.height * ts - vh));
+                const float padX = vw * 0.30f, padY = vh * 0.30f;
+                const float minCx = -padX, maxCx = map.width * ts - vw + padX;
+                const float minCy = -padY, maxCy = map.height * ts - vh + padY;
+                const float camX = (minCx >= maxCx) ? (map.width * ts - vw) * 0.5f : std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, minCx, maxCx);
+                const float camY = (minCy >= maxCy) ? (map.height * ts - vh) * 0.5f : std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, minCy, maxCy);
                 const int vx0 = std::max(0, static_cast<int>(std::floor(camX / ts)));
                 const int vx1 = std::min(map.width - 1, static_cast<int>(std::ceil((camX + vw) / ts)));
                 const int vy0 = std::max(0, static_cast<int>(std::floor(camY / ts)));
@@ -10301,10 +10315,10 @@ struct AppContext {
                     const auto& c = touchLayout.skills[static_cast<std::size_t>(s)];
                     if (!c.visible) continue;
                     const int sid = touchBarSlots[static_cast<std::size_t>(s)].skillId;
-                    std::string lbl = (s == 4) ? "Dash" : (s == 3 && !touchBarSlots[3].gear ? "ULT" : touchBarSlots[static_cast<std::size_t>(s)].token);
+                    std::string lbl = (sid <= 0) ? "LOCK" : ((s == 4) ? "Dash" : (s == 3 && !touchBarSlots[3].gear ? "ULT" : touchBarSlots[static_cast<std::size_t>(s)].token));
                     int iconId = 0, reqLv = 0, cdSec = 0;
                     float cdFrac = 0.0f;
-                    bool lowCost = false;
+                    bool lowCost = (sid <= 0);
                     std::string costLabel;
                     if (auto sit = actionSkillCatalog.find(sid); sid > 0 && sit != actionSkillCatalog.end()) {
                         if (auto b = world::skillButtonLabel(sit->second); !b.empty()) lbl = b;

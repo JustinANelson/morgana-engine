@@ -1906,27 +1906,29 @@ void MapRenderer::renderFlat(
 
     float camX = (camCenterTileX + 0.5f) * ts - viewWorldW * 0.5f;
     float camY = (camCenterTileY + 0.5f) * ts - viewWorldH * 0.5f;
-    float minCamX = 0.0f;
-    float minCamY = 0.0f;
-    float maxCamX = std::max(0.0f, map.width * ts - viewWorldW);
-    float maxCamY = std::max(0.0f, map.height * ts - viewWorldH);
+    const float padX = viewWorldW * 0.30f;
+    const float padY = viewWorldH * 0.30f;
+    float minCamX = -padX;
+    float minCamY = -padY;
+    float maxCamX = map.width * ts - viewWorldW + padX;
+    float maxCamY = map.height * ts - viewWorldH + padY;
     if (extras.neighborMaps) {
         for (const auto& nb : *extras.neighborMaps) {
             if (!nb.map || nb.map->width <= 0 || nb.map->height <= 0) continue;
             if (nb.dx == 0 && nb.dy == 0) continue;
-            if (nb.dx < 0) minCamX = std::min(minCamX, static_cast<float>(nb.dx) * ts);
-            if (nb.dx > 0) maxCamX = std::max(maxCamX, static_cast<float>(nb.dx + nb.map->width) * ts - viewWorldW);
-            if (nb.dy < 0) minCamY = std::min(minCamY, static_cast<float>(nb.dy) * ts);
-            if (nb.dy > 0) maxCamY = std::max(maxCamY, static_cast<float>(nb.dy + nb.map->height) * ts - viewWorldH);
+            if (nb.dx < 0) minCamX = std::min(minCamX, static_cast<float>(nb.dx) * ts - padX);
+            if (nb.dx > 0) maxCamX = std::max(maxCamX, static_cast<float>(nb.dx + nb.map->width) * ts - viewWorldW + padX);
+            if (nb.dy < 0) minCamY = std::min(minCamY, static_cast<float>(nb.dy) * ts - padY);
+            if (nb.dy > 0) maxCamY = std::max(maxCamY, static_cast<float>(nb.dy + nb.map->height) * ts - viewWorldH + padY);
         }
     }
     if (clampCamera) {
-        if (viewWorldW >= map.width * ts && minCamX == 0.0f && maxCamX == 0.0f) {
+        if (minCamX >= maxCamX) {
             camX = (map.width * ts - viewWorldW) * 0.5f;
         } else {
             camX = std::clamp(camX, minCamX, maxCamX);
         }
-        if (viewWorldH >= map.height * ts && minCamY == 0.0f && maxCamY == 0.0f) {
+        if (minCamY >= maxCamY) {
             camY = (map.height * ts - viewWorldH) * 0.5f;
         } else {
             camY = std::clamp(camY, minCamY, maxCamY);

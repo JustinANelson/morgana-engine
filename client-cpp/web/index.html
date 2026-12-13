@@ -1309,11 +1309,17 @@
           if (!btn) return;
           const info = list[i];
           // An empty slot (no skill there) takes no room.
-          if (!info || !combat || (!info.icon && !info.l)) {
+          if (!info || !combat || (!info.icon && !info.l && !info.locked)) {
             btn.style.display = 'none';
             return;
           }
           btn.style.display = 'flex';
+          if (info.locked) {
+            applyButtonVisual(btn, 0, info.l || 'LOCK', 0, 0);
+            btn.style.opacity = '0.40';
+            btn.classList.add('low-cost');
+            return;
+          }
           applyButtonVisual(btn, info.icon, info.l || `S${i + 1}`, info.cd || 0, info.req || 0);
           // Not enough stamina or mana for it right now: greyed until there is.
           btn.classList.toggle('low-cost', !!info.low && !(info.req > 0));
