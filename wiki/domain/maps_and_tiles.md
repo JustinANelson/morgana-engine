@@ -53,6 +53,8 @@ What a sheet's tiles *are* (blocking, footstep material, flat, default animation
 
 ## Tile attributes (`TileAttribute`, JSON `_type`)
 `none`, `blocked`, `dir_block`, `warp`, `item_spawn`, `npc_avoid`, `key_door`, `resource_node`, `shop`, `bank`, `heal_trap`, `slide`, `light_source`, `sound_emitter`.
+
+Heights (with the `Z_LEVELS` module): `z_gateway` (`targetZ`, optional `direction`) sets the height of a character who steps on it, a bridge or stair ramp; `z_block` (`zLevel`) blocks only characters at that height, so a bridge deck is `z_block` 0 (solid from below, a floor at height 1) and its rails `z_block` 1. A height above 0 needs something under it (`MapDefinition.supportsZLevel`): a `z_block` for a lower height or a `z_gateway` up to that height; anywhere else a raised character drops to height 0 ([movement](/systems/movement.md)).
 Movement semantics: [movement](/systems/movement.md). To add one: [playbook](/playbooks/add_tile_attribute.md).
 
 ## Autotiles

@@ -59,7 +59,7 @@ Agent-oriented affordances: generated JSON Schemas for every document type (`doc
 - **Multi-Layer Rendering Stack**:
   - `Ground`, `Mask 1`, `Mask 2` (rendered below entities)
   - `Entity / Y-Sorted Layer` (Players, NPCs, Map Items, Projectiles, Resource Nodes, Dynamic Lights)
-  - `Fringe 1`, `Fringe 2`, `Roof` (rendered above entities; Roof fades when player steps underneath)
+  - `Fringe 1`, `Fringe 2`, `Roof` (rendered above entities; Roof fades when player steps underneath; with the tilted camera, standing props such as houses and trees fade as a whole while they hide the player's own character)
   - `Weather & Lighting Overlay` (Rain, Snow, Fog, Ash particles + dynamic 2D ambient tinting and point lights)
   - **Autotiles & Animated Tiles**: RMXP (47-tile) and RMVX (16-tile) autotile bitmasking plus 3-frame animated and waterfall tile modes. Any tile on any layer can animate: `animationFrames`, `animationSpeedMs` and `animationFrameStep` on a placement cycle through the tiles to its right (`TileAnimation`), set in JSON or with the Tileset editor's Anim controls. `flipX`, `flipY` and `rotation` mirror and turn a placement (`TileTransform`; Tiled's flip flags map onto them).
 - **Classic + Extended Tile Attributes**:

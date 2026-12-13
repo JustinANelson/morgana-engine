@@ -12,6 +12,32 @@
 
 namespace morgana::render {
 
+/** A standing prop card (footprint, canopy, warp or elevated prop), as opposed to a wall or a bridge deck. */
+static bool isStandingPropCell(std::uint8_t f) {
+    if (f & StandingProps::kElevatedProp) return true;
+    if (f & (StandingProps::kElevatedDeck | StandingProps::kWallTop | StandingProps::kWallFace)) return false;
+    return (f & (StandingProps::kMaskStands | StandingProps::kFringeStands)) != 0;
+}
+
+/** Whether ([nx], [ny]) is canal water (animated ground, or ground beside the same animated tileset). */
+static bool isWaterCellForProp(const world::MapDefinition& map, int nx, int ny) {
+    const auto* nc = map.cellAt(nx, ny);
+    if (!nc) return false;
+    const auto& ng = nc->layers[static_cast<int>(world::MapLayer::GROUND)];
+    if (!ng.has_value()) return false;
+    if (ng->animationFrames > 1) return true;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            if (dx == 0 && dy == 0) continue;
+            const auto* ac = map.cellAt(nx + dx, ny + dy);
+            if (!ac) continue;
+            const auto& ag = ac->layers[static_cast<int>(world::MapLayer::GROUND)];
+            if (ag.has_value() && ag->animationFrames > 1 && ag->tilesetId == ng->tilesetId) return true;
+        }
+    }
+    return false;
+}
+
 void parseHexRgb(const std::string& hex, Uint8& r, Uint8& g, Uint8& b);
 
 static float measureMapText(const FontRenderer* font, const std::string& text, float scale = 1.0f) {
@@ -73,6 +99,8 @@ MapRenderer::~MapRenderer() {
     }
     if (tiltGround_) SDL_DestroyTexture(tiltGround_);
     if (tiltOverlay_) SDL_DestroyTexture(tiltOverlay_);
+    if (cellCompose_) SDL_DestroyTexture(cellCompose_);
+    cellCompose_ = nullptr;
     tiltGround_ = nullptr;
     tiltOverlay_ = nullptr;
     if (glowTexture_) {
@@ -309,6 +337,88 @@ SDL_Texture* MapRenderer::tileSource(const world::TileRef& tile, float ts, std::
     return tex;
 }
 
+bool MapRenderer::standingCardRect(
+    const world::MapDefinition& map, const TiltProjection& proj, const StandingCard& c,
+    float camX, float camY, float scale, SDL_FRect& out
+) const {
+    const float ts = static_cast<float>(map.tileSize);
+    const bool isElevatedProp = (c.flags & StandingProps::kElevatedProp) != 0;
+    const bool isStandingWarp = !isElevatedProp && (c.flags & StandingProps::kWarpStands) != 0;
+    const float groundWorld = static_cast<float>(c.anchor + 1) * ts;
+    const bool isCanalBridgeProp = isElevatedProp && isWaterCellForProp(map, c.x, c.y);
+    const float elevOffset = isElevatedProp ? ((isCanalBridgeProp ? 0.32f : kZLevelLiftTiles) * ts * scale) : 0.0f;
+    const float bottom = elevOffset + static_cast<float>(c.anchor - c.y) * ts * scale;
+    const float cardH = isStandingWarp ? (ts * scale * 1.9f) : (ts * scale);
+    const float xPad = isStandingWarp ? (ts * 0.35f) : 0.0f;
+    float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+    proj.uprightRect(((c.x * ts - xPad) - camX) * scale, (((c.x + 1) * ts + xPad) - camX) * scale, (groundWorld - camY) * scale,
+                     bottom, bottom + cardH, x, y, w, h);
+    // Snap both edges, so neighbouring cards meet without a seam.
+    const float l = std::round(x), r = std::round(x + w), t = std::round(y), b = std::round(y + h);
+    if (r <= l || b <= t) return false;
+    out = SDL_FRect{l, t, r - l, b - t};
+    return true;
+}
+
+float MapRenderer::propAlphaAt(int x, int y) const {
+    if (x < 0 || y < 0 || x >= standing_.width || y >= standing_.height || propId_.empty()) return 1.0f;
+    const int id = propId_[static_cast<std::size_t>(y * standing_.width + x)];
+    if (id < 0) return 1.0f;
+    const auto it = propFade_.find(id);
+    return it == propFade_.end() ? 1.0f : it->second;
+}
+
+void MapRenderer::updatePropFades(
+    const world::MapDefinition& map, const TiltProjection& proj, int x0, int x1, int y0, int y1,
+    float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras
+) {
+    const float ts = static_cast<float>(map.tileSize);
+    std::vector<int> hiding;
+    if (extras.hasFocusEntity && !propId_.empty()) {
+        // The focus character's sprite on screen; its feet are at the centre of its tile box.
+        const float fwX = ((extras.focusTileX + 0.5f) * ts - camX) * scale;
+        const float fwY = ((extras.focusTileY + 0.5f) * ts - camY) * scale;
+        float pfx = 0.0f, pfy = 0.0f;
+        proj.project(fwX, fwY, pfx, pfy);
+        const float pk = proj.scaleAt(fwY) * scale;
+        if (extras.focusZLevel >= 1) pfy -= kZLevelLiftTiles * ts * pk;
+        const float focusL = pfx - 14.0f * pk, focusR = pfx + 14.0f * pk;
+        const float focusT = pfy - 52.0f * pk, focusB = pfy;
+        const float feetRow = extras.focusTileY + 0.5f;
+        const int cy1 = std::min(map.height - 1, y1 + 10);
+        for (int ty = std::max(0, y0); ty <= cy1; ++ty) {
+            for (int tx = std::max(0, x0); tx <= std::min(map.width - 1, x1); ++tx) {
+                const int id = propId_[static_cast<std::size_t>(ty * standing_.width + tx)];
+                if (id < 0 || std::find(hiding.begin(), hiding.end(), id) != hiding.end()) continue;
+                const std::uint8_t f = standing_.flagsAt(tx, ty);
+                const bool elevated = (f & StandingProps::kElevatedProp) != 0;
+                // A raised character is drawn over every ground prop, and only raised props can cover them.
+                if (elevated != (extras.focusZLevel >= 1)) continue;
+                const StandingCard c{tx, ty, standing_.anchorAt(tx, ty), f};
+                // Only a prop standing in front of the character (so drawn after it) can hide it.
+                if (feetRow >= static_cast<float>(c.anchor + 1)) continue;
+                SDL_FRect dst{};
+                if (!standingCardRect(map, proj, c, camX, camY, scale, dst)) continue;
+                if (dst.x < focusR && dst.x + dst.w > focusL && dst.y < focusB && dst.y + dst.h > focusT) hiding.push_back(id);
+            }
+        }
+    }
+    const float dt = propFadeMs_ == 0 || nowMs < propFadeMs_
+        ? 0.0f : static_cast<float>(std::min<std::uint64_t>(nowMs - propFadeMs_, 100));
+    propFadeMs_ = nowMs;
+    const float step = (1.0f - kPropFadeAlpha) * dt / kPropFadeMs;
+    for (const int id : hiding) {
+        auto it = propFade_.emplace(id, 1.0f).first;
+        it->second = std::max(kPropFadeAlpha, it->second - step);
+    }
+    for (auto it = propFade_.begin(); it != propFade_.end();) {
+        if (std::find(hiding.begin(), hiding.end(), it->first) != hiding.end()) { ++it; continue; }
+        it->second += step;
+        if (it->second >= 1.0f) it = propFade_.erase(it);
+        else ++it;
+    }
+}
+
 void MapRenderer::drawStandingCards(
     SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
     const std::vector<StandingCard>& cards, std::size_t& next, float untilWorldY,
@@ -317,6 +427,19 @@ void MapRenderer::drawStandingCards(
     const float ts = static_cast<float>(map.tileSize);
     static constexpr world::MapLayer kMaskLayers[] = {world::MapLayer::MASK_1, world::MapLayer::MASK_2};
     static constexpr world::MapLayer kFringeLayers[] = {world::MapLayer::FRINGE_1, world::MapLayer::FRINGE_2};
+    float focusL = 0.0f, focusR = 0.0f, focusT = 0.0f, focusB = 0.0f;
+    if (extras.hasFocusEntity) {
+        const float fwX = ((extras.focusTileX + 0.5f) * ts - camX) * scale;
+        const float fwY = ((extras.focusTileY + 0.5f) * ts - camY) * scale;
+        float pfx = 0.0f, pfy = 0.0f;
+        proj.project(fwX, fwY, pfx, pfy);
+        const float pk = proj.scaleAt(fwY) * scale;
+        if (extras.focusZLevel >= 1) pfy -= kZLevelLiftTiles * ts * pk;
+        focusL = pfx - 14.0f * pk;
+        focusR = pfx + 14.0f * pk;
+        focusT = pfy - 52.0f * pk;
+        focusB = pfy;
+    }
     for (; next < cards.size(); ++next) {
         const StandingCard& c = cards[next];
         const bool isElevatedProp = (c.flags & StandingProps::kElevatedProp) != 0;
@@ -327,8 +450,8 @@ void MapRenderer::drawStandingCards(
         if (!cell) continue;
         // Your own character behind a raised wall or prop sees through it.
         const bool behind = extras.hasFocusEntity &&
-            std::abs(static_cast<float>(c.x) - extras.focusTileX) <= 1.25f &&
-            extras.focusTileY <= static_cast<float>(c.anchor) + 0.01f;
+            std::abs(static_cast<float>(c.x) + 0.5f - (extras.focusTileX + 0.5f)) <= 1.25f &&
+            extras.focusTileY + 0.5f <= static_cast<float>(c.anchor + 1) + 0.01f;
         if (c.flags & StandingProps::kWallTop) {
             // The lid of a wall: the cell's tile as a flat quad lifted to the face's height over the row it covers.
             const auto& opt = cell->layers[static_cast<int>(world::MapLayer::GROUND)];
@@ -640,51 +763,76 @@ void MapRenderer::drawStandingCards(
             }
             continue;
         }
-        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
-        const bool isStandingWarp = !isElevatedProp && (c.flags & StandingProps::kWarpStands) != 0;
-        const auto isWaterCellForProp = [&](int nx, int ny) {
-            const auto* nc = map.cellAt(nx, ny);
-            if (!nc) return false;
-            const auto& ng = nc->layers[static_cast<int>(world::MapLayer::GROUND)];
-            if (!ng.has_value()) return false;
-            if (ng->animationFrames > 1) return true;
-            for (int dy = -1; dy <= 1; ++dy) {
-                for (int dx = -1; dx <= 1; ++dx) {
-                    if (dx == 0 && dy == 0) continue;
-                    const auto* ac = map.cellAt(nx + dx, ny + dy);
-                    if (!ac) continue;
-                    const auto& ag = ac->layers[static_cast<int>(world::MapLayer::GROUND)];
-                    if (ag.has_value() && ag->animationFrames > 1 && ag->tilesetId == ng->tilesetId) return true;
-                }
-            }
-            return false;
-        };
-        const bool isCanalBridgeProp = isElevatedProp && isWaterCellForProp(c.x, c.y);
-        const float elevOffset = isElevatedProp ? ((isCanalBridgeProp ? 0.32f : kZLevelLiftTiles) * ts * scale) : 0.0f;
-        const float bottom = elevOffset + static_cast<float>(c.anchor - c.y) * ts * scale;
-        const float cardH = isStandingWarp ? (ts * scale * 1.9f) : (ts * scale);
-        const float xPad = isStandingWarp ? (ts * 0.35f) : 0.0f;
-        proj.uprightRect(((c.x * ts - xPad) - camX) * scale, (((c.x + 1) * ts + xPad) - camX) * scale, (groundWorld - camY) * scale,
-                         bottom, bottom + cardH, x, y, w, h);
-        // Snap both edges, so neighbouring cards meet without a seam.
-        const float l = std::round(x), r = std::round(x + w), t = std::round(y), b = std::round(y + h);
-        if (r <= l || b <= t) continue;
-        const SDL_FRect dst{l, t, r - l, b - t};
-        // A character behind the prop sees through it, as under a flat canopy.
-        const bool faded = behind &&
-            (!isElevatedProp || extras.focusZLevel >= 1) &&
-            extras.focusTileY >= static_cast<float>(c.y) - 1.75f;
+        SDL_FRect dst{};
+        if (!standingCardRect(map, proj, c, camX, camY, scale, dst)) continue;
+        // See-through: a prop (every card of it, its front row too) fades as a whole while it hides your character
+        // (updatePropFades); a wall face fades where it covers the character's sprite.
+        const bool isWallFace = (c.flags & StandingProps::kWallFace) != 0;
+        const bool faded = isWallFace && behind && (c.y < c.anchor) &&
+            (dst.x < focusR && dst.x + dst.w > focusL && dst.y < focusB && dst.y + dst.h > focusT);
+        const float alpha = isWallFace ? (faded ? 0.45f : 1.0f) : propAlphaAt(c.x, c.y);
         auto drawLayers = [&](const world::MapLayer* layers, int count) {
-            for (int i = 0; i < count; ++i) {
+            struct Piece { const world::TileRef* tile; SDL_Texture* tex; SDL_FRect src; };
+            Piece pieces[4];
+            int n = 0;
+            for (int i = 0; i < count && n < 4; ++i) {
                 const auto& opt = cell->layers[static_cast<int>(layers[i])];
                 if (!opt.has_value()) continue;
                 SDL_FRect src{};
                 SDL_Texture* tex = tileSource(*opt, ts, nowMs, src);
                 if (!tex) continue;
-                if (faded) SDL_SetTextureAlphaMod(tex, 115);
-                SDL_RenderTexture(renderer, tex, &src, &dst);
-                if (faded) SDL_SetTextureAlphaMod(tex, 255);
-                drawTileGlow(renderer, *opt, src, dst, ts, nowMs, c.x, c.y, faded ? 0.45f : 1.0f);
+                pieces[n++] = Piece{&*opt, tex, src};
+            }
+            if (n == 0) return;
+            const auto alphaMod = static_cast<Uint8>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
+            const int tilePx = std::max(1, map.tileSize);
+            if (alpha < 0.999f && n > 1) {
+                // Stack the layers in a tile-sized picture first, so overlapping layers do not show through each other.
+                if (!cellCompose_ || cellComposeSize_ != tilePx) {
+                    if (cellCompose_) SDL_DestroyTexture(cellCompose_);
+                    cellCompose_ = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, tilePx, tilePx);
+                    cellComposeSize_ = tilePx;
+                    if (cellCompose_) {
+                        SDL_SetTextureBlendMode(cellCompose_, SDL_BLENDMODE_BLEND);
+                        SDL_SetTextureScaleMode(cellCompose_, SDL_SCALEMODE_NEAREST);
+                    }
+                }
+                if (cellCompose_) {
+                    SDL_Texture* prevTarget = SDL_GetRenderTarget(renderer);
+                    float psx = 1.0f, psy = 1.0f;
+                    SDL_GetRenderScale(renderer, &psx, &psy);
+                    SDL_Rect prevViewport{}, prevClip{};
+                    SDL_GetRenderViewport(renderer, &prevViewport);
+                    const bool hadClip = SDL_RenderClipEnabled(renderer);
+                    if (hadClip) SDL_GetRenderClipRect(renderer, &prevClip);
+                    Uint8 dr = 0, dg = 0, db = 0, da = 0;
+                    SDL_GetRenderDrawColor(renderer, &dr, &dg, &db, &da);
+                    SDL_SetRenderTarget(renderer, cellCompose_);
+                    SDL_SetRenderScale(renderer, 1.0f, 1.0f);
+                    SDL_SetRenderViewport(renderer, nullptr);
+                    SDL_SetRenderClipRect(renderer, nullptr);
+                    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
+                    SDL_RenderClear(renderer);
+                    const SDL_FRect whole{0.0f, 0.0f, static_cast<float>(tilePx), static_cast<float>(tilePx)};
+                    for (int i = 0; i < n; ++i) SDL_RenderTexture(renderer, pieces[i].tex, &pieces[i].src, &whole);
+                    SDL_SetRenderTarget(renderer, prevTarget);
+                    SDL_SetRenderViewport(renderer, &prevViewport);
+                    SDL_SetRenderScale(renderer, psx, psy);
+                    SDL_SetRenderClipRect(renderer, hadClip ? &prevClip : nullptr);
+                    SDL_SetRenderDrawColor(renderer, dr, dg, db, da);
+                    SDL_SetTextureAlphaMod(cellCompose_, alphaMod);
+                    SDL_RenderTexture(renderer, cellCompose_, nullptr, &dst);
+                    for (int i = 0; i < n; ++i) {
+                        drawTileGlow(renderer, *pieces[i].tile, pieces[i].src, dst, ts, nowMs, c.x, c.y, alpha);
+                    }
+                    return;
+                }
+            }
+            for (int i = 0; i < n; ++i) {
+                if (alphaMod != 255) SDL_SetTextureAlphaMod(pieces[i].tex, alphaMod);
+                SDL_RenderTexture(renderer, pieces[i].tex, &pieces[i].src, &dst);
+                if (alphaMod != 255) SDL_SetTextureAlphaMod(pieces[i].tex, 255);
+                drawTileGlow(renderer, *pieces[i].tile, pieces[i].src, dst, ts, nowMs, c.x, c.y, alpha);
             }
         };
         if (isElevatedProp) {
@@ -760,8 +908,13 @@ void MapRenderer::drawStandingCards(
                 SDL_RenderLine(renderer, v[3].position.x, v[3].position.y, v[2].position.x, v[2].position.y);
             }
         }
-        if (c.flags & StandingProps::kMaskStands) drawLayers(kMaskLayers, 2);
-        if (c.flags & StandingProps::kFringeStands) drawLayers(kFringeLayers, 2);
+        {
+            world::MapLayer both[4];
+            int n = 0;
+            if (c.flags & StandingProps::kMaskStands) { both[n++] = kMaskLayers[0]; both[n++] = kMaskLayers[1]; }
+            if (c.flags & StandingProps::kFringeStands) { both[n++] = kFringeLayers[0]; both[n++] = kFringeLayers[1]; }
+            drawLayers(both, n);
+        }
     }
 }
 
@@ -839,7 +992,7 @@ void MapRenderer::drawFloatingTexts(
         const float arcHop = std::sin(std::min(1.0f, progress * 1.4f) * 3.14159f) * 10.0f;
         const float textW = measureMapText(extras.font, ft.text, textScale);
         float sx = 0.0f, sy = 0.0f, k = 1.0f;
-        toScreen((ft.tileX + ft.vx * ft.ageSec + 0.5f) * ts, (ft.tileY + 1.0f) * ts, sx, sy, k);
+        toScreen((ft.tileX + ft.vx * ft.ageSec + 0.5f) * ts, (ft.tileY + 0.5f) * ts, sx, sy, k);
         // Starts above the name line over a character's head (see the name pass), so the two never overlap.
         const float headTop = sy - static_cast<float>(spriteProfile.cellHeight) * k;
         const float fx = std::round(sx - textW * 0.5f);
@@ -1074,6 +1227,40 @@ void MapRenderer::render(
                 }
             }
             if (!standingWallTopTile_.has_value()) standingWallTopTile_ = fallbackTop;
+        }
+        // Props: standing prop cards that touch and stand on the same row (one house, one tree) fade together.
+        propId_.assign(static_cast<std::size_t>(standing_.width) * static_cast<std::size_t>(standing_.height), -1);
+        propFade_.clear();
+        {
+            int nextId = 0;
+            std::vector<std::pair<int, int>> stack;
+            for (int py = 0; py < standing_.height; ++py) {
+                for (int px = 0; px < standing_.width; ++px) {
+                    const auto pi = static_cast<std::size_t>(py * standing_.width + px);
+                    if (propId_[pi] >= 0 || !isStandingPropCell(standing_.flagsAt(px, py))) continue;
+                    const int anchor = standing_.anchorAt(px, py);
+                    const bool elevated = (standing_.flagsAt(px, py) & StandingProps::kElevatedProp) != 0;
+                    propId_[pi] = nextId;
+                    stack.assign(1, {px, py});
+                    while (!stack.empty()) {
+                        const auto [cx, cy] = stack.back();
+                        stack.pop_back();
+                        static constexpr int kNx[4] = {-1, 1, 0, 0};
+                        static constexpr int kNy[4] = {0, 0, -1, 1};
+                        for (int d = 0; d < 4; ++d) {
+                            const int nx = cx + kNx[d], ny = cy + kNy[d];
+                            if (nx < 0 || ny < 0 || nx >= standing_.width || ny >= standing_.height) continue;
+                            const auto ni = static_cast<std::size_t>(ny * standing_.width + nx);
+                            const std::uint8_t nf = standing_.flagsAt(nx, ny);
+                            if (propId_[ni] >= 0 || !isStandingPropCell(nf) || standing_.anchorAt(nx, ny) != anchor ||
+                                ((nf & StandingProps::kElevatedProp) != 0) != elevated) continue;
+                            propId_[ni] = nextId;
+                            stack.emplace_back(nx, ny);
+                        }
+                    }
+                    ++nextId;
+                }
+            }
         }
         standingMapId_ = map.id;
         standingRevision_ = map.revision;
@@ -1921,10 +2108,10 @@ void MapRenderer::renderFlat(
         const RenderEntity* e = se.e;
         if (withCards) {
             SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
-            drawStandingCards(renderer, map, *proj, cards, nextCard, (e->tileY + 1.0f) * ts, camX, camY, scale, nowMs, extras);
+            drawStandingCards(renderer, map, *proj, cards, nextCard, (e->tileY + 0.5f) * ts, camX, camY, scale, nowMs, extras);
         }
         float footX = (e->tileX + 0.5f) * ts - camX;
-        float footY = (e->tileY + 1.0f) * ts - camY;
+        float footY = (e->tileY + 0.5f) * ts - camY;
         float depthK = 1.0f; // the tilted camera's scale at this entity (1 when flat)
         if (proj) {
             // Upright on the tilted ground: place the feet where the plane puts them and scale by depth. With the
@@ -2667,6 +2854,7 @@ void MapRenderer::renderFlat(
 
     if (stages & kStageEntities) {
         if (proj && standingMap_ == &map) {
+            updatePropFades(map, *proj, x0, x1, y0, y1, camX, camY, scale, nowMs, extras);
             drawEntitiesStage(0, 0, true);
             drawEntitiesStage(1, 99, true);
             drawElevatedCanopy(renderer, map, *proj, x0, x1, y0, y1, camX, camY, scale, nowMs, extras);

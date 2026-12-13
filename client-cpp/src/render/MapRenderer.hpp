@@ -197,6 +197,21 @@ private:
     void drawTileGlow(SDL_Renderer* renderer, const world::TileRef& tile, const SDL_FRect& src, const SDL_FRect& dst, float ts,
                       std::uint64_t nowMs, int wx, int wy, float alpha = 1.0f);
 
+    /**
+     * The screen rectangle of standing card [c] (snapped, so neighbouring cards meet); false when it has no area. Only for
+     * prop cards (footprint, canopy, warp and elevated-prop cards), not walls or decks.
+     */
+    bool standingCardRect(const world::MapDefinition& map, const TiltProjection& proj, const StandingCard& c,
+                          float camX, float camY, float scale, SDL_FRect& out) const;
+    /**
+     * Once a frame, tilted: which standing props hide the focus character (its sprite is behind one of their cards on
+     * screen), and steps each prop's see-through fade toward [kPropFadeAlpha] while it hides them, back to opaque after.
+     */
+    void updatePropFades(const world::MapDefinition& map, const TiltProjection& proj, int x0, int x1, int y0, int y1,
+                         float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras);
+    /** The current fade of the prop standing on cell ([x], [y]): 1 opaque, down to [kPropFadeAlpha]. */
+    float propAlphaAt(int x, int y) const;
+
     void drawStandingCards(SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
                            const std::vector<StandingCard>& cards, std::size_t& next, float untilWorldY,
                            float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras);
@@ -252,6 +267,18 @@ private:
     int standingMapId_ = -1;
     int standingRevision_ = -1;
     const void* standingCells_ = nullptr;
+    /**
+     * Per cell, which prop its standing card belongs to (cards that touch and stand on the same row are one prop, so a
+     * whole house fades at once), or -1. Rebuilt with [standing_].
+     */
+    std::vector<int> propId_;
+    std::unordered_map<int, float> propFade_; // props now (or still) see-through: id -> alpha, 1 opaque
+    std::uint64_t propFadeMs_ = 0;
+    static constexpr float kPropFadeAlpha = 0.4f;
+    static constexpr float kPropFadeMs = 150.0f;
+    /** A tile-sized picture a see-through cell's layers are drawn into first, so the cell fades as one. */
+    SDL_Texture* cellCompose_ = nullptr;
+    int cellComposeSize_ = 0;
     std::unordered_map<std::string, SDL_Texture*> entityFrameCache_;
     std::unordered_map<int, SDL_Texture*> plainSpriteTextures_;
 };

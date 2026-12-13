@@ -97,7 +97,11 @@ internal fun WorldSimulation.movePlayerImpl(
         } else {
             WorldPosition.fromTile(dest.id, destCoord.x, destCoord.y, direction, dest.tileSize)
         }
-        val movedPlayer = player.copy(position = position, movementMode = mode, lastMoveTick = currentTick)
+        val movedPlayer = player.copy(
+            position = if (dest.supportsZLevel(destCoord, position.zLevel)) position else position.copy(zLevel = 0),
+            movementMode = mode,
+            lastMoveTick = currentTick
+        )
         players[characterId] = movedPlayer
         out.add(WorldSimulationEvent.PlayerMoved(movedPlayer, currentMap.id, dest.id))
         out.add(WorldSimulationEvent.CharacterUpdated(movedPlayer))
@@ -162,18 +166,49 @@ internal fun WorldSimulation.movePlayerImpl(
             it.isAlive && it.tileX == targetCoord.x && it.tileY == targetCoord.y &&
                 (!zLevelsOn || player.position.zLevel == 0)
         } ?: false) || isTileBlockedByObject(currentMap.id, targetCoord.x, targetCoord.y)
+        val isDiagonalStep = targetCoord.x != player.position.tileCoord.x && targetCoord.y != player.position.tileCoord.y
         val traversable = if (player.isFlying && mayFlyOver(currentMap)) {
             currentMap.isInBounds(targetCoord)
-        } else currentMap.canTraverse(
-            from = player.position.tileCoord,
-            to = targetCoord,
-            direction = direction,
-            isNpc = false,
-            unlockedDoors = unlocked,
-            depletedResources = depleted,
-            zLevel = player.position.zLevel,
-            zLevelsEnabled = zLevelsOn
-        )
+        } else {
+            val from = player.position.tileCoord
+            val directOk = currentMap.canTraverse(
+                from = from,
+                to = targetCoord,
+                direction = direction,
+                isNpc = false,
+                unlockedDoors = unlocked,
+                depletedResources = depleted,
+                zLevel = player.position.zLevel,
+                zLevelsEnabled = zLevelsOn
+            )
+            if (!directOk || !isDiagonalStep) {
+                directOk
+            } else {
+                val horizDir = if (targetCoord.x > from.x) Direction.RIGHT else Direction.LEFT
+                val vertDir = if (targetCoord.y > from.y) Direction.DOWN else Direction.UP
+                val cornerXOk = currentMap.canTraverse(
+                    from = from,
+                    to = TileCoord(targetCoord.x, from.y),
+                    direction = horizDir,
+                    isNpc = false,
+                    unlockedDoors = unlocked,
+                    depletedResources = depleted,
+                    zLevel = player.position.zLevel,
+                    zLevelsEnabled = zLevelsOn
+                )
+                val cornerYOk = currentMap.canTraverse(
+                    from = from,
+                    to = TileCoord(from.x, targetCoord.y),
+                    direction = vertDir,
+                    isNpc = false,
+                    unlockedDoors = unlocked,
+                    depletedResources = depleted,
+                    zLevel = player.position.zLevel,
+                    zLevelsEnabled = zLevelsOn
+                )
+                cornerXOk && cornerYOk
+            }
+        }
         // Free pixel movement: a blocked diagonal step slides along whichever single axis is open.
         if ((!traversable || npcAtTarget) && mode == MovementMode.SUB_TILE && deltaPixelsX != 0f && deltaPixelsY != 0f) {
             val horizontal = movePlayerImpl(characterId, if (deltaPixelsX < 0f) Direction.LEFT else Direction.RIGHT, mode, deltaPixelsX, 0f)
@@ -271,6 +306,10 @@ internal fun WorldSimulation.movePlayerImpl(
         else -> {}
     }
 
+    // A raised character on a tile with nothing under them at that height (off the side of a bridge or dais) drops to the ground.
+    if (updatedPlayer.position.zLevel > 0 && !currentMap.supportsZLevel(updatedPlayer.position.tileCoord, updatedPlayer.position.zLevel)) {
+        updatedPlayer = updatedPlayer.copy(position = updatedPlayer.position.copy(zLevel = 0))
+    }
     players[characterId] = updatedPlayer
     out.add(WorldSimulationEvent.PlayerMoved(updatedPlayer, oldMapId, updatedPlayer.position.mapId))
     out.add(WorldSimulationEvent.CharacterUpdated(updatedPlayer))

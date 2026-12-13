@@ -411,6 +411,20 @@ data class MapDefinition(
     }
 
     /**
+     * True when a character may stand on [coord] at height [zLevel]: ground level always, a raised level only on a tile
+     * that has something solid below it (a `z_block` for a lower level, such as a bridge deck or a dais top) or a ramp
+     * up to that level (a `z_gateway` to [zLevel] or higher). Anywhere else a raised character has walked off the edge.
+     */
+    fun supportsZLevel(coord: TileCoord, zLevel: Int): Boolean {
+        if (zLevel <= 0) return true
+        val cell = getCell(coord) ?: return false
+        return cell.attributes.any { attr ->
+            (attr is TileAttribute.ZBlock && attr.zLevel < zLevel) ||
+                (attr is TileAttribute.ZGateway && attr.targetZ >= zLevel)
+        }
+    }
+
+    /**
      * Checks whether an entity can step from [from] to [to] in [direction].
      */
     fun canTraverse(

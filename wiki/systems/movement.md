@@ -3,8 +3,8 @@ type: Simulation System
 title: "Movement"
 description: "Rules for player movement: modes, validation order, border crossing, and tile attribute effects."
 tags: [movement]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/MovementSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/MovementRules.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt", "server-app/src/main/kotlin/com/morgana/server/MoveInputQueue.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt"]
-symbols: ["movePlayerImpl", "preventsMovement", "SUB_TILE", "PLAYER_TOUCH", "MovementRules", "GRID_MIN_STEP_TICKS", "fireMapEntryEvents", "MoveInputQueue", "moveAllowedNow"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/MovementSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/MovementRules.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt", "server-app/src/main/kotlin/com/morgana/server/MoveInputQueue.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/MapModels.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/InstanceSystem.kt"]
+symbols: ["movePlayerImpl", "supportsZLevel", "positionAfterLogin", "preventsMovement", "SUB_TILE", "PLAYER_TOUCH", "MovementRules", "GRID_MIN_STEP_TICKS", "fireMapEntryEvents", "MoveInputQueue", "moveAllowedNow"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
@@ -17,13 +17,14 @@ Rejected outright if the player is dead or has a status effect that `preventsMov
 
 **Modes**
 - `GRID_LOCKED`: target is the adjacent tile in `direction` (8 directions exist).
-- `SUB_TILE`: pixel deltas, each clamped to +/-16 px per call; the tile is derived from the new pixel position. Diagonal steps (both deltas non-zero) are allowed; if the diagonal lands in a tile that cannot be entered, the server tries the horizontal part, then the vertical part (wall sliding). The client mirrors this in `predictAndCreateMovePacket`. The mode is realm-wide: `subTileMovement` on means everyone uses `SUB_TILE`.
+- `SUB_TILE`: pixel deltas, each clamped to +/-16 px per call; the tile is derived from the new pixel position. Diagonal steps (both deltas non-zero) are allowed; a diagonal tile change also needs both corner tiles it passes (`(target.x, from.y)` and `(from.x, target.y)`) to be enterable, so a step cannot cut a blocked corner or slip between two diagonal obstacles; if the diagonal cannot be made, the server tries the horizontal part, then the vertical part (wall sliding). The client mirrors this in `predictAndCreateMovePacket`. The mode is realm-wide: `subTileMovement` on means everyone uses `SUB_TILE`.
 
 **Validation order**
 1. Seamless N/S/E/W map-border crossing (moves the player into the neighbor map; the client keeps sprites and camera continuous across the swap and shows entities across the border, see [rendering](/client/rendering.md)).
 2. Traversal invariants on the current map (bounds, blocked, directional blocks, key doors, resource nodes); a blocked move still updates facing.
 3. Live NPC collision.
 4. Destination attributes: `warp`, `slide`, `shop` (opens shop UI), `bank` (opens bank UI).
+   Then the **height check**: with `Z_LEVELS` on, a `z_gateway` sets the height; a character above height 0 whose tile cannot hold that height drops to 0 (`MapDefinition.supportsZLevel`: a height above 0 needs a `z_block` for a lower height, such as a bridge deck or a dais top, or a `z_gateway` up to that height). So walking off the side of a bridge or dais without its ramp lands you on the ground. A seamless border crossing applies the same check, and `positionAfterLogin` repairs a saved height with nothing under it. Tests: `ZLevelsTest`.
 5. `PLAYER_TOUCH` events on the destination tile ([events and quests](/systems/events_quests.md)).
 
 **Jump**: Jump (`jump` in `game.json`, `WorldSimulation.jumpTo`): a tile leap to any open tile within `maxRangeTiles` (Chebyshev), costing `staminaCost` stamina (0, as in Trevana Realms, makes it free and needs no stamina vital), with a cooldown; walls and water in between do not matter. `disabledMapIds` lists maps where jumping is refused (a walled arena, a jail). The map edge is never crossed by a jump (out of bounds is refused).

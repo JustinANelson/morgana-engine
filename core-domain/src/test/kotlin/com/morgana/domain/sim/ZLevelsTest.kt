@@ -26,6 +26,8 @@ class ZLevelsTest {
         cells[2 * w + 4] = MapCell(attribute = TileAttribute.ZBlock(zLevel = 1))
         // Ramp down at (2, 3) -> zLevel 0 (any direction)
         cells[3 * w + 2] = MapCell(attribute = TileAttribute.ZGateway(targetZ = 0))
+        // Bridge deck at (5, 2) over an NPC standing below: solid at zLevel 0, a floor at zLevel 1
+        cells[2 * w + 5] = MapCell(attribute = TileAttribute.ZBlock(zLevel = 0))
 
         val s = WorldSimulation(SeededRandomSource(1L), game = CompiledGame.compile(MorganaClassic.definition))
         s.modules = modules
@@ -89,6 +91,41 @@ class ZLevelsTest {
         s.movePlayer("hero", Direction.RIGHT)
         assertEquals(5, s.players.getValue("hero").position.tileX)
         assertEquals(1, s.players.getValue("hero").position.zLevel)
+    }
+
+    @Test
+    fun `stepping off the edge of a raised deck onto plain ground drops to ground level`() {
+        val s = simWithBridge()
+        s.spawnOrUpdatePlayer(
+            s.players.getValue("hero").copy(position = WorldPosition.fromTile(1, 3, 2, Direction.DOWN, zLevel = 1))
+        )
+        // (3, 3) has no ramp and nothing under it at height 1: the hero lands on the ground there.
+        s.movePlayer("hero", Direction.DOWN)
+        assertEquals(3, s.players.getValue("hero").position.tileY)
+        assertEquals(0, s.players.getValue("hero").position.zLevel)
+    }
+
+    @Test
+    fun `a saved raised height with nothing under it is reset on login`() {
+        val s = simWithBridge()
+        s.spawnOrUpdatePlayer(
+            CharacterState(
+                id = "stuck",
+                accountId = "acc-2",
+                name = "Stuck",
+                position = WorldPosition.fromTile(1, 7, 7, Direction.DOWN, zLevel = 1)
+            )
+        )
+        assertEquals(0, s.players.getValue("stuck").position.zLevel)
+        s.spawnOrUpdatePlayer(
+            CharacterState(
+                id = "deck",
+                accountId = "acc-3",
+                name = "Deck",
+                position = WorldPosition.fromTile(1, 3, 2, Direction.DOWN, zLevel = 1)
+            )
+        )
+        assertEquals(1, s.players.getValue("deck").position.zLevel)
     }
 
     @Test

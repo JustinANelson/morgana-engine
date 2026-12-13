@@ -2,6 +2,20 @@
 
 ## 2026-12-12
 
+* **Fix** - **Raised characters fall off edges; whole-prop see-through fade** (`core-domain`, `client-cpp`):
+  * `MapDefinition.supportsZLevel`: a height above 0 needs a `z_block` for a lower level (a deck, a dais top) or a `z_gateway` up to that height under the character. `MovementSystem.kt` drops a character to height 0 when a step (or a seamless map crossing) lands where nothing supports it, and `positionAfterLogin` repairs saves holding such a height. Before, a diagonal step off a bridge end skipped the down-ramp and left the character at height 1 for good: drawn over every roof and walking through NPCs. Tests: `ZLevelsTest` (deck edge drop, login repair). `:core-domain:test`.
+  * `MapRenderer.cpp`: standing props (touching cards on one row, ids built with `StandingProps`) fade as a whole, front row included, while they hide your character's sprite, ramping over 150 ms (`updatePropFades`, `propAlphaAt`), instead of only the few tiles overlapping the sprite. A cell with several layers is drawn into a tile-sized picture first, so it fades as one image (no dark stacked patches). The wall see-through column test now measures from the sprite centre. Test: `morgana_core_tests`.
+
+* **Fix** - **Prevent diagonal corner-cutting in `MovementSystem.kt`** (`core-domain`):
+  * Required both orthogonal corner tiles `(target.x, from.y)` and `(from.x, target.y)` to be traversable on diagonal tile transitions in `MovementSystem.kt`, preventing players from clipping diagonally across blocked corners or squeezing between two corner-touching obstacles while preserving smooth single-axis wall sliding. Test: `:core-domain:test`.
+
+* **Fix** - **Align entity feet/Y-sort with tile-center collision and keep ground prop bases solid (`MapRenderer.cpp`)** (`client-cpp`):
+  * Aligned entity `footY` and `drawStandingCards` Y-sort/focus checks to `(tileY + 0.5f) * ts` (matching `MovementSystem.kt` and `main.cpp` `floor(y + 0.5f)` collision), eliminating the 16px south foot offset that caused characters to clip into barrels/pillars from the north.
+  * Restricted `drawStandingCards` occlusion fade to overhanging upper rows (`c.y < c.anchor`) so ground-level prop bases (`c.y == c.anchor`) stay solid and properly occlude feet behind them. Test: `morgana_core_tests` (`All morgana_core_tests passed.`).
+
+* **Fix** - **Screen-space prop occlusion fade in `MapRenderer.cpp`** (`client-cpp`):
+  * Replaced the loose `focusTileY >= c.y - 1.75f` check in `drawStandingCards` with a projected screen-space bounding-box intersection (`dst` vs. the player sprite's projected screen rect `focusL..focusR, focusT..focusB`), preventing tall buildings/fountains from turning transparent when the player is far above them in the open. Test: `morgana_core_tests` (`All morgana_core_tests passed.`).
+
 * **Improve** - **Outer-bank atmosphere, bridge water shadows, loot toasts, safe-zone sparring HUD, and minimap POI markers** (`client-cpp`):
   * Tuned `Atmosphere.hpp`/`Atmosphere.cpp` (`fogStartTiles = 13.0f`, `fogFullTiles = 29.0f`, `fogMaxAlpha = 0.26f`, softer daytime `fog` `Rgb{164, 186, 208}`) so distant outer-bank buildings and northern canal bridges stay solid and clear without a white-grey wash.
   * Added dark arch-shaped water shadows under `kElevatedDeck` bridge cells over animated water in `MapRenderer.cpp` (`isWaterUnder`) to convey vertical boat clearance.

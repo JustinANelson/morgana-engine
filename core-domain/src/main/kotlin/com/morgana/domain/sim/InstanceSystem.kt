@@ -130,7 +130,12 @@ internal fun WorldSimulation.warpedPlayer(
  * Where a character logging in should appear: inside an instance only if it is still open and they had entered it,
  * otherwise back where they entered from (or their class start when that is unknown).
  */
-internal fun WorldSimulation.positionAfterLogin(character: CharacterState): CharacterState {
+internal fun WorldSimulation.positionAfterLogin(saved: CharacterState): CharacterState {
+    // A save from before a raised character could walk off an edge may hold a height with nothing under it.
+    val character = maps[saved.position.mapId]?.let { map ->
+        if (map.supportsZLevel(saved.position.tileCoord, saved.position.zLevel)) saved
+        else saved.copy(position = saved.position.copy(zLevel = 0))
+    } ?: saved
     val mapId = character.position.mapId
     if (!MapInstances.isInstanceId(mapId)) return character
     val open = instances[mapId]
