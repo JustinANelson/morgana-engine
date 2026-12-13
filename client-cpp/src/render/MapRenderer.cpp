@@ -1319,25 +1319,7 @@ void MapRenderer::render(
     const int fh = std::min(maxSide, static_cast<int>(std::ceil(uTop - uBottom)) + 64);
     const float scale = std::clamp(zoomScale, core::WorldZoom::MIN_SCALE, static_cast<float>(core::WorldZoom::MAX));
     const float tilePx = static_cast<float>(std::max(1, map.tileSize)) * scale;
-    float clampedCamTileX = camCenterTileX;
-    if (map.width * tilePx > W * 1.15f) {
-        bool hasWestNeighbor = false;
-        bool hasEastNeighbor = false;
-        if (extras.neighborMaps) {
-            for (const auto& nb : *extras.neighborMaps) {
-                if (!nb.map || nb.map->width <= 0 || nb.map->height <= 0) continue;
-                if (nb.dx < 0) hasWestNeighbor = true;
-                if (nb.dx > 0) hasEastNeighbor = true;
-            }
-        }
-        const float halfSpanTiles = (W * 0.5f) / (tilePx * 0.84f);
-        if (!hasWestNeighbor) {
-            clampedCamTileX = std::max(clampedCamTileX, std::min(map.width * 0.5f, halfSpanTiles));
-        }
-        if (!hasEastNeighbor) {
-            clampedCamTileX = std::min(clampedCamTileX, std::max(map.width * 0.5f, static_cast<float>(map.width) - halfSpanTiles));
-        }
-    }
+    const float clampedCamTileX = camCenterTileX;
     // Centre the flat picture so that the camera's focus sits uTop (+ margin) from its top.
     const float wantPivotY = std::min(static_cast<float>(fh) - 32.0f, uTop + 32.0f);
     const float ccx = clampedCamTileX;
