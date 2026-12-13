@@ -234,7 +234,7 @@ data class FloorWallSet(
 )
 
 @Serializable
-data class WeightedTile(val tile: TilePlacement, val weight: Int = 1)
+data class WeightedTile(val tile: TilePlacement, val weight: Int = 1, val standing: Boolean = false)
 
 @Serializable
 data class WeightedSpawn(val npcId: Int, val weight: Int = 1)
@@ -528,8 +528,17 @@ object FloorGeneration {
                 entranceX >= 0 && x == entranceX && y == entranceY -> floorCell(g.entranceTile ?: g.stairsTile, TileAttribute.Warp(g.exitMapId, g.exitX, g.exitY)).copy(
                     extraAttributes = listOf(TileAttribute.LightSource(96f, "#38BDF8", 0.9f, flicker = false))
                 )
-                i !in taken && g.decorations.isNotEmpty() && rng.rollBasisPoints(g.decorationChanceBp) ->
-                    floorCell(pick(rng, g.decorations) { it.weight }.tile)
+                i !in taken && g.decorations.isNotEmpty() && rng.rollBasisPoints(g.decorationChanceBp) -> {
+                    val dec = pick(rng, g.decorations) { it.weight }
+                    if (dec.standing && shade == null) {
+                        MapCell(
+                            layers = mapOf(MapLayer.GROUND to ground(x, y), MapLayer.MASK_2 to dec.tile),
+                            attribute = TileAttribute.None
+                        )
+                    } else {
+                        floorCell(dec.tile)
+                    }
+                }
                 else -> floorCell(null)
             }
             // The statue's upper tiles hang over whatever is above it (wall, or a corridor past a thin wall, like a

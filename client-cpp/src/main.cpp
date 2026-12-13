@@ -8262,8 +8262,8 @@ struct AppContext {
                         render::ui::drawFantasyPanel(renderer, SDL_FRect{offX, offY, offW, 18.0f}, 48, 16, 20, 225, false);
                         SDL_SetRenderDrawColor(renderer, 255, 145, 145, 255);
                         drawScaledDebugText(renderer, offX + 12.0f, offY + 5.0f, 1.0f, online ? "Reconnecting..." : "Offline Mode");
-                    } else if (!modalOpen && !inventoryOpen && !characterOpen && !questsOpen && sh >= 420 && !worldState.quests.empty() && !(touchControlsVisible && isTermSkin && onCombatMap())) {
-                        // Compact Pinned Quest Tracker (up to 2 active quests on desktop, 1 on touch; hidden in combat on Terminal touch)
+                    } else if (!modalOpen && !inventoryOpen && !characterOpen && !questsOpen && sh >= 300 && !worldState.quests.empty()) {
+                        // Compact Pinned Quest Tracker (up to 2 active quests on desktop, 1 on touch)
                         std::vector<const protocol::PlayerQuestState*> activeQs;
                         for (const auto& [_, qs] : worldState.quests) {
                             if (qs.status != "COMPLETED") activeQs.push_back(&qs);
@@ -8277,10 +8277,16 @@ struct AppContext {
                             float qtY = badgeY + 26.0f;
                             int showCount = std::min(2, static_cast<int>(activeQs.size()));
                             if (touchControlsVisible) {
-                                const int partyRows = (online && !isTermSkin) ? static_cast<int>(worldState.partyRows(4).size()) : 0;
-                                qtW = 204.0f;
-                                qtX = 10.0f;
-                                qtY = 10.0f + kPhoneStripH + 4.0f + hudUnitFrameExtra + static_cast<float>(partyRows) * 31.0f;
+                                if (onCombatMap()) {
+                                    qtW = std::min(240.0f, std::max(170.0f, static_cast<float>(sw) - 380.0f));
+                                    qtX = std::clamp(static_cast<float>(sw) * 0.5f - qtW * 0.5f, 236.0f, std::max(236.0f, static_cast<float>(sw) - qtW - 136.0f));
+                                    qtY = 74.0f;
+                                } else {
+                                    const int partyRows = (online && !isTermSkin) ? static_cast<int>(worldState.partyRows(4).size()) : 0;
+                                    qtW = 204.0f;
+                                    qtX = 10.0f;
+                                    qtY = 10.0f + kPhoneStripH + 4.0f + hudUnitFrameExtra + static_cast<float>(partyRows) * 31.0f;
+                                }
                                 showCount = 1;
                             }
                             // Objectives wrap onto a second line rather than being cut off; the title is shortened instead.
@@ -8331,17 +8337,31 @@ struct AppContext {
                                 const auto* qs = activeQs[0];
                                 const auto qit = questCatalog.find(qs->questId);
                                 std::string label = (qit != questCatalog.end()) ? qit->second.name : ("Quest #" + std::to_string(qs->questId));
+                                std::string objLine;
                                 if (qit != questCatalog.end() && !qit->second.objectives.empty()) {
-                                    const int cur = !qs->objectiveCounts.empty() ? qs->objectiveCounts[0] : 0;
-                                    const int req = qit->second.objectives[0].requiredCount;
-                                    label += " (" + std::to_string(cur) + "/" + std::to_string(req) + ")";
+                                    std::size_t pickOi = 0;
+                                    for (std::size_t oi = 0; oi < qit->second.objectives.size(); ++oi) {
+                                        const int c = (oi < qs->objectiveCounts.size()) ? qs->objectiveCounts[oi] : 0;
+                                        if (c < qit->second.objectives[oi].requiredCount) { pickOi = oi; break; }
+                                    }
+                                    const int cur = (pickOi < qs->objectiveCounts.size()) ? qs->objectiveCounts[pickOi] : 0;
+                                    const int req = qit->second.objectives[pickOi].requiredCount;
+                                    objLine = "- " + qit->second.objectives[pickOi].description + " (" + std::to_string(cur) + "/" + std::to_string(req) + ")";
                                 }
                                 while (label.size() > 4 && measureUiText("> " + label) > qtW - 14.0f) {
                                     label.pop_back();
                                 }
-                                drawWindowPanel(renderer, SDL_FRect{qtX, qtY, qtW, 24.0f}, 195);
+                                while (objLine.size() > 4 && measureUiText(objLine) > qtW - 14.0f) {
+                                    objLine.pop_back();
+                                }
+                                const float boxH = objLine.empty() ? 24.0f : 40.0f;
+                                drawWindowPanel(renderer, SDL_FRect{qtX, qtY, qtW, boxH}, 195);
                                 SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
                                 drawScaledDebugText(renderer, qtX + 8.0f, qtY + 6.0f, 1.0f, "> " + label);
+                                if (!objLine.empty()) {
+                                    SDL_SetRenderDrawColor(renderer, 203, 213, 225, 255);
+                                    drawScaledDebugText(renderer, qtX + 10.0f, qtY + 22.0f, 1.0f, objLine);
+                                }
                             } else {
                             const float qtH = 26.0f + static_cast<float>(totalRows) * 15.0f;
                             drawWindowPanel(renderer, SDL_FRect{qtX, qtY, qtW, qtH}, 205);

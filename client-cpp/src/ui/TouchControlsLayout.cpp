@@ -56,15 +56,12 @@ TouchLayout computeTouchLayout(const TouchLayoutInput& in) {
     out.potion2 = circleFromRB(160.0f, 172.0f, 52.0f, in.combatMap && in.hasPotion2);
 
     if (in.combatMap && in.cmdWheelOpen) {
-        constexpr float kPi = 3.14159265f;
-        const float wheelR = 72.0f;
-        const float sliceR = 23.0f;
-        const float startDeg = 35.0f;
-        const float stepDeg = -30.0f;
+        static constexpr float kDx[5] = { 58.0f, 112.0f, 166.0f, 58.0f, 112.0f };
+        static constexpr float kDy[5] = {  0.0f,   0.0f,   0.0f, 54.0f,  54.0f };
+        const float sliceR = 22.0f;
         for (int i = 0; i < 5; ++i) {
-            const float rad = (startDeg + static_cast<float>(i) * stepDeg) * (kPi / 180.0f);
-            const float sx = std::clamp(out.cmdToggle.cx + std::cos(rad) * wheelR, sliceR + 8.0f, sw - sliceR - 8.0f);
-            const float sy = std::clamp(out.cmdToggle.cy - std::sin(rad) * wheelR, sliceR + 8.0f, sh - sliceR - 8.0f);
+            const float sx = std::clamp(out.cmdToggle.cx + kDx[i], sliceR + 8.0f, sw - sliceR - 8.0f);
+            const float sy = std::clamp(out.cmdToggle.cy + kDy[i], sliceR + 8.0f, sh - sliceR - 8.0f);
             out.cmdSlices[static_cast<std::size_t>(i)] = TouchCircle{sx, sy, sliceR, true};
         }
     }
