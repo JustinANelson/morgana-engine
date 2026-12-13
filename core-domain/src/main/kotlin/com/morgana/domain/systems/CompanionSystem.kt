@@ -151,9 +151,11 @@ private fun WorldSimulation.stepCompanion(owner: CharacterState, start: MapNpcIn
             return
         }
     }
+    val holdUntilTick = (owner.variables["party_hold_until_tick"] ?: 0).toLong()
+    val holdingFire = holdUntilTick > currentTick
     val engageRange = if (order == 1) traits.engageRangeTiles + 2 else traits.engageRangeTiles
     val followDist = if (order == 2) 1 else traits.followDistance
-    val fighting = traits.engageRangeTiles > 0 && owner.isAlive(game.lifeVitalId) && !owner.isGhost
+    val fighting = !holdingFire && traits.engageRangeTiles > 0 && owner.isAlive(game.lifeVitalId) && !owner.isGhost
     val foe = if (!fighting) null else list
         .filter {
             isHostileNpc(it) && it.ownerId == null &&
