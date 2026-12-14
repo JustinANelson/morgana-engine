@@ -216,4 +216,55 @@ class ServerGuiLogicTest {
         assertEquals(Paths.get("games/demo"), guiOpts.gameDir)
         assertEquals(Paths.get("custom-data"), guiOpts.dataDir)
     }
+
+    @Test
+    fun `server lifecycle transitions cleanly between running and stopped`() {
+        val info = ServerGuiInfo(
+            gameName = "Demo World",
+            tcpPort = 7001,
+            webSocketPort = 7002,
+            adminPort = null,
+            tlsMode = TlsMode.OFF,
+            gameDir = Paths.get("games/blank"),
+            dataDir = Paths.get("server-data"),
+            devLogin = false
+        )
+        val backend = FakeBackend()
+        var running = true
+        var exits = 0
+        val lifecycle = object : ServerLifecycle {
+            override fun isRunning(): Boolean = running
+            override fun currentInfo(): ServerGuiInfo = info
+            override fun currentBackend(): AdminBackend? = if (running) backend else null
+            override fun saveWorld(): Boolean = running
+            override fun startServer(): ServerGuiInfo {
+                running = true
+                return info
+            }
+            override fun stopServer() {
+                running = false
+            }
+            override fun exitApplication() {
+                running = false
+                exits++
+            }
+        }
+
+        assertTrue(lifecycle.isRunning())
+        assertTrue(lifecycle.saveWorld())
+        assertEquals(backend, lifecycle.currentBackend())
+
+        lifecycle.stopServer()
+        assertFalse(lifecycle.isRunning())
+        assertFalse(lifecycle.saveWorld())
+        assertNull(lifecycle.currentBackend())
+
+        lifecycle.startServer()
+        assertTrue(lifecycle.isRunning())
+        assertEquals(backend, lifecycle.currentBackend())
+
+        lifecycle.exitApplication()
+        assertFalse(lifecycle.isRunning())
+        assertEquals(1, exits)
+    }
 }

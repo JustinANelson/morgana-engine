@@ -202,9 +202,10 @@
       right: max(10px, env(safe-area-inset-right, 0px));
       z-index: 8;
       display: none;
-      grid-template-columns: repeat(2, minmax(84px, 1fr));
-      gap: 5px;
-      padding: 7px;
+      grid-template-columns: 1fr;
+      min-width: 190px;
+      gap: 3px;
+      padding: 6px;
       background: rgba(14, 18, 30, 0.94);
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -244,16 +245,14 @@
     }
     #logout-btn {
       grid-column: 1 / -1;
+      background: rgba(110, 26, 36, 0.90);
+      border-color: rgba(248, 113, 113, 0.70);
     }
     /* The Menu: one terminal-style list (every window and the game's own `menu` HUD buttons). */
     #menu-drawer {
-      grid-template-columns: 1fr;
-      min-width: 190px;
-      gap: 2px;
-      padding: 8px 6px;
       background: rgba(6, 12, 20, 0.94);
       border: 1px solid rgba(92, 214, 236, 0.55);
-      border-radius: 4px;
+      border-radius: 2px;
       box-shadow: 0 0 18px rgba(34, 211, 238, 0.18);
       font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
     }
@@ -464,9 +463,41 @@
     }
     .os-news-card h4 { margin: 0 0 4px; color: #a5f3fc; font-size: 0.86rem; }
     .os-news-card p { margin: 0; color: #dbeafe; line-height: 1.4; font-size: 0.8rem; }
+    .os-vol-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      background: rgba(12, 18, 28, 0.82);
+      border: 1px solid rgba(103, 232, 249, 0.25);
+    }
+    .os-vol-ctrl { display: flex; align-items: center; gap: 8px; }
+    .os-vol-ctrl span { min-width: 44px; text-align: center; color: #fbbf24; font-weight: 700; }
+    .os-settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+    }
     @media (max-width: 600px) {
-      .os-dock { width: 88px; }
+      .os-shell { flex-direction: column; }
+      .os-dock {
+        width: 100%;
+        flex-direction: row;
+        overflow-x: auto;
+        border-right: none;
+        border-bottom: 1px solid rgba(56, 232, 255, 0.35);
+        padding: 6px;
+        gap: 6px;
+      }
+      .os-dock button {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        min-height: 38px;
+        padding: 6px 10px;
+      }
       .os-main { padding: 8px; }
+      .os-window { height: 100%; }
       .os-mail-row { grid-template-columns: 96px 1fr auto; font-size: 0.76rem; }
     }
     #game-menu { display: contents; }
@@ -564,7 +595,8 @@
       justify-content: center;
       transition: opacity 0.08s ease;
     }
-    #joy-knob {
+    #joy-knob,
+    #cam-joy-knob {
       width: 52px;
       height: 52px;
       border-radius: 50%;
@@ -572,6 +604,32 @@
       border: 2px solid rgba(232, 238, 252, 0.8);
       transform: translate(0px, 0px);
       pointer-events: none;
+    }
+    #cam-joy-area {
+      position: absolute;
+      right: 0;
+      top: calc(164px + env(safe-area-inset-top, 0px));
+      width: 42%;
+      bottom: 0;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #cam-joy-zone {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 128px;
+      height: 128px;
+      border-radius: 50%;
+      background: rgba(18, 26, 42, 0.45);
+      border: 2px solid rgba(147, 164, 196, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.08s ease;
     }
     #touch-actions {
       position: absolute;
@@ -723,8 +781,8 @@
       border: 2px solid #7ab8f0;
     }
     #btn-cmd {
-      left: calc(14px + env(safe-area-inset-left, 0px));
-      top: calc(108px + env(safe-area-inset-top, 0px));
+      left: max(10px, env(safe-area-inset-left, 0px));
+      top: calc(122px + env(safe-area-inset-top, 0px));
       right: auto;
       bottom: auto;
       width: 48px;
@@ -739,7 +797,7 @@
       display: none;
       position: fixed;
       left: calc(38px + env(safe-area-inset-left, 0px));
-      top: calc(132px + env(safe-area-inset-top, 0px));
+      top: calc(146px + env(safe-area-inset-top, 0px));
       right: auto;
       bottom: auto;
       width: 0;
@@ -773,6 +831,40 @@
     #cmd-revive { transform: translate(166px,  0px); background: rgba(14, 78, 110, 0.94); border: 2px solid #38bdf8; }
     #cmd-hold   { transform: translate( 58px, 54px); background: rgba(113, 63, 18, 0.94); border: 2px solid #facc15; }
     #cmd-escape { transform: translate(112px, 54px); background: rgba(51, 65, 85, 0.94); border: 2px solid #94a3b8; }
+    #cmd-tactic { transform: translate(166px, 54px); background: rgba(20, 83, 45, 0.94); border: 2px solid #86efac; }
+    #btn-cmd .key-hint {
+      display: block;
+      font-size: 0.52rem;
+      color: #fae094;
+      bottom: 2px;
+      letter-spacing: 0.04em;
+    }
+    @media (orientation: portrait) and (max-width: 599px) {
+      #joy-area,
+      #cam-joy-area {
+        top: auto;
+        bottom: 0;
+        height: 220px;
+        width: 38%;
+      }
+      #touch-actions {
+        transform: scale(0.84);
+        transform-origin: bottom right;
+      }
+      #btn-cmd {
+        top: auto;
+        bottom: calc(226px + env(safe-area-inset-bottom, 0px));
+        left: max(10px, env(safe-area-inset-left, 0px));
+      }
+      #cmd-wheel {
+        top: auto;
+        bottom: calc(250px + env(safe-area-inset-bottom, 0px));
+        left: calc(34px + env(safe-area-inset-left, 0px));
+      }
+      #cmd-hold   { transform: translate( 58px, -54px); }
+      #cmd-escape { transform: translate(112px, -54px); }
+      #cmd-tactic { transform: translate(166px, -54px); }
+    }
     #btn-tgt {
       right: 164px;
       bottom: 77px;
@@ -824,8 +916,8 @@
     }
     #mobile-chat {
       position: absolute;
-      left: max(12px, env(safe-area-inset-left, 0px));
-      right: max(12px, env(safe-area-inset-right, 0px));
+      left: max(10px, env(safe-area-inset-left, 0px));
+      right: max(10px, env(safe-area-inset-right, 0px));
       top: max(54px, calc(env(safe-area-inset-top, 0px) + 46px));
       z-index: 12;
       display: none;
@@ -883,30 +975,160 @@
       background: rgba(10, 24, 44, 0.86);
       border-color: rgba(56, 232, 255, 0.45);
     }
+    body.skin-terminal #top-bar button,
     body.skin-terminal #top-bar #menu-btn {
-      border-radius: 0;
+      border-radius: 2px;
       border: 1px solid #38e8ff;
-      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
-      background: rgba(8, 20, 38, 0.86);
-      box-shadow: 0 0 12px rgba(56, 232, 255, 0.25);
-      color: #e0f7ff;
+      clip-path: none;
+      background: rgba(8, 18, 34, 0.90);
+      box-shadow: inset 0 1px 0 rgba(245, 184, 65, 0.45), 0 4px 12px rgba(0, 0, 0, 0.45);
+      color: #e6f6ff;
+      font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+      padding: 6px 10px;
     }
-    body.skin-terminal #top-bar #menu-btn::before {
-      background: #f59e0b;
-      left: 3px;
-      top: 3px;
-    }
+    body.skin-terminal #top-bar #menu-btn::before,
     body.skin-terminal #top-bar #menu-btn::after {
-      background: #38e8ff;
-      right: 3px;
-      top: 3px;
+      content: none;
     }
-    body.skin-terminal #joy-zone {
+    body.skin-terminal #menu-btn.has-new::after {
+      content: 'NEW';
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      padding: 1px 4px;
+      font-size: 0.58rem;
+      background: #f5b841;
+      color: #081222;
+      border-radius: 2px;
+      border: 1px solid #fae094;
+    }
+    body.skin-terminal #menu-drawer {
+      background: rgba(8, 18, 34, 0.94);
+      border: 1px solid #38e8ff;
+      border-radius: 2px;
+      padding: 6px;
+      gap: 3px;
+      box-shadow: inset 0 1px 0 rgba(245, 184, 65, 0.45), 0 8px 24px rgba(0, 0, 0, 0.55);
+    }
+    body.skin-terminal #menu-drawer .menu-head {
+      color: #f5b841;
+    }
+    body.skin-terminal #menu-drawer button {
+      border-radius: 2px;
+    }
+    body.skin-terminal #menu-drawer #logout-btn {
+      background: rgba(110, 26, 36, 0.90);
+      border: 1px solid rgba(248, 113, 113, 0.70);
+      color: #ffe4e6;
+    }
+    body.skin-terminal #menu-drawer #mute-btn,
+    body.skin-terminal #menu-drawer #touch-toggle {
+      display: none;
+    }
+    body.skin-terminal #os-desktop .os-dock button.jack-in {
+      border: 1px solid #f5b841;
+      background: linear-gradient(180deg, rgba(16, 86, 114, 0.94), rgba(8, 36, 58, 0.96));
+      color: #fae094;
+      font-size: 0.78rem;
+      padding: 12px 8px;
+      box-shadow: inset 0 1px 0 rgba(250, 224, 148, 0.45), 0 0 14px rgba(56, 232, 255, 0.22);
+    }
+    body.skin-terminal #os-desktop .os-dock button.jack-in .jack-sub {
+      display: block;
+      margin-top: 3px;
+      font-size: 0.62rem;
+      color: #a5f3fc;
+      letter-spacing: 0.04em;
+    }
+    #mail-toast {
+      position: fixed;
+      left: 50%;
+      top: max(12px, env(safe-area-inset-top, 0px));
+      transform: translateX(-50%);
+      z-index: 36;
+      display: none;
+      padding: 8px 14px;
+      background: rgba(8, 18, 34, 0.94);
+      border: 1px solid #38e8ff;
+      border-left: 3px solid #f5b841;
+      border-radius: 2px;
+      color: #e6f6ff;
+      font: 700 0.76rem/1.3 ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      cursor: pointer;
+      max-width: min(360px, calc(100vw - 24px));
+      text-align: center;
+    }
+    body.skin-terminal .menu-badge,
+    body.skin-terminal .os-dock .os-badge {
+      border-radius: 2px;
+      background: #f5b841;
+      color: #081222;
+    }
+    body.skin-terminal #os-desktop .os-window {
+      border: 1px solid #38e8ff;
+      border-radius: 2px;
+      background: rgba(8, 18, 34, 0.94);
+      box-shadow: inset 0 1px 0 rgba(245, 184, 65, 0.50), 0 14px 36px rgba(0, 0, 0, 0.65);
+    }
+    body.skin-terminal #os-desktop .os-titlebar {
+      background: linear-gradient(90deg, rgba(14, 48, 72, 0.95), rgba(8, 22, 42, 0.95));
+      border-bottom: 1px solid rgba(56, 232, 255, 0.45);
+      color: #fae094;
+    }
+    body.skin-terminal #os-desktop .os-dock button {
+      border-radius: 2px;
+    }
+    body.skin-terminal #os-desktop .os-mail-row,
+    body.skin-terminal #os-desktop .os-mail-pane,
+    body.skin-terminal #os-desktop .os-news-card,
+    body.skin-terminal #os-desktop .os-vol-row,
+    body.skin-terminal #os-desktop .os-btn {
+      border-radius: 2px;
+      background: rgba(8, 18, 34, 0.88);
+      border-color: rgba(56, 232, 255, 0.35);
+    }
+    body.skin-terminal #os-desktop .os-mail-row.sel {
+      background: rgba(18, 58, 88, 0.92);
+      border-color: #38e8ff;
+    }
+    body.skin-terminal #os-desktop .os-news-card {
+      border-left: 3px solid #38e8ff;
+    }
+    body.skin-terminal #os-desktop .os-btn:hover {
+      border-color: #38e8ff;
+      background: rgba(16, 72, 102, 0.92);
+    }
+    .conn-adv {
+      margin: 4px 0 12px;
+      border: 1px solid rgba(56, 232, 255, 0.28);
+      border-radius: 2px;
+      padding: 6px 10px;
+      background: rgba(6, 14, 28, 0.75);
+    }
+    .conn-adv summary {
+      cursor: pointer;
+      font-size: 0.78rem;
+      color: #67e8f9;
+      user-select: none;
+      padding: 2px 0;
+    }
+    .conn-adv[open] summary {
+      margin-bottom: 10px;
+    }
+    body.skin-terminal #name-editor {
+      border: 1px solid #38e8ff;
+      border-radius: 2px;
+      background: rgba(8, 18, 34, 0.96);
+    }
+    body.skin-terminal #joy-zone,
+    body.skin-terminal #cam-joy-zone {
       background: rgba(8, 22, 42, 0.48);
       border: 2px solid rgba(56, 232, 255, 0.65);
       box-shadow: 0 0 12px rgba(56, 232, 255, 0.18);
     }
-    body.skin-terminal #joy-knob {
+    body.skin-terminal #joy-knob,
+    body.skin-terminal #cam-joy-knob {
       background: rgba(56, 232, 255, 0.72);
       border: 2px solid #e0f7ff;
     }
@@ -959,10 +1181,10 @@
       color: #67e8f9;
     }
     body.skin-terminal #mobile-chat {
-      background: rgba(8, 20, 38, 0.94);
+      background: rgba(8, 18, 34, 0.94);
       border: 1px solid #38e8ff;
       border-radius: 2px;
-      box-shadow: 0 0 16px rgba(56, 232, 255, 0.22);
+      box-shadow: inset 0 1px 0 rgba(245, 184, 65, 0.40), 0 6px 18px rgba(0, 0, 0, 0.50);
     }
     body.skin-terminal #mobile-chat input {
       background: rgba(4, 12, 24, 0.92);
@@ -982,9 +1204,15 @@
       background: rgba(38, 22, 34, 0.9);
       border-color: rgba(245, 158, 11, 0.65);
     }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
   </style>
 </head>
-<body>
+<body class="skin-terminal">
   <div id="app">
     <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 
@@ -993,25 +1221,28 @@
     </div>
 
     <div id="menu-drawer">
-      <div class="menu-head">// MENU</div>
-      <button id="desktop-btn" type="button" aria-label="Open Terminal OS Desktop" style="display:none">Desktop <span class="menu-badge" id="desktop-mail-badge" style="display:none">NEW</span></button>
+      <div class="menu-head">// DIVER</div>
       <button id="btn-bag" type="button" aria-label="Toggle inventory">Items</button>
       <button id="skills-btn" type="button" aria-label="Assign skill slots">Skills</button>
-      <button id="quests-btn" type="button" aria-label="Toggle quest log">Quests</button>
       <button id="char-btn" type="button" aria-label="Toggle character sheet">Status</button>
+      <button id="quests-btn" type="button" aria-label="Toggle quest log">Quests</button>
+      <div class="menu-head">// NETWORK</div>
       <div id="game-menu"></div>
-      <button id="chat-btn" type="button" aria-label="Open chat">Chat</button>
-      <button id="map-btn" type="button" aria-label="Toggle world map">Map</button>
       <button id="social-btn" type="button" aria-label="Toggle social window">Party &amp; Social</button>
       <button id="market-btn" type="button" aria-label="Toggle player market">Market</button>
-      <div class="menu-head">// SYSTEM</div>
-      <button id="btn-zoom" type="button" aria-label="Cycle camera zoom">Zoom</button>
+      <button id="map-btn" type="button" aria-label="Toggle world map">Map</button>
+      <button id="chat-btn" type="button" aria-label="Open chat">Chat</button>
+      <div class="menu-head">// TERMINAL</div>
+      <button id="desktop-btn" type="button" aria-label="Open Terminal OS Desktop" style="display:none">Desktop <span class="menu-badge" id="desktop-mail-badge" style="display:none">NEW</span></button>
       <button id="opts-btn" type="button" aria-label="Toggle settings">Settings</button>
+      <button id="btn-zoom" type="button" aria-label="Cycle camera zoom">Zoom</button>
       <button id="mute-btn" type="button" aria-label="Toggle audio mute">Mute</button>
       <button id="fs-btn" type="button" aria-label="Toggle fullscreen">Fullscreen</button>
       <button id="touch-toggle" type="button" aria-label="Toggle touch controls">Touch</button>
-      <button id="logout-btn" type="button" aria-label="Log out" style="background:rgba(130,36,44,0.88);border-color:#8f3a44;">Log Out</button>
+      <button id="logout-btn" type="button" aria-label="Log out">Log Out</button>
     </div>
+
+    <button id="mail-toast" type="button" aria-label="New mail notification"></button>
 
     <div id="os-desktop" data-wp="amber" role="dialog" aria-label="Terminal OS Desktop">
       <div class="os-shell">
@@ -1021,7 +1252,7 @@
           <button type="button" data-os-tab="news">NEWS</button>
           <button type="button" data-os-tab="board" id="os-board-btn">BOARD</button>
           <button type="button" data-os-tab="accessory">ACCESSORY</button>
-          <button type="button" data-os-tab="audio">AUDIO</button>
+          <button type="button" data-os-tab="settings">SETTINGS</button>
           <button type="button" data-os-tab="data">DATA</button>
         </div>
         <div class="os-main">
@@ -1050,6 +1281,10 @@
       <div id="joy-zone">
         <div id="joy-knob"></div>
       </div>
+      <div id="cam-joy-area" role="application" aria-label="Camera joystick"></div>
+      <div id="cam-joy-zone">
+        <div id="cam-joy-knob"></div>
+      </div>
       <button id="btn-cmd" class="touch-btn" type="button" aria-label="Quick Action Wheel"><span class="skill-lbl">CMD</span><span class="key-hint">C</span></button>
       <div id="touch-actions">
         <button id="btn-pot" class="touch-btn" type="button" aria-label="Quick Slot 1"><img class="skill-icon" alt="" /><span class="skill-lbl">Pot</span><span class="pot-cnt"></span><span class="skill-cd"></span></button>
@@ -1069,16 +1304,14 @@
         <button id="cmd-revive" class="cmd-slice" data-cmd="/cmd revive" type="button">Rev!</button>
         <button id="cmd-hold" class="cmd-slice" data-cmd="/cmd hold" type="button">Hold!</button>
         <button id="cmd-escape" class="cmd-slice" data-cmd="/cmd escape" type="button">Esc!</button>
+        <button id="cmd-tactic" class="cmd-slice" data-cmd="/order next" type="button">Tactic</button>
       </div>
     </div>
 
     <div id="launcher">
       <div class="card">
-        <h1>Morgana Realms</h1>
-        <p class="subtitle">C++ / SDL3 WebAssembly Client</p>
-
-        <label for="server">Server (host:port)</label>
-        <input id="server" type="text" value="legion-5-laptop.tail4e16.ts.net:443" autocomplete="off" />
+        <h1>PROJECT FRAGMENT</h1>
+        <p class="subtitle">Terminal Access Client</p>
 
         <label for="user">Username</label>
         <input id="user" type="text" value="Krynn1" autocomplete="username" />
@@ -1086,10 +1319,15 @@
         <label for="pass">Password</label>
         <input id="pass" type="password" value="password" autocomplete="current-password" />
 
-        <label class="row" for="tls" style="cursor:pointer;">
-          <input id="tls" type="checkbox" checked />
-          <span>Use Secure WebSocket (wss://)</span>
-        </label>
+        <details class="conn-adv">
+          <summary>Connection Settings</summary>
+          <label for="server">Server (host:port)</label>
+          <input id="server" type="text" value="legion-5-laptop.tail4e16.ts.net:443" autocomplete="off" />
+          <label class="row" for="tls" style="cursor:pointer;margin-bottom:4px;">
+            <input id="tls" type="checkbox" checked />
+            <span>Use Secure WebSocket (wss://)</span>
+          </label>
+        </details>
 
         <div class="actions">
           <button id="btn-online" type="button">Play Online</button>
@@ -1105,7 +1343,7 @@
 
     <div id="loading">
       <div class="bar-wrap"><div class="bar-fill" id="bar-fill"></div></div>
-      <div id="status-text">Loading Trevena...</div>
+      <div id="status-text">Initializing Terminal...</div>
     </div>
   </div>
 
@@ -1137,6 +1375,8 @@
     const touchControls = document.getElementById('touch-controls');
     const joyZone = document.getElementById('joy-zone');
     const joyKnob = document.getElementById('joy-knob');
+    const camJoyZone = document.getElementById('cam-joy-zone');
+    const camJoyKnob = document.getElementById('cam-joy-knob');
     const btnAtk = document.getElementById('btn-atk');
     const btnUse = document.getElementById('btn-use');
     const btnPot = document.getElementById('btn-pot');
@@ -1284,15 +1524,26 @@
     window.__morganaOnLogout = () => {
       stopAtkHold();
       inWorld = false;
+      window.__morganaBootedDesktop = false;
       syncTouchVisibility();
       launcher.style.display = 'flex';
     };
+    let prevUnreadMail = -1;
+    let mailToastTimer = null;
+    const mailToastEl = document.getElementById('mail-toast');
+    mailToastEl?.addEventListener('click', () => {
+      mailToastEl.style.display = 'none';
+      clearTimeout(mailToastTimer);
+      window.__morganaOpenDesktop?.();
+    });
     window.__morganaSyncSkills = (jsonStr) => {
       try {
         const data = JSON.parse(jsonStr);
         // While a dialogue or window is open the joystick layer steps aside, so taps on its left side reach it.
         joyArea.style.pointerEvents = data.modal ? 'none' : 'auto';
         if (data.modal && joyPointerId !== null) resetJoystick();
+        camJoyArea.style.pointerEvents = data.modal ? 'none' : 'auto';
+        if (data.modal && camJoyPointerId !== null) resetCamJoystick();
         // The top buttons sit over the native window's title bar (and its Close): hide them while a window is open.
         const topBarEl = document.getElementById('top-bar');
         if (topBarEl) topBarEl.style.visibility = data.modal ? 'hidden' : '';
@@ -1351,16 +1602,27 @@
         const desktopBadge = document.getElementById('desktop-mail-badge');
         const unread = data.unreadMail || 0;
         if (desktopBtn) desktopBtn.style.display = isTerm ? '' : 'none';
-        if (desktopBadge) desktopBadge.style.display = (isTerm && unread > 0) ? 'inline-block' : 'none';
+        if (desktopBadge) {
+          desktopBadge.textContent = String(unread);
+          desktopBadge.style.display = (isTerm && unread > 0) ? 'inline-block' : 'none';
+        }
         if (menuBtn) menuBtn.classList.toggle('has-new', isTerm && unread > 0);
+        if (isTerm && prevUnreadMail >= 0 && unread > prevUnreadMail && mailToastEl) {
+          const osElCheck = document.getElementById('os-desktop');
+          if (!osElCheck || osElCheck.style.display !== 'flex') {
+            mailToastEl.textContent = `[MAIL] ${unread} unread message(s) — Tap to open Desktop`;
+            mailToastEl.style.display = 'block';
+            clearTimeout(mailToastTimer);
+            mailToastTimer = setTimeout(() => { mailToastEl.style.display = 'none'; }, 6000);
+          }
+        }
+        prevUnreadMail = unread;
         if (mapBtn) mapBtn.style.display = data.hasWorldMap ? '' : 'none';
-        if (marketBtn) marketBtn.style.display = data.hasCustomTrade ? 'none' : '';
-        if (socialBtn) socialBtn.textContent = isTerm ? 'Friends' : 'Party & Social';
+        if (marketBtn) marketBtn.style.display = (data.hasCustomTrade || !data.inTown) ? 'none' : '';
+        if (socialBtn) socialBtn.textContent = 'Party & Social';
         if (isTerm && !window.__morganaBootedDesktop) {
           window.__morganaBootedDesktop = true;
-          if (localStorage.getItem('morgana_boot_desktop') === '1') {
-            window.__morganaOpenDesktop?.();
-          }
+          window.__morganaOpenDesktop?.();
         }
         if (combat && data.pot && data.pot.icon > 0) {
           btnPot.style.display = 'flex';
@@ -1380,8 +1642,13 @@
             btnPot2.style.display = 'none';
           }
         }
-        if (btnCmd) btnCmd.style.display = combat ? 'flex' : 'none';
-        if (!combat) toggleCmdWheel(false);
+        const hasCompanions = (data.activeCompanions || 0) > 0;
+        if (btnCmd) {
+          btnCmd.style.display = (combat && hasCompanions) ? 'flex' : 'none';
+          const kh = btnCmd.querySelector('.key-hint');
+          if (kh) kh.textContent = ['BAL', 'AGG', 'DEF'][data.partyOrder || 0] || 'BAL';
+        }
+        if (!combat || !hasCompanions) toggleCmdWheel(false);
       } catch {}
     };
 
@@ -1524,6 +1791,64 @@
     });
     joyArea.addEventListener('pointercancel', (e) => {
       if (e.pointerId === joyPointerId) resetJoystick();
+    });
+
+    // Right-side virtual camera joystick (engages on drag >= 10px so taps/buttons stay undisturbed)
+    const camJoyArea = document.getElementById('cam-joy-area');
+    let camJoyPointerId = null;
+    let camJoyEngaged = false;
+    let camJoyOriginX = 0;
+    let camJoyOriginY = 0;
+    let camLastX = 0;
+    let camLastY = 0;
+    const camJoyEngageDist = 10;
+
+    function updateCamJoystick(clientX, clientY) {
+      if (!camJoyEngaged) {
+        if (Math.hypot(clientX - camJoyOriginX, clientY - camJoyOriginY) < camJoyEngageDist) return;
+        camJoyEngaged = true;
+        const dx = clientX - camJoyOriginX;
+        const dy = clientY - camJoyOriginY;
+        camLastX = clientX;
+        camLastY = clientY;
+        wasmMod?._morgana_set_touch_cam?.(dx, dy, 1);
+        return;
+      }
+      const dx = clientX - camLastX;
+      const dy = clientY - camLastY;
+      camLastX = clientX;
+      camLastY = clientY;
+      wasmMod?._morgana_set_touch_cam?.(dx, dy, 1);
+    }
+
+    function resetCamJoystick() {
+      camJoyPointerId = null;
+      camJoyEngaged = false;
+      camJoyZone.style.opacity = '0';
+      camJoyKnob.style.transform = 'translate(0px, 0px)';
+      wasmMod?._morgana_set_touch_cam?.(0, 0, 0);
+    }
+
+    camJoyArea.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const box = canvas.getBoundingClientRect();
+      if (wasmMod?._morgana_hud_tap?.(e.clientX - box.left, e.clientY - box.top)) return;
+      camJoyPointerId = e.pointerId;
+      camJoyEngaged = false;
+      camJoyOriginX = camLastX = e.clientX;
+      camJoyOriginY = camLastY = e.clientY;
+      camJoyArea.setPointerCapture?.(e.pointerId);
+    });
+    camJoyArea.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== camJoyPointerId) return;
+      e.preventDefault();
+      updateCamJoystick(e.clientX, e.clientY);
+    });
+    camJoyArea.addEventListener('pointerup', (e) => {
+      if (e.pointerId === camJoyPointerId) resetCamJoystick();
+    });
+    camJoyArea.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === camJoyPointerId) resetCamJoystick();
     });
 
     btnAtk.addEventListener('pointerdown', (e) => {
@@ -1901,7 +2226,17 @@
       function renderDesktop() {
         if (!osEl || osEl.style.display !== 'flex') return;
         const st = readDesktopState() || { unreadMail: 0, story: 0, level: 1, name: '', gold: 0, crt: 0, gameName: 'World', mails: [] };
-        osJackIn.textContent = (st.gameName || 'THE WORLD').toUpperCase();
+        osJackIn.replaceChildren();
+        const jackTitle = document.createElement('span');
+        jackTitle.textContent = 'JACK IN // ' + (st.gameName || 'THE WORLD').toUpperCase();
+        osJackIn.appendChild(jackTitle);
+        if (st.name) {
+          const jackSub = document.createElement('span');
+          jackSub.className = 'jack-sub';
+          jackSub.textContent = `${st.name} (Lv ${st.level})`;
+          osJackIn.appendChild(jackSub);
+        }
+        osMailBadge.textContent = String(st.unreadMail || 0);
         osMailBadge.style.display = st.unreadMail > 0 ? 'inline-block' : 'none';
         document.querySelectorAll('.os-dock button[data-os-tab]').forEach((b) => {
           b.classList.toggle('active', b.dataset.osTab === osTab);
@@ -2071,13 +2406,11 @@
             wasmMod?.ccall?.('morgana_run_command', null, ['string'], [`/post ${tt} | ${bb}`]);
             tIn.value = ''; bIn.value = '';
           });
-          const liveB = document.createElement('button'); liveB.type = 'button'; liveB.className = 'os-btn'; liveB.textContent = 'Open Live In-Game Board';
-          liveB.addEventListener('click', () => { closeDesktop(); wasmMod?.ccall?.('morgana_run_command', null, ['string'], ['/board']); });
-          act.append(postB, liveB);
+          act.append(postB);
           form.append(tIn, bIn, act);
           osBody.appendChild(form);
         } else if (osTab === 'accessory') {
-          osTitle.textContent = 'ACCESSORY // DESKTOP & DISPLAY';
+          osTitle.textContent = 'ACCESSORY // DESKTOP WALLPAPER';
           const wpLbl = document.createElement('div'); wpLbl.textContent = 'Desktop Wallpaper Theme:';
           osBody.appendChild(wpLbl);
           const row = document.createElement('div'); row.className = 'os-actions';
@@ -2090,24 +2423,65 @@
             row.appendChild(b);
           });
           osBody.appendChild(row);
-          const crtBtn = document.createElement('button'); crtBtn.type = 'button'; crtBtn.className = 'os-btn';
-          crtBtn.textContent = `CRT Scanline Overlay: ${st.crt ? 'ON' : 'OFF'}`;
-          crtBtn.addEventListener('click', () => { wasmMod?._morgana_toggle_crt?.(); setTimeout(renderDesktop, 60); });
-          const bootOn = localStorage.getItem('morgana_boot_desktop') === '1';
-          const bootBtn = document.createElement('button'); bootBtn.type = 'button'; bootBtn.className = 'os-btn';
-          bootBtn.textContent = `Boot to Desktop on Login: ${bootOn ? 'ON' : 'OFF'}`;
-          bootBtn.addEventListener('click', () => {
-            localStorage.setItem('morgana_boot_desktop', bootOn ? '0' : '1');
-            renderDesktop();
-          });
-          osBody.append(crtBtn, bootBtn);
-        } else if (osTab === 'audio') {
-          osTitle.textContent = 'AUDIO // SYSTEM SOUND';
-          const info = document.createElement('div'); info.textContent = 'Toggle game client audio output.';
-          const mBtn = document.createElement('button'); mBtn.type = 'button'; mBtn.className = 'os-btn';
-          mBtn.textContent = muteBtn ? muteBtn.textContent : 'Toggle Mute';
-          mBtn.addEventListener('click', () => { muteBtn?.click(); setTimeout(renderDesktop, 60); });
-          osBody.append(info, mBtn);
+        } else if (osTab === 'settings') {
+          const s = st.settings || {};
+          osTitle.textContent = `SETTINGS // CLIENT & SYSTEM${s.version ? ` (${s.version})` : ''}`;
+          const applySetting = (key, delta = 0) => {
+            wasmMod?.ccall?.('morgana_setting_action', null, ['string', 'number'], [key, delta]);
+            if (key === 'mute' && muteBtn) {
+              muteBtn.textContent = s.muted ? 'Mute' : 'Unmute';
+            }
+            setTimeout(renderDesktop, 40);
+          };
+          const addVolRow = (label, key, pct) => {
+            const r = document.createElement('div'); r.className = 'os-vol-row';
+            const l = document.createElement('span'); l.textContent = label;
+            const ctrl = document.createElement('div'); ctrl.className = 'os-vol-ctrl';
+            const m = document.createElement('button'); m.type = 'button'; m.className = 'os-btn'; m.style.minHeight = '32px'; m.style.padding = '4px 10px'; m.textContent = '-';
+            const v = document.createElement('span'); v.textContent = `${pct ?? 0}%`;
+            const p = document.createElement('button'); p.type = 'button'; p.className = 'os-btn'; p.style.minHeight = '32px'; p.style.padding = '4px 10px'; p.textContent = '+';
+            m.addEventListener('click', () => applySetting(key, -1));
+            p.addEventListener('click', () => applySetting(key, 1));
+            ctrl.append(m, v, p);
+            r.append(l, ctrl);
+            osBody.appendChild(r);
+          };
+          addVolRow('Music Volume', 'bgm', s.bgmPct);
+          addVolRow('SFX Volume', 'sfx', s.sfxPct);
+
+          const grid = document.createElement('div'); grid.className = 'os-settings-grid';
+          const addOpt = (label, onClick) => {
+            const b = document.createElement('button'); b.type = 'button'; b.className = 'os-btn'; b.textContent = label;
+            b.addEventListener('click', onClick);
+            grid.appendChild(b);
+          };
+          addOpt(s.muted ? 'Audio: Muted' : 'Audio: On', () => applySetting('mute'));
+          addOpt(s.minimap ? 'Minimap: On' : 'Minimap: Off', () => applySetting('minimap'));
+          addOpt(s.night ? 'Time: Night' : 'Time: Day', () => applySetting('night'));
+          addOpt(`Zoom: ${s.zoomLabel || 'Auto'}`, () => applySetting('zoom'));
+          addOpt(s.chatFade ? 'Chat: Fade' : 'Chat: Always', () => applySetting('chatFade'));
+          addOpt(s.autoLoot ? 'AutoLoot: On' : 'AutoLoot: Off', () => applySetting('autoLoot'));
+          addOpt(s.shake ? 'Shake: On' : 'Shake: Off', () => applySetting('shake'));
+          addOpt(s.rumble ? 'Rumble: On' : 'Rumble: Off', () => applySetting('rumble'));
+          addOpt(s.safeArea ? 'SafeArea: On' : 'SafeArea: Off', () => applySetting('safeArea'));
+          addOpt(s.autoPot > 0 ? `AutoPot: ${s.autoPot}%` : 'AutoPot: Off', () => applySetting('autoPot'));
+          addOpt(s.colorblind ? 'CB Mode: On' : 'CB Mode: Off', () => applySetting('colorblind'));
+          addOpt(s.cameraTilt === 0 ? 'Camera: Flat' : (s.cameraTilt === 1 ? 'Camera: Tilted' : 'Camera: Steep'), () => applySetting('cameraTilt'));
+          addOpt(s.crt ? 'CRT: On' : 'CRT: Off', () => applySetting('crt'));
+          addOpt(s.reducedMotion ? 'RedMotion: On' : 'RedMotion: Off', () => applySetting('reducedMotion'));
+          addOpt(s.highContrast ? 'Contrast: High' : 'Contrast: Std', () => applySetting('highContrast'));
+          addOpt(s.captions ? 'Captions: On' : 'Captions: Off', () => applySetting('captions'));
+          addOpt(touchVisible ? 'Touch: On' : 'Touch: Off', () => { touchVisible = !touchVisible; syncTouchVisibility(); renderDesktop(); });
+          if (fsSupported) {
+            const fsActive = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            addOpt(fsActive ? 'Exit Fullscreen' : 'Fullscreen', () => { fsBtn?.click(); setTimeout(renderDesktop, 120); });
+          }
+          osBody.appendChild(grid);
+
+          const loBtn = document.createElement('button'); loBtn.type = 'button'; loBtn.className = 'os-btn danger';
+          loBtn.textContent = 'Log Out';
+          loBtn.addEventListener('click', () => { closeDesktop(); logoutBtn?.click(); });
+          osBody.appendChild(loBtn);
         } else if (osTab === 'data') {
           osTitle.textContent = 'DATA // ACCOUNT & LOGOUT';
           const objectives = [

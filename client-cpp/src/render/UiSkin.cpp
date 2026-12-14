@@ -76,13 +76,13 @@ void drawFantasyPanel(
     const float aScale = std::clamp(static_cast<float>(bgA) / 255.0f, 0.0f, 1.0f);
 
     if (g_skinMode == SkinMode::Terminal) {
-        // Translucent deep-navy glass
-        SDL_SetRenderDrawColor(renderer, 4, 10, 22, scaleAlpha(95, aScale));
-        SDL_FRect shadow{r.x + 2.0f, r.y + 2.0f, r.w, r.h};
+        // Translucent deep-navy glass with soft drop shadow
+        SDL_SetRenderDrawColor(renderer, 3, 7, 16, scaleAlpha(120, aScale));
+        SDL_FRect shadow{r.x + 3.0f, r.y + 3.0f, r.w, r.h};
         SDL_RenderFillRect(renderer, &shadow);
 
         SDL_SetRenderDrawColor(renderer, g_highContrast ? 4 : 8, g_highContrast ? 10 : 20, g_highContrast ? 20 : 38,
-                               g_highContrast ? scaleAlpha(252, aScale) : scaleAlpha(bgA, 0.84f));
+                               g_highContrast ? scaleAlpha(252, aScale) : scaleAlpha(bgA, 0.86f));
         SDL_RenderFillRect(renderer, &r);
 
         // Faint horizontal terminal scanlines/grid on larger panels
@@ -96,6 +96,11 @@ void drawFantasyPanel(
             SDL_SetRenderDrawColor(renderer, 42, 205, 240, scaleAlpha(34, aScale));
             SDL_FRect hdr{r.x + 2.0f, r.y + 2.0f, std::max(0.0f, r.w - 4.0f), 3.0f};
             SDL_RenderFillRect(renderer, &hdr);
+            // Subtle warm-gold inner hairline for HD-2D x Terminal polish
+            if (!g_highContrast && r.w >= 48.0f) {
+                SDL_SetRenderDrawColor(renderer, 245, 184, 65, scaleAlpha(95, aScale));
+                SDL_RenderLine(renderer, r.x + 12.0f, r.y + 4.0f, r.x + r.w - 13.0f, r.y + 4.0f);
+            }
         }
 
         if (g_highContrast) {

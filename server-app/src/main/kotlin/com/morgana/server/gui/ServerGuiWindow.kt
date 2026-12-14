@@ -72,18 +72,39 @@ import javax.swing.text.SimpleAttributeSet
 import javax.swing.text.StyleConstants
 
 /**
+ * Lifecycle bridge for controlling the dedicated server from [ServerGuiWindow]
+ * without closing the desktop control panel.
+ */
+interface ServerLifecycle {
+    fun isRunning(): Boolean
+    fun currentInfo(): ServerGuiInfo
+    fun currentBackend(): AdminBackend?
+    fun saveWorld(): Boolean
+    fun startServer(): ServerGuiInfo
+    fun stopServer()
+    fun exitApplication()
+}
+
+/**
  * Optional native Swing desktop control panel for the dedicated server (`--gui`).
  */
 class ServerGuiWindow private constructor(
-    private val info: ServerGuiInfo,
-    private val backend: AdminBackend,
-    private val logBuffer: ServerLogBuffer,
-    private val onSave: () -> Unit,
-    private val onShutdown: () -> Unit
+    private val lifecycle: ServerLifecycle,
+    private val logBuffer: ServerLogBuffer
 ) : AutoCloseable {
 
+    private enum class LifecycleUiState {
+        RUNNING,
+        STOPPING,
+        STOPPED,
+        STARTING
+    }
+
+    @Volatile
+    private var info: ServerGuiInfo = lifecycle.currentInfo()
+
     private val closed = AtomicBoolean(false)
-    private val commands = ServerConsoleCommands(backend, onSave, onShutdown)
+    private val transitioning = AtomicBoolean(false)
     private val executor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "ServerGui-Refresh").apply { isDaemon = true }
     }
@@ -92,6 +113,11 @@ class ServerGuiWindow private constructor(
 
     // Header & KPI labels
     private lateinit var statusBadge: JLabel
+    private lateinit var portsLabel: JLabel
+    private lateinit var reloadButton: JButton
+    private lateinit var saveButton: JButton
+    private lateinit var broadcastButton: JButton
+    private lateinit var startStopButton: JButton
     private lateinit var kpiPlayers: JLabel
     private lateinit var kpiTick: JLabel
     private lateinit var kpiUptime: JLabel
@@ -145,7 +171,7 @@ class ServerGuiWindow private constructor(
 
         frame.addWindowListener(object : WindowAdapter() {
             override fun windowClosing(e: WindowEvent) {
-                confirmAndStop()
+                confirmAndExit()
             }
         })
 
@@ -171,6 +197,7 @@ class ServerGuiWindow private constructor(
 
         frame.pack()
         frame.setLocationRelativeTo(null)
+        applyLifecycleUiState(if (lifecycle.isRunning()) LifecycleUiState.RUNNING else LifecycleUiState.STOPPED)
         frame.isVisible = true
 
         refreshLogsIfNeeded()
@@ -199,7 +226,7 @@ class ServerGuiWindow private constructor(
                 font = font.deriveFont(Font.BOLD, 11f)
                 border = EmptyBorder(3, 8, 3, 8)
             }
-            val ports = JLabel(formatPortsSummary(info)).apply {
+            portsLabel = JLabel(formatPortsSummary(info)).apply {
                 isOpaque = true
                 background = BG_ELEVATED
                 foreground = FG_MUTED
@@ -208,28 +235,37 @@ class ServerGuiWindow private constructor(
             }
             add(title)
             add(statusBadge)
-            add(ports)
+            add(portsLabel)
         }
 
         val right = JPanel(FlowLayout(FlowLayout.RIGHT, 6, 0)).apply {
             isOpaque = false
-            add(actionButton("Reload Content") {
-                runAction("Reloading content...") { backend.reloadContent(ServerConsoleCommands.ACTOR) }
-            })
-            add(actionButton("Save World") {
+            reloadButton = actionButton("Reload Content") {
+                runBackendAction("Reloading content...") { it.reloadContent(ServerConsoleCommands.ACTOR) }
+            }
+            saveButton = actionButton("Save World") {
                 runAsync("Saving world...") {
-                    onSave()
-                    AdminResult(true, "Saved server state.")
+                    if (!lifecycle.isRunning()) {
+                        AdminResult(false, "Server is stopped.")
+                    } else if (lifecycle.saveWorld()) {
+                        AdminResult(true, "Saved server state.")
+                    } else {
+                        AdminResult(false, "Save failed.")
+                    }
                 }
-            })
-            add(actionButton("Broadcast") { promptBroadcast() })
+            }
+            broadcastButton = actionButton("Broadcast") { promptBroadcast() }
+            add(reloadButton)
+            add(saveButton)
+            add(broadcastButton)
             info.webSocketPort?.let { ws ->
                 add(actionButton("Open Wiki") { openUrl("http://127.0.0.1:$ws/wiki/") })
             }
             info.adminPort?.let { admin ->
                 add(actionButton("Open Admin") { openUrl("http://127.0.0.1:$admin/") })
             }
-            add(dangerButton("Stop Server") { confirmAndStop() })
+            startStopButton = dangerButton("Stop Server") { onStartStopClicked() }
+            add(startStopButton)
         }
 
         bar.add(left, BorderLayout.WEST)
@@ -285,6 +321,8 @@ class ServerGuiWindow private constructor(
             isOpaque = false
             add(JLabel("Level:").apply { foreground = FG_MUTED })
             levelCombo = JComboBox(arrayOf("ALL", "INFO", "WARN", "ERROR")).apply {
+                background = BG_ELEVATED
+                foreground = FG_BRIGHT
                 addActionListener { refreshLogsIfNeeded(force = true) }
             }
             add(levelCombo)
@@ -401,8 +439,8 @@ class ServerGuiWindow private constructor(
                 isOpaque = false
                 add(actionButton("Lift Selected") {
                     selectedSanction()?.let { s ->
-                        runAction("Lifting ${s.kind.name.lowercase()}...") {
-                            backend.lift(s.kind, s.accountName, ServerConsoleCommands.ACTOR)
+                        runBackendAction("Lifting ${s.kind.name.lowercase()}...") {
+                            it.lift(s.kind, s.accountName, ServerConsoleCommands.ACTOR)
                         }
                     }
                 })
@@ -423,8 +461,8 @@ class ServerGuiWindow private constructor(
                     selectedReport()?.let { r ->
                         val note = JOptionPane.showInputDialog(frame, "Resolution note for report #${r.id}:", "Close Report", JOptionPane.PLAIN_MESSAGE)
                             ?: return@let
-                        runAction("Closing report #${r.id}...") {
-                            backend.closeReport(r.id, note, ServerConsoleCommands.ACTOR)
+                        runBackendAction("Closing report #${r.id}...") {
+                            it.closeReport(r.id, note, ServerConsoleCommands.ACTOR)
                         }
                     }
                 })
@@ -508,14 +546,24 @@ class ServerGuiWindow private constructor(
         executor.scheduleWithFixedDelay({
             if (closed.get()) return@scheduleWithFixedDelay
             try {
-                val status = backend.status()
-                val metrics = backend.metrics()
-                val players = backend.players()
-                val accounts = backend.accounts()
-                val bans = backend.sanctions(SanctionKind.BAN)
-                val mutes = backend.sanctions(SanctionKind.MUTE)
-                val reports = backend.openReports()
-                val audit = backend.audit(null, 100)
+                val activeBackend = lifecycle.currentBackend()
+                if (activeBackend == null) {
+                    SwingUtilities.invokeLater {
+                        if (closed.get()) return@invokeLater
+                        latestOnlineCount = 0
+                        updateStoppedDashboard()
+                        refreshLogsIfNeeded()
+                    }
+                    return@scheduleWithFixedDelay
+                }
+                val status = activeBackend.status()
+                val metrics = activeBackend.metrics()
+                val players = activeBackend.players()
+                val accounts = activeBackend.accounts()
+                val bans = activeBackend.sanctions(SanctionKind.BAN)
+                val mutes = activeBackend.sanctions(SanctionKind.MUTE)
+                val reports = activeBackend.openReports()
+                val audit = activeBackend.audit(null, 100)
 
                 SwingUtilities.invokeLater {
                     if (closed.get()) return@invokeLater
@@ -527,6 +575,15 @@ class ServerGuiWindow private constructor(
                 LOG.debug("GUI refresh failed", t)
             }
         }, 0, 1, TimeUnit.SECONDS)
+    }
+
+    private fun updateStoppedDashboard() {
+        kpiPlayers.text = "0"
+        kpiTick.text = "—"
+        kpiTick.foreground = FG_MUTED
+        kpiUptime.text = "Stopped"
+        footerTick.text = "Server stopped"
+        playersModel.update(emptyList())
     }
 
     private fun updateDashboard(
@@ -618,9 +675,27 @@ class ServerGuiWindow private constructor(
         logBuffer.append("INFO", "Console", "> $raw")
         refreshLogsIfNeeded(force = true)
 
+        if (raw.equals("start", ignoreCase = true) && !lifecycle.isRunning()) {
+            startServerAsync()
+            return
+        }
+
+        val activeBackend = lifecycle.currentBackend()
+        if (activeBackend == null) {
+            logBuffer.append("WARN", "Console", "Server is stopped. Click Start Server or type 'start'.")
+            refreshLogsIfNeeded(force = true)
+            setStatus("Server is stopped.", ok = false)
+            return
+        }
+
+        val cmds = ServerConsoleCommands(
+            backend = activeBackend,
+            onSave = { lifecycle.saveWorld() },
+            onStop = { stopServerAsync() }
+        )
         CompletableFuture.runAsync({
             val out = try {
-                commands.execute(raw)
+                cmds.execute(raw)
             } catch (t: Throwable) {
                 CommandOutput(false, listOf("Command failed: ${t.message ?: t::class.simpleName}"))
             }
@@ -646,14 +721,14 @@ class ServerGuiWindow private constructor(
             ?.trim()
             ?: return
         if (msg.isNotEmpty()) {
-            runAction("Broadcasting...") { backend.broadcast(msg, ServerConsoleCommands.ACTOR) }
+            runBackendAction("Broadcasting...") { it.broadcast(msg, ServerConsoleCommands.ACTOR) }
         }
     }
 
     private fun promptKick(player: AdminPlayer) {
         val reason = JOptionPane.showInputDialog(frame, "Kick reason for ${player.name}:", "Kick Player", JOptionPane.PLAIN_MESSAGE)
             ?: return
-        runAction("Kicking ${player.name}...") { backend.kick(player.name, reason, ServerConsoleCommands.ACTOR) }
+        runBackendAction("Kicking ${player.name}...") { it.kick(player.name, reason, ServerConsoleCommands.ACTOR) }
     }
 
     private fun promptSanction(kind: SanctionKind, playerName: String) {
@@ -674,8 +749,8 @@ class ServerGuiWindow private constructor(
             setStatus("Invalid duration '$durText'. Use e.g. 30m, 12h, 7d, or perm.", ok = false)
             return
         }
-        runAction("Applying ${label.lowercase()} to $playerName...") {
-            backend.sanction(kind, playerName, millis, reasonField.text.trim(), ServerConsoleCommands.ACTOR)
+        runBackendAction("Applying ${label.lowercase()} to $playerName...") {
+            it.sanction(kind, playerName, millis, reasonField.text.trim(), ServerConsoleCommands.ACTOR)
         }
     }
 
@@ -700,7 +775,7 @@ class ServerGuiWindow private constructor(
             setStatus("Map ID, X, and Y must be integers.", ok = false)
             return
         }
-        runAction("Warping ${player.name}...") { backend.warp(player.name, mapId, x, y, ServerConsoleCommands.ACTOR) }
+        runBackendAction("Warping ${player.name}...") { it.warp(player.name, mapId, x, y, ServerConsoleCommands.ACTOR) }
     }
 
     private fun promptGive(player: AdminPlayer) {
@@ -720,8 +795,8 @@ class ServerGuiWindow private constructor(
             setStatus("Item ID and amount must be integers.", ok = false)
             return
         }
-        runAction("Giving item $itemId x$amount to ${player.name}...") {
-            backend.give(player.name, itemId, amount, ServerConsoleCommands.ACTOR)
+        runBackendAction("Giving item $itemId x$amount to ${player.name}...") {
+            it.give(player.name, itemId, amount, ServerConsoleCommands.ACTOR)
         }
     }
 
@@ -738,8 +813,8 @@ class ServerGuiWindow private constructor(
         if (ok != JOptionPane.OK_OPTION) return
         val user = userField.text.trim()
         val pass = String(passField.password)
-        runAction("Creating account $user...") {
-            backend.createAccount(user, pass, ServerConsoleCommands.ACTOR)
+        runBackendAction("Creating account $user...") {
+            it.createAccount(user, pass, ServerConsoleCommands.ACTOR)
         }
     }
 
@@ -749,8 +824,8 @@ class ServerGuiWindow private constructor(
         val ok = JOptionPane.showConfirmDialog(frame, combo, "Set Access for ${account.username}", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
         if (ok != JOptionPane.OK_OPTION) return
         val access = combo.selectedItem?.toString() ?: return
-        runAction("Setting access for ${account.username}...") {
-            backend.setAccess(account.username, access, ServerConsoleCommands.ACTOR)
+        runBackendAction("Setting access for ${account.username}...") {
+            it.setAccess(account.username, access, ServerConsoleCommands.ACTOR)
         }
     }
 
@@ -790,8 +865,11 @@ class ServerGuiWindow private constructor(
         return reportsModel.getAt(row)
     }
 
-    private fun runAction(pendingMessage: String, block: () -> AdminResult) {
-        runAsync(pendingMessage, block)
+    private fun runBackendAction(pendingMessage: String, block: (AdminBackend) -> AdminResult) {
+        runAsync(pendingMessage) {
+            val activeBackend = lifecycle.currentBackend() ?: return@runAsync AdminResult(false, "Server is stopped.")
+            block(activeBackend)
+        }
     }
 
     private fun runAsync(pendingMessage: String, block: () -> AdminResult) {
@@ -827,7 +905,16 @@ class ServerGuiWindow private constructor(
         }
     }
 
-    private fun confirmAndStop() {
+    private fun onStartStopClicked() {
+        if (transitioning.get()) return
+        if (lifecycle.isRunning()) {
+            confirmAndStopServer()
+        } else {
+            startServerAsync()
+        }
+    }
+
+    private fun confirmAndStopServer() {
         val msg = if (latestOnlineCount > 0) {
             "There are currently $latestOnlineCount player(s) online.\nSave world state and stop the server?"
         } else {
@@ -841,11 +928,153 @@ class ServerGuiWindow private constructor(
             JOptionPane.WARNING_MESSAGE
         )
         if (choice == JOptionPane.YES_OPTION) {
-            statusBadge.text = "STOPPING"
-            statusBadge.background = ACCENT_RED_BG
-            statusBadge.foreground = ACCENT_RED
-            setStatus("Stopping server...", ok = true)
-            CompletableFuture.runAsync({ onShutdown() }, executor)
+            stopServerAsync()
+        }
+    }
+
+    private fun stopServerAsync() {
+        if (!transitioning.compareAndSet(false, true)) return
+        SwingUtilities.invokeLater {
+            if (!closed.get()) {
+                applyLifecycleUiState(LifecycleUiState.STOPPING)
+                setStatus("Stopping server...", ok = true)
+            }
+        }
+        CompletableFuture.runAsync({
+            try {
+                lifecycle.stopServer()
+                logBuffer.append("INFO", "ServerGui", "Server stopped.")
+                SwingUtilities.invokeLater {
+                    if (!closed.get()) {
+                        latestOnlineCount = 0
+                        updateStoppedDashboard()
+                        refreshLogsIfNeeded(force = true)
+                        applyLifecycleUiState(LifecycleUiState.STOPPED)
+                        setStatus("Server stopped.", ok = true)
+                    }
+                }
+            } catch (t: Throwable) {
+                logBuffer.append("ERROR", "ServerGui", "Failed to stop server: ${t.message ?: t::class.simpleName}")
+                SwingUtilities.invokeLater {
+                    if (!closed.get()) {
+                        refreshLogsIfNeeded(force = true)
+                        applyLifecycleUiState(if (lifecycle.isRunning()) LifecycleUiState.RUNNING else LifecycleUiState.STOPPED)
+                        setStatus("Stop failed: ${t.message ?: t::class.simpleName}", ok = false)
+                    }
+                }
+            } finally {
+                transitioning.set(false)
+            }
+        }, executor)
+    }
+
+    private fun startServerAsync() {
+        if (!transitioning.compareAndSet(false, true)) return
+        SwingUtilities.invokeLater {
+            if (!closed.get()) {
+                applyLifecycleUiState(LifecycleUiState.STARTING)
+                setStatus("Starting server...", ok = true)
+            }
+        }
+        CompletableFuture.runAsync({
+            try {
+                val startedInfo = lifecycle.startServer()
+                info = startedInfo
+                logBuffer.append("INFO", "ServerGui", "Server started (${formatPortsSummary(startedInfo)}).")
+                SwingUtilities.invokeLater {
+                    if (!closed.get()) {
+                        frame.title = "${info.gameName} — Morgana Server (${formatPortsSummary(info)})"
+                        portsLabel.text = formatPortsSummary(info)
+                        applyLifecycleUiState(LifecycleUiState.RUNNING)
+                        refreshLogsIfNeeded(force = true)
+                        setStatus("Server started.", ok = true)
+                    }
+                }
+            } catch (t: Throwable) {
+                logBuffer.append("ERROR", "ServerGui", "Failed to start server: ${t.message ?: t::class.simpleName}")
+                SwingUtilities.invokeLater {
+                    if (!closed.get()) {
+                        refreshLogsIfNeeded(force = true)
+                        applyLifecycleUiState(if (lifecycle.isRunning()) LifecycleUiState.RUNNING else LifecycleUiState.STOPPED)
+                        setStatus("Start failed: ${t.message ?: t::class.simpleName}", ok = false)
+                    }
+                }
+            } finally {
+                transitioning.set(false)
+            }
+        }, executor)
+    }
+
+    private fun confirmAndExit() {
+        if (!lifecycle.isRunning()) {
+            CompletableFuture.runAsync({ lifecycle.exitApplication() }, executor)
+            return
+        }
+        val msg = if (latestOnlineCount > 0) {
+            "There are currently $latestOnlineCount player(s) online.\nSave world state, stop the server, and close the control panel?"
+        } else {
+            "Save world state, stop the server, and close the control panel?"
+        }
+        val choice = JOptionPane.showConfirmDialog(
+            frame,
+            msg,
+            "Close Server Control Panel",
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.WARNING_MESSAGE
+        )
+        if (choice == JOptionPane.YES_OPTION) {
+            applyLifecycleUiState(LifecycleUiState.STOPPING)
+            setStatus("Shutting down...", ok = true)
+            CompletableFuture.runAsync({ lifecycle.exitApplication() }, executor)
+        }
+    }
+
+    private fun applyLifecycleUiState(state: LifecycleUiState) {
+        val running = state == LifecycleUiState.RUNNING
+        reloadButton.isEnabled = running
+        saveButton.isEnabled = running
+        broadcastButton.isEnabled = running
+        when (state) {
+            LifecycleUiState.RUNNING -> {
+                statusBadge.text = "RUNNING"
+                statusBadge.background = ACCENT_GREEN_BG
+                statusBadge.foreground = ACCENT_GREEN
+                startStopButton.text = "Stop Server"
+                startStopButton.background = ACCENT_RED_BG
+                startStopButton.foreground = ACCENT_RED
+                startStopButton.border = BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(Color(0x7F, 0x1D, 0x1D)),
+                    EmptyBorder(5, 10, 5, 10)
+                )
+                startStopButton.isEnabled = true
+            }
+            LifecycleUiState.STOPPING -> {
+                statusBadge.text = "STOPPING"
+                statusBadge.background = BG_ELEVATED
+                statusBadge.foreground = ACCENT_AMBER
+                startStopButton.text = "Stopping..."
+                startStopButton.isEnabled = false
+            }
+            LifecycleUiState.STOPPED -> {
+                statusBadge.text = "STOPPED"
+                statusBadge.background = ACCENT_RED_BG
+                statusBadge.foreground = ACCENT_RED
+                startStopButton.text = "Start Server"
+                startStopButton.background = ACCENT_GREEN_BG
+                startStopButton.foreground = ACCENT_GREEN
+                startStopButton.border = BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(Color(0x16, 0x65, 0x34)),
+                    EmptyBorder(5, 10, 5, 10)
+                )
+                startStopButton.isEnabled = true
+            }
+            LifecycleUiState.STARTING -> {
+                statusBadge.text = "STARTING"
+                statusBadge.background = BG_ELEVATED
+                statusBadge.foreground = ACCENT_AMBER
+                startStopButton.text = "Starting..."
+                startStopButton.isEnabled = false
+            }
         }
     }
 
@@ -886,19 +1115,52 @@ class ServerGuiWindow private constructor(
         private val ACCENT_RED_BG = Color(0x3F, 0x1A, 0x1E)
 
         /**
-         * Launches the Swing server GUI window for [runtime], or returns `null` when running headless.
+         * Launches the Swing server GUI window for [lifecycle], or returns `null` when running headless.
+         */
+        fun launch(
+            lifecycle: ServerLifecycle,
+            logBuffer: ServerLogBuffer
+        ): ServerGuiWindow? {
+            if (GraphicsEnvironment.isHeadless()) {
+                LOG.warn("--gui was requested, but GraphicsEnvironment is headless; continuing without GUI window.")
+                return null
+            }
+            val window = ServerGuiWindow(lifecycle = lifecycle, logBuffer = logBuffer)
+            SwingUtilities.invokeAndWait { window.initUi() }
+            return window
+        }
+
+        /**
+         * Launches the Swing server GUI window for a single [runtime], or returns `null` when running headless.
          */
         fun launch(
             runtime: MorganaServerRuntime,
             logBuffer: ServerLogBuffer,
             onShutdown: () -> Unit
         ): ServerGuiWindow? {
-            if (GraphicsEnvironment.isHeadless()) {
-                LOG.warn("--gui was requested, but GraphicsEnvironment is headless; continuing without GUI window.")
-                return null
-            }
             val coordinator = runtime.coordinator
-            val info = ServerGuiInfo(
+            val initialInfo = infoFromRuntime(runtime)
+            val backend = CoordinatorAdminBackend(coordinator)
+            val running = AtomicBoolean(true)
+            val singleLifecycle = object : ServerLifecycle {
+                override fun isRunning(): Boolean = running.get()
+                override fun currentInfo(): ServerGuiInfo = initialInfo
+                override fun currentBackend(): AdminBackend? = if (running.get()) backend else null
+                override fun saveWorld(): Boolean = runCatching { coordinator.saveServerState() }.isSuccess
+                override fun startServer(): ServerGuiInfo = throw UnsupportedOperationException("Restart not configured.")
+                override fun stopServer() {
+                    if (running.compareAndSet(true, false)) {
+                        onShutdown()
+                    }
+                }
+                override fun exitApplication() = stopServer()
+            }
+            return launch(singleLifecycle, logBuffer)
+        }
+
+        internal fun infoFromRuntime(runtime: MorganaServerRuntime): ServerGuiInfo {
+            val coordinator = runtime.coordinator
+            return ServerGuiInfo(
                 gameName = coordinator.simulation.game.definition.name,
                 tcpPort = runtime.port,
                 webSocketPort = runtime.webSocketPort,
@@ -908,39 +1170,86 @@ class ServerGuiWindow private constructor(
                 dataDir = coordinator.dataStore.rootDir,
                 devLogin = coordinator.devTickets != null
             )
-            val backend = CoordinatorAdminBackend(coordinator)
-            val window = ServerGuiWindow(
-                info = info,
-                backend = backend,
-                logBuffer = logBuffer,
-                onSave = { coordinator.saveServerState() },
-                onShutdown = onShutdown
-            )
-            SwingUtilities.invokeAndWait { window.initUi() }
-            return window
         }
 
         private fun applyDarkThemeDefaults() {
+            UIManager.put("swing.boldMetal", java.lang.Boolean.FALSE)
             try {
-                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName())
+                UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName())
             } catch (_: Throwable) {
             }
+            val selBg = Color(0x2B, 0x45, 0x70)
             UIManager.put("Panel.background", BG_DARK)
+            UIManager.put("Panel.foreground", FG_TEXT)
             UIManager.put("Label.foreground", FG_TEXT)
-            UIManager.put("TabbedPane.background", BG_PANEL)
+            UIManager.put("Button.background", BG_ELEVATED)
+            UIManager.put("Button.foreground", FG_BRIGHT)
+            UIManager.put("Button.select", Color(0x36, 0x3F, 0x54))
+            UIManager.put("Button.focus", BORDER_COLOR)
+            UIManager.put("TabbedPane.background", BG_HEADER)
             UIManager.put("TabbedPane.foreground", FG_TEXT)
+            UIManager.put("TabbedPane.selected", BG_ELEVATED)
+            UIManager.put("TabbedPane.selectedForeground", FG_BRIGHT)
+            UIManager.put("TabbedPane.contentAreaColor", BG_DARK)
+            UIManager.put("TabbedPane.tabAreaBackground", BG_DARK)
+            UIManager.put("TabbedPane.darkShadow", BORDER_COLOR)
+            UIManager.put("TabbedPane.light", BORDER_COLOR)
+            UIManager.put("TabbedPane.highlight", BORDER_COLOR)
+            UIManager.put("TabbedPane.borderHightlightColor", BORDER_COLOR)
+            UIManager.put("TabbedPane.focus", ACCENT_BLUE)
+            UIManager.put("ComboBox.background", BG_ELEVATED)
+            UIManager.put("ComboBox.foreground", FG_BRIGHT)
+            UIManager.put("ComboBox.selectionBackground", selBg)
+            UIManager.put("ComboBox.selectionForeground", FG_BRIGHT)
+            UIManager.put("List.background", BG_ELEVATED)
+            UIManager.put("List.foreground", FG_BRIGHT)
+            UIManager.put("List.selectionBackground", selBg)
+            UIManager.put("List.selectionForeground", FG_BRIGHT)
+            UIManager.put("TextField.background", BG_ELEVATED)
+            UIManager.put("TextField.foreground", FG_BRIGHT)
+            UIManager.put("TextField.caretForeground", FG_BRIGHT)
+            UIManager.put("TextField.selectionBackground", selBg)
+            UIManager.put("TextField.selectionForeground", FG_BRIGHT)
+            UIManager.put("PasswordField.background", BG_ELEVATED)
+            UIManager.put("PasswordField.foreground", FG_BRIGHT)
+            UIManager.put("PasswordField.caretForeground", FG_BRIGHT)
+            UIManager.put("TextArea.background", BG_PANEL)
+            UIManager.put("TextArea.foreground", FG_TEXT)
+            UIManager.put("TextArea.selectionBackground", selBg)
+            UIManager.put("TextArea.selectionForeground", FG_BRIGHT)
+            UIManager.put("TextPane.background", BG_CONSOLE)
+            UIManager.put("TextPane.foreground", FG_TEXT)
+            UIManager.put("TextPane.selectionBackground", selBg)
+            UIManager.put("TextPane.selectionForeground", FG_BRIGHT)
+            UIManager.put("CheckBox.background", BG_DARK)
+            UIManager.put("CheckBox.foreground", FG_TEXT)
             UIManager.put("Table.background", BG_PANEL)
             UIManager.put("Table.foreground", FG_TEXT)
             UIManager.put("Table.gridColor", BORDER_COLOR)
-            UIManager.put("Table.selectionBackground", Color(0x2B, 0x45, 0x70))
+            UIManager.put("Table.selectionBackground", selBg)
             UIManager.put("Table.selectionForeground", FG_BRIGHT)
             UIManager.put("TableHeader.background", BG_ELEVATED)
             UIManager.put("TableHeader.foreground", FG_BRIGHT)
             UIManager.put("ScrollPane.background", BG_PANEL)
             UIManager.put("Viewport.background", BG_PANEL)
+            UIManager.put("ScrollBar.background", BG_HEADER)
+            UIManager.put("ScrollBar.track", BG_DARK)
+            UIManager.put("ScrollBar.thumb", BORDER_COLOR)
+            UIManager.put("ScrollBar.thumbHighlight", BG_ELEVATED)
+            UIManager.put("ScrollBar.thumbShadow", BG_PANEL)
+            UIManager.put("ScrollBar.thumbDarkShadow", BG_DARK)
+            UIManager.put("ProgressBar.background", BG_ELEVATED)
+            UIManager.put("ProgressBar.foreground", ACCENT_BLUE)
+            UIManager.put("ProgressBar.selectionBackground", FG_BRIGHT)
+            UIManager.put("ProgressBar.selectionForeground", BG_DARK)
+            UIManager.put("OptionPane.background", BG_DARK)
+            UIManager.put("OptionPane.foreground", FG_TEXT)
+            UIManager.put("OptionPane.messageForeground", FG_TEXT)
         }
 
         private fun actionButton(label: String, onClick: () -> Unit): JButton = JButton(label).apply {
+            isOpaque = true
+            isContentAreaFilled = true
             background = BG_ELEVATED
             foreground = FG_BRIGHT
             isFocusPainted = false
@@ -952,6 +1261,8 @@ class ServerGuiWindow private constructor(
         }
 
         private fun dangerButton(label: String, onClick: () -> Unit): JButton = JButton(label).apply {
+            isOpaque = true
+            isContentAreaFilled = true
             background = ACCENT_RED_BG
             foreground = ACCENT_RED
             isFocusPainted = false
@@ -981,6 +1292,29 @@ class ServerGuiWindow private constructor(
             fillsViewportHeight = true
             tableHeader.background = BG_ELEVATED
             tableHeader.foreground = FG_BRIGHT
+            tableHeader.defaultRenderer = object : DefaultTableCellRenderer() {
+                override fun getTableCellRendererComponent(
+                    table: JTable,
+                    value: Any?,
+                    isSelected: Boolean,
+                    hasFocus: Boolean,
+                    row: Int,
+                    column: Int
+                ): Component {
+                    val c = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column)
+                    c.background = BG_ELEVATED
+                    c.foreground = FG_BRIGHT
+                    c.font = c.font.deriveFont(Font.BOLD)
+                    if (c is JComponent) {
+                        c.isOpaque = true
+                        c.border = BorderFactory.createCompoundBorder(
+                            BorderFactory.createMatteBorder(0, 0, 1, 1, BORDER_COLOR),
+                            EmptyBorder(4, 6, 4, 6)
+                        )
+                    }
+                    return c
+                }
+            }
             setDefaultRenderer(Any::class.java, object : DefaultTableCellRenderer() {
                 override fun getTableCellRendererComponent(
                     table: JTable,

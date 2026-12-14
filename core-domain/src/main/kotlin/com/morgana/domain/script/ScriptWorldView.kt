@@ -30,7 +30,9 @@ data class ScriptPlayerSnapshot(
     /** The character's saved variables (written by `set_variable` events and `world.set_variable`). */
     val variables: Map<String, Int> = emptyMap(),
     /** Companion NPC ids travelling with the character (`world.set_companions`). */
-    val companionNpcIds: List<Int> = emptyList()
+    val companionNpcIds: List<Int> = emptyList(),
+    /** Number of human players in the character's current party (1 when solo). */
+    val partySize: Int = 1
 )
 
 /** Pixels in a tile, as scripts see the world. */

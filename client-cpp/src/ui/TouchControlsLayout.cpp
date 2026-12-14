@@ -20,6 +20,7 @@ TouchLayout computeTouchLayout(const TouchLayoutInput& in) {
 
     const float joyTop = std::max(164.0f, safeTop + 164.0f);
     out.joyArea = TouchRect{0.0f, joyTop, sw * 0.42f, std::max(0.0f, sh - joyTop)};
+    out.camJoyArea = TouchRect{sw * 0.58f, joyTop, sw * 0.42f, std::max(0.0f, sh - joyTop)};
 
     const float menuW = 58.0f;
     const float menuH = 28.0f;
@@ -154,6 +155,10 @@ bool TouchControlState::inJoyArea(const TouchLayout& layout, float x, float y) c
     return layout.joyArea.contains(x, y);
 }
 
+bool TouchControlState::inCamJoyArea(const TouchLayout& layout, float x, float y) const {
+    return layout.camJoyArea.contains(x, y);
+}
+
 void TouchControlState::startJoystick(std::int64_t fingerId, float x, float y) {
     joyActive = true;
     joyFingerId = fingerId;
@@ -194,6 +199,50 @@ void TouchControlState::resetJoystick() {
     moveY = 0.0f;
 }
 
+void TouchControlState::beginCamJoystick(std::int64_t fingerId, float x, float y) {
+    camJoyPending = true;
+    camJoyActive = false;
+    camJoyFingerId = fingerId;
+    camJoyOriginX = camLastX = x;
+    camJoyOriginY = camLastY = y;
+    camDeltaX = 0.0f;
+    camDeltaY = 0.0f;
+}
+
+void TouchControlState::updateCamJoystick(float x, float y) {
+    if (!camJoyPending && !camJoyActive) return;
+    if (camJoyPending) {
+        if (std::hypot(x - camJoyOriginX, y - camJoyOriginY) < TouchLayout::kCamJoyEngageDist) {
+            camDeltaX = 0.0f;
+            camDeltaY = 0.0f;
+            return;
+        }
+        camJoyPending = false;
+        camJoyActive = true;
+        camDeltaX = x - camJoyOriginX;
+        camDeltaY = y - camJoyOriginY;
+        camLastX = x;
+        camLastY = y;
+        return;
+    }
+    camDeltaX = x - camLastX;
+    camDeltaY = y - camLastY;
+    camLastX = x;
+    camLastY = y;
+}
+
+void TouchControlState::resetCamJoystick() {
+    camJoyPending = false;
+    camJoyActive = false;
+    camJoyFingerId = -1;
+    camJoyOriginX = 0.0f;
+    camJoyOriginY = 0.0f;
+    camLastX = 0.0f;
+    camLastY = 0.0f;
+    camDeltaX = 0.0f;
+    camDeltaY = 0.0f;
+}
+
 void TouchControlState::startAtkHold(std::int64_t fingerId, std::uint64_t nowMs) {
     atkHeld = true;
     atkFingerId = fingerId;
@@ -214,6 +263,7 @@ void TouchControlState::stopAtkHold() {
 
 void TouchControlState::resetAll() {
     resetJoystick();
+    resetCamJoystick();
     stopAtkHold();
     menuOpen = false;
     cmdWheelOpen = false;

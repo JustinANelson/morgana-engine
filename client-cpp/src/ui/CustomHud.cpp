@@ -260,6 +260,13 @@ std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& s
         const bool bottom = a == "bottom_left" || a == "bottom" || a == "bottom_right";
         layout.x = left ? panel.x : right ? screenW - layout.w - panel.x : (screenW - layout.w) * 0.5f + panel.x;
         layout.y = top ? panel.y : bottom ? screenH - layout.h - panel.y : (screenH - layout.h) * 0.5f - panel.y;
+        const bool portraitTouch = touch && screenH > screenW && screenW < 600.0f;
+        if (portraitTouch && a == "bottom_right" && panel.x >= 180.0f) {
+            // Portrait phones: keep the arc row (Rewrite / Burst / Heal+ / Items) above the right-hand
+            // thumb cluster rather than under the bottom-left movement joystick.
+            layout.x = screenW - layout.w - 10.0f;
+            layout.y = screenH - layout.h - 216.0f;
+        }
         if (a == "unit_frame") {
             layout.x = unitFrame.x + panel.x;
             layout.y = unitFrameY + panel.y;

@@ -1018,6 +1018,7 @@ object LuakSandbox {
         val companions = LuaValue.tableOf()
         p.companionNpcIds.forEachIndexed { i, id -> companions.set(i + 1, LuaValue.valueOf(id)) }
         t.set("companions", companions)
+        t.set("party_size", LuaValue.valueOf(p.partySize))
 
         val attrs = LuaValue.tableOf()
         for ((k, v) in p.attributes) {

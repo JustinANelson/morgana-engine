@@ -83,12 +83,15 @@ struct RenderWorldExtras {
     int focusZLevel = 0;
     /** Camera tilt, 0 (flat, top-down) to 1 (strong): the ground is drawn as a plane leaning away, characters stay upright. */
     float tilt = 0.0f;
+    /** Camera yaw in radians around the focus (0 = North at top). */
+    float cameraYawRad = 0.0f;
     /** Phones: the tilted view's off-screen pictures are kept smaller (less far ground is drawn) to save fill rate. */
     bool lowQuality = false;
     /** Names of others shown within this many tiles of the focus (game.json `ui.nameRangeTiles`); 0 = every name. */
     int nameRangeTiles = 0;
     bool colorblindPalette = false;
     bool highContrast = false;
+    bool reducedMotion = false;
 };
 
 
@@ -227,6 +230,11 @@ private:
      */
     void drawCastShadows(SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj, float camX,
                          float camY, float scale, int fw, int fh, std::uint64_t nowMs);
+    void drawSunbeams(SDL_Renderer* renderer, const world::MapDefinition& map, float w, float h, std::uint64_t nowMs,
+                      float daylight, bool reducedMotion) const;
+    void drawDioramaFocus(SDL_Renderer* renderer, const world::MapDefinition& map, float w, float h) const;
+    void drawForegroundParallaxMotes(SDL_Renderer* renderer, const world::MapDefinition& map, float camX, float camY,
+                                     float w, float h, std::uint64_t nowMs, float daylight, bool reducedMotion) const;
 
     /** The map's own ambient particles (`motes`) over a [w] x [h] screen, [px] screen pixels to a world pixel; false if it has none. */
     bool drawMapMotes(SDL_Renderer* renderer, const world::MapDefinition& map, float w, float h, std::uint64_t nowMs, float px);
@@ -248,7 +256,8 @@ private:
     SDL_Texture* getOrComposeEntityFrame(
         const world::SpriteProfile& profile,
         const RenderEntity& entity,
-        int column
+        int column,
+        protocol::Direction cardinalDir
     );
 
     assets::AssetStore& assets_;
@@ -276,6 +285,7 @@ private:
      */
     std::vector<int> propId_;
     std::vector<bool> propIsLarge_;         // indexed by propId: true if width >= 4 or height >= 4
+    std::vector<float> propCenterX_;        // mean (x + 0.5f) per propId for cohesive billboarding
     std::unordered_map<int, float> propFade_; // props now (or still) see-through: id -> alpha, 1 opaque
     std::unordered_map<int, float> cellFade_; // per-cell fade alpha for large props (key: y * width + x)
     std::uint64_t propFadeMs_ = 0;

@@ -73,9 +73,11 @@ struct TouchLayout {
     static constexpr float kJoyKnobRadius = 26.0f;
     static constexpr float kJoyMaxRadius = 40.0f;
     static constexpr float kJoyDeadzone = 0.18f;
+    static constexpr float kCamJoyEngageDist = 10.0f;
     static constexpr std::uint64_t kAtkRepeatMs = 360ULL;
 
     TouchRect joyArea{};
+    TouchRect camJoyArea{};
     TouchRect menuBtn{};
     TouchCircle atk{};
     std::array<TouchCircle, 5> skills{};
@@ -119,6 +121,16 @@ struct TouchControlState {
     float moveX = 0.0f;
     float moveY = 0.0f;
 
+    bool camJoyPending = false;
+    bool camJoyActive = false;
+    std::int64_t camJoyFingerId = -1;
+    float camJoyOriginX = 0.0f;
+    float camJoyOriginY = 0.0f;
+    float camLastX = 0.0f;
+    float camLastY = 0.0f;
+    float camDeltaX = 0.0f;
+    float camDeltaY = 0.0f;
+
     bool atkHeld = false;
     std::int64_t atkFingerId = -1;
     std::uint64_t nextAtkRepeatMs = 0;
@@ -128,10 +140,15 @@ struct TouchControlState {
 
     TouchButtonId hitTestButton(const TouchLayout& layout, float x, float y) const;
     bool inJoyArea(const TouchLayout& layout, float x, float y) const;
+    bool inCamJoyArea(const TouchLayout& layout, float x, float y) const;
 
     void startJoystick(std::int64_t fingerId, float x, float y);
     void updateJoystick(float x, float y);
     void resetJoystick();
+
+    void beginCamJoystick(std::int64_t fingerId, float x, float y);
+    void updateCamJoystick(float x, float y);
+    void resetCamJoystick();
 
     void startAtkHold(std::int64_t fingerId, std::uint64_t nowMs);
     bool shouldRepeatAttack(std::uint64_t nowMs);

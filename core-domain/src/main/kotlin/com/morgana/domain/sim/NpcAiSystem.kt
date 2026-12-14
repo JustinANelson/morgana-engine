@@ -306,13 +306,14 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
                         }
 
                         if (spellToCast.isHealing || spellToCast.targetType == SpellTargetType.SELF) {
-                            val healAmount = game.spellOutput(
+                            val rawHeal = game.spellOutput(
                                 caster = npcAttrs,
                                 target = npcAttrs,
                                 basePower = spellToCast.basePower.toLong(),
                                 scales = spellToCast.scales,
                                 heals = true
                             ).toInt().coerceAtLeast(1)
+                            val healAmount = (rawHeal * (variant?.attackPercent ?: 100) / 100).coerceAtLeast(1)
                             val newHp = (curNpcLife + healAmount).coerceAtMost(maxNpcLife)
                             npc = npc.copy(
                                 vitals = npc.vitals + (lifeId to (npc.vitals[lifeId]?.copy(cur = newHp) ?: VitalState(newHp, maxNpcLife))),
@@ -366,13 +367,15 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
                             npcList[idx] = npc
 
                             val playerAttrs = targetPlayer.effectiveAttributes(game, items)
-                            val spellDmg = actionDefence(targetPlayer, npc.tileX, npc.tileY, game.spellOutput(
+                            val rawSpellDmg = game.spellOutput(
                                 caster = npcAttrs,
                                 target = playerAttrs,
                                 basePower = spellToCast.basePower.toLong(),
                                 scales = spellToCast.scales,
                                 heals = false
-                            ).toInt().coerceAtLeast(1), out)
+                            ).toInt().coerceAtLeast(1)
+                            val scaledSpellDmg = (rawSpellDmg * (variant?.attackPercent ?: 100) / 100).coerceAtLeast(1)
+                            val spellDmg = actionDefence(targetPlayer, npc.tileX, npc.tileY, scaledSpellDmg, out)
 
                             if (spellToCast.targetType == SpellTargetType.DIRECTIONAL_PROJECTILE && modules.isEnabled(OptionalModule.PROJECTILES)) {
                                 val proj = MapProjectile(

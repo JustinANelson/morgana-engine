@@ -248,6 +248,33 @@ static void testTiltProjection() {
     // Above the horizon there is no ground.
     float hx, hy;
     assert(!p.unproject(640.0f, -5000.0f, hx, hy));
+
+    // Yaw rotation: pivot stays put, project/unproject round-trips, depth scaling & face culling follow yaw.
+    constexpr float kPi = 3.14159265359f;
+    for (float yaw : {0.0f, kPi * 0.25f, kPi * 0.5f, kPi, -kPi * 0.5f}) {
+        p.setYaw(yaw);
+        float px = 0.0f, py = 0.0f;
+        p.project(p.flatPivotX, p.flatPivotY, px, py);
+        assert(std::fabs(px - p.screenPivotX) < 0.01f && std::fabs(py - p.screenPivotY) < 0.01f);
+
+        for (float ox : {-300.0f, 0.0f, 250.0f}) {
+            for (float oy : {-400.0f, 0.0f, 220.0f}) {
+                float sx = 0.0f, sy = 0.0f, rx = 0.0f, ry = 0.0f;
+                p.project(p.flatPivotX + ox, p.flatPivotY + oy, sx, sy);
+                assert(p.unproject(sx, sy, rx, ry));
+                assert(std::fabs(rx - (p.flatPivotX + ox)) < 0.1f && std::fabs(ry - (p.flatPivotY + oy)) < 0.1f);
+            }
+        }
+        // Moving ahead along (sinY, -cosY) shrinks scale (< 1); moving behind grows scale (> 1).
+        assert(p.scaleAt(p.flatPivotX + p.sinY * 300.0f, p.flatPivotY - p.cosY * 300.0f) < 1.0f);
+        assert(p.scaleAt(p.flatPivotX - p.sinY * 200.0f, p.flatPivotY + p.cosY * 200.0f) > 1.0f);
+    }
+    p.setYaw(0.0f);
+    assert(p.faceVisible(p.flatPivotX, p.flatPivotY, 0.0f, 1.0f));
+    assert(!p.faceVisible(p.flatPivotX, p.flatPivotY, 0.0f, -1.0f));
+    p.setYaw(kPi);
+    assert(!p.faceVisible(p.flatPivotX, p.flatPivotY, 0.0f, 1.0f));
+    assert(p.faceVisible(p.flatPivotX, p.flatPivotY, 0.0f, -1.0f));
 }
 
 static void testStandingProps() {
@@ -2315,6 +2342,21 @@ static void testTouchControlsLayout() {
     st.menuOpen = true;
     st.resetAll();
     assert(!st.joyActive && !st.atkHeld && !st.menuOpen && st.moveX == 0.0f && st.moveY == 0.0f);
+
+    // 6. Right-side 1:1 swipe camera engages only on drag >= kCamJoyEngageDist and emits per-step deltas.
+    assert(st.inCamJoyArea(lay, 600.0f, 240.0f));
+    assert(!st.inCamJoyArea(lay, 100.0f, 240.0f));
+    st.beginCamJoystick(3, 600.0f, 240.0f);
+    assert(st.camJoyPending && !st.camJoyActive);
+    st.updateCamJoystick(605.0f, 240.0f); // 5px < 10px engage threshold
+    assert(st.camJoyPending && !st.camJoyActive && st.camDeltaX == 0.0f && st.camDeltaY == 0.0f);
+    st.updateCamJoystick(620.0f, 245.0f); // engages -> delta from origin (20, 5)
+    assert(!st.camJoyPending && st.camJoyActive);
+    assert(std::abs(st.camDeltaX - 20.0f) < 0.01f && std::abs(st.camDeltaY - 5.0f) < 0.01f);
+    st.updateCamJoystick(632.0f, 242.0f); // next step delta (12, -3)
+    assert(std::abs(st.camDeltaX - 12.0f) < 0.01f && std::abs(st.camDeltaY + 3.0f) < 0.01f);
+    st.resetCamJoystick();
+    assert(!st.camJoyPending && !st.camJoyActive && st.camDeltaX == 0.0f && st.camDeltaY == 0.0f);
 }
 
 static void testClientWatchdog() {

@@ -1,6 +1,10 @@
 package com.morgana.server
 
+import com.morgana.server.admin.AdminBackend
+import com.morgana.server.admin.CoordinatorAdminBackend
+import com.morgana.server.gui.ServerGuiInfo
 import com.morgana.server.gui.ServerGuiWindow
+import com.morgana.server.gui.ServerLifecycle
 import com.morgana.server.gui.ServerLogBuffer
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -132,7 +136,7 @@ fun main(args: Array<String>) {
     val logBuffer = if (opts.gui) ServerLogBuffer() else null
     val logAppender = logBuffer?.attachToLogback()
 
-    val runtime = MorganaServerRuntime.start(
+    fun startRuntime(): MorganaServerRuntime = MorganaServerRuntime.start(
         dataDir = opts.dataDir,
         port = opts.port,
         gameDir = resolvedGameDir,
@@ -143,24 +147,75 @@ fun main(args: Array<String>) {
         adminPort = opts.adminPort
     )
 
+    val initialRuntime = startRuntime()
     val shutdownLatch = CountDownLatch(1)
-    val stopped = AtomicBoolean(false)
-    var guiWindow: ServerGuiWindow? = null
-
-    val shutdown = {
-        if (stopped.compareAndSet(false, true)) {
-            runCatching { guiWindow?.close() }
-            runCatching { runtime.close() }
-            runCatching { logAppender?.close() }
-            shutdownLatch.countDown()
-        }
-    }
+    val exited = AtomicBoolean(false)
 
     if (logBuffer != null) {
-        guiWindow = ServerGuiWindow.launch(runtime, logBuffer, shutdown)
+        val lifecycleLock = Any()
+        var activeRuntime: MorganaServerRuntime? = initialRuntime
+        var activeBackend: AdminBackend? = CoordinatorAdminBackend(initialRuntime.coordinator)
+        var activeInfo: ServerGuiInfo = ServerGuiWindow.infoFromRuntime(initialRuntime)
+        var guiWindow: ServerGuiWindow? = null
+
+        val lifecycle = object : ServerLifecycle {
+            override fun isRunning(): Boolean = synchronized(lifecycleLock) { activeRuntime != null }
+
+            override fun currentInfo(): ServerGuiInfo = synchronized(lifecycleLock) { activeInfo }
+
+            override fun currentBackend(): AdminBackend? = synchronized(lifecycleLock) { activeBackend }
+
+            override fun saveWorld(): Boolean = synchronized(lifecycleLock) {
+                val rt = activeRuntime ?: return@synchronized false
+                rt.coordinator.saveServerState()
+                true
+            }
+
+            override fun startServer(): ServerGuiInfo = synchronized(lifecycleLock) {
+                if (activeRuntime != null) return@synchronized activeInfo
+                val started = startRuntime()
+                activeRuntime = started
+                activeBackend = CoordinatorAdminBackend(started.coordinator)
+                activeInfo = ServerGuiWindow.infoFromRuntime(started)
+                activeInfo
+            }
+
+            override fun stopServer() = synchronized(lifecycleLock) {
+                val rt = activeRuntime ?: return@synchronized
+                activeRuntime = null
+                activeBackend = null
+                rt.close()
+            }
+
+            override fun exitApplication() {
+                if (!exited.compareAndSet(false, true)) return
+                runCatching { guiWindow?.close() }
+                synchronized(lifecycleLock) {
+                    val rt = activeRuntime
+                    activeRuntime = null
+                    activeBackend = null
+                    runCatching { rt?.close() }
+                }
+                runCatching { logAppender?.close() }
+                shutdownLatch.countDown()
+            }
+        }
+
+        guiWindow = ServerGuiWindow.launch(lifecycle, logBuffer)
+        Runtime.getRuntime().addShutdownHook(Thread { lifecycle.exitApplication() })
+        if (guiWindow == null) {
+            // Headless fallback: keep running until process signal.
+        }
+    } else {
+        val shutdown = {
+            if (exited.compareAndSet(false, true)) {
+                runCatching { initialRuntime.close() }
+                shutdownLatch.countDown()
+            }
+        }
+        Runtime.getRuntime().addShutdownHook(Thread { shutdown() })
     }
 
-    Runtime.getRuntime().addShutdownHook(Thread { shutdown() })
     shutdownLatch.await()
 }
 

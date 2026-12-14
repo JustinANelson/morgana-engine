@@ -1306,7 +1306,8 @@ class WorldSimulation(
                 pixelX = (p.position.pixelX + com.morgana.domain.script.PIXELS_PER_TILE / 2).toInt(),
                 pixelY = (p.position.pixelY + com.morgana.domain.script.PIXELS_PER_TILE / 2).toInt(),
                 variables = p.variables,
-                companionNpcIds = p.companionNpcIds
+                companionNpcIds = p.companionNpcIds,
+                partySize = p.partyId?.let { parties[it]?.memberCharacterIds?.size } ?: 1
             )
         }
 
