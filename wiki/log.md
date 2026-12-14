@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-12-14
+
+* **Update** - **ADR 0019: farming on world objects** (owner; [ADR 0019](/decisions/0019_farming_on_world_objects.md) (new), [ADR 0015](/decisions/0015_plots_crops_and_housing_plan.md)): revises ADR 0015 step B for a farming game now being built. Crops become a `crops` content collection; each farmed tile is one non-blocking world object tagged `soil` whose `data` holds the crop, banked growth and watered-until tick; growth is derived from the tick (no per-tick cost, grows while offline) and the client derives the stage the same way; homestead lots are territory claims. Also records that the C++ client still draws world objects as placeholder boxes (first work item). `docs/FARMING_AND_HOUSING.md` section B is marked superseded. No code yet.
+
+* **Issue** - **Content tool arguments split on every space** ([content args split on spaces](/issues/content_args_split_on_spaces.md) (new)): `-PcontentArgs` is split on single spaces with no quoting, so `newGame --name 'My Game'` creates a game named `'My`. Recorded with a workaround and a suggested fix; not fixed.
+
 ## 2026-12-12
 
 * **Fix** - **Raised characters fall off edges; whole-prop see-through fade** (`core-domain`, `client-cpp`):

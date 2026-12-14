@@ -152,6 +152,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [ADR 0016: Map Instancing for Co-op Roguelike Runs](/decisions/0016_map_instancing_and_coop_roguelikes.md) - Instanced maps become private per-party copies with reserved map ids, as the first step toward hub-and-dungeon co-op roguelikes.
 * [ADR 0017: White River Online and Its Action-Combat Path](/decisions/0017_white_river_online.md) - White River Online is an original sandbox ORPG built as a game folder; action combat arrives as a new CombatModule, prototyped in Lua, and the tick rate stays at 20 TPS.
 * [ADR 0018: Core, Systems, Templates and Plugins](/decisions/0018_core_systems_plugins_templates_terminology.md) - The engine's four layers: Core (every game), Systems (switchable features, grouped by genre tags), Templates (starting games that switch systems) and Plugins (sandboxed Lua that overrides how systems work in one game).
+* [ADR 0019: Farming on World Objects](/decisions/0019_farming_on_world_objects.md) - Revises ADR 0015 step B: crops become a content collection whose growth state lives on one world object per farmed tile, derived from the tick, instead of persisted growing resource nodes.
 
 ## Playbooks
 
@@ -188,6 +189,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 
 ## Known Issues
 
+* [Content Tool Arguments Are Split on Every Space](/issues/content_args_split_on_spaces.md) - The Gradle content tasks split -PcontentArgs on single spaces with no quoting, so newGame --name 'My Game' names the game 'My and any argument containing a space breaks.
 * [F1 Editors Cannot Author Everything a Game Needs](/issues/f1_editor_authoring_gaps.md) - Parts of a game that exist only as JSON today: game.json, classes, floor recipes and scaling, action skills and weapon sets, server.json modules. A full roguelike (or any game) still needs a text editor for these.
 * [ServerNoticeAndCooldownTest Fails Intermittently Under Load](/issues/flaky_cooldown_notice_test.md) - client-core's ServerNoticeAndCooldownTest ('the server's exact cooldown replaces the estimate') failed twice in a full gradlew check run alongside heavy tasks and passed on every rerun, so it looks timing-sensitive.
 * [Gameplay Numbers Still Hard-Coded in the Engine](/issues/hardcoded_gameplay_constants.md) - Constants in core-domain that a game designer might want to change but that still need a code change: the action-combat combo grace, social list limits and a few internal timings. Most of the first audit is fixed.

@@ -25,6 +25,8 @@ The plan came from building a farming-village game on the engine with content al
 * **Protocol forward compatibility.** Unknown packets decode to an ignorable `Unknown`, `PROTOCOL_VERSION` is bumped for breaking changes, and the client sends a capability list at login so a server only sends what it understands.
 
 ## B. Plots and crops: planned (medium)
+> **Superseded 2026-12-14 by [ADR 0019](../wiki/decisions/0019_farming_on_world_objects.md).** World state and territory now exist, so crops become a `crops` content collection whose growth lives on one world object per farmed tile (derived from the tick, also on the client), and homestead lots are territory claims. The section below is kept for history.
+
 **Crops are growing resource nodes**, not a parallel system.
 * `ResourceDefinition` gains an optional `growth` block: `stages[] { name, durationTicks, tileset, srcTileX, srcTileY }` (the last stage is ripe), `needsWater`, `witherAfterTicks` (0 = never), `regrowToStage`, `seasons[]` (empty = all year).
 * New `plot` tile attribute (`tillable`, `ownerOnly`) marks where a seed can be planted; new `ItemType.SEED` (with `plantsResourceId`) and `ToolType.WATERING_CAN` / `HOE`.

@@ -11,7 +11,7 @@ stale_after: 2027-05-07T00:00:00Z
 
 # ADR 0015: Plots, Crops, Owned Homes and the World Clock
 
-**Status**: Accepted on 2026-11-08; revised after a design review the same day. The world clock (step 1) and both prerequisites (world epoch persistence, protocol forward compatibility) are built; steps 2 and 3 are planned in their revised form. Full design: [`docs/FARMING_AND_HOUSING.md`](../../docs/FARMING_AND_HOUSING.md).
+**Status**: Accepted on 2026-11-08; revised after a design review the same day. The world clock (step 1) and both prerequisites (world epoch persistence, protocol forward compatibility) are built; steps 2 and 3 are planned in their revised form. **Step 2 (plots and crops) is superseded by [ADR 0019](/decisions/0019_farming_on_world_objects.md)** (2026-12-14): crops are a content collection whose state lives on world objects, not persisted resource nodes. Full design: [`docs/FARMING_AND_HOUSING.md`](../../docs/FARMING_AND_HOUSING.md).
 
 **Context** (the plan stands for any farming game): building a farming-village realm with content alone gave a playable shared farming village
 but exposed three engine gaps: crops cannot be planted (resource nodes are fixed tiles with a shared regrow timer), houses cannot be
