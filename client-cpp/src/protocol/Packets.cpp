@@ -671,6 +671,12 @@ ServerPacket decodeServerJson(const std::string& payload) {
         w.tileX = jw.value("tileX", 0);
         w.tileY = jw.value("tileY", 0);
         w.hp = jw.value("hp", 0);
+        if (jw.contains("createdAtTick") && jw["createdAtTick"].is_number_integer()) w.createdAtTick = jw["createdAtTick"].get<long long>();
+        if (jw.contains("data") && jw["data"].is_object()) {
+            for (const auto& [key, value] : jw["data"].items()) {
+                if (value.is_string()) w.data[key] = value.get<std::string>();
+            }
+        }
         return w;
     };
 

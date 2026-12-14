@@ -172,6 +172,25 @@ interface WorldObjectInteraction {
     ): Boolean = false
 }
 
+/**
+ * A system with a say in who may work a tile: change what grows or stands on it without building anything (planting, harvesting).
+ * Territory refuses a tile inside a claim to anyone who may not build there. Placing an object is a [WorldObjectGate]'s business.
+ */
+interface TileWorkGate {
+    /** Why [characterId] may not work the tile (fit to show them), or null to allow it. The first refusal wins. */
+    fun workRefusal(sim: WorldSimulation, characterId: String, mapId: Int, tileX: Int, tileY: Int): String?
+}
+
+/**
+ * A system that does something when a character interacts with bare ground: the tile in front holds no world object and no
+ * attribute that has a use of its own (a door, a resource, a shop). Asked before a nearby person is talked to, so a hoe tills
+ * beside a villager. Tilling is the first use.
+ */
+interface GroundInteraction {
+    /** Carries out the use and returns true, or returns false to leave it to the next system and then to the usual fallbacks. */
+    fun interactGround(sim: WorldSimulation, player: CharacterState, mapId: Int, tileX: Int, tileY: Int, out: MutableList<WorldSimulationEvent>): Boolean
+}
+
 /** A system that gives some items a use of their own (a pet item adopts its pet instead of being eaten). */
 interface ItemUseHandler {
     /** Carries out the use of [item] from bag slot [slotIndex] and returns true, or returns false to let the item be used normally. */
@@ -219,6 +238,13 @@ internal fun WorldSimulation.pluginRunning(plugin: ScriptPluginManifest): Boolea
     plugin.requires.all { modules.isEnabled(it) } && !scripts.isModuleDisabled(plugin.moduleId)
 
 /** Whether [system] takes part in the seams right now (see [GameSystem]). */
+/** Why [characterId] may not work a tile ([TileWorkGate]), or null when every system that is on allows it. */
+fun WorldSimulation.tileWorkRefusal(characterId: String, mapId: Int, tileX: Int, tileY: Int): String? =
+    tileWorkGates.firstNotNullOfOrNull { if (isOn(it)) it.workRefusal(this, characterId, mapId, tileX, tileY) else null }
+
+internal fun WorldSimulation.runGroundInteraction(player: CharacterState, mapId: Int, tileX: Int, tileY: Int, out: MutableList<WorldSimulationEvent>): Boolean =
+    groundInteractions.any { isOn(it) && it.interactGround(this, player, mapId, tileX, tileY, out) }
+
 internal fun WorldSimulation.isOn(system: Any): Boolean = system !is GameSystem || systemOn(system.key)
 
 /** One row of the unified system list: what a system is, whether it is on and why not. */

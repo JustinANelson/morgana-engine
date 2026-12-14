@@ -12,6 +12,7 @@
 #include "render/TiltProjection.hpp"
 #include "state/WorldState.hpp"
 #include "world/MapData.hpp"
+#include "world/WorldObjectSprites.hpp"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -92,6 +93,10 @@ struct RenderWorldExtras {
     bool colorblindPalette = false;
     bool highContrast = false;
     bool reducedMotion = false;
+    /** How world objects look (kind sprites, crop stages); null draws every object as a placeholder box. */
+    const world::WorldObjectSprites* objectSprites = nullptr;
+    /** The server's world tick now, for crop stages. */
+    long long worldTick = 0;
 };
 
 

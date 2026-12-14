@@ -27,6 +27,7 @@ import com.morgana.domain.spatial.TileCoord
  *
  * Rules, all from `game.json` `territory`:
  * - **Who may build**: inside a claim, only its owner, for a guild claim the guild's members, and anyone the owner allows (`/claim allow`).
+ *   The same people are the only ones who may work its tiles (plant and harvest crops, [com.morgana.domain.sim.TileWorkGate]).
  * - **Claims keep apart**: a new claim needs `radius + radius + minClaimSpacingTiles` between its centre and every other claim's.
  * - **How much**: a claim holds at most `maxPieces` objects at its level; a character or guild holds at most `maxPerOwner` claims of a kind.
  * - **Keep clear**: nothing is placed within `noBuildRadiusTiles` of a resource node or a monster spawn tile.
@@ -36,7 +37,7 @@ import com.morgana.domain.spatial.TileCoord
  * What the GDD of a particular game adds (upkeep, decay, weekly wipes, raids, siege damage) is built from the same parts: schedules, Lua
  * hooks (`register.schedule`, `register.object_gate`) and the claim data (`data` on the claim object).
  */
-object TerritorySystem : WorldObjectGate, com.morgana.domain.sim.StanceForcer, com.morgana.domain.sim.WorldObjectDamageGate, CombatArbiter, ScheduleHandler, ChatCommandHandler, GameSystem {
+object TerritorySystem : WorldObjectGate, com.morgana.domain.sim.TileWorkGate, com.morgana.domain.sim.StanceForcer, com.morgana.domain.sim.WorldObjectDamageGate, CombatArbiter, ScheduleHandler, ChatCommandHandler, GameSystem {
     override val key: String = OptionalModule.TERRITORY.configKey
 
     private const val KEY_LEVEL = "level"
@@ -141,6 +142,15 @@ object TerritorySystem : WorldObjectGate, com.morgana.domain.sim.StanceForcer, c
         val limit = kindOf(sim, claim)?.level(levelOf(claim))?.maxPieces ?: return null
         if (piecesIn(sim, claim) >= limit) return "This claim cannot hold anything more."
         return null
+    }
+
+    // ---- working the land (TileWorkGate) ---------------------------------------------------------------------------------------
+
+    override fun workRefusal(sim: WorldSimulation, characterId: String, mapId: Int, tileX: Int, tileY: Int): String? {
+        val claim = claimAt(sim, mapId, tileX, tileY) ?: return null
+        if (mayBuildIn(sim, claim, characterId)) return null
+        val owner = claim.ownerCharacterId?.let { sim.players[it]?.name }
+        return if (owner != null) "That land belongs to $owner." else "That land is claimed."
     }
 
     private fun nearResourceOrSpawn(sim: WorldSimulation, mapId: Int, x: Int, y: Int, radius: Int): Boolean {

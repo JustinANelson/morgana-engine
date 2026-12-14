@@ -105,6 +105,7 @@ add_library(morgana_core STATIC
     src/ui/PluginWindowLayout.cpp
     src/ui/TouchControlsLayout.cpp
     src/world/MapData.cpp
+    src/world/WorldObjectSprites.cpp
 )
 target_include_directories(morgana_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(morgana_core PUBLIC nlohmann_json::nlohmann_json)

@@ -3,6 +3,7 @@
 #include <array>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <variant>
@@ -236,6 +237,10 @@ struct WorldObject {
     int tileX = 0;
     int tileY = 0;
     int hp = 0;
+    /** The world tick it was placed on. */
+    long long createdAtTick = 0;
+    /** What a system keeps on it (a crop and its stage ticks on farm soil). */
+    std::map<std::string, std::string> data;
 };
 
 struct ShopBuybackEntry {

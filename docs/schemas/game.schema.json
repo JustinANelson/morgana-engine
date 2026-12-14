@@ -455,6 +455,16 @@
                         }
                     ]
                 },
+                "farming": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.FarmingDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "combatStance": {
                     "anyOf": [
                         {
@@ -2889,6 +2899,166 @@
                     "type": "integer"
                 },
                 "maxPieces": {
+                    "type": "integer"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.FarmingDefinition": {
+            "type": "object",
+            "properties": {
+                "soilKind": {
+                    "type": "string"
+                },
+                "tillToolItemIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "waterToolItemIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "tillableMapIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "tillableTileTags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "wateredForTicks": {
+                    "type": "integer"
+                },
+                "anyoneMayWater": {
+                    "type": "boolean"
+                },
+                "crops": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.CropDefinition"
+                    }
+                }
+            },
+            "required": [
+                "soilKind"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.CropDefinition": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "seedItemId": {
+                    "type": "integer"
+                },
+                "produceItemId": {
+                    "type": "integer"
+                },
+                "minYield": {
+                    "type": "integer"
+                },
+                "maxYield": {
+                    "type": "integer"
+                },
+                "stages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.CropStage"
+                    }
+                },
+                "seasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "outOfSeason": {
+                    "type": "string",
+                    "enum": [
+                        "wither",
+                        "ignore"
+                    ]
+                },
+                "waterGrowthPercent": {
+                    "type": "integer"
+                },
+                "needsWater": {
+                    "type": "boolean"
+                },
+                "witherAfterTicks": {
+                    "type": "integer"
+                },
+                "regrowToStage": {
+                    "type": "integer"
+                },
+                "xpReward": {
+                    "type": "integer"
+                },
+                "witheredSprite": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.TileSprite"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "id",
+                "seedItemId",
+                "produceItemId",
+                "stages"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.CropStage": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "durationTicks": {
+                    "type": "integer"
+                },
+                "tilesetId": {
+                    "type": "integer"
+                },
+                "tileX": {
+                    "type": "integer"
+                },
+                "tileY": {
+                    "type": "integer"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.TileSprite": {
+            "type": "object",
+            "properties": {
+                "tilesetId": {
+                    "type": "integer"
+                },
+                "tileX": {
+                    "type": "integer"
+                },
+                "tileY": {
                     "type": "integer"
                 }
             },

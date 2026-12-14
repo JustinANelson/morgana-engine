@@ -1,0 +1,71 @@
+#pragma once
+
+#include "protocol/Packets.hpp"
+#include "world/MapData.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace morgana::world {
+
+/**
+ * The server's world tick (`effectiveWorldTick`) between the packets that carry it: the last tick heard, moved on at the server's
+ * 20 ticks a second. Snapshots and pongs re-sync it.
+ */
+struct ServerTickEstimate {
+    static constexpr std::uint64_t kMsPerTick = 50;
+    long long tick = 0;
+    std::uint64_t atMs = 0;
+    bool known = false;
+
+    void observe(long long serverTick, std::uint64_t nowMs) {
+        tick = serverTick;
+        atMs = nowMs;
+        known = true;
+    }
+
+    long long at(std::uint64_t nowMs) const {
+        if (!known) return 0;
+        return tick + static_cast<long long>((nowMs >= atMs ? nowMs - atMs : 0) / kMsPerTick);
+    }
+};
+
+/** What to draw for one world object: its tiles bottom first (soil, then the crop on it), and whether it shows as watered. */
+struct WorldObjectLook {
+    std::vector<TileRef> layers;
+    bool watered = false;
+};
+
+/**
+ * How world objects look, read from the game definition the server sends at login (`worldObjects.kinds` sprites and the
+ * `farming` crops, ADR 0019). A kind draws its tileset sprite when `spriteTilesetId` is above 0. Soil holding a crop also
+ * draws the crop's current stage, picked from the stage start ticks the server keeps in the object's data (`stages`,
+ * `witherAt`), so a stage turning over needs no packet. Pure, no SDL, so it is unit-tested.
+ */
+class WorldObjectSprites {
+public:
+    void load(const nlohmann::json& gameDefinition);
+
+    /** The look of [obj] at world tick [tick] (the server's `effectiveWorldTick`); no layers means "draw the placeholder box". */
+    WorldObjectLook lookOf(const protocol::WorldObject& obj, long long tick) const;
+
+    /** The stage index of a crop whose data is [data] at [tick] (the last stage start at or before it). */
+    static int stageAt(const std::map<std::string, std::string>& data, long long tick);
+
+private:
+    struct Crop {
+        std::vector<std::optional<TileRef>> stages;
+        std::optional<TileRef> withered;
+    };
+    std::unordered_map<std::string, TileRef> kindSprites_;
+    std::string soilKind_;
+    std::unordered_map<std::string, Crop> crops_;
+};
+
+} // namespace morgana::world

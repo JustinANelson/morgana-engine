@@ -1,0 +1,345 @@
+package com.morgana.domain
+
+import com.morgana.domain.entity.CharacterState
+import com.morgana.domain.entity.WorldObject
+import com.morgana.domain.game.ClaimKindDefinition
+import com.morgana.domain.game.ClaimLevel
+import com.morgana.domain.game.ClockDefinition
+import com.morgana.domain.game.CompiledGame
+import com.morgana.domain.game.CropDefinition
+import com.morgana.domain.game.CropGrowth
+import com.morgana.domain.game.CropStage
+import com.morgana.domain.game.FarmingDefinition
+import com.morgana.domain.game.GameDefinition
+import com.morgana.domain.game.GameDefinitionValidator
+import com.morgana.domain.game.MorganaClassic
+import com.morgana.domain.game.OutOfSeason
+import com.morgana.domain.game.TerritoryDefinition
+import com.morgana.domain.game.WorldClock
+import com.morgana.domain.game.WorldObjectKind
+import com.morgana.domain.game.WorldObjectsDefinition
+import com.morgana.domain.item.Inventory
+import com.morgana.domain.item.ItemDefinition
+import com.morgana.domain.item.ItemType
+import com.morgana.domain.map.MapCell
+import com.morgana.domain.map.MapDefinition
+import com.morgana.domain.map.MapLayer
+import com.morgana.domain.map.TileAttribute
+import com.morgana.domain.map.TilePlacement
+import com.morgana.domain.map.TileProperties
+import com.morgana.domain.map.TilesetDefinition
+import com.morgana.domain.replay.InputRecorder
+import com.morgana.domain.replay.ReplayPlayer
+import com.morgana.domain.replay.SimInput
+import com.morgana.domain.replay.StateHasher
+import com.morgana.domain.sim.ModuleFlags
+import com.morgana.domain.sim.OptionalModule
+import com.morgana.domain.sim.SeededRandomSource
+import com.morgana.domain.sim.WorldSimulation
+import com.morgana.domain.sim.WorldSimulationEvent
+import com.morgana.domain.spatial.Direction
+import com.morgana.domain.spatial.WorldPosition
+import com.morgana.domain.systems.WorldObjectResult
+import com.morgana.domain.validation.ContentCatalog
+import com.morgana.domain.validation.ContentValidator
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/** Farming (ADR 0019): soil is a world object, a crop lives in its data, and growth is derived from the tick. */
+class FarmingTest {
+    // A 200-tick day, 2 days a season: Spring is ticks [-50, 350), Summer [350, 750) and so on (the day starts at 25%, tick 0 = 06:00).
+    private val clock = ClockDefinition(dayLengthTicks = 200, daysPerSeason = 2, seasons = listOf("Spring", "Summer"), startTimePermille = 250)
+    private val soilKind = WorldObjectKind("soil", "Tilled soil", blocksMovement = false)
+    private val lot = WorldObjectKind("lot", "Homestead deed")
+
+    private val parsnip = CropDefinition(
+        id = "parsnip", name = "Parsnip", seedItemId = 32, produceItemId = 33, minYield = 1, maxYield = 1,
+        stages = listOf(CropStage("Seed", 100, 5, 0, 0), CropStage("Sprout", 100, 5, 1, 0), CropStage("Ripe", 0, 5, 2, 0)),
+        waterGrowthPercent = 200, xpReward = 7
+    )
+    private val berry = CropDefinition(
+        id = "berry", name = "Berry", seedItemId = 34, produceItemId = 35, minYield = 2, maxYield = 2,
+        stages = listOf(CropStage("Bush", 100), CropStage("Flowers", 100), CropStage("Berries")),
+        seasons = listOf("Spring"), regrowToStage = 1
+    )
+    private val farming = FarmingDefinition(soilKind = "soil", tillToolItemIds = listOf(30), waterToolItemIds = listOf(31), wateredForTicks = 50, crops = listOf(parsnip, berry))
+
+    private val hoe = ItemDefinition(id = 30, name = "Hoe", type = ItemType.MATERIAL)
+    private val can = ItemDefinition(id = 31, name = "Watering can", type = ItemType.MATERIAL)
+    private val seed = ItemDefinition(id = 32, name = "Parsnip seeds", type = ItemType.MATERIAL, stackable = true, maxStack = 99)
+    private val produce = ItemDefinition(id = 33, name = "Parsnip", type = ItemType.MATERIAL, stackable = true, maxStack = 99)
+    private val berrySeed = ItemDefinition(id = 34, name = "Berry seeds", type = ItemType.MATERIAL, stackable = true, maxStack = 99)
+    private val berries = ItemDefinition(id = 35, name = "Berries", type = ItemType.MATERIAL, stackable = true, maxStack = 99)
+
+    private fun definition(f: FarmingDefinition = farming, territory: TerritoryDefinition? = null): GameDefinition =
+        MorganaClassic.definition.copy(clock = clock, worldObjects = WorldObjectsDefinition(listOf(soilKind, lot)), farming = f, territory = territory)
+
+    private fun sim(f: FarmingDefinition = farming, modules: ModuleFlags = ModuleFlags(), territory: TerritoryDefinition? = null): WorldSimulation {
+        val s = WorldSimulation(SeededRandomSource(5L), game = CompiledGame.compile(definition(f, territory)))
+        s.modules = modules
+        listOf(hoe, can, seed, produce, berrySeed, berries).forEach { s.items[it.id] = it }
+        s.registerMap(
+            MapDefinition(id = 1, name = "Field", width = 12, height = 12)
+                .withCell(5, 2, MapCell(attribute = TileAttribute.Blocked))
+        )
+        s.spawnOrUpdatePlayer(player("p", "Pat", 2, 2, hoe, can))
+        return s
+    }
+
+    private fun player(id: String, name: String, x: Int, y: Int, vararg tools: ItemDefinition): CharacterState {
+        var bag = Inventory().addItem(seed, 5).updatedInventory.addItem(berrySeed, 2).updatedInventory
+        tools.forEach { bag = bag.addItem(it, 1).updatedInventory }
+        return CharacterState(id = id, accountId = "a-$id", name = name, position = WorldPosition.fromTile(1, x, y, Direction.RIGHT), inventory = bag)
+    }
+
+    private fun WorldSimulation.at(tick: Long) { worldEpochTicks = tick - currentTick }
+    private fun WorldSimulation.soil(x: Int = 3, y: Int = 2): WorldObject? = worldObjectAt(1, x, y)
+    private fun WorldSimulation.sow(who: String = "p", itemId: Int = 32): List<WorldSimulationEvent> =
+        useInventorySlot(who, players.getValue(who).inventory.slots.indexOfFirst { it?.itemId == itemId })
+    private fun WorldSimulation.count(who: String, itemId: Int): Int = players.getValue(who).inventory.slots.filterNotNull().filter { it.itemId == itemId }.sumOf { it.amount }
+    private fun List<WorldSimulationEvent>.said(text: String) = any { it is WorldSimulationEvent.ChatEmitted && it.message.contains(text) }
+
+    // ---- growth, pure ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun `stages begin on ticks worked out once, and watering speeds the watered part`() {
+        val c = WorldClock(clock)
+        val planted = CropGrowth.plant(parsnip, emptyMap(), 0L, c)
+        assertEquals(listOf(0L, 100L, 200L), CropGrowth.stageStarts(planted), "100 ticks a stage, unwatered")
+        assertEquals(1, CropGrowth.state(parsnip, planted, 150L).stage)
+        assertTrue(CropGrowth.state(parsnip, planted, 200L).ripe)
+
+        // Watered at 40 for 50 ticks at 200%: 40 + 50*2 = 140 points-ticks by 90, then 1 a tick: stage 1 at 70, ripe at 150.
+        val watered = CropGrowth.water(parsnip, planted, 40L, 50L, c)
+        assertEquals(listOf(40L, 70L, 150L), CropGrowth.stageStarts(watered))
+        assertEquals(4000L, CropGrowth.pointsAt(parsnip, watered, 40L))
+        assertEquals(14000L, CropGrowth.pointsAt(parsnip, watered, 90L))
+        assertTrue(CropGrowth.state(parsnip, watered, 60L).wateredNow)
+        assertFalse(CropGrowth.state(parsnip, watered, 90L).wateredNow)
+    }
+
+    @Test
+    fun `a crop that needs water stops when dry and withers if left too long`() {
+        val thirsty = parsnip.copy(needsWater = true, waterGrowthPercent = 100, witherAfterTicks = 120)
+        val c = WorldClock(clock)
+        val planted = CropGrowth.plant(thirsty, emptyMap(), 0L, c)
+        assertEquals(listOf(0L), CropGrowth.stageStarts(planted), "dry, it never reaches stage 1")
+        assertEquals(120L, planted[CropGrowth.KEY_WITHER_AT]?.toLong())
+        assertNull(CropGrowth.state(thirsty, planted, 119L).nextStageTick)
+        assertTrue(CropGrowth.state(thirsty, planted, 120L).withered)
+
+        val watered = CropGrowth.water(thirsty, planted, 100L, 300L, c)
+        assertEquals(listOf(100L, 200L, 300L), CropGrowth.stageStarts(watered))
+        assertNull(watered[CropGrowth.KEY_WITHER_AT], "it ripens (300) while still watered (until 400)")
+        val shortDrink = CropGrowth.water(thirsty, planted, 100L, 50L, c)
+        assertEquals(270L, shortDrink[CropGrowth.KEY_WITHER_AT]?.toLong(), "dry from 150: withers 120 ticks later, before it could ripen")
+    }
+
+    @Test
+    fun `seasons wither a crop when one it does not grow in begins, and the clock knows where seasons start`() {
+        val c = WorldClock(clock)
+        assertEquals(-50L, c.seasonStartTick(0L))
+        assertEquals(350L, c.seasonStartTick(350L))
+        assertEquals(400L, c.seasonLengthTicks)
+        assertEquals(350L, CropGrowth.seasonWither(berry, 10L, c), "Spring ends at 350")
+        assertEquals(400L, CropGrowth.seasonWither(berry, 400L, c), "planted in Summer: withered at once")
+        assertNull(CropGrowth.seasonWither(berry.copy(outOfSeason = OutOfSeason.IGNORE), 10L, c))
+        assertNull(CropGrowth.seasonWither(berry, 10L, null), "no clock, no seasons")
+        assertTrue(CropGrowth.inSeason(berry, 349L, c))
+        assertFalse(CropGrowth.inSeason(berry, 350L, c))
+    }
+
+    // ---- the definition ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun `the farming section is validated with a pointer for each field`() {
+        fun pointers(f: FarmingDefinition, d: GameDefinition = definition(f)) = GameDefinitionValidator.validate(d).map { it.pointer }
+        assertTrue(GameDefinitionValidator.validate(definition()).isEmpty())
+        assertTrue("/farming/soilKind" in pointers(farming.copy(soilKind = "mud")), "unknown kind")
+        assertTrue("/farming/soilKind" in pointers(farming.copy(soilKind = "lot"), definition().copy(worldObjects = WorldObjectsDefinition(listOf(soilKind, lot.copy(blocksMovement = true))), farming = farming.copy(soilKind = "lot"))), "a blocking kind")
+        assertTrue("/farming/crops/1/id" in pointers(farming.copy(crops = listOf(parsnip, parsnip.copy(seedItemId = 99)))))
+        assertTrue("/farming/crops/1/seedItemId" in pointers(farming.copy(crops = listOf(parsnip, berry.copy(seedItemId = 32)))))
+        assertTrue("/farming/crops/0/stages" in pointers(farming.copy(crops = listOf(parsnip.copy(stages = parsnip.stages.take(1))))))
+        assertTrue("/farming/crops/0/stages/0/durationTicks" in pointers(farming.copy(crops = listOf(parsnip.copy(stages = listOf(CropStage(durationTicks = 0), CropStage()))))))
+        assertTrue("/farming/crops/0/seasons" in pointers(farming.copy(crops = listOf(parsnip.copy(seasons = listOf("Monsoon"))))))
+        assertTrue("/farming/crops/0/regrowToStage" in pointers(farming.copy(crops = listOf(parsnip.copy(regrowToStage = 2)))))
+        assertTrue("/farming/crops/0/minYield" in pointers(farming.copy(crops = listOf(parsnip.copy(minYield = 3, maxYield = 2)))))
+        assertTrue("/farming/crops/0/waterGrowthPercent" in pointers(farming.copy(crops = listOf(parsnip.copy(waterGrowthPercent = 0)))))
+    }
+
+    @Test
+    fun `content validation checks the items farming names`() {
+        val catalog = ContentCatalog(items = listOf(hoe, can, seed, produce, berrySeed).associateBy { it.id })
+        val issues = ContentValidator.validate(catalog, definition()).issues
+        assertTrue(issues.any { it.pointer == "/farming/crops/1/produceItemId" }, "berries (35) do not exist: $issues")
+        assertEquals(1, issues.size, "$issues")
+        val sword = ItemDefinition(id = 32, name = "Sword seed", type = ItemType.WEAPON)
+        val withSword = ContentValidator.validate(catalog.copy(items = catalog.items + (32 to sword) + (35 to berries)), definition()).issues
+        assertTrue(withSword.any { it.pointer == "/farming/crops/0/seedItemId" && it.code == "invalid_value" }, "a seed that equips: $withSword")
+    }
+
+    // ---- tilling, sowing, watering, harvesting ------------------------------------------------------------------------------------
+
+    @Test
+    fun `till, sow, water and harvest a crop with the usual inputs`() {
+        val s = sim()
+        s.at(0L)
+        s.playerInteractFacing("p")
+        val soil = s.soil()
+        assertNotNull(soil)
+        assertEquals("soil", soil!!.kind)
+        assertEquals("p", soil.ownerCharacterId)
+
+        // Interacting again waters the empty soil; a seed sown now starts watered.
+        s.playerInteractFacing("p")
+        assertEquals("50", s.soil()!!.data[CropGrowth.KEY_WATERED_UNTIL])
+        s.sow()
+        assertEquals(4, s.count("p", 32), "one seed used")
+        assertEquals("parsnip", s.soil()!!.data[CropGrowth.KEY_CROP])
+        assertEquals(listOf(0L, 50L, 150L), CropGrowth.stageStarts(s.soil()!!.data), "watered for its first 50 ticks")
+
+        assertTrue(s.playerInteractFacing("p").said("Parsnip: Seed (1 of 3), watered"), "watered already: it reports instead")
+        s.at(60L)
+        assertTrue(s.sow().said("Something is already growing there."))
+        s.playerInteractFacing("p")
+        assertEquals(listOf(60L, 60L, 105L), CropGrowth.stageStarts(s.soil()!!.data), "watered again at 60: 11000 points, 9000 more at 200%")
+
+        s.at(110L)
+        val events = s.playerInteractFacing("p")
+        assertEquals(1, s.count("p", 33), "harvested a parsnip")
+        assertTrue(events.any { it is WorldSimulationEvent.FloatingTextEmitted && it.text == "+1 Parsnip" })
+        assertNull(s.soil()!!.data[CropGrowth.KEY_CROP], "it does not regrow: the soil is empty")
+        assertNotNull(s.soil(), "the soil stays")
+    }
+
+    @Test
+    fun `seeds go in tilled soil only, in season, and the ground must be tillable`() {
+        val s = sim()
+        assertTrue(s.sow().said("Sow seeds in tilled soil."))
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 4, 2, Direction.RIGHT)))
+        assertTrue(s.playerInteractFacing("p").said("cannot be tilled"), "a blocked tile")
+        assertNull(s.soil(5, 2))
+
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 2, Direction.RIGHT)))
+        s.at(400L) // Summer
+        s.playerInteractFacing("p")
+        assertTrue(s.sow(itemId = 34).said("Berry can only be planted in Spring."))
+        assertEquals(2, s.count("p", 34))
+    }
+
+    @Test
+    fun `tillable tags and maps limit where a hoe works, and without a hoe interacting falls through`() {
+        val tagged = farming.copy(tillableTileTags = listOf("soil"), tillableMapIds = listOf(1))
+        val s = sim(tagged)
+        s.tilesets[7] = TilesetDefinition(7, "Ground", tiles = listOf(TileProperties(0, 0, tags = listOf("soil"))))
+        s.registerMap(
+            MapDefinition(id = 1, name = "Field", width = 12, height = 12)
+                .withCell(3, 2, MapCell(layers = mapOf(MapLayer.GROUND to TilePlacement(7, 0, 0))))
+                .withCell(3, 3, MapCell(layers = mapOf(MapLayer.GROUND to TilePlacement(7, 1, 0))))
+        )
+        s.playerInteractFacing("p")
+        assertNotNull(s.soil(), "a soil-tagged ground tile")
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 3, Direction.RIGHT)))
+        assertTrue(s.playerInteractFacing("p").said("cannot be tilled"), "a ground tile without the tag")
+
+        val bare = sim()
+        bare.spawnOrUpdatePlayer(bare.players.getValue("p").copy(inventory = Inventory().addItem(seed, 1).updatedInventory))
+        assertTrue(bare.playerInteractFacing("p").isEmpty(), "no hoe: nothing happens here")
+    }
+
+    @Test
+    fun `a crop that regrows goes back to its regrow stage and keeps producing`() {
+        val s = sim()
+        s.at(0L)
+        s.playerInteractFacing("p")
+        s.spawnOrUpdatePlayer(s.players.getValue("p").let { it.copy(inventory = it.inventory.removeByItemId(31, 1)!!) }) // no can: interacting only reports
+        s.sow(itemId = 34)
+        s.at(200L)
+        s.playerInteractFacing("p")
+        assertEquals(2, s.count("p", 35))
+        val data = s.soil()!!.data
+        assertEquals("berry", data[CropGrowth.KEY_CROP])
+        assertEquals(1, CropGrowth.state(berry, data, 200L).stage, "back to flowers")
+        assertEquals(300L, CropGrowth.stageStarts(data).last(), "ripe again 100 ticks later")
+        s.at(300L)
+        s.playerInteractFacing("p")
+        assertEquals(4, s.count("p", 35))
+    }
+
+    @Test
+    fun `a withered crop is cleared, not harvested`() {
+        val s = sim()
+        s.at(0L)
+        s.playerInteractFacing("p")
+        s.at(60L)
+        s.sow(itemId = 34)
+        s.at(360L) // Summer: the Spring berry has withered
+        assertTrue(CropGrowth.state(berry, s.soil()!!.data, 360L).withered)
+        s.playerInteractFacing("p")
+        assertEquals(0, s.count("p", 35))
+        assertNull(s.soil()!!.data[CropGrowth.KEY_CROP])
+    }
+
+    @Test
+    fun `inside someone else's claim a neighbour may water but not till, plant or harvest`() {
+        val territory = TerritoryDefinition(claimKinds = listOf(ClaimKindDefinition("lot", listOf(ClaimLevel(radiusTiles = 3)))))
+        val s = sim(territory = territory)
+        s.spawnOrUpdatePlayer(player("q", "Quinn", 2, 4, hoe, can))
+        assertTrue(s.placeWorldObject("lot", 1, 3, 1, ownerCharacterId = "p") is WorldObjectResult.Placed) // covers x 0..6, y -2..4
+        s.at(0L)
+        s.playerInteractFacing("q")
+        assertNull(s.soil(3, 4), "Quinn cannot till inside Pat's lot")
+
+        s.playerInteractFacing("p")
+        s.sow()
+        s.spawnOrUpdatePlayer(s.players.getValue("q").copy(position = WorldPosition.fromTile(1, 2, 2, Direction.RIGHT)))
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 5, Direction.RIGHT)))
+        s.at(10L)
+        s.playerInteractFacing("q")
+        assertEquals("60", s.soil()!!.data[CropGrowth.KEY_WATERED_UNTIL], "a neighbour waters")
+        s.at(400L)
+        assertTrue(s.playerInteractFacing("q").said("That land belongs to Pat."), "but cannot harvest")
+        assertEquals(0, s.count("q", 33))
+
+        val strict = sim(farming.copy(anyoneMayWater = false), territory = territory)
+        strict.placeWorldObject("lot", 1, 3, 1, ownerCharacterId = "p")
+        strict.playerInteractFacing("p")
+        strict.spawnOrUpdatePlayer(player("q", "Quinn", 2, 2, can))
+        strict.spawnOrUpdatePlayer(strict.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 5, Direction.RIGHT)))
+        assertTrue(strict.playerInteractFacing("q").said("That land belongs to Pat."))
+    }
+
+    @Test
+    fun `with farming switched off nothing tills, sows or harvests`() {
+        val s = sim(modules = ModuleFlags(disabled = setOf(OptionalModule.FARMING)))
+        s.playerInteractFacing("p")
+        assertNull(s.soil())
+        s.placeWorldObject("soil", 1, 3, 2, ownerCharacterId = "p")
+        s.sow()
+        assertEquals(5, s.count("p", 32), "the seed is not used")
+        assertNull(s.soil()!!.data[CropGrowth.KEY_CROP])
+    }
+
+    @Test
+    fun `a farming session replays to the same state`() {
+        fun fresh() = sim()
+        val live = fresh()
+        val recorder = InputRecorder(live, seed = 5L)
+        recorder.apply(SimInput.InteractFacing("p"))
+        recorder.apply(SimInput.UseInventorySlot("p", live.players.getValue("p").inventory.slots.indexOfFirst { it?.itemId == 32 }))
+        repeat(120) { recorder.apply(SimInput.Tick()) }
+        recorder.apply(SimInput.InteractFacing("p")) // waters at 120: ripe at 160
+        repeat(50) { recorder.apply(SimInput.Tick()) }
+        recorder.apply(SimInput.InteractFacing("p"))
+        val log = recorder.finish()
+        assertEquals(1, live.count("p", 33), "the live run harvested")
+
+        val result = ReplayPlayer.replay(fresh(), log)
+        assertTrue(result.ok, "the replay agrees with the live run: $result")
+        assertEquals(StateHasher.hash(live), result.finalHash)
+    }
+}
