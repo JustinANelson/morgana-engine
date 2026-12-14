@@ -304,6 +304,40 @@ object LuakSandbox {
                 LuaValue.valueOf(worldView.itemCount(arg1?.checkjstring() ?: return LuaValue.NIL, arg2?.checkint() ?: return LuaValue.NIL))
         })
 
+        // world.get_item(item_id): the item's definition as { id, name, description, type, price, stackable, max_stack, level_req, icon_id }, or nil.
+        world.set("get_item", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val item = worldView.getItem(arg?.checkint() ?: return LuaValue.NIL) ?: return LuaValue.NIL
+                val t = LuaValue.tableOf()
+                t.set("id", LuaValue.valueOf(item.id))
+                t.set("name", LuaValue.valueOf(item.name))
+                t.set("description", LuaValue.valueOf(item.description))
+                t.set("type", LuaValue.valueOf(item.type.name))
+                t.set("price", LuaValue.valueOf(item.price))
+                t.set("stackable", LuaValue.valueOf(item.stackable))
+                t.set("max_stack", LuaValue.valueOf(item.maxStack))
+                t.set("level_req", LuaValue.valueOf(item.levelReq))
+                t.set("icon_id", LuaValue.valueOf(item.iconId))
+                return t
+            }
+        })
+
+        // world.bag(player_id): the filled bag slots in order, each { slot (from 1), item_id, amount }; empty for an unknown player.
+        world.set("bag", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val slots = worldView.bag(arg?.checkjstring() ?: return LuaValue.NIL)
+                val arr = LuaValue.tableOf(slots.size, 0)
+                slots.forEachIndexed { i, s ->
+                    val t = LuaValue.tableOf()
+                    t.set("slot", LuaValue.valueOf(s.slot + 1))
+                    t.set("item_id", LuaValue.valueOf(s.itemId))
+                    t.set("amount", LuaValue.valueOf(s.amount))
+                    arr.set(i + 1, t)
+                }
+                return arr
+            }
+        })
+
         // world.population_percent(map_id): how fully the map is supplied by its player count (25 to 100 with `populationScaling`, else 100).
         world.set("population_percent", object : OneArgFunction() {
             override fun call(arg: LuaValue?): LuaValue? = LuaValue.valueOf(worldView.populationPercent(arg?.checkint() ?: return LuaValue.NIL))

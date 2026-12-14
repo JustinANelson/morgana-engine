@@ -164,4 +164,30 @@ class MailServerTest {
         c.applyScriptEffect(com.morgana.domain.script.ScriptEffect.SendMail(alpha.id, "The Archivist", "Later", "x"))
         assertEquals(1, c.dataStore.social.mailFor(alpha.id).size)
     }
+
+    @Test
+    fun `a script letter reaches an offline character and one to an unknown character is dropped`(@TempDir dir: Path) {
+        java.nio.file.Files.createDirectories(dir.resolve("scripts"))
+        java.nio.file.Files.writeString(dir.resolve("scripts/post.lua"), """
+            register.command("post", "Mail a character", 0, function(player, args, world)
+                world.send_mail(args[1], "Shipping", "Receipt", "Paid for your goods.", 9001, 40)
+                return "posted"
+            end)
+        """.trimIndent())
+        val c = coordinator(dir)
+        c.simulation.items[9001] = ItemDefinition(id = 9001, name = "Coin", stackable = true, maxStack = 999999)
+        val a = login(c, "Alpha")
+        val b = login(c, "Bravo")
+        val bravoId = b.characterId!!
+        c.onSessionDisconnected(b)
+        assertNull(c.simulation.players[bravoId], "Bravo is offline")
+
+        c.handleClientPacket(a, ClientPacket.AdminSlashCommand("/post $bravoId"))
+        c.handleClientPacket(a, ClientPacket.AdminSlashCommand("/post char-nobody"))
+
+        val letters = MorganaDataStore(dir).social.mail.findAll()
+        assertEquals(1, letters.size, "only the letter to a real character is kept")
+        assertEquals(bravoId, letters.single().recipientCharacterId)
+        assertEquals(ItemStack(9001, 40), letters.single().attachedItem)
+    }
 }

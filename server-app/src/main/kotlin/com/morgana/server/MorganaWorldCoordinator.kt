@@ -2953,9 +2953,13 @@ class MorganaWorldCoordinator(
         }
     }
 
-    /** A letter a script sent (`world.send_mail`); like market mail it ignores the mailbox cap. Dropped while `mail` is off. */
+    /**
+     * A letter a script sent (`world.send_mail`); like market mail it ignores the mailbox cap. It reaches an offline character
+     * too, which is how a script pays someone who is away. Dropped while `mail` is off or when no such character exists.
+     */
     private fun postScriptMail(ev: WorldSimulationEvent.ScriptMailRequested) {
         if (!simulation.modules.isEnabled(OptionalModule.MAIL)) return
+        if (simulation.players[ev.characterId] == null && dataStore.characters.findById(ev.characterId) == null) return
         recorder?.markGap("mail")
         val message = MailMessageDocument(
             id = "mail-${UUID.randomUUID().toString().take(10)}",

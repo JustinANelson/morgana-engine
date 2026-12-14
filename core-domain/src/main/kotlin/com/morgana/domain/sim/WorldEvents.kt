@@ -214,7 +214,8 @@ sealed interface WorldSimulationEvent {
 
     /**
      * A script mailed [characterId] a letter (`world.send_mail`), already checked: the subject and body fit the mail rules
-     * and [itemId] (0 = none) is a known item with [amount] at least 1. The server stores it; the simulation keeps no mail.
+     * and [itemId] (0 = none) is a known item with [amount] at least 1. [characterId] may be offline (the simulation only knows
+     * online players), so the server checks the character exists before it stores the letter; the simulation keeps no mail.
      */
     data class ScriptMailRequested(
         val characterId: String,

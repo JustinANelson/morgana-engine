@@ -141,6 +141,9 @@ interface ScriptWorldView {
     /** How many of [itemId] the player carries in the bag (equipped items are not counted); 0 when the player is unknown. Exposed to Lua as `world.item_count(player_id, item_id)`. */
     fun itemCount(playerId: String, itemId: Int): Int = 0
 
+    /** The player's bag, filled slots only, in slot order; empty when the player is unknown. Exposed to Lua as `world.bag(player_id)`. */
+    fun bag(playerId: String): List<ScriptBagSlot> = emptyList()
+
     /** Equipped gear snapshot per slot (`WEAPON`, `ARMOR`, `ACCESSORY`, etc.) with item metadata and evolution costs. Lua: `world.equipped_gear(player_id)`. */
     fun equippedGear(playerId: String): Map<String, Map<String, Any>> = emptyMap()
 
@@ -183,3 +186,6 @@ interface ScriptWorldView {
     /** True when no blocked tile or blocking world object stands between the two tiles. Lua: `world.line_of_sight`. */
     fun lineOfSight(mapId: Int, x0: Int, y0: Int, x1: Int, y1: Int): Boolean = false
 }
+
+/** One filled bag slot as a script sees it: [slot] counts from 0 (Lua adds 1), [amount] is the stack size. */
+data class ScriptBagSlot(val slot: Int, val itemId: Int, val amount: Int)

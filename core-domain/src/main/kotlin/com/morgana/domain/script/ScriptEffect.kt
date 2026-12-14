@@ -238,7 +238,8 @@ sealed interface ScriptEffect {
     /**
      * Mails a letter to [playerId] from [senderName] (a story character, a system), optionally with [amount] of item
      * [itemId] attached (0 = none). The simulation checks it and emits `WorldSimulationEvent.ScriptMailRequested`; the
-     * server stores the letter like market mail (ignoring the mailbox cap) while the `mail` module is on.
+     * server stores the letter like market mail (ignoring the mailbox cap) while the `mail` module is on. The recipient may
+     * be offline; a letter to a character that does not exist is dropped by the server.
      */
     @Serializable
     data class SendMail(

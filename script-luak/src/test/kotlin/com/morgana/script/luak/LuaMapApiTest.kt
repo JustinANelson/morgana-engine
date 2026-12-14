@@ -98,4 +98,30 @@ class LuaMapApiTest {
         sim.stepTick()
         assertEquals(mapOf("has" to "5", "none" to "0", "ghost" to "0", "other" to "0"), sim.scriptState.getValue("counts").toMap())
     }
+
+    @Test
+    fun `get_item reads a definition and bag lists the filled slots`() {
+        val sim = world()
+        val plank = ItemDefinition(id = 7, name = "Plank", description = "Sawn wood.", type = ItemType.MATERIAL, stackable = true, maxStack = 99, price = 12, iconId = 70)
+        val rope = ItemDefinition(id = 8, name = "Rope", type = ItemType.MATERIAL, stackable = true, maxStack = 99)
+        sim.items[7] = plank
+        sim.items[8] = rope
+        val bag = Inventory().addItem(plank, 5).updatedInventory.addItem(rope, 2).updatedInventory
+        sim.players["a"] = sim.players.getValue("a").copy(inventory = bag)
+        assertTrue(sim.load("items.lua", """
+            register.tick{ every = 1, run = function(world)
+              local item = world.get_item(7)
+              local slots = world.bag("a")
+              world.set_state("item", { name = item.name, description = item.description, type = item.type, price = item.price,
+                stackable = tostring(item.stackable), max_stack = item.max_stack, icon = item.icon_id, missing = tostring(world.get_item(99) == nil) })
+              world.set_state("bag", { n = #slots, first = slots[1].slot .. ":" .. slots[1].item_id .. "x" .. slots[1].amount,
+                second = slots[2].slot .. ":" .. slots[2].item_id .. "x" .. slots[2].amount, nobody = #world.bag("nobody"), empty = #world.bag("b") })
+            end }""") is ScriptCompilationResult.Success)
+        sim.stepTick()
+        assertEquals(
+            mapOf("name" to "Plank", "description" to "Sawn wood.", "type" to "MATERIAL", "price" to "12", "stackable" to "true", "max_stack" to "99", "icon" to "70", "missing" to "true"),
+            sim.scriptState.getValue("item").toMap()
+        )
+        assertEquals(mapOf("n" to "2", "first" to "1:7x5", "second" to "2:8x2", "nobody" to "0", "empty" to "0"), sim.scriptState.getValue("bag").toMap())
+    }
 }

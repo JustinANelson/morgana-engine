@@ -322,7 +322,8 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             out.add(WorldSimulationEvent.CharacterUpdated(updated))
         }
         is ScriptEffect.SendMail -> {
-            if (players[effect.playerId] == null || effect.senderName.isBlank()) return emptyList()
+            // The recipient may be offline: the server, which knows every character, drops a letter to one that does not exist.
+            if (effect.playerId.isBlank() || effect.senderName.isBlank()) return emptyList()
             val subject = effect.subject.trim()
             if (com.morgana.domain.mail.MailRules.textProblem(subject, effect.body) != null) return emptyList()
             val attach = effect.itemId != 0

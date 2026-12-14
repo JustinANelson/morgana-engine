@@ -1323,6 +1323,10 @@ class WorldSimulation(
         override fun populationPercent(mapId: Int): Int = this@WorldSimulation.populationPercent(mapId)
 
         override fun itemCount(playerId: String, itemId: Int): Int = players[playerId]?.inventory?.totalCountOf(itemId) ?: 0
+        override fun bag(playerId: String): List<com.morgana.domain.script.ScriptBagSlot> =
+            players[playerId]?.inventory?.slots.orEmpty().mapIndexedNotNull { i, stack ->
+                stack?.let { com.morgana.domain.script.ScriptBagSlot(i, it.itemId, it.amount) }
+            }
 
         override fun equippedGear(playerId: String): Map<String, Map<String, Any>> {
             val p = players[playerId] ?: return emptyMap()
