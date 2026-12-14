@@ -28,6 +28,7 @@
 #include "ui/PluginWindowLayout.hpp"
 #include "ui/TouchControlsLayout.hpp"
 #include "world/MapData.hpp"
+#include "world/WorldObjectSprites.hpp"
 
 #include <SDL3/SDL.h>
 #include "render/WorldFxDraw.hpp"
@@ -261,6 +262,10 @@ struct AppContext {
 
     world::GameMetadata game;
     nlohmann::json rawGameDefinition = nlohmann::json::object();
+    /** How world objects look (kind sprites, crop stages), read from [rawGameDefinition]. */
+    world::WorldObjectSprites objectSprites;
+    /** The server's world tick between the packets that carry it (crop stages). */
+    world::ServerTickEstimate serverTickEstimate;
     world::MapDefinition map;
     std::unordered_map<int, world::ItemSummary> itemCatalog;
     std::unordered_map<int, world::ShopSummary> shopCatalog;
@@ -1628,6 +1633,7 @@ struct AppContext {
         reloadArt();
         setGame(world::parseGameMetadata(nlohmann::json::object()));
         rawGameDefinition = nlohmann::json::object();
+        objectSprites.load(rawGameDefinition);
         setCatalog({});
         appearanceCatalog.reset();
         localBaseLayers.clear();
@@ -1642,6 +1648,7 @@ struct AppContext {
         reloadArt();
         try {
             rawGameDefinition = world::loadRawJsonFile(gameDir + "/game.json");
+            objectSprites.load(rawGameDefinition);
             setGame(world::parseGameMetadata(rawGameDefinition));
             setCatalog(world::loadContentCatalog(gameDir));
             map = world::loadMapDefinition(formatMapPath(gameDir, mapId > 0 ? mapId : world::findFirstMapId(gameDir)));
@@ -1771,6 +1778,7 @@ struct AppContext {
             clearMinimap();
             if (auth->gameDefinition.is_object()) {
                 rawGameDefinition = auth->gameDefinition;
+                objectSprites.load(rawGameDefinition);
                 setGame(world::parseGameMetadata(auth->gameDefinition));
             }
             if (auth->catalog.is_object()) setCatalog(world::parseContentCatalog(auth->catalog));
@@ -1779,6 +1787,7 @@ struct AppContext {
                       << npcCatalog.size() << " npcs, " << questCatalog.size() << " quests from the server\n";
         } else if (const auto* snapshot = std::get_if<protocol::MapStateSnapshotPacket>(&pkt)) {
             for (const auto& sent : snapshot->maps) keepMap(sent);
+            serverTickEstimate.observe(snapshot->serverTick, SDL_GetTicks());
         } else if (const auto* updated = std::get_if<protocol::MapDefinitionUpdatedPacket>(&pkt)) {
             keepMap(updated->map);
         } else if (const auto* content = std::get_if<protocol::ContentCatalogUpdatedPacket>(&pkt)) {
@@ -2279,6 +2288,7 @@ struct AppContext {
         const auto& meta = editor::contentKindMeta(kind);
         if (kind == editor::ContentKind::GAME_RULES) {
             rawGameDefinition = contentEditor.draft();
+            objectSprites.load(rawGameDefinition);
         } else if (kind == editor::ContentKind::MODULES) {
             rawGameDefinition["disabledModules"] = contentEditor.draft().value("disabled", nlohmann::json::array());
         } else if (contentEditor.draftId() > 0) {
@@ -2299,6 +2309,7 @@ struct AppContext {
             const auto& meta = editor::contentKindMeta(kind);
             if (kind == editor::ContentKind::GAME_RULES) {
                 rawGameDefinition = contentEditor.draft();
+            objectSprites.load(rawGameDefinition);
             } else if (contentEditor.draftId() > 0) {
                 contentCatalog.rawByFolder[meta.folderKey][contentEditor.draftId()] = contentEditor.draft();
             }
@@ -2712,6 +2723,7 @@ struct AppContext {
                         }
                     } else if (std::holds_alternative<protocol::PongPacket>(pkt)) {
                         const auto& pong = std::get<protocol::PongPacket>(pkt);
+                        if (pong.serverTick > 0) serverTickEstimate.observe(pong.serverTick, nowMs);
                         emitWatchdogAlerts(
                             watchdog.onPongReceived(nowMs, pong.serverTick, pong.healthy, pong.degradedSystems),
                             nowMs
@@ -6586,6 +6598,8 @@ struct AppContext {
             extras.nameRangeTiles = game.nameRangeTiles;
             extras.colorblindPalette = colorblindPalette;
             extras.highContrast = highContrast;
+            extras.objectSprites = &objectSprites;
+            extras.worldTick = serverTickEstimate.at(nowMs);
             const float renderCamX = isFitOverview ? (map.width * 0.5f) : (camTileX + shakeOffX);
             const float renderCamY = isFitOverview ? (map.height * 0.5f) : (camTileY + shakeOffY);
             mapRenderer->render(renderer, map, game.sprites, renderCamX, renderCamY, entities, sw, sh, zoomScale, nowMs, daylight, extras);

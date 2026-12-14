@@ -2180,6 +2180,23 @@ void MapRenderer::renderFlat(
             const float wx = std::round((static_cast<float>(wo.tileX) * ts - camX) * scale);
             const float wy = std::round((static_cast<float>(wo.tileY) * ts - camY) * scale);
             const float wsz = ts * scale;
+            // The kind's sprite and, on farm soil, the crop's current stage on top; the soil darkens while watered.
+            bool drawn = false;
+            if (extras.objectSprites) {
+                const auto look = extras.objectSprites->lookOf(wo, extras.worldTick);
+                const SDL_FRect dst{wx, wy, wsz, wsz};
+                for (size_t li = 0; li < look.layers.size(); ++li) {
+                    SDL_FRect src{};
+                    SDL_Texture* tex = tileSource(look.layers[li], ts, nowMs, src);
+                    if (!tex) continue;
+                    const bool tint = li == 0 && look.watered;
+                    if (tint) SDL_SetTextureColorMod(tex, 150, 128, 112);
+                    SDL_RenderTexture(renderer, tex, &src, &dst);
+                    if (tint) SDL_SetTextureColorMod(tex, 255, 255, 255);
+                    drawn = true;
+                }
+            }
+            if (drawn) continue;
             SDL_FRect box{wx + 3.0f, wy + 3.0f, wsz - 6.0f, wsz - 6.0f};
             SDL_SetRenderDrawColor(renderer, 74, 58, 42, 220);
             SDL_RenderFillRect(renderer, &box);

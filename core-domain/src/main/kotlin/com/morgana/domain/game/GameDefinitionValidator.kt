@@ -83,6 +83,7 @@ object GameDefinitionValidator {
         checkClassPassives(definition, ::error)
         checkWorldObjects(definition, ::error)
         checkTerritory(definition, ::error)
+        checkFarming(definition, ::error)
         checkCombatStance(definition, ::error)
         checkPopulationScaling(definition, ::error)
         checkWeather(definition, ::error)
@@ -532,6 +533,52 @@ object GameDefinitionValidator {
         c.maps.forEachIndexed { i, rule ->
             if (rule.mapIds.isEmpty()) error("/combatStance/maps/$i/mapIds", "list at least one map id")
             for (id in rule.mapIds) if (!seen.add(id)) error("/combatStance/maps/$i/mapIds", "map $id is in more than one rule")
+        }
+    }
+
+    private fun checkFarming(definition: GameDefinition, error: (String, String) -> Unit) {
+        val f = definition.farming ?: return
+        val soil = definition.worldObjects?.kind(f.soilKind)
+        if (soil == null) error("/farming/soilKind", "'${f.soilKind}' is not one of worldObjects.kinds")
+        else if (soil.blocksMovement) error("/farming/soilKind", "'${f.soilKind}' blocks movement; soil must be walked over")
+        if (definition.territory?.claimKind(f.soilKind) != null) error("/farming/soilKind", "'${f.soilKind}' is a claim kind")
+        for ((field, ids) in listOf("tillToolItemIds" to f.tillToolItemIds, "waterToolItemIds" to f.waterToolItemIds)) {
+            if (ids.size > FarmingDefinition.MAX_TOOL_ITEMS || ids.any { it <= 0 }) error("/farming/$field", "at most ${FarmingDefinition.MAX_TOOL_ITEMS} item ids of 1 or more")
+        }
+        if (f.tillableMapIds.any { it <= 0 }) error("/farming/tillableMapIds", "map ids are 1 or more")
+        if (f.tillableTileTags.size > FarmingDefinition.MAX_TAGS || f.tillableTileTags.any { !com.morgana.domain.map.TilesetDefinition.NAME_PATTERN.matches(it) }) {
+            error("/farming/tillableTileTags", "at most ${FarmingDefinition.MAX_TAGS} tags of lower-case letters, digits or _")
+        }
+        if (f.wateredForTicks !in 0..FarmingDefinition.MAX_TICKS) error("/farming/wateredForTicks", "must be 0 to ${FarmingDefinition.MAX_TICKS} (got ${f.wateredForTicks})")
+        if (f.crops.size > FarmingDefinition.MAX_CROPS) error("/farming/crops", "has ${f.crops.size} crops; the limit is ${FarmingDefinition.MAX_CROPS}")
+        val seasonNames = definition.clock?.seasons?.toSet()
+        f.crops.forEachIndexed { i, c ->
+            val at = "/farming/crops/$i"
+            if (!CropDefinition.ID_PATTERN.matches(c.id)) error("$at/id", "must be 1 to 32 characters: lower-case letters, digits or _")
+            if (f.crops.indexOfFirst { it.id == c.id } != i) error("$at/id", "crop id '${c.id}' is used twice")
+            if (c.name.length > 40) error("$at/name", "must be at most 40 characters")
+            if (c.seedItemId <= 0) error("$at/seedItemId", "must be an item id of 1 or more")
+            else if (f.crops.indexOfFirst { it.seedItemId == c.seedItemId } != i) error("$at/seedItemId", "item ${c.seedItemId} already plants another crop")
+            if (c.produceItemId <= 0) error("$at/produceItemId", "must be an item id of 1 or more")
+            if (c.minYield !in 0..FarmingDefinition.MAX_YIELD || c.maxYield !in c.minYield..FarmingDefinition.MAX_YIELD) {
+                error("$at/minYield", "0 <= minYield <= maxYield <= ${FarmingDefinition.MAX_YIELD} must hold")
+            }
+            if (c.stages.size !in 2..FarmingDefinition.MAX_STAGES) error("$at/stages", "must list 2 to ${FarmingDefinition.MAX_STAGES} stages; the last is ripe")
+            c.stages.forEachIndexed { j, st ->
+                val last = j == c.stages.size - 1
+                if (!last && st.durationTicks !in 1..FarmingDefinition.MAX_TICKS) error("$at/stages/$j/durationTicks", "must be 1 to ${FarmingDefinition.MAX_TICKS} (got ${st.durationTicks})")
+                if (st.name.length > 40) error("$at/stages/$j/name", "must be at most 40 characters")
+                if (st.tilesetId < 0 || st.tileX < 0 || st.tileY < 0) error("$at/stages/$j", "tilesetId, tileX and tileY are 0 or more")
+            }
+            if (c.seasons.isNotEmpty()) {
+                if (seasonNames == null) error("$at/seasons", "needs a clock in game.json to have seasons")
+                else c.seasons.filter { it !in seasonNames }.forEach { error("$at/seasons", "'$it' is not one of clock.seasons") }
+            }
+            if (c.waterGrowthPercent !in 1..FarmingDefinition.MAX_WATER_PERCENT) error("$at/waterGrowthPercent", "must be 1 to ${FarmingDefinition.MAX_WATER_PERCENT} (got ${c.waterGrowthPercent})")
+            if (c.witherAfterTicks !in 0..FarmingDefinition.MAX_TICKS) error("$at/witherAfterTicks", "must be 0 to ${FarmingDefinition.MAX_TICKS} (got ${c.witherAfterTicks})")
+            if (c.regrowToStage < -1 || c.regrowToStage >= c.stages.size - 1) error("$at/regrowToStage", "must be -1 (no regrowth) or a stage before the ripe one")
+            if (c.xpReward < 0) error("$at/xpReward", "must be 0 or more")
+            c.witheredSprite?.let { if (it.tilesetId < 0 || it.tileX < 0 || it.tileY < 0) error("$at/witheredSprite", "tilesetId, tileX and tileY are 0 or more") }
         }
     }
 

@@ -92,10 +92,10 @@ The engine's own rule systems are in the same list and the same `modules` map, a
   * `loadoutSelect`: Pre-match kit/class selection overriding persistent gear.
 
 ### 2.5 Cozy Gathering, Farming & Life-Sim Worlds
-* **Fit:** Partial today (gathering/crafting/social work; farming/housing are planned).
+* **Fit:** Partial today (gathering, crafting, social and farming work; housing is planned).
 * **Built-in stack:** `noop` combat, `crafting`, `trading`, `rolePlayChat`, resource nodes (trees, ore, fishing, herbs), weather & 2D lighting, `WorldClock`.
 * **Pluggable modules to create:**
-  * `farming` *(planned in ADR 0015 / `docs/FARMING_AND_HOUSING.md`)*: Plantable `plot` tiles, growth stages driven by `worldEpochTicks`, watering, withering, and seasonal rules.
+  * `farming` *(built, ADR 0019, `wiki/systems/farming.md`)*: till ground into soil world objects, sow, water and harvest crops from `game.json` `farming`; growth stages are derived from the world tick (crops grow offline), with watering, neglect withering, seasons and regrowth. Homestead lots are `territory` claims.
   * `housing` *(planned in ADR 0015)*: Claimable `HomeLot` tiles or instanced player homes with persistent `PlacedObject` furniture and visitor permissions.
   * `npcSchedules`: Time-of-day NPC movement/shop availability driven by `WorldClock`.
   * `relationships`: NPC friendship/gifting affinity tracking.

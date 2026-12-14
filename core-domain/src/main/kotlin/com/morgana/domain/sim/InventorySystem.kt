@@ -111,6 +111,9 @@ internal fun WorldSimulation.playerInteractFacingImpl(characterId: String): List
         }
     }
 
+    // 1b. Bare ground in front (no placed object, no usable attribute): a system may use it (a hoe tills it), before people nearby are talked to.
+    if (fMap.isInBounds(fTile) && worldObjectAt(fMapId, fTile.x, fTile.y) == null && runGroundInteraction(player, fMapId, fTile.x, fTile.y, out)) return out
+
     // 2. Check facing NPC first, then fall back to nearest interactive NPC within 2 tiles (Chebyshev)
     val px = player.position.tileX
     val py = player.position.tileY

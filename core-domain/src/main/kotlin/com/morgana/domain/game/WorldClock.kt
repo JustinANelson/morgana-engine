@@ -121,6 +121,16 @@ class WorldClock(val definition: ClockDefinition) {
         )
     }
 
+    /** Ticks in one season. */
+    val seasonLengthTicks: Long get() = definition.dayLengthTicks.toLong() * definition.daysPerSeason
+
+    /** The tick the season containing [tick] began on (before 0 for the first season, which starts part way through a day). */
+    fun seasonStartTick(tick: Long): Long {
+        val start = definition.startTimePermille.toLong() * definition.dayLengthTicks / 1000L
+        val shifted = tick.coerceAtLeast(0L) + start
+        return (shifted / seasonLengthTicks) * seasonLengthTicks - start
+    }
+
     companion object {
         /** The darkest the world gets in a game that does not set its own `nightLight`, as light out of 1000. */
         const val NIGHT_LIGHT = ClockDefinition.DEFAULT_NIGHT_LIGHT

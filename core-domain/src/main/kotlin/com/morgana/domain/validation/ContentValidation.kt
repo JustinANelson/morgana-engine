@@ -151,6 +151,24 @@ object ContentValidator {
             }
             t.grantSpellIds.filter { it !in catalog.spells }.forEach { c.error(ContentCollection.SPELLS, it, "$at/grantSpellIds", "missing_reference", "Promotion tier ${t.name} grants spell $it which does not exist") }
         }
+        game.farming?.let { f ->
+            fun item(id: Int, ptr: String, what: String) {
+                if (id > 0 && id !in catalog.items) c.error(ContentCollection.ITEMS, id, ptr, "missing_reference", "$what uses item $id which does not exist")
+            }
+            f.tillToolItemIds.forEachIndexed { i, id -> item(id, "/farming/tillToolItemIds/$i", "Farming's till tools") }
+            f.waterToolItemIds.forEachIndexed { i, id -> item(id, "/farming/waterToolItemIds/$i", "Farming's watering tools") }
+            f.crops.forEachIndexed { i, crop ->
+                item(crop.seedItemId, "/farming/crops/$i/seedItemId", "Crop ${crop.id}")
+                item(crop.produceItemId, "/farming/crops/$i/produceItemId", "Crop ${crop.id}")
+                val seed = catalog.items[crop.seedItemId]
+                if (seed != null && seed.equipmentSlotOrNull() != null) {
+                    c.error(ContentCollection.ITEMS, seed.id, "/farming/crops/$i/seedItemId", "invalid_value", "Crop ${crop.id}'s seed ${seed.name} is equipment, so using it equips it instead of planting it")
+                }
+            }
+            f.tillableMapIds.forEachIndexed { i, id ->
+                if (id !in catalog.maps) c.warn(ContentCollection.MAPS, id, "/farming/tillableMapIds/$i", "missing_map_link", "Farming lets map $id be tilled, but it does not exist")
+            }
+        }
         return ContentReport(c.issues)
     }
 

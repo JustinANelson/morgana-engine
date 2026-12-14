@@ -917,6 +917,9 @@
                 },
                 "weight": {
                     "type": "integer"
+                },
+                "standing": {
+                    "type": "boolean"
                 }
             },
             "required": [

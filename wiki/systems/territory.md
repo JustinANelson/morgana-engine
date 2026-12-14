@@ -38,6 +38,8 @@ The `territory` system ([optional modules](/server/optional_modules.md), needs [
 Placing a claim is an ordinary placement: an item whose `placesObject` names the claim kind puts it on the tile in front ([world state](/systems/world_state.md)); a placement remembers the placer's guild, which is what a guild claim uses.
 
 ## Reading and changing claims
+The same rule answers the `TileWorkGate` seam, so inside a claim only those who may build there may sow, harvest or clear crops ([farming](/systems/farming.md)); watering is open to all unless the game turns `farming.anyoneMayWater` off.
+
 `TerritorySystem.claimAt`, `claimsOn`, `levelOf`, `radiusOf`, `piecesIn`, `mayBuildIn`, `isWindowOpen`, and `upgradeClaim` (one level up; **costs are the game's to charge**). `/claim` shows the claim you stand on, `/claim abandon` gives it up (what was built stays), and a server maintainer may abandon any. A claim's `data` holds `level`, `allow` (character ids) and `window` (`open` while an attack window is on).
 
 ## Protected structures

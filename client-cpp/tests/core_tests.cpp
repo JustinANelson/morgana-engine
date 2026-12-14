@@ -20,6 +20,7 @@
 #include "ui/PluginWindowLayout.hpp"
 #include "ui/TouchControlsLayout.hpp"
 #include "world/MapData.hpp"
+#include "world/WorldObjectSprites.hpp"
 
 #undef NDEBUG
 #include <cassert>
@@ -2385,6 +2386,54 @@ static void testClientWatchdog() {
     }
 }
 
+static void testWorldObjectSprites() {
+    // A world object arrives with its data (ADR 0019: a crop and the ticks its stages begin).
+    const auto pkt = protocol::decodeServerJson(R"({"pkt":"s_world_objects","mapId":1,"upserted":[{"id":"obj-3","kind":"soil","mapId":1,"tileX":4,"tileY":5,"hp":100,"createdAtTick":12,"data":{"crop":"parsnip","stages":"100,200,400","wateredUntil":"250","witherAt":"900"}}],"removedIds":[]})");
+    const auto* upd = std::get_if<protocol::WorldObjectsUpdatedPacket>(&pkt);
+    assert(upd && upd->upserted.size() == 1);
+    const auto& soil = upd->upserted[0];
+    assert(soil.createdAtTick == 12);
+    assert(soil.data.at("crop") == "parsnip");
+
+    const auto def = nlohmann::json::parse(R"({
+        "worldObjects": {"kinds": [{"id": "soil", "spriteTilesetId": 3, "spriteTileX": 1, "spriteTileY": 0},
+                                   {"id": "wall", "spriteTilesetId": 0}]},
+        "farming": {"soilKind": "soil", "crops": [{"id": "parsnip",
+            "stages": [{"tilesetId": 5, "tileX": 0, "tileY": 0}, {"tilesetId": 5, "tileX": 1, "tileY": 0}, {"tilesetId": 0}],
+            "witheredSprite": {"tilesetId": 5, "tileX": 9, "tileY": 0}}]}
+    })");
+    world::WorldObjectSprites sprites;
+    sprites.load(def);
+
+    assert(world::WorldObjectSprites::stageAt(soil.data, 99) == 0);
+    assert(world::WorldObjectSprites::stageAt(soil.data, 200) == 1);
+    assert(world::WorldObjectSprites::stageAt(soil.data, 5000) == 2);
+
+    auto look = sprites.lookOf(soil, 150);
+    assert(look.layers.size() == 2 && look.layers[0].tilesetId == 3 && look.layers[1].srcTileX == 0);
+    assert(look.watered);
+    look = sprites.lookOf(soil, 300);
+    assert(look.layers.size() == 2 && look.layers[1].srcTileX == 1 && !look.watered);
+    look = sprites.lookOf(soil, 500);
+    assert(look.layers.size() == 1 && "a stage with no sprite draws only the soil");
+    look = sprites.lookOf(soil, 900);
+    assert(look.layers.size() == 2 && look.layers[1].srcTileX == 9 && "withered");
+
+    protocol::WorldObject wall;
+    wall.kind = "wall";
+    assert(sprites.lookOf(wall, 0).layers.empty() && "tileset 0: no sprite, the box is drawn");
+    protocol::WorldObject empty = soil;
+    empty.data.clear();
+    assert(sprites.lookOf(empty, 0).layers.size() == 1);
+    world::WorldObjectSprites none;
+    assert(none.lookOf(soil, 150).layers.empty());
+
+    world::ServerTickEstimate est;
+    assert(est.at(1000) == 0);
+    est.observe(500, 1000);
+    assert(est.at(1000) == 500 && est.at(1049) == 500 && est.at(1100) == 502);
+}
+
 int main() {
     testWorldZoom();
     testTouchControlsLayout();
@@ -2421,6 +2470,7 @@ int main() {
     testSeamMotionAndAudioFeedback();
     testClientWatchdog();
     testMapSavePreservesAttributesAndMetadata();
+    testWorldObjectSprites();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

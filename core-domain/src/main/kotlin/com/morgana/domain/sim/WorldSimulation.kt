@@ -8,6 +8,7 @@ import com.morgana.domain.systems.SchedulerSystem
 import com.morgana.domain.systems.WorldObjectResult
 import com.morgana.domain.systems.WorldStateSystem
 import com.morgana.domain.systems.TerritorySystem
+import com.morgana.domain.systems.FarmingSystem
 import com.morgana.domain.game.ScheduleDefinition
 import com.morgana.domain.game.ScheduledOneShot
 import com.morgana.domain.systems.BossEncounterSystem
@@ -317,6 +318,12 @@ class WorldSimulation(
     val worldObjectDamageGates: MutableList<WorldObjectDamageGate> = mutableListOf()
     val worldObjectInteractions: MutableList<WorldObjectInteraction> = mutableListOf()
 
+    /** Systems with a say in who may work a tile ([TileWorkGate]). */
+    val tileWorkGates: MutableList<TileWorkGate> = mutableListOf()
+
+    /** Systems that do something with bare ground in front of a character ([GroundInteraction]). */
+    val groundInteractions: MutableList<GroundInteraction> = mutableListOf()
+
     /** Systems that hear every world object placed, changed or removed ([WorldObjectObserver]). */
     val worldObjectObservers: MutableList<WorldObjectObserver> = mutableListOf()
 
@@ -388,6 +395,8 @@ class WorldSimulation(
         if (system is WorldObjectDamageGate) worldObjectDamageGates += system
         if (system is WorldObjectInteraction) worldObjectInteractions += system
         if (system is WorldObjectObserver) worldObjectObservers += system
+        if (system is TileWorkGate) tileWorkGates += system
+        if (system is GroundInteraction) groundInteractions += system
         if (system is TileEntryObserver) tileEntryObservers += system
     }
 
@@ -396,7 +405,7 @@ class WorldSimulation(
         listOf(
             RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem,
             StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
-            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, CombatStanceSystem, GrappleSystem, BountySystem,
+            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, CombatStanceSystem, GrappleSystem, BountySystem,
             ScriptedWarps, // before instancing: a plugin sees a warp as it was made, and its redirect is routed again
             InstancingSystem,
             ScriptedSystem, // last: the engine's own systems give their opinion before a game's Lua plugins

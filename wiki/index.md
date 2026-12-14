@@ -52,6 +52,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Shops, Bank, and Crafting](/systems/economy.md) - Buy/sell rate rules, bank storage, and recipe crafting including crafting-station enforcement.
 * [Page Events, Dialogue, and Quests](/systems/events_quests.md) - How event pages are chosen, which commands exist, and how quest objectives progress.
 * [Exploration: Fog of War and the World Map](/systems/exploration.md) - Per-character explored chunks, fog on the minimap, the World Map window and its layout: Exploration, WorldMapLayout, the exploration module and packets.
+* [Farming (soil and crops)](/systems/farming.md) - Till the ground, sow, water and harvest: soil is a world object, a crop lives in its data, and growth is derived from the tick so crops grow while nobody is near.
 * [Friends List](/systems/friends.md) - A per-character friends list with online and offline notices: FriendRules, the friends module, packets and the Friends window.
 * [Guilds](/systems/guilds.md) - Guild ranks, invitations, kicks and succession: GuildRules, the coordinator flow, the roster packet and the Guild window.
 * [Ignore List](/systems/ignore.md) - A per-character ignore list that hides chat, whispers, mail and invitations from chosen players: IgnoreRules, the ignore module, commands and the window.
