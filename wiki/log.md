@@ -2,6 +2,8 @@
 
 ## 2026-12-14
 
+* **Update** - **Lua `world.get_item` names an item's farming crop** ([world state](/systems/world_state.md)) (`core-domain`, `script-luak`): new `seed_of` / `harvest_of` fields (the `farming.crops` id the item plants / is harvested from), from `ScriptWorldView.itemCropRoles` (default: neither). Before, a script could only test the item type, and seeds and produce are both `MATERIAL`; Morgana Farms' Bridge Fund needs crops, not seed packets. Test: `LuaWorldStateTest`.
+
 * **Test** - **Two-player co-op lot & sprinkler farming test** ([farming](/systems/farming.md), [territory](/systems/territory.md)) (`core-domain`):
   * Added `two players farm one claimed lot with farmhand permission and a sprinkler waters adjacent soil` to `FarmingTest`, verifying `/claim allow` farmhand tilling/sowing, owner harvesting, unallowed neighbour refusal, and `waterSoil`.
 

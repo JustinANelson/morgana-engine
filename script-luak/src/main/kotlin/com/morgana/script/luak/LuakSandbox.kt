@@ -311,7 +311,8 @@ object LuakSandbox {
                 LuaValue.valueOf(worldView.itemCount(arg1?.checkjstring() ?: return LuaValue.NIL, arg2?.checkint() ?: return LuaValue.NIL))
         })
 
-        // world.get_item(item_id): the item's definition as { id, name, description, type, price, stackable, max_stack, level_req, icon_id }, or nil.
+        // world.get_item(item_id): the item's definition as { id, name, description, type, price, stackable, max_stack, level_req, icon_id,
+        // [seed_of], [harvest_of] } (the farming crop ids it plants / is harvested from), or nil.
         world.set("get_item", object : OneArgFunction() {
             override fun call(arg: LuaValue?): LuaValue? {
                 val item = worldView.getItem(arg?.checkint() ?: return LuaValue.NIL) ?: return LuaValue.NIL
@@ -325,6 +326,9 @@ object LuakSandbox {
                 t.set("max_stack", LuaValue.valueOf(item.maxStack))
                 t.set("level_req", LuaValue.valueOf(item.levelReq))
                 t.set("icon_id", LuaValue.valueOf(item.iconId))
+                val roles = worldView.itemCropRoles(item.id)
+                roles.seedOf?.let { t.set("seed_of", LuaValue.valueOf(it)) }
+                roles.harvestOf?.let { t.set("harvest_of", LuaValue.valueOf(it)) }
                 return t
             }
         })

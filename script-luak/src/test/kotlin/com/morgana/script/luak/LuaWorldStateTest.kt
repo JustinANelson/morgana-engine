@@ -120,4 +120,26 @@ class LuaWorldStateTest {
         sim.stepTick()
         assertEquals("121", sim.worldObject(soil.id)!!.data[com.morgana.domain.game.CropGrowth.KEY_WATERED_UNTIL])
     }
+
+    @Test
+    fun `world get_item names the crop an item plants or comes from`() {
+        val stages = listOf(com.morgana.domain.game.CropStage(durationTicks = 10), com.morgana.domain.game.CropStage())
+        val def = MorganaClassic.definition.copy(
+            worldObjects = WorldObjectsDefinition(listOf(WorldObjectKind("soil", "Soil", blocksMovement = false))),
+            farming = com.morgana.domain.game.FarmingDefinition(soilKind = "soil", crops = listOf(
+                com.morgana.domain.game.CropDefinition(id = "parsnip", seedItemId = 20, produceItemId = 40, stages = stages)
+            ))
+        )
+        val sim = WorldSimulation(SeededRandomSource(1L), game = CompiledGame.compile(def), scripts = LuakScriptRuntime())
+        sim.registerMap(MapDefinition(id = 1, name = "Field", width = 20, height = 20))
+        for (id in listOf(20, 40, 50)) sim.items[id] = com.morgana.domain.item.ItemDefinition(id = id, name = "Item $id", type = com.morgana.domain.item.ItemType.MATERIAL)
+        assertTrue(sim.load("roles.lua", """
+            register.tick{ every = 1, run = function(world)
+              local seed, crop, other = world.get_item(20), world.get_item(40), world.get_item(50)
+              world.set_state("roles", { seed = tostring(seed.seed_of) .. "/" .. tostring(seed.harvest_of),
+                crop = tostring(crop.seed_of) .. "/" .. tostring(crop.harvest_of), other = tostring(other.seed_of) .. "/" .. tostring(other.harvest_of) })
+            end }""") is ScriptCompilationResult.Success)
+        sim.stepTick()
+        assertEquals(mapOf("seed" to "parsnip/nil", "crop" to "nil/parsnip", "other" to "nil/nil"), sim.scriptState.getValue("roles").toMap())
+    }
 }

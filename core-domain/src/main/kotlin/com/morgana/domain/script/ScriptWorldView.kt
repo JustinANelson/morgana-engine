@@ -125,6 +125,13 @@ interface ScriptWorldView {
 
     fun getItem(itemId: Int): ItemDefinition?
 
+    /**
+     * The `farming.crops` that [itemId] plants (it is their seed) and that give it as a harvest, by crop id, first in file
+     * order; both null when it is neither or the game has no farming. Exposed to Lua as `seed_of` / `harvest_of` on
+     * `world.get_item`, so a script can tell produce from seed packets.
+     */
+    fun itemCropRoles(itemId: Int): ItemCropRoles = ItemCropRoles()
+
     fun getSpell(spellId: Int): SpellDefinition?
 
     fun getEntitiesInRange(mapId: Int, x: Int, y: Int, radius: Int): List<ScriptEntitySnapshot>
@@ -189,3 +196,6 @@ interface ScriptWorldView {
 
 /** One filled bag slot as a script sees it: [slot] counts from 0 (Lua adds 1), [amount] is the stack size. */
 data class ScriptBagSlot(val slot: Int, val itemId: Int, val amount: Int)
+
+/** What an item is to the farming crops: the crop it plants ([seedOf]) and the crop it is harvested from ([harvestOf]). */
+data class ItemCropRoles(val seedOf: String? = null, val harvestOf: String? = null)

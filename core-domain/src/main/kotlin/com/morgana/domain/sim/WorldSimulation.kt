@@ -1432,6 +1432,14 @@ class WorldSimulation(
 
         override fun getItem(itemId: Int): ItemDefinition? = items[itemId]
 
+        override fun itemCropRoles(itemId: Int): com.morgana.domain.script.ItemCropRoles {
+            val crops = game.definition.farming?.crops.orEmpty()
+            return com.morgana.domain.script.ItemCropRoles(
+                seedOf = crops.firstOrNull { it.seedItemId == itemId }?.id,
+                harvestOf = crops.firstOrNull { it.produceItemId == itemId }?.id
+            )
+        }
+
         override fun getContent(kind: String, id: Int): Any? = when (kind) {
             "action_skill" -> actionSkills[id]?.let { com.morgana.domain.script.ScriptContentTree.of(com.morgana.domain.content.ActionSkillDefinition.serializer(), it) }
             "weapon_set" -> weaponSets[id]?.let { com.morgana.domain.script.ScriptContentTree.of(com.morgana.domain.content.WeaponSetDefinition.serializer(), it) }
