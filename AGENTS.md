@@ -38,6 +38,10 @@ Morgana ORPG — A cross-platform 2D game engine: the server, simulation and too
 - **Protocol changes** must be mirrored in `client-cpp/src/protocol` (the C++ client shares only the JSON wire format with `:shared-protocol`).
 - **Build All Distributables** (SDK zip -> `build/distributables/`; still packaged for the retired JVM client, see `wiki/issues/libgdx_retirement_leftovers.md`): `.\gradlew.bat distributables`
 
+## Multi-LLM Coordination
+- Both Antigravity (`.agents/hooks.json`) and Claude Code (`.claude/settings.json`) run automatic coordination hooks backed by `tools/agent-coord/` (shared state in `.git/agent-coord/`, invisible to git).
+- If a peer agent is active in your current worktree, do **not** bypass the lock; create an isolated sibling worktree (`node tools/agent-coord/cli.mjs worktree create <slug>`) and work there. See `wiki/reference/agent_coordination.md` and `tools/agent-coord/README.md`.
+
 
 ## Environment & CLI Tooling on PATH
 The development environment may include standard Unix, AST, and process utilities on `PATH` (e.g. `~/.local/bin`):

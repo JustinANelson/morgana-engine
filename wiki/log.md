@@ -1,5 +1,12 @@
 # Directory Update Log
 
+## 2026-12-15
+
+* **Feature** - **Automatic multi-LLM coordination (`agent-coord`)** ([agent coordination](/reference/agent_coordination.md) (new)) (`tools/agent-coord`, `.agents`, `.claude`):
+  * Added zero-dependency Node.js coordination tool (`tools/agent-coord/`) with shared atomic session state and inter-agent notes stored in `<git-common-dir>/agent-coord/`.
+  * Wired symmetric lifecycle hooks for Antigravity/Gemini (`.agents/hooks.json` -> `hook-antigravity.mjs`) and Claude Code (`.claude/settings.json` -> `hook-claude.mjs`) to automatically detect active peers, deny same-worktree edits/mutating git commands, warn on cross-worktree file overlaps, and auto-release clean sessions on stop.
+  * Added `.agents/skills/multi-llm-coordination/SKILL.md`, `tools/agent-coord/README.md`, and updated `AGENTS.md` and `docs/AGENT_GUIDE.md`. Tests: `node --test tools/agent-coord/test/coord.test.mjs` (9 passing).
+
 ## 2026-12-14
 
 * **Update** - **Lua `world.get_item` names an item's farming crop** ([world state](/systems/world_state.md)) (`core-domain`, `script-luak`): new `seed_of` / `harvest_of` fields (the `farming.crops` id the item plants / is harvested from), from `ScriptWorldView.itemCropRoles` (default: neither). Before, a script could only test the item type, and seeds and produce are both `MATERIAL`; Morgana Farms' Bridge Fund needs crops, not seed packets. Test: `LuaWorldStateTest`.

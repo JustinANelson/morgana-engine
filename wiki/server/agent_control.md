@@ -27,3 +27,5 @@ An LLM or script cannot type into the canvas client and should never be handed a
 * **Tickets** are minted through the API (`POST /api/tickets`) as well as the `devTicket` Gradle tool; both need dev login on.
 
 Tests: `AdminApiTest`, `AdminOpsTest`, `DevLoginTest`, and `tools/morgana-ctl/test/ctl.test.mjs`.
+
+For coordinating concurrent LLM sessions (Antigravity/Gemini and Claude Code) on the repository itself, see [Multi-LLM Agent Coordination](/reference/agent_coordination.md).

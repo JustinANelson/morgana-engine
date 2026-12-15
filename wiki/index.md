@@ -178,6 +178,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 
 ## Reference
 
+* [Multi-LLM Agent Coordination](/reference/agent_coordination.md) - Automatic session discovery, same-worktree collision prevention, isolated git worktrees, and inter-agent notes shared by Antigravity (Gemini) and Claude Code.
 * [Competitive Landscape: Intersect, Mirage, Player Worlds](/reference/competitive_landscape.md) - How Morgana positions itself against the engines that inspired it, separating sourced facts from unverified claims.
 * [Code and Repository Conventions](/reference/conventions.md) - Naming, style, testing, IDs, units, and commit rules used throughout the project.
 * [Extensibility Map: What Can Be Changed Without Editing the Engine](/reference/extensibility_map.md) - Verified inventory of today's extension points (content, events, hooks, formulas, modules) and of the game rules still hard-coded in the engine, with coupling counts.

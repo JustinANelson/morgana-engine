@@ -86,3 +86,15 @@ Start the server on your game (`.\gradlew.bat :server-app:run` with the game's p
 - **Read the answer** in `<game>/.reload-status.json` after each change: `applied`, `changed` (`map#4`), `rejected` (per file: the file, whether the previous version was kept, and each error with its JSON pointer, code and message), `warnings`, `assetsUpdated`, `assetErrors`, `restartRequired`. Fix what `rejected` lists and save again; the status is rewritten on every reload.
 - A map you delete is unloaded and its players go back to the start; a map you change keeps its monsters and resource nodes where their spawn slots did not change, and moves anyone standing in a new wall. `/reload` (owner) forces a reload.
 
+---
+
+## 6. Concurrent Multi-LLM Development (Gemini + Claude)
+
+Morgana Engine includes automatic coordination hooks for **Antigravity (Gemini)** (`.agents/hooks.json`) and **Claude Code (Claude)** (`.claude/settings.json`) powered by `tools/agent-coord/`.
+
+- **Shared registry**: Session state and inter-agent notes live in `<git-common-dir>/agent-coord/` (shared across all linked git worktrees, untracked by git).
+- **Automatic collision guard**: When one agent is active (or stopped with uncommitted edits) in a worktree, the second agent is automatically informed on startup/prompt and blocked from editing or running mutating `git` commands in that same worktree.
+- **Worktree isolation**: Run `node tools/agent-coord/cli.mjs worktree create <slug>` to spin up a sibling worktree (`../Morgana Engine-<slug>` on branch `agent/<slug>`) and bind the session to it.
+- **Inter-agent notes**: Run `node tools/agent-coord/cli.mjs note --to <gemini|claude|all> --kind handoff "<message>"` to leave handoff context that the other agent automatically receives on its next turn.
+- **Inspection & cleanup**: Use `node tools/agent-coord/cli.mjs status` and `node tools/agent-coord/cli.mjs worktree finish <slug> --remove`. Full details: `tools/agent-coord/README.md` and `wiki/reference/agent_coordination.md`.
+
