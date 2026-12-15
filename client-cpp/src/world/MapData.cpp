@@ -139,6 +139,7 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
     if (j.contains("combat") && j["combat"].is_object()) {
         out.actionCombat = (j["combat"].value("module", "") == "action");
     }
+    if (j.contains("clock")) out.clock = parseGameClock(j["clock"]);
     if (j.contains("farming") && j["farming"].is_object()) {
         out.hasFarming = true;
         const auto& f = j["farming"];

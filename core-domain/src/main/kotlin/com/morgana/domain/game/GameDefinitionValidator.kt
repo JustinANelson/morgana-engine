@@ -705,6 +705,7 @@ object GameDefinitionValidator {
                 parsed == null -> error(pointer, "'$value' is not a data source; use ${HudSource.PLAIN.joinToString()} or ${HudSource.NAMED.joinToString { "$it:<name>" }}")
                 parsed.kind == "vital" && definition.vitals.none { it.id == parsed.name } -> error(pointer, "no vital '${parsed.name}'")
                 parsed.kind == "attribute" && definition.attributes.none { it.id == parsed.name } -> error(pointer, "no attribute '${parsed.name}'")
+                parsed.kind == "clock" && definition.clock == null -> error(pointer, "'$value' needs a clock section in game.json")
             }
         }
         fun condition(pointer: String, value: String) {

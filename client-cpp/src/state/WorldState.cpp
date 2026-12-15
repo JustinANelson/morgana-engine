@@ -1,4 +1,5 @@
 #include "state/WorldState.hpp"
+#include "ui/TipText.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -529,7 +530,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 resources[std::to_string(msg.resource.tileX) + "," + std::to_string(msg.resource.tileY)] = msg.resource;
             }
         } else if constexpr (std::is_same_v<T, protocol::TipPacket>) {
-            toasts.push_back(ToastEntry{msg.title, msg.text, "TIP", 0.0f, 5.5f});
+            toasts.push_back(ToastEntry{msg.title, msg.text, "TIP", 0.0f, ui::tipSeconds(msg.title, msg.text)});
             while (toasts.size() > 3) toasts.pop_front();
         } else if constexpr (std::is_same_v<T, protocol::WorldObjectsUpdatedPacket>) {
             if (msg.mapId == 0 || msg.mapId == activeMapId) {
@@ -980,9 +981,8 @@ void WorldState::stepInterpolation(float dt) {
     for (auto& t : toasts) {
         t.ageSec += dt;
     }
-    while (!toasts.empty() && toasts.front().ageSec >= toasts.front().durationSec) {
-        toasts.pop_front();
-    }
+    // Any that has run its time, not only the oldest: toasts last different times (a long tip outlives a notice after it).
+    std::erase_if(toasts, [](const ToastEntry& t) { return t.ageSec >= t.durationSec; });
     if (activePicture.has_value() && activePicture->durationSec > 0.0f) {
         activePicture->ageSec += dt;
         if (activePicture->ageSec >= activePicture->durationSec) {

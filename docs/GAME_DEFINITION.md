@@ -226,7 +226,7 @@ while it is full). Pips draw at most 60.
 touch buttons; one with an `enableWhen` glows while it holds). A button whose `enableWhen` does not hold is drawn dimmed.
 
 **Sources**: `level`, `xp`, `points`, `name`, `map`, `position`, `ping`, `fps`, `combat`, `town`, `vital:<id>`,
-`attribute:<id>`, `var:<name>`, `switch:<name>`, `text:<name>`, `item:<item id>` (how many are carried). `showWhen` and
+`attribute:<id>`, `var:<name>`, `switch:<name>`, `text:<name>`, `item:<item id>` (how many are carried), `clock:<part>` (the game clock, needs a `clock` section: `date` "Spring 3", `season`, `day` of the season, `year`, `time` "07:30", `hour`, `phase` Night/Dawn/Day/Dusk, `light` 0-1000, `night` 1 at night; text parts compare by number: `season` 1 for the first, `time` minutes since midnight). With `clock.dayNight` the C++ client lights outdoor maps from the clock instead of the player's Day/Night setting. `showWhen` and
 `enableWhen` are conditions: a source alone holds while it is above zero (or on, or non-empty text); a source compared
 with a whole number holds while the comparison does (`var:link>=100`, `vital:mp<10`, `level==5`; operators `>=`, `<=`,
 `==`, `!=`, `>`, `<`). `combat` is 1 on a map meant for fighting (any `moral` but

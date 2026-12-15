@@ -3,6 +3,8 @@
 #include "protocol/Packets.hpp"
 #include "ui/CustomHud.hpp"
 
+#include "world/GameClock.hpp"
+
 #include <algorithm>
 #include <array>
 #include <nlohmann/json.hpp>
@@ -88,6 +90,8 @@ struct GameMetadata {
     int nameRangeTiles = 0;
     /** `farming.tillableMapIds` (empty: every map) and `farming.tillToolItemIds`; no `farming` section leaves hasFarming false. */
     bool hasFarming = false;
+    /** `clock`: the calendar; `present` false when the game has none. */
+    GameClock clock;
     std::vector<int> tillableMapIds;
     std::vector<int> tillToolItemIds;
 };

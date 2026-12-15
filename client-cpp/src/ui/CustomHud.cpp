@@ -129,6 +129,18 @@ long long sourceValue(const std::string& source, const HudSourceState& s) {
     if (kind == "attribute") return lookup(s.attributes, arg, 0);
     if (kind == "var") return lookup(s.variables, arg, 0);
     if (kind == "switch") return lookup(s.switches, arg, false) ? 1 : 0;
+    if (kind == "clock") {
+        if (!s.hasClock) return 0;
+        const auto& c = s.clock;
+        if (arg == "day") return c.dayOfSeason;
+        if (arg == "season") return c.seasonIndex + 1;
+        if (arg == "year") return c.year + 1;
+        if (arg == "hour") return c.timeOfDayPermille * 24 / 1000;
+        if (arg == "time") return c.timeOfDayPermille * 24 * 60 / 1000;
+        if (arg == "light") return c.light;
+        if (arg == "night") return c.phase == "NIGHT" ? 1 : 0;
+        return 0;
+    }
     if (kind == "item") {
         if (!s.itemCount) return 0;
         try {
@@ -147,6 +159,17 @@ std::string sourceText(const std::string& source, const HudSourceState& s) {
     if (kind == "position") return s.position;
     if (kind == "text") return lookup(s.stringVariables, arg, std::string{});
     if (kind == "switch") return lookup(s.switches, arg, false) ? "On" : "Off";
+    if (kind == "clock") {
+        if (!s.hasClock) return "";
+        if (arg == "season") return s.clock.seasonName;
+        if (arg == "time") return s.clock.clockText();
+        if (arg == "phase") {
+            std::string p = s.clock.phase;
+            for (std::size_t i = 1; i < p.size(); ++i) p[i] = static_cast<char>(p[i] - 'A' + 'a');
+            return p;
+        }
+        if (arg == "date") return s.clock.seasonName + " " + std::to_string(s.clock.dayOfSeason);
+    }
     return std::to_string(sourceValue(source, s));
 }
 

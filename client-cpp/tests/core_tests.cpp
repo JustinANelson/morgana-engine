@@ -15,6 +15,7 @@
 #include "state/ClientWatchdog.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
+#include "ui/TipText.hpp"
 #include "ui/NameLabels.hpp"
 #include "ui/GateWindowText.hpp"
 #include "ui/PluginWindowLayout.hpp"
@@ -619,6 +620,40 @@ static void testWorldFx() {
     assert(!game.hasFarming && game.tillableMapIds.empty());
     const auto farm = world::parseGameMetadata(nlohmann::json::parse(R"({"farming": {"tillableMapIds": [2, 5], "tillToolItemIds": [10]}})"));
     assert(farm.hasFarming && farm.tillableMapIds == std::vector<int>({2, 5}) && farm.tillToolItemIds == std::vector<int>({10}));
+
+    // The game clock matches the server's WorldClock: Morgana Farms' one-hour day starting at 06:00, 28-day seasons.
+    assert(!game.clock.present);
+    const auto timed = world::parseGameMetadata(nlohmann::json::parse(R"({"clock": {"dayLengthTicks": 72000, "daysPerSeason": 28,
+        "seasons": ["Spring", "Summer", "Fall", "Winter"], "startTimePermille": 250, "dayNight": true, "dawnStartPermille": 230,
+        "dayStartPermille": 280, "duskStartPermille": 770, "nightStartPermille": 830, "nightLight": 260}})"));
+    assert(timed.clock.present && timed.clock.def.dayNight);
+    const auto t0 = timed.clock.at(0);
+    assert(t0.day == 0 && t0.dayOfSeason == 1 && t0.seasonName == "Spring" && t0.clockText() == "06:00");
+    assert(t0.phase == "DAWN" && t0.light == 260 + 740 * 20 / 50);
+    const auto noon = timed.clock.at(18000);           // a quarter of a day later
+    assert(noon.clockText() == "12:00" && noon.phase == "DAY" && noon.light == 1000);
+    const auto summer = timed.clock.at(72000LL * 28);  // 28 days on: Summer 1, same time of day
+    assert(summer.seasonName == "Summer" && summer.dayOfSeason == 1 && summer.year == 0 && summer.clockText() == "06:00");
+    const auto night = timed.clock.at(72000LL * 27 + 53999); // the last tick of day 28: 23:58, night
+    assert(night.phase == "NIGHT" && night.light == 260 && night.dayOfSeason == 28);
+    const auto defaults = world::parseGameMetadata(nlohmann::json::parse(R"({"clock": {}})"));
+    assert(defaults.clock.present && defaults.clock.def.dayLengthTicks == 1200 && defaults.clock.def.seasons.size() == 4);
+
+    // `clock:` HUD sources read it.
+    ui::HudSourceState hs;
+    assert(ui::sourceText("clock:season", hs).empty() && ui::sourceValue("clock:day", hs) == 0);
+    hs.hasClock = true;
+    hs.clock = summer;
+    assert(ui::sourceText("clock:season", hs) == "Summer" && ui::sourceText("clock:time", hs) == "06:00");
+    assert(ui::sourceText("clock:date", hs) == "Summer 1" && ui::sourceText("clock:phase", hs) == "Dawn");
+    assert(ui::sourceValue("clock:day", hs) == 1 && ui::sourceValue("clock:season", hs) == 2 && ui::sourceValue("clock:hour", hs) == 6);
+    assert(ui::conditionHolds("clock:season==2", hs) && !ui::conditionHolds("clock:night", hs));
+
+    // Tips name this client's keys, or the touch button that does the same; an unknown action reads as words.
+    assert(ui::fillTipText("Press {key:INTERACT} to till, {key:INVENTORY} for your bag.", false) == "Press E to till, I for your bag.");
+    assert(ui::fillTipText("Press {key:INTERACT} to till, {key:INVENTORY} for your bag.", true) == "Press USE to till, Menu > Bag for your bag.");
+    assert(ui::fillTipText("{key:DANCE_NOW} and {abilities} {key:", false) == "the dance now key and skills {key:");
+    assert(ui::tipSeconds("", "") == 5.5f && ui::tipSeconds("", "x") > 5.5f && ui::tipSeconds("T", std::string(600, 'x')) == 20.0f);
 }
 
 static void testAtmosphere() {
@@ -1187,7 +1222,9 @@ static void testWorldStateAndGameplayPackets() {
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_tip", "id": "move", "title": "Tip", "text": "Use WASD"})"), 1250);
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_chat", "channel": "SYSTEM", "senderName": "", "message": "Level up!", "notice": "LEVEL"})"), 1251);
     assert(ws.toasts.size() == 2);
-    ws.stepInterpolation(6.0f);
+    ws.stepInterpolation(6.0f);                // the notice is gone; the tip stays a little longer to be read (tipSeconds)
+    assert(ws.toasts.size() == 1 && ws.toasts.front().kind == "TIP");
+    ws.stepInterpolation(1.0f);
     assert(ws.toasts.empty());
 
     if (std::filesystem::exists(trevenaGame + "/data/resources")) {

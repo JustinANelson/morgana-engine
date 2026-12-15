@@ -234,12 +234,19 @@ data class HudCondition(val source: HudSource, val operator: String, val value: 
  * `position`, `ping`, `fps`, `combat` (1 on a map for fighting: not a safe zone, or one with monsters), `town` (its
  * opposite). Named kinds: `vital:<id>` (current and maximum), `attribute:<id>`, `var:<name>` (a character
  * variable, set by events or Lua), `switch:<name>`, `text:<name>` (a character string variable), `item:<id>` (how many the
- * bag holds).
+ * bag holds), `clock:<part>` (the game clock, [CLOCK_PARTS]; needs a `clock` section).
  */
 data class HudSource(val kind: String, val name: String) {
     companion object {
         val PLAIN: List<String> = listOf("level", "xp", "points", "name", "map", "position", "ping", "fps", "combat", "town")
-        val NAMED: List<String> = listOf("vital", "attribute", "var", "switch", "text", "item")
+        val NAMED: List<String> = listOf("vital", "attribute", "var", "switch", "text", "item", "clock")
+
+        /**
+         * `clock:` parts: `date` ("Spring 3"), `season` (its name; as a number 1 for the first), `day` (of the season, from 1),
+         * `year` (from 1), `time` ("07:30"; as a number minutes since midnight), `hour` (0-23), `phase` (Night, Dawn, Day,
+         * Dusk), `light` (0-1000), `night` (1 at night).
+         */
+        val CLOCK_PARTS: List<String> = listOf("date", "season", "day", "year", "time", "hour", "phase", "light", "night")
 
         /** The parsed source, or null when [text] is not one. */
         fun parse(text: String): HudSource? {
@@ -247,7 +254,11 @@ data class HudSource(val kind: String, val name: String) {
             val name = text.substringAfter(':', "")
             return when {
                 kind in PLAIN && ':' !in text -> HudSource(kind, "")
-                kind in NAMED && name.isNotBlank() -> if (kind == "item" && name.toIntOrNull() == null) null else HudSource(kind, name)
+                kind in NAMED && name.isNotBlank() -> when {
+                    kind == "item" && name.toIntOrNull() == null -> null
+                    kind == "clock" && name !in CLOCK_PARTS -> null
+                    else -> HudSource(kind, name)
+                }
                 else -> null
             }
         }

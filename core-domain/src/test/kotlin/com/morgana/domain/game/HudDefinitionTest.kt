@@ -67,6 +67,17 @@ class HudDefinitionTest {
     }
 
     @Test
+    fun `clock sources name a known part and need a clock`() {
+        assertNotNull(HudSource.parse("clock:date"))
+        assertNull(HudSource.parse("clock:weekday"))
+        val hud = HudDefinition(panels = listOf(panel), readouts = listOf(HudReadout("when", "main", "clock:date")), buttons = listOf(menu))
+        val withoutClock = GameDefinitionValidator.validate(base.copy(hud = hud, clock = null)).map { it.pointer }
+        assertTrue("/hud/readouts/0/source" in withoutClock, "a clock source without a clock section: $withoutClock")
+        val withClock = GameDefinitionValidator.validate(base.copy(hud = hud, clock = ClockDefinition())).map { it.pointer }
+        assertTrue(withClock.none { it.startsWith("/hud") }, "$withClock")
+    }
+
+    @Test
     fun `sources and actions parse`() {
         assertNotNull(HudSource.parse("level"))
         assertNotNull(HudSource.parse("var:ammo"))

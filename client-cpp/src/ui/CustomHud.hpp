@@ -1,5 +1,7 @@
 #pragma once
 
+#include "world/GameClock.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <functional>
@@ -91,6 +93,9 @@ struct HudSourceState {
     std::unordered_map<std::string, bool> switches;
     std::unordered_map<std::string, std::string> stringVariables;
     std::function<int(int itemId)> itemCount;
+    /** The game clock now, for `clock:` sources; `hasClock` false (no `clock` section, or no server tick yet) reads them as 0 / empty. */
+    bool hasClock = false;
+    world::ClockTime clock;
 };
 
 /** A source's number (`switch:` is 1 or 0, text sources 0). */

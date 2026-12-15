@@ -26,6 +26,7 @@
 #include "ui/CustomHud.hpp"
 #include "ui/GateWindowText.hpp"
 #include "ui/PluginWindowLayout.hpp"
+#include "ui/TipText.hpp"
 #include "ui/TouchControlsLayout.hpp"
 #include "world/MapData.hpp"
 #include "world/WorldObjectSprites.hpp"
@@ -2564,7 +2565,23 @@ struct AppContext {
             }
             return n;
         };
+        if (game.clock.present && serverTickEstimate.known) {
+            s.hasClock = true;
+            s.clock = game.clock.at(serverTickEstimate.at(SDL_GetTicks()));
+        }
         return s;
+    }
+
+    /**
+     * How lit the scene is: a game with `clock.dayNight` lights outdoor maps from its clock (interiors stay lit); otherwise the
+     * player's own Day / Night setting.
+     */
+    float sceneDaylight(std::uint64_t nowMs) const {
+        if (online && game.clock.present && game.clock.def.dayNight && serverTickEstimate.known) {
+            if (map.indoors) return 1.0f;
+            return static_cast<float>(game.clock.at(serverTickEstimate.at(nowMs)).light) / 1000.0f;
+        }
+        return daylight;
     }
 
     /** Carries out a HUD button's `action` through the same paths the built-in controls use; the server stays in charge. */
@@ -7018,7 +7035,7 @@ struct AppContext {
             extras.worldTick = serverTickEstimate.at(nowMs);
             const float renderCamX = isFitOverview ? (map.width * 0.5f) : (camTileX + shakeOffX);
             const float renderCamY = isFitOverview ? (map.height * 0.5f) : (camTileY + shakeOffY);
-            mapRenderer->render(renderer, map, game.sprites, renderCamX, renderCamY, entities, sw, sh, zoomScale, nowMs, daylight, extras);
+            mapRenderer->render(renderer, map, game.sprites, renderCamX, renderCamY, entities, sw, sh, zoomScale, nowMs, sceneDaylight(nowMs), extras);
             if (mapTransitionStartMs != 0) {
                 const int style = render::mapTransitionFrom(game.mapTransition);
                 const float elapsed = static_cast<float>(nowMs - mapTransitionStartMs);
@@ -7157,7 +7174,9 @@ struct AppContext {
             // Phones get a thin status strip (name, level, HP and SP bars) instead of the portrait frame; experience and
             // stat points live in the Character window there (kPhoneStripW x kPhoneStripH, tapping it opens that window).
             const bool phoneStrip = touchControlsVisible;
-            float unitFrameH = phoneStrip ? kPhoneStripH : (showFooter ? 104.0f : 87.0f);
+            // `hud.hide: ["status"]`: the game draws its own (no unit frame, no phone strip, and nothing makes room for one).
+            const bool statusHidden = game.hud.hides("status");
+            float unitFrameH = statusHidden ? 0.0f : (phoneStrip ? kPhoneStripH : (showFooter ? 104.0f : 87.0f));
 
             const float barX = 16.0f + 52.0f + 10.0f; // right of the 52 px portrait at x 16
             const float barW = 10.0f + frameW - 8.0f - barX;
@@ -7166,7 +7185,9 @@ struct AppContext {
             phoneStripHitRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
             ghostReturnBtnRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
             partyCardHits.clear();
-            if (!phoneStrip) {
+            if (statusHidden) {
+                // Nothing: the game's own HUD shows what it wants.
+            } else if (!phoneStrip) {
             const SDL_FRect unitRect{10.0f, 10.0f, frameW, unitFrameH};
             phoneStripHitRect = unitRect;
             drawPanel(renderer, unitRect, 12, 16, 26, 205);
@@ -7290,7 +7311,9 @@ struct AppContext {
             const float hudLeft = std::max(kHudMargin, lastSafeLeft + 4.0f);
             const float hudTop = std::max(kHudMargin, lastSafeTop + 4.0f);
             float mobileLeftBottomY = hudTop + unitFrameH;
-            if (phoneStrip) {
+            if (statusHidden) {
+                // No strip and no desktop bars: see `statusHidden` above.
+            } else if (phoneStrip) {
                 const SDL_FRect stripR{hudLeft, hudTop, kPhoneStripW, unitFrameH};
                 phoneStripHitRect = stripR;
                 drawPanel(renderer, stripR, 8, 18, 34, isTermSkin ? 205 : 190);
@@ -7533,7 +7556,16 @@ struct AppContext {
                 if (elapsed < 340ULL) bAlpha = static_cast<float>(elapsed) / 340.0f;
                 else if (rem < 700ULL) bAlpha = static_cast<float>(rem) / 700.0f;
                 bAlpha = std::clamp(bAlpha, 0.0f, 1.0f);
-                const std::string sub = onCombatMap() ? "CHAOS GATE SECTOR" : "ROOT TOWN // SAFE ZONE";
+                // The terminal skin's .hack wording; any other game gets its calendar date, or a plain Town / Wilds.
+                std::string sub;
+                if (render::ui::skinMode() == render::ui::SkinMode::Terminal) {
+                    sub = onCombatMap() ? "CHAOS GATE SECTOR" : "ROOT TOWN // SAFE ZONE";
+                } else if (game.clock.present && serverTickEstimate.known) {
+                    const auto when = game.clock.at(serverTickEstimate.at(nowMs));
+                    sub = when.seasonName + " " + std::to_string(when.dayOfSeason) + "  " + when.clockText();
+                } else {
+                    sub = onCombatMap() ? "Wilds" : "Town";
+                }
                 const float textW = (gUiFont && gUiFont->isLoaded())
                     ? gUiFont->measureWidth(zoneBannerName, 1.25f)
                     : (static_cast<float>(zoneBannerName.size()) * 10.0f);
@@ -7644,8 +7676,16 @@ struct AppContext {
             if (!worldState.toasts.empty()) {
                 float ty = !worldState.partyRows().empty() ? std::max(94.0f, 18.0f + unitFrameH + 10.0f) : 64.0f;
                 float lootY = std::max(96.0f, 18.0f + unitFrameH + 8.0f);
+                // Below the game's own panels along the top edge (last frame's layout), as for the built-in frame.
+                for (const auto& pl : customHudLayout) {
+                    if (pl.y < 80.0f && pl.y + pl.h < static_cast<float>(sh) * 0.4f) {
+                        ty = std::max(ty, pl.y + pl.h + 8.0f);
+                        lootY = std::max(lootY, pl.y + pl.h + 8.0f);
+                    }
+                }
                 for (const auto& t : worldState.toasts) {
-                    const std::string msg = t.title.empty() ? t.text : (t.title + ": " + t.text);
+                    const std::string body = t.kind == "TIP" ? ui::fillTipText(t.text, touchControlsVisible) : t.text;
+                    const std::string msg = t.title.empty() ? body : (t.title + ": " + body);
                     const float textW = (gUiFont && gUiFont->isLoaded())
                         ? gUiFont->measureWidth(msg, 1.0f)
                         : (static_cast<float>(msg.size()) * 8.0f);
@@ -7663,10 +7703,20 @@ struct AppContext {
                         Uint8 ar = 145, ag = 215, ab = 255;
                         if (t.kind == "WARNING") { ar = 255; ag = 115; ab = 115; }
                         else if (t.kind == "GOOD" || t.kind == "LEVEL") { ar = 248; ag = 212; ab = 92; }
-                        render::ui::drawToastPill(renderer, SDL_FRect{tx, ty, tw, 24.0f}, ar, ag, ab, tAlpha);
+                        // A message wider than the screen (a tip on a phone) wraps onto more lines instead of running off it.
+                        std::vector<std::string> lines{msg};
+                        if (textW + 26.0f > tw) {
+                            lines = ui::wrapText(msg, tw - 26.0f, measureUiText);
+                            if (lines.size() > 6) lines.resize(6);
+                        }
+                        const float lineH = 16.0f;
+                        const float th = 24.0f + lineH * static_cast<float>(lines.size() - 1);
+                        render::ui::drawToastPill(renderer, SDL_FRect{tx, ty, tw, th}, ar, ag, ab, tAlpha);
                         SDL_SetRenderDrawColor(renderer, ar, ag, ab, static_cast<Uint8>(255.0f * tAlpha));
-                        drawScaledDebugText(renderer, tx + 13.0f, ty + 7.0f, 1.0f, msg);
-                        ty += 27.0f;
+                        for (std::size_t li = 0; li < lines.size(); ++li) {
+                            drawScaledDebugText(renderer, tx + 13.0f, ty + 7.0f + lineH * static_cast<float>(li), 1.0f, lines[li]);
+                        }
+                        ty += th + 3.0f;
                     }
                 }
             }
@@ -12144,6 +12194,8 @@ EMSCRIPTEN_KEEPALIVE const char* morgana_probe() {
         {"mapWidth", gApp->map.width},
         {"mapHeight", gApp->map.height},
         {"inCombatMap", gApp->onCombatMap()},
+        {"daylight", gApp->sceneDaylight(SDL_GetTicks())},
+        {"clock", gApp->game.clock.present ? gApp->game.clock.at(gApp->serverTickEstimate.at(SDL_GetTicks())).clockText() : std::string()},
         {"player", playerObj},
         {"npcs", npcsArr},
         {"warps", warpsArr},
