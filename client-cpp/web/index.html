@@ -111,6 +111,24 @@
       color: var(--text);
       font-size: 1rem;
     }
+    select#server-pick {
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 4px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #0d121d;
+      color: var(--text);
+      font-size: 1rem;
+    }
+    .server-status {
+      min-height: 1.2em;
+      margin-bottom: 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .server-status.up { color: #86efac; }
+    .server-status.down { color: #fca5a5; }
     .row {
       display: flex;
       gap: 10px;
@@ -1212,7 +1230,7 @@
     }
   </style>
 </head>
-<body class="skin-terminal">
+<body>
   <div id="app">
     <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 
@@ -1310,16 +1328,20 @@
 
     <div id="launcher">
       <div class="card">
-        <h1>PROJECT FRAGMENT</h1>
-        <p class="subtitle">Terminal Access Client</p>
+        <h1 id="launcher-title">Morgana Realms</h1>
+        <p class="subtitle">Choose a world and sign in. A new name makes a new account.</p>
+
+        <label for="server-pick">World</label>
+        <select id="server-pick" aria-describedby="server-status"></select>
+        <div id="server-status" class="server-status" aria-live="polite"></div>
 
         <label for="user">Username</label>
-        <input id="user" type="text" value="Krynn1" autocomplete="username" />
+        <input id="user" type="text" value="" placeholder="Your name" autocomplete="username" />
 
         <label for="pass">Password</label>
-        <input id="pass" type="password" value="password" autocomplete="current-password" />
+        <input id="pass" type="password" value="" autocomplete="current-password" />
 
-        <details class="conn-adv">
+        <details class="conn-adv" id="conn-adv">
           <summary>Connection Settings</summary>
           <label for="server">Server (host:port)</label>
           <input id="server" type="text" value="legion-5-laptop.tail4e16.ts.net:443" autocomplete="off" />
@@ -1335,15 +1357,15 @@
         </div>
 
         <div class="hint">
-          Desktop: WASD / Arrows walk, Ctrl / LMB attack, 1-4 / RMB skills (4 = Ultimate), Space dash, R potion, E use, Tab target, M map, Z zoom.<br />
-          Mobile: joystick on the left, the same buttons in the right-hand cluster (TGT cycles targets).
+          Desktop: WASD / Arrows walk, E use, Ctrl / LMB attack, 1-4 / RMB skills, Tab target, M map, Z zoom.<br />
+          Phone: joystick on the left, actions on the right. The USE button talks, opens, tills, plants and harvests.
         </div>
       </div>
     </div>
 
     <div id="loading">
       <div class="bar-wrap"><div class="bar-fill" id="bar-fill"></div></div>
-      <div id="status-text">Initializing Terminal...</div>
+      <div id="status-text">Loading...</div>
     </div>
   </div>
 
@@ -1467,20 +1489,102 @@
     const passInput = document.getElementById('pass');
     const tlsInput = document.getElementById('tls');
 
+    // Worlds to pick from: servers.json next to this page (written by build-itch.ps1) plus "Other server...".
+    // Each entry is { name, host: "host:port", tls }; entries marked "local" are only offered on a localhost page.
     const isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    if (location.protocol !== 'https:' && isLocalHost) {
-      serverInput.value = 'localhost:7002';
-      tlsInput.checked = false;
-    } else {
-      serverInput.value = 'legion-5-laptop.tail4e16.ts.net:443';
-      tlsInput.checked = true;
-    }
-
     const params = new URLSearchParams(location.search);
-    if (params.get('connect')) serverInput.value = params.get('connect');
-    if (params.get('user')) userInput.value = params.get('user');
+    const serverPick = document.getElementById('server-pick');
+    const serverStatus = document.getElementById('server-status');
+    const launcherTitle = document.getElementById('launcher-title');
+    const connAdv = document.getElementById('conn-adv');
+    let servers = [];
+    const OTHER = '__other';
+    function chooseServer(value, remember) {
+      const entry = servers[Number(value)];
+      if (value !== OTHER && entry) {
+        serverInput.value = entry.host;
+        tlsInput.checked = !!entry.tls;
+        launcherTitle.textContent = entry.name;
+      } else {
+        launcherTitle.textContent = 'Morgana Realms';
+        serverInput.value = localStorage.getItem('morgana_other_host') || serverInput.value; tlsInput.checked = localStorage.getItem('morgana_other_tls') !== '0';
+        if (connAdv) connAdv.open = true;
+      }
+      if (remember) localStorage.setItem('morgana_server', value !== OTHER && entry ? entry.name : OTHER);
+      probeServer();
+    }
+    // Opens a WebSocket to the chosen world and closes it again, to say whether it is up before you sign in.
+    let probeSocket = null;
+    function probeServer() {
+      const host = serverInput.value.trim();
+      try { probeSocket?.close(); } catch {}
+      probeSocket = null;
+      serverStatus.className = 'server-status';
+      if (!host) { serverStatus.textContent = 'Enter a server address under Connection Settings.'; return; }
+      serverStatus.textContent = 'Checking ' + host + '...';
+      let ws;
+      try { ws = new WebSocket((tlsInput.checked ? 'wss://' : 'ws://') + host + '/'); } catch { serverStatus.textContent = 'Not a valid address.'; return; }
+      probeSocket = ws;
+      const done = (up) => {
+        if (probeSocket !== ws) return;
+        probeSocket = null;
+        serverStatus.className = 'server-status ' + (up ? 'up' : 'down');
+        serverStatus.textContent = up ? 'Online' : 'Not answering: the server may be stopped.';
+        try { ws.close(); } catch {}
+      };
+      ws.onopen = () => done(true);
+      ws.onerror = () => done(false);
+      setTimeout(() => { if (probeSocket === ws) done(false); }, 5000);
+    }
+    async function loadServers() {
+      try {
+        const res = await fetch('servers.json', { cache: 'no-store' });
+        if (res.ok) {
+          const all = await res.json();
+          servers = (Array.isArray(all) ? all : []).filter((s) => s && s.name && s.host && (isLocalHost || !s.local));
+        }
+      } catch {}
+      if (isLocalHost && location.protocol !== 'https:' && !servers.some((s) => s.local)) {
+        servers.push({ name: 'This computer (port 7002)', host: 'localhost:7002', tls: false, local: true });
+      }
+      serverPick.replaceChildren();
+      servers.forEach((s, i) => {
+        const o = document.createElement('option');
+        o.value = String(i);
+        o.textContent = s.name;
+        serverPick.appendChild(o);
+      });
+      const other = document.createElement('option');
+      other.value = OTHER;
+      other.textContent = 'Other server...';
+      serverPick.appendChild(other);
+      const fromUrl = params.get('connect');
+      if (fromUrl) {
+        const i = servers.findIndex((s) => s.host === fromUrl);
+        serverPick.value = i >= 0 ? String(i) : OTHER;
+        if (i >= 0) chooseServer(serverPick.value, false);
+        else { serverInput.value = fromUrl; launcherTitle.textContent = 'Morgana Realms'; probeServer(); }
+        return;
+      }
+      const saved = localStorage.getItem('morgana_server');
+      const i = servers.findIndex((s) => s.name === saved);
+      serverPick.value = (saved === OTHER || servers.length === 0) ? OTHER : String(Math.max(0, i));
+      chooseServer(serverPick.value, false);
+    }
+    serverPick.addEventListener('change', () => chooseServer(serverPick.value, true));
+    serverInput.addEventListener('change', () => {
+      serverPick.value = OTHER;
+      localStorage.setItem('morgana_server', OTHER);
+      launcherTitle.textContent = 'Morgana Realms';
+      probeServer();
+    });
+    tlsInput.addEventListener('change', probeServer);
+    userInput.value = params.get('user') || localStorage.getItem('morgana_user') || '';
     if (params.get('pass')) passInput.value = params.get('pass');
-    if (params.get('tls') === '1') tlsInput.checked = true;
+    const serversReady = loadServers().then(() => {
+      if (params.get('tls') === '1') tlsInput.checked = true;
+      if (params.get('tls') === '0') tlsInput.checked = false;
+    });
 
     const isTouchDevice = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
     let touchVisible = isTouchDevice;
@@ -1521,10 +1625,21 @@
       }
       syncTouchVisibility();
     };
+    // A refused or lost sign-in: back to the form, with the server's reason under the world list.
+    window.__morganaOnSignInFailed = (reason) => {
+      window.__morganaOnLogout();
+      if (reason) {
+        serverStatus.className = 'server-status down';
+        serverStatus.textContent = /websocket|failed to connect|disconnected from server/i.test(reason)
+          ? 'Could not reach that world: its server may be stopped.' : reason;
+      }
+    };
     window.__morganaOnLogout = () => {
       stopAtkHold();
       inWorld = false;
       window.__morganaBootedDesktop = false;
+      document.body.classList.remove('skin-terminal');
+      document.title = 'Morgana Realms';
       syncTouchVisibility();
       launcher.style.display = 'flex';
     };
@@ -1597,6 +1712,9 @@
           ctxLbl.textContent = labels[contextAction] || 'USE';
         }
         syncGameMenu(Array.isArray(data.menu) ? data.menu : []);
+        // The connected game decides the look (game.json ui.skin) and the page title, not the build.
+        document.body.classList.toggle('skin-terminal', data.skin === 'terminal');
+        if (data.game && document.title !== data.game) document.title = data.game;
         const isTerm = document.body.classList.contains('skin-terminal');
         const desktopBtn = document.getElementById('desktop-btn');
         const desktopBadge = document.getElementById('desktop-mail-badge');
@@ -1892,7 +2010,7 @@
     window.addEventListener('keydown', (e) => {
       const tag = (document.activeElement?.tagName || '').toUpperCase();
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey && btnCmd?.style.display !== 'none') {
         toggleCmdWheel();
       } else if (cmdWheel?.classList.contains('open') && e.key >= '1' && e.key <= '5') {
         const cmds = ['/cmd heal', '/cmd attack', '/cmd revive', '/cmd hold', '/cmd escape'];
@@ -2148,10 +2266,18 @@
       }
     });
 
-    document.getElementById('btn-online').addEventListener('click', () => {
-      const host = serverInput.value.trim() || 'legion-5-laptop.tail4e16.ts.net:443';
-      const user = userInput.value.trim() || 'Krynn1';
+    document.getElementById('btn-online').addEventListener('click', async () => {
+      await serversReady;
+      const host = serverInput.value.trim();
+      const user = userInput.value.trim();
       const pass = passInput.value || 'password';
+      if (!host) { if (connAdv) connAdv.open = true; serverInput.focus(); return; }
+      if (!user) { userInput.focus(); return; }
+      localStorage.setItem('morgana_user', user);
+      if (serverPick.value === OTHER) {
+        localStorage.setItem('morgana_other_host', host);
+        localStorage.setItem('morgana_other_tls', tlsInput.checked ? '1' : '0');
+      }
       if (wasmMod?.ccall) {
         launcher.style.display = 'none';
         wasmMod.ccall('morgana_connect', null, ['string', 'number', 'string', 'string'], [host, tlsInput.checked ? 1 : 0, user, pass]);

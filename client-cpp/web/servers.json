@@ -1,0 +1,6 @@
+[
+  { "name": "Project Fragment", "host": "legion-5-laptop.tail4e16.ts.net:443", "tls": true },
+  { "name": "Morgana Farms", "host": "legion-5-laptop.tail4e16.ts.net:10000", "tls": true },
+  { "name": "Project Fragment (this computer)", "host": "localhost:7002", "tls": false, "local": true },
+  { "name": "Morgana Farms (this computer)", "host": "localhost:7102", "tls": false, "local": true }
+]

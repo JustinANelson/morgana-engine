@@ -1,6 +1,6 @@
 # Distributing the Browser Client to itch.io
 
-> **Note (2026-12-06):** the TeaVM `:client-web` module was retired. The browser client is now the C++ client built with Emscripten: `client-cpp\scripts\build-itch.ps1` produces `client-cpp/dist/trevena-web-itch.zip` (pass `-GameDir` for another game) for `butler push`. The server-side sections (HTTPS/WSS, ports) below still apply.
+> **Note (2026-12-06):** the TeaVM `:client-web` module was retired. The browser client is now the C++ client built with Emscripten: `client-cpp\scripts\build-itch.ps1` produces `client-cpp/dist/trevena-web-itch.zip` (pass `-GameDir` for another game) for `butler push`. The page itself is the same for every game: it offers the worlds listed in `client-cpp/web/servers.json` (`name`, `host` as host:port, `tls`; `local: true` entries only on a localhost page) plus "Other server...", says whether the chosen one answers, and the game you connect to sets the page title and the HUD skin (`ui.skin`). `-GameDir` only picks what "Play Offline" runs. A refused or lost sign-in returns to the form with the server's reason. The server-side sections (HTTPS/WSS, ports) below still apply.
 
 This guide originally covered building, testing, and publishing the `:client-web` TeaVM browser client to itch.io (`https://<your-user>.itch.io/morgana-realms-client`), and exposing a local Morgana server over HTTPS/WSS so browser players can connect.
 

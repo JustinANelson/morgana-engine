@@ -86,6 +86,10 @@ struct GameMetadata {
     std::string uiSkin = "classic";
     /** `ui.nameRangeTiles`: names of others shown within this many tiles (fading over two more); 0 = every name. */
     int nameRangeTiles = 0;
+    /** `farming.tillableMapIds` (empty: every map) and `farming.tillToolItemIds`; no `farming` section leaves hasFarming false. */
+    bool hasFarming = false;
+    std::vector<int> tillableMapIds;
+    std::vector<int> tillToolItemIds;
 };
 
 struct TileRef {

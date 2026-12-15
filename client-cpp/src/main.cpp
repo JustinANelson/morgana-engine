@@ -953,6 +953,21 @@ struct AppContext {
      * Towns are always "use"; elsewhere "use" wins when something to use is within reach, and "tgt" needs a live monster
      * within 8 tiles (a cleared floor gives the button back to Use for stairs and chests).
      */
+    /** The tile step (-1, 0 or 1 on each axis) a character facing [dir] looks along, as the server's facing tile. */
+    static std::pair<int, int> facingStep(protocol::Direction dir) {
+        switch (dir) {
+            case protocol::Direction::UP: return {0, -1};
+            case protocol::Direction::DOWN: return {0, 1};
+            case protocol::Direction::LEFT: return {-1, 0};
+            case protocol::Direction::RIGHT: return {1, 0};
+            case protocol::Direction::UP_LEFT: return {-1, -1};
+            case protocol::Direction::UP_RIGHT: return {1, -1};
+            case protocol::Direction::DOWN_LEFT: return {-1, 1};
+            case protocol::Direction::DOWN_RIGHT: return {1, 1};
+        }
+        return {0, 1};
+    }
+
     std::string touchContextAction() const {
         const int ptx = static_cast<int>(std::round(localTileX));
         const int pty = static_cast<int>(std::round(localTileY));
@@ -962,6 +977,20 @@ struct AppContext {
         for (const auto& [_, rn] : worldState.resources) {
             if (!rn.depleted && (rn.mapId == 0 || rn.mapId == worldState.activeMapId) &&
                 std::max(std::abs(rn.tileX - ptx), std::abs(rn.tileY - pty)) <= 1) return "use";
+        }
+        // The tile in front: a world object there (a bin, farm soil) is used; so is bare ground the game lets you till
+        // while you carry a till tool. Interact is what both take on the server.
+        const auto [fdx, fdy] = facingStep(localDir);
+        const int fx = ptx + fdx, fy = pty + fdy;
+        for (const auto& [_, wo] : worldState.worldObjects) {
+            if (wo.mapId == worldState.activeMapId && wo.tileX == fx && wo.tileY == fy) return "use";
+        }
+        if (game.hasFarming && !onCombatMap() &&
+            (game.tillableMapIds.empty() ||
+             std::find(game.tillableMapIds.begin(), game.tillableMapIds.end(), worldState.activeMapId) != game.tillableMapIds.end())) {
+            for (const int tool : game.tillToolItemIds) {
+                if (worldState.countItem(tool) > 0) return "use";
+            }
         }
         bool monsterNear = false;
         const bool combat = onCombatMap();
@@ -1934,7 +1963,7 @@ struct AppContext {
         touchDy = 0.0f;
 #ifdef __EMSCRIPTEN__
         screen = ClientScreen::AUTH_FAILED;
-        statusBanner = "Logged out. Press ESC to exit.";
+        statusBanner = "Signed out.";
         EM_ASM({ window.__morganaOnLogout?.(); });
 #else
         screen = ClientScreen::LOGIN;
@@ -1954,6 +1983,7 @@ struct AppContext {
         touchDx = 0.0f;
         touchDy = 0.0f;
         clearGameContent();
+        lastNotifiedScreen = ClientScreen::CONNECTING;
         username = user.empty() ? "Admin" : user;
         std::string host;
         int port = 7002;
@@ -3078,6 +3108,10 @@ struct AppContext {
             }
 #ifdef __EMSCRIPTEN__
             EM_ASM({ window.__morganaSetInWorld?.($0 !== 0); }, screen == ClientScreen::IN_WORLD ? 1 : 0);
+            // The page's sign-in form is where you pick another world or try again, so a refused or lost sign-in goes back there.
+            if (screen == ClientScreen::AUTH_FAILED && online) {
+                EM_ASM({ window.__morganaOnSignInFailed?.(UTF8ToString($0)); }, statusBanner.c_str());
+            }
 #endif
         }
 #ifdef __EMSCRIPTEN__
@@ -3187,6 +3221,8 @@ struct AppContext {
                        << "\"hasWorldMap\":" << (worldState.worldMapOverview.empty() ? 0 : 1) << ","
                        << "\"hasCustomTrade\":" << (hasCustomTrade ? 1 : 0) << ","
                        << "\"inTown\":" << (onCombatMap() ? 0 : 1) << ","
+                       << "\"skin\":" << nlohmann::json(game.uiSkin).dump() << ","
+                       << "\"game\":" << nlohmann::json(game.name).dump() << ","
                        << "\"menu\":" << menuRows.dump() << "}";
             }
             const std::string skJson = fullSs.str();

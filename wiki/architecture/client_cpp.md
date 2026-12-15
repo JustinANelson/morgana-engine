@@ -20,7 +20,7 @@ User-facing build and usage notes live in `client-cpp/README.md`. What the retir
 - C++20, SDL3 (window, input, gamepads, audio device), Dear ImGui (the `F1` editor), stb_vorbis (Ogg). Dependencies are fetched by CMake.
 - One executable, `morgana_client`, over a static library `morgana_core` that the test binary `morgana_core_tests` also links.
 - Platforms: Windows and Linux (native), Android (`client-cpp/android/`, `scripts/build-android.ps1`), iOS (`ios/ios-toolchain.cmake`,
-  `scripts/build-ios.sh`) and WebAssembly through Emscripten (`scripts/build-itch.ps1`). `MORGANA_CLIENT_VERSION` in `CMakeLists.txt`
+  `scripts/build-ios.sh`) and WebAssembly through Emscripten (`scripts/build-itch.ps1`; the page is generic: a world picker from `web/servers.json`, with title and skin from the game it connects to). `MORGANA_CLIENT_VERSION` in `CMakeLists.txt`
   stamps the build; CI builds and tests Linux and Windows.
 - Native touch controls (`src/ui/TouchControlsLayout.*`, `main.cpp` `#ifndef __EMSCRIPTEN__`): Android renders an SDL3 touch overlay matching the mobile browser shell (`web/index.html`) — floating left-thumb joystick, bottom-right radial attack/skills/dash/context/potion cluster, safe-area insets via `SDL_GetWindowSafeArea`, and top-right `Menu` button + drawer.
 

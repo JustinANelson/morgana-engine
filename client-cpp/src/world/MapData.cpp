@@ -139,6 +139,18 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
     if (j.contains("combat") && j["combat"].is_object()) {
         out.actionCombat = (j["combat"].value("module", "") == "action");
     }
+    if (j.contains("farming") && j["farming"].is_object()) {
+        out.hasFarming = true;
+        const auto& f = j["farming"];
+        auto ints = [&f](const char* key, std::vector<int>& into) {
+            if (!f.contains(key) || !f[key].is_array()) return;
+            for (const auto& v : f[key]) {
+                if (v.is_number_integer()) into.push_back(v.get<int>());
+            }
+        };
+        ints("tillableMapIds", out.tillableMapIds);
+        ints("tillToolItemIds", out.tillToolItemIds);
+    }
     if (j.contains("appearance") && j["appearance"].is_object()) {
         protocol::CharacterAppearanceCatalog cat;
         protocol::from_json(j["appearance"], cat);

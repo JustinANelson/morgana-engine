@@ -614,6 +614,11 @@ static void testWorldFx() {
     // An NPC's aura and a game's transition are read from content.
     const auto game = world::parseGameMetadata(nlohmann::json{{"ui", {{"mapTransition", "data"}}}});
     assert(game.mapTransition == "data");
+
+    // The touch Use button offers tilling only where a game's farming section allows it.
+    assert(!game.hasFarming && game.tillableMapIds.empty());
+    const auto farm = world::parseGameMetadata(nlohmann::json::parse(R"({"farming": {"tillableMapIds": [2, 5], "tillToolItemIds": [10]}})"));
+    assert(farm.hasFarming && farm.tillableMapIds == std::vector<int>({2, 5}) && farm.tillToolItemIds == std::vector<int>({10}));
 }
 
 static void testAtmosphere() {

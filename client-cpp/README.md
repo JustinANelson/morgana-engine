@@ -22,7 +22,7 @@ ctest --test-dir build --output-on-failure
 ## Other platforms
 | Platform | Command | Output |
 | :--- | :--- | :--- |
-| Web / itch.io | `.\scripts\build-itch.ps1 [-GameDir <game>]` (needs emsdk) | `dist/trevena-web-itch.zip` |
+| Web / itch.io | `.\scripts\build-itch.ps1 [-GameDir <game>] [-Servers <list.json>]` (needs emsdk) | `dist/<game>-web-itch.zip`: one generic page with a world picker (`web/servers.json`); `-GameDir` is only the offline game |
 | Linux | `bash scripts/build-linux.sh` | `dist/morgana-client-linux-x86_64.tar.gz` (with `linux/morgana-client.desktop`) |
 | Android | `.\scripts\build-android.ps1` (needs `ANDROID_HOME`) | APK from the Gradle wrapper project in `android/` |
 | iOS | `bash scripts/build-ios.sh [simulator|device]` (macOS + Xcode) | Xcode build using `ios/ios-toolchain.cmake` |

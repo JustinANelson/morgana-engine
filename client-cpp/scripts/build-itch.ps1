@@ -1,6 +1,8 @@
 param(
     [string]$GameDir = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\Trevena\game")).Path,
-    [string]$EmsdkDir = "C:\Users\jnels\tools\emsdk"
+    [string]$EmsdkDir = "C:\Users\jnels\tools\emsdk",
+    # The worlds the sign-in page offers (name, host:port, tls); copied next to index.html as servers.json.
+    [string]$Servers = (Join-Path $PSScriptRoot "..\web\servers.json")
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,22 +31,15 @@ if ($LASTEXITCODE -ne 0) { throw "cmake --build failed" }
 if (Test-Path $DistDir) { Remove-Item -Recurse -Force $DistDir }
 New-Item -ItemType Directory -Path $DistDir | Out-Null
 
-# The sign-in page carries the bundled game's name (game.json "name") instead of the engine's.
-$gameName = "Morgana Realms"
-$uiSkin = "classic"
-try {
-    $gameCfg = Get-Content -Raw (Join-Path $GameDir "game.json") | ConvertFrom-Json
-    if ($gameCfg.name) { $gameName = $gameCfg.name }
-    if ($gameCfg.ui -and $gameCfg.ui.skin) { $uiSkin = [string]$gameCfg.ui.skin }
-} catch {}
-$html = Get-Content -Raw -Encoding UTF8 (Join-Path $ProjectRoot "web\index.html")
-$html = $html.Replace("<title>Morgana Realms</title>", "<title>$gameName</title>")
-$html = $html.Replace("<h1>Morgana Realms</h1>", "<h1>$gameName</h1>")
-$html = $html.Replace('<p class="subtitle">C++ / SDL3 WebAssembly Client</p>', '<p class="subtitle">Sign in. A new name makes a new account.</p>')
-if ($uiSkin -eq "terminal") {
-    $html = $html.Replace("<body>", '<body class="skin-terminal">')
+# The page is generic: it offers the worlds in servers.json, and the game you connect to sets the title and skin
+# (game.json "ui.skin") at runtime. The bundled game (-GameDir) is only what "Play Offline" shows.
+Copy-Item (Join-Path $ProjectRoot "web\index.html") (Join-Path $DistDir "index.html")
+if (Test-Path $Servers) {
+    Get-Content -Raw $Servers | ConvertFrom-Json | Out-Null   # fails the build on a broken list
+    Copy-Item $Servers (Join-Path $DistDir "servers.json")
+} else {
+    Write-Warning "No server list at ${Servers}: the page will only offer 'Other server...'."
 }
-[System.IO.File]::WriteAllText((Join-Path $DistDir "index.html"), $html, (New-Object System.Text.UTF8Encoding $false))
 Copy-Item (Join-Path $BuildDir "morgana_client.js") (Join-Path $DistDir "morgana_client.js")
 Copy-Item (Join-Path $BuildDir "morgana_client.wasm") (Join-Path $DistDir "morgana_client.wasm")
 Copy-Item (Join-Path $BuildDir "morgana_client.data") (Join-Path $DistDir "morgana_client.data")
