@@ -1,12 +1,23 @@
 package com.morgana.server
 
+import com.morgana.domain.entity.CharacterState
 import com.morgana.domain.entity.WorldObject
+import com.morgana.domain.game.ClockDefinition
 import com.morgana.domain.game.CompiledGame
+import com.morgana.domain.game.CropDefinition
+import com.morgana.domain.game.CropGrowth
+import com.morgana.domain.game.CropStage
+import com.morgana.domain.game.FarmingDefinition
 import com.morgana.domain.game.MorganaClassic
 import com.morgana.domain.game.WorldObjectKind
 import com.morgana.domain.game.WorldObjectsDefinition
+import com.morgana.domain.item.Inventory
+import com.morgana.domain.item.ItemDefinition
+import com.morgana.domain.item.ItemType
 import com.morgana.domain.map.MapDefinition
 import com.morgana.domain.sim.WorldSimulation
+import com.morgana.domain.spatial.Direction
+import com.morgana.domain.spatial.WorldPosition
 import com.morgana.domain.systems.WorldObjectResult
 import com.morgana.persistence.MorganaDataStore
 import com.morgana.persistence.WorldObjectRepository
@@ -87,5 +98,75 @@ class WorldStatePersistenceTest {
         for (o in restarted.simulation.worldObjectsOn(1).toList()) restarted.simulation.removeWorldObject(o.id)
         restarted.close()
         assertFalse(Files.exists(dir.resolve("world-objects/map_1.json")))
+    }
+
+    @Test
+    fun `planted and watered crops survive a server restart mid-growth and harvest on time`(@TempDir dir: Path) {
+        val clock = ClockDefinition(dayLengthTicks = 200, daysPerSeason = 2, seasons = listOf("Spring", "Summer"), startTimePermille = 250)
+        val soilKind = WorldObjectKind("soil", "Tilled soil", blocksMovement = false)
+        val parsnip = CropDefinition(
+            id = "parsnip", name = "Parsnip", seedItemId = 32, produceItemId = 33, minYield = 1, maxYield = 1,
+            stages = listOf(CropStage("Seed", 100), CropStage("Sprout", 100), CropStage("Ripe", 0)),
+            waterGrowthPercent = 200, xpReward = 7
+        )
+        val farming = FarmingDefinition(
+            soilKind = "soil", tillToolItemIds = listOf(30), waterToolItemIds = listOf(31),
+            wateredForTicks = 50, crops = listOf(parsnip)
+        )
+        val farmingGame = CompiledGame.compile(
+            MorganaClassic.definition.copy(
+                clock = clock,
+                worldObjects = WorldObjectsDefinition(listOf(soilKind)),
+                farming = farming
+            )
+        )
+        val hoe = ItemDefinition(id = 30, name = "Hoe", type = ItemType.MATERIAL)
+        val can = ItemDefinition(id = 31, name = "Watering can", type = ItemType.MATERIAL)
+        val seed = ItemDefinition(id = 32, name = "Parsnip seeds", type = ItemType.MATERIAL, stackable = true, maxStack = 99)
+        val produce = ItemDefinition(id = 33, name = "Parsnip", type = ItemType.MATERIAL, stackable = true, maxStack = 99)
+
+        fun bootFarming(): MorganaWorldCoordinator {
+            val sim = WorldSimulation(game = farmingGame)
+            listOf(hoe, can, seed, produce).forEach { sim.items[it.id] = it }
+            sim.registerMap(MapDefinition(id = 1, name = "Field", width = 12, height = 12))
+            val bag = Inventory().addItem(hoe, 1).updatedInventory
+                .addItem(can, 1).updatedInventory
+                .addItem(seed, 5).updatedInventory
+            sim.spawnOrUpdatePlayer(
+                CharacterState(
+                    id = "p", accountId = "a-p", name = "Pat",
+                    position = WorldPosition.fromTile(1, 2, 2, Direction.RIGHT),
+                    inventory = bag
+                )
+            )
+            return MorganaWorldCoordinator(dataStore = MorganaDataStore(rootDir = dir), simulation = sim)
+        }
+
+        val first = bootFarming()
+        first.simulation.playerInteractFacing("p") // till (3, 2)
+        val seedSlot = first.simulation.players.getValue("p").inventory.slots.indexOfFirst { it?.itemId == 32 }
+        first.simulation.useInventorySlot("p", seedSlot) // sow parsnip at tick 0
+        repeat(40) { first.stepServerTick(50) } // tick 40
+        first.simulation.playerInteractFacing("p") // water for 50 ticks -> stage 1 at 70, ripe at 150
+
+        val savedSoil = first.simulation.worldObjectAt(1, 3, 2)!!
+        assertEquals("parsnip", savedSoil.data[CropGrowth.KEY_CROP])
+        assertTrue(savedSoil.data.containsKey(CropGrowth.KEY_WATERED_UNTIL))
+        assertFalse(CropGrowth.state(parsnip, savedSoil.data, first.simulation.effectiveWorldTick()).ripe)
+        first.close()
+
+        val restarted = bootFarming()
+        val loadedSoil = restarted.simulation.worldObjectAt(1, 3, 2)!!
+        assertEquals(savedSoil.data, loadedSoil.data, "crop growth data survives restart")
+        assertFalse(CropGrowth.state(parsnip, loadedSoil.data, restarted.simulation.effectiveWorldTick()).ripe, "still mid-growth at restart")
+
+        repeat(120) { restarted.stepServerTick(50) } // past ripe tick 150
+        assertTrue(CropGrowth.state(parsnip, loadedSoil.data, restarted.simulation.effectiveWorldTick()).ripe)
+        restarted.simulation.playerInteractFacing("p") // harvest
+        val harvestedCount = restarted.simulation.players.getValue("p").inventory.slots
+            .filterNotNull().filter { it.itemId == 33 }.sumOf { it.amount }
+        assertEquals(1, harvestedCount, "harvested parsnip after restart")
+        assertFalse(restarted.simulation.worldObjectAt(1, 3, 2)!!.data.containsKey(CropGrowth.KEY_CROP))
+        restarted.close()
     }
 }

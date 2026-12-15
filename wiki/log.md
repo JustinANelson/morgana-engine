@@ -2,6 +2,9 @@
 
 ## 2026-12-14
 
+* **Test** - **Farming save/load mid-growth persistence test** ([farming](/systems/farming.md)) (`server-app`):
+  * Added `planted and watered crops survive a server restart mid-growth and harvest on time` to `WorldStatePersistenceTest`, verifying that soil `WorldObject` data (`crop`, `stages`, `wateredUntil`) and `worldEpochTicks` survive a `MorganaWorldCoordinator` restart mid-growth and harvest cleanly once ripe.
+
 * **Refactor** - **C++ & web client: remove remaining Project Fragment hardcodings** ([client-cpp](/architecture/client_cpp.md), [input and HUD](/client/input_and_hud.md)) (`client-cpp`):
   * Removed duplicate hardcoded `static`/`link` mobile gauges (`STC`/`LNK`) and the `skipTouchUnitFrame` bypass in `main.cpp` so `unit_frame` HUD panels render directly from `game.json`.
   * Made Custom HUD rect-button ready glow generic (`w.enabled && !b.enableWhen.empty()`), gated the Corrupted lock-on indicator and callout (`rewriteCallout`) on the presence of a `command:/rewrite` HUD button, and replaced hardcoded item ID `83` / `"Return to Plaza"` / `"SIGNAL LOST"` on the ghost recovery card with a `findEscapeHudButton()` lookup and skin-appropriate neutral wording.
