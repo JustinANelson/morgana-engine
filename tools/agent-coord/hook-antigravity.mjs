@@ -3,13 +3,17 @@ import path from 'node:path';
 import {
   addAutoTrackedPath,
   checkConflict,
+  checkPrivateGameStaging,
   computeFingerprint,
   createOrUpdateSession,
   formatPeerContext,
   getBlockingPeers,
   getCoordDir,
   isAgentCoordCommand,
+  isEngineCodePath,
   isMutatingGitCommand,
+  isSharedProtocolPath,
+  isWikiPath,
   listSessions,
   normalizePath,
   readMessages,
@@ -97,8 +101,9 @@ function handlePreInvocation(payload, coordDir, ctx) {
     excludeSessionId: sessionId,
   });
 
+  const reminders = Array.isArray(session.pendingReminders) ? session.pendingReminders : [];
   const fingerprint = computeFingerprint({ peers });
-  if (!fingerprint && messages.length === 0) {
+  if (!fingerprint && messages.length === 0 && reminders.length === 0) {
     if (session.lastNotifiedFingerprint) {
       writeSession(coordDir, { ...session, lastNotifiedFingerprint: '' });
     }
@@ -107,7 +112,7 @@ function handlePreInvocation(payload, coordDir, ctx) {
 
   const invocationNum = Number(payload.invocationNum ?? 0);
   const changed = fingerprint !== session.lastNotifiedFingerprint;
-  if (invocationNum !== 0 && !changed && messages.length === 0) {
+  if (invocationNum !== 0 && !changed && messages.length === 0 && reminders.length === 0) {
     return {};
   }
 
@@ -116,19 +121,21 @@ function handlePreInvocation(payload, coordDir, ctx) {
     ...session,
     lastNotifiedFingerprint: fingerprint,
     lastReadMessageTs: latestMsgTs,
+    pendingReminders: [],
   });
 
-  const text = formatPeerContext({
+  const peerText = formatPeerContext({
     peers,
     messages,
     selfWorktree: session.worktree,
     selfAgent: 'gemini',
   });
+  const combined = [peerText, ...reminders].filter(Boolean).join('\n\n');
   return {
     injectSteps: [
       {
         systemMessage: {
-          systemMessage: text,
+          systemMessage: combined,
         },
       },
     ],
@@ -184,8 +191,15 @@ function handlePreToolUse(payload, coordDir, ctx) {
     if (isAgentCoordCommand(cmd)) {
       return { decision: 'allow' };
     }
+    const targetWorktree = normalizePath(payload.cwd || session.worktree || ctx.worktree);
+    const privateCheck = checkPrivateGameStaging(targetWorktree, cmd);
+    if (privateCheck.blocked) {
+      return {
+        decision: 'deny',
+        reason: privateCheck.reason,
+      };
+    }
     if (isMutatingGitCommand(cmd)) {
-      const targetWorktree = normalizePath(payload.cwd || session.worktree || ctx.worktree);
       const sessions = listSessions(coordDir);
       const conflict = checkConflict({
         selfSession: session,
@@ -204,6 +218,44 @@ function handlePreToolUse(payload, coordDir, ctx) {
   }
 
   return { decision: 'allow' };
+}
+
+function handlePostToolUse(payload, coordDir, ctx) {
+  const sessionId = `agy:${payload.conversationId || 'unknown'}`;
+  const existing = readSession(coordDir, sessionId);
+  if (!existing) return {};
+
+  const toolName = payload.toolCall?.name || '';
+  const args = payload.toolCall?.args || {};
+  if (toolName !== 'edit_file' && toolName !== 'write_file') {
+    return {};
+  }
+
+  const targetPath = args.Path || args.path || '';
+  if (!targetPath) return {};
+  const targetCtx = resolveGitContext(path.dirname(targetPath)) || ctx;
+  const relPath = toRelativeRepoPath(targetCtx.worktree, targetPath);
+  if (!relPath) return {};
+
+  let engineCodeTouched = Boolean(existing.engineCodeTouched);
+  let wikiTouched = Boolean(existing.wikiTouched);
+  const reminders = Array.isArray(existing.pendingReminders) ? [...existing.pendingReminders] : [];
+
+  if (isEngineCodePath(relPath)) engineCodeTouched = true;
+  if (isWikiPath(relPath)) wikiTouched = true;
+  if (isSharedProtocolPath(relPath)) {
+    const msg = '[protocol-guard] You edited shared-protocol/. Mirror wire changes in client-cpp/src/protocol/ and run ctest.';
+    if (!reminders.includes(msg)) reminders.push(msg);
+  }
+
+  writeSession(coordDir, {
+    ...existing,
+    engineCodeTouched,
+    wikiTouched,
+    pendingReminders: reminders,
+    updatedAt: new Date().toISOString(),
+  });
+  return {};
 }
 
 function handleStop(payload, coordDir, ctx) {
@@ -259,6 +311,9 @@ function main() {
       break;
     case 'PreToolUse':
       result = handlePreToolUse(payload, coordDir, ctx);
+      break;
+    case 'PostToolUse':
+      result = handlePostToolUse(payload, coordDir, ctx);
       break;
     case 'Stop':
       result = handleStop(payload, coordDir, ctx);

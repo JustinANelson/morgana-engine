@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Automatic multi-LLM coordination and worktree isolation for Antigravity (Gemini) and Claude Code. No dependencies; needs Node 18 or newer.",
   "bin": {
-    "agent-coord": "cli.mjs"
+    "agent-coord": "cli.mjs",
+    "agent-coord-mcp": "mcp.mjs"
   },
   "scripts": {
     "test": "node --test test/coord.test.mjs"

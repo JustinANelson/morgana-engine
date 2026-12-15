@@ -3,13 +3,17 @@ import path from 'node:path';
 import {
   addAutoTrackedPath,
   checkConflict,
+  checkPrivateGameStaging,
   computeFingerprint,
   createOrUpdateSession,
   formatPeerContext,
   getBlockingPeers,
   getCoordDir,
   isAgentCoordCommand,
+  isEngineCodePath,
   isMutatingGitCommand,
+  isSharedProtocolPath,
+  isWikiPath,
   listSessions,
   normalizePath,
   readMessages,
@@ -184,8 +188,18 @@ function handlePreToolUse(payload, coordDir, ctx) {
     if (isAgentCoordCommand(cmd)) {
       return {};
     }
+    const targetWorktree = normalizePath(payload.cwd || session.worktree || ctx.worktree);
+    const privateCheck = checkPrivateGameStaging(targetWorktree, cmd);
+    if (privateCheck.blocked) {
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'deny',
+          permissionDecisionReason: privateCheck.reason,
+        },
+      };
+    }
     if (isMutatingGitCommand(cmd)) {
-      const targetWorktree = normalizePath(payload.cwd || session.worktree || ctx.worktree);
       const sessions = listSessions(coordDir);
       const conflict = checkConflict({
         selfSession: session,
@@ -204,6 +218,47 @@ function handlePreToolUse(payload, coordDir, ctx) {
       }
     }
     return {};
+  }
+
+  return {};
+}
+
+function handlePostToolUse(payload, coordDir, ctx) {
+  const sessionId = `claude:${payload.session_id || 'unknown'}`;
+  const existing = readSession(coordDir, sessionId);
+  const toolName = payload.tool_name || '';
+  const input = payload.tool_input || {};
+
+  if (toolName !== 'Edit' && toolName !== 'Write' && toolName !== 'MultiEdit' && toolName !== 'NotebookEdit') {
+    return {};
+  }
+
+  const targetPath = input.file_path || input.notebook_path || '';
+  if (!targetPath) return {};
+  const targetCtx = resolveGitContext(path.dirname(targetPath)) || ctx;
+  const relPath = toRelativeRepoPath(targetCtx.worktree, targetPath);
+  if (!relPath) return {};
+
+  if (existing) {
+    let engineCodeTouched = Boolean(existing.engineCodeTouched);
+    let wikiTouched = Boolean(existing.wikiTouched);
+    if (isEngineCodePath(relPath)) engineCodeTouched = true;
+    if (isWikiPath(relPath)) wikiTouched = true;
+    writeSession(coordDir, {
+      ...existing,
+      engineCodeTouched,
+      wikiTouched,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  if (isSharedProtocolPath(relPath)) {
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PostToolUse',
+        additionalContext: '[protocol-guard] You edited shared-protocol/. Mirror wire changes in client-cpp/src/protocol/ and run ctest.',
+      },
+    };
   }
 
   return {};
@@ -277,6 +332,9 @@ function main() {
       break;
     case 'PreToolUse':
       result = handlePreToolUse(payload, coordDir, ctx);
+      break;
+    case 'PostToolUse':
+      result = handlePostToolUse(payload, coordDir, ctx);
       break;
     case 'Stop':
       result = handleStop(payload, coordDir, ctx);

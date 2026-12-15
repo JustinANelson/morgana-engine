@@ -2,6 +2,11 @@
 
 ## 2026-12-15
 
+* **Feature** - **LLM workflow upgrades: domain skills, guardrail hooks, port/merge coordination, MCP configs, `verify.ps1`, and task routing** ([agent coordination](/reference/agent_coordination.md)) (`tools/agent-coord`, `.agents`, `.claude`, `scripts`):
+  * Refreshed stale `.agents/skills/verification-and-tooling/SKILL.md` and `project-architecture/SKILL.md`, and added `cpp-client-and-protocol`, `content-and-scripting`, and `new-game-system` skills.
+  * Upgraded `tools/agent-coord/` with deterministic per-worktree port allocation (`cli.mjs ports`), lock-serialized `worktree merge <slug>`, cross-worktree protocol-boundary alerts, private-game staging guard (`PreToolUse`), `shared-protocol/` mirror reminders (`PostToolUse`), and a zero-dependency MCP stdio server (`tools/agent-coord/mcp.mjs`).
+  * Checked in `.mcp.json` and `.agents/mcp_config.json` for `agent-coord` and `morgana-ctl`, added `org.gradle.daemon.idletimeout=300000` to `gradle.properties`, created `scripts/verify.ps1` (`-Scope changed|full`), and added a common-task routing table to `docs/AGENT_GUIDE.md`.
+
 * **Feature** - **Automatic multi-LLM coordination (`agent-coord`)** ([agent coordination](/reference/agent_coordination.md) (new)) (`tools/agent-coord`, `.agents`, `.claude`):
   * Added zero-dependency Node.js coordination tool (`tools/agent-coord/`) with shared atomic session state and inter-agent notes stored in `<git-common-dir>/agent-coord/`.
   * Wired symmetric lifecycle hooks for Antigravity/Gemini (`.agents/hooks.json` -> `hook-antigravity.mjs`) and Claude Code (`.claude/settings.json` -> `hook-claude.mjs`) to automatically detect active peers, deny same-worktree edits/mutating git commands, warn on cross-worktree file overlaps, and auto-release clean sessions on stop.

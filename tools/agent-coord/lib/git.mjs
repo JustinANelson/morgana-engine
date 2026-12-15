@@ -89,3 +89,15 @@ export function createWorktree(repoDir, slug, fromRef = '') {
 export function removeWorktree(repoDir, worktreePath) {
   runGit(repoDir, ['worktree', 'remove', worktreePath]);
 }
+
+export function mergeWorktreeBranch(mainRoot, branchName) {
+  if (isWorktreeDirty(mainRoot)) {
+    throw new Error(`Main worktree (${mainRoot}) has uncommitted changes; cannot merge.`);
+  }
+  const currentBranch = runGit(mainRoot, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  if (currentBranch !== 'main') {
+    throw new Error(`Main worktree (${mainRoot}) is on '${currentBranch}', expected 'main'.`);
+  }
+  runGit(mainRoot, ['merge', '--no-ff', branchName, '-m', `Merge branch '${branchName}' into main`]);
+  return { merged: true, branch: branchName };
+}

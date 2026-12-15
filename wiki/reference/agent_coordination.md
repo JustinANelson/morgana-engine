@@ -1,11 +1,11 @@
 ---
 type: Concept
 title: "Multi-LLM Agent Coordination"
-description: "Automatic session discovery, same-worktree collision prevention, isolated git worktrees, and inter-agent notes shared by Antigravity (Gemini) and Claude Code."
-tags: [tooling, workflow, multi-llm, git]
-code: ["tools/agent-coord/lib/store.mjs", "tools/agent-coord/lib/git.mjs", "tools/agent-coord/cli.mjs", "tools/agent-coord/hook-antigravity.mjs", "tools/agent-coord/hook-claude.mjs", ".agents/hooks.json", ".claude/settings.json"]
-symbols: ["resolveGitContext", "checkConflict", "classifySession", "createWorktree", "isMutatingGitCommand", "formatPeerContext"]
-generated: { by: antigravity/gemini-4-neon, at: 2026-12-15T22:35:00Z }
+description: "Automatic session discovery, same-worktree collision prevention, isolated git worktrees, port allocation, serialized merges, guardrail hooks, and MCP servers shared by Antigravity (Gemini) and Claude Code."
+tags: [tooling, workflow, multi-llm, git, mcp]
+code: ["tools/agent-coord/lib/store.mjs", "tools/agent-coord/lib/git.mjs", "tools/agent-coord/cli.mjs", "tools/agent-coord/mcp.mjs", "tools/agent-coord/hook-antigravity.mjs", "tools/agent-coord/hook-claude.mjs", ".agents/hooks.json", ".claude/settings.json", ".mcp.json", ".agents/mcp_config.json", "scripts/verify.ps1"]
+symbols: ["resolveGitContext", "checkConflict", "classifySession", "createWorktree", "isMutatingGitCommand", "formatPeerContext", "allocateWorktreePorts", "acquireMergeLock", "checkPrivateGameStaging", "runCoordTool"]
+generated: { by: antigravity/gemini-4-neon, at: 2026-12-15T23:55:00Z }
 stale_after: 2027-06-15T00:00:00Z
 ---
 
@@ -16,18 +16,22 @@ Morgana Engine supports concurrent development by **Antigravity (Gemini)** and *
 ## Architecture
 
 1. **Shared State in Git Common Dir**: All coordination state lives in `<git-common-dir>/agent-coord/` (`.git/agent-coord/`), resolved via pure filesystem traversal in `resolveGitContext`. Because every linked git worktree shares `<git-common-dir>`, both agents see the same registry while `git status` and `git add -A` remain completely unaffected.
-2. **Atomic Per-Session Files**: Each session writes `<git-common-dir>/agent-coord/sessions/<safe-session-id>.json` via temp-file + rename (`writeSession`). Inter-agent notes append to `messages.jsonl`.
+2. **Atomic Per-Session Files & Merge Lock**: Each session writes `<git-common-dir>/agent-coord/sessions/<safe-session-id>.json` via temp-file + rename (`writeSession`). Inter-agent notes append to `messages.jsonl`. Serialized merges use an exclusive `merge.lock.json` (`acquireMergeLock` / `releaseMergeLock`).
 3. **Symmetric Lifecycle Hooks**:
-   - **Antigravity (Gemini)** runs `tools/agent-coord/hook-antigravity.mjs` from `.agents/hooks.json` on `SessionStart`, `PreInvocation`, `PreToolUse`, and `Stop`.
-   - **Claude Code (Claude)** runs `tools/agent-coord/hook-claude.mjs` from `.claude/settings.json` on `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop`, and `SessionEnd`.
-4. **Fast Pure-FS `PreToolUse` Guard**: `PreToolUse` never spawns `git.exe`. It reads session JSON files directly, records edited paths in `autoTrackedPaths`, blocks same-worktree edits or mutating `git` commands when a peer is `active` or `idle-dirty`, and emits non-blocking overlap warnings if two agents in different worktrees touch the same relative file.
-5. **Fail-Open**: Both hooks catch unexpected errors and malformed `stdin` and return allow/`{}` so hook failures never block an agent.
+   - **Antigravity (Gemini)** runs `tools/agent-coord/hook-antigravity.mjs` from `.agents/hooks.json` on `SessionStart`, `PreInvocation`, `PreToolUse`, `PostToolUse`, and `Stop`.
+   - **Claude Code (Claude)** runs `tools/agent-coord/hook-claude.mjs` from `.claude/settings.json` on `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, and `SessionEnd`.
+4. **Fast Pure-FS `PreToolUse` Guard**: `PreToolUse` never spawns `git.exe` for file edits. It reads session JSON files directly, records edited paths in `autoTrackedPaths`, blocks same-worktree edits or mutating `git` commands when a peer is `active` or `idle-dirty`, and emits high-priority cross-worktree warnings on `shared-protocol/` and `client-cpp/src/protocol/`.
+5. **Project Guardrails & MCP**:
+   - `PreToolUse` blocks `git add` / `git commit` if private game files (`games/trevana-realms/`, `Trevana*`, `Trevena*`, `Fragment*`) are staged or targeted.
+   - `PostToolUse` reminds the agent to mirror `shared-protocol/` changes into `client-cpp/src/protocol/` and run `ctest`.
+   - Checked-in `.mcp.json` and `.agents/mcp_config.json` expose both `agent-coord` (`tools/agent-coord/mcp.mjs`) and `morgana-ctl` (`tools/morgana-ctl/mcp.mjs`).
+6. **Fail-Open**: Both hooks catch unexpected errors and malformed `stdin` and return allow/`{}` so hook failures never block an agent.
 
-## Workflow
+## Workflow & Fast Verification
 
-- **Automatic detection**: When Gemini is working in `main` and Claude is started (or vice versa), Claude's `SessionStart` and `UserPromptSubmit` receive the peer notice and `PreToolUse` denies edits in `main` with the exact `worktree create` command.
-- **Worktree isolation**: Running `node tools/agent-coord/cli.mjs worktree create <slug>` creates a sibling directory (`../Morgana Engine-<slug>`) on branch `agent/<slug>` and binds the session to it.
-- **Handoff & cleanup**: Agents can exchange notes via `cli.mjs note --to <gemini|claude|all> "..."`. On `Stop` / `SessionEnd`, a clean worktree with no manual claims automatically marks the session `done`, releasing the lock.
+- **Worktree isolation & ports**: `node tools/agent-coord/cli.mjs worktree create <slug>` creates `../Morgana Engine-<slug>` on branch `agent/<slug>`. Run `node tools/agent-coord/cli.mjs ports` to get non-conflicting `--ws-port` / `--admin-port` values for concurrent server runs.
+- **Safe merge**: `node tools/agent-coord/cli.mjs worktree merge <slug> --remove` acquires `merge.lock.json`, checks `main` is clean and unowned, merges `--no-ff`, and removes the worktree.
+- **Fast scoped verification**: `.\scripts\verify.ps1 -Scope changed` runs only affected Gradle module tests, `wikiLint`, Node tool tests, and `ctest`. `gradle.properties` sets `org.gradle.daemon.idletimeout=300000` to keep daemon memory bounded across worktrees.
 
 ## Verification
 

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   DEFAULT_TTL_SECONDS,
+  allocateWorktreePorts,
   classifySession,
   getCoordDir,
   isAgentCoordCommand,
@@ -17,6 +18,7 @@ import {
   resolveGitContext,
   writeSession,
 } from '../lib/store.mjs';
+import { handle as handleMcp } from '../mcp.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, '..');
@@ -413,6 +415,197 @@ describe('agent-coord', () => {
 
       const claudeRes = runHook(CLAUDE_HOOK, '{not valid json', repoDir);
       assert.deepEqual(claudeRes, {});
+    } finally {
+      cleanupTemp(base);
+    }
+  });
+
+  test('allocateWorktreePorts assigns slot 0 to main and offset slots to linked worktrees', () => {
+    const { base, repoDir } = makeTempRepo();
+    try {
+      runCli(['worktree', 'create', 'ports-wt', '--session', 'claude:p1', '--agent', 'claude'], repoDir);
+      const wtDir = path.join(base, 'repo-ports-wt');
+
+      const mainPorts = JSON.parse(runCli(['ports', '--json'], repoDir));
+      const wtPorts = JSON.parse(runCli(['ports', '--json'], wtDir));
+
+      assert.equal(mainPorts.slot, 0);
+      assert.equal(mainPorts.wsPort, 7002);
+      assert.equal(mainPorts.adminPort, 7003);
+
+      assert.equal(wtPorts.slot, 1);
+      assert.equal(wtPorts.wsPort, 7102);
+      assert.equal(wtPorts.adminPort, 7103);
+
+      const fallback = allocateWorktreePorts('c:/some/other/dir', [{ path: repoDir }]);
+      assert.ok(fallback.slot >= 1);
+    } finally {
+      cleanupTemp(base);
+    }
+  });
+
+  test('worktree merge serializes clean merges into main and refuses when main has active peer', () => {
+    const { base, repoDir } = makeTempRepo();
+    try {
+      // Gemini starts in main
+      runHook(AGY_HOOK, {
+        hookEventName: 'SessionStart',
+        conversationId: 'gem-merge',
+        cwd: repoDir,
+      }, repoDir);
+
+      // Claude creates worktree and commits a change
+      runCli(['worktree', 'create', 'feat-x', '--session', 'claude:m1', '--agent', 'claude'], repoDir);
+      const wtDir = path.join(base, 'repo-feat-x');
+      fs.writeFileSync(path.join(wtDir, 'feature.txt'), 'hello\n', 'utf8');
+      execFileSync('git', ['add', 'feature.txt'], { cwd: wtDir, stdio: 'ignore' });
+      execFileSync('git', ['commit', '-m', 'Add feature.txt'], { cwd: wtDir, stdio: 'ignore' });
+
+      // While Gemini is active in main, merge is refused
+      assert.throws(() => {
+        runCli(['worktree', 'merge', 'feat-x', '--session', 'claude:m1'], wtDir);
+      });
+
+      // Gemini stops cleanly -> merge succeeds and removes worktree
+      runHook(AGY_HOOK, {
+        hookEventName: 'Stop',
+        conversationId: 'gem-merge',
+        cwd: repoDir,
+      }, repoDir);
+
+      const mergeOut = runCli(['worktree', 'merge', 'feat-x', '--remove', '--session', 'claude:m1'], repoDir);
+      assert.ok(mergeOut.includes('Merged agent/feat-x into main'));
+      assert.ok(fs.existsSync(path.join(repoDir, 'feature.txt')));
+      assert.equal(fs.existsSync(wtDir), false);
+    } finally {
+      cleanupTemp(base);
+    }
+  });
+
+  test('Protocol-boundary cross-worktree alert and PostToolUse mirror reminder', () => {
+    const { base, repoDir } = makeTempRepo();
+    try {
+      // Gemini active in main
+      runHook(AGY_HOOK, {
+        hookEventName: 'SessionStart',
+        conversationId: 'gem-proto',
+        cwd: repoDir,
+      }, repoDir);
+
+      // Claude in linked worktree edits shared-protocol/Packets.kt
+      runCli(['worktree', 'create', 'proto-wt', '--session', 'claude:proto', '--agent', 'claude'], repoDir);
+      const wtDir = path.join(base, 'repo-proto-wt');
+      const protoFile = path.join(wtDir, 'shared-protocol', 'Packets.kt');
+      fs.mkdirSync(path.dirname(protoFile), { recursive: true });
+      fs.writeFileSync(protoFile, 'package com.morgana.protocol\n', 'utf8');
+
+      const claudePre = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PreToolUse',
+        session_id: 'proto',
+        cwd: wtDir,
+        tool_name: 'Edit',
+        tool_input: { file_path: protoFile },
+      }, wtDir);
+      assert.equal(claudePre.hookSpecificOutput?.permissionDecision, 'allow');
+      assert.ok(claudePre.hookSpecificOutput?.additionalContext?.includes('PROTOCOL BOUNDARY'));
+
+      const claudePost = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PostToolUse',
+        session_id: 'proto',
+        cwd: wtDir,
+        tool_name: 'Edit',
+        tool_input: { file_path: protoFile },
+      }, wtDir);
+      assert.ok(claudePost.hookSpecificOutput?.additionalContext?.includes('client-cpp/src/protocol/'));
+
+      // Antigravity PostToolUse queues reminder for next PreInvocation
+      const mainProtoFile = path.join(repoDir, 'shared-protocol', 'Packets.kt');
+      const agyPost = runHook(AGY_HOOK, {
+        hookEventName: 'PostToolUse',
+        conversationId: 'gem-proto',
+        cwd: repoDir,
+        toolCall: { name: 'edit_file', args: { Path: mainProtoFile } },
+      }, repoDir);
+      assert.deepEqual(agyPost, {});
+
+      const agyPreInv = runHook(AGY_HOOK, {
+        hookEventName: 'PreInvocation',
+        conversationId: 'gem-proto',
+        cwd: repoDir,
+        invocationNum: 1,
+      }, repoDir);
+      assert.ok(agyPreInv.injectSteps?.[0]?.systemMessage?.systemMessage?.includes('client-cpp/src/protocol/'));
+    } finally {
+      cleanupTemp(base);
+    }
+  });
+
+  test('Private-game staging guard blocks git add/commit of Trevana files and allows normal files', () => {
+    const { base, repoDir } = makeTempRepo();
+    try {
+      const privFile = path.join(repoDir, 'TrevanaSecretTest.kt');
+      fs.writeFileSync(privFile, '// private\n', 'utf8');
+
+      // Claude Bash `git add TrevanaSecretTest.kt` -> denied
+      const denyAdd = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PreToolUse',
+        session_id: 'claude-priv',
+        cwd: repoDir,
+        tool_name: 'Bash',
+        tool_input: { command: 'git add TrevanaSecretTest.kt' },
+      }, repoDir);
+      assert.equal(denyAdd.hookSpecificOutput?.permissionDecision, 'deny');
+      assert.ok(denyAdd.hookSpecificOutput?.permissionDecisionReason?.includes('Private-game leak guard'));
+
+      // Antigravity run_command `git add -A` when TrevanaSecretTest.kt is untracked -> denied
+      const agyDenyAll = runHook(AGY_HOOK, {
+        hookEventName: 'PreToolUse',
+        conversationId: 'gem-priv',
+        cwd: repoDir,
+        toolCall: { name: 'run_command', args: { CommandLine: 'git add -A' } },
+      }, repoDir);
+      assert.equal(agyDenyAll.decision, 'deny');
+      assert.ok(agyDenyAll.reason.includes('TrevanaSecretTest.kt'));
+
+      // Remove private file and end Gemini session; normal commit allowed
+      fs.unlinkSync(privFile);
+      runHook(AGY_HOOK, {
+        hookEventName: 'Stop',
+        conversationId: 'gem-priv',
+        cwd: repoDir,
+      }, repoDir);
+      const allowNormal = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PreToolUse',
+        session_id: 'claude-priv',
+        cwd: repoDir,
+        tool_name: 'Bash',
+        tool_input: { command: 'git add README.md' },
+      }, repoDir);
+      assert.deepEqual(allowNormal, {});
+    } finally {
+      cleanupTemp(base);
+    }
+  });
+
+  test('MCP server handles initialize, tools/list, coord_status, and coord_ports', async () => {
+    const { base, repoDir } = makeTempRepo();
+    try {
+      const initRes = await handleMcp({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+      assert.equal(initRes.result.serverInfo.name, 'agent-coord');
+
+      const listRes = await handleMcp({ id: 2, method: 'tools/list' });
+      const names = listRes.result.tools.map((t) => t.name);
+      assert.ok(names.includes('coord_status'));
+      assert.ok(names.includes('coord_ports'));
+
+      const portsRes = await handleMcp({
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'coord_ports', arguments: { cwd: repoDir } },
+      });
+      assert.equal(portsRes.result.isError, false);
+      const parsed = JSON.parse(portsRes.result.content[0].text);
+      assert.equal(parsed.wsPort, 7002);
     } finally {
       cleanupTemp(base);
     }

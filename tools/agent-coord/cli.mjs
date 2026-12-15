@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import path from 'node:path';
 import {
+  acquireMergeLock,
+  allocateWorktreePorts,
   appendMessage,
   classifySession,
   createOrUpdateSession,
@@ -10,6 +12,7 @@ import {
   pruneSessions,
   readMessages,
   readSession,
+  releaseMergeLock,
   resolveGitContext,
   writeSession,
 } from './lib/store.mjs';
@@ -17,6 +20,7 @@ import {
   createWorktree,
   isWorktreeDirty,
   listWorktrees,
+  mergeWorktreeBranch,
   removeWorktree,
 } from './lib/git.mjs';
 
@@ -64,14 +68,31 @@ function printUsage() {
 
 Usage:
   node tools/agent-coord/cli.mjs status [--json]
+  node tools/agent-coord/cli.mjs ports [--json]
   node tools/agent-coord/cli.mjs claim --task <text> [--paths p1,p2] [--session <id>] [--agent <name>] [--force]
   node tools/agent-coord/cli.mjs release [--session <id>] [--agent <name>]
   node tools/agent-coord/cli.mjs note --to <gemini|claude|all> [--kind info|handoff|warning] [--session <id>] [--agent <name>] <message>
   node tools/agent-coord/cli.mjs inbox [--all] [--session <id>] [--agent <name>]
   node tools/agent-coord/cli.mjs worktree create <slug> [--from <ref>] [--session <id>] [--agent <name>] [--task <text>]
   node tools/agent-coord/cli.mjs worktree list
+  node tools/agent-coord/cli.mjs worktree merge <slug> [--remove] [--session <id>]
   node tools/agent-coord/cli.mjs worktree finish <slug> [--remove]
   node tools/agent-coord/cli.mjs prune [--all-stale]`);
+}
+
+function cmdPorts(ctx, flags) {
+  const worktrees = listWorktrees(ctx.worktree);
+  const ports = allocateWorktreePorts(ctx.worktree, worktrees);
+  if (flags.json) {
+    console.log(JSON.stringify(ports, null, 2));
+    return;
+  }
+  console.log(`Worktree slot ${ports.slot} (${ports.worktree}):`);
+  console.log(`  TCP:   ${ports.tcpPort}`);
+  console.log(`  WS:    ${ports.wsPort}`);
+  console.log(`  Admin: ${ports.adminPort}`);
+  console.log(`  Web:   ${ports.webPort}`);
+  console.log(`Server args: --ws-port ${ports.wsPort} --admin-port ${ports.adminPort} --agent`);
 }
 
 function cmdStatus(coordDir, ctx, flags) {
@@ -299,6 +320,53 @@ function cmdWorktree(coordDir, ctx, positionals, flags) {
     return;
   }
 
+  if (sub === 'merge') {
+    const slug = positionals[2];
+    if (!slug) throw new Error('worktree merge requires <slug>');
+    const worktrees = listWorktrees(ctx.worktree);
+    const mainRoot = worktrees[0].path;
+    const targetPath = normalizePath(path.join(path.dirname(mainRoot), `${path.basename(mainRoot)}-${slug}`));
+    const wt = worktrees.find((w) => w.path === targetPath);
+    if (!wt) {
+      throw new Error(`Worktree not found: ${targetPath}`);
+    }
+    if (isWorktreeDirty(wt.path)) {
+      throw new Error(`Worktree ${wt.path} (${wt.branch}) has uncommitted changes. Commit or stash them first.`);
+    }
+
+    const sessionId = resolveSessionId(coordDir, ctx, flags);
+    acquireMergeLock(coordDir, sessionId);
+    try {
+      const sessions = listSessions(coordDir);
+      const nowMs = Date.now();
+      const mainPeers = sessions.filter((s) => {
+        if (s.sessionId === sessionId) return false;
+        const state = classifySession(s, nowMs);
+        return (state === 'active' || state === 'idle-dirty') && normalizePath(s.worktree) === mainRoot;
+      });
+      if (mainPeers.length > 0) {
+        const who = mainPeers.map((s) => `${s.agent} [${s.sessionId}]`).join(', ');
+        throw new Error(`Main worktree (${mainRoot}) is currently owned by ${who}. Wait or leave a handoff note.`);
+      }
+
+      const merged = mergeWorktreeBranch(mainRoot, wt.branch);
+      console.log(`Merged ${merged.branch} into main at ${mainRoot}.`);
+
+      if (flags.remove) {
+        removeWorktree(mainRoot, wt.path);
+        for (const s of sessions) {
+          if (normalizePath(s.worktree) === wt.path) {
+            writeSession(coordDir, { ...s, status: 'done', dirty: false, updatedAt: new Date().toISOString() });
+          }
+        }
+        console.log(`Removed clean worktree ${wt.path}.`);
+      }
+    } finally {
+      releaseMergeLock(coordDir, sessionId);
+    }
+    return;
+  }
+
   throw new Error(`Unknown worktree subcommand '${sub}'`);
 }
 
@@ -324,6 +392,9 @@ function main() {
   switch (cmd) {
     case 'status':
       cmdStatus(coordDir, ctx, flags);
+      break;
+    case 'ports':
+      cmdPorts(ctx, flags);
       break;
     case 'claim':
       cmdClaim(coordDir, ctx, flags);

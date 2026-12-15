@@ -1,6 +1,31 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+
+export const PROTOCOL_BOUNDARY_PREFIXES = [
+  'shared-protocol/',
+  'client-cpp/src/protocol/',
+];
+
+export const ENGINE_CODE_PREFIXES = [
+  'core-domain/',
+  'server-app/',
+  'server-persistence/',
+  'script-luak/',
+  'shared-protocol/',
+  'client-cpp/',
+  'tools/',
+];
+
+const PRIVATE_GAME_PATTERNS = [
+  /^games\/trevana-realms(?:\/|$)/i,
+  /trevana/i,
+  /trevena/i,
+  /(?:^|\/)Fragment[^/]*\.kt$/i,
+  /^TREVANA_/i,
+  /^smoke-test\/trailer/i,
+];
 
 export const DEFAULT_TTL_SECONDS = 1800;
 export const DEFAULT_IDLE_GRACE_SECONDS = 900;
@@ -269,9 +294,34 @@ export function createOrUpdateSession(coordDir, params, nowIso = new Date().toIS
     ttlSeconds: params.ttlSeconds ?? existing?.ttlSeconds ?? DEFAULT_TTL_SECONDS,
     lastNotifiedFingerprint: params.lastNotifiedFingerprint ?? existing?.lastNotifiedFingerprint ?? '',
     lastReadMessageTs: params.lastReadMessageTs ?? existing?.lastReadMessageTs ?? '',
+    engineCodeTouched: params.engineCodeTouched ?? existing?.engineCodeTouched ?? false,
+    wikiTouched: params.wikiTouched ?? existing?.wikiTouched ?? false,
+    pendingReminders: params.pendingReminders ?? existing?.pendingReminders ?? [],
   };
   writeSession(coordDir, merged);
   return merged;
+}
+
+export function isProtocolBoundaryPath(relPath) {
+  if (!relPath) return false;
+  const norm = String(relPath).replace(/\\/g, '/');
+  return PROTOCOL_BOUNDARY_PREFIXES.some((p) => norm.startsWith(p));
+}
+
+export function isSharedProtocolPath(relPath) {
+  if (!relPath) return false;
+  return String(relPath).replace(/\\/g, '/').startsWith('shared-protocol/');
+}
+
+export function isEngineCodePath(relPath) {
+  if (!relPath) return false;
+  const norm = String(relPath).replace(/\\/g, '/');
+  return ENGINE_CODE_PREFIXES.some((p) => norm.startsWith(p));
+}
+
+export function isWikiPath(relPath) {
+  if (!relPath) return false;
+  return String(relPath).replace(/\\/g, '/').startsWith('wiki/');
 }
 
 export function addAutoTrackedPath(session, relPath) {
@@ -345,6 +395,21 @@ export function checkConflict({ selfSession, targetWorktree, targetRelPath, sess
     warning =
       `[agent-coord] Heads up: '${targetRelPath}' is also claimed/touched by ${who}. ` +
       `You are in an isolated worktree so editing is allowed, but coordinate before merging.`;
+  }
+
+  if (targetRelPath && isProtocolBoundaryPath(targetRelPath)) {
+    const otherPeers = blockingPeers.filter(
+      ({ session }) => normalizePath(session.worktree) !== normTarget
+    );
+    if (otherPeers.length > 0) {
+      const peerDesc = otherPeers
+        .map(({ session }) => `${session.agent} (${session.branch})`)
+        .join(', ');
+      const protoWarn =
+        `[agent-coord][PROTOCOL BOUNDARY] '${targetRelPath}' is a shared wire-protocol boundary while ${peerDesc} is active in another worktree. ` +
+        `Mirror changes between shared-protocol/ and client-cpp/src/protocol/, run ctest, and leave a handoff note (cli.mjs note) before merging.`;
+      warning = warning ? `${warning}\n${protoWarn}` : protoWarn;
+    }
   }
 
   return {
@@ -521,4 +586,159 @@ export function truncateTask(text, maxLen = 160) {
   const singleLine = String(text).replace(/\s+/g, ' ').trim();
   if (singleLine.length <= maxLen) return singleLine;
   return singleLine.slice(0, maxLen - 3) + '...';
+}
+
+export function allocateWorktreePorts(worktreePath, worktrees = []) {
+  const norm = normalizePath(worktreePath);
+  let slot = 0;
+  if (Array.isArray(worktrees) && worktrees.length > 0) {
+    const idx = worktrees.findIndex((w) => normalizePath(w.path || w) === norm);
+    if (idx >= 0) {
+      slot = idx;
+    } else {
+      // Deterministic non-zero slot fallback (1..20)
+      const hash = crypto.createHash('sha1').update(norm).digest()[0];
+      slot = (hash % 20) + 1;
+    }
+  }
+  const offset = slot * 100;
+  return {
+    slot,
+    worktree: norm,
+    tcpPort: 7001 + offset,
+    wsPort: 7002 + offset,
+    adminPort: 7003 + offset,
+    webPort: 8088 + offset,
+  };
+}
+
+export function acquireMergeLock(coordDir, sessionId, ttlSeconds = 120, nowMs = Date.now()) {
+  ensureCoordDirs(coordDir);
+  const lockPath = path.join(coordDir, 'merge.lock.json');
+
+  const tryCreate = () => {
+    const fd = fs.openSync(lockPath, 'wx');
+    try {
+      const payload = {
+        sessionId,
+        acquiredAt: new Date(nowMs).toISOString(),
+        ttlSeconds,
+      };
+      fs.writeFileSync(fd, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+    } finally {
+      fs.closeSync(fd);
+    }
+  };
+
+  try {
+    tryCreate();
+    return { acquired: true, lockPath };
+  } catch (err) {
+    if (err && err.code === 'EEXIST') {
+      try {
+        const existing = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+        const acquiredMs = Date.parse(existing.acquiredAt || '') || 0;
+        const ageMs = Math.max(0, nowMs - acquiredMs);
+        const maxMs = (Number(existing.ttlSeconds) || ttlSeconds) * 1000;
+        if (ageMs > maxMs) {
+          fs.unlinkSync(lockPath);
+          tryCreate();
+          return { acquired: true, lockPath };
+        }
+        throw new Error(`Merge lock held by ${existing.sessionId} since ${existing.acquiredAt}. Wait and retry.`);
+      } catch (inner) {
+        if (inner.message.startsWith('Merge lock held')) throw inner;
+        throw new Error('Merge lock file exists and could not be acquired.');
+      }
+    }
+    throw err;
+  }
+}
+
+export function releaseMergeLock(coordDir, sessionId) {
+  const lockPath = path.join(coordDir, 'merge.lock.json');
+  if (!fs.existsSync(lockPath)) return false;
+  try {
+    const existing = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    if (!sessionId || existing.sessionId === sessionId) {
+      fs.unlinkSync(lockPath);
+      return true;
+    }
+  } catch {
+    // Ignore
+  }
+  return false;
+}
+
+export function isPrivateGamePath(relPath) {
+  if (!relPath) return false;
+  const norm = String(relPath).replace(/\\/g, '/').replace(/^\.\//, '');
+  return PRIVATE_GAME_PATTERNS.some((re) => re.test(norm));
+}
+
+export function checkPrivateGameStaging(repoDir, cmd) {
+  if (!cmd) return { blocked: false, matches: [], reason: '' };
+  const hasGitAdd = /\bgit(?:\.exe)?\b[^;&|]*\badd\b/i.test(cmd);
+  const hasGitCommit = /\bgit(?:\.exe)?\b[^;&|]*\bcommit\b/i.test(cmd);
+  if (!hasGitAdd && !hasGitCommit) {
+    return { blocked: false, matches: [], reason: '' };
+  }
+
+  const candidates = new Set();
+
+  // Check explicit path arguments in `git add ...`
+  if (hasGitAdd) {
+    const addMatch = String(cmd).match(/\bgit(?:\.exe)?\b[^;&|]*\badd\b([^;&|]*)/i);
+    if (addMatch && addMatch[1]) {
+      const tokens = addMatch[1].match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) || [];
+      for (const rawTok of tokens) {
+        const tok = rawTok.replace(/^["']|["']$/g, '');
+        if (!tok || tok.startsWith('-') || tok === '.' || tok === 'all') continue;
+        candidates.add(tok);
+      }
+    }
+  }
+
+  // Check currently staged files in git index
+  try {
+    const staged = execFileSync('git', ['-C', repoDir, 'diff', '--cached', '--name-only'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    for (const line of staged.split(/\r?\n/)) {
+      if (line.trim()) candidates.add(line.trim());
+    }
+  } catch {
+    // Best effort if git fails
+  }
+
+  // If `git add -A` or `git add .` or `git commit -a`, also inspect untracked/modified files
+  if (/\bgit(?:\.exe)?\b[^;&|]*(?:\badd\s+(?:-A|--all|\.)\b|\bcommit\s+-[a-zA-Z]*a)/i.test(cmd)) {
+    try {
+      const statusOut = execFileSync('git', ['-C', repoDir, 'status', '--porcelain'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      for (const line of statusOut.split(/\r?\n/)) {
+        if (line.length > 3) {
+          const filePart = line.slice(3).trim().split(' -> ').pop();
+          if (filePart) candidates.add(filePart);
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  const matches = [...candidates].filter((p) => isPrivateGamePath(p));
+  if (matches.length > 0) {
+    return {
+      blocked: true,
+      matches,
+      reason:
+        `Private-game leak guard (Mandate #11): refused to stage/commit private game files: ${matches.join(', ')}. ` +
+        `Private games (e.g. games/trevana-realms/, Trevana*, Trevena*, Fragment*) must remain local and gitignored.`,
+    };
+  }
+  return { blocked: false, matches: [], reason: '' };
 }

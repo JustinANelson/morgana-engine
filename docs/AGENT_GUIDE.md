@@ -98,3 +98,20 @@ Morgana Engine includes automatic coordination hooks for **Antigravity (Gemini)*
 - **Inter-agent notes**: Run `node tools/agent-coord/cli.mjs note --to <gemini|claude|all> --kind handoff "<message>"` to leave handoff context that the other agent automatically receives on its next turn.
 - **Inspection & cleanup**: Use `node tools/agent-coord/cli.mjs status` and `node tools/agent-coord/cli.mjs worktree finish <slug> --remove`. Full details: `tools/agent-coord/README.md` and `wiki/reference/agent_coordination.md`.
 
+---
+
+## 7. Where to Start for Common Tasks
+
+| Task | Primary Entry Points | Verification |
+| :--- | :--- | :--- |
+| Add/modify a `GameSystem` (ADR 0018) | `core-domain/.../systems/`, `WorldSimulation.kt`, `game.json` rules | `core-domain:test`, `game-tests:test` |
+| Add a Lua query or effect | `ScriptWorldView` (`core-domain`), `LuakSandbox.kt` (`script-luak`), `WorldSimulation.kt`, `docs/API_REFERENCE.md` | `LuaWorldStateTest`, `LuakSandboxTest` |
+| Add or change a wire packet | `shared-protocol/.../Packets.kt`, `client-cpp/src/protocol/Packets.{hpp,cpp}` | `shared-protocol:test`, `ctest --test-dir client-cpp/build` |
+| Add a HUD widget, source, or skin | `core-domain/.../game/HudDefinition.kt`, `client-cpp/src/ui/` | `HudDefinitionTest`, `morgana_core_tests` |
+| Add a content type or schema field | `ContentValidation.kt`, `server-persistence/.../ContentLoader.kt`, `MorganaWorldCoordinator.kt` | `:server-app:exportContentSchemas`, `:server-app:validateContent` |
+| Add a procedural art generator | `artgen/.../structure/PropGenerator.kt`, `artgen/...` | `:artgen:test` |
+| Run headless web client smoke test | `smoke-test/run.mjs`, `tools/morgana-ctl/cli.mjs` | `.\gradlew.bat :server-app:run --args="--game games/blank --web --agent"` + `node smoke-test/run.mjs` |
+| Fast scoped verification | `scripts/verify.ps1` | `.\scripts\verify.ps1 -Scope changed` (or `-Scope full`) |
+| Coordinate concurrent LLMs | `tools/agent-coord/cli.mjs`, `tools/agent-coord/mcp.mjs`, `.agents/hooks.json`, `.claude/settings.json` | `node --test tools/agent-coord/test/coord.test.mjs` |
+| Update knowledge wiki | `wiki/index.md`, `wiki/log.md` | `.\gradlew.bat :dev-tools:wikiIndex :dev-tools:wikiLint` |
+

@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "agent-coord": {
+      "command": "node",
+      "args": ["tools/agent-coord/mcp.mjs"]
+    },
+    "morgana-ctl": {
+      "command": "node",
+      "args": ["tools/morgana-ctl/mcp.mjs"],
+      "env": {
+        "MORGANA_DATA_DIR": "server-data"
+      }
+    }
+  }
+}
