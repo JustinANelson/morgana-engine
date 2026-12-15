@@ -2,6 +2,13 @@
 
 ## 2026-12-14
 
+* **Refactor** - **C++ & web client: remove remaining Project Fragment hardcodings** ([client-cpp](/architecture/client_cpp.md), [input and HUD](/client/input_and_hud.md)) (`client-cpp`):
+  * Removed duplicate hardcoded `static`/`link` mobile gauges (`STC`/`LNK`) and the `skipTouchUnitFrame` bypass in `main.cpp` so `unit_frame` HUD panels render directly from `game.json`.
+  * Made Custom HUD rect-button ready glow generic (`w.enabled && !b.enableWhen.empty()`), gated the Corrupted lock-on indicator and callout (`rewriteCallout`) on the presence of a `command:/rewrite` HUD button, and replaced hardcoded item ID `83` / `"Return to Plaza"` / `"SIGNAL LOST"` on the ghost recovery card with a `findEscapeHudButton()` lookup and skin-appropriate neutral wording.
+  * Removed hardcoded `"nullgate"` name checks, `.hack`-specific zone banner text, and hardcoded item ID `43` (`"Virus Core"`) lookup in `morgana_desktop_state()`.
+  * In `web/index.html`, neutralized static menu drawer headers (`Character`/`World`/`System`, switched to terminal headers only under `skin-terminal`), cleared `#server` default value, hid Virus Cores when zero, and silently closed `#os-desktop` on logout/world switch.
+  * Added `testMultiGameNeutrality` in `morgana_core_tests` covering both Project Fragment and Morgana Farms HUD/metadata configurations.
+
 * **Update** - **C++ client: game clock, day and night, `hud.hide: status`, readable tips** ([input and HUD](/client/input_and_hud.md)) (`client-cpp`, `core-domain`):
   * `world::GameClock` ports `WorldClock` (day, season, year, time, phase, light) over the server tick the client already estimates. A game with `clock.dayNight` lights outdoor maps from it (interiors stay lit); others keep the player's Day/Night toggle. New HUD sources `clock:date|season|day|year|time|hour|phase|light|night` (validator: known part, needs a `clock` section). The area banner's .hack subtitle is for the terminal skin only; other games show the date.
   * `hud.hide: ["status"]` is now honoured (no unit frame or phone strip); before, the C++ client ignored `hud.hide` entirely, and its other pieces still are (recorded here, not fixed). Toasts sit below the game's own top panels, wrap when wider than the screen, and expire independently.

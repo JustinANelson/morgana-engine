@@ -97,6 +97,8 @@ struct RenderWorldExtras {
     const world::WorldObjectSprites* objectSprites = nullptr;
     /** The server's world tick now, for crop stages. */
     long long worldTick = 0;
+    /** Optional callout label (e.g. "[G] REWRITE") shown over weakened corrupted entities; empty disables it. */
+    std::string rewriteCallout;
 };
 
 

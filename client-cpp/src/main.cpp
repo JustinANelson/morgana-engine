@@ -1010,7 +1010,7 @@ struct AppContext {
                         if (has("chest") || has("cache") || has("monument") || has("crate") || has("barrel") || has("box") || has("vault")) {
                             return "open";
                         }
-                        if (has("shrine") || has("altar") || has("portal") || has("terminal") || has("gate") || has("nullgate") || has("console") || has("pillar") || has("obelisk")) {
+                        if (has("shrine") || has("altar") || has("portal") || has("terminal") || has("gate") || has("console") || has("pillar") || has("obelisk")) {
                             return "use";
                         }
                     }
@@ -1030,6 +1030,20 @@ struct AppContext {
         const auto st = customHudState();
         if (!ui::conditionHolds(b.showWhen, st) || !ui::conditionHolds(b.enableWhen, st)) return;
         runHudAction(b.action, SDL_GetTicks());
+    }
+
+    /** Returns the first visible, enabled HUD button that extracts from combat (e.g. `command:/gateout`), or nullptr. */
+    const ui::HudButtonDef* findEscapeHudButton() const {
+        if (game.hud.buttons.empty()) return nullptr;
+        const auto st = customHudState();
+        for (const auto& b : game.hud.buttons) {
+            if (b.action == "command:/gateout" &&
+                ui::conditionHolds(b.showWhen, st) &&
+                ui::conditionHolds(b.enableWhen, st)) {
+                return &b;
+            }
+        }
+        return nullptr;
     }
 
     std::unordered_map<std::string, std::string> computeAimParams(
@@ -4812,8 +4826,8 @@ struct AppContext {
                 }
             }
             if (!modalOpen && ghostReturnBtnRect.w > 0.0f && pointInRect(mx, my, ghostReturnBtnRect)) {
-                if (onCombatMap() && worldState.countItem(83) > 0) {
-                    ws.sendText(protocol::encodeClientJson(protocol::SendChatPacket{"MAP", "/gateout"}));
+                if (const auto* escBtn = findEscapeHudButton()) {
+                    runHudAction(escBtn->action, SDL_GetTicks());
                 } else {
                     toggleInventory();
                 }
@@ -6882,10 +6896,17 @@ struct AppContext {
                     entities.back().hitRecoilY = pe.hitRecoilY;
                     entities.back().zLevel = pe.zLevel;
                 }
+                const ui::HudButtonDef* rewriteBtn = nullptr;
+                for (const auto& hb : game.hud.buttons) {
+                    if (hb.action == "command:/rewrite") {
+                        rewriteBtn = &hb;
+                        break;
+                    }
+                }
                 std::unordered_set<std::string> nextLiveCorrupted;
                 for (const auto& [nid, ne] : worldState.npcs) {
                     const std::string resolvedName = resolveNpcName(ne.name, ne.npcId);
-                    const bool isCorr = (resolvedName.rfind("Corrupted ", 0) == 0);
+                    const bool isCorr = (rewriteBtn != nullptr) && (resolvedName.rfind("Corrupted ", 0) == 0);
                     if (!ne.alive) {
                         if (isCorr && liveCorruptedIds.count(nid) > 0) {
                             const float dx = ne.visX - localTileX;
@@ -7033,6 +7054,20 @@ struct AppContext {
             extras.reducedMotion = reducedMotion;
             extras.objectSprites = &objectSprites;
             extras.worldTick = serverTickEstimate.at(nowMs);
+            for (const auto& hb : game.hud.buttons) {
+                if (hb.action == "command:/rewrite") {
+                    std::string lbl = hb.label;
+                    for (char& ch : lbl) {
+                        if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+                    }
+                    if (!hb.key.empty() && !touchControlsVisible && !extras.lowQuality) {
+                        extras.rewriteCallout = "[" + hb.key + "] " + lbl;
+                    } else {
+                        extras.rewriteCallout = lbl;
+                    }
+                    break;
+                }
+            }
             const float renderCamX = isFitOverview ? (map.width * 0.5f) : (camTileX + shakeOffX);
             const float renderCamY = isFitOverview ? (map.height * 0.5f) : (camTileY + shakeOffY);
             mapRenderer->render(renderer, map, game.sprites, renderCamX, renderCamY, entities, sw, sh, zoomScale, nowMs, sceneDaylight(nowMs), extras);
@@ -7310,7 +7345,7 @@ struct AppContext {
             const bool isTermSkin = (render::ui::skinMode() == render::ui::SkinMode::Terminal);
             const float hudLeft = std::max(kHudMargin, lastSafeLeft + 4.0f);
             const float hudTop = std::max(kHudMargin, lastSafeTop + 4.0f);
-            float mobileLeftBottomY = hudTop + unitFrameH;
+            float mobileLeftBottomY = hudTop + unitFrameH + (phoneStrip ? hudUnitFrameExtra : 0.0f);
             if (statusHidden) {
                 // No strip and no desktop bars: see `statusHidden` above.
             } else if (phoneStrip) {
@@ -7410,33 +7445,6 @@ struct AppContext {
                     render::ui::drawStyledBar(renderer, r, vitalRatio(v), v.trail, v.r, v.g, v.b, 235);
                     SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
                     drawScaledDebugText(renderer, r.x + 4.0f, r.y + 1.0f, 0.85f, v.shortName + " " + std::to_string(v.cur) + "/" + std::to_string(v.max));
-                }
-                if (isTermSkin && online && onCombatMap()) {
-                    const int staticVal = worldState.variables.count("static") ? static_cast<int>(worldState.variables.at("static")) : 0;
-                    const int linkVal = worldState.variables.count("link") ? static_cast<int>(worldState.variables.at("link")) : 0;
-                    const SDL_FRect gaugeR{hudLeft, mobileLeftBottomY + 6.0f, kPhoneStripW, 30.0f};
-                    drawPanel(renderer, gaugeR, 8, 18, 34, 205);
-                    const float innerW = (kPhoneStripW - 22.0f) * 0.5f;
-                    const float barY = gaugeR.y + 8.0f;
-                    const SDL_FRect stcR{gaugeR.x + 8.0f, barY, innerW, 14.0f};
-                    const SDL_FRect lnkR{stcR.x + innerW + 6.0f, barY, innerW, 14.0f};
-                    const float stcRatio = std::clamp(static_cast<float>(staticVal) / 100.0f, 0.0f, 1.0f);
-                    const float lnkRatio = std::clamp(static_cast<float>(linkVal) / 100.0f, 0.0f, 1.0f);
-                    render::ui::drawStyledBar(renderer, stcR, stcRatio, 0.0f, 34, 211, 238, 235);
-                    render::ui::drawStyledBar(renderer, lnkR, lnkRatio, 0.0f, 232, 121, 249, 235);
-                    const float pulse = reducedMotion ? 0.85f : (0.55f + 0.45f * std::sin(static_cast<float>(nowMs) * 0.009f));
-                    if (staticVal >= 60) {
-                        SDL_SetRenderDrawColor(renderer, 250, 184, 65, static_cast<Uint8>(155.0f + 95.0f * pulse));
-                        SDL_RenderRect(renderer, &stcR);
-                    }
-                    if (linkVal >= 100) {
-                        SDL_SetRenderDrawColor(renderer, 250, 224, 148, static_cast<Uint8>(175.0f + 80.0f * pulse));
-                        SDL_RenderRect(renderer, &lnkR);
-                    }
-                    SDL_SetRenderDrawColor(renderer, 240, 250, 255, 255);
-                    drawScaledDebugText(renderer, stcR.x + 4.0f, stcR.y + 2.0f, 0.85f, "STC " + std::to_string(staticVal));
-                    drawScaledDebugText(renderer, lnkR.x + 4.0f, lnkR.y + 2.0f, 0.85f, "LNK " + std::to_string(linkVal) + "%");
-                    mobileLeftBottomY = gaugeR.y + gaugeR.h;
                 }
             } else {
             // HP and MP: full-width bars with "HP 120/120" inside
@@ -7556,13 +7564,13 @@ struct AppContext {
                 if (elapsed < 340ULL) bAlpha = static_cast<float>(elapsed) / 340.0f;
                 else if (rem < 700ULL) bAlpha = static_cast<float>(rem) / 700.0f;
                 bAlpha = std::clamp(bAlpha, 0.0f, 1.0f);
-                // The terminal skin's .hack wording; any other game gets its calendar date, or a plain Town / Wilds.
+                // Calendar date/time when the game has a clock; otherwise neutral combat/safe zone wording.
                 std::string sub;
-                if (render::ui::skinMode() == render::ui::SkinMode::Terminal) {
-                    sub = onCombatMap() ? "CHAOS GATE SECTOR" : "ROOT TOWN // SAFE ZONE";
-                } else if (game.clock.present && serverTickEstimate.known) {
+                if (game.clock.present && serverTickEstimate.known) {
                     const auto when = game.clock.at(serverTickEstimate.at(nowMs));
                     sub = when.seasonName + " " + std::to_string(when.dayOfSeason) + "  " + when.clockText();
+                } else if (render::ui::skinMode() == render::ui::SkinMode::Terminal) {
+                    sub = onCombatMap() ? "COMBAT SECTOR" : "SAFE ZONE";
                 } else {
                     sub = onCombatMap() ? "Wilds" : "Town";
                 }
@@ -8030,14 +8038,15 @@ struct AppContext {
             if (!game.hud.empty()) {
                 const auto hudState = customHudState();
                 // `unit_frame` panels hang under the status frame; the party frames and quest tracker move down for them.
-                const ui::HudUnitFrameSpot frameSpot{10.0f, 10.0f + unitFrameH + (touchControlsVisible ? 3.0f : 4.0f)};
+                const ui::HudUnitFrameSpot frameSpot{
+                    touchControlsVisible ? hudLeft : 10.0f,
+                    (touchControlsVisible ? hudTop : 10.0f) + unitFrameH + (touchControlsVisible ? 3.0f : 4.0f)
+                };
                 customHudLayout = ui::layoutHud(game.hud, hudState, static_cast<float>(sw), static_cast<float>(sh), touchControlsVisible, frameSpot);
-                const bool skipTouchUnitFrame = isTermSkin && phoneStrip;
-                hudUnitFrameExtra = skipTouchUnitFrame ? 0.0f : ui::unitFramePanelsHeight(game.hud, customHudLayout, frameSpot);
+                hudUnitFrameExtra = ui::unitFramePanelsHeight(game.hud, customHudLayout, frameSpot);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
                 for (const auto& pl : customHudLayout) {
                     const auto& panelDef = game.hud.panels[static_cast<std::size_t>(pl.panelIndex)];
-                    if (skipTouchUnitFrame && panelDef.anchor == "unit_frame") continue;
                     if (panelDef.background) {
                         drawPanel(renderer, SDL_FRect{pl.x, pl.y, pl.w, pl.h}, 12, 16, 26, 200);
                     }
@@ -8136,14 +8145,10 @@ struct AppContext {
                                 continue;
                             }
                             drawPanel(renderer, br, static_cast<Uint8>(cr * dim), static_cast<Uint8>(cg * dim), static_cast<Uint8>(cb * dim), 230);
-                            const bool highlightReady = w.enabled && (
-                                ((b.id == "rewrite" || b.id == "rewrite_touch") && worldState.variables.count("rewrite_ready") && worldState.variables.at("rewrite_ready") >= 1) ||
-                                ((b.id == "finisher" || b.id == "finisher_touch" || b.id == "phaseshift" || b.id == "phaseshift_touch") && worldState.variables.count("link") && worldState.variables.at("link") >= 100)
-                            );
+                            const bool highlightReady = w.enabled && !b.enableWhen.empty();
                             if (highlightReady) {
                                 const float pulse = reducedMotion ? 0.85f : (0.5f + 0.5f * std::sin(static_cast<float>(nowMs) * 0.009f));
-                                const bool isRewrite = (b.id == "rewrite" || b.id == "rewrite_touch");
-                                SDL_SetRenderDrawColor(renderer, isRewrite ? 56 : 250, isRewrite ? 232 : 214, isRewrite ? 255 : 108, static_cast<Uint8>(165.0f + 90.0f * pulse));
+                                SDL_SetRenderDrawColor(renderer, 250, 214, 108, static_cast<Uint8>(165.0f + 90.0f * pulse));
                                 const SDL_FRect hr{br.x - 1.0f, br.y - 1.0f, br.w + 2.0f, br.h + 2.0f};
                                 SDL_RenderRect(renderer, &hr);
                             }
@@ -8986,7 +8991,7 @@ struct AppContext {
                                 for (char& ch : lname) {
                                     if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
                                 }
-                                if (lname.find("nullgate") != std::string::npos || lname.find("gate") != std::string::npos ||
+                                if (lname.find("gate") != std::string::npos ||
                                     lname.find("portal") != std::string::npos || lname.find("shrine") != std::string::npos) {
                                     isPortalPoi = true;
                                 }
@@ -11472,13 +11477,15 @@ struct AppContext {
                 const SDL_FRect gr{gx, gy, gw, gh};
                 drawWindowPanel(renderer, gr, 238);
                 SDL_SetRenderDrawColor(renderer, 255, 155, 140, 255);
-                const std::string gTitle = "SIGNAL LOST";
+                const std::string gTitle = isTermSkin ? "SIGNAL LOST" : "FALLEN";
                 drawScaledDebugText(renderer, gx + (gw - measureUiText(gTitle)) * 0.5f, gy + 10.0f, 1.0f, gTitle);
                 SDL_SetRenderDrawColor(renderer, 200, 224, 242, 255);
-                const std::string gSub = "Wait for ally Revive or return to Plaza.";
+                const std::string gSub = isTermSkin
+                    ? "Wait for ally Revive or return to safe zone."
+                    : "Wait for an ally to revive you, or open your bag.";
                 drawScaledDebugText(renderer, gx + (gw - measureUiText(gSub) * 0.9f) * 0.5f, gy + 28.0f, 0.9f, gSub);
-                const bool canGateOut = onCombatMap() && worldState.countItem(83) > 0;
-                const std::string btnLbl = canGateOut ? "Return to Plaza" : "Open Bag";
+                const auto* escBtn = findEscapeHudButton();
+                const std::string btnLbl = escBtn ? escBtn->label : "Open Bag";
                 ghostReturnBtnRect = SDL_FRect{gx + (gw - 168.0f) * 0.5f, gy + 48.0f, 168.0f, 28.0f};
                 render::ui::drawFantasyPanel(renderer, ghostReturnBtnRect, 14, 52, 80, 242, false);
                 SDL_SetRenderDrawColor(renderer, 230, 248, 255, 255);
@@ -11909,7 +11916,13 @@ EMSCRIPTEN_KEEPALIVE const char* morgana_desktop_state() {
     }
     const int story = gApp->worldState.variables.count("story") ? static_cast<int>(gApp->worldState.variables.at("story")) : 0;
     const int gold = (gApp->currencyItemId > 0) ? gApp->worldState.countItem(gApp->currencyItemId) : 0;
-    const int virusCores = gApp->worldState.countItem(43);
+    int virusCores = 0;
+    for (const auto& [iid, idef] : gApp->itemCatalog) {
+        if (idef.name == "Virus Core") {
+            virusCores = gApp->worldState.countItem(iid);
+            break;
+        }
+    }
     nlohmann::json replied = nlohmann::json::object();
     for (const auto& [vk, vv] : gApp->worldState.variables) {
         if (vk.rfind("reply_", 0) == 0 && vv > 0) {

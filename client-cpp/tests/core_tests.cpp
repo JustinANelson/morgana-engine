@@ -2518,6 +2518,94 @@ static void testWorldObjectSprites() {
     assert(est.at(1000) == 500 && est.at(1049) == 500 && est.at(1100) == 502);
 }
 
+static void testMultiGameNeutrality() {
+    // 1. Project Fragment-style game definition: terminal skin, action combat, no clock/farming, unit_frame touch gauges.
+    const auto fragmentMeta = world::parseGameMetadata(nlohmann::json::parse(R"({
+        "id": "project_fragment",
+        "name": "Project Fragment",
+        "combat": { "module": "action" },
+        "clock": null,
+        "ui": { "skin": "terminal" },
+        "hud": {
+            "panels": [
+                { "id": "fragment_gauge", "anchor": "unit_frame", "x": 0, "y": 0, "direction": "column", "spacing": 2, "background": false, "showOn": "touch" }
+            ],
+            "readouts": [
+                { "id": "static_touch", "panel": "fragment_gauge", "source": "var:static", "label": "Static", "style": "gauge", "max": 100, "width": 210, "height": 12, "showWhen": "combat" },
+                { "id": "link_touch", "panel": "fragment_gauge", "source": "var:link", "label": "Link", "style": "gauge", "max": 100, "width": 210, "height": 12, "showWhen": "combat" }
+            ],
+            "buttons": [
+                { "id": "rewrite", "panel": "fragment_gauge", "label": "Rewrite", "action": "command:/rewrite", "key": "G", "showWhen": "combat" }
+            ]
+        }
+    })"));
+    assert(fragmentMeta.uiSkin == "terminal");
+    assert(fragmentMeta.actionCombat);
+    assert(!fragmentMeta.clock.present);
+    assert(!fragmentMeta.hasFarming);
+    assert(!fragmentMeta.hud.hides("status"));
+    {
+        ui::HudSourceState st;
+        st.combat = true;
+        st.variables["static"] = 25;
+        st.variables["link"] = 50;
+        const ui::HudUnitFrameSpot spot{10.0f, 75.0f};
+        const auto fl = ui::layoutHud(fragmentMeta.hud, st, 800.0f, 480.0f, true, spot);
+        assert(fl.size() == 1);
+        assert(fl[0].y == 75.0f);
+        assert(ui::unitFramePanelsHeight(fragmentMeta.hud, fl, spot) > 0.0f);
+    }
+
+    // 2. Morgana Farms-style game definition: classic skin, realtime combat, day/night clock, farming, hidden status, almanac + seeds HUD.
+    const auto farmsMeta = world::parseGameMetadata(nlohmann::json::parse(R"({
+        "id": "morgana_farms",
+        "name": "Morgana Farms",
+        "combat": { "module": "realtime" },
+        "clock": { "dayLengthTicks": 72000, "daysPerSeason": 28, "seasons": ["Spring", "Summer", "Fall", "Winter"], "startTimePermille": 250, "dayNight": true },
+        "ui": null,
+        "farming": { "tillableMapIds": [2], "tillToolItemIds": [10] },
+        "hud": {
+            "hide": ["status"],
+            "panels": [
+                { "id": "almanac", "anchor": "top_left", "x": 8, "y": 8, "direction": "column", "spacing": 2, "background": true, "showOn": "all" },
+                { "id": "seeds", "anchor": "right", "x": 8, "y": 0, "direction": "column", "wrap": 4, "spacing": 6, "background": false, "showOn": "touch" }
+            ],
+            "readouts": [
+                { "id": "date", "panel": "almanac", "source": "clock:date", "style": "text", "width": 150, "height": 18 },
+                { "id": "time", "panel": "almanac", "source": "clock:time", "label": "Time ", "style": "text", "width": 150, "height": 18 },
+                { "id": "coins", "panel": "almanac", "source": "item:2", "label": "Coins ", "style": "text", "width": 150, "height": 18 }
+            ],
+            "buttons": [
+                { "id": "sow_20", "panel": "seeds", "label": "Parsnip", "action": "item:20", "icon": 20, "badge": "item:20", "showWhen": "item:20", "width": 52, "height": 52, "shape": "round" }
+            ]
+        }
+    })"));
+    assert(farmsMeta.uiSkin == "classic");
+    assert(!farmsMeta.actionCombat);
+    assert(farmsMeta.clock.present && farmsMeta.clock.def.dayNight);
+    assert(farmsMeta.hasFarming);
+    assert(farmsMeta.tillableMapIds.size() == 1 && farmsMeta.tillableMapIds[0] == 2);
+    assert(farmsMeta.tillToolItemIds.size() == 1 && farmsMeta.tillToolItemIds[0] == 10);
+    assert(farmsMeta.hud.hides("status"));
+    {
+        ui::HudSourceState st;
+        st.hasClock = true;
+        st.clock = farmsMeta.clock.at(0);
+        st.itemCount = [](int id) { return id == 2 ? 500 : (id == 20 ? 15 : 0); };
+        assert(ui::sourceText("clock:date", st) == "Spring 1");
+        assert(ui::sourceText("clock:time", st) == "06:00");
+        assert(ui::sourceText("item:2", st) == "500");
+
+        const auto touchLayout = ui::layoutHud(farmsMeta.hud, st, 800.0f, 480.0f, true);
+        assert(touchLayout.size() == 2);
+        assert(touchLayout[0].x == 8.0f && touchLayout[0].y == 8.0f);
+        assert(touchLayout[1].widgets.size() == 1 && touchLayout[1].widgets[0].w == 52.0f);
+
+        const auto desktopLayout = ui::layoutHud(farmsMeta.hud, st, 1280.0f, 720.0f, false);
+        assert(desktopLayout.size() == 1);
+    }
+}
+
 int main() {
     testWorldZoom();
     testTouchControlsLayout();
@@ -2555,6 +2643,7 @@ int main() {
     testClientWatchdog();
     testMapSavePreservesAttributesAndMetadata();
     testWorldObjectSprites();
+    testMultiGameNeutrality();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

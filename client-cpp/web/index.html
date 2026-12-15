@@ -1239,18 +1239,18 @@
     </div>
 
     <div id="menu-drawer">
-      <div class="menu-head">// DIVER</div>
+      <div class="menu-head" id="menu-head-char">Character</div>
       <button id="btn-bag" type="button" aria-label="Toggle inventory">Items</button>
       <button id="skills-btn" type="button" aria-label="Assign skill slots">Skills</button>
       <button id="char-btn" type="button" aria-label="Toggle character sheet">Status</button>
       <button id="quests-btn" type="button" aria-label="Toggle quest log">Quests</button>
-      <div class="menu-head">// NETWORK</div>
+      <div class="menu-head" id="menu-head-world">World</div>
       <div id="game-menu"></div>
       <button id="social-btn" type="button" aria-label="Toggle social window">Party &amp; Social</button>
       <button id="market-btn" type="button" aria-label="Toggle player market">Market</button>
       <button id="map-btn" type="button" aria-label="Toggle world map">Map</button>
       <button id="chat-btn" type="button" aria-label="Open chat">Chat</button>
-      <div class="menu-head">// TERMINAL</div>
+      <div class="menu-head" id="menu-head-sys">System</div>
       <button id="desktop-btn" type="button" aria-label="Open Terminal OS Desktop" style="display:none">Desktop <span class="menu-badge" id="desktop-mail-badge" style="display:none">NEW</span></button>
       <button id="opts-btn" type="button" aria-label="Toggle settings">Settings</button>
       <button id="btn-zoom" type="button" aria-label="Cycle camera zoom">Zoom</button>
@@ -1344,7 +1344,7 @@
         <details class="conn-adv" id="conn-adv">
           <summary>Connection Settings</summary>
           <label for="server">Server (host:port)</label>
-          <input id="server" type="text" value="legion-5-laptop.tail4e16.ts.net:443" autocomplete="off" />
+          <input id="server" type="text" value="" placeholder="host:port" autocomplete="off" />
           <label class="row" for="tls" style="cursor:pointer;margin-bottom:4px;">
             <input id="tls" type="checkbox" checked />
             <span>Use Secure WebSocket (wss://)</span>
@@ -1638,8 +1638,15 @@
       stopAtkHold();
       inWorld = false;
       window.__morganaBootedDesktop = false;
+      window.__morganaCloseDesktopSilent?.();
       document.body.classList.remove('skin-terminal');
       document.title = 'Morgana Realms';
+      const mhChar = document.getElementById('menu-head-char');
+      const mhWorld = document.getElementById('menu-head-world');
+      const mhSys = document.getElementById('menu-head-sys');
+      if (mhChar) mhChar.textContent = 'Character';
+      if (mhWorld) mhWorld.textContent = 'World';
+      if (mhSys) mhSys.textContent = 'System';
       syncTouchVisibility();
       launcher.style.display = 'flex';
     };
@@ -1716,6 +1723,12 @@
         document.body.classList.toggle('skin-terminal', data.skin === 'terminal');
         if (data.game && document.title !== data.game) document.title = data.game;
         const isTerm = document.body.classList.contains('skin-terminal');
+        const mhChar = document.getElementById('menu-head-char');
+        const mhWorld = document.getElementById('menu-head-world');
+        const mhSys = document.getElementById('menu-head-sys');
+        if (mhChar) mhChar.textContent = isTerm ? '// DIVER' : 'Character';
+        if (mhWorld) mhWorld.textContent = isTerm ? '// NETWORK' : 'World';
+        if (mhSys) mhSys.textContent = isTerm ? '// TERMINAL' : 'System';
         const desktopBtn = document.getElementById('desktop-btn');
         const desktopBadge = document.getElementById('desktop-mail-badge');
         const unread = data.unreadMail || 0;
@@ -2622,7 +2635,8 @@
           ];
           const pane = document.createElement('div');
           pane.className = 'os-mail-pane';
-          pane.textContent = `Character: ${st.name || '---'}\nLevel: ${st.level}\nGold: ${st.gold}g\nVirus Cores: ${st.virusCores || 0}\nUnread Mail: ${st.unreadMail}\n\nCurrent Thread (${st.story || 0}):\n${objectives[st.story || 0] || objectives[7]}`;
+          const vcLine = (st.virusCores || 0) > 0 ? `\nVirus Cores: ${st.virusCores}` : '';
+          pane.textContent = `Character: ${st.name || '---'}\nLevel: ${st.level}\nGold: ${st.gold}g${vcLine}\nUnread Mail: ${st.unreadMail}\n\nCurrent Thread (${st.story || 0}):\n${objectives[st.story || 0] || objectives[7]}`;
           const loBtn = document.createElement('button'); loBtn.type = 'button'; loBtn.className = 'os-btn danger';
           loBtn.textContent = 'Switch Character / Log Out';
           loBtn.addEventListener('click', () => { closeDesktop(); logoutBtn?.click(); });
@@ -2640,12 +2654,16 @@
         osPoll = setInterval(renderDesktop, 700);
       }
       window.__morganaOpenDesktop = openDesktop;
-      function closeDesktop() {
-        if (!osEl) return;
-        osEl.style.display = 'none';
-        window.__morganaPlayTone?.('jackin');
+      function closeDesktopSilent() {
         clearInterval(osPoll);
         osPoll = null;
+        if (osEl) osEl.style.display = 'none';
+      }
+      window.__morganaCloseDesktopSilent = closeDesktopSilent;
+      function closeDesktop() {
+        if (!osEl) return;
+        closeDesktopSilent();
+        window.__morganaPlayTone?.('jackin');
         const flash = document.createElement('div');
         flash.style.cssText = 'position:fixed;inset:0;z-index:50;pointer-events:none;background:radial-gradient(circle,rgba(103,232,249,0.55),rgba(6,18,36,0.92));transition:opacity 260ms ease-out;opacity:1;';
         document.body.appendChild(flash);

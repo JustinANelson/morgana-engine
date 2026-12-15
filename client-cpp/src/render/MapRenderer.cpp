@@ -2835,8 +2835,8 @@ void MapRenderer::renderFlat(
             }
             if (e->isGhost) SDL_SetTextureAlphaMod(tex, 255);
 
-            // Rewrite-ready lock-on indicator on weakened Corrupted monsters (<= 35% HP).
-            if (e->corrupted && !e->isGhost && e->maxHp > 0 && (e->hp * 100 <= e->maxHp * 35)) {
+            // Lock-on indicator on weakened corrupted monsters (<= 35% HP) when the game defines a rewrite action.
+            if (e->corrupted && !extras.rewriteCallout.empty() && !e->isGhost && e->maxHp > 0 && (e->hp * 100 <= e->maxHp * 35)) {
                 const float pulse = 0.55f + 0.45f * std::sin(static_cast<float>(nowMs) * 0.011f);
                 const float expand = (1.0f - pulse) * 3.0f * scale;
                 const float bx0 = dst.x + dst.w * 0.14f - expand;
@@ -2885,9 +2885,9 @@ void MapRenderer::renderFlat(
                 SDL_RenderGeometry(renderer, nullptr, dVerts, 4, dIdx, 6);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 
-                // Diegetic [G] REWRITE callout pill above weakened Corrupted monsters
+                // Diegetic callout pill above weakened corrupted monsters
                 const float pillPulse = extras.reducedMotion ? 0.85f : pulse;
-                const std::string rwLabel = extras.lowQuality ? "REWRITE" : "[G] REWRITE";
+                const std::string& rwLabel = extras.rewriteCallout;
                 const float rwScale = 0.78f;
                 const float rwW = measureMapText(extras.font, rwLabel, rwScale) + 10.0f;
                 const float rwH = 14.0f;
