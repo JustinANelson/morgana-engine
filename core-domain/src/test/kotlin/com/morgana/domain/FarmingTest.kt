@@ -355,4 +355,51 @@ class FarmingTest {
         assertEquals(listOf(40L, 70L, 150L), CropGrowth.stageStarts(s.soil()!!.data))
         assertFalse(s.waterSoil(1, 9, 9), "non-soil tile returns false")
     }
+
+    @Test
+    fun `two players farm one claimed lot with farmhand permission and a sprinkler waters adjacent soil`() {
+        val territory = TerritoryDefinition(claimKinds = listOf(ClaimKindDefinition("lot", listOf(ClaimLevel(radiusTiles = 3)))))
+        val deed = ItemDefinition(id = 36, name = "Lot Deed", type = ItemType.CONSUMABLE, stackable = true, maxStack = 10, placesObject = "lot")
+        val s = sim(territory = territory)
+        s.items[36] = deed
+        s.at(0L)
+        // Pat places the lot claim at (3, 2)
+        val pWithDeed = s.players.getValue("p").let { it.copy(inventory = it.inventory.addItem(deed, 1).updatedInventory) }
+        s.spawnOrUpdatePlayer(pWithDeed)
+        val deedSlot = s.players.getValue("p").inventory.slots.indexOfFirst { it?.itemId == 36 }
+        s.useInventorySlot("p", deedSlot)
+        assertEquals("lot", s.soil(3, 2)?.kind)
+
+        // Quinn (allowed farmhand) and Riley (unallowed neighbour)
+        s.spawnOrUpdatePlayer(player("q", "Quinn", 3, 3, hoe, can))
+        s.spawnOrUpdatePlayer(player("r", "Riley", 4, 3, hoe, can))
+        // Unallowed Riley cannot till (4, 2) inside Pat's lot
+        s.spawnOrUpdatePlayer(s.players.getValue("r").copy(position = WorldPosition.fromTile(1, 3, 2, Direction.RIGHT)))
+        s.playerInteractFacing("r")
+        assertNull(s.soil(4, 2), "unallowed neighbour cannot till inside lot")
+
+        // Pat grants farmhand permission to Quinn
+        s.executeAdminSlashCommand("p", "/claim allow Quinn")
+        s.spawnOrUpdatePlayer(s.players.getValue("q").copy(position = WorldPosition.fromTile(1, 3, 2, Direction.RIGHT)))
+        s.playerInteractFacing("q") // Quinn tills (4, 2)
+        assertNotNull(s.soil(4, 2), "farmhand Quinn can till inside lot")
+        s.sow("q", 32) // Quinn sows parsnip
+        assertEquals("parsnip", s.soil(4, 2)!!.data[CropGrowth.KEY_CROP])
+
+        // Sprinkler waters adjacent soil at tick 40 (ripe at 150)
+        s.at(40L)
+        assertTrue(s.waterSoil(1, 4, 2))
+        s.at(160L)
+
+        // Unallowed Riley still cannot harvest, even though they could water
+        s.spawnOrUpdatePlayer(s.players.getValue("r").copy(position = WorldPosition.fromTile(1, 3, 2, Direction.RIGHT)))
+        s.playerInteractFacing("r")
+        assertEquals(0, s.count("r", 33), "unallowed neighbour cannot harvest")
+
+        // Owner Pat harvests Quinn's ripe parsnip
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 3, 2, Direction.RIGHT)))
+        s.playerInteractFacing("p")
+        assertEquals(1, s.count("p", 33), "owner harvests farmhand's ripe crop")
+        assertNull(s.soil(4, 2)!!.data[CropGrowth.KEY_CROP])
+    }
 }
