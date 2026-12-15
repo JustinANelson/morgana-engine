@@ -342,4 +342,17 @@ class FarmingTest {
         assertTrue(result.ok, "the replay agrees with the live run: $result")
         assertEquals(StateHasher.hash(live), result.finalHash)
     }
+
+    @Test
+    fun `waterSoil waters a planted crop and accelerates its stage ticks`() {
+        val s = sim()
+        s.at(0L)
+        s.playerInteractFacing("p")
+        s.sow()
+        assertEquals(listOf(0L, 100L, 200L), CropGrowth.stageStarts(s.soil()!!.data))
+        s.at(40L)
+        assertTrue(s.waterSoil(1, 3, 2))
+        assertEquals(listOf(40L, 70L, 150L), CropGrowth.stageStarts(s.soil()!!.data))
+        assertFalse(s.waterSoil(1, 9, 9), "non-soil tile returns false")
+    }
 }

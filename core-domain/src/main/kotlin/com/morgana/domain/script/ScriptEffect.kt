@@ -272,6 +272,10 @@ sealed interface ScriptEffect {
     @Serializable
     data class SetObjectData(val id: String, val data: Map<String, String>) : ScriptEffect
 
+    /** Waters the soil world object at ([x], [y]) on [mapId] (using the game's default watering duration when [ticks] <= 0). */
+    @Serializable
+    data class WaterSoil(val mapId: Int, val x: Int, val y: Int, val ticks: Long = 0L) : ScriptEffect
+
     /**
      * Removes the monsters of [npcId] (every monster when 0) from [mapId], with no loot and no experience. They stay gone until
      * [ResetMap] or the map is swapped; nothing respawns them by itself.

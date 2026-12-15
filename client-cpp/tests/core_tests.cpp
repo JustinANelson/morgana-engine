@@ -2512,6 +2512,24 @@ static void testWorldObjectSprites() {
     world::WorldObjectSprites none;
     assert(none.lookOf(soil, 150).layers.empty());
 
+    // Claim borders: territory.claimKinds resolves radius by level (1-based, clamped).
+    const auto claimDef = nlohmann::json::parse(R"({
+        "territory": {
+            "claimKinds": [
+                { "kind": "deed_post", "levels": [ { "radiusTiles": 5 }, { "radiusTiles": 7 } ] }
+            ]
+        }
+    })");
+    sprites.load(claimDef);
+    protocol::WorldObject post;
+    post.kind = "deed_post";
+    assert(sprites.claimRadiusOf(post) == 5);
+    post.data["level"] = "2";
+    assert(sprites.claimRadiusOf(post) == 7);
+    post.data["level"] = "9";
+    assert(sprites.claimRadiusOf(post) == 7);
+    assert(sprites.claimRadiusOf(soil) == 0);
+
     world::ServerTickEstimate est;
     assert(est.at(1000) == 0);
     est.observe(500, 1000);

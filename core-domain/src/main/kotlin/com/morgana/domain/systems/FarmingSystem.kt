@@ -142,6 +142,16 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
         return true
     }
 
+    /** Waters the soil world object at ([tileX], [tileY]) on [mapId] (no-op if none or not soil); returns whether soil was watered. */
+    fun waterTile(sim: WorldSimulation, mapId: Int, tileX: Int, tileY: Int, ticksOverride: Long = 0L, out: MutableList<WorldSimulationEvent>): Boolean {
+        val f = farming(sim) ?: return false
+        val obj = sim.worldObjectAt(mapId, tileX, tileY)?.takeIf { it.kind == f.soilKind } ?: return false
+        val crop = obj.data[CropGrowth.KEY_CROP]?.let { f.crop(it) }
+        val ticks = if (ticksOverride > 0L) ticksOverride else f.wateredTicks(sim.game.definition.clock)
+        WorldStateSystem.setData(sim, obj.id, CropGrowth.water(crop, obj.data, now(sim), ticks, sim.clock), out)
+        return true
+    }
+
     private fun harvest(sim: WorldSimulation, player: CharacterState, obj: WorldObject, crop: CropDefinition, out: MutableList<WorldSimulationEvent>): Boolean {
         sim.tileWorkRefusal(player.id, obj.mapId, obj.tileX, obj.tileY)?.let {
             out.add(sim.tellPlayer(player, it, "WARNING"))

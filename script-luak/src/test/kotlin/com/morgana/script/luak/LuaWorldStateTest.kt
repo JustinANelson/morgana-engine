@@ -102,4 +102,22 @@ class LuaWorldStateTest {
         assertEquals(null, sim.worldObject(placed.obj.id)!!.data["used_by"], "the data was replaced by the lock and the use did not run")
         assertTrue(sim.load("bad.lua", "register.object_use{ kinds = { \"wall\" } }") is ScriptCompilationResult.Error)
     }
+
+    @Test
+    fun `world water_soil waters soil world objects through the farming system`() {
+        val def = MorganaClassic.definition.copy(
+            clock = com.morgana.domain.game.ClockDefinition(dayLengthTicks = 200, daysPerSeason = 2, seasons = listOf("Spring")),
+            worldObjects = WorldObjectsDefinition(listOf(WorldObjectKind("soil", "Soil", blocksMovement = false))),
+            farming = com.morgana.domain.game.FarmingDefinition(soilKind = "soil", wateredForTicks = 50, crops = emptyList())
+        )
+        val sim = WorldSimulation(SeededRandomSource(1L), game = CompiledGame.compile(def), scripts = LuakScriptRuntime())
+        sim.registerMap(MapDefinition(id = 1, name = "Field", width = 20, height = 20))
+        val soil = (sim.placeWorldObject("soil", 1, 5, 5, "p") as WorldObjectResult.Placed).obj
+        assertTrue(sim.load("sprinkler.lua", """
+            register.tick{ every = 1, run = function(world)
+              world.water_soil(1, 5, 5, 120)
+            end }""") is ScriptCompilationResult.Success)
+        sim.stepTick()
+        assertEquals("121", sim.worldObject(soil.id)!!.data[com.morgana.domain.game.CropGrowth.KEY_WATERED_UNTIL])
+    }
 }

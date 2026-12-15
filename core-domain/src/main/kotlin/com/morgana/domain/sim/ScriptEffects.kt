@@ -290,6 +290,7 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
         is ScriptEffect.DamageObject -> damageWorldObject(effect.id, effect.amount, out)
         is ScriptEffect.HealObject -> healWorldObject(effect.id, effect.amount, out)
         is ScriptEffect.SetObjectData -> setWorldObjectData(effect.id, effect.data, out)
+        is ScriptEffect.WaterSoil -> waterSoil(effect.mapId, effect.x, effect.y, effect.ticks, out)
         is ScriptEffect.SetTileLayer -> {
             val cell = maps[effect.mapId]?.getCell(effect.x, effect.y) ?: return emptyList()
             val layers = if (effect.placement == null) cell.layers - effect.layer else cell.layers + (effect.layer to effect.placement)

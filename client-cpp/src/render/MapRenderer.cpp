@@ -2500,6 +2500,21 @@ void MapRenderer::renderFlat(
     // World objects (walls, chests, totems)
     if (extras.worldObjects && !extras.worldObjects->empty()) {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        if (extras.objectSprites) {
+            for (const auto& [_, wo] : *extras.worldObjects) {
+                const int rad = extras.objectSprites->claimRadiusOf(wo);
+                if (rad <= 0) continue;
+                if (wo.tileX + rad < x0 || wo.tileX - rad > x1 || wo.tileY + rad < y0 || wo.tileY - rad > y1) continue;
+                const float rx = std::round((static_cast<float>(wo.tileX - rad) * ts - camX) * scale);
+                const float ry = std::round((static_cast<float>(wo.tileY - rad) * ts - camY) * scale);
+                const float rsz = static_cast<float>(rad * 2 + 1) * ts * scale;
+                const SDL_FRect claimRect{rx, ry, rsz, rsz};
+                SDL_SetRenderDrawColor(renderer, 250, 204, 21, 18);
+                SDL_RenderFillRect(renderer, &claimRect);
+                SDL_SetRenderDrawColor(renderer, 250, 204, 21, 140);
+                SDL_RenderRect(renderer, &claimRect);
+            }
+        }
         for (const auto& [_, wo] : *extras.worldObjects) {
             if (wo.tileX < x0 || wo.tileX > x1 || wo.tileY < y0 || wo.tileY > y1) continue;
             const float wx = std::round((static_cast<float>(wo.tileX) * ts - camX) * scale);

@@ -222,6 +222,13 @@ object LuakSandbox {
                 return LuaValue.NIL
             }
         })
+        world.set("water_soil", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val ticks = args.optlong(4, 0L)
+                effectsOut.add(ScriptEffect.WaterSoil(args.checkint(1), args.checkint(2), args.checkint(3), ticks))
+                return LuaValue.NIL
+            }
+        })
 
         bindTiles(world, worldView, effectsOut)
 

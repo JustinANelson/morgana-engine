@@ -38,6 +38,7 @@ void WorldObjectSprites::load(const nlohmann::json& def) {
     kindSprites_.clear();
     crops_.clear();
     soilKind_.clear();
+    claimRadii_.clear();
     if (!def.is_object()) return;
     if (def.contains("worldObjects") && def["worldObjects"].is_object()) {
         const auto& kinds = def["worldObjects"].value("kinds", nlohmann::json::array());
@@ -64,6 +65,29 @@ void WorldObjectSprites::load(const nlohmann::json& def) {
             crops_[c.value("id", "")] = std::move(crop);
         }
     }
+    if (def.contains("territory") && def["territory"].is_object()) {
+        for (const auto& ck : def["territory"].value("claimKinds", nlohmann::json::array())) {
+            if (!ck.is_object()) continue;
+            const std::string kind = ck.value("kind", "");
+            if (kind.empty()) continue;
+            std::vector<int> radii;
+            for (const auto& lv : ck.value("levels", nlohmann::json::array())) {
+                if (lv.is_object()) radii.push_back(std::max(0, intField(lv, "radiusTiles")));
+            }
+            if (!radii.empty()) claimRadii_[kind] = std::move(radii);
+        }
+    }
+}
+
+int WorldObjectSprites::claimRadiusOf(const protocol::WorldObject& obj) const {
+    const auto it = claimRadii_.find(obj.kind);
+    if (it == claimRadii_.end() || it->second.empty()) return 0;
+    int level = 1;
+    if (const auto lv = longOf(obj.data, "level")) {
+        level = static_cast<int>(*lv);
+    }
+    const int idx = std::clamp(level, 1, static_cast<int>(it->second.size())) - 1;
+    return it->second[static_cast<std::size_t>(idx)];
 }
 
 int WorldObjectSprites::stageAt(const std::map<std::string, std::string>& data, long long tick) {

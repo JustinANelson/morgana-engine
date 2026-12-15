@@ -58,6 +58,9 @@ public:
     /** The stage index of a crop whose data is [data] at [tick] (the last stage start at or before it). */
     static int stageAt(const std::map<std::string, std::string>& data, long long tick);
 
+    /** Claim radius in tiles for [obj] if its kind is in `territory.claimKinds` (0 otherwise). */
+    int claimRadiusOf(const protocol::WorldObject& obj) const;
+
 private:
     struct Crop {
         std::vector<std::optional<TileRef>> stages;
@@ -66,6 +69,7 @@ private:
     std::unordered_map<std::string, TileRef> kindSprites_;
     std::string soilKind_;
     std::unordered_map<std::string, Crop> crops_;
+    std::unordered_map<std::string, std::vector<int>> claimRadii_;
 };
 
 } // namespace morgana::world

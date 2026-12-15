@@ -1208,6 +1208,10 @@ class WorldSimulation(
     fun setWorldObjectData(id: String, data: Map<String, String>, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean =
         WorldStateSystem.setData(this, id, data, out)
 
+    /** Waters the soil world object at ([tileX], [tileY]) on [mapId] when the farming module is enabled. */
+    fun waterSoil(mapId: Int, tileX: Int, tileY: Int, ticksOverride: Long = 0L, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean =
+        if (modules.isEnabled(OptionalModule.FARMING)) FarmingSystem.waterTile(this, mapId, tileX, tileY, ticksOverride, out) else false
+
     /** The object with [id], or null. */
     fun worldObject(id: String): com.morgana.domain.entity.WorldObject? = worldObjects.values.firstNotNullOfOrNull { it[id] }
 

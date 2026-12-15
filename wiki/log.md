@@ -2,6 +2,10 @@
 
 ## 2026-12-14
 
+* **Feature** - **Lua `world.water_soil` effect and client territory claim borders** ([farming](/systems/farming.md), [territory](/systems/territory.md)) (`core-domain`, `script-luak`, `client-cpp`):
+  * Added `FarmingSystem.waterTile`, `WorldSimulation.waterSoil`, `ScriptEffect.WaterSoil`, and Lua `world.water_soil(mapId, x, y, [ticks])` under the `state` capability so scripts (such as sprinklers or weather) can water soil tiles through the deterministic farming pipeline. Tests: `FarmingTest`, `LuaWorldStateTest`.
+  * C++ client: `WorldObjectSprites.claimRadiusOf` parses `territory.claimKinds` and `MapRenderer` draws a subtle amber claim border around each claim object's radius. Test: `morgana_core_tests`.
+
 * **Test** - **Farming save/load mid-growth persistence test** ([farming](/systems/farming.md)) (`server-app`):
   * Added `planted and watered crops survive a server restart mid-growth and harvest on time` to `WorldStatePersistenceTest`, verifying that soil `WorldObject` data (`crop`, `stages`, `wateredUntil`) and `worldEpochTicks` survive a `MorganaWorldCoordinator` restart mid-growth and harvest cleanly once ripe.
 

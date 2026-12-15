@@ -50,6 +50,6 @@ Upkeep, decay, a weekly wipe, raids on a schedule, siege damage and "no claims i
 
 ## Not built yet
 - **Combat lockout**: a character who fought in the last N minutes cannot place a claim. Needs a record of recent combat; PvP-only tracking exists, general combat does not. A Lua gate on a `register.on_kill`/`combat_observer` timestamp can do it today.
-- **Clients are not told about objects**, so players cannot see claims or their borders yet ([world state](/systems/world_state.md)); `/claim` is the only view.
 - What happens when a claim object is destroyed (an observer on `REMOVED` can do it in Lua; the engine just removes it), an upgrade cost, and shared storage permissions.
 - Claim limits are per map; a game with several maps per region needs its own gate for a per-region limit.
+- *(Fixed 2026-12-14)* The C++ client now reads `territory.claimKinds` in `WorldObjectSprites` and draws a subtle border around each claim's square in `MapRenderer`.
