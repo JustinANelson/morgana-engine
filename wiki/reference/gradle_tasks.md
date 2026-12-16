@@ -11,7 +11,7 @@ stale_after: 2027-05-06T00:00:00Z
 
 # Gradle Tasks (Windows: `.\gradlew.bat`)
 
-`-PcontentArgs` is split on single spaces and quotes are not honoured, so a value with a space in it (a game name, a path) breaks ([content args split on spaces](/issues/content_args_split_on_spaces.md)).
+`-PcontentArgs` and `-PstressArgs` honour single and double quotes (`splitQuotedArgs`), so values with spaces (a game name or path) work directly.
 
 | Task | Purpose |
 | :--- | :--- |

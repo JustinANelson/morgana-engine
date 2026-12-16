@@ -32,10 +32,8 @@ class EngineBoundaryTest {
     /** Files that may name a game today. Empty means the engine is clean. */
     private val knownGameNameLeaks: Set<String> = emptySet()
 
-    /** `client-cpp` files that still carry legacy game-themed comments/UI until refactored. */
-    private val knownClientCppGameLeaks: Set<String> = setOf(
-        "client-cpp/src/main.cpp"
-    )
+    /** `client-cpp` files that still carry legacy game-themed comments/UI. Empty means clean. */
+    private val knownClientCppGameLeaks: Set<String> = emptySet()
 
     /** Files that may build a `games/<folder>` path. Tooling and the realm templates need the default `games/blank`. */
     private val knownGamePathUsers: Set<String> = setOf(

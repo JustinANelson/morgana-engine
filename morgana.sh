@@ -1,7 +1,7 @@
 #!/bin/sh
 # Zero-setup launcher for Morgana Engine (macOS / Linux).
 # Automatically downloads a local Eclipse Temurin JDK 17 into .toolchain/jdk-17 if Java 17+ is not installed,
-# then runs ./gradlew. With no arguments, launches the Desktop Client (:client-desktop:run).
+# then runs ./gradlew. With no arguments, launches the dedicated server on games/blank (--web).
 set -e
 
 REPO_ROOT=$(cd "$(dirname "$0")" && pwd)
@@ -84,7 +84,8 @@ if ! find_java17; then
 fi
 
 if [ "$#" -eq 0 ]; then
-    exec "$REPO_ROOT/gradlew" :client-desktop:run
+    echo "Starting Morgana dedicated server on games/blank (--web). Connect with the C++ client (127.0.0.1:7002) or run ./new-game.sh to create a new game."
+    exec "$REPO_ROOT/gradlew" :server-app:run --args="--game games/blank --web"
 else
     exec "$REPO_ROOT/gradlew" "$@"
 fi

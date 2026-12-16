@@ -2,6 +2,11 @@
 
 ## 2026-12-15
 
+* **Fix** - **Quoted `-PcontentArgs`, libGDX launcher/release cleanup, and `client-cpp` neutrality** ([libGDX retirement leftovers](/issues/libgdx_retirement_leftovers.md)) (`server-app`, `client-cpp`, `dev-tools`, root):
+  * Added `splitQuotedArgs` in `server-app/build.gradle.kts` so `-PcontentArgs` / `-PstressArgs` preserve single- and double-quoted arguments containing spaces (removed resolved `wiki/issues/content_args_split_on_spaces.md`).
+  * Updated `morgana.bat`, `morgana.sh`, and `release.ps1` to stop referencing the retired `:client-desktop:run` task and TeaVM/JVM client assets.
+  * Neutralized the 3 remaining `.hack` comments in `client-cpp/src/main.cpp` and cleared `EngineBoundaryTest.knownClientCppGameLeaks`.
+
 * **Feature** - **No-code Morgana Game Generator (`new-game.bat` / `tools/game-dev/create.mjs`)** ([agent coordination](/reference/agent_coordination.md)) (`tools/game-dev`, root):
   * Added `tools/game-dev/create.mjs` (plus `cli.mjs create` and `new-game.bat` / `new-game.sh` launchers) with an interactive wizard and flag-driven CLI supporting 6 genre presets (`blank`, `rpg`, `mmorpg`, `roguelike`, `farming`, `roleplay`) and `classic`/`terminal` UI skins.
   * Generates standalone game repos with `play.ps1` / `play.sh` (`play`, `edit`, `server`, `client`, `check`, `index`, `wiki`, `playtest`), `game/GAME_INDEX.md`, `game/CHANGELOG.md`, `docs/DESIGN.md`, `playtests/smoke.json`, and automatic Antigravity + Claude Code hooks/MCP configs. Validated against `game-dev check` and `:server-app:validateContent` (`0 error(s), 0 warning(s)`).

@@ -1,7 +1,7 @@
 @echo off
 rem Zero-setup launcher for Morgana Engine (Windows).
 rem Automatically downloads a local Eclipse Temurin JDK 17 into .toolchain\jdk-17 if Java 17+ is not installed,
-rem then runs gradlew.bat. With no arguments, launches the Desktop Client (:client-desktop:run).
+rem then runs gradlew.bat. With no arguments, launches the dedicated server on games/blank (--web).
 setlocal EnableExtensions
 
 set "REPO_ROOT=%~dp0"
@@ -47,7 +47,8 @@ set "JAVA_HOME=%LOCAL_JDK%"
 
 :run_gradle
 if "%~1"=="" (
-    call "%REPO_ROOT%\gradlew.bat" :client-desktop:run
+    echo Starting Morgana dedicated server on games/blank (--web^). Run client-cpp\build\morgana_client.exe --connect 127.0.0.1:7002 to play, or .\new-game.bat to create a new game.
+    call "%REPO_ROOT%\gradlew.bat" :server-app:run --args="--game games/blank --web"
 ) else (
     call "%REPO_ROOT%\gradlew.bat" %*
 )

@@ -419,7 +419,7 @@ struct AppContext {
     float pluginScroll = 0.0f;              // how far the plugin window's text area is scrolled
     std::uint64_t pluginWindowSeen = 0;     // the WorldState::pluginWindowSerial the scroll belongs to
     std::string pluginViewKey;              // id + title of that window: a refresh of the same view keeps the scroll
-    int gateActivePart = 0;                 // .hack-style Gate Terminal active keyword slot (0=Theme, 1=Shape, 2=Danger)
+    int gateActivePart = 0;                 // 3-part Gate Terminal active keyword slot (0=Theme, 1=Shape, 2=Danger)
     float gateWordScroll = 0.0f;            // scroll offset for the active part's word list
     float forgeGearScroll = 0.0f;           // scroll offset for the Forge Held Equipment list
     bool minimapVisible = true;
@@ -9702,7 +9702,7 @@ struct AppContext {
                     }
                 };
                 if (isTermSkin) {
-                    // Terminal skin (.hack style): horizontal party cards beside the Player unit frame (or stacked left on portrait phones).
+                    // Terminal skin: horizontal party cards beside the Player unit frame (or stacked left on portrait phones).
                     const bool portraitParty = phoneStrip && portraitTouchLayout(sw, sh);
                     const float cardW = portraitParty ? 168.0f : (phoneStrip ? 148.0f : 164.0f);
                     const float cardH = portraitParty ? 42.0f : (phoneStrip ? 48.0f : 48.0f);
@@ -10218,7 +10218,7 @@ struct AppContext {
                 drawScaledDebugText(renderer, okBtn.x + 38.0f, okBtn.y + 8.0f, 1.0f, "OK");
             }
 
-            // .hack-style 3-Part Chaos Gate Selector (pw.id == "gate") or generic Plugin UI Window
+            // 3-Part Gate Selector (pw.id == "gate") or generic Plugin UI Window
             if (worldState.activePluginWindow.has_value() && isGateUi) {
                 const auto& pw = *worldState.activePluginWindow;
                 const auto& G = gateLayout;

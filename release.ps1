@@ -42,9 +42,8 @@ $notes = @"
 ## Morgana Engine $Tag
 
 ### Downloads
-- **``morgana-sdk-*.zip``** — Standalone cross-platform SDK (Windows, macOS, Linux). Unzip and run ``bin\morgana-client.bat`` (Windows) or ``bin/morgana-client`` (macOS/Linux). Java 17 is downloaded automatically if not installed.
-- **``client-android-debug.apk``** — Android client APK.
-- **``morgana-realms-client-html.zip``** — Standalone TeaVM browser client for static hosting or itch.io.
+- **``morgana-sdk-*.zip``** — Standalone cross-platform server & content SDK (Windows, macOS, Linux). Java 17 is downloaded automatically if not installed.
+- Native C++20 + SDL3 clients (Windows, Linux, Android, WebAssembly) are built via `client-cpp/` CI workflows.
 "@
 
 $exists = $false

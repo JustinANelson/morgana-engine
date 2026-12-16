@@ -191,7 +191,6 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 
 ## Known Issues
 
-* [Content Tool Arguments Are Split on Every Space](/issues/content_args_split_on_spaces.md) - The Gradle content tasks split -PcontentArgs on single spaces with no quoting, so newGame --name 'My Game' names the game 'My and any argument containing a space breaks.
 * [F1 Editors Cannot Author Everything a Game Needs](/issues/f1_editor_authoring_gaps.md) - Parts of a game that exist only as JSON today: game.json, classes, floor recipes and scaling, action skills and weapon sets, server.json modules. A full roguelike (or any game) still needs a text editor for these.
 * [ServerNoticeAndCooldownTest Fails Intermittently Under Load](/issues/flaky_cooldown_notice_test.md) - client-core's ServerNoticeAndCooldownTest ('the server's exact cooldown replaces the estimate') failed twice in a full gradlew check run alongside heavy tasks and passed on every rerun, so it looks timing-sensitive.
 * [Gameplay Numbers Still Hard-Coded in the Engine](/issues/hardcoded_gameplay_constants.md) - Constants in core-domain that a game designer might want to change but that still need a code change: the action-combat combo grace, social list limits and a few internal timings. Most of the first audit is fixed.

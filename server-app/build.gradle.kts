@@ -39,6 +39,36 @@ tasks.withType<Test> {
     workingDir = rootProject.projectDir
 }
 
+fun splitQuotedArgs(raw: String): List<String> {
+    val out = mutableListOf<String>()
+    val cur = StringBuilder()
+    var quote: Char? = null
+    var escaped = false
+    for (ch in raw) {
+        if (escaped) {
+            cur.append(ch)
+            escaped = false
+            continue
+        }
+        if (ch == '\\' && quote != '\'') {
+            escaped = true
+            continue
+        }
+        if (quote != null) {
+            if (ch == quote) quote = null else cur.append(ch)
+            continue
+        }
+        when {
+            ch == '"' || ch == '\'' -> quote = ch
+            ch.isWhitespace() -> if (cur.isNotEmpty()) { out.add(cur.toString()); cur.clear() }
+            else -> cur.append(ch)
+        }
+    }
+    if (escaped) cur.append('\\')
+    if (cur.isNotEmpty()) out.add(cur.toString())
+    return out
+}
+
 fun registerContentTool(taskName: String, taskDescription: String, command: String) {
     tasks.register<JavaExec>(taskName) {
         group = "morgana"
@@ -47,7 +77,7 @@ fun registerContentTool(taskName: String, taskDescription: String, command: Stri
         mainClass.set("com.morgana.server.tools.ContentToolKt")
         workingDir = rootProject.projectDir
         // Extra tool flags, e.g.: .\gradlew.bat :server-app:validateContent -PcontentArgs="--json"
-        args = listOf(command) + (findProperty("contentArgs")?.toString()?.split(" ")?.filter { it.isNotBlank() } ?: emptyList())
+        args = listOf(command) + (findProperty("contentArgs")?.toString()?.let(::splitQuotedArgs) ?: emptyList())
     }
 }
 
@@ -80,7 +110,7 @@ tasks.register<JavaExec>("stressTest") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("com.morgana.server.tools.ServerStressToolKt")
     workingDir = rootProject.projectDir
-    args = findProperty("stressArgs")?.toString()?.split(" ")?.filter { it.isNotBlank() } ?: emptyList()
+    args = findProperty("stressArgs")?.toString()?.let(::splitQuotedArgs) ?: emptyList()
 }
 
 tasks.named("check") {
