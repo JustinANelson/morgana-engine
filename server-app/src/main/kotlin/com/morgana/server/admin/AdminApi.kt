@@ -77,6 +77,7 @@ class AdminApi(
         return when (path) {
             "/api/status" -> needs("GET") ?: ok(AdminStatus.serializer(), backend.status())
             "/api/metrics" -> needs("GET") ?: ok(ListSerializer(AdminMetricSample.serializer()), backend.metrics())
+            "/api/profile" -> needs("GET") ?: ok(AdminProfileReport.serializer(), backend.profile())
             "/api/players" -> needs("GET") ?: ok(ListSerializer(AdminPlayer.serializer()), backend.players())
             "/api/players/kick" -> needs("POST") ?: run {
                 val r = parse(NameRequest.serializer(), body)

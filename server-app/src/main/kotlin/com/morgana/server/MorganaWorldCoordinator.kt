@@ -287,6 +287,9 @@ class MorganaWorldCoordinator(
     /** Offloads periodic autosaves and exploration writes from the synchronized tick loop. */
     private val persistenceWriter = AsyncPersistenceWriter(dataStore)
 
+    /** Rolling microsecond profiler for simulation tick phases, systems, and Lua hooks. */
+    val tickProfiler = TickProfiler()
+
     /** Waits for any queued background persistence writes to finish (useful in tests and shutdown). */
     fun flushPersistence() = persistenceWriter.flush()
 
@@ -313,6 +316,8 @@ class MorganaWorldCoordinator(
         dataStore.social.guilds.findAll().forEach { simulation.guilds[it.id] = it }
         simulation.modules = modules ?: ServerConfig.load(dataStore.rootDir).moduleFlags()
         simulation.instanceSettings = (ServerConfig.load(dataStore.rootDir).instances ?: InstancesConfig()).toSettings(TICKS_PER_SECOND)
+        simulation.tickProfiler = { section, block -> tickProfiler.measure(section, block) }
+        (simulation.scripts as? LuakScriptRuntime)?.hookProfiler = { hook, block -> tickProfiler.measure(hook, block) }
         loadScripts()
     }
 
@@ -2003,6 +2008,39 @@ class MorganaWorldCoordinator(
 
     @Synchronized
     fun adminMetrics(): List<AdminMetricSample> = metricSamples.toList()
+
+    @Synchronized
+    fun adminProfile(): com.morgana.server.admin.AdminProfileReport {
+        val sections = tickProfiler.snapshot().map {
+            com.morgana.server.admin.AdminProfileSection(
+                name = it.name,
+                count = it.count,
+                avgUs = it.avgUs,
+                p95Us = it.p95Us,
+                maxUs = it.maxUs,
+                lastUs = it.lastUs
+            )
+        }
+        val playersByMap = simulation.players.values
+            .filter { sessionByCharacterId.containsKey(it.id) }
+            .groupingBy { it.position.mapId }
+            .eachCount()
+        val maps = simulation.maps.values.sortedBy { it.id }.map { map ->
+            com.morgana.server.admin.AdminMapPopulation(
+                mapId = map.id,
+                name = map.name,
+                players = playersByMap[map.id] ?: 0,
+                npcs = simulation.mapNpcs[map.id]?.size ?: 0,
+                worldObjects = simulation.worldObjects[map.id]?.size ?: 0,
+                groundItems = simulation.mapGroundItems[map.id]?.size ?: 0
+            )
+        }
+        return com.morgana.server.admin.AdminProfileReport(
+            tickCount = simulation.currentTick,
+            sections = sections,
+            maps = maps
+        )
+    }
 
     @Synchronized
     fun adminPlayers(): List<AdminPlayer> = simulation.players.values.filter { sessionByCharacterId.containsKey(it.id) }

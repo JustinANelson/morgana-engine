@@ -30,6 +30,7 @@ import com.morgana.persistence.WorldPackException
 import com.morgana.server.worlds.RealmBlueprint
 import com.morgana.server.worlds.RealmTemplate
 import com.morgana.server.worlds.WorldLibrary
+import com.morgana.domain.replay.ReplayDiff
 import com.morgana.domain.replay.ReplayPlayer
 import com.morgana.domain.sim.SeededRandomSource
 import com.morgana.domain.sim.WorldSimulation
@@ -103,6 +104,7 @@ fun main(args: Array<String>) {
         "schema" -> exportSchemas(Paths.get(options["out"] ?: "docs/schemas"))
         "seed" -> seed(resolveGameDir())
         "replay" -> replayLog(Paths.get(options["dir"] ?: "server-data"), options["file"].orEmpty())
+        "replay-diff" -> replayDiffCommand(resolveGameDir(), options["file"].orEmpty(), options["other"], "json" in options)
         "pack-export" -> packExport(resolveWorldDir(), options["out"].orEmpty(), options["name"].orEmpty(), options["description"].orEmpty(), options["author"].orEmpty())
         "pack-import" -> packImport(resolveWorldDir(), options["file"].orEmpty(), options["mode"] ?: "new")
         "worlds" -> listWorlds(Paths.get(options["root"] ?: "worlds"))
@@ -306,6 +308,54 @@ internal fun replayLog(dataDir: Path, file: String): Int {
     result.divergences.forEach { println("DIVERGED at tick ${it.tick}: expected ${it.expected}, got ${it.actual}") }
     if (result.ok) println("OK: final state hash ${result.finalHash}")
     return if (result.ok) 0 else 1
+}
+
+internal fun replayDiffCommand(dataDir: Path, file: String, other: String?, jsonOut: Boolean): Int {
+    if (file.isBlank() || !Files.isRegularFile(Paths.get(file))) {
+        System.err.println("Missing or unreadable --file <replay log>")
+        return 2
+    }
+    val logA = ReplayLogCodec.read(Paths.get(file))
+    fun buildSim(seed: Long): WorldSimulation {
+        val store = MorganaDataStore(dataDir)
+        val sim = WorldSimulation(SeededRandomSource(seed), game = GameDefinitionLoader.loadFor(store.gameDir, store.rootDir))
+        sim.modules = ServerConfig.load(dataDir).moduleFlags()
+        store.world.loadIntoSimulation(sim)
+        store.social.guilds.findAll().forEach { sim.guilds[it.id] = it }
+        return sim
+    }
+    val report = if (!other.isNullOrBlank()) {
+        if (!Files.isRegularFile(Paths.get(other))) {
+            System.err.println("Missing or unreadable --other <replay log>")
+            return 2
+        }
+        val logB = ReplayLogCodec.read(Paths.get(other))
+        ReplayDiff.compareLogs(logA, logB) { buildSim(logA.seed) }
+    } else {
+        ReplayDiff.verifyAgainstCheckpoints({ buildSim(logA.seed) }, logA)
+    }
+    if (jsonOut) {
+        val diffsJson = report.fieldDiffs.joinToString(",") {
+            val sec = it.section.replace("\"", "\\\"")
+            val exp = it.expected.replace("\"", "\\\"")
+            val act = it.actual.replace("\"", "\\\"")
+            """{"section":"$sec","expected":"$exp","actual":"$act"}"""
+        }
+        println(
+            """{"ok":${report.ok},"contentMatches":${report.contentMatches},"firstDivergentTick":${report.firstDivergentTick ?: "null"},"expectedHash":${report.expectedHash?.let { "\"$it\"" } ?: "null"},"actualHash":${report.actualHash?.let { "\"$it\"" } ?: "null"},"fieldDiffs":[$diffsJson]}"""
+        )
+    } else {
+        if (report.ok) {
+            println("OK: replay matches (hash=${report.actualHash})")
+        } else {
+            println("DIVERGED at tick ${report.firstDivergentTick}: expected=${report.expectedHash}, actual=${report.actualHash}")
+            if (report.inputAtDivergence != null) println("  input: ${report.inputAtDivergence}")
+            for (d in report.fieldDiffs) {
+                println("  [${d.section}] expected=${d.expected.take(120)} actual=${d.actual.take(120)}")
+            }
+        }
+    }
+    return if (report.ok) 0 else 1
 }
 
 internal fun packExport(worldDir: Path, out: String, name: String, description: String, author: String): Int {

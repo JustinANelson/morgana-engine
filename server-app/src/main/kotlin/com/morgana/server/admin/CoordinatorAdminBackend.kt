@@ -41,4 +41,5 @@ class CoordinatorAdminBackend(private val coordinator: MorganaWorldCoordinator) 
     override fun recentErrors(limit: Int) = coordinator.adminRecentErrors(limit)
     override fun gameJsonGet() = coordinator.adminGameJsonGet()
     override fun gameJsonPut(json: String, actor: String) = coordinator.adminGameJsonPut(json, actor)
+    override fun profile() = coordinator.adminProfile()
 }

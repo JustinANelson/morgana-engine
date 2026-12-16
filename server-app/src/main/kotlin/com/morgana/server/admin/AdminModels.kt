@@ -114,5 +114,32 @@ data class AdminMapDetail(
 @Serializable
 data class AdminErrorEntry(val atMillis: Long, val source: String, val message: String)
 
+@Serializable
+data class AdminProfileSection(
+    val name: String,
+    val count: Long,
+    val avgUs: Double,
+    val p95Us: Double,
+    val maxUs: Double,
+    val lastUs: Double
+)
+
+@Serializable
+data class AdminMapPopulation(
+    val mapId: Int,
+    val name: String,
+    val players: Int,
+    val npcs: Int,
+    val worldObjects: Int,
+    val groundItems: Int
+)
+
+@Serializable
+data class AdminProfileReport(
+    val tickCount: Long,
+    val sections: List<AdminProfileSection>,
+    val maps: List<AdminMapPopulation>
+)
+
 /** One response of [AdminApi]: status code, media type and body, ready to be written to the socket. */
 class AdminResponse(val status: Int, val contentType: String, val body: ByteArray, val headers: Map<String, String> = emptyMap())

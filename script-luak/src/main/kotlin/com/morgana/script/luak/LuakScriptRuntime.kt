@@ -59,6 +59,19 @@ class LuakScriptRuntime(
 
     private val logger = LoggerFactory.getLogger(LuakScriptRuntime::class.java)
 
+    /** Optional profiler hook supplied by the server host to measure Lua hook execution time. */
+    var hookProfiler: ((hookName: String, block: () -> Unit) -> Unit)? = null
+
+    private inline fun <T> profileLua(moduleId: String, crossinline block: () -> T): T {
+        val profiler = hookProfiler ?: return block()
+        var result: T? = null
+        profiler("lua:$moduleId") {
+            result = block()
+        }
+        @Suppress("UNCHECKED_CAST")
+        return result as T
+    }
+
     private val compiledPrototypes = mutableMapOf<String, Prototype>()
 
     /**
@@ -781,7 +794,7 @@ class LuakScriptRuntime(
         val worldTable = LuakSandbox.bindWorld(g, worldView, effects)
         armLimits(g, instructions)
         return try {
-            val result = call(worldTable)
+            val result = profileLua(moduleId) { call(worldTable) }
             recordSuccess(moduleId)
             result
         } catch (e: Exception) {
@@ -813,7 +826,7 @@ class LuakScriptRuntime(
         armLimits(g, budget.commandInstructions)
 
         return try {
-            val result = fn.call(playerTable, argsTable, worldTable)
+            val result = profileLua(moduleId) { fn.call(playerTable, argsTable, worldTable) }
             recordSuccess(moduleId)
             val msg = if (result != null && result.isstring()) result.tojstring() else null
             ScriptCommandResult(handled = true, feedbackMessage = msg, effects = effects)
@@ -846,7 +859,7 @@ class LuakScriptRuntime(
         armLimits(g, budget.formulaInstructions)
 
         return try {
-            val result = fn.call(paramsTable, worldTable)
+            val result = profileLua(moduleId) { fn.call(paramsTable, worldTable) }
             recordSuccess(moduleId)
             result?.tolong() ?: 0L
         } catch (e: Exception) {
@@ -881,7 +894,9 @@ class LuakScriptRuntime(
         armLimits(g, budget.eventInstructions)
 
         return try {
-            fn.invoke(LuaValue.varargsOf(arrayOf(playerTable, LuaValue.valueOf(eventId), paramsTable, worldTable)))
+            profileLua(moduleId) {
+                fn.invoke(LuaValue.varargsOf(arrayOf(playerTable, LuaValue.valueOf(eventId), paramsTable, worldTable)))
+            }
             recordSuccess(moduleId)
             effects
         } catch (e: Exception) {
@@ -916,7 +931,9 @@ class LuakScriptRuntime(
         armLimits(g, budget.eventInstructions)
 
         return try {
-            val res = fn.invoke(LuaValue.varargsOf(arrayOf(playerTable, LuaValue.valueOf(eventId), paramsTable, worldTable)))
+            val res = profileLua(moduleId) {
+                fn.invoke(LuaValue.varargsOf(arrayOf(playerTable, LuaValue.valueOf(eventId), paramsTable, worldTable)))
+            }
             recordSuccess(moduleId)
             res.arg1().toboolean()
         } catch (e: Exception) {
@@ -949,7 +966,7 @@ class LuakScriptRuntime(
         armLimits(g, budget.actionInstructions)
 
         return try {
-            fn.call(LuaValue.valueOf(characterId), paramsTable, worldTable)
+            profileLua(moduleId) { fn.call(LuaValue.valueOf(characterId), paramsTable, worldTable) }
             recordSuccess(moduleId)
             effects
         } catch (e: Exception) {
@@ -976,7 +993,7 @@ class LuakScriptRuntime(
         armLimits(g, budget.actionInstructions)
 
         return try {
-            fn.call(LuaValue.valueOf(characterId), worldTable)
+            profileLua(moduleId) { fn.call(LuaValue.valueOf(characterId), worldTable) }
             recordSuccess(moduleId)
             effects
         } catch (e: Exception) {
@@ -1045,7 +1062,7 @@ class LuakScriptRuntime(
         armLimits(g, budget.actionInstructions)
 
         return try {
-            fn.call(worldTable)
+            profileLua(moduleId) { fn.call(worldTable) }
             recordSuccess(moduleId)
             effects
         } catch (e: Exception) {
@@ -1079,16 +1096,18 @@ class LuakScriptRuntime(
         armLimits(g, budget.actionInstructions)
 
         return try {
-            fn.invoke(
-                LuaValue.varargsOf(
-                    arrayOf(
-                        LuaValue.valueOf(characterId),
-                        LuaValue.valueOf(actionId),
-                        paramsTable,
-                        worldTable
+            profileLua(moduleId) {
+                fn.invoke(
+                    LuaValue.varargsOf(
+                        arrayOf(
+                            LuaValue.valueOf(characterId),
+                            LuaValue.valueOf(actionId),
+                            paramsTable,
+                            worldTable
+                        )
                     )
                 )
-            )
+            }
             recordSuccess(moduleId)
             effects
         } catch (e: Exception) {

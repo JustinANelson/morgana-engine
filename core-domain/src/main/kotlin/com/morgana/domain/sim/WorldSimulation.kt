@@ -811,75 +811,97 @@ class WorldSimulation(
     // 20 TPS Deterministic World Tick
     // -------------------------------------------------------------------------
 
+    /** Optional wall-clock profiler hook supplied by the server host; core-domain never reads wall-clock time itself. */
+    var tickProfiler: ((section: String, block: () -> Unit) -> Unit)? = null
+
+    internal inline fun profile(section: String, crossinline block: () -> Unit) {
+        val profiler = tickProfiler
+        if (profiler == null) {
+            block()
+        } else {
+            profiler(section) { block() }
+        }
+    }
+
     fun stepTick(deltaMs: Int = 50): List<WorldSimulationEvent> {
         require(deltaMs > 0) { "deltaMs must be positive" }
         currentTick += 1L
         val out = mutableListOf<WorldSimulationEvent>()
 
         // 1. Expire temporary unlocked doors
-        for ((_, doorMap) in unlockedDoors) {
-            val iter = doorMap.entries.iterator()
-            while (iter.hasNext()) {
-                val entry = iter.next()
-                if (currentTick >= entry.value) {
-                    iter.remove()
+        profile("doors") {
+            for ((_, doorMap) in unlockedDoors) {
+                val iter = doorMap.entries.iterator()
+                while (iter.hasNext()) {
+                    val entry = iter.next()
+                    if (currentTick >= entry.value) {
+                        iter.remove()
+                    }
                 }
             }
         }
 
         // 2. Respawn depleted resource nodes
-        for ((_, resOnMap) in mapResources) {
-            for ((coord, state) in resOnMap.entries) {
-                if (state.depleted && state.respawnAtTick > 0L && currentTick >= state.respawnAtTick) {
-                    val resDef = resources[state.resourceId]
-                    val restored = state.copy(
-                        currentHealth = resDef?.maxHealth ?: 3,
-                        depleted = false,
-                        respawnAtTick = 0L
-                    )
-                    resOnMap[coord] = restored
-                    out.add(WorldSimulationEvent.ResourceNodeChanged(restored))
+        profile("resources") {
+            for ((_, resOnMap) in mapResources) {
+                for ((coord, state) in resOnMap.entries) {
+                    if (state.depleted && state.respawnAtTick > 0L && currentTick >= state.respawnAtTick) {
+                        val resDef = resources[state.resourceId]
+                        val restored = state.copy(
+                            currentHealth = resDef?.maxHealth ?: 3,
+                            depleted = false,
+                            respawnAtTick = 0L
+                        )
+                        resOnMap[coord] = restored
+                        out.add(WorldSimulationEvent.ResourceNodeChanged(restored))
+                    }
                 }
             }
         }
 
         // 3. Despawn old ground items
-        for ((mapId, itemList) in mapGroundItems) {
-            val removedAny = itemList.removeAll { it.despawnAtTick in 1..currentTick }
-            if (removedAny) {
-                out.add(WorldSimulationEvent.GroundItemsChanged(mapId, itemList.toList()))
+        profile("groundItems") {
+            for ((mapId, itemList) in mapGroundItems) {
+                val removedAny = itemList.removeAll { it.despawnAtTick in 1..currentTick }
+                if (removedAny) {
+                    out.add(WorldSimulationEvent.GroundItemsChanged(mapId, itemList.toList()))
+                }
             }
         }
 
         // 4. Advance active projectiles
-        combat.tickProjectiles(this, out)
+        profile("projectiles") { combat.tickProjectiles(this, out) }
 
         // 5. Tick status effects & natural regeneration on players + HealTrap tiles
-        combat.tickPlayers(this, out)
-        // A dash or leap may have carried a player over a map border: hand them to the map that lies there.
-        settleBorderCrossings(out)
+        profile("players") {
+            combat.tickPlayers(this, out)
+            // A dash or leap may have carried a player over a map border: hand them to the map that lies there.
+            settleBorderCrossings(out)
+        }
 
         // 6. Tick NPC AI, status effects, combat, and respawns
-        tickNpcs(out)
-        tickHealthOrbs(out)
+        profile("npcs") {
+            tickNpcs(out)
+            tickHealthOrbs(out)
+        }
 
         // 6b. Systems that run after the monsters (the Guild War starts and ends on schedule)
         tickSystems(TickStage.AFTER_NPCS, out)
 
         // 7. Resume timed event waits whose delay has elapsed
-        tickEventWaits(out)
+        profile("eventWaits") { tickEventWaits(out) }
 
         // 8. Run timer common events whose tick interval matches currentTick
-        tickTimedCommonEvents(out)
+        profile("commonEvents") { tickTimedCommonEvents(out) }
 
         // 8b. Systems that run after events (arena fights are paired and run, pets follow their owners and help in fights)
         tickSystems(TickStage.AFTER_EVENTS, out)
 
         // 8b. Online AFK mastery training (daily-capped, no offline food consumed)
-        tickOnlineAfkTraining(out)
+        profile("afkTraining") { tickOnlineAfkTraining(out) }
 
         // 9. Close instances that have stood empty long enough
-        tickInstances(out)
+        profile("instances") { tickInstances(out) }
 
         return out
     }

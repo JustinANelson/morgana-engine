@@ -291,7 +291,14 @@ internal fun WorldSimulation.notifySchedule(trigger: ScheduleTrigger, out: Mutab
 }
 
 internal fun WorldSimulation.tickSystems(stage: TickStage, out: MutableList<WorldSimulationEvent>) {
-    for (participant in tickParticipants) if (participant.stage == stage && isOn(participant)) participant.onTick(this, out)
+    for (participant in tickParticipants) {
+        if (participant.stage == stage && isOn(participant)) {
+            val key = if (participant is GameSystem) participant.key else (participant::class.simpleName ?: "system")
+            profile("system:$key") {
+                participant.onTick(this, out)
+            }
+        }
+    }
 }
 
 internal fun WorldSimulation.arbitratedMayFight(attacker: CharacterState, defender: CharacterState): Boolean? =

@@ -39,6 +39,11 @@ class AdminApiTest {
         override fun contentList(collection: String?) = listOf(AdminContentEntry("items", 1, "items/item_001.json"))
         override fun contentGet(collection: String, id: Int): String? = if (id == 1) "{\"id\":1}" else null
         override fun contentPut(collection: String, id: Int, json: String, actor: String): AdminResult { calls += "put $collection/$id ${json.length}"; return AdminResult(true, "saved") }
+        override fun profile() = AdminProfileReport(
+            tickCount = 42L,
+            sections = listOf(AdminProfileSection("system:combat", 42L, 12.5, 18.0, 25.0, 11.0)),
+            maps = listOf(AdminMapPopulation(1, "Town", 2, 3, 4, 1))
+        )
     }
 
     private val token = "secret-token-1234567890"
@@ -91,6 +96,7 @@ class AdminApiTest {
     fun `read endpoints return JSON`() {
         assertTrue(call("GET", "/api/status").text().contains("\"playersOnline\":2"))
         assertTrue(call("GET", "/api/metrics").text().contains("\"tickAvgMs\":0.4"))
+        assertTrue(call("GET", "/api/profile").text().contains("\"system:combat\""))
         assertTrue(call("GET", "/api/players").text().contains("\"name\":\"Alpha\""))
         assertTrue(call("GET", "/api/reports").text().contains("\"reporterName\":\"Bravo\""))
         assertTrue(call("GET", "/api/sanctions?kind=ban").text().contains("\"kind\":\"BAN\""))

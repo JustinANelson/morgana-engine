@@ -206,6 +206,12 @@ export const TOOLS = [
     props: { document: { type: ['object', 'string'], description: 'The game.json document, as a JSON object or JSON text.' } }, required: ['document'],
     run: (a, api) => api.put('/api/game-json', typeof a.document === 'string' ? a.document : JSON.stringify(a.document)),
   },
+  {
+    name: 'profile',
+    description: 'Per-system and per-Lua-hook tick profiler stats (count, avgUs, p95Us, maxUs) plus per-map entity counts.',
+    props: {}, required: [],
+    run: (a, api) => api.get('/api/profile'),
+  },
 ];
 
 export function inputSchema(tool) {

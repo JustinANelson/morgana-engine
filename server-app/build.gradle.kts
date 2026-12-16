@@ -88,6 +88,7 @@ registerContentTool("seedWorld", "Write the blank game's content into server-dat
 registerContentTool("grantOwner", "List a username as a server Owner: -PcontentArgs=\"--user Alice\"", "owner")
 registerContentTool("devTicket", "Mint a one-time login ticket for automation (server needs --dev-login): -PcontentArgs=\"--user Alice [--ttl 600] [--dir server-data]\"", "dev-ticket")
 registerContentTool("replayLog", "Replay a recorded session: -PcontentArgs=\"--file replays/session.json\"", "replay")
+registerContentTool("replayDiff", "Bisect/diff replay logs: -PcontentArgs=\"--file a.json [--other b.json] [--game games/blank] [--json]\"", "replay-diff")
 registerContentTool("exportWorldPack", "Export a validated world pack: -PcontentArgs=\"--out packs/mine.zip --name MyWorld\"", "pack-export")
 registerContentTool("importWorldPack", "Import a world pack: -PcontentArgs=\"--file packs/mine.zip --mode merge\"", "pack-import")
 registerContentTool("listWorlds", "List library worlds under worlds/", "worlds")

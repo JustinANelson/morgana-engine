@@ -53,4 +53,6 @@ interface AdminBackend {
 
     fun gameJsonGet(): String? = null
     fun gameJsonPut(json: String, actor: String): AdminResult = AdminResult(false, "game.json editing is not supported.")
+
+    fun profile(): AdminProfileReport = AdminProfileReport(0L, emptyList(), emptyList())
 }
