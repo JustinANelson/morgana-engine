@@ -436,11 +436,22 @@ function cmdLinkGame(positionals, flags, fallbackEngineRoot) {
     `## Morgana Engine Rules\n\n` +
     `This game runs on **Morgana Engine** at \`${normEngine}\`. Read \`${normEngine}/AGENTS.md\` before modifying engine code.\n\n` +
     `- **Always Verify, Commit, and Push Engine Changes (Mandate #8)**: If a task requires changing Morgana Engine code (\`client-cpp/\`, \`server-app/\`, \`core-domain/\`, \`shared-protocol/\`, \`script-luak/\`, \`tools/\`), you **must** verify (\`.\\\\gradlew.bat check\` and \`ctest\` for \`client-cpp/\`), update \`wiki/log.md\` if behavior changed, and **commit and push** the engine repo to \`origin\` before finishing.\n` +
-    `- **Keep Private Game Files Local (Mandate #11)**: Never commit private game files (\`games/trevana-realms/\`, \`Trevana*\`, \`Trevena*\`, \`Fragment*\`) to the engine repository.\n`;
+    `- **Keep Private Game Files Local (Mandate #11)**: Never commit private game files (\`games/trevana-realms/\`, \`Trevana*\`, \`Trevena*\`, \`Fragment*\`) to the engine repository.\n\n` +
+    `## Game Authoring Tools\n\n` +
+    `- Generate/refresh \`GAME_INDEX.md\` (next free IDs, entity tables, Lua hooks/vars): \`node "${normEngine}/tools/game-dev/cli.mjs" index . --write\`\n` +
+    `- Fast semantic check (IDs, warps, cross-refs, Lua capabilities): \`node "${normEngine}/tools/game-dev/cli.mjs" check .\`\n` +
+    `- Render a map PNG for visual inspection: \`python "${normEngine}/tools/map-tools/render_map.py" data/maps/map_001.json --blocked --spawns --grid\`\n` +
+    `- Run declarative playtests: \`node "${normEngine}/tools/morgana-ctl/playtest.mjs" playtests/<scenario>.json\`\n`;
+
+  const starterConventions =
+    `\n## Game Conventions (Customize for Your Game)\n\n` +
+    `- **ID Reservations**: Document ID ranges for \`items\`, \`npcs\`, \`maps\`, and \`quests\` here to avoid collisions.\n` +
+    `- **Player Variables & World Text**: Record \`world.set_variable\` and \`world.set_world_text\` keys here (or run \`morgana-game index . --write\`).\n` +
+    `- **Game Changelog**: Record game-only balance, map, and quest changes in \`CHANGELOG.md\`.\n`;
 
   let agentsAction = 'unchanged';
   if (!fs.existsSync(agentsPath)) {
-    fs.writeFileSync(agentsPath, `# Game Workspace Rules\n\n${linkBlock}`, 'utf8');
+    fs.writeFileSync(agentsPath, `# Game Workspace Rules\n\n${linkBlock}${starterConventions}`, 'utf8');
     agentsAction = 'created';
   } else {
     const existingAgents = fs.readFileSync(agentsPath, 'utf8');

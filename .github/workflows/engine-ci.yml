@@ -35,3 +35,5 @@ jobs:
         run: node --test tools/agent-coord/test/coord.test.mjs
       - name: Run morgana-ctl tests
         run: node --test tools/morgana-ctl/test/ctl.test.mjs
+      - name: Run game-dev tests
+        run: node --test tools/game-dev/test/game-dev.test.mjs

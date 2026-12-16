@@ -28,6 +28,7 @@ import {
   writeSession,
 } from './lib/store.mjs';
 import { getDirtyEngineFiles, isWorktreeDirty } from './lib/git.mjs';
+import { validateGameEdit } from '../game-dev/lib/validate-edit.mjs';
 
 function readStdinJson() {
   const raw = fs.readFileSync(0, 'utf8');
@@ -272,6 +273,10 @@ function handlePostToolUse(payload, coordDir, ctx) {
   if (isEngineRepo && isEngineCommitPath(relPath) && normalizePath(ctx.worktree) !== targetCtx.worktree && !engineRulesInjected) {
     engineRulesInjected = true;
     reminders.push(formatEngineRulesNotice(targetCtx.worktree));
+  }
+  const gameNotice = validateGameEdit(targetPath);
+  if (gameNotice && !reminders.includes(gameNotice)) {
+    reminders.push(gameNotice);
   }
 
   writeSession(coordDir, {

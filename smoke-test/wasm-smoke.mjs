@@ -156,11 +156,6 @@ async function main() {
     const token = fs.readFileSync(path.join(dataDir, 'admin-token.txt'), 'utf8').trim();
     const { makeApi, runTool } = await import('../tools/morgana-ctl/tools.mjs');
     const api = makeApi({ url: `http://127.0.0.1:${adminPort}`, token });
-    const provisioned = await runTool('provision_tester', {
-      username: 'WasmSmoke',
-      clientUrl: `http://127.0.0.1:${httpPort}/`,
-      connect: `127.0.0.1:${wsPort}`,
-    }, api);
 
     httpServer = await serveStatic(webDir, httpPort);
     browser = await chromium.launch({
@@ -169,23 +164,45 @@ async function main() {
       args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'],
     });
 
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const viewportArg = argValue('--viewports') || 'desktop';
+    const viewportPresets = {
+      desktop: { width: 1280, height: 720, hasTouch: false, isMobile: false },
+      mobile: { width: 390, height: 844, hasTouch: true, isMobile: true },
+    };
+    const requested = viewportArg.split(',').map((v) => v.trim()).filter((v) => viewportPresets[v]);
+    if (requested.length === 0) requested.push('desktop');
+
     const errors = [];
-    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-    page.on('console', (m) => {
-      if (m.type() === 'error') errors.push(`console.error: ${m.text()}`);
-    });
+    for (const vpName of requested) {
+      const vp = viewportPresets[vpName];
+      const ticketRes = await runTool('provision_tester', {
+        username: 'WasmSmoke',
+        clientUrl: `http://127.0.0.1:${httpPort}/`,
+        connect: `127.0.0.1:${wsPort}`,
+      }, api);
+      const ctx = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+        hasTouch: vp.hasTouch,
+        isMobile: vp.isMobile,
+      });
+      const page = await ctx.newPage();
+      page.on('pageerror', (e) => errors.push(`[${vpName}] pageerror: ${e.message}`));
+      page.on('console', (m) => {
+        if (m.type() === 'error') errors.push(`[${vpName}] console.error: ${m.text()}`);
+      });
 
-    await page.goto(provisioned.loginUrl, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('canvas', { timeout: 30_000 });
-    await page.waitForTimeout(4000);
+      await page.goto(ticketRes.loginUrl, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('canvas', { timeout: 30_000 });
+      await page.waitForTimeout(4000);
 
-    const shotPath = path.join(outDir, 'wasm-in-world.png');
-    await page.screenshot({ path: shotPath });
+      const shotPath = path.join(outDir, `wasm-${vpName}.png`);
+      await page.screenshot({ path: shotPath });
+      console.log(`[wasm-smoke] Screenshot saved (${vpName}):`, shotPath);
+      await ctx.close();
+    }
 
     const playerDetail = await runTool('inspect_player', { name: 'WasmSmoke' }, api);
     console.log('[wasm-smoke] Player online:', playerDetail.name, 'mapId=', playerDetail.mapId, 'pos=', playerDetail.x, playerDetail.y);
-    console.log('[wasm-smoke] Screenshot saved:', shotPath);
 
     if (errors.length > 0) {
       throw new Error(`Browser errors detected:\n${errors.join('\n')}`);

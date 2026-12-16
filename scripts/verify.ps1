@@ -125,6 +125,13 @@ try {
         }
     }
 
+    $runGameDev = ($Scope -eq "full") -or ($changedFiles | Where-Object { $_ -like "tools/game-dev/*" })
+    if ($runGameDev) {
+        Invoke-Step -Name "Node test: tools/game-dev" -Action {
+            & node --test tools/game-dev/test/game-dev.test.mjs
+        }
+    }
+
     $runCpp = $IncludeCpp -or ($Scope -eq "full") -or ($changedFiles | Where-Object { $_ -like "client-cpp/*" -or $_ -like "shared-protocol/*" })
     if ($runCpp) {
         if (Test-Path "client-cpp/build/CTestTestfile.cmake") {

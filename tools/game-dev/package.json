@@ -1,0 +1,13 @@
+{
+  "name": "game-dev",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Fast game-project manifest generator (GAME_INDEX.md), semantic checker, and instant edit validator for Morgana Engine games. No dependencies; needs Node 18 or newer.",
+  "bin": {
+    "morgana-game": "cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/game-dev.test.mjs"
+  }
+}

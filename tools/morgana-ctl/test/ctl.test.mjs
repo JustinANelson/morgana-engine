@@ -6,6 +6,7 @@ import path from 'node:path';
 import { TOOLS, makeApi, resolveConfig, runTool, inputSchema } from '../tools.mjs';
 import { handle } from '../mcp.mjs';
 import { parseArgs } from '../cli.mjs';
+import { runPlaytestScenario } from '../playtest.mjs';
 
 /** A fake admin API that records requests and answers from a table. */
 function fakeApi(state = {}) {
@@ -126,4 +127,29 @@ test('inspection tools call the documented inspect and errors routes', async () 
     'GET /api/inspect/map?mapId=3',
     'GET /api/errors?limit=20',
   ]);
+});
+
+test('playtest runner executes steps and evaluates assertions', async () => {
+  const api = {
+    async get(p) {
+      if (p.startsWith('/api/inspect/map')) return { mapId: 1, name: 'Town', width: 64, npcs: [{ id: 1 }] };
+      if (p.startsWith('/api/errors')) return [];
+      return {};
+    },
+    async post() { return { ok: true }; },
+    async put() { return { ok: true }; },
+  };
+  const out = await runPlaytestScenario({
+    name: 'Town sanity',
+    steps: [
+      { action: 'inspect_map', args: { mapId: 1 }, assert: { equals: { name: 'Town', width: 64 }, exists: ['npcs'], contains: 'Town' } },
+      { action: 'recent_errors', args: { limit: 10 }, assert: { maxCount: 0 } },
+    ],
+  }, api);
+  assert.equal(out.passed, 2);
+
+  await assert.rejects(() => runPlaytestScenario({
+    name: 'Failing assertion',
+    steps: [{ action: 'inspect_map', args: { mapId: 1 }, assert: { equals: { width: 99 } } }],
+  }, api), /expected width == 99/);
 });

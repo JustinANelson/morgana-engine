@@ -2,6 +2,10 @@
 
 ## 2026-12-15
 
+* **Feature** - **Game-project agentic tooling: `tools/game-dev/` (`GAME_INDEX.md`, `check`, `PostToolUse` validation), `playtest.mjs`, multi-viewport `wasm-smoke.mjs`, and `game-authoring` skill** ([agent coordination](/reference/agent_coordination.md)) (`tools/game-dev`, `tools/morgana-ctl`, `tools/agent-coord`, `smoke-test`, `.agents`):
+  * Added zero-dependency `tools/game-dev/` (`index.mjs`, `check.mjs`, `lib/validate-edit.mjs`, `cli.mjs`) to generate `GAME_INDEX.md` (next free IDs, entity tables, map connectivity, Lua hooks/variables), run sub-second semantic/cross-reference/asset/capability checks, and provide instant `PostToolUse` feedback on `data/**/*.json`, `scripts/*.lua`, `game.json`, and `.reload-status.json`.
+  * Added declarative JSON playtest runner `tools/morgana-ctl/playtest.mjs`, `--viewports desktop,mobile` support in `smoke-test/wasm-smoke.mjs`, `.agents/skills/game-authoring/SKILL.md`, and upgraded `agent-coord link-game` to scaffold game conventions and tool commands.
+
 * **Feature** - **Cross-workspace Morgana Engine rule injection, `Stop` commit guard, `games/AGENTS.md`, and `link-game`** ([agent coordination](/reference/agent_coordination.md)) (`tools/agent-coord`, `games`):
   * Added `isMorganaEngineRoot`, `isEngineCommitPath`, `getDirtyEngineFiles`, and one-shot `Stop` commit guards in `hook-antigravity.mjs` and `hook-claude.mjs` so agents editing Morgana Engine from a game folder receive `[morgana-engine-rules]` and cannot silently finish with uncommitted engine changes.
   * Added `games/AGENTS.md` (+ `CLAUDE.md`, `GEMINI.md`) and `node tools/agent-coord/cli.mjs link-game <game-dir>` to wire standalone/private game folders to Morgana Engine's rules and hooks.
