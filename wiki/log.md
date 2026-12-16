@@ -2,6 +2,10 @@
 
 ## 2026-12-15
 
+* **Feature** - **No-Code Browser Content Studio & `/api/game-json` endpoint** ([agent control](/server/agent_control.md), [F1 editor authoring gaps](/issues/f1_editor_authoring_gaps.md)) (`server-app`, `tools/morgana-ctl`):
+  * Added `GET/PUT /api/game-json` to `AdminApi` / `MorganaWorldCoordinator` (validating via `GameDefinitionLoader.compile` and saving atomically) and exposed `get_game_json` / `put_game_json` in `tools/morgana-ctl/tools.mjs`.
+  * Added a **Content Studio** tab to the loopback admin web panel (`server-app/src/main/resources/admin/`) to browse, create, validate, and hot-reload any content collection or `game.json` from a browser. Tests: `AdminApiTest`, `tools/morgana-ctl/test/ctl.test.mjs`.
+
 * **Fix** - **Quoted `-PcontentArgs`, libGDX launcher/release cleanup, and `client-cpp` neutrality** ([libGDX retirement leftovers](/issues/libgdx_retirement_leftovers.md)) (`server-app`, `client-cpp`, `dev-tools`, root):
   * Added `splitQuotedArgs` in `server-app/build.gradle.kts` so `-PcontentArgs` / `-PstressArgs` preserve single- and double-quoted arguments containing spaces (removed resolved `wiki/issues/content_args_split_on_spaces.md`).
   * Updated `morgana.bat`, `morgana.sh`, and `release.ps1` to stop referencing the retired `:client-desktop:run` task and TeaVM/JVM client assets.

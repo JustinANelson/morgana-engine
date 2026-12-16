@@ -4,7 +4,7 @@ title: "Agent Control (admin API for LLMs and scripts)"
 description: "How an LLM or script makes accounts and characters, logs in without a password, and changes the live world through the admin API, the morgana-ctl CLI and its MCP server."
 tags: [security, admin, tooling, mcp]
 code: ["server-app/src/main/kotlin/com/morgana/server/admin/AdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt", "tools/morgana-ctl/tools.mjs", "tools/morgana-ctl/mcp.mjs", "tools/morgana-ctl/cli.mjs"]
-symbols: ["adminCreateAccount", "adminSetAccess", "adminCreateCharacter", "adminMintTicket", "adminWarp", "adminGive", "adminContentPut", "adminInspectPlayer", "adminInspectMap", "adminRecentErrors", "MAX_CONTENT_BODY", "--agent", "--admin-port", "provision_tester", "put_content", "inspect_player", "inspect_map", "recent_errors", "resolveConfig"]
+symbols: ["adminCreateAccount", "adminSetAccess", "adminCreateCharacter", "adminMintTicket", "adminWarp", "adminGive", "adminContentPut", "adminInspectPlayer", "adminInspectMap", "adminRecentErrors", "adminGameJsonGet", "adminGameJsonPut", "MAX_CONTENT_BODY", "--agent", "--admin-port", "provision_tester", "put_content", "inspect_player", "inspect_map", "recent_errors", "get_game_json", "put_game_json", "resolveConfig"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-25T18:00:00Z }
 stale_after: 2027-05-24T00:00:00Z
 ---
@@ -15,7 +15,7 @@ Builds on the [admin web panel and REST API](/server/admin_panel.md) and [dev lo
 An LLM or script cannot type into the canvas client and should never be handed a real password. Three layers give it everything it needs:
 
 1. **Server flags.** `--agent` is `--dev-login` plus `--admin-port 7003` (the admin API on loopback, token in `<data dir>/admin-token.txt`). `--admin-port <n>` alone turns only the admin API on (it otherwise comes from `server.json`). Never on a public server.
-2. **Admin API additions** (all need the bearer token, are audited under `web-admin`, and are validated before they touch the world): `GET/POST /api/accounts`, `POST /api/accounts/access`, `GET/POST /api/characters`, `POST /api/tickets`, `POST /api/players/warp`, `POST /api/players/give`, `GET /api/content`, `GET/PUT /api/content/<collection>/<id>`, `GET /api/inspect/player?name=`, `GET /api/inspect/map?mapId=`, and `GET /api/errors?limit=`.
+2. **Admin API additions** (all need the bearer token, are audited under `web-admin`, and are validated before they touch the world): `GET/POST /api/accounts`, `POST /api/accounts/access`, `GET/POST /api/characters`, `POST /api/tickets`, `POST /api/players/warp`, `POST /api/players/give`, `GET /api/content`, `GET/PUT /api/content/<collection>/<id>`, `GET/PUT /api/game-json`, `GET /api/inspect/player?name=`, `GET /api/inspect/map?mapId=`, and `GET /api/errors?limit=`. The loopback admin web panel (`index.html` / `app.js`) also provides a **Content Studio** tab for editing any collection or `game.json` in a browser with live validation and hot-reload.
 3. **`tools/morgana-ctl`**: a Node CLI and an MCP stdio server with one shared tool table (see its README). `provision_tester` creates the account and character if missing, mints a ticket and returns a browser login URL; `inspect_player`, `inspect_map`, and `recent_errors` expose live entity/map state and recent server errors.
 
 ## Rules the operations enforce

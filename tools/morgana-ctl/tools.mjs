@@ -194,6 +194,18 @@ export const TOOLS = [
     props: { limit: int('Default 50, max 200.') }, required: [],
     run: (a, api) => api.get('/api/errors?limit=' + (a.limit || 50)),
   },
+  {
+    name: 'get_game_json',
+    description: 'Read the active game.json definition.',
+    props: {}, required: [],
+    run: (a, api) => api.get('/api/game-json'),
+  },
+  {
+    name: 'put_game_json',
+    description: 'Validate and save game.json (restart server for structural changes).',
+    props: { document: { type: ['object', 'string'], description: 'The game.json document, as a JSON object or JSON text.' } }, required: ['document'],
+    run: (a, api) => api.put('/api/game-json', typeof a.document === 'string' ? a.document : JSON.stringify(a.document)),
+  },
 ];
 
 export function inputSchema(tool) {

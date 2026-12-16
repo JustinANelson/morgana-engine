@@ -1884,6 +1884,32 @@ class MorganaWorldCoordinator(
         recentAdminErrors.toList().takeLast(limit.coerceIn(1, 200))
 
     @Synchronized
+    fun adminGameJsonGet(): String? {
+        val file = listOf(dataStore.gameDir, dataStore.rootDir)
+            .map { GameDefinitionLoader.fileIn(it) }
+            .firstOrNull { java.nio.file.Files.exists(it) }
+        return if (file != null) java.nio.file.Files.readString(file)
+        else GameDefinitionLoader.encode(simulation.game.definition)
+    }
+
+    @Synchronized
+    fun adminGameJsonPut(json: String, actor: String): AdminResult {
+        val targetDir = if (java.nio.file.Files.exists(GameDefinitionLoader.fileIn(dataStore.gameDir))) dataStore.gameDir else dataStore.gameDir
+        val file = GameDefinitionLoader.fileIn(targetDir)
+        val compiled = try {
+            GameDefinitionLoader.compile(file, json)
+        } catch (e: Exception) {
+            return AdminResult(false, e.message ?: "Invalid game.json.")
+        }
+        java.nio.file.Files.createDirectories(targetDir)
+        val tmp = file.resolveSibling("${GameDefinitionLoader.FILE_NAME}.tmp")
+        java.nio.file.Files.writeString(tmp, GameDefinitionLoader.encode(compiled.definition))
+        java.nio.file.Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        moderation.audit(actor, "game_json", compiled.definition.id, "saved")
+        return AdminResult(true, "Saved game.json (validated). Restart server for structural changes.")
+    }
+
+    @Synchronized
     fun adminInspectPlayer(name: String): com.morgana.server.admin.AdminPlayerDetail? {
         val player = simulation.players.values.firstOrNull {
             sessionByCharacterId.containsKey(it.id) && it.name.equals(name.trim(), ignoreCase = true)

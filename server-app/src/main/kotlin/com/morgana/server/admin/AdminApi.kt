@@ -62,7 +62,7 @@ class AdminApi(
             recordFailure(remote)
             return error(401, "A valid token is required.")
         }
-        if (body.length > if (path.startsWith("/api/content/")) MAX_CONTENT_BODY else MAX_BODY) return error(413, "Request too large.")
+        if (body.length > if (path.startsWith("/api/content/") || path == "/api/game-json") MAX_CONTENT_BODY else MAX_BODY) return error(413, "Request too large.")
         return try {
             route(verb, path, query, body)
         } catch (e: kotlinx.serialization.SerializationException) {
@@ -169,6 +169,17 @@ class AdminApi(
             "/api/errors" -> needs("GET") ?: run {
                 val limit = query["limit"]?.toIntOrNull()?.coerceIn(1, 200) ?: 50
                 ok(ListSerializer(AdminErrorEntry.serializer()), backend.recentErrors(limit))
+            }
+            "/api/game-json" -> when (verb) {
+                "GET" -> {
+                    val json = backend.gameJsonGet() ?: return error(404, "game.json not found.")
+                    AdminResponse(200, "application/json; charset=utf-8", json.toByteArray(StandardCharsets.UTF_8), SECURITY_HEADERS)
+                }
+                "PUT" -> {
+                    if (body.isBlank()) throw IllegalArgumentException("a JSON document is required")
+                    result(backend.gameJsonPut(body, ACTOR))
+                }
+                else -> error(405, "Use GET or PUT for /api/game-json")
             }
             else -> if (path.startsWith("/api/content/")) content(verb, path.removePrefix("/api/content/"), body) else error(404, "Not found")
         }

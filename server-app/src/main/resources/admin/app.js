@@ -106,7 +106,7 @@ async function signIn(token) {
 
 // ----- tabs
 
-const views = { overview, players, reports, sanctions, audit, tools };
+const views = { overview, players, reports, sanctions, audit, studio, tools };
 
 function show(tab) {
   state.tab = tab;
@@ -311,6 +311,125 @@ async function audit() {
     list.map((a) => [when(a.atMillis), a.actor, a.action, a.target, a.detail]),
     'Nothing logged yet.'
   )));
+}
+
+// ----- content studio (no-code JSON + game.json editor)
+
+const STUDIO_COLLECTIONS = [
+  'game.json', 'items', 'npcs', 'maps', 'quests', 'shops', 'classes',
+  'recipes', 'spells', 'resources', 'events', 'common_events',
+  'animations', 'action_skills', 'weapon_sets',
+];
+
+async function apiRawPut(path, rawText) {
+  const response = await fetch(path, {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' },
+    body: rawText,
+    cache: 'no-store',
+  });
+  let data = null;
+  try { data = await response.json(); } catch (e) { /* empty */ }
+  if (response.status === 401) { signOut('That token was not accepted.'); throw new Error('unauthorized'); }
+  if (!response.ok) throw new Error((data && data.error) || ('Save failed (' + response.status + ')'));
+  return data;
+}
+
+async function studio() {
+  state.editing = true;
+  let currentCollection = 'items';
+  let currentId = null;
+  let docs = [];
+
+  const selectCol = el('select', { id: 'studio-col' }, STUDIO_COLLECTIONS.map((c) => el('option', { value: c, text: c })));
+  const docList = el('div', { class: 'studio-list' });
+  const editor = el('textarea', { id: 'studio-editor', class: 'studio-editor', spellcheck: 'false', rows: '20' });
+  const targetLabel = el('span', { class: 'muted', text: 'Select a document or click + New.' });
+
+  async function loadDoc(id) {
+    currentId = id;
+    if (currentCollection === 'game.json') {
+      const raw = await api('/api/game-json');
+      editor.value = JSON.stringify(raw, null, 2);
+      targetLabel.textContent = 'Editing game.json';
+    } else {
+      const raw = await api('/api/content/' + encodeURIComponent(currentCollection) + '/' + id);
+      editor.value = JSON.stringify(raw, null, 2);
+      targetLabel.textContent = 'Editing ' + currentCollection + ' #' + id;
+    }
+  }
+
+  async function loadCollection(col) {
+    currentCollection = col;
+    currentId = null;
+    if (col === 'game.json') {
+      docList.replaceChildren(el('p', { class: 'muted', text: 'Editing root game.json rules.' }));
+      await loadDoc(0);
+      return;
+    }
+    docs = await api('/api/content?collection=' + encodeURIComponent(col));
+    if (!docs.length) {
+      docList.replaceChildren(el('p', { class: 'muted', text: 'No documents yet. Click + New.' }));
+      editor.value = '';
+      targetLabel.textContent = 'No document selected.';
+      return;
+    }
+    docList.replaceChildren(docs.map((d) => el('button', {
+      class: 'small studio-item',
+      text: '#' + d.id + ' ' + (d.name || ''),
+      onclick: async () => {
+        try { await loadDoc(d.id); banner('', ''); } catch (e) { banner(e.message, 'error'); }
+      },
+    })));
+    await loadDoc(docs[0].id);
+  }
+
+  selectCol.addEventListener('change', async () => {
+    try { await loadCollection(selectCol.value); banner('', ''); } catch (e) { banner(e.message, 'error'); }
+  });
+
+  const newBtn = el('button', {
+    class: 'small',
+    text: '+ New',
+    onclick: () => {
+      if (currentCollection === 'game.json') return;
+      const maxId = docs.reduce((m, d) => Math.max(m, Number(d.id || 0)), 0);
+      const nextId = maxId + 1;
+      currentId = nextId;
+      editor.value = JSON.stringify({ id: nextId, name: 'New ' + currentCollection.replace(/s$/, ''), schemaVersion: 2 }, null, 2);
+      targetLabel.textContent = 'New ' + currentCollection + ' #' + nextId + ' (unsaved)';
+    },
+  });
+
+  const saveBtn = el('button', {
+    class: 'primary',
+    text: 'Save & Hot-Reload',
+    onclick: async () => {
+      try {
+        JSON.parse(editor.value);
+        if (currentCollection === 'game.json') {
+          const res = await apiRawPut('/api/game-json', editor.value);
+          banner(res.message, 'ok');
+        } else {
+          if (!currentId) throw new Error('Select a document or click + New first.');
+          const res = await apiRawPut('/api/content/' + encodeURIComponent(currentCollection) + '/' + currentId, editor.value);
+          banner(res.message, 'ok');
+          await loadCollection(currentCollection);
+        }
+      } catch (e) {
+        if (e.message !== 'unauthorized') banner(e.message, 'error');
+      }
+    },
+  });
+
+  const card = el('div', { class: 'card' },
+    el('h2', { text: 'No-Code Content Studio' }),
+    el('p', { class: 'muted', text: 'Edit game content or game.json with live schema validation and hot-reload.' }),
+    el('div', { class: 'actions' }, selectCol, newBtn, saveBtn, targetLabel),
+    el('div', { class: 'studio-grid' }, docList, editor)
+  );
+  render(card);
+  await loadCollection(currentCollection);
 }
 
 // ----- tools

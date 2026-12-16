@@ -50,4 +50,7 @@ interface AdminBackend {
     fun inspectPlayer(name: String): AdminPlayerDetail? = null
     fun inspectMap(mapId: Int): AdminMapDetail? = null
     fun recentErrors(limit: Int): List<AdminErrorEntry> = emptyList()
+
+    fun gameJsonGet(): String? = null
+    fun gameJsonPut(json: String, actor: String): AdminResult = AdminResult(false, "game.json editing is not supported.")
 }

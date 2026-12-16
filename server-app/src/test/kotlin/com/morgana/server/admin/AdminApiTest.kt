@@ -230,9 +230,17 @@ class AdminApiTest {
     fun `only content documents may be large and every route still needs the token`() {
         assertEquals(413, call("POST", "/api/broadcast", "x".repeat(AdminApi.MAX_BODY + 1)).status)
         assertEquals(200, call("PUT", "/api/content/maps/1", """{"id":1,"pad":"${"x".repeat(100_000)}"}""").status)
-        for ((m, u) in listOf("GET" to "/api/accounts", "POST" to "/api/tickets", "PUT" to "/api/content/items/1", "POST" to "/api/players/warp", "GET" to "/api/inspect/player?name=Alpha", "GET" to "/api/inspect/map?mapId=1", "GET" to "/api/errors")) {
+        for ((m, u) in listOf("GET" to "/api/accounts", "POST" to "/api/tickets", "PUT" to "/api/content/items/1", "POST" to "/api/players/warp", "GET" to "/api/inspect/player?name=Alpha", "GET" to "/api/inspect/map?mapId=1", "GET" to "/api/errors", "GET" to "/api/game-json", "PUT" to "/api/game-json")) {
             assertEquals(401, call(m, u, "{}", auth = null).status, u)
         }
+    }
+
+    @Test
+    fun `game-json route validates and serves game definition`() {
+        assertEquals(404, call("GET", "/api/game-json").status)
+        assertEquals(400, call("PUT", "/api/game-json", " ").status)
+        assertEquals(400, call("PUT", "/api/game-json", """{"id":"x"}""").status)
+        assertEquals(405, call("DELETE", "/api/game-json").status)
     }
 
     @Test
