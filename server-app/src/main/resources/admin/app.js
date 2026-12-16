@@ -335,16 +335,187 @@ async function apiRawPut(path, rawText) {
   return data;
 }
 
+const SCHEMA_CACHE = {};
+const CATALOG_CACHE = {};
+
+const ID_FIELD_COLLECTION = [
+  [/itemId$/i, 'items'],
+  [/npcId$/i, 'npcs'],
+  [/mapId$/i, 'maps'],
+  [/spellId$/i, 'spells'],
+  [/questId$/i, 'quests'],
+  [/shopId$/i, 'shops'],
+  [/classId$/i, 'classes'],
+  [/recipeId$/i, 'recipes'],
+  [/animationId$/i, 'animations'],
+  [/eventId$/i, 'events'],
+];
+
+function collectionForFieldName(fieldName) {
+  for (const [re, col] of ID_FIELD_COLLECTION) {
+    if (re.test(fieldName)) return col;
+  }
+  return null;
+}
+
+async function fetchSchema(col) {
+  const key = col === 'game.json' ? 'game' : col;
+  if (SCHEMA_CACHE[key] !== undefined) return SCHEMA_CACHE[key];
+  try {
+    const s = await api('/api/schemas/' + encodeURIComponent(key));
+    SCHEMA_CACHE[key] = s;
+    return s;
+  } catch (e) {
+    SCHEMA_CACHE[key] = null;
+    return null;
+  }
+}
+
+async function fetchCatalog(col) {
+  if (CATALOG_CACHE[col]) return CATALOG_CACHE[col];
+  try {
+    const list = await api('/api/content?collection=' + encodeURIComponent(col));
+    CATALOG_CACHE[col] = Array.isArray(list) ? list : [];
+    return CATALOG_CACHE[col];
+  } catch (e) {
+    return [];
+  }
+}
+
+function resolveSchemaNode(root, node) {
+  if (!node || typeof node !== 'object') return {};
+  let cur = node;
+  for (let i = 0; i < 6; i++) {
+    if (cur.$ref && root && root.$defs) {
+      const defName = String(cur.$ref).replace(/^#\/\$defs\//, '');
+      if (root.$defs[defName]) { cur = root.$defs[defName]; continue; }
+    }
+    if (Array.isArray(cur.anyOf)) {
+      const nonNull = cur.anyOf.find((x) => x && x.type !== 'null');
+      if (nonNull) { cur = nonNull; continue; }
+    }
+    break;
+  }
+  return cur;
+}
+
+function renderSchemaForm(rootSchema, schemaNode, value, onChange, fieldName = '') {
+  const node = resolveSchemaNode(rootSchema, schemaNode);
+  if (node.type === 'object' && node.properties) {
+    const obj = (value && typeof value === 'object' && !Array.isArray(value)) ? { ...value } : {};
+    const wrap = el('div', { class: 'studio-form-group' });
+    for (const [propKey, propSchema] of Object.entries(node.properties)) {
+      const resolved = resolveSchemaNode(rootSchema, propSchema);
+      const val = obj[propKey];
+      const updateProp = (nextVal) => {
+        if (nextVal === undefined) delete obj[propKey];
+        else obj[propKey] = nextVal;
+        onChange(obj);
+      };
+      if (resolved.type === 'object' && resolved.properties) {
+        const det = el('details', { class: 'studio-details' },
+          el('summary', { text: propKey }),
+          renderSchemaForm(rootSchema, resolved, val, updateProp, propKey)
+        );
+        wrap.appendChild(det);
+      } else {
+        const row = el('div', { class: 'studio-field' },
+          el('label', { class: 'studio-label', text: propKey }),
+          renderSchemaForm(rootSchema, resolved, val, updateProp, propKey)
+        );
+        wrap.appendChild(row);
+      }
+    }
+    return wrap;
+  }
+  if (Array.isArray(node.enum)) {
+    const sel = el('select', { class: 'studio-input' },
+      node.enum.map((opt) => el('option', { value: String(opt), text: String(opt), selected: String(value ?? '') === String(opt) }))
+    );
+    sel.addEventListener('change', () => onChange(sel.value));
+    return sel;
+  }
+  if (node.type === 'boolean') {
+    const chk = el('input', { type: 'checkbox', checked: Boolean(value) });
+    chk.addEventListener('change', () => onChange(chk.checked));
+    return chk;
+  }
+  if (node.type === 'integer' || node.type === 'number') {
+    const attrs = { type: 'number', class: 'studio-input', value: value === undefined || value === null ? '' : String(value) };
+    if (node.type === 'number') attrs.step = 'any';
+    const col = collectionForFieldName(fieldName);
+    if (col) attrs.list = 'dl-' + col;
+    const inp = el('input', attrs);
+    inp.addEventListener('change', () => {
+      if (inp.value === '') { onChange(undefined); return; }
+      const n = node.type === 'integer' ? parseInt(inp.value, 10) : parseFloat(inp.value);
+      if (!Number.isNaN(n)) onChange(n);
+    });
+    if (col && !document.getElementById('dl-' + col)) {
+      const dl = el('datalist', { id: 'dl-' + col });
+      document.body.appendChild(dl);
+      fetchCatalog(col).then((items) => {
+        dl.replaceChildren(items.map((it) => el('option', { value: String(it.id), text: '#' + it.id + ' ' + (it.name || '') })));
+      });
+    }
+    return inp;
+  }
+  if (node.type === 'string') {
+    const inp = el('input', { type: 'text', class: 'studio-input', value: value == null ? '' : String(value) });
+    inp.addEventListener('input', () => onChange(inp.value));
+    return inp;
+  }
+  // Fallback for arrays, oneOf, maps, or untyped nodes: inline JSON textarea so nothing is lost.
+  const ta = el('textarea', { class: 'studio-json-inline', rows: '3', spellcheck: 'false' });
+  ta.value = value === undefined ? '' : JSON.stringify(value, null, 2);
+  ta.addEventListener('change', () => {
+    const txt = ta.value.trim();
+    if (!txt) { onChange(undefined); ta.classList.remove('invalid'); return; }
+    try { onChange(JSON.parse(txt)); ta.classList.remove('invalid'); }
+    catch (e) { ta.classList.add('invalid'); }
+  });
+  return ta;
+}
+
 async function studio() {
   state.editing = true;
   let currentCollection = 'items';
   let currentId = null;
   let docs = [];
+  let mode = 'form'; // 'form' | 'json'
+  let currentSchema = null;
 
   const selectCol = el('select', { id: 'studio-col' }, STUDIO_COLLECTIONS.map((c) => el('option', { value: c, text: c })));
   const docList = el('div', { class: 'studio-list' });
   const editor = el('textarea', { id: 'studio-editor', class: 'studio-editor', spellcheck: 'false', rows: '20' });
+  const formHost = el('div', { id: 'studio-form', class: 'studio-form' });
+  const paneHost = el('div', { class: 'studio-pane' }, formHost, editor);
   const targetLabel = el('span', { class: 'muted', text: 'Select a document or click + New.' });
+  const modeBtn = el('button', { class: 'small', text: 'Mode: Form' });
+
+  function syncModeVisibility() {
+    const useForm = mode === 'form' && currentSchema && editor.value.trim();
+    modeBtn.textContent = useForm ? 'Mode: Form (switch to JSON)' : 'Mode: JSON (switch to Form)';
+    formHost.hidden = !useForm;
+    editor.hidden = Boolean(useForm);
+    if (useForm) {
+      try {
+        const parsed = JSON.parse(editor.value);
+        const rootRef = resolveSchemaNode(currentSchema, currentSchema);
+        formHost.replaceChildren(renderSchemaForm(currentSchema, rootRef, parsed, (updated) => {
+          editor.value = JSON.stringify(updated, null, 2);
+        }));
+      } catch (e) {
+        formHost.hidden = true;
+        editor.hidden = false;
+      }
+    }
+  }
+
+  modeBtn.addEventListener('click', () => {
+    mode = mode === 'form' ? 'json' : 'form';
+    syncModeVisibility();
+  });
 
   async function loadDoc(id) {
     currentId = id;
@@ -357,11 +528,13 @@ async function studio() {
       editor.value = JSON.stringify(raw, null, 2);
       targetLabel.textContent = 'Editing ' + currentCollection + ' #' + id;
     }
+    syncModeVisibility();
   }
 
   async function loadCollection(col) {
     currentCollection = col;
     currentId = null;
+    currentSchema = await fetchSchema(col);
     if (col === 'game.json') {
       docList.replaceChildren(el('p', { class: 'muted', text: 'Editing root game.json rules.' }));
       await loadDoc(0);
@@ -372,6 +545,7 @@ async function studio() {
       docList.replaceChildren(el('p', { class: 'muted', text: 'No documents yet. Click + New.' }));
       editor.value = '';
       targetLabel.textContent = 'No document selected.';
+      syncModeVisibility();
       return;
     }
     docList.replaceChildren(docs.map((d) => el('button', {
@@ -398,6 +572,7 @@ async function studio() {
       currentId = nextId;
       editor.value = JSON.stringify({ id: nextId, name: 'New ' + currentCollection.replace(/s$/, ''), schemaVersion: 2 }, null, 2);
       targetLabel.textContent = 'New ' + currentCollection + ' #' + nextId + ' (unsaved)';
+      syncModeVisibility();
     },
   });
 
@@ -413,6 +588,7 @@ async function studio() {
         } else {
           if (!currentId) throw new Error('Select a document or click + New first.');
           const res = await apiRawPut('/api/content/' + encodeURIComponent(currentCollection) + '/' + currentId, editor.value);
+          delete CATALOG_CACHE[currentCollection];
           banner(res.message, 'ok');
           await loadCollection(currentCollection);
         }
@@ -424,9 +600,9 @@ async function studio() {
 
   const card = el('div', { class: 'card' },
     el('h2', { text: 'No-Code Content Studio' }),
-    el('p', { class: 'muted', text: 'Edit game content or game.json with live schema validation and hot-reload.' }),
-    el('div', { class: 'actions' }, selectCol, newBtn, saveBtn, targetLabel),
-    el('div', { class: 'studio-grid' }, docList, editor)
+    el('p', { class: 'muted', text: 'Edit game content or game.json with schema-driven forms, entity ID pickers, and live hot-reload.' }),
+    el('div', { class: 'actions' }, selectCol, modeBtn, newBtn, saveBtn, targetLabel),
+    el('div', { class: 'studio-grid' }, docList, paneHost)
   );
   render(card);
   await loadCollection(currentCollection);

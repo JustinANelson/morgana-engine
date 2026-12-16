@@ -7,6 +7,7 @@ import com.morgana.server.moderation.Sanction
 import com.morgana.server.moderation.SanctionKind
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -182,7 +183,18 @@ class AdminApi(
                 }
                 else -> error(405, "Use GET or PUT for /api/game-json")
             }
-            else -> if (path.startsWith("/api/content/")) content(verb, path.removePrefix("/api/content/"), body) else error(404, "Not found")
+            "/api/schemas" -> needs("GET") ?: ok(ListSerializer(String.serializer()), backend.schemaList())
+            else -> when {
+                path.startsWith("/api/schemas/") -> {
+                    if (verb != "GET") return error(405, "Use GET for $path")
+                    val name = path.removePrefix("/api/schemas/")
+                    if (!name.matches(Regex("[a-z0-9_.-]{1,40}"))) throw IllegalArgumentException("Invalid schema name.")
+                    val raw = backend.schemaGet(name) ?: return error(404, "Unknown schema '$name'.")
+                    AdminResponse(200, "application/json; charset=utf-8", raw.toByteArray(Charsets.UTF_8), SECURITY_HEADERS)
+                }
+                path.startsWith("/api/content/") -> content(verb, path.removePrefix("/api/content/"), body)
+                else -> error(404, "Not found")
+            }
         }
     }
 

@@ -1,6 +1,10 @@
 package com.morgana.server.admin
 
+import com.morgana.domain.validation.ContentCollection
+import com.morgana.persistence.ContentSchemaExporter
 import com.morgana.server.MorganaWorldCoordinator
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import com.morgana.server.moderation.AuditEntry
 import com.morgana.server.moderation.Report
 import com.morgana.server.moderation.Sanction
@@ -42,4 +46,18 @@ class CoordinatorAdminBackend(private val coordinator: MorganaWorldCoordinator) 
     override fun gameJsonGet() = coordinator.adminGameJsonGet()
     override fun gameJsonPut(json: String, actor: String) = coordinator.adminGameJsonPut(json, actor)
     override fun profile() = coordinator.adminProfile()
+
+    override fun schemaList(): List<String> =
+        listOf("game") + ContentCollection.entries.map { it.directoryName }
+
+    override fun schemaGet(name: String): String? {
+        val normalized = name.lowercase().removeSuffix(".schema.json").removeSuffix(".json")
+        if (normalized == "game") {
+            return Json.encodeToString(ContentSchemaExporter.gameDefinitionSchema())
+        }
+        val col = ContentCollection.entries.firstOrNull {
+            it.directoryName == normalized || it.directoryName.removeSuffix("s") == normalized
+        } ?: return null
+        return Json.encodeToString(ContentSchemaExporter.schemaFor(col))
+    }
 }
