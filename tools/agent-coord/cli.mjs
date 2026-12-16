@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   acquireMergeLock,
   allocateWorktreePorts,
@@ -7,6 +9,7 @@ import {
   classifySession,
   createOrUpdateSession,
   getCoordDir,
+  isMorganaEngineRoot,
   listSessions,
   normalizePath,
   pruneSessions,
@@ -79,6 +82,7 @@ Usage:
   node tools/agent-coord/cli.mjs worktree list
   node tools/agent-coord/cli.mjs worktree merge <slug> [--remove] [--session <id>]
   node tools/agent-coord/cli.mjs worktree finish <slug> [--remove]
+  node tools/agent-coord/cli.mjs link-game <game-dir> [--engine <engine-root>]
   node tools/agent-coord/cli.mjs prune [--all-stale]`);
 }
 
@@ -406,11 +410,126 @@ function cmdPrune(coordDir, flags) {
   console.log(`Pruned ${removed.length} session(s).`);
 }
 
+function cmdLinkGame(positionals, flags, fallbackEngineRoot) {
+  const rawGameDir = positionals[1];
+  if (!rawGameDir) {
+    throw new Error('link-game requires <game-dir>');
+  }
+  const gameDir = path.resolve(rawGameDir);
+  if (!fs.existsSync(gameDir)) {
+    throw new Error(`Game directory does not exist: ${gameDir}`);
+  }
+  const engineRoot = path.resolve(typeof flags.engine === 'string' ? flags.engine : fallbackEngineRoot);
+  if (!isMorganaEngineRoot(engineRoot)) {
+    throw new Error(`Not a Morgana Engine root: ${engineRoot}`);
+  }
+
+  const normEngine = normalizePath(engineRoot);
+  const agyHookPath = normalizePath(path.join(engineRoot, 'tools', 'agent-coord', 'hook-antigravity.mjs'));
+  const claudeHookPath = normalizePath(path.join(engineRoot, 'tools', 'agent-coord', 'hook-claude.mjs'));
+
+  // 1. AGENTS.md + CLAUDE.md + GEMINI.md
+  const marker = '<!-- morgana-engine-link -->';
+  const agentsPath = path.join(gameDir, 'AGENTS.md');
+  const linkBlock =
+    `${marker}\n` +
+    `## Morgana Engine Rules\n\n` +
+    `This game runs on **Morgana Engine** at \`${normEngine}\`. Read \`${normEngine}/AGENTS.md\` before modifying engine code.\n\n` +
+    `- **Always Verify, Commit, and Push Engine Changes (Mandate #8)**: If a task requires changing Morgana Engine code (\`client-cpp/\`, \`server-app/\`, \`core-domain/\`, \`shared-protocol/\`, \`script-luak/\`, \`tools/\`), you **must** verify (\`.\\\\gradlew.bat check\` and \`ctest\` for \`client-cpp/\`), update \`wiki/log.md\` if behavior changed, and **commit and push** the engine repo to \`origin\` before finishing.\n` +
+    `- **Keep Private Game Files Local (Mandate #11)**: Never commit private game files (\`games/trevana-realms/\`, \`Trevana*\`, \`Trevena*\`, \`Fragment*\`) to the engine repository.\n`;
+
+  let agentsAction = 'unchanged';
+  if (!fs.existsSync(agentsPath)) {
+    fs.writeFileSync(agentsPath, `# Game Workspace Rules\n\n${linkBlock}`, 'utf8');
+    agentsAction = 'created';
+  } else {
+    const existingAgents = fs.readFileSync(agentsPath, 'utf8');
+    if (!existingAgents.includes(marker)) {
+      fs.writeFileSync(agentsPath, existingAgents.trimEnd() + '\n\n' + linkBlock, 'utf8');
+      agentsAction = 'updated';
+    }
+  }
+
+  for (const ptrFile of ['CLAUDE.md', 'GEMINI.md']) {
+    const ptrPath = path.join(gameDir, ptrFile);
+    if (!fs.existsSync(ptrPath)) {
+      fs.writeFileSync(ptrPath, '@AGENTS.md\n', 'utf8');
+    }
+  }
+
+  // 2. .agents/hooks.json (preserve existing hooks)
+  const agyDir = path.join(gameDir, '.agents');
+  fs.mkdirSync(agyDir, { recursive: true });
+  const agyHooksPath = path.join(agyDir, 'hooks.json');
+  let agyHooks = {};
+  if (fs.existsSync(agyHooksPath)) {
+    try {
+      agyHooks = JSON.parse(fs.readFileSync(agyHooksPath, 'utf8')) || {};
+    } catch {
+      agyHooks = {};
+    }
+  }
+  const agyCmd = `node "${agyHookPath}"`;
+  agyHooks['agent-coord'] = {
+    SessionStart: [{ type: 'command', command: agyCmd, timeout: 10 }],
+    PreInvocation: [{ type: 'command', command: agyCmd, timeout: 10 }],
+    PreToolUse: [{ matcher: 'edit_file|write_file|run_command', hooks: [{ type: 'command', command: agyCmd, timeout: 10 }] }],
+    PostToolUse: [{ matcher: 'edit_file|write_file', hooks: [{ type: 'command', command: agyCmd, timeout: 10 }] }],
+    Stop: [{ type: 'command', command: agyCmd, timeout: 10 }],
+  };
+  fs.writeFileSync(agyHooksPath, JSON.stringify(agyHooks, null, 2) + '\n', 'utf8');
+
+  // 3. .claude/settings.json (preserve existing settings & hooks)
+  const claudeDir = path.join(gameDir, '.claude');
+  fs.mkdirSync(claudeDir, { recursive: true });
+  const claudeSettingsPath = path.join(claudeDir, 'settings.json');
+  let claudeSettings = {};
+  if (fs.existsSync(claudeSettingsPath)) {
+    try {
+      claudeSettings = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf8')) || {};
+    } catch {
+      claudeSettings = {};
+    }
+  }
+  const claudeCmd = `node "${claudeHookPath}"`;
+  const existingHooks = claudeSettings.hooks && typeof claudeSettings.hooks === 'object' ? claudeSettings.hooks : {};
+  const upsertHookEvent = (eventName, matcher) => {
+    const list = Array.isArray(existingHooks[eventName]) ? [...existingHooks[eventName]] : [];
+    const filtered = list.filter((entry) => !JSON.stringify(entry).includes('hook-claude.mjs'));
+    const entry = matcher
+      ? { matcher, hooks: [{ type: 'command', command: claudeCmd, timeout: 10 }] }
+      : { hooks: [{ type: 'command', command: claudeCmd, timeout: 10 }] };
+    filtered.push(entry);
+    existingHooks[eventName] = filtered;
+  };
+  upsertHookEvent('SessionStart', null);
+  upsertHookEvent('UserPromptSubmit', null);
+  upsertHookEvent('PreToolUse', 'Edit|Write|MultiEdit|NotebookEdit|Bash');
+  upsertHookEvent('PostToolUse', 'Edit|Write|MultiEdit|NotebookEdit');
+  upsertHookEvent('Stop', null);
+  upsertHookEvent('SessionEnd', null);
+  claudeSettings.hooks = existingHooks;
+  fs.writeFileSync(claudeSettingsPath, JSON.stringify(claudeSettings, null, 2) + '\n', 'utf8');
+
+  console.log(`Linked game folder ${normalizePath(gameDir)} -> Morgana Engine (${normEngine}):`);
+  console.log(`  AGENTS.md:            ${agentsAction} (+ CLAUDE.md / GEMINI.md)`);
+  console.log(`  .agents/hooks.json:   updated`);
+  console.log(`  .claude/settings.json: updated`);
+}
+
 function main() {
   const { positionals, flags } = parseArgs(process.argv.slice(2));
   const cmd = positionals[0];
   if (!cmd || cmd === '--help' || cmd === 'help') {
     printUsage();
+    return;
+  }
+
+  const pkgEngineRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  if (cmd === 'link-game') {
+    const ctx = resolveGitContext(process.cwd());
+    const fallback = ctx && isMorganaEngineRoot(ctx.worktree) ? ctx.worktree : pkgEngineRoot;
+    cmdLinkGame(positionals, flags, fallback);
     return;
   }
 

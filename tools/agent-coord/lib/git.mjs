@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { normalizePath } from './store.mjs';
+import { isEngineCommitPath, normalizePath } from './store.mjs';
 
 function runGit(cwd, args) {
   return execFileSync('git', ['-C', cwd, ...args], {
@@ -111,5 +111,26 @@ export function getDiffStat(worktreePath, maxLines = 15) {
     return [...lines.slice(0, maxLines), `... (${lines.length - maxLines} more lines)`].join('\n');
   } catch {
     return '';
+  }
+}
+
+export function getDirtyEngineFiles(worktreePath) {
+  try {
+    const out = runGit(worktreePath, ['status', '--porcelain']);
+    const files = [];
+    for (const line of out.split(/\r?\n/)) {
+      if (line.length <= 3) continue;
+      let filePart = line.slice(3).trim();
+      if (filePart.includes(' -> ')) {
+        filePart = filePart.split(' -> ').pop().trim();
+      }
+      filePart = filePart.replace(/^"|"$/g, '');
+      if (isEngineCommitPath(filePart)) {
+        files.push(filePart);
+      }
+    }
+    return files;
+  } catch {
+    return [];
   }
 }

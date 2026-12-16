@@ -18,6 +18,31 @@ export const ENGINE_CODE_PREFIXES = [
   'tools/',
 ];
 
+export const ENGINE_COMMIT_PREFIXES = [
+  ...ENGINE_CODE_PREFIXES,
+  'dev-tools/',
+  'map-builder/',
+  'artgen/',
+  'game-art/',
+  'game-tests/',
+  'scripts/',
+  'wiki/',
+  'docs/',
+  '.agents/',
+  '.claude/',
+  '.github/',
+];
+
+export const ENGINE_COMMIT_FILES = new Set([
+  'AGENTS.md',
+  'CLAUDE.md',
+  'GEMINI.md',
+  'gradle.properties',
+  'build.gradle.kts',
+  'settings.gradle.kts',
+  '.mcp.json',
+]);
+
 const PRIVATE_GAME_PATTERNS = [
   /^games\/trevana-realms(?:\/|$)/i,
   /trevana/i,
@@ -297,9 +322,50 @@ export function createOrUpdateSession(coordDir, params, nowIso = new Date().toIS
     engineCodeTouched: params.engineCodeTouched ?? existing?.engineCodeTouched ?? false,
     wikiTouched: params.wikiTouched ?? existing?.wikiTouched ?? false,
     pendingReminders: params.pendingReminders ?? existing?.pendingReminders ?? [],
+    touchedEngineWorktrees: params.touchedEngineWorktrees ?? existing?.touchedEngineWorktrees ?? [],
+    engineRulesInjected: params.engineRulesInjected ?? existing?.engineRulesInjected ?? false,
   };
   writeSession(coordDir, merged);
   return merged;
+}
+
+export function isMorganaEngineRoot(dir) {
+  if (!dir) return false;
+  try {
+    return (
+      fs.existsSync(path.join(dir, 'core-domain')) &&
+      fs.existsSync(path.join(dir, 'server-app')) &&
+      fs.existsSync(path.join(dir, 'AGENTS.md'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isEngineCommitPath(relPath) {
+  if (!relPath) return false;
+  const norm = String(relPath).replace(/\\/g, '/').replace(/^\.\//, '');
+  if (norm.startsWith('games/')) return false;
+  if (ENGINE_COMMIT_FILES.has(norm)) return true;
+  return ENGINE_COMMIT_PREFIXES.some((p) => norm.startsWith(p));
+}
+
+export function recordTouchedEngineWorktree(session, worktreePath) {
+  const norm = normalizePath(worktreePath);
+  if (!norm) return session;
+  const list = Array.isArray(session.touchedEngineWorktrees) ? [...session.touchedEngineWorktrees] : [];
+  if (!list.includes(norm)) list.push(norm);
+  return { ...session, engineCodeTouched: true, touchedEngineWorktrees: list };
+}
+
+export function formatEngineRulesNotice(engineRoot) {
+  return (
+    `[morgana-engine-rules] You are editing Morgana Engine (${normalizePath(engineRoot)}) from outside the engine workspace.\n` +
+    `Key Morgana Engine mandates (see ${normalizePath(engineRoot)}/AGENTS.md):\n` +
+    `- Always Verify, Commit, and Push (Mandate #8): run .\\gradlew.bat check (and ctest for client-cpp/, or scripts/verify.ps1 -Scope changed), update wiki/log.md if engine behavior changed, then commit and push to origin before finishing.\n` +
+    `- Mirror wire changes between shared-protocol/ and client-cpp/src/protocol/.\n` +
+    `- Never commit private game files (Mandate #11: games/trevana-realms/, Trevana*, Trevena*, Fragment*).`
+  );
 }
 
 export function isProtocolBoundaryPath(relPath) {

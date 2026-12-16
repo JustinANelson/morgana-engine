@@ -6,11 +6,14 @@ import {
   checkPrivateGameStaging,
   computeFingerprint,
   createOrUpdateSession,
+  formatEngineRulesNotice,
   formatPeerContext,
   getBlockingPeers,
   getCoordDir,
   isAgentCoordCommand,
   isEngineCodePath,
+  isEngineCommitPath,
+  isMorganaEngineRoot,
   isMutatingGitCommand,
   isSharedProtocolPath,
   isWikiPath,
@@ -18,12 +21,13 @@ import {
   normalizePath,
   readMessages,
   readSession,
+  recordTouchedEngineWorktree,
   resolveGitContext,
   toRelativeRepoPath,
   truncateTask,
   writeSession,
 } from './lib/store.mjs';
-import { isWorktreeDirty } from './lib/git.mjs';
+import { getDirtyEngineFiles, isWorktreeDirty } from './lib/git.mjs';
 
 function readStdinJson() {
   const raw = fs.readFileSync(0, 'utf8');
@@ -225,7 +229,16 @@ function handlePreToolUse(payload, coordDir, ctx) {
 
 function handlePostToolUse(payload, coordDir, ctx) {
   const sessionId = `claude:${payload.session_id || 'unknown'}`;
-  const existing = readSession(coordDir, sessionId);
+  let existing = readSession(coordDir, sessionId);
+  if (!existing) {
+    existing = createOrUpdateSession(coordDir, {
+      sessionId,
+      agent: 'claude',
+      worktree: ctx.worktree,
+      branch: ctx.branch,
+      status: 'active',
+    });
+  }
   const toolName = payload.tool_name || '';
   const input = payload.tool_input || {};
 
@@ -239,24 +252,44 @@ function handlePostToolUse(payload, coordDir, ctx) {
   const relPath = toRelativeRepoPath(targetCtx.worktree, targetPath);
   if (!relPath) return {};
 
-  if (existing) {
-    let engineCodeTouched = Boolean(existing.engineCodeTouched);
-    let wikiTouched = Boolean(existing.wikiTouched);
-    if (isEngineCodePath(relPath)) engineCodeTouched = true;
-    if (isWikiPath(relPath)) wikiTouched = true;
-    writeSession(coordDir, {
-      ...existing,
-      engineCodeTouched,
-      wikiTouched,
-      updatedAt: new Date().toISOString(),
-    });
+  let engineCodeTouched = Boolean(existing.engineCodeTouched);
+  let wikiTouched = Boolean(existing.wikiTouched);
+  let touchedEngineWorktrees = Array.isArray(existing.touchedEngineWorktrees) ? [...existing.touchedEngineWorktrees] : [];
+  let engineRulesInjected = Boolean(existing.engineRulesInjected);
+  const extraNotices = [];
+
+  const isEngineRepo = isMorganaEngineRoot(targetCtx.worktree);
+  if (isEngineCodePath(relPath) || (isEngineRepo && isEngineCommitPath(relPath))) {
+    engineCodeTouched = true;
+    if (isEngineRepo) {
+      const updatedTemp = recordTouchedEngineWorktree({ ...existing, touchedEngineWorktrees }, targetCtx.worktree);
+      touchedEngineWorktrees = updatedTemp.touchedEngineWorktrees;
+    }
   }
+  if (isWikiPath(relPath)) wikiTouched = true;
 
   if (isSharedProtocolPath(relPath)) {
+    extraNotices.push('[protocol-guard] You edited shared-protocol/. Mirror wire changes in client-cpp/src/protocol/ and run ctest.');
+  }
+  if (isEngineRepo && isEngineCommitPath(relPath) && normalizePath(ctx.worktree) !== targetCtx.worktree && !engineRulesInjected) {
+    engineRulesInjected = true;
+    extraNotices.push(formatEngineRulesNotice(targetCtx.worktree));
+  }
+
+  writeSession(coordDir, {
+    ...existing,
+    engineCodeTouched,
+    wikiTouched,
+    touchedEngineWorktrees,
+    engineRulesInjected,
+    updatedAt: new Date().toISOString(),
+  });
+
+  if (extraNotices.length > 0) {
     return {
       hookSpecificOutput: {
         hookEventName: 'PostToolUse',
-        additionalContext: '[protocol-guard] You edited shared-protocol/. Mirror wire changes in client-cpp/src/protocol/ and run ctest.',
+        additionalContext: extraNotices.join('\n\n'),
       },
     };
   }
@@ -279,6 +312,24 @@ function handleStop(payload, coordDir, ctx) {
     dirty,
     status,
   });
+
+  if (!payload.stop_hook_active && existing.engineCodeTouched) {
+    const engineRoots = new Set(Array.isArray(existing.touchedEngineWorktrees) ? existing.touchedEngineWorktrees : []);
+    if (isMorganaEngineRoot(wt)) engineRoots.add(normalizePath(wt));
+    for (const root of engineRoots) {
+      const dirtyEngine = getDirtyEngineFiles(root);
+      if (dirtyEngine.length > 0) {
+        const preview = dirtyEngine.slice(0, 6).join(', ') + (dirtyEngine.length > 6 ? ', ...' : '');
+        return {
+          decision: 'block',
+          reason:
+            `[engine-commit-guard] You modified Morgana Engine files in ${root} (${preview}). ` +
+            `Per Morgana Engine AGENTS.md Mandate #8, run verification (.\\gradlew.bat check and/or ctest for client-cpp/), ` +
+            `update wiki/log.md if engine behavior changed, then commit and push to origin before finishing.`,
+        };
+      }
+    }
+  }
 
   return {};
 }
@@ -314,7 +365,14 @@ function main() {
 
   const event = payload.hook_event_name || '';
   const startDir = payload.cwd || process.cwd();
-  const ctx = resolveGitContext(startDir);
+  let ctx = resolveGitContext(startDir);
+  if (!ctx && process.env.MORGANA_ENGINE_ROOT) {
+    ctx = resolveGitContext(process.env.MORGANA_ENGINE_ROOT);
+  }
+  if (!ctx && (event === 'PreToolUse' || event === 'PostToolUse')) {
+    const targetPath = payload.tool_input?.file_path || payload.tool_input?.notebook_path || '';
+    if (targetPath) ctx = resolveGitContext(path.dirname(targetPath));
+  }
   if (!ctx) {
     process.stdout.write('{}\n');
     return;

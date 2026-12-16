@@ -2,6 +2,10 @@
 
 ## 2026-12-15
 
+* **Feature** - **Cross-workspace Morgana Engine rule injection, `Stop` commit guard, `games/AGENTS.md`, and `link-game`** ([agent coordination](/reference/agent_coordination.md)) (`tools/agent-coord`, `games`):
+  * Added `isMorganaEngineRoot`, `isEngineCommitPath`, `getDirtyEngineFiles`, and one-shot `Stop` commit guards in `hook-antigravity.mjs` and `hook-claude.mjs` so agents editing Morgana Engine from a game folder receive `[morgana-engine-rules]` and cannot silently finish with uncommitted engine changes.
+  * Added `games/AGENTS.md` (+ `CLAUDE.md`, `GEMINI.md`) and `node tools/agent-coord/cli.mjs link-game <game-dir>` to wire standalone/private game folders to Morgana Engine's rules and hooks.
+
 * **Feature** - **Parity contracts, live admin inspection, WASM smoke test, engine CI, subsystem guides, slash commands, and `agent-coord handoff`** ([agent coordination](/reference/agent_coordination.md), [agent control](/server/agent_control.md)) (`dev-tools`, `server-app`, `tools/morgana-ctl`, `tools/agent-coord`, `smoke-test`, `.github`, `.claude`):
   * Added `ParityContractTest` in `:dev-tools` enforcing `shared-protocol` ↔ `client-cpp` packet mirroring and `LuakSandbox` `world.*` ↔ `docs/API_REFERENCE.md` documentation parity (and documented 7 previously missing `world.*` bindings).
   * Added `GET /api/inspect/player`, `GET /api/inspect/map`, and `GET /api/errors` to `AdminApi` / `MorganaWorldCoordinator` and `inspect_player`, `inspect_map`, `recent_errors` to `tools/morgana-ctl`.

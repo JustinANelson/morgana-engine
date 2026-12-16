@@ -630,4 +630,191 @@ describe('agent-coord', () => {
       cleanupTemp(base);
     }
   });
+
+  test('Stop commit guard blocks uncommitted engine edits one-shot and allows when clean or games-only', () => {
+    const { base, repoDir } = makeTempRepo();
+    try {
+      // Turn repo into a Morgana Engine-shaped root
+      fs.mkdirSync(path.join(repoDir, 'core-domain', 'src'), { recursive: true });
+      fs.mkdirSync(path.join(repoDir, 'server-app', 'src'), { recursive: true });
+      fs.mkdirSync(path.join(repoDir, 'games', 'blank'), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, 'AGENTS.md'), '# Root\n', 'utf8');
+      execFileSync('git', ['add', '-A'], { cwd: repoDir, stdio: 'ignore' });
+      execFileSync('git', ['commit', '-m', 'Add engine layout'], { cwd: repoDir, stdio: 'ignore' });
+
+      // 1. Antigravity edits core-domain/src/Foo.kt and leaves it uncommitted
+      const engineFile = path.join(repoDir, 'core-domain', 'src', 'Foo.kt');
+      fs.writeFileSync(engineFile, 'class Foo\n', 'utf8');
+      runHook(AGY_HOOK, {
+        hookEventName: 'SessionStart',
+        conversationId: 'gem-guard',
+        cwd: repoDir,
+      }, repoDir);
+      runHook(AGY_HOOK, {
+        hookEventName: 'PostToolUse',
+        conversationId: 'gem-guard',
+        cwd: repoDir,
+        toolCall: { name: 'write_file', args: { Path: engineFile } },
+      }, repoDir);
+
+      // First Stop -> blocked ('continue') with engine-commit-guard
+      const agyStop1 = runHook(AGY_HOOK, {
+        hookEventName: 'Stop',
+        conversationId: 'gem-guard',
+        cwd: repoDir,
+        terminationReason: 'NO_TOOL_CALL',
+        continuationActive: false,
+      }, repoDir);
+      assert.equal(agyStop1.decision, 'continue');
+      assert.ok(agyStop1.reason.includes('engine-commit-guard'));
+
+      // Second Stop (continuationActive: true) -> allowed so it never loops
+      const agyStop2 = runHook(AGY_HOOK, {
+        hookEventName: 'Stop',
+        conversationId: 'gem-guard',
+        cwd: repoDir,
+        terminationReason: 'NO_TOOL_CALL',
+        continuationActive: true,
+      }, repoDir);
+      assert.equal(agyStop2.decision, 'allow');
+
+      // Commit the engine file -> Stop allows
+      execFileSync('git', ['add', '-A'], { cwd: repoDir, stdio: 'ignore' });
+      execFileSync('git', ['commit', '-m', 'Add Foo.kt'], { cwd: repoDir, stdio: 'ignore' });
+      const agyStopClean = runHook(AGY_HOOK, {
+        hookEventName: 'Stop',
+        conversationId: 'gem-guard',
+        cwd: repoDir,
+      }, repoDir);
+      assert.equal(agyStopClean.decision, 'allow');
+
+      // 2. Claude edits core-domain/src/Bar.kt and leaves it uncommitted
+      const engineFile2 = path.join(repoDir, 'core-domain', 'src', 'Bar.kt');
+      fs.writeFileSync(engineFile2, 'class Bar\n', 'utf8');
+      runHook(CLAUDE_HOOK, {
+        hook_event_name: 'SessionStart',
+        session_id: 'claude-guard',
+        cwd: repoDir,
+      }, repoDir);
+      runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PostToolUse',
+        session_id: 'claude-guard',
+        cwd: repoDir,
+        tool_name: 'Write',
+        tool_input: { file_path: engineFile2 },
+      }, repoDir);
+
+      const claudeStop1 = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'Stop',
+        session_id: 'claude-guard',
+        cwd: repoDir,
+        stop_hook_active: false,
+      }, repoDir);
+      assert.equal(claudeStop1.decision, 'block');
+      assert.ok(claudeStop1.reason.includes('engine-commit-guard'));
+
+      const claudeStop2 = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'Stop',
+        session_id: 'claude-guard',
+        cwd: repoDir,
+        stop_hook_active: true,
+      }, repoDir);
+      assert.deepEqual(claudeStop2, {});
+    } finally {
+      cleanupTemp(base);
+    }
+  });
+
+  test('Cross-workspace edit from a game folder injects Morgana Engine rules and triggers Stop guard', () => {
+    const { base: engineBase, repoDir: engineDir } = makeTempRepo();
+    const { base: gameBase, repoDir: gameDir } = makeTempRepo();
+    try {
+      // Setup Morgana Engine repo
+      fs.mkdirSync(path.join(engineDir, 'core-domain', 'src'), { recursive: true });
+      fs.mkdirSync(path.join(engineDir, 'server-app', 'src'), { recursive: true });
+      fs.writeFileSync(path.join(engineDir, 'AGENTS.md'), '# Engine Root\n', 'utf8');
+      execFileSync('git', ['add', '-A'], { cwd: engineDir, stdio: 'ignore' });
+      execFileSync('git', ['commit', '-m', 'Engine layout'], { cwd: engineDir, stdio: 'ignore' });
+
+      // Claude opened in gameDir edits a file inside engineDir
+      runHook(CLAUDE_HOOK, {
+        hook_event_name: 'SessionStart',
+        session_id: 'claude-ext',
+        cwd: gameDir,
+      }, gameDir);
+
+      const engineFile = path.join(engineDir, 'server-app', 'src', 'Fix.kt');
+      fs.writeFileSync(engineFile, 'class Fix\n', 'utf8');
+      const postRes = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PostToolUse',
+        session_id: 'claude-ext',
+        cwd: gameDir,
+        tool_name: 'Write',
+        tool_input: { file_path: engineFile },
+      }, gameDir);
+      assert.ok(postRes.hookSpecificOutput?.additionalContext?.includes('[morgana-engine-rules]'));
+      assert.ok(postRes.hookSpecificOutput?.additionalContext?.includes('Mandate #8'));
+
+      // Antigravity opened in gameDir edits engineDir -> queues rules for next PreInvocation
+      runHook(AGY_HOOK, {
+        hookEventName: 'SessionStart',
+        conversationId: 'gem-ext',
+        cwd: gameDir,
+      }, gameDir);
+      runHook(AGY_HOOK, {
+        hookEventName: 'PostToolUse',
+        conversationId: 'gem-ext',
+        cwd: gameDir,
+        toolCall: { name: 'write_file', args: { Path: engineFile } },
+      }, gameDir);
+      const preInv = runHook(AGY_HOOK, {
+        hookEventName: 'PreInvocation',
+        conversationId: 'gem-ext',
+        cwd: gameDir,
+        invocationNum: 1,
+      }, gameDir);
+      assert.ok(preInv.injectSteps?.[0]?.systemMessage?.systemMessage?.includes('[morgana-engine-rules]'));
+    } finally {
+      cleanupTemp(engineBase);
+      cleanupTemp(gameBase);
+    }
+  });
+
+  test('cli.mjs link-game wires AGENTS.md, CLAUDE.md, GEMINI.md, and hooks idempotently', () => {
+    const { base: engineBase, repoDir: engineDir } = makeTempRepo();
+    const gameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-game-link-'));
+    try {
+      fs.mkdirSync(path.join(engineDir, 'core-domain'), { recursive: true });
+      fs.mkdirSync(path.join(engineDir, 'server-app'), { recursive: true });
+      fs.writeFileSync(path.join(engineDir, 'AGENTS.md'), '# Engine\n', 'utf8');
+
+      // Pre-existing AGENTS.md and .claude/settings.json should be preserved
+      fs.writeFileSync(path.join(gameDir, 'AGENTS.md'), '# My Custom Game Rules\n', 'utf8');
+      fs.mkdirSync(path.join(gameDir, '.claude'), { recursive: true });
+      fs.writeFileSync(path.join(gameDir, '.claude', 'settings.json'), JSON.stringify({ customKey: 42 }), 'utf8');
+
+      runCli(['link-game', gameDir, '--engine', engineDir], engineDir);
+      // Run twice to verify idempotency
+      runCli(['link-game', gameDir, '--engine', engineDir], engineDir);
+
+      const agentsContent = fs.readFileSync(path.join(gameDir, 'AGENTS.md'), 'utf8');
+      assert.ok(agentsContent.includes('# My Custom Game Rules'));
+      assert.ok(agentsContent.includes('<!-- morgana-engine-link -->'));
+      assert.equal(agentsContent.split('<!-- morgana-engine-link -->').length - 1, 1);
+
+      assert.equal(fs.readFileSync(path.join(gameDir, 'CLAUDE.md'), 'utf8').trim(), '@AGENTS.md');
+      assert.equal(fs.readFileSync(path.join(gameDir, 'GEMINI.md'), 'utf8').trim(), '@AGENTS.md');
+
+      const agyHooks = JSON.parse(fs.readFileSync(path.join(gameDir, '.agents', 'hooks.json'), 'utf8'));
+      assert.ok(agyHooks['agent-coord']?.Stop?.[0]?.command?.includes('hook-antigravity.mjs'));
+
+      const claudeSettings = JSON.parse(fs.readFileSync(path.join(gameDir, '.claude', 'settings.json'), 'utf8'));
+      assert.equal(claudeSettings.customKey, 42);
+      assert.equal(claudeSettings.hooks.Stop.length, 1);
+      assert.ok(claudeSettings.hooks.Stop[0].hooks[0].command.includes('hook-claude.mjs'));
+    } finally {
+      cleanupTemp(engineBase);
+      cleanupTemp(gameDir);
+    }
+  });
 });

@@ -53,6 +53,9 @@ node tools/agent-coord/cli.mjs release
 
 # Prune old done/stale sessions
 node tools/agent-coord/cli.mjs prune --all-stale
+
+# Link a standalone or private game folder to Morgana Engine rules and hooks
+node tools/agent-coord/cli.mjs link-game path/to/my-game
 ```
 
 ## MCP Server
