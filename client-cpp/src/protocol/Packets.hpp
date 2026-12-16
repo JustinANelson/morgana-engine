@@ -663,6 +663,44 @@ struct LifeskillActionPacket {
     std::string branchId;
 };
 
+struct RequestRealmInfoPacket {};
+struct RequestMapResyncPacket {};
+struct SetPkModePacket { std::string mode = "PEACE"; };
+struct JumpToPacket { int targetX = 0; int targetY = 0; };
+struct TipsControlPacket { std::string action = "TOGGLE"; };
+struct ClientPluginMessagePacket {
+    std::string channel;
+    std::unordered_map<std::string, std::string> payload;
+};
+struct AdminSlashCommandPacket { std::string commandLine; };
+struct RequestAdminCatalogPacket {};
+struct AdminSaveMapPacket { nlohmann::json map = nlohmann::json::object(); };
+struct AdminSaveItemPacket { nlohmann::json item = nlohmann::json::object(); };
+struct AdminSaveNpcPacket { nlohmann::json npc = nlohmann::json::object(); };
+struct AdminSaveSpellPacket { nlohmann::json spell = nlohmann::json::object(); };
+struct AdminSaveShopPacket { nlohmann::json shop = nlohmann::json::object(); };
+struct AdminSaveResourcePacket { nlohmann::json resource = nlohmann::json::object(); };
+struct AdminSaveGamePacket { nlohmann::json game = nlohmann::json::object(); };
+struct AdminSaveActionSkillPacket { nlohmann::json skill = nlohmann::json::object(); };
+struct AdminSaveWeaponSetPacket { nlohmann::json weaponSet = nlohmann::json::object(); };
+struct AdminSetModulesPacket { std::vector<std::string> disabled; };
+struct AdminSaveClassPacket { nlohmann::json classDefinition = nlohmann::json::object(); };
+struct AdminSaveRecipePacket { nlohmann::json recipe = nlohmann::json::object(); };
+struct AdminSaveQuestPacket { nlohmann::json quest = nlohmann::json::object(); };
+struct AdminSaveEventPacket { nlohmann::json event = nlohmann::json::object(); };
+struct AdminTestEventPacket {
+    int eventId = 0;
+    nlohmann::json commands = nlohmann::json::array();
+};
+struct AdminSaveCommonEventPacket { nlohmann::json commonEvent = nlohmann::json::object(); };
+struct AdminSaveAnimationPacket { nlohmann::json animation = nlohmann::json::object(); };
+struct AdminSaveTilesetPacket { nlohmann::json tileset = nlohmann::json::object(); };
+struct AdminImportArtPacket {
+    std::string kind;
+    std::string assetId;
+    std::string pngBase64;
+};
+
 using ClientPacket = std::variant<
     AuthenticatePacket,
     ResumeSessionPacket,
@@ -715,7 +753,34 @@ using ClientPacket = std::variant<
     FuelOfflineTrainingPacket,
     ClearOfflineTrainingFuelPacket,
     ToggleAfkTrainingPacket,
-    LifeskillActionPacket
+    LifeskillActionPacket,
+    RequestRealmInfoPacket,
+    RequestMapResyncPacket,
+    SetPkModePacket,
+    JumpToPacket,
+    TipsControlPacket,
+    ClientPluginMessagePacket,
+    AdminSlashCommandPacket,
+    RequestAdminCatalogPacket,
+    AdminSaveMapPacket,
+    AdminSaveItemPacket,
+    AdminSaveNpcPacket,
+    AdminSaveSpellPacket,
+    AdminSaveShopPacket,
+    AdminSaveResourcePacket,
+    AdminSaveGamePacket,
+    AdminSaveActionSkillPacket,
+    AdminSaveWeaponSetPacket,
+    AdminSetModulesPacket,
+    AdminSaveClassPacket,
+    AdminSaveRecipePacket,
+    AdminSaveQuestPacket,
+    AdminSaveEventPacket,
+    AdminTestEventPacket,
+    AdminSaveCommonEventPacket,
+    AdminSaveAnimationPacket,
+    AdminSaveTilesetPacket,
+    AdminImportArtPacket
 >;
 
 // ---- Server Packets ----
@@ -1070,6 +1135,17 @@ struct OfflineTrainingReportPacket {
     int remainingFuelSeconds = 0;
 };
 
+struct RealmInfoPacket {
+    std::string gameId;
+    std::string gameName;
+    std::vector<RealmClassSummary> classes;
+};
+
+struct ServerPluginMessagePacket {
+    std::string channel;
+    std::unordered_map<std::string, std::string> payload;
+};
+
 struct UnknownServerPacket {
     std::string rawType;
     std::string rawPayload;
@@ -1129,6 +1205,8 @@ using ServerPacket = std::variant<
     PluginWindowClosePacket,
     ShowPicturePacket,
     OfflineTrainingReportPacket,
+    RealmInfoPacket,
+    ServerPluginMessagePacket,
     UnknownServerPacket
 >;
 

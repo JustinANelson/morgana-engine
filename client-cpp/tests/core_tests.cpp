@@ -2624,6 +2624,68 @@ static void testMultiGameNeutrality() {
     }
 }
 
+static void testMirroredAdminAndUtilityPackets() {
+    {
+        const auto s = protocol::encodeClientJson(protocol::RequestRealmInfoPacket{});
+        assert(nlohmann::json::parse(s).at("pkt") == "c_realm_info");
+    }
+    {
+        const auto s = protocol::encodeClientJson(protocol::RequestMapResyncPacket{});
+        assert(nlohmann::json::parse(s).at("pkt") == "c_map_resync");
+    }
+    {
+        const auto s = protocol::encodeClientJson(protocol::SetPkModePacket{"SPAR"});
+        const auto j = nlohmann::json::parse(s);
+        assert(j.at("pkt") == "c_set_pk_mode" && j.at("mode") == "SPAR");
+    }
+    {
+        const auto s = protocol::encodeClientJson(protocol::JumpToPacket{12, 34});
+        const auto j = nlohmann::json::parse(s);
+        assert(j.at("pkt") == "c_jump_to" && j.at("targetX") == 12 && j.at("targetY") == 34);
+    }
+    {
+        const auto s = protocol::encodeClientJson(protocol::TipsControlPacket{"RESET"});
+        const auto j = nlohmann::json::parse(s);
+        assert(j.at("pkt") == "c_tips" && j.at("action") == "RESET");
+    }
+    {
+        const auto s = protocol::encodeClientJson(protocol::ClientPluginMessagePacket{"demo:ping", {{"k", "v"}}});
+        const auto j = nlohmann::json::parse(s);
+        assert(j.at("pkt") == "c_plugin_msg" && j.at("channel") == "demo:ping" && j.at("payload").at("k") == "v");
+    }
+    {
+        const auto s = protocol::encodeClientJson(protocol::AdminSlashCommandPacket{"/heal"});
+        const auto j = nlohmann::json::parse(s);
+        assert(j.at("pkt") == "c_admin_cmd" && j.at("commandLine") == "/heal");
+    }
+    {
+        const auto s = protocol::encodeClientJson(protocol::RequestAdminCatalogPacket{});
+        assert(nlohmann::json::parse(s).at("pkt") == "c_admin_req_catalog");
+    }
+    {
+        const auto s = protocol::encodeClientJson(protocol::AdminSetModulesPacket{{"trading", "guilds"}});
+        const auto j = nlohmann::json::parse(s);
+        assert(j.at("pkt") == "c_admin_set_modules" && j.at("disabled").size() == 2);
+    }
+    {
+        const auto s = protocol::encodeClientJson(protocol::AdminImportArtPacket{"ITEM", "1", "AAAA"});
+        const auto j = nlohmann::json::parse(s);
+        assert(j.at("pkt") == "c_admin_import_art" && j.at("kind") == "ITEM" && j.at("assetId") == "1");
+    }
+    {
+        const auto pkt = protocol::decodeServerJson(R"({"pkt":"s_realm_info","gameId":"blank","gameName":"Blank","classes":[{"id":1,"name":"Hero","description":"Desc","spriteId":1}]})");
+        assert(std::holds_alternative<protocol::RealmInfoPacket>(pkt));
+        const auto& r = std::get<protocol::RealmInfoPacket>(pkt);
+        assert(r.gameId == "blank" && r.classes.size() == 1 && r.classes[0].name == "Hero");
+    }
+    {
+        const auto pkt = protocol::decodeServerJson(R"({"pkt":"s_plugin_msg","channel":"p:hi","payload":{"msg":"ok"}})");
+        assert(std::holds_alternative<protocol::ServerPluginMessagePacket>(pkt));
+        const auto& m = std::get<protocol::ServerPluginMessagePacket>(pkt);
+        assert(m.channel == "p:hi" && m.payload.at("msg") == "ok");
+    }
+}
+
 int main() {
     testWorldZoom();
     testTouchControlsLayout();
@@ -2662,6 +2724,7 @@ int main() {
     testMapSavePreservesAttributesAndMetadata();
     testWorldObjectSprites();
     testMultiGameNeutrality();
+    testMirroredAdminAndUtilityPackets();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

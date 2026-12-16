@@ -68,6 +68,96 @@ enum class ClientScreen {
     AUTH_FAILED
 };
 
+static const char* screenName(ClientScreen s) {
+    switch (s) {
+        case ClientScreen::LOGIN: return "LOGIN";
+        case ClientScreen::CONNECTING: return "CONNECTING";
+        case ClientScreen::CHARACTER_SELECT: return "CHARACTER_SELECT";
+        case ClientScreen::IN_WORLD: return "IN_WORLD";
+        case ClientScreen::AUTH_FAILED: return "AUTH_FAILED";
+    }
+    return "UNKNOWN";
+}
+
+static std::uint32_t pngCrc32(const std::uint8_t* data, std::size_t len) {
+    std::uint32_t crc = 0xFFFFFFFFu;
+    for (std::size_t i = 0; i < len; ++i) {
+        crc ^= data[i];
+        for (int b = 0; b < 8; ++b) {
+            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
+        }
+    }
+    return ~crc;
+}
+
+static void appendBe32(std::vector<std::uint8_t>& out, std::uint32_t v) {
+    out.push_back(static_cast<std::uint8_t>((v >> 24) & 0xFF));
+    out.push_back(static_cast<std::uint8_t>((v >> 16) & 0xFF));
+    out.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFF));
+    out.push_back(static_cast<std::uint8_t>(v & 0xFF));
+}
+
+static void appendPngChunk(std::vector<std::uint8_t>& out, const char* type, const std::vector<std::uint8_t>& data) {
+    appendBe32(out, static_cast<std::uint32_t>(data.size()));
+    const std::size_t typePos = out.size();
+    for (int i = 0; i < 4; ++i) out.push_back(static_cast<std::uint8_t>(type[i]));
+    out.insert(out.end(), data.begin(), data.end());
+    appendBe32(out, pngCrc32(out.data() + typePos, 4 + data.size()));
+}
+
+static bool writeUncompressedRgbaPng(const std::string& path, int w, int h, const std::uint8_t* rgba, int pitch) {
+    if (w <= 0 || h <= 0 || !rgba) return false;
+    std::vector<std::uint8_t> raw;
+    const std::size_t rowBytes = 1 + static_cast<std::size_t>(w) * 4;
+    raw.reserve(rowBytes * static_cast<std::size_t>(h));
+    for (int y = 0; y < h; ++y) {
+        raw.push_back(0); // filter: None
+        const std::uint8_t* row = rgba + static_cast<std::size_t>(y) * static_cast<std::size_t>(pitch);
+        raw.insert(raw.end(), row, row + static_cast<std::size_t>(w) * 4);
+    }
+    // zlib wrapper with uncompressed DEFLATE blocks (max 65535 bytes per block)
+    std::vector<std::uint8_t> z;
+    z.push_back(0x78);
+    z.push_back(0x01);
+    std::size_t off = 0;
+    while (off < raw.size()) {
+        const std::size_t chunk = std::min<std::size_t>(65535, raw.size() - off);
+        const bool last = (off + chunk == raw.size());
+        z.push_back(last ? 0x01 : 0x00);
+        z.push_back(static_cast<std::uint8_t>(chunk & 0xFF));
+        z.push_back(static_cast<std::uint8_t>((chunk >> 8) & 0xFF));
+        const std::uint16_t nlen = static_cast<std::uint16_t>(~chunk);
+        z.push_back(static_cast<std::uint8_t>(nlen & 0xFF));
+        z.push_back(static_cast<std::uint8_t>((nlen >> 8) & 0xFF));
+        z.insert(z.end(), raw.begin() + static_cast<std::ptrdiff_t>(off), raw.begin() + static_cast<std::ptrdiff_t>(off + chunk));
+        off += chunk;
+    }
+    std::uint32_t s1 = 1, s2 = 0;
+    for (std::uint8_t b : raw) {
+        s1 = (s1 + b) % 65521u;
+        s2 = (s2 + s1) % 65521u;
+    }
+    appendBe32(z, (s2 << 16) | s1);
+
+    std::vector<std::uint8_t> png = {137, 80, 78, 71, 13, 10, 26, 10};
+    std::vector<std::uint8_t> ihdr;
+    appendBe32(ihdr, static_cast<std::uint32_t>(w));
+    appendBe32(ihdr, static_cast<std::uint32_t>(h));
+    ihdr.push_back(8); // bit depth
+    ihdr.push_back(6); // RGBA
+    ihdr.push_back(0);
+    ihdr.push_back(0);
+    ihdr.push_back(0);
+    appendPngChunk(png, "IHDR", ihdr);
+    appendPngChunk(png, "IDAT", z);
+    appendPngChunk(png, "IEND", {});
+
+    std::ofstream out(path, std::ios::binary);
+    if (!out.is_open()) return false;
+    out.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+    return out.good();
+}
+
 static std::string formatMapPath(const std::string& gameDir, int mapId) {
     std::ostringstream ss;
     ss << gameDir << "/data/maps/map_" << std::setw(3) << std::setfill('0') << mapId << ".json";
@@ -574,6 +664,198 @@ struct AppContext {
     int moveSeq = 0;
     std::vector<std::string> inbox;
     bool running = true;
+
+    // CLI automation & developer debug overlay (F3 / F4)
+    int exitAfterFrames = 0;
+    int frameCount = 0;
+    std::string screenshotPath;
+    std::string dumpStatePath;
+    bool captureWritten = false;
+    bool debugOverlay = false;
+    bool debugBounds = false;
+    float fpsSmoothed = 60.0f;
+    float lastFrameMs = 16.6f;
+    std::deque<std::string> recentPackets;
+
+    void recordPacket(const char* dir, const std::string& rawJson) {
+        std::string pktType = "unknown";
+        try {
+            const auto j = nlohmann::json::parse(rawJson);
+            if (j.is_object() && j.contains("pkt") && j["pkt"].is_string()) {
+                pktType = j["pkt"].get<std::string>();
+            }
+        } catch (...) {
+        }
+        recentPackets.push_back(std::string(dir) + " " + pktType + " (" + std::to_string(rawJson.size()) + "B)");
+        while (recentPackets.size() > 12) recentPackets.pop_front();
+    }
+
+    void writeStateDump() const {
+        if (dumpStatePath.empty()) return;
+        int sw = 0, sh = 0;
+        if (window) SDL_GetWindowSize(window, &sw, &sh);
+        nlohmann::json j = {
+            {"screen", screenName(screen)},
+            {"windowWidth", sw},
+            {"windowHeight", sh},
+            {"online", online},
+            {"connected", ws.isConnected()},
+            {"host", connectHost},
+            {"port", connectPort},
+            {"gameId", game.id},
+            {"gameName", game.name},
+            {"mapId", map.id},
+            {"mapName", map.name},
+            {"localTileX", localTileX},
+            {"localTileY", localTileY},
+            {"playerCount", worldState.players.size()},
+            {"npcCount", worldState.npcs.size()},
+            {"worldObjectCount", worldState.worldObjects.size()},
+            {"groundItemCount", worldState.groundItems.size()},
+            {"fps", fpsSmoothed},
+            {"frameMs", lastFrameMs},
+            {"frameCount", frameCount},
+            {"statusBanner", statusBanner}
+        };
+        std::ofstream out(dumpStatePath);
+        if (out.is_open()) out << j.dump(2) << "\n";
+    }
+
+    void writeScreenshot() const {
+        if (screenshotPath.empty() || !renderer) return;
+        SDL_Surface* raw = SDL_RenderReadPixels(renderer, nullptr);
+        if (!raw) {
+            std::cerr << "[screenshot] SDL_RenderReadPixels failed: " << SDL_GetError() << "\n";
+            return;
+        }
+        bool ok = false;
+        const bool isPng = screenshotPath.size() >= 4 &&
+            (screenshotPath.substr(screenshotPath.size() - 4) == ".png" ||
+             screenshotPath.substr(screenshotPath.size() - 4) == ".PNG");
+        if (isPng) {
+            SDL_Surface* rgba = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32);
+            if (rgba) {
+                ok = writeUncompressedRgbaPng(
+                    screenshotPath, rgba->w, rgba->h,
+                    static_cast<const std::uint8_t*>(rgba->pixels), rgba->pitch
+                );
+                SDL_DestroySurface(rgba);
+            }
+        } else {
+            ok = SDL_SaveBMP(raw, screenshotPath.c_str());
+        }
+        SDL_DestroySurface(raw);
+        if (!ok) {
+            std::cerr << "[screenshot] failed to write " << screenshotPath << "\n";
+        }
+    }
+
+    void drawDebugBoundsOverlay(int sw, int sh) const {
+        if (!debugBounds || screen != ClientScreen::IN_WORLD || map.width <= 0 || map.height <= 0 || !window) return;
+        const float density = SDL_GetWindowDisplayScale(window);
+        const float scale = core::WorldZoom::resolveScale(zoomSetting, sw, sh, density, map.width, map.height, map.tileSize);
+        const float ts = static_cast<float>(std::max(1, map.tileSize));
+        const float vw = static_cast<float>(sw) / scale;
+        const float vh = static_cast<float>(sh) / scale;
+        const float mapW = map.width * ts;
+        const float mapH = map.height * ts;
+        const float padX = vw * 0.30f;
+        const float padY = vh * 0.30f;
+        const float minCx = -padX, maxCx = mapW - vw + padX;
+        const float minCy = -padY, maxCy = mapH - vh + padY;
+        const float cx = (minCx >= maxCx) ? (mapW - vw) * 0.5f : std::clamp((camTileX + 0.5f) * ts - vw * 0.5f, minCx, maxCx);
+        const float cy = (minCy >= maxCy) ? (mapH - vh) * 0.5f : std::clamp((camTileY + 0.5f) * ts - vh * 0.5f, minCy, maxCy);
+
+        const int x0 = std::max(0, static_cast<int>(std::floor(cx / ts)));
+        const int y0 = std::max(0, static_cast<int>(std::floor(cy / ts)));
+        const int x1 = std::min(map.width - 1, static_cast<int>(std::ceil((cx + vw) / ts)));
+        const int y1 = std::min(map.height - 1, static_cast<int>(std::ceil((cy + vh) / ts)));
+
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        for (int ty = y0; ty <= y1; ++ty) {
+            for (int tx = x0; tx <= x1; ++tx) {
+                const auto* t = map.cellAt(tx, ty);
+                if (!t) continue;
+                if (t->blocked) {
+                    SDL_SetRenderDrawColor(renderer, 240, 65, 65, 130);
+                    SDL_FRect r{(tx * ts - cx) * scale, (ty * ts - cy) * scale, ts * scale, ts * scale};
+                    SDL_RenderRect(renderer, &r);
+                } else if (t->isWarp || !t->attributes.empty()) {
+                    SDL_SetRenderDrawColor(renderer, 56, 210, 245, 140);
+                    SDL_FRect r{(tx * ts - cx) * scale, (ty * ts - cy) * scale, ts * scale, ts * scale};
+                    SDL_RenderRect(renderer, &r);
+                }
+            }
+        }
+        SDL_SetRenderDrawColor(renderer, 250, 215, 60, 190);
+        for (const auto& [_, npc] : worldState.npcs) {
+            SDL_FRect r{(npc.targetX * ts - cx) * scale, (npc.targetY * ts - cy) * scale, ts * scale, ts * scale};
+            SDL_RenderRect(renderer, &r);
+        }
+        SDL_SetRenderDrawColor(renderer, 80, 255, 140, 210);
+        SDL_FRect pr{(localTileX * ts - cx) * scale, (localTileY * ts - cy) * scale, ts * scale, ts * scale};
+        SDL_RenderRect(renderer, &pr);
+    }
+
+    void drawDebugOverlayPanel(int sw, int sh) const {
+        if (!debugOverlay) return;
+        std::vector<std::string> lines;
+        {
+            std::ostringstream ss;
+            ss << std::fixed << std::setprecision(1) << "FPS: " << fpsSmoothed << " (" << lastFrameMs << " ms)  Win: " << sw << "x" << sh;
+            lines.push_back(ss.str());
+        }
+        lines.push_back(std::string("Screen: ") + screenName(screen) + "  Online: " + (ws.isConnected() ? "yes" : "no"));
+        {
+            std::ostringstream ss;
+            ss << "Map " << map.id << " (" << map.name << ")  Pos: (" << std::fixed << std::setprecision(1) << localTileX << ", " << localTileY << ")";
+            lines.push_back(ss.str());
+        }
+        if (hasMousePos && screen == ClientScreen::IN_WORLD) {
+            float wx = 0.0f, wy = 0.0f;
+            if (screenToWorldPx(lastMouseX, lastMouseY, sw, sh, wx, wy)) {
+                const float ts = static_cast<float>(std::max(1, map.tileSize));
+                const int tx = static_cast<int>(std::floor(wx / ts));
+                const int ty = static_cast<int>(std::floor(wy / ts));
+                std::string attr = "OOB";
+                if (const auto* cell = map.cellAt(tx, ty)) {
+                    attr = cell->blocked ? "BLOCKED"
+                         : cell->isWarp ? "WARP"
+                         : !cell->attributes.empty() ? cell->attributes.front().value("_type", "ATTR")
+                         : "OPEN";
+                }
+                lines.push_back("Cursor Tile: (" + std::to_string(tx) + ", " + std::to_string(ty) + ") [" + attr + "]");
+            }
+        }
+        lines.push_back(
+            "Entities: P=" + std::to_string(worldState.players.size()) +
+            " N=" + std::to_string(worldState.npcs.size()) +
+            " O=" + std::to_string(worldState.worldObjects.size()) +
+            " G=" + std::to_string(worldState.groundItems.size())
+        );
+        lines.push_back("Recent Packets:");
+        const std::size_t startIdx = recentPackets.size() > 6 ? recentPackets.size() - 6 : 0;
+        for (std::size_t i = startIdx; i < recentPackets.size(); ++i) {
+            lines.push_back("  " + recentPackets[i]);
+        }
+        lines.push_back("[F3] Debug  [F4] Bounds (" + std::string(debugBounds ? "ON" : "OFF") + ")");
+
+        float maxW = 240.0f;
+        for (const auto& l : lines) maxW = std::max(maxW, measureUiText(l) + 20.0f);
+        const float boxH = 12.0f + static_cast<float>(lines.size()) * 15.0f;
+        SDL_FRect bg{10.0f, 10.0f, maxW, boxH};
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 10, 14, 24, 215);
+        SDL_RenderFillRect(renderer, &bg);
+        SDL_SetRenderDrawColor(renderer, 70, 160, 235, 220);
+        SDL_RenderRect(renderer, &bg);
+        float y = 16.0f;
+        for (const auto& l : lines) {
+            SDL_SetRenderDrawColor(renderer, 225, 238, 255, 255);
+            drawScaledDebugText(renderer, 18.0f, y, 1.0f, l);
+            y += 15.0f;
+        }
+    }
 
     void clearPreview() {
         if (previewTex) {
@@ -2736,20 +3018,29 @@ struct AppContext {
 
     void tick() {
         const std::uint64_t nowMs = SDL_GetTicks();
-        const float dt = std::min(0.05f, static_cast<float>(nowMs - lastMs) / 1000.0f);
+        const float rawMs = static_cast<float>(nowMs - lastMs);
+        if (rawMs > 0.0f && rawMs < 1000.0f) {
+            lastFrameMs = rawMs;
+            const float instFps = 1000.0f / rawMs;
+            fpsSmoothed = fpsSmoothed * 0.9f + instFps * 0.1f;
+        }
+        const float dt = std::min(0.05f, rawMs / 1000.0f);
         lastMs = nowMs;
 
         if (online) pumpAssets();
         if (online && ws.isActive()) {
             if (ws.isConnected() && nowMs - lastPingSentMs >= 5000) {
                 lastPingSentMs = nowMs;
-                ws.sendText(protocol::encodeClientJson(protocol::PingPacket{static_cast<long long>(nowMs)}));
+                const auto pingJson = protocol::encodeClientJson(protocol::PingPacket{static_cast<long long>(nowMs)});
+                recordPacket("->", pingJson);
+                ws.sendText(pingJson);
                 watchdog.onPingSent(nowMs);
             }
 
             inbox.clear();
             ws.pollMessages(inbox);
             for (const auto& raw : inbox) {
+                recordPacket("<-", raw);
                 try {
                     const auto pkt = protocol::decodeServerJson(raw);
                     if (std::holds_alternative<protocol::AuthResultPacket>(pkt)) {
@@ -5654,6 +5945,12 @@ struct AppContext {
 #ifndef __EMSCRIPTEN__
                     SDL_SetWindowRelativeMouseMode(window, actionCamEnabled);
 #endif
+                }
+                if (ev.key.key == SDLK_F3 && !chatOpen && !worldState.activeTextInput.has_value()) {
+                    debugOverlay = !debugOverlay;
+                }
+                if (ev.key.key == SDLK_F4 && !chatOpen && !worldState.activeTextInput.has_value()) {
+                    debugBounds = !debugBounds;
                 }
                 if (ev.key.key == SDLK_F1 && !chatOpen && !worldState.activeTextInput.has_value()) {
                     editorMode = !editorMode;
@@ -11686,6 +11983,15 @@ struct AppContext {
         if (crtOverlay && !reducedMotion) {
             render::drawCrtOverlay(renderer, static_cast<float>(sw), static_cast<float>(sh), nowMs);
         }
+        drawDebugBoundsOverlay(sw, sh);
+        drawDebugOverlayPanel(sw, sh);
+        frameCount++;
+        if (exitAfterFrames > 0 && frameCount >= exitAfterFrames && !captureWritten) {
+            writeScreenshot();
+            writeStateDump();
+            captureWritten = true;
+            running = false;
+        }
         SDL_RenderPresent(renderer);
     }
 
@@ -12284,7 +12590,11 @@ int main(int argc, char* argv[]) {
     bool useTls = false;
     std::string username = "Admin";
     std::string password = "password";
+    std::string ticket;
     std::string preferredChar;
+    int exitAfterFrames = 0;
+    std::string screenshotPath;
+    std::string dumpStatePath;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -12294,9 +12604,13 @@ int main(int argc, char* argv[]) {
         else if (arg == "--tls") useTls = true;
         else if (arg == "--user" && i + 1 < argc) username = argv[++i];
         else if (arg == "--pass" && i + 1 < argc) password = argv[++i];
+        else if (arg == "--ticket" && i + 1 < argc) ticket = argv[++i];
         else if (arg == "--char" && i + 1 < argc) preferredChar = argv[++i];
         else if (arg == "--smoke") smoke = true;
         else if (arg == "--cache" && i + 1 < argc) cacheDir = argv[++i];
+        else if (arg == "--exit-after-frames" && i + 1 < argc) exitAfterFrames = std::atoi(argv[++i]);
+        else if (arg == "--screenshot" && i + 1 < argc) screenshotPath = argv[++i];
+        else if (arg == "--dump-state" && i + 1 < argc) dumpStatePath = argv[++i];
     }
 
     if (smoke) return runSmokeCheck(gameDir, mapId);
@@ -12331,6 +12645,9 @@ int main(int argc, char* argv[]) {
     ctx->username = username;
     ctx->preferredChar = preferredChar;
     ctx->newCharName = preferredChar.empty() ? username : preferredChar;
+    ctx->exitAfterFrames = exitAfterFrames;
+    ctx->screenshotPath = screenshotPath;
+    ctx->dumpStatePath = dumpStatePath;
 #ifdef __ANDROID__
     ctx->touchControlsVisible = true;
     ctx->touchSeen = true;
@@ -12360,9 +12677,13 @@ int main(int argc, char* argv[]) {
             ctx->connectPort = port;
             ctx->connectTls = useTls;
             ctx->screen = ClientScreen::CONNECTING;
-            ctx->statusBanner = "Authenticating as " + username + "...";
+            ctx->statusBanner = ticket.empty() ? ("Authenticating as " + username + "...") : "Authenticating with ticket...";
             std::cout << "[net] connected to " << host << ":" << port << "\n";
-            ctx->ws.sendText(protocol::encodeClientJson(protocol::AuthenticatePacket{username, password}));
+            if (!ticket.empty()) {
+                ctx->ws.sendText(protocol::encodeClientJson(protocol::ResumeSessionPacket{ticket}));
+            } else {
+                ctx->ws.sendText(protocol::encodeClientJson(protocol::AuthenticatePacket{username, password}));
+            }
         } else {
             ctx->online = true;
             ctx->screen = ClientScreen::AUTH_FAILED;

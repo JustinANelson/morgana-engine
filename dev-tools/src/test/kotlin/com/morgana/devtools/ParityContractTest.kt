@@ -17,38 +17,10 @@ class ParityContractTest {
 
     /**
      * Legacy / F1-editor packets in `Packets.kt` not yet mirrored in `client-cpp/src/protocol/`.
-     * This set may only shrink: adding a new unmirrored packet fails the test, and implementing
-     * one of these in `client-cpp` requires removing it from this set.
+     * All protocol packets are now mirrored in C++; keep this empty so any new Kotlin packet must
+     * be mirrored immediately.
      */
-    private val knownUnmirroredPackets: Set<String> = setOf(
-        "c_realm_info", "s_realm_info",
-        "c_map_resync",
-        "c_set_pk_mode",
-        "c_jump_to",
-        "c_tips",
-        "c_plugin_msg", "s_plugin_msg",
-        "c_admin_cmd",
-        "c_admin_req_catalog",
-        "c_admin_save_map",
-        "c_admin_save_item",
-        "c_admin_save_npc",
-        "c_admin_save_spell",
-        "c_admin_save_shop",
-        "c_admin_save_resource",
-        "c_admin_save_game",
-        "c_admin_save_action_skill",
-        "c_admin_save_weapon_set",
-        "c_admin_set_modules",
-        "c_admin_save_class",
-        "c_admin_save_recipe",
-        "c_admin_save_quest",
-        "c_admin_save_event",
-        "c_admin_test_event",
-        "c_admin_save_common_event",
-        "c_admin_save_animation",
-        "c_admin_save_tileset",
-        "c_admin_import_art"
-    )
+    private val knownUnmirroredPackets: Set<String> = emptySet()
 
     @Test
     fun `shared-protocol packets are mirrored in client-cpp`() {

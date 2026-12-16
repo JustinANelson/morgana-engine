@@ -392,6 +392,60 @@ std::string encodeClientJson(const ClientPacket& packet) {
             return {{"pkt", "c_training_afk"}, {"active", p.active}};
         } else if constexpr (std::is_same_v<T, LifeskillActionPacket>) {
             return {{"pkt", "c_lifeskill_action"}, {"action", p.action}, {"branchId", p.branchId}};
+        } else if constexpr (std::is_same_v<T, RequestRealmInfoPacket>) {
+            return {{"pkt", "c_realm_info"}};
+        } else if constexpr (std::is_same_v<T, RequestMapResyncPacket>) {
+            return {{"pkt", "c_map_resync"}};
+        } else if constexpr (std::is_same_v<T, SetPkModePacket>) {
+            return {{"pkt", "c_set_pk_mode"}, {"mode", p.mode}};
+        } else if constexpr (std::is_same_v<T, JumpToPacket>) {
+            return {{"pkt", "c_jump_to"}, {"targetX", p.targetX}, {"targetY", p.targetY}};
+        } else if constexpr (std::is_same_v<T, TipsControlPacket>) {
+            return {{"pkt", "c_tips"}, {"action", p.action}};
+        } else if constexpr (std::is_same_v<T, ClientPluginMessagePacket>) {
+            return {{"pkt", "c_plugin_msg"}, {"channel", p.channel}, {"payload", p.payload}};
+        } else if constexpr (std::is_same_v<T, AdminSlashCommandPacket>) {
+            return {{"pkt", "c_admin_cmd"}, {"commandLine", p.commandLine}};
+        } else if constexpr (std::is_same_v<T, RequestAdminCatalogPacket>) {
+            return {{"pkt", "c_admin_req_catalog"}};
+        } else if constexpr (std::is_same_v<T, AdminSaveMapPacket>) {
+            return {{"pkt", "c_admin_save_map"}, {"map", p.map}};
+        } else if constexpr (std::is_same_v<T, AdminSaveItemPacket>) {
+            return {{"pkt", "c_admin_save_item"}, {"item", p.item}};
+        } else if constexpr (std::is_same_v<T, AdminSaveNpcPacket>) {
+            return {{"pkt", "c_admin_save_npc"}, {"npc", p.npc}};
+        } else if constexpr (std::is_same_v<T, AdminSaveSpellPacket>) {
+            return {{"pkt", "c_admin_save_spell"}, {"spell", p.spell}};
+        } else if constexpr (std::is_same_v<T, AdminSaveShopPacket>) {
+            return {{"pkt", "c_admin_save_shop"}, {"shop", p.shop}};
+        } else if constexpr (std::is_same_v<T, AdminSaveResourcePacket>) {
+            return {{"pkt", "c_admin_save_resource"}, {"resource", p.resource}};
+        } else if constexpr (std::is_same_v<T, AdminSaveGamePacket>) {
+            return {{"pkt", "c_admin_save_game"}, {"game", p.game}};
+        } else if constexpr (std::is_same_v<T, AdminSaveActionSkillPacket>) {
+            return {{"pkt", "c_admin_save_action_skill"}, {"skill", p.skill}};
+        } else if constexpr (std::is_same_v<T, AdminSaveWeaponSetPacket>) {
+            return {{"pkt", "c_admin_save_weapon_set"}, {"weaponSet", p.weaponSet}};
+        } else if constexpr (std::is_same_v<T, AdminSetModulesPacket>) {
+            return {{"pkt", "c_admin_set_modules"}, {"disabled", p.disabled}};
+        } else if constexpr (std::is_same_v<T, AdminSaveClassPacket>) {
+            return {{"pkt", "c_admin_save_class"}, {"classDefinition", p.classDefinition}};
+        } else if constexpr (std::is_same_v<T, AdminSaveRecipePacket>) {
+            return {{"pkt", "c_admin_save_recipe"}, {"recipe", p.recipe}};
+        } else if constexpr (std::is_same_v<T, AdminSaveQuestPacket>) {
+            return {{"pkt", "c_admin_save_quest"}, {"quest", p.quest}};
+        } else if constexpr (std::is_same_v<T, AdminSaveEventPacket>) {
+            return {{"pkt", "c_admin_save_event"}, {"event", p.event}};
+        } else if constexpr (std::is_same_v<T, AdminTestEventPacket>) {
+            return {{"pkt", "c_admin_test_event"}, {"eventId", p.eventId}, {"commands", p.commands}};
+        } else if constexpr (std::is_same_v<T, AdminSaveCommonEventPacket>) {
+            return {{"pkt", "c_admin_save_common_event"}, {"commonEvent", p.commonEvent}};
+        } else if constexpr (std::is_same_v<T, AdminSaveAnimationPacket>) {
+            return {{"pkt", "c_admin_save_animation"}, {"animation", p.animation}};
+        } else if constexpr (std::is_same_v<T, AdminSaveTilesetPacket>) {
+            return {{"pkt", "c_admin_save_tileset"}, {"tileset", p.tileset}};
+        } else if constexpr (std::is_same_v<T, AdminImportArtPacket>) {
+            return {{"pkt", "c_admin_import_art"}, {"kind", p.kind}, {"assetId", p.assetId}, {"pngBase64", p.pngBase64}};
         } else {
             return {{"pkt", "c_ping"}, {"clientTimestampMs", p.clientTimestampMs}};
         }
@@ -1468,6 +1522,32 @@ ServerPacket decodeServerJson(const std::string& payload) {
         p.startLevel = j.value("startLevel", 0);
         p.endLevel = j.value("endLevel", 0);
         p.remainingFuelSeconds = j.value("remainingFuelSeconds", 0);
+        return p;
+    }
+    if (pkt == "s_realm_info") {
+        RealmInfoPacket p;
+        p.gameId = j.value("gameId", "");
+        p.gameName = j.value("gameName", "");
+        if (j.contains("classes") && j["classes"].is_array()) {
+            for (const auto& cl : j["classes"]) {
+                p.classes.push_back(RealmClassSummary{
+                    cl.value("id", 1),
+                    cl.value("name", ""),
+                    cl.value("description", ""),
+                    cl.value("spriteId", 1)
+                });
+            }
+        }
+        return p;
+    }
+    if (pkt == "s_plugin_msg") {
+        ServerPluginMessagePacket p;
+        p.channel = j.value("channel", "");
+        if (j.contains("payload") && j["payload"].is_object()) {
+            for (const auto& [k, v] : j["payload"].items()) {
+                if (v.is_string()) p.payload[k] = v.get<std::string>();
+            }
+        }
         return p;
     }
     return UnknownServerPacket{pkt, payload};
