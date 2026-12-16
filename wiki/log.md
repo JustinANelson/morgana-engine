@@ -2,6 +2,10 @@
 
 ## 2026-12-15
 
+* **Feature** - **Gathering sweet-spot tuning and live hot-reload for safe `game.json` sections** ([hot reload](/content/hot_reload.md), [hardcoded constants](/issues/hardcoded_gameplay_constants.md)) (`core-domain`, `server-app`):
+  * Moved gathering sweet-spot window (`gatherSweetSpotTicks`, default 6), power bonus (`gatherSweetSpotPowerBonus`, default 1), and XP percentage (`gatherSweetSpotXpPercent`, default 150) into `GameplayTuning` (`game.json` `tuning`) with validated bounds in `GameDefinitionValidator`.
+  * Added `WorldSimulation.hotSwapGameRules` and `MorganaWorldCoordinator.isLiveSwappableGameChange` so runtime-safe `game.json` edits (`tuning`, `farming`, `worldObjects`, `hud`, `ui`, `name`, `description`) hot-swap live without `restartRequired`. Tests: `TuningTest`, `Phase11ContentReloadTest`.
+
 * **Feature** - **No-Code Browser Content Studio & `/api/game-json` endpoint** ([agent control](/server/agent_control.md), [F1 editor authoring gaps](/issues/f1_editor_authoring_gaps.md)) (`server-app`, `tools/morgana-ctl`):
   * Added `GET/PUT /api/game-json` to `AdminApi` / `MorganaWorldCoordinator` (validating via `GameDefinitionLoader.compile` and saving atomically) and exposed `get_game_json` / `put_game_json` in `tools/morgana-ctl/tools.mjs`.
   * Added a **Content Studio** tab to the loopback admin web panel (`server-app/src/main/resources/admin/`) to browse, create, validate, and hot-reload any content collection or `game.json` from a browser. Tests: `AdminApiTest`, `tools/morgana-ctl/test/ctl.test.mjs`.

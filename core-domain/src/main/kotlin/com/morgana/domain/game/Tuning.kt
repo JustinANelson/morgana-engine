@@ -42,7 +42,13 @@ data class GameplayTuning(
      */
     val healthOrbChancePercent: Int = 0,
     val healthOrbHealPercent: Int = 12,
-    val healthOrbLifeTicks: Int = 600
+    val healthOrbLifeTicks: Int = 600,
+    /** Gathering sweet-spot timing window after cooldown (0 disables sweet-spot). */
+    val gatherSweetSpotTicks: Int = DEFAULT_GATHER_SWEET_SPOT_TICKS,
+    /** Extra harvest power applied on a sweet-spot swing. */
+    val gatherSweetSpotPowerBonus: Int = DEFAULT_GATHER_SWEET_SPOT_POWER_BONUS,
+    /** XP percentage awarded when a resource node is felled on a sweet-spot swing (150 = 1.5x). */
+    val gatherSweetSpotXpPercent: Int = DEFAULT_GATHER_SWEET_SPOT_XP_PERCENT
 ) {
     companion object {
         const val DEFAULT_HARVEST_COOLDOWN_TICKS = 10
@@ -50,6 +56,9 @@ data class GameplayTuning(
         const val DEFAULT_PICKUP_RANGE_TILES = 2
         const val DEFAULT_MAX_GUILD_MEMBERS = 50
         const val DEFAULT_ACTION_TARGET_RADIUS_PIXELS = 12
+        const val DEFAULT_GATHER_SWEET_SPOT_TICKS = 6
+        const val DEFAULT_GATHER_SWEET_SPOT_POWER_BONUS = 1
+        const val DEFAULT_GATHER_SWEET_SPOT_XP_PERCENT = 150
 
         const val MAX_HARVEST_COOLDOWN_TICKS = 1_200
         const val MAX_RANGE_TILES = 50
@@ -58,5 +67,8 @@ data class GameplayTuning(
         const val MAX_GUILD_MEMBERS = 1_000
         const val MAX_PARTY_SIZE = 1_000
         const val MAX_TARGET_RADIUS_PIXELS = 200
+        const val MAX_GATHER_SWEET_SPOT_TICKS = 120
+        const val MAX_GATHER_SWEET_SPOT_POWER_BONUS = 100
+        const val MAX_GATHER_SWEET_SPOT_XP_PERCENT = 500
     }
 }

@@ -2749,6 +2749,15 @@
                 },
                 "healthOrbLifeTicks": {
                     "type": "integer"
+                },
+                "gatherSweetSpotTicks": {
+                    "type": "integer"
+                },
+                "gatherSweetSpotPowerBonus": {
+                    "type": "integer"
+                },
+                "gatherSweetSpotXpPercent": {
+                    "type": "integer"
                 }
             },
             "required": [],

@@ -185,4 +185,25 @@ class Phase11ContentReloadTest {
         assertEquals(null, coordinator.simulation.maps[2])
         assertEquals(1, coordinator.simulation.players.getValue(id).position.mapId)
     }
+
+    @Test
+    fun `safe game json sections hot-swap live while structural changes set restartRequired`(@TempDir dir: Path) {
+        val store = MorganaDataStore(dir)
+        val coordinator = MorganaWorldCoordinator(store)
+        val initial = coordinator.simulation.game.definition
+        val gameFile = com.morgana.persistence.GameDefinitionLoader.fileIn(dir)
+
+        // Safe change: update tuning.harvestCooldownTicks -> live-swapped, restartRequired = false
+        val tuned = initial.copy(tuning = initial.gameplayTuning.copy(harvestCooldownTicks = 25))
+        Files.writeString(gameFile, com.morgana.persistence.GameDefinitionLoader.encode(tuned))
+        val restartForTuning = coordinator.noteGameFileChanged()
+        assertFalse(restartForTuning, "tuning change should hot-swap live without restart")
+        assertEquals(25, coordinator.simulation.game.definition.gameplayTuning.harvestCooldownTicks)
+
+        // Structural change: update description + attributes -> restartRequired = true
+        val structural = tuned.copy(attributes = tuned.attributes + com.morgana.domain.game.AttributeDefinition(id = "luk", name = "Luck", short = "LUK"))
+        Files.writeString(gameFile, com.morgana.persistence.GameDefinitionLoader.encode(structural))
+        val restartForAttr = coordinator.noteGameFileChanged()
+        assertTrue(restartForAttr, "adding an attribute requires server restart")
+    }
 }

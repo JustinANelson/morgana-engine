@@ -1906,6 +1906,16 @@ class MorganaWorldCoordinator(
         java.nio.file.Files.writeString(tmp, GameDefinitionLoader.encode(compiled.definition))
         java.nio.file.Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         moderation.audit(actor, "game_json", compiled.definition.id, "saved")
+        val liveSwapped = isLiveSwappableGameChange(simulation.game.definition, compiled.definition)
+        if (liveSwapped) {
+            recorder?.markGap("game rules hot-reloaded")
+            simulation.hotSwapGameRules(compiled)
+            gameJsonChanged = false
+            publishReloadStatus()
+            return AdminResult(true, "Saved and hot-reloaded game.json live (no restart needed).")
+        }
+        gameJsonChanged = compiled.definition != simulation.game.definition
+        publishReloadStatus()
         return AdminResult(true, "Saved game.json (validated). Restart server for structural changes.")
     }
 
@@ -2539,16 +2549,43 @@ class MorganaWorldCoordinator(
     }
 
     /**
-     * Called when `game.json` changed on disk. Game rules are compiled when the server starts, so a change cannot be swapped into the
-     * running world; this records that a restart is needed (in the status file) when the file now differs from what is running.
-     * Returns true when it differs.
+     * Returns true if the only differences between [current] and [updated] are runtime-safe sections
+     * (`tuning`, `farming`, `worldObjects`, `hud`, `ui`) that can hot-swap without a restart.
+     */
+    internal fun isLiveSwappableGameChange(
+        current: com.morgana.domain.game.GameDefinition,
+        updated: com.morgana.domain.game.GameDefinition
+    ): Boolean = updated.copy(
+        tuning = current.tuning,
+        farming = current.farming,
+        worldObjects = current.worldObjects,
+        hud = current.hud,
+        ui = current.ui
+    ) == current
+
+    /**
+     * Called when `game.json` changed on disk. Runtime-safe sections (`tuning`, `farming`, `worldObjects`, `hud`, `ui`,
+     * `name`, `description`) are hot-swapped into the running simulation immediately; structural changes set
+     * `restartRequired = true` in `.reload-status.json`. Returns true when a restart is required.
      */
     @Synchronized
     fun noteGameFileChanged(): Boolean {
         val onDisk = try { GameDefinitionLoader.loadFor(dataStore.gameDir, dataStore.rootDir) } catch (_: Exception) { return false }
-        gameJsonChanged = onDisk.definition != simulation.game.definition
+        if (onDisk.definition == simulation.game.definition) {
+            gameJsonChanged = false
+            publishReloadStatus()
+            return false
+        }
+        if (isLiveSwappableGameChange(simulation.game.definition, onDisk.definition)) {
+            recorder?.markGap("game rules hot-reloaded")
+            simulation.hotSwapGameRules(onDisk)
+            gameJsonChanged = false
+            publishReloadStatus()
+            return false
+        }
+        gameJsonChanged = true
         publishReloadStatus()
-        return gameJsonChanged
+        return true
     }
 
     private fun handleReloadCommand(session: ClientSession, charId: String) {

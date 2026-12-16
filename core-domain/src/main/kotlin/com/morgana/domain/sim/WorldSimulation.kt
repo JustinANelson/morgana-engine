@@ -109,7 +109,7 @@ import kotlin.math.max
  */
 class WorldSimulation(
     val rng: RandomSource = SeededRandomSource(0xFADE2026L),
-    val game: CompiledGame,
+    var game: CompiledGame,
     val scripts: ScriptRuntime = NoOpScriptRuntime(),
     var combat: CombatModule = CombatModule.forId(game.definition.combat.module),
     /** Total simulation ticks elapsed across previous server runs. */
@@ -122,6 +122,11 @@ class WorldSimulation(
 
     /** Total elapsed simulation ticks across the lifetime of the world (epoch + current run). */
     fun effectiveWorldTick(): Long = worldEpochTicks + currentTick
+
+    /** Swaps runtime-safe [CompiledGame] rules (tuning, farming, worldObjects, hud, ui, metadata) without a restart. */
+    fun hotSwapGameRules(updated: CompiledGame) {
+        game = updated
+    }
 
     internal var entitySeq: Long = 1L
 

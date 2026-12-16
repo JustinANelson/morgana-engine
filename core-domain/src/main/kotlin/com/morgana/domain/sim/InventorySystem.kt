@@ -295,13 +295,15 @@ internal fun WorldSimulation.harvestResourceAt(
         }
     }
 
-    val cooldown = game.definition.gameplayTuning.harvestCooldownTicks
+    val tuning = game.definition.gameplayTuning
+    val cooldown = tuning.harvestCooldownTicks
     val lastHarvest = lastHarvestTick[player.id]
     if (lastHarvest != null && currentTick - lastHarvest < cooldown) return
-    val sweetSpot = lastHarvest != null && (currentTick - lastHarvest) in cooldown..(cooldown + 6)
+    val sweetWindow = tuning.gatherSweetSpotTicks
+    val sweetSpot = sweetWindow > 0 && lastHarvest != null && (currentTick - lastHarvest) in cooldown..(cooldown + sweetWindow)
     lastHarvestTick[player.id] = currentTick
 
-    val hitPower = lifeskillHarvestPower(player, resDef) + if (sweetSpot) 1 else 0
+    val hitPower = lifeskillHarvestPower(player, resDef) + if (sweetSpot) tuning.gatherSweetSpotPowerBonus else 0
     val nextHealth = state.currentHealth - hitPower
     if (sweetSpot) {
         out.add(WorldSimulationEvent.FloatingTextEmitted(mapId, coord.x, coord.y - 1, "SWEET SPOT!", "RESOURCE", "#FACC15"))
@@ -356,7 +358,7 @@ internal fun WorldSimulation.harvestResourceAt(
                 )
             )
         }
-        val xpAward = if (sweetSpot) (resDef.xpReward * 3L) / 2L else resDef.xpReward
+        val xpAward = if (sweetSpot) (resDef.xpReward * tuning.gatherSweetSpotXpPercent.toLong()) / 100L else resDef.xpReward
         grantXpToCharacter(player.id, xpAward, out)
         advanceQuestProgress(player.id, QuestObjectiveType.HARVEST_RESOURCE, resDef.id, 1, out)
         if (rewardItem != null && yieldQty > 0) {

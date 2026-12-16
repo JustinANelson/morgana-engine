@@ -228,4 +228,18 @@ class TuningTest {
         assertFalse(ActionCombatRules.inShape(rect, 0.0, 0.0, 1.0, 0.0, 70.0, 0.0, targetRadius = 0), "while a point-sized body does not")
         assertTrue(ActionCombatRules.reachTiles(rect, 32, targetRadius = 100) > ActionCombatRules.reachTiles(rect, 32))
     }
+
+    @Test
+    fun `gathering sweet spot defaults match legacy behavior and validate bounds`() {
+        val defaults = MorganaClassic.definition.gameplayTuning
+        assertEquals(6, defaults.gatherSweetSpotTicks)
+        assertEquals(1, defaults.gatherSweetSpotPowerBonus)
+        assertEquals(150, defaults.gatherSweetSpotXpPercent)
+
+        val badTicks = MorganaClassic.definition.copy(tuning = GameplayTuning(gatherSweetSpotTicks = -1))
+        assertTrue(GameDefinitionValidator.validate(badTicks).any { it.toString().contains("gatherSweetSpotTicks") })
+
+        val badXp = MorganaClassic.definition.copy(tuning = GameplayTuning(gatherSweetSpotXpPercent = 50))
+        assertTrue(GameDefinitionValidator.validate(badXp).any { it.toString().contains("gatherSweetSpotXpPercent") })
+    }
 }
