@@ -4,8 +4,8 @@ title: "Script Host and Sandbox"
 description: "Sandboxed Lua scripting runtime powered by Luak with deterministic instruction budgets, memory ceilings, world queries, and declarative effects."
 tags: [scripting, lua, luak, sandbox, simulation]
 status: stable
-code: ["core-domain/src/main/kotlin/com/morgana/domain/script/ScriptSystemHooks.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptTiles.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/ScriptedSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptRuntime.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptContentTree.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuakScriptRuntime.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuakSandbox.kt"]
-symbols: ["ScriptRuntime", "LuakScriptRuntime", "LuakSandbox", "ScriptEffect", "ScriptBudget", "ScriptedSystem", "ScriptMonsterHook", "ScriptRequirementHook", "ScriptFightHook", "ScriptPluginManifest", "ScriptTickHook", "ScriptItemUseHook", "ScriptActionGateHook", "ScriptInterruptHook", "ScriptCombatObserverHook", "ScriptSkillHit", "ScriptKillHook", "ScriptedTicks", "ScriptWarpHook", "ScriptedWarps", "ScriptEnterTileHook", "ScriptTileSnapshot", "ScriptTileAttributes", "ScriptTileQueries", "tileToTable"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/script/ScriptSystemHooks.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptTiles.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/ScriptedSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptRuntime.kt", "core-domain/src/main/kotlin/com/morgana/domain/script/ScriptContentTree.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuakScriptRuntime.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuakSandbox.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuaPatternLimits.kt", "script-luak/src/main/kotlin/com/morgana/script/luak/LuaPatternLiteralCheck.kt"]
+symbols: ["ScriptRuntime", "LuakScriptRuntime", "LuakSandbox", "ScriptEffect", "ScriptBudget", "ScriptedSystem", "ScriptMonsterHook", "ScriptRequirementHook", "ScriptFightHook", "ScriptPluginManifest", "ScriptTickHook", "ScriptItemUseHook", "ScriptActionGateHook", "ScriptInterruptHook", "ScriptCombatObserverHook", "ScriptSkillHit", "ScriptKillHook", "ScriptedTicks", "ScriptWarpHook", "ScriptedWarps", "ScriptEnterTileHook", "ScriptTileSnapshot", "ScriptTileAttributes", "ScriptTileQueries", "tileToTable", "LuaPatternLimits", "LuaPatternLiteralCheck"]
 generated: { by: antigravity/agent, at: 2026-11-08T15:33:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
@@ -63,7 +63,7 @@ Configured in `LuakSandbox`:
 * **Text-Only Execution**: Precompiled binary bytecode chunks are rejected (`textonly = true`).
 * **Deterministic Instruction Budgets**: Handlers are bounded by instruction counts on the running thread (e.g. 100k for formulas, 500k for commands, 1M for events). Budget exhaustion throws a catchable `LuaError` and cannot be bypassed via `pcall`.
 * **Memory Ceilings**: Capped per lane (default 8 MB); runaway allocations trip `not enough memory`.
-* **ReDoS Protection**: Pattern-matching functions (`string.find`, `match`, `gmatch`, `gsub`) enforce subject length (<= 4096), pattern length (<= 256), and quantifier caps (<= 3), stopping catastrophic backtracking in microseconds.
+* **ReDoS Protection**: Pattern-matching functions (`string.find`, `match`, `gmatch`, `gsub`, and the `s:match(...)` method forms) enforce subject length (<= 4096), pattern length (<= 256), and quantifier caps (<= 3), stopping catastrophic backtracking in microseconds. The quantifier count is every `*`, `+` and `-` character in the pattern, escaped (`%-`) or not, so `"(%d+):(%d+):(%d+):%d+"` (4) is refused while `"(%d+):(%d+):(%d+)"` (3) runs; a `string.find` with `plain = true` is not limited. The limits live in `LuaPatternLimits`, shared with the validator below.
 * **Address Sanitization**: `tostring` and `error` normalize memory addresses (`table: 0x...` -> `table`) to ensure reproducible logs and error strings.
 * **Circuit Breaker**: A module that experiences 5 consecutive failures is automatically disabled to prevent persistent load on the server tick.
 
@@ -100,6 +100,6 @@ Script hooks run in a fresh Lua state every call, so a script cannot keep anythi
 
 ## Verification & Tooling
 
-* **Offline Script Validation**: `.\gradlew.bat :server-app:validateScripts -PcontentArgs="--dir <path>"` verifies syntax and forbidden symbols ahead of runtime. Wired into `.\gradlew.bat check`.
+* **Offline Script Validation**: `.\gradlew.bat :server-app:validateScripts -PcontentArgs="--dir <path>"` verifies syntax and forbidden symbols ahead of runtime, and reports (with file and line) any pattern written as a string literal to `string.find`/`match`/`gmatch`/`gsub` or `s:match(...)` that the ReDoS limits above would refuse (`LuaPatternLiteralCheck`). Patterns built at run time (variables, concatenation, `string.rep`) or called through a local alias are not checked statically; the sandbox still refuses them in play, as a `Script failure` WARN in the server log. Wired into `.\gradlew.bat check`.
 * **Hot Reload**: In-game `/reload` or coordinator `reloadContent()` resets script runtimes and re-reads all scripts live from `server-data/scripts`.
 

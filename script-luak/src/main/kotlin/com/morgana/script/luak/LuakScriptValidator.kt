@@ -29,14 +29,25 @@ object LuakScriptValidator {
 
         // Compilation check for syntax errors
         val g = LuakSandbox.createGlobals()
-        return try {
+        try {
             g.compile(source, moduleId)
-            ScriptValidationResult.Valid(moduleId)
         } catch (e: Exception) {
             val msg = e.message ?: "Syntax error"
             val line = Regex(":(\\d+):").find(msg)?.groupValues?.get(1)?.toIntOrNull()
-            ScriptValidationResult.Invalid(moduleId, msg, line)
+            return ScriptValidationResult.Invalid(moduleId, msg, line)
         }
+
+        // Pattern literals the sandbox would refuse at run time (see LuaPatternLimits)
+        val patternViolations = LuaPatternLiteralCheck.check(source)
+        if (patternViolations.isNotEmpty()) {
+            return ScriptValidationResult.Invalid(
+                moduleId = moduleId,
+                message = patternViolations.singleOrNull()?.message
+                    ?: patternViolations.joinToString("; ") { "line ${it.line}: ${it.message}" },
+                line = patternViolations.first().line
+            )
+        }
+        return ScriptValidationResult.Valid(moduleId)
     }
 }
 

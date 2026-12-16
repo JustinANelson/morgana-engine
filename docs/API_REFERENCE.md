@@ -158,6 +158,8 @@ All formulas in `game.json` are written in Morgana's pure, deterministic integer
 
 Scripts are located in the `scripts/` directory of the active game. Morgana embeds a sandboxed Luak Lua 5.2 runtime with a 10,000 instruction budget per invocation and no OS or filesystem access.
 
+**String pattern limits.** `string.find`, `string.match`, `string.gmatch` and `string.gsub` (and the `s:match(...)` method forms) refuse a pattern with more than **3 quantifiers** (every `*`, `+` or `-` character counts, escaped or not), a pattern longer than 256 characters, or a subject longer than 4096 characters; a `string.find` with `plain = true` is exempt. A refused call raises a Lua error, so `"(%d+):(%d+):(%d+):%d+"` fails while `"(%d+):(%d+):(%d+)"` works; split longer formats into several matches or parse with `string.find(s, ":", i, true)`. `validateScripts` reports over-limit patterns written as string literals with file and line; patterns built at run time are only caught when they run.
+
 ### Global Registries
 
 #### `register.command(name, description, minAccessLevel, handler)`

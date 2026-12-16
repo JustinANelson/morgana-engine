@@ -30,11 +30,6 @@ object LuakSandbox {
         "load", "loadstring", "debug", "collectgarbage"
     )
 
-    private val STRING_PATTERN_FUNCS = listOf("find", "match", "gmatch", "gsub")
-    private const val MAX_SUBJECT_LENGTH = 4096
-    private const val MAX_PATTERN_LENGTH = 256
-    private const val MAX_PATTERN_QUANTIFIERS = 3
-
     private val ADDRESS_REGEX = Regex("(table|userdata|function):\\s*[0-9a-fA-FxX]+")
 
     internal fun sanitizeAddresses(raw: String): String {
@@ -100,7 +95,7 @@ object LuakSandbox {
         val strLib = g.get("string")
         if (strLib == null || !strLib.istable()) return
 
-        for (funcName in STRING_PATTERN_FUNCS) {
+        for (funcName in LuaPatternLimits.PATTERN_FUNCS) {
             val orig = strLib.get(funcName)
             if (orig != null && orig.isfunction()) {
                 strLib.set(funcName, object : VarArgFunction() {
@@ -112,16 +107,8 @@ object LuakSandbox {
                             val p = pattern.tojstring()
                             val plain = args.optboolean(4, false)
                             if (!plain) {
-                                if (s.length > MAX_SUBJECT_LENGTH) {
-                                    throw LuaError("string.$funcName subject exceeded max length of $MAX_SUBJECT_LENGTH (was ${s.length})")
-                                }
-                                if (p.length > MAX_PATTERN_LENGTH) {
-                                    throw LuaError("string.$funcName pattern exceeded max length of $MAX_PATTERN_LENGTH (was ${p.length})")
-                                }
-                                val quantifiers = p.count { it == '*' || it == '+' || it == '-' }
-                                if (quantifiers > MAX_PATTERN_QUANTIFIERS) {
-                                    throw LuaError("string.$funcName pattern exceeded max quantifiers of $MAX_PATTERN_QUANTIFIERS (had $quantifiers)")
-                                }
+                                (LuaPatternLimits.subjectViolation(funcName, s) ?: LuaPatternLimits.patternViolation(funcName, p))
+                                    ?.let { throw LuaError(it) }
                             }
                         }
                         return orig.invoke(args)

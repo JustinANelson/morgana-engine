@@ -2,6 +2,10 @@
 
 ## 2026-12-16
 
+* **Fix** - **Script validation catches string patterns the sandbox refuses** ([scripting](/systems/scripting.md)) (`script-luak`):
+  * `validateScripts` now reports, with file and line, a pattern given as a string literal to `string.find`/`match`/`gmatch`/`gsub` or the `s:match(...)` method form that is over the sandbox's limits (more than 3 quantifiers, or longer than 256 characters). Before, such scripts validated clean and failed only in play as a `Script failure` WARN.
+  * The limits and the counting moved to `LuaPatternLimits`, used by both the run-time wrapper in `LuakSandbox` and the new static `LuaPatternLiteralCheck`, so the two cannot drift. Patterns built at run time stay unchecked statically. Documented in `docs/API_REFERENCE.md`. Test: `LuaPatternLimitsTest`.
+
 * **Feature** - **World flags: server-wide flags that open parts of maps** ([world flags](/systems/world_flags.md)) (`core-domain`, `script-luak`):
   * New optional module `worldFlags` (`WorldFlagSystem`): `game.json` `worldFlags.flags` declares named flags, each the world switch of the same id, so saves, replays, events and Lua share it.
   * `worldFlags.areas` are rectangles of a map that are locked while their flag is off (or on, with `lockedWhenSet`): layers hidden (`hideLayers`, `hideTilesets`), a `cover` tile laid on, and blocked (closing warps). The map file keeps the finished place; the look is a run-time tile change worked out from the new `WorldSimulation.authoredCell`, and unlocking puts back only tiles that still show it.
