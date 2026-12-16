@@ -49,6 +49,8 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
     override fun interactGround(sim: WorldSimulation, player: CharacterState, mapId: Int, tileX: Int, tileY: Int, out: MutableList<WorldSimulationEvent>): Boolean {
         val f = farming(sim) ?: return false
         if (!hasTool(sim, player, f.tillToolItemIds)) return false
+        // On a map that is never tilled the hoe has nothing to say: the use goes on to people nearby and events.
+        if (f.tillableMapIds.isNotEmpty() && sim.contentMapId(mapId) !in f.tillableMapIds) return false
         if (!isTillable(sim, f, mapId, tileX, tileY)) {
             out.add(sim.tellPlayer(player, "The ground here cannot be tilled.", "WARNING"))
             return true

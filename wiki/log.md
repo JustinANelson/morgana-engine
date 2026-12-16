@@ -2,6 +2,10 @@
 
 ## 2026-12-16
 
+* **Fix** - **A hoe no longer takes over talking to someone** ([farming](/systems/farming.md), [villagers](/systems/villagers.md)) (`core-domain`):
+  * The facing interaction skips the ground use when an NPC stands on the tile in front, so a farmer carrying a hoe talks to the villager instead of being told the ground cannot be tilled.
+  * `FarmingSystem.interactGround` leaves maps outside `farming.tillableMapIds` alone, so in town the interaction goes on to people nearby and events. Test: `VillagerSystemsTest`.
+
 * **Feature** - **Villager schedules and relationships** ([villagers](/systems/villagers.md), [system seams](/systems/system_seams.md)) (`core-domain`, `script-luak`):
   * New `npcSchedules` system (`NpcScheduleSystem`, `game.json` `npcSchedules`): NPCs keep timed routines on the clock (stops by season and weekday), with one copy each walked along shortest paths and across maps through warp tiles; it waits behind people for `stuckTicks`, then walks through.
   * New `relationships` system (`RelationshipSystem`, `game.json` `relationships`): friendship points per villager on `CharacterState.friendships` (hashed only when set), a daily talk, gifts by taste with day and week limits, birthdays, hearts.

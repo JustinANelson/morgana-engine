@@ -251,4 +251,33 @@ class VillagerSystemsTest {
         assertEquals(0, s.points(), "never below zero")
         assertFalse(s.addFriendship("p", 9, 10))
     }
+
+    @Test
+    fun `a farmer carrying a hoe still talks to the villager in front, and off the farm maps the hoe stays quiet`() {
+        val soil = com.morgana.domain.game.WorldObjectKind("soil", "Soil", blocksMovement = false)
+        val hoe = ItemDefinition(id = 60, name = "Hoe", type = ItemType.MATERIAL)
+        val def = MorganaClassic.definition.copy(
+            clock = clock, relationships = relationships,
+            worldObjects = com.morgana.domain.game.WorldObjectsDefinition(listOf(soil)),
+            farming = com.morgana.domain.game.FarmingDefinition(soilKind = "soil", tillToolItemIds = listOf(60), tillableMapIds = listOf(2))
+        )
+        val s = WorldSimulation(SeededRandomSource(3L), game = CompiledGame.compile(def))
+        listOf(baker, stranger).forEach { s.npcs[it.id] = it }
+        s.items[60] = hoe
+        s.registerMap(townMap().copy(npcSpawns = listOf(MapNpcSpawnSlot(0, 8, 5, 1))))
+        s.registerMap(farmMap().copy(npcSpawns = listOf(MapNpcSpawnSlot(0, 9, 5, 1))))
+        s.spawnOrUpdatePlayer(CharacterState(id = "p", accountId = "a", name = "Pat", position = WorldPosition.fromTile(1, 5, 2, Direction.UP), inventory = Inventory().addItem(hoe, 1).updatedInventory))
+        val talk = s.playerInteractFacing("p")
+        assertTrue(talk.said("Fresh bread!"), "talked to, not tilled")
+        assertEquals(20, s.points())
+        // Facing bare ground in town (no farm here) with a villager two tiles off: the hoe stays out of it and the villager answers.
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 5, 3, Direction.DOWN)))
+        val nearby = s.playerInteractFacing("p")
+        assertFalse(nearby.said("cannot be tilled"))
+        assertTrue(nearby.said("Fresh bread!"))
+        // On the farm map, a person in front is still talked to rather than tilled under.
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(2, 5, 2, Direction.UP)))
+        assertTrue(s.playerInteractFacing("p").said("Hello."))
+        assertNull(s.worldObjectAt(2, 5, 1))
+    }
 }
