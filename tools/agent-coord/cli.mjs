@@ -18,6 +18,7 @@ import {
 } from './lib/store.mjs';
 import {
   createWorktree,
+  getDiffStat,
   isWorktreeDirty,
   listWorktrees,
   mergeWorktreeBranch,
@@ -72,6 +73,7 @@ Usage:
   node tools/agent-coord/cli.mjs claim --task <text> [--paths p1,p2] [--session <id>] [--agent <name>] [--force]
   node tools/agent-coord/cli.mjs release [--session <id>] [--agent <name>]
   node tools/agent-coord/cli.mjs note --to <gemini|claude|all> [--kind info|handoff|warning] [--session <id>] [--agent <name>] <message>
+  node tools/agent-coord/cli.mjs handoff --to <gemini|claude|all> [--next <text>] [--status <text>] [--session <id>] [--agent <name>]
   node tools/agent-coord/cli.mjs inbox [--all] [--session <id>] [--agent <name>]
   node tools/agent-coord/cli.mjs worktree create <slug> [--from <ref>] [--session <id>] [--agent <name>] [--task <text>]
   node tools/agent-coord/cli.mjs worktree list
@@ -197,6 +199,35 @@ function cmdNote(coordDir, ctx, positionals, flags) {
     branch: ctx.branch,
   });
   console.log(`Recorded note [${msg.kind}] ${msg.from} -> ${msg.to}: ${msg.text}`);
+}
+
+function cmdHandoff(coordDir, ctx, flags) {
+  const sessionId = resolveSessionId(coordDir, ctx, flags);
+  const existing = readSession(coordDir, sessionId);
+  const from = typeof flags.agent === 'string' ? flags.agent : (existing?.agent || 'cli');
+  const to = typeof flags.to === 'string' ? flags.to : 'all';
+  const dirty = isWorktreeDirty(ctx.worktree);
+  const diffStat = getDiffStat(ctx.worktree);
+  const touched = [...new Set([...(existing?.claimedPaths || []), ...(existing?.autoTrackedPaths || [])])];
+
+  const parts = [`branch=${ctx.branch}`, `worktree=${ctx.worktree}`, `dirty=${dirty}`];
+  if (existing?.task) parts.push(`task="${existing.task}"`);
+  if (flags.status) parts.push(`status="${flags.status}"`);
+  if (touched.length > 0) parts.push(`files=[${touched.slice(0, 8).join(', ')}${touched.length > 8 ? ', ...' : ''}]`);
+  if (flags.next) parts.push(`next="${flags.next}"`);
+  if (diffStat) parts.push(`diff:\n${diffStat}`);
+
+  const msg = appendMessage(coordDir, {
+    from,
+    sessionId,
+    to,
+    kind: 'handoff',
+    text: parts.join(' | '),
+    worktree: ctx.worktree,
+    branch: ctx.branch,
+  });
+  console.log(`Recorded handoff ${msg.from} -> ${msg.to}:`);
+  console.log(msg.text);
 }
 
 function cmdInbox(coordDir, ctx, flags) {
@@ -404,6 +435,9 @@ function main() {
       break;
     case 'note':
       cmdNote(coordDir, ctx, positionals, flags);
+      break;
+    case 'handoff':
+      cmdHandoff(coordDir, ctx, flags);
       break;
     case 'inbox':
       cmdInbox(coordDir, ctx, flags);

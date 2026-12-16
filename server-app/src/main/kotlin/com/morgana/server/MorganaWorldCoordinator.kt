@@ -535,6 +535,7 @@ class MorganaWorldCoordinator(
         if (!status.healthy) {
             val reason = status.lastError ?: "disabled"
             if (lastReportedScriptError != reason) {
+                recordAdminError("script-heartbeat", reason)
                 org.slf4j.LoggerFactory.getLogger("ServerHeartbeat")
                     .error("Lua script health check failed: {}", reason)
                 broadcastToAll(
@@ -1864,6 +1865,106 @@ class MorganaWorldCoordinator(
         )
     }
 
+    private val recentAdminErrors = ArrayDeque<com.morgana.server.admin.AdminErrorEntry>()
+
+    @Synchronized
+    fun recordAdminError(source: String, message: String) {
+        if (recentAdminErrors.size >= 200) recentAdminErrors.removeFirst()
+        recentAdminErrors.addLast(
+            com.morgana.server.admin.AdminErrorEntry(
+                atMillis = System.currentTimeMillis(),
+                source = source,
+                message = message.take(500)
+            )
+        )
+    }
+
+    @Synchronized
+    fun adminRecentErrors(limit: Int): List<com.morgana.server.admin.AdminErrorEntry> =
+        recentAdminErrors.toList().takeLast(limit.coerceIn(1, 200))
+
+    @Synchronized
+    fun adminInspectPlayer(name: String): com.morgana.server.admin.AdminPlayerDetail? {
+        val player = simulation.players.values.firstOrNull {
+            sessionByCharacterId.containsKey(it.id) && it.name.equals(name.trim(), ignoreCase = true)
+        } ?: return null
+        val accountName = dataStore.accounts.findById(player.accountId)?.username ?: player.accountId
+        val bag = player.inventory.slots.mapIndexedNotNull { index, stack ->
+            stack?.let { com.morgana.server.admin.AdminItemStack(slot = index + 1, itemId = it.itemId, amount = it.amount) }
+        }
+        val equipment = player.equipment.equipped.entries.associate { (slot, stack) -> slot.name to stack.itemId }
+        val quests = player.quests.entries.associate { (qid, st) -> qid.toString() to st.status.name }
+        return com.morgana.server.admin.AdminPlayerDetail(
+            name = player.name,
+            account = accountName,
+            online = true,
+            mapId = player.position.mapId,
+            x = player.position.tileX,
+            y = player.position.tileY,
+            level = player.level,
+            vitals = player.vitals.mapValues { it.value.cur },
+            maxVitals = player.vitals.mapValues { it.value.max },
+            bag = bag,
+            equipment = equipment,
+            quests = quests,
+            variables = player.variables
+        )
+    }
+
+    @Synchronized
+    fun adminInspectMap(mapId: Int): com.morgana.server.admin.AdminMapDetail? {
+        val map = simulation.maps[mapId] ?: return null
+        val players = simulation.players.values
+            .filter { sessionByCharacterId.containsKey(it.id) && it.position.mapId == mapId }
+            .sortedBy { it.name.lowercase() }
+            .map { com.morgana.server.admin.AdminMapEntity(it.id, it.name, it.position.tileX, it.position.tileY) }
+        val lifeId = simulation.game.lifeVitalId
+        val npcs = simulation.mapNpcs[mapId].orEmpty().sortedBy { it.instanceId }.map { n ->
+            val life = n.vitals[lifeId]
+            val npcName = simulation.npcs[n.npcId]?.name ?: "NPC #${n.npcId}"
+            com.morgana.server.admin.AdminMapNpc(
+                instanceId = n.instanceId,
+                npcId = n.npcId,
+                name = npcName,
+                x = n.tileX,
+                y = n.tileY,
+                hp = life?.cur ?: 0,
+                maxHp = life?.max ?: 0
+            )
+        }
+        val objects = simulation.worldObjectsOn(mapId).sortedBy { it.id }.map { o ->
+            val maxHp = simulation.game.definition.worldObjects?.kinds?.firstOrNull { it.id == o.kind }?.maxHp ?: o.hp
+            com.morgana.server.admin.AdminMapObject(
+                id = o.id,
+                kind = o.kind,
+                x = o.tileX,
+                y = o.tileY,
+                hp = o.hp,
+                maxHp = maxHp,
+                data = o.data
+            )
+        }
+        val drops = simulation.mapGroundItems[mapId].orEmpty().map { d ->
+            com.morgana.server.admin.AdminMapDrop(
+                id = d.instanceId,
+                itemId = d.stack.itemId,
+                amount = d.stack.amount,
+                x = d.tileX,
+                y = d.tileY
+            )
+        }
+        return com.morgana.server.admin.AdminMapDetail(
+            mapId = map.id,
+            name = map.name,
+            width = map.width,
+            height = map.height,
+            players = players,
+            npcs = npcs,
+            objects = objects,
+            drops = drops
+        )
+    }
+
     @Synchronized
     fun adminMetrics(): List<AdminMetricSample> = metricSamples.toList()
 
@@ -1915,6 +2016,7 @@ class MorganaWorldCoordinator(
 
     fun adminReload(actor: String): AdminResult {
         val result = reloadContent()
+        if (!result.applied) recordAdminError("content-reload", result.summary)
         moderation.audit(actor, "reload", "", result.summary.take(200))
         return AdminResult(result.applied, result.summary)
     }

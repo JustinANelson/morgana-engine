@@ -46,4 +46,8 @@ interface AdminBackend {
 
     /** Validates [json] as a document, writes it, hot-reloads it, and puts the old file back if the reload refuses it. */
     fun contentPut(collection: String, id: Int, json: String, actor: String): AdminResult
+
+    fun inspectPlayer(name: String): AdminPlayerDetail? = null
+    fun inspectMap(mapId: Int): AdminMapDetail? = null
+    fun recentErrors(limit: Int): List<AdminErrorEntry> = emptyList()
 }

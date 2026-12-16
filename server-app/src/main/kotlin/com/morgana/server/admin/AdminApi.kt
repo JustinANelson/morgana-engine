@@ -156,6 +156,20 @@ class AdminApi(
                 result(backend.give(name(r.name), r.itemId, r.amount, ACTOR))
             }
             "/api/content" -> needs("GET") ?: ok(ListSerializer(AdminContentEntry.serializer()), backend.contentList(query["collection"]?.takeIf { it.isNotBlank() }))
+            "/api/inspect/player" -> needs("GET") ?: run {
+                val player = backend.inspectPlayer(name(query["name"].orEmpty()))
+                    ?: return error(404, "Player not found or offline.")
+                ok(AdminPlayerDetail.serializer(), player)
+            }
+            "/api/inspect/map" -> needs("GET") ?: run {
+                val mapId = query["mapId"]?.toIntOrNull() ?: throw IllegalArgumentException("a valid mapId query parameter is required")
+                val map = backend.inspectMap(mapId) ?: return error(404, "Map $mapId not found.")
+                ok(AdminMapDetail.serializer(), map)
+            }
+            "/api/errors" -> needs("GET") ?: run {
+                val limit = query["limit"]?.toIntOrNull()?.coerceIn(1, 200) ?: 50
+                ok(ListSerializer(AdminErrorEntry.serializer()), backend.recentErrors(limit))
+            }
             else -> if (path.startsWith("/api/content/")) content(verb, path.removePrefix("/api/content/"), body) else error(404, "Not found")
         }
     }

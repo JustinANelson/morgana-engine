@@ -19,6 +19,7 @@ import {
 } from './lib/store.mjs';
 import {
   createWorktree,
+  getDiffStat,
   isWorktreeDirty,
   listWorktrees,
   removeWorktree,
@@ -114,6 +115,18 @@ const TOOLS = [
       cwd: { type: 'string', description: 'Working directory.' },
     },
     required: ['slug'],
+  },
+  {
+    name: 'coord_handoff',
+    description: 'Package current branch, worktree, diff stat, touched files, and next steps into a structured handoff note.',
+    properties: {
+      to: { type: 'string', description: 'Recipient: gemini, claude, or all.' },
+      next: { type: 'string', description: 'Remaining steps for the receiving LLM.' },
+      status: { type: 'string', description: 'Current verification/completion status.' },
+      from: { type: 'string', description: 'Sender agent name.' },
+      sessionId: { type: 'string', description: 'Optional sender session ID.' },
+      cwd: { type: 'string', description: 'Working directory.' },
+    },
   },
 ];
 
@@ -236,6 +249,27 @@ export async function runCoordTool(name, args = {}) {
         }
       }
       return { path: wt.path, branch: wt.branch, removed: Boolean(args.remove) };
+    }
+    case 'coord_handoff': {
+      const existing = args.sessionId ? readSession(coordDir, args.sessionId) : null;
+      const dirty = isWorktreeDirty(ctx.worktree);
+      const diffStat = getDiffStat(ctx.worktree);
+      const touched = [...new Set([...(existing?.claimedPaths || []), ...(existing?.autoTrackedPaths || [])])];
+      const parts = [`branch=${ctx.branch}`, `worktree=${ctx.worktree}`, `dirty=${dirty}`];
+      if (existing?.task) parts.push(`task="${existing.task}"`);
+      if (args.status) parts.push(`status="${args.status}"`);
+      if (touched.length > 0) parts.push(`files=[${touched.slice(0, 8).join(', ')}${touched.length > 8 ? ', ...' : ''}]`);
+      if (args.next) parts.push(`next="${args.next}"`);
+      if (diffStat) parts.push(`diff:\n${diffStat}`);
+      return appendMessage(coordDir, {
+        from: args.from || existing?.agent || 'mcp',
+        sessionId: args.sessionId || '',
+        to: args.to || 'all',
+        kind: 'handoff',
+        text: parts.join(' | '),
+        worktree: ctx.worktree,
+        branch: ctx.branch,
+      });
     }
     default:
       throw new Error(`Unknown tool: ${name}`);

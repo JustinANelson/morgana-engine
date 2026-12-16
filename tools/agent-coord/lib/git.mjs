@@ -101,3 +101,15 @@ export function mergeWorktreeBranch(mainRoot, branchName) {
   runGit(mainRoot, ['merge', '--no-ff', branchName, '-m', `Merge branch '${branchName}' into main`]);
   return { merged: true, branch: branchName };
 }
+
+export function getDiffStat(worktreePath, maxLines = 15) {
+  try {
+    const out = runGit(worktreePath, ['diff', '--stat', 'HEAD']).trim();
+    if (!out) return '';
+    const lines = out.split(/\r?\n/);
+    if (lines.length <= maxLines) return out;
+    return [...lines.slice(0, maxLines), `... (${lines.length - maxLines} more lines)`].join('\n');
+  } catch {
+    return '';
+  }
+}

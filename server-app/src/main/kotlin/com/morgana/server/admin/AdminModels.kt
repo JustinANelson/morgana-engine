@@ -75,5 +75,44 @@ data class AdminTicket(val ticket: String, val username: String, val expiresInSe
 @Serializable
 data class AdminError(val error: String)
 
+@Serializable data class AdminItemStack(val slot: Int, val itemId: Int, val amount: Int)
+
+@Serializable
+data class AdminPlayerDetail(
+    val name: String,
+    val account: String,
+    val online: Boolean,
+    val mapId: Int,
+    val x: Int,
+    val y: Int,
+    val level: Int,
+    val vitals: Map<String, Int>,
+    val maxVitals: Map<String, Int>,
+    val bag: List<AdminItemStack>,
+    val equipment: Map<String, Int>,
+    val quests: Map<String, String>,
+    val variables: Map<String, Int>
+)
+
+@Serializable data class AdminMapEntity(val id: String, val name: String, val x: Int, val y: Int)
+@Serializable data class AdminMapNpc(val instanceId: String, val npcId: Int, val name: String, val x: Int, val y: Int, val hp: Int, val maxHp: Int)
+@Serializable data class AdminMapObject(val id: String, val kind: String, val x: Int, val y: Int, val hp: Int, val maxHp: Int, val data: Map<String, String>)
+@Serializable data class AdminMapDrop(val id: String, val itemId: Int, val amount: Int, val x: Int, val y: Int)
+
+@Serializable
+data class AdminMapDetail(
+    val mapId: Int,
+    val name: String,
+    val width: Int,
+    val height: Int,
+    val players: List<AdminMapEntity>,
+    val npcs: List<AdminMapNpc>,
+    val objects: List<AdminMapObject>,
+    val drops: List<AdminMapDrop>
+)
+
+@Serializable
+data class AdminErrorEntry(val atMillis: Long, val source: String, val message: String)
+
 /** One response of [AdminApi]: status code, media type and body, ready to be written to the socket. */
 class AdminResponse(val status: Int, val contentType: String, val body: ByteArray, val headers: Map<String, String> = emptyMap())

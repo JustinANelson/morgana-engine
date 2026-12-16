@@ -2,6 +2,11 @@
 
 ## 2026-12-15
 
+* **Feature** - **Parity contracts, live admin inspection, WASM smoke test, engine CI, subsystem guides, slash commands, and `agent-coord handoff`** ([agent coordination](/reference/agent_coordination.md), [agent control](/server/agent_control.md)) (`dev-tools`, `server-app`, `tools/morgana-ctl`, `tools/agent-coord`, `smoke-test`, `.github`, `.claude`):
+  * Added `ParityContractTest` in `:dev-tools` enforcing `shared-protocol` ↔ `client-cpp` packet mirroring and `LuakSandbox` `world.*` ↔ `docs/API_REFERENCE.md` documentation parity (and documented 7 previously missing `world.*` bindings).
+  * Added `GET /api/inspect/player`, `GET /api/inspect/map`, and `GET /api/errors` to `AdminApi` / `MorganaWorldCoordinator` and `inspect_player`, `inspect_map`, `recent_errors` to `tools/morgana-ctl`.
+  * Added `smoke-test/wasm-smoke.mjs` (`npm run smoke:wasm`) for the C++20 WASM client, `.github/workflows/engine-ci.yml` for Gradle + Node CI, scoped `AGENTS.md`/`CLAUDE.md` files in `client-cpp/`, `core-domain/`, and `server-app/`, `.claude/commands/{verify,new-system,protocol-sync,wiki-sync,handoff}.md`, and `handoff` / `coord_handoff` in `tools/agent-coord/`.
+
 * **Feature** - **LLM workflow upgrades: domain skills, guardrail hooks, port/merge coordination, MCP configs, `verify.ps1`, and task routing** ([agent coordination](/reference/agent_coordination.md)) (`tools/agent-coord`, `.agents`, `.claude`, `scripts`):
   * Refreshed stale `.agents/skills/verification-and-tooling/SKILL.md` and `project-architecture/SKILL.md`, and added `cpp-client-and-protocol`, `content-and-scripting`, and `new-game-system` skills.
   * Upgraded `tools/agent-coord/` with deterministic per-worktree port allocation (`cli.mjs ports`), lock-serialized `worktree merge <slug>`, cross-worktree protocol-boundary alerts, private-game staging guard (`PreToolUse`), `shared-protocol/` mirror reminders (`PostToolUse`), and a zero-dependency MCP stdio server (`tools/agent-coord/mcp.mjs`).

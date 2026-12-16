@@ -176,6 +176,24 @@ export const TOOLS = [
     props: { name: str('Only entries about this name.'), limit: int('Default 50, max 500.') }, required: [],
     run: (a, api) => api.get('/api/audit?limit=' + (a.limit || 50) + (a.name ? '&name=' + q(a.name) : '')),
   },
+  {
+    name: 'inspect_player',
+    description: 'Inspect an online player\'s live state: position, vitals, bag slots, equipment, quests, and variables.',
+    props: { name: str('Character name.') }, required: ['name'],
+    run: (a, api) => api.get('/api/inspect/player?name=' + q(a.name)),
+  },
+  {
+    name: 'inspect_map',
+    description: 'Inspect a live map: online players, NPCs (HP/pos), world objects (crops/claims/chests + data), and ground drops.',
+    props: { mapId: int('Map id.') }, required: ['mapId'],
+    run: (a, api) => api.get('/api/inspect/map?mapId=' + a.mapId),
+  },
+  {
+    name: 'recent_errors',
+    description: 'Read recent server-side script/heartbeat/reload errors.',
+    props: { limit: int('Default 50, max 200.') }, required: [],
+    run: (a, api) => api.get('/api/errors?limit=' + (a.limit || 50)),
+  },
 ];
 
 export function inputSchema(tool) {

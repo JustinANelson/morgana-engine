@@ -230,8 +230,20 @@ class AdminApiTest {
     fun `only content documents may be large and every route still needs the token`() {
         assertEquals(413, call("POST", "/api/broadcast", "x".repeat(AdminApi.MAX_BODY + 1)).status)
         assertEquals(200, call("PUT", "/api/content/maps/1", """{"id":1,"pad":"${"x".repeat(100_000)}"}""").status)
-        for ((m, u) in listOf("GET" to "/api/accounts", "POST" to "/api/tickets", "PUT" to "/api/content/items/1", "POST" to "/api/players/warp")) {
+        for ((m, u) in listOf("GET" to "/api/accounts", "POST" to "/api/tickets", "PUT" to "/api/content/items/1", "POST" to "/api/players/warp", "GET" to "/api/inspect/player?name=Alpha", "GET" to "/api/inspect/map?mapId=1", "GET" to "/api/errors")) {
             assertEquals(401, call(m, u, "{}", auth = null).status, u)
         }
+    }
+
+    @Test
+    fun `inspect routes validate parameters and handle missing targets`() {
+        assertEquals(400, call("GET", "/api/inspect/player").status)
+        assertEquals(404, call("GET", "/api/inspect/player?name=Ghost").status)
+        assertEquals(400, call("GET", "/api/inspect/map").status)
+        assertEquals(400, call("GET", "/api/inspect/map?mapId=abc").status)
+        assertEquals(404, call("GET", "/api/inspect/map?mapId=99").status)
+        val errs = call("GET", "/api/errors?limit=10")
+        assertEquals(200, errs.status)
+        assertEquals("[]", errs.text())
     }
 }

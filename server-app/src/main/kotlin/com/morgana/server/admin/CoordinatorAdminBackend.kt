@@ -36,4 +36,7 @@ class CoordinatorAdminBackend(private val coordinator: MorganaWorldCoordinator) 
     override fun contentList(collection: String?) = coordinator.adminContentList(collection)
     override fun contentGet(collection: String, id: Int) = coordinator.adminContentGet(collection, id)
     override fun contentPut(collection: String, id: Int, json: String, actor: String) = coordinator.adminContentPut(collection, id, json, actor)
+    override fun inspectPlayer(name: String) = coordinator.adminInspectPlayer(name)
+    override fun inspectMap(mapId: Int) = coordinator.adminInspectMap(mapId)
+    override fun recentErrors(limit: Int) = coordinator.adminRecentErrors(limit)
 }

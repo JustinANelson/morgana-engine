@@ -377,6 +377,8 @@ Other registrations that already took part in the engine before plugins: `regist
 - `world.get_player(characterId)`: Returns snapshot table `{ id, name, map_id, tile_x, tile_y, vitals, stats, level, variables }` or `nil`.
 - `world.get_npc(mapId, instanceId)`: Returns snapshot table `{ id, npc_id, name, tile_x, tile_y, vitals }` or `nil`.
 - `world.get_map(mapId)`: Returns snapshot table `{ id, name, width, height, moral, template_id, instance_tick }` or `nil`. For a copy of an instanced map (a dungeon, a generated floor) `template_id` is the map it was copied from and `instance_tick` the tick the copy was made, so a new copy on the same map id (a new run, a fresh layout) can be told apart; both are 0 for other maps.
+- `world.get_entities_in_range(mapId, x, y, [radius])`: Returns an array of nearby player/NPC entity tables within `radius` tiles (default `5`).
+- `world.equipped_gear(playerId)`: Returns a table of equipped gear slots and upgrade levels for `playerId`, or `nil`.
 - `world.random(min, max)`: Returns a deterministic pseudo-random integer between `min` and `max` (inclusive) using the simulation's tick seed.
 
 ---
@@ -401,6 +403,10 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.npc_say` | `(mapId, npcInstanceId, message, [colorHex])` | The NPC (an `instance_id` from `world.npcs_on_map`) says a line in map chat under its own name, with a speech bubble over it; at most 200 characters. Needs the `message` capability. |
 | `world.floating_text` | `(mapId, x, y, text, [category], [colorHex])` | Spawns animated floating combat/info text. |
 | `world.trigger_animation` | `(mapId, x, y, animId, [soundId])` | Spawns visual animation effect on a tile. |
+| `world.animation` | `(mapId, x, y, animId, [soundId])` | Alias for `world.trigger_animation`. |
+| `world.skill_effect` | `(mapId, effect, fromX, fromY, toX, toY, [radius], [spanTicks])` | Emits a directional visual skill effect between tile coordinates. |
+| `world.grapple` | `(playerId, [maxRange])` | Pulls the player toward a targeted anchor/entity up to `maxRange` tiles. |
+| `world.upgrade_gear` | `(playerId, slotOrItemId, materialKey)` | Attempts a gear upgrade using the specified material/method. |
 | `world.spawn_projectile` | `(mapId, sourceId, isPlayer, x, y, dir, range, spriteId, dmg, speed, spellId)` | Launches physical or magical projectile. |
 | `world.award_xp` | `(playerId, amount)` | Grants experience points to a player. |
 | `world.set_variable` | `(playerId, name, value)` | Sets one of the player's integer variables (the ones events use, and a `var:name` HUD source shows). Needs the `progression` capability. |
@@ -426,6 +432,7 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.place_object` | `(kind, mapId, x, y, [ownerId], [data])` | Places a world object; ignored if refused. Needs the `state` capability. |
 | `world.remove_object` | `(id, [reason])` | Takes a world object away (`reason` goes to observers). Needs the `state` capability. |
 | `world.damage_object` | `(id, amount)` | Hurts a world object; it is destroyed at 0 HP. Needs the `state` capability. |
+| `world.heal_object` | `(id, amount)` | Restores hit points to a world object (up to `max_hp`). Needs the `state` capability. |
 | `world.set_object_data` | `(id, table)` | Replaces what is kept on a world object (string, number and boolean values, kept as strings). Needs the `state` capability. |
 | `world.water_soil` | `(mapId, x, y, [ticks])` | Waters the soil world object at `(x, y)` on `mapId` (using `farming.wateredForTicks` when `ticks` is omitted or `<= 0`). Needs the `state` capability. |
 | `world.set_world_text` | `(key, value)` | Sets world text: a world string variable, the kind events read as `{world:key}`, **kept in the server's save** (unlike `set_state`), so it is how a script keeps something across restarts (forum posts, a record board). Keys up to 64 characters; values cut to 2000; `nil` or `""` deletes. Needs the `state` capability. |

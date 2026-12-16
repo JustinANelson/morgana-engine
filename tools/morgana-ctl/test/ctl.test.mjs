@@ -115,3 +115,15 @@ test('the CLI turns flags into typed arguments', () => {
   const prov = TOOLS.find((t) => t.name === 'provision_tester');
   assert.equal(parseArgs(prov, ['--tls']).args.tls, true);
 });
+
+test('inspection tools call the documented inspect and errors routes', async () => {
+  const api = fakeApi();
+  await runTool('inspect_player', { name: 'Bolt' }, api);
+  await runTool('inspect_map', { mapId: 3 }, api);
+  await runTool('recent_errors', { limit: 20 }, api);
+  assert.deepEqual(api.calls.map((c) => c[0] + ' ' + c[1]), [
+    'GET /api/inspect/player?name=Bolt',
+    'GET /api/inspect/map?mapId=3',
+    'GET /api/errors?limit=20',
+  ]);
+});

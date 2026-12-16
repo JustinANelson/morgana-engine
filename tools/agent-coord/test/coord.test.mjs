@@ -606,6 +606,26 @@ describe('agent-coord', () => {
       assert.equal(portsRes.result.isError, false);
       const parsed = JSON.parse(portsRes.result.content[0].text);
       assert.equal(parsed.wsPort, 7002);
+
+      const handoffRes = await handleMcp({
+        id: 4,
+        method: 'tools/call',
+        params: {
+          name: 'coord_handoff',
+          arguments: { cwd: repoDir, to: 'claude', from: 'gemini', next: 'Run ctest', status: 'Gradle passed' },
+        },
+      });
+      assert.equal(handoffRes.result.isError, false);
+      const handoffMsg = JSON.parse(handoffRes.result.content[0].text);
+      assert.equal(handoffMsg.kind, 'handoff');
+      assert.ok(handoffMsg.text.includes('next="Run ctest"'));
+      assert.ok(handoffMsg.text.includes('status="Gradle passed"'));
+
+      // CLI handoff includes diff stat when file is modified
+      fs.writeFileSync(path.join(repoDir, 'README.md'), '# Updated\n', 'utf8');
+      const cliOut = runCli(['handoff', '--to', 'gemini', '--agent', 'claude', '--next', 'Commit changes'], repoDir);
+      assert.ok(cliOut.includes('README.md'));
+      assert.ok(cliOut.includes('next="Commit changes"'));
     } finally {
       cleanupTemp(base);
     }
