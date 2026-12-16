@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { generateGameIndex } from '../index.mjs';
 import { checkGame } from '../check.mjs';
+import { createGame } from '../create.mjs';
 import { validateGameEdit } from '../lib/validate-edit.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -134,6 +135,65 @@ describe('game-dev', () => {
       assert.ok(validateGameEdit(path.join(dir, 'data', 'items', 'item_001.json'))?.includes('bad price'));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('createGame generates valid standalone and flat games for all presets and refuses overwrite', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-create-test-'));
+    try {
+      for (const genre of ['blank', 'rpg', 'roguelike', 'farming', 'roleplay']) {
+        const target = path.join(base, `game-${genre}`);
+        const res = createGame({
+          name: `Test ${genre}`,
+          genre,
+          skin: genre === 'roguelike' ? 'terminal' : 'classic',
+          targetDir: target,
+        });
+        assert.equal(res.check.ok, true, `${genre} check errors: ${JSON.stringify(res.check.errors)}`);
+        assert.ok(fs.existsSync(path.join(target, 'game', 'game.json')));
+        assert.ok(fs.existsSync(path.join(target, 'game', 'GAME_INDEX.md')));
+        assert.ok(fs.existsSync(path.join(target, 'game', 'CHANGELOG.md')));
+        assert.ok(fs.existsSync(path.join(target, 'play.ps1')));
+        assert.ok(fs.existsSync(path.join(target, 'play.sh')));
+        assert.ok(fs.existsSync(path.join(target, 'playtests', 'smoke.json')));
+        assert.ok(fs.existsSync(path.join(target, 'docs', 'DESIGN.md')));
+        assert.ok(fs.existsSync(path.join(target, 'AGENTS.md')));
+        assert.ok(fs.existsSync(path.join(target, '.agents', 'hooks.json')));
+        assert.ok(fs.existsSync(path.join(target, '.claude', 'settings.json')));
+        assert.ok(fs.existsSync(path.join(target, '.mcp.json')));
+
+        if (genre === 'roguelike') {
+          const gj = JSON.parse(fs.readFileSync(path.join(target, 'game', 'game.json'), 'utf8'));
+          assert.equal(gj.ui?.skin, 'terminal');
+        }
+        if (genre === 'farming') {
+          const gj = JSON.parse(fs.readFileSync(path.join(target, 'game', 'game.json'), 'utf8'));
+          assert.equal(gj.farming?.soilKind, 'soil');
+          assert.equal(gj.farming?.crops?.[0]?.produceItemId, 5);
+        }
+      }
+
+      // Mandate #9: refuse to overwrite existing game
+      assert.throws(() => createGame({
+        name: 'Test blank',
+        genre: 'blank',
+        targetDir: path.join(base, 'game-blank'),
+      }), /Refusing to overwrite/);
+
+      // Flat layout inside a games/ folder
+      const flatTarget = path.join(base, 'flat-game');
+      const flatRes = createGame({
+        name: 'Flat Game',
+        genre: 'blank',
+        targetDir: flatTarget,
+        flat: true,
+        agents: false,
+      });
+      assert.equal(flatRes.check.ok, true);
+      assert.ok(fs.existsSync(path.join(flatTarget, 'game.json')));
+      assert.equal(fs.existsSync(path.join(flatTarget, 'AGENTS.md')), false);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
     }
   });
 });

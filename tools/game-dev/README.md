@@ -5,6 +5,10 @@ Zero-dependency Node.js (>= 18) utilities for authoring and verifying Morgana En
 ## Commands
 
 ```powershell
+# Interactive no-code game generator (or pass flags)
+.\new-game.bat
+node tools/game-dev/cli.mjs create --name "Starlight Valley" --genre farming --skin classic
+
 # Generate GAME_INDEX.md (next free IDs, entity tables, map graph, Lua hooks/vars, HUD sources)
 node tools/game-dev/cli.mjs index games/white-river --write
 

@@ -2,6 +2,10 @@
 
 ## 2026-12-15
 
+* **Feature** - **No-code Morgana Game Generator (`new-game.bat` / `tools/game-dev/create.mjs`)** ([agent coordination](/reference/agent_coordination.md)) (`tools/game-dev`, root):
+  * Added `tools/game-dev/create.mjs` (plus `cli.mjs create` and `new-game.bat` / `new-game.sh` launchers) with an interactive wizard and flag-driven CLI supporting 6 genre presets (`blank`, `rpg`, `mmorpg`, `roguelike`, `farming`, `roleplay`) and `classic`/`terminal` UI skins.
+  * Generates standalone game repos with `play.ps1` / `play.sh` (`play`, `edit`, `server`, `client`, `check`, `index`, `wiki`, `playtest`), `game/GAME_INDEX.md`, `game/CHANGELOG.md`, `docs/DESIGN.md`, `playtests/smoke.json`, and automatic Antigravity + Claude Code hooks/MCP configs. Validated against `game-dev check` and `:server-app:validateContent` (`0 error(s), 0 warning(s)`).
+
 * **Feature** - **Game-project agentic tooling: `tools/game-dev/` (`GAME_INDEX.md`, `check`, `PostToolUse` validation), `playtest.mjs`, multi-viewport `wasm-smoke.mjs`, and `game-authoring` skill** ([agent coordination](/reference/agent_coordination.md)) (`tools/game-dev`, `tools/morgana-ctl`, `tools/agent-coord`, `smoke-test`, `.agents`):
   * Added zero-dependency `tools/game-dev/` (`index.mjs`, `check.mjs`, `lib/validate-edit.mjs`, `cli.mjs`) to generate `GAME_INDEX.md` (next free IDs, entity tables, map connectivity, Lua hooks/variables), run sub-second semantic/cross-reference/asset/capability checks, and provide instant `PostToolUse` feedback on `data/**/*.json`, `scripts/*.lua`, `game.json`, and `.reload-status.json`.
   * Added declarative JSON playtest runner `tools/morgana-ctl/playtest.mjs`, `--viewports desktop,mobile` support in `smoke-test/wasm-smoke.mjs`, `.agents/skills/game-authoring/SKILL.md`, and upgraded `agent-coord link-game` to scaffold game conventions and tool commands.
