@@ -277,6 +277,9 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
         is ScriptEffect.CancelSchedule -> cancelSchedule(effect.id)
         is ScriptEffect.DespawnNpcs -> despawnNpcs(effect.mapId, effect.npcId, out)
         is ScriptEffect.SpawnNpc -> spawnScriptNpc(effect, out)
+        is ScriptEffect.GiveGift -> giveGift(effect.playerId, effect.npcId, effect.itemId, out)
+        is ScriptEffect.AddFriendship -> addFriendship(effect.playerId, effect.npcId, effect.delta, out)
+        is ScriptEffect.OpenShop -> if (players.containsKey(effect.playerId) && shops.containsKey(effect.shopId)) openShopFor(effect.playerId, effect.shopId, out)
         is ScriptEffect.RemoveNpc -> {
             val list = mapNpcs[effect.mapId] ?: return emptyList()
             val gone = list.firstOrNull { it.instanceId == effect.instanceId } ?: return emptyList()

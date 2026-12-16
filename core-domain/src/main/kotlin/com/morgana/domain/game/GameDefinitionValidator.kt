@@ -84,6 +84,7 @@ object GameDefinitionValidator {
         checkWorldObjects(definition, ::error)
         checkTerritory(definition, ::error)
         checkFarming(definition, ::error)
+        checkVillagers(definition, ::error)
         checkCombatStance(definition, ::error)
         checkPopulationScaling(definition, ::error)
         checkWeather(definition, ::error)
@@ -533,6 +534,59 @@ object GameDefinitionValidator {
         c.maps.forEachIndexed { i, rule ->
             if (rule.mapIds.isEmpty()) error("/combatStance/maps/$i/mapIds", "list at least one map id")
             for (id in rule.mapIds) if (!seen.add(id)) error("/combatStance/maps/$i/mapIds", "map $id is in more than one rule")
+        }
+    }
+
+    private fun checkVillagers(definition: GameDefinition, error: (String, String) -> Unit) {
+        definition.npcSchedules?.let { s ->
+            if (definition.clock == null && s.routines.isNotEmpty()) error("/npcSchedules", "needs a clock: routines follow the time of day")
+            if (s.routines.size > NpcSchedulesDefinition.MAX_ROUTINES) error("/npcSchedules/routines", "at most ${NpcSchedulesDefinition.MAX_ROUTINES} routines")
+            if (s.stuckTicks !in 0..NpcSchedulesDefinition.MAX_STUCK_TICKS) error("/npcSchedules/stuckTicks", "must be 0 to ${NpcSchedulesDefinition.MAX_STUCK_TICKS} (got ${s.stuckTicks})")
+            if (s.maxPathNodes !in 1..NpcSchedulesDefinition.MAX_PATH_NODES) error("/npcSchedules/maxPathNodes", "must be 1 to ${NpcSchedulesDefinition.MAX_PATH_NODES} (got ${s.maxPathNodes})")
+            val seasons = definition.clock?.seasons?.toSet()
+            s.routines.forEachIndexed { i, r ->
+                val at = "/npcSchedules/routines/$i"
+                if (r.npcId <= 0) error("$at/npcId", "NPC ids are 1 or more")
+                if (r.stops.isEmpty() || r.stops.size > NpcSchedulesDefinition.MAX_STOPS) error("$at/stops", "needs 1 to ${NpcSchedulesDefinition.MAX_STOPS} stops")
+                r.stops.forEachIndexed { j, stop ->
+                    if (stop.minuteOfDay < 0) error("$at/stops/$j/at", "'${stop.at}' is not a 24-hour time such as 07:30")
+                    if (stop.mapId <= 0) error("$at/stops/$j/mapId", "map ids are 1 or more")
+                    if (stop.x < 0 || stop.y < 0) error("$at/stops/$j", "tile coordinates are 0 or more")
+                }
+                if (r.stops.map { it.minuteOfDay }.toSet().size != r.stops.size) error("$at/stops", "two stops start at the same time")
+                if (seasons != null) r.seasons.filter { it !in seasons }.forEach { error("$at/seasons", "'$it' is not one of clock.seasons") }
+                if (r.weekdays.any { it !in 1..7 }) error("$at/weekdays", "weekdays are 1 to 7")
+            }
+        }
+        definition.relationships?.let { r ->
+            val at = "/relationships"
+            if (r.pointsPerHeart !in 1..RelationshipsDefinition.MAX_POINTS_PER_HEART) error("$at/pointsPerHeart", "must be 1 to ${RelationshipsDefinition.MAX_POINTS_PER_HEART}")
+            if (r.maxHearts !in 1..RelationshipsDefinition.MAX_HEARTS) error("$at/maxHearts", "must be 1 to ${RelationshipsDefinition.MAX_HEARTS}")
+            if (r.talkPoints !in 0..RelationshipsDefinition.MAX_TASTE_POINTS) error("$at/talkPoints", "must be 0 to ${RelationshipsDefinition.MAX_TASTE_POINTS}")
+            if (r.giftsPerDay !in 0..RelationshipsDefinition.MAX_GIFTS) error("$at/giftsPerDay", "must be 0 to ${RelationshipsDefinition.MAX_GIFTS}")
+            if (r.giftsPerWeek !in 0..RelationshipsDefinition.MAX_GIFTS) error("$at/giftsPerWeek", "must be 0 to ${RelationshipsDefinition.MAX_GIFTS}")
+            if (r.birthdayPercent !in 0..RelationshipsDefinition.MAX_BIRTHDAY_PERCENT) error("$at/birthdayPercent", "must be 0 to ${RelationshipsDefinition.MAX_BIRTHDAY_PERCENT}")
+            val tp = r.tastePoints
+            listOf("loved" to tp.loved, "liked" to tp.liked, "neutral" to tp.neutral, "disliked" to tp.disliked, "hated" to tp.hated).forEach { (name, v) ->
+                if (v !in -RelationshipsDefinition.MAX_TASTE_POINTS..RelationshipsDefinition.MAX_TASTE_POINTS) error("$at/tastePoints/$name", "must be within +/-${RelationshipsDefinition.MAX_TASTE_POINTS}")
+            }
+            if (r.villagers.size > RelationshipsDefinition.MAX_VILLAGERS) error("$at/villagers", "at most ${RelationshipsDefinition.MAX_VILLAGERS} villagers")
+            if (r.villagers.map { it.npcId }.toSet().size != r.villagers.size) error("$at/villagers", "an NPC is listed twice")
+            val seasons = definition.clock?.seasons?.toSet()
+            r.villagers.forEachIndexed { i, v ->
+                val vat = "$at/villagers/$i"
+                if (v.npcId <= 0) error("$vat/npcId", "NPC ids are 1 or more")
+                val lists = listOf(v.loved, v.liked, v.disliked, v.hated)
+                if (lists.sumOf { it.size } > RelationshipsDefinition.MAX_TASTE_ITEMS) error(vat, "at most ${RelationshipsDefinition.MAX_TASTE_ITEMS} items across its tastes")
+                val all = lists.flatten()
+                if (all.toSet().size != all.size) error(vat, "an item appears in more than one taste (or twice)")
+                if (v.birthdayDay != 0 || v.birthdaySeason.isNotEmpty()) {
+                    if (seasons == null) error("$vat/birthdaySeason", "a birthday needs a clock")
+                    else if (v.birthdaySeason !in seasons) error("$vat/birthdaySeason", "'${v.birthdaySeason}' is not one of clock.seasons")
+                    val days = definition.clock?.daysPerSeason ?: 0
+                    if (v.birthdayDay !in 1..days.coerceAtLeast(1)) error("$vat/birthdayDay", "must be a day of the season, 1 to $days")
+                }
+            }
         }
     }
 

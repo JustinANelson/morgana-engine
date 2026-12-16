@@ -191,6 +191,15 @@ interface GroundInteraction {
     fun interactGround(sim: WorldSimulation, player: CharacterState, mapId: Int, tileX: Int, tileY: Int, out: MutableList<WorldSimulationEvent>): Boolean
 }
 
+/**
+ * A system that takes part when a character talks to an NPC (the facing interaction reached a person), before the NPC's greeting,
+ * shop, bank or event. A friendship system counts the day's talk; a game's villagers open a window of their own.
+ */
+interface NpcInteraction {
+    /** Does its part and returns true when the talk is handled (nothing else follows), or false to let the next system and the NPC's own use go on. */
+    fun talk(sim: WorldSimulation, player: CharacterState, npc: com.morgana.domain.entity.MapNpcInstance, def: com.morgana.domain.content.NpcDefinition, out: MutableList<WorldSimulationEvent>): Boolean
+}
+
 /** A system that gives some items a use of their own (a pet item adopts its pet instead of being eaten). */
 interface ItemUseHandler {
     /** Carries out the use of [item] from bag slot [slotIndex] and returns true, or returns false to let the item be used normally. */
@@ -244,6 +253,10 @@ fun WorldSimulation.tileWorkRefusal(characterId: String, mapId: Int, tileX: Int,
 
 internal fun WorldSimulation.runGroundInteraction(player: CharacterState, mapId: Int, tileX: Int, tileY: Int, out: MutableList<WorldSimulationEvent>): Boolean =
     groundInteractions.any { isOn(it) && it.interactGround(this, player, mapId, tileX, tileY, out) }
+
+internal fun WorldSimulation.runNpcTalk(
+    player: CharacterState, npc: com.morgana.domain.entity.MapNpcInstance, def: com.morgana.domain.content.NpcDefinition, out: MutableList<WorldSimulationEvent>
+): Boolean = npcInteractions.any { isOn(it) && it.talk(this, players[player.id] ?: player, npc, def, out) }
 
 internal fun WorldSimulation.isOn(system: Any): Boolean = system !is GameSystem || systemOn(system.key)
 

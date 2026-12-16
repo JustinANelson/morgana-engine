@@ -9,6 +9,8 @@ import com.morgana.domain.systems.WorldObjectResult
 import com.morgana.domain.systems.WorldStateSystem
 import com.morgana.domain.systems.TerritorySystem
 import com.morgana.domain.systems.FarmingSystem
+import com.morgana.domain.systems.NpcScheduleSystem
+import com.morgana.domain.systems.RelationshipSystem
 import com.morgana.domain.game.ScheduleDefinition
 import com.morgana.domain.game.ScheduledOneShot
 import com.morgana.domain.systems.BossEncounterSystem
@@ -334,6 +336,7 @@ class WorldSimulation(
 
     /** Systems that react to a character stepping onto another tile ([TileEntryObserver]). */
     val tileEntryObservers: MutableList<TileEntryObserver> = mutableListOf()
+    val npcInteractions: MutableList<NpcInteraction> = mutableListOf()
 
     /**
      * Tiles changed at runtime by scripts: map id to cell index to the cell as the map was loaded. The changed cells themselves are
@@ -403,6 +406,7 @@ class WorldSimulation(
         if (system is TileWorkGate) tileWorkGates += system
         if (system is GroundInteraction) groundInteractions += system
         if (system is TileEntryObserver) tileEntryObservers += system
+        if (system is NpcInteraction) npcInteractions += system
     }
 
     init {
@@ -410,7 +414,7 @@ class WorldSimulation(
         listOf(
             RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem,
             StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
-            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, CombatStanceSystem, GrappleSystem, BountySystem,
+            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, NpcScheduleSystem, RelationshipSystem, CombatStanceSystem, GrappleSystem, BountySystem,
             ScriptedWarps, // before instancing: a plugin sees a warp as it was made, and its redirect is routed again
             InstancingSystem,
             ScriptedSystem, // last: the engine's own systems give their opinion before a game's Lua plugins
@@ -1235,6 +1239,14 @@ class WorldSimulation(
     fun setWorldObjectData(id: String, data: Map<String, String>, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean =
         WorldStateSystem.setData(this, id, data, out)
 
+    /** Gives one [itemId] from [characterId]'s bag to villager [npcId] (the `relationships` system); true when it was taken. */
+    fun giveGift(characterId: String, npcId: Int, itemId: Int, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean =
+        RelationshipSystem.rules(this) != null && RelationshipSystem.giveGift(this, characterId, npcId, itemId, out).allowed
+
+    /** Adds [delta] friendship points between [characterId] and villager [npcId]; false when it is not a villager or the system is off. */
+    fun addFriendship(characterId: String, npcId: Int, delta: Int, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean =
+        RelationshipSystem.addPoints(this, characterId, npcId, delta, out)
+
     /** Waters the soil world object at ([tileX], [tileY]) on [mapId] when the farming module is enabled. */
     fun waterSoil(mapId: Int, tileX: Int, tileY: Int, ticksOverride: Long = 0L, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean =
         if (modules.isEnabled(OptionalModule.FARMING)) FarmingSystem.waterTile(this, mapId, tileX, tileY, ticksOverride, out) else false
@@ -1516,6 +1528,26 @@ class WorldSimulation(
             scriptState.tailMap(prefix, true).keys.takeWhile { it.startsWith(prefix) }.toList()
 
         override fun getWorldText(key: String): String? = worldStringVariables[key]
+
+        override fun friendship(playerId: String, npcId: Int): com.morgana.domain.script.ScriptFriendship? =
+            RelationshipSystem.view(this@WorldSimulation, playerId, npcId)?.let {
+                com.morgana.domain.script.ScriptFriendship(
+                    it.npcId, it.points, it.hearts, it.maxHearts, it.pointsPerHeart, it.talkedToday, it.giftsToday, it.giftsThisWeek,
+                    it.giftRefusal, it.birthdayToday
+                )
+            }
+
+        override fun giftPreview(playerId: String, npcId: Int, itemId: Int): com.morgana.domain.script.ScriptGiftPreview =
+            RelationshipSystem.previewGift(this@WorldSimulation, playerId, npcId, itemId).let {
+                com.morgana.domain.script.ScriptGiftPreview(it.allowed, it.reason, it.taste.name.lowercase(), it.points, it.birthday, it.heartsBefore, it.heartsAfter)
+            }
+
+        override fun npcSchedule(npcId: Int): com.morgana.domain.script.ScriptNpcSchedule? {
+            if (!systemOn(OptionalModule.NPC_SCHEDULES.configKey)) return null
+            val stop = NpcScheduleSystem.currentStop(this@WorldSimulation, npcId) ?: return null
+            val at = NpcScheduleSystem.find(this@WorldSimulation, npcId)
+            return com.morgana.domain.script.ScriptNpcSchedule(npcId, stop.at, stop.mapId, stop.x, stop.y, at?.instanceId, at?.mapId, at?.tileX, at?.tileY)
+        }
 
         override fun worldTextKeys(prefix: String): List<String> = worldStringVariables.keys.filter { it.startsWith(prefix) }.sorted()
 

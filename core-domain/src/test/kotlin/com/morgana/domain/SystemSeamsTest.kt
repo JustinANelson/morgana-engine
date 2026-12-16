@@ -57,6 +57,8 @@ import com.morgana.domain.systems.CombatStanceSystem
 import com.morgana.domain.systems.GrappleSystem
 import com.morgana.domain.systems.TerritorySystem
 import com.morgana.domain.systems.FarmingSystem
+import com.morgana.domain.systems.NpcScheduleSystem
+import com.morgana.domain.systems.RelationshipSystem
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
@@ -93,11 +95,11 @@ class SystemSeamsTest {
         assertEquals(
             listOf(
                 RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem, StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
-                ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, CombatStanceSystem, GrappleSystem, BountySystem, ScriptedWarps, InstancingSystem, ScriptedSystem
+                ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, NpcScheduleSystem, RelationshipSystem, CombatStanceSystem, GrappleSystem, BountySystem, ScriptedWarps, InstancingSystem, ScriptedSystem
             ),
-            s.systems.take(26)
+            s.systems.take(28)
         )
-        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.systems.drop(26)))
+        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.systems.drop(28)))
         assertEquals(listOf(ScriptedWarps, InstancingSystem), s.warpRouters)
         assertEquals(listOf(RebirthSystem, PromotionSystem, ScriptedSystem), s.requirementGates)
         assertEquals(listOf(RebirthSystem, PromotionSystem, ArenaSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem), s.eventCommandHandlers)
@@ -111,14 +113,15 @@ class SystemSeamsTest {
         assertEquals(listOf(TerritorySystem), s.worldObjectDamageGates)
         assertEquals(listOf(TerritorySystem), s.stanceForcers)
         assertEquals(listOf(ArenaSystem, GuildWarSystem, RunLifecycleSystem, TerritorySystem, CombatStanceSystem, ScriptedSystem), s.combatArbiters)
-        assertEquals(listOf(ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem, RunLifecycleSystem, CombatStanceSystem), s.tickParticipants.take(6))
-        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.tickParticipants.drop(6)))
+        assertEquals(listOf(ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem, RunLifecycleSystem, NpcScheduleSystem, CombatStanceSystem), s.tickParticipants.take(7))
+        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.tickParticipants.drop(7)))
         assertEquals(listOf(PetSystem, RunLifecycleSystem, ScriptedSystem), s.killObservers)
         assertEquals(listOf(PetSystem, WorldStateSystem, FarmingSystem, ScriptedSystem), s.itemUseHandlers)
         assertEquals(listOf(StallSystem, ScriptedSystem), s.actionGates)
         assertEquals(listOf(StallSystem, ScriptedSystem), s.activityInterrupters)
         assertEquals(listOf(DurabilitySystem, CombatStanceSystem, ScriptedSystem), s.combatObservers)
-        assertEquals(listOf(GuildWarSystem, ThreatSystem, BossEncounterSystem, ScriptedSystem), s.monsterBehaviors)
+        assertEquals(listOf(GuildWarSystem, ThreatSystem, BossEncounterSystem, NpcScheduleSystem, ScriptedSystem), s.monsterBehaviors)
+        assertEquals(listOf(RelationshipSystem, ScriptedSystem), s.npcInteractions)
     }
 
     @Test

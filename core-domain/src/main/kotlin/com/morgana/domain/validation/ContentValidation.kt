@@ -169,6 +169,30 @@ object ContentValidator {
                 if (id !in catalog.maps) c.warn(ContentCollection.MAPS, id, "/farming/tillableMapIds/$i", "missing_map_link", "Farming lets map $id be tilled, but it does not exist")
             }
         }
+        game.npcSchedules?.routines?.forEachIndexed { i, r ->
+            val at = "/npcSchedules/routines/$i"
+            if (r.npcId !in catalog.npcs) c.error(ContentCollection.NPCS, r.npcId, "$at/npcId", "missing_reference", "A routine is for NPC ${r.npcId}, which does not exist")
+            r.stops.forEachIndexed { j, stop ->
+                val map = catalog.maps[stop.mapId]
+                if (map == null) c.error(ContentCollection.MAPS, stop.mapId, "$at/stops/$j/mapId", "missing_reference", "A stop of NPC ${r.npcId} is on map ${stop.mapId}, which does not exist")
+                else if (!map.isInBounds(stop.x, stop.y)) c.error(ContentCollection.MAPS, stop.mapId, "$at/stops/$j", "invalid_value", "A stop of NPC ${r.npcId} at (${stop.x}, ${stop.y}) is off map ${stop.mapId}")
+                else if (map.getCell(stop.x, stop.y)?.isBlocked == true) c.warn(ContentCollection.MAPS, stop.mapId, "$at/stops/$j", "invalid_value", "A stop of NPC ${r.npcId} at (${stop.x}, ${stop.y}) is a blocked tile")
+            }
+        }
+        game.npcSchedules?.npcIds?.forEach { npcId ->
+            catalog.maps.values.filter { m -> m.npcSpawns.any { it.npcId == npcId } }.forEach { m ->
+                c.error(ContentCollection.MAPS, m.id, "/npcSpawns", "invalid_value", "NPC $npcId keeps a routine in npcSchedules, so it must not also be spawned by map ${m.id}")
+            }
+        }
+        game.relationships?.villagers?.forEachIndexed { i, v ->
+            val at = "/relationships/villagers/$i"
+            if (v.npcId !in catalog.npcs) c.error(ContentCollection.NPCS, v.npcId, "$at/npcId", "missing_reference", "Villager ${v.npcId} is not an NPC")
+            listOf("loved" to v.loved, "liked" to v.liked, "disliked" to v.disliked, "hated" to v.hated).forEach { (taste, ids) ->
+                ids.forEachIndexed { j, id ->
+                    if (id !in catalog.items) c.error(ContentCollection.ITEMS, id, "$at/$taste/$j", "missing_reference", "Villager ${v.npcId} has a taste for item $id, which does not exist")
+                }
+            }
+        }
         return ContentReport(c.issues)
     }
 

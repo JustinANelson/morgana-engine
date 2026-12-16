@@ -56,7 +56,8 @@ import com.morgana.domain.sim.tellPlayer
  */
 object ScriptedSystem :
     RequirementGate, MonsterBehavior, CombatArbiter, ActionGate, ActivityInterrupter, CombatObserver, KillObserver, ItemUseHandler,
-    ScheduleHandler, WorldObjectGate, com.morgana.domain.sim.WorldObjectInteraction, com.morgana.domain.sim.TileEntryObserver, GameSystem {
+    ScheduleHandler, WorldObjectGate, com.morgana.domain.sim.WorldObjectInteraction, com.morgana.domain.sim.TileEntryObserver,
+    com.morgana.domain.sim.NpcInteraction, GameSystem {
     override val key: String = OptionalModule.LUA_PLUGINS.configKey
 
     private fun WorldSimulation.active(moduleId: String): Boolean =
@@ -82,6 +83,8 @@ object ScriptedSystem :
         is ScriptEffect.SetPlayerVariable -> this.playerId == playerId
         is ScriptEffect.SetRunSeed -> this.playerId == playerId
         is ScriptEffect.ConsumeVital -> this.playerId == playerId
+        is ScriptEffect.GiveGift -> this.playerId == playerId
+        is ScriptEffect.AddFriendship -> this.playerId == playerId
         else -> false
     }
 
@@ -224,6 +227,21 @@ object ScriptedSystem :
         val who = view.getPlayer(player.id) ?: return false
         val what = view.getWorldObject(obj.id) ?: return false
         for (hook in hooks) sim.apply(hook.use!!(who, what, view), out)
+        return true
+    }
+
+    // --- NpcInteraction
+
+    override fun talk(
+        sim: WorldSimulation, player: CharacterState, npc: com.morgana.domain.entity.MapNpcInstance, def: com.morgana.domain.content.NpcDefinition,
+        out: MutableList<WorldSimulationEvent>
+    ): Boolean {
+        val hooks = sim.scripts.registry.npcTalkHooks().filter { it.covers(def.id) && sim.active(it.moduleId) }
+        if (hooks.isEmpty()) return false
+        val view = sim.asScriptWorldView()
+        val who = view.getPlayer(player.id) ?: return false
+        val whom = view.getNpc(npc.mapId, npc.instanceId) ?: return false
+        for (hook in hooks) sim.apply(hook.talk(who, whom, view), out)
         return true
     }
 

@@ -161,6 +161,9 @@ internal fun WorldSimulation.playerInteractFacingImpl(characterId: String): List
         if (npcDef != null) {
             advanceQuestProgress(characterId, QuestObjectiveType.TALK_TO_NPC, npcDef.id, 1, out)
             player = players[characterId] ?: player
+            // Systems and plugins take part first (a friendship system counts the talk; a villager opens its own window).
+            if (runNpcTalk(player, facingNpc, npcDef, out)) return out
+            player = players[characterId] ?: player
             if (npcDef.chatGreeting.isNotBlank()) {
                 out.add(
                     WorldSimulationEvent.ChatEmitted(

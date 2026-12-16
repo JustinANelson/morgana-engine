@@ -328,6 +328,15 @@ register.object_use{ kinds = { "chest" },
   use = function(player, obj, world) world.set_object_data(obj.id, { last_user = player.id }) end }
 ```
 
+#### `register.npc_talk{ npcs, talk }`
+Runs when a character talks to an NPC (the facing interaction reached a person) whose definition id is in `npcs` (every NPC when left out). `talk(player, npc, world)` may cause effects (action budget): open a window, have the NPC speak with `world.npc_say`, give a gift with `world.give_gift`, open its shop with `world.open_shop`. The talk then counts as handled, so the NPC's own greeting, shop, bank and event do not follow. Engine systems take part first: with `relationships` on, the day's talk with a villager is already counted when the hook runs. `npc` is the table `world.get_npc` returns.
+```lua
+register.npc_talk{ npcs = { 2 }, talk = function(player, npc, world)
+    local f = world.friendship(player.id, npc.npc_id)
+    world.npc_say(npc.map_id, npc.instance_id, "Good to see you! (" .. f.hearts .. " hearts)")
+end }
+```
+
 #### `register.warp(function(player, warp, world))`
 Rules on warps: every way a player is moved to a map (warp tiles, warp spells and scrolls, the event warp step, a script warp) asks this first. `warp` is `{ map_id, name, x, y, instanced }`. Return `false` to refuse the warp (optionally `false, "Why."` to tell the player), return a map id to send the player to **that map instead** (same tile; the new target is routed again, so a redirect to an instanced map gets its private copy), or return nothing to leave the warp alone. Pure query, formula budget. A warp hook is asked before the engine's own instancing, so it sees the warp as it was made. A plugin that wants a different rule for instanced maps replaces the system: `register.plugin{ id = "shared-crypts", replaces = { "instancing" } }` makes an instanced map one shared map.
 ```lua
@@ -365,6 +374,7 @@ It is asked on every step, so keep it cheap and narrow it with `maps` or `tags`.
 | world object interaction | `register.object_use` |
 | warp routers | `register.warp` |
 | tile entry observers | `register.on_enter_tile` |
+| NPC interaction (talking to an NPC) | `register.npc_talk` |
 | chat commands | `register.command` |
 | event commands | `register.event_command` (and `register.event_condition`) |
 
@@ -434,6 +444,12 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.damage_object` | `(id, amount)` | Hurts a world object; it is destroyed at 0 HP. Needs the `state` capability. |
 | `world.heal_object` | `(id, amount)` | Restores hit points to a world object (up to `max_hp`). Needs the `state` capability. |
 | `world.set_object_data` | `(id, table)` | Replaces what is kept on a world object (string, number and boolean values, kept as strings). Needs the `state` capability. |
+| `world.friendship` | `(playerId, npcId)` | A query: the character's friendship with a villager of `game.json` `relationships` as `{ npc_id, points, hearts, max_hearts, points_per_heart, talked_today, gifts_today, gifts_this_week, can_gift, gift_refusal, birthday_today }`, or `nil` when the NPC is not a villager or the system is off. |
+| `world.gift_preview` | `(playerId, npcId, itemId)` | A query: what giving one of the item would do now, `{ allowed, reason, taste, points, birthday, hearts_before, hearts_after }` (`taste` is `loved`, `liked`, `neutral`, `disliked` or `hated`). Effects are applied after the hook, so use this to word a reaction before `world.give_gift`. |
+| `world.give_gift` | `(playerId, npcId, itemId)` | Gives one of the item from the bag to the villager under the `relationships` rules (taste points, birthday bonus, gifts per day and week); a refused gift tells the player why. Needs the `inventory` capability. |
+| `world.add_friendship` | `(playerId, npcId, delta)` | Adds friendship points (negative takes away) with a villager, kept between 0 and the hearts' maximum; for quests and events. Needs the `progression` capability. |
+| `world.npc_schedule` | `(npcId)` | A query: where an NPC of `game.json` `npcSchedules` is heading and where its one copy stands, `{ npc_id, at, stop_map_id, stop_x, stop_y, instance_id, map_id, x, y }` (the last four absent while it is not in the world), or `nil` when it keeps no routine today. |
+| `world.open_shop` | `(playerId, shopId)` | Opens the shop for the player as talking to its shopkeeper does (for a villager whose talk a script takes over). Needs the `message` capability. |
 | `world.water_soil` | `(mapId, x, y, [ticks])` | Waters the soil world object at `(x, y)` on `mapId` (using `farming.wateredForTicks` when `ticks` is omitted or `<= 0`). Needs the `state` capability. |
 | `world.set_world_text` | `(key, value)` | Sets world text: a world string variable, the kind events read as `{world:key}`, **kept in the server's save** (unlike `set_state`), so it is how a script keeps something across restarts (forum posts, a record board). Keys up to 64 characters; values cut to 2000; `nil` or `""` deletes. Needs the `state` capability. |
 | `world.set_state` | `(key, table)` | Stores `table` (string, number and boolean values, kept as strings) under `key` in the simulation's script state; `nil` or `{}` deletes the key. Hooks are stateless, so this is how a script remembers anything between ticks. Hashed for replays, not saved. |

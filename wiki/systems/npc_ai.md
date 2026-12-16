@@ -24,5 +24,8 @@ Runs in `tickNpcs` every tick for each map NPC instance (`MapNpcInstance`, spawn
 Behaviors: `PASSIVE`, `ATTACK_ON_SIGHT`, `GUARD`, `SHOPKEEPER`, `BANKER`, `GUILD_BANKER` (opens the guild vault), `QUEST_GIVER`, `FRIENDLY_ROAM`. A `SHOPKEEPER` needs a `shopId` (validator error otherwise; [validation rules](/content/validation_rules.md)).
 Damage dealt/taken and loot: [combat](/systems/combat.md). Stats come from `NpcDefinition` ([content collections](/content/content_collections.md)).
 
+## Scheduled villagers
+NPCs with a routine in `game.json` `npcSchedules` are walked by the `npcSchedules` system, not by this AI: see [villagers](/systems/villagers.md).
+
 ## Pacing rules (`combat.npcs`, 2026-11-16)
 Opt-in per game in `game.json` (`NpcCombatDefinition`, all off by default so older games behave as before): `maxAttackersPerTarget`, `firstStrikeDelayTicks`, `spellWindUpTicks`, `casterKeepsDistance`. Added after a first pack of monsters hit a player all at once. Conquer Online uses 2 attackers, a 15-tick first-strike delay, a 14-tick spell wind-up and distance-keeping casters. Tests: `NpcPacingTest`.

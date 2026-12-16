@@ -595,6 +595,76 @@ object LuakSandbox {
         // world.spawn_npc(map_id, npc_id, x, y [, { id = "name", variant = "none" | variant id }]): places one NPC (never respawns)
         // and returns its instance id, "spawn-<map_id>-<id>" (id defaults to a fresh number). world.remove_npc(map_id, instance_id).
         var spawnCounter = 0
+        // world.friendship(playerId, npcId): the character's friendship with a villager (game `relationships`), or nil.
+        world.set("friendship", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                val f = worldView.friendship(a?.checkjstring() ?: return LuaValue.NIL, b?.checkint() ?: return LuaValue.NIL) ?: return LuaValue.NIL
+                val t = LuaValue.tableOf()
+                t.set("npc_id", LuaValue.valueOf(f.npcId))
+                t.set("points", LuaValue.valueOf(f.points))
+                t.set("hearts", LuaValue.valueOf(f.hearts))
+                t.set("max_hearts", LuaValue.valueOf(f.maxHearts))
+                t.set("points_per_heart", LuaValue.valueOf(f.pointsPerHeart))
+                t.set("talked_today", LuaValue.valueOf(f.talkedToday))
+                t.set("gifts_today", LuaValue.valueOf(f.giftsToday))
+                t.set("gifts_this_week", LuaValue.valueOf(f.giftsThisWeek))
+                t.set("can_gift", LuaValue.valueOf(f.giftRefusal == null))
+                f.giftRefusal?.let { t.set("gift_refusal", LuaValue.valueOf(it)) }
+                t.set("birthday_today", LuaValue.valueOf(f.birthdayToday))
+                return t
+            }
+        })
+        // world.gift_preview(playerId, npcId, itemId): what giving one of the item would do now, without doing it.
+        world.set("gift_preview", object : ThreeArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?, c: LuaValue?): LuaValue? {
+                val p = worldView.giftPreview(a?.checkjstring() ?: return LuaValue.NIL, b?.checkint() ?: return LuaValue.NIL, c?.checkint() ?: return LuaValue.NIL)
+                    ?: return LuaValue.NIL
+                val t = LuaValue.tableOf()
+                t.set("allowed", LuaValue.valueOf(p.allowed))
+                if (p.reason.isNotEmpty()) t.set("reason", LuaValue.valueOf(p.reason))
+                t.set("taste", LuaValue.valueOf(p.taste))
+                t.set("points", LuaValue.valueOf(p.points))
+                t.set("birthday", LuaValue.valueOf(p.birthday))
+                t.set("hearts_before", LuaValue.valueOf(p.heartsBefore))
+                t.set("hearts_after", LuaValue.valueOf(p.heartsAfter))
+                return t
+            }
+        })
+        // world.npc_schedule(npcId): where a scheduled NPC is heading and where it stands, or nil.
+        world.set("npc_schedule", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val s = worldView.npcSchedule(arg?.checkint() ?: return LuaValue.NIL) ?: return LuaValue.NIL
+                val t = LuaValue.tableOf()
+                t.set("npc_id", LuaValue.valueOf(s.npcId))
+                t.set("at", LuaValue.valueOf(s.stopAt))
+                t.set("stop_map_id", LuaValue.valueOf(s.stopMapId))
+                t.set("stop_x", LuaValue.valueOf(s.stopX))
+                t.set("stop_y", LuaValue.valueOf(s.stopY))
+                s.instanceId?.let { t.set("instance_id", LuaValue.valueOf(it)) }
+                s.mapId?.let { t.set("map_id", LuaValue.valueOf(it)) }
+                s.x?.let { t.set("x", LuaValue.valueOf(it)) }
+                s.y?.let { t.set("y", LuaValue.valueOf(it)) }
+                return t
+            }
+        })
+        world.set("give_gift", object : ThreeArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?, c: LuaValue?): LuaValue? {
+                effectsOut.add(ScriptEffect.GiveGift(a?.checkjstring() ?: return LuaValue.NIL, b?.checkint() ?: return LuaValue.NIL, c?.checkint() ?: return LuaValue.NIL))
+                return LuaValue.NIL
+            }
+        })
+        world.set("add_friendship", object : ThreeArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?, c: LuaValue?): LuaValue? {
+                effectsOut.add(ScriptEffect.AddFriendship(a?.checkjstring() ?: return LuaValue.NIL, b?.checkint() ?: return LuaValue.NIL, c?.checkint() ?: return LuaValue.NIL))
+                return LuaValue.NIL
+            }
+        })
+        world.set("open_shop", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                effectsOut.add(ScriptEffect.OpenShop(a?.checkjstring() ?: return LuaValue.NIL, b?.checkint() ?: return LuaValue.NIL))
+                return LuaValue.NIL
+            }
+        })
         world.set("spawn_npc", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 val mapId = args.checkint(1)

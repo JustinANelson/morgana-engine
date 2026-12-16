@@ -175,6 +175,8 @@ data class CharacterState(
     val trainingState: com.morgana.domain.game.CharacterTrainingState = com.morgana.domain.game.CharacterTrainingState(),
     /** Persisted 3-tier lifeskill mastery levels, progress, and chosen specialization branches. */
     val lifeskillState: com.morgana.domain.game.CharacterLifeskillState = com.morgana.domain.game.CharacterLifeskillState(),
+    /** Friendship with each villager of the game's `relationships`, by NPC id. */
+    val friendships: Map<Int, com.morgana.domain.game.Friendship> = emptyMap(),
     val schemaVersion: Int = 2
 ) {
     val isAlive: Boolean

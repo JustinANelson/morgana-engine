@@ -465,6 +465,26 @@
                         }
                     ]
                 },
+                "npcSchedules": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.NpcSchedulesDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "relationships": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.RelationshipsDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "combatStance": {
                     "anyOf": [
                         {
@@ -3071,6 +3091,208 @@
                     "type": "integer"
                 },
                 "tileY": {
+                    "type": "integer"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.NpcSchedulesDefinition": {
+            "type": "object",
+            "properties": {
+                "routines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.NpcRoutine"
+                    }
+                },
+                "stuckTicks": {
+                    "type": "integer"
+                },
+                "maxPathNodes": {
+                    "type": "integer"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.NpcRoutine": {
+            "type": "object",
+            "properties": {
+                "npcId": {
+                    "type": "integer"
+                },
+                "stops": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.NpcStop"
+                    }
+                },
+                "seasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "weekdays": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "required": [
+                "npcId",
+                "stops"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.NpcStop": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "mapId": {
+                    "type": "integer"
+                },
+                "x": {
+                    "type": "integer"
+                },
+                "y": {
+                    "type": "integer"
+                },
+                "facing": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "UP",
+                                "DOWN",
+                                "LEFT",
+                                "RIGHT",
+                                "UP_LEFT",
+                                "UP_RIGHT",
+                                "DOWN_LEFT",
+                                "DOWN_RIGHT"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "at",
+                "mapId",
+                "x",
+                "y"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.RelationshipsDefinition": {
+            "type": "object",
+            "properties": {
+                "villagers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.VillagerDefinition"
+                    }
+                },
+                "pointsPerHeart": {
+                    "type": "integer"
+                },
+                "maxHearts": {
+                    "type": "integer"
+                },
+                "talkPoints": {
+                    "type": "integer"
+                },
+                "giftsPerDay": {
+                    "type": "integer"
+                },
+                "giftsPerWeek": {
+                    "type": "integer"
+                },
+                "tastePoints": {
+                    "$ref": "#/$defs/com.morgana.domain.game.GiftTastePoints"
+                },
+                "birthdayPercent": {
+                    "type": "integer"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.VillagerDefinition": {
+            "type": "object",
+            "properties": {
+                "npcId": {
+                    "type": "integer"
+                },
+                "loved": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "liked": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "disliked": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "hated": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "otherwise": {
+                    "type": "string",
+                    "enum": [
+                        "LOVED",
+                        "LIKED",
+                        "NEUTRAL",
+                        "DISLIKED",
+                        "HATED"
+                    ]
+                },
+                "birthdaySeason": {
+                    "type": "string"
+                },
+                "birthdayDay": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "npcId"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.GiftTastePoints": {
+            "type": "object",
+            "properties": {
+                "loved": {
+                    "type": "integer"
+                },
+                "liked": {
+                    "type": "integer"
+                },
+                "neutral": {
+                    "type": "integer"
+                },
+                "disliked": {
+                    "type": "integer"
+                },
+                "hated": {
                     "type": "integer"
                 }
             },

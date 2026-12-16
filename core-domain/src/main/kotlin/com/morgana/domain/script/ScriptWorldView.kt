@@ -151,6 +151,15 @@ interface ScriptWorldView {
     /** The player's bag, filled slots only, in slot order; empty when the player is unknown. Exposed to Lua as `world.bag(player_id)`. */
     fun bag(playerId: String): List<ScriptBagSlot> = emptyList()
 
+    /** [playerId]'s friendship with villager [npcId] (game `relationships`), or null when [npcId] is not a villager or the system is off. */
+    fun friendship(playerId: String, npcId: Int): ScriptFriendship? = null
+
+    /** What giving one [itemId] to villager [npcId] would do now. */
+    fun giftPreview(playerId: String, npcId: Int, itemId: Int): ScriptGiftPreview? = null
+
+    /** Where scheduled NPC [npcId] is heading (game `npcSchedules`), or null when it keeps no routine today. */
+    fun npcSchedule(npcId: Int): ScriptNpcSchedule? = null
+
     /** Equipped gear snapshot per slot (`WEAPON`, `ARMOR`, `ACCESSORY`, etc.) with item metadata and evolution costs. Lua: `world.equipped_gear(player_id)`. */
     fun equippedGear(playerId: String): Map<String, Map<String, Any>> = emptyMap()
 

@@ -38,8 +38,10 @@ Bare-ground interaction goes through the new `GroundInteraction` seam, asked aft
 ## Clients
 The C++ client reads the kinds' sprites and the crops from the game definition it gets at login (`WorldObjectSprites`). It draws a world object's kind sprite (`spriteTilesetId` above 0) and, on soil, the crop's current stage on top, picked from `stages` with its own estimate of the server tick (`ServerTickEstimate`, re-synced from snapshots and pongs). Watered soil is drawn darker. A stage turning over needs no packet; objects are re-sent only when sowing, watering or harvesting changes them. An object with no sprite is still drawn as the placeholder box.
 
+## Related
+Townsfolk for a farming game are the [villagers](/systems/villagers.md) systems: daily routines (`npcSchedules`) and friendship (`relationships`).
+
 ## Not built yet
 - Lua registration for the two new seams (`TileWorkGate`, `GroundInteraction`); a Lua hook for yield and quality. (`world.water_soil(mapId, x, y, [ticks])` is available under `state` so Lua scripts such as sprinklers can water soil.)
 - Crop quality, fertiliser, rain watering crops, watering-can capacity and refills, a tool-swing animation.
 - Empty soil reverting to grass; an F1 editor form for the `farming` section (it is authored in `game.json`).
-- Profession levels for farming (the lifeskill mastery system is not wired to harvests).

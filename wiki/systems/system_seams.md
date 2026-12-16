@@ -4,7 +4,7 @@ title: "System Seams and Installed Systems"
 description: "How the kernel reaches the systems built on it: twelve seam interfaces, WorldSimulation.install, the installed systems, the boundary test and what stays in the kernel."
 tags: [systems, kernel, seams, adr]
 code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/RequirementGate.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/EventCommandHandler.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/SystemSeams.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/MonsterBehavior.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WarpRouter.kt", "core-domain/src/test/kotlin/com/morgana/domain/WarpRouterTest.kt", "core-domain/src/test/kotlin/com/morgana/domain/MonsterBehaviorTest.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems", "core-domain/src/test/kotlin/com/morgana/domain/RequirementGateTest.kt", "core-domain/src/test/kotlin/com/morgana/domain/SystemSeamsTest.kt"]
-symbols: ["RequirementGate", "EventCommandHandler", "MonsterBehavior", "TickParticipant", "CombatArbiter", "ChatCommandHandler", "ItemUseHandler", "KillObserver", "GameSystem", "SystemStatus", "systemStatus", "ActionGate", "ActivityInterrupter", "CombatObserver", "TickStage", "PlayerActivity", "install", "ArenaSystem", "GuildWarSystem", "PetSystem", "PromotionSystem", "RebirthSystem", "StallSystem", "DurabilitySystem", "GearUpgradeSystem", "RespecSystem", "ThreatSystem", "BossEncounterSystem"]
+symbols: ["NpcInteraction", "RequirementGate", "EventCommandHandler", "MonsterBehavior", "TickParticipant", "CombatArbiter", "ChatCommandHandler", "ItemUseHandler", "KillObserver", "GameSystem", "SystemStatus", "systemStatus", "ActionGate", "ActivityInterrupter", "CombatObserver", "TickStage", "PlayerActivity", "install", "ArenaSystem", "GuildWarSystem", "PetSystem", "PromotionSystem", "RebirthSystem", "StallSystem", "DurabilitySystem", "GearUpgradeSystem", "RespecSystem", "ThreatSystem", "BossEncounterSystem"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-21T21:00:00Z }
 stale_after: 2027-05-20T00:00:00Z
 ---
@@ -34,6 +34,7 @@ stale_after: 2027-05-20T00:00:00Z
 | `TileWorkGate` | refuse a character working a tile without building on it: planting, harvesting (a claim keeps others' hands off its crops) | `tileWorkRefusal`, asked by farming |
 | `GroundInteraction` | use bare ground in front of a character (a hoe tills it) | the facing interaction (`InteractFacing`), when nothing is placed on the tile and no attribute has a use, before nearby people are talked to |
 | `TileEntryObserver` | react to a character stepping onto another tile of the same map (a trap, a pressure plate) | the end of `movePlayer`, after slides and touch events; not warps or map crossings |
+| `NpcInteraction` | take part when a character talks to an NPC (count the day's talk, open a villager's window); returning true takes the talk over | the facing interaction, after the talk-to quest step and before the NPC's greeting, shop, bank or event |
 | `ScheduleHandler` | react to a scheduled warning or start | the scheduler, for each trigger it raises |
 | `ItemUseHandler` | give an item a use of its own (a pet item adopts its pet) | using an inventory slot |
 | `KillObserver` | share in a kill's reward (a pet earns experience beside its owner) | the monster-death path, after the killer's XP |
@@ -91,6 +92,7 @@ Every seam is open to a game's Lua plugin. The plugin API is in `docs/API_REFERE
 | `CombatObserver` | `register.combat_observer` |
 | `KillObserver` | `register.on_kill` |
 | `TileEntryObserver` | `register.on_enter_tile` |
+| `NpcInteraction` | `register.npc_talk` |
 | `ChatCommandHandler` | `register.command` (older, not through the adapter) |
 | `TileWorkGate`, `GroundInteraction` | none yet ([farming](/systems/farming.md)) |
 | `EventCommandHandler` | `register.event_command` / `register.event_condition` (older, not through the adapter) |

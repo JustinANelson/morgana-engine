@@ -292,6 +292,18 @@ sealed interface ScriptEffect {
     @Serializable
     data class SpawnNpc(val mapId: Int, val npcId: Int, val x: Int, val y: Int, val instanceId: String, val variant: String? = null) : ScriptEffect
 
+    /** Gives one [itemId] from [playerId]'s bag to villager [npcId] under the game's `relationships` rules. */
+    @Serializable
+    data class GiveGift(val playerId: String, val npcId: Int, val itemId: Int) : ScriptEffect
+
+    /** Adds [delta] points of friendship (negative takes away) between [playerId] and villager [npcId]. */
+    @Serializable
+    data class AddFriendship(val playerId: String, val npcId: Int, val delta: Int) : ScriptEffect
+
+    /** Opens shop [shopId] for [playerId], as talking to its shopkeeper does. */
+    @Serializable
+    data class OpenShop(val playerId: String, val shopId: Int) : ScriptEffect
+
     /** Takes NPC instance [instanceId] off [mapId] at once: no loot, no experience, no respawn. */
     @Serializable
     data class RemoveNpc(val mapId: Int, val instanceId: String) : ScriptEffect

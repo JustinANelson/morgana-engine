@@ -117,6 +117,10 @@ data class GameDefinition(
     val territory: TerritoryDefinition? = null,
     /** Tilling, watering and crops (ADR 0019): soil is a `worldObjects` kind, a crop lives in its data. Needs `worldObjects`. See [FarmingDefinition]. */
     val farming: FarmingDefinition? = null,
+    /** Townsfolk who keep a daily routine on the clock, walking between maps. Needs `clock`. See [NpcSchedulesDefinition]. */
+    val npcSchedules: NpcSchedulesDefinition? = null,
+    /** Friendship with villagers: daily talks, gifts by taste, hearts. See [RelationshipsDefinition]. */
+    val relationships: RelationshipsDefinition? = null,
     /** A SAFE / PvE / PvP stance each character chooses, over the PK mode. See [CombatStanceDefinition]. */
     val combatStance: CombatStanceDefinition? = null,
     /** How much a map keeps supplied (monster respawns, resource regrowth) by how many players are on it. See [PopulationScalingDefinition]. */

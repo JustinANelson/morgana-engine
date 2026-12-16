@@ -234,6 +234,19 @@ class ScriptObjectUseHook(
     fun covers(kind: String): Boolean = kinds.isEmpty() || kind in kinds
 }
 
+/**
+ * A plugin taking part when a character talks to an NPC (`register.npc_talk`): [npcIds] limits it to those NPC definitions (empty
+ * means every NPC). [talk] may cause effects (open a window, have the NPC say something); the talk then counts as handled, so the
+ * NPC's own greeting, shop, bank and event do not follow.
+ */
+class ScriptNpcTalkHook(
+    val moduleId: String,
+    val npcIds: Set<Int> = emptySet(),
+    val talk: (player: ScriptPlayerSnapshot, npc: ScriptNpcSnapshot, world: ScriptWorldView) -> List<ScriptEffect>
+) {
+    fun covers(npcId: Int): Boolean = npcIds.isEmpty() || npcId in npcIds
+}
+
 /** A plugin sharing in a kill: [run] is told the killer and the experience the kill earned them, and may cause effects. */
 class ScriptKillHook(
     val moduleId: String,

@@ -2,6 +2,11 @@
 
 ## 2026-12-16
 
+* **Feature** - **Villager schedules and relationships** ([villagers](/systems/villagers.md), [system seams](/systems/system_seams.md)) (`core-domain`, `script-luak`):
+  * New `npcSchedules` system (`NpcScheduleSystem`, `game.json` `npcSchedules`): NPCs keep timed routines on the clock (stops by season and weekday), with one copy each walked along shortest paths and across maps through warp tiles; it waits behind people for `stuckTicks`, then walks through.
+  * New `relationships` system (`RelationshipSystem`, `game.json` `relationships`): friendship points per villager on `CharacterState.friendships` (hashed only when set), a daily talk, gifts by taste with day and week limits, birthdays, hearts.
+  * New kernel seam `NpcInteraction` (talking to an NPC), open to Lua as `register.npc_talk`; new Lua `world.friendship`, `world.gift_preview`, `world.give_gift`, `world.add_friendship`, `world.npc_schedule`, `world.open_shop`. Validation for both sections and their content references. Tests: `VillagerSystemsTest`, `LuaVillagerTest`.
+
 * **Feature** - **Wire `FarmingDefinition.lifeskillId` into `LifeskillMasterySystem`** (`core-domain`):
   * Added optional `lifeskillId: String = ""` to `FarmingDefinition` (`Farming.kt`), validated in `GameDefinitionValidator`.
   * Updated `FarmingSystem.harvest` to advance the configured lifeskill track and roll bonus crop yield while preserving `lifeskillState` and leaving games with blank `lifeskillId` unchanged. Tests: `FarmingTest`.

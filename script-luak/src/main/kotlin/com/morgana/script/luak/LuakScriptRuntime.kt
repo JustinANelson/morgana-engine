@@ -666,6 +666,27 @@ class LuakScriptRuntime(
             }
         })
 
+        // register.npc_talk{ npcs = {2, 5}, talk = fn(player, npc, world) }
+        // Runs when a character talks to one of those NPCs (every NPC when npcs is left out); the talk is then handled by the script.
+        reg.set("npc_talk", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val t = arg?.checktable() ?: throw LuaError("register.npc_talk: give a table")
+                val talk = t.get("talk").let { if (it != null && it.isfunction()) it as LuaFunction else null }
+                    ?: throw LuaError("register.npc_talk: give a talk function")
+                val npcIds = intList(t.get("npcs"), "register.npc_talk npcs").toSet()
+                registry.registerNpcTalkHook(
+                    com.morgana.domain.script.ScriptNpcTalkHook(moduleId, npcIds) { player, npc, view ->
+                        val effects = mutableListOf<ScriptEffect>()
+                        runQuery(moduleId, budget.actionInstructions, emptyList(), view, effects) { w ->
+                            talk.invoke(LuaValue.varargsOf(arrayOf(LuakSandbox.playerToTable(player), LuakSandbox.npcToTable(npc), w)))
+                            effects.toList()
+                        }
+                    }
+                )
+                return LuaValue.NIL
+            }
+        })
+
         reg.set("monster", object : OneArgFunction() {
             override fun call(arg: LuaValue?): LuaValue? {
                 val t = arg?.checktable() ?: return LuaValue.NIL

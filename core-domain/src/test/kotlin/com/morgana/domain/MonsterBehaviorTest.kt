@@ -60,8 +60,8 @@ class MonsterBehaviorTest {
     private fun WorldSimulation.ticks(n: Int) = repeat(n) { stepTick() }
 
     @Test
-    fun `guild war, threat and boss encounters are the built in behaviours, then the Lua plugins, in install order`() {
-        assertEquals(listOf(GuildWarSystem, ThreatSystem, BossEncounterSystem, ScriptedSystem), world().monsterBehaviors)
+    fun `guild war, threat, boss encounters and villager schedules are the built in behaviours, then the Lua plugins, in install order`() {
+        assertEquals(listOf(GuildWarSystem, ThreatSystem, BossEncounterSystem, com.morgana.domain.systems.NpcScheduleSystem, ScriptedSystem), world().monsterBehaviors)
     }
 
     @Test
