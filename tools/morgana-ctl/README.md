@@ -31,7 +31,7 @@ node cli.mjs put_content --collection items --id 3 --json @item_003.json
 
 ## Tools
 
-`status`, `list_players`, `list_accounts`, `list_characters`, `create_account`, `set_access` (below Owner), `create_character`, `login_ticket`, `provision_tester`, `warp_player`, `give_item`, `kick_player`, `broadcast`, `reload_content`, `list_content`, `get_content`, `put_content` (validated; a refused edit is rolled back), `audit_log`. Every action is recorded in the audit log under `web-admin`.
+`status`, `profile`, `list_players`, `list_accounts`, `list_characters`, `create_account`, `set_access` (below Owner), `create_character`, `login_ticket`, `provision_tester`, `warp_player`, `give_item`, `kick_player`, `broadcast`, `reload_content`, `list_content`, `get_content`, `put_content` (validated; a refused edit is rolled back), `get_game_json`, `put_game_json`, `inspect_player`, `inspect_map`, `recent_errors`, `audit_log`. Every action is recorded in the audit log under `web-admin`.
 
 Tests: `npm test` (or `node --test test/ctl.test.mjs`).
 

@@ -15,6 +15,12 @@ node tools/game-dev/cli.mjs index games/white-river --write
 # Run sub-second semantic checks (JSON syntax, id==filename, cross-refs, map bounds/warps, Lua capabilities, assets)
 node tools/game-dev/cli.mjs check games/white-river
 node tools/game-dev/cli.mjs check games/white-river --json
+
+# Inspect PNG assets, validate tile/cell dimensions, compute sprites.uiHeights, and generate an HTML contact sheet
+node tools/game-dev/cli.mjs assets games/white-river --write-ui-heights --sheet build/assets-sheet.html
+
+# Export a validated standalone game bundle (server-only, native client, or wasm)
+node tools/game-dev/cli.mjs export games/white-river --out build/export/white-river --target native --zip
 ```
 
 ## Automatic `PostToolUse` Validation
@@ -24,5 +30,5 @@ When a game folder is linked via `node tools/agent-coord/cli.mjs link-game <game
 ## Tests
 
 ```powershell
-node --test tools/game-dev/test/game-dev.test.mjs
+node --test tools/game-dev/test/*.test.mjs
 ```

@@ -4,6 +4,8 @@ import path from 'node:path';
 import { generateGameIndex } from './index.mjs';
 import { checkGame } from './check.mjs';
 import { createGame, runInteractiveCreate } from './create.mjs';
+import { inspectGameAssets } from './assets.mjs';
+import { exportGame } from './export.mjs';
 
 function parseArgs(argv) {
   const positionals = [];
@@ -32,7 +34,9 @@ function printUsage() {
 Usage:
   node tools/game-dev/cli.mjs create [--name <name>] [--genre blank|rpg|mmorpg|roguelike|farming|roleplay] [--skin classic|terminal] [--dir <path>] [--id <slug>] [--flat] [--no-agents] [--git]
   node tools/game-dev/cli.mjs index <game-dir> [--write] [--out <file>]
-  node tools/game-dev/cli.mjs check <game-dir> [--json]`);
+  node tools/game-dev/cli.mjs check <game-dir> [--json]
+  node tools/game-dev/cli.mjs assets <game-dir> [--write-ui-heights] [--sheet <out.html>] [--json]
+  node tools/game-dev/cli.mjs export <game-dir> --out <dir> [--target native|wasm|server-only] [--zip] [--force]`);
 }
 
 async function main() {
@@ -88,6 +92,36 @@ async function main() {
       for (const w of res.warnings) console.log(`  WARN:  ${w}`);
     }
     if (!res.ok) process.exit(1);
+    return;
+  }
+
+  if (cmd === 'assets') {
+    const res = inspectGameAssets(gameDir, {
+      writeUiHeights: Boolean(flags['write-ui-heights']),
+      sheet: typeof flags.sheet === 'string' ? flags.sheet : undefined,
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Asset scan (${res.gameDir}): ${res.count} PNG(s), ${res.warnings.length} warning(s)`);
+      for (const w of res.warnings) console.log(`  WARN: ${w}`);
+      if (res.wroteUiHeights) console.log(`Updated sprites.uiHeights in game.json (${Object.keys(res.uiHeights).length} sprite(s)).`);
+      if (res.sheetPath) console.log(`Wrote contact sheet: ${res.sheetPath}`);
+    }
+    return;
+  }
+
+  if (cmd === 'export') {
+    if (typeof flags.out !== 'string' || !flags.out.trim()) {
+      throw new Error('Missing --out <dir> for export');
+    }
+    const res = exportGame(gameDir, flags.out, {
+      target: typeof flags.target === 'string' ? flags.target : 'server-only',
+      zip: Boolean(flags.zip),
+      force: Boolean(flags.force),
+    });
+    console.log(`Exported ${res.manifest.gameName} (${res.manifest.target}) -> ${res.outDir}`);
+    if (res.zipPath) console.log(`Archive: ${res.zipPath}`);
     return;
   }
 

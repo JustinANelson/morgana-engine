@@ -1,5 +1,15 @@
 # Directory Update Log
 
+## 2026-12-16
+
+* **Feature** - **Engine & Native C++ Client Tooling Suite (CLI automation, `F3`/`F4` debug overlay, full packet parity, tick/Lua profiler, `ReplayDiff`, schema-driven Content Studio, asset pipeline, & game packager)** ([gradle tasks](/reference/gradle_tasks.md), [agent control](/server/agent_control.md)) (`client-cpp`, `core-domain`, `script-luak`, `server-app`, `dev-tools`, `tools/game-dev`, `tools/morgana-ctl`):
+  * Added `--ticket`, `--screenshot` (PNG/BMP), `--exit-after-frames`, and `--dump-state` CLI flags plus `F3` developer debug overlay (FPS, cursor tile, entity counts, recent packets) and `F4` collision/warp/entity bounds in `client-cpp/src/main.cpp`.
+  * Mirrored all 29 remaining `Packets.kt` messages in `client-cpp/src/protocol/` and cleared `ParityContractTest.knownUnmirroredPackets`.
+  * Added pure `tickProfiler` / `hookProfiler` callbacks in `WorldSimulation` / `LuakScriptRuntime`, `TickProfiler` + `GET /api/profile` in `server-app`, and `profile` in `tools/morgana-ctl`.
+  * Added `ReplayDiff` in `core-domain` and `:server-app:replayDiff` (`replay-diff`) in `ContentTool.kt`.
+  * Exposed `GET /api/schemas` and `GET /api/schemas/<name>` in `AdminApi` and upgraded the Admin **Content Studio** with schema-driven visual forms, entity ID datalists, and a Form/JSON toggle.
+  * Added pure-Node `tools/game-dev/assets.mjs` (PNG dimension checks, alpha-bounds `uiHeights`, HTML contact sheet) and `tools/game-dev/export.mjs` (validated standalone packager for `server-only`/`native`/`wasm` + `--zip`).
+
 ## 2026-12-15
 
 * **Feature** - **Gathering sweet-spot tuning and live hot-reload for safe `game.json` sections** ([hot reload](/content/hot_reload.md), [hardcoded constants](/issues/hardcoded_gameplay_constants.md)) (`core-domain`, `server-app`):

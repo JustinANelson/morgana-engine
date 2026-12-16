@@ -4,7 +4,7 @@ title: "Gradle Tasks"
 description: "Every project task a contributor or agent needs, with arguments."
 tags: [gradle, tasks]
 code: ["build.gradle.kts", "server-app/build.gradle.kts", "dev-tools/build.gradle.kts", "script-luak/build.gradle.kts"]
-symbols: ["validateContent", "validateScripts", "exportContentSchemas", "seedWorld", "wikiLint", "wikiIndex", "wikiImpact", "grantOwner", "verifyThirdParty", "stressTest"]
+symbols: ["validateContent", "validateScripts", "exportContentSchemas", "seedWorld", "replayDiff", "wikiLint", "wikiIndex", "wikiImpact", "grantOwner", "verifyThirdParty", "stressTest"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
@@ -27,6 +27,7 @@ stale_after: 2027-05-06T00:00:00Z
 | `:script-luak:test` | Smoke tests for the vendored Luak runtime (loads from `third-party/`, sandbox limits work) |
 | `:server-app:validateContent` | Validate `server-data/world`; `-PcontentArgs="--json"` for JSON output; exit 1 on errors |
 | `:server-app:validateScripts` | Validate all Lua scripts: `-PcontentArgs="--dir <path>"`; exit 1 on errors |
+| `:server-app:replayDiff` | Verify or diff replay logs to pinpoint the first divergent tick and state section: `-PcontentArgs="--file a.json [--other b.json] [--game games/blank] [--json]"` |
 | `:server-app:exportContentSchemas` | Write `docs/schemas/*.schema.json` |
 | `:server-app:seedWorld` | Seed `server-data/world` with the blank game's content if it has none |
 | `:client-web:dist` | Package the minified release web client into `client-web/build/dist/morgana-realms-client-html.zip` for itch.io / static hosting |
