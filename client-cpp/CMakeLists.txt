@@ -88,6 +88,7 @@ add_library(morgana_core STATIC
     src/core/ClientLog.cpp
     src/core/ClientSettings.cpp
     src/core/GamepadProfile.cpp
+    src/core/GamepadMapping.cpp
     src/core/WorldZoom.cpp
     src/editor/ContentFormSession.cpp
     src/editor/EventEditSession.cpp

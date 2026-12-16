@@ -2,6 +2,10 @@
 
 ## 2026-12-16
 
+* **Feature** - **Customizable Game Controller Mapping in C++ Client** ([client-cpp/AGENTS.md](../client-cpp/AGENTS.md)) (`client-cpp`):
+  * Added `GamepadMapping` (`client-cpp/src/core/GamepadMapping.hpp` & `.cpp`) with 12 remappable gameplay/UI/modifier actions, conflict-swapping `rebind()`, configurable stick deadzone & trigger threshold, and `Auto`/`Xbox`/`PlayStation`/`Nintendo` glyph overrides.
+  * Persisted `gamepadMapping` in `ClientSettings` JSON (`morgana_settings.json` / `localStorage`) with full backwards compatibility, and added a **Controls...** modal accessible from Settings (`F`/`O`/Start) with live button/trigger capture. Tests: `testGamepadMapping` in `client-cpp/tests/core_tests.cpp`.
+
 * **Feature** - **Engine & Native C++ Client Tooling Suite (CLI automation, `F3`/`F4` debug overlay, full packet parity, tick/Lua profiler, `ReplayDiff`, schema-driven Content Studio, asset pipeline, & game packager)** ([gradle tasks](/reference/gradle_tasks.md), [agent control](/server/agent_control.md)) (`client-cpp`, `core-domain`, `script-luak`, `server-app`, `dev-tools`, `tools/game-dev`, `tools/morgana-ctl`):
   * Added `--ticket`, `--screenshot` (PNG/BMP), `--exit-after-frames`, and `--dump-state` CLI flags plus `F3` developer debug overlay (FPS, cursor tile, entity counts, recent packets) and `F4` collision/warp/entity bounds in `client-cpp/src/main.cpp`.
   * Mirrored all 29 remaining `Packets.kt` messages in `client-cpp/src/protocol/` and cleared `ParityContractTest.knownUnmirroredPackets`.

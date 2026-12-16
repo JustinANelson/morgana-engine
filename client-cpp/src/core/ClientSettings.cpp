@@ -13,6 +13,13 @@ static int normalizeAutoPotThreshold(int v) {
 }
 
 std::string serializeClientSettings(const ClientSettings& s) {
+    nlohmann::json bindingsJson = nlohmann::json::object();
+    for (std::size_t i = 0; i < GamepadMapping::kActionCount; ++i) {
+        const auto act = static_cast<GamepadAction>(i);
+        bindingsJson[GamepadMapping::actionKey(act)] = GamepadMapping::buttonKey(s.gamepadMapping.buttonFor(act));
+    }
+    GamepadMapping gm = s.gamepadMapping;
+    gm.clampThresholds();
     nlohmann::json j{
         {"bgmVolume", std::clamp(s.bgmVolume, 0.0f, 1.0f)},
         {"sfxVolume", std::clamp(s.sfxVolume, 0.0f, 1.0f)},
@@ -36,7 +43,13 @@ std::string serializeClientSettings(const ClientSettings& s) {
         {"uiScale", std::clamp(s.uiScale, 1.0f, 1.5f)},
         {"lastServer", s.lastServer},
         {"lastUseTls", s.lastUseTls},
-        {"lastUsername", s.lastUsername}
+        {"lastUsername", s.lastUsername},
+        {"gamepadMapping", {
+            {"bindings", bindingsJson},
+            {"stickDeadzone", gm.stickDeadzone},
+            {"triggerThreshold", gm.triggerThreshold},
+            {"glyphOverride", gm.glyphOverride}
+        }}
     };
     return j.dump(2);
 }
@@ -76,6 +89,26 @@ ClientSettings parseClientSettings(const std::string& jsonText) {
         }
         if (j.contains("lastUsername") && j["lastUsername"].is_string()) {
             s.lastUsername = j["lastUsername"].get<std::string>();
+        }
+        if (j.contains("gamepadMapping") && j["gamepadMapping"].is_object()) {
+            const auto& gm = j["gamepadMapping"];
+            s.gamepadMapping.stickDeadzone = gm.value("stickDeadzone", s.gamepadMapping.stickDeadzone);
+            s.gamepadMapping.triggerThreshold = gm.value("triggerThreshold", s.gamepadMapping.triggerThreshold);
+            s.gamepadMapping.glyphOverride = gm.value("glyphOverride", s.gamepadMapping.glyphOverride);
+            s.gamepadMapping.clampThresholds();
+            if (gm.contains("bindings") && gm["bindings"].is_object()) {
+                const auto& b = gm["bindings"];
+                for (std::size_t i = 0; i < GamepadMapping::kActionCount; ++i) {
+                    const auto act = static_cast<GamepadAction>(i);
+                    const char* k = GamepadMapping::actionKey(act);
+                    if (b.contains(k) && b[k].is_string()) {
+                        const auto btn = GamepadMapping::buttonFromKey(b[k].get<std::string>());
+                        if (btn != GamepadButton::NONE) {
+                            s.gamepadMapping.bindings[i] = btn;
+                        }
+                    }
+                }
+            }
         }
     } catch (...) {
         return ClientSettings{};

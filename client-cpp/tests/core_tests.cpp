@@ -1,6 +1,7 @@
 #include "assets/AssetSync.hpp"
 #include "core/ClientLog.hpp"
 #include "core/ClientSettings.hpp"
+#include "core/GamepadMapping.hpp"
 #include "core/GamepadProfile.hpp"
 #include "core/WorldZoom.hpp"
 #include "editor/ContentFormSession.hpp"
@@ -2686,6 +2687,44 @@ static void testMirroredAdminAndUtilityPackets() {
     }
 }
 
+static void testGamepadMapping() {
+    auto m = core::GamepadMapping::defaults();
+    assert(m.buttonFor(core::GamepadAction::ATTACK) == core::GamepadButton::WEST);
+    assert(m.buttonFor(core::GamepadAction::INTERACT) == core::GamepadButton::SOUTH);
+    assert(m.buttonFor(core::GamepadAction::SKILL_MOD) == core::GamepadButton::RIGHT_TRIGGER);
+    assert(m.actionFor(core::GamepadButton::WEST, false) == core::GamepadAction::ATTACK);
+    assert(!m.actionFor(core::GamepadButton::RIGHT_TRIGGER, false).has_value());
+    assert(m.actionFor(core::GamepadButton::RIGHT_TRIGGER, true) == core::GamepadAction::SKILL_MOD);
+
+    // Conflict-swapping rebind: binding ATTACK to SOUTH moves INTERACT to WEST
+    m.rebind(core::GamepadAction::ATTACK, core::GamepadButton::SOUTH);
+    assert(m.buttonFor(core::GamepadAction::ATTACK) == core::GamepadButton::SOUTH);
+    assert(m.buttonFor(core::GamepadAction::INTERACT) == core::GamepadButton::WEST);
+
+    // Glyph family labels and overrides
+    assert(std::string(core::GamepadMapping::buttonLabel(core::GamepadButton::SOUTH, core::GlyphFamily::XBOX)) == "A");
+    assert(std::string(core::GamepadMapping::buttonLabel(core::GamepadButton::SOUTH, core::GlyphFamily::PLAYSTATION)) == "Cross");
+    assert(std::string(core::GamepadMapping::buttonLabel(core::GamepadButton::SOUTH, core::GlyphFamily::NINTENDO)) == "B");
+    m.glyphOverride = 2;
+    assert(m.effectiveGlyphFamily(core::GlyphFamily::XBOX) == core::GlyphFamily::PLAYSTATION);
+
+    // Clamping + ClientSettings JSON round-trip
+    core::ClientSettings s;
+    s.gamepadMapping = m;
+    s.gamepadMapping.stickDeadzone = 0.01f;
+    s.gamepadMapping.triggerThreshold = 0.99f;
+    const auto parsed = core::parseClientSettings(core::serializeClientSettings(s));
+    assert(parsed.gamepadMapping.buttonFor(core::GamepadAction::ATTACK) == core::GamepadButton::SOUTH);
+    assert(parsed.gamepadMapping.buttonFor(core::GamepadAction::INTERACT) == core::GamepadButton::WEST);
+    assert(std::abs(parsed.gamepadMapping.stickDeadzone - 0.05f) < 0.001f);
+    assert(std::abs(parsed.gamepadMapping.triggerThreshold - 0.90f) < 0.001f);
+    assert(parsed.gamepadMapping.glyphOverride == 2);
+
+    // Legacy settings.json without gamepadMapping falls back to defaults
+    const auto legacy = core::parseClientSettings(R"({"bgmVolume": 0.5})");
+    assert(legacy.gamepadMapping.buttonFor(core::GamepadAction::ATTACK) == core::GamepadButton::WEST);
+}
+
 int main() {
     testWorldZoom();
     testTouchControlsLayout();
@@ -2725,6 +2764,7 @@ int main() {
     testWorldObjectSprites();
     testMultiGameNeutrality();
     testMirroredAdminAndUtilityPackets();
+    testGamepadMapping();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

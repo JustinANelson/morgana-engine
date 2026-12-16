@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/GamepadMapping.hpp"
+
 #include <string>
 
 namespace morgana::core {
@@ -28,6 +30,7 @@ struct ClientSettings {
     std::string lastServer;
     bool lastUseTls = false;
     std::string lastUsername;
+    GamepadMapping gamepadMapping = GamepadMapping::defaults();
 };
 
 std::string serializeClientSettings(const ClientSettings& s);
