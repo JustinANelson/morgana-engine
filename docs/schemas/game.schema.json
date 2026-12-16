@@ -2950,6 +2950,9 @@
                 "anyoneMayWater": {
                     "type": "boolean"
                 },
+                "lifeskillId": {
+                    "type": "string"
+                },
                 "crops": {
                     "type": "array",
                     "items": {

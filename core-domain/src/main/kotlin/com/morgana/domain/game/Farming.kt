@@ -27,6 +27,8 @@ data class FarmingDefinition(
     val wateredForTicks: Long = 0L,
     /** Whether a character who may not work a tile (someone else's claim) may still water it: neighbours helping out. */
     val anyoneMayWater: Boolean = true,
+    /** Optional base lifeskill id (from `lifeskillMastery.lifeskills`) advanced on each crop harvest. */
+    val lifeskillId: String = "",
     val crops: List<CropDefinition> = emptyList()
 ) {
     fun crop(id: String): CropDefinition? = crops.firstOrNull { it.id == id }

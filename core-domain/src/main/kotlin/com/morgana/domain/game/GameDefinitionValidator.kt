@@ -550,6 +550,9 @@ object GameDefinitionValidator {
             error("/farming/tillableTileTags", "at most ${FarmingDefinition.MAX_TAGS} tags of lower-case letters, digits or _")
         }
         if (f.wateredForTicks !in 0..FarmingDefinition.MAX_TICKS) error("/farming/wateredForTicks", "must be 0 to ${FarmingDefinition.MAX_TICKS} (got ${f.wateredForTicks})")
+        if (f.lifeskillId.isNotBlank() && !CropDefinition.ID_PATTERN.matches(f.lifeskillId)) {
+            error("/farming/lifeskillId", "must be 1 to 32 characters: lower-case letters, digits or _")
+        }
         if (f.crops.size > FarmingDefinition.MAX_CROPS) error("/farming/crops", "has ${f.crops.size} crops; the limit is ${FarmingDefinition.MAX_CROPS}")
         val seasonNames = definition.clock?.seasons?.toSet()
         f.crops.forEachIndexed { i, c ->

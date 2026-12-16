@@ -19,6 +19,8 @@ import com.morgana.domain.sim.WorldSimulationEvent
 import com.morgana.domain.sim.advanceQuestProgress
 import com.morgana.domain.sim.contentMapId
 import com.morgana.domain.sim.grantXpToCharacter
+import com.morgana.domain.sim.lifeskillConfig
+import com.morgana.domain.sim.onLifeskillActionCompleted
 import com.morgana.domain.sim.tellPlayer
 import com.morgana.domain.sim.tileWorkRefusal
 import com.morgana.domain.spatial.TileCoord
@@ -158,18 +160,40 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
             return true
         }
         val produce = sim.items[crop.produceItemId]
-        val amount = sim.rng.nextIntInclusive(crop.minYield, crop.maxYield)
-        if (produce != null && amount > 0) {
-            val added = player.inventory.addItem(produce, amount)
-            if (added.overflowAmount > 0) {
-                out.add(sim.tellPlayer(player, "Your bag is too full to harvest ${crop.displayName}.", "WARNING"))
-                return true
+        val baseAmount = sim.rng.nextIntInclusive(crop.minYield, crop.maxYield)
+        if (produce != null && baseAmount > 0 && player.inventory.addItem(produce, baseAmount).overflowAmount > 0) {
+            out.add(sim.tellPlayer(player, "Your bag is too full to harvest ${crop.displayName}.", "WARNING"))
+            return true
+        }
+        val lifeskillBonusPct = farming(sim)?.lifeskillId?.takeIf { it.isNotBlank() }?.let { lsId ->
+            sim.lifeskillConfig()?.findLifeskill(lsId)?.let { ls ->
+                sim.onLifeskillActionCompleted(player.id, ls, "", out)
             }
-            val updated = player.copy(inventory = added.updatedInventory)
+        } ?: 0
+        var bonusQty = if (lifeskillBonusPct > 0 && baseAmount > 0 && sim.rng.rollBasisPoints(lifeskillBonusPct * 100)) 1 else 0
+        val currentPlayer = sim.players[player.id] ?: player
+        if (produce != null && baseAmount > 0) {
+            var totalAmount = baseAmount + bonusQty
+            var added = currentPlayer.inventory.addItem(produce, totalAmount)
+            if (added.overflowAmount > 0 && bonusQty > 0) {
+                bonusQty = 0
+                totalAmount = baseAmount
+                added = currentPlayer.inventory.addItem(produce, totalAmount)
+            }
+            val updated = currentPlayer.copy(inventory = added.updatedInventory)
             sim.players[player.id] = updated
             out.add(WorldSimulationEvent.CharacterUpdated(updated))
-            out.add(WorldSimulationEvent.FloatingTextEmitted(obj.mapId, obj.tileX, obj.tileY, "+$amount ${produce.name}", "RESOURCE", "#A3E635"))
-            sim.advanceQuestProgress(player.id, QuestObjectiveType.COLLECT_ITEM, produce.id, amount, out)
+            out.add(
+                WorldSimulationEvent.FloatingTextEmitted(
+                    obj.mapId,
+                    obj.tileX,
+                    obj.tileY,
+                    if (bonusQty > 0) "+$totalAmount ${produce.name} (Bonus!)" else "+$totalAmount ${produce.name}",
+                    "RESOURCE",
+                    if (bonusQty > 0) "#FACC15" else "#A3E635"
+                )
+            )
+            sim.advanceQuestProgress(player.id, QuestObjectiveType.COLLECT_ITEM, produce.id, totalAmount, out)
         }
         WorldStateSystem.setData(sim, obj.id, CropGrowth.harvested(crop, obj.data, now(sim), sim.clock), out)
         if (crop.xpReward > 0) sim.grantXpToCharacter(player.id, crop.xpReward, out)

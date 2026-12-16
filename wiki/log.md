@@ -2,6 +2,10 @@
 
 ## 2026-12-16
 
+* **Feature** - **Wire `FarmingDefinition.lifeskillId` into `LifeskillMasterySystem`** (`core-domain`):
+  * Added optional `lifeskillId: String = ""` to `FarmingDefinition` (`Farming.kt`), validated in `GameDefinitionValidator`.
+  * Updated `FarmingSystem.harvest` to advance the configured lifeskill track and roll bonus crop yield while preserving `lifeskillState` and leaving games with blank `lifeskillId` unchanged. Tests: `FarmingTest`.
+
 * **Feature** - **Customizable Game Controller Mapping in C++ Client** ([client-cpp/AGENTS.md](../client-cpp/AGENTS.md)) (`client-cpp`):
   * Added `GamepadMapping` (`client-cpp/src/core/GamepadMapping.hpp` & `.cpp`) with 12 remappable gameplay/UI/modifier actions, conflict-swapping `rebind()`, configurable stick deadzone & trigger threshold, and `Auto`/`Xbox`/`PlayStation`/`Nintendo` glyph overrides.
   * Persisted `gamepadMapping` in `ClientSettings` JSON (`morgana_settings.json` / `localStorage`) with full backwards compatibility, and added a **Controls...** modal accessible from Settings (`F`/`O`/Start) with live button/trigger capture. Tests: `testGamepadMapping` in `client-cpp/tests/core_tests.cpp`.

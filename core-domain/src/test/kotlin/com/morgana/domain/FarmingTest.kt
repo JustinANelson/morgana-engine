@@ -33,6 +33,8 @@ import com.morgana.domain.replay.ReplayPlayer
 import com.morgana.domain.replay.SimInput
 import com.morgana.domain.replay.StateHasher
 import com.morgana.domain.sim.ModuleFlags
+import com.morgana.domain.sim.promoteLifeskillGrandmaster
+import com.morgana.domain.sim.unlockLifeskillBranch
 import com.morgana.domain.sim.OptionalModule
 import com.morgana.domain.sim.SeededRandomSource
 import com.morgana.domain.sim.WorldSimulation
@@ -401,5 +403,63 @@ class FarmingTest {
         s.playerInteractFacing("p")
         assertEquals(1, s.count("p", 33), "owner harvests farmhand's ripe crop")
         assertNull(s.soil(4, 2)!!.data[CropGrowth.KEY_CROP])
+    }
+
+    @Test
+    fun `harvesting crops advances configured farming lifeskill from apprentice to grandmaster and rolls bonus yield`() {
+        val lifeskillCfg = com.morgana.domain.game.LifeskillMasteryConfig(
+            enabled = true,
+            apprenticeMaxLevel = 5,
+            journeymanMaxLevel = 12,
+            grandmasterMaxLevel = 20,
+            maxJourneymanBranches = 3,
+            maxGrandmasterBranches = 1,
+            actionsPerLevel = 1,
+            apprenticeBonusPercentPerLevel = 2,
+            lifeskills = listOf(
+                com.morgana.domain.game.LifeskillDefinition(
+                    id = "farming",
+                    name = "Farming",
+                    kind = "GATHERING",
+                    branches = listOf(
+                        com.morgana.domain.game.LifeskillBranchDefinition("green_thumb", "Green Thumb", bonusPercentPerLevel = 6)
+                    )
+                )
+            )
+        )
+        val def = MorganaClassic.definition.copy(
+            clock = clock,
+            worldObjects = WorldObjectsDefinition(kinds = listOf(WorldObjectKind(id = "soil", name = "Soil", blocksMovement = false))),
+            farming = farming.copy(lifeskillId = "farming"),
+            lifeskillMastery = lifeskillCfg
+        )
+        val s = WorldSimulation(game = CompiledGame.compile(def))
+        s.registerMap(MapDefinition(id = 1, name = "Field", width = 12, height = 12))
+        listOf(hoe, can, seed, produce).forEach { s.items[it.id] = it }
+        s.spawnOrUpdatePlayer(player("p", "Pat", 2, 2, hoe, seed))
+
+        fun plantAndHarvestAt(tick: Long) {
+            s.at(tick)
+            if (s.soil() == null) s.playerInteractFacing("p")
+            s.spawnOrUpdatePlayer(s.players.getValue("p").let { it.copy(inventory = it.inventory.addItem(seed, 1).updatedInventory) })
+            s.sow()
+            s.at(tick + 300L)
+            s.playerInteractFacing("p")
+        }
+
+        // Advance Apprentice Lv 1 -> 5 (1+2+3+4 = 10 harvests)
+        repeat(10) { i -> plantAndHarvestAt(i * 400L) }
+        assertEquals(5, s.players.getValue("p").lifeskillState.levelOf("farming"))
+
+        // Unlock Journeyman & advance Lv 6 -> 12 (6+7+8+9+10+11 = 51 harvests)
+        s.unlockLifeskillBranch("p", "green_thumb")
+        repeat(51) { i -> plantAndHarvestAt((20 + i) * 400L) }
+        assertEquals(12, s.players.getValue("p").lifeskillState.branchLevelOf("green_thumb", 5))
+
+        // Promote to Grandmaster & advance Lv 13 -> 20 (12+13+14+15+16+17+18+19 = 124 harvests)
+        s.promoteLifeskillGrandmaster("p", "green_thumb")
+        repeat(124) { i -> plantAndHarvestAt((100 + i) * 400L) }
+        assertEquals(20, s.players.getValue("p").lifeskillState.branchLevelOf("green_thumb", 5))
+        assertTrue(s.count("p", 33) > 185, "bonus yield from high mastery should grant extra produce")
     }
 }
