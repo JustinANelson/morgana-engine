@@ -300,6 +300,10 @@ sealed interface ScriptEffect {
     @Serializable
     data class AddFriendship(val playerId: String, val npcId: Int, val delta: Int) : ScriptEffect
 
+    /** Sets ([on]) or clears the declared world flag [id] (game `worldFlags`); the areas waiting for it open or close for everyone. */
+    @Serializable
+    data class SetWorldFlag(val id: String, val on: Boolean) : ScriptEffect
+
     /** Opens shop [shopId] for [playerId], as talking to its shopkeeper does. */
     @Serializable
     data class OpenShop(val playerId: String, val shopId: Int) : ScriptEffect

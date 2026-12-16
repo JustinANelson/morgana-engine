@@ -11,6 +11,7 @@ import com.morgana.domain.systems.TerritorySystem
 import com.morgana.domain.systems.FarmingSystem
 import com.morgana.domain.systems.NpcScheduleSystem
 import com.morgana.domain.systems.RelationshipSystem
+import com.morgana.domain.systems.WorldFlagSystem
 import com.morgana.domain.game.ScheduleDefinition
 import com.morgana.domain.game.ScheduledOneShot
 import com.morgana.domain.systems.BossEncounterSystem
@@ -414,7 +415,7 @@ class WorldSimulation(
         listOf(
             RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem,
             StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
-            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, NpcScheduleSystem, RelationshipSystem, CombatStanceSystem, GrappleSystem, BountySystem,
+            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, NpcScheduleSystem, RelationshipSystem, WorldFlagSystem, CombatStanceSystem, GrappleSystem, BountySystem,
             ScriptedWarps, // before instancing: a plugin sees a warp as it was made, and its redirect is routed again
             InstancingSystem,
             ScriptedSystem, // last: the engine's own systems give their opinion before a game's Lua plugins
@@ -558,6 +559,14 @@ class WorldSimulation(
         maps[mapId] = map.copy(cells = cells)
         if (layout.isPlaced(mapId)) relinkWorld()
         out += WorldSimulationEvent.TilesChanged(mapId, changes)
+    }
+
+    /** The tile ([x], [y]) of [mapId] as the map was loaded, before any run-time change; null off the map. */
+    fun authoredCell(mapId: Int, x: Int, y: Int): com.morgana.domain.map.MapCell? {
+        val map = maps[mapId] ?: return null
+        if (!map.isInBounds(x, y)) return null
+        val index = map.cellIndex(x, y)
+        return tileOriginals[mapId]?.get(index) ?: map.cells[index]
     }
 
     /** True when a script has changed the tile ([x], [y]) of [mapId]. */
@@ -1247,6 +1256,10 @@ class WorldSimulation(
     fun addFriendship(characterId: String, npcId: Int, delta: Int, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean =
         RelationshipSystem.addPoints(this, characterId, npcId, delta, out)
 
+    /** Sets or clears the declared world flag [id] (game `worldFlags`); its areas open or close at once. False when nothing changed. */
+    fun setWorldFlag(id: String, on: Boolean, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean =
+        systemOn(OptionalModule.WORLD_FLAGS.configKey) && WorldFlagSystem.set(this, id, on, out)
+
     /** Waters the soil world object at ([tileX], [tileY]) on [mapId] when the farming module is enabled. */
     fun waterSoil(mapId: Int, tileX: Int, tileY: Int, ticksOverride: Long = 0L, out: MutableList<WorldSimulationEvent> = mutableListOf()): Boolean =
         if (modules.isEnabled(OptionalModule.FARMING)) FarmingSystem.waterTile(this, mapId, tileX, tileY, ticksOverride, out) else false
@@ -1541,6 +1554,9 @@ class WorldSimulation(
             RelationshipSystem.previewGift(this@WorldSimulation, playerId, npcId, itemId).let {
                 com.morgana.domain.script.ScriptGiftPreview(it.allowed, it.reason, it.taste.name.lowercase(), it.points, it.birthday, it.heartsBefore, it.heartsAfter)
             }
+
+        override fun worldFlag(id: String): Boolean? =
+            if (WorldFlagSystem.rules(this@WorldSimulation)?.flag(id) == null) null else WorldFlagSystem.isSet(this@WorldSimulation, id)
 
         override fun npcSchedule(npcId: Int): com.morgana.domain.script.ScriptNpcSchedule? {
             if (!systemOn(OptionalModule.NPC_SCHEDULES.configKey)) return null

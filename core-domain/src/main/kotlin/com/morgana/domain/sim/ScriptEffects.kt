@@ -279,6 +279,7 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
         is ScriptEffect.SpawnNpc -> spawnScriptNpc(effect, out)
         is ScriptEffect.GiveGift -> giveGift(effect.playerId, effect.npcId, effect.itemId, out)
         is ScriptEffect.AddFriendship -> addFriendship(effect.playerId, effect.npcId, effect.delta, out)
+        is ScriptEffect.SetWorldFlag -> setWorldFlag(effect.id, effect.on, out)
         is ScriptEffect.OpenShop -> if (players.containsKey(effect.playerId) && shops.containsKey(effect.shopId)) openShopFor(effect.playerId, effect.shopId, out)
         is ScriptEffect.RemoveNpc -> {
             val list = mapNpcs[effect.mapId] ?: return emptyList()

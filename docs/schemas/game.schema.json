@@ -485,6 +485,16 @@
                         }
                     ]
                 },
+                "worldFlags": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.WorldFlagsDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "combatStance": {
                     "anyOf": [
                         {
@@ -3297,6 +3307,138 @@
                 }
             },
             "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.WorldFlagsDefinition": {
+            "type": "object",
+            "properties": {
+                "flags": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.WorldFlagDefinition"
+                    }
+                },
+                "areas": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.WorldFlagArea"
+                    }
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.WorldFlagDefinition": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "id"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.WorldFlagArea": {
+            "type": "object",
+            "properties": {
+                "flag": {
+                    "type": "string"
+                },
+                "mapId": {
+                    "type": "integer"
+                },
+                "x": {
+                    "type": "integer"
+                },
+                "y": {
+                    "type": "integer"
+                },
+                "width": {
+                    "type": "integer"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "lockedWhenSet": {
+                    "type": "boolean"
+                },
+                "hideLayers": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "GROUND",
+                            "MASK_1",
+                            "MASK_2",
+                            "FRINGE_1",
+                            "FRINGE_2",
+                            "ROOF"
+                        ]
+                    }
+                },
+                "hideTilesets": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "cover": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.WorldFlagCover"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "blocked": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "flag",
+                "mapId",
+                "x",
+                "y"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.WorldFlagCover": {
+            "type": "object",
+            "properties": {
+                "layer": {
+                    "type": "string",
+                    "enum": [
+                        "GROUND",
+                        "MASK_1",
+                        "MASK_2",
+                        "FRINGE_1",
+                        "FRINGE_2",
+                        "ROOF"
+                    ]
+                },
+                "tilesetId": {
+                    "type": "integer"
+                },
+                "srcTileX": {
+                    "type": "integer"
+                },
+                "srcTileY": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "tilesetId"
+            ],
             "additionalProperties": false
         },
         "com.morgana.domain.game.CombatStanceDefinition": {

@@ -85,6 +85,7 @@ object GameDefinitionValidator {
         checkTerritory(definition, ::error)
         checkFarming(definition, ::error)
         checkVillagers(definition, ::error)
+        checkWorldFlags(definition, ::error)
         checkCombatStance(definition, ::error)
         checkPopulationScaling(definition, ::error)
         checkWeather(definition, ::error)
@@ -534,6 +535,25 @@ object GameDefinitionValidator {
         c.maps.forEachIndexed { i, rule ->
             if (rule.mapIds.isEmpty()) error("/combatStance/maps/$i/mapIds", "list at least one map id")
             for (id in rule.mapIds) if (!seen.add(id)) error("/combatStance/maps/$i/mapIds", "map $id is in more than one rule")
+        }
+    }
+
+    private fun checkWorldFlags(definition: GameDefinition, error: (String, String) -> Unit) {
+        val wf = definition.worldFlags ?: return
+        if (wf.flags.size > WorldFlagsDefinition.MAX_FLAGS) error("/worldFlags/flags", "at most ${WorldFlagsDefinition.MAX_FLAGS} flags")
+        if (wf.areas.size > WorldFlagsDefinition.MAX_AREAS) error("/worldFlags/areas", "at most ${WorldFlagsDefinition.MAX_AREAS} areas")
+        val seen = HashSet<String>()
+        wf.flags.forEachIndexed { i, f ->
+            if (!WorldFlagsDefinition.ID_PATTERN.matches(f.id)) error("/worldFlags/flags/$i/id", "use 1 to 64 of a-z, 0-9, _ . : - (got '${f.id}')")
+            if (!seen.add(f.id)) error("/worldFlags/flags/$i/id", "flag '${f.id}' is declared twice")
+        }
+        wf.areas.forEachIndexed { i, a ->
+            val at = "/worldFlags/areas/$i"
+            if (a.flag !in seen) error("$at/flag", "flag '${a.flag}' is not declared in worldFlags.flags")
+            if (a.width < 1 || a.height < 1) error(at, "width and height must be at least 1")
+            else if (a.width.toLong() * a.height > WorldFlagsDefinition.MAX_AREA_TILES) error(at, "at most ${WorldFlagsDefinition.MAX_AREA_TILES} tiles")
+            if (a.x < 0 || a.y < 0) error(at, "x and y must be 0 or more")
+            if (!a.blocked && a.cover == null && a.hideLayers.isEmpty() && a.hideTilesets.isEmpty()) error(at, "the area changes nothing while locked: set blocked, cover, hideLayers or hideTilesets")
         }
     }
 

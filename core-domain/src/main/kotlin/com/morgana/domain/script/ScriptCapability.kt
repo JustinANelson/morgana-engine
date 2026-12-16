@@ -50,7 +50,7 @@ object ScriptCapability {
         is ScriptEffect.SpawnProjectile -> PROJECTILE
         is ScriptEffect.AwardExperience, is ScriptEffect.SetPlayerVariable, is ScriptEffect.SetRunSeed, is ScriptEffect.AddFriendship -> PROGRESSION
         is ScriptEffect.ConsumeVital -> VITAL
-        is ScriptEffect.SetState, is ScriptEffect.SetWorldText, is ScriptEffect.ScheduleOnce, is ScriptEffect.CancelSchedule,
+        is ScriptEffect.SetState, is ScriptEffect.SetWorldText, is ScriptEffect.SetWorldFlag, is ScriptEffect.ScheduleOnce, is ScriptEffect.CancelSchedule,
         is ScriptEffect.PlaceObject, is ScriptEffect.RemoveObject, is ScriptEffect.DamageObject, is ScriptEffect.HealObject, is ScriptEffect.SetObjectData,
         is ScriptEffect.WaterSoil, is ScriptEffect.DespawnNpcs, is ScriptEffect.ResetMap, is ScriptEffect.SetCompanions, is ScriptEffect.SpawnNpc, is ScriptEffect.RemoveNpc -> STATE
         is ScriptEffect.SetTileLayer, is ScriptEffect.SetTileAttribute, is ScriptEffect.RestoreTile -> TILES

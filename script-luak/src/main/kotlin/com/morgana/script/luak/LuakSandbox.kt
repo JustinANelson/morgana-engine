@@ -647,6 +647,21 @@ object LuakSandbox {
                 return t
             }
         })
+        // world.flag(id): whether the declared world flag is set (game worldFlags), or nil when it is not declared.
+        world.set("flag", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val on = worldView.worldFlag(arg?.checkjstring() ?: return LuaValue.NIL) ?: return LuaValue.NIL
+                return LuaValue.valueOf(on)
+            }
+        })
+        // world.set_flag(id, on): sets (on true or omitted) or clears a declared world flag; its map areas follow for everyone.
+        world.set("set_flag", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                val id = a?.checkjstring() ?: return LuaValue.NIL
+                effectsOut.add(ScriptEffect.SetWorldFlag(id, b == null || b.isnil() || b.toboolean()))
+                return LuaValue.NIL
+            }
+        })
         world.set("give_gift", object : ThreeArgFunction() {
             override fun call(a: LuaValue?, b: LuaValue?, c: LuaValue?): LuaValue? {
                 effectsOut.add(ScriptEffect.GiveGift(a?.checkjstring() ?: return LuaValue.NIL, b?.checkint() ?: return LuaValue.NIL, c?.checkint() ?: return LuaValue.NIL))

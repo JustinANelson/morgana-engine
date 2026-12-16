@@ -184,6 +184,14 @@ object ContentValidator {
                 c.error(ContentCollection.MAPS, m.id, "/npcSpawns", "invalid_value", "NPC $npcId keeps a routine in npcSchedules, so it must not also be spawned by map ${m.id}")
             }
         }
+        game.worldFlags?.areas?.forEachIndexed { i, a ->
+            val at = "/worldFlags/areas/$i"
+            val map = catalog.maps[a.mapId]
+            if (map == null) c.error(ContentCollection.MAPS, a.mapId, "$at/mapId", "missing_reference", "World flag area for '${a.flag}' is on map ${a.mapId}, which does not exist")
+            else if (!map.isInBounds(a.x, a.y) || !map.isInBounds(a.x + a.width - 1, a.y + a.height - 1)) {
+                c.error(ContentCollection.MAPS, a.mapId, at, "invalid_value", "World flag area for '${a.flag}' (${a.x}, ${a.y}, ${a.width} x ${a.height}) does not fit on map ${a.mapId}")
+            }
+        }
         game.relationships?.villagers?.forEachIndexed { i, v ->
             val at = "/relationships/villagers/$i"
             if (v.npcId !in catalog.npcs) c.error(ContentCollection.NPCS, v.npcId, "$at/npcId", "missing_reference", "Villager ${v.npcId} is not an NPC")

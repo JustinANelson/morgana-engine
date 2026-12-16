@@ -160,6 +160,9 @@ interface ScriptWorldView {
     /** Where scheduled NPC [npcId] is heading (game `npcSchedules`), or null when it keeps no routine today. */
     fun npcSchedule(npcId: Int): ScriptNpcSchedule? = null
 
+    /** Whether the declared world flag [id] is set (game `worldFlags`), or null when no such flag is declared. Lua: `world.flag`. */
+    fun worldFlag(id: String): Boolean? = null
+
     /** Equipped gear snapshot per slot (`WEAPON`, `ARMOR`, `ACCESSORY`, etc.) with item metadata and evolution costs. Lua: `world.equipped_gear(player_id)`. */
     fun equippedGear(playerId: String): Map<String, Map<String, Any>> = emptyMap()
 

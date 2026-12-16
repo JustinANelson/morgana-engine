@@ -121,6 +121,8 @@ data class GameDefinition(
     val npcSchedules: NpcSchedulesDefinition? = null,
     /** Friendship with villagers: daily talks, gifts by taste, hearts. See [RelationshipsDefinition]. */
     val relationships: RelationshipsDefinition? = null,
+    /** Server-wide flags (world switches) and the map areas locked until one is set. See [WorldFlagsDefinition]. */
+    val worldFlags: WorldFlagsDefinition? = null,
     /** A SAFE / PvE / PvP stance each character chooses, over the PK mode. See [CombatStanceDefinition]. */
     val combatStance: CombatStanceDefinition? = null,
     /** How much a map keeps supplied (monster respawns, resource regrowth) by how many players are on it. See [PopulationScalingDefinition]. */

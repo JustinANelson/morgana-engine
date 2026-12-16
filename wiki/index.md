@@ -77,6 +77,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Player Trading](/systems/trading.md) - The two-stage lock-and-confirm trade protocol and its safeguards.
 * [Villagers (schedules and relationships)](/systems/villagers.md) - Townsfolk who keep a daily routine on the clock and walk between maps, and friendship with them earned by a daily talk and gifts they love or hate.
 * [Whispers](/systems/whispers.md) - Private chat between online characters: /w, /whisper and /tell to send, /r to answer the last whisperer; scripts may take over names nobody online has.
+* [World Flags](/systems/world_flags.md) - Server-wide flags (world switches declared in game.json) and the map areas that stay hidden, covered or blocked until one is set, so a goal the whole server reaches can open a place for everyone at once.
 * [World State (placed objects)](/systems/world_state.md) - Things placed on a map that stay there (walls, chests, totems): deterministic, saved per map, and open to Kotlin systems and Lua through a placement gate and an observer.
 
 ## Server
