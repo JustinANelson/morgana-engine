@@ -6,6 +6,8 @@ import { checkGame } from './check.mjs';
 import { createGame, runInteractiveCreate } from './create.mjs';
 import { inspectGameAssets } from './assets.mjs';
 import { exportGame } from './export.mjs';
+import { packAtlas } from './atlas-pack.mjs';
+import { compileDialoguePath } from './dlg-compile.mjs';
 import { generateLuaTypes } from './lua-tools.mjs';
 import { optimizeGameAssets } from './png-optimize.mjs';
 import { SFX_PRESETS, generateSfxFromSpec, synthesizeWav } from './sfx-gen.mjs';
@@ -41,6 +43,8 @@ Usage:
   node tools/game-dev/cli.mjs lua-types <game-dir> [--write] [--force]
   node tools/game-dev/cli.mjs assets <game-dir> [--write-ui-heights] [--sheet <out.html>] [--optimize] [--dry-run] [--json]
   node tools/game-dev/cli.mjs sfx (--list-presets | --preset <name> --out <file.wav> [--seed <n>] | --spec <spec.json> --out <dir>) [--force]
+  node tools/game-dev/cli.mjs atlas <input-dir> --out <basepath> [--padding <n>] [--max-width <n>] [--pot]
+  node tools/game-dev/cli.mjs dialogue <file-or-dir> --out <events-dir> [--force]
   node tools/game-dev/cli.mjs export <game-dir> --out <dir> [--target native|wasm|server-only] [--zip] [--force]`);
 }
 
@@ -103,6 +107,30 @@ async function main() {
       return;
     }
     throw new Error('sfx requires --list-presets, --preset <name>, or --spec <spec.json>');
+  }
+
+  if (cmd === 'atlas') {
+    const inputDir = positionals[1];
+    if (!inputDir || typeof flags.out !== 'string' || !flags.out.trim()) {
+      throw new Error('Usage: atlas <input-dir> --out <basepath> [--padding <n>] [--max-width <n>] [--pot]');
+    }
+    const res = packAtlas(inputDir, flags.out, {
+      padding: flags.padding !== undefined ? Number(flags.padding) : 1,
+      maxWidth: flags['max-width'] !== undefined ? Number(flags['max-width']) : 2048,
+      powerOfTwo: Boolean(flags.pot),
+    });
+    console.log(`Packed ${res.frameCount} frame(s) into ${res.pngPath} (${res.width}x${res.height}, ${res.bytes} B) + ${res.jsonPath}`);
+    return;
+  }
+
+  if (cmd === 'dialogue') {
+    const inputPath = positionals[1];
+    if (!inputPath || typeof flags.out !== 'string' || !flags.out.trim()) {
+      throw new Error('Usage: dialogue <file-or-dir> --out <events-dir> [--force]');
+    }
+    const res = compileDialoguePath(inputPath, flags.out, { force: Boolean(flags.force) });
+    console.log(`Dialogue -> ${res.outDir}: ${res.compiled.length} compiled, ${res.skipped.length} skipped`);
+    return;
   }
 
   const gameDir = path.resolve(positionals[1] || '.');

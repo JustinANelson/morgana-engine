@@ -6,6 +6,10 @@
   * Added `tools/game-dev/lua-tools.mjs` (`lua-types` CLI command + `lintLuaScript` wired into `check`): extracts `register.*`, `world.*`, and sandbox-forbidden globals directly from `script-luak` Kotlin sources, generates LuaLS `types/morgana.lua` + `.luarc.json`, and catches sandbox violations and unknown API calls statically.
   * Added `tools/game-dev/png-optimize.mjs` (`assets --optimize [--dry-run]`): zero-dependency lossless PNG optimizer trying all 5 PNG row filters plus adaptive filtering with `zlib` level 9 and verifying bit-exact pixel equality before writing.
   * Added `tools/game-dev/sfx-gen.mjs` (`sfx --list-presets | --preset | --spec`): deterministic seeded WAV synthesizer with 10 built-in presets (`ui_click`, `ui_confirm`, `coin`, `hoe`, `water`, `harvest`, `level_up`, `door`, `footstep`, `hit`) that preserves existing files unless `--force` is passed. Tests: `tools/game-dev/test/dev-tools-inhouse.test.mjs`.
+  * Added `tools/game-dev/atlas-pack.mjs` (`atlas <input-dir> --out <basepath> [--padding] [--max-width] [--pot]`): deterministic shelf bin-packer that decodes 8-bit PNGs, packs them into an optimized RGBA8888 atlas PNG + JSON frame manifest.
+  * Added `tools/game-dev/dlg-compile.mjs` (`dialogue <file-or-dir> --out <events-dir> [--force]`): compiles indentation-based `.dlg` branching dialogue/quest scripts (`== knots ==`, `* choices`, `-> jumps` with cycle detection, `? conditions`/`:else`/`:end`, `!actions`) into schema v2 `EventDefinition` JSON files.
+* **Feature** - **Balance Table Editor in Admin Content Studio** (`server-app`):
+  * Added a **Table** mode alongside **Form** and **JSON** in `server-app/src/main/resources/admin/app.js` and `admin.css`: renders a filterable, sortable spreadsheet of scalar fields for any collection, tracks modified rows, and batch-saves changes via `PUT /api/content/<col>/<id>`.
 
 ## 2026-12-16
 

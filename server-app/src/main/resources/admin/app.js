@@ -482,20 +482,238 @@ async function studio() {
   let currentCollection = 'items';
   let currentId = null;
   let docs = [];
-  let mode = 'form'; // 'form' | 'json'
+  let mode = 'form'; // 'form' | 'table' | 'json'
   let currentSchema = null;
 
   const selectCol = el('select', { id: 'studio-col' }, STUDIO_COLLECTIONS.map((c) => el('option', { value: c, text: c })));
   const docList = el('div', { class: 'studio-list' });
   const editor = el('textarea', { id: 'studio-editor', class: 'studio-editor', spellcheck: 'false', rows: '20' });
   const formHost = el('div', { id: 'studio-form', class: 'studio-form' });
-  const paneHost = el('div', { class: 'studio-pane' }, formHost, editor);
+  const tableHost = el('div', { id: 'studio-table', class: 'studio-table-host', hidden: true });
+  const paneHost = el('div', { class: 'studio-pane' }, formHost, tableHost, editor);
+  const studioGrid = el('div', { class: 'studio-grid' }, docList, paneHost);
   const targetLabel = el('span', { class: 'muted', text: 'Select a document or click + New.' });
-  const modeBtn = el('button', { class: 'small', text: 'Mode: Form' });
+
+  const formModeBtn = el('button', { class: 'small active', text: 'Form' });
+  const tableModeBtn = el('button', { class: 'small', text: 'Table' });
+  const jsonModeBtn = el('button', { class: 'small', text: 'JSON' });
+  const modeGroup = el('div', { class: 'studio-mode-group' }, formModeBtn, tableModeBtn, jsonModeBtn);
+
+  function deriveTableColumns(schema, fullDocs) {
+    const props = (schema && schema.properties) ? schema.properties : {};
+    const cols = [];
+    const seen = new Set();
+    const pushCol = (key, node) => {
+      if (seen.has(key)) return;
+      seen.add(key);
+      cols.push({ key, node: node || { type: typeof (fullDocs[0]?.[key]) === 'number' ? 'number' : typeof (fullDocs[0]?.[key]) === 'boolean' ? 'boolean' : 'string' } });
+    };
+    if ('id' in props || fullDocs.some((d) => 'id' in d)) pushCol('id', props.id || { type: 'integer' });
+    if ('name' in props || fullDocs.some((d) => 'name' in d)) pushCol('name', props.name || { type: 'string' });
+    for (const [k, rawNode] of Object.entries(props)) {
+      if (cols.length >= 12) break;
+      if (k === 'schemaVersion' || seen.has(k)) continue;
+      const resolved = resolveSchemaNode(schema, rawNode);
+      if (Array.isArray(resolved.enum) || resolved.type === 'string' || resolved.type === 'integer' || resolved.type === 'number' || resolved.type === 'boolean') {
+        pushCol(k, resolved);
+      }
+    }
+    if (cols.length < 3 && fullDocs.length > 0) {
+      for (const k of Object.keys(fullDocs[0])) {
+        if (cols.length >= 12) break;
+        if (k === 'schemaVersion' || seen.has(k)) continue;
+        const v = fullDocs[0][k];
+        if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+          pushCol(k, null);
+        }
+      }
+    }
+    return cols;
+  }
+
+  async function renderBalanceTable() {
+    tableHost.replaceChildren(el('p', { class: 'muted', text: 'Loading ' + currentCollection + ' table...' }));
+    if (!docs.length) {
+      tableHost.replaceChildren(el('p', { class: 'muted', text: 'No documents in ' + currentCollection + ' yet.' }));
+      return;
+    }
+    const fullDocs = await Promise.all(
+      docs.map((d) => api('/api/content/' + encodeURIComponent(currentCollection) + '/' + d.id))
+    );
+    const cols = deriveTableColumns(currentSchema, fullDocs);
+    const dirtyIds = new Set();
+    let filterText = '';
+    let sortKey = 'id';
+    let sortAsc = true;
+
+    const filterInput = el('input', { type: 'search', class: 'studio-input studio-table-filter', placeholder: 'Filter rows by id or text...' });
+    const dirtyBadge = el('span', { class: 'muted', text: '0 modified' });
+    const saveAllBtn = el('button', { class: 'primary small', text: 'Save Modified Rows', disabled: true });
+    const tbody = el('tbody');
+    const thead = el('thead');
+
+    function updateDirtyUi() {
+      dirtyBadge.textContent = dirtyIds.size + ' modified';
+      saveAllBtn.disabled = dirtyIds.size === 0;
+    }
+
+    function renderRows() {
+      const q = filterText.trim().toLowerCase();
+      const visible = fullDocs.filter((doc) => {
+        if (!q) return true;
+        return cols.some((c) => String(doc[c.key] ?? '').toLowerCase().includes(q));
+      });
+      visible.sort((a, b) => {
+        const av = a[sortKey];
+        const bv = b[sortKey];
+        if (av === bv) return 0;
+        if (av === undefined || av === null) return 1;
+        if (bv === undefined || bv === null) return -1;
+        const cmp = (typeof av === 'number' && typeof bv === 'number')
+          ? av - bv
+          : String(av).localeCompare(String(bv));
+        return sortAsc ? cmp : -cmp;
+      });
+
+      tbody.replaceChildren(visible.map((doc) => {
+        const tr = el('tr', { class: dirtyIds.has(doc.id) ? 'studio-row-dirty' : '' });
+        for (const col of cols) {
+          const val = doc[col.key];
+          let cellEl;
+          if (col.key === 'id') {
+            cellEl = el('span', { class: 'muted', text: '#' + val });
+          } else if (Array.isArray(col.node.enum)) {
+            cellEl = el('select', { class: 'studio-input' },
+              col.node.enum.map((opt) => el('option', { value: String(opt), text: String(opt), selected: String(val ?? '') === String(opt) }))
+            );
+            cellEl.addEventListener('change', () => {
+              doc[col.key] = cellEl.value;
+              dirtyIds.add(doc.id);
+              tr.classList.add('studio-row-dirty');
+              updateDirtyUi();
+            });
+          } else if (col.node.type === 'boolean') {
+            cellEl = el('input', { type: 'checkbox', checked: Boolean(val) });
+            cellEl.addEventListener('change', () => {
+              doc[col.key] = cellEl.checked;
+              dirtyIds.add(doc.id);
+              tr.classList.add('studio-row-dirty');
+              updateDirtyUi();
+            });
+          } else if (col.node.type === 'integer' || col.node.type === 'number') {
+            cellEl = el('input', {
+              type: 'number',
+              class: 'studio-input',
+              step: col.node.type === 'number' ? 'any' : '1',
+              value: val === undefined || val === null ? '' : String(val),
+            });
+            cellEl.addEventListener('change', () => {
+              if (cellEl.value === '') delete doc[col.key];
+              else {
+                const n = col.node.type === 'integer' ? parseInt(cellEl.value, 10) : parseFloat(cellEl.value);
+                if (!Number.isNaN(n)) doc[col.key] = n;
+              }
+              dirtyIds.add(doc.id);
+              tr.classList.add('studio-row-dirty');
+              updateDirtyUi();
+            });
+          } else {
+            cellEl = el('input', { type: 'text', class: 'studio-input', value: val == null ? '' : String(val) });
+            cellEl.addEventListener('input', () => {
+              doc[col.key] = cellEl.value;
+              dirtyIds.add(doc.id);
+              tr.classList.add('studio-row-dirty');
+              updateDirtyUi();
+            });
+          }
+          tr.appendChild(el('td', {}, cellEl));
+        }
+        const editBtn = el('button', {
+          class: 'small',
+          text: 'Edit',
+          onclick: async () => {
+            mode = 'form';
+            await loadDoc(doc.id);
+          },
+        });
+        tr.appendChild(el('td', {}, editBtn));
+        return tr;
+      }));
+    }
+
+    function renderHead() {
+      const tr = el('tr');
+      for (const col of cols) {
+        const arrow = sortKey === col.key ? (sortAsc ? ' ▲' : ' ▼') : '';
+        const btn = el('button', {
+          class: 'small ghost studio-sort-btn',
+          text: col.key + arrow,
+          onclick: () => {
+            if (sortKey === col.key) sortAsc = !sortAsc;
+            else { sortKey = col.key; sortAsc = true; }
+            renderHead();
+            renderRows();
+          },
+        });
+        tr.appendChild(el('th', {}, btn));
+      }
+      tr.appendChild(el('th', { text: '' }));
+      thead.replaceChildren(tr);
+    }
+
+    filterInput.addEventListener('input', () => {
+      filterText = filterInput.value;
+      renderRows();
+    });
+
+    saveAllBtn.addEventListener('click', async () => {
+      const toSave = fullDocs.filter((d) => dirtyIds.has(d.id));
+      if (!toSave.length) return;
+      saveAllBtn.disabled = true;
+      try {
+        for (const doc of toSave) {
+          await apiRawPut('/api/content/' + encodeURIComponent(currentCollection) + '/' + doc.id, JSON.stringify(doc, null, 2));
+          dirtyIds.delete(doc.id);
+        }
+        delete CATALOG_CACHE[currentCollection];
+        banner('Saved ' + toSave.length + ' modified row(s) in ' + currentCollection + '.', 'ok');
+        await loadCollection(currentCollection);
+      } catch (e) {
+        if (e.message !== 'unauthorized') banner(e.message, 'error');
+        updateDirtyUi();
+      }
+    });
+
+    renderHead();
+    renderRows();
+    tableHost.replaceChildren(
+      el('div', { class: 'studio-table-toolbar' }, filterInput, dirtyBadge, saveAllBtn),
+      el('div', { class: 'studio-table-wrap' }, el('table', { class: 'studio-table' }, thead, tbody))
+    );
+  }
 
   function syncModeVisibility() {
+    const canTable = currentCollection !== 'game.json';
+    tableModeBtn.disabled = !canTable;
+    if (mode === 'table' && !canTable) mode = 'form';
+
+    formModeBtn.classList.toggle('active', mode === 'form');
+    tableModeBtn.classList.toggle('active', mode === 'table');
+    jsonModeBtn.classList.toggle('active', mode === 'json');
+
+    const isTable = mode === 'table';
+    studioGrid.classList.toggle('studio-grid-table', isTable);
+    docList.hidden = isTable;
+    tableHost.hidden = !isTable;
+
+    if (isTable) {
+      formHost.hidden = true;
+      editor.hidden = true;
+      renderBalanceTable().catch((e) => { if (e.message !== 'unauthorized') banner(e.message, 'error'); });
+      return;
+    }
+
     const useForm = mode === 'form' && currentSchema && editor.value.trim();
-    modeBtn.textContent = useForm ? 'Mode: Form (switch to JSON)' : 'Mode: JSON (switch to Form)';
     formHost.hidden = !useForm;
     editor.hidden = Boolean(useForm);
     if (useForm) {
@@ -512,10 +730,9 @@ async function studio() {
     }
   }
 
-  modeBtn.addEventListener('click', () => {
-    mode = mode === 'form' ? 'json' : 'form';
-    syncModeVisibility();
-  });
+  formModeBtn.addEventListener('click', () => { mode = 'form'; syncModeVisibility(); });
+  tableModeBtn.addEventListener('click', () => { mode = 'table'; syncModeVisibility(); });
+  jsonModeBtn.addEventListener('click', () => { mode = 'json'; syncModeVisibility(); });
 
   async function loadDoc(id) {
     currentId = id;
@@ -567,6 +784,7 @@ async function studio() {
     text: '+ New',
     onclick: () => {
       if (currentCollection === 'game.json') return;
+      if (mode === 'table') mode = 'form';
       const maxId = docs.reduce((m, d) => Math.max(m, Number(d.id || 0)), 0);
       const nextId = maxId + 1;
       currentId = nextId;
@@ -600,9 +818,9 @@ async function studio() {
 
   const card = el('div', { class: 'card' },
     el('h2', { text: 'No-Code Content Studio' }),
-    el('p', { class: 'muted', text: 'Edit game content or game.json with schema-driven forms, entity ID pickers, and live hot-reload.' }),
-    el('div', { class: 'actions' }, selectCol, modeBtn, newBtn, saveBtn, targetLabel),
-    el('div', { class: 'studio-grid' }, docList, paneHost)
+    el('p', { class: 'muted', text: 'Edit game content or game.json with schema-driven forms, balance tables, entity ID pickers, and live hot-reload.' }),
+    el('div', { class: 'actions' }, selectCol, modeGroup, newBtn, saveBtn, targetLabel),
+    studioGrid
   );
   render(card);
   await loadCollection(currentCollection);

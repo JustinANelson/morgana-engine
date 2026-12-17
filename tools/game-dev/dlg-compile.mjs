@@ -1,0 +1,385 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const COMPARISON_MAP = {
+  '==': 'EQUAL',
+  '!=': 'NOT_EQUAL',
+  '>=': 'AT_LEAST',
+  '<=': 'AT_MOST',
+  '>': 'GREATER',
+  '<': 'LESS',
+};
+
+function parseBool(raw, fallback = true) {
+  if (raw === undefined) return fallback;
+  const s = String(raw).toLowerCase();
+  if (s === 'true' || s === '1' || s === 'on') return true;
+  if (s === 'false' || s === '0' || s === 'off') return false;
+  throw new Error(`Invalid boolean "${raw}"`);
+}
+
+function parseScope(raw) {
+  if (!raw) return 'PLAYER';
+  const u = raw.toUpperCase();
+  if (u === 'PLAYER' || u === 'WORLD') return u;
+  throw new Error(`Invalid scope "${raw}" (expected PLAYER or WORLD)`);
+}
+
+function parseCondition(expr, lineNum) {
+  const parts = expr.trim().split(/\s+/);
+  const kind = (parts[0] || '').toLowerCase();
+
+  if (kind === 'quest') {
+    const targetId = Number(parts[1]);
+    const quest = (parts[2] || 'COMPLETED').toUpperCase();
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      throw new Error(`Line ${lineNum}: quest condition requires a positive quest id`);
+    }
+    return { type: 'QUEST', targetId, quest };
+  }
+
+  if (kind === 'switch') {
+    const key = parts[1];
+    if (!key) throw new Error(`Line ${lineNum}: switch condition requires a key`);
+    const valBool = parseBool(parts[2], true);
+    const scope = parseScope(parts[3]);
+    return { type: 'SWITCH', key, value: valBool ? 1 : 0, scope };
+  }
+
+  if (kind === 'has_item') {
+    const targetId = Number(parts[1]);
+    const value = parts[2] !== undefined ? Number(parts[2]) : 1;
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      throw new Error(`Line ${lineNum}: has_item condition requires a positive item id`);
+    }
+    return { type: 'HAS_ITEM', targetId, value };
+  }
+
+  if (kind === 'var') {
+    const key = parts[1];
+    const op = COMPARISON_MAP[parts[2]];
+    const value = Number(parts[3]);
+    if (!key || !op || Number.isNaN(value)) {
+      throw new Error(`Line ${lineNum}: var condition syntax is "var <key> <op> <value> [PLAYER|WORLD]"`);
+    }
+    const scope = parseScope(parts[4]);
+    return { type: 'VARIABLE', key, comparison: op, value, scope };
+  }
+
+  if (kind === 'level') {
+    const op = COMPARISON_MAP[parts[1]];
+    const value = Number(parts[2]);
+    if (!op || Number.isNaN(value)) {
+      throw new Error(`Line ${lineNum}: level condition syntax is "level <op> <value>"`);
+    }
+    return { type: 'LEVEL', comparison: op, value };
+  }
+
+  if (kind === 'chance') {
+    const value = Number(parts[1]);
+    if (Number.isNaN(value)) {
+      throw new Error(`Line ${lineNum}: chance condition requires a number`);
+    }
+    return { type: 'CHANCE', value };
+  }
+
+  throw new Error(`Line ${lineNum}: unknown condition "${expr}"`);
+}
+
+function parseAction(text, lineNum) {
+  const body = text.slice(1).trim();
+  const spaceIdx = body.search(/\s/);
+  const cmd = (spaceIdx === -1 ? body : body.slice(0, spaceIdx)).toLowerCase();
+  const rest = spaceIdx === -1 ? '' : body.slice(spaceIdx + 1).trim();
+  const args = rest ? rest.split(/\s+/) : [];
+
+  switch (cmd) {
+    case 'start_quest':
+      return { _type: 'start_quest', questId: Number(args[0]) };
+    case 'complete_quest':
+      return { _type: 'complete_quest', questId: Number(args[0]) };
+    case 'give_item':
+      return { _type: 'give_item', itemId: Number(args[0]), amount: args[1] !== undefined ? Number(args[1]) : 1 };
+    case 'take_item':
+      return { _type: 'take_item', itemId: Number(args[0]), amount: args[1] !== undefined ? Number(args[1]) : 1 };
+    case 'give_xp':
+      return { _type: 'give_xp', amount: Number(args[0]) };
+    case 'set_switch':
+      return {
+        _type: 'set_switch',
+        switchId: args[0],
+        value: parseBool(args[1], true),
+        scope: parseScope(args[2]),
+      };
+    case 'set_variable':
+      return {
+        _type: 'set_variable',
+        variableId: args[0],
+        value: Number(args[1]),
+        scope: parseScope(args[2]),
+      };
+    case 'add_variable':
+      return {
+        _type: 'add_variable',
+        variableId: args[0],
+        delta: Number(args[1]),
+        scope: parseScope(args[2]),
+      };
+    case 'open_shop':
+      return { _type: 'open_shop', shopId: Number(args[0]) };
+    case 'open_bank':
+      return { _type: 'open_bank' };
+    case 'heal':
+      return { _type: 'heal_player' };
+    case 'warp':
+      return { _type: 'warp_player', mapId: Number(args[0]), tileX: Number(args[1]), tileY: Number(args[2]) };
+    case 'message':
+      return { _type: 'message', text: rest };
+    case 'hook':
+      return { _type: 'kotlin_hook', hookId: args[0] };
+    case 'stop':
+      return { _type: 'stop' };
+    default:
+      throw new Error(`Line ${lineNum}: unknown action "!${cmd}"`);
+  }
+}
+
+/**
+ * Parses a `.dlg` branching dialogue script into a Morgana Engine `EventDefinition` JSON object.
+ */
+export function parseDialogue(source, fileName = 'dialogue.dlg') {
+  const meta = {
+    id: 0,
+    name: path.basename(fileName, path.extname(fileName)),
+    mapId: 0,
+    tileX: 0,
+    tileY: 0,
+    trigger: 'ACTION_INTERACT',
+    spriteId: 0,
+    speaker: 'NPC',
+    portrait: 0,
+  };
+
+  const knots = new Map();
+  let currentKnot = 'start';
+  knots.set(currentKnot, []);
+
+  const rawLines = String(source).split(/\r?\n/);
+  for (let i = 0; i < rawLines.length; i++) {
+    const lineNum = i + 1;
+    const raw = rawLines[i];
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) continue;
+
+    if (trimmed.startsWith('@')) {
+      const m = trimmed.match(/^@([a-zA-Z0-9_]+)\s+(.+)$/);
+      if (!m) throw new Error(`${fileName}:${lineNum}: invalid header directive "${trimmed}"`);
+      const [, key, val] = m;
+      if (key === 'id' || key === 'mapId' || key === 'tileX' || key === 'tileY' || key === 'spriteId' || key === 'portrait') {
+        meta[key] = Number(val.trim());
+      } else if (key === 'name' || key === 'trigger' || key === 'speaker') {
+        meta[key] = val.trim();
+      } else {
+        throw new Error(`${fileName}:${lineNum}: unknown directive "@${key}"`);
+      }
+      continue;
+    }
+
+    const knotMatch = trimmed.match(/^==\s*([a-zA-Z0-9_]+)\s*==$/);
+    if (knotMatch) {
+      currentKnot = knotMatch[1];
+      if (!knots.has(currentKnot)) knots.set(currentKnot, []);
+      continue;
+    }
+
+    const indent = raw.match(/^\s*/)[0].length;
+    knots.get(currentKnot).push({ lineNum, indent, trimmed });
+  }
+
+  if (!Number.isInteger(meta.id) || meta.id <= 0) {
+    throw new Error(`${fileName}: missing positive @id directive`);
+  }
+
+  function compileBlock(lines, startIdx, stopTokens, activeKnots) {
+    const commands = [];
+    let i = startIdx;
+
+    while (i < lines.length) {
+      const { lineNum, indent, trimmed } = lines[i];
+
+      if (stopTokens.includes(trimmed)) {
+        return { commands, nextIdx: i, stoppedOn: trimmed };
+      }
+
+      if (trimmed.startsWith('?')) {
+        const condition = parseCondition(trimmed.slice(1), lineNum);
+        const thenRes = compileBlock(lines, i + 1, [':else', ':end'], activeKnots);
+        let otherwise = [];
+        let endIdx = thenRes.nextIdx;
+        if (thenRes.stoppedOn === ':else') {
+          const elseRes = compileBlock(lines, thenRes.nextIdx + 1, [':end'], activeKnots);
+          if (elseRes.stoppedOn !== ':end') {
+            throw new Error(`${fileName}:${lineNum}: missing ":end" for conditional`);
+          }
+          otherwise = elseRes.commands;
+          endIdx = elseRes.nextIdx;
+        } else if (thenRes.stoppedOn !== ':end') {
+          throw new Error(`${fileName}:${lineNum}: missing ":end" for conditional`);
+        }
+        commands.push({
+          _type: 'if',
+          condition,
+          then: thenRes.commands,
+          otherwise,
+        });
+        i = endIdx + 1;
+        continue;
+      }
+
+      if (trimmed.startsWith('->')) {
+        const target = trimmed.slice(2).trim();
+        commands.push(...inlineKnot(target, lineNum, activeKnots));
+        i++;
+        continue;
+      }
+
+      if (trimmed.startsWith('!')) {
+        commands.push(parseAction(trimmed, lineNum));
+        i++;
+        continue;
+      }
+
+      if (trimmed.startsWith('*')) {
+        throw new Error(`${fileName}:${lineNum}: choice "*" must immediately follow a dialogue line`);
+      }
+
+      // Dialogue line: "Speaker: text" or plain "text"
+      let speakerName = meta.speaker;
+      let text = trimmed;
+      const colonIdx = trimmed.indexOf(':');
+      if (colonIdx > 0 && colonIdx < 40 && !trimmed.slice(0, colonIdx).includes(' ')) {
+        speakerName = trimmed.slice(0, colonIdx).trim();
+        text = trimmed.slice(colonIdx + 1).trim();
+      } else {
+        const multiWordSpeaker = trimmed.match(/^([A-Z][a-zA-Z0-9' .-]{0,32}):\s+(.+)$/);
+        if (multiWordSpeaker) {
+          speakerName = multiWordSpeaker[1].trim();
+          text = multiWordSpeaker[2].trim();
+        }
+      }
+
+      const choices = [];
+      i++;
+      while (i < lines.length && lines[i].trimmed.startsWith('*')) {
+        const cLine = lines[i];
+        const choiceIndent = cLine.indent;
+        const body = cLine.trimmed.slice(1).trim();
+        const arrowIdx = body.indexOf('->');
+        let label = body;
+        const choiceCommands = [];
+        if (arrowIdx !== -1) {
+          label = body.slice(0, arrowIdx).trim();
+          const target = body.slice(arrowIdx + 2).trim();
+          choiceCommands.push(...inlineKnot(target, cLine.lineNum, activeKnots));
+        }
+        i++;
+        // Collect any indented lines belonging to this choice
+        const nested = [];
+        while (
+          i < lines.length &&
+          lines[i].indent > choiceIndent &&
+          !lines[i].trimmed.startsWith('*') &&
+          !stopTokens.includes(lines[i].trimmed)
+        ) {
+          nested.push(lines[i]);
+          i++;
+        }
+        if (nested.length > 0) {
+          const nestedRes = compileBlock(nested, 0, [], activeKnots);
+          choiceCommands.push(...nestedRes.commands);
+        }
+        choices.push({ label, commands: choiceCommands });
+      }
+
+      commands.push({
+        _type: 'dialogue',
+        speakerName,
+        text,
+        portraitId: meta.portrait,
+        choices,
+      });
+    }
+
+    return { commands, nextIdx: i, stoppedOn: null };
+  }
+
+  function inlineKnot(knotName, lineNum, activeKnots) {
+    if (!knots.has(knotName)) {
+      throw new Error(`${fileName}:${lineNum}: unknown knot "${knotName}"`);
+    }
+    if (activeKnots.has(knotName)) {
+      throw new Error(`${fileName}:${lineNum}: cycle detected jumping to knot "${knotName}"`);
+    }
+    const nextActive = new Set(activeKnots);
+    nextActive.add(knotName);
+    return compileBlock(knots.get(knotName), 0, [], nextActive).commands;
+  }
+
+  const startKnot = knots.get('start').length > 0
+    ? 'start'
+    : ([...knots.entries()].find(([, v]) => v.length > 0)?.[0] || 'start');
+  const rootCommands = inlineKnot(startKnot, 1, new Set());
+
+  return {
+    id: meta.id,
+    name: meta.name,
+    mapId: meta.mapId,
+    tileX: meta.tileX,
+    tileY: meta.tileY,
+    schemaVersion: 2,
+    pages: [
+      {
+        pageIndex: 0,
+        condition: {},
+        trigger: meta.trigger,
+        spriteId: meta.spriteId,
+        commands: rootCommands,
+      },
+    ],
+  };
+}
+
+/**
+ * Compiles a `.dlg` file or directory of `.dlg` files into `<outDir>/event_<id>.json`.
+ * Preserves existing files unless `opts.force` is true.
+ */
+export function compileDialoguePath(inputPath, outDir, opts = {}) {
+  const absIn = path.resolve(inputPath);
+  const absOut = path.resolve(outDir);
+  if (!fs.existsSync(absIn)) {
+    throw new Error(`Input path not found: ${absIn}`);
+  }
+
+  const files = fs.statSync(absIn).isDirectory()
+    ? fs.readdirSync(absIn).filter((f) => f.endsWith('.dlg')).sort().map((f) => path.join(absIn, f))
+    : [absIn];
+
+  fs.mkdirSync(absOut, { recursive: true });
+  const compiled = [];
+  const skipped = [];
+
+  for (const file of files) {
+    const src = fs.readFileSync(file, 'utf8');
+    const eventDoc = parseDialogue(src, path.basename(file));
+    const padded = String(eventDoc.id).padStart(3, '0');
+    const outFile = path.join(absOut, `event_${padded}.json`);
+    if (fs.existsSync(outFile) && !opts.force) {
+      skipped.push(outFile);
+      continue;
+    }
+    fs.writeFileSync(outFile, JSON.stringify(eventDoc, null, 2) + '\n', 'utf8');
+    compiled.push(outFile);
+  }
+
+  return { outDir: absOut, compiled, skipped };
+}

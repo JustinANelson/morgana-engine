@@ -9,6 +9,8 @@ import { extractEngineLuaApi, generateLuaTypes, lintLuaScript } from '../lua-too
 import { optimizePngBuffer } from '../png-optimize.mjs';
 import { inspectPngBuffer } from '../assets.mjs';
 import { SFX_PRESETS, generateSfxFromSpec, synthesizeWav } from '../sfx-gen.mjs';
+import { packAtlas } from '../atlas-pack.mjs';
+import { compileDialoguePath, parseDialogue } from '../dlg-compile.mjs';
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -158,6 +160,116 @@ test('sfx-gen: deterministic WAV synthesis and no-overwrite spec generation', ()
     const forced = generateSfxFromSpec(specPath, outDir, { force: true });
     assert.equal(forced.generated.length, 1);
     assert.equal(fs.readFileSync(clickPath).subarray(0, 4).toString('ascii'), 'RIFF');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('atlas-pack: packs multiple PNGs into optimized atlas PNG + JSON manifest without overlap', () => {
+  const tmp = makeTempDir('morgana-atlas-');
+  try {
+    const inDir = path.join(tmp, 'in');
+    fs.mkdirSync(inDir, { recursive: true });
+    const pxA = Buffer.alloc(12 * 16 * 4, 255);
+    const pxB = Buffer.alloc(20 * 10 * 4, 180);
+    fs.writeFileSync(path.join(inDir, 'a.png'), makeTestPng(12, 16, pxA));
+    fs.writeFileSync(path.join(inDir, 'b.png'), makeTestPng(20, 10, pxB));
+
+    const outBase = path.join(tmp, 'out', 'sprites');
+    const res = packAtlas(inDir, outBase, { padding: 2, powerOfTwo: true });
+    assert.ok(fs.existsSync(res.pngPath));
+    assert.ok(fs.existsSync(res.jsonPath));
+    assert.equal(res.frameCount, 2);
+    // Power of two check
+    assert.equal((res.width & (res.width - 1)), 0);
+    assert.equal((res.height & (res.height - 1)), 0);
+
+    const pngInfo = inspectPngBuffer(fs.readFileSync(res.pngPath));
+    assert.equal(pngInfo.width, res.width);
+    assert.equal(pngInfo.height, res.height);
+
+    const manifest = JSON.parse(fs.readFileSync(res.jsonPath, 'utf8'));
+    const fa = manifest.frames.a.frame;
+    const fb = manifest.frames.b.frame;
+    assert.deepEqual({ w: fa.w, h: fa.h }, { w: 12, h: 16 });
+    assert.deepEqual({ w: fb.w, h: fb.h }, { w: 20, h: 10 });
+    const overlapX = fa.x < fb.x + fb.w && fb.x < fa.x + fa.w;
+    const overlapY = fa.y < fb.y + fb.h && fb.y < fa.y + fa.h;
+    assert.equal(overlapX && overlapY, false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('dlg-compile: compiles branching dialogue to EventDefinition, detects cycles, respects no-overwrite', () => {
+  const dlg = `
+@id 12
+@name Welcome Maud
+@speaker Elder Maud
+@trigger ACTION_INTERACT
+
+== start ==
+? quest 1 READY_TO_COMPLETE
+  Good work on the turnips!
+  !complete_quest 1
+  !give_item 2 50
+  !stop
+:else
+  Need any help around the valley?
+  * Yes -> offer_quest
+  * Just saying hello
+    !message Maud smiles warmly.
+:end
+
+== offer_quest ==
+Could you water the parsnips?
+* Sure
+  !start_quest 1
+* Later
+`;
+
+  const ev = parseDialogue(dlg, 'maud.dlg');
+  assert.equal(ev.id, 12);
+  assert.equal(ev.name, 'Welcome Maud');
+  assert.equal(ev.schemaVersion, 2);
+  assert.equal(ev.pages.length, 1);
+  const rootIf = ev.pages[0].commands[0];
+  assert.equal(rootIf._type, 'if');
+  assert.equal(rootIf.condition.type, 'QUEST');
+  assert.equal(rootIf.then.length, 4);
+  assert.equal(rootIf.then[1]._type, 'complete_quest');
+  assert.equal(rootIf.then[3]._type, 'stop');
+  const ask = rootIf.otherwise[0];
+  assert.equal(ask._type, 'dialogue');
+  assert.equal(ask.choices.length, 2);
+  assert.equal(ask.choices[0].commands[0]._type, 'dialogue');
+  assert.equal(ask.choices[0].commands[0].choices[0].commands[0]._type, 'start_quest');
+  assert.equal(ask.choices[1].commands[0]._type, 'message');
+
+  // Cycle detection
+  assert.throws(() => parseDialogue(`
+@id 1
+== a ==
+-> b
+== b ==
+-> a
+`, 'cycle.dlg'), /cycle detected/i);
+
+  // File compile no-overwrite check
+  const tmp = makeTempDir('morgana-dlg-');
+  try {
+    const srcFile = path.join(tmp, 'maud.dlg');
+    const outDir = path.join(tmp, 'events');
+    fs.writeFileSync(srcFile, dlg, 'utf8');
+    const first = compileDialoguePath(srcFile, outDir);
+    assert.equal(first.compiled.length, 1);
+    assert.equal(first.skipped.length, 0);
+    const outFile = path.join(outDir, 'event_012.json');
+    fs.writeFileSync(outFile, '{"custom":true}', 'utf8');
+    const second = compileDialoguePath(srcFile, outDir);
+    assert.equal(second.compiled.length, 0);
+    assert.equal(second.skipped.length, 1);
+    assert.equal(fs.readFileSync(outFile, 'utf8'), '{"custom":true}');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

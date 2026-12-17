@@ -30,6 +30,12 @@ node tools/game-dev/cli.mjs sfx --list-presets
 node tools/game-dev/cli.mjs sfx --preset coin --out games/white-river/assets/audio/sfx/coin.wav
 node tools/game-dev/cli.mjs sfx --spec audio-specs/sfx.json --out games/white-river/assets/audio/sfx
 
+# Pack PNGs into an optimized spritesheet atlas + JSON frame manifest
+node tools/game-dev/cli.mjs atlas games/white-river/assets/icons --out build/icons-atlas --padding 1 --pot
+
+# Compile branching .dlg dialogue scripts into EventDefinition JSON files (never overwrites unless --force)
+node tools/game-dev/cli.mjs dialogue dialogues/ --out games/white-river/data/events
+
 # Export a validated standalone game bundle (server-only, native client, or wasm)
 node tools/game-dev/cli.mjs export games/white-river --out build/export/white-river --target native --zip
 ```
