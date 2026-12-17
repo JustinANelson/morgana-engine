@@ -262,7 +262,9 @@ class ServerGuiWindow private constructor(
                 add(actionButton("Open Wiki") { openUrl("http://127.0.0.1:$ws/wiki/") })
             }
             info.adminPort?.let { admin ->
-                add(actionButton("Open Admin") { openUrl("http://127.0.0.1:$admin/") })
+                add(actionButton("Open Workbench") { openUrl("http://127.0.0.1:$admin/") }.apply {
+                    toolTipText = "Opens Morgana Workbench at http://127.0.0.1:$admin/ (token in admin-token.txt)"
+                })
             }
             startStopButton = dangerButton("Stop Server") { onStartStopClicked() }
             add(startStopButton)

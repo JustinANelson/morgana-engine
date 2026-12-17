@@ -50,6 +50,9 @@ class CoordinatorAdminBackend(private val coordinator: MorganaWorldCoordinator) 
     override fun schemaList(): List<String> =
         listOf("game") + ContentCollection.entries.map { it.directoryName }
 
+    override fun worldState() = coordinator.adminWorldState()
+    override fun setWorldFlag(id: String, value: Boolean, actor: String) = coordinator.adminSetWorldFlag(id, value, actor)
+
     override fun schemaGet(name: String): String? {
         val normalized = name.lowercase().removeSuffix(".schema.json").removeSuffix(".json")
         if (normalized == "game") {

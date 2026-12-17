@@ -184,6 +184,11 @@ class AdminApi(
                 else -> error(405, "Use GET or PUT for /api/game-json")
             }
             "/api/schemas" -> needs("GET") ?: ok(ListSerializer(String.serializer()), backend.schemaList())
+            "/api/world/state" -> needs("GET") ?: ok(AdminWorldState.serializer(), backend.worldState())
+            "/api/world/flag" -> needs("POST") ?: run {
+                val r = parse(WorldFlagRequest.serializer(), body)
+                result(backend.setWorldFlag(r.id.trim(), r.value, ACTOR))
+            }
             else -> when {
                 path.startsWith("/api/schemas/") -> {
                     if (verb != "GET") return error(405, "Use GET for $path")

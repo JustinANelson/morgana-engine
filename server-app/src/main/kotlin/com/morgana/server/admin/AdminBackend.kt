@@ -58,4 +58,7 @@ interface AdminBackend {
 
     fun schemaList(): List<String> = emptyList()
     fun schemaGet(name: String): String? = null
+
+    fun worldState(): AdminWorldState = AdminWorldState(0L)
+    fun setWorldFlag(id: String, value: Boolean, actor: String): AdminResult = AdminResult(false, "World flags are not supported.")
 }

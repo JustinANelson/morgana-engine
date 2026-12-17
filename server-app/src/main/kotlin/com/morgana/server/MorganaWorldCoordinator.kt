@@ -1889,6 +1889,42 @@ class MorganaWorldCoordinator(
         recentAdminErrors.toList().takeLast(limit.coerceIn(1, 200))
 
     @Synchronized
+    fun adminWorldState(): com.morgana.server.admin.AdminWorldState {
+        val c = simulation.clockNow()
+        val declared = simulation.game.definition.worldFlags?.flags.orEmpty()
+        val flags = linkedMapOf<String, Boolean>()
+        for (f in declared) {
+            flags[f.id] = simulation.worldSwitches[f.id] == true
+        }
+        return com.morgana.server.admin.AdminWorldState(
+            worldTick = simulation.effectiveWorldTick(),
+            clockText = c?.clockText ?: "",
+            day = c?.day ?: 0L,
+            dayOfSeason = c?.dayOfSeason ?: 0,
+            season = c?.seasonName ?: "",
+            year = c?.year ?: 0L,
+            timeOfDayPermille = c?.timeOfDayPermille ?: 0,
+            phase = c?.phase?.name?.lowercase() ?: "",
+            flags = flags,
+            worldTextCount = simulation.worldStringVariables.size
+        )
+    }
+
+    @Synchronized
+    fun adminSetWorldFlag(id: String, value: Boolean, actor: String): AdminResult {
+        if (id.isBlank()) return AdminResult(false, "Flag id is required.")
+        if (simulation.game.definition.worldFlags?.flag(id) == null) {
+            return AdminResult(false, "Unknown world flag '$id'.")
+        }
+        recorder?.markGap("admin world flag")
+        val events = mutableListOf<com.morgana.domain.sim.WorldSimulationEvent>()
+        val changed = simulation.setWorldFlag(id, value, events)
+        if (events.isNotEmpty()) dispatchEvents(events)
+        moderation.audit(actor, "world_flag", id, if (value) "on" else "off")
+        return AdminResult(true, if (changed) "Set world flag '$id' to ${if (value) "ON" else "OFF"}." else "World flag '$id' was already ${if (value) "ON" else "OFF"}.")
+    }
+
+    @Synchronized
     fun adminGameJsonGet(): String? {
         val file = listOf(dataStore.gameDir, dataStore.rootDir)
             .map { GameDefinitionLoader.fileIn(it) }

@@ -106,7 +106,7 @@ async function signIn(token) {
 
 // ----- tabs
 
-const views = { overview, players, reports, sanctions, audit, studio, world, tools };
+const views = { overview, players, reports, sanctions, audit, studio, world, profiler, tools };
 
 function show(tab) {
   state.tab = tab;
@@ -238,12 +238,83 @@ function actionForm(title, fields, submitLabel, onSubmit, onCancel) {
 async function players() {
   const list = await api('/api/players');
   let form = null;
+  let inspected = null;
+
+  const renderInspector = () => {
+    if (!inspected) return null;
+    const itemInp = el('input', { type: 'number', class: 'workbench-input-sm', placeholder: 'Item ID', min: '1' });
+    const amtInp = el('input', { type: 'number', class: 'workbench-input-sm', value: '1', min: '1', max: '9999' });
+    const giveBtn = el('button', {
+      class: 'small primary',
+      text: 'Give Item',
+      onclick: async () => {
+        const id = parseInt(itemInp.value, 10);
+        const amt = parseInt(amtInp.value, 10) || 1;
+        if (!id) return;
+        try {
+          const res = await api('/api/players/give', 'POST', { name: inspected.name, itemId: id, amount: amt });
+          banner(res.message, 'ok');
+          inspected = await api('/api/inspect/player?name=' + encodeURIComponent(inspected.name));
+          draw();
+        } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
+      },
+    });
+    const mapInp = el('input', { type: 'number', class: 'workbench-input-sm', value: String(inspected.mapId), min: '1' });
+    const xInp = el('input', { type: 'number', class: 'workbench-input-sm', value: String(inspected.x), min: '0' });
+    const yInp = el('input', { type: 'number', class: 'workbench-input-sm', value: String(inspected.y), min: '0' });
+    const warpBtn = el('button', {
+      class: 'small',
+      text: 'Warp',
+      onclick: async () => {
+        try {
+          const res = await api('/api/players/warp', 'POST', {
+            name: inspected.name,
+            mapId: parseInt(mapInp.value, 10) || inspected.mapId,
+            x: parseInt(xInp.value, 10) || 0,
+            y: parseInt(yInp.value, 10) || 0,
+          });
+          banner(res.message, 'ok');
+          inspected = await api('/api/inspect/player?name=' + encodeURIComponent(inspected.name));
+          draw();
+        } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
+      },
+    });
+
+    const vitalsStr = Object.entries(inspected.vitals || {}).map(([k, v]) => k + ': ' + v + '/' + ((inspected.maxVitals || {})[k] ?? '?')).join(' · ');
+    const bagStr = (inspected.bag || []).map((s) => '#' + s.itemId + ' x' + s.amount).join(', ') || '(empty)';
+
+    return el('div', { class: 'card' },
+      el('div', { class: 'actions workbench-mb' },
+        el('h2', { text: 'Inspecting ' + inspected.name + ' (Lv ' + inspected.level + ')' }),
+        el('button', { class: 'small ghost', text: 'Close', onclick: () => { inspected = null; state.editing = false; draw(); } })
+      ),
+      el('p', { class: 'muted', text: 'Account: ' + inspected.account + ' · Map #' + inspected.mapId + ' (' + inspected.x + ', ' + inspected.y + ') · ' + vitalsStr }),
+      el('div', { class: 'actions workbench-mb' }, itemInp, amtInp, giveBtn, mapInp, xInp, yInp, warpBtn),
+      el('div', { class: 'inspector-grid' },
+        el('div', {}, el('strong', { text: 'Bag' }), el('p', { class: 'muted', text: bagStr })),
+        el('div', {}, el('strong', { text: 'Quests' }), el('pre', { class: 'workbench-pre', text: JSON.stringify(inspected.quests || {}, null, 2) })),
+        el('div', {}, el('strong', { text: 'Variables' }), el('pre', { class: 'workbench-pre', text: JSON.stringify(inspected.variables || {}, null, 2) }))
+      )
+    );
+  };
+
   const draw = () => render(
     el('div', { class: 'card' }, el('h2', { text: 'Online now (' + list.length + ')' }), table(
       ['Name', 'Level', 'Map', 'Tile', 'Access', ''],
       list.map((p) => [
         p.name, p.level, p.mapId, p.tileX + ', ' + p.tileY, p.access,
         el('span', { class: 'actions' },
+          el('button', {
+            class: 'small',
+            text: 'Inspect',
+            onclick: async () => {
+              try {
+                state.editing = true;
+                inspected = await api('/api/inspect/player?name=' + encodeURIComponent(p.name));
+                draw();
+              } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
+            },
+          }),
           el('button', { class: 'small', text: 'Kick', onclick: () => ask('Kick ' + p.name, [{ name: 'reason', label: 'Reason' }], 'Kick', (v) => api('/api/players/kick', 'POST', { name: p.name, reason: v.reason })) }),
           el('button', { class: 'small', text: 'Mute', onclick: () => ask('Mute ' + p.name, [{ name: 'duration', label: 'For how long (30m, 12h, 7d, perm)', value: '30m', max: 8 }, { name: 'reason', label: 'Reason' }], 'Mute', (v) => api('/api/players/mute', 'POST', { name: p.name, duration: v.duration, reason: v.reason })) }),
           el('button', { class: 'small danger', text: 'Ban', onclick: () => ask('Ban ' + p.name, [{ name: 'duration', label: 'For how long (blank = permanent)', max: 8 }, { name: 'reason', label: 'Reason' }], 'Ban', (v) => api('/api/players/ban', 'POST', { name: p.name, duration: v.duration, reason: v.reason })) })
@@ -251,6 +322,7 @@ async function players() {
       ]),
       'Nobody is online.'
     )),
+    renderInspector(),
     form
   );
   const ask = (title, fields, label, send) => {
@@ -839,7 +911,7 @@ async function world() {
   let currentMapId = maps[0].id;
   let mapDetail = null;
   let selected = null;
-  const mapSel = el('select', { id: 'world-map-sel', style: 'max-width:260px' },
+  const mapSel = el('select', { id: 'world-map-sel', class: 'workbench-select' },
     maps.map((m) => el('option', { value: String(m.id), text: '#' + m.id + ' ' + (m.name || '') }))
   );
   const canvas = el('canvas', { class: 'world-canvas', width: '640', height: '420' });
@@ -914,7 +986,7 @@ async function world() {
       if (Math.abs(o.x - tileX) <= 1 && Math.abs(o.y - tileY) <= 1) hits.push({ kind: 'Object', data: o });
     }
 
-    const warpName = el('input', { type: 'text', placeholder: 'Player name', style: 'max-width:160px' });
+    const warpName = el('input', { type: 'text', placeholder: 'Player name', class: 'workbench-input-sm' });
     const warpBtn = el('button', {
       class: 'small primary',
       text: 'Warp to (' + tileX + ',' + tileY + ')',
@@ -931,12 +1003,12 @@ async function world() {
     const items = hits.length
       ? hits.map((h) => el('div', { class: 'card' },
           el('strong', { text: h.kind + ': ' + (h.data.name || h.data.kind || h.data.id || '') }),
-          el('pre', { class: 'muted', style: 'font-size:12px;margin:4px 0 0;white-space:pre-wrap', text: JSON.stringify(h.data, null, 2) })
+          el('pre', { class: 'muted workbench-pre', text: JSON.stringify(h.data, null, 2) })
         ))
       : [el('p', { class: 'muted', text: 'Empty tile (' + tileX + ', ' + tileY + ').' })];
 
     detailBox.replaceChildren(
-      el('div', { class: 'actions', style: 'margin-bottom:8px' }, warpName, warpBtn),
+      el('div', { class: 'actions workbench-mb' }, warpName, warpBtn),
       ...items
     );
   }
@@ -958,7 +1030,7 @@ async function world() {
   });
 
   async function loadMap() {
-    mapDetail = await api('/api/inspect/map?id=' + encodeURIComponent(currentMapId));
+    mapDetail = await api('/api/inspect/map?mapId=' + encodeURIComponent(currentMapId));
     statsLabel.textContent = (mapDetail.width + 'x' + mapDetail.height)
       + ' · ' + (mapDetail.players?.length || 0) + ' player(s), '
       + (mapDetail.npcs?.length || 0) + ' NPC(s), '
@@ -977,17 +1049,67 @@ async function world() {
   const legend = el('p', { class: 'legend', text: 'Blue circle = Player · Green square = NPC · Amber square = World Object · Gray dot = Drop' });
   const card = el('div', { class: 'card' },
     el('h2', { text: 'Live World Map Inspector' }),
-    el('div', { class: 'actions', style: 'margin-bottom:10px' }, mapSel, refreshBtn, statsLabel),
+    el('div', { class: 'actions workbench-mb' }, mapSel, refreshBtn, statsLabel),
     el('div', { class: 'world-layout' }, el('div', {}, canvas, legend), detailBox)
   );
   render(card);
   await loadMap();
 }
 
+// ----- profiler & errors
+
+async function profiler() {
+  const [prof, errs] = await Promise.all([api('/api/profile'), api('/api/errors?limit=100')]);
+  const sections = [...(prof.sections || [])].sort((a, b) => b.p95Us - a.p95Us);
+  const maxP95 = Math.max(100, ...sections.map((s) => s.p95Us));
+
+  const kpis = el('div', { class: 'stats' }, [
+    stat(prof.tickCount || 0, 'Profiled Ticks'),
+    stat(sections.length, 'Systems & Lua Hooks'),
+    stat((prof.maps || []).length, 'Active Maps'),
+    stat(errs.length, 'Recent Errors', errs.length > 0),
+  ]);
+
+  const secCard = el('div', { class: 'card' },
+    el('h2', { text: 'System & Lua Hook Timings' }),
+    table(
+      ['Section', 'Count', 'Avg (µs)', 'P95 (µs)', 'Max (µs)', 'Load'],
+      sections.map((s) => {
+        const bar = el('progress', { class: 'workbench-bar', max: String(maxP95), value: String(s.p95Us) });
+        const nameEl = s.p95Us > 1000 ? el('span', { class: 'warn-text', text: s.name }) : s.name;
+        return [nameEl, s.count, s.avgUs.toFixed(1), s.p95Us.toFixed(1), s.maxUs.toFixed(1), bar];
+      }),
+      'No profiler samples recorded yet.'
+    )
+  );
+
+  const mapCard = el('div', { class: 'card' },
+    el('h2', { text: 'Map Population' }),
+    table(
+      ['Map', 'Players', 'NPCs', 'Objects', 'Drops'],
+      (prof.maps || []).map((m) => ['#' + m.mapId + ' ' + m.name, m.players, m.npcs, m.worldObjects, m.groundItems]),
+      'No active maps.'
+    )
+  );
+
+  const errCard = el('div', { class: 'card' },
+    el('h2', { text: 'Recent Errors & Script Failures (' + errs.length + ')' }),
+    table(
+      ['Time', 'Source', 'Message'],
+      [...errs].reverse().map((e) => [when(e.atMillis), e.source, e.message]),
+      'No errors recorded.'
+    )
+  );
+
+  render(kpis, secCard, mapCard, errCard);
+}
+
 // ----- tools
 
 async function tools() {
   state.editing = true; // keep typed text when the page refreshes
+  const worldState = await api('/api/world/state').catch(() => null);
+
   const message = el('input', { id: 'announce', type: 'text', maxlength: '300', placeholder: 'Server restarting in five minutes', autocomplete: 'off' });
   const announce = el('form', { class: 'card form' },
     el('h2', { text: 'Announce to everyone online' }),
@@ -1000,13 +1122,59 @@ async function tools() {
       message.value = '';
     } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
   });
+
   const reload = el('div', { class: 'card' },
     el('h2', { text: 'Reload world content' }),
     el('p', { class: 'muted', text: 'Reads the content files from disk and applies them if they are all valid. Players stay connected.' }),
     el('button', { class: 'primary', text: 'Reload content', onclick: async () => {
       try { banner((await api('/api/reload', 'POST')).message, 'ok'); } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
     } }));
-  render(announce, reload);
+
+  const worldCard = worldState ? el('div', { class: 'card' },
+    el('h2', { text: 'Live World Clock & Flags' }),
+    el('p', {
+      class: 'muted',
+      text: 'Tick ' + worldState.worldTick
+        + (worldState.clockText ? ' · ' + worldState.clockText + ' (' + worldState.season + ' Day ' + worldState.dayOfSeason + ', Year ' + worldState.year + ', ' + worldState.phase + ')' : '')
+        + ' · ' + worldState.worldTextCount + ' world_text key(s)',
+    }),
+    Object.keys(worldState.flags || {}).length
+      ? el('div', { class: 'actions' }, Object.entries(worldState.flags).map(([flagId, on]) =>
+          el('button', {
+            class: 'small flag-pill ' + (on ? 'flag-on' : 'flag-off'),
+            text: flagId + ': ' + (on ? 'ON' : 'OFF'),
+            onclick: async () => {
+              try {
+                const res = await api('/api/world/flag', 'POST', { id: flagId, value: !on });
+                banner(res.message, 'ok');
+                await tools();
+              } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
+            },
+          })
+        ))
+      : el('p', { class: 'muted', text: 'No worldFlags declared in game.json.' })
+  ) : null;
+
+  const ticketUser = el('input', { id: 'ticket-user', type: 'text', placeholder: 'Account username', autocomplete: 'off' });
+  const ticketOut = el('pre', { class: 'workbench-pre', hidden: true });
+  const ticketForm = el('form', { class: 'card form' },
+    el('h2', { text: 'Mint Dev Login Ticket' }),
+    el('div', { class: 'row' },
+      el('div', {}, el('label', { for: 'ticket-user', text: 'Username' }), ticketUser),
+      el('button', { type: 'submit', class: 'primary', text: 'Mint Ticket' })),
+    ticketOut
+  );
+  ticketForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      const res = await api('/api/tickets', 'POST', { username: ticketUser.value.trim(), ttlSeconds: 600 });
+      ticketOut.hidden = false;
+      ticketOut.textContent = 'Ticket: ' + res.ticket + ' (expires in ' + res.expiresInSeconds + 's)\nCLI: morgana_client.exe --ticket ' + res.ticket;
+      banner('Minted login ticket for ' + res.username + '.', 'ok');
+    } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
+  });
+
+  render(worldCard, ticketForm, announce, reload);
 }
 
 // ----- start

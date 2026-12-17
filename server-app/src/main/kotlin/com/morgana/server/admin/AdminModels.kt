@@ -70,6 +70,21 @@ data class AdminTicket(val ticket: String, val username: String, val expiresInSe
 @Serializable data class TicketRequest(val username: String = "", val ttlSeconds: Long = 600)
 @Serializable data class WarpRequest(val name: String = "", val mapId: Int = 0, val x: Int = 0, val y: Int = 0)
 @Serializable data class GiveRequest(val name: String = "", val itemId: Int = 0, val amount: Int = 1)
+@Serializable data class WorldFlagRequest(val id: String = "", val value: Boolean = true)
+
+@Serializable
+data class AdminWorldState(
+    val worldTick: Long,
+    val clockText: String = "",
+    val day: Long = 0L,
+    val dayOfSeason: Int = 0,
+    val season: String = "",
+    val year: Long = 0L,
+    val timeOfDayPermille: Int = 0,
+    val phase: String = "",
+    val flags: Map<String, Boolean> = emptyMap(),
+    val worldTextCount: Int = 0
+)
 
 /** The error body for every refused request. */
 @Serializable

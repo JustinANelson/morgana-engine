@@ -50,6 +50,23 @@ class AdminApiTest {
             "items" -> "{\"title\":\"items\"}"
             else -> null
         }
+        override fun worldState() = AdminWorldState(
+            worldTick = 120L,
+            clockText = "Day 1 08:00",
+            day = 1L,
+            dayOfSeason = 1,
+            season = "Spring",
+            year = 1L,
+            timeOfDayPermille = 333,
+            phase = "morning",
+            flags = mapOf("bridge" to false),
+            worldTextCount = 3
+        )
+        override fun setWorldFlag(id: String, value: Boolean, actor: String): AdminResult {
+            calls += "worldFlag $id|$value|$actor"
+            return if (id == "bridge") AdminResult(true, "Set world flag '$id' to ${if (value) "ON" else "OFF"}.")
+            else AdminResult(false, "Unknown world flag '$id'.")
+        }
     }
 
     private val token = "secret-token-1234567890"
@@ -268,5 +285,20 @@ class AdminApiTest {
         val errs = call("GET", "/api/errors?limit=10")
         assertEquals(200, errs.status)
         assertEquals("[]", errs.text())
+    }
+
+    @Test
+    fun `world state and flag routes read and toggle declared flags`() {
+        assertEquals(401, call("GET", "/api/world/state", auth = null).status)
+        val stateResp = call("GET", "/api/world/state")
+        assertEquals(200, stateResp.status)
+        assertTrue(stateResp.text().contains("\"bridge\":false"))
+
+        val okFlag = call("POST", "/api/world/flag", """{"id":"bridge","value":true}""")
+        assertEquals(200, okFlag.status)
+        assertTrue("worldFlag bridge|true|web-admin" in backend.calls)
+
+        val badFlag = call("POST", "/api/world/flag", """{"id":"nope","value":true}""")
+        assertEquals(400, badFlag.status)
     }
 }
