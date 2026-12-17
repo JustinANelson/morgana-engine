@@ -2799,6 +2799,18 @@ static void testMapEditorNewTools() {
     assert(ed.isLayerVisible(world::MapLayer::MASK_1));
 }
 
+static void testEventTemplatesAndDuplicate() {
+    editor::EventEditSession ev;
+    ev.createNewEvent(1, 1, 2, 3);
+    assert(ev.applyTemplate(editor::EventTemplateKind::SHOPKEEPER, 4));
+    assert(ev.draft()["pages"][0]["commands"][0]["choices"][0]["commands"][0]["pkt"] == "open_shop");
+    assert(ev.draft()["pages"][0]["commands"][0]["choices"][0]["commands"][0]["shopId"] == 4);
+    assert(ev.applyTemplate(editor::EventTemplateKind::QUEST_GIVER, 9));
+    assert(ev.draft()["pages"][0]["commands"].size() == 3);
+    assert(ev.undo());
+    assert(ev.draft()["pages"][0]["commands"].size() == 1);
+}
+
 int main() {
     testWorldZoom();
     testTouchControlsLayout();
@@ -2831,6 +2843,7 @@ int main() {
     testClientLogRotation();
     testMapEditSession();
     testMapEditorNewTools();
+    testEventTemplatesAndDuplicate();
     testEventEditSession();
     testContentFormSession();
     testSeamMotionAndAudioFeedback();

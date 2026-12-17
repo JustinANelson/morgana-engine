@@ -49,6 +49,8 @@ public:
 
     bool showGrid = true;
     bool showBlocks = false;
+    bool showWarps = true;
+    bool showSpawns = true;
 
     float lightRadius = 4.0f;
     float lightIntensity = 0.85f;

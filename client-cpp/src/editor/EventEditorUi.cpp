@@ -303,6 +303,28 @@ EventEditorActions EventEditorUi::render(
     }
 
     ImGui::Separator();
+    {
+        constexpr const char* kTemplateLabels[5] = {
+            "Simple Dialogue",
+            "Shopkeeper (Ref=Shop ID)",
+            "Quest Giver (Ref=Quest ID)",
+            "Healer / Inn",
+            "Teleporter (Ref=Map ID)"
+        };
+        ImGui::SetNextItemWidth(190.0f);
+        ImGui::Combo("Template##EvTpl", &templateIdx_, kTemplateLabels, 5);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(70.0f);
+        ImGui::InputInt("Ref##EvTplRef", &templateRefId_);
+        ImGui::SameLine();
+        if (ImGui::Button("Apply Template")) {
+            if (session.applyTemplate(static_cast<EventTemplateKind>(templateIdx_), templateRefId_)) {
+                clearSelection();
+            }
+        }
+    }
+
+    ImGui::Separator();
 
     // Draft metadata
     auto& d = session.draftMut();

@@ -608,6 +608,108 @@ bool EventEditSession::removeDialogueChoice(const BranchPath& branch, int cmdInd
     return true;
 }
 
+bool EventEditSession::applyTemplate(EventTemplateKind kind, int refId) {
+    if (!draft_.has_value()) return false;
+    auto* cmdsConst = activeRootCommands();
+    if (!cmdsConst) return false;
+
+    pushUndoSnapshot();
+    auto* cmds = activeRootCommandsMut();
+    if (!cmds) return false;
+
+    const int safeRef = std::max(1, refId);
+    nlohmann::json out = nlohmann::json::array();
+
+    switch (kind) {
+        case EventTemplateKind::SIMPLE_DIALOGUE: {
+            nlohmann::json d = makeDefaultCommand("dialogue");
+            d["text"] = "Good day! How can I help?";
+            d["choices"] = nlohmann::json::array({
+                {{"label", "Tell me about this place."}, {"commands", nlohmann::json::array({
+                    {{"pkt", "dialogue"}, {"speakerName", "NPC"}, {"text", "It is a peaceful valley."}, {"portraitId", 0}, {"choices", nlohmann::json::array()}}
+                })}},
+                {{"label", "Goodbye."}, {"commands", nlohmann::json::array()}}
+            });
+            out.push_back(std::move(d));
+            break;
+        }
+        case EventTemplateKind::SHOPKEEPER: {
+            nlohmann::json d = makeDefaultCommand("dialogue");
+            d["speakerName"] = "Merchant";
+            d["text"] = "Welcome! Care to browse my wares?";
+            d["choices"] = nlohmann::json::array({
+                {{"label", "Browse wares"}, {"commands", nlohmann::json::array({
+                    {{"pkt", "open_shop"}, {"shopId", safeRef}}
+                })}},
+                {{"label", "Maybe later"}, {"commands", nlohmann::json::array()}}
+            });
+            out.push_back(std::move(d));
+            break;
+        }
+        case EventTemplateKind::QUEST_GIVER: {
+            nlohmann::json ifReady = makeDefaultCommand("if");
+            ifReady["condition"] = {{"type", "QUEST"}, {"targetId", safeRef}, {"quest", "READY_TO_COMPLETE"}};
+            ifReady["then"] = nlohmann::json::array({
+                {{"pkt", "dialogue"}, {"speakerName", "Quest Giver"}, {"text", "Well done! Here is your reward."}, {"portraitId", 0}, {"choices", nlohmann::json::array()}},
+                {{"pkt", "complete_quest"}, {"questId", safeRef}},
+                {{"pkt", "stop"}}
+            });
+            out.push_back(std::move(ifReady));
+
+            nlohmann::json ifProg = makeDefaultCommand("if");
+            ifProg["condition"] = {{"type", "QUEST"}, {"targetId", safeRef}, {"quest", "IN_PROGRESS"}};
+            ifProg["then"] = nlohmann::json::array({
+                {{"pkt", "dialogue"}, {"speakerName", "Quest Giver"}, {"text", "How goes the task?"}, {"portraitId", 0}, {"choices", nlohmann::json::array()}},
+                {{"pkt", "stop"}}
+            });
+            out.push_back(std::move(ifProg));
+
+            nlohmann::json ifNew = makeDefaultCommand("if");
+            ifNew["condition"] = {{"type", "QUEST"}, {"targetId", safeRef}, {"quest", "NOT_STARTED"}};
+            ifNew["then"] = nlohmann::json::array({
+                {{"pkt", "dialogue"}, {"speakerName", "Quest Giver"}, {"text", "Could you lend me a hand?"}, {"portraitId", 0}, {"choices", nlohmann::json::array({
+                    {{"label", "I will help."}, {"commands", nlohmann::json::array({
+                        {{"pkt", "start_quest"}, {"questId", safeRef}}
+                    })}},
+                    {{"label", "Not now."}, {"commands", nlohmann::json::array()}}
+                })}}
+            });
+            out.push_back(std::move(ifNew));
+            break;
+        }
+        case EventTemplateKind::HEALER_INN: {
+            nlohmann::json d = makeDefaultCommand("dialogue");
+            d["speakerName"] = "Innkeeper";
+            d["text"] = "You look weary. Would you like to rest?";
+            d["choices"] = nlohmann::json::array({
+                {{"label", "Rest & Heal"}, {"commands", nlohmann::json::array({
+                    {{"pkt", "heal_player"}},
+                    {{"pkt", "message"}, {"text", "You feel completely refreshed!"}}
+                })}},
+                {{"label", "No thanks"}, {"commands", nlohmann::json::array()}}
+            });
+            out.push_back(std::move(d));
+            break;
+        }
+        case EventTemplateKind::TELEPORTER: {
+            nlohmann::json d = makeDefaultCommand("dialogue");
+            d["speakerName"] = "Ferryman";
+            d["text"] = "Ready to travel to the next area?";
+            d["choices"] = nlohmann::json::array({
+                {{"label", "Travel"}, {"commands", nlohmann::json::array({
+                    {{"pkt", "warp_player"}, {"mapId", safeRef}, {"tileX", 5}, {"tileY", 5}}
+                })}},
+                {{"label", "Stay here"}, {"commands", nlohmann::json::array()}}
+            });
+            out.push_back(std::move(d));
+            break;
+        }
+    }
+
+    *cmds = std::move(out);
+    return true;
+}
+
 nlohmann::json EventEditSession::buildSavePacket() const {
     if (!draft_.has_value()) return nlohmann::json::object();
     if (isCommonEvent_) {

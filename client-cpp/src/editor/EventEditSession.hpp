@@ -38,6 +38,14 @@ struct BranchSegment {
 
 using BranchPath = std::vector<BranchSegment>;
 
+enum class EventTemplateKind {
+    SIMPLE_DIALOGUE = 0,
+    SHOPKEEPER,
+    QUEST_GIVER,
+    HEALER_INN,
+    TELEPORTER
+};
+
 /**
  * Pure headless editor session for both Map Events (EventDefinition) and
  * Common Events (CommonEventDefinition). Zero SDL or ImGui dependencies.
@@ -93,6 +101,9 @@ public:
 
     bool addDialogueChoice(const BranchPath& branch, int cmdIndex, const std::string& label = "Choice");
     bool removeDialogueChoice(const BranchPath& branch, int cmdIndex, int choiceIndex);
+
+    /** Replaces the active page's commands with a no-code starter template (undoable). */
+    bool applyTemplate(EventTemplateKind kind, int refId = 1);
 
     // Wire & disk serialization
     nlohmann::json buildSavePacket() const;

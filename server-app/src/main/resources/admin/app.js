@@ -792,14 +792,114 @@ async function studio() {
       try {
         const parsed = JSON.parse(editor.value);
         const rootRef = resolveSchemaNode(currentSchema, currentSchema);
-        formHost.replaceChildren(renderSchemaForm(currentSchema, rootRef, parsed, (updated) => {
+        const children = [];
+        if (currentCollection === 'events' || currentCollection === 'common_events') {
+          children.push(renderEventTreePreview(parsed));
+        }
+        if (currentCollection === 'game.json') {
+          children.push(renderHudPreviewBox(parsed));
+        }
+        children.push(renderSchemaForm(currentSchema, rootRef, parsed, (updated) => {
           editor.value = JSON.stringify(updated, null, 2);
         }));
+        formHost.replaceChildren(...children);
       } catch (e) {
         formHost.hidden = true;
         editor.hidden = false;
       }
     }
+  }
+
+  const STUDIO_TEMPLATES = {
+    items: {
+      'Consumable': { type: 'CONSUMABLE', price: 25, stackable: true, maxStack: 99, healHp: 20 },
+      'Tool': { type: 'TOOL', price: 120, stackable: false, maxStack: 1 },
+      'Weapon': { type: 'WEAPON', price: 250, stackable: false, maxStack: 1, attackDamage: 8 },
+      'Seed': { type: 'MATERIAL', price: 20, stackable: true, maxStack: 99 },
+    },
+    npcs: {
+      'Villager': { level: 1, maxHp: 50, behavior: 'PASSIVE', dialogue: 'Hello there!' },
+      'Merchant': { level: 1, maxHp: 50, behavior: 'PASSIVE', shopId: 1 },
+      'Monster': { level: 3, maxHp: 45, behavior: 'HOSTILE', attackDamage: 6, xpReward: 25 },
+    },
+    quests: {
+      'Collect Quest': { summary: 'Gather supplies.', startText: 'Please bring me 3 herbs.', completionText: 'Thank you!', objectives: [{ type: 'COLLECT_ITEM', targetId: 1, requiredCount: 3 }], reward: { xp: 50, currencyAmount: 25 } },
+      'Talk Quest': { summary: 'Speak with the elder.', startText: 'Go speak with the elder.', completionText: 'Well done.', objectives: [{ type: 'TALK_TO_NPC', targetId: 1, requiredCount: 1 }], reward: { xp: 30, currencyAmount: 15 } },
+    },
+    events: {
+      'Simple Dialogue': { mapId: 1, tileX: 0, tileY: 0, pages: [{ pageIndex: 0, trigger: 'ACTION_INTERACT', commands: [{ _type: 'dialogue', speakerName: 'Villager', text: 'Welcome to town!', choices: [] }] }] },
+      'Shopkeeper': { mapId: 1, tileX: 0, tileY: 0, pages: [{ pageIndex: 0, trigger: 'ACTION_INTERACT', commands: [{ _type: 'dialogue', speakerName: 'Merchant', text: 'Care to browse?', choices: [{ label: 'Browse', commands: [{ _type: 'open_shop', shopId: 1 }] }, { label: 'Leave', commands: [] }] }] }] },
+    },
+  };
+
+  function renderEventTreePreview(doc) {
+    const pages = Array.isArray(doc?.pages) ? doc.pages : [{ commands: doc?.commands || [] }];
+    const renderCmdList = (cmds, depth) => {
+      const box = el('div', { class: depth > 0 ? 'event-tree-branch' : '' });
+      for (const c of cmds || []) {
+        const t = c?._type || c?.pkt || 'cmd';
+        let label = t;
+        if (t === 'dialogue') label = (c.speakerName || 'NPC') + ': "' + (c.text || '') + '"';
+        else if (t === 'if') label = 'IF ' + (c.condition?.type || '') + ' ' + (c.condition?.quest || c.condition?.key || '');
+        else if (t === 'open_shop') label = 'Open Shop #' + c.shopId;
+        else if (t === 'start_quest' || t === 'complete_quest') label = t + ' #' + c.questId;
+        else if (t === 'give_item' || t === 'take_item') label = t + ' #' + c.itemId + ' x' + (c.amount ?? 1);
+        else if (t === 'message') label = 'Message: ' + (c.text || '');
+        const node = el('div', { class: 'event-node', text: label });
+        box.appendChild(node);
+        if (t === 'dialogue' && Array.isArray(c.choices)) {
+          for (const ch of c.choices) {
+            box.appendChild(el('div', { class: 'event-node event-choice', text: '* ' + (ch.label || '') }));
+            if (Array.isArray(ch.commands) && ch.commands.length) box.appendChild(renderCmdList(ch.commands, depth + 1));
+          }
+        }
+        if (t === 'if') {
+          if (Array.isArray(c.then) && c.then.length) box.appendChild(renderCmdList(c.then, depth + 1));
+          if (Array.isArray(c.otherwise) && c.otherwise.length) {
+            box.appendChild(el('div', { class: 'event-node muted', text: 'ELSE' }));
+            box.appendChild(renderCmdList(c.otherwise, depth + 1));
+          }
+        }
+      }
+      return box;
+    };
+    const det = el('details', { class: 'studio-details workbench-mb', open: true },
+      el('summary', { text: 'Visual Event Tree (' + pages.length + ' page(s))' })
+    );
+    pages.forEach((p, idx) => {
+      det.appendChild(el('div', { class: 'muted', text: 'Page ' + idx + ' (' + (p.trigger || 'MANUAL') + ')' }));
+      det.appendChild(renderCmdList(p.commands || [], 0));
+    });
+    return det;
+  }
+
+  let hudViewport = 'desktop';
+  function renderHudPreviewBox(gj) {
+    const hud = gj?.hud || {};
+    const panels = Array.isArray(hud.panels) ? hud.panels : [];
+    const readouts = Array.isArray(hud.readouts) ? hud.readouts : [];
+    const buttons = Array.isArray(hud.buttons) ? hud.buttons : [];
+    const det = el('details', { class: 'studio-details workbench-mb' },
+      el('summary', { text: 'HUD Safe-Area Previewer (' + panels.length + ' panel(s), ' + readouts.length + ' readout(s), ' + buttons.length + ' button(s))' })
+    );
+    const vpBox = el('div', { class: 'hud-preview-box hud-vp-' + hudViewport });
+    const renderChips = () => {
+      const chips = [
+        ...panels.map((p) => el('span', { class: 'hud-chip', text: 'Panel: ' + (p.title || p.id || 'panel') })),
+        ...readouts.map((r) => el('span', { class: 'hud-chip', text: (r.label || r.source || 'readout') })),
+        ...buttons.map((b) => el('span', { class: 'hud-chip', text: '[' + (b.label || b.action || 'btn') + ']' })),
+      ];
+      vpBox.className = 'hud-preview-box hud-vp-' + hudViewport;
+      vpBox.replaceChildren(...(chips.length ? chips : [el('span', { class: 'muted', text: 'No custom HUD elements declared.' })]));
+    };
+    const btns = el('div', { class: 'actions workbench-mb' },
+      [['desktop', 'Desktop (16:9)'], ['deck', 'Steam Deck (16:10)'], ['mobile', 'Mobile (9:19)']].map(([k, lbl]) =>
+        el('button', { class: 'small', type: 'button', text: lbl, onclick: () => { hudViewport = k; renderChips(); } })
+      )
+    );
+    renderChips();
+    det.append(btns, vpBox);
+    return det;
   }
 
   formModeBtn.addEventListener('click', () => { mode = 'form'; syncModeVisibility(); });
@@ -848,7 +948,7 @@ async function studio() {
   }
 
   selectCol.addEventListener('change', async () => {
-    try { await loadCollection(selectCol.value); banner('', ''); } catch (e) { banner(e.message, 'error'); }
+    try { await loadCollection(selectCol.value); refreshTemplates(); banner('', ''); } catch (e) { banner(e.message, 'error'); }
   });
 
   const newBtn = el('button', {
@@ -864,6 +964,53 @@ async function studio() {
       targetLabel.textContent = 'New ' + currentCollection + ' #' + nextId + ' (unsaved)';
       syncModeVisibility();
     },
+  });
+
+  const dupBtn = el('button', {
+    class: 'small',
+    text: 'Duplicate',
+    onclick: () => {
+      if (currentCollection === 'game.json' || !editor.value.trim()) return;
+      try {
+        const parsed = JSON.parse(editor.value);
+        const maxId = docs.reduce((m, d) => Math.max(m, Number(d.id || 0)), 0);
+        const nextId = maxId + 1;
+        parsed.id = nextId;
+        if (typeof parsed.name === 'string' && parsed.name.trim()) parsed.name = parsed.name + ' (Copy)';
+        currentId = nextId;
+        if (mode === 'table') mode = 'form';
+        editor.value = JSON.stringify(parsed, null, 2);
+        targetLabel.textContent = 'Duplicated ' + currentCollection + ' #' + nextId + ' (unsaved)';
+        syncModeVisibility();
+      } catch (e) { banner('Cannot duplicate invalid JSON.', 'error'); }
+    },
+  });
+
+  const tplSel = el('select', { class: 'workbench-input-sm' },
+    el('option', { value: '', text: '+ Template...' })
+  );
+  const refreshTemplates = () => {
+    const tpls = STUDIO_TEMPLATES[currentCollection] || {};
+    tplSel.replaceChildren(
+      el('option', { value: '', text: '+ Template...' }),
+      ...Object.keys(tpls).map((k) => el('option', { value: k, text: k }))
+    );
+    tplSel.hidden = Object.keys(tpls).length === 0;
+  };
+  tplSel.addEventListener('change', () => {
+    const name = tplSel.value;
+    if (!name) return;
+    const tpls = STUDIO_TEMPLATES[currentCollection] || {};
+    const tpl = tpls[name];
+    tplSel.value = '';
+    if (!tpl) return;
+    const maxId = docs.reduce((m, d) => Math.max(m, Number(d.id || 0)), 0);
+    const nextId = maxId + 1;
+    currentId = nextId;
+    if (mode === 'table') mode = 'form';
+    editor.value = JSON.stringify({ id: nextId, name, schemaVersion: 2, ...tpl }, null, 2);
+    targetLabel.textContent = 'New ' + name + ' #' + nextId + ' (unsaved)';
+    syncModeVisibility();
   });
 
   const saveBtn = el('button', {
@@ -890,12 +1037,13 @@ async function studio() {
 
   const card = el('div', { class: 'card' },
     el('h2', { text: 'No-Code Content Studio' }),
-    el('p', { class: 'muted', text: 'Edit game content or game.json with schema-driven forms, balance tables, entity ID pickers, and live hot-reload.' }),
-    el('div', { class: 'actions' }, selectCol, modeGroup, newBtn, saveBtn, targetLabel),
+    el('p', { class: 'muted', text: 'Edit game content or game.json with schema-driven forms, balance tables, entity ID pickers, templates, and live hot-reload.' }),
+    el('div', { class: 'actions' }, selectCol, modeGroup, newBtn, dupBtn, tplSel, saveBtn, targetLabel),
     studioGrid
   );
   render(card);
   await loadCollection(currentCollection);
+  refreshTemplates();
 }
 
 // ----- world inspector

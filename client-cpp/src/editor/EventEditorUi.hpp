@@ -53,6 +53,8 @@ private:
     BranchPath selectedBranch_;
     int selectedIndex_ = -1;
     int addStepCatalogIdx_ = 0;
+    int templateIdx_ = 0;
+    int templateRefId_ = 1;
 
     // Raw JSON editor buffer synced when selection changes
     std::string rawJsonBuf_;

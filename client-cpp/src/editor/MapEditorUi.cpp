@@ -110,18 +110,18 @@ EditorActions MapEditorUi::renderPanels(
 
     if (ImGui::Begin(tbTitle.c_str())) {
         ImGui::Text("Tool:");
-        struct ToolDef { MapEditorTool t; const char* lbl; };
+        struct ToolDef { MapEditorTool t; const char* lbl; const char* tip; };
         constexpr ToolDef kTools[10] = {
-            {MapEditorTool::BRUSH, "Brush"},
-            {MapEditorTool::ERASER, "Eraser"},
-            {MapEditorTool::FLOOD_FILL, "Fill"},
-            {MapEditorTool::EYEDROPPER, "Pick"},
-            {MapEditorTool::RECTANGLE, "Rect"},
-            {MapEditorTool::BLOCK_ATTR, "Block"},
-            {MapEditorTool::LIGHT, "Light"},
-            {MapEditorTool::EVENT, "Event"},
-            {MapEditorTool::WARP, "Warp"},
-            {MapEditorTool::NPC_SPAWN, "NPC"}
+            {MapEditorTool::BRUSH, "Brush", "Brush (B)"},
+            {MapEditorTool::ERASER, "Eraser", "Eraser (E)"},
+            {MapEditorTool::FLOOD_FILL, "Fill", "Flood Fill (G)"},
+            {MapEditorTool::EYEDROPPER, "Pick", "Eyedropper (I)"},
+            {MapEditorTool::RECTANGLE, "Rect", "Rectangle (R)"},
+            {MapEditorTool::BLOCK_ATTR, "Block", "Block Tile (K)"},
+            {MapEditorTool::LIGHT, "Light", "Light (L)"},
+            {MapEditorTool::EVENT, "Event", "Event"},
+            {MapEditorTool::WARP, "Warp", "Warp (W)"},
+            {MapEditorTool::NPC_SPAWN, "NPC", "NPC Spawn (N)"}
         };
         for (int i = 0; i < 10; ++i) {
             if (i % 4 != 0) ImGui::SameLine();
@@ -133,6 +133,7 @@ EditorActions MapEditorUi::renderPanels(
                     showEventEditor = true;
                 }
             }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kTools[i].tip);
             if (active) ImGui::PopStyleColor();
         }
 
@@ -151,6 +152,10 @@ EditorActions MapEditorUi::renderPanels(
         ImGui::Checkbox("Grid", &session.showGrid);
         ImGui::SameLine();
         ImGui::Checkbox("Blocks", &session.showBlocks);
+        ImGui::SameLine();
+        ImGui::Checkbox("Warps", &session.showWarps);
+        ImGui::SameLine();
+        ImGui::Checkbox("NPCs", &session.showSpawns);
         ImGui::SameLine();
         ImGui::Checkbox("Solo", &session.soloActiveLayer);
 

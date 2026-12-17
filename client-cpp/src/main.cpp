@@ -6134,6 +6134,24 @@ struct AppContext {
                     }
                 } else if (editorMode && editorUi.wantCaptureKeyboard()) {
                     // ImGui input field owns the keyboard.
+                } else if (editorMode && !(ev.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT))) {
+                    switch (ev.key.key) {
+                        case SDLK_B: mapEditor.tool = editor::MapEditorTool::BRUSH; break;
+                        case SDLK_E: mapEditor.tool = editor::MapEditorTool::ERASER; break;
+                        case SDLK_G: mapEditor.tool = editor::MapEditorTool::FLOOD_FILL; break;
+                        case SDLK_I: mapEditor.tool = editor::MapEditorTool::EYEDROPPER; break;
+                        case SDLK_R: mapEditor.tool = editor::MapEditorTool::RECTANGLE; break;
+                        case SDLK_K: mapEditor.tool = editor::MapEditorTool::BLOCK_ATTR; break;
+                        case SDLK_L: mapEditor.tool = editor::MapEditorTool::LIGHT; break;
+                        case SDLK_W: mapEditor.tool = editor::MapEditorTool::WARP; break;
+                        case SDLK_N: mapEditor.tool = editor::MapEditorTool::NPC_SPAWN; break;
+                        case SDLK_1: mapEditor.layer = world::MapLayer::GROUND; break;
+                        case SDLK_2: mapEditor.layer = world::MapLayer::MASK_1; break;
+                        case SDLK_3: mapEditor.layer = world::MapLayer::MASK_2; break;
+                        case SDLK_4: mapEditor.layer = world::MapLayer::FRINGE_1; break;
+                        case SDLK_5: mapEditor.layer = world::MapLayer::FRINGE_2; break;
+                        default: break;
+                    }
                 } else if (worldState.activeTextInput.has_value()) {
                     const int eid = worldState.activeTextInput->eventId;
                     if (ev.key.key == SDLK_ESCAPE) {
@@ -7653,6 +7671,55 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 255, 225, 110, 235);
                     SDL_RenderRect(renderer, &er);
                     drawScaledDebugText(renderer, er.x + 3.0f, er.y + 2.0f, 1.0f, "E" + std::to_string(eid));
+                }
+                // Warp markers on current map
+                if (mapEditor.showWarps || mapEditor.tool == editor::MapEditorTool::WARP) {
+                    for (int wy = vy0; wy <= vy1; ++wy) {
+                        for (int wx = vx0; wx <= vx1; ++wx) {
+                            const auto* cell = map.cellAt(wx, wy);
+                            if (!cell || !cell->isWarp) continue;
+                            int targetMapId = 0;
+                            for (const auto& a : cell->attributes) {
+                                if (a.is_object() && a.value("_type", "") == "warp") {
+                                    targetMapId = a.value("targetMapId", 0);
+                                    break;
+                                }
+                            }
+                            SDL_FRect wr{
+                                std::round((static_cast<float>(wx) * ts - camX) * scale) + 2.0f,
+                                std::round((static_cast<float>(wy) * ts - camY) * scale) + 2.0f,
+                                ts * scale - 4.0f,
+                                ts * scale - 4.0f
+                            };
+                            SDL_SetRenderDrawColor(renderer, 56, 189, 248, 72);
+                            SDL_RenderFillRect(renderer, &wr);
+                            SDL_SetRenderDrawColor(renderer, 56, 189, 248, 225);
+                            SDL_RenderRect(renderer, &wr);
+                            drawScaledDebugText(renderer, wr.x + 3.0f, wr.y + 2.0f, 1.0f, "W" + std::to_string(targetMapId));
+                        }
+                    }
+                }
+                // NPC spawn markers on current map
+                if ((mapEditor.showSpawns || mapEditor.tool == editor::MapEditorTool::NPC_SPAWN) &&
+                    map.extraFields.is_object() && map.extraFields.contains("npcSpawns") && map.extraFields["npcSpawns"].is_array()) {
+                    for (const auto& sp : map.extraFields["npcSpawns"]) {
+                        if (!sp.is_object()) continue;
+                        const int sx = sp.value("x", -1);
+                        const int sy = sp.value("y", -1);
+                        const int nid = sp.value("npcId", 0);
+                        if (sx < vx0 || sx > vx1 || sy < vy0 || sy > vy1) continue;
+                        SDL_FRect nr{
+                            std::round((static_cast<float>(sx) * ts - camX) * scale) + 3.0f,
+                            std::round((static_cast<float>(sy) * ts - camY) * scale) + 3.0f,
+                            ts * scale - 6.0f,
+                            ts * scale - 6.0f
+                        };
+                        SDL_SetRenderDrawColor(renderer, 74, 222, 128, 72);
+                        SDL_RenderFillRect(renderer, &nr);
+                        SDL_SetRenderDrawColor(renderer, 74, 222, 128, 225);
+                        SDL_RenderRect(renderer, &nr);
+                        drawScaledDebugText(renderer, nr.x + 3.0f, nr.y + 2.0f, 1.0f, "N" + std::to_string(nid));
+                    }
                 }
             }
 
