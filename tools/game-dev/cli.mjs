@@ -11,6 +11,16 @@ import { compileDialoguePath } from './dlg-compile.mjs';
 import { generateLuaTypes } from './lua-tools.mjs';
 import { optimizeGameAssets } from './png-optimize.mjs';
 import { SFX_PRESETS, generateSfxFromSpec, synthesizeWav } from './sfx-gen.mjs';
+import { startWatcher } from './watch.mjs';
+import { diffPngFiles } from './img-diff.mjs';
+import { auditEconomy } from './economy.mjs';
+import { startNetSim } from './net-sim.mjs';
+import { analyzeDependencies, buildWorldMapHtml, formatMermaidGraph } from './dep-graph.mjs';
+import { applyAutotileRules } from './autotile.mjs';
+import { importLdtkWorld } from './ldtk-import.mjs';
+import { checkI18nLocale, extractI18nStrings, writeI18nOutput } from './i18n.mjs';
+import { syncAsepriteAssets } from './aseprite-sync.mjs';
+import { inspectSaveData } from './save-inspect.mjs';
 
 function parseArgs(argv) {
   const positionals = [];
@@ -45,6 +55,17 @@ Usage:
   node tools/game-dev/cli.mjs sfx (--list-presets | --preset <name> --out <file.wav> [--seed <n>] | --spec <spec.json> --out <dir>) [--force]
   node tools/game-dev/cli.mjs atlas <input-dir> --out <basepath> [--padding <n>] [--max-width <n>] [--pot]
   node tools/game-dev/cli.mjs dialogue <file-or-dir> --out <events-dir> [--force]
+  node tools/game-dev/cli.mjs watch <game-dir> [--admin <url>] [--token <tok>] [--data <server-data>] [--dialogues <dir>] [--sfx-spec <file>]
+  node tools/game-dev/cli.mjs img-diff <a.png> <b.png> [--out <diff.png>] [--threshold <0..255>] [--max-diff-pct <pct>] [--json]
+  node tools/game-dev/cli.mjs economy <game-dir> [--json]
+  node tools/game-dev/cli.mjs net-sim --listen <port> --target <host:port> [--latency <ms>] [--jitter <ms>] [--drop <0..1>]
+  node tools/game-dev/cli.mjs graph <game-dir> [--out <file.mmd>] [--json]
+  node tools/game-dev/cli.mjs world-map <game-dir> --out <file.html>
+  node tools/game-dev/cli.mjs autotile <map.json> --rules <autotiles.json> [--layer <n>] [--write]
+  node tools/game-dev/cli.mjs import-ldtk <world.ldtk> --out <maps-dir> [--first-id <n>] [--force]
+  node tools/game-dev/cli.mjs i18n (extract <game-dir> [--out <file.json|file.csv>] | check <game-dir> --locale <file.json>)
+  node tools/game-dev/cli.mjs aseprite-sync <src-dir> --game <game-dir> [--aseprite <exe>] [--sub <sprites|icons|tilesets>] [--dry-run]
+  node tools/game-dev/cli.mjs save-inspect <server-data-dir> [--diff <other-dir>] [--json]
   node tools/game-dev/cli.mjs export <game-dir> --out <dir> [--target native|wasm|server-only] [--zip] [--force]`);
 }
 
@@ -133,7 +154,141 @@ async function main() {
     return;
   }
 
+  if (cmd === 'img-diff') {
+    const [pA, pB] = [positionals[1], positionals[2]];
+    if (!pA || !pB) throw new Error('Usage: img-diff <a.png> <b.png> [--out <diff.png>] [--threshold <n>] [--max-diff-pct <pct>] [--json]');
+    const res = diffPngFiles(pA, pB, { out: flags.out, threshold: flags.threshold });
+    if (flags.json) console.log(JSON.stringify(res, null, 2));
+    else console.log(`img-diff: ${res.diffPixels}/${res.totalPixels} pixel(s) differ (${res.mismatchPercent}%)${res.outPath ? ` -> ${res.outPath}` : ''}`);
+    if (flags['max-diff-pct'] !== undefined && res.mismatchPercent > Number(flags['max-diff-pct'])) {
+      process.exit(1);
+    }
+    return;
+  }
+
+  if (cmd === 'net-sim') {
+    const target = String(flags.target || '');
+    const [tHost, tPortStr] = target.includes(':') ? target.split(':') : ['127.0.0.1', target];
+    const sim = await startNetSim({
+      listenPort: Number(flags.listen || 7199),
+      targetHost: tHost || '127.0.0.1',
+      targetPort: Number(tPortStr),
+      latencyMs: Number(flags.latency || 80),
+      jitterMs: Number(flags.jitter || 20),
+      dropRate: Number(flags.drop || 0),
+    });
+    console.log(`net-sim listening on ${sim.host}:${sim.port} -> ${tHost}:${tPortStr} (latency=${flags.latency || 80}ms, jitter=${flags.jitter || 20}ms, drop=${flags.drop || 0})`);
+    await new Promise(() => {}); // Keep running until Ctrl+C
+  }
+
+  if (cmd === 'autotile') {
+    const mapPath = positionals[1];
+    if (!mapPath || typeof flags.rules !== 'string') throw new Error('Usage: autotile <map.json> --rules <autotiles.json> [--layer <n>] [--write]');
+    const res = applyAutotileRules(mapPath, flags.rules, { layer: flags.layer, write: Boolean(flags.write) });
+    console.log(`autotile (${res.mapPath}): ${res.changedTiles} tile(s) updated${res.wrote ? ' (written)' : ' (dry-run, pass --write to save)'}`);
+    return;
+  }
+
+  if (cmd === 'import-ldtk') {
+    const ldtkPath = positionals[1];
+    if (!ldtkPath || typeof flags.out !== 'string') throw new Error('Usage: import-ldtk <world.ldtk> --out <maps-dir> [--first-id <n>] [--force]');
+    const res = importLdtkWorld(ldtkPath, flags.out, { firstId: flags['first-id'], force: Boolean(flags.force) });
+    console.log(`import-ldtk -> ${res.outDir}: ${res.imported.length} imported, ${res.skipped.length} skipped`);
+    return;
+  }
+
+  if (cmd === 'aseprite-sync') {
+    const srcDir = positionals[1];
+    if (!srcDir || typeof flags.game !== 'string') throw new Error('Usage: aseprite-sync <src-dir> --game <game-dir> [--aseprite <exe>] [--sub <sprites|icons|tilesets>] [--dry-run]');
+    const res = syncAsepriteAssets(srcDir, flags.game, { aseprite: flags.aseprite, sub: flags.sub, dryRun: Boolean(flags['dry-run']) });
+    console.log(`aseprite-sync: ${res.jobs.length} source file(s), ${res.exported.length} exported${res.dryRun ? ' (dry-run)' : ''}`);
+    return;
+  }
+
+  if (cmd === 'save-inspect') {
+    const dataDir = positionals[1];
+    if (!dataDir) throw new Error('Usage: save-inspect <server-data-dir> [--diff <other-dir>] [--json]');
+    const res = inspectSaveData(dataDir, { diffDir: flags.diff });
+    if (flags.json) console.log(JSON.stringify(res, null, 2));
+    else {
+      console.log(`save-inspect (${res.dataDir}): ${res.totalFiles} file(s), ${res.totalBytes} B, ${res.accounts} account(s), ${res.characters} character(s), ${res.sqliteFiles.length} sqlite db(s)`);
+      if (res.diff) console.log(`  diff vs ${res.diff.otherDir}: +${res.diff.added.length} -${res.diff.removed.length} ~${res.diff.changed.length}`);
+    }
+    return;
+  }
+
+  if (cmd === 'i18n') {
+    const sub = positionals[1];
+    const gDir = path.resolve(positionals[2] || '.');
+    if (sub === 'extract') {
+      const strings = extractI18nStrings(gDir);
+      if (typeof flags.out === 'string') {
+        const outP = writeI18nOutput(strings, flags.out);
+        console.log(`i18n extract: ${Object.keys(strings).length} string(s) -> ${outP}`);
+      } else {
+        process.stdout.write(JSON.stringify(strings, null, 2) + '\n');
+      }
+      return;
+    }
+    if (sub === 'check') {
+      if (typeof flags.locale !== 'string') throw new Error('Usage: i18n check <game-dir> --locale <file.json>');
+      const res = checkI18nLocale(gDir, flags.locale);
+      console.log(`i18n check: ${res.totalKeys} key(s), ${res.missing.length} missing, ${res.extra.length} extra`);
+      if (!res.ok) process.exit(1);
+      return;
+    }
+    throw new Error('Usage: i18n (extract <game-dir> [--out <file>] | check <game-dir> --locale <file.json>)');
+  }
+
   const gameDir = path.resolve(positionals[1] || '.');
+
+  if (cmd === 'watch') {
+    startWatcher(gameDir, {
+      adminUrl: typeof flags.admin === 'string' ? flags.admin : undefined,
+      token: typeof flags.token === 'string' ? flags.token : undefined,
+      dataDir: typeof flags.data === 'string' ? flags.data : undefined,
+      dialoguesDir: typeof flags.dialogues === 'string' ? flags.dialogues : undefined,
+      sfxSpec: typeof flags['sfx-spec'] === 'string' ? flags['sfx-spec'] : undefined,
+    });
+    console.log(`Watching ${gameDir} (Ctrl+C to stop)...`);
+    await new Promise(() => {});
+  }
+
+  if (cmd === 'economy') {
+    const res = auditEconomy(gameDir);
+    if (flags.json) console.log(JSON.stringify(res, null, 2));
+    else {
+      console.log(`Economy audit (${gameDir}): ${res.errors.length} error(s), ${res.warnings.length} warning(s)`);
+      for (const e of res.errors) console.log(`  ERROR: ${e}`);
+      for (const w of res.warnings) console.log(`  WARN:  ${w}`);
+    }
+    if (!res.ok) process.exit(1);
+    return;
+  }
+
+  if (cmd === 'graph') {
+    const res = analyzeDependencies(gameDir);
+    if (!res.ok) throw new Error(res.error);
+    if (flags.json) console.log(JSON.stringify(res, null, 2));
+    else if (typeof flags.out === 'string') {
+      const mmd = formatMermaidGraph(res);
+      fs.mkdirSync(path.dirname(path.resolve(flags.out)), { recursive: true });
+      fs.writeFileSync(path.resolve(flags.out), mmd, 'utf8');
+      console.log(`Wrote Mermaid dependency graph (${res.keys.length} key(s)) -> ${path.resolve(flags.out)}`);
+    } else {
+      console.log(`Dependency graph (${gameDir}): ${res.keys.length} key(s), ${res.orphanedReaders.length} orphaned reader(s), ${res.orphanedWriters.length} orphaned writer(s)`);
+      for (const k of res.orphanedReaders) console.log(`  ORPHAN READ:  [${k.kind}] ${k.key} <- ${k.readers.join(', ')}`);
+      for (const k of res.orphanedWriters) console.log(`  ORPHAN WRITE: [${k.kind}] ${k.key} -> ${k.writers.join(', ')}`);
+    }
+    return;
+  }
+
+  if (cmd === 'world-map') {
+    const out = typeof flags.out === 'string' ? flags.out : path.join(gameDir, 'world-map.html');
+    const res = buildWorldMapHtml(gameDir, out);
+    console.log(`World map (${res.mapCount} map(s)) -> ${res.outPath}`);
+    return;
+  }
 
   if (cmd === 'lua-types') {
     const res = generateLuaTypes(gameDir, { write: Boolean(flags.write), force: Boolean(flags.force) });

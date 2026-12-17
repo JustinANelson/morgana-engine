@@ -36,6 +36,23 @@ node tools/game-dev/cli.mjs atlas games/white-river/assets/icons --out build/ico
 # Compile branching .dlg dialogue scripts into EventDefinition JSON files (never overwrites unless --force)
 node tools/game-dev/cli.mjs dialogue dialogues/ --out games/white-river/data/events
 
+# Watch data/scripts/dialogues and auto-check + reload a running --agent server
+node tools/game-dev/cli.mjs watch games/white-river --admin http://127.0.0.1:7003 --data server-data
+
+# Pixel-diff two PNGs, audit economy loops, inspect flag/var dependencies, or render world seam map
+node tools/game-dev/cli.mjs img-diff before.png after.png --out diff.png
+node tools/game-dev/cli.mjs economy games/white-river
+node tools/game-dev/cli.mjs graph games/white-river --out build/deps.mmd
+node tools/game-dev/cli.mjs world-map games/white-river --out build/world-map.html
+
+# Network latency/jitter proxy, 4-bit autotiler, LDtk importer, i18n, Aseprite sync, save inspector
+node tools/game-dev/cli.mjs net-sim --listen 7199 --target 127.0.0.1:7002 --latency 100 --jitter 25
+node tools/game-dev/cli.mjs autotile map_001.json --rules autotiles.json --write
+node tools/game-dev/cli.mjs import-ldtk world.ldtk --out games/my-game/data/maps
+node tools/game-dev/cli.mjs i18n extract games/white-river --out build/strings.json
+node tools/game-dev/cli.mjs aseprite-sync art-src/ --game games/white-river --dry-run
+node tools/game-dev/cli.mjs save-inspect server-data
+
 # Export a validated standalone game bundle (server-only, native client, or wasm)
 node tools/game-dev/cli.mjs export games/white-river --out build/export/white-river --target native --zip
 ```
