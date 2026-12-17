@@ -12,12 +12,23 @@ node tools/game-dev/cli.mjs create --name "Starlight Valley" --genre farming --s
 # Generate GAME_INDEX.md (next free IDs, entity tables, map graph, Lua hooks/vars, HUD sources)
 node tools/game-dev/cli.mjs index games/white-river --write
 
-# Run sub-second semantic checks (JSON syntax, id==filename, cross-refs, map bounds/warps, Lua capabilities, assets)
+# Run sub-second semantic checks (JSON syntax, id==filename, cross-refs, map bounds/warps, Lua capabilities/lint, assets)
 node tools/game-dev/cli.mjs check games/white-river
 node tools/game-dev/cli.mjs check games/white-river --json
 
+# Generate LuaLS type stubs (types/morgana.lua + .luarc.json) from script-luak Kotlin sources
+node tools/game-dev/cli.mjs lua-types games/white-river --write
+
 # Inspect PNG assets, validate tile/cell dimensions, compute sprites.uiHeights, and generate an HTML contact sheet
 node tools/game-dev/cli.mjs assets games/white-river --write-ui-heights --sheet build/assets-sheet.html
+
+# Losslessly optimize game PNGs in-place (or --dry-run to preview savings)
+node tools/game-dev/cli.mjs assets games/white-river --optimize
+
+# Deterministic procedural SFX synthesis (WAV) from built-in presets or a JSON spec
+node tools/game-dev/cli.mjs sfx --list-presets
+node tools/game-dev/cli.mjs sfx --preset coin --out games/white-river/assets/audio/sfx/coin.wav
+node tools/game-dev/cli.mjs sfx --spec audio-specs/sfx.json --out games/white-river/assets/audio/sfx
 
 # Export a validated standalone game bundle (server-only, native client, or wasm)
 node tools/game-dev/cli.mjs export games/white-river --out build/export/white-river --target native --zip

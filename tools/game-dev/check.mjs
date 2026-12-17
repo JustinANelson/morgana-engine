@@ -1,4 +1,5 @@
 import { COLLECTIONS, LUA_CAPABILITY_MAP, extractLuaInfo, loadGame } from './lib/game-data.mjs';
+import { extractEngineLuaApi, lintLuaScript } from './lua-tools.mjs';
 
 function scanMapAttributes(mapDoc, onAttr) {
   const visit = (attr, x, y) => {
@@ -170,15 +171,23 @@ export function checkGame(gameDir) {
     }
   }
 
-  // Lua capability check
-  if (game.scripts.length > 0 && Array.isArray(gj.capabilities)) {
-    const caps = new Set(gj.capabilities);
-    const lua = extractLuaInfo(game.scripts);
-    for (const fn of lua.worldCalls) {
-      const reqCap = LUA_CAPABILITY_MAP[fn];
-      if (reqCap && !caps.has(reqCap)) {
-        errors.push(`scripts/*.lua calls world.${fn}() which requires capability "${reqCap}" in game.json`);
+  // Lua capability & static lint check
+  if (game.scripts.length > 0) {
+    if (Array.isArray(gj.capabilities)) {
+      const caps = new Set(gj.capabilities);
+      const lua = extractLuaInfo(game.scripts);
+      for (const fn of lua.worldCalls) {
+        const reqCap = LUA_CAPABILITY_MAP[fn];
+        if (reqCap && !caps.has(reqCap)) {
+          errors.push(`scripts/*.lua calls world.${fn}() which requires capability "${reqCap}" in game.json`);
+        }
       }
+    }
+    const luaApi = extractEngineLuaApi();
+    for (const script of game.scripts) {
+      const lint = lintLuaScript(script.file, script.content, luaApi);
+      errors.push(...lint.errors);
+      warnings.push(...lint.warnings);
     }
   }
 

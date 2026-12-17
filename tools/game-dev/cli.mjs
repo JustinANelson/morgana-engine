@@ -6,6 +6,9 @@ import { checkGame } from './check.mjs';
 import { createGame, runInteractiveCreate } from './create.mjs';
 import { inspectGameAssets } from './assets.mjs';
 import { exportGame } from './export.mjs';
+import { generateLuaTypes } from './lua-tools.mjs';
+import { optimizeGameAssets } from './png-optimize.mjs';
+import { SFX_PRESETS, generateSfxFromSpec, synthesizeWav } from './sfx-gen.mjs';
 
 function parseArgs(argv) {
   const positionals = [];
@@ -35,7 +38,9 @@ Usage:
   node tools/game-dev/cli.mjs create [--name <name>] [--genre blank|rpg|mmorpg|roguelike|farming|roleplay] [--skin classic|terminal] [--dir <path>] [--id <slug>] [--flat] [--no-agents] [--git]
   node tools/game-dev/cli.mjs index <game-dir> [--write] [--out <file>]
   node tools/game-dev/cli.mjs check <game-dir> [--json]
-  node tools/game-dev/cli.mjs assets <game-dir> [--write-ui-heights] [--sheet <out.html>] [--json]
+  node tools/game-dev/cli.mjs lua-types <game-dir> [--write] [--force]
+  node tools/game-dev/cli.mjs assets <game-dir> [--write-ui-heights] [--sheet <out.html>] [--optimize] [--dry-run] [--json]
+  node tools/game-dev/cli.mjs sfx (--list-presets | --preset <name> --out <file.wav> [--seed <n>] | --spec <spec.json> --out <dir>) [--force]
   node tools/game-dev/cli.mjs export <game-dir> --out <dir> [--target native|wasm|server-only] [--zip] [--force]`);
 }
 
@@ -68,7 +73,49 @@ async function main() {
     return;
   }
 
+  if (cmd === 'sfx') {
+    if (flags['list-presets']) {
+      console.log('Available SFX presets:', Object.keys(SFX_PRESETS).join(', '));
+      return;
+    }
+    if (typeof flags.preset === 'string') {
+      if (typeof flags.out !== 'string' || !flags.out.trim()) {
+        throw new Error('Missing --out <file.wav> for sfx --preset');
+      }
+      const outPath = path.resolve(flags.out);
+      if (fs.existsSync(outPath) && !flags.force) {
+        console.log(`Skipped existing ${outPath} (pass --force to overwrite)`);
+        return;
+      }
+      const seed = flags.seed !== undefined ? Number(flags.seed) : 1337;
+      const wav = synthesizeWav({ preset: flags.preset, seed });
+      fs.mkdirSync(path.dirname(outPath), { recursive: true });
+      fs.writeFileSync(outPath, wav);
+      console.log(`Generated ${outPath} (${wav.length} bytes, preset=${flags.preset})`);
+      return;
+    }
+    if (typeof flags.spec === 'string') {
+      if (typeof flags.out !== 'string' || !flags.out.trim()) {
+        throw new Error('Missing --out <dir> for sfx --spec');
+      }
+      const res = generateSfxFromSpec(flags.spec, flags.out, { force: Boolean(flags.force) });
+      console.log(`SFX spec -> ${res.outDir}: ${res.generated.length} generated, ${res.skipped.length} skipped`);
+      return;
+    }
+    throw new Error('sfx requires --list-presets, --preset <name>, or --spec <spec.json>');
+  }
+
   const gameDir = path.resolve(positionals[1] || '.');
+
+  if (cmd === 'lua-types') {
+    const res = generateLuaTypes(gameDir, { write: Boolean(flags.write), force: Boolean(flags.force) });
+    if (res.wrote) {
+      console.log(`Wrote ${res.typesPath} and ${res.luarcPath} (${res.api.registerHooks.length} hooks, ${res.api.worldMembers.length} world members, source=${res.api.source})`);
+    } else {
+      process.stdout.write(res.metaContent);
+    }
+    return;
+  }
 
   if (cmd === 'index') {
     const md = generateGameIndex(gameDir);
@@ -96,6 +143,19 @@ async function main() {
   }
 
   if (cmd === 'assets') {
+    if (flags.optimize) {
+      const optRes = optimizeGameAssets(gameDir, { dryRun: Boolean(flags['dry-run']) });
+      if (flags.json) {
+        console.log(JSON.stringify(optRes, null, 2));
+      } else {
+        const tag = optRes.dryRun ? ' (dry-run)' : '';
+        console.log(`PNG optimize${tag} (${optRes.gameDir}): ${optRes.filesOptimized}/${optRes.filesScanned} file(s) shrunk, saved ${optRes.bytesSaved} byte(s)`);
+        for (const d of optRes.details) {
+          console.log(`  ${d.file}: ${d.originalBytes} -> ${d.optimizedBytes} (-${d.bytesSaved} B)`);
+        }
+      }
+      return;
+    }
     const res = inspectGameAssets(gameDir, {
       writeUiHeights: Boolean(flags['write-ui-heights']),
       sheet: typeof flags.sheet === 'string' ? flags.sheet : undefined,

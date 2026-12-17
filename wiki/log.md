@@ -1,5 +1,12 @@
 # Directory Update Log
 
+## 2026-12-17
+
+* **Feature** - **In-house `game-dev` Lua tooling, lossless PNG optimizer, and procedural SFX synthesizer** (`tools/game-dev`):
+  * Added `tools/game-dev/lua-tools.mjs` (`lua-types` CLI command + `lintLuaScript` wired into `check`): extracts `register.*`, `world.*`, and sandbox-forbidden globals directly from `script-luak` Kotlin sources, generates LuaLS `types/morgana.lua` + `.luarc.json`, and catches sandbox violations and unknown API calls statically.
+  * Added `tools/game-dev/png-optimize.mjs` (`assets --optimize [--dry-run]`): zero-dependency lossless PNG optimizer trying all 5 PNG row filters plus adaptive filtering with `zlib` level 9 and verifying bit-exact pixel equality before writing.
+  * Added `tools/game-dev/sfx-gen.mjs` (`sfx --list-presets | --preset | --spec`): deterministic seeded WAV synthesizer with 10 built-in presets (`ui_click`, `ui_confirm`, `coin`, `hoe`, `water`, `harvest`, `level_up`, `door`, `footstep`, `hit`) that preserves existing files unless `--force` is passed. Tests: `tools/game-dev/test/dev-tools-inhouse.test.mjs`.
+
 ## 2026-12-16
 
 * **Feature** - **World object looks: sprites an object's data picks** ([world state](/systems/world_state.md)) (`core-domain`, `client-cpp`):
