@@ -2,6 +2,10 @@
 
 ## 2026-12-17
 
+* **Feature** - **Housing system (`housing`) — persisted per-owner home interiors, tiers, access policies & furniture** ([housing](/systems/housing.md)) (`core-domain`, `server-persistence`, `server-app`, `script-luak`):
+  * Added `OwnedHome`, `HomeAccessPolicy` (`OWNER_ONLY`, `FRIENDS`, `PUBLIC`), `HomeObjectRecord`, `HousingDefinition`, `HousingTierDefinition`, `OptionalModule.HOUSING`, and `HousingSystem` (hydrates placed objects into `"home:<ownerId>"` instances, syncs changes via `WorldObjectObserver`, enforces owner-only decorating and per-tier `maxObjects`, handles `/house` commands, and migrates occupants on `upgradeHome`).
+  * Added `HomeRepository` (`homes/<ownerId>.json`) wired into `MorganaRepositories`, `AsyncPersistenceWriter`, and `MorganaWorldCoordinator` (skipping ephemeral instance map IDs in `saveChangedWorldObjects`).
+  * Added `world.get_home`, `world.home_owner`, `world.ensure_home`, `world.enter_home`, `world.leave_home`, `world.set_home_access`, `world.invite_to_home`, `world.uninvite_from_home`, and `world.upgrade_home` Lua bindings. Tests: `HousingSystemTest`, `HomeRepositoryTest`.
 * **Feature** - **In-house `game-dev` Lua tooling, lossless PNG optimizer, and procedural SFX synthesizer** (`tools/game-dev`):
   * Added `tools/game-dev/lua-tools.mjs` (`lua-types` CLI command + `lintLuaScript` wired into `check`): extracts `register.*`, `world.*`, and sandbox-forbidden globals directly from `script-luak` Kotlin sources, generates LuaLS `types/morgana.lua` + `.luarc.json`, and catches sandbox violations and unknown API calls statically.
   * Added `tools/game-dev/png-optimize.mjs` (`assets --optimize [--dry-run]`): zero-dependency lossless PNG optimizer trying all 5 PNG row filters plus adaptive filtering with `zlib` level 9 and verifying bit-exact pixel equality before writing.

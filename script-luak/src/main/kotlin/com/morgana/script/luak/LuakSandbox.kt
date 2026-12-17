@@ -667,6 +667,71 @@ object LuakSandbox {
                 return LuaValue.NIL
             }
         })
+        world.set("get_home", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val h = worldView.homeOf(arg?.checkjstring() ?: return LuaValue.NIL) ?: return LuaValue.NIL
+                val t = LuaValue.tableOf()
+                t.set("owner_id", LuaValue.valueOf(h.ownerId))
+                t.set("tier", LuaValue.valueOf(h.tier))
+                t.set("access", LuaValue.valueOf(h.access))
+                t.set("object_count", LuaValue.valueOf(h.objectCount))
+                t.set("max_objects", LuaValue.valueOf(h.maxObjects))
+                val inv = LuaValue.tableOf()
+                h.invitedIds.forEachIndexed { idx, id -> inv.set(idx + 1, LuaValue.valueOf(id)) }
+                t.set("invited", inv)
+                return t
+            }
+        })
+        world.set("home_owner", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val owner = worldView.homeOwnerOnMap(arg?.checkint() ?: return LuaValue.NIL) ?: return LuaValue.NIL
+                return LuaValue.valueOf(owner)
+            }
+        })
+        world.set("ensure_home", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                val ownerId = a?.checkjstring() ?: return LuaValue.NIL
+                val tier = if (b == null || b.isnil()) 1 else b.checkint()
+                effectsOut.add(ScriptEffect.EnsureHome(ownerId, tier))
+                return LuaValue.NIL
+            }
+        })
+        world.set("enter_home", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                effectsOut.add(ScriptEffect.EnterHome(a?.checkjstring() ?: return LuaValue.NIL, b?.checkjstring() ?: return LuaValue.NIL))
+                return LuaValue.NIL
+            }
+        })
+        world.set("leave_home", object : OneArgFunction() {
+            override fun call(a: LuaValue?): LuaValue? {
+                effectsOut.add(ScriptEffect.LeaveHome(a?.checkjstring() ?: return LuaValue.NIL))
+                return LuaValue.NIL
+            }
+        })
+        world.set("set_home_access", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                effectsOut.add(ScriptEffect.SetHomeAccess(a?.checkjstring() ?: return LuaValue.NIL, b?.checkjstring() ?: return LuaValue.NIL))
+                return LuaValue.NIL
+            }
+        })
+        world.set("invite_to_home", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                effectsOut.add(ScriptEffect.InviteToHome(a?.checkjstring() ?: return LuaValue.NIL, b?.checkjstring() ?: return LuaValue.NIL))
+                return LuaValue.NIL
+            }
+        })
+        world.set("uninvite_from_home", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                effectsOut.add(ScriptEffect.UninviteFromHome(a?.checkjstring() ?: return LuaValue.NIL, b?.checkjstring() ?: return LuaValue.NIL))
+                return LuaValue.NIL
+            }
+        })
+        world.set("upgrade_home", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                effectsOut.add(ScriptEffect.UpgradeHome(a?.checkjstring() ?: return LuaValue.NIL, b?.checkint() ?: return LuaValue.NIL))
+                return LuaValue.NIL
+            }
+        })
         world.set("spawn_npc", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 val mapId = args.checkint(1)

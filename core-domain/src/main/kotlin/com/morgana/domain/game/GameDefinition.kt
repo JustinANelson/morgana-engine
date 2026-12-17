@@ -115,8 +115,10 @@ data class GameDefinition(
     val worldObjects: WorldObjectsDefinition? = null,
     /** Claiming land: who may build where, claim spacing and size, safe zones. Needs `worldObjects`. See [TerritoryDefinition]. */
     val territory: TerritoryDefinition? = null,
-    /** Tilling, watering and crops (ADR 0019): soil is a `worldObjects` kind, a crop lives in its data. Needs `worldObjects`. See [FarmingDefinition]. */
+    /** Farming: tilling, watering and crops (ADR 0019). Needs `worldObjects`. See [FarmingDefinition]. */
     val farming: FarmingDefinition? = null,
+    /** Persisted per-owner home interiors, upgrade tiers and furniture rules. Needs `worldObjects` and `instancing`. See [HousingDefinition]. */
+    val housing: HousingDefinition? = null,
     /** Townsfolk who keep a daily routine on the clock, walking between maps. Needs `clock`. See [NpcSchedulesDefinition]. */
     val npcSchedules: NpcSchedulesDefinition? = null,
     /** Friendship with villagers: daily talks, gifts by taste, hearts. See [RelationshipsDefinition]. */

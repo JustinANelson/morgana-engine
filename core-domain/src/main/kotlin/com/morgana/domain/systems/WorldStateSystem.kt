@@ -213,7 +213,9 @@ object WorldStateSystem : ItemUseHandler, ChatCommandHandler, GameSystem {
             }
             "remove" -> {
                 val target = here
-                val mayRemove = target != null && (target.ownerCharacterId == player.id || player.accessLevel.hasPermission(com.morgana.domain.access.PermissionFlag.SERVER_MAINTENANCE))
+                val homeOwner = HousingSystem.homeOwnerOf(sim, player.position.mapId)
+                val isAdmin = player.accessLevel.hasPermission(com.morgana.domain.access.PermissionFlag.SERVER_MAINTENANCE)
+                val mayRemove = target != null && (if (homeOwner != null) homeOwner == player.id || isAdmin else target.ownerCharacterId == player.id || isAdmin)
                 if (target == null) out.add(sim.tellPlayer(player, "There is nothing built in front of you.", "WARNING"))
                 else if (!mayRemove) out.add(sim.tellPlayer(player, "That is not yours to take down.", "WARNING"))
                 else {

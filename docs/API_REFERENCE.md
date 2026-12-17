@@ -453,6 +453,15 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.npc_schedule` | `(npcId)` | A query: where an NPC of `game.json` `npcSchedules` is heading and where its one copy stands, `{ npc_id, at, stop_map_id, stop_x, stop_y, instance_id, map_id, x, y }` (the last four absent while it is not in the world), or `nil` when it keeps no routine today. |
 | `world.flag` | `(flagId)` | A query: whether the world flag declared in `game.json` `worldFlags` is set (`true`/`false`), or `nil` for an id that is not declared. A flag is the world switch of the same id. |
 | `world.set_flag` | `(flagId, [on])` | Sets (`on` true or left out) or clears a declared world flag; the map areas waiting for it open or close for everyone at once ([world flags](../wiki/systems/world_flags.md)). Needs the `state` capability. |
+| `world.get_home` | `(ownerId)` | Returns `{ owner_id, tier, access, invited, object_count, max_objects }` for a character's persisted home interior, or `nil` ([housing](../wiki/systems/housing.md)). |
+| `world.home_owner` | `(mapId)` | Returns the owner character id if `mapId` is an open home interior instance, or `nil`. |
+| `world.ensure_home` | `(ownerId, [tier])` | Creates a persisted home record for `ownerId` at `tier` (default 1) if none exists. Needs the `state` capability. |
+| `world.enter_home` | `(playerId, ownerId)` | Warps `playerId` into `ownerId`'s persisted home interior if their access policy allows it. Needs the `teleport` capability. |
+| `world.leave_home` | `(playerId)` | Returns `playerId` from a home interior back to where they entered from. Needs the `teleport` capability. |
+| `world.set_home_access` | `(ownerId, policy)` | Sets home access policy (`OWNER_ONLY`, `FRIENDS`, or `PUBLIC`) and ejects unauthorized visitors. Needs the `state` capability. |
+| `world.invite_to_home` | `(ownerId, targetId)` | Adds `targetId` to `ownerId`'s explicit home invite list. Needs the `state` capability. |
+| `world.uninvite_from_home` | `(ownerId, targetId)` | Removes `targetId` from `ownerId`'s home invite list and ejects them if no longer permitted. Needs the `state` capability. |
+| `world.upgrade_home` | `(ownerId, newTier)` | Upgrades `ownerId`'s home to `newTier`, keeping valid placed furniture and migrating any occupants inside. Needs the `state` capability. |
 | `world.open_shop` | `(playerId, shopId)` | Opens the shop for the player as talking to its shopkeeper does (for a villager whose talk a script takes over). Needs the `message` capability. |
 | `world.water_soil` | `(mapId, x, y, [ticks])` | Waters the soil world object at `(x, y)` on `mapId` (using `farming.wateredForTicks` when `ticks` is omitted or `<= 0`). Needs the `state` capability. |
 | `world.set_world_text` | `(key, value)` | Sets world text: a world string variable, the kind events read as `{world:key}`, **kept in the server's save** (unlike `set_state`), so it is how a script keeps something across restarts (forum posts, a record board). Keys up to 64 characters; values cut to 2000; `nil` or `""` deletes. Needs the `state` capability. |

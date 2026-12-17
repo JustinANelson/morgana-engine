@@ -42,7 +42,7 @@ object ScriptCapability {
         is ScriptEffect.DamagePlayer, is ScriptEffect.DamageNpc -> DAMAGE
         is ScriptEffect.HealPlayer, is ScriptEffect.HealNpc -> HEAL
         is ScriptEffect.GiveItem, is ScriptEffect.RemoveItem, is ScriptEffect.UpgradeGear, is ScriptEffect.GiveGift -> INVENTORY
-        is ScriptEffect.WarpPlayer, is ScriptEffect.GrapplePlayer -> TELEPORT
+        is ScriptEffect.WarpPlayer, is ScriptEffect.GrapplePlayer, is ScriptEffect.EnterHome, is ScriptEffect.LeaveHome -> TELEPORT
         is ScriptEffect.ApplyStatus, is ScriptEffect.RemoveStatus -> STATUS
         is ScriptEffect.BroadcastMessage, is ScriptEffect.SendPlayerMessage, is ScriptEffect.SendMail, is ScriptEffect.NpcSay,
         is ScriptEffect.OpenWindow, is ScriptEffect.CloseWindow, is ScriptEffect.OpenShop -> MESSAGE
@@ -52,7 +52,8 @@ object ScriptCapability {
         is ScriptEffect.ConsumeVital -> VITAL
         is ScriptEffect.SetState, is ScriptEffect.SetWorldText, is ScriptEffect.SetWorldFlag, is ScriptEffect.ScheduleOnce, is ScriptEffect.CancelSchedule,
         is ScriptEffect.PlaceObject, is ScriptEffect.RemoveObject, is ScriptEffect.DamageObject, is ScriptEffect.HealObject, is ScriptEffect.SetObjectData,
-        is ScriptEffect.WaterSoil, is ScriptEffect.DespawnNpcs, is ScriptEffect.ResetMap, is ScriptEffect.SetCompanions, is ScriptEffect.SpawnNpc, is ScriptEffect.RemoveNpc -> STATE
+        is ScriptEffect.WaterSoil, is ScriptEffect.DespawnNpcs, is ScriptEffect.ResetMap, is ScriptEffect.SetCompanions, is ScriptEffect.SpawnNpc, is ScriptEffect.RemoveNpc,
+        is ScriptEffect.EnsureHome, is ScriptEffect.SetHomeAccess, is ScriptEffect.InviteToHome, is ScriptEffect.UninviteFromHome, is ScriptEffect.UpgradeHome -> STATE
         is ScriptEffect.SetTileLayer, is ScriptEffect.SetTileAttribute, is ScriptEffect.RestoreTile -> TILES
     }
 }

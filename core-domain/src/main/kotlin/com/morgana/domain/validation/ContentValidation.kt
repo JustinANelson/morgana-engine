@@ -201,6 +201,20 @@ object ContentValidator {
                 }
             }
         }
+        game.housing?.tiers?.forEachIndexed { i, t ->
+            val at = "/housing/tiers/$i"
+            val map = catalog.maps[t.templateMapId]
+            if (map == null) {
+                c.error(ContentCollection.MAPS, t.templateMapId, "$at/templateMapId", "missing_reference", "Housing tier ${t.tier} uses map ${t.templateMapId}, which does not exist")
+            } else {
+                if (!map.instanced) {
+                    c.error(ContentCollection.MAPS, t.templateMapId, "$at/templateMapId", "invalid_value", "Housing tier ${t.tier} map ${t.templateMapId} must have instanced = true")
+                }
+                if (!map.isInBounds(t.entryX, t.entryY)) {
+                    c.error(ContentCollection.MAPS, t.templateMapId, at, "invalid_value", "Housing tier ${t.tier} entry (${t.entryX}, ${t.entryY}) is off map ${t.templateMapId}")
+                }
+            }
+        }
         return ContentReport(c.issues)
     }
 

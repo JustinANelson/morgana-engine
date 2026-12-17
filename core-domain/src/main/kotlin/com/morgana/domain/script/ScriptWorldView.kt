@@ -204,6 +204,12 @@ interface ScriptWorldView {
 
     /** True when no blocked tile or blocking world object stands between the two tiles. Lua: `world.line_of_sight`. */
     fun lineOfSight(mapId: Int, x0: Int, y0: Int, x1: Int, y1: Int): Boolean = false
+
+    /** The persisted home summary for [ownerId], or null when none exists. Lua: `world.get_home`. */
+    fun homeOf(ownerId: String): ScriptHomeSnapshot? = null
+
+    /** The owner character id if [mapId] is an open home interior instance, or null. Lua: `world.home_owner`. */
+    fun homeOwnerOnMap(mapId: Int): String? = null
 }
 
 /** One filled bag slot as a script sees it: [slot] counts from 0 (Lua adds 1), [amount] is the stack size. */
@@ -211,3 +217,13 @@ data class ScriptBagSlot(val slot: Int, val itemId: Int, val amount: Int)
 
 /** What an item is to the farming crops: the crop it plants ([seedOf]) and the crop it is harvested from ([harvestOf]). */
 data class ItemCropRoles(val seedOf: String? = null, val harvestOf: String? = null)
+
+/** Summary of a character's persisted home interior as a script sees it. */
+data class ScriptHomeSnapshot(
+    val ownerId: String,
+    val tier: Int,
+    val access: String,
+    val invitedIds: List<String>,
+    val objectCount: Int,
+    val maxObjects: Int
+)

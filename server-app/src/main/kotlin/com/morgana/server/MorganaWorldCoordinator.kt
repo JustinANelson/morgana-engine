@@ -313,6 +313,7 @@ class MorganaWorldCoordinator(
         }
         dataStore.world.loadIntoSimulation(simulation)
         simulation.loadWorldObjects(dataStore.worldObjects.loadAll { org.slf4j.LoggerFactory.getLogger("WorldState").warn(it) })
+        simulation.loadHomes(dataStore.homes.loadAll { org.slf4j.LoggerFactory.getLogger("Housing").warn(it) })
         dataStore.social.guilds.findAll().forEach { simulation.guilds[it.id] = it }
         simulation.modules = modules ?: ServerConfig.load(dataStore.rootDir).moduleFlags()
         simulation.instanceSettings = (ServerConfig.load(dataStore.rootDir).instances ?: InstancesConfig()).toSettings(TICKS_PER_SECOND)
@@ -502,6 +503,7 @@ class MorganaWorldCoordinator(
             )
         }
         saveChangedWorldObjects(everyTicks = 200L)
+        saveChangedHomes(everyTicks = 200L)
         if (simulation.currentTick % 1200L == 0L) expireMarketListings()
         if (simulation.currentTick % 10L == 0L) updateExploration()
         flushMoves()
@@ -513,10 +515,22 @@ class MorganaWorldCoordinator(
         if (simulation.dirtyWorldObjectMaps.isEmpty()) return
         if (!synchronous && simulation.currentTick % everyTicks != 0L) return
         for (mapId in simulation.dirtyWorldObjectMaps.toList()) {
+            if (com.morgana.domain.sim.MapInstances.isInstanceId(mapId)) continue
             val snapshot = simulation.worldObjectsOn(mapId).toList()
             if (synchronous) persistenceWriter.saveWorldObjectsNow(mapId, snapshot) else persistenceWriter.enqueueWorldObjects(mapId, snapshot)
         }
         simulation.dirtyWorldObjectMaps.clear()
+    }
+
+    /** Saves home interiors that changed, off the tick thread (checked every [everyTicks] ticks; 0 saves now, synchronously). */
+    private fun saveChangedHomes(everyTicks: Long, synchronous: Boolean = false) {
+        if (simulation.dirtyHomeOwners.isEmpty()) return
+        if (!synchronous && simulation.currentTick % everyTicks != 0L) return
+        for (ownerId in simulation.dirtyHomeOwners.toList()) {
+            val home = simulation.homes[ownerId] ?: continue
+            if (synchronous) persistenceWriter.saveHomeNow(home) else persistenceWriter.enqueueHome(home)
+        }
+        simulation.dirtyHomeOwners.clear()
     }
 
     /**
@@ -621,6 +635,7 @@ class MorganaWorldCoordinator(
     override fun close() {
         expireGhosts(all = true)
         saveChangedWorldObjects(everyTicks = 0L, synchronous = true)
+        saveChangedHomes(everyTicks = 0L, synchronous = true)
         saveServerState()
         persistenceWriter.close()
     }

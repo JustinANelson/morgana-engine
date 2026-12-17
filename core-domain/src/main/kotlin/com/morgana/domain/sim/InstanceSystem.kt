@@ -139,6 +139,11 @@ internal fun WorldSimulation.positionAfterLogin(saved: CharacterState): Characte
     val mapId = character.position.mapId
     if (!MapInstances.isInstanceId(mapId)) return character
     val open = instances[mapId]
+    if (open?.ownerKey?.startsWith("home:") == true) {
+        val ownerId = open.ownerKey.removePrefix("home:")
+        return if (com.morgana.domain.systems.HousingSystem.canEnter(this, character, ownerId)) character
+        else character.copy(position = outsidePosition(character), instanceReturn = null)
+    }
     val guildOwned = open?.ownerKey?.startsWith("guild:") == true
     val stillWelcome = !guildOwned || open?.ownerKey == character.guildId?.let { MapInstances.guildKey(it) }
     if (open?.memberIds?.contains(character.id) == true && stillWelcome) return character
@@ -146,7 +151,7 @@ internal fun WorldSimulation.positionAfterLogin(saved: CharacterState): Characte
 }
 
 /** Where [character] goes when an instance can no longer hold them: where they entered from, else their class start. */
-private fun WorldSimulation.outsidePosition(character: CharacterState): WorldPosition =
+internal fun WorldSimulation.outsidePosition(character: CharacterState): WorldPosition =
     character.instanceReturn?.takeIf { it.mapId in maps && !MapInstances.isInstanceId(it.mapId) }
         ?: classes[character.classId].let { cls ->
             val startMap = maps[cls?.startMapId ?: 1] ?: maps.values.firstOrNull { !MapInstances.isInstanceId(it.id) }
@@ -214,6 +219,10 @@ internal fun WorldSimulation.closeInstance(mapId: Int) {
     mapGroundItems.remove(mapId)
     mapProjectiles.remove(mapId)
     mapResources.remove(mapId)
+    worldObjects.remove(mapId)
+    worldObjectTiles.remove(mapId)
+    worldObjectsByKind.remove(mapId)
+    dirtyWorldObjectMaps.remove(mapId)
     unlockedDoors.remove(mapId)
     returnPortals.values.removeIf { it.targetMapId == mapId }
 }

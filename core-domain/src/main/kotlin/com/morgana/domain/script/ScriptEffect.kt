@@ -360,4 +360,12 @@ sealed interface ScriptEffect {
         val kind: String,
         val slot: String
     ) : ScriptEffect
+
+    @Serializable data class EnsureHome(val ownerId: String, val tier: Int = 1) : ScriptEffect
+    @Serializable data class EnterHome(val playerId: String, val ownerId: String) : ScriptEffect
+    @Serializable data class LeaveHome(val playerId: String) : ScriptEffect
+    @Serializable data class SetHomeAccess(val ownerId: String, val policy: String) : ScriptEffect
+    @Serializable data class InviteToHome(val ownerId: String, val targetId: String) : ScriptEffect
+    @Serializable data class UninviteFromHome(val ownerId: String, val targetId: String) : ScriptEffect
+    @Serializable data class UpgradeHome(val ownerId: String, val newTier: Int) : ScriptEffect
 }

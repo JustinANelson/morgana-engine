@@ -31,6 +31,7 @@ class AsyncPersistenceWriter(private val dataStore: MorganaDataStore) : AutoClos
     private val explorationGenerations = ConcurrentHashMap<String, Long>()
 
     private val worldObjectGenerations = ConcurrentHashMap<Int, Long>()
+    private val homeGenerations = ConcurrentHashMap<String, Long>()
 
     private val serverStateLock = Any()
     private var serverStateGeneration = 0L
@@ -87,6 +88,25 @@ class AsyncPersistenceWriter(private val dataStore: MorganaDataStore) : AutoClos
         synchronized(worldObjectGenerations) {
             worldObjectGenerations.compute(mapId) { _, prev -> (prev ?: 0L) + 1L }
             dataStore.worldObjects.save(mapId, objects)
+        }
+    }
+
+    /** Queues a non-blocking save of [home]; a newer snapshot for the same owner replaces an older one that has not been written. */
+    fun enqueueHome(home: com.morgana.domain.entity.OwnedHome) {
+        if (closed.get()) return
+        val gen = homeGenerations.compute(home.ownerId) { _, prev -> (prev ?: 0L) + 1L }!!
+        submitSafely {
+            synchronized(homeGenerations) {
+                if (homeGenerations[home.ownerId] == gen) dataStore.homes.save(home)
+            }
+        }
+    }
+
+    /** Synchronously saves [home], superseding any queued write for that owner. */
+    fun saveHomeNow(home: com.morgana.domain.entity.OwnedHome) {
+        synchronized(homeGenerations) {
+            homeGenerations.compute(home.ownerId) { _, prev -> (prev ?: 0L) + 1L }
+            dataStore.homes.save(home)
         }
     }
 

@@ -84,6 +84,7 @@ object GameDefinitionValidator {
         checkWorldObjects(definition, ::error)
         checkTerritory(definition, ::error)
         checkFarming(definition, ::error)
+        checkHousing(definition, ::error)
         checkVillagers(definition, ::error)
         checkWorldFlags(definition, ::error)
         checkCombatStance(definition, ::error)
@@ -656,6 +657,31 @@ object GameDefinitionValidator {
             if (c.regrowToStage < -1 || c.regrowToStage >= c.stages.size - 1) error("$at/regrowToStage", "must be -1 (no regrowth) or a stage before the ripe one")
             if (c.xpReward < 0) error("$at/xpReward", "must be 0 or more")
             c.witheredSprite?.let { if (it.tilesetId < 0 || it.tileX < 0 || it.tileY < 0) error("$at/witheredSprite", "tilesetId, tileX and tileY are 0 or more") }
+        }
+    }
+
+    private fun checkHousing(definition: GameDefinition, error: (String, String) -> Unit) {
+        val h = definition.housing ?: return
+        if (h.tiers.size > HousingDefinition.MAX_TIERS) {
+            error("/housing/tiers", "has ${h.tiers.size} tiers; the limit is ${HousingDefinition.MAX_TIERS}")
+        }
+        val seenTiers = HashSet<Int>()
+        h.tiers.forEachIndexed { i, t ->
+            val at = "/housing/tiers/$i"
+            if (t.tier < 1) error("$at/tier", "must be 1 or more (got ${t.tier})")
+            if (!seenTiers.add(t.tier)) error("$at/tier", "tier ${t.tier} is declared twice")
+            if (t.name.isBlank() || t.name.length > 40) error("$at/name", "must be 1 to 40 characters")
+            if (t.templateMapId <= 0) error("$at/templateMapId", "must be a map id of 1 or more")
+            if (t.entryX < 0 || t.entryY < 0) error("$at/entryX", "entry coordinates must be 0 or more")
+            if (t.maxObjects !in 0..HousingDefinition.MAX_OBJECTS) {
+                error("$at/maxObjects", "must be 0 to ${HousingDefinition.MAX_OBJECTS} (got ${t.maxObjects})")
+            }
+        }
+        val wo = definition.worldObjects
+        h.furnitureKinds.forEachIndexed { i, kindId ->
+            if (wo?.kind(kindId) == null) {
+                error("/housing/furnitureKinds/$i", "'$kindId' is not one of worldObjects.kinds")
+            }
         }
     }
 

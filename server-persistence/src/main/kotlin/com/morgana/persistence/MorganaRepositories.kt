@@ -289,6 +289,9 @@ class MorganaDataStore(
     /** The things placed on maps (walls, chests, claims), saved per map under `<rootDir>/world-objects/`. They belong to the realm, not to the game folder. */
     val worldObjects = WorldObjectRepository(rootDir.resolve("world-objects"))
 
+    /** Persisted per-owner home interiors, saved under `<rootDir>/homes/`. */
+    val homes = HomeRepository(rootDir.resolve("homes"))
+
     /** Loads runtime server state (such as [ServerState.worldEpochTicks]) from `<rootDir>/server-state.json`. */
     fun loadServerState(): ServerState = ServerState.load(rootDir)
 
