@@ -1925,6 +1925,41 @@ class MorganaWorldCoordinator(
     }
 
     @Synchronized
+    fun adminWorldText(prefix: String = ""): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        simulation.worldStringVariables.entries
+            .filter { prefix.isBlank() || it.key.startsWith(prefix) }
+            .sortedBy { it.key }
+            .take(200)
+            .forEach { out[it.key] = it.value }
+        return out
+    }
+
+    @Synchronized
+    fun adminSetWorldText(key: String, value: String, actor: String): AdminResult {
+        if (key.isBlank()) return AdminResult(false, "Key is required.")
+        if (value.isEmpty()) {
+            simulation.worldStringVariables.remove(key)
+            moderation.audit(actor, "world_text", key, "deleted")
+            return AdminResult(true, "Removed world_text '$key'.")
+        }
+        simulation.worldStringVariables[key] = value
+        moderation.audit(actor, "world_text", key, "set (${value.length} chars)")
+        return AdminResult(true, "Updated world_text '$key'.")
+    }
+
+    @Synchronized
+    fun adminAdvanceTicks(ticks: Int, actor: String): AdminResult {
+        if (ticks !in 1..5000) return AdminResult(false, "ticks must be between 1 and 5000.")
+        recorder?.markGap("admin advance ticks")
+        repeat(ticks) { stepServerTick() }
+        moderation.audit(actor, "advance_ticks", "$ticks", "tick=${simulation.effectiveWorldTick()}")
+        val c = simulation.clockNow()
+        val clockSuffix = if (c != null) " (${c.clockText}, ${c.seasonName} Day ${c.dayOfSeason})" else ""
+        return AdminResult(true, "Advanced $ticks tick(s) to tick ${simulation.effectiveWorldTick()}$clockSuffix.")
+    }
+
+    @Synchronized
     fun adminGameJsonGet(): String? {
         val file = listOf(dataStore.gameDir, dataStore.rootDir)
             .map { GameDefinitionLoader.fileIn(it) }

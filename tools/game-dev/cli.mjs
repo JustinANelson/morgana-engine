@@ -7,7 +7,7 @@ import { createGame, runInteractiveCreate } from './create.mjs';
 import { inspectGameAssets } from './assets.mjs';
 import { exportGame } from './export.mjs';
 import { packAtlas } from './atlas-pack.mjs';
-import { compileDialoguePath } from './dlg-compile.mjs';
+import { compileDialoguePath, decompileDialogue } from './dlg-compile.mjs';
 import { generateLuaTypes } from './lua-tools.mjs';
 import { optimizeGameAssets } from './png-optimize.mjs';
 import { SFX_PRESETS, generateSfxFromSpec, synthesizeWav } from './sfx-gen.mjs';
@@ -21,6 +21,10 @@ import { importLdtkWorld } from './ldtk-import.mjs';
 import { checkI18nLocale, extractI18nStrings, writeI18nOutput } from './i18n.mjs';
 import { syncAsepriteAssets } from './aseprite-sync.mjs';
 import { inspectSaveData } from './save-inspect.mjs';
+import { launchMultiClient } from './multi-client.mjs';
+import { findOrphanAssets, findReferences } from './refs.mjs';
+import { simulateBalanceCurves } from './balance-sim.mjs';
+import { buildPatchManifest, diffPatchManifests } from './patch-manifest.mjs';
 
 function parseArgs(argv) {
   const positionals = [];
@@ -66,6 +70,11 @@ Usage:
   node tools/game-dev/cli.mjs i18n (extract <game-dir> [--out <file.json|file.csv>] | check <game-dir> --locale <file.json>)
   node tools/game-dev/cli.mjs aseprite-sync <src-dir> --game <game-dir> [--aseprite <exe>] [--sub <sprites|icons|tilesets>] [--dry-run]
   node tools/game-dev/cli.mjs save-inspect <server-data-dir> [--diff <other-dir>] [--json]
+  node tools/game-dev/cli.mjs multi-client --count <n> [--admin <url>] [--data <server-data>] [--client <exe>] [--connect <host:port>] [--dry-run]
+  node tools/game-dev/cli.mjs refs <game-dir> (--type <item|npc|map|tileset> --id <n> | --orphans) [--json]
+  node tools/game-dev/cli.mjs balance-sim <game-dir> [--max-level <n>] [--json]
+  node tools/game-dev/cli.mjs dialogue-decompile <event.json> [--out <file.dlg>]
+  node tools/game-dev/cli.mjs patch-manifest <dir> --out <manifest.json> [--diff <old-manifest.json>]
   node tools/game-dev/cli.mjs export <game-dir> --out <dir> [--target native|wasm|server-only] [--zip] [--force]`);
 }
 
@@ -240,7 +249,79 @@ async function main() {
     throw new Error('Usage: i18n (extract <game-dir> [--out <file>] | check <game-dir> --locale <file.json>)');
   }
 
+  if (cmd === 'dialogue-decompile') {
+    const evPath = positionals[1];
+    if (!evPath) throw new Error('Usage: dialogue-decompile <event.json> [--out <file.dlg>]');
+    const doc = JSON.parse(fs.readFileSync(path.resolve(evPath), 'utf8'));
+    const dlg = decompileDialogue(doc);
+    if (typeof flags.out === 'string') {
+      const absOut = path.resolve(flags.out);
+      fs.mkdirSync(path.dirname(absOut), { recursive: true });
+      fs.writeFileSync(absOut, dlg, 'utf8');
+      console.log(`Decompiled ${evPath} -> ${absOut}`);
+    } else {
+      process.stdout.write(dlg);
+    }
+    return;
+  }
+
+  if (cmd === 'patch-manifest') {
+    const dir = positionals[1];
+    if (!dir) throw new Error('Usage: patch-manifest <dir> --out <manifest.json> [--diff <old-manifest.json>]');
+    const manifest = buildPatchManifest(dir, { outPath: typeof flags.out === 'string' ? flags.out : undefined });
+    if (typeof flags.diff === 'string') {
+      const oldM = JSON.parse(fs.readFileSync(path.resolve(flags.diff), 'utf8'));
+      const d = diffPatchManifests(oldM, manifest);
+      console.log(`patch-manifest diff: +${d.added.length} ~${d.changed.length} -${d.removed.length} (${d.downloadBytes} B to download)`);
+    } else {
+      console.log(`patch-manifest: ${manifest.fileCount} file(s), ${manifest.totalBytes} B`);
+    }
+    return;
+  }
+
+  if (cmd === 'multi-client') {
+    const res = await launchMultiClient(flags.count || 2, {
+      adminUrl: typeof flags.admin === 'string' ? flags.admin : undefined,
+      token: typeof flags.token === 'string' ? flags.token : undefined,
+      dataDir: typeof flags.data === 'string' ? flags.data : undefined,
+      clientExe: typeof flags.client === 'string' ? flags.client : undefined,
+      connect: typeof flags.connect === 'string' ? flags.connect : undefined,
+      dryRun: Boolean(flags['dry-run']),
+    });
+    console.log(`multi-client${res.dryRun ? ' (dry-run)' : ''}: ${res.launched.length} client(s)`);
+    for (const c of res.launched) console.log(`  ${c.username} -> ${c.connect}${c.pid ? ` (pid=${c.pid})` : ''}`);
+    return;
+  }
+
   const gameDir = path.resolve(positionals[1] || '.');
+
+  if (cmd === 'refs') {
+    const res = flags.orphans
+      ? findOrphanAssets(gameDir)
+      : findReferences(gameDir, flags.type || 'item', flags.id || 0);
+    if (flags.json) console.log(JSON.stringify(res, null, 2));
+    else if (flags.orphans) {
+      console.log(`Orphan assets (${gameDir}): ${res.orphans.length} unused PNG(s)`);
+      for (const o of res.orphans) console.log(`  ${o}`);
+    } else {
+      console.log(`References to ${res.type} #${res.id}: ${res.refs.length}`);
+      for (const r of res.refs) console.log(`  ${r}`);
+    }
+    return;
+  }
+
+  if (cmd === 'balance-sim') {
+    const res = simulateBalanceCurves(gameDir, { maxLevel: flags['max-level'] });
+    if (flags.json) console.log(JSON.stringify(res, null, 2));
+    else {
+      console.log(`Balance simulation (${res.gameName || gameDir}, maxLevel=${res.maxLevel}, xpExpr="${res.xpExpr}"):`);
+      for (const row of res.levels) {
+        const vTxt = Object.entries(row.vitals).map(([k, v]) => `${k}=${v}`).join(' ');
+        console.log(`  Lv ${String(row.level).padStart(2)}: xp=${row.xpRequired}${vTxt ? ' ' + vTxt : ''}`);
+      }
+    }
+    return;
+  }
 
   if (cmd === 'watch') {
     startWatcher(gameDir, {

@@ -1108,7 +1108,10 @@ async function profiler() {
 
 async function tools() {
   state.editing = true; // keep typed text when the page refreshes
-  const worldState = await api('/api/world/state').catch(() => null);
+  const [worldState, worldText] = await Promise.all([
+    api('/api/world/state').catch(() => null),
+    api('/api/world/text').catch(() => ({})),
+  ]);
 
   const message = el('input', { id: 'announce', type: 'text', maxlength: '300', placeholder: 'Server restarting in five minutes', autocomplete: 'off' });
   const announce = el('form', { class: 'card form' },
@@ -1138,6 +1141,19 @@ async function tools() {
         + (worldState.clockText ? ' · ' + worldState.clockText + ' (' + worldState.season + ' Day ' + worldState.dayOfSeason + ', Year ' + worldState.year + ', ' + worldState.phase + ')' : '')
         + ' · ' + worldState.worldTextCount + ' world_text key(s)',
     }),
+    el('div', { class: 'actions workbench-mb' },
+      [100, 600, 1200].map((n) => el('button', {
+        class: 'small',
+        text: 'Advance +' + n + ' ticks',
+        onclick: async () => {
+          try {
+            const res = await api('/api/world/advance-ticks', 'POST', { ticks: n });
+            banner(res.message, 'ok');
+            await tools();
+          } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
+        },
+      }))
+    ),
     Object.keys(worldState.flags || {}).length
       ? el('div', { class: 'actions' }, Object.entries(worldState.flags).map(([flagId, on]) =>
           el('button', {
@@ -1154,6 +1170,33 @@ async function tools() {
         ))
       : el('p', { class: 'muted', text: 'No worldFlags declared in game.json.' })
   ) : null;
+
+  const wtKey = el('input', { type: 'text', class: 'workbench-select', placeholder: 'key (e.g. ship:paid_day)' });
+  const wtVal = el('input', { type: 'text', placeholder: 'value (blank to delete)' });
+  const wtSetBtn = el('button', {
+    class: 'small primary',
+    text: 'Set / Delete',
+    onclick: async () => {
+      if (!wtKey.value.trim()) return;
+      try {
+        const res = await api('/api/world/text', 'PUT', { key: wtKey.value.trim(), value: wtVal.value });
+        banner(res.message, 'ok');
+        await tools();
+      } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
+    },
+  });
+  const wtCard = el('div', { class: 'card' },
+    el('h2', { text: 'Live world_text Browser & Editor (' + Object.keys(worldText || {}).length + ')' }),
+    el('div', { class: 'actions workbench-mb' }, wtKey, wtVal, wtSetBtn),
+    table(
+      ['Key', 'Value', ''],
+      Object.entries(worldText || {}).map(([k, v]) => [
+        k, v,
+        el('button', { class: 'small', text: 'Edit', onclick: () => { wtKey.value = k; wtVal.value = v; wtVal.focus(); } }),
+      ]),
+      'No world_text entries.'
+    )
+  );
 
   const ticketUser = el('input', { id: 'ticket-user', type: 'text', placeholder: 'Account username', autocomplete: 'off' });
   const ticketOut = el('pre', { class: 'workbench-pre', hidden: true });
@@ -1174,7 +1217,7 @@ async function tools() {
     } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
   });
 
-  render(worldCard, ticketForm, announce, reload);
+  render(worldCard, wtCard, ticketForm, announce, reload);
 }
 
 // ----- start

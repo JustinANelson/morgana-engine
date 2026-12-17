@@ -71,6 +71,8 @@ data class AdminTicket(val ticket: String, val username: String, val expiresInSe
 @Serializable data class WarpRequest(val name: String = "", val mapId: Int = 0, val x: Int = 0, val y: Int = 0)
 @Serializable data class GiveRequest(val name: String = "", val itemId: Int = 0, val amount: Int = 1)
 @Serializable data class WorldFlagRequest(val id: String = "", val value: Boolean = true)
+@Serializable data class WorldTextRequest(val key: String = "", val value: String = "")
+@Serializable data class AdvanceTicksRequest(val ticks: Int = 0)
 
 @Serializable
 data class AdminWorldState(

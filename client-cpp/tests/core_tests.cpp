@@ -2748,6 +2748,57 @@ static void testGamepadMapping() {
     assert(legacy.gamepadMapping.buttonFor(core::GamepadAction::ATTACK) == core::GamepadButton::WEST);
 }
 
+static void testMapEditorNewTools() {
+    world::MapDefinition m;
+    m.id = 1;
+    m.width = 6;
+    m.height = 6;
+    m.cells.resize(36);
+
+    editor::MapEditSession ed;
+    ed.load(m);
+
+    // WARP placement + removal + undo
+    ed.tool = editor::MapEditorTool::WARP;
+    ed.warpTargetMapId = 4;
+    ed.warpTargetX = 12;
+    ed.warpTargetY = 8;
+    assert(ed.apply(2, 3));
+    assert(ed.draft().cellAt(2, 3)->isWarp);
+    assert(ed.apply(2, 3, true));
+    assert(!ed.draft().cellAt(2, 3)->isWarp);
+    assert(ed.undo());
+    assert(ed.draft().cellAt(2, 3)->isWarp);
+
+    // NPC_SPAWN placement + removal
+    ed.tool = editor::MapEditorTool::NPC_SPAWN;
+    ed.npcSpawnId = 7;
+    assert(ed.apply(1, 1));
+    assert(ed.draft().extraFields["npcSpawns"].size() == 1);
+    assert(ed.apply(1, 1, true));
+    assert(ed.draft().extraFields["npcSpawns"].empty());
+
+    // copyRect / pasteAt / clearActiveLayer / fillBorderBlocked
+    ed.tool = editor::MapEditorTool::BRUSH;
+    ed.selectTile(2, 3, 4);
+    assert(ed.apply(1, 1));
+    assert(ed.copyRect(1, 1, 1, 1));
+    assert(ed.pasteAt(4, 4));
+    assert(ed.draft().cellAt(4, 4)->layers[0].has_value());
+    assert(ed.draft().cellAt(4, 4)->layers[0]->srcTileX == 3);
+    assert(ed.clearActiveLayer());
+    assert(!ed.draft().cellAt(4, 4)->layers[0].has_value());
+    assert(ed.fillBorderBlocked());
+    assert(ed.draft().cellAt(0, 0)->blocked);
+    assert(!ed.draft().cellAt(2, 2)->blocked);
+
+    // Layer visibility & solo
+    ed.layer = world::MapLayer::MASK_1;
+    ed.soloActiveLayer = true;
+    assert(!ed.isLayerVisible(world::MapLayer::GROUND));
+    assert(ed.isLayerVisible(world::MapLayer::MASK_1));
+}
+
 int main() {
     testWorldZoom();
     testTouchControlsLayout();
@@ -2779,6 +2830,7 @@ int main() {
     testItemStatParsing();
     testClientLogRotation();
     testMapEditSession();
+    testMapEditorNewTools();
     testEventEditSession();
     testContentFormSession();
     testSeamMotionAndAudioFeedback();

@@ -67,6 +67,16 @@ class AdminApiTest {
             return if (id == "bridge") AdminResult(true, "Set world flag '$id' to ${if (value) "ON" else "OFF"}.")
             else AdminResult(false, "Unknown world flag '$id'.")
         }
+        override fun worldText(prefix: String) = mapOf("ship:paid_day" to "3")
+        override fun setWorldText(key: String, value: String, actor: String): AdminResult {
+            calls += "worldText $key|$value|$actor"
+            return AdminResult(true, "Updated world_text '$key'.")
+        }
+        override fun advanceTicks(ticks: Int, actor: String): AdminResult {
+            calls += "advanceTicks $ticks|$actor"
+            return if (ticks in 1..5000) AdminResult(true, "Advanced $ticks ticks.")
+            else AdminResult(false, "ticks must be between 1 and 5000.")
+        }
     }
 
     private val token = "secret-token-1234567890"
@@ -300,5 +310,14 @@ class AdminApiTest {
 
         val badFlag = call("POST", "/api/world/flag", """{"id":"nope","value":true}""")
         assertEquals(400, badFlag.status)
+
+        assertEquals(200, call("GET", "/api/world/text").status)
+        assertTrue(call("GET", "/api/world/text").text().contains("ship:paid_day"))
+        assertEquals(200, call("PUT", "/api/world/text", """{"key":"k1","value":"v1"}""").status)
+        assertTrue("worldText k1|v1|web-admin" in backend.calls)
+
+        assertEquals(200, call("POST", "/api/world/advance-ticks", """{"ticks":100}""").status)
+        assertTrue("advanceTicks 100|web-admin" in backend.calls)
+        assertEquals(400, call("POST", "/api/world/advance-ticks", """{"ticks":0}""").status)
     }
 }

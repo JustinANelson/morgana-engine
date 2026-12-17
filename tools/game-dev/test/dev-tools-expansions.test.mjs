@@ -17,6 +17,11 @@ import { importLdtkWorld } from '../ldtk-import.mjs';
 import { checkI18nLocale, extractI18nStrings, writeI18nOutput } from '../i18n.mjs';
 import { planAsepriteExports } from '../aseprite-sync.mjs';
 import { inspectSaveData } from '../save-inspect.mjs';
+import { planMultiClientLaunches } from '../multi-client.mjs';
+import { findOrphanAssets, findReferences } from '../refs.mjs';
+import { simulateBalanceCurves } from '../balance-sim.mjs';
+import { decompileDialogue, parseDialogue } from '../dlg-compile.mjs';
+import { buildPatchManifest, diffPatchManifests } from '../patch-manifest.mjs';
 import { createGame } from '../create.mjs';
 
 function makeTempDir(prefix) {
@@ -275,6 +280,46 @@ test('i18n, aseprite-sync & save-inspect: extract/check strings, plan exports, a
     const info = inspectSaveData(saveA, { diffDir: saveB });
     assert.equal(info.accounts, 1);
     assert.deepEqual(info.diff.changed, ['accounts/a.json']);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('multi-client, refs, balance-sim, dialogue-decompile & patch-manifest', () => {
+  const plans = planMultiClientLaunches(2, { connect: '127.0.0.1:7102' });
+  assert.equal(plans.length, 2);
+  assert.equal(plans[1].username, 'CoopTester2');
+
+  const tmp = makeTempDir('morgana-top5-');
+  try {
+    const { gameDir } = createGame({ name: 'Top5 Test', genre: 'rpg', targetDir: path.join(tmp, 'g'), flat: true, agents: false });
+    const sim = simulateBalanceCurves(gameDir, { maxLevel: 5 });
+    assert.equal(sim.levels.length, 5);
+    assert.ok(sim.levels[4].xpRequired > sim.levels[0].xpRequired);
+
+    const refs = findReferences(gameDir, 'item', 1);
+    assert.ok(Array.isArray(refs.refs));
+    const orphans = findOrphanAssets(gameDir);
+    assert.ok(Array.isArray(orphans.orphans));
+
+    const origDlg = '@id 7\n@name Test\nHello there!\n* Ok\n  !give_xp 25\n';
+    const ev = parseDialogue(origDlg, 'test.dlg');
+    const dec = decompileDialogue(ev);
+    assert.match(dec, /@id 7/);
+    assert.match(dec, /!give_xp 25/);
+
+    const dirA = path.join(tmp, 'a');
+    const dirB = path.join(tmp, 'b');
+    fs.mkdirSync(dirA, { recursive: true });
+    fs.mkdirSync(dirB, { recursive: true });
+    fs.writeFileSync(path.join(dirA, 'f1.txt'), 'one');
+    fs.writeFileSync(path.join(dirB, 'f1.txt'), 'two');
+    fs.writeFileSync(path.join(dirB, 'f2.txt'), 'added');
+    const mA = buildPatchManifest(dirA);
+    const mB = buildPatchManifest(dirB);
+    const diff = diffPatchManifests(mA, mB);
+    assert.deepEqual(diff.changed, ['f1.txt']);
+    assert.deepEqual(diff.added, ['f2.txt']);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

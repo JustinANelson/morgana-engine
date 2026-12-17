@@ -52,6 +52,9 @@ class CoordinatorAdminBackend(private val coordinator: MorganaWorldCoordinator) 
 
     override fun worldState() = coordinator.adminWorldState()
     override fun setWorldFlag(id: String, value: Boolean, actor: String) = coordinator.adminSetWorldFlag(id, value, actor)
+    override fun worldText(prefix: String) = coordinator.adminWorldText(prefix)
+    override fun setWorldText(key: String, value: String, actor: String) = coordinator.adminSetWorldText(key, value, actor)
+    override fun advanceTicks(ticks: Int, actor: String) = coordinator.adminAdvanceTicks(ticks, actor)
 
     override fun schemaGet(name: String): String? {
         val normalized = name.lowercase().removeSuffix(".schema.json").removeSuffix(".json")

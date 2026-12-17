@@ -53,6 +53,13 @@ node tools/game-dev/cli.mjs i18n extract games/white-river --out build/strings.j
 node tools/game-dev/cli.mjs aseprite-sync art-src/ --game games/white-river --dry-run
 node tools/game-dev/cli.mjs save-inspect server-data
 
+# Multi-client co-op launcher, reference/orphan finder, balance curve sim, dialogue decompiler, patch manifest
+node tools/game-dev/cli.mjs multi-client --count 2 --admin http://127.0.0.1:7003 --data server-data --connect 127.0.0.1:7002
+node tools/game-dev/cli.mjs refs games/white-river --orphans
+node tools/game-dev/cli.mjs balance-sim games/white-river --max-level 10
+node tools/game-dev/cli.mjs dialogue-decompile games/white-river/data/events/event_001.json
+node tools/game-dev/cli.mjs patch-manifest build/export/white-river --out build/patch-manifest.json
+
 # Export a validated standalone game bundle (server-only, native client, or wasm)
 node tools/game-dev/cli.mjs export games/white-river --out build/export/white-river --target native --zip
 ```

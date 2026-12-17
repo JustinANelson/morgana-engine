@@ -7,6 +7,7 @@ import com.morgana.server.moderation.Sanction
 import com.morgana.server.moderation.SanctionKind
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.nio.charset.StandardCharsets
@@ -188,6 +189,18 @@ class AdminApi(
             "/api/world/flag" -> needs("POST") ?: run {
                 val r = parse(WorldFlagRequest.serializer(), body)
                 result(backend.setWorldFlag(r.id.trim(), r.value, ACTOR))
+            }
+            "/api/world/text" -> when (verb) {
+                "GET" -> ok(MapSerializer(String.serializer(), String.serializer()), backend.worldText(query["prefix"].orEmpty()))
+                "PUT" -> {
+                    val r = parse(WorldTextRequest.serializer(), body)
+                    result(backend.setWorldText(r.key.trim(), r.value, ACTOR))
+                }
+                else -> error(405, "Use GET or PUT for /api/world/text")
+            }
+            "/api/world/advance-ticks" -> needs("POST") ?: run {
+                val r = parse(AdvanceTicksRequest.serializer(), body)
+                result(backend.advanceTicks(r.ticks, ACTOR))
             }
             else -> when {
                 path.startsWith("/api/schemas/") -> {

@@ -111,6 +111,10 @@ bool MapEditSession::apply(int x, int y, bool secondary) {
             changed = toggleBlockAt(x, y, false);
         } else if (tool == MapEditorTool::LIGHT) {
             changed = editLightAt(x, y, true);
+        } else if (tool == MapEditorTool::WARP) {
+            changed = editWarpAt(x, y, true);
+        } else if (tool == MapEditorTool::NPC_SPAWN) {
+            changed = editNpcSpawnAt(x, y, true);
         } else if (tool != MapEditorTool::EYEDROPPER) {
             changed = eraseAt(x, y);
         }
@@ -137,6 +141,12 @@ bool MapEditSession::apply(int x, int y, bool secondary) {
                 break;
             case MapEditorTool::EVENT:
                 return false;
+            case MapEditorTool::WARP:
+                changed = editWarpAt(x, y, false);
+                break;
+            case MapEditorTool::NPC_SPAWN:
+                changed = editNpcSpawnAt(x, y, false);
+                break;
         }
     }
 
@@ -350,6 +360,134 @@ bool MapEditSession::editLightAt(int x, int y, bool remove) {
         lightFlicker
     });
     return true;
+}
+
+bool MapEditSession::editWarpAt(int x, int y, bool remove) {
+    auto* cell = draft_->cellAtMut(x, y);
+    if (!cell) return false;
+    auto& attrs = cell->attributes;
+    const std::size_t beforeSz = attrs.size();
+    attrs.erase(
+        std::remove_if(attrs.begin(), attrs.end(), [](const nlohmann::json& a) {
+            return a.is_object() && a.value("_type", "") == "warp";
+        }),
+        attrs.end()
+    );
+    if (remove) {
+        cell->isWarp = false;
+        return attrs.size() != beforeSz;
+    }
+    attrs.push_back(nlohmann::json{
+        {"_type", "warp"},
+        {"targetMapId", warpTargetMapId},
+        {"targetX", warpTargetX},
+        {"targetY", warpTargetY}
+    });
+    cell->isWarp = true;
+    return true;
+}
+
+bool MapEditSession::editNpcSpawnAt(int x, int y, bool remove) {
+    if (!draft_->extraFields.is_object()) {
+        draft_->extraFields = nlohmann::json::object();
+    }
+    auto& spawns = draft_->extraFields["npcSpawns"];
+    if (!spawns.is_array()) {
+        spawns = nlohmann::json::array();
+    }
+    bool removedAny = false;
+    for (auto it = spawns.begin(); it != spawns.end();) {
+        if (it->is_object() && it->value("x", -1) == x && it->value("y", -1) == y) {
+            it = spawns.erase(it);
+            removedAny = true;
+        } else {
+            ++it;
+        }
+    }
+    if (remove) return removedAny;
+    spawns.push_back(nlohmann::json{
+        {"npcId", npcSpawnId},
+        {"x", x},
+        {"y", y}
+    });
+    return true;
+}
+
+bool MapEditSession::copyRect(int x0, int y0, int x1, int y1) {
+    if (!draft_.has_value()) return false;
+    const int minX = std::max(0, std::min(x0, x1));
+    const int maxX = std::min(draft_->width - 1, std::max(x0, x1));
+    const int minY = std::max(0, std::min(y0, y1));
+    const int maxY = std::min(draft_->height - 1, std::max(y0, y1));
+    if (minX > maxX || minY > maxY) return false;
+
+    ClipboardStamp stamp;
+    stamp.width = maxX - minX + 1;
+    stamp.height = maxY - minY + 1;
+    stamp.tiles.reserve(static_cast<std::size_t>(stamp.width * stamp.height));
+    const int lIdx = static_cast<int>(layer);
+    for (int ty = minY; ty <= maxY; ++ty) {
+        for (int tx = minX; tx <= maxX; ++tx) {
+            const auto* cell = draft_->cellAt(tx, ty);
+            stamp.tiles.push_back(cell ? cell->layers[static_cast<std::size_t>(lIdx)] : std::nullopt);
+        }
+    }
+    clipboard = std::move(stamp);
+    return true;
+}
+
+bool MapEditSession::pasteAt(int x, int y) {
+    if (!draft_.has_value() || !clipboard.has_value() || clipboard->width <= 0 || clipboard->height <= 0) return false;
+    const world::MapDefinition before = *draft_;
+    const int lIdx = static_cast<int>(layer);
+    bool changed = false;
+    for (int dy = 0; dy < clipboard->height; ++dy) {
+        for (int dx = 0; dx < clipboard->width; ++dx) {
+            auto* cell = draft_->cellAtMut(x + dx, y + dy);
+            if (!cell) continue;
+            const auto& src = clipboard->tiles[static_cast<std::size_t>(dy * clipboard->width + dx)];
+            if (cell->layers[static_cast<std::size_t>(lIdx)] != src) {
+                cell->layers[static_cast<std::size_t>(lIdx)] = src;
+                changed = true;
+            }
+        }
+    }
+    if (changed) recordHistory(before);
+    return changed;
+}
+
+bool MapEditSession::clearActiveLayer() {
+    if (!draft_.has_value()) return false;
+    const world::MapDefinition before = *draft_;
+    const int lIdx = static_cast<int>(layer);
+    bool changed = false;
+    for (auto& cell : draft_->cells) {
+        if (cell.layers[static_cast<std::size_t>(lIdx)].has_value()) {
+            cell.layers[static_cast<std::size_t>(lIdx)].reset();
+            changed = true;
+        }
+    }
+    if (changed) recordHistory(before);
+    return changed;
+}
+
+bool MapEditSession::fillBorderBlocked() {
+    if (!draft_.has_value() || draft_->width <= 0 || draft_->height <= 0) return false;
+    const world::MapDefinition before = *draft_;
+    bool changed = false;
+    for (int y = 0; y < draft_->height; ++y) {
+        for (int x = 0; x < draft_->width; ++x) {
+            if (x == 0 || y == 0 || x == draft_->width - 1 || y == draft_->height - 1) {
+                if (auto* cell = draft_->cellAtMut(x, y)) {
+                    if (world::setCellBlockedAttribute(*cell, true)) {
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    if (changed) recordHistory(before);
+    return changed;
 }
 
 } // namespace morgana::editor

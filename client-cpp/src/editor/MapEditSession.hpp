@@ -2,9 +2,11 @@
 
 #include "world/MapData.hpp"
 
+#include <array>
 #include <deque>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace morgana::editor {
 
@@ -16,7 +18,15 @@ enum class MapEditorTool {
     RECTANGLE,
     BLOCK_ATTR,
     LIGHT,
-    EVENT
+    EVENT,
+    WARP,
+    NPC_SPAWN
+};
+
+struct ClipboardStamp {
+    int width = 0;
+    int height = 0;
+    std::vector<std::optional<world::TileRef>> tiles;
 };
 
 /**
@@ -44,6 +54,19 @@ public:
     float lightIntensity = 0.85f;
     std::string lightColorHex = "#FFCC77";
     bool lightFlicker = true;
+
+    int warpTargetMapId = 1;
+    int warpTargetX = 0;
+    int warpTargetY = 0;
+    int npcSpawnId = 1;
+
+    std::array<bool, 5> layerVisible = {true, true, true, true, true};
+    bool soloActiveLayer = false;
+    bool isLayerVisible(world::MapLayer l) const {
+        return soloActiveLayer ? (l == layer) : layerVisible[static_cast<std::size_t>(l)];
+    }
+
+    std::optional<ClipboardStamp> clipboard;
 
     void load(const world::MapDefinition& map);
     void markSaved();
@@ -76,6 +99,11 @@ public:
     int rectAnchorY() const { return rectAnchorY_; }
     bool fillRect(int x0, int y0, int x1, int y1, bool erase = false);
 
+    bool copyRect(int x0, int y0, int x1, int y1);
+    bool pasteAt(int x, int y);
+    bool clearActiveLayer();
+    bool fillBorderBlocked();
+
 private:
     bool paintAt(int x, int y);
     bool eraseAt(int x, int y);
@@ -83,6 +111,8 @@ private:
     void pickAt(int x, int y);
     bool toggleBlockAt(int x, int y, bool setBlocked);
     bool editLightAt(int x, int y, bool remove);
+    bool editWarpAt(int x, int y, bool remove);
+    bool editNpcSpawnAt(int x, int y, bool remove);
     void recordHistory(const world::MapDefinition& before);
 
     std::optional<world::MapDefinition> draft_;

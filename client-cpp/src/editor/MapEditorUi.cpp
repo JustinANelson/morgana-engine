@@ -111,7 +111,7 @@ EditorActions MapEditorUi::renderPanels(
     if (ImGui::Begin(tbTitle.c_str())) {
         ImGui::Text("Tool:");
         struct ToolDef { MapEditorTool t; const char* lbl; };
-        constexpr ToolDef kTools[8] = {
+        constexpr ToolDef kTools[10] = {
             {MapEditorTool::BRUSH, "Brush"},
             {MapEditorTool::ERASER, "Eraser"},
             {MapEditorTool::FLOOD_FILL, "Fill"},
@@ -119,9 +119,11 @@ EditorActions MapEditorUi::renderPanels(
             {MapEditorTool::RECTANGLE, "Rect"},
             {MapEditorTool::BLOCK_ATTR, "Block"},
             {MapEditorTool::LIGHT, "Light"},
-            {MapEditorTool::EVENT, "Event"}
+            {MapEditorTool::EVENT, "Event"},
+            {MapEditorTool::WARP, "Warp"},
+            {MapEditorTool::NPC_SPAWN, "NPC"}
         };
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < 10; ++i) {
             if (i % 4 != 0) ImGui::SameLine();
             const bool active = (session.tool == kTools[i].t);
             if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.68f, 0.52f, 0.22f, 1.0f));
@@ -149,6 +151,43 @@ EditorActions MapEditorUi::renderPanels(
         ImGui::Checkbox("Grid", &session.showGrid);
         ImGui::SameLine();
         ImGui::Checkbox("Blocks", &session.showBlocks);
+        ImGui::SameLine();
+        ImGui::Checkbox("Solo", &session.soloActiveLayer);
+
+        constexpr const char* kVis[5] = {"G", "M1", "M2", "F1", "F2"};
+        for (int i = 0; i < 5; ++i) {
+            if (i > 0) ImGui::SameLine();
+            ImGui::Checkbox(kVis[i], &session.layerVisible[static_cast<std::size_t>(i)]);
+        }
+
+        if (session.tool == MapEditorTool::WARP) {
+            ImGui::Separator();
+            ImGui::Text("Warp Brush (Right-click removes):");
+            ImGui::InputInt("Target Map", &session.warpTargetMapId);
+            ImGui::InputInt("Target X", &session.warpTargetX);
+            ImGui::InputInt("Target Y", &session.warpTargetY);
+        } else if (session.tool == MapEditorTool::NPC_SPAWN) {
+            ImGui::Separator();
+            ImGui::Text("NPC Spawn (Right-click removes):");
+            ImGui::InputInt("NPC ID", &session.npcSpawnId);
+            if (!catalog.npcs.empty()) {
+                std::string preview = "#" + std::to_string(session.npcSpawnId);
+                if (auto it = catalog.npcs.find(session.npcSpawnId); it != catalog.npcs.end()) {
+                    preview = "#" + std::to_string(it->first) + " " + it->second.name;
+                }
+                if (ImGui::BeginCombo("Pick NPC", preview.c_str())) {
+                    for (const auto& [nid, npc] : catalog.npcs) {
+                        const bool sel = (nid == session.npcSpawnId);
+                        const std::string lbl = "#" + std::to_string(nid) + " " + npc.name;
+                        if (ImGui::Selectable(lbl.c_str(), sel)) {
+                            session.npcSpawnId = nid;
+                        }
+                        if (sel) ImGui::SetItemDefaultFocus();
+                    }
+                    ImGui::EndCombo();
+                }
+            }
+        }
 
         if (session.tool == MapEditorTool::LIGHT) {
             ImGui::Separator();
@@ -175,6 +214,20 @@ EditorActions MapEditorUi::renderPanels(
             if (session.redo()) actions.draftModified = true;
         }
         ImGui::EndDisabled();
+
+        if (ImGui::Button("Clear Layer")) {
+            if (session.clearActiveLayer()) actions.draftModified = true;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Block Border")) {
+            if (session.fillBorderBlocked()) actions.draftModified = true;
+        }
+        if (session.clipboard.has_value()) {
+            ImGui::SameLine();
+            if (ImGui::Button("Paste Stamp")) {
+                if (session.pasteAt(0, 0)) actions.draftModified = true;
+            }
+        }
 
         ImGui::Separator();
         ImGui::BeginDisabled(!online);

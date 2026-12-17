@@ -383,3 +383,88 @@ export function compileDialoguePath(inputPath, outDir, opts = {}) {
 
   return { outDir: absOut, compiled, skipped };
 }
+
+const REV_CMP = {
+  EQUAL: '==',
+  NOT_EQUAL: '!=',
+  AT_LEAST: '>=',
+  AT_MOST: '<=',
+  GREATER: '>',
+  LESS: '<',
+};
+
+function formatCondition(c) {
+  if (!c || !c.type) return 'switch unknown true';
+  switch (c.type) {
+    case 'QUEST': return `quest ${c.targetId} ${c.quest || 'COMPLETED'}`;
+    case 'SWITCH': return `switch ${c.key} ${c.value ? 'true' : 'false'} ${c.scope || 'PLAYER'}`;
+    case 'HAS_ITEM': return `has_item ${c.targetId} ${c.value ?? 1}`;
+    case 'VARIABLE': return `var ${c.key} ${REV_CMP[c.comparison] || '>='} ${c.value ?? 0} ${c.scope || 'PLAYER'}`;
+    case 'LEVEL': return `level ${REV_CMP[c.comparison] || '>='} ${c.value ?? 1}`;
+    case 'CHANCE': return `chance ${c.value ?? 50}`;
+    default: return `switch ${c.key || 'unknown'} true`;
+  }
+}
+
+function decompileCommands(cmds, indent, lines) {
+  const pad = ' '.repeat(indent);
+  for (const cmd of cmds || []) {
+    if (!cmd || typeof cmd !== 'object') continue;
+    switch (cmd._type) {
+      case 'dialogue': {
+        const sp = cmd.speakerName || 'NPC';
+        lines.push(`${pad}${sp}: ${cmd.text || ''}`);
+        for (const ch of cmd.choices || []) {
+          lines.push(`${pad}* ${ch.label || 'Continue'}`);
+          decompileCommands(ch.commands, indent + 2, lines);
+        }
+        break;
+      }
+      case 'if':
+        lines.push(`${pad}? ${formatCondition(cmd.condition)}`);
+        decompileCommands(cmd.then, indent + 2, lines);
+        if (Array.isArray(cmd.otherwise) && cmd.otherwise.length > 0) {
+          lines.push(`${pad}:else`);
+          decompileCommands(cmd.otherwise, indent + 2, lines);
+        }
+        lines.push(`${pad}:end`);
+        break;
+      case 'start_quest': lines.push(`${pad}!start_quest ${cmd.questId}`); break;
+      case 'complete_quest': lines.push(`${pad}!complete_quest ${cmd.questId}`); break;
+      case 'give_item': lines.push(`${pad}!give_item ${cmd.itemId} ${cmd.amount ?? 1}`); break;
+      case 'take_item': lines.push(`${pad}!take_item ${cmd.itemId} ${cmd.amount ?? 1}`); break;
+      case 'give_xp': lines.push(`${pad}!give_xp ${cmd.amount}`); break;
+      case 'set_switch': lines.push(`${pad}!set_switch ${cmd.switchId} ${cmd.value ? 'true' : 'false'} ${cmd.scope || 'PLAYER'}`); break;
+      case 'set_variable': lines.push(`${pad}!set_variable ${cmd.variableId} ${cmd.value} ${cmd.scope || 'PLAYER'}`); break;
+      case 'add_variable': lines.push(`${pad}!add_variable ${cmd.variableId} ${cmd.delta} ${cmd.scope || 'PLAYER'}`); break;
+      case 'open_shop': lines.push(`${pad}!open_shop ${cmd.shopId}`); break;
+      case 'open_bank': lines.push(`${pad}!open_bank`); break;
+      case 'heal_player': lines.push(`${pad}!heal`); break;
+      case 'warp_player': lines.push(`${pad}!warp ${cmd.mapId} ${cmd.tileX} ${cmd.tileY}`); break;
+      case 'message': lines.push(`${pad}!message ${cmd.text || ''}`); break;
+      case 'kotlin_hook': lines.push(`${pad}!hook ${cmd.hookId}`); break;
+      case 'stop': lines.push(`${pad}!stop`); break;
+      default: break;
+    }
+  }
+}
+
+/**
+ * Decompiles a schema v2 `EventDefinition` JSON object back into `.dlg` script text.
+ */
+export function decompileDialogue(eventDoc) {
+  const page = eventDoc?.pages?.[0] || {};
+  const lines = [
+    `@id ${eventDoc?.id ?? 1}`,
+    `@name ${eventDoc?.name || 'Event'}`,
+    `@mapId ${eventDoc?.mapId ?? 0}`,
+    `@tileX ${eventDoc?.tileX ?? 0}`,
+    `@tileY ${eventDoc?.tileY ?? 0}`,
+    `@trigger ${page.trigger || 'ACTION_INTERACT'}`,
+    `@spriteId ${page.spriteId ?? 0}`,
+    '',
+    '== start ==',
+  ];
+  decompileCommands(page.commands || [], 0, lines);
+  return lines.join('\n') + '\n';
+}

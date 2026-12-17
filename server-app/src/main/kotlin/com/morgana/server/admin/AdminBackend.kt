@@ -61,4 +61,7 @@ interface AdminBackend {
 
     fun worldState(): AdminWorldState = AdminWorldState(0L)
     fun setWorldFlag(id: String, value: Boolean, actor: String): AdminResult = AdminResult(false, "World flags are not supported.")
+    fun worldText(prefix: String = ""): Map<String, String> = emptyMap()
+    fun setWorldText(key: String, value: String, actor: String): AdminResult = AdminResult(false, "World text editing is not supported.")
+    fun advanceTicks(ticks: Int, actor: String): AdminResult = AdminResult(false, "Clock advance is not supported.")
 }
