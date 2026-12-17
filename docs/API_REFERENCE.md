@@ -386,8 +386,8 @@ Other registrations that already took part in the engine before plugins: `regist
 
 ### World Query Functions
 
-- `world.get_player(characterId)`: Returns snapshot table `{ id, name, map_id, tile_x, tile_y, vitals, stats, level, variables }` or `nil`.
-- `world.get_npc(mapId, instanceId)`: Returns snapshot table `{ id, npc_id, name, tile_x, tile_y, vitals }` or `nil`.
+- `world.get_player(characterId)`: Returns snapshot table `{ id, name, map_id, x, y, vitals, stats, level, variables }` (`x`/`y` are tiles) or `nil`.
+- `world.get_npc(mapId, instanceId)`: Returns snapshot table `{ instance_id, npc_id, name, map_id, x, y, direction, is_alive, vitals }` (`x`/`y` are tiles) or `nil`.
 - `world.get_map(mapId)`: Returns snapshot table `{ id, name, width, height, moral, template_id, instance_tick }` or `nil`. For a copy of an instanced map (a dungeon, a generated floor) `template_id` is the map it was copied from and `instance_tick` the tick the copy was made, so a new copy on the same map id (a new run, a fresh layout) can be told apart; both are 0 for other maps.
 - `world.get_entities_in_range(mapId, x, y, [radius])`: Returns an array of nearby player/NPC entity tables within `radius` tiles (default `5`).
 - `world.equipped_gear(playerId)`: Returns a table of equipped gear slots and upgrade levels for `playerId`, or `nil`.

@@ -59,7 +59,7 @@ Characters choose SAFE, PvE or PvP (`/stance`); only two PvP-stance characters c
 
 ## World objects (`worldObjects`, optional)
 `"worldObjects": { "maxPerMap": 20000, "kinds": [ { "id": "wall", "name": "Wall", "blocksMovement": true, "maxHp": 100, "tags": ["wall"] } ] }`.
-The kinds of thing that can be placed in the world and stay there (walls, chests, totems, signs), used by the `worldState` system: [world state](/systems/world_state.md). Per kind: `id` (`a-z 0-9 _`, unique), `name`, `blocksMovement` (default true), `maxHp` (default 100), `tags`, and `spriteTilesetId`/`spriteTileX`/`spriteTileY` for the future renderer. An item places one when its `placesObject` names the kind. Validation: ids, duplicates, `maxHp` 1..10,000,000, `maxPerMap` 1..500,000.
+The kinds of thing that can be placed in the world and stay there (walls, chests, totems, signs), used by the `worldState` system: [world state](/systems/world_state.md). Per kind: `id` (`a-z 0-9 _`, unique), `name`, `blocksMovement` (default true), `maxHp` (default 100), `tags`, `spriteTilesetId`/`spriteTileX`/`spriteTileY` (the sprite clients draw), and `looks` (up to 16 extra sprites, each an `id` and a tile, that an object's data picks with `look` and `lookAt`, see [world state](/systems/world_state.md)). An item places one when its `placesObject` names the kind. Validation: ids, duplicates, `maxHp` 1..10,000,000, `maxPerMap` 1..500,000.
 
 ## Class passives (`classPassives`, optional)
 `"classPassives": { "1": { "vitalMaxPercent": { "hp": 5 }, "armorPercent": 5 }, "5": { "damagePercent": 5, "moveSpeedPercent": 5 } }`.

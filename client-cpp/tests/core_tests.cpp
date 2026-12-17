@@ -2513,6 +2513,29 @@ static void testWorldObjectSprites() {
     world::WorldObjectSprites none;
     assert(none.lookOf(soil, 150).layers.empty());
 
+    // Looks: a kind's extra sprites, picked by the object's data (`look`, then `lookAt` from a tick on).
+    const auto lookDef = nlohmann::json::parse(R"({
+        "worldObjects": {"kinds": [{"id": "jar", "spriteTilesetId": 7, "spriteTileX": 0, "spriteTileY": 0,
+            "looks": [{"id": "working", "spriteTilesetId": 7, "spriteTileX": 1}, {"id": "ready", "spriteTilesetId": 7, "spriteTileX": 2},
+                      {"id": "hidden", "spriteTilesetId": 0}]}]}
+    })");
+    world::WorldObjectSprites lookSprites;
+    lookSprites.load(lookDef);
+    protocol::WorldObject jar;
+    jar.kind = "jar";
+    assert(lookSprites.lookOf(jar, 0).layers.at(0).srcTileX == 0 && "no look data: the kind's sprite");
+    jar.data["look"] = "working";
+    jar.data["lookAt"] = "500:ready";
+    assert(world::WorldObjectSprites::lookIdAt(jar.data, 499) == "working");
+    assert(world::WorldObjectSprites::lookIdAt(jar.data, 500) == "ready");
+    assert(lookSprites.lookOf(jar, 100).layers.at(0).srcTileX == 1);
+    assert(lookSprites.lookOf(jar, 900).layers.at(0).srcTileX == 2 && "switches on time with no packet");
+    jar.data["lookAt"] = "900:hidden, 300:ready,bad,:x";
+    assert(world::WorldObjectSprites::lookIdAt(jar.data, 400) == "ready" && "entries need not be in order; malformed ones are skipped");
+    assert(lookSprites.lookOf(jar, 950).layers.empty() && "a look with no sprite draws the box");
+    jar.data["look"] = "unknown";
+    jar.data.erase("lookAt");
+    assert(lookSprites.lookOf(jar, 0).layers.at(0).srcTileX == 0 && "an unknown look keeps the kind's sprite");
     // Claim borders: territory.claimKinds resolves radius by level (1-based, clamped).
     const auto claimDef = nlohmann::json::parse(R"({
         "territory": {

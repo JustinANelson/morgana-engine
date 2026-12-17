@@ -58,6 +58,13 @@ public:
     /** The stage index of a crop whose data is [data] at [tick] (the last stage start at or before it). */
     static int stageAt(const std::map<std::string, std::string>& data, long long tick);
 
+    /**
+     * The look id an object with [data] shows at [tick] (the kind's `looks`): the `lookAt` entry (`"<tick>:<id>,..."`)
+     * with the latest tick at or before [tick], else `look`, else blank (the kind's own sprite). Same rule as the server's
+     * `WorldObjectKind.lookIdAt`.
+     */
+    static std::string lookIdAt(const std::map<std::string, std::string>& data, long long tick);
+
     /** Claim radius in tiles for [obj] if its kind is in `territory.claimKinds` (0 otherwise). */
     int claimRadiusOf(const protocol::WorldObject& obj) const;
 
@@ -67,6 +74,8 @@ private:
         std::optional<TileRef> withered;
     };
     std::unordered_map<std::string, TileRef> kindSprites_;
+    /** Per kind, its `looks` by id; an empty optional is a look with no sprite (the placeholder box). */
+    std::unordered_map<std::string, std::unordered_map<std::string, std::optional<TileRef>>> kindLooks_;
     std::string soilKind_;
     std::unordered_map<std::string, Crop> crops_;
     std::unordered_map<std::string, std::vector<int>> claimRadii_;

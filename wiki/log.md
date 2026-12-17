@@ -2,6 +2,11 @@
 
 ## 2026-12-16
 
+* **Feature** - **World object looks: sprites an object's data picks** ([world state](/systems/world_state.md)) (`core-domain`, `client-cpp`):
+  * `worldObjects.kinds[].looks` declares up to 16 extra sprites for a kind (`WorldObjectKindLook`: `id` and a tile). An object's data names one with `look`, and `lookAt` (`"<tick>:<look id>,..."`) switches to a look from a world tick on, so a machine a script loads can show "working" and then "ready" on every client at the right moment with no further packet. A blank or unknown id keeps the kind's sprite.
+  * `WorldObjectKind.lookIdAt` (server) and `WorldObjectSprites::lookIdAt` (C++ client) apply the same rule: the latest due `lookAt` entry, else `look`; malformed entries are skipped. Validation: look ids, duplicates, at most 16, tiles 0 or more. `game.schema.json` regenerated. Tests: `WorldObjectLooksTest`, `core_tests` (`testWorldObjectSprites`).
+  * Docs: `docs/API_REFERENCE.md` gave the position fields of `world.get_player` and `world.get_npc` as `tile_x`/`tile_y`; they are `x`/`y` (tiles), as every script uses them.
+
 * **Fix** - **Script validation catches string patterns the sandbox refuses** ([scripting](/systems/scripting.md)) (`script-luak`):
   * `validateScripts` now reports, with file and line, a pattern given as a string literal to `string.find`/`match`/`gmatch`/`gsub` or the `s:match(...)` method form that is over the sandbox's limits (more than 3 quantifiers, or longer than 256 characters). Before, such scripts validated clean and failed only in play as a `Script failure` WARN.
   * The limits and the counting moved to `LuaPatternLimits`, used by both the run-time wrapper in `LuakSandbox` and the new static `LuaPatternLiteralCheck`, so the two cannot drift. Patterns built at run time stay unchecked statically. Documented in `docs/API_REFERENCE.md`. Test: `LuaPatternLimitsTest`.

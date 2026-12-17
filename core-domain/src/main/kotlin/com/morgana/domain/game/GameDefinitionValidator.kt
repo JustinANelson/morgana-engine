@@ -674,6 +674,13 @@ object GameDefinitionValidator {
                 if (value !in 1..WorldObjectKind.MAX_DAMAGE_PERCENT) error("$at/$field", "must be 1 to ${WorldObjectKind.MAX_DAMAGE_PERCENT} (got $value)")
             }
             if (k.tags.size > 16 || k.tags.any { it.isBlank() || it.length > 24 }) error("$at/tags", "at most 16 tags of 1 to 24 characters")
+            if (k.looks.size > WorldObjectKind.MAX_LOOKS) error("$at/looks", "has ${k.looks.size} looks; the limit is ${WorldObjectKind.MAX_LOOKS}")
+            k.looks.forEachIndexed { j, look ->
+                val lookAt = "$at/looks/$j"
+                if (!WorldObjectKind.ID_PATTERN.matches(look.id)) error("$lookAt/id", "must be 1 to 32 characters: lower-case letters, digits or _")
+                if (k.looks.indexOfFirst { it.id == look.id } != j) error("$lookAt/id", "look id '${look.id}' is used twice in kind '${k.id}'")
+                if (look.spriteTilesetId < 0 || look.spriteTileX < 0 || look.spriteTileY < 0) error(lookAt, "the tileset and tile must be 0 or more")
+            }
         }
     }
 

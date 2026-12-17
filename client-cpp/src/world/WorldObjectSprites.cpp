@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 #include <sstream>
 
 namespace morgana::world {
@@ -36,6 +37,7 @@ std::optional<long long> longOf(const std::map<std::string, std::string>& data, 
 
 void WorldObjectSprites::load(const nlohmann::json& def) {
     kindSprites_.clear();
+    kindLooks_.clear();
     crops_.clear();
     soilKind_.clear();
     claimRadii_.clear();
@@ -46,6 +48,13 @@ void WorldObjectSprites::load(const nlohmann::json& def) {
             if (!k.is_object()) continue;
             if (auto t = tileOf(intField(k, "spriteTilesetId"), intField(k, "spriteTileX"), intField(k, "spriteTileY"))) {
                 kindSprites_[k.value("id", "")] = *t;
+            }
+            if (k.contains("looks") && k["looks"].is_array()) {
+                auto& looks = kindLooks_[k.value("id", "")];
+                for (const auto& l : k["looks"]) {
+                    if (!l.is_object() || !l.contains("id") || !l["id"].is_string()) continue;
+                    looks[l["id"].get<std::string>()] = tileOf(intField(l, "spriteTilesetId"), intField(l, "spriteTileX"), intField(l, "spriteTileY"));
+                }
             }
         }
     }
@@ -106,9 +115,44 @@ int WorldObjectSprites::stageAt(const std::map<std::string, std::string>& data, 
     return stage;
 }
 
+std::string WorldObjectSprites::lookIdAt(const std::map<std::string, std::string>& data, long long tick) {
+    std::string id;
+    if (const auto it = data.find("look"); it != data.end()) id = it->second;
+    const auto it = data.find("lookAt");
+    if (it == data.end()) return id;
+    long long best = std::numeric_limits<long long>::min();
+    std::stringstream ss(it->second);
+    std::string part;
+    while (std::getline(ss, part, ',')) {
+        const auto colon = part.find(':');
+        if (colon == std::string::npos || colon == 0) continue;
+        char* end = nullptr;
+        const long long at = std::strtoll(part.c_str(), &end, 10);
+        if (end == part.c_str()) continue;
+        while (end < part.c_str() + colon && *end == ' ') ++end;
+        if (end != part.c_str() + colon) continue;
+        if (at <= tick && at >= best) {
+            best = at;
+            std::string named = part.substr(colon + 1);
+            const auto first = named.find_first_not_of(' ');
+            const auto last = named.find_last_not_of(' ');
+            id = first == std::string::npos ? std::string() : named.substr(first, last - first + 1);
+        }
+    }
+    return id;
+}
+
 WorldObjectLook WorldObjectSprites::lookOf(const protocol::WorldObject& obj, long long tick) const {
     WorldObjectLook look;
-    if (const auto k = kindSprites_.find(obj.kind); k != kindSprites_.end()) look.layers.push_back(k->second);
+    std::optional<TileRef> base;
+    if (const auto k = kindSprites_.find(obj.kind); k != kindSprites_.end()) base = k->second;
+    if (const auto kl = kindLooks_.find(obj.kind); kl != kindLooks_.end()) {
+        const std::string id = lookIdAt(obj.data, tick);
+        if (!id.empty()) {
+            if (const auto l = kl->second.find(id); l != kl->second.end()) base = l->second;
+        }
+    }
+    if (base) look.layers.push_back(*base);
     if (soilKind_.empty() || obj.kind != soilKind_) return look;
 
     if (const auto watered = longOf(obj.data, "wateredUntil")) look.watered = *watered > tick;

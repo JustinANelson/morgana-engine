@@ -24,20 +24,63 @@ data class WorldObjectKind(
     val siegeDamagePercent: Int = 100,
     /** Free labels a system or script can test (`wall`, `storage`, `claim`). */
     val tags: List<String> = emptyList(),
-    /** The tileset the client draws it from (0 = the game's first), and the tile in it. Rendering is not built yet; kept so content can be authored now. */
+    /** The tileset the client draws it from and the tile in it; 0 draws no sprite (the client shows a placeholder box). */
     val spriteTilesetId: Int = 0,
     val spriteTileX: Int = 0,
-    val spriteTileY: Int = 0
+    val spriteTileY: Int = 0,
+    /**
+     * Other sprites one of these can show, picked by its data: `look` names the look it shows now, and `lookAt`
+     * (`"<tick>:<look id>,..."`) the look it shows from a world tick on, so a script can say "working until tick T, then
+     * ready" once and clients switch the sprite on time without another packet. A blank or unknown id shows the kind's own
+     * sprite. Clients draw them; the server only keeps the data.
+     */
+    val looks: List<WorldObjectKindLook> = emptyList()
 ) {
     val displayName: String get() = name.ifBlank { id }
+
+    fun look(id: String): WorldObjectKindLook? = looks.firstOrNull { it.id == id }
 
     companion object {
         const val DEFAULT_MAX_HP = 100
         const val MAX_HP = 10_000_000
         const val MAX_DAMAGE_PERCENT = 1000
+        const val MAX_LOOKS = 16
+        /** The object data key naming the look shown now. */
+        const val LOOK_KEY = "look"
+        /** The object data key listing looks that start at a world tick: `"<tick>:<look id>,..."`. */
+        const val LOOK_AT_KEY = "lookAt"
         val ID_PATTERN = Regex("[a-z0-9_]{1,32}")
+
+        /**
+         * The look id an object with [data] shows at world tick [tick]: the `lookAt` entry with the latest tick at or before
+         * [tick], else `look`, else blank (the kind's own sprite). Malformed `lookAt` entries are skipped. Clients do the same.
+         */
+        fun lookIdAt(data: Map<String, String>, tick: Long): String {
+            var id = data[LOOK_KEY].orEmpty()
+            var best = Long.MIN_VALUE
+            for (part in data[LOOK_AT_KEY].orEmpty().split(',')) {
+                val colon = part.indexOf(':')
+                if (colon <= 0) continue
+                val at = part.substring(0, colon).trim().toLongOrNull() ?: continue
+                if (at <= tick && at >= best) {
+                    best = at
+                    id = part.substring(colon + 1).trim()
+                }
+            }
+            return id
+        }
     }
 }
+
+/** One extra sprite a [WorldObjectKind] can show (`looks`): an id the object's data names, and the tile to draw (tileset 0 = none). */
+@Serializable
+data class WorldObjectKindLook(
+    /** Lower-case letters, digits and `_`, 1 to 32 characters; unique in its kind. */
+    val id: String,
+    val spriteTilesetId: Int = 0,
+    val spriteTileX: Int = 0,
+    val spriteTileY: Int = 0
+)
 
 /** The `worldObjects` section of `game.json`: the kinds of thing that can be placed, and how many a map may hold. */
 @Serializable

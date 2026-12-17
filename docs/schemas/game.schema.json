@@ -2878,6 +2878,33 @@
                 },
                 "spriteTileY": {
                     "type": "integer"
+                },
+                "looks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.WorldObjectKindLook"
+                    }
+                }
+            },
+            "required": [
+                "id"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.WorldObjectKindLook": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "spriteTilesetId": {
+                    "type": "integer"
+                },
+                "spriteTileX": {
+                    "type": "integer"
+                },
+                "spriteTileY": {
+                    "type": "integer"
                 }
             },
             "required": [
