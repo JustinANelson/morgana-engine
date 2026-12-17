@@ -2807,6 +2807,16 @@ static void testEventTemplatesAndDuplicate() {
     assert(ev.draft()["pages"][0]["commands"][0]["choices"][0]["commands"][0]["shopId"] == 4);
     assert(ev.applyTemplate(editor::EventTemplateKind::QUEST_GIVER, 9));
     assert(ev.draft()["pages"][0]["commands"].size() == 3);
+    assert(ev.validate().empty());
+
+    // Invalid jump_to_label + open_shop(0) should be flagged by validate()
+    assert(ev.addCommand({}, {{"pkt", "jump_to_label"}, {"name", "missing_lbl"}}));
+    assert(ev.addCommand({}, {{"pkt", "open_shop"}, {"shopId", 0}}));
+    const auto issues = ev.validate();
+    assert(issues.size() >= 2);
+
+    assert(ev.undo());
+    assert(ev.undo());
     assert(ev.undo());
     assert(ev.draft()["pages"][0]["commands"].size() == 1);
 }

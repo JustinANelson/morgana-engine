@@ -105,6 +105,9 @@ public:
     /** Replaces the active page's commands with a no-code starter template (undoable). */
     bool applyTemplate(EventTemplateKind kind, int refId = 1);
 
+    /** Returns human-readable validation issues (empty when the event is valid). */
+    std::vector<std::string> validate() const;
+
     // Wire & disk serialization
     nlohmann::json buildSavePacket() const;
     nlohmann::json buildTestPacket() const;

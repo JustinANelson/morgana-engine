@@ -100,10 +100,15 @@ EditorActions MapEditorUi::renderPanels(
     ImGui::NewFrame();
 
     auto& map = session.draftMut();
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    const float dispW = std::max(960.0f, disp.x);
+    const float dispH = std::max(600.0f, disp.y);
+    const ImGuiCond layoutCond = resetLayoutPending_ ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+    const float toolbarH = std::clamp(dispH * 0.54f, 360.0f, 470.0f);
 
     // 1. Map Editor Toolbar
-    ImGui::SetNextWindowPos(ImVec2(14.0f, 52.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(276.0f, 340.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(12.0f, 48.0f), layoutCond);
+    ImGui::SetNextWindowSize(ImVec2(296.0f, toolbarH), layoutCond);
     std::string tbTitle = "Map Editor - " + (map.name.empty() ? ("Map " + std::to_string(map.id)) : map.name);
     if (session.isDirty()) tbTitle += " *";
     tbTitle += "###MapEditorToolbar";
@@ -252,16 +257,19 @@ EditorActions MapEditorUi::renderPanels(
         }
         ImGui::SameLine();
         if (ImGui::Button("Close (F1)")) actions.closeEditor = true;
+        ImGui::SameLine();
+        if (ImGui::Button("Reset Layout")) resetLayoutPending_ = true;
     }
     ImGui::End();
 
     // 2. Tileset Picker
-    ImGui::SetNextWindowPos(ImVec2(14.0f, 402.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(320.0f, 300.0f), ImGuiCond_FirstUseEver);
+    const float tsTop = 48.0f + toolbarH + 8.0f;
+    ImGui::SetNextWindowPos(ImVec2(12.0f, tsTop), layoutCond);
+    ImGui::SetNextWindowSize(ImVec2(296.0f, std::max(180.0f, dispH - tsTop - 14.0f)), layoutCond);
     if (ImGui::Begin("Tileset Picker")) {
         int tsId = session.tilesetId;
         if (ImGui::InputInt("Tileset ID", &tsId)) {
-            session.tilesetId = std::clamp(tsId, 1, 64);
+            session.tilesetId = std::clamp(tsId, 1, 9999);
         }
         ImGui::SliderFloat("Zoom", &tilesetZoom_, 0.5f, 2.0f, "%.2fx");
         ImGui::Text("Stamp: (%d, %d) %dx%d", session.brushX, session.brushY, session.brushWidth, session.brushHeight);
@@ -315,8 +323,8 @@ EditorActions MapEditorUi::renderPanels(
     ImGui::End();
 
     // 3. Map Properties & Point Lights
-    ImGui::SetNextWindowPos(ImVec2(950.0f, 52.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(310.0f, 360.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(std::max(320.0f, dispW - 312.0f), 48.0f), layoutCond);
+    ImGui::SetNextWindowSize(ImVec2(300.0f, std::clamp(dispH * 0.52f, 320.0f, 460.0f)), layoutCond);
     if (ImGui::Begin("Map Properties & Lights")) {
         ImGui::Text("Map #%d (%dx%d)", map.id, map.width, map.height);
         char nameBuf[96]{};
@@ -380,6 +388,7 @@ EditorActions MapEditorUi::renderPanels(
         actions.contentActions = contentUi_.render(&showContentEditor, contentSession, catalog, online);
     }
 
+    resetLayoutPending_ = false;
     ImGui::Render();
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
     return actions;

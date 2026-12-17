@@ -710,6 +710,99 @@ bool EventEditSession::applyTemplate(EventTemplateKind kind, int refId) {
     return true;
 }
 
+namespace {
+
+void collectLabels(const nlohmann::json& cmds, std::vector<std::string>& labels) {
+    if (!cmds.is_array()) return;
+    for (const auto& c : cmds) {
+        if (!c.is_object()) continue;
+        const std::string pkt = c.value("pkt", "");
+        if (pkt == "label") {
+            const std::string nm = c.value("name", "");
+            if (!nm.empty()) labels.push_back(nm);
+        } else if (pkt == "if") {
+            if (c.contains("then")) collectLabels(c["then"], labels);
+            if (c.contains("otherwise")) collectLabels(c["otherwise"], labels);
+        } else if (pkt == "loop" && c.contains("commands")) {
+            collectLabels(c["commands"], labels);
+        } else if (pkt == "dialogue" && c.contains("choices") && c["choices"].is_array()) {
+            for (const auto& ch : c["choices"]) {
+                if (ch.is_object() && ch.contains("commands")) collectLabels(ch["commands"], labels);
+            }
+        }
+    }
+}
+
+void validateCmdBranch(const nlohmann::json& cmds, const std::vector<std::string>& labels, const std::string& scope, std::vector<std::string>& out) {
+    if (!cmds.is_array()) return;
+    for (std::size_t i = 0; i < cmds.size(); ++i) {
+        const auto& c = cmds[i];
+        if (!c.is_object()) continue;
+        const std::string pkt = c.value("pkt", "");
+        const std::string tag = scope + " #" + std::to_string(i + 1) + " (" + pkt + ")";
+
+        if (pkt == "dialogue") {
+            if (c.value("text", "").empty()) out.push_back(tag + ": dialogue text is empty.");
+            if (c.contains("choices") && c["choices"].is_array()) {
+                for (std::size_t ci = 0; ci < c["choices"].size(); ++ci) {
+                    const auto& ch = c["choices"][ci];
+                    if (ch.is_object() && ch.contains("commands")) {
+                        validateCmdBranch(ch["commands"], labels, tag + " choice " + std::to_string(ci + 1), out);
+                    }
+                }
+            }
+        } else if (pkt == "give_item" || pkt == "take_item") {
+            if (c.value("itemId", 0) <= 0) out.push_back(tag + ": itemId must be > 0.");
+            if (c.value("amount", 0) <= 0) out.push_back(tag + ": amount must be > 0.");
+        } else if (pkt == "start_quest" || pkt == "complete_quest") {
+            if (c.value("questId", 0) <= 0) out.push_back(tag + ": questId must be > 0.");
+        } else if (pkt == "open_shop") {
+            if (c.value("shopId", 0) <= 0) out.push_back(tag + ": shopId must be > 0.");
+        } else if (pkt == "warp_player") {
+            if (c.value("mapId", 0) <= 0) out.push_back(tag + ": mapId must be > 0.");
+        } else if (pkt == "teach_spell") {
+            if (c.value("spellId", 0) <= 0) out.push_back(tag + ": spellId must be > 0.");
+        } else if (pkt == "jump_to_label") {
+            const std::string target = c.value("name", "");
+            if (target.empty() || std::find(labels.begin(), labels.end(), target) == labels.end()) {
+                out.push_back(tag + ": jump target label '" + target + "' is not defined.");
+            }
+        } else if (pkt == "if") {
+            if (c.contains("then")) validateCmdBranch(c["then"], labels, tag + " then", out);
+            if (c.contains("otherwise")) validateCmdBranch(c["otherwise"], labels, tag + " otherwise", out);
+        } else if (pkt == "loop" && c.contains("commands")) {
+            validateCmdBranch(c["commands"], labels, tag + " loop", out);
+        }
+    }
+}
+
+} // namespace
+
+std::vector<std::string> EventEditSession::validate() const {
+    std::vector<std::string> issues;
+    if (!draft_.has_value()) return issues;
+
+    if (isCommonEvent_) {
+        const nlohmann::json cmds = draft_->contains("commands") ? (*draft_)["commands"] : nlohmann::json::array();
+        if (cmds.empty()) issues.push_back("Common Event has no commands.");
+        std::vector<std::string> labels;
+        collectLabels(cmds, labels);
+        validateCmdBranch(cmds, labels, "Common", issues);
+    } else if (draft_->contains("pages") && (*draft_)["pages"].is_array()) {
+        const auto& pages = (*draft_)["pages"];
+        for (std::size_t pi = 0; pi < pages.size(); ++pi) {
+            const auto& p = pages[pi];
+            const nlohmann::json cmds = p.contains("commands") ? p["commands"] : nlohmann::json::array();
+            const std::string pScope = "Page " + std::to_string(pi + 1);
+            if (cmds.empty()) issues.push_back(pScope + " has no commands.");
+            std::vector<std::string> labels;
+            collectLabels(cmds, labels);
+            validateCmdBranch(cmds, labels, pScope, issues);
+        }
+    }
+    return issues;
+}
+
 nlohmann::json EventEditSession::buildSavePacket() const {
     if (!draft_.has_value()) return nlohmann::json::object();
     if (isCommonEvent_) {

@@ -56,8 +56,11 @@ ContentEditorActions ContentEditorUi::render(
     ContentEditorActions actions;
     if (pOpen && !*pOpen) return actions;
 
-    ImGui::SetNextWindowPos(ImVec2(320.0f, 64.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(720.0f, 580.0f), ImGuiCond_FirstUseEver);
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    const float centerW = std::clamp(disp.x - 636.0f, 520.0f, 780.0f);
+    const float centerH = std::clamp(disp.y - 72.0f, 460.0f, 680.0f);
+    ImGui::SetNextWindowPos(ImVec2(316.0f, 48.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(centerW, centerH), ImGuiCond_FirstUseEver);
 
     std::string title = "Content & Rules Editor";
     if (session.hasDraft() && session.isDirty()) title += " *";

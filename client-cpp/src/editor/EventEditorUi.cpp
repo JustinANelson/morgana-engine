@@ -90,6 +90,31 @@ bool editJsonBool(const char* label, nlohmann::json& obj, const char* key, bool 
     return false;
 }
 
+template <typename MapT>
+bool catalogPickerCombo(const char* label, nlohmann::json& obj, const char* key, const MapT& map, int fallback = 1) {
+    bool changed = editJsonInt(label, obj, key, fallback);
+    if (map.empty()) return changed;
+    const int curId = obj.value(key, fallback);
+    std::string preview = "#" + std::to_string(curId);
+    if (auto it = map.find(curId); it != map.end()) {
+        preview = "#" + std::to_string(it->first) + " " + it->second.name;
+    }
+    std::string comboId = std::string("Pick ") + label;
+    if (ImGui::BeginCombo(comboId.c_str(), preview.c_str())) {
+        for (const auto& [id, entry] : map) {
+            const bool sel = (id == curId);
+            const std::string lbl = "#" + std::to_string(id) + " " + entry.name;
+            if (ImGui::Selectable(lbl.c_str(), sel)) {
+                obj[key] = id;
+                changed = true;
+            }
+            if (sel) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
 void editEventCondition(const char* idPrefix, nlohmann::json& cond, bool& modified) {
     ImGui::PushID(idPrefix);
     static constexpr const char* kCondTypes[9] = {
@@ -164,8 +189,11 @@ EventEditorActions EventEditorUi::render(
     EventEditorActions actions;
     if (pOpen && !*pOpen) return actions;
 
-    ImGui::SetNextWindowPos(ImVec2(310.0f, 52.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(660.0f, 560.0f), ImGuiCond_FirstUseEver);
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    const float centerW = std::clamp(disp.x - 636.0f, 520.0f, 760.0f);
+    const float centerH = std::clamp(disp.y - 72.0f, 460.0f, 680.0f);
+    ImGui::SetNextWindowPos(ImVec2(316.0f, 48.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(centerW, centerH), ImGuiCond_FirstUseEver);
 
     std::string title = "Event & Common Event Editor";
     if (session.hasDraft() && session.isDirty()) title += " *";
@@ -320,6 +348,25 @@ EventEditorActions EventEditorUi::render(
         if (ImGui::Button("Apply Template")) {
             if (session.applyTemplate(static_cast<EventTemplateKind>(templateIdx_), templateRefId_)) {
                 clearSelection();
+            }
+        }
+    }
+
+    {
+        const auto issues = session.validate();
+        if (issues.empty()) {
+            ImGui::TextColored(ImVec4(0.45f, 0.90f, 0.55f, 1.0f), "Valid event");
+        } else {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.78f, 0.35f, 1.0f));
+            char hdr[48]{};
+            std::snprintf(hdr, sizeof(hdr), "Validation Issues (%zu)##EvIssues", issues.size());
+            const bool open = ImGui::TreeNode(hdr);
+            ImGui::PopStyleColor();
+            if (open) {
+                for (const auto& msg : issues) {
+                    ImGui::BulletText("%s", msg.c_str());
+                }
+                ImGui::TreePop();
             }
         }
     }
@@ -619,6 +666,17 @@ void EventEditorUi::renderCommandBranch(
             selectedIndex_ = n;
         }
     }
+    struct QuickBtn { const char* lbl; const char* pkt; };
+    constexpr QuickBtn kQuick[4] = {{"+Dlg", "dialogue"}, {"+If", "if"}, {"+Msg", "message"}, {"+Stop", "stop"}};
+    for (const auto& qb : kQuick) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(qb.lbl)) {
+            session.addCommand(path, makeDefaultCommand(qb.pkt));
+            hasSelection_ = true;
+            selectedBranch_ = path;
+            selectedIndex_ = n;
+        }
+    }
 
     if (indent > 0.0f) ImGui::Unindent(indent);
     ImGui::PopID();
@@ -699,24 +757,16 @@ void EventEditorUi::renderSelectedCommandInspector(
         const auto it = catalog.animations.find(edited.value("animationId", 0));
         if (it != catalog.animations.end()) ImGui::TextDisabled("Animation: %s", it->second.name.c_str());
     } else if (pkt == "give_item" || pkt == "take_item") {
-        modified |= editJsonInt("Item ID", edited, "itemId", 1);
-        const auto it = catalog.items.find(edited.value("itemId", 0));
-        if (it != catalog.items.end()) ImGui::TextDisabled("Item: %s", it->second.name.c_str());
+        modified |= catalogPickerCombo("Item ID", edited, "itemId", catalog.items, 1);
         modified |= editJsonInt("Amount", edited, "amount", 1);
     } else if (pkt == "give_xp") {
         modified |= editJsonInt("XP Amount", edited, "amount", 50);
     } else if (pkt == "teach_spell") {
-        modified |= editJsonInt("Spell ID", edited, "spellId", 1);
-        const auto it = catalog.spells.find(edited.value("spellId", 0));
-        if (it != catalog.spells.end()) ImGui::TextDisabled("Spell: %s", it->second.name.c_str());
+        modified |= catalogPickerCombo("Spell ID", edited, "spellId", catalog.spells, 1);
     } else if (pkt == "start_quest" || pkt == "complete_quest") {
-        modified |= editJsonInt("Quest ID", edited, "questId", 1);
-        const auto it = catalog.quests.find(edited.value("questId", 0));
-        if (it != catalog.quests.end()) ImGui::TextDisabled("Quest: %s", it->second.name.c_str());
+        modified |= catalogPickerCombo("Quest ID", edited, "questId", catalog.quests, 1);
     } else if (pkt == "open_shop") {
-        modified |= editJsonInt("Shop ID", edited, "shopId", 1);
-        const auto it = catalog.shops.find(edited.value("shopId", 0));
-        if (it != catalog.shops.end()) ImGui::TextDisabled("Shop: %s", it->second.name.c_str());
+        modified |= catalogPickerCombo("Shop ID", edited, "shopId", catalog.shops, 1);
     } else if (pkt == "open_crafting") {
         static constexpr const char* kStations[6] = {"ANVIL", "ALCHEMY_TABLE", "COOKING_FIRE", "LOOM", "WORKBENCH", "ANYWHERE"};
         modified |= enumCombo("Station", edited, "stationType", kStations, "ANVIL");

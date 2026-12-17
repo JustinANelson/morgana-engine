@@ -52,6 +52,7 @@ public:
 
 private:
     bool initialized_ = false;
+    bool resetLayoutPending_ = false;
     float tilesetZoom_ = 1.0f;
     bool tsDragging_ = false;
     int tsDragStartX_ = 0;
