@@ -92,6 +92,6 @@ class AdminHttpServer(
     }
 
     companion object {
-        private const val READ_TIMEOUT_SECONDS = 15
+        private const val READ_TIMEOUT_SECONDS = 30
     }
 }

@@ -2,6 +2,11 @@
 
 ## 2026-12-18
 
+* **Feature** - **Unified Server GUI & Admin Workbench on shared supervisor backend** ([admin panel](/server/admin_panel.md)) (`server-app`):
+  * Promoted `ServerLogBuffer`, `ServerLifecycle`, and `AdminHttpServer` above `MorganaServerRuntime` in `MorganaServerMain` (`startAdminServer = false`) so the Admin Workbench stays online while the game runtime is stopped or restarting.
+  * Extended `AdminApi` with a dynamic `backendProvider: () -> AdminBackend?` (returning `503` for world routes when stopped, keeping the old constructor overload), plus `/api/lifecycle` (`GET`, `POST /{start,stop,restart,save}`), `/api/logs` (`GET`, `POST /clear`), and `/api/console` (`POST`, executing `ServerConsoleCommands` under `web-admin` and echoing into logs). Bumped `AdminHttpServer` read timeout to 30s.
+  * Added **Console & Logs** tab, **Server Control** lifecycle card (Start/Stop/Restart/Save/Reload) + header running/stopped pill, and **Accounts** management (Create Account / Set Access) under **Players & Accounts** in the Workbench web UI (`admin/index.html`, `app.js`, `admin.css`).
+  * Slimmed `ServerGuiWindow` (`--gui`) to Console, compact Status/KPIs, Save/Reload/Restart/Start/Stop, and a prominent **Open Workbench** button (auto-binding loopback port 7003 or a free port when unset), syncing lifecycle state changes made from the browser Workbench. Tests: `AdminApiTest`, `ServerGuiLogicTest`.
 * **Feature** - **Housing doormat auto-placement, `requiresFlag` NPC routines, `world.claim_allows`/`world.weather` Lua queries & Windows `playtest.mjs` fix** (`core-domain`, `script-luak`, `tools/morgana-ctl`):
   * `HousingSystem` automatically places a non-owned `home_exit` doormat at `(entryX, entryY + 1)` when opening or upgrading a home instance (excluded from `maxObjects` and `OwnedHome.objects`).
   * Added `NpcRoutine.requiresFlag` (validated against `worldFlags.flags` in `GameDefinitionValidator`) so villagers unlock routes to newly opened town areas.

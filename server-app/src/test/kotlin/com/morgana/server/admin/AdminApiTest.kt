@@ -1,5 +1,9 @@
 package com.morgana.server.admin
 
+import com.morgana.persistence.TlsMode
+import com.morgana.server.gui.ServerGuiInfo
+import com.morgana.server.gui.ServerLifecycle
+import com.morgana.server.gui.ServerLogBuffer
 import com.morgana.server.moderation.AuditEntry
 import com.morgana.server.moderation.Report
 import com.morgana.server.moderation.Sanction
@@ -9,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.nio.file.Paths
 
 class AdminApiTest {
     private class FakeBackend : AdminBackend {
@@ -319,5 +324,110 @@ class AdminApiTest {
         assertEquals(200, call("POST", "/api/world/advance-ticks", """{"ticks":100}""").status)
         assertTrue("advanceTicks 100|web-admin" in backend.calls)
         assertEquals(400, call("POST", "/api/world/advance-ticks", """{"ticks":0}""").status)
+    }
+
+    @Test
+    fun `logs, console, and lifecycle routes stay available when runtime is stopped`() {
+        val logBuffer = ServerLogBuffer(maxEntries = 20)
+        logBuffer.append("INFO", "Boot", "Supervisor started", 10L)
+        logBuffer.append("WARN", "Net", "Retrying socket", 20L)
+        logBuffer.append("ERROR", "Script", "Boom error", 30L)
+
+        var running = true
+        var saves = 0
+        var starts = 0
+        var stops = 0
+        val info = ServerGuiInfo(
+            gameName = "Demo Realm",
+            tcpPort = 7001,
+            webSocketPort = 7002,
+            adminPort = 7003,
+            tlsMode = TlsMode.OFF,
+            gameDir = Paths.get("games/blank"),
+            dataDir = Paths.get("server-data"),
+            devLogin = true
+        )
+        val lifecycle = object : ServerLifecycle {
+            override fun isRunning(): Boolean = running
+            override fun currentInfo(): ServerGuiInfo = info
+            override fun currentBackend(): AdminBackend? = if (running) backend else null
+            override fun saveWorld(): Boolean {
+                if (!running) return false
+                saves++
+                return true
+            }
+            override fun startServer(): ServerGuiInfo {
+                running = true
+                starts++
+                return info
+            }
+            override fun stopServer() {
+                running = false
+                stops++
+            }
+            override fun exitApplication() {
+                running = false
+            }
+        }
+        val supApi = AdminApi(
+            backendProvider = { lifecycle.currentBackend() },
+            token = token,
+            clock = { now },
+            resource = { "ok".toByteArray() },
+            logBuffer = logBuffer,
+            lifecycle = lifecycle
+        )
+        fun sup(method: String, uri: String, body: String = "", auth: String? = "Bearer $token") =
+            supApi.handle(method, uri, body, auth, "127.0.0.1")
+
+        // Auth is still required for new routes.
+        assertEquals(401, sup("GET", "/api/lifecycle", auth = null).status)
+        assertEquals(401, sup("GET", "/api/logs", auth = null).status)
+        assertEquals(401, sup("POST", "/api/console", """{"command":"status"}""", auth = null).status)
+
+        // Logs filtering + limit.
+        val warnLogs = sup("GET", "/api/logs?level=WARN&filter=socket&limit=5")
+        assertEquals(200, warnLogs.status)
+        assertTrue(warnLogs.text().contains("Retrying socket"))
+        assertFalse(warnLogs.text().contains("Supervisor started"))
+        assertFalse(warnLogs.text().contains("Boom error"))
+
+        // Console executes under web-admin actor and writes output to logs.
+        assertEquals(200, sup("POST", "/api/console", """{"command":"broadcast Hello"}""").status)
+        assertTrue("broadcast Hello|web-admin" in backend.calls)
+        assertTrue(sup("GET", "/api/logs?filter=Hello").text().contains("> broadcast Hello"))
+        assertEquals(400, sup("POST", "/api/console", """{"command":"   "}""").status)
+
+        // Save, stop, then verify stopped-state behavior.
+        assertEquals(200, sup("POST", "/api/lifecycle/save").status)
+        assertEquals(1, saves)
+        assertEquals(200, sup("POST", "/api/lifecycle/stop").status)
+        assertEquals(1, stops)
+        assertTrue(sup("GET", "/api/lifecycle").text().contains("\"running\":false"))
+        assertEquals(503, sup("GET", "/api/status").status)
+        assertEquals(503, sup("GET", "/api/players").status)
+        assertEquals(400, sup("POST", "/api/lifecycle/save").status)
+        assertEquals(200, sup("GET", "/api/logs").status)
+
+        // Help & rejected command while stopped still respond cleanly.
+        assertTrue(sup("POST", "/api/console", """{"command":"help"}""").text().contains("start"))
+        assertTrue(sup("POST", "/api/console", """{"command":"players"}""").text().contains("\"ok\":false"))
+
+        // Start via console brings world endpoints back online.
+        assertTrue(sup("POST", "/api/console", """{"command":"start"}""").text().contains("\"ok\":true"))
+        assertEquals(1, starts)
+        assertEquals(200, sup("GET", "/api/status").status)
+
+        // Restart calls stop then start.
+        assertEquals(200, sup("POST", "/api/lifecycle/restart").status)
+        assertEquals(2, stops)
+        assertEquals(2, starts)
+
+        // Clear logs.
+        assertEquals(200, sup("POST", "/api/logs/clear").status)
+        assertTrue(sup("GET", "/api/logs").text().contains("\"entries\":[]"))
+
+        // Without logBuffer attached, GET /api/logs reports available:false.
+        assertTrue(call("GET", "/api/logs").text().contains("\"available\":false"))
     }
 }

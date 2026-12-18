@@ -23,7 +23,18 @@ function el(tag, props, ...children) {
   return node;
 }
 
-const state = { token: '', tab: 'overview', timer: null, editing: false };
+const state = { token: '', tab: 'overview', timer: null, consoleTimer: null, editing: false, lifecycle: null };
+const consoleState = {
+  level: 'ALL',
+  filter: '',
+  autoScroll: true,
+  history: [],
+  historyIndex: -1,
+  lastVersion: -1,
+  lastLevel: 'ALL',
+  lastFilter: '',
+  mounted: false,
+};
 
 function stored() {
   try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
@@ -76,13 +87,26 @@ function showLogin(show) {
   $('#view').hidden = show;
   $('#tabs').hidden = show;
   $('#signout').hidden = show;
+  $('#server-state-pill').hidden = show;
+}
+
+function updateStatePill(lc) {
+  const pill = $('#server-state-pill');
+  if (!pill || !lc) return;
+  pill.textContent = lc.running ? 'Running' : 'Stopped';
+  pill.className = 'state-pill ' + (lc.running ? 'running' : 'stopped');
+  pill.hidden = false;
 }
 
 function signOut(message) {
   state.token = '';
+  state.lifecycle = null;
+  consoleState.mounted = false;
   remember('');
   clearInterval(state.timer);
   state.timer = null;
+  clearInterval(state.consoleTimer);
+  state.consoleTimer = null;
   showLogin(true);
   banner(message || '', message ? 'error' : '');
   $('#token').value = '';
@@ -90,15 +114,18 @@ function signOut(message) {
 
 async function signIn(token) {
   state.token = token.trim();
+  let lc = null;
   try {
-    await api('/api/status');
+    lc = await api('/api/lifecycle');
   } catch (e) {
     if (e.message !== 'unauthorized') { banner(e.message, 'error'); showLogin(true); }
     return;
   }
+  state.lifecycle = lc;
   remember(state.token);
   banner('');
   showLogin(false);
+  updateStatePill(lc);
   show(state.tab);
   clearInterval(state.timer);
   state.timer = setInterval(() => { if (!document.hidden && !state.editing) refresh(); }, REFRESH_MS);
@@ -106,12 +133,25 @@ async function signIn(token) {
 
 // ----- tabs
 
-const views = { overview, players, reports, sanctions, audit, studio, world, profiler, tools };
+const views = { overview, console: consoleView, players, reports, sanctions, audit, studio, world, profiler, tools };
 
 function show(tab) {
+  const leavingConsole = state.tab === 'console' && tab !== 'console';
   state.tab = tab;
   state.editing = false;
+  if (leavingConsole) {
+    consoleState.mounted = false;
+    clearInterval(state.consoleTimer);
+    state.consoleTimer = null;
+  }
   for (const button of document.querySelectorAll('.tab')) button.classList.toggle('active', button.dataset.tab === tab);
+  if (tab === 'console') {
+    consoleState.mounted = false;
+    clearInterval(state.consoleTimer);
+    state.consoleTimer = setInterval(() => {
+      if (!document.hidden && state.tab === 'console') pollConsoleLogs(false);
+    }, 1500);
+  }
   refresh();
 }
 
@@ -126,8 +166,16 @@ async function refresh() {
 
 async function updateBadges() {
   try {
-    const s = await api('/api/status');
+    const lc = await api('/api/lifecycle');
+    state.lifecycle = lc;
+    updateStatePill(lc);
     const players = $('#count-players'), reports = $('#count-reports');
+    if (!lc.running) {
+      players.hidden = true;
+      reports.hidden = true;
+      return;
+    }
+    const s = await api('/api/status');
     players.textContent = s.playersOnline; players.hidden = false;
     reports.textContent = s.openReports; reports.hidden = s.openReports === 0;
   } catch (e) { /* the view already reported it */ }
@@ -152,10 +200,74 @@ function stat(label, value, warn) {
 
 // ----- overview
 
+async function runLifecycleAction(label, path, confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  const buttons = document.querySelectorAll('.lifecycle-btn');
+  buttons.forEach((b) => { b.disabled = true; });
+  banner(label, '');
+  try {
+    const res = await api(path, 'POST');
+    banner(res.message || 'Done.', 'ok');
+    await refresh();
+  } catch (e) {
+    if (e.message !== 'unauthorized') banner(e.message, 'error');
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+
+function buildLifecycleCard(lc) {
+  const pill = el('span', { class: 'state-pill ' + (lc.running ? 'running' : 'stopped'), text: lc.running ? 'Running' : 'Stopped' });
+  const meta = el('div', { class: 'lifecycle-meta' },
+    el('span', { class: 'lifecycle-title', text: lc.gameName || 'Morgana Server' }),
+    pill,
+    lc.portsSummary ? el('code', { text: lc.portsSummary }) : null
+  );
+  const actions = [];
+  if (lc.canControl) {
+    if (lc.running) {
+      actions.push(
+        el('button', { class: 'small lifecycle-btn', text: 'Save World', onclick: () => runLifecycleAction('Saving world...', '/api/lifecycle/save') }),
+        el('button', { class: 'small lifecycle-btn', text: 'Reload Content', onclick: () => runLifecycleAction('Reloading content...', '/api/reload') }),
+        el('button', { class: 'small lifecycle-btn', text: 'Restart', onclick: () => runLifecycleAction('Restarting server...', '/api/lifecycle/restart', 'Save and restart the game server? Connected players will be disconnected.') }),
+        el('button', { class: 'small danger lifecycle-btn', text: 'Stop Server', onclick: () => runLifecycleAction('Stopping server...', '/api/lifecycle/stop', 'Save and stop the game server? Connected players will be disconnected.') })
+      );
+    } else {
+      actions.push(
+        el('button', { class: 'small primary lifecycle-btn', text: 'Start Server', onclick: () => runLifecycleAction('Starting server...', '/api/lifecycle/start') })
+      );
+    }
+  }
+  return el('div', { class: 'card' },
+    el('div', { class: 'lifecycle-bar' },
+      meta,
+      actions.length ? el('div', { class: 'actions' }, actions) : el('span', { class: 'muted', text: 'Lifecycle control unavailable in embedded mode.' })
+    )
+  );
+}
+
 async function overview() {
+  const lc = await api('/api/lifecycle');
+  state.lifecycle = lc;
+  updateStatePill(lc);
+  const controlCard = buildLifecycleCard(lc);
+  if (!lc.running) {
+    render(
+      controlCard,
+      el('div', { class: 'card' },
+        el('h2', { text: 'Game server is stopped' }),
+        el('p', { class: 'muted', text: 'The Admin Workbench stays online so you can inspect logs, run console commands, and start the server back up whenever you are ready.' }),
+        el('div', { class: 'actions' },
+          lc.canControl ? el('button', { class: 'primary', text: 'Start Server', onclick: () => runLifecycleAction('Starting server...', '/api/lifecycle/start') }) : null,
+          el('button', { text: 'Open Console & Logs', onclick: () => show('console') })
+        )
+      )
+    );
+    return;
+  }
   const [s, samples] = await Promise.all([api('/api/status'), api('/api/metrics')]);
   const canvas = el('canvas', { width: '1000', height: '280', role: 'img', 'aria-label': 'Players online and tick time over the last hours' });
   render(
+    controlCard,
     el('div', { class: 'stats' },
       stat('Players online', s.playersOnline),
       stat('Uptime', duration(s.uptimeSeconds)),
@@ -175,6 +287,163 @@ async function overview() {
       : null
   );
   drawChart(canvas, samples);
+}
+
+// ----- console & logs
+
+function formatLogTime(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+}
+
+async function pollConsoleLogs(force) {
+  const out = $('#console-output');
+  if (!out) return;
+  try {
+    const q = '/api/logs?level=' + encodeURIComponent(consoleState.level) + '&filter=' + encodeURIComponent(consoleState.filter) + '&limit=400';
+    const data = await api(q);
+    if (!force && data.version === consoleState.lastVersion && consoleState.level === consoleState.lastLevel && consoleState.filter === consoleState.lastFilter) {
+      return;
+    }
+    consoleState.lastVersion = data.version;
+    consoleState.lastLevel = consoleState.level;
+    consoleState.lastFilter = consoleState.filter;
+    if (!data.available) {
+      out.replaceChildren(el('div', { class: 'log-line log-warn', text: 'Log buffer is not attached for this server mode.' }));
+      return;
+    }
+    const entries = data.entries || [];
+    if (!entries.length) {
+      out.replaceChildren(el('div', { class: 'log-line log-debug', text: 'No matching log entries.' }));
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const entry of entries) {
+      const lvl = String(entry.level || 'INFO').toUpperCase();
+      const cls = lvl === 'ERROR' ? 'log-error' : lvl === 'WARN' ? 'log-warn' : (lvl === 'DEBUG' || lvl === 'TRACE') ? 'log-debug' : 'log-info';
+      frag.appendChild(el('div', {
+        class: 'log-line ' + cls,
+        text: formatLogTime(entry.timestampMillis) + ' [' + lvl + '] ' + entry.logger + ': ' + entry.message,
+      }));
+    }
+    out.replaceChildren(frag);
+    if (consoleState.autoScroll) {
+      out.scrollTop = out.scrollHeight;
+    }
+  } catch (e) {
+    if (e.message !== 'unauthorized') banner(e.message, 'error');
+  }
+}
+
+async function runConsoleCommand(raw) {
+  const cmd = raw.trim();
+  if (!cmd) return;
+  if (consoleState.history[consoleState.history.length - 1] !== cmd) {
+    consoleState.history.push(cmd);
+  }
+  consoleState.historyIndex = consoleState.history.length;
+  try {
+    const res = await api('/api/console', 'POST', { command: cmd });
+    if (!res.ok) banner((res.lines || []).join(' ') || 'Command failed.', 'error');
+    else banner((res.lines || []).slice(-1)[0] || 'Done.', 'ok');
+    await pollConsoleLogs(true);
+    updateBadges();
+  } catch (e) {
+    if (e.message !== 'unauthorized') banner(e.message, 'error');
+  }
+}
+
+async function consoleView() {
+  if (consoleState.mounted && $('#console-output')) {
+    await pollConsoleLogs(false);
+    return;
+  }
+  consoleState.mounted = true;
+  state.editing = true; // keep focus & input across background refreshes
+
+  const levelSel = el('select', { 'aria-label': 'Log level' },
+    ['ALL', 'INFO', 'WARN', 'ERROR'].map((lvl) => el('option', { value: lvl, text: lvl, selected: consoleState.level === lvl }))
+  );
+  levelSel.addEventListener('change', () => {
+    consoleState.level = levelSel.value;
+    pollConsoleLogs(true);
+  });
+
+  const filterInp = el('input', { type: 'text', placeholder: 'Filter logs...', value: consoleState.filter, autocomplete: 'off' });
+  let filterDebounce = null;
+  filterInp.addEventListener('input', () => {
+    consoleState.filter = filterInp.value;
+    clearTimeout(filterDebounce);
+    filterDebounce = setTimeout(() => pollConsoleLogs(true), 120);
+  });
+
+  const autoCheck = el('input', { type: 'checkbox', checked: consoleState.autoScroll });
+  autoCheck.addEventListener('change', () => { consoleState.autoScroll = autoCheck.checked; });
+
+  const clearBtn = el('button', {
+    class: 'small',
+    text: 'Clear',
+    onclick: async () => {
+      try {
+        await api('/api/logs/clear', 'POST');
+        await pollConsoleLogs(true);
+      } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
+    },
+  });
+
+  const quickBtns = ['help', 'status', 'players', 'save', 'reload'].map((cmd) =>
+    el('button', { class: 'small', text: cmd, onclick: () => runConsoleCommand(cmd) })
+  );
+
+  const output = el('div', { id: 'console-output', class: 'console-log', role: 'log', 'aria-live': 'polite' });
+
+  const cmdInp = el('input', {
+    type: 'text',
+    placeholder: 'Enter console command (e.g. help, status, broadcast Hello, start, stop, restart)...',
+    autocomplete: 'off',
+    spellcheck: 'false',
+  });
+  cmdInp.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp' && consoleState.history.length) {
+      e.preventDefault();
+      consoleState.historyIndex = Math.max(0, consoleState.historyIndex - 1);
+      cmdInp.value = consoleState.history[consoleState.historyIndex] || '';
+    } else if (e.key === 'ArrowDown' && consoleState.history.length) {
+      e.preventDefault();
+      consoleState.historyIndex = Math.min(consoleState.history.length, consoleState.historyIndex + 1);
+      cmdInp.value = consoleState.historyIndex >= consoleState.history.length ? '' : consoleState.history[consoleState.historyIndex];
+    }
+  });
+
+  const cmdForm = el('form', { class: 'console-cmd-form' },
+    el('span', { class: 'console-prompt', text: '>' }),
+    cmdInp,
+    el('button', { type: 'submit', class: 'primary', text: 'Run' })
+  );
+  cmdForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const raw = cmdInp.value;
+    cmdInp.value = '';
+    await runConsoleCommand(raw);
+    cmdInp.focus();
+  });
+
+  render(
+    el('div', { class: 'card' },
+      el('div', { class: 'console-toolbar' },
+        levelSel,
+        filterInp,
+        el('label', { class: 'console-autoscroll' }, autoCheck, 'Auto-scroll'),
+        clearBtn,
+        el('span', { class: 'actions' }, quickBtns)
+      ),
+      output,
+      cmdForm
+    )
+  );
+  await pollConsoleLogs(true);
 }
 
 function drawChart(canvas, samples) {
@@ -236,7 +505,7 @@ function actionForm(title, fields, submitLabel, onSubmit, onCancel) {
 }
 
 async function players() {
-  const list = await api('/api/players');
+  const [list, accounts] = await Promise.all([api('/api/players'), api('/api/accounts')]);
   let form = null;
   let inspected = null;
 
@@ -323,6 +592,41 @@ async function players() {
       'Nobody is online.'
     )),
     renderInspector(),
+    el('div', { class: 'card' },
+      el('div', { class: 'actions workbench-mb' },
+        el('h2', { text: 'Accounts (' + accounts.length + ')' }),
+        el('button', {
+          class: 'small primary',
+          text: 'Create Account',
+          onclick: () => ask(
+            'Create Account',
+            [{ name: 'username', label: 'Username' }, { name: 'password', label: 'Password (optional — blank for ticket-only)' }],
+            'Create Account',
+            (v) => api('/api/accounts', 'POST', { username: v.username, password: v.password })
+          ),
+        })
+      ),
+      table(
+        ['Username', 'Access', 'Characters', 'Banned', ''],
+        accounts.map((a) => [
+          a.username,
+          a.access,
+          a.characters,
+          a.banned ? 'Yes' : 'No',
+          el('button', {
+            class: 'small',
+            text: 'Set Access',
+            onclick: () => ask(
+              'Set Access for ' + a.username,
+              [{ name: 'access', label: 'Access (Player, Moderator, Developer, Admin)', value: a.access }],
+              'Set Access',
+              (v) => api('/api/accounts/access', 'POST', { username: a.username, access: v.access })
+            ),
+          }),
+        ]),
+        'No accounts yet.'
+      )
+    ),
     form
   );
   const ask = (title, fields, label, send) => {

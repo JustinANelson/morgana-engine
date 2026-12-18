@@ -1,11 +1,18 @@
 package com.morgana.server
 
+import com.morgana.persistence.AdminConfig
+import com.morgana.persistence.ServerConfig
+import com.morgana.server.admin.AdminApi
 import com.morgana.server.admin.AdminBackend
+import com.morgana.server.admin.AdminHttpServer
+import com.morgana.server.admin.AdminToken
 import com.morgana.server.admin.CoordinatorAdminBackend
 import com.morgana.server.gui.ServerGuiInfo
 import com.morgana.server.gui.ServerGuiWindow
 import com.morgana.server.gui.ServerLifecycle
 import com.morgana.server.gui.ServerLogBuffer
+import org.slf4j.LoggerFactory
+import java.net.BindException
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.concurrent.CountDownLatch
@@ -113,7 +120,8 @@ internal fun parseServerArgs(
  *   --admin-port <n>       Turn the admin REST API on at this loopback port (token in <data dir>/admin-token.txt); see `tools/morgana-ctl`.
  *   --agent                For an LLM or script driving the server: --dev-login plus --admin-port 7003. Never on a public server.
  *   --dev-login            Accept one-time login tickets from the `dev-ticket` tool (automation; also MORGANA_DEV_LOGIN=1). Off by default.
- *   --gui                  Open an optional native Swing desktop control panel for logs, players, moderation, and metrics.
+ *   --gui                  Open a slim native Swing operator window (Console, live Status, Start/Stop/Restart, and Open Workbench).
+ *                          Starts the local Admin Workbench on loopback port 7003 (or a free loopback port if busy) when unset.
  *
  * Plugin jars in `<data dir>/plugins/` are loaded at start (trusted code; see `PluginManager`).
  * Content files under the active game's data directory are hot-reloaded when edited on disk
@@ -133,10 +141,15 @@ fun main(args: Array<String>) {
     }
     val wsPort = if (opts.web && opts.wsPort == null) DEFAULT_WEB_PORT else opts.wsPort
 
-    val logBuffer = if (opts.gui) ServerLogBuffer() else null
+    val serverConfig = ServerConfig.load(opts.dataDir)
+    val explicitAdminConfig = serverConfig.admin?.takeIf { it.enabled }
+        ?: opts.adminPort?.let { AdminConfig(enabled = true, port = it) }
+    val wantSupervisor = opts.gui || explicitAdminConfig != null
+
+    val logBuffer = if (wantSupervisor) ServerLogBuffer() else null
     val logAppender = logBuffer?.attachToLogback()
 
-    fun startRuntime(): MorganaServerRuntime = MorganaServerRuntime.start(
+    fun startRuntime(startAdminServer: Boolean): MorganaServerRuntime = MorganaServerRuntime.start(
         dataDir = opts.dataDir,
         port = opts.port,
         gameDir = resolvedGameDir,
@@ -144,18 +157,21 @@ fun main(args: Array<String>) {
         webSocketPort = wsPort,
         webClientDir = webClientDir,
         devLogin = opts.devLogin,
-        adminPort = opts.adminPort
+        adminPort = if (startAdminServer) opts.adminPort else null,
+        startAdminServer = startAdminServer
     )
 
-    val initialRuntime = startRuntime()
+    val initialRuntime = startRuntime(startAdminServer = !wantSupervisor)
     val shutdownLatch = CountDownLatch(1)
     val exited = AtomicBoolean(false)
 
-    if (logBuffer != null) {
+    if (wantSupervisor && logBuffer != null) {
         val lifecycleLock = Any()
         var activeRuntime: MorganaServerRuntime? = initialRuntime
         var activeBackend: AdminBackend? = CoordinatorAdminBackend(initialRuntime.coordinator)
+        var supervisorAdminPort: Int? = null
         var activeInfo: ServerGuiInfo = ServerGuiWindow.infoFromRuntime(initialRuntime)
+        var adminServer: AdminHttpServer? = null
         var guiWindow: ServerGuiWindow? = null
 
         val lifecycle = object : ServerLifecycle {
@@ -173,10 +189,10 @@ fun main(args: Array<String>) {
 
             override fun startServer(): ServerGuiInfo = synchronized(lifecycleLock) {
                 if (activeRuntime != null) return@synchronized activeInfo
-                val started = startRuntime()
+                val started = startRuntime(startAdminServer = false)
                 activeRuntime = started
                 activeBackend = CoordinatorAdminBackend(started.coordinator)
-                activeInfo = ServerGuiWindow.infoFromRuntime(started)
+                activeInfo = ServerGuiWindow.infoFromRuntime(started, adminPortOverride = supervisorAdminPort)
                 activeInfo
             }
 
@@ -196,16 +212,45 @@ fun main(args: Array<String>) {
                     activeBackend = null
                     runCatching { rt?.close() }
                 }
+                runCatching { adminServer?.close() }
                 runCatching { logAppender?.close() }
                 shutdownLatch.countDown()
             }
         }
 
-        guiWindow = ServerGuiWindow.launch(lifecycle, logBuffer)
-        Runtime.getRuntime().addShutdownHook(Thread { lifecycle.exitApplication() })
-        if (guiWindow == null) {
-            // Headless fallback: keep running until process signal.
+        val adminApi = AdminApi(
+            backendProvider = { lifecycle.currentBackend() },
+            token = AdminToken.loadOrCreate(opts.dataDir),
+            logBuffer = logBuffer,
+            lifecycle = lifecycle
+        )
+        adminServer = if (explicitAdminConfig != null) {
+            AdminHttpServer(adminApi, explicitAdminConfig.bindAddress, explicitAdminConfig.port).also { it.start() }
+        } else {
+            val defaultAdmin = AdminConfig(enabled = true, port = AdminConfig.DEFAULT_PORT)
+            try {
+                AdminHttpServer(adminApi, defaultAdmin.bindAddress, defaultAdmin.port).also { it.start() }
+            } catch (e: Throwable) {
+                if (e.isBindFailure()) {
+                    LoggerFactory.getLogger("AdminPanel").warn(
+                        "Default Workbench port {} is busy; binding an available loopback port instead.",
+                        defaultAdmin.port
+                    )
+                    AdminHttpServer(adminApi, defaultAdmin.bindAddress, 0).also { it.start() }
+                } else {
+                    throw e
+                }
+            }
         }
+        synchronized(lifecycleLock) {
+            supervisorAdminPort = adminServer.boundPort
+            activeInfo = ServerGuiWindow.infoFromRuntime(initialRuntime, adminPortOverride = supervisorAdminPort)
+        }
+
+        if (opts.gui) {
+            guiWindow = ServerGuiWindow.launch(lifecycle, logBuffer)
+        }
+        Runtime.getRuntime().addShutdownHook(Thread { lifecycle.exitApplication() })
     } else {
         val shutdown = {
             if (exited.compareAndSet(false, true)) {
@@ -217,6 +262,15 @@ fun main(args: Array<String>) {
     }
 
     shutdownLatch.await()
+}
+
+private fun Throwable.isBindFailure(): Boolean {
+    var cur: Throwable? = this
+    while (cur != null) {
+        if (cur is BindException) return true
+        cur = cur.cause
+    }
+    return false
 }
 
 /** WebSocket port used by `--web` when none is given: the port the browser client tries by default. */

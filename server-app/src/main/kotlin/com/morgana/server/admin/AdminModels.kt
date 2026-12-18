@@ -160,3 +160,44 @@ data class AdminProfileReport(
 
 /** One response of [AdminApi]: status code, media type and body, ready to be written to the socket. */
 class AdminResponse(val status: Int, val contentType: String, val body: ByteArray, val headers: Map<String, String> = emptyMap())
+
+/** One captured log line exposed to the Workbench console tab. */
+@Serializable
+data class AdminLogEntry(
+    val timestampMillis: Long,
+    val level: String,
+    val logger: String,
+    val message: String
+)
+
+/** Snapshot of recent server logs plus a monotonic [version] for cheap polling. */
+@Serializable
+data class AdminLogsResponse(
+    val available: Boolean,
+    val version: Long,
+    val entries: List<AdminLogEntry>
+)
+
+/** Request body for `POST /api/console`. */
+@Serializable
+data class ConsoleCommandRequest(val command: String = "")
+
+/** Result of executing one operator console command via `POST /api/console`. */
+@Serializable
+data class AdminConsoleResponse(
+    val ok: Boolean,
+    val lines: List<String>
+)
+
+/** Current supervisor lifecycle state reported by `GET /api/lifecycle`. */
+@Serializable
+data class AdminLifecycleStatus(
+    val running: Boolean,
+    val canControl: Boolean,
+    val gameName: String = "",
+    val portsSummary: String = "",
+    val tcpPort: Int = 0,
+    val webSocketPort: Int? = null,
+    val adminPort: Int? = null,
+    val devLogin: Boolean = false
+)

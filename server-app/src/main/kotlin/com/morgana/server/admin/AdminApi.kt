@@ -1,5 +1,9 @@
 package com.morgana.server.admin
 
+import com.morgana.server.gui.ServerConsoleCommands
+import com.morgana.server.gui.ServerLifecycle
+import com.morgana.server.gui.ServerLogBuffer
+import com.morgana.server.gui.formatPortsSummary
 import com.morgana.server.moderation.AuditEntry
 import com.morgana.server.moderation.ModerationService
 import com.morgana.server.moderation.Report
@@ -35,16 +39,35 @@ import java.security.MessageDigest
  * | `POST /api/tickets` `{username, ttlSeconds?}` | a one-time login ticket (server started with `--dev-login`) |
  * | `POST /api/players/warp` `{name, mapId, x, y}`, `POST /api/players/give` `{name, itemId, amount}` | move an online player, give them an item |
  * | `GET /api/content?collection=`, `GET/PUT /api/content/<collection>/<id>` | list, read and write (validated, hot-reloaded, rolled back on error) a content document |
+ * | `GET /api/lifecycle`, `POST /api/lifecycle/{start,stop,restart,save}` | supervisor state and runtime lifecycle controls (available even while stopped) |
+ * | `GET /api/logs?level=&filter=&limit=`, `POST /api/logs/clear` | recent server logs from the shared [ServerLogBuffer] |
+ * | `POST /api/console` `{command}` | execute an operator command via [ServerConsoleCommands] (echoed to logs) |
  *
- * A refused request answers with `{"error": "..."}` and a 4xx status. A rejected token is counted per client address;
- * after [MAX_AUTH_FAILURES] in a minute that address gets 429 until the minute passes.
+ * A refused request answers with `{"error": "..."}` and a 4xx status (or 503 when a world endpoint is called while the
+ * server runtime is stopped). A rejected token is counted per client address; after [MAX_AUTH_FAILURES] in a minute that
+ * address gets 429 until the minute passes.
  */
 class AdminApi(
-    private val backend: AdminBackend,
+    private val backendProvider: () -> AdminBackend?,
     token: String,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val resource: (String) -> ByteArray? = ::classpathResource
+    private val resource: (String) -> ByteArray? = ::classpathResource,
+    private val logBuffer: ServerLogBuffer? = null,
+    private val lifecycle: ServerLifecycle? = null
 ) {
+    constructor(
+        backend: AdminBackend,
+        token: String,
+        clock: () -> Long = System::currentTimeMillis,
+        resource: (String) -> ByteArray? = ::classpathResource,
+        logBuffer: ServerLogBuffer? = null,
+        lifecycle: ServerLifecycle? = null
+    ) : this({ backend }, token, clock, resource, logBuffer, lifecycle)
+
+    private class ServerStoppedException : RuntimeException()
+
+    private fun requireBackend(): AdminBackend = backendProvider() ?: throw ServerStoppedException()
+
     private val tokenBytes = token.toByteArray(StandardCharsets.UTF_8)
     private val failures = HashMap<String, ArrayDeque<Long>>()
 
@@ -67,6 +90,8 @@ class AdminApi(
         if (body.length > if (path.startsWith("/api/content/") || path == "/api/game-json") MAX_CONTENT_BODY else MAX_BODY) return error(413, "Request too large.")
         return try {
             route(verb, path, query, body)
+        } catch (_: ServerStoppedException) {
+            error(503, "Server is stopped. Start it from Overview or Console.")
         } catch (e: kotlinx.serialization.SerializationException) {
             error(400, "The request body is not valid JSON of the expected shape.")
         } catch (e: IllegalArgumentException) {
@@ -76,6 +101,17 @@ class AdminApi(
 
     private fun route(verb: String, path: String, query: Map<String, String>, body: String): AdminResponse {
         fun needs(expected: String): AdminResponse? = if (verb != expected) error(405, "Use $expected for $path") else null
+        when (path) {
+            "/api/lifecycle" -> return needs("GET") ?: lifecycleStatus()
+            "/api/lifecycle/save" -> return needs("POST") ?: lifecycleSave()
+            "/api/lifecycle/stop" -> return needs("POST") ?: lifecycleStop()
+            "/api/lifecycle/start" -> return needs("POST") ?: lifecycleStart()
+            "/api/lifecycle/restart" -> return needs("POST") ?: lifecycleRestart()
+            "/api/logs" -> return needs("GET") ?: logsGet(query)
+            "/api/logs/clear" -> return needs("POST") ?: logsClear()
+            "/api/console" -> return needs("POST") ?: consoleExec(body)
+        }
+        val backend = requireBackend()
         return when (path) {
             "/api/status" -> needs("GET") ?: ok(AdminStatus.serializer(), backend.status())
             "/api/metrics" -> needs("GET") ?: ok(ListSerializer(AdminMetricSample.serializer()), backend.metrics())
@@ -210,14 +246,145 @@ class AdminApi(
                     val raw = backend.schemaGet(name) ?: return error(404, "Unknown schema '$name'.")
                     AdminResponse(200, "application/json; charset=utf-8", raw.toByteArray(Charsets.UTF_8), SECURITY_HEADERS)
                 }
-                path.startsWith("/api/content/") -> content(verb, path.removePrefix("/api/content/"), body)
+                path.startsWith("/api/content/") -> content(verb, path.removePrefix("/api/content/"), body, backend)
                 else -> error(404, "Not found")
             }
         }
     }
 
+    private fun lifecycleStatus(): AdminResponse {
+        val lc = lifecycle ?: return ok(
+            AdminLifecycleStatus.serializer(),
+            AdminLifecycleStatus(running = backendProvider() != null, canControl = false)
+        )
+        val info = lc.currentInfo()
+        return ok(
+            AdminLifecycleStatus.serializer(),
+            AdminLifecycleStatus(
+                running = lc.isRunning(),
+                canControl = true,
+                gameName = info.gameName,
+                portsSummary = formatPortsSummary(info),
+                tcpPort = info.tcpPort,
+                webSocketPort = info.webSocketPort,
+                adminPort = info.adminPort,
+                devLogin = info.devLogin
+            )
+        )
+    }
+
+    private fun lifecycleSave(): AdminResponse {
+        val lc = lifecycle ?: return error(400, "Server lifecycle control is not available.")
+        if (!lc.isRunning()) return error(400, "Server is stopped.")
+        val saved = lc.saveWorld()
+        return result(AdminResult(saved, if (saved) "Saved server state." else "Save failed."))
+    }
+
+    private fun lifecycleStop(): AdminResponse {
+        val lc = lifecycle ?: return error(400, "Server lifecycle control is not available.")
+        if (!lc.isRunning()) return result(AdminResult(true, "Server is already stopped."))
+        lc.stopServer()
+        logBuffer?.append("INFO", "Workbench", "Server stopped via Admin Workbench.")
+        return result(AdminResult(true, "Server stopped."))
+    }
+
+    private fun lifecycleStart(): AdminResponse {
+        val lc = lifecycle ?: return error(400, "Server lifecycle control is not available.")
+        if (lc.isRunning()) return result(AdminResult(true, "Server is already running."))
+        val info = lc.startServer()
+        val msg = "Server started (${formatPortsSummary(info)})."
+        logBuffer?.append("INFO", "Workbench", "$msg via Admin Workbench.")
+        return result(AdminResult(true, msg))
+    }
+
+    private fun lifecycleRestart(): AdminResponse {
+        val lc = lifecycle ?: return error(400, "Server lifecycle control is not available.")
+        if (lc.isRunning()) lc.stopServer()
+        val info = lc.startServer()
+        val msg = "Server restarted (${formatPortsSummary(info)})."
+        logBuffer?.append("INFO", "Workbench", "$msg via Admin Workbench.")
+        return result(AdminResult(true, msg))
+    }
+
+    private fun logsGet(query: Map<String, String>): AdminResponse {
+        val buf = logBuffer ?: return ok(AdminLogsResponse.serializer(), AdminLogsResponse(false, 0L, emptyList()))
+        val level = query["level"]?.trim()?.ifEmpty { "ALL" } ?: "ALL"
+        val filter = query["filter"] ?: ""
+        val limit = query["limit"]?.toIntOrNull()?.coerceIn(1, MAX_LOG_LIMIT) ?: DEFAULT_LOG_LIMIT
+        val entries = buf.snapshot(minLevel = level, filter = filter).takeLast(limit).map {
+            AdminLogEntry(it.timestampMillis, it.level, it.logger, it.message)
+        }
+        return ok(AdminLogsResponse.serializer(), AdminLogsResponse(true, buf.latestVersion(), entries))
+    }
+
+    private fun logsClear(): AdminResponse {
+        val buf = logBuffer ?: return error(400, "Log buffer is not attached.")
+        buf.clear()
+        return result(AdminResult(true, "Logs cleared."))
+    }
+
+    private fun consoleExec(body: String): AdminResponse {
+        val cmd = parse(ConsoleCommandRequest.serializer(), body).command.trim()
+        if (cmd.isEmpty()) throw IllegalArgumentException("a command is required")
+        if (cmd.length > MAX_CONSOLE_COMMAND) throw IllegalArgumentException("the command is too long (max $MAX_CONSOLE_COMMAND characters)")
+        logBuffer?.append("INFO", "Console", "> $cmd")
+
+        if (cmd.equals("start", ignoreCase = true)) {
+            val lc = lifecycle
+            val resp = when {
+                lc == null -> AdminConsoleResponse(false, listOf("Lifecycle control is not available."))
+                lc.isRunning() -> AdminConsoleResponse(true, listOf("Server is already running."))
+                else -> {
+                    val info = lc.startServer()
+                    AdminConsoleResponse(true, listOf("Server started (${formatPortsSummary(info)})."))
+                }
+            }
+            resp.lines.forEach { logBuffer?.append(if (resp.ok) "INFO" else "WARN", "Console", it) }
+            return ok(AdminConsoleResponse.serializer(), resp)
+        }
+        if (cmd.equals("restart", ignoreCase = true)) {
+            val lc = lifecycle
+            val resp = if (lc == null) {
+                AdminConsoleResponse(false, listOf("Lifecycle control is not available."))
+            } else {
+                if (lc.isRunning()) lc.stopServer()
+                val info = lc.startServer()
+                AdminConsoleResponse(true, listOf("Server restarted (${formatPortsSummary(info)})."))
+            }
+            resp.lines.forEach { logBuffer?.append(if (resp.ok) "INFO" else "WARN", "Console", it) }
+            return ok(AdminConsoleResponse.serializer(), resp)
+        }
+
+        val activeBackend = backendProvider()
+        if (activeBackend == null) {
+            val resp = if (cmd.equals("help", ignoreCase = true) || cmd == "?") {
+                AdminConsoleResponse(true, listOf("Server is stopped. Available commands: start, restart, help."))
+            } else {
+                AdminConsoleResponse(false, listOf("Server is stopped. Type 'start' or click Start Server."))
+            }
+            resp.lines.forEach { logBuffer?.append(if (resp.ok) "INFO" else "WARN", "Console", it) }
+            return ok(AdminConsoleResponse.serializer(), resp)
+        }
+
+        val out = ServerConsoleCommands(
+            backend = activeBackend,
+            onSave = { lifecycle?.saveWorld() },
+            onStop = { lifecycle?.stopServer() },
+            onRestart = lifecycle?.let { lc ->
+                {
+                    if (lc.isRunning()) lc.stopServer()
+                    lc.startServer()
+                }
+            },
+            actor = ACTOR
+        ).execute(cmd)
+        val level = if (out.ok) "INFO" else "WARN"
+        out.lines.forEach { logBuffer?.append(level, "Console", it) }
+        return ok(AdminConsoleResponse.serializer(), AdminConsoleResponse(out.ok, out.lines))
+    }
+
     /** `/api/content/<collection>/<id>`: read or write one document. The collection and id are checked before they touch a file name. */
-    private fun content(verb: String, rest: String, body: String): AdminResponse {
+    private fun content(verb: String, rest: String, body: String, backend: AdminBackend): AdminResponse {
         val parts = rest.split('/')
         val id = parts.getOrNull(1)?.toIntOrNull()
         if (parts.size != 2 || id == null || id <= 0 || !parts[0].matches(Regex("[a-z_]{1,24}"))) throw IllegalArgumentException("use /api/content/<collection>/<id>")
@@ -290,6 +457,9 @@ class AdminApi(
         const val MAX_GIVE = 9999
         const val MAX_NAME = 32
         const val MAX_MESSAGE = 300
+        const val MAX_CONSOLE_COMMAND = 500
+        const val DEFAULT_LOG_LIMIT = 300
+        const val MAX_LOG_LIMIT = 2000
         const val DEFAULT_AUDIT = 50
         const val MAX_AUDIT = 500
         const val MAX_AUTH_FAILURES = 10
