@@ -37,10 +37,17 @@ class ServerConsoleCommands(
                     "  reload                                    Hot-reload content and scripts",
                     "  save                                      Persist server state now",
                     "  kick <player> [reason]                    Disconnect an online player",
+                    "  kickall [reason]                          Disconnect all online players",
                     "  mute <player> <duration> [reason]         Mute a player (e.g. 30m, 12h, 7d, perm)",
                     "  unmute <player>                           Remove an active mute",
                     "  ban <player> [duration] [reason]          Ban a player (default permanent, or 30m/7d/perm)",
                     "  unban <player>                            Remove an active ban",
+                    "  accounts                                  List all accounts",
+                    "  delaccount <username>                     Permanently delete an account and its characters",
+                    "  passwd <username> <newPassword>           Reset an account password",
+                    "  setaccess <username> <level>              Set account access level",
+                    "  characters [account]                      List characters (optionally for one account)",
+                    "  delchar <name>                            Permanently delete a character",
                     "  warp <player> <mapId> <x> <y>             Move an online player",
                     "  give <player> <itemId> [amount]           Grant items to an online player",
                     "  stop (or shutdown)                        Stop the server gracefully"
@@ -89,6 +96,62 @@ class ServerConsoleCommands(
                 val target = args[0]
                 val reason = args.drop(1).joinToString(" ")
                 val res = backend.kick(target, reason, ACTOR)
+                CommandOutput(res.ok, listOf(res.message))
+            }
+            "kickall" -> {
+                val reason = args.joinToString(" ").ifBlank { "Server kick all." }
+                val online = backend.players()
+                if (online.isEmpty()) return CommandOutput(true, listOf("No players online."))
+                var kicked = 0
+                for (p in online) {
+                    if (backend.kick(p.name, reason, ACTOR).ok) kicked++
+                }
+                CommandOutput(true, listOf("Kicked $kicked player(s)."))
+            }
+            "accounts" -> {
+                val list = backend.accounts()
+                if (list.isEmpty()) {
+                    CommandOutput(true, listOf("No accounts."))
+                } else {
+                    CommandOutput(
+                        true,
+                        listOf("Accounts (${list.size}):") + list.map { a ->
+                            "  ${a.username} (${a.access}, ${a.characters} char(s)${if (a.banned) ", BANNED" else ""})"
+                        }
+                    )
+                }
+            }
+            "delaccount" -> {
+                if (args.isEmpty()) return CommandOutput(false, listOf("Usage: delaccount <username>"))
+                val res = backend.deleteAccount(args[0], ACTOR)
+                CommandOutput(res.ok, listOf(res.message))
+            }
+            "passwd" -> {
+                if (args.size < 2) return CommandOutput(false, listOf("Usage: passwd <username> <newPassword>"))
+                val res = backend.resetPassword(args[0], args[1], ACTOR)
+                CommandOutput(res.ok, listOf(res.message))
+            }
+            "setaccess" -> {
+                if (args.size < 2) return CommandOutput(false, listOf("Usage: setaccess <username> <level>"))
+                val res = backend.setAccess(args[0], args[1], ACTOR)
+                CommandOutput(res.ok, listOf(res.message))
+            }
+            "characters" -> {
+                val list = backend.characters(args.firstOrNull())
+                if (list.isEmpty()) {
+                    CommandOutput(true, listOf("No characters."))
+                } else {
+                    CommandOutput(
+                        true,
+                        listOf("Characters (${list.size}):") + list.map { c ->
+                            "  ${c.name} (Lv ${c.level}, acc ${c.accountId}) at map ${c.mapId} (${c.tileX}, ${c.tileY})${if (c.online) " [ONLINE]" else ""}"
+                        }
+                    )
+                }
+            }
+            "delchar" -> {
+                if (args.isEmpty()) return CommandOutput(false, listOf("Usage: delchar <name>"))
+                val res = backend.deleteCharacter(args[0], ACTOR)
                 CommandOutput(res.ok, listOf(res.message))
             }
             "mute" -> {

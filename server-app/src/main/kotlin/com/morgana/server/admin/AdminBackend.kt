@@ -30,9 +30,12 @@ interface AdminBackend {
 
     fun accounts(): List<AdminAccount>
     fun createAccount(username: String, password: String, actor: String): AdminResult
+    fun deleteAccount(username: String, actor: String): AdminResult = AdminResult(false, "Account deletion is not supported.")
+    fun resetPassword(username: String, newPassword: String, actor: String): AdminResult = AdminResult(false, "Password reset is not supported.")
     fun setAccess(username: String, access: String, actor: String): AdminResult
     fun characters(account: String?): List<AdminCharacter>
     fun createCharacter(account: String, name: String, classId: Int, spriteId: Int, actor: String): AdminResult
+    fun deleteCharacter(name: String, actor: String): AdminResult = AdminResult(false, "Character deletion is not supported.")
 
     /** A one-time login ticket for [username] (null when dev login is off), see [com.morgana.server.DevTickets]. */
     fun mintTicket(username: String, ttlSeconds: Long, actor: String): AdminTicket?

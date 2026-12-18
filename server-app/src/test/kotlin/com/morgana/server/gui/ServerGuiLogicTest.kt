@@ -80,11 +80,30 @@ class ServerGuiLogicTest {
             return AdminResult(true, "Broadcast sent.")
         }
 
-        override fun accounts(): List<AdminAccount> = emptyList()
+        override fun accounts(): List<AdminAccount> = listOf(
+            AdminAccount("a1", "Alice", "Player", 1, false)
+        )
         override fun createAccount(username: String, password: String, actor: String) = AdminResult(true, "ok")
-        override fun setAccess(username: String, access: String, actor: String) = AdminResult(true, "ok")
-        override fun characters(account: String?): List<AdminCharacter> = emptyList()
+        override fun deleteAccount(username: String, actor: String): AdminResult {
+            calls += "delaccount|$username|$actor"
+            return AdminResult(true, "Deleted $username.")
+        }
+        override fun resetPassword(username: String, newPassword: String, actor: String): AdminResult {
+            calls += "passwd|$username|$newPassword|$actor"
+            return AdminResult(true, "Reset password for $username.")
+        }
+        override fun setAccess(username: String, access: String, actor: String): AdminResult {
+            calls += "setaccess|$username|$access|$actor"
+            return AdminResult(true, "$username is now $access.")
+        }
+        override fun characters(account: String?): List<AdminCharacter> = listOf(
+            AdminCharacter("c1", "Sir Lancelot", "a1", 1, 12, 27, 10, 14, true)
+        )
         override fun createCharacter(account: String, name: String, classId: Int, spriteId: Int, actor: String) = AdminResult(true, "ok")
+        override fun deleteCharacter(name: String, actor: String): AdminResult {
+            calls += "delchar|$name|$actor"
+            return AdminResult(true, "Deleted $name.")
+        }
         override fun mintTicket(username: String, ttlSeconds: Long, actor: String): AdminTicket? = null
         override fun warp(name: String, mapId: Int, x: Int, y: Int, actor: String): AdminResult {
             calls += "warp|$name|$mapId|$x|$y|$actor"
@@ -162,6 +181,13 @@ class ServerGuiLogicTest {
         assertTrue(cmds.execute("unban \"Sir Lancelot\"").ok)
         assertTrue(cmds.execute("warp \"Sir Lancelot\" 27 12 18").ok)
         assertTrue(cmds.execute("give \"Sir Lancelot\" 42 5").ok)
+        assertTrue(cmds.execute("accounts").lines.any { it.contains("Alice") })
+        assertTrue(cmds.execute("delaccount Alice").ok)
+        assertTrue(cmds.execute("passwd Alice newsecret").ok)
+        assertTrue(cmds.execute("setaccess Alice Moderator").ok)
+        assertTrue(cmds.execute("characters").lines.any { it.contains("Sir Lancelot") })
+        assertTrue(cmds.execute("delchar \"Sir Lancelot\"").ok)
+        assertTrue(cmds.execute("kickall maintenance").ok)
         assertTrue(cmds.execute("stop").ok)
         assertEquals(1, stopped)
 
@@ -176,6 +202,11 @@ class ServerGuiLogicTest {
         assertTrue(backend.calls.contains("lift|BAN|Sir Lancelot|server-gui"))
         assertTrue(backend.calls.contains("warp|Sir Lancelot|27|12|18|server-gui"))
         assertTrue(backend.calls.contains("give|Sir Lancelot|42|5|server-gui"))
+        assertTrue(backend.calls.contains("delaccount|Alice|server-gui"))
+        assertTrue(backend.calls.contains("passwd|Alice|newsecret|server-gui"))
+        assertTrue(backend.calls.contains("setaccess|Alice|Moderator|server-gui"))
+        assertTrue(backend.calls.contains("delchar|Sir Lancelot|server-gui"))
+        assertTrue(backend.calls.contains("kick|Sir Lancelot|maintenance|server-gui"))
 
         assertFalse(cmds.execute("mute Alice bad_duration").ok)
         assertFalse(cmds.execute("warp Alice notanint 1 2").ok)

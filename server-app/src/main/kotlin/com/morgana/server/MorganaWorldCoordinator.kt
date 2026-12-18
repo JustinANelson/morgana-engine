@@ -2251,6 +2251,63 @@ class MorganaWorldCoordinator(
         return AdminResult(true, "Created $clean (class ${classDef.id}) on ${acc.username}.")
     }
 
+    /** Permanently deletes a non-Owner account, disconnecting any online characters and removing its stored characters. */
+    @Synchronized
+    fun adminDeleteAccount(username: String, actor: String): AdminResult {
+        val account = accountByName(username) ?: return AdminResult(false, "No account named $username.")
+        if (account.accessLevel == AccessLevel.OWNER) {
+            return AdminResult(false, "${account.username} is an Owner; remove from the owner list first.")
+        }
+        for (cid in account.characterIds) {
+            sessionByCharacterId[cid]?.let { sess ->
+                onSessionDisconnected(sess)
+                sess.close("Account deleted by operator.")
+            }
+            exploration.remove(cid)
+            persistenceWriter.invalidateCharacter(cid)
+        }
+        dataStore.inTransaction {
+            for (cid in account.characterIds) {
+                dataStore.characters.delete(cid)
+                dataStore.social.exploration.deleteById(cid)
+            }
+            dataStore.accounts.delete(account.id)
+        }
+        moderation.audit(actor, "delete_account", account.username, "${account.characterIds.size} char(s)")
+        return AdminResult(true, "Deleted account ${account.username} and ${account.characterIds.size} character(s).")
+    }
+
+    /** Sets a new password for an existing account. */
+    @Synchronized
+    fun adminResetPassword(username: String, newPassword: String, actor: String): AdminResult {
+        val account = accountByName(username) ?: return AdminResult(false, "No account named $username.")
+        if (newPassword.length < 4) return AdminResult(false, "Password must be at least 4 characters.")
+        dataStore.accounts.save(account.copy(passwordHash = AccountRepository.hashPassword(newPassword)))
+        moderation.audit(actor, "reset_password", account.username, "")
+        return AdminResult(true, "Reset password for ${account.username}.")
+    }
+
+    /** Permanently deletes a character by name, disconnecting them if online and unlinking from their account. */
+    @Synchronized
+    fun adminDeleteCharacter(name: String, actor: String): AdminResult {
+        val stored = dataStore.characters.findByName(name.trim()) ?: return AdminResult(false, "No character named $name.")
+        sessionByCharacterId[stored.id]?.let { sess ->
+            onSessionDisconnected(sess)
+            sess.close("Character deleted by operator.")
+        }
+        exploration.remove(stored.id)
+        persistenceWriter.invalidateCharacter(stored.id)
+        dataStore.inTransaction {
+            dataStore.characters.delete(stored.id)
+            dataStore.social.exploration.deleteById(stored.id)
+            dataStore.accounts.findById(stored.accountId)?.let { acc ->
+                dataStore.accounts.save(acc.copy(characterIds = acc.characterIds - stored.id))
+            }
+        }
+        moderation.audit(actor, "delete_character", stored.name, stored.id)
+        return AdminResult(true, "Deleted character ${stored.name}.")
+    }
+
     /** A one-time login ticket for an existing account, or null when dev login is off or the account does not exist. */
     @Synchronized
     fun adminMintTicket(username: String, ttlSeconds: Long, actor: String): com.morgana.server.admin.AdminTicket? {

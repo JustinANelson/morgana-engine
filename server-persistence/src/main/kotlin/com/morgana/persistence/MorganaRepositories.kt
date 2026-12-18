@@ -46,6 +46,9 @@ class AccountRepository(
         collection.save(account.id, account)
     }
 
+    /** Removes an account for good. Returns false when there was none with that id. */
+    fun delete(id: String): Boolean = collection.deleteById(id)
+
     fun count(): Int = collection.count()
 
     companion object {

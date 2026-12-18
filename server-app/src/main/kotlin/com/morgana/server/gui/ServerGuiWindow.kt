@@ -3,6 +3,7 @@ package com.morgana.server.gui
 import com.morgana.server.MorganaServerRuntime
 import com.morgana.server.admin.AdminAccount
 import com.morgana.server.admin.AdminBackend
+import com.morgana.server.admin.AdminCharacter
 import com.morgana.server.admin.AdminMetricSample
 import com.morgana.server.admin.AdminPlayer
 import com.morgana.server.admin.AdminResult
@@ -144,11 +145,16 @@ class ServerGuiWindow private constructor(
     private lateinit var playersTable: JTable
     private val accountsModel = AccountsTableModel()
     private lateinit var accountsTable: JTable
+    private val charactersModel = CharactersTableModel()
+    private lateinit var charactersTable: JTable
     private val sanctionsModel = SanctionsTableModel()
     private lateinit var sanctionsTable: JTable
     private val reportsModel = ReportsTableModel()
     private lateinit var reportsTable: JTable
     private val auditModel = AuditTableModel()
+    private lateinit var auditFilterField: JTextField
+    @Volatile
+    private var auditFilterText = ""
 
     // Performance tab
     private lateinit var tickChartPanel: TickChartPanel
@@ -399,11 +405,13 @@ class ServerGuiWindow private constructor(
         playersTable = styledTable(playersModel)
         val actions = JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
             isOpaque = false
+            add(actionButton("Inspect") { selectedPlayer()?.let { promptInspectPlayer(it.name) } })
             add(actionButton("Kick") { selectedPlayer()?.let { promptKick(it) } })
             add(actionButton("Mute") { selectedPlayer()?.let { promptSanction(SanctionKind.MUTE, it.name) } })
             add(actionButton("Ban") { selectedPlayer()?.let { promptSanction(SanctionKind.BAN, it.name) } })
-            add(actionButton("Warp") { selectedPlayer()?.let { promptWarp(it) } })
-            add(actionButton("Give Item") { selectedPlayer()?.let { promptGive(it) } })
+            add(actionButton("Warp") { selectedPlayer()?.let { promptWarp(it.name, it.mapId, it.tileX, it.tileY) } })
+            add(actionButton("Give Item") { selectedPlayer()?.let { promptGive(it.name) } })
+            add(dangerButton("Kick All") { promptKickAll() })
         }
 
         panel.add(actions, BorderLayout.NORTH)
@@ -426,11 +434,40 @@ class ServerGuiWindow private constructor(
                 isOpaque = false
                 add(actionButton("Create Account") { promptCreateAccount() })
                 add(actionButton("Set Access") { selectedAccount()?.let { promptSetAccess(it) } })
+                add(actionButton("Reset Password") { selectedAccount()?.let { promptResetPassword(it) } })
+                add(actionButton("Ban") { selectedAccount()?.let { promptSanction(SanctionKind.BAN, it.username) } })
+                add(actionButton("Mute") { selectedAccount()?.let { promptSanction(SanctionKind.MUTE, it.username) } })
+                add(actionButton("Unban") {
+                    selectedAccount()?.let { a ->
+                        runBackendAction("Unbanning ${a.username}...") {
+                            it.lift(SanctionKind.BAN, a.username, ServerConsoleCommands.ACTOR)
+                        }
+                    }
+                })
+                add(dangerButton("Delete Account") { selectedAccount()?.let { promptDeleteAccount(it) } })
             }
             add(bar, BorderLayout.NORTH)
             add(styledScrollPane(accountsTable), BorderLayout.CENTER)
         }
         subTabs.addTab("Accounts", accountsPanel)
+
+        // Characters
+        charactersTable = styledTable(charactersModel)
+        val charactersPanel = JPanel(BorderLayout(0, 8)).apply {
+            background = BG_DARK
+            border = EmptyBorder(8, 12, 10, 12)
+            val bar = JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
+                isOpaque = false
+                add(actionButton("Create Character") { promptCreateCharacter() })
+                add(actionButton("Inspect") { selectedCharacter()?.let { promptInspectPlayer(it.name) } })
+                add(actionButton("Warp") { selectedCharacter()?.let { promptWarp(it.name, it.mapId, it.tileX, it.tileY) } })
+                add(actionButton("Give Item") { selectedCharacter()?.let { promptGive(it.name) } })
+                add(dangerButton("Delete Character") { selectedCharacter()?.let { promptDeleteCharacter(it) } })
+            }
+            add(bar, BorderLayout.NORTH)
+            add(styledScrollPane(charactersTable), BorderLayout.CENTER)
+        }
+        subTabs.addTab("Characters", charactersPanel)
 
         // Bans & Mutes
         sanctionsTable = styledTable(sanctionsModel)
@@ -439,6 +476,8 @@ class ServerGuiWindow private constructor(
             border = EmptyBorder(8, 12, 10, 12)
             val bar = JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
                 isOpaque = false
+                add(actionButton("Ban Account...") { promptSanctionByName(SanctionKind.BAN) })
+                add(actionButton("Mute Account...") { promptSanctionByName(SanctionKind.MUTE) })
                 add(actionButton("Lift Selected") {
                     selectedSanction()?.let { s ->
                         runBackendAction("Lifting ${s.kind.name.lowercase()}...") {
@@ -459,6 +498,8 @@ class ServerGuiWindow private constructor(
             border = EmptyBorder(8, 12, 10, 12)
             val bar = JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
                 isOpaque = false
+                add(actionButton("Mute Target") { selectedReport()?.let { promptSanction(SanctionKind.MUTE, it.targetName) } })
+                add(actionButton("Ban Target") { selectedReport()?.let { promptSanction(SanctionKind.BAN, it.targetName) } })
                 add(actionButton("Close Report") {
                     selectedReport()?.let { r ->
                         val note = JOptionPane.showInputDialog(frame, "Resolution note for report #${r.id}:", "Close Report", JOptionPane.PLAIN_MESSAGE)
@@ -476,9 +517,23 @@ class ServerGuiWindow private constructor(
 
         // Audit Log
         val auditTable = styledTable(auditModel)
-        val auditPanel = JPanel(BorderLayout()).apply {
+        val auditPanel = JPanel(BorderLayout(0, 8)).apply {
             background = BG_DARK
             border = EmptyBorder(8, 12, 10, 12)
+            val bar = JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
+                isOpaque = false
+                add(JLabel("Filter (target/name):").apply { foreground = FG_MUTED })
+                auditFilterField = styledTextField(20).apply {
+                    document.addDocumentListener(object : DocumentListener {
+                        override fun insertUpdate(e: DocumentEvent) { auditFilterText = text.trim() }
+                        override fun removeUpdate(e: DocumentEvent) { auditFilterText = text.trim() }
+                        override fun changedUpdate(e: DocumentEvent) { auditFilterText = text.trim() }
+                    })
+                }
+                add(auditFilterField)
+                add(actionButton("Clear") { auditFilterField.text = "" })
+            }
+            add(bar, BorderLayout.NORTH)
             add(styledScrollPane(auditTable), BorderLayout.CENTER)
         }
         subTabs.addTab("Audit Log", auditPanel)
@@ -562,15 +617,16 @@ class ServerGuiWindow private constructor(
                 val metrics = activeBackend.metrics()
                 val players = activeBackend.players()
                 val accounts = activeBackend.accounts()
+                val characters = activeBackend.characters(null)
                 val bans = activeBackend.sanctions(SanctionKind.BAN)
                 val mutes = activeBackend.sanctions(SanctionKind.MUTE)
                 val reports = activeBackend.openReports()
-                val audit = activeBackend.audit(null, 100)
+                val audit = activeBackend.audit(auditFilterText.ifBlank { null }, 100)
 
                 SwingUtilities.invokeLater {
                     if (closed.get()) return@invokeLater
                     latestOnlineCount = status.playersOnline
-                    updateDashboard(status, metrics, players, accounts, bans + mutes, reports, audit)
+                    updateDashboard(status, metrics, players, accounts, characters, bans + mutes, reports, audit)
                     refreshLogsIfNeeded()
                 }
             } catch (t: Throwable) {
@@ -586,6 +642,7 @@ class ServerGuiWindow private constructor(
         kpiUptime.text = "Stopped"
         footerTick.text = "Server stopped"
         playersModel.update(emptyList())
+        charactersModel.update(emptyList())
     }
 
     private fun updateDashboard(
@@ -593,6 +650,7 @@ class ServerGuiWindow private constructor(
         metrics: List<AdminMetricSample>,
         players: List<AdminPlayer>,
         accounts: List<AdminAccount>,
+        characters: List<AdminCharacter>,
         sanctions: List<Sanction>,
         reports: List<Report>,
         audit: List<AuditEntry>
@@ -606,10 +664,11 @@ class ServerGuiWindow private constructor(
         kpiModeration.text = "${status.openReports} rep | ${status.activeBans} ban | ${status.activeMutes} mute"
         footerTick.text = "Tick ${status.serverTick} | Protocol v${status.protocolVersion}"
 
-        playersModel.update(players)
-        accountsModel.update(accounts)
-        sanctionsModel.update(sanctions)
-        reportsModel.update(reports)
+        updateTablePreservingSelection(playersTable) { playersModel.update(players) }
+        updateTablePreservingSelection(accountsTable) { accountsModel.update(accounts) }
+        updateTablePreservingSelection(charactersTable) { charactersModel.update(characters) }
+        updateTablePreservingSelection(sanctionsTable) { sanctionsModel.update(sanctions) }
+        updateTablePreservingSelection(reportsTable) { reportsModel.update(reports) }
         auditModel.update(audit)
 
         tickChartPanel.updateSamples(metrics)
@@ -756,10 +815,10 @@ class ServerGuiWindow private constructor(
         }
     }
 
-    private fun promptWarp(player: AdminPlayer) {
-        val mapField = JTextField(player.mapId.toString(), 6)
-        val xField = JTextField(player.tileX.toString(), 6)
-        val yField = JTextField(player.tileY.toString(), 6)
+    private fun promptWarp(playerName: String, curMapId: Int, curX: Int, curY: Int) {
+        val mapField = JTextField(curMapId.toString(), 6)
+        val xField = JTextField(curX.toString(), 6)
+        val yField = JTextField(curY.toString(), 6)
         val form = JPanel(GridLayout(3, 2, 6, 6)).apply {
             add(JLabel("Map ID:"))
             add(mapField)
@@ -768,7 +827,7 @@ class ServerGuiWindow private constructor(
             add(JLabel("Tile Y:"))
             add(yField)
         }
-        val ok = JOptionPane.showConfirmDialog(frame, form, "Warp ${player.name}", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+        val ok = JOptionPane.showConfirmDialog(frame, form, "Warp $playerName", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
         if (ok != JOptionPane.OK_OPTION) return
         val mapId = mapField.text.trim().toIntOrNull()
         val x = xField.text.trim().toIntOrNull()
@@ -777,10 +836,10 @@ class ServerGuiWindow private constructor(
             setStatus("Map ID, X, and Y must be integers.", ok = false)
             return
         }
-        runBackendAction("Warping ${player.name}...") { it.warp(player.name, mapId, x, y, ServerConsoleCommands.ACTOR) }
+        runBackendAction("Warping $playerName...") { it.warp(playerName, mapId, x, y, ServerConsoleCommands.ACTOR) }
     }
 
-    private fun promptGive(player: AdminPlayer) {
+    private fun promptGive(playerName: String) {
         val itemField = JTextField("", 8)
         val amountField = JTextField("1", 8)
         val form = JPanel(GridLayout(2, 2, 6, 6)).apply {
@@ -789,7 +848,7 @@ class ServerGuiWindow private constructor(
             add(JLabel("Amount:"))
             add(amountField)
         }
-        val ok = JOptionPane.showConfirmDialog(frame, form, "Give Item to ${player.name}", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+        val ok = JOptionPane.showConfirmDialog(frame, form, "Give Item to $playerName", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
         if (ok != JOptionPane.OK_OPTION) return
         val itemId = itemField.text.trim().toIntOrNull()
         val amount = amountField.text.trim().toIntOrNull()
@@ -797,8 +856,73 @@ class ServerGuiWindow private constructor(
             setStatus("Item ID and amount must be integers.", ok = false)
             return
         }
-        runBackendAction("Giving item $itemId x$amount to ${player.name}...") {
-            it.give(player.name, itemId, amount, ServerConsoleCommands.ACTOR)
+        runBackendAction("Giving item $itemId x$amount to $playerName...") {
+            it.give(playerName, itemId, amount, ServerConsoleCommands.ACTOR)
+        }
+    }
+
+    private fun promptInspectPlayer(playerName: String) {
+        val activeBackend = lifecycle.currentBackend() ?: run {
+            setStatus("Server is stopped.", ok = false)
+            return
+        }
+        setStatus("Inspecting $playerName...", ok = true)
+        CompletableFuture.runAsync({
+            val detail = activeBackend.inspectPlayer(playerName)
+            SwingUtilities.invokeLater {
+                if (closed.get()) return@invokeLater
+                if (detail == null) {
+                    setStatus("No character named $playerName.", ok = false)
+                    return@invokeLater
+                }
+                setStatus("Inspected ${detail.name}.", ok = true)
+                val summary = buildString {
+                    appendLine("Name      : ${detail.name} (${if (detail.online) "ONLINE" else "offline"})")
+                    appendLine("Account   : ${detail.account}")
+                    appendLine("Level     : ${detail.level}")
+                    appendLine("Location  : Map ${detail.mapId} (${detail.x}, ${detail.y})")
+                    if (detail.vitals.isNotEmpty()) {
+                        appendLine("Vitals    : ${detail.vitals.entries.joinToString(", ") { (k, v) -> "$k=$v/${detail.maxVitals[k] ?: v}" }}")
+                    }
+                    if (detail.equipment.isNotEmpty()) {
+                        appendLine("Equipment : ${detail.equipment.entries.joinToString(", ") { "${it.key}=#${it.value}" }}")
+                    }
+                    if (detail.bag.isNotEmpty()) {
+                        appendLine("Bag       : ${detail.bag.joinToString(", ") { "[${it.slot}] #${it.itemId} x${it.amount}" }}")
+                    }
+                    if (detail.quests.isNotEmpty()) {
+                        appendLine("Quests    : ${detail.quests.entries.joinToString(", ") { "#${it.key}:${it.value}" }}")
+                    }
+                    if (detail.variables.isNotEmpty()) {
+                        appendLine("Variables : ${detail.variables.entries.sortedBy { it.key }.joinToString(", ") { "${it.key}=${it.value}" }}")
+                    }
+                }
+                val area = JTextArea(summary, 18, 62).apply {
+                    isEditable = false
+                    background = BG_CONSOLE
+                    foreground = FG_TEXT
+                    font = Font(Font.MONOSPACED, Font.PLAIN, 12)
+                    border = EmptyBorder(8, 8, 8, 8)
+                }
+                JOptionPane.showMessageDialog(frame, styledScrollPane(area), "Inspect: ${detail.name}", JOptionPane.PLAIN_MESSAGE)
+            }
+        }, executor)
+    }
+
+    private fun promptKickAll() {
+        val online = latestOnlineCount
+        if (online <= 0) {
+            setStatus("No players online.", ok = true)
+            return
+        }
+        val reason = JOptionPane.showInputDialog(frame, "Kick all $online online player(s)? Reason:", "Kick All Players", JOptionPane.WARNING_MESSAGE)
+            ?: return
+        runBackendAction("Kicking all players...") { backend ->
+            var kicked = 0
+            for (p in backend.players()) {
+                if (backend.kick(p.name, reason.ifBlank { "Server kick all." }, ServerConsoleCommands.ACTOR).ok) kicked++
+            }
+            AdminResult(true, "Kicked $kicked player(s).")
         }
     }
 
@@ -817,6 +941,91 @@ class ServerGuiWindow private constructor(
         val pass = String(passField.password)
         runBackendAction("Creating account $user...") {
             it.createAccount(user, pass, ServerConsoleCommands.ACTOR)
+        }
+    }
+
+    private fun promptResetPassword(account: AdminAccount) {
+        val passField = JPasswordField("", 16)
+        val form = JPanel(GridLayout(1, 2, 6, 6)).apply {
+            add(JLabel("New Password (min 4 chars):"))
+            add(passField)
+        }
+        val ok = JOptionPane.showConfirmDialog(frame, form, "Reset Password for ${account.username}", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+        if (ok != JOptionPane.OK_OPTION) return
+        val pass = String(passField.password)
+        runBackendAction("Resetting password for ${account.username}...") {
+            it.resetPassword(account.username, pass, ServerConsoleCommands.ACTOR)
+        }
+    }
+
+    private fun promptDeleteAccount(account: AdminAccount) {
+        val choice = JOptionPane.showConfirmDialog(
+            frame,
+            "Permanently delete account '${account.username}' and its ${account.characters} character(s)?\nThis cannot be undone.",
+            "Delete Account",
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.WARNING_MESSAGE
+        )
+        if (choice != JOptionPane.YES_OPTION) return
+        runBackendAction("Deleting account ${account.username}...") {
+            it.deleteAccount(account.username, ServerConsoleCommands.ACTOR)
+        }
+    }
+
+    private fun promptCreateCharacter() {
+        val accountField = JTextField(selectedAccount()?.username ?: "", 16)
+        val nameField = JTextField("", 16)
+        val classField = JTextField("1", 6)
+        val spriteField = JTextField("0", 6)
+        val form = JPanel(GridLayout(4, 2, 6, 6)).apply {
+            add(JLabel("Account Username:"))
+            add(accountField)
+            add(JLabel("Character Name:"))
+            add(nameField)
+            add(JLabel("Class ID:"))
+            add(classField)
+            add(JLabel("Sprite ID (0=class default):"))
+            add(spriteField)
+        }
+        val ok = JOptionPane.showConfirmDialog(frame, form, "Create Character", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+        if (ok != JOptionPane.OK_OPTION) return
+        val acc = accountField.text.trim()
+        val name = nameField.text.trim()
+        val classId = classField.text.trim().toIntOrNull() ?: 0
+        val spriteId = spriteField.text.trim().toIntOrNull() ?: 0
+        runBackendAction("Creating character $name...") {
+            it.createCharacter(acc, name, classId, spriteId, ServerConsoleCommands.ACTOR)
+        }
+    }
+
+    private fun promptDeleteCharacter(character: AdminCharacter) {
+        val choice = JOptionPane.showConfirmDialog(
+            frame,
+            "Permanently delete character '${character.name}' (Lv ${character.level})?\nThis cannot be undone.",
+            "Delete Character",
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.WARNING_MESSAGE
+        )
+        if (choice != JOptionPane.YES_OPTION) return
+        runBackendAction("Deleting character ${character.name}...") {
+            it.deleteCharacter(character.name, ServerConsoleCommands.ACTOR)
+        }
+    }
+
+    private fun promptSanctionByName(kind: SanctionKind) {
+        val label = if (kind == SanctionKind.MUTE) "Mute" else "Ban"
+        val target = JOptionPane.showInputDialog(frame, "Account or character name to ${label.lowercase()}:", "$label Account", JOptionPane.PLAIN_MESSAGE)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: return
+        promptSanction(kind, target)
+    }
+
+    private fun updateTablePreservingSelection(table: JTable, update: () -> Unit) {
+        val sel = table.selectedRow
+        update()
+        if (sel in 0 until table.rowCount) {
+            table.setRowSelectionInterval(sel, sel)
         }
     }
 
@@ -847,6 +1056,15 @@ class ServerGuiWindow private constructor(
             return null
         }
         return accountsModel.getAt(row)
+    }
+
+    private fun selectedCharacter(): AdminCharacter? {
+        val row = charactersTable.selectedRow
+        if (row < 0) {
+            setStatus("Select a character first.", ok = false)
+            return null
+        }
+        return charactersModel.getAt(row)
     }
 
     private fun selectedSanction(): Sanction? {
@@ -1393,6 +1611,33 @@ class ServerGuiWindow private constructor(
                 2 -> a.characters
                 3 -> if (a.banned) "Yes" else "No"
                 else -> a.id
+            }
+        }
+    }
+
+    private class CharactersTableModel : AbstractTableModel() {
+        private val cols = arrayOf("Name", "Account", "Class", "Level", "Map", "Pos", "Status")
+        private var rows: List<AdminCharacter> = emptyList()
+
+        fun update(next: List<AdminCharacter>) {
+            rows = next
+            fireTableDataChanged()
+        }
+
+        fun getAt(row: Int): AdminCharacter? = rows.getOrNull(row)
+        override fun getRowCount(): Int = rows.size
+        override fun getColumnCount(): Int = cols.size
+        override fun getColumnName(column: Int): String = cols[column]
+        override fun getValueAt(rowIndex: Int, columnIndex: Int): Any {
+            val c = rows[rowIndex]
+            return when (columnIndex) {
+                0 -> c.name
+                1 -> c.accountId
+                2 -> c.classId
+                3 -> c.level
+                4 -> c.mapId
+                5 -> "(${c.tileX}, ${c.tileY})"
+                else -> if (c.online) "Online" else "Offline"
             }
         }
     }

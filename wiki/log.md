@@ -2,6 +2,10 @@
 
 ## 2026-12-18
 
+* **Feature** - **Expanded Server GUI (`--gui`) account, character, and moderation controls** (`server-persistence`, `server-app`):
+  * Added `AccountRepository.delete`, `MorganaWorldCoordinator.adminDeleteAccount` / `adminResetPassword` / `adminDeleteCharacter`, and matching `AdminBackend` / `CoordinatorAdminBackend` methods.
+  * Added console commands (`accounts`, `delaccount`, `passwd`, `setaccess`, `characters`, `delchar`, `kickall`) in `ServerConsoleCommands`.
+  * Upgraded `ServerGuiWindow` with **Inspect** & **Kick All** (Players), **Reset Password** / **Ban** / **Mute** / **Unban** / **Delete Account** (Accounts), a new **Characters** sub-tab (**Create**, **Inspect**, **Warp**, **Give Item**, **Delete**), **Ban/Mute Account...** (Bans & Mutes), **Mute/Ban Target** (Open Reports), and live **Audit Log** filtering. Tests: `ServerGuiLogicTest`, `AdminAccountManagementTest`.
 * **Fix** - **Safe-zone resident visibility when companion `followInSafeZone = false`** (`server-app`):
   * Updated `MorganaWorldCoordinator.isShadowedByCompanion` so companions with `followInSafeZone = false` do not hide their matching map resident on `MapMoral.SAFE_ZONE` maps (where the companion body does not spawn). Test: `CompanionShadowingTest`.
 
