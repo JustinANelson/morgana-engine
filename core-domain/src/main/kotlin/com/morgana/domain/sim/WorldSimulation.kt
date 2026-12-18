@@ -1608,6 +1608,15 @@ class WorldSimulation(
             }
 
             override fun homeOwnerOnMap(mapId: Int): String? = HousingSystem.homeOwnerOf(this@WorldSimulation, mapId)
+
+            override fun claimAllows(ownerId: String, targetId: String): Boolean =
+                ownerId == targetId || TerritorySystem.isAllowedByOwner(this@WorldSimulation, ownerId, targetId)
+
+            override fun weatherAt(mapId: Int): Pair<String, Float> {
+                val map = maps[mapId] ?: return "NONE" to 0f
+                val w = com.morgana.domain.game.WorldWeather.effective(map, game.definition.weather, effectiveWorldTick())
+                return w.type.name to w.intensity
+            }
         }
 
     /** Equips a learned ultimate action skill (or `0` to clear) into the character's single ultimate slot. */

@@ -21,3 +21,4 @@ The `housing` optional module (`HousingSystem`, `OptionalModule.HOUSING`) gives 
 - **Upgrades**: `HousingSystem.upgradeHome` switches to the new tier's template map, keeps all placed objects that fit in bounds on non-blocked tiles, and migrates any occupants currently inside.
 - **Chat commands**: `/house [info]`, `/house access <owner|friends|public>`, `/house invite <name>`, `/house uninvite <name>`, `/house leave`.
 - **Lua bindings**: `world.get_home`, `world.home_owner`, `world.ensure_home`, `world.enter_home`, `world.leave_home`, `world.set_home_access`, `world.invite_to_home`, `world.uninvite_from_home`, `world.upgrade_home`.
+- **Automatic doormat**: when opening a home instance, if `home_exit` is defined in `worldObjects.kinds` and `(entryX, entryY + 1)` is free, `HousingSystem` places a non-owned `home_exit` object there (it does not count against `maxObjects` and is not saved in `OwnedHome.objects`).

@@ -158,7 +158,7 @@ async function main() {
     proc = spawn(
       serverBin,
       ['--game', gameDir, '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--dev-login'],
-      { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: !isWin }
+      { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: !isWin, shell: isWin }
     );
     await waitForPort(adminPort, 60_000, 'server-app admin');
     const token = fs.readFileSync(path.join(dataDir, 'admin-token.txt'), 'utf8').trim();

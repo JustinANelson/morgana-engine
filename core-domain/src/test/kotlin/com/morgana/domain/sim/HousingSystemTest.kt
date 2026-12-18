@@ -39,7 +39,8 @@ class HousingSystemTest {
             kinds = listOf(
                 WorldObjectKind(id = "post", name = "Post"),
                 WorldObjectKind(id = "chest", name = "Chest"),
-                WorldObjectKind(id = "chair", name = "Chair")
+                WorldObjectKind(id = "chair", name = "Chair"),
+                WorldObjectKind(id = "home_exit", name = "Doormat", blocksMovement = false)
             )
         ),
         territory = TerritoryDefinition(
@@ -160,11 +161,12 @@ class HousingSystemTest {
         s.closeInstance(instId)
         assertFalse(s.instances.containsKey(instId))
 
-        // Re-enter: new instance id, both chairs hydrated in exact tiles
+        // Re-enter: new instance id, both chairs hydrated in exact tiles, doormat auto-placed and not counted against cap
         assertTrue(HousingSystem.enterHome(s, s.players["alice"]!!, "alice", out).first)
         val newInstId = s.players["alice"]!!.position.mapId
         assertNotEquals(instId, newInstId)
-        assertEquals(2, s.worldObjectsOn(newInstId).size)
+        assertEquals("home_exit", s.worldObjectAt(newInstId, 3, 4)?.kind)
+        assertEquals(2, s.worldObjectsOn(newInstId).count { it.ownerCharacterId != null })
         assertEquals("chair", s.worldObjectAt(newInstId, 2, 2)?.kind)
         assertEquals("chair", s.worldObjectAt(newInstId, 2, 3)?.kind)
     }

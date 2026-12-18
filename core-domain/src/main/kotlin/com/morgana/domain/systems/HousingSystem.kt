@@ -109,7 +109,7 @@ object HousingSystem : GameSystem, WorldObjectGate, WorldObjectObserver, ChatCom
                 entryX = tierDef.entryX,
                 entryY = tierDef.entryY
             )
-            hydrateObjects(sim, copy, ownerId, home.objects)
+            hydrateObjects(sim, copy, ownerId, home.objects, tierDef.entryX, tierDef.entryY + 1)
             id
         }
 
@@ -214,7 +214,7 @@ object HousingSystem : GameSystem, WorldObjectGate, WorldObjectObserver, ChatCom
                 entryX = tierDef.entryX,
                 entryY = tierDef.entryY
             )
-            hydrateObjects(sim, copy, ownerId, kept)
+            hydrateObjects(sim, copy, ownerId, kept, tierDef.entryX, tierDef.entryY + 1)
             val x = tierDef.entryX.coerceIn(0, copy.width - 1)
             val y = tierDef.entryY.coerceIn(0, copy.height - 1)
             val occupants = sim.players.values.filter { it.position.mapId == open.mapId }.toList()
@@ -242,11 +242,31 @@ object HousingSystem : GameSystem, WorldObjectGate, WorldObjectObserver, ChatCom
         sim: WorldSimulation,
         copy: MapDefinition,
         ownerId: String,
-        records: List<HomeObjectRecord>
+        records: List<HomeObjectRecord>,
+        exitX: Int? = null,
+        exitY: Int? = null
     ) {
         val woDef = sim.game.definition.worldObjects ?: return
         hydratingMapIds += copy.id
         try {
+            if (exitX != null && exitY != null) {
+                val exitKind = woDef.kind("home_exit")
+                val exitTile = TileCoord(exitX, exitY)
+                if (exitKind != null && copy.isInBounds(exitTile) && copy.getCell(exitTile)?.isBlocked != true && sim.worldObjectAt(copy.id, exitX, exitY) == null) {
+                    sim.storeWorldObject(
+                        WorldObject(
+                            id = sim.nextId("obj"),
+                            kind = "home_exit",
+                            mapId = copy.id,
+                            tileX = exitX,
+                            tileY = exitY,
+                            ownerCharacterId = null,
+                            hp = exitKind.maxHp,
+                            createdAtTick = sim.effectiveWorldTick()
+                        )
+                    )
+                }
+            }
             for (rec in records) {
                 val kind = woDef.kind(rec.kind) ?: continue
                 if (!fitsOnTemplate(sim, copy, rec)) continue

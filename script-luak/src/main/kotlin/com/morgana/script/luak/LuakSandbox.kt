@@ -732,6 +732,23 @@ object LuakSandbox {
                 return LuaValue.NIL
             }
         })
+        world.set("claim_allows", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                val ownerId = a?.checkjstring() ?: return LuaValue.valueOf(false)
+                val targetId = b?.checkjstring() ?: return LuaValue.valueOf(false)
+                return LuaValue.valueOf(worldView.claimAllows(ownerId, targetId))
+            }
+        })
+        world.set("weather", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val mapId = arg?.checkint() ?: return LuaValue.NIL
+                val (type, intensity) = worldView.weatherAt(mapId)
+                val t = LuaValue.tableOf()
+                t.set("type", LuaValue.valueOf(type))
+                t.set("intensity", LuaValue.valueOf(intensity.toDouble()))
+                return t
+            }
+        })
         world.set("spawn_npc", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 val mapId = args.checkint(1)

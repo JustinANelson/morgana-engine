@@ -49,7 +49,7 @@ object NpcScheduleSystem : TickParticipant, MonsterBehavior, GameSystem {
     fun currentStop(sim: WorldSimulation, npcId: Int): NpcStop? {
         val r = rules(sim) ?: return null
         val time = sim.clockNow() ?: return null
-        return r.routineFor(npcId, time)?.stopAt(NpcStop.minuteAt(time.timeOfDayPermille))
+        return r.routineFor(npcId, time) { flag -> WorldFlagSystem.isSet(sim, flag) }?.stopAt(NpcStop.minuteAt(time.timeOfDayPermille))
     }
 
     /** Where the scheduled copy of [npcId] is now, or null when it is not in the world. */

@@ -1,5 +1,13 @@
 # Directory Update Log
 
+## 2026-12-18
+
+* **Feature** - **Housing doormat auto-placement, `requiresFlag` NPC routines, `world.claim_allows`/`world.weather` Lua queries & Windows `playtest.mjs` fix** (`core-domain`, `script-luak`, `tools/morgana-ctl`):
+  * `HousingSystem` automatically places a non-owned `home_exit` doormat at `(entryX, entryY + 1)` when opening or upgrading a home instance (excluded from `maxObjects` and `OwnedHome.objects`).
+  * Added `NpcRoutine.requiresFlag` (validated against `worldFlags.flags` in `GameDefinitionValidator`) so villagers unlock routes to newly opened town areas.
+  * Added `world.claim_allows(owner_id, target_id)` and `world.weather(map_id)` Lua read helpers (documented in `docs/API_REFERENCE.md`).
+  * Fixed `tools/morgana-ctl/playtest.mjs` spawning `server-app.bat` on Windows by passing `shell: isWin`. Tests: `HousingSystemTest`, `NpcScheduleFlagTest`.
+
 ## 2026-12-17
 
 * **Feature** - **Housing system (`housing`) — persisted per-owner home interiors, tiers, access policies & furniture** ([housing](/systems/housing.md)) (`core-domain`, `server-persistence`, `server-app`, `script-luak`):

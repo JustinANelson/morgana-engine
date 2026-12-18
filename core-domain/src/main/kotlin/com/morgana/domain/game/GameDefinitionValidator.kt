@@ -577,6 +577,9 @@ object GameDefinitionValidator {
                 if (r.stops.map { it.minuteOfDay }.toSet().size != r.stops.size) error("$at/stops", "two stops start at the same time")
                 if (seasons != null) r.seasons.filter { it !in seasons }.forEach { error("$at/seasons", "'$it' is not one of clock.seasons") }
                 if (r.weekdays.any { it !in 1..7 }) error("$at/weekdays", "weekdays are 1 to 7")
+                if (r.requiresFlag.isNotBlank() && definition.worldFlags?.flag(r.requiresFlag) == null) {
+                    error("$at/requiresFlag", "flag '${r.requiresFlag}' is not declared in worldFlags.flags")
+                }
             }
         }
         definition.relationships?.let { r ->

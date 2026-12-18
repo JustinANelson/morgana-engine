@@ -19,8 +19,11 @@ data class NpcSchedulesDefinition(
     /** The NPC ids that keep a routine. */
     val npcIds: Set<Int> get() = routines.mapTo(LinkedHashSet()) { it.npcId }
 
-    /** The routine [npcId] keeps on [time]: the first one listed for it whose seasons and weekdays match, or null. */
-    fun routineFor(npcId: Int, time: ClockTime): NpcRoutine? = routines.firstOrNull { it.npcId == npcId && it.appliesOn(time) }
+    /** The routine [npcId] keeps on [time]: the first one listed for it whose seasons, weekdays and [requiresFlag] match, or null. */
+    fun routineFor(npcId: Int, time: ClockTime, isFlagSet: (String) -> Boolean = { true }): NpcRoutine? =
+        routines.firstOrNull {
+            it.npcId == npcId && it.appliesOn(time) && (it.requiresFlag.isBlank() || isFlagSet(it.requiresFlag))
+        }
 
     companion object {
         const val MAX_ROUTINES = 256
@@ -31,15 +34,17 @@ data class NpcSchedulesDefinition(
 }
 
 /**
- * One routine of an NPC. [seasons] (names from `clock.seasons`) and [weekdays] (1 to 7, counted from the first day of each
- * season) limit the days it applies on; empty means every day. An NPC with several routines keeps the first that applies.
+ * One routine of an NPC. [seasons] (names from `clock.seasons`), [weekdays] (1 to 7, counted from the first day of each
+ * season) and [requiresFlag] (optional declared world flag that must be set) limit when it applies; empty means every day.
+ * An NPC with several routines keeps the first that applies.
  */
 @Serializable
 data class NpcRoutine(
     val npcId: Int,
     val stops: List<NpcStop>,
     val seasons: List<String> = emptyList(),
-    val weekdays: List<Int> = emptyList()
+    val weekdays: List<Int> = emptyList(),
+    val requiresFlag: String = ""
 ) {
     fun appliesOn(time: ClockTime): Boolean =
         (seasons.isEmpty() || time.seasonName in seasons) && (weekdays.isEmpty() || weekdayOf(time) in weekdays)

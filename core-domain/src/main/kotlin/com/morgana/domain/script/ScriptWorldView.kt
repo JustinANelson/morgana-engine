@@ -210,6 +210,12 @@ interface ScriptWorldView {
 
     /** The owner character id if [mapId] is an open home interior instance, or null. Lua: `world.home_owner`. */
     fun homeOwnerOnMap(mapId: Int): String? = null
+
+    /** True when [targetId] is [ownerId] or is listed in `/claim allow` on any claim owned by [ownerId]. Lua: `world.claim_allows`. */
+    fun claimAllows(ownerId: String, targetId: String): Boolean = ownerId == targetId
+
+    /** The effective weather `(type, intensity)` on [mapId] right now. Lua: `world.weather`. */
+    fun weatherAt(mapId: Int): Pair<String, Float> = "NONE" to 0f
 }
 
 /** One filled bag slot as a script sees it: [slot] counts from 0 (Lua adds 1), [amount] is the stack size. */
