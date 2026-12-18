@@ -155,11 +155,11 @@ async function main() {
   let proc = null;
 
   try {
-    proc = spawn(
-      serverBin,
-      ['--game', gameDir, '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--dev-login'],
-      { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: !isWin, shell: isWin }
-    );
+    const args = ['--game', gameDir, '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--dev-login'];
+    const quoteWin = (s) => `"${String(s).replace(/"/g, '""')}"`;
+    proc = isWin
+      ? spawn('cmd.exe', ['/d', '/s', '/c', `"${quoteWin(serverBin)} ${args.map(quoteWin).join(' ')}"`], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsVerbatimArguments: true })
+      : spawn(serverBin, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     await waitForPort(adminPort, 60_000, 'server-app admin');
     const token = fs.readFileSync(path.join(dataDir, 'admin-token.txt'), 'utf8').trim();
     const api = makeApi({ url: `http://127.0.0.1:${adminPort}`, token });
