@@ -168,11 +168,12 @@ function applyRoleplayPreset(gameDir) {
   fs.writeFileSync(gjPath, JSON.stringify(gj, null, 2) + '\n', 'utf8');
 }
 
-function writeLauncherScripts(targetDir, normEngine, gameSubdir) {
+function writeLauncherScripts(targetDir, normEngine, gameSubdir, gameName = path.basename(targetDir)) {
   const ps1 = `param(
     [ValidateSet("play", "edit", "server", "client", "check", "index", "wiki", "playtest")]
     [string]$Action = "play",
-    [string]$Scenario = "playtests/smoke.json"
+    [string]$Scenario = "playtests/smoke.json",
+    [switch]$Gui
 )
 
 $ErrorActionPreference = "Stop"
@@ -201,8 +202,10 @@ switch ($Action) {
         try { & $gradlew :server-app:gameWiki "-PcontentArgs=--game \`"$gameDir\`"" } finally { Pop-Location }
     }
     "server" {
+        $serverArgs = "--game \`"$gameDir\`" --data \`"$dataDir\`" --web --agent"
+        if ($Gui) { $serverArgs += " --gui" }
         Push-Location $engine
-        try { & $gradlew :server-app:run --args="--game \`"$gameDir\`" --data \`"$dataDir\`" --web --agent" } finally { Pop-Location }
+        try { & $gradlew :server-app:run --args="$serverArgs" } finally { Pop-Location }
     }
     "client" {
         $exe = Join-Path $engine "client-cpp\\build\\morgana_client.exe"
@@ -264,6 +267,28 @@ case "$ACTION" in
 esac
 `;
   fs.writeFileSync(path.join(targetDir, 'play.sh'), sh, 'utf8');
+
+  const safeTitle = String(gameName).replace(/[\r\n&|<>^%]+/g, ' ').trim() || path.basename(targetDir);
+  const batGui = [
+    '@echo off',
+    'setlocal',
+    'cd /d "%~dp0"',
+    `title ${safeTitle} Server (GUI)`,
+    'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0play.ps1" -Action server -Gui %*',
+    'if errorlevel 1 pause',
+    '',
+  ].join('\r\n');
+  const batHeadless = [
+    '@echo off',
+    'setlocal',
+    'cd /d "%~dp0"',
+    `title ${safeTitle} Server`,
+    'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0play.ps1" -Action server %*',
+    'if errorlevel 1 pause',
+    '',
+  ].join('\r\n');
+  fs.writeFileSync(path.join(targetDir, 'start-server-gui.bat'), batGui, 'utf8');
+  fs.writeFileSync(path.join(targetDir, 'start-server.bat'), batHeadless, 'utf8');
 }
 
 function writeAgentIntegration(targetDir, normEngine, gameSubdir) {
@@ -291,7 +316,7 @@ This game runs on **Morgana Engine** at \`${normEngine}\`. Read \`${normEngine}/
   \`python "${normEngine}/tools/map-tools/render_map.py" ${gameArg === '.' ? 'data/maps/map_001.json' : `${gameArg}/data/maps/map_001.json`} --blocked --spawns --grid --out build/map_001.png\`
 - Run declarative playtests:
   \`node "${normEngine}/tools/morgana-ctl/playtest.mjs" playtests/smoke.json --game ${gameArg}\`
-- Launch / validate via \`./play.ps1 check|index|server|client|play|edit\`.
+- Launch / validate via \`./play.ps1 check|index|server|client|play|edit\` (or \`-Action server -Gui\`). On Windows, run \`start-server-gui.bat\` or \`start-server.bat\` directly so the server runs independently in its own window.
 `;
   fs.writeFileSync(path.join(targetDir, 'AGENTS.md'), agentsMd, 'utf8');
   fs.writeFileSync(path.join(targetDir, 'CLAUDE.md'), '@AGENTS.md\n', 'utf8');
@@ -421,7 +446,7 @@ export function createGame({
     }, null, 2) + '\n', 'utf8');
 
     fs.writeFileSync(path.join(resolvedTarget, '.gitignore'), `server-data/\nbuild/\n**/.reload-status.json\nadmin-token.txt\ndev-tickets/\n`, 'utf8');
-    writeLauncherScripts(resolvedTarget, normEngine, 'game');
+    writeLauncherScripts(resolvedTarget, normEngine, 'game', cleanName);
     if (agents) {
       writeAgentIntegration(resolvedTarget, normEngine, 'game');
     }
@@ -480,8 +505,10 @@ export async function runInteractiveCreate(engineRoot = DEFAULT_ENGINE_ROOT) {
     console.log(`Game check: ${res.check.errors.length} error(s), ${res.check.warnings.length} warning(s)`);
     console.log(`\nNext steps:`);
     console.log(`  cd "${res.targetDir}"`);
-    console.log(`  .\\play.ps1 edit     # launch server + client, then press F1 in-game`);
-    console.log(`  .\\play.ps1 check    # validate content & scripts`);
+    console.log(`  .\\start-server-gui.bat  # launch standalone server with GUI`);
+    console.log(`  .\\start-server.bat      # launch standalone server without GUI`);
+    console.log(`  .\\play.ps1 edit         # launch server + client, then press F1 in-game`);
+    console.log(`  .\\play.ps1 check        # validate content & scripts`);
     return res;
   } finally {
     rl.close();

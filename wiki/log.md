@@ -2,6 +2,8 @@
 
 ## 2026-12-18
 
+* **Feature** - **Standalone server `.bat` launchers in `game-dev` creation wizard** (`tools/game-dev`):
+  * Added `[switch]$Gui` (`--gui`) support to generated `play.ps1` and generated `start-server-gui.bat` / `start-server.bat` (CRLF) in `tools/game-dev/create.mjs` so newly created games can run their dedicated server independently in its own Windows console with or without the desktop GUI. Tests: `tools/game-dev/test/game-dev.test.mjs`.
 * **Feature** - **Expanded Server GUI (`--gui`) account, character, and moderation controls** (`server-persistence`, `server-app`):
   * Added `AccountRepository.delete`, `MorganaWorldCoordinator.adminDeleteAccount` / `adminResetPassword` / `adminDeleteCharacter`, and matching `AdminBackend` / `CoordinatorAdminBackend` methods.
   * Added console commands (`accounts`, `delaccount`, `passwd`, `setaccess`, `characters`, `delchar`, `kickall`) in `ServerConsoleCommands`.

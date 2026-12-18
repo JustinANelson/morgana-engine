@@ -155,6 +155,16 @@ describe('game-dev', () => {
         assert.ok(fs.existsSync(path.join(target, 'game', 'CHANGELOG.md')));
         assert.ok(fs.existsSync(path.join(target, 'play.ps1')));
         assert.ok(fs.existsSync(path.join(target, 'play.sh')));
+        assert.ok(fs.existsSync(path.join(target, 'start-server-gui.bat')));
+        assert.ok(fs.existsSync(path.join(target, 'start-server.bat')));
+        const playPs1 = fs.readFileSync(path.join(target, 'play.ps1'), 'utf8');
+        assert.ok(playPs1.includes('[switch]$Gui'));
+        assert.ok(playPs1.includes('--gui'));
+        const batGui = fs.readFileSync(path.join(target, 'start-server-gui.bat'), 'utf8');
+        assert.ok(batGui.includes('-Action server -Gui'));
+        const batHeadless = fs.readFileSync(path.join(target, 'start-server.bat'), 'utf8');
+        assert.ok(batHeadless.includes('-Action server'));
+        assert.ok(!batHeadless.includes('-Gui'));
         assert.ok(fs.existsSync(path.join(target, 'playtests', 'smoke.json')));
         assert.ok(fs.existsSync(path.join(target, 'docs', 'DESIGN.md')));
         assert.ok(fs.existsSync(path.join(target, 'AGENTS.md')));
