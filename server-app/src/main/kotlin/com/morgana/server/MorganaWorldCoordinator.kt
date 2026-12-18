@@ -4267,10 +4267,13 @@ class MorganaWorldCoordinator(
     private fun isShadowedByCompanion(viewer: CharacterState?, npc: com.morgana.domain.entity.MapNpcInstance): Boolean {
         if (!simulation.modules.isEnabled(OptionalModule.COMPANIONS)) return false
         if (viewer == null || npc.ownerId != null || viewer.companionNpcIds.isEmpty()) return false
+        val mapMoral = simulation.maps[npc.mapId]?.moral
         val npcName = simulation.npcs[npc.npcId]?.name
         return viewer.companionNpcIds.any { cid ->
             val def = simulation.npcs[cid] ?: return@any false
-            val hidesId = def.companion?.hidesNpcId
+            val traits = def.companion
+            if (traits != null && !traits.followInSafeZone && mapMoral == com.morgana.domain.map.MapMoral.SAFE_ZONE) return@any false
+            val hidesId = traits?.hidesNpcId
             if (hidesId != null) hidesId == npc.npcId else (npcName != null && def.name == npcName)
         }
     }

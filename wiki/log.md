@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-18
+
+* **Fix** - **Safe-zone resident visibility when companion `followInSafeZone = false`** (`server-app`):
+  * Updated `MorganaWorldCoordinator.isShadowedByCompanion` so companions with `followInSafeZone = false` do not hide their matching map resident on `MapMoral.SAFE_ZONE` maps (where the companion body does not spawn). Test: `CompanionShadowingTest`.
+
 ## 2026-12-17
 
 * **Feature** - **In-house `game-dev` Lua tooling, lossless PNG optimizer, and procedural SFX synthesizer** (`tools/game-dev`):
