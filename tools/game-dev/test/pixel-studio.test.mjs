@@ -5,7 +5,7 @@ import { handleUnifiedMcp, ALL_TOOLS } from '../mcp.mjs';
 
 test('the unified MCP server lists the pixel studio tools with valid schemas', async () => {
   const names = ALL_TOOLS.map((t) => t.name);
-  for (const n of ['pixel_status', 'pixel_caption_guide', 'pixel_draw', 'pixel_refine', 'pixel_pick', 'pixel_score', 'pixel_aseprite', 'pixel_turnaround', 'pixel_tile', 'pixel_extend', 'pixel_tall']) {
+  for (const n of ['pixel_status', 'pixel_caption_guide', 'pixel_draw', 'pixel_refine', 'pixel_pick', 'pixel_score', 'pixel_aseprite', 'pixel_turnaround', 'pixel_tile', 'pixel_extend', 'pixel_tall', 'pixel_paperdoll']) {
     assert.ok(names.includes(n), `${n} is listed`);
   }
   const reply = await handleUnifiedMcp({ id: 1, method: 'tools/list' });

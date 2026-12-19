@@ -17,6 +17,8 @@
             32 columns at a time beside the last 32 (backgrounds, parallax layers; --wrap joins the ends)
     tall    --name N --from <ref of the top half> --caption-file F --height 96|128 [--n 4]: a figure taller than
             64 (bosses), grown downward 32 rows at a time from a drawn upper half
+    paperdoll --name N --body <turnaround name/NNN | body sheet.png> --slot head|torso|legs|feet|back --item "..."
+            [--n 6]: a worn-gear layer sheet in the body's layout (pick it into assets/paperdolls/<id>.png)
     pick    <name/NNN#i> --to <png> [--size WxH] [--anchor bottom] [--palette P] [--outline auto|#hex]
             [--downscale 2] [--game G]
     score   <png...> [--target WxH] [--palette P]
@@ -55,6 +57,18 @@ def _out(obj, human=False):
                   f"height {best.get('height_diff')} feet {best.get('baseline_diff')} flags {best['flags']}")
         if obj.get("placeholder_states"):
             print(f"  idle frames stand in for: {', '.join(obj['placeholder_states'])}")
+        return
+    if human and isinstance(obj, dict) and obj.get("kind") == "paperdoll":
+        print(f"{obj['ref']}: {obj['slot']} layer {obj['layer']}"
+              + ("  (experimental slot: check every frame)" if obj.get("experimental") else ""))
+        print(f"  preview {obj['preview']}")
+        for step, s in obj["steps"].items():
+            print(f"  {step:9s} chosen {s['chosen']} gear {s['gear_px']} px score {s['score']}"
+                  + ("  rejected: no gear like the idle frame's" if s.get("rejected") else ""))
+        for row, frames in obj["frames_report"].items():
+            odd = [f"{i}: {f}" for i, f in enumerate(frames) if f not in ("idle", "same", "mirrored")
+                   and not (f.startswith("moved") and "nearest" not in f)]
+            print(f"  {row:5s} " + (", ".join(odd) if odd else "every frame placed"))
         return
     if human and isinstance(obj, dict) and "candidates" in obj:
         print(f"{obj['ref']}: {len(obj['candidates'])} candidates, best first {obj['best']}")
@@ -131,10 +145,11 @@ def _execute(req, a, kind="draw"):
         return _post(a.port, f"/{kind}", req)
     print("no studio daemon: loading RD Flow 64 in this process (start `serve` to keep it loaded)", file=sys.stderr)
     from .engine import Engine
+    from .paperdoll import paperdoll_run
     from .tiles import extend_run, tall_run, tile_run
     from .turnaround import turnaround_run
     job = {"draw": studio.draw_run, "upscale": studio.upscale_run, "turnaround": turnaround_run,
-           "tile": tile_run, "extend": extend_run, "tall": tall_run}[kind]
+           "tile": tile_run, "extend": extend_run, "tall": tall_run, "paperdoll": paperdoll_run}[kind]
     return job(Engine(paths.cache_dir()), req)
 
 
@@ -240,6 +255,20 @@ def main(argv=None):
     ti.add_argument("--band", type=int, default=6)
     ti.add_argument("--palette")
     ti.add_argument("--game")
+
+    pd = sub.add_parser("paperdoll")
+    pd.add_argument("--name", required=True)
+    pd.add_argument("--body", required=True)
+    pd.add_argument("--slot", required=True)
+    pd.add_argument("--item", required=True)
+    pd.add_argument("--subject")
+    pd.add_argument("--look")
+    pd.add_argument("--look-file")
+    pd.add_argument("--style")
+    pd.add_argument("--game")
+    pd.add_argument("--n", type=int, default=6)
+    pd.add_argument("--seed", type=int)
+    pd.add_argument("--palette")
 
     tl = sub.add_parser("tall")
     tl.add_argument("--name", required=True)
@@ -366,6 +395,11 @@ def main(argv=None):
                "n": a.n, "seed": a.seed, "palette": a.palette, "game": a.game, "transparent": not a.opaque,
                "target": list(_size(a.target)) if a.target else None}
         return _out(_execute({k: v for k, v in req.items() if v is not None}, a, "upscale"), a.human)
+    if a.cmd == "paperdoll":
+        look = Path(a.look_file).read_text(encoding="utf-8") if a.look_file else a.look
+        req = {"name": a.name, "body": a.body, "slot": a.slot, "item": a.item, "subject": a.subject, "look": look,
+               "style": a.style, "game": a.game, "n": a.n, "seed": a.seed, "palette": a.palette}
+        return _out(_execute({k: v for k, v in req.items() if v is not None}, a, "paperdoll"), a.human)
     if a.cmd == "tall":
         caps = [Path(f).read_text(encoding="utf-8") for f in (a.caption_file or [])] or [a.caption]
         req = {"name": a.name, "from": a.source, "captions": caps, "height": a.height, "n": a.n,

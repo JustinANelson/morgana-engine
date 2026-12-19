@@ -431,6 +431,58 @@ class TileTests(unittest.TestCase):
             pick = studio.pick("grass#0", str(Path(tmp) / "t.png"), root=Path(tmp), cells=32)
             self.assertEqual(pick["size"], [128, 32])
 
+    def test_paperdoll_draws_gear_once_per_direction_and_carries_it_to_every_frame(self):
+        from pixelstudio import paperdoll
+        cw, ch = 32, 48
+
+        def figure(lift=0):
+            c = np.zeros((ch, cw, 4), np.uint8)
+            c[8 - lift:18 - lift, 11:21] = (200, 160, 120, 255)      # head
+            c[18 - lift:46 - lift, 9:23] = (60, 60, 160, 255)        # body
+            c[18 - lift:30 - lift, 9:12] = (160, 60, 60, 255)        # one arm: the side view is not symmetric
+            return c
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sheet = np.zeros((4 * ch, 3 * cw, 4), np.uint8)
+            for r in range(4):
+                for c, lift in enumerate([0, 0, 3]):                  # idle, walk (same), jump (lifted)
+                    f = figure(lift)
+                    sheet[r * ch:(r + 1) * ch, c * cw:(c + 1) * cw] = f[:, ::-1] if r == 1 else f
+            body = Path(tmp) / "body.png"
+            ops.save(sheet, body)
+            eng = FakeEngine()
+            meta = paperdoll.paperdoll_run(eng, {"name": "helm", "body": str(body), "slot": "head", "n": 2, "seed": 3,
+                                                 "item": "a round steel helmet", "subject": "knight", "look": LOOK,
+                                                 "cell": [cw, ch], "frames": {"idle": 1, "walk": 1, "jump": 1}},
+                                           Path(tmp))
+            layer = ops.load(meta["layer"])
+            self.assertEqual(layer.shape, sheet.shape)
+            idle = layer[:ch, :cw]
+            self.assertGreater((idle[..., 3] > 0).sum(), paperdoll.MIN_GEAR)
+            self.assertFalse((idle[30:, :, 3] > 0).any())               # only the head slot changes
+            self.assertEqual(meta["frames_report"]["down"], ["idle", "same", "moved 0,-3"])
+            np.testing.assert_array_equal(layer[:ch, 2 * cw:3 * cw], paperdoll.shift(idle, 0, -3))
+            for c in range(3):                                          # left is the right row mirrored, cell by cell
+                np.testing.assert_array_equal(layer[ch:2 * ch, c * cw:(c + 1) * cw],
+                                              layer[2 * ch:3 * ch, c * cw:(c + 1) * cw][:, ::-1])
+            self.assertIn("same", eng.captions[1])                      # side and back drawn beside the geared front
+            with self.assertRaises(ValueError):
+                paperdoll.paperdoll_run(eng, {"name": "x", "body": str(body), "slot": "sword", "item": "a long sword",
+                                              "cell": [cw, ch]}, Path(tmp))
+
+    def test_paperdoll_tells_gear_from_redrawn_hair_by_its_own_colours(self):
+        from pixelstudio import paperdoll
+        body = np.zeros((48, 32, 4), np.uint8)
+        body[8:18, 11:21] = (150, 90, 40, 255)                           # brown hair
+        helmet = np.zeros_like(body)
+        helmet[6:14, 10:22] = (150, 155, 165, 255)                       # steel
+        hair = np.zeros_like(body)
+        hair[8:18, 11:21] = (120, 70, 30, 255)                           # a redrawn, darker head of hair
+        own = paperdoll.gear_colours(helmet, body)
+        self.assertEqual(len(own), 1)
+        self.assertEqual(paperdoll.core_pixels(helmet, own), 96)
+        self.assertEqual(paperdoll.core_pixels(hair, own), 0)
+
     def test_tall_run_grows_a_figure_down_with_a_caption_per_step(self):
         from pixelstudio import tiles
         with tempfile.TemporaryDirectory() as tmp:

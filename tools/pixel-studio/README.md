@@ -104,6 +104,30 @@ side". The model copies hair, clothes, colours, height and feet from its neighbo
   32 columns at a time beside the last 32, then a band redrawn across every join; `--wrap` joins the ends for a
   repeating parallax layer. Captions should say the landscape continues past both sides and keep the horizon level.
 
+## Paperdoll gear layers
+
+`paperdoll` draws worn gear as a layer sheet for the engine's paperdolls (an item's `paperdollSpriteId`, file
+`games/<id>/assets/paperdolls/<n>.png`): the same layout as the body, transparent except the gear.
+
+    studio.ps1 paperdoll --name iron_helm --body hero_full/004 --slot head --item "a round steel helmet with a riveted brim and a short nose guard"
+    studio.ps1 pick iron_helm#0 --to games/<id>/assets/paperdolls/10.png
+
+* `--body` is a turnaround run (its subject, look, style, cell and frames are reused) or any body sheet PNG in the
+  engine layout (then pass `--game` or the look). The layer only fits the body it was drawn on.
+* `--slot` is `head`, `torso`, `legs`, `feet` or `back`; only that part of the figure is redrawn. `head` is
+  reliable (a steel helmet came out on all 92 frames of the roguelike hero). The others are **experimental**: arms
+  move in every action and walk frames redraw the waist and legs, so many frames are drawn one by one and the gear
+  varies; a mail shirt was missing on cast and harvest frames and had sleeves on only some side frames. The run lists
+  `missing_frames`. Weapons, shields and gloves are not drawn yet.
+* The gear is drawn on the front idle frame, then on the side and back idle frames beside the geared front, so it is
+  one piece all the way round; left mirrors right when the body's rows are mirrors.
+* Every other frame gets the idle layer moved to where that part of the body went (walks, attacks, jumps). Where it
+  cannot be found (a crouch redraws the head), the gear is drawn on that frame, and kept only if it has most of the
+  idle gear's own colours (the colours the body does not have, such as a helmet's steel); otherwise the idle layer is
+  moved to the nearest match. `--human` lists the frames that needed either.
+* Check `worn_x4.png` (the body wearing it). On a 48 px cell, jump frames lift the head to the top edge, which can
+  clip a tall helmet.
+
 ## Bosses and other tall figures
 
 `tall` grows a figure past 64 px. Draw its upper half first (`draw` with a caption for "the upper half of a huge
@@ -117,24 +141,25 @@ waist. A 96 px figure is one step (about 5 s once the caption is read).
 ## Commands
 
 `studio.ps1 <command>` (or `node tools/game-dev/cli.mjs pixel <command>`): `serve`, `status`, `stop`,
-`caption-guide`, `caption-check`, `draw`, `refine`, `turnaround`, `tile`, `extend`, `tall`, `upscale`, `pick`, `score`,
+`caption-guide`, `caption-check`, `draw`, `refine`, `turnaround`, `paperdoll`, `tile`, `extend`, `tall`, `upscale`, `pick`, `score`,
 `sheet`, `palette list|show|export`, `aseprite review|sketch`. Output is JSON (`--human` for a summary). Without a
 running daemon, the drawing commands load the model in-process (about a minute). MCP: `pixel_draw`, `pixel_refine`,
-`pixel_turnaround`, `pixel_tile`, `pixel_extend`, `pixel_tall`, `pixel_pick`, `pixel_score`, `pixel_aseprite`, `pixel_status`,
+`pixel_turnaround`, `pixel_paperdoll`, `pixel_tile`, `pixel_extend`, `pixel_tall`, `pixel_pick`, `pixel_score`, `pixel_aseprite`, `pixel_status`,
 `pixel_caption_guide`.
 
 ## What it is good at, and what it is not
 
 * **Good:** items and icons, monsters and characters, props, small buildings, portraits and small scenes
   (`--opaque`) at 64 x 64 or smaller; complete four-direction character sheets (idle, walk, attack, cast,
-  harvest, hurt, pickup, jump); bosses up to 256 px tall; seamless ground textures;
+  harvest, hurt, pickup, jump, ride) and headgear paperdoll layers for them; bosses up to 256 px tall; seamless ground textures;
   wide backgrounds; sketch-to-finished-art; local edits; palette-locked sets.
 * **Experimental: `upscale`** (2-4x, up to 256 px): enlarge, then redraw in overlapping 64 x 64 windows on the
   source's palette. It adds texture at the new size but also stray marks; review it closely. For width, prefer
   `extend`.
 * **Weaker:** weapons and spells are cut at the cell's width (a game choice: wider cells keep more); action
   timing is two key frames, not in-betweens. Review the sheet and repaint frames in Aseprite where needed.
-* **Not yet:** turnarounds of figures taller than 64 px (`tall` draws one view).
+* **Not yet:** turnarounds of figures taller than 64 px (`tall` draws one view); reliable paperdolls for anything but
+  headgear (body armour, legs and feet are experimental; weapons, shields and gloves are not drawn).
   Busy textures (grass) need `--colours 4-6` to read cleanly; regular grids (brick) may lose alignment at the seam.
 * **Text and lettering** are beyond the model.
 

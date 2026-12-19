@@ -2,6 +2,8 @@
 
 ## 2026-12-19
 
+* **Feature** - **Pixel studio: paperdoll gear layers** (`tools/pixel-studio`, `tools/game-dev`): `paperdoll` (MCP `pixel_paperdoll`) draws worn gear for a slot (`head`; `torso`, `legs`, `feet`, `back` experimental: a mail shirt was missing on cast and harvest frames) on a body sheet and writes it as a layer sheet in the body's layout, for `assets/paperdolls/`. The gear is drawn on the front idle frame, then beside it for the side and back so it stays one piece, and moved to every other frame by finding that part of the body; frames drawn directly are kept only if their gear has the idle gear's own colours (redrawn hair passed a plain colour or outline check). A steel helmet on the roguelike hero came out on all 92 frames and passed `validateArt` in a copy of the game. [pixel studio](/architecture/pixel_studio.md).
+
 * **Feature** - **Pixel studio turnarounds draw `ride` by default** (`tools/pixel-studio`, `tools/game-dev`): the seated rider is now asked for with empty hands, since a caption with reins made the model draw stray straps and weapons with no horse; with that, ride frames came out clean in all four directions and ride joined the default actions. [pixel studio](/architecture/pixel_studio.md).
 
 * **Fix** - **Pixel studio turnarounds: crouching and seated poses stay inside the cell** (`tools/pixel-studio`): `ride`, `pickup` and `hurt` no longer redraw below the anchor's feet (the model stretched seated legs down past a 48 px cell) and are penalised for growing taller; back-view `ride` redraws only the legs, so the cape is kept. [pixel studio](/architecture/pixel_studio.md).
