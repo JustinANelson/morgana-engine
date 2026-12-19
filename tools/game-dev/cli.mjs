@@ -31,6 +31,9 @@ import { applyContentBundle } from './apply-bundle.mjs';
 import { auditArt } from './art-audit.mjs';
 import { prepareSandbox } from './sandbox.mjs';
 import { handleUnifiedMcp } from './mcp.mjs';
+import { renderView } from './render-view.mjs';
+import { runEventScenario } from './scenario-test.mjs';
+import { makeApi, resolveConfig } from '../morgana-ctl/tools.mjs';
 import { startWatcher } from './watch.mjs';
 import { diffPngFiles } from './img-diff.mjs';
 import { auditEconomy } from './economy.mjs';
@@ -88,6 +91,8 @@ Usage:
   node tools/game-dev/cli.mjs apply-bundle <game-dir> --bundle <bundle.json> [--dry-run]
   node tools/game-dev/cli.mjs art-audit <game-dir> [--json]
   node tools/game-dev/cli.mjs sandbox <game-dir> [--dry-run] [--out <sandbox.json>]
+  node tools/game-dev/cli.mjs render-view <game-dir> --map <id> --out <file.png> [--weather <type>] [--time-permille <0..999>] [--camera-x <x>] [--camera-y <y>] [--tilt <deg>] [--frames <n>] [--dry-run]
+  node tools/game-dev/cli.mjs scenario <scenario.json> [--url <adminUrl>] [--data <server-data>] [--token <tok>]
   node tools/game-dev/cli.mjs mcp
   node tools/game-dev/cli.mjs atlas <input-dir> --out <basepath> [--padding <n>] [--max-width <n>] [--pot]
   node tools/game-dev/cli.mjs dialogue <file-or-dir> --out <events-dir> [--force]
@@ -717,6 +722,39 @@ async function main() {
   if (cmd === 'sandbox') {
     const res = await prepareSandbox(positionals[1] || gameDir, { dryRun: Boolean(flags['dry-run']), manifestOut: typeof flags.out === 'string' ? flags.out : null });
     console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  if (cmd === 'render-view') {
+    const res = renderView({
+      gameDir: positionals[1] || gameDir,
+      mapId: Number(flags.map ?? 1),
+      outPath: typeof flags.out === 'string' ? flags.out : 'build/render_view.png',
+      weather: typeof flags.weather === 'string' ? flags.weather : '',
+      timePermille: flags['time-permille'] !== undefined ? Number(flags['time-permille']) : null,
+      cameraX: flags['camera-x'] !== undefined ? Number(flags['camera-x']) : null,
+      cameraY: flags['camera-y'] !== undefined ? Number(flags['camera-y']) : null,
+      tilt: flags.tilt !== undefined ? Number(flags.tilt) : null,
+      frames: Number(flags.frames ?? 3),
+      dumpTelemetry: typeof flags['dump-telemetry'] === 'string' ? flags['dump-telemetry'] : '',
+      dryRun: Boolean(flags['dry-run']),
+    });
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  if (cmd === 'scenario') {
+    const scenPath = positionals[1];
+    if (!scenPath) throw new Error('Usage: scenario <scenario.json> [--url <adminUrl>] [--data <server-data>]');
+    const fsData = JSON.parse(fs.readFileSync(path.resolve(scenPath), 'utf8'));
+    const api = makeApi(resolveConfig({
+      url: typeof flags.url === 'string' ? flags.url : undefined,
+      dataDir: typeof flags.data === 'string' ? flags.data : undefined,
+      token: typeof flags.token === 'string' ? flags.token : undefined,
+    }));
+    const res = await runEventScenario(fsData, api);
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.ok) process.exit(1);
     return;
   }
 

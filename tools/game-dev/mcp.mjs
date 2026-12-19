@@ -9,6 +9,8 @@ import { applyContentBundle } from './apply-bundle.mjs';
 import { auditArt } from './art-audit.mjs';
 import { checkGameAudio } from './audio-check.mjs';
 import { buildQaGallery } from './qa-gallery.mjs';
+import { renderView } from './render-view.mjs';
+import { runEventScenario } from './scenario-test.mjs';
 import { TOOLS as LIVE_TOOLS, inputSchema as liveInputSchema, makeApi, resolveConfig, runTool as runLiveTool } from '../morgana-ctl/tools.mjs';
 import { analyzeGameReachability } from '../morgana-ctl/fuzz-playtest.mjs';
 
@@ -63,6 +65,33 @@ const OFFLINE_TOOLS = [
     inputSchema: { type: 'object', properties: { gameDir: { type: 'string' } }, required: ['gameDir'] },
     run: async (a) => analyzeGameReachability(a.gameDir),
   },
+  {
+    name: 'render_view',
+    description: 'Render the real C++20/SDL3 client view of a map (lighting, roofs, fringe, weather, tilt) headlessly to PNG (G1).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        gameDir: { type: 'string' },
+        mapId: { type: 'integer' },
+        outPath: { type: 'string' },
+        weather: { type: 'string' },
+        timePermille: { type: 'integer' },
+        cameraX: { type: 'integer' },
+        cameraY: { type: 'integer' },
+        tilt: { type: 'number' },
+        frames: { type: 'integer' },
+        dryRun: { type: 'boolean' },
+      },
+      required: ['gameDir'],
+    },
+    run: async (a) => renderView(a),
+  },
+  {
+    name: 'run_scenario',
+    description: 'Execute a declarative event/quest scenario test with automatic snapshot rollback and event_trace assertions (E8).',
+    inputSchema: { type: 'object', properties: { scenario: { type: 'object' } }, required: ['scenario'] },
+    run: async (a, api) => runEventScenario(a.scenario, api),
+  },
 ];
 
 export const ALL_TOOLS = [
@@ -100,7 +129,7 @@ export async function handleUnifiedMcp(msg, api = makeApi(resolveConfig())) {
         const args = params?.arguments || {};
         try {
           const offline = OFFLINE_TOOLS.find((t) => t.name === name);
-          const out = offline ? await offline.run(args) : await runLiveTool(name, args, api);
+          const out = offline ? await offline.run(args, api) : await runLiveTool(name, args, api);
           return { id, result: { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }], isError: false } };
         } catch (e) {
           return { id, result: { content: [{ type: 'text', text: String(e.message || e) }], isError: true } };

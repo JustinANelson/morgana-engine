@@ -324,6 +324,27 @@ data class MapCell(
 /**
  * Complete authoritative map definition (serializable to JSON/MongoDB and editable live via F1).
  */
+/**
+ * Named rectangular region on a map (M1) that events, spawns, audio, weather, quests, and scripts can reference
+ * by id or tag instead of raw coordinates.
+ */
+@Serializable
+data class MapRegion(
+    val id: String,
+    val name: String = "",
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+    val tags: List<String> = emptyList(),
+    val bgmTrackId: String = "",
+    val ambientTrackId: String = "",
+    val weather: String = ""
+) {
+    fun contains(tileX: Int, tileY: Int): Boolean =
+        tileX in x until (x + width) && tileY in y until (y + height)
+}
+
 @Serializable
 data class MapDefinition(
     val id: Int,
@@ -380,7 +401,9 @@ data class MapDefinition(
     /** Draw the map as an island floating in open sky (see [MapIsland]); null: the map simply ends at its edges. */
     val island: MapIsland? = null,
     /** A colour grade over the world (see [MapGrade]); null: no grade, the map looks as it always did. */
-    val grade: MapGrade? = null
+    val grade: MapGrade? = null,
+    /** Named rectangular regions (see [MapRegion]) for events, spawns, audio, weather, and scripts. */
+    val regions: List<MapRegion> = emptyList()
 ) {
     init {
         require(width in 5..256) { "Map width must be between 5 and 256 (got $width)" }
@@ -394,6 +417,10 @@ data class MapDefinition(
     fun isInBounds(x: Int, y: Int): Boolean = x in 0 until width && y in 0 until height
 
     fun isInBounds(coord: TileCoord): Boolean = isInBounds(coord.x, coord.y)
+
+    fun regionsAt(tileX: Int, tileY: Int): List<MapRegion> = regions.filter { it.contains(tileX, tileY) }
+
+    fun regionById(id: String): MapRegion? = regions.firstOrNull { it.id == id }
 
     fun cellIndex(x: Int, y: Int): Int = y * width + x
 

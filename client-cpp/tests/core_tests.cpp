@@ -2995,6 +2995,22 @@ static void testAmbientTrackMetadata() {
     assert(world::parseMapDefinition(legacy).ambientTrackId.empty());
 }
 
+void testMapRegionsMetadata() {
+    const std::string raw = R"({
+        "id": 1, "name": "Square", "width": 10, "height": 10, "tileSize": 32,
+        "regions": [{"id": "market", "name": "Market", "x": 1, "y": 2, "width": 4, "height": 3, "tags": ["safe", "hub"], "bgmTrackId": "bazaar"}]
+    })";
+    auto map = world::parseMapDefinition(nlohmann::json::parse(raw));
+    assert(map.regions.size() == 1);
+    assert(map.regions[0].id == "market");
+    assert(map.regions[0].width == 4 && map.regions[0].height == 3);
+    assert(map.regions[0].bgmTrackId == "bazaar");
+    assert(map.regions[0].tags.size() == 2);
+    auto serialized = world::serializeMapDefinition(map);
+    assert(serialized.contains("regions"));
+    assert(serialized["regions"][0]["id"] == "market");
+}
+
 void testUiTelemetry() {
     morgana::ui::UiTelemetryRecorder rec;
     rec.beginFrame(1280, 720);
@@ -3056,6 +3072,7 @@ int main() {
     testGamepadMapping();
     testAmbientTrackMetadata();
     testUiTelemetry();
+    testMapRegionsMetadata();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

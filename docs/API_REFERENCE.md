@@ -465,6 +465,8 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.upgrade_home` | `(ownerId, newTier)` | Upgrades `ownerId`'s home to `newTier`, keeping valid placed furniture and migrating any occupants inside. Needs the `state` capability. |
 | `world.claim_allows` | `(ownerId, targetId)` | Returns `true` when `targetId` is `ownerId` or is allowed via `/claim allow` on any claim owned by `ownerId`. |
 | `world.weather` | `(mapId)` | Returns `{ type, intensity }` for the effective weather on `mapId` right now (respecting `isIndoors` and weather zones). |
+| `world.regions_at` | `(mapId, x, y)` | Returns a 1-based array of named map region IDs containing tile `(x, y)` on `mapId`. |
+| `world.in_region` | `(playerId, regionId)` | Returns `true` when player `playerId` is currently standing inside named region `regionId`. |
 | `world.open_shop` | `(playerId, shopId)` | Opens the shop for the player as talking to its shopkeeper does (for a villager whose talk a script takes over). Needs the `message` capability. |
 | `world.water_soil` | `(mapId, x, y, [ticks])` | Waters the soil world object at `(x, y)` on `mapId` (using `farming.wateredForTicks` when `ticks` is omitted or `<= 0`). Needs the `state` capability. |
 | `world.set_world_text` | `(key, value)` | Sets world text: a world string variable, the kind events read as `{world:key}`, **kept in the server's save** (unlike `set_state`), so it is how a script keeps something across restarts (forum posts, a record board). Keys up to 64 characters; values cut to 2000; `nil` or `""` deletes. Needs the `state` capability. |

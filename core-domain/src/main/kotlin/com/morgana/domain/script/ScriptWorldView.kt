@@ -216,6 +216,12 @@ interface ScriptWorldView {
 
     /** The effective weather `(type, intensity)` on [mapId] right now. Lua: `world.weather`. */
     fun weatherAt(mapId: Int): Pair<String, Float> = "NONE" to 0f
+
+    /** Ids of named map regions containing tile `(x, y)` on [mapId]. Lua: `world.regions_at`. */
+    fun regionsAt(mapId: Int, x: Int, y: Int): List<String> = emptyList()
+
+    /** True when player [playerId] is currently standing inside named region [regionId]. Lua: `world.in_region`. */
+    fun playerInRegion(playerId: String, regionId: String): Boolean = false
 }
 
 /** One filled bag slot as a script sees it: [slot] counts from 0 (Lua adds 1), [amount] is the stack size. */

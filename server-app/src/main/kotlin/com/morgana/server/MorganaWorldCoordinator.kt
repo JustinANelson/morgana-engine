@@ -2231,6 +2231,9 @@ class MorganaWorldCoordinator(
                 y = d.tileY
             )
         }
+        val regions = map.regions.map { r ->
+            com.morgana.server.admin.AdminMapRegion(r.id, r.name, r.x, r.y, r.width, r.height, r.tags)
+        }
         return com.morgana.server.admin.AdminMapDetail(
             mapId = map.id,
             name = map.name,
@@ -2239,8 +2242,29 @@ class MorganaWorldCoordinator(
             players = players,
             npcs = npcs,
             objects = objects,
-            drops = drops
+            drops = drops,
+            regions = regions
         )
+    }
+
+    @Synchronized
+    fun adminEventTrace(eventId: Int?, player: String?, limit: Int): List<com.morgana.server.admin.AdminEventTraceEntry> {
+        val max = limit.coerceIn(1, 128)
+        return simulation.eventTraceBuffer
+            .filter { (eventId == null || it.eventId == eventId) && (player.isNullOrBlank() || it.playerId == player) }
+            .takeLast(max)
+            .map {
+                com.morgana.server.admin.AdminEventTraceEntry(
+                    tick = it.tick,
+                    eventId = it.eventId,
+                    eventName = it.eventName,
+                    playerId = it.playerId,
+                    trigger = it.trigger,
+                    pageChosen = it.pageChosen,
+                    conditionChecks = it.conditionChecks,
+                    commandsRun = it.commandsRun
+                )
+            }
     }
 
     @Synchronized

@@ -407,6 +407,19 @@ internal fun WorldSimulation.movePlayerImpl(
                 updatedPlayer = warped
                 val destMapId = warped.position.mapId
                 players[characterId] = updatedPlayer
+    if (updatedPlayer.position.mapId == currentMap.id &&
+        (updatedPlayer.position.tileX != player.position.tileX || updatedPlayer.position.tileY != player.position.tileY)
+    ) {
+        fireRegionEvents(
+            characterId,
+            currentMap.id,
+            player.position.tileX,
+            player.position.tileY,
+            updatedPlayer.position.tileX,
+            updatedPlayer.position.tileY,
+            out
+        )
+    }
                 out.add(WorldSimulationEvent.PlayerMoved(updatedPlayer, oldMapId, destMapId))
                 out.add(WorldSimulationEvent.CharacterUpdated(updatedPlayer))
                 checkQuestVisitMap(updatedPlayer, destMapId, out)
@@ -463,6 +476,19 @@ internal fun WorldSimulation.movePlayerImpl(
         updatedPlayer = updatedPlayer.copy(position = updatedPlayer.position.copy(zLevel = 0))
     }
     players[characterId] = updatedPlayer
+    if (updatedPlayer.position.mapId == currentMap.id &&
+        (updatedPlayer.position.tileX != player.position.tileX || updatedPlayer.position.tileY != player.position.tileY)
+    ) {
+        fireRegionEvents(
+            characterId,
+            currentMap.id,
+            player.position.tileX,
+            player.position.tileY,
+            updatedPlayer.position.tileX,
+            updatedPlayer.position.tileY,
+            out
+        )
+    }
     out.add(WorldSimulationEvent.PlayerMoved(updatedPlayer, oldMapId, updatedPlayer.position.mapId))
     out.add(WorldSimulationEvent.CharacterUpdated(updatedPlayer))
 

@@ -128,6 +128,17 @@ data class AdminPlayerDetail(
 @Serializable data class AdminMapNpc(val instanceId: String, val npcId: Int, val name: String, val x: Int, val y: Int, val hp: Int, val maxHp: Int)
 @Serializable data class AdminMapObject(val id: String, val kind: String, val x: Int, val y: Int, val hp: Int, val maxHp: Int, val data: Map<String, String>)
 @Serializable data class AdminMapDrop(val id: String, val itemId: Int, val amount: Int, val x: Int, val y: Int)
+@Serializable data class AdminMapRegion(val id: String, val name: String, val x: Int, val y: Int, val width: Int, val height: Int, val tags: List<String> = emptyList())
+@Serializable data class AdminEventTraceEntry(
+    val tick: Long,
+    val eventId: Int,
+    val eventName: String,
+    val playerId: String,
+    val trigger: String,
+    val pageChosen: Int,
+    val conditionChecks: List<String> = emptyList(),
+    val commandsRun: List<String> = emptyList()
+)
 
 @Serializable
 data class AdminMapDetail(
@@ -138,7 +149,8 @@ data class AdminMapDetail(
     val players: List<AdminMapEntity>,
     val npcs: List<AdminMapNpc>,
     val objects: List<AdminMapObject>,
-    val drops: List<AdminMapDrop>
+    val drops: List<AdminMapDrop>,
+    val regions: List<AdminMapRegion> = emptyList()
 )
 
 @Serializable

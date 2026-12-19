@@ -810,6 +810,12 @@ struct AppContext {
     std::string screenshotPath;
     std::string dumpStatePath;
     std::string dumpUiTelemetryPath;
+    std::string weatherOverride;
+    int timePermilleOverride = -1;
+    int cameraXOverride = -1;
+    int cameraYOverride = -1;
+    float tiltOverride = -1.0f;
+    bool headless = false;
     mutable morgana::ui::UiTelemetryRecorder uiTelemetry;
     bool captureWritten = false;
     bool debugOverlay = false;
@@ -14914,6 +14920,12 @@ int main(int argc, char* argv[]) {
     std::string screenshotPath;
     std::string dumpStatePath;
     std::string dumpUiTelemetryPath;
+    std::string weatherOverride;
+    int timePermilleOverride = -1;
+    int cameraXOverride = -1;
+    int cameraYOverride = -1;
+    float tiltOverride = -1.0f;
+    bool headless = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -14931,6 +14943,12 @@ int main(int argc, char* argv[]) {
         else if (arg == "--screenshot" && i + 1 < argc) screenshotPath = argv[++i];
         else if (arg == "--dump-state" && i + 1 < argc) dumpStatePath = argv[++i];
         else if (arg == "--dump-ui-telemetry" && i + 1 < argc) dumpUiTelemetryPath = argv[++i];
+        else if (arg == "--weather" && i + 1 < argc) weatherOverride = argv[++i];
+        else if (arg == "--time-permille" && i + 1 < argc) timePermilleOverride = std::atoi(argv[++i]);
+        else if (arg == "--camera-x" && i + 1 < argc) cameraXOverride = std::atoi(argv[++i]);
+        else if (arg == "--camera-y" && i + 1 < argc) cameraYOverride = std::atoi(argv[++i]);
+        else if (arg == "--tilt" && i + 1 < argc) tiltOverride = static_cast<float>(std::atof(argv[++i]));
+        else if (arg == "--headless") headless = true;
     }
 
     if (smoke) return runSmokeCheck(gameDir, mapId);
@@ -14989,6 +15007,20 @@ int main(int argc, char* argv[]) {
 #endif
     }
 
+    if (!weatherOverride.empty()) ctx->map.weather = weatherOverride;
+    if (cameraXOverride >= 0) ctx->localTileX = cameraXOverride;
+    if (cameraYOverride >= 0) ctx->localTileY = cameraYOverride;
+    if (tiltOverride >= 0.0f) {
+        ctx->cameraTiltCurrent = tiltOverride;
+        ctx->cameraTiltDragTarget = tiltOverride;
+    }
+    if (timePermilleOverride >= 0) {
+        const long long dayLen = std::max(1, ctx->game.clock.def.dayLengthTicks);
+        const long long startOff = static_cast<long long>(ctx->game.clock.def.startTimePermille) * dayLen / 1000LL;
+        const long long desiredTick = std::max(0LL, static_cast<long long>(std::clamp(timePermilleOverride, 0, 999)) * dayLen / 1000LL - startOff);
+        ctx->daylight = static_cast<float>(ctx->game.clock.at(desiredTick).light) / 1000.0f;
+    }
+
     if (!connectSpec.empty()) {
         std::string host;
         int port = 7002;
@@ -15032,7 +15064,7 @@ int main(int argc, char* argv[]) {
     ctx->window = SDL_CreateWindow(
         ("Morgana Realms C++ (SDL3) - " + ctx->game.name).c_str(),
         1280, 720,
-        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY
+        (headless ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE) | SDL_WINDOW_HIGH_PIXEL_DENSITY
     );
     if (!ctx->window) {
         std::cerr << "SDL_CreateWindow failed: " << SDL_GetError() << "\n";

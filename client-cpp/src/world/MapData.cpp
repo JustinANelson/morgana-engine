@@ -430,6 +430,26 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     out.tileSize = j.value("tileSize", 32);
     out.bgmTrackId = j.value("bgmTrackId", "");
     out.ambientTrackId = j.value("ambientTrackId", "");
+    out.regions.clear();
+    if (j.contains("regions") && j["regions"].is_array()) {
+        for (const auto& rj : j["regions"]) {
+            if (!rj.is_object()) continue;
+            MapRegion reg;
+            reg.id = rj.value("id", "");
+            reg.name = rj.value("name", "");
+            reg.x = rj.value("x", 0);
+            reg.y = rj.value("y", 0);
+            reg.width = rj.value("width", 0);
+            reg.height = rj.value("height", 0);
+            reg.bgmTrackId = rj.value("bgmTrackId", "");
+            reg.ambientTrackId = rj.value("ambientTrackId", "");
+            reg.weather = rj.value("weather", "");
+            if (rj.contains("tags") && rj["tags"].is_array()) {
+                for (const auto& t : rj["tags"]) if (t.is_string()) reg.tags.push_back(t.get<std::string>());
+            }
+            out.regions.push_back(std::move(reg));
+        }
+    }
     out.weather = j.value("weather", "NONE");
     out.weatherIntensity = j.value("weatherIntensity", 0.5f);
     out.ambientLightHex = j.value("ambientLightHex", "#FFFFFF");
@@ -437,7 +457,7 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     out.indoors = j.value("isIndoors", false);
     for (const auto& [k, v] : j.items()) {
         if (k == "id" || k == "revision" || k == "name" || k == "width" || k == "height" || k == "tileSize" ||
-            k == "bgmTrackId" || k == "ambientTrackId" || k == "weather" || k == "weatherIntensity" || k == "ambientLightHex" ||
+            k == "bgmTrackId" || k == "ambientTrackId" || k == "regions" || k == "weather" || k == "weatherIntensity" || k == "ambientLightHex" ||
             k == "moral" || k == "walls" || k == "island" || k == "grade" || k == "motes" ||
             k == "isIndoors" || k == "lights" || k == "palette" || k == "runs" || k == "cells" || k == "tiles") {
             continue;
@@ -638,6 +658,24 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map, const char* attr
     j["tileSize"] = map.tileSize;
     j["bgmTrackId"] = map.bgmTrackId;
     j["ambientTrackId"] = map.ambientTrackId;
+    if (!map.regions.empty()) {
+        nlohmann::json jr = nlohmann::json::array();
+        for (const auto& reg : map.regions) {
+            jr.push_back({
+                {"id", reg.id},
+                {"name", reg.name},
+                {"x", reg.x},
+                {"y", reg.y},
+                {"width", reg.width},
+                {"height", reg.height},
+                {"tags", reg.tags},
+                {"bgmTrackId", reg.bgmTrackId},
+                {"ambientTrackId", reg.ambientTrackId},
+                {"weather", reg.weather}
+            });
+        }
+        j["regions"] = std::move(jr);
+    }
     j["weather"] = map.weather;
     j["weatherIntensity"] = map.weatherIntensity;
     j["ambientLightHex"] = map.ambientLightHex;

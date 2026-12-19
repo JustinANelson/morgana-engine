@@ -73,4 +73,5 @@ interface AdminBackend {
     fun setWeather(mapId: Int, weather: String, actor: String): AdminResult = AdminResult(false, "Weather override is not supported.")
     fun setClock(day: Long?, season: String?, timeOfDayPermille: Int?, actor: String): AdminResult = AdminResult(false, "Clock override is not supported.")
     fun evalLua(code: String, dryRun: Boolean, actor: String): AdminLuaEvalResult = AdminLuaEvalResult(false, dryRun, error = "Lua eval is not supported.")
+    fun eventTrace(eventId: Int? = null, player: String? = null, limit: Int = 50): List<AdminEventTraceEntry> = emptyList()
 }

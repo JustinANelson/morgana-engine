@@ -146,6 +146,20 @@ struct MapLight {
     bool operator==(const MapLight&) const = default;
 };
 
+struct MapRegion {
+    std::string id;
+    std::string name;
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    std::vector<std::string> tags;
+    std::string bgmTrackId;
+    std::string ambientTrackId;
+    std::string weather;
+    bool operator==(const MapRegion&) const = default;
+};
+
 struct MapDefinition {
     int id = 0;
     int revision = 0;
@@ -155,6 +169,7 @@ struct MapDefinition {
     int tileSize = 32;
     std::string bgmTrackId;
     std::string ambientTrackId;
+    std::vector<MapRegion> regions;
     std::string weather = "NONE";
     float weatherIntensity = 0.5f;
     std::string ambientLightHex = "#FFFFFF";

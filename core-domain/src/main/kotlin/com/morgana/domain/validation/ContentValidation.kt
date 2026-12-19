@@ -323,6 +323,20 @@ object ContentValidator {
             if (m.instanceOwner == com.morgana.domain.map.InstanceOwner.GUILD && !m.instanced) {
                 error(col, m.id, "/instanceOwner", "guild_owner_not_instanced", "instanceOwner GUILD only means something on an instanced map")
             }
+            val seenRegions = mutableSetOf<String>()
+            m.regions.forEachIndexed { ri, reg ->
+                val ptr = "/regions/$ri"
+                if (reg.id.isBlank()) {
+                    error(col, m.id, "$ptr/id", "blank_region_id", "Region id must not be blank")
+                } else if (!seenRegions.add(reg.id)) {
+                    error(col, m.id, "$ptr/id", "duplicate_region_id", "Duplicate region id '${reg.id}'")
+                }
+                if (reg.width <= 0 || reg.height <= 0) {
+                    error(col, m.id, ptr, "invalid_region_size", "Region '${reg.id}' width and height must be positive")
+                } else if (reg.x < 0 || reg.y < 0 || reg.x + reg.width > m.width || reg.y + reg.height > m.height) {
+                    error(col, m.id, ptr, "region_out_of_bounds", "Region '${reg.id}' (${reg.x},${reg.y} ${reg.width}x${reg.height}) exceeds map bounds ${m.width}x${m.height}")
+                }
+            }
             game.exploration?.revealAreas?.forEachIndexed { i, a ->
                 if (a.mapId == m.id && (a.x >= m.width || a.y >= m.height)) {
                     error(col, m.id, "/exploration/revealAreas/$i", "reveal_area_outside_map", "Reveal area '${a.name}' starts at (${a.x}, ${a.y}), outside this ${m.width} x ${m.height} map")

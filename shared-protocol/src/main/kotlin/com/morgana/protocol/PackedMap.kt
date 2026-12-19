@@ -34,6 +34,7 @@ private class PackedMapSurrogate(
     val moral: MapMoral,
     val bgmTrackId: String,
     val ambientTrackId: String = "",
+    val regions: List<com.morgana.domain.map.MapRegion> = emptyList(),
     val weather: WeatherType,
     val weatherIntensity: Float,
     val ambientLightHex: String,
@@ -101,7 +102,7 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
         }
         return PackedMapSurrogate(
             id = map.id, name = map.name, revision = map.revision, width = map.width, height = map.height,
-            tileSize = map.tileSize, moral = map.moral, bgmTrackId = map.bgmTrackId, ambientTrackId = map.ambientTrackId, weather = map.weather,
+            tileSize = map.tileSize, moral = map.moral, bgmTrackId = map.bgmTrackId, ambientTrackId = map.ambientTrackId, regions = map.regions, weather = map.weather,
             weatherIntensity = map.weatherIntensity, ambientLightHex = map.ambientLightHex, isIndoors = map.isIndoors,
             zoneId = map.zoneId, instanced = map.instanced,
             neighbors = map.neighbors, palette = palette, runs = runs, npcSpawns = map.npcSpawns,
@@ -141,7 +142,7 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
         return try {
             MapDefinition(
                 id = p.id, name = p.name, revision = p.revision, width = p.width, height = p.height,
-                tileSize = p.tileSize, moral = p.moral, bgmTrackId = p.bgmTrackId, ambientTrackId = p.ambientTrackId, weather = p.weather,
+                tileSize = p.tileSize, moral = p.moral, bgmTrackId = p.bgmTrackId, ambientTrackId = p.ambientTrackId, regions = p.regions, weather = p.weather,
                 weatherIntensity = p.weatherIntensity, ambientLightHex = p.ambientLightHex, isIndoors = p.isIndoors,
                 zoneId = p.zoneId, instanced = p.instanced,
                 neighbors = p.neighbors, cells = cells, npcSpawns = p.npcSpawns, eventIds = p.eventIds,

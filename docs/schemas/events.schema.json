@@ -27,6 +27,14 @@
                         "$ref": "#/$defs/com.morgana.domain.event.EventPage"
                     }
                 },
+                "scope": {
+                    "type": "string",
+                    "enum": [
+                        "PLAYER",
+                        "MAP",
+                        "PARTY"
+                    ]
+                },
                 "schemaVersion": {
                     "type": "integer"
                 }
@@ -51,7 +59,16 @@
                     "enum": [
                         "ACTION_INTERACT",
                         "PLAYER_TOUCH",
-                        "AUTORUN_ON_ENTER"
+                        "AUTORUN_ON_ENTER",
+                        "REGION_ENTER",
+                        "REGION_LEAVE",
+                        "PARALLEL",
+                        "TIMER",
+                        "ITEM_USED",
+                        "NPC_KILLED",
+                        "QUEST_STATE_CHANGED",
+                        "WORLD_FLAG_CHANGED",
+                        "CLOCK_PHASE"
                     ]
                 },
                 "spriteId": {
@@ -62,6 +79,27 @@
                     "items": {
                         "$ref": "#/$defs/com.morgana.domain.event.EventCommand"
                     }
+                },
+                "regionId": {
+                    "type": "string"
+                },
+                "timerIntervalTicks": {
+                    "type": "integer"
+                },
+                "triggerItemId": {
+                    "type": "integer"
+                },
+                "triggerNpcId": {
+                    "type": "integer"
+                },
+                "triggerQuestId": {
+                    "type": "integer"
+                },
+                "triggerFlagId": {
+                    "type": "string"
+                },
+                "triggerClockPhase": {
+                    "type": "string"
                 }
             },
             "required": [],
@@ -131,6 +169,32 @@
                     "type": "integer"
                 },
                 "minPlayerLevel": {
+                    "type": "integer"
+                },
+                "requiredSelfSwitch": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "requiredSelfSwitchValue": {
+                    "type": "boolean"
+                },
+                "selfVariableId": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "minSelfVariableValue": {
                     "type": "integer"
                 }
             },
@@ -615,6 +679,53 @@
                     "required": [
                         "_type",
                         "commonEventId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "set_self_switch"
+                        },
+                        "key": {
+                            "type": "string"
+                        },
+                        "value": {
+                            "type": "boolean"
+                        }
+                    },
+                    "required": [
+                        "_type",
+                        "key"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "set_self_variable"
+                        },
+                        "key": {
+                            "type": "string"
+                        },
+                        "operation": {
+                            "type": "string",
+                            "enum": [
+                                "SET",
+                                "ADD",
+                                "SUB",
+                                "MUL"
+                            ]
+                        },
+                        "value": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "_type",
+                        "key"
                     ],
                     "additionalProperties": false
                 },

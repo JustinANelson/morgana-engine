@@ -127,7 +127,37 @@ enum class VariableScope {
 enum class EventTriggerType {
     ACTION_INTERACT,
     PLAYER_TOUCH,
-    AUTORUN_ON_ENTER
+    AUTORUN_ON_ENTER,
+    REGION_ENTER,
+    REGION_LEAVE,
+    PARALLEL,
+    TIMER,
+    ITEM_USED,
+    NPC_KILLED,
+    QUEST_STATE_CHANGED,
+    WORLD_FLAG_CHANGED,
+    CLOCK_PHASE
+}
+
+/**
+ * Ownership scope for event-local self switches and self variables (E2).
+ */
+@Serializable
+enum class EventScope {
+    PLAYER,
+    MAP,
+    PARTY
+}
+
+/**
+ * Arithmetic operation applied by [EventCommand.SetSelfVariable] (E2).
+ */
+@Serializable
+enum class VariableOperation {
+    SET,
+    ADD,
+    SUB,
+    MUL
 }
 
 /**
@@ -159,7 +189,11 @@ data class EventPageCondition(
     val requiredQuestId: Int = 0,
     val requiredQuestStatus: QuestStatus? = null,
     val requiredItemId: Int = 0,
-    val minPlayerLevel: Int = 1
+    val minPlayerLevel: Int = 1,
+    val requiredSelfSwitch: String? = null,
+    val requiredSelfSwitchValue: Boolean = true,
+    val selfVariableId: String? = null,
+    val minSelfVariableValue: Int = 0
 )
 
 /** What an `if` step ([EventCommand.Conditional]) checks about the player. */
@@ -564,6 +598,23 @@ sealed interface EventCommand {
     @Serializable
     @SerialName("stop")
     data object Stop : EventCommand
+
+    /** Sets an event-local self switch scoped by [EventDefinition.scope] (E2). */
+    @Serializable
+    @SerialName("set_self_switch")
+    data class SetSelfSwitch(
+        val key: String,
+        val value: Boolean = true
+    ) : EventCommand
+
+    /** Modifies an event-local self variable scoped by [EventDefinition.scope] (E2). */
+    @Serializable
+    @SerialName("set_self_variable")
+    data class SetSelfVariable(
+        val key: String,
+        val operation: VariableOperation = VariableOperation.SET,
+        val value: Int = 0
+    ) : EventCommand
 }
 
 /**
@@ -584,7 +635,14 @@ data class EventPage(
     val condition: EventPageCondition = EventPageCondition(),
     val trigger: EventTriggerType = EventTriggerType.ACTION_INTERACT,
     val spriteId: Int = 0,
-    val commands: List<EventCommand> = emptyList()
+    val commands: List<EventCommand> = emptyList(),
+    val regionId: String = "",
+    val timerIntervalTicks: Int = 0,
+    val triggerItemId: Int = 0,
+    val triggerNpcId: Int = 0,
+    val triggerQuestId: Int = 0,
+    val triggerFlagId: String = "",
+    val triggerClockPhase: String = ""
 )
 
 /**
@@ -598,6 +656,8 @@ data class EventDefinition(
     val tileX: Int = 0,
     val tileY: Int = 0,
     val pages: List<EventPage> = listOf(EventPage()),
+    /** Ownership scope for self switches and self variables (E2). */
+    val scope: EventScope = EventScope.PLAYER,
     /** On-disk document schema version; see [ContentSchema]. */
     val schemaVersion: Int = ContentSchema.CURRENT_VERSION
 )

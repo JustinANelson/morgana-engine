@@ -46,6 +46,10 @@ class AdminTimeTravelTest {
             calls += "lua:$dryRun:$code"
             return AdminLuaEvalResult(ok = true, dryRun = dryRun, effects = listOf("SetWorldSwitch"), instructionsUsed = 12, returnValue = "7")
         }
+        override fun eventTrace(eventId: Int?, player: String?, limit: Int): List<AdminEventTraceEntry> {
+            calls += "trace:$eventId:$player:$limit"
+            return listOf(AdminEventTraceEntry(tick = 42L, eventId = eventId ?: 1, eventName = "Chest", playerId = player ?: "p1", trigger = "ACTION_INTERACT", pageChosen = 0))
+        }
     }
 
     @Test
@@ -63,5 +67,9 @@ class AdminTimeTravelTest {
         assertEquals(200, evalResp.status)
         assertTrue(String(evalResp.body).contains("SetWorldSwitch"))
         assertEquals(listOf("snap:cp1", "restore:cp1", "weather:1:RAIN", "clock:null:Fall:750", "lua:true:return 3+4"), backend.calls)
+        val traceResp = api.handle("GET", "/api/events/trace?eventId=7&player=p1&limit=10", "", auth, "127.0.0.1")
+        assertEquals(200, traceResp.status)
+        assertTrue(String(traceResp.body).contains("Chest"))
+        assertEquals("trace:7:p1:10", backend.calls.last())
     }
 }

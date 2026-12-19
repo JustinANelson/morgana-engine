@@ -178,6 +178,12 @@
                             "type": "null"
                         }
                     ]
+                },
+                "regions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.map.MapRegion"
+                    }
                 }
             },
             "required": [
@@ -1361,6 +1367,52 @@
                 }
             },
             "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.map.MapRegion": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "x": {
+                    "type": "integer"
+                },
+                "y": {
+                    "type": "integer"
+                },
+                "width": {
+                    "type": "integer"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "bgmTrackId": {
+                    "type": "string"
+                },
+                "ambientTrackId": {
+                    "type": "string"
+                },
+                "weather": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "id",
+                "x",
+                "y",
+                "width",
+                "height"
+            ],
             "additionalProperties": false
         }
     }

@@ -759,6 +759,18 @@ object LuakSandbox {
                 return t
             }
         })
+        world.set("regions_at", object : ThreeArgFunction() {
+            override fun call(arg1: LuaValue?, arg2: LuaValue?, arg3: LuaValue?): LuaValue {
+                val ids = worldView.regionsAt(arg1!!.checkint(), arg2!!.checkint(), arg3!!.checkint())
+                val t = LuaValue.tableOf()
+                ids.forEachIndexed { i, id -> t.set(i + 1, LuaValue.valueOf(id)) }
+                return t
+            }
+        })
+        world.set("in_region", object : TwoArgFunction() {
+            override fun call(arg1: LuaValue?, arg2: LuaValue?): LuaValue =
+                LuaValue.valueOf(worldView.playerInRegion(arg1!!.checkjstring() ?: "", arg2!!.checkjstring() ?: "")) ?: LuaValue.FALSE
+        })
         world.set("spawn_npc", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 val mapId = args.checkint(1)

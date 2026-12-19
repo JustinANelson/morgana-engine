@@ -2,6 +2,11 @@
 
 ## 2026-12-19
 
+* **Feature** - **High-priority AI-assisted engine roadmap batch: G1 (`render_view`), M1 (named map regions), E2 (self switches & event scopes), E1 (extended event triggers), E7 (`event_trace`), and E8 (`scenario` tests)** (`core-domain`, `shared-protocol`, `script-luak`, `server-app`, `client-cpp`, `tools/game-dev`, `tools/morgana-ctl`):
+  * Added `MapRegion` / `MapDefinition.regions` with bounds/uniqueness validation, wire mirroring (`PackedMap`, `MapData.hpp/.cpp`), `AdminMapDetail.regions`, and Lua `world.regions_at` / `world.in_region` (documented in `docs/API_REFERENCE.md`).
+  * Added `EventScope { PLAYER, MAP, PARTY }`, `EventCommand.SetSelfSwitch` / `SetSelfVariable`, self-switch/variable conditions, and extended `EventTriggerType` (`REGION_ENTER`, `REGION_LEAVE`, `PARALLEL`, `TIMER`, `ITEM_USED`, `NPC_KILLED`, `QUEST_STATE_CHANGED`, `WORLD_FLAG_CHANGED`, `CLOCK_PHASE`) with `fireRegionEvents`, `tickExtendedMapEvents`, and `fireTriggerEvents`.
+  * Added bounded `WorldSimulation.eventTraceBuffer` (128 entries, never hashed), `GET /api/events/trace`, and MCP `event_trace`.
+  * Added headless `client-cpp` flags (`--headless`, `--weather`, `--time-permille`, `--camera-x`, `--camera-y`, `--tilt`), `tools/game-dev/render-view.mjs` (`render_view`), and `tools/game-dev/scenario-test.mjs` (`run_scenario` with snapshot/restore isolation and `event_trace` assertions).
 * **Feature** - **Agentic engine upgrades: time-travel snapshots, dry-run Lua eval, headless bot player, softlock fuzzer, semantic map patcher, transactional bundles, art-audit, unified MCP, UI telemetry, and bounded AI sidecars** (`core-domain`, `script-luak`, `server-app`, `client-cpp`, `tools/morgana-ctl`, `tools/game-dev`, `smoke-test`):
   * Added `mapWeatherOverrides` / `effectiveWeatherAt` and `WorldSnapshot` (`captureSnapshot` / `restoreSnapshot`) in `WorldSimulation`, plus `ScriptEvalResult` / `evalSnippet` in `ScriptRuntime` and `LuakScriptRuntime` (sandboxed dry-run with instruction budget).
   * Added Admin API endpoints `/api/sim/snapshots`, `/api/sim/snapshot`, `/api/sim/restore`, `/api/world/weather`, `/api/world/clock`, and `/api/lua/eval`, wired through `MorganaWorldCoordinator` and `tools/morgana-ctl/tools.mjs`.

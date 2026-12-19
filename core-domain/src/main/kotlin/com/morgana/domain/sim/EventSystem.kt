@@ -12,7 +12,9 @@ import com.morgana.domain.event.QuestCheck
 import com.morgana.domain.event.EventCommand
 import com.morgana.domain.event.EventDefinition
 import com.morgana.domain.event.EventPage
+import com.morgana.domain.event.EventScope
 import com.morgana.domain.event.EventTriggerType
+import com.morgana.domain.event.VariableOperation
 import com.morgana.domain.event.PlayerQuestState
 import com.morgana.domain.event.QuestObjectiveType
 import com.morgana.domain.event.QuestStatus
@@ -134,14 +136,33 @@ internal fun WorldSimulation.formatEventText(player: CharacterState, raw: String
     }
 }
 
+private fun WorldSimulation.selfKey(player: CharacterState, event: EventDefinition, key: String): Pair<String, VariableScope> =
+    when (event.scope) {
+        EventScope.PLAYER -> "ev:${event.id}:$key" to VariableScope.PLAYER
+        EventScope.MAP -> "map:${event.mapId}:ev:${event.id}:$key" to VariableScope.WORLD
+        EventScope.PARTY -> {
+            val party = parties.values.firstOrNull { player.id in it.memberCharacterIds }?.partyId ?: player.id
+            "party:$party:ev:${event.id}:$key" to VariableScope.WORLD
+        }
+    }
+
 internal fun WorldSimulation.resolveActiveEventPageImpl(player: CharacterState, event: EventDefinition): EventPage? {
     // Evaluate pages from highest index to lowest (Morgana event page priority)
-    return event.pages.sortedByDescending { it.pageIndex }.firstOrNull { page ->
+    val checks = mutableListOf<String>()
+    val chosen = event.pages.sortedByDescending { it.pageIndex }.firstOrNull { page ->
         val cond = page.condition
         val switchOk = cond.requiredSwitchId == null ||
             readSwitch(player, cond.requiredSwitchId, cond.switchScope) == cond.requiredSwitchValue
         val varOk = cond.variableId == null ||
             readVariable(player, cond.variableId, cond.variableScope) >= cond.minVariableValue
+        val selfSwitchOk = if (cond.requiredSelfSwitch != null) {
+            val (k, s) = selfKey(player, event, cond.requiredSelfSwitch)
+            readSwitch(player, k, s) == cond.requiredSelfSwitchValue
+        } else true
+        val selfVarOk = if (cond.selfVariableId != null) {
+            val (k, s) = selfKey(player, event, cond.selfVariableId)
+            readVariable(player, k, s) >= cond.minSelfVariableValue
+        } else true
         val questOk = if (cond.requiredQuestId > 0) {
             val qState = player.quests[cond.requiredQuestId]
             cond.requiredQuestStatus == null || qState?.status == cond.requiredQuestStatus
@@ -150,8 +171,23 @@ internal fun WorldSimulation.resolveActiveEventPageImpl(player: CharacterState, 
         }
         val itemOk = cond.requiredItemId <= 0 || player.inventory.hasItem(cond.requiredItemId, 1)
         val levelOk = player.level >= cond.minPlayerLevel
-        switchOk && varOk && questOk && itemOk && levelOk
+        val ok = switchOk && varOk && selfSwitchOk && selfVarOk && questOk && itemOk && levelOk
+        checks += "p${page.pageIndex}:${if (ok) "ok" else "fail"}(sw=$switchOk,v=$varOk,ssw=$selfSwitchOk,sv=$selfVarOk,q=$questOk,it=$itemOk,lv=$levelOk)"
+        ok
     }
+    recordEventTrace(
+        EventTraceEntry(
+            tick = effectiveWorldTick(),
+            eventId = event.id,
+            eventName = event.name,
+            playerId = player.id,
+            trigger = chosen?.trigger?.name ?: "NONE",
+            pageChosen = chosen?.pageIndex ?: -1,
+            conditionChecks = checks,
+            commandsRun = chosen?.commands?.map { it::class.simpleName ?: "Command" }.orEmpty()
+        )
+    )
+    return chosen
 }
 
 /**
@@ -583,6 +619,27 @@ internal fun WorldSimulation.runEventSteps(
                     )
                 )
             }
+            is EventCommand.SetSelfSwitch -> {
+                val event = events[eventId]
+                if (event != null) {
+                    val (k, s) = selfKey(player, event, cmd.key)
+                    writeSwitch(characterId, player, k, cmd.value, s, out)
+                }
+            }
+            is EventCommand.SetSelfVariable -> {
+                val event = events[eventId]
+                if (event != null) {
+                    val (k, s) = selfKey(player, event, cmd.key)
+                    val cur = readVariable(player, k, s)
+                    val next = when (cmd.operation) {
+                        VariableOperation.SET -> cmd.value
+                        VariableOperation.ADD -> cur + cmd.value
+                        VariableOperation.SUB -> cur - cmd.value
+                        VariableOperation.MUL -> cur * cmd.value
+                    }
+                    writeVariable(characterId, player, k, next, s, out)
+                }
+            }
             is EventCommand.InvokeKotlinHook -> {
                 val worldView = asScriptWorldView()
                 val snapshot = worldView.getPlayer(characterId)
@@ -868,6 +925,108 @@ internal fun WorldSimulation.tickTimedCommonEvents(out: MutableList<WorldSimulat
             if (charId !in players) continue
             executeEventCommands(charId, commonEventRuntimeId(ce.id), ce.commands, out)
         }
+    }
+}
+
+/**
+ * Fires REGION_ENTER / REGION_LEAVE events when a player moves between tiles on a map with named regions (M1, E1).
+ */
+internal fun WorldSimulation.fireRegionEvents(
+    characterId: String,
+    mapId: Int,
+    oldX: Int,
+    oldY: Int,
+    newX: Int,
+    newY: Int,
+    out: MutableList<WorldSimulationEvent>
+) {
+    val map = maps[mapId] ?: return
+    if (map.regions.isEmpty() || map.eventIds.isEmpty()) return
+    val prev = map.regionsAt(oldX, oldY).map { it.id }.toSet()
+    val next = map.regionsAt(newX, newY).map { it.id }.toSet()
+    if (prev == next) return
+    val entered = next - prev
+    val left = prev - next
+    val player = players[characterId] ?: return
+    for (eid in map.eventIds.sorted()) {
+        val ev = events[eid] ?: continue
+        val page = resolveActiveEventPageImpl(player, ev) ?: continue
+        if (page.trigger == EventTriggerType.REGION_ENTER && page.regionId in entered) {
+            executeEventCommands(characterId, ev.id, page.commands, out)
+        } else if (page.trigger == EventTriggerType.REGION_LEAVE && page.regionId in left) {
+            executeEventCommands(characterId, ev.id, page.commands, out)
+        }
+    }
+}
+
+/**
+ * Runs TIMER, PARALLEL, and CLOCK_PHASE map events for maps with online players (strict no-op when none exist).
+ */
+internal fun WorldSimulation.tickExtendedMapEvents(out: MutableList<WorldSimulationEvent>) {
+    if (currentTick <= 0L || players.isEmpty() || events.isEmpty()) return
+    val hasExtended = events.values.any { ev ->
+        ev.pages.any { it.trigger == EventTriggerType.TIMER || it.trigger == EventTriggerType.PARALLEL || it.trigger == EventTriggerType.CLOCK_PHASE }
+    }
+    if (!hasExtended) return
+    val curPhase = clockNow()?.phase?.name
+    val phaseChanged = curPhase != null && curPhase != lastExtendedClockPhase
+    lastExtendedClockPhase = curPhase
+    val playersByMap = players.values.groupBy { it.position.mapId }
+    for (mapId in playersByMap.keys.sorted()) {
+        val map = maps[mapId] ?: continue
+        if (map.eventIds.isEmpty()) continue
+        val mapPlayers = playersByMap[mapId].orEmpty().sortedBy { it.id }
+        for (eid in map.eventIds.sorted()) {
+            val ev = events[eid] ?: continue
+            if (ev.pages.none { it.trigger == EventTriggerType.TIMER || it.trigger == EventTriggerType.PARALLEL || it.trigger == EventTriggerType.CLOCK_PHASE }) continue
+            for (p in mapPlayers) {
+                val page = resolveActiveEventPageImpl(p, ev) ?: continue
+                when (page.trigger) {
+                    EventTriggerType.TIMER -> {
+                        val interval = page.timerIntervalTicks.coerceAtLeast(1).toLong()
+                        if (currentTick % interval == 0L) executeEventCommands(p.id, ev.id, page.commands, out)
+                    }
+                    EventTriggerType.PARALLEL -> {
+                        val interval = if (page.timerIntervalTicks > 0) page.timerIntervalTicks.toLong() else 20L
+                        if (currentTick % interval == 0L) executeEventCommands(p.id, ev.id, page.commands, out)
+                    }
+                    EventTriggerType.CLOCK_PHASE -> {
+                        if (phaseChanged && (page.triggerClockPhase.isBlank() || page.triggerClockPhase.equals(curPhase, ignoreCase = true))) {
+                            executeEventCommands(p.id, ev.id, page.commands, out)
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Dispatches discrete extended triggers (ITEM_USED, NPC_KILLED, QUEST_STATE_CHANGED, WORLD_FLAG_CHANGED) (E1).
+ */
+fun WorldSimulation.fireTriggerEvents(
+    mapId: Int,
+    playerId: String,
+    trigger: EventTriggerType,
+    matchId: Int = 0,
+    matchTag: String = "",
+    out: MutableList<WorldSimulationEvent>
+) {
+    val map = maps[mapId] ?: return
+    val player = players[playerId] ?: return
+    for (eid in map.eventIds.sorted()) {
+        val ev = events[eid] ?: continue
+        val page = resolveActiveEventPageImpl(player, ev) ?: continue
+        if (page.trigger != trigger) continue
+        val matched = when (trigger) {
+            EventTriggerType.ITEM_USED -> page.triggerItemId == 0 || page.triggerItemId == matchId
+            EventTriggerType.NPC_KILLED -> page.triggerNpcId == 0 || page.triggerNpcId == matchId
+            EventTriggerType.QUEST_STATE_CHANGED -> page.triggerQuestId == 0 || page.triggerQuestId == matchId
+            EventTriggerType.WORLD_FLAG_CHANGED -> page.triggerFlagId.isBlank() || page.triggerFlagId == matchTag
+            else -> false
+        }
+        if (matched) executeEventCommands(playerId, ev.id, page.commands, out)
     }
 }
 

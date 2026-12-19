@@ -528,6 +528,53 @@
                     "type": "object",
                     "properties": {
                         "_type": {
+                            "const": "set_self_switch"
+                        },
+                        "key": {
+                            "type": "string"
+                        },
+                        "value": {
+                            "type": "boolean"
+                        }
+                    },
+                    "required": [
+                        "_type",
+                        "key"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "set_self_variable"
+                        },
+                        "key": {
+                            "type": "string"
+                        },
+                        "operation": {
+                            "type": "string",
+                            "enum": [
+                                "SET",
+                                "ADD",
+                                "SUB",
+                                "MUL"
+                            ]
+                        },
+                        "value": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "_type",
+                        "key"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
                             "const": "set_switch"
                         },
                         "switchId": {

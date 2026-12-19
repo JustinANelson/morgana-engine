@@ -280,6 +280,19 @@ export const TOOLS = [
     run: (a, api) => api.post('/api/lua/eval', { code: a.code, dryRun: a.dryRun ?? true }),
   },
   {
+    name: 'event_trace',
+    description: 'Read recent event page evaluations, condition checks, chosen pages, and commands run (E7 debugger).',
+    props: { eventId: int('Optional event id filter.'), player: str('Optional player id filter.'), limit: int('Default 50, max 128.') },
+    required: [],
+    run: (a, api) => {
+      const qs = [];
+      if (a.eventId) qs.push('eventId=' + a.eventId);
+      if (a.player) qs.push('player=' + q(a.player));
+      if (a.limit) qs.push('limit=' + a.limit);
+      return api.get('/api/events/trace' + (qs.length ? '?' + qs.join('&') : ''));
+    },
+  },
+  {
     name: 'bot_connect',
     description: 'Connect a headless WebSocket player bot to the server using a dev login ticket (minted via login_ticket or provision_tester).',
     props: { id: str('Bot session id (default "default").'), wsUrl: str('WebSocket URL, e.g. ws://127.0.0.1:7002/.'), ticket: str('One-time dev login ticket.'), name: str('Optional display label.'), gameDir: str('Optional game directory for A* pathfinding blocked grid.') },

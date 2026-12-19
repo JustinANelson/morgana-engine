@@ -171,6 +171,7 @@ test('time-travel, world, weather, clock, snapshot, and lua eval tools call docu
   await runTool('list_snapshots', {}, api);
   await runTool('restore_snapshot', { name: 'before_boss' }, api);
   await runTool('eval_lua', { code: 'return 1' }, api);
+  await runTool('event_trace', { eventId: 3, limit: 10 }, api);
   assert.deepEqual(api.calls.map((c) => c[0] + ' ' + c[1]), [
     'GET /api/world/state',
     'POST /api/world/flag',
@@ -183,6 +184,7 @@ test('time-travel, world, weather, clock, snapshot, and lua eval tools call docu
     'GET /api/sim/snapshots',
     'POST /api/sim/restore',
     'POST /api/lua/eval',
+    'GET /api/events/trace?eventId=3&limit=10',
   ]);
   assert.equal(api.calls[10][2].dryRun, true);
 });

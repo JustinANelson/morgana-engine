@@ -259,6 +259,12 @@ class AdminApi(
                 val r = parse(LuaEvalRequest.serializer(), body)
                 ok(AdminLuaEvalResult.serializer(), backend.evalLua(r.code, r.dryRun, ACTOR))
             }
+            "/api/events/trace" -> needs("GET") ?: run {
+                val eventId = query["eventId"]?.toIntOrNull()
+                val player = query["player"]?.takeIf { it.isNotBlank() }?.take(MAX_NAME)
+                val limit = query["limit"]?.toIntOrNull()?.coerceIn(1, 128) ?: 50
+                ok(ListSerializer(AdminEventTraceEntry.serializer()), backend.eventTrace(eventId, player, limit))
+            }
             else -> when {
                 path.startsWith("/api/schemas/") -> {
                     if (verb != "GET") return error(405, "Use GET for $path")

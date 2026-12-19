@@ -936,6 +936,7 @@ class WorldSimulation(
 
         // 8. Run timer common events whose tick interval matches currentTick
         profile("commonEvents") { tickTimedCommonEvents(out) }
+        profile("extendedEvents") { tickExtendedMapEvents(out) }
 
         // 8b. Systems that run after events (arena fights are paired and run, pets follow their owners and help in fights)
         tickSystems(TickStage.AFTER_EVENTS, out)
@@ -1639,7 +1640,28 @@ class WorldSimulation(
                 val (type, intensity) = effectiveWeatherAt(mapId)
                 return type.name to intensity
             }
+
+            override fun regionsAt(mapId: Int, x: Int, y: Int): List<String> =
+                maps[mapId]?.regionsAt(x, y)?.map { it.id }.orEmpty()
+
+            override fun playerInRegion(playerId: String, regionId: String): Boolean {
+                val p = players[playerId] ?: return false
+                val r = maps[p.position.mapId]?.regionById(regionId) ?: return false
+                return r.contains(p.position.tileX, p.position.tileY)
+            }
         }
+
+    /** Bounded in-memory event trace buffer for E7 debugging (never hashed into replay state). */
+    val eventTraceBuffer: ArrayDeque<EventTraceEntry> = ArrayDeque()
+
+    /** Tracks last observed clock phase for CLOCK_PHASE event triggers (E1). */
+    internal var lastExtendedClockPhase: String? = null
+
+    /** Records an event evaluation trace entry (capped at 128 most recent entries). */
+    fun recordEventTrace(entry: EventTraceEntry) {
+        if (eventTraceBuffer.size >= 128) eventTraceBuffer.removeFirst()
+        eventTraceBuffer.addLast(entry)
+    }
 
     /** Captures an in-memory reversible snapshot of dynamic simulation state for agentic time-travel testing. */
     fun captureSnapshot(): WorldSnapshot = WorldSnapshot(
@@ -1681,6 +1703,20 @@ class WorldSimulation(
         return updated
     }
 }
+
+/**
+ * Recorded evaluation of an event trigger for the E7 event trace debugger (not hashed into replay state).
+ */
+data class EventTraceEntry(
+    val tick: Long,
+    val eventId: Int,
+    val eventName: String,
+    val playerId: String,
+    val trigger: String,
+    val pageChosen: Int,
+    val conditionChecks: List<String> = emptyList(),
+    val commandsRun: List<String> = emptyList()
+)
 
 /**
  * Reversible snapshot of mutable simulation state captured by [WorldSimulation.captureSnapshot].
