@@ -99,6 +99,12 @@ struct RenderWorldExtras {
     long long worldTick = 0;
     /** Optional callout label (e.g. "[G] REWRITE") shown over weakened corrupted entities; empty disables it. */
     std::string rewriteCallout;
+    /** Ground target tile highlight (drawn on the ground plane in both flat and tilted cameras). */
+    bool showTileCursor = false;
+    int cursorTileX = 0;
+    int cursorTileY = 0;
+    /** 0 = tillable/plantable (green), 1 = needs water (blue), 2 = ready/interactable (gold), 3 = blocked (red). */
+    int cursorTone = 0;
 };
 
 
@@ -136,6 +142,8 @@ public:
      * taps land where the player sees them. False when the camera was flat (use the flat mapping) or above the horizon.
      */
     bool tiltedScreenToWorld(float sx, float sy, float& worldX, float& worldY) const;
+    /** Projects a world-pixel point from the last rendered frame into screen pixels and local scale (flat or tilted). */
+    bool worldToScreen(float worldX, float worldY, float& outSx, float& outSy, float& outScale) const;
     bool lastFrameTilted() const { return lastTilted_; }
 
 private:
@@ -276,6 +284,7 @@ private:
     bool lastTilted_ = false;
     TiltProjection lastProj_;
     float lastCamX_ = 0.0f, lastCamY_ = 0.0f, lastScale_ = 1.0f;
+    float lastFlatCamX_ = 0.0f, lastFlatCamY_ = 0.0f, lastFlatScale_ = 1.0f;
     SDL_Texture* tiltGround_ = nullptr;  // the flat ground, for the tilted camera
     SDL_Texture* tiltOverlay_ = nullptr; // the flat overlay (fringe, effects), for the tilted camera
     // Tilted camera only: the map whose standing tiles are drawn upright this frame (null otherwise).

@@ -2566,6 +2566,18 @@ static void testWorldObjectSprites() {
     assert(std::abs(cozyMeta.defaultCameraYawRad - (30.0f * 0.017453292519943295f)) < 0.001f);
     assert(cozyMeta.cameraLock);
 
+    // Toast deduplication: identical repeated notices refresh instead of stacking.
+    state::WorldState ws;
+    protocol::ChatBroadcastPacket notice;
+    notice.channel = "SYSTEM";
+    notice.message = "Out of season.";
+    notice.notice = "WARNING";
+    ws.apply(notice, 0);
+    ws.stepInterpolation(1.5f);
+    ws.apply(notice, 1500);
+    assert(ws.toasts.size() == 1 && "duplicate toast must not stack");
+    assert(ws.toasts.front().ageSec == 0.0f && "duplicate toast refreshes age");
+
     world::ServerTickEstimate est;
     assert(est.at(1000) == 0);
     est.observe(500, 1000);

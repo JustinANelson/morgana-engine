@@ -1878,6 +1878,20 @@ bool MapRenderer::tiltedScreenToWorld(float sx, float sy, float& worldX, float& 
     return true;
 }
 
+bool MapRenderer::worldToScreen(float worldX, float worldY, float& outSx, float& outSy, float& outScale) const {
+    if (lastTilted_) {
+        const float fx = (worldX - lastCamX_) * lastScale_;
+        const float fy = (worldY - lastCamY_) * lastScale_;
+        lastProj_.project(fx, fy, outSx, outSy);
+        outScale = lastProj_.scaleAt(fx, fy) * lastScale_;
+        return outScale > 0.05f;
+    }
+    outSx = (worldX - lastFlatCamX_) * lastFlatScale_;
+    outSy = (worldY - lastFlatCamY_) * lastFlatScale_;
+    outScale = lastFlatScale_;
+    return outScale > 0.05f;
+}
+
 SDL_Texture* MapRenderer::ensureTarget(SDL_Renderer* renderer, SDL_Texture*& tex, int w, int h) {
     if (tex) {
         float tw = 0.0f, th = 0.0f;
@@ -2282,6 +2296,11 @@ void MapRenderer::renderFlat(
     }
     camX = core::WorldZoom::snap(camX, scale);
     camY = core::WorldZoom::snap(camY, scale);
+    if (!proj) {
+        lastFlatCamX_ = camX;
+        lastFlatCamY_ = camY;
+        lastFlatScale_ = scale;
+    }
     if (outCamX) *outCamX = camX;
     if (outCamY) *outCamY = camY;
 
@@ -2585,6 +2604,37 @@ void MapRenderer::renderFlat(
                 drawMapText(renderer, extras.font, wx + 6.0f, wy + 8.0f, wo.kind.substr(0, 4), 240, 230, 210, 255);
             }
         }
+    }
+
+    // Ground target tile highlight (warps cleanly with the ground plane under flat and tilted+yawed cameras).
+    if (extras.showTileCursor && extras.cursorTileX >= x0 && extras.cursorTileX <= x1 &&
+        extras.cursorTileY >= y0 && extras.cursorTileY <= y1) {
+        const float cx = std::round((static_cast<float>(extras.cursorTileX) * ts - camX) * scale);
+        const float cy = std::round((static_cast<float>(extras.cursorTileY) * ts - camY) * scale);
+        const float csz = ts * scale;
+        const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(nowMs) * 0.0065f);
+        Uint8 cr = 74, cg = 222, cb = 128; // 0 = ready to till/plant (green)
+        if (extras.cursorTone == 1) { cr = 96; cg = 165; cb = 250; }      // needs water (blue)
+        else if (extras.cursorTone == 2) { cr = 250; cg = 204; cb = 21; } // ready / interactable (gold)
+        else if (extras.cursorTone == 3) { cr = 248; cg = 113; cb = 113; }// blocked (coral)
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        const SDL_FRect fill{cx + 1.0f, cy + 1.0f, std::max(1.0f, csz - 2.0f), std::max(1.0f, csz - 2.0f)};
+        SDL_SetRenderDrawColor(renderer, cr, cg, cb, static_cast<Uint8>(38.0f + 26.0f * pulse));
+        SDL_RenderFillRect(renderer, &fill);
+        SDL_SetRenderDrawColor(renderer, cr, cg, cb, static_cast<Uint8>(195.0f + 50.0f * pulse));
+        SDL_RenderRect(renderer, &fill);
+        const SDL_FRect inner{cx + 2.0f, cy + 2.0f, std::max(1.0f, csz - 4.0f), std::max(1.0f, csz - 4.0f)};
+        SDL_RenderRect(renderer, &inner);
+        const float bl = std::max(4.0f, csz * 0.24f);
+        SDL_SetRenderDrawColor(renderer, 255, 252, 235, 235);
+        SDL_RenderLine(renderer, cx + 1.0f, cy + 1.0f, cx + bl, cy + 1.0f);
+        SDL_RenderLine(renderer, cx + 1.0f, cy + 1.0f, cx + 1.0f, cy + bl);
+        SDL_RenderLine(renderer, cx + csz - bl, cy + 1.0f, cx + csz - 1.0f, cy + 1.0f);
+        SDL_RenderLine(renderer, cx + csz - 1.0f, cy + 1.0f, cx + csz - 1.0f, cy + bl);
+        SDL_RenderLine(renderer, cx + 1.0f, cy + csz - 1.0f, cx + bl, cy + csz - 1.0f);
+        SDL_RenderLine(renderer, cx + 1.0f, cy + csz - bl, cx + 1.0f, cy + csz - 1.0f);
+        SDL_RenderLine(renderer, cx + csz - bl, cy + csz - 1.0f, cx + csz - 1.0f, cy + csz - 1.0f);
+        SDL_RenderLine(renderer, cx + csz - 1.0f, cy + csz - bl, cx + csz - 1.0f, cy + csz - 1.0f);
     }
 
     } // ground stage

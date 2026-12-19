@@ -6,6 +6,18 @@
 
 namespace morgana::state {
 
+static void pushToast(std::deque<ToastEntry>& toasts, ToastEntry entry) {
+    for (auto& existing : toasts) {
+        if (existing.title == entry.title && existing.text == entry.text && existing.kind == entry.kind) {
+            existing.ageSec = 0.0f;
+            existing.durationSec = std::max(existing.durationSec, entry.durationSec);
+            return;
+        }
+    }
+    toasts.push_back(std::move(entry));
+    while (toasts.size() > 3) toasts.pop_front();
+}
+
 static float posToTileX(const protocol::WorldPosition& p) {
     return p.subPixel ? (p.pixelX / 32.0f) : static_cast<float>(p.tileX);
 }
@@ -432,8 +444,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                     return true;
                 };
                 if (isItemLootText(msg.text)) {
-                    toasts.push_back(ToastEntry{"Loot", msg.text, "loot", 0.0f, 3.2f});
-                    while (toasts.size() > 3) toasts.pop_front();
+                    pushToast(toasts, ToastEntry{"Loot", msg.text, "loot", 0.0f, 3.2f});
                 } else {
                     fxSeed = fxSeed * 1664525u + 1013904223u;
                     const float drift = (static_cast<float>(fxSeed & 0xFFu) / 255.0f - 0.5f) * 0.9f;
@@ -530,8 +541,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 resources[std::to_string(msg.resource.tileX) + "," + std::to_string(msg.resource.tileY)] = msg.resource;
             }
         } else if constexpr (std::is_same_v<T, protocol::TipPacket>) {
-            toasts.push_back(ToastEntry{msg.title, msg.text, "TIP", 0.0f, ui::tipSeconds(msg.title, msg.text)});
-            while (toasts.size() > 3) toasts.pop_front();
+            pushToast(toasts, ToastEntry{msg.title, msg.text, "TIP", 0.0f, ui::tipSeconds(msg.title, msg.text)});
         } else if constexpr (std::is_same_v<T, protocol::WorldObjectsUpdatedPacket>) {
             if (msg.mapId == 0 || msg.mapId == activeMapId) {
                 for (const auto& rid : msg.removedIds) {
@@ -781,8 +791,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 speechBubbles[msg.senderEntityId] = SpeechBubble{msg.message, nowMs + 4500};
             }
             if (!msg.notice.empty()) {
-                toasts.push_back(ToastEntry{"", msg.message, msg.notice, 0.0f, 4.0f});
-                while (toasts.size() > 3) toasts.pop_front();
+                pushToast(toasts, ToastEntry{"", msg.message, msg.notice, 0.0f, 4.0f});
             }
         } else if constexpr (std::is_same_v<T, protocol::PartyUpdatedPacket>) {
             party = msg.party;
@@ -828,8 +837,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
         } else if constexpr (std::is_same_v<T, protocol::OfflineTrainingReportPacket>) {
             offlineTrainingReport = msg;
             const std::string tMsg = msg.focusName + " Lv." + std::to_string(msg.startLevel) + "->" + std::to_string(msg.endLevel) + " (" + std::to_string(msg.minutesTrained) + "m)";
-            toasts.push_back(ToastEntry{"Offline Training", tMsg, "GOOD", 0.0f, 5.0f});
-            while (toasts.size() > 3) toasts.pop_front();
+            pushToast(toasts, ToastEntry{"Offline Training", tMsg, "GOOD", 0.0f, 5.0f});
         }
     }, pkt);
 

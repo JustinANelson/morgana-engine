@@ -1,5 +1,12 @@
 # Directory Update Log
 
+## 2026-12-19
+
+* **Fix** - **Toast deduplication, ground target tile cursor, HUD overlap fixes & tilted NPC tap picking** (`client-cpp`):
+  * Deduplicated identical active toasts in `WorldState.cpp` (refreshing timer instead of stacking 3 duplicate banners).
+  * Added `RenderWorldExtras.showTileCursor` / `cursorTileX` / `cursorTileY` / `cursorTone` (`0` green, `1` blue, `2` gold, `3` coral) and `MapRenderer::worldToScreen`, drawing a pulsing ground-plane cursor in both flat and tilted+yawed cameras.
+  * Fixed `setGame` default camera yaw initialization (`cameraYawCustomized`), hid `CAM` pill at the game's default angle and hid `[Home]` hint on touch, moved top-center toasts out from over the player, anchored landscape touch chat cleanly to the bottom-center, and added screen-space upright NPC body hitboxes under tilted cameras in `handleWorldTap`. Tests: `morgana_core_tests`.
+
 ## 2026-12-18
 
 * **Feature** - **Cozy UI skin, `ui.cameraYawDeg` / `ui.cameraLock`, ready bubbles & tap-to-interact** (`core-domain`, `client-cpp`, `docs/schemas`):

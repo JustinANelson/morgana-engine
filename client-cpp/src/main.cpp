@@ -572,6 +572,7 @@ struct AppContext {
     bool cameraTiltDragging = false;
     float cameraYawRad = 0.0f;
     float cameraYawTargetRad = 0.0f;
+    bool cameraYawCustomized = false;
     bool autoWalkActive = false;
     bool autoWalkInteract = false;
     int autoWalkMapId = -1;
@@ -2110,11 +2111,13 @@ struct AppContext {
             cameraYawRad = game.defaultCameraYawRad;
             cameraYawTargetRad = game.defaultCameraYawRad;
             cameraTiltDragging = false;
+            cameraYawCustomized = false;
         } else {
             if (!cameraTiltChosen) cameraTilt = game.defaultCameraTilt;
-            if (gameChanged) {
+            if (gameChanged || !cameraYawCustomized) {
                 cameraYawRad = game.defaultCameraYawRad;
                 cameraYawTargetRad = game.defaultCameraYawRad;
+                cameraYawCustomized = false;
             }
         }
         if (game.appearance.has_value()) {
@@ -2142,6 +2145,7 @@ struct AppContext {
         mapCache.clear();
         map = {};
         clearMinimap();
+        cameraYawCustomized = false;
     }
 
     /** Offline viewing only: the game folder on disk, if there is one. Online, everything comes from the server. */
@@ -5344,7 +5348,19 @@ struct AppContext {
                 float bestFriendlyDist = 999.0f;
                 for (const auto& [nid, ne] : worldState.npcs) {
                     if (!ne.alive) continue;
-                    const float d = std::hypot(ne.visX - tapTileX, ne.visY - tapTileY);
+                    float d = std::hypot(ne.visX - tapTileX, ne.visY - tapTileY);
+                    if (mapRenderer) {
+                        float nsx = 0.0f, nsy = 0.0f, nsk = 1.0f;
+                        if (mapRenderer->worldToScreen((ne.visX + 0.5f) * ts, (ne.visY + 0.5f) * ts, nsx, nsy, nsk)) {
+                            const float halfW = 24.0f * nsk;
+                            const float topH = 60.0f * nsk;
+                            const float botH = 10.0f * nsk;
+                            if (mx >= nsx - halfW && mx <= nsx + halfW && my >= nsy - topH && my <= nsy + botH) {
+                                const float screenNorm = std::hypot((mx - nsx) / std::max(1.0f, halfW), (my - (nsy - topH * 0.45f)) / std::max(1.0f, topH));
+                                d = std::min(d, screenNorm * 0.5f);
+                            }
+                        }
+                    }
                     if (d < bestDist) {
                         bestDist = d;
                         bestId = nid;
@@ -5797,6 +5813,7 @@ struct AppContext {
                             beginCameraTiltDrag();
                         }
                         if (rmbCamDragging) {
+                            cameraYawCustomized = true;
                             cameraYawTargetRad += (lx - rmbCamLastX) * 0.0065f;
                             cameraTiltDragTarget = std::clamp(cameraTiltDragTarget + (ly - rmbCamLastY) * 0.0030f, 0.35f, 1.0f);
                         }
@@ -5810,6 +5827,7 @@ struct AppContext {
                             beginCameraTiltDrag();
                         }
                         if (mmbCamDragging) {
+                            cameraYawCustomized = true;
                             cameraYawTargetRad += (lx - mmbCamLastX) * 0.0065f;
                             cameraTiltDragTarget = std::clamp(cameraTiltDragTarget + (ly - mmbCamLastY) * 0.0030f, 0.35f, 1.0f);
                         }
@@ -6122,6 +6140,7 @@ struct AppContext {
                         touchCamActive = true;
                         lockOnCamEnabled = false;
                         beginCameraTiltDrag();
+                        cameraYawCustomized = true;
                         cameraYawTargetRad += touchState.camDeltaX * 0.0065f;
                         cameraTiltDragTarget = std::clamp(cameraTiltDragTarget + touchState.camDeltaY * 0.0030f, 0.35f, 1.0f);
                     }
@@ -6789,8 +6808,8 @@ struct AppContext {
                 if (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]) dy -= 1.0f;
                 if (keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]) dy += 1.0f;
                 if (cameraTilt != 0 && !game.cameraLock) {
-                    if (keys[SDL_SCANCODE_LEFTBRACKET]) cameraYawTargetRad -= 2.2f * dt;
-                    if (keys[SDL_SCANCODE_RIGHTBRACKET]) cameraYawTargetRad += 2.2f * dt;
+                    if (keys[SDL_SCANCODE_LEFTBRACKET]) { cameraYawCustomized = true; cameraYawTargetRad -= 2.2f * dt; }
+                    if (keys[SDL_SCANCODE_RIGHTBRACKET]) { cameraYawCustomized = true; cameraYawTargetRad += 2.2f * dt; }
                 }
             }
             if (actionCamEnabled && (modalOpen || chatOpen || editorMode || worldState.activeTextInput.has_value() ||
@@ -7683,6 +7702,46 @@ struct AppContext {
             extras.reducedMotion = reducedMotion;
             extras.objectSprites = &objectSprites;
             extras.worldTick = serverTickEstimate.at(nowMs);
+            if (game.hasFarming && !onCombatMap() && !editorMode && map.width > 0 && map.height > 0 &&
+                (game.tillableMapIds.empty() ||
+                 std::find(game.tillableMapIds.begin(), game.tillableMapIds.end(), worldState.activeMapId) != game.tillableMapIds.end())) {
+                int fdx = 0, fdy = 0;
+                switch (localDir) {
+                    case protocol::Direction::UP: fdy = -1; break;
+                    case protocol::Direction::DOWN: fdy = 1; break;
+                    case protocol::Direction::LEFT: fdx = -1; break;
+                    case protocol::Direction::RIGHT: fdx = 1; break;
+                    case protocol::Direction::UP_LEFT: fdx = -1; fdy = -1; break;
+                    case protocol::Direction::UP_RIGHT: fdx = 1; fdy = -1; break;
+                    case protocol::Direction::DOWN_LEFT: fdx = -1; fdy = 1; break;
+                    case protocol::Direction::DOWN_RIGHT: fdx = 1; fdy = 1; break;
+                }
+                const int ftx = static_cast<int>(std::round(localTileX)) + fdx;
+                const int fty = static_cast<int>(std::round(localTileY)) + fdy;
+                if (ftx >= 0 && fty >= 0 && ftx < map.width && fty < map.height) {
+                    int tone = 0; // green = tillable / plantable
+                    if (const auto* cell = map.cellAt(ftx, fty); cell && cell->isBlockedAtZ(0)) {
+                        tone = 3; // coral = blocked
+                    } else {
+                        for (const auto& [_, wo] : worldState.worldObjects) {
+                            if (wo.tileX != ftx || wo.tileY != fty) continue;
+                            const auto look = objectSprites.lookOf(wo, extras.worldTick);
+                            if (look.ready) { tone = 2; break; } // gold = ready to harvest / collect
+                            if (wo.kind == "soil") {
+                                if (wo.data.count("crop") && !look.watered) tone = 1; // blue = needs water
+                                else tone = 0;
+                            } else {
+                                tone = 2; // gold = interactive object
+                            }
+                            break;
+                        }
+                    }
+                    extras.showTileCursor = true;
+                    extras.cursorTileX = ftx;
+                    extras.cursorTileY = fty;
+                    extras.cursorTone = tone;
+                }
+            }
             for (const auto& hb : game.hud.buttons) {
                 if (hb.action == "command:/rewrite") {
                     std::string lbl = hb.label;
@@ -8362,13 +8421,17 @@ struct AppContext {
 
             // Top-center RPG Toasts & New-Player Tips (with loot toasts anchored below top-left unit frame)
             if (!worldState.toasts.empty()) {
-                float ty = !worldState.partyRows().empty() ? std::max(94.0f, 18.0f + unitFrameH + 10.0f) : 64.0f;
+                float ty = !worldState.partyRows().empty() ? std::max(72.0f, 18.0f + unitFrameH + 8.0f) : (touchControlsVisible ? 12.0f : 18.0f);
                 float lootY = std::max(96.0f, 18.0f + unitFrameH + 8.0f);
-                // Below the game's own panels along the top edge (last frame's layout), as for the built-in frame.
+                // Only push toasts down below panels that actually overlap the horizontal band where the toast draws.
                 for (const auto& pl : customHudLayout) {
                     if (pl.y < 80.0f && pl.y + pl.h < static_cast<float>(sh) * 0.4f) {
-                        ty = std::max(ty, pl.y + pl.h + 8.0f);
-                        lootY = std::max(lootY, pl.y + pl.h + 8.0f);
+                        if (pl.x + pl.w > static_cast<float>(sw) * 0.28f && pl.x < static_cast<float>(sw) * 0.72f) {
+                            ty = std::max(ty, pl.y + pl.h + 8.0f);
+                        }
+                        if (pl.x < 260.0f) {
+                            lootY = std::max(lootY, pl.y + pl.h + 8.0f);
+                        }
                     }
                 }
                 for (const auto& t : worldState.toasts) {
@@ -8453,7 +8516,7 @@ struct AppContext {
             const float chatY = touchControlsVisible
                 ? (portraitTouchLayout(sw, sh)
                     ? std::max(140.0f, static_cast<float>(sh) - (onCombatMap() ? 276.0f : 226.0f) - chatBoxH)
-                    : std::max(84.0f, static_cast<float>(sh) - 156.0f - chatBoxH))
+                    : std::max(44.0f, static_cast<float>(sh) - chatBoxH - 12.0f))
                 : (static_cast<float>(sh) - chatBoxH - 10.0f);
             const bool showChatPanel = chatAllowed && (chatLines > 0 || chatOpen || chatExpanded) && !(characterOpen && touchControlsVisible && !chatOpen && !chatExpanded);
             if (showChatPanel) {
@@ -9533,14 +9596,17 @@ struct AppContext {
 
             // Top-right Seamless Player-Centered Minimap
             if (cameraTilt != 0 && zoomSetting != core::WorldZoom::FIT) {
+                float deltaRad = cameraYawRad - game.defaultCameraYawRad;
+                deltaRad = std::atan2(std::sin(deltaRad), std::cos(deltaRad));
+                const float deltaDeg = deltaRad * (180.0f / 3.14159265f);
                 float deg = std::fmod(cameraYawRad * (180.0f / 3.14159265f), 360.0f);
                 if (deg < 0.0f) deg += 360.0f;
                 const int id = static_cast<int>(std::round(deg)) % 360;
-                if (id != 0 || actionCamEnabled || lockOnCamEnabled) {
+                if (std::abs(deltaDeg) >= 2.0f || actionCamEnabled || lockOnCamEnabled) {
                     std::string lbl = "CAM " + std::to_string(id) + "deg";
                     if (actionCamEnabled) lbl += " [ACT]";
                     if (lockOnCamEnabled) lbl += " [LOCK]";
-                    lbl += " [Home]";
+                    if (!touchControlsVisible && !game.cameraLock) lbl += " [Home]";
                     const float pw = measureUiText(lbl) + 16.0f;
                     const SDL_FRect mmBox = minimapBoxRect(sw, sh);
                     const bool hasMm = minimapVisible && !inventoryOpen && map.width > 0 && map.height > 0;
@@ -12507,6 +12573,7 @@ EMSCRIPTEN_KEEPALIVE void morgana_set_touch_cam(float dxPx, float dyPx, int acti
             gApp->touchCamActive = true;
             gApp->lockOnCamEnabled = false;
             gApp->beginCameraTiltDrag();
+            gApp->cameraYawCustomized = true;
             gApp->cameraYawTargetRad += dxPx * 0.0065f;
             gApp->cameraTiltDragTarget = std::clamp(gApp->cameraTiltDragTarget + dyPx * 0.0030f, 0.35f, 1.0f);
         }
