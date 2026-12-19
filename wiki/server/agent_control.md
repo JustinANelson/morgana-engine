@@ -26,6 +26,12 @@ An LLM or script cannot type into the canvas client and should never be handed a
 * **Content PUT** requires a known collection, an integer id equal to the document's own `id` when it has one, and a JSON object. It writes the file, runs the normal reload (validate, hot-swap), and if the document has errors it restores the previous file (or removes the new one) and reloads again, so a bad edit never stays. Bodies are limited to 8 KB everywhere except content documents (8 MB, since a 240 x 240 map is megabytes; read those from disk rather than through `get_content`).
 * **Tickets** are minted through the API (`POST /api/tickets`) as well as the `devTicket` Gradle tool; both need dev login on.
 
-Tests: `AdminApiTest`, `AdminOpsTest`, `DevLoginTest`, and `tools/morgana-ctl/test/ctl.test.mjs`.
+Tests: `AdminApiTest`, `AdminTimeTravelTest`, `AdminOpsTest`, `DevLoginTest`, `WorldSnapshotTest`, `LuakEvalSnippetTest`, and `tools/morgana-ctl/test/*.test.mjs`.
+
+## Time-Travel, Lua Eval & Unified Agentic Tooling
+* **Time-travel & simulation controls** (`--agent` Admin API): `GET /api/sim/snapshots`, `POST /api/sim/snapshot`, `POST /api/sim/restore` (up to 16 named in-memory `WorldSnapshot`s), `POST /api/world/weather` (`mapWeatherOverrides`, `AUTO|NONE|RAIN|SNOW|FOG|ASH`), `POST /api/world/clock` (jump day/season/timeOfDayPermille), and `POST /api/lua/eval` (isolated sandboxed `LuakScriptRuntime.evalSnippet`, dry-run by default).
+* **Headless bot player & softlock fuzzer**: `tools/morgana-ctl/bot-player.mjs` (WebSocket `AgentPlayer`, A* `findPath`, compact `observe()`, MCP `bot_connect`/`bot_observe`/`bot_action`/`bot_disconnect`) and `fuzz-playtest.mjs` (static map/warp/item/label softlock analysis).
+* **Unified MCP & offline authoring**: `tools/game-dev/mcp.mjs` exposes offline authoring (`patch-map`, `apply-bundle` with symbolic `$id` allocation & rollback, `art-audit` + `art-bible.json`, `sandbox`) alongside all live `morgana-ctl` tools.
+* **Opt-in runtime sidecars**: `tools/morgana-ctl/ai-gm.mjs` (policy-clamped Game Master) and `npc-dialogue-bridge.mjs` (contextual `npc.bark.<id>` writer with deterministic offline fallback).
 
 For coordinating concurrent LLM sessions (Antigravity/Gemini and Claude Code) on the repository itself, see [Multi-LLM Agent Coordination](/reference/agent_coordination.md).

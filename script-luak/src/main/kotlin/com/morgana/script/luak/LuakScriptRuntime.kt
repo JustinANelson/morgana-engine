@@ -6,6 +6,7 @@ import com.morgana.domain.script.ScriptCommandDefinition
 import com.morgana.domain.script.ScriptCommandResult
 import com.morgana.domain.script.ScriptCompilationResult
 import com.morgana.domain.script.ScriptEffect
+import com.morgana.domain.script.ScriptEvalResult
 import com.morgana.domain.sim.ModuleRegistry
 import com.morgana.domain.sim.OptionalModule
 import com.morgana.domain.script.ScriptActionGateHook
@@ -1163,6 +1164,31 @@ class LuakScriptRuntime(
 
     override fun hasModule(moduleId: String): Boolean = compiledPrototypes.containsKey(moduleId)
     override fun loadedModules(): List<String> = compiledPrototypes.keys.toList()
+
+    override fun evalSnippet(source: String, world: ScriptWorldView, maxInstructions: Int): ScriptEvalResult {
+        val g = LuakSandbox.createGlobals()
+        val effects = mutableListOf<ScriptEffect>()
+        LuakSandbox.bindWorld(g, world, effects)
+        val limit = maxInstructions.coerceIn(100, 500_000).toLong()
+        val b = Budget().apply { instructions = limit }
+        g.budget = b
+        g.memoryceiling = budget.memoryCeilingBytes
+        g.startmemorycount()
+        val proto = try {
+            g.compile(source, "<eval>")
+        } catch (e: Exception) {
+            return ScriptEvalResult(ok = false, error = e.message ?: "Compilation error")
+        }
+        return try {
+            val res = g.bind(proto, g).call()
+            val ret = if (res == null || res.isnil()) "" else res.tojstring()
+            val used = (limit - b.remaining).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+            ScriptEvalResult(ok = true, effects = effects.map { it.toString() }, instructionsUsed = used, returnValue = ret)
+        } catch (e: LuaError) {
+            val used = (limit - b.remaining).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+            ScriptEvalResult(ok = false, effects = effects.map { it.toString() }, instructionsUsed = used, error = e.message ?: "Execution error")
+        }
+    }
     override fun isModuleDisabled(moduleId: String): Boolean = disabledModules.contains(moduleId)
 
     override fun probeHealth(): ScriptHealthStatus {

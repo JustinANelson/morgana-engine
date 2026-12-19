@@ -9,6 +9,17 @@ sealed interface ScriptCompilationResult {
 }
 
 /**
+ * Result of evaluating a standalone snippet via [ScriptRuntime.evalSnippet] (dry-run by default).
+ */
+data class ScriptEvalResult(
+    val ok: Boolean,
+    val effects: List<String> = emptyList(),
+    val instructionsUsed: Int = 0,
+    val returnValue: String = "",
+    val error: String = ""
+)
+
+/**
  * Snapshot returned by [ScriptRuntime.probeHealth] describing whether scripting is operational.
  */
 data class ScriptHealthStatus(
@@ -51,6 +62,10 @@ interface ScriptRuntime {
 
     /** Runs a lightweight self-check against the scripting runtime and reports whether all loaded modules are healthy. */
     fun probeHealth(): ScriptHealthStatus = ScriptHealthStatus(healthy = true)
+
+    /** Evaluates an isolated snippet against [world] without mutating live state, returning collected effects. */
+    fun evalSnippet(source: String, world: ScriptWorldView, maxInstructions: Int = 50_000): ScriptEvalResult =
+        ScriptEvalResult(ok = false, error = "evalSnippet not supported")
 }
 
 /**

@@ -65,7 +65,7 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
         for (mapId in mapIds) {
             val map = sim.maps[mapId] ?: continue
             if (map.isIndoors) continue
-            val weather = WorldWeather.effective(map, sim.game.definition.weather, now).type
+            val (weather, _) = sim.effectiveWeatherAt(mapId)
             if (weather != WeatherType.RAIN) continue
             val soils = sim.worldObjectsOfKind(mapId, f.soilKind)
             for (obj in soils) {

@@ -73,6 +73,19 @@ data class AdminTicket(val ticket: String, val username: String, val expiresInSe
 @Serializable data class WorldFlagRequest(val id: String = "", val value: Boolean = true)
 @Serializable data class WorldTextRequest(val key: String = "", val value: String = "")
 @Serializable data class AdvanceTicksRequest(val ticks: Int = 0)
+@Serializable data class WeatherOverrideRequest(val mapId: Int = 0, val weather: String = "")
+@Serializable data class SetClockRequest(val day: Long? = null, val season: String? = null, val timeOfDayPermille: Int? = null)
+@Serializable data class SnapshotRequest(val name: String = "")
+@Serializable data class AdminSnapshotInfo(val name: String, val worldTick: Long, val capturedAtMs: Long)
+@Serializable data class LuaEvalRequest(val code: String = "", val dryRun: Boolean = true)
+@Serializable data class AdminLuaEvalResult(
+    val ok: Boolean,
+    val dryRun: Boolean = true,
+    val effects: List<String> = emptyList(),
+    val instructionsUsed: Int = 0,
+    val returnValue: String = "",
+    val error: String = ""
+)
 
 @Serializable
 data class AdminWorldState(

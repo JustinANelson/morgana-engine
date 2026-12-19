@@ -67,4 +67,10 @@ interface AdminBackend {
     fun worldText(prefix: String = ""): Map<String, String> = emptyMap()
     fun setWorldText(key: String, value: String, actor: String): AdminResult = AdminResult(false, "World text editing is not supported.")
     fun advanceTicks(ticks: Int, actor: String): AdminResult = AdminResult(false, "Clock advance is not supported.")
+    fun listSnapshots(): List<AdminSnapshotInfo> = emptyList()
+    fun createSnapshot(name: String, actor: String): AdminResult = AdminResult(false, "Snapshots are not supported.")
+    fun restoreSnapshot(name: String, actor: String): AdminResult = AdminResult(false, "Snapshots are not supported.")
+    fun setWeather(mapId: Int, weather: String, actor: String): AdminResult = AdminResult(false, "Weather override is not supported.")
+    fun setClock(day: Long?, season: String?, timeOfDayPermille: Int?, actor: String): AdminResult = AdminResult(false, "Clock override is not supported.")
+    fun evalLua(code: String, dryRun: Boolean, actor: String): AdminLuaEvalResult = AdminLuaEvalResult(false, dryRun, error = "Lua eval is not supported.")
 }

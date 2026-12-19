@@ -238,6 +238,27 @@ class AdminApi(
                 val r = parse(AdvanceTicksRequest.serializer(), body)
                 result(backend.advanceTicks(r.ticks, ACTOR))
             }
+            "/api/world/weather" -> needs("POST") ?: run {
+                val r = parse(WeatherOverrideRequest.serializer(), body)
+                result(backend.setWeather(r.mapId, r.weather.trim(), ACTOR))
+            }
+            "/api/world/clock" -> needs("POST") ?: run {
+                val r = parse(SetClockRequest.serializer(), body)
+                result(backend.setClock(r.day, r.season?.trim(), r.timeOfDayPermille, ACTOR))
+            }
+            "/api/sim/snapshots" -> needs("GET") ?: ok(ListSerializer(AdminSnapshotInfo.serializer()), backend.listSnapshots())
+            "/api/sim/snapshot" -> needs("POST") ?: run {
+                val r = parse(SnapshotRequest.serializer(), body)
+                result(backend.createSnapshot(r.name.trim(), ACTOR))
+            }
+            "/api/sim/restore" -> needs("POST") ?: run {
+                val r = parse(SnapshotRequest.serializer(), body)
+                result(backend.restoreSnapshot(r.name.trim(), ACTOR))
+            }
+            "/api/lua/eval" -> needs("POST") ?: run {
+                val r = parse(LuaEvalRequest.serializer(), body)
+                ok(AdminLuaEvalResult.serializer(), backend.evalLua(r.code, r.dryRun, ACTOR))
+            }
             else -> when {
                 path.startsWith("/api/schemas/") -> {
                     if (verb != "GET") return error(405, "Use GET for $path")

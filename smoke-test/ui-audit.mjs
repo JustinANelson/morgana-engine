@@ -281,8 +281,15 @@ async function main() {
   await finder(false);
   await capture(`${String(idx++).padStart(2, '0')}-editor-everything`);
 
-  const totalOverflows = report.reduce((acc, r) => acc + r.overflowCount, 0);
-  fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify({ totalOverflows, views: report }, null, 2));
+  const telemetry = await page.evaluate(() => {
+    try {
+      if (typeof window.__morganaUiTelemetry === 'function') return JSON.parse(window.__morganaUiTelemetry());
+      if (typeof window.Module?.ccall === 'function') return JSON.parse(window.Module.ccall('morgana_ui_telemetry_json', 'string', [], []));
+    } catch { /* ignore */ }
+    return null;
+  });
+  const totalOverflows = report.reduce((acc, r) => acc + r.overflowCount, 0) + (telemetry?.textOverflows?.length || 0);
+  fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify({ totalOverflows, uiTelemetry: telemetry, views: report }, null, 2));
   log(`Done. ${report.length} views captured in ${outDir}. Total overflows: ${totalOverflows}`);
 }
 

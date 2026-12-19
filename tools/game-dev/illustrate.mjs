@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { postProcessPngBuffer } from './lib/image-ops.mjs';
+import { loadArtBible } from './art-audit.mjs';
 
 export const ILLUSTRATE_PRESETS = {
   banner: {
@@ -488,6 +489,16 @@ async function callComfyUi(baseUrl, workflow, inputPngPath) {
  * In `dryRun` mode, returns the planned backend and redacted payload without writing files or calling network.
  */
 export async function generateIllustration(opts = {}) {
+  const bible = opts.gameDir ? loadArtBible(opts.gameDir) : null;
+  if (bible) {
+    if (!opts.styleRef && bible.styleRef) {
+      const refPath = path.resolve(opts.gameDir, bible.styleRef);
+      if (fs.existsSync(refPath)) opts = { ...opts, styleRef: refPath };
+    }
+    if (!opts.palette && Array.isArray(bible.palette) && bible.palette.length > 0) {
+      opts = { ...opts, palette: bible.palette };
+    }
+  }
   const presetName = opts.preset || 'splash';
   const p = ILLUSTRATE_PRESETS[presetName] || ILLUSTRATE_PRESETS.splash;
   const prompt = opts.prompt || p.prompt;

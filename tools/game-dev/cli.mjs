@@ -26,6 +26,11 @@ import { ILLUSTRATE_PRESETS, generateIllustration, generateIllustrationsFromSpec
 import { checkGameAudio } from './audio-check.mjs';
 import { importSheet } from './import-sheet.mjs';
 import { buildQaGallery } from './qa-gallery.mjs';
+import { patchMapFile } from './patch-map.mjs';
+import { applyContentBundle } from './apply-bundle.mjs';
+import { auditArt } from './art-audit.mjs';
+import { prepareSandbox } from './sandbox.mjs';
+import { handleUnifiedMcp } from './mcp.mjs';
 import { startWatcher } from './watch.mjs';
 import { diffPngFiles } from './img-diff.mjs';
 import { auditEconomy } from './economy.mjs';
@@ -79,6 +84,11 @@ Usage:
   node tools/game-dev/cli.mjs portraits --name <id> --out <dir> [--prompt <text>] [--expressions neutral,happy,sad,surprised,blush] [--style-ref <png>] [--remove-bg] [--backend auto|gemini|comfyui|procedural] [--seed <n>] [--dry-run] [--force]
   node tools/game-dev/cli.mjs import-sheet <input.png> --out <out.png> [--format rpgmaker-char|lpc|tileset] [--tile-size <n>] [--force]
   node tools/game-dev/cli.mjs qa-gallery <game-dir> [--out build/qa-gallery.html]
+  node tools/game-dev/cli.mjs patch-map <map.json> --ops <ops.json> [--out <file.json>] [--dry-run]
+  node tools/game-dev/cli.mjs apply-bundle <game-dir> --bundle <bundle.json> [--dry-run]
+  node tools/game-dev/cli.mjs art-audit <game-dir> [--json]
+  node tools/game-dev/cli.mjs sandbox <game-dir> [--dry-run] [--out <sandbox.json>]
+  node tools/game-dev/cli.mjs mcp
   node tools/game-dev/cli.mjs atlas <input-dir> --out <basepath> [--padding <n>] [--max-width <n>] [--pot]
   node tools/game-dev/cli.mjs dialogue <file-or-dir> --out <events-dir> [--force]
   node tools/game-dev/cli.mjs watch <game-dir> [--admin <url>] [--token <tok>] [--data <server-data>] [--dialogues <dir>] [--sfx-spec <file>]
@@ -675,6 +685,56 @@ async function main() {
       if (res.wroteUiHeights) console.log(`Updated sprites.uiHeights in game.json (${Object.keys(res.uiHeights).length} sprite(s)).`);
       if (res.sheetPath) console.log(`Wrote contact sheet: ${res.sheetPath}`);
     }
+    return;
+  }
+
+  if (cmd === 'patch-map') {
+    const mapPath = positionals[1];
+    if (!mapPath || typeof flags.ops !== 'string') throw new Error('Usage: patch-map <map.json> --ops <ops.json> [--out <file>] [--dry-run]');
+    const ops = JSON.parse(fs.readFileSync(path.resolve(flags.ops), 'utf8'));
+    const res = patchMapFile(mapPath, Array.isArray(ops) ? ops : (ops.ops || []), { outPath: typeof flags.out === 'string' ? flags.out : null, dryRun: Boolean(flags['dry-run']) });
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  if (cmd === 'apply-bundle') {
+    const gDir = positionals[1] || gameDir;
+    if (typeof flags.bundle !== 'string') throw new Error('Usage: apply-bundle <game-dir> --bundle <bundle.json> [--dry-run]');
+    const bundle = JSON.parse(fs.readFileSync(path.resolve(flags.bundle), 'utf8'));
+    const res = applyContentBundle(gDir, bundle, { dryRun: Boolean(flags['dry-run']) });
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.ok) process.exit(1);
+    return;
+  }
+
+  if (cmd === 'art-audit') {
+    const res = auditArt(positionals[1] || gameDir);
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.ok) process.exit(1);
+    return;
+  }
+
+  if (cmd === 'sandbox') {
+    const res = await prepareSandbox(positionals[1] || gameDir, { dryRun: Boolean(flags['dry-run']), manifestOut: typeof flags.out === 'string' ? flags.out : null });
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  if (cmd === 'mcp') {
+    const readline = await import('node:readline');
+    const rl = readline.createInterface({ input: process.stdin });
+    rl.on('line', async (line) => {
+      if (!line.trim()) return;
+      let msg;
+      try { msg = JSON.parse(line); } catch {
+        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }) + '\n');
+        return;
+      }
+      const reply = await handleUnifiedMcp(msg);
+      if (reply) process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...reply }) + '\n');
+    });
+    rl.on('close', () => process.exit(0));
+    process.stderr.write('morgana-dev unified MCP server ready\n');
     return;
   }
 

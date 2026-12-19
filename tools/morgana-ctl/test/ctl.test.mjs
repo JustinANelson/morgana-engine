@@ -157,3 +157,32 @@ test('playtest runner executes steps and evaluates assertions', async () => {
     steps: [{ action: 'inspect_map', args: { mapId: 1 }, assert: { equals: { width: 99 } } }],
   }, api), /expected width == 99/);
 });
+
+test('time-travel, world, weather, clock, snapshot, and lua eval tools call documented routes', async () => {
+  const api = fakeApi();
+  await runTool('world_state', {}, api);
+  await runTool('set_world_flag', { id: 'bridge', value: true }, api);
+  await runTool('world_text', { prefix: 'npc.' }, api);
+  await runTool('set_world_text', { key: 'npc.bark.1', value: 'Hi!' }, api);
+  await runTool('advance_ticks', { ticks: 20 }, api);
+  await runTool('set_weather', { mapId: 1, weather: 'RAIN' }, api);
+  await runTool('set_clock', { season: 'Fall', timeOfDayPermille: 500 }, api);
+  await runTool('create_snapshot', { name: 'before_boss' }, api);
+  await runTool('list_snapshots', {}, api);
+  await runTool('restore_snapshot', { name: 'before_boss' }, api);
+  await runTool('eval_lua', { code: 'return 1' }, api);
+  assert.deepEqual(api.calls.map((c) => c[0] + ' ' + c[1]), [
+    'GET /api/world/state',
+    'POST /api/world/flag',
+    'GET /api/world/text?prefix=npc.',
+    'PUT /api/world/text',
+    'POST /api/world/advance-ticks',
+    'POST /api/world/weather',
+    'POST /api/world/clock',
+    'POST /api/sim/snapshot',
+    'GET /api/sim/snapshots',
+    'POST /api/sim/restore',
+    'POST /api/lua/eval',
+  ]);
+  assert.equal(api.calls[10][2].dryRun, true);
+});

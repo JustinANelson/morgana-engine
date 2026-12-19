@@ -106,6 +106,7 @@ add_library(morgana_core STATIC
     src/ui/PluginWindowLayout.cpp
     src/ui/TouchControlsLayout.cpp
     src/ui/TipText.cpp
+    src/ui/UiTelemetry.cpp
     src/world/MapData.cpp
     src/world/WorldObjectSprites.cpp
     src/world/GameClock.cpp

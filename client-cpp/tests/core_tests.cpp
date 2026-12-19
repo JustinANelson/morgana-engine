@@ -21,6 +21,7 @@
 #include "ui/GateWindowText.hpp"
 #include "ui/PluginWindowLayout.hpp"
 #include "ui/TouchControlsLayout.hpp"
+#include "ui/UiTelemetry.hpp"
 #include "world/MapData.hpp"
 #include "world/WorldObjectSprites.hpp"
 
@@ -2994,6 +2995,22 @@ static void testAmbientTrackMetadata() {
     assert(world::parseMapDefinition(legacy).ambientTrackId.empty());
 }
 
+void testUiTelemetry() {
+    morgana::ui::UiTelemetryRecorder rec;
+    rec.beginFrame(1280, 720);
+    rec.record({"btn_a", "button", 10, 10, 100, 40, true, false});
+    rec.record({"btn_b", "button", 80, 20, 100, 40, true, true});
+    rec.record({"off_r", "panel", 1250, 10, 60, 40, false, false});
+    const auto report = rec.audit();
+    assert(report.widgets.size() == 3);
+    assert(report.offscreenIds.size() == 1 && report.offscreenIds[0] == "off_r");
+    assert(report.overlaps.size() == 1 && report.overlaps[0].first == "btn_a" && report.overlaps[0].second == "btn_b");
+    assert(report.textOverflows.size() == 1 && report.textOverflows[0] == "btn_b");
+    const std::string json = rec.toJson();
+    assert(json.find("\"off_r\"") != std::string::npos);
+    assert(json.find("\"overlaps\"") != std::string::npos);
+}
+
 int main() {
     testWorldZoom();
     testTouchControlsLayout();
@@ -3038,6 +3055,7 @@ int main() {
     testMirroredAdminAndUtilityPackets();
     testGamepadMapping();
     testAmbientTrackMetadata();
+    testUiTelemetry();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

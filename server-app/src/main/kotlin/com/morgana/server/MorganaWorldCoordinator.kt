@@ -2031,6 +2031,100 @@ class MorganaWorldCoordinator(
         return AdminResult(true, "Advanced $ticks tick(s) to tick ${simulation.effectiveWorldTick()}$clockSuffix.")
     }
 
+    private val simSnapshots: MutableMap<String, Pair<com.morgana.domain.sim.WorldSnapshot, Long>> = linkedMapOf()
+
+    @Synchronized
+    fun adminListSnapshots(): List<com.morgana.server.admin.AdminSnapshotInfo> =
+        simSnapshots.entries.map { (name, pair) ->
+            com.morgana.server.admin.AdminSnapshotInfo(name, pair.first.worldEpochTicks + pair.first.currentTick, pair.second)
+        }
+
+    @Synchronized
+    fun adminCreateSnapshot(name: String, actor: String): AdminResult {
+        if (name.isBlank() || name.length > 64 || !name.matches(Regex("[A-Za-z0-9._-]+"))) {
+            return AdminResult(false, "Snapshot name must match [A-Za-z0-9._-]{1,64}.")
+        }
+        if (!simSnapshots.containsKey(name) && simSnapshots.size >= 16) {
+            return AdminResult(false, "Snapshot limit reached (max 16). Overwrite an existing name.")
+        }
+        val snap = simulation.captureSnapshot()
+        simSnapshots[name] = snap to System.currentTimeMillis()
+        moderation.audit(actor, "sim_snapshot", name, "tick=${snap.worldEpochTicks + snap.currentTick}")
+        return AdminResult(true, "Saved snapshot '$name' at tick ${snap.worldEpochTicks + snap.currentTick}.")
+    }
+
+    @Synchronized
+    fun adminRestoreSnapshot(name: String, actor: String): AdminResult {
+        val entry = simSnapshots[name] ?: return AdminResult(false, "Unknown snapshot '$name'.")
+        recorder?.markGap("admin restore snapshot $name")
+        simulation.restoreSnapshot(entry.first)
+        moderation.audit(actor, "sim_restore", name, "tick=${simulation.effectiveWorldTick()}")
+        return AdminResult(true, "Restored snapshot '$name' at tick ${simulation.effectiveWorldTick()}.")
+    }
+
+    @Synchronized
+    fun adminSetWeather(mapId: Int, weather: String, actor: String): AdminResult {
+        if (!simulation.maps.containsKey(mapId)) return AdminResult(false, "Unknown mapId $mapId.")
+        val normalized = weather.trim().uppercase()
+        val parsed = when (normalized) {
+            "", "AUTO", "CLEAR_OVERRIDE", "DEFAULT" -> null
+            "CLEAR" -> com.morgana.domain.map.WeatherType.NONE
+            else -> com.morgana.domain.map.WeatherType.entries.firstOrNull { it.name == normalized }
+                ?: return AdminResult(false, "Unknown weather '$weather'. Use AUTO, NONE, RAIN, SNOW, FOG, or ASH.")
+        }
+        recorder?.markGap("admin weather override")
+        simulation.setMapWeatherOverride(mapId, parsed)
+        moderation.audit(actor, "set_weather", "map:$mapId", parsed?.name ?: "AUTO")
+        return AdminResult(true, "Map $mapId weather set to ${parsed?.name ?: "AUTO"}.")
+    }
+
+    @Synchronized
+    fun adminSetClock(day: Long?, season: String?, timeOfDayPermille: Int?, actor: String): AdminResult {
+        val clock = simulation.clock ?: return AdminResult(false, "This game has no clock configured in game.json.")
+        val def = clock.definition
+        val cur = clock.at(simulation.effectiveWorldTick())
+        val dayLen = def.dayLengthTicks.toLong()
+        val perSeason = def.daysPerSeason.toLong()
+        val seasons = def.seasons
+        val targetSeasonIdx = if (season.isNullOrBlank()) cur.seasonIndex else {
+            val idx = seasons.indexOfFirst { it.equals(season, ignoreCase = true) }
+            if (idx < 0) return AdminResult(false, "Unknown season '$season'. Valid: ${seasons.joinToString(", ")}.")
+            idx
+        }
+        val targetDay = when {
+            day != null && day >= 0L -> day
+            !season.isNullOrBlank() -> (cur.year * seasons.size.toLong() + targetSeasonIdx.toLong()) * perSeason + (cur.dayOfSeason - 1).toLong()
+            else -> cur.day
+        }
+        val targetPermille = (timeOfDayPermille ?: cur.timeOfDayPermille).coerceIn(0, 999)
+        val startOffset = def.startTimePermille.toLong() * dayLen / 1000L
+        val targetAbsoluteTick = (targetDay * dayLen + targetPermille.toLong() * dayLen / 1000L - startOffset).coerceAtLeast(0L)
+        recorder?.markGap("admin set clock")
+        simulation.worldEpochTicks = (targetAbsoluteTick - simulation.currentTick).coerceAtLeast(0L)
+        val updated = clock.at(simulation.effectiveWorldTick())
+        moderation.audit(actor, "set_clock", updated.clockText, "${updated.seasonName} Day ${updated.dayOfSeason}")
+        return AdminResult(true, "Clock set to ${updated.clockText} (${updated.seasonName} Day ${updated.dayOfSeason}, Year ${updated.year + 1}).")
+    }
+
+    @Synchronized
+    fun adminEvalLua(code: String, dryRun: Boolean, actor: String): com.morgana.server.admin.AdminLuaEvalResult {
+        if (code.isBlank()) return com.morgana.server.admin.AdminLuaEvalResult(false, dryRun, error = "code is required.")
+        if (code.length > 16_384) return com.morgana.server.admin.AdminLuaEvalResult(false, dryRun, error = "code exceeds 16 KB limit.")
+        if (!dryRun && devTickets == null) {
+            return com.morgana.server.admin.AdminLuaEvalResult(false, false, error = "Non-dry-run Lua eval requires --dev-login / --agent mode.")
+        }
+        val res = simulation.scripts.evalSnippet(code, simulation.asScriptWorldView())
+        moderation.audit(actor, "lua_eval", if (dryRun) "dry-run" else "live", "ok=${res.ok} effects=${res.effects.size}")
+        return com.morgana.server.admin.AdminLuaEvalResult(
+            ok = res.ok,
+            dryRun = dryRun,
+            effects = res.effects,
+            instructionsUsed = res.instructionsUsed,
+            returnValue = res.returnValue,
+            error = res.error
+        )
+    }
+
     @Synchronized
     fun adminGameJsonGet(): String? {
         val file = listOf(dataStore.gameDir, dataStore.rootDir)

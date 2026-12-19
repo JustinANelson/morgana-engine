@@ -172,6 +172,29 @@ class WorldSimulation(
     val worldVariables: MutableMap<String, Int> = linkedMapOf()
     val worldStringVariables: MutableMap<String, String> = linkedMapOf()
 
+    /** Optional per-map weather overrides (empty by default so existing replays remain identical). */
+    val mapWeatherOverrides: MutableMap<Int, com.morgana.domain.map.WeatherType> = linkedMapOf()
+
+    /** Sets or clears a live weather override for [mapId] without altering map content files. */
+    fun setMapWeatherOverride(mapId: Int, weather: com.morgana.domain.map.WeatherType?) {
+        if (weather == null || weather == com.morgana.domain.map.WeatherType.NONE) {
+            if (weather == null) mapWeatherOverrides.remove(mapId) else mapWeatherOverrides[mapId] = weather
+        } else {
+            mapWeatherOverrides[mapId] = weather
+        }
+    }
+
+    /** Returns the active weather type and intensity for [mapId], honoring live overrides first. */
+    fun effectiveWeatherAt(mapId: Int): Pair<com.morgana.domain.map.WeatherType, Float> {
+        val override = mapWeatherOverrides[mapId]
+        if (override != null) {
+            return override to if (override == com.morgana.domain.map.WeatherType.NONE) 0f else 1f
+        }
+        val map = maps[mapId] ?: return com.morgana.domain.map.WeatherType.NONE to 0f
+        val w = com.morgana.domain.game.WorldWeather.effective(map, game.definition.weather, effectiveWorldTick())
+        return w.type to w.intensity
+    }
+
     val players: MutableMap<String, CharacterState> = linkedMapOf()
 
     /**
@@ -1613,11 +1636,41 @@ class WorldSimulation(
                 ownerId == targetId || TerritorySystem.isAllowedByOwner(this@WorldSimulation, ownerId, targetId)
 
             override fun weatherAt(mapId: Int): Pair<String, Float> {
-                val map = maps[mapId] ?: return "NONE" to 0f
-                val w = com.morgana.domain.game.WorldWeather.effective(map, game.definition.weather, effectiveWorldTick())
-                return w.type.name to w.intensity
+                val (type, intensity) = effectiveWeatherAt(mapId)
+                return type.name to intensity
             }
         }
+
+    /** Captures an in-memory reversible snapshot of dynamic simulation state for agentic time-travel testing. */
+    fun captureSnapshot(): WorldSnapshot = WorldSnapshot(
+        currentTick = currentTick,
+        worldEpochTicks = worldEpochTicks,
+        entitySeq = entitySeq,
+        worldSwitches = LinkedHashMap(worldSwitches),
+        worldVariables = LinkedHashMap(worldVariables),
+        worldStringVariables = LinkedHashMap(worldStringVariables),
+        mapWeatherOverrides = LinkedHashMap(mapWeatherOverrides),
+        players = LinkedHashMap(players),
+        worldObjects = worldObjects.values.flatMap { it.values.toList() },
+        mapNpcs = LinkedHashMap(mapNpcs.mapValues { (_, list) -> ArrayList(list) }),
+        mapGroundItems = LinkedHashMap(mapGroundItems.mapValues { (_, list) -> ArrayList(list) })
+    )
+
+    /** Restores a previously captured [WorldSnapshot], rebuilding derived world-object indices cleanly. */
+    fun restoreSnapshot(snapshot: WorldSnapshot) {
+        currentTick = snapshot.currentTick
+        worldEpochTicks = snapshot.worldEpochTicks
+        entitySeq = snapshot.entitySeq
+        worldSwitches.clear(); worldSwitches.putAll(snapshot.worldSwitches)
+        worldVariables.clear(); worldVariables.putAll(snapshot.worldVariables)
+        worldStringVariables.clear(); worldStringVariables.putAll(snapshot.worldStringVariables)
+        mapWeatherOverrides.clear(); mapWeatherOverrides.putAll(snapshot.mapWeatherOverrides)
+        players.clear(); players.putAll(snapshot.players)
+        worldObjects.clear(); worldObjectTiles.clear(); worldObjectsByKind.clear()
+        loadWorldObjects(snapshot.worldObjects)
+        mapNpcs.clear(); snapshot.mapNpcs.forEach { (k, v) -> mapNpcs[k] = ArrayList(v) }
+        mapGroundItems.clear(); snapshot.mapGroundItems.forEach { (k, v) -> mapGroundItems[k] = ArrayList(v) }
+    }
 
     /** Equips a learned ultimate action skill (or `0` to clear) into the character's single ultimate slot. */
     fun equipUltimateSkill(characterId: String, skillId: Int): CharacterState? {
@@ -1628,6 +1681,23 @@ class WorldSimulation(
         return updated
     }
 }
+
+/**
+ * Reversible snapshot of mutable simulation state captured by [WorldSimulation.captureSnapshot].
+ */
+data class WorldSnapshot(
+    val currentTick: Long,
+    val worldEpochTicks: Long,
+    val entitySeq: Long,
+    val worldSwitches: Map<String, Boolean>,
+    val worldVariables: Map<String, Int>,
+    val worldStringVariables: Map<String, String>,
+    val mapWeatherOverrides: Map<Int, com.morgana.domain.map.WeatherType>,
+    val players: Map<String, CharacterState>,
+    val worldObjects: List<com.morgana.domain.entity.WorldObject>,
+    val mapNpcs: Map<Int, List<MapNpcInstance>>,
+    val mapGroundItems: Map<Int, List<MapGroundItem>>
+)
 
 /**
  * Records the tile where a player opened a crafting station. A recipe that needs a station is craftable only

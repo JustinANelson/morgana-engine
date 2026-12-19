@@ -52,6 +52,13 @@ node tools/game-dev/cli.mjs portraits --name baker --out games/white-river/asset
 node tools/game-dev/cli.mjs import-sheet hero_rm.png --out games/white-river/assets/sprites/1.png --format rpgmaker-char
 node tools/game-dev/cli.mjs qa-gallery games/white-river --out build/qa-gallery.html
 
+# Non-destructive spatial map patching, transactional content bundles, art-bible audit, isolated sandboxes, and unified MCP
+node tools/game-dev/cli.mjs patch-map games/white-river/data/maps/map_001.json --ops ops.json --dry-run
+node tools/game-dev/cli.mjs apply-bundle games/white-river --bundle quest_bundle.json --dry-run
+node tools/game-dev/cli.mjs art-audit games/white-river --json
+node tools/game-dev/cli.mjs sandbox games/white-river --dry-run
+node tools/game-dev/cli.mjs mcp
+
 # Pack PNGs into an optimized spritesheet atlas + JSON frame manifest
 node tools/game-dev/cli.mjs atlas games/white-river/assets/icons --out build/icons-atlas --padding 1 --pot
 

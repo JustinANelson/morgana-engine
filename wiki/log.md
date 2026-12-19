@@ -2,6 +2,12 @@
 
 ## 2026-12-19
 
+* **Feature** - **Agentic engine upgrades: time-travel snapshots, dry-run Lua eval, headless bot player, softlock fuzzer, semantic map patcher, transactional bundles, art-audit, unified MCP, UI telemetry, and bounded AI sidecars** (`core-domain`, `script-luak`, `server-app`, `client-cpp`, `tools/morgana-ctl`, `tools/game-dev`, `smoke-test`):
+  * Added `mapWeatherOverrides` / `effectiveWeatherAt` and `WorldSnapshot` (`captureSnapshot` / `restoreSnapshot`) in `WorldSimulation`, plus `ScriptEvalResult` / `evalSnippet` in `ScriptRuntime` and `LuakScriptRuntime` (sandboxed dry-run with instruction budget).
+  * Added Admin API endpoints `/api/sim/snapshots`, `/api/sim/snapshot`, `/api/sim/restore`, `/api/world/weather`, `/api/world/clock`, and `/api/lua/eval`, wired through `MorganaWorldCoordinator` and `tools/morgana-ctl/tools.mjs`.
+  * Added `tools/morgana-ctl/bot-player.mjs` (A* pathfinding, compact `observe()`, MCP `bot_*` tools) and `fuzz-playtest.mjs` (static reachability, blocked warps, unobtainable items, broken event labels).
+  * Added `tools/game-dev/patch-map.mjs` (non-destructive `schemaVersion: 2` spatial ops), `apply-bundle.mjs` (symbolic `$collection:slug` ID allocation & rollback), `art-audit.mjs` + `art-bible.json` auto-load in `illustrate.mjs`, `sandbox.mjs`, and unified stdio MCP `tools/game-dev/mcp.mjs`.
+  * Added `UiTelemetryRecorder` (`client-cpp/src/ui/UiTelemetry.*`, `--dump-ui-telemetry`, `morgana_ui_telemetry_json` Emscripten export) merged into `smoke-test/ui-audit.mjs`, plus opt-in bounded sidecars `ai-gm.mjs` and `npc-dialogue-bridge.mjs`.
 * **Feature** - **Dual-channel ambient audio, Lyria/SF2 music backends, audio-check, AI post-processing, portraits, sheet importer, QA gallery, seasonal variants, animated multi-tile props, and farming polish** (`core-domain`, `shared-protocol`, `server-persistence`, `client-cpp`, `artgen`, `tools/game-dev`):
   * Added `ambientTrackId` to `MapDefinition`, `FloorTheme`, `InstancingSystem`, `PackedMap`, `TiledMapConverter`, `MapData`, and `MapEditorUi`, plus dual-channel `AudioEngine::playAmbient` / `setAmbientVolume` with weather rain/storm fallback and surface-aware `playFootstep(surfaceTag)`.
   * Added Format-1 MIDI export, `--backend sf2` (FluidSynth) and `--backend lyria` (`lyria-4`) music generation in `music-gen.mjs`, 17 expanded foley/footstep presets in `sfx-gen.mjs`, and `audio-check.mjs` (size budgets, loop-seam check, LUFS normalization, silence trim).

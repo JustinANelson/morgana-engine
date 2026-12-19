@@ -29,6 +29,7 @@
 #include "ui/PluginWindowLayout.hpp"
 #include "ui/TipText.hpp"
 #include "ui/TouchControlsLayout.hpp"
+#include "ui/UiTelemetry.hpp"
 #include "world/MapData.hpp"
 #include "world/WorldObjectSprites.hpp"
 
@@ -808,6 +809,8 @@ struct AppContext {
     int frameCount = 0;
     std::string screenshotPath;
     std::string dumpStatePath;
+    std::string dumpUiTelemetryPath;
+    mutable morgana::ui::UiTelemetryRecorder uiTelemetry;
     bool captureWritten = false;
     bool debugOverlay = false;
     bool debugBounds = false;
@@ -853,10 +856,15 @@ struct AppContext {
             {"fps", fpsSmoothed},
             {"frameMs", lastFrameMs},
             {"frameCount", frameCount},
-            {"statusBanner", statusBanner}
+            {"statusBanner", statusBanner},
+            {"uiTelemetry", nlohmann::json::parse(uiTelemetry.toJson(), nullptr, false)}
         };
         std::ofstream out(dumpStatePath);
         if (out.is_open()) out << j.dump(2) << "\n";
+        if (!dumpUiTelemetryPath.empty()) {
+            std::ofstream tout(dumpUiTelemetryPath);
+            if (tout.is_open()) tout << uiTelemetry.toJson() << "\n";
+        }
     }
 
     void writeScreenshot() const {
@@ -14874,6 +14882,12 @@ static void emscriptenTick(void* arg) {
         ctx->shutdown();
     }
 }
+
+extern "C" EMSCRIPTEN_KEEPALIVE const char* morgana_ui_telemetry_json() {
+    static std::string buf;
+    buf = gApp ? gApp->uiTelemetry.toJson() : "{}";
+    return buf.c_str();
+}
 #endif
 
 int main(int argc, char* argv[]) {
@@ -14899,6 +14913,7 @@ int main(int argc, char* argv[]) {
     int exitAfterFrames = 0;
     std::string screenshotPath;
     std::string dumpStatePath;
+    std::string dumpUiTelemetryPath;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -14915,6 +14930,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--exit-after-frames" && i + 1 < argc) exitAfterFrames = std::atoi(argv[++i]);
         else if (arg == "--screenshot" && i + 1 < argc) screenshotPath = argv[++i];
         else if (arg == "--dump-state" && i + 1 < argc) dumpStatePath = argv[++i];
+        else if (arg == "--dump-ui-telemetry" && i + 1 < argc) dumpUiTelemetryPath = argv[++i];
     }
 
     if (smoke) return runSmokeCheck(gameDir, mapId);
@@ -14952,6 +14968,7 @@ int main(int argc, char* argv[]) {
     ctx->exitAfterFrames = exitAfterFrames;
     ctx->screenshotPath = screenshotPath;
     ctx->dumpStatePath = dumpStatePath;
+    ctx->dumpUiTelemetryPath = dumpUiTelemetryPath;
 #ifdef __ANDROID__
     ctx->touchControlsVisible = true;
     ctx->touchSeen = true;

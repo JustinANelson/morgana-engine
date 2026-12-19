@@ -2,6 +2,7 @@
 // REST API (see wiki/server/admin_panel.md); nothing here touches game files or the database directly.
 import fs from 'node:fs';
 import path from 'node:path';
+import { actBot, connectBot, disconnectBot, observeBot } from './bot-player.mjs';
 
 /** Where the admin API is and how to authenticate: flags/arguments first, then environment, then the data folder's token file. */
 export function resolveConfig({ url, token, dataDir } = {}, env = process.env) {
@@ -211,6 +212,100 @@ export const TOOLS = [
     description: 'Per-system and per-Lua-hook tick profiler stats (count, avgUs, p95Us, maxUs) plus per-map entity counts.',
     props: {}, required: [],
     run: (a, api) => api.get('/api/profile'),
+  },
+  {
+    name: 'world_state',
+    description: 'Current world tick, clock, season, day, phase, declared world flags, and world_text count.',
+    props: {}, required: [],
+    run: (a, api) => api.get('/api/world/state'),
+  },
+  {
+    name: 'set_world_flag',
+    description: 'Set a declared game.json world flag ON or OFF.',
+    props: { id: str('World flag id.'), value: { type: 'boolean', description: 'True for ON, false for OFF.' } }, required: ['id', 'value'],
+    run: (a, api) => api.post('/api/world/flag', { id: a.id, value: a.value }),
+  },
+  {
+    name: 'world_text',
+    description: 'Read shared world_text key/value entries, optionally filtered by key prefix.',
+    props: { prefix: str('Optional key prefix.') }, required: [],
+    run: (a, api) => api.get('/api/world/text' + (a.prefix ? '?prefix=' + q(a.prefix) : '')),
+  },
+  {
+    name: 'set_world_text',
+    description: 'Set or delete (empty value) a shared world_text key/value entry.',
+    props: { key: str('Entry key.'), value: str('Entry value (empty string removes it).') }, required: ['key', 'value'],
+    run: (a, api) => api.put('/api/world/text', { key: a.key, value: a.value }),
+  },
+  {
+    name: 'advance_ticks',
+    description: 'Fast-forward the deterministic server simulation by 1 to 5000 ticks.',
+    props: { ticks: int('Number of ticks to advance (1..5000).') }, required: ['ticks'],
+    run: (a, api) => api.post('/api/world/advance-ticks', { ticks: a.ticks }),
+  },
+  {
+    name: 'set_weather',
+    description: 'Override live weather on a map (AUTO, NONE, RAIN, SNOW, FOG, ASH) without editing map files.',
+    props: { mapId: int('Map id.'), weather: str('AUTO, NONE, RAIN, SNOW, FOG, or ASH.') }, required: ['mapId', 'weather'],
+    run: (a, api) => api.post('/api/world/weather', { mapId: a.mapId, weather: a.weather }),
+  },
+  {
+    name: 'set_clock',
+    description: 'Jump the world clock to a target day, season, and/or time of day (0..999 permille).',
+    props: { day: int('Optional absolute day.'), season: str('Optional season name (e.g. Spring, Summer, Fall, Winter).'), timeOfDayPermille: int('Optional 0..999 (0=midnight, 500=noon).') }, required: [],
+    run: (a, api) => api.post('/api/world/clock', { day: a.day, season: a.season, timeOfDayPermille: a.timeOfDayPermille }),
+  },
+  {
+    name: 'list_snapshots',
+    description: 'List named in-memory simulation snapshots captured for time-travel testing.',
+    props: {}, required: [],
+    run: (a, api) => api.get('/api/sim/snapshots'),
+  },
+  {
+    name: 'create_snapshot',
+    description: 'Capture a named in-memory simulation snapshot (max 16).',
+    props: { name: str('Snapshot name matching [A-Za-z0-9._-]{1,64}.') }, required: ['name'],
+    run: (a, api) => api.post('/api/sim/snapshot', { name: a.name }),
+  },
+  {
+    name: 'restore_snapshot',
+    description: 'Restore a previously captured named simulation snapshot.',
+    props: { name: str('Snapshot name to restore.') }, required: ['name'],
+    run: (a, api) => api.post('/api/sim/restore', { name: a.name }),
+  },
+  {
+    name: 'eval_lua',
+    description: 'Evaluate a sandboxed Lua snippet against live world state (dry-run by default; returns collected effects and instruction usage).',
+    props: { code: str('Lua source code.'), dryRun: { type: 'boolean', description: 'Default true (non-mutating).' } }, required: ['code'],
+    run: (a, api) => api.post('/api/lua/eval', { code: a.code, dryRun: a.dryRun ?? true }),
+  },
+  {
+    name: 'bot_connect',
+    description: 'Connect a headless WebSocket player bot to the server using a dev login ticket (minted via login_ticket or provision_tester).',
+    props: { id: str('Bot session id (default "default").'), wsUrl: str('WebSocket URL, e.g. ws://127.0.0.1:7002/.'), ticket: str('One-time dev login ticket.'), name: str('Optional display label.'), gameDir: str('Optional game directory for A* pathfinding blocked grid.') },
+    required: ['wsUrl', 'ticket'],
+    run: (a) => connectBot(a),
+  },
+  {
+    name: 'bot_observe',
+    description: 'Return a token-compact observation (~300 tokens) of a connected bot: position, vitals, ASCII local walkability grid, nearby NPCs/objects, dialog, and recent log.',
+    props: { id: str('Bot session id (default "default").'), radius: int('View radius in tiles (1..16, default 6).') },
+    required: [],
+    run: (a) => observeBot(a),
+  },
+  {
+    name: 'bot_action',
+    description: 'Perform a high-level gameplay action for a connected bot: step, move_to (A*), interact, attack, cast, use_item, choose_dialogue, or chat.',
+    props: { id: str('Bot session id (default "default").'), action: str('Action name.'), args: { type: 'object', description: 'Action arguments (e.g. {dir:"UP"} or {x:10,y:12}).' } },
+    required: ['action'],
+    run: (a) => actBot(a),
+  },
+  {
+    name: 'bot_disconnect',
+    description: 'Disconnect and remove a headless bot player session.',
+    props: { id: str('Bot session id (default "default").') },
+    required: [],
+    run: (a) => disconnectBot(a),
   },
 ];
 

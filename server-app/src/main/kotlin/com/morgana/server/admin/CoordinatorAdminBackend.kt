@@ -58,6 +58,12 @@ class CoordinatorAdminBackend(private val coordinator: MorganaWorldCoordinator) 
     override fun worldText(prefix: String) = coordinator.adminWorldText(prefix)
     override fun setWorldText(key: String, value: String, actor: String) = coordinator.adminSetWorldText(key, value, actor)
     override fun advanceTicks(ticks: Int, actor: String) = coordinator.adminAdvanceTicks(ticks, actor)
+    override fun listSnapshots() = coordinator.adminListSnapshots()
+    override fun createSnapshot(name: String, actor: String) = coordinator.adminCreateSnapshot(name, actor)
+    override fun restoreSnapshot(name: String, actor: String) = coordinator.adminRestoreSnapshot(name, actor)
+    override fun setWeather(mapId: Int, weather: String, actor: String) = coordinator.adminSetWeather(mapId, weather, actor)
+    override fun setClock(day: Long?, season: String?, timeOfDayPermille: Int?, actor: String) = coordinator.adminSetClock(day, season, timeOfDayPermille, actor)
+    override fun evalLua(code: String, dryRun: Boolean, actor: String) = coordinator.adminEvalLua(code, dryRun, actor)
 
     override fun schemaGet(name: String): String? {
         val normalized = name.lowercase().removeSuffix(".schema.json").removeSuffix(".json")

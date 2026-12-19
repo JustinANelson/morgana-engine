@@ -31,9 +31,15 @@ node cli.mjs put_content --collection items --id 3 --json @item_003.json
 
 ## Tools
 
-`status`, `profile`, `list_players`, `list_accounts`, `list_characters`, `create_account`, `set_access` (below Owner), `create_character`, `login_ticket`, `provision_tester`, `warp_player`, `give_item`, `kick_player`, `broadcast`, `reload_content`, `list_content`, `get_content`, `put_content` (validated; a refused edit is rolled back), `get_game_json`, `put_game_json`, `inspect_player`, `inspect_map`, `recent_errors`, `audit_log`. Every action is recorded in the audit log under `web-admin`.
+`status`, `profile`, `list_players`, `list_accounts`, `list_characters`, `create_account`, `set_access` (below Owner), `create_character`, `login_ticket`, `provision_tester`, `warp_player`, `give_item`, `kick_player`, `broadcast`, `reload_content`, `list_content`, `get_content`, `put_content` (validated; a refused edit is rolled back), `get_game_json`, `put_game_json`, `inspect_player`, `inspect_map`, `recent_errors`, `audit_log`, `world_state`, `set_world_flag`, `world_text`, `set_world_text`, `advance_ticks`, `set_weather`, `set_clock`, `list_snapshots`, `create_snapshot`, `restore_snapshot`, `eval_lua`, `bot_connect`, `bot_observe`, `bot_action`, `bot_disconnect`. Every admin action is recorded in the audit log under `web-admin`.
 
-Tests: `npm test` (or `node --test test/ctl.test.mjs`).
+## Agentic Playtest & Runtime Sidecars
+
+* `node fuzz-playtest.mjs <game-dir> [--out report.json]` — static reachability & softlock analyzer (maps, warps, blocked landings, unobtainable items, broken event labels).
+* `node ai-gm.mjs [--policy <file.json>] [--dry-run]` — bounded opt-in AI Game Master sidecar with policy whitelists, cooldowns, hourly action budgets, and deterministic fallback.
+* `node npc-dialogue-bridge.mjs --profiles <npcs.json> [--dry-run]` — opt-in hybrid villager bark generator writing cached contextual lines to `world_text` (`npc.bark.<id>`).
+
+Tests: `npm test` (or `node --test test/*.test.mjs`).
 
 ## Load test
 
