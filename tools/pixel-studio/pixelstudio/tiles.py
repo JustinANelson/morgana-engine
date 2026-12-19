@@ -204,6 +204,89 @@ def extend_run(engine, req: dict, root: Optional[Path] = None) -> dict:
     return meta
 
 
+# -- taller than 64: grow a figure downward ---------------------------------------------------------------------------
+TALL_STEP = 32     # new rows per step
+TALL_OVERLAP = 8   # context rows redrawn with each step: without them the model fills the join with flat black blocks
+
+
+def tall_run(engine, req: dict, root: Optional[Path] = None) -> dict:
+    """req: name, `from` (a candidate ref or 64 x 64 PNG showing the top of the figure, cut off by the bottom edge),
+    caption (the lower part: what continues below, "its body continuing above the top of the frame ... its feet near
+    the bottom"), or captions (one per 32-row step, the last reused: each describes the part its 64-row window shows,
+    e.g. the waist and thighs, then the legs and feet), height (96 or 128, up to 256), n (different continuations),
+    seed, palette, game. Each step keeps the figure's last 32 rows as context (redrawing the last 8 of them) and draws
+    32 new rows. One caption reused over several steps draws the same part again (a second waist), so a figure taller
+    than 96 needs a caption per step."""
+    caps = [c.strip() for c in (req.get("captions") or [req.get("caption") or ""])]
+    for c in caps:
+        if len(c.split()) < 8:
+            raise ValueError("caption too short: describe the lower part of the figure as continuing above the top of "
+                             "the frame, with its feet near the bottom")
+    caption = caps[-1]
+    if not req.get("from"):
+        raise ValueError("tall needs 'from': draw the top of the figure first (a caption for its upper half, cut off "
+                         "by the bottom of the frame) and pass the chosen candidate")
+    height = int(req.get("height", 96))
+    if height % TALL_STEP or not 96 <= height <= 256:
+        raise ValueError("height must be 96, 128, 160, 192, 224 or 256")
+    name = req.get("name") or "tall"
+    n = int(req.get("n", 4))
+    if not 1 <= n <= 16:
+        raise ValueError("n must be 1..16")
+    pal = palettes.resolve(req["palette"], req.get("game")) if req.get("palette") else None
+    seed = int(req["seed"]) if req.get("seed") is not None else int(np.random.randint(0, 2**31 - 1 - 100000))
+    kw = dict(transparent=True, palette=pal, steps=int(req.get("steps", 16)), guidance=float(req.get("guidance", 4.0)))
+    top, top_desc = studio.load_source(req["from"], root)
+    mask = np.zeros((64, 64), np.uint8)
+    mask[64 - TALL_STEP - TALL_OVERLAP:] = 255
+    figs = [top.copy() for _ in range(n)]
+    for k in range((height - 64) // TALL_STEP):
+        # the first step draws n different continuations of the one top; later steps continue each of them
+        cap = caps[min(k, len(caps) - 1)]
+        if k == 0:
+            ctx = np.zeros((64, 64, 4), np.uint8)
+            ctx[:64 - TALL_STEP] = top[TALL_STEP:]
+            outs, _ = engine.draw(cap, n=n, seed=seed, source=Image.fromarray(ctx, "RGBA"), strength=1.0,
+                                  mask=Image.fromarray(mask, "L"), **kw)
+            news = [np.asarray(o, np.uint8) for o in outs]
+        else:
+            news = []
+            for i, f in enumerate(figs):
+                ctx = np.zeros((64, 64, 4), np.uint8)
+                ctx[:64 - TALL_STEP] = f[-(64 - TALL_STEP):]
+                outs, _ = engine.draw(cap, n=1, seed=seed + 1000 * k + i, source=Image.fromarray(ctx, "RGBA"),
+                                      strength=1.0, mask=Image.fromarray(mask, "L"), **kw)
+                news.append(np.asarray(outs[0], np.uint8))
+        for i, w in enumerate(news):
+            grown = np.zeros((figs[i].shape[0] + TALL_STEP, 64, 4), np.uint8)
+            keep = figs[i].shape[0] - TALL_OVERLAP
+            grown[:keep] = figs[i][:keep]
+            grown[keep:] = w[64 - TALL_STEP - TALL_OVERLAP:]
+            figs[i] = grown
+    run = studio.new_run_dir(name, root)
+    cands, labels = [], []
+    for i, f in enumerate(figs):
+        fn = f"c{i:02d}.png"
+        ops.save(f, run / fn)
+        ops.save(f, run / f"c{i:02d}_x4.png", scale=4)
+        m = score.measure(f, transparent=True, palette=pal)
+        cands.append({"index": i, "file": fn, "seed": seed + i, "metrics": m})
+        labels.append(f"{m['score']} {' '.join(m['flags'])[:14]}")
+    sheets.contact_sheet(figs, labels, scale=3, title=f"{name}/{run.name} ({height} px tall)").save(run / "sheet.png")
+    ranked = sorted(cands, key=lambda c: -c["metrics"]["score"])
+    meta = {"name": name, "attempt": run.name, "ref": f"{name}/{run.name}", "kind": "tall", "caption": caption,
+            "captions": caps,
+            "created": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
+            "settings": {k: v for k, v in {"height": height, "n": n, "seed": seed, "from": top_desc,
+                                           "game": req.get("game"),
+                                           "palette": palettes.to_hex(pal) if pal is not None else None}.items()
+                         if v is not None},
+            "model": "Retro-Diffusion/rd-flow-64", "candidates": cands, "best": [c["index"] for c in ranked],
+            "sheet": str(run / "sheet.png"), "dir": str(run)}
+    (run / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    return meta
+
+
 def cells(img: np.ndarray, cell: int = 32) -> np.ndarray:
     """A seamless texture cut into cell x cell tiles, left to right then top to bottom, as one strip."""
     h, w = img.shape[:2]

@@ -102,27 +102,37 @@ side". The model copies hair, clothes, colours, height and feet from its neighbo
   32 columns at a time beside the last 32, then a band redrawn across every join; `--wrap` joins the ends for a
   repeating parallax layer. Captions should say the landscape continues past both sides and keep the horizon level.
 
+## Bosses and other tall figures
+
+`tall` grows a figure past 64 px. Draw its upper half first (`draw` with a caption for "the upper half of a huge
+stone golem ..., its body continuing below the bottom of the frame") and pick a candidate. Then
+`tall --name golem --from golem_top/001#3 --caption-file lower.txt --height 96` draws n continuations, 32 rows at a
+time, each with the figure's last 32 rows as context and the last 8 of them redrawn (without that overlap the model
+fills the join with flat black blocks). For 128 px and more, give one `--caption-file` per step, each describing what
+its window shows (the waist and thighs, then the legs and feet): one caption reused over two steps draws a second
+waist. A 96 px figure is one step (about 5 s once the caption is read).
+
 ## Commands
 
 `studio.ps1 <command>` (or `node tools/game-dev/cli.mjs pixel <command>`): `serve`, `status`, `stop`,
-`caption-guide`, `caption-check`, `draw`, `refine`, `turnaround`, `tile`, `extend`, `upscale`, `pick`, `score`,
+`caption-guide`, `caption-check`, `draw`, `refine`, `turnaround`, `tile`, `extend`, `tall`, `upscale`, `pick`, `score`,
 `sheet`, `palette list|show|export`, `aseprite review|sketch`. Output is JSON (`--human` for a summary). Without a
 running daemon, the drawing commands load the model in-process (about a minute). MCP: `pixel_draw`, `pixel_refine`,
-`pixel_turnaround`, `pixel_tile`, `pixel_extend`, `pixel_pick`, `pixel_score`, `pixel_aseprite`, `pixel_status`,
+`pixel_turnaround`, `pixel_tile`, `pixel_extend`, `pixel_tall`, `pixel_pick`, `pixel_score`, `pixel_aseprite`, `pixel_status`,
 `pixel_caption_guide`.
 
 ## What it is good at, and what it is not
 
 * **Good:** items and icons, monsters and characters, props, small buildings, portraits and small scenes
   (`--opaque`) at 64 x 64 or smaller; complete four-direction character sheets (idle, walk, attack, cast,
-  harvest, hurt, pickup, jump); seamless ground textures;
+  harvest, hurt, pickup, jump); bosses up to 256 px tall; seamless ground textures;
   wide backgrounds; sketch-to-finished-art; local edits; palette-locked sets.
 * **Experimental: `upscale`** (2-4x, up to 256 px): enlarge, then redraw in overlapping 64 x 64 windows on the
   source's palette. It adds texture at the new size but also stray marks; review it closely. For width, prefer
   `extend`.
 * **Weaker:** weapons and spells are cut at the cell's width (a game choice: wider cells keep more); action
   timing is two key frames, not in-betweens. Review the sheet and repaint frames in Aseprite where needed.
-* **Not yet:** figures taller than 64 px, and `ride`.
+* **Not yet:** `ride`, and turnarounds of figures taller than 64 px (`tall` draws one view).
   Busy textures (grass) need `--colours 4-6` to read cleanly; regular grids (brick) may lose alignment at the seam.
 * **Text and lettering** are beyond the model.
 

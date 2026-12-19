@@ -419,6 +419,28 @@ class TileTests(unittest.TestCase):
             pick = studio.pick("grass#0", str(Path(tmp) / "t.png"), root=Path(tmp), cells=32)
             self.assertEqual(pick["size"], [128, 32])
 
+    def test_tall_run_grows_a_figure_down_with_a_caption_per_step(self):
+        from pixelstudio import tiles
+        with tempfile.TemporaryDirectory() as tmp:
+            top = np.zeros((64, 64, 4), np.uint8)
+            top[8:, 16:48] = (120, 120, 130, 255)
+            src = Path(tmp) / "top.png"
+            ops.save(top, src)
+            eng = FakeEngine()
+            mid = "The middle of a stone golem, continuing above and below the frame."
+            legs = "The legs and feet of a stone golem, continuing above the top of the frame."
+            meta = tiles.tall_run(eng, {"name": "golem", "from": str(src), "captions": [mid, legs], "height": 128,
+                                        "n": 2, "seed": 1}, Path(tmp))
+            self.assertEqual(eng.captions, [mid, legs, legs])  # step 1 for both, then step 2 once per candidate
+            out = ops.load(Path(meta["dir"]) / "c00.png")
+            self.assertEqual(out.shape, (128, 64, 4))
+            np.testing.assert_array_equal(out[:64 - tiles.TALL_OVERLAP], top[:64 - tiles.TALL_OVERLAP])
+            self.assertEqual(len(meta["candidates"]), 2)
+            with self.assertRaises(ValueError):
+                tiles.tall_run(eng, {"name": "g", "caption": mid, "height": 128}, Path(tmp))   # no top
+            with self.assertRaises(ValueError):
+                tiles.tall_run(eng, {"name": "g", "from": str(src), "caption": mid, "height": 100}, Path(tmp))
+
     def test_extend_run_grows_a_scene_and_measures_every_join(self):
         from pixelstudio import tiles
         with tempfile.TemporaryDirectory() as tmp:

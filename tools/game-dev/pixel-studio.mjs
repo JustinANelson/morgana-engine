@@ -170,6 +170,12 @@ export const PIXEL_TOOLS = [
     run: async (a) => withSheet(runStudio(['extend', '--name', a.name, '--caption-file', captionFile(a.caption), ...(a.wrap ? ['--wrap'] : []), ...(a.transparent ? ['--transparent'] : []), ...['width', 'from', 'n', 'seed', 'palette', 'game'].flatMap((k) => (a[k] !== undefined && a[k] !== null && a[k] !== '' ? [`--${k}`, a[k]] : []))])),
   },
   {
+    name: 'pixel_tall',
+    description: 'A figure taller than 64 px (bosses, giants, tall props) at full quality. First pixel_draw the upper half: a caption for "the upper half of ..., its body continuing below the bottom of the frame", and pick a candidate. Then this grows it downward 32 rows at a time (redrawing 8 rows of overlap so the join is seamless) with a caption for "the lower half of the same ..., its body continuing above the top of the frame ... its feet near the bottom". Returns n different continuations as candidates of 64 x height; finish with pixel_pick.',
+    inputSchema: { type: 'object', properties: { name: GEN_PROPS.name, from: s('string', 'Candidate ref of the upper half (cut off by the bottom edge).'), caption: s('string', 'The lower half, as continuing above the top of the frame, feet near the bottom; same style sentence as the top caption.'), captions: { type: 'array', items: { type: 'string' }, description: 'Instead of caption, for figures over 96 px: one caption per 32-row step describing what that 64-row window shows (e.g. the waist and thighs, then the legs and feet); the last is reused. One caption over several steps draws the same part twice.' }, height: s('number', '96 (default), 128, ... up to 256.'), n: s('number', 'Different continuations (default 4).'), seed: GEN_PROPS.seed, palette: GEN_PROPS.palette, game: GEN_PROPS.game }, required: ['name', 'from'] },
+    run: async (a) => withSheet(runStudio(['tall', '--name', a.name, '--from', a.from, ...(a.captions && a.captions.length ? a.captions : [a.caption]).flatMap((c) => ['--caption-file', captionFile(c)]), ...['height', 'n', 'seed', 'palette', 'game'].flatMap((k) => (a[k] !== undefined && a[k] !== null && a[k] !== '' ? [`--${k}`, a[k]] : []))])),
+  },
+  {
     name: 'pixel_score',
     description: 'Objective checks on PNGs: colours, cut-off edges, centring, fragments, orphan pixels, outline strength, semi-transparency, fit to a target size and palette drift.',
     inputSchema: { type: 'object', properties: { files: { type: 'array', items: { type: 'string' } }, target: GEN_PROPS.target, palette: GEN_PROPS.palette, game: GEN_PROPS.game }, required: ['files'] },

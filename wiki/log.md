@@ -2,6 +2,8 @@
 
 ## 2026-12-19
 
+* **Feature** - **Pixel studio: figures taller than 64 px** (`tools/pixel-studio`, `tools/game-dev`): `tall` (MCP `pixel_tall`) grows a drawn upper half downward to 96-256 px, 32 rows a step with the last 8 context rows redrawn so the join is seamless, one caption per step so the model draws the next part instead of repeating the last; 64 x 96 and 64 x 128 stone-golem bosses came out as single coherent figures. [pixel studio](/architecture/pixel_studio.md).
+
 * **Fix** - **Pixel studio turnarounds: left and right rows could be swapped** (`tools/pixel-studio`, `tools/game-dev`): an anchor's side view was trusted to face right, and the model follows the drawn figure rather than the caption, so a left-facing anchor swapped the sheet's left and right rows. `turnaround` now checks the side view's facing (`facing_lean`) and mirrors it to face right, reports the decision, and takes `--right-faces` / MCP `rightFaces` as an override. Side-view casts now keep the body and add the spell in front, as back views do.
 
 * **Feature** - **Pixel studio turnarounds draw action frames** (`tools/pixel-studio`, `tools/game-dev`): `turnaround` now fills attack, cast, harvest, hurt and pickup by redrawing each idle frame from the shoulders down with the pose in the caption (back views redraw only the space around the body and the feet, so the figure keeps facing away), ranks action candidates against their own view's colours, allows weapons to reach the cell's sides, and makes jump frames by lifting the idle frame along an arc. `--actions` / MCP `actions` choose the states (default: those in the game's `stateFrames`). A full 23 x 4 roguelike sheet passes `art-audit` and renders in the C++ client. Page: [pixel studio](/architecture/pixel_studio.md).
