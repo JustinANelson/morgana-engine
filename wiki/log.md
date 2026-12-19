@@ -2,6 +2,9 @@
 
 ## 2026-12-18
 
+* **Improve** - **Simplified Standard Action RPG controller layout** (`client-cpp`):
+  * Removed `LT` gameplay chords, D-Pad world movement, and accidental `L3` world popups so gameplay uses only one modifier (`RT + Face` for Skills 1–4) plus direct 1-tap controls: `L-Stick` move, `R-Stick`/`R3` camera & lock-on, `X`/`A`/`B`/`Y` attack/use/dodge/potion, `RB`/`LB` target/bag, `D-Pad` direct HUD quick-actions, `Start` unified Game Menu, and `Back`/`View` Controls Guide toggle.
+  * Streamlined the bottom Console Action Prompt strip and **Controls** overlay to match.
 * **Feature** - **Mobile-UI controller parity & complete screen/modal gamepad navigation** (`client-cpp`):
   * Added a unified controller **Game Menu Drawer** (`Back`/`View`) mirroring the mobile `TouchMenuRow` list (Items, Skills, Quests, Status, all visible `game.hud` `menu: true` buttons, Party Commands, Quick Chat, Map, Party & Social, Market, Zoom, Settings, Controller, Mute, Log Out).
   * Expanded `quickChatOpen` (`L3`) into a tabbed **Party Cmds / Quick Chat** panel mirroring the mobile Command Wheel (`/cmd heal`, `/cmd attack`, `/cmd revive`, `/cmd hold`, `/cmd escape`, `/order next`, plus quick-chat presets).
