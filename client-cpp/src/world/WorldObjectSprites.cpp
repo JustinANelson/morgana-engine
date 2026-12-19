@@ -149,6 +149,7 @@ WorldObjectLook WorldObjectSprites::lookOf(const protocol::WorldObject& obj, lon
     if (const auto kl = kindLooks_.find(obj.kind); kl != kindLooks_.end()) {
         const std::string id = lookIdAt(obj.data, tick);
         if (!id.empty()) {
+            if (id == "ready") look.ready = true;
             if (const auto l = kl->second.find(id); l != kl->second.end()) base = l->second;
         }
     }
@@ -167,6 +168,9 @@ WorldObjectLook WorldObjectSprites::lookOf(const protocol::WorldObject& obj, lon
         return look;
     }
     const int stage = std::min(stageAt(obj.data, tick), static_cast<int>(crop->second.stages.size()) - 1);
+    if (crop->second.stages.size() > 1 && stage >= static_cast<int>(crop->second.stages.size()) - 1) {
+        look.ready = true;
+    }
     if (const auto& t = crop->second.stages[static_cast<size_t>(stage)]) look.layers.push_back(*t);
     return look;
 }

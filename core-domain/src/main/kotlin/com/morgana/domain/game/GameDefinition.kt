@@ -564,6 +564,15 @@ data class UiProfile(
      */
     val camera: String = UiCamera.FLAT,
     /**
+     * Default camera yaw angle in degrees (`-180..180`), applied when [camera] is `tilted` or `steep`.
+     */
+    val cameraYawDeg: Double = 0.0,
+    /**
+     * When true, locks the camera tilt and yaw to [camera] and [cameraYawDeg], disabling player camera drag/rotation
+     * and the Settings camera-tilt toggle.
+     */
+    val cameraLock: Boolean = false,
+    /**
      * What the client shows when the player changes map: `none` (a cut), `fade` (a short fade through black) or `data` (the
      * scene breaks into scanlines and streaks of light, then resolves on the new map, for a warp between digital areas).
      */
@@ -574,7 +583,7 @@ data class UiProfile(
      * 0 (default): every name in view.
      */
     val nameRangeTiles: Int = 0,
-    /** HUD panel/bar theme: `classic` (antique bronze/gold) or `terminal` (translucent navy with cyan/amber lines). */
+    /** HUD panel/bar theme: `classic` (antique bronze/gold), `terminal` (translucent navy with cyan/amber lines), or `cozy` (warm sunlit wood and parchment). */
     val skin: String = UiSkinStyle.CLASSIC
 )
 
@@ -582,7 +591,8 @@ data class UiProfile(
 object UiSkinStyle {
     const val CLASSIC = "classic"
     const val TERMINAL = "terminal"
-    val ALL = listOf(CLASSIC, TERMINAL)
+    const val COZY = "cozy"
+    val ALL = listOf(CLASSIC, TERMINAL, COZY)
 }
 
 /** The values of [UiProfile.mapTransition]. */

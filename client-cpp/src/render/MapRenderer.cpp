@@ -1240,6 +1240,39 @@ void MapRenderer::drawElevatedCanopy(
     }
 }
 
+static void drawReadyBubbles(
+    SDL_Renderer* renderer, const world::MapDefinition& map, const RenderWorldExtras& extras,
+    std::uint64_t nowMs,
+    const std::function<void(float worldX, float worldY, float& sx, float& sy, float& k)>& toScreen
+) {
+    if (!extras.worldObjects || extras.worldObjects->empty() || !extras.objectSprites) return;
+    const float ts = static_cast<float>(std::max(1, map.tileSize));
+    const float t = static_cast<float>(nowMs) * 0.005f;
+    for (const auto& [_, wo] : *extras.worldObjects) {
+        const auto look = extras.objectSprites->lookOf(wo, extras.worldTick);
+        if (!look.ready) continue;
+        float sx = 0.0f, sy = 0.0f, k = 1.0f;
+        toScreen((static_cast<float>(wo.tileX) + 0.5f) * ts, (static_cast<float>(wo.tileY) + 0.5f) * ts, sx, sy, k);
+        if (k <= 0.1f) continue;
+        const float bob = std::sin(t + static_cast<float>(wo.tileX) * 0.7f + static_cast<float>(wo.tileY) * 1.1f) * 3.0f * std::min(k, 1.5f);
+        const float radius = std::clamp(8.5f * k, 5.5f, 15.0f);
+        const float bx = sx;
+        const float by = sy - 20.0f * k + bob;
+        // Soft drop shadow + glossy golden harvest bubble + crisp exclamation mark.
+        ui::drawDisc(renderer, bx, by + 2.0f, radius, 24, 14, 6, 95);
+        ui::drawDisc(renderer, bx, by, radius, 255, 224, 96, 238);
+        ui::drawRing(renderer, bx, by, radius, std::max(1.2f, radius * 0.18f), 255, 250, 220, 245);
+        const float barW = std::max(2.0f, radius * 0.28f);
+        const float barH = std::max(3.5f, radius * 0.62f);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 96, 56, 12, 245);
+        SDL_FRect stem{bx - barW * 0.5f, by - barH * 0.72f, barW, barH};
+        SDL_RenderFillRect(renderer, &stem);
+        SDL_FRect dot{bx - barW * 0.5f, by + barH * 0.42f, barW, barW};
+        SDL_RenderFillRect(renderer, &dot);
+    }
+}
+
 void MapRenderer::drawFloatingTexts(
     SDL_Renderer* renderer, const world::MapDefinition& map, const world::SpriteProfile& spriteProfile,
     const RenderWorldExtras& extras,
@@ -1815,6 +1848,12 @@ void MapRenderer::render(
     const float pScale = scale;
     const float pCamX = camX, pCamY = camY;
     drawFloatingTexts(renderer, map, spriteProfile, extras, [&](float wx, float wy, float& sx, float& sy, float& k) {
+        const float fx = (wx - pCamX) * pScale;
+        const float fy = (wy - pCamY) * pScale;
+        proj.project(fx, fy, sx, sy);
+        k = proj.scaleAt(fx, fy) * pScale;
+    });
+    drawReadyBubbles(renderer, map, extras, nowMs, [&](float wx, float wy, float& sx, float& sy, float& k) {
         const float fx = (wx - pCamX) * pScale;
         const float fy = (wy - pCamY) * pScale;
         proj.project(fx, fy, sx, sy);
@@ -3909,6 +3948,11 @@ void MapRenderer::renderFlat(
     // Floating combat / XP text (arcing hop + scale pop + crisp outline). Tilted: drawn upright by render().
     if (standingMap_ == nullptr) {
         drawFloatingTexts(renderer, map, spriteProfile, extras, [&](float wx, float wy, float& sx, float& sy, float& k) {
+            sx = (wx - camX) * scale;
+            sy = (wy - camY) * scale;
+            k = scale;
+        });
+        drawReadyBubbles(renderer, map, extras, nowMs, [&](float wx, float wy, float& sx, float& sy, float& k) {
             sx = (wx - camX) * scale;
             sy = (wy - camY) * scale;
             k = scale;

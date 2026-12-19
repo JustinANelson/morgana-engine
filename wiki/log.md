@@ -2,6 +2,12 @@
 
 ## 2026-12-18
 
+* **Feature** - **Cozy UI skin, `ui.cameraYawDeg` / `ui.cameraLock`, ready bubbles & tap-to-interact** (`core-domain`, `client-cpp`, `docs/schemas`):
+  * Added `UiSkinStyle.COZY` (`"cozy"`), `UiProfile.cameraYawDeg` (`-180..180`), and `UiProfile.cameraLock` (validated in `GameDefinitionValidator` and added to `docs/schemas/game.schema.json`).
+  * Added `SkinMode::Cozy` (warm oak/parchment panels, gold bevels, glossy sky-blue portrait frame) in `UiSkin.cpp` and wired `game.uiSkin == "cozy"` in `main.cpp`.
+  * Wired `defaultCameraYawRad` and `cameraLock` in `MapData` and `main.cpp` (when locked, disables drag/key yaw rotation, `HOME` reset, and Settings tilt cycling).
+  * Added `WorldObjectLook.ready` (`"ready"` look id or mature non-withered crop) and floating bobbing golden bubbles in `MapRenderer.cpp` for both flat and tilted cameras.
+  * Added tap-to-walk & tap-to-interact on non-combat maps (mouse and phone touch) with automatic facing, stall guard, and cancellation on manual input or map change. Tests: `core_tests` (`testWorldObjectSprites`).
 * **Feature** - **Unified Server GUI & Admin Workbench on shared supervisor backend** ([admin panel](/server/admin_panel.md)) (`server-app`):
   * Promoted `ServerLogBuffer`, `ServerLifecycle`, and `AdminHttpServer` above `MorganaServerRuntime` in `MorganaServerMain` (`startAdminServer = false`) so the Admin Workbench stays online while the game runtime is stopped or restarting.
   * Extended `AdminApi` with a dynamic `backendProvider: () -> AdminBackend?` (returning `503` for world routes when stopped, keeping the old constructor overload), plus `/api/lifecycle` (`GET`, `POST /{start,stop,restart,save}`), `/api/logs` (`GET`, `POST /clear`), and `/api/console` (`POST`, executing `ServerConsoleCommands` under `web-admin` and echoing into logs). Bumped `AdminHttpServer` read timeout to 30s.

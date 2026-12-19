@@ -80,11 +80,15 @@ struct GameMetadata {
     std::vector<EquipmentPassiveCategorySummary> equipmentPassives;
     /** The game's own panels, readouts and buttons (`hud`); empty when the game has none. */
     ui::HudDef hud;
-    /** The camera the game opens with (`ui.camera`): 0 flat, 1 tilted, 2 steep. The player's own choice wins. */
+    /** The camera the game opens with (`ui.camera`): 0 flat, 1 tilted, 2 steep. The player's own choice wins unless [cameraLock] is true. */
     int defaultCameraTilt = 0;
+    /** Default camera yaw in radians (`ui.cameraYawDeg`), applied when camera is tilted/steep. */
+    float defaultCameraYawRad = 0.0f;
+    /** When true (`ui.cameraLock`), locks camera tilt and yaw to the game's defaults. */
+    bool cameraLock = false;
     /** `ui.mapTransition`: what is shown on changing map (`none`, `fade`, `data`). */
     std::string mapTransition = "none";
-    /** `ui.skin`: HUD panel/bar theme (`classic` or `terminal`). */
+    /** `ui.skin`: HUD panel/bar theme (`classic`, `terminal`, or `cozy`). */
     std::string uiSkin = "classic";
     /** `ui.nameRangeTiles`: names of others shown within this many tiles (fading over two more); 0 = every name. */
     int nameRangeTiles = 0;

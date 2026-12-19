@@ -1029,6 +1029,12 @@
                 "camera": {
                     "type": "string"
                 },
+                "cameraYawDeg": {
+                    "type": "number"
+                },
+                "cameraLock": {
+                    "type": "boolean"
+                },
                 "mapTransition": {
                     "type": "string"
                 },

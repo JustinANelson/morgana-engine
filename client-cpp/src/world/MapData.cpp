@@ -132,6 +132,9 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
     if (j.contains("ui") && j["ui"].is_object()) {
         const std::string cam = j["ui"].value("camera", "flat");
         out.defaultCameraTilt = cam == "tilted" ? 1 : (cam == "steep" ? 2 : 0);
+        const float yawDeg = std::clamp(j["ui"].value("cameraYawDeg", 0.0f), -180.0f, 180.0f);
+        out.defaultCameraYawRad = yawDeg * 0.017453292519943295f;
+        out.cameraLock = j["ui"].value("cameraLock", false);
         out.mapTransition = j["ui"].value("mapTransition", std::string("none"));
         out.nameRangeTiles = std::clamp(j["ui"].value("nameRangeTiles", 0), 0, 64);
         out.uiSkin = j["ui"].value("skin", std::string("classic"));

@@ -51,6 +51,9 @@ object GameDefinitionValidator {
         definition.ui?.let { ui ->
             if (ui.layout !in UiLayout.ALL) error("/ui/layout", "'${ui.layout}' must be one of ${UiLayout.ALL.joinToString()}")
             if (ui.camera !in UiCamera.ALL) error("/ui/camera", "'${ui.camera}' must be one of ${UiCamera.ALL.joinToString()}")
+            if (!ui.cameraYawDeg.isFinite() || ui.cameraYawDeg < -180.0 || ui.cameraYawDeg > 180.0) {
+                error("/ui/cameraYawDeg", "must be between -180 and 180 degrees (got ${ui.cameraYawDeg})")
+            }
             if (ui.mapTransition !in UiMapTransition.ALL) error("/ui/mapTransition", "'${ui.mapTransition}' must be one of ${UiMapTransition.ALL.joinToString()}")
             if (ui.nameRangeTiles !in 0..64) error("/ui/nameRangeTiles", "must be 0 (every name) to 64 (got ${ui.nameRangeTiles})")
             if (ui.skin !in UiSkinStyle.ALL) error("/ui/skin", "'${ui.skin}' must be one of ${UiSkinStyle.ALL.joinToString()}")

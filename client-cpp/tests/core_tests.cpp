@@ -2529,7 +2529,9 @@ static void testWorldObjectSprites() {
     assert(world::WorldObjectSprites::lookIdAt(jar.data, 499) == "working");
     assert(world::WorldObjectSprites::lookIdAt(jar.data, 500) == "ready");
     assert(lookSprites.lookOf(jar, 100).layers.at(0).srcTileX == 1);
+    assert(!lookSprites.lookOf(jar, 100).ready && "working look is not ready");
     assert(lookSprites.lookOf(jar, 900).layers.at(0).srcTileX == 2 && "switches on time with no packet");
+    assert(lookSprites.lookOf(jar, 900).ready && "ready look sets ready flag for floating bubble");
     jar.data["lookAt"] = "900:hidden, 300:ready,bad,:x";
     assert(world::WorldObjectSprites::lookIdAt(jar.data, 400) == "ready" && "entries need not be in order; malformed ones are skipped");
     assert(lookSprites.lookOf(jar, 950).layers.empty() && "a look with no sprite draws the box");
@@ -2553,6 +2555,16 @@ static void testWorldObjectSprites() {
     post.data["level"] = "9";
     assert(sprites.claimRadiusOf(post) == 7);
     assert(sprites.claimRadiusOf(soil) == 0);
+
+    // UI metadata: cozy skin, cameraYawDeg, and cameraLock.
+    const auto cozyMeta = world::parseGameMetadata(nlohmann::json::parse(R"({
+        "name": "Cozy Test",
+        "ui": {"skin": "cozy", "camera": "tilted", "cameraYawDeg": 30, "cameraLock": true}
+    })"));
+    assert(cozyMeta.uiSkin == "cozy");
+    assert(cozyMeta.defaultCameraTilt == 1);
+    assert(std::abs(cozyMeta.defaultCameraYawRad - (30.0f * 0.017453292519943295f)) < 0.001f);
+    assert(cozyMeta.cameraLock);
 
     world::ServerTickEstimate est;
     assert(est.at(1000) == 0);
