@@ -20,17 +20,20 @@ namespace morgana::render {
  * - Every other FRINGE tile (an awning over a road, an arch with no footprint) stays on the ground.
  *
  * Walls (only on a map with `walls`, [world::MapDefinition::wallFaceRows] F): a blocked cell whose only tile is on
- * GROUND is wall. The face is the wall cell with open floor right below it and the wall cells above it, F rows in all:
- * they stand on the base's front edge like a prop. Every other wall cell is a wall top, lifted to the face's height and
- * moved F rows nearer, so the tops sit on the face like the lid of a box.
+ * GROUND (no MASK_1/MASK_2) is wall. Every wall cell is extruded at its own physical tile `(x, y)` to height `F` so
+ * north, south, east, west, corner, thin, and pillar walls are all uniformly elevated at every camera yaw. A wall cell
+ * within `F` rows above open floor is marked `kWallFace` (its `anchorRow` is the southmost base row of that face so
+ * its GROUND face tile maps to the right vertical tier); every other wall cell is marked `kWallTop` (anchored at its
+ * own row `y`). If a wall cell also carries a standing prop's `kFringeStands` (e.g. a tall statue right in front of
+ * a north wall), the prop's `anchorRow` is preserved and [MapRenderer] draws the wall prism and fringe card separately.
  *
  * Pure and cheap (one pass and a flood fill); [MapRenderer] keeps one per map revision.
  */
 struct StandingProps {
     static constexpr std::uint8_t kMaskStands = 1;    // the cell's MASK tiles stand (it is a footprint)
     static constexpr std::uint8_t kFringeStands = 2;  // the cell's FRINGE tiles stand
-    static constexpr std::uint8_t kWallFace = 4;      // a wall face: its GROUND tile stands
-    static constexpr std::uint8_t kWallTop = 8;       // a wall top: its GROUND tile is lifted (anchorRow: the row it covers)
+    static constexpr std::uint8_t kWallFace = 4;      // a wall cell whose GROUND tile is a vertical wall face
+    static constexpr std::uint8_t kWallTop = 8;       // a wall cell whose GROUND tile is a lifted wall top (anchorRow: y)
     static constexpr std::uint8_t kWarpStands = 16;   // a warp/stair tile whose MASK stands upright and enlarged
     static constexpr std::uint8_t kElevatedDeck = 32; // non-standing FRINGE_1 horizontal deck/bridge lifted at z=1
     static constexpr std::uint8_t kElevatedCanopy = 64; // non-standing FRINGE_2 overhead canopy lifted at z=2

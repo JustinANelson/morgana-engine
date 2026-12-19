@@ -172,10 +172,10 @@ StandingProps StandingProps::compute(const world::MapDefinition& map) {
                     if (by + 1 < out.height && !isWall(x, by + 1) && !map.isBlocked(x, by + 1)) { base = by; break; }
                 }
                 if (base >= 0) {
-                    out.anchorRow[i] = base;
+                    if (!(out.flags[i] & (kMaskStands | kFringeStands))) out.anchorRow[i] = base;
                     out.flags[i] |= kWallFace;
                 } else {
-                    out.anchorRow[i] = y + out.wallFaceRows;
+                    if (!(out.flags[i] & (kMaskStands | kFringeStands))) out.anchorRow[i] = y;
                     out.flags[i] |= kWallTop;
                 }
             }

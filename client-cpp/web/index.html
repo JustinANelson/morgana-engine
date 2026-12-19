@@ -2652,6 +2652,7 @@
           addOpt(s.reducedMotion ? 'RedMotion: On' : 'RedMotion: Off', () => applySetting('reducedMotion'));
           addOpt(s.highContrast ? 'Contrast: High' : 'Contrast: Std', () => applySetting('highContrast'));
           addOpt(s.captions ? 'Captions: On' : 'Captions: Off', () => applySetting('captions'));
+          addOpt(s.controlHints ? 'Control Hints: On' : 'Control Hints: Off', () => applySetting('controlHints'));
           addOpt(touchVisible ? 'Touch: On' : 'Touch: Off', () => { touchVisible = !touchVisible; syncTouchVisibility(); renderDesktop(); });
           if (fsSupported) {
             const fsActive = !!(document.fullscreenElement || document.webkitFullscreenElement);

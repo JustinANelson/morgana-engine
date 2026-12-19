@@ -2,6 +2,10 @@
 
 ## 2026-12-18
 
+* **Fix** - **Uniform 3D dungeon wall elevation and HUD/chat cleanup** (`client-cpp`):
+  * Unified `StandingProps` and `MapRenderer` wall rendering so every dungeon wall cell (`kWallTop | kWallFace`) extrudes at its own physical tile footprint to full height `wallFaceRows` with exposed vertical masonry faces on all 4 cardinal sides, symmetrical tile-center camera-yaw sorting (quantized strict weak order), and preserved overlapping prop `kFringeStands` anchors (`testStandingProps` in `core_tests.cpp`).
+  * Hid the gamepad cheat sheet and bottom Console Action Prompt strip by default (`gamepadCheatSheetOpen = false`), keeping the temporary `[RT]` held skill bar and adding `Control Hints: On/Off` toggles in the `Start` Game Menu and Web Desktop Settings alongside `Back`/View.
+  * Removed the top-right `CAM` angle readout pill and anchored town chat cleanly to the bottom of the screen (respecting `tvSafeArea`, `lastSafeBottom`, and modal guards).
 * **Feature** - **Lua `world.stun_npc`, wide-prop world alignment, PS5/glyph picker, dodge guard, and portrait drawer fix** (`core-domain`, `script-luak`, `client-cpp`):
   * Added `ScriptEffect.StunNpc` (`STATUS` capability) and Lua binding `world.stun_npc(map_id, instance_id, ticks)` so scripts can stagger/pause NPCs cleanly (clamped `1..600` ticks).
   * Updated `MapRenderer` to keep wide standing props (`propSpanX_ >= 3`, e.g., long fences) rendered as world-aligned upright quads when the tilted camera rotates instead of billboarding sideways.

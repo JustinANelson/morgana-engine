@@ -285,6 +285,7 @@ private:
     StandingProps standing_;
     std::optional<world::TileRef> standingWallTopTile_;
     std::optional<world::TileRef> standingWallFaceTile_;
+    std::optional<world::TileRef> standingWallFaceBaseTile_;
     int standingMapId_ = -1;
     int standingRevision_ = -1;
     const void* standingCells_ = nullptr;

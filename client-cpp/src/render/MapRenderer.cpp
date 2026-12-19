@@ -65,6 +65,26 @@ static bool isOpenOverpassDeck(const world::MapDefinition& map, int x, int y, st
     return cell != nullptr && !cell->isBlockedAtZ(0) && !(cell->isZGateway && cell->zGatewayTarget >= 1);
 }
 
+/** Back-to-front camera-space Y sort key for a standing card (wall prisms use their tile center so all 360° yaws sort symmetrically). */
+static float standingCardSortCamY(
+    const world::MapDefinition& map,
+    const TiltProjection& proj,
+    int x,
+    int y,
+    int anchor,
+    std::uint8_t flags,
+    float camX,
+    float camY,
+    float scale
+) {
+    const float ts = static_cast<float>(map.tileSize);
+    const float flatX = ((static_cast<float>(x) + 0.5f) * ts - camX) * scale;
+    const float worldY = (flags & (StandingProps::kWallTop | StandingProps::kWallFace))
+        ? ((static_cast<float>(y) + 0.5f) * ts)
+        : ((static_cast<float>(anchor + 1) + (isOpenOverpassDeck(map, x, y, flags) ? 0.45f : 0.0f)) * ts);
+    return proj.cameraYAt(flatX, (worldY - camY) * scale);
+}
+
 void parseHexRgb(const std::string& hex, Uint8& r, Uint8& g, Uint8& b);
 
 static bool isWarmGrade(const world::MapDefinition& map) {
@@ -591,20 +611,23 @@ void MapRenderer::drawStandingCards(
         focusT = pfy - 52.0f * pk;
         focusB = pfy;
     }
-    const auto hasWallCoverageAtAnchor = [&](int nx, int anchorRow, int requiredH) -> bool {
-        if (standing_.wallFaceRows > 0) {
-            const int topY = anchorRow - standing_.wallFaceRows;
-            if (topY >= 0 && (standing_.flagsAt(nx, topY) & StandingProps::kWallTop) != 0) return true;
-        }
-        if ((standing_.flagsAt(nx, anchorRow) & StandingProps::kWallFace) != 0 &&
-            standing_.anchorAt(nx, anchorRow) == anchorRow) {
-            const int topFaceY = anchorRow - requiredH + 1;
-            if (topFaceY >= 0 && (standing_.flagsAt(nx, topFaceY) & StandingProps::kWallFace) != 0 &&
-                standing_.anchorAt(nx, topFaceY) == anchorRow) {
-                return true;
-            }
-        }
-        return false;
+    const auto isWallAt = [&](int wx, int wy) -> bool {
+        return (standing_.flagsAt(wx, wy) & (StandingProps::kWallTop | StandingProps::kWallFace)) != 0;
+    };
+    const auto isWallOrOob = [&](int wx, int wy) -> bool {
+        if (wx < 0 || wy < 0 || wx >= map.width || wy >= map.height) return true;
+        return isWallAt(wx, wy);
+    };
+    const auto isFaceTexturedWall = [&](int wx, int wy) -> bool {
+        const std::uint8_t wf = standing_.flagsAt(wx, wy);
+        if (wf & StandingProps::kWallFace) return true;
+        if (!(wf & StandingProps::kWallTop)) return false;
+        if (!standingWallFaceTile_.has_value() || !standingWallTopTile_.has_value()) return false;
+        if (standingWallFaceTile_->tilesetId == standingWallTopTile_->tilesetId) return false;
+        const auto* wc = map.cellAt(wx, wy);
+        if (!wc) return false;
+        const auto& wg = wc->layers[static_cast<int>(world::MapLayer::GROUND)];
+        return wg.has_value() && wg->tilesetId == standingWallFaceTile_->tilesetId;
     };
     for (; next < cards.size(); ++next) {
         const StandingCard& c = cards[next];
@@ -612,97 +635,172 @@ void MapRenderer::drawStandingCards(
         if (!cell) continue;
         const bool isElevatedProp = (c.flags & StandingProps::kElevatedProp) != 0;
         const bool isElevatedDeck = !isElevatedProp && (c.flags & StandingProps::kElevatedDeck) != 0;
-        const bool isOpenOverpass = isElevatedDeck && !cell->isBlockedAtZ(0) && !(cell->isZGateway && cell->zGatewayTarget >= 1);
-        const float groundWorld = (static_cast<float>(c.anchor + 1) + (isOpenOverpass ? 0.45f : 0.0f)) * ts;
-        const float cardFlatX = ((static_cast<float>(c.x) + 0.5f) * ts - camX) * scale;
-        const float cardFlatY = (groundWorld - camY) * scale;
-        const float cardCamY = proj.cameraYAt(cardFlatX, cardFlatY);
+        const float cardCamY = standingCardSortCamY(map, proj, c.x, c.y, c.anchor, c.flags, camX, camY, scale);
         if (cardCamY > untilCamY) break;
-        // Your own character behind a raised wall or prop sees through it.
-        const bool behind = extras.hasFocusEntity &&
-            std::hypot(static_cast<float>(c.x) + 0.5f - (extras.focusTileX + 0.5f),
-                       static_cast<float>(c.anchor) + 0.5f - (extras.focusTileY + 0.5f)) <= 2.5f &&
-            focusCamY <= cardCamY + 0.01f;
-        if (c.flags & StandingProps::kWallTop) {
-            // The lid of a wall: the cell's tile as a flat quad lifted to the face's height over the row it covers.
-            const auto& opt = cell->layers[static_cast<int>(world::MapLayer::GROUND)];
-            if (!opt.has_value()) continue;
-            SDL_FRect src{};
-            SDL_Texture* tex = tileSource(*opt, ts, nowMs, src);
-            if (!tex) continue;
-            float tw = 1.0f, th = 1.0f;
-            SDL_GetTextureSize(tex, &tw, &th);
-            const float lift = static_cast<float>(standing_.wallFaceRows) * ts * scale;
-            const float fl = (c.x * ts - camX) * scale, fr = ((c.x + 1) * ts - camX) * scale;
-            const float ft = (c.anchor * ts - camY) * scale, fb = ((c.anchor + 1) * ts - camY) * scale;
-            const bool faded = behind && extras.focusTileY >= static_cast<float>(c.anchor - standing_.wallFaceRows) - 2.5f;
+        if (c.flags & (StandingProps::kWallTop | StandingProps::kWallFace)) {
+            // Every dungeon wall cell (c.x, c.y) is extruded at its own physical tile footprint to full height F,
+            // with exposed vertical masonry faces on all 4 cardinal sides and a lifted roof lid on top.
+            const int faceRows = std::max(1, standing_.wallFaceRows);
+            const float lift = static_cast<float>(faceRows) * ts * scale;
+            const float fl = (c.x * ts - camX) * scale;
+            const float fr = ((c.x + 1) * ts - camX) * scale;
+            const float ft = (c.y * ts - camY) * scale;
+            const float fb = ((c.y + 1) * ts - camY) * scale;
+
+            // Project ground and roof corners once to compute screen bounds for focus see-through fading.
+            const float cfx[4] = {fl, fr, fr, fl};
+            const float cfy[4] = {ft, ft, fb, fb};
+            float gpx[4]{}, gpy[4]{}, rpx[4]{}, rpy[4]{};
+            float minPx = std::numeric_limits<float>::max(), minPy = std::numeric_limits<float>::max();
+            float maxPx = std::numeric_limits<float>::lowest(), maxPy = std::numeric_limits<float>::lowest();
+            for (int k = 0; k < 4; ++k) {
+                proj.project(cfx[k], cfy[k], gpx[k], gpy[k]);
+                const float sc = proj.scaleAt(cfx[k], cfy[k]);
+                rpx[k] = gpx[k];
+                rpy[k] = gpy[k] - lift * sc;
+                minPx = std::min({minPx, gpx[k], rpx[k]});
+                maxPx = std::max({maxPx, gpx[k], rpx[k]});
+                minPy = std::min({minPy, gpy[k], rpy[k]});
+                maxPy = std::max({maxPy, gpy[k], rpy[k]});
+            }
+            const bool faded = extras.hasFocusEntity &&
+                focusCamY < cardCamY - 0.01f &&
+                maxPx > focusL - 6.0f && minPx < focusR + 6.0f &&
+                maxPy > focusT - 6.0f && minPy < focusB + 4.0f;
             const float a = faded ? 0.45f : 1.0f;
             const int quad[6] = {0, 1, 2, 0, 2, 3};
-            // The side of the block, where the wall ends left or right and that side faces the camera: stone masonry
-            // (falling back to the top tile), shaded, as a vertical plane from the ground up to the lid.
-            SDL_FRect sideSrc = src;
-            SDL_Texture* sideTex = standingWallFaceTile_.has_value()
-                ? tileSource(*standingWallFaceTile_, ts, nowMs, sideSrc)
-                : nullptr;
-            if (!sideTex) {
-                sideTex = tex;
-                sideSrc = src;
-            }
-            float stw = tw, sth = th;
-            if (sideTex != tex) SDL_GetTextureSize(sideTex, &stw, &sth);
-            // Vertical side faces of the block (West, East, North) where the wall ends and faces the camera.
-            for (int side = 0; side < 3; ++side) {
-                const int nx = (side == 0) ? (c.x - 1) : ((side == 1) ? (c.x + 1) : c.x);
-                const int nAnchor = (side == 2) ? (c.anchor - 1) : c.anchor;
-                if (nAnchor >= 0 && hasWallCoverageAtAnchor(nx, nAnchor, standing_.wallFaceRows)) continue;
-                const float wnx = (side == 0) ? -1.0f : ((side == 1) ? 1.0f : 0.0f);
-                const float wny = (side == 2) ? -1.0f : 0.0f;
-                const float mx = (side == 0) ? fl : ((side == 1) ? fr : (fl + fr) * 0.5f);
-                const float my = (side == 2) ? ft : (ft + fb) * 0.5f;
-                if (!proj.faceVisible(mx, my, wnx, wny)) continue;
-                SDL_Vertex sv[4]{};
-                const float sx[4] = {
-                    (side == 0) ? fl : ((side == 1) ? fr : fl),
-                    (side == 0) ? fl : ((side == 1) ? fr : fr),
-                    (side == 0) ? fl : ((side == 1) ? fr : fr),
-                    (side == 0) ? fl : ((side == 1) ? fr : fl)
-                };
-                const float sy[4] = {
-                    (side == 2) ? ft : ft,
-                    (side == 2) ? ft : fb,
-                    (side == 2) ? ft : fb,
-                    (side == 2) ? ft : ft
-                };
-                const float sh[4] = {0.0f, 0.0f, 1.0f, 1.0f};
-                for (int k = 0; k < 4; ++k) {
-                    float px = 0.0f, py = 0.0f;
-                    proj.project(sx[k], sy[k], px, py);
-                    py -= lift * proj.scaleAt(sx[k], sy[k]) * sh[k];
-                    sv[k].position.x = std::round(px);
-                    sv[k].position.y = std::round(py);
-                    sv[k].color = SDL_FColor{0.62f, 0.62f, 0.68f, a};
-                    sv[k].tex_coord = SDL_FPoint{(sideSrc.x + sideSrc.w * (k == 1 || k == 2 ? 1.0f : 0.0f)) / stw,
-                                                 (sideSrc.y + sideSrc.h * (sh[k] > 0.5f ? 0.0f : 1.0f)) / sth};
+
+            const auto& ownGround = cell->layers[static_cast<int>(world::MapLayer::GROUND)];
+
+            // 1. Vertical faces on all 4 cardinal sides (0=West, 1=East, 2=North, 3=South) where adjacent cell is not wall.
+            struct WallSideSpec {
+                int nx, ny;
+                float wnx, wny;
+                float mx, my;
+                float x0, y0, x1, y1;
+                float sr, sg, sb;
+            };
+            const WallSideSpec sides[4] = {
+                {c.x - 1, c.y,     -1.0f,  0.0f, fl, (ft + fb) * 0.5f, fl, ft, fl, fb, 0.72f, 0.72f, 0.78f},
+                {c.x + 1, c.y,      1.0f,  0.0f, fr, (ft + fb) * 0.5f, fr, fb, fr, ft, 0.62f, 0.62f, 0.68f},
+                {c.x,     c.y - 1,  0.0f, -1.0f, (fl + fr) * 0.5f, ft, fr, ft, fl, ft, 0.58f, 0.58f, 0.66f},
+                {c.x,     c.y + 1,  0.0f,  1.0f, (fl + fr) * 0.5f, fb, fl, fb, fr, fb, 1.00f, 1.00f, 1.00f},
+            };
+            for (int side = 0; side < 4; ++side) {
+                const WallSideSpec& s = sides[side];
+                if (isWallAt(s.nx, s.ny)) continue;
+                if (!proj.faceVisible(s.mx, s.my, s.wnx, s.wny)) continue;
+                const float sc0 = proj.scaleAt(s.x0, s.y0);
+                const float sc1 = proj.scaleAt(s.x1, s.y1);
+                float bx0 = 0.0f, by0 = 0.0f, bx1 = 0.0f, by1 = 0.0f;
+                proj.project(s.x0, s.y0, bx0, by0);
+                proj.project(s.x1, s.y1, bx1, by1);
+                for (int tier = 0; tier < faceRows; ++tier) {
+                    const float botH = static_cast<float>(tier) * ts * scale;
+                    const float topH = static_cast<float>(tier + 1) * ts * scale;
+                    std::optional<world::TileRef> tierTile;
+                    if (side == 3) {
+                        bool unbrokenWallCol = true;
+                        for (int k = 0; k <= tier; ++k) {
+                            if (!isWallAt(c.x, c.y - k)) { unbrokenWallCol = false; break; }
+                        }
+                        if (unbrokenWallCol && isFaceTexturedWall(c.x, c.y - tier)) {
+                            if (const auto* tc = map.cellAt(c.x, c.y - tier)) {
+                                tierTile = tc->layers[static_cast<int>(world::MapLayer::GROUND)];
+                            }
+                        }
+                    }
+                    if (!tierTile.has_value()) {
+                        if (tier == 0 && standingWallFaceBaseTile_.has_value()) tierTile = standingWallFaceBaseTile_;
+                        else if (standingWallFaceTile_.has_value()) tierTile = standingWallFaceTile_;
+                        else if (standingWallFaceBaseTile_.has_value()) tierTile = standingWallFaceBaseTile_;
+                        else if (standingWallTopTile_.has_value()) tierTile = standingWallTopTile_;
+                        else tierTile = ownGround;
+                    }
+                    SDL_FRect fSrc{};
+                    SDL_Texture* fTex = tierTile.has_value() ? tileSource(*tierTile, ts, nowMs, fSrc) : nullptr;
+                    float ftw = 1.0f, fth = 1.0f;
+                    if (fTex) SDL_GetTextureSize(fTex, &ftw, &fth);
+                    SDL_Vertex sv[4]{};
+                    sv[0].position = {std::round(bx0), std::round(by0 - topH * sc0)};
+                    sv[1].position = {std::round(bx1), std::round(by1 - topH * sc1)};
+                    sv[2].position = {std::round(bx1), std::round(by1 - botH * sc1)};
+                    sv[3].position = {std::round(bx0), std::round(by0 - botH * sc0)};
+                    const SDL_FColor fCol = fTex
+                        ? SDL_FColor{s.sr, s.sg, s.sb, a}
+                        : SDL_FColor{0.16f * s.sr, 0.13f * s.sg, 0.12f * s.sb, a};
+                    for (int k = 0; k < 4; ++k) sv[k].color = fCol;
+                    if (fTex) {
+                        const float u0 = fSrc.x / ftw, u1 = (fSrc.x + fSrc.w) / ftw;
+                        const float v0 = fSrc.y / fth, v1 = (fSrc.y + fSrc.h) / fth;
+                        sv[0].tex_coord = {u0, v0};
+                        sv[1].tex_coord = {u1, v0};
+                        sv[2].tex_coord = {u1, v1};
+                        sv[3].tex_coord = {u0, v1};
+                    }
+                    SDL_RenderGeometry(renderer, fTex, sv, 4, quad, 6);
+                    if (fTex && tierTile.has_value()) {
+                        const float gMinX = std::min({sv[0].position.x, sv[1].position.x, sv[2].position.x, sv[3].position.x});
+                        const float gMaxX = std::max({sv[0].position.x, sv[1].position.x, sv[2].position.x, sv[3].position.x});
+                        const float gMinY = std::min({sv[0].position.y, sv[1].position.y, sv[2].position.y, sv[3].position.y});
+                        const float gMaxY = std::max({sv[0].position.y, sv[1].position.y, sv[2].position.y, sv[3].position.y});
+                        if (gMaxX > gMinX && gMaxY > gMinY) {
+                            drawTileGlow(renderer, *tierTile, fSrc, SDL_FRect{gMinX, gMinY, gMaxX - gMinX, gMaxY - gMinY}, ts, nowMs, c.x, c.y, a);
+                        }
+                    }
                 }
-                SDL_RenderGeometry(renderer, sideTex, sv, 4, quad, 6);
             }
-            SDL_Vertex v[4]{};
-            const float fx[4] = {fl, fr, fr, fl};
-            const float fy[4] = {ft, ft, fb, fb};
-            const float u[4] = {src.x, src.x + src.w, src.x + src.w, src.x};
-            const float w[4] = {src.y, src.y, src.y + src.h, src.y + src.h};
+
+            // 2. Lifted roof lid at z = lift over [c.x, c.x+1] x [c.y, c.y+1].
+            std::optional<world::TileRef> lidTile;
+            if (isFaceTexturedWall(c.x, c.y)) {
+                if (!isWallAt(c.x, c.y + 1)) {
+                    const int srcY = c.y - faceRows;
+                    bool unbroken = srcY >= 0 && !isFaceTexturedWall(c.x, srcY) && (srcY == 0 || isWallAt(c.x, srcY - 1));
+                    for (int k = srcY; unbroken && k <= c.y; ++k) {
+                        if (!isWallAt(c.x, k)) unbroken = false;
+                    }
+                    if (unbroken) {
+                        if (const auto* scCell = map.cellAt(c.x, srcY)) {
+                            lidTile = scCell->layers[static_cast<int>(world::MapLayer::GROUND)];
+                        }
+                    }
+                }
+                if (!lidTile.has_value()) lidTile = standingWallTopTile_;
+            } else {
+                const bool cardAllWalls = isWallOrOob(c.x - 1, c.y) && isWallOrOob(c.x + 1, c.y) &&
+                    isWallOrOob(c.x, c.y - 1) && isWallOrOob(c.x, c.y + 1);
+                bool nearFace = false;
+                if (cardAllWalls) {
+                    for (int dy = -1; dy <= 1 && !nearFace; ++dy) {
+                        for (int dx = -1; dx <= 1 && !nearFace; ++dx) {
+                            if ((dx != 0 || dy != 0) && isFaceTexturedWall(c.x + dx, c.y + dy)) nearFace = true;
+                        }
+                    }
+                }
+                lidTile = (cardAllWalls && nearFace && standingWallTopTile_.has_value())
+                    ? standingWallTopTile_
+                    : ownGround;
+            }
+            SDL_FRect lidSrc{};
+            SDL_Texture* lidTex = lidTile.has_value() ? tileSource(*lidTile, ts, nowMs, lidSrc) : nullptr;
+            float ltw = 1.0f, lth = 1.0f;
+            if (lidTex) SDL_GetTextureSize(lidTex, &ltw, &lth);
+            SDL_Vertex lv[4]{};
+            const float lu[4] = {lidSrc.x, lidSrc.x + lidSrc.w, lidSrc.x + lidSrc.w, lidSrc.x};
+            const float lw[4] = {lidSrc.y, lidSrc.y, lidSrc.y + lidSrc.h, lidSrc.y + lidSrc.h};
             for (int k = 0; k < 4; ++k) {
-                float px = 0.0f, py = 0.0f;
-                proj.project(fx[k], fy[k], px, py);
-                py -= lift * proj.scaleAt(fx[k], fy[k]);
-                v[k].position.x = std::round(px);
-                v[k].position.y = std::round(py);
-                v[k].color = SDL_FColor{1.0f, 1.0f, 1.0f, a};
-                v[k].tex_coord = SDL_FPoint{u[k] / tw, w[k] / th};
+                lv[k].position.x = std::round(rpx[k]);
+                lv[k].position.y = std::round(rpy[k]);
+                lv[k].color = lidTex
+                    ? SDL_FColor{1.0f, 1.0f, 1.0f, a}
+                    : SDL_FColor{0.21f, 0.17f, 0.15f, a};
+                lv[k].tex_coord = lidTex ? SDL_FPoint{lu[k] / ltw, lw[k] / lth} : SDL_FPoint{0.0f, 0.0f};
             }
-            SDL_RenderGeometry(renderer, tex, v, 4, quad, 6);
+            SDL_RenderGeometry(renderer, lidTex, lv, 4, quad, 6);
             continue;
         }
+        const bool isOpenOverpass = isElevatedDeck && !cell->isBlockedAtZ(0) && !(cell->isZGateway && cell->zGatewayTarget >= 1);
         if (isElevatedDeck) {
             const auto& opt = cell->layers[static_cast<int>(world::MapLayer::FRINGE_1)];
             if (!opt.has_value()) continue;
@@ -987,13 +1085,9 @@ void MapRenderer::drawStandingCards(
         }
         SDL_FRect dst{};
         if (!standingCardRect(map, proj, c, camX, camY, scale, dst)) continue;
-        // See-through: a prop (every card of it, its front row too) fades as a whole while it hides your character
-        // (updatePropFades); a wall face fades where it covers the character's sprite.
-        const bool isWallFace = (c.flags & StandingProps::kWallFace) != 0;
-        const bool isRotatedWide = (std::abs(proj.sinY) > 0.0001f || proj.cosY < 0.9999f) && !isWallFace && isWideStandingProp(c.x, c.y);
-        const bool faded = isWallFace && behind && (c.y < c.anchor) &&
-            (dst.x < focusR && dst.x + dst.w > focusL && dst.y < focusB && dst.y + dst.h > focusT);
-        const float alpha = isWallFace ? (faded ? 0.45f : 1.0f) : propAlphaAt(c.x, c.y);
+        // See-through: a prop (every card of it, its front row too) fades as a whole while it hides your character (updatePropFades).
+        const bool isRotatedWide = (std::abs(proj.sinY) > 0.0001f || proj.cosY < 0.9999f) && isWideStandingProp(c.x, c.y);
+        const float alpha = propAlphaAt(c.x, c.y);
         auto drawWorldAlignedQuad = [&](SDL_Texture* tex, const SDL_FRect& srcRect, float qAlpha) {
             float tw = 1.0f, th = 1.0f;
             SDL_GetTextureSize(tex, &tw, &th);
@@ -1093,125 +1187,6 @@ void MapRenderer::drawStandingCards(
             static constexpr world::MapLayer kElevLayers[] = {world::MapLayer::MASK_2, world::MapLayer::FRINGE_2};
             drawLayers(kElevLayers, 2);
             continue;
-        }
-        if (c.flags & StandingProps::kWallFace) {
-            const float fl = (c.x * ts - camX) * scale;
-            const float fr = ((c.x + 1) * ts - camX) * scale;
-            const float ft = (c.anchor * ts - camY) * scale;
-            const float fb = ((c.anchor + 1) * ts - camY) * scale;
-            const bool rotated = std::abs(proj.sinY) > 0.0001f || proj.cosY < 0.9999f;
-            if (!rotated) {
-                static constexpr world::MapLayer kGroundLayer[] = {world::MapLayer::GROUND};
-                drawLayers(kGroundLayer, 1);
-            } else if (proj.faceVisible((fl + fr) * 0.5f, fb, 0.0f, 1.0f)) {
-                const auto& opt = cell->layers[static_cast<int>(world::MapLayer::GROUND)];
-                if (opt.has_value()) {
-                    SDL_FRect src{};
-                    SDL_Texture* tex = tileSource(*opt, ts, nowMs, src);
-                    if (tex) {
-                        float tw = 1.0f, th = 1.0f;
-                        SDL_GetTextureSize(tex, &tw, &th);
-                        const float botH = static_cast<float>(c.anchor - c.y) * ts * scale;
-                        const float topH = botH + ts * scale;
-                        const float fx[4] = {fl, fr, fr, fl};
-                        const float fh[4] = {topH, topH, botH, botH};
-                        const float u[4] = {src.x, src.x + src.w, src.x + src.w, src.x};
-                        const float wv[4] = {src.y, src.y, src.y + src.h, src.y + src.h};
-                        const int quad[6] = {0, 1, 2, 0, 2, 3};
-                        SDL_Vertex fv[4]{};
-                        for (int k = 0; k < 4; ++k) {
-                            proj.project(fx[k], fb, fv[k].position.x, fv[k].position.y);
-                            fv[k].position.y -= fh[k] * proj.scaleAt(fx[k], fb);
-                            fv[k].color = SDL_FColor{1.0f, 1.0f, 1.0f, alpha};
-                            fv[k].tex_coord = SDL_FPoint{u[k] / tw, wv[k] / th};
-                        }
-                        SDL_RenderGeometry(renderer, tex, fv, 4, quad, 6);
-                    }
-                }
-            }
-            if (c.y == 0 || (standing_.flagsAt(c.x, c.y - 1) & (StandingProps::kWallTop | StandingProps::kWallFace)) == 0) {
-                const int faceH = std::max(1, c.anchor - c.y + 1);
-                const float lift = static_cast<float>(faceH) * ts * scale;
-                const float a = faded ? 0.45f : 1.0f;
-                const int quad[6] = {0, 1, 2, 0, 2, 3};
-                SDL_FRect lidSrc{};
-                SDL_Texture* lidTex = standingWallTopTile_.has_value()
-                    ? tileSource(*standingWallTopTile_, ts, nowMs, lidSrc)
-                    : nullptr;
-                float ltw = 1.0f, lth = 1.0f;
-                if (lidTex) SDL_GetTextureSize(lidTex, &ltw, &lth);
-
-                SDL_FRect sideSrc = lidSrc;
-                SDL_Texture* sideTex = standingWallFaceTile_.has_value()
-                    ? tileSource(*standingWallFaceTile_, ts, nowMs, sideSrc)
-                    : nullptr;
-                if (!sideTex) {
-                    sideTex = lidTex;
-                    sideSrc = lidSrc;
-                }
-                float stw = ltw, sth = lth;
-                if (sideTex && sideTex != lidTex) SDL_GetTextureSize(sideTex, &stw, &sth);
-
-                // Shaded vertical side-walls where this freestanding thin wall ends next to open floor or a shorter wall.
-                for (int side = 0; side < 3; ++side) {
-                    const int nx = (side == 0) ? (c.x - 1) : ((side == 1) ? (c.x + 1) : c.x);
-                    const int nAnchor = (side == 2) ? (c.anchor - 1) : c.anchor;
-                    if (nAnchor >= 0 && hasWallCoverageAtAnchor(nx, nAnchor, faceH)) continue;
-                    const float wnx = (side == 0) ? -1.0f : ((side == 1) ? 1.0f : 0.0f);
-                    const float wny = (side == 2) ? -1.0f : 0.0f;
-                    const float mx = (side == 0) ? fl : ((side == 1) ? fr : (fl + fr) * 0.5f);
-                    const float my = (side == 2) ? ft : (ft + fb) * 0.5f;
-                    if (!proj.faceVisible(mx, my, wnx, wny)) continue;
-                    SDL_Vertex sv[4]{};
-                    const float sx[4] = {
-                        (side == 0) ? fl : ((side == 1) ? fr : fl),
-                        (side == 0) ? fl : ((side == 1) ? fr : fr),
-                        (side == 0) ? fl : ((side == 1) ? fr : fr),
-                        (side == 0) ? fl : ((side == 1) ? fr : fl)
-                    };
-                    const float sy[4] = {
-                        (side == 2) ? ft : ft,
-                        (side == 2) ? ft : fb,
-                        (side == 2) ? ft : fb,
-                        (side == 2) ? ft : ft
-                    };
-                    const float sh[4] = {0.0f, 0.0f, 1.0f, 1.0f};
-                    for (int k = 0; k < 4; ++k) {
-                        float px = 0.0f, py = 0.0f;
-                        proj.project(sx[k], sy[k], px, py);
-                        py -= lift * proj.scaleAt(sx[k], sy[k]) * sh[k];
-                        sv[k].position.x = std::round(px);
-                        sv[k].position.y = std::round(py);
-                        sv[k].color = sideTex
-                            ? SDL_FColor{0.62f, 0.62f, 0.68f, a}
-                            : SDL_FColor{0.16f, 0.13f, 0.12f, a};
-                        sv[k].tex_coord = sideTex
-                            ? SDL_FPoint{(sideSrc.x + sideSrc.w * (k == 1 || k == 2 ? 1.0f : 0.0f)) / stw,
-                                         (sideSrc.y + sideSrc.h * (sh[k] > 0.5f ? 0.0f : 1.0f)) / sth}
-                            : SDL_FPoint{0.0f, 0.0f};
-                    }
-                    SDL_RenderGeometry(renderer, sideTex, sv, 4, quad, 6);
-                }
-
-                // 3D perspective roof lid over the freestanding wall strip.
-                SDL_Vertex v[4]{};
-                const float fx[4] = {fl, fr, fr, fl};
-                const float fy[4] = {ft, ft, fb, fb};
-                const float u[4] = {lidSrc.x, lidSrc.x + lidSrc.w, lidSrc.x + lidSrc.w, lidSrc.x};
-                const float wv[4] = {lidSrc.y, lidSrc.y, lidSrc.y + lidSrc.h, lidSrc.y + lidSrc.h};
-                for (int k = 0; k < 4; ++k) {
-                    float px = 0.0f, py = 0.0f;
-                    proj.project(fx[k], fy[k], px, py);
-                    py -= lift * proj.scaleAt(fx[k], fy[k]);
-                    v[k].position.x = std::round(px);
-                    v[k].position.y = std::round(py);
-                    v[k].color = lidTex
-                        ? SDL_FColor{1.0f, 1.0f, 1.0f, a}
-                        : SDL_FColor{0.21f, 0.17f, 0.15f, a};
-                    v[k].tex_coord = lidTex ? SDL_FPoint{u[k] / ltw, wv[k] / lth} : SDL_FPoint{0.0f, 0.0f};
-                }
-                SDL_RenderGeometry(renderer, lidTex, v, 4, quad, 6);
-            }
         }
         {
             world::MapLayer both[4];
@@ -1537,8 +1512,10 @@ void MapRenderer::render(
         standing_ = StandingProps::compute(map);
         standingWallTopTile_.reset();
         standingWallFaceTile_.reset();
+        standingWallFaceBaseTile_.reset();
         if (standing_.wallFaceRows > 0) {
             std::optional<world::TileRef> fallbackTop;
+            std::optional<world::TileRef> cardInteriorTop;
             for (int wy = 0; wy < map.height && !standingWallTopTile_.has_value(); ++wy) {
                 for (int wx = 0; wx < map.width; ++wx) {
                     if (!(standing_.flagsAt(wx, wy) & StandingProps::kWallTop)) continue;
@@ -1547,19 +1524,30 @@ void MapRenderer::render(
                     const auto& g = wc->layers[static_cast<int>(world::MapLayer::GROUND)];
                     if (!g.has_value()) continue;
                     if (!fallbackTop.has_value()) fallbackTop = g;
-                    const bool interior = wx > 0 && wy > 0 && wx + 1 < map.width && wy + 1 < map.height &&
+                    const bool cardInterior = wx > 0 && wy > 0 && wx + 1 < map.width && wy + 1 < map.height &&
                         (standing_.flagsAt(wx - 1, wy) & StandingProps::kWallTop) &&
                         (standing_.flagsAt(wx + 1, wy) & StandingProps::kWallTop) &&
                         (standing_.flagsAt(wx, wy - 1) & StandingProps::kWallTop) &&
                         (standing_.flagsAt(wx, wy + 1) & StandingProps::kWallTop);
-                    if (interior) { standingWallTopTile_ = g; break; }
+                    if (cardInterior) {
+                        if (!cardInteriorTop.has_value()) cardInteriorTop = g;
+                        const bool fullInterior =
+                            (standing_.flagsAt(wx - 1, wy - 1) & StandingProps::kWallTop) &&
+                            (standing_.flagsAt(wx + 1, wy - 1) & StandingProps::kWallTop) &&
+                            (standing_.flagsAt(wx - 1, wy + 1) & StandingProps::kWallTop) &&
+                            (standing_.flagsAt(wx + 1, wy + 1) & StandingProps::kWallTop);
+                        if (fullInterior) { standingWallTopTile_ = g; break; }
+                    }
                 }
             }
-            if (!standingWallTopTile_.has_value()) standingWallTopTile_ = fallbackTop;
+            if (!standingWallTopTile_.has_value()) {
+                standingWallTopTile_ = cardInteriorTop.has_value() ? cardInteriorTop : fallbackTop;
+            }
 
             std::optional<world::TileRef> fallbackFace;
             std::optional<world::TileRef> interiorFace;
-            for (int wy = 0; wy < map.height && !standingWallFaceTile_.has_value(); ++wy) {
+            std::optional<world::TileRef> fallbackBaseFace;
+            for (int wy = 0; wy < map.height && (!standingWallFaceTile_.has_value() || !standingWallFaceBaseTile_.has_value()); ++wy) {
                 for (int wx = 0; wx < map.width; ++wx) {
                     if (!(standing_.flagsAt(wx, wy) & StandingProps::kWallFace)) continue;
                     const auto* wc = map.cellAt(wx, wy);
@@ -1567,20 +1555,26 @@ void MapRenderer::render(
                     const auto& g = wc->layers[static_cast<int>(world::MapLayer::GROUND)];
                     if (!g.has_value()) continue;
                     if (!fallbackFace.has_value()) fallbackFace = g;
+                    const bool isBase = standing_.anchorAt(wx, wy) == wy;
+                    if (isBase && !fallbackBaseFace.has_value()) fallbackBaseFace = g;
                     const bool hasSides = wx > 0 && wx + 1 < map.width &&
                         (standing_.flagsAt(wx - 1, wy) & StandingProps::kWallFace) &&
                         (standing_.flagsAt(wx + 1, wy) & StandingProps::kWallFace);
                     if (hasSides) {
                         if (!interiorFace.has_value()) interiorFace = g;
-                        if (standing_.anchorAt(wx, wy) > wy) {
+                        if (isBase && !standingWallFaceBaseTile_.has_value()) {
+                            standingWallFaceBaseTile_ = g;
+                        } else if (!isBase && !standingWallFaceTile_.has_value()) {
                             standingWallFaceTile_ = g;
-                            break;
                         }
                     }
                 }
             }
             if (!standingWallFaceTile_.has_value()) {
                 standingWallFaceTile_ = interiorFace.has_value() ? interiorFace : fallbackFace;
+            }
+            if (!standingWallFaceBaseTile_.has_value()) {
+                standingWallFaceBaseTile_ = fallbackBaseFace.has_value() ? fallbackBaseFace : standingWallFaceTile_;
             }
         }
         // Props: standing prop cards that touch and stand on the same row (one house, one tree) fade together.
@@ -2014,7 +2008,7 @@ void MapRenderer::drawCastShadows(SDL_Renderer* renderer, const world::MapDefini
                         SDL_RenderGeometry(renderer, tex, v, 4, quad, 6);
                     }
                 };
-                if (f & StandingProps::kWallFace) shade(kGround, 1, 0.75f);
+                if ((f & StandingProps::kWallFace) && !(f & StandingProps::kFringeStands)) shade(kGround, 1, 0.75f);
                 if (f & StandingProps::kMaskStands) shade(kMask, 2);
                 if (f & StandingProps::kFringeStands) shade(kFringe, 2);
             }
@@ -2663,15 +2657,25 @@ void MapRenderer::renderFlat(
                 } else {
                     f = standing_.flagsAt(tx, ty) & ~(StandingProps::kElevatedCanopy | StandingProps::kElevatedProp);
                 }
-                if (f) cards.push_back(StandingCard{tx, ty, standing_.anchorAt(tx, ty), f});
+                const std::uint8_t wallFlags = f & (StandingProps::kWallFace | StandingProps::kWallTop);
+                const std::uint8_t propFlags = f & ~(StandingProps::kWallFace | StandingProps::kWallTop);
+                if (wallFlags) cards.push_back(StandingCard{tx, ty, ty, wallFlags});
+                if (propFlags) cards.push_back(StandingCard{tx, ty, standing_.anchorAt(tx, ty), propFlags});
             }
         }
         std::stable_sort(cards.begin(), cards.end(), [&](const StandingCard& a, const StandingCard& b) {
-            const float groundA = (static_cast<float>(a.anchor + 1) + (isOpenOverpassDeck(map, a.x, a.y, a.flags) ? 0.45f : 0.0f)) * ts;
-            const float groundB = (static_cast<float>(b.anchor + 1) + (isOpenOverpassDeck(map, b.x, b.y, b.flags) ? 0.45f : 0.0f)) * ts;
-            const float camYA = proj->cameraYAt(((static_cast<float>(a.x) + 0.5f) * ts - camX) * scale, (groundA - camY) * scale);
-            const float camYB = proj->cameraYAt(((static_cast<float>(b.x) + 0.5f) * ts - camX) * scale, (groundB - camY) * scale);
-            return camYA < camYB;
+            const float camYA = standingCardSortCamY(map, *proj, a.x, a.y, a.anchor, a.flags, camX, camY, scale);
+            const float camYB = standingCardSortCamY(map, *proj, b.x, b.y, b.anchor, b.flags, camX, camY, scale);
+            const long long keyA = std::llround(static_cast<double>(camYA) * 1000.0);
+            const long long keyB = std::llround(static_cast<double>(camYB) * 1000.0);
+            if (keyA != keyB) return keyA < keyB;
+            const float ax = ((static_cast<float>(a.x) + 0.5f) * ts - camX) * scale - proj->flatPivotX;
+            const float ay = ((static_cast<float>(a.y) + 0.5f) * ts - camY) * scale - proj->flatPivotY;
+            const float bx = ((static_cast<float>(b.x) + 0.5f) * ts - camX) * scale - proj->flatPivotX;
+            const float by = ((static_cast<float>(b.y) + 0.5f) * ts - camY) * scale - proj->flatPivotY;
+            const float camXA = std::abs(ax * proj->cosY + ay * proj->sinY);
+            const float camXB = std::abs(bx * proj->cosY + by * proj->sinY);
+            return camXA > camXB;
         });
     }
     for (const SortedEnt& se : sorted) {

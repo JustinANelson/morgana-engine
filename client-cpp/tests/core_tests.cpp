@@ -323,7 +323,7 @@ static void testStandingProps() {
     assert(sp2.anchorAt(0, 1) == 1 && sp2.anchorAt(0, 0) == 1);
 
     // Walls (faceRows 2): a 1 x 7 column, wall on rows 0-4 and floor on 5-6. Rows 3-4 are the face (base 4), rows 0-2
-    // are tops lifted onto it (covering rows 2-4). Without `walls` nothing about them stands.
+    // are tops anchored at their own physical row y (never shifted south by +F). Without `walls` nothing about them stands.
     world::MapDefinition wm;
     wm.width = 1; wm.height = 7; wm.tileSize = 32;
     wm.cells.resize(7);
@@ -335,13 +335,72 @@ static void testStandingProps() {
     assert(sw.wallFaceRows == 2);
     assert(sw.flagsAt(0, 4) == render::StandingProps::kWallFace && sw.anchorAt(0, 4) == 4);
     assert(sw.flagsAt(0, 3) == render::StandingProps::kWallFace && sw.anchorAt(0, 3) == 4);
-    for (int y = 0; y <= 2; ++y) assert(sw.flagsAt(0, y) == render::StandingProps::kWallTop && sw.anchorAt(0, y) == y + 2);
+    for (int y = 0; y <= 2; ++y) assert(sw.flagsAt(0, y) == render::StandingProps::kWallTop && sw.anchorAt(0, y) == y);
     assert(sw.flagsAt(0, 5) == 0 && sw.flagsAt(0, 6) == 0);
     // A blocked cell with a MASK tile is a prop footprint, not wall.
     wm.cells[4].layers[MASK] = t;
     const auto sw2 = render::StandingProps::compute(wm);
     assert(sw2.flagsAt(0, 4) == render::StandingProps::kMaskStands);
-    assert(sw2.flagsAt(0, 3) == render::StandingProps::kWallTop); // its base is no longer wall
+    assert(sw2.flagsAt(0, 3) == render::StandingProps::kWallTop && sw2.anchorAt(0, 3) == 3); // its base is no longer wall
+
+    // Regression: dungeon walls on all sides (north, south, east, west, corners, 1-tile/2-tile thin walls, pillars,
+    // and walls behind a standing prop whose FRINGE hangs over them) must all stay elevated at their physical tile
+    // coordinates (no flat south-wall strips, no out-of-bounds anchors, no clobbered prop fringe anchors).
+    {
+        world::MapDefinition dm;
+        dm.width = 12; dm.height = 12; dm.tileSize = 32; dm.wallFaceRows = 2;
+        dm.cells.resize(144);
+        auto dat = [&](int dx, int dy) -> world::MapCell& { return dm.cells[static_cast<std::size_t>(dy * 12 + dx)]; };
+        for (int dy = 0; dy < 12; ++dy) {
+            for (int dx = 0; dx < 12; ++dx) {
+                dat(dx, dy).layers[GR] = t;
+                dat(dx, dy).blocked = true;
+            }
+        }
+        // Carve north room (2..9, 3..5) and south room (2..9, 8..9) separated by a 2-tile wall (y=6..7) with a
+        // 1-tile thin section at x=2..3 (y=6 carved) and a 1x1 pillar at (5,4).
+        for (int dy = 3; dy <= 5; ++dy) for (int dx = 2; dx <= 9; ++dx) dat(dx, dy).blocked = false;
+        for (int dy = 8; dy <= 9; ++dy) for (int dx = 2; dx <= 9; ++dx) dat(dx, dy).blocked = false;
+        dat(2, 6).blocked = false; dat(3, 6).blocked = false; // leaves 1-tile thin wall at (2..3, 7)
+        dat(5, 4).blocked = true; // 1x1 pillar
+        // Standing prop (shrine) at (7, 3) against north wall with FRINGE_1 hanging over wall cells (7, 2) and (7, 1).
+        dat(7, 3).blocked = true;
+        dat(7, 3).layers[MASK] = t;
+        dat(7, 2).layers[FR] = t;
+        dat(7, 1).layers[FR] = t;
+
+        const auto dsw = render::StandingProps::compute(dm);
+        for (int dy = 0; dy < 12; ++dy) {
+            for (int dx = 0; dx < 12; ++dx) {
+                const auto& cell = dat(dx, dy);
+                const bool wallCell = cell.blocked && !cell.layers[MASK].has_value();
+                const std::uint8_t fl = dsw.flagsAt(dx, dy);
+                if (wallCell) {
+                    assert((fl & (render::StandingProps::kWallFace | render::StandingProps::kWallTop)) != 0);
+                    const int anc = dsw.anchorAt(dx, dy);
+                    assert(anc >= 0 && anc < dm.height);
+                    if ((fl & render::StandingProps::kWallTop) && !(fl & render::StandingProps::kFringeStands)) {
+                        assert(anc == dy);
+                    }
+                } else {
+                    assert((fl & (render::StandingProps::kWallFace | render::StandingProps::kWallTop)) == 0);
+                }
+            }
+        }
+        // South walls (y=10, 11) directly below floor (y=9) stay anchored at y=10, 11 (never shifted to 12, 13).
+        assert(dsw.flagsAt(4, 10) == render::StandingProps::kWallTop && dsw.anchorAt(4, 10) == 10);
+        assert(dsw.flagsAt(4, 11) == render::StandingProps::kWallTop && dsw.anchorAt(4, 11) == 11);
+        // 1-tile thin wall (2, 7) and 1x1 pillar (5, 4) are both classified as kWallFace anchored at their own row.
+        assert(dsw.flagsAt(2, 7) == render::StandingProps::kWallFace && dsw.anchorAt(2, 7) == 7);
+        assert(dsw.flagsAt(5, 4) == render::StandingProps::kWallFace && dsw.anchorAt(5, 4) == 4);
+        // Wall cells behind the shrine keep wall elevation AND preserve the shrine's kFringeStands anchor (row 3).
+        assert((dsw.flagsAt(7, 2) & render::StandingProps::kWallTop) != 0);
+        assert((dsw.flagsAt(7, 2) & render::StandingProps::kFringeStands) != 0);
+        assert(dsw.anchorAt(7, 2) == 3);
+        assert((dsw.flagsAt(7, 1) & render::StandingProps::kWallTop) != 0);
+        assert((dsw.flagsAt(7, 1) & render::StandingProps::kFringeStands) != 0);
+        assert(dsw.anchorAt(7, 1) == 3);
+    }
 
     // The upright card: on the ground line, full height (not squashed by c), scaled by depth like a character.
     render::TiltProjection p;

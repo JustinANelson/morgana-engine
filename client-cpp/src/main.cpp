@@ -526,6 +526,7 @@ struct AppContext {
     float lastSafeLeft = 0.0f;
     float lastSafeTop = 0.0f;
     float lastSafeRight = 0.0f;
+    float lastSafeBottom = 0.0f;
     ClientScreen lastNotifiedScreen = ClientScreen::AUTH_FAILED;
     int lastUiModalSync = -1;
     std::uint64_t lastSkillSyncMs = 0;
@@ -663,7 +664,7 @@ struct AppContext {
     std::uint64_t gamepadDisconnectUntilMs = 0;
     int focusedDialogueChoice = 0;
     int focusedPluginButton = 0;
-    bool gamepadCheatSheetOpen = true;
+    bool gamepadCheatSheetOpen = false;
     int focusedSettingIdx = 0;
     bool prevModalOpen = false;
     std::uint64_t modalOpenMs = 0;
@@ -2607,6 +2608,7 @@ struct AppContext {
             : gamepadMapping.glyphOverride == 2 ? "PS"
             : gamepadMapping.glyphOverride == 3 ? "Switch" : "Auto";
         rows.push_back({"glyphs", std::string("Prompts: ") + glyphName, true, false, false, -1});
+        rows.push_back({"hints", std::string("Control Hints: ") + (gamepadCheatSheetOpen ? "On" : "Off"), true, false, false, -1});
         rows.push_back({"settings", "Settings", true, false, false, -1});
         rows.push_back({"controls", "Controller", true, false, false, -1});
 #ifdef __EMSCRIPTEN__
@@ -2619,7 +2621,7 @@ struct AppContext {
 
     void activateControllerMenuRow(const ui::TouchMenuRow& row) {
         if (row.isHeader || !row.enabled) return;
-        const bool keepOpen = (row.id == "zoom" || row.id == "mute" || row.id == "glyphs");
+        const bool keepOpen = (row.id == "zoom" || row.id == "mute" || row.id == "glyphs" || row.id == "hints");
         if (!keepOpen) controllerMenuOpen = false;
         if (row.id == "bag") toggleInventory();
         else if (row.id == "skills") toggleSkills();
@@ -2635,6 +2637,9 @@ struct AppContext {
         else if (row.id == "glyphs") {
             gamepadMapping.glyphOverride = (gamepadMapping.glyphOverride + 1) % 4;
             savePersistedSettings();
+        }
+        else if (row.id == "hints") {
+            gamepadCheatSheetOpen = !gamepadCheatSheetOpen;
         }
 #ifdef __EMSCRIPTEN__
         else if (row.id == "fullscreen") {
@@ -4073,6 +4078,7 @@ struct AppContext {
             lastSafeLeft = safeLeft;
             lastSafeTop = safeTop;
             lastSafeRight = safeRight;
+            lastSafeBottom = safeBottom;
             tIn.combatMap = touchCombatMap;
             tIn.portraitLayout = portraitTouchLayout(sw, sh);
             tIn.contextAction = touchCtx;
@@ -9351,20 +9357,23 @@ struct AppContext {
                 }
             }
             const int chatLines = static_cast<int>(visibleChatIdx.size());
+            const float chatSafeX = tvSafeArea ? static_cast<float>(sw) * 0.045f : 0.0f;
+            const float chatSafeY = tvSafeArea ? static_cast<float>(sh) * 0.045f : 0.0f;
+            const float chatPadLeft = std::max(10.0f, lastSafeLeft + 4.0f) + chatSafeX;
+            const float chatPadBottom = std::max(10.0f, lastSafeBottom + 8.0f) + chatSafeY;
+            const bool gamepadPromptShown = gamepadActive && !modalOpen && !controllerMenuOpen &&
+                (gamepadCheatSheetOpen || isCoreButtonHeld(gamepad, gamepadMapping.buttonFor(core::GamepadAction::SKILL_MOD), gamepadMapping.triggerThreshold));
+            const float chatBottomInset = std::max(chatPadBottom, (touchControlsVisible && gamepadPromptShown) ? (tvSafeArea ? 64.0f : 46.0f) : 0.0f);
             const float chatBoxW = chatExpanded
-                ? (touchControlsVisible ? std::min(380.0f, static_cast<float>(sw) * 0.56f) : std::min(460.0f, static_cast<float>(sw) - 20.0f))
-                : (touchControlsVisible ? std::min(300.0f, static_cast<float>(sw) * 0.42f) : std::min(420.0f, static_cast<float>(sw) - 20.0f));
+                ? (touchControlsVisible ? std::min(380.0f, static_cast<float>(sw) * 0.56f) : std::min(460.0f, std::max(160.0f, static_cast<float>(sw) - chatPadLeft * 2.0f)))
+                : (touchControlsVisible ? std::min(300.0f, static_cast<float>(sw) * 0.42f) : std::min(420.0f, std::max(160.0f, static_cast<float>(sw) - chatPadLeft * 2.0f)));
             const float chatHdrH = chatExpanded ? (touchControlsVisible ? 42.0f : 32.0f) : 0.0f;
-            const float chatFooterH = chatOpen ? 30.0f : (touchControlsVisible ? 10.0f : 22.0f);
+            const float chatFooterH = chatOpen ? 30.0f : ((!touchControlsVisible && !chatExpanded && !gamepadActive) ? 22.0f : 10.0f);
             const float chatBoxH = std::max(chatExpanded ? 96.0f : (touchControlsVisible ? 40.0f : 26.0f),
                                             chatHdrH + static_cast<float>(chatLines) * 16.0f + chatFooterH);
-            const float chatX = touchControlsVisible ? ((static_cast<float>(sw) - chatBoxW) * 0.5f) : 10.0f;
-            const float chatY = touchControlsVisible
-                ? (portraitTouchLayout(sw, sh)
-                    ? std::max(140.0f, static_cast<float>(sh) - (onCombatMap() ? 276.0f : 226.0f) - chatBoxH)
-                    : std::max(84.0f, static_cast<float>(sh) - 156.0f - chatBoxH))
-                : (static_cast<float>(sh) - chatBoxH - 10.0f);
-            const bool showChatPanel = chatAllowed && (chatLines > 0 || chatOpen || chatExpanded) && !(characterOpen && touchControlsVisible && !chatOpen && !chatExpanded);
+            const float chatX = touchControlsVisible ? ((static_cast<float>(sw) - chatBoxW) * 0.5f) : chatPadLeft;
+            const float chatY = std::max(84.0f, static_cast<float>(sh) - chatBoxH - chatBottomInset);
+            const bool showChatPanel = chatAllowed && !modalOpen && (chatLines > 0 || chatOpen || chatExpanded) && !(characterOpen && touchControlsVisible && !chatOpen && !chatExpanded);
             if (showChatPanel) {
                 float boxAlphaF = 1.0f;
                 if (ephemeralChat && !chatOpen && !chatExpanded && !visibleChatIdx.empty()) {
@@ -9438,11 +9447,11 @@ struct AppContext {
                         1.0f,
                         "[" + std::string(kChatChannels[chatChannelIdx % 4]) + "] > " + chatDraft + "_"
                     );
-                } else if (!touchControlsVisible && !chatExpanded) {
+                } else if (!touchControlsVisible && !chatExpanded && !gamepadActive) {
                     SDL_SetRenderDrawColor(renderer, 140, 158, 188, static_cast<Uint8>(255.0f * boxAlphaF));
                     drawScaledDebugText(renderer, chatX + 8.0f, chatY + chatHdrH + 6.0f + static_cast<float>(chatLines) * 16.0f, 1.0f, "[Enter: Chat | E: Use | I: Bag | Ctrl: Atk]");
                 }
-            } else if (chatAllowed && touchControlsVisible && !characterOpen) {
+            } else if (chatAllowed && !modalOpen && touchControlsVisible && !characterOpen) {
                 if (portraitTouchLayout(sw, sh)) {
                     const SDL_FRect mmBox = minimapBoxRect(sw, sh);
                     const float padR = std::max(kHudMargin, lastSafeRight + 4.0f);
@@ -9452,7 +9461,7 @@ struct AppContext {
                     const float cw = measureUiText("Chat");
                     drawScaledDebugText(renderer, lastChatBoxRect.x + (lastChatBoxRect.w - cw) * 0.5f, lastChatBoxRect.y + 9.0f, 1.0f, "Chat");
                 } else {
-                    lastChatBoxRect = SDL_FRect{(static_cast<float>(sw) - 76.0f) * 0.5f, static_cast<float>(sh) - 46.0f, 76.0f, 34.0f};
+                    lastChatBoxRect = SDL_FRect{(static_cast<float>(sw) - 76.0f) * 0.5f, static_cast<float>(sh) - 34.0f - chatBottomInset, 76.0f, 34.0f};
                     drawPanel(renderer, lastChatBoxRect, 8, 18, 34, 205);
                     SDL_SetRenderDrawColor(renderer, 103, 232, 249, 235);
                     drawScaledDebugText(renderer, lastChatBoxRect.x + 22.0f, lastChatBoxRect.y + 12.0f, 1.0f, "Chat");
@@ -10499,26 +10508,6 @@ struct AppContext {
             }
 
             // Top-right Seamless Player-Centered Minimap
-            if (cameraTilt != 0 && zoomSetting != core::WorldZoom::FIT) {
-                float deg = std::fmod(cameraYawRad * (180.0f / 3.14159265f), 360.0f);
-                if (deg < 0.0f) deg += 360.0f;
-                const int id = static_cast<int>(std::round(deg)) % 360;
-                if (id != 0 || actionCamEnabled || lockOnCamEnabled) {
-                    std::string lbl = "CAM " + std::to_string(id) + "deg";
-                    if (actionCamEnabled) lbl += " [ACT]";
-                    if (lockOnCamEnabled) lbl += " [LOCK]";
-                    lbl += " [Home]";
-                    const float pw = measureUiText(lbl) + 16.0f;
-                    const SDL_FRect mmBox = minimapBoxRect(sw, sh);
-                    const bool hasMm = minimapVisible && !inventoryOpen && map.width > 0 && map.height > 0;
-                    const float px = hasMm ? (mmBox.x - pw - 8.0f) : (static_cast<float>(sw) - pw - 14.0f);
-                    const float py = hasMm ? (mmBox.y + 4.0f) : 14.0f;
-                    const SDL_FRect pill{px, py, pw, 22.0f};
-                    drawPanel(renderer, pill, 8, 18, 34, 215);
-                    SDL_SetRenderDrawColor(renderer, 103, 232, 249, 240);
-                    drawScaledDebugText(renderer, px + 8.0f, py + 6.0f, 1.0f, lbl);
-                }
-            }
             if (minimapVisible && !inventoryOpen && map.width > 0 && map.height > 0) {
                 if (SDL_Texture* activeMm = ensureMinimapFor(map)) {
                     const SDL_FRect mmBox = minimapBoxRect(sw, sh);
@@ -13048,94 +13037,98 @@ struct AppContext {
             }
 
             // Console Action Prompt strip when gamepad is active (Standard Action RPG layout)
+            // Hidden by default to keep the HUD clean; appears while holding the skill modifier trigger
+            // or when the player toggles Control Hints on (Back/View or Start -> Control Hints).
             if (gamepadActive && !modalOpen && !controllerMenuOpen) {
-                const auto fam = effectiveGlyphFamily();
-                const auto gl = core::glyphLabelsFor(fam);
                 const bool rtHeld = isCoreButtonHeld(gamepad, gamepadMapping.buttonFor(core::GamepadAction::SKILL_MOD), gamepadMapping.triggerThreshold);
-                const char* atkLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::ATTACK), fam);
-                const char* useLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::INTERACT), fam);
-                const char* dgLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::DODGE_OR_SKILL5), fam);
-                const char* potLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::HOTBAR_1), fam);
-                const char* tgtLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::CYCLE_TARGET), fam);
-                const char* bagLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::INVENTORY), fam);
-                const char* skModLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::SKILL_MOD), fam);
-                const char* startLbl = core::GamepadMapping::buttonLabel(core::GamepadButton::START, fam);
-                const char* backLbl = core::GamepadMapping::buttonLabel(core::GamepadButton::BACK, fam);
-                const char* zmLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::ZOOM), fam);
-                std::string promptStr;
-                if (rtHeld) {
-                    const auto* wset = activeWeaponSet();
-                    auto skName = [&](int slotIdx) -> std::string {
-                        if (wset && slotIdx >= 0 && slotIdx < 5) {
-                            const int entryIdx = assignedSkillSlots[static_cast<std::size_t>(slotIdx)];
-                            if (entryIdx >= 0 && entryIdx < static_cast<int>(wset->entries.size())) {
-                                const int sid = wset->entries[static_cast<std::size_t>(entryIdx)].skillId;
-                                if (auto sit = actionSkillCatalog.find(sid); sit != actionSkillCatalog.end()) {
-                                    return sit->second.name;
+                if (rtHeld || gamepadCheatSheetOpen) {
+                    const auto fam = effectiveGlyphFamily();
+                    const auto gl = core::glyphLabelsFor(fam);
+                    const char* atkLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::ATTACK), fam);
+                    const char* useLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::INTERACT), fam);
+                    const char* dgLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::DODGE_OR_SKILL5), fam);
+                    const char* potLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::HOTBAR_1), fam);
+                    const char* tgtLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::CYCLE_TARGET), fam);
+                    const char* bagLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::INVENTORY), fam);
+                    const char* skModLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::SKILL_MOD), fam);
+                    const char* startLbl = core::GamepadMapping::buttonLabel(core::GamepadButton::START, fam);
+                    const char* backLbl = core::GamepadMapping::buttonLabel(core::GamepadButton::BACK, fam);
+                    const char* zmLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::ZOOM), fam);
+                    std::string promptStr;
+                    if (rtHeld) {
+                        const auto* wset = activeWeaponSet();
+                        auto skName = [&](int slotIdx) -> std::string {
+                            if (wset && slotIdx >= 0 && slotIdx < 5) {
+                                const int entryIdx = assignedSkillSlots[static_cast<std::size_t>(slotIdx)];
+                                if (entryIdx >= 0 && entryIdx < static_cast<int>(wset->entries.size())) {
+                                    const int sid = wset->entries[static_cast<std::size_t>(entryIdx)].skillId;
+                                    if (auto sit = actionSkillCatalog.find(sid); sit != actionSkillCatalog.end()) {
+                                        return sit->second.name;
+                                    }
                                 }
                             }
-                        }
-                        return "Skill " + std::to_string(slotIdx + 1);
-                    };
-                    promptStr = std::string("[") + skModLbl + "]  " +
-                        gl.west + ": " + skName(0) + "   " +
-                        gl.north + ": " + skName(1) + "   " +
-                        gl.east + ": " + skName(2) + "   " +
-                        gl.south + ": " + skName(3);
-                } else {
-                    promptStr = std::string(atkLbl) + ": Atk   " +
-                        useLbl + ": Use   " +
-                        dgLbl + ": Dodge   " +
-                        potLbl + ": Pot   " +
-                        skModLbl + ": Skills   " +
-                        tgtLbl + ": Target   " +
-                        startLbl + ": Menu   " +
-                        backLbl + ": Guide";
-                }
-                const float pw = std::min(static_cast<float>(sw) - 32.0f,
-                    (gUiFont && gUiFont->isLoaded() ? gUiFont->measureWidth(promptStr, 1.0f) : static_cast<float>(promptStr.size()) * 8.0f) + 28.0f);
-                const float px = (static_cast<float>(sw) - pw) * 0.5f;
-                const float py = static_cast<float>(sh) - (tvSafeArea ? 56.0f : 38.0f);
-                render::ui::drawFantasyPanel(renderer, SDL_FRect{px, py, pw, 24.0f}, 12, 16, 26, 220, false);
-                SDL_SetRenderDrawColor(renderer, rtHeld ? 255 : 220, rtHeld ? 225 : 235, rtHeld ? 135 : 250, 255);
-                drawScaledDebugText(renderer, px + 14.0f, py + 7.0f, 1.0f, promptStr);
-
-                // Simplified Standard Action RPG Controls Guide (toggle with Back / View)
-                if (gamepadCheatSheetOpen && !worldState.activePluginWindow.has_value()) {
-                    const auto hudBtns = visibleKeyboundHudButtons();
-                    std::vector<std::pair<std::string, std::string>> rows = {
-                        {"L-Stick", "Move / Menus"},
-                        {"R-Stick / " + std::string(zmLbl), "Camera / Lock-On"},
-                        {std::string(atkLbl) + " / " + useLbl + " / " + dgLbl + " / " + potLbl, "Atk / Use / Dodge / Pot"},
-                        {std::string(skModLbl) + " + Face", "Skills 1-4"},
-                        {std::string(tgtLbl) + " / " + bagLbl, "Target / Bag"}
-                    };
-                    if (!hudBtns.empty()) {
-                        std::string dpadHudSummary;
-                        for (std::size_t hi = 0; hi < hudBtns.size(); ++hi) {
-                            if (hi > 0) dpadHudSummary += "/";
-                            dpadHudSummary += game.hud.buttons[static_cast<std::size_t>(hudBtns[hi])].label;
-                        }
-                        rows.push_back({"D-Pad", dpadHudSummary});
+                            return "Skill " + std::to_string(slotIdx + 1);
+                        };
+                        promptStr = std::string("[") + skModLbl + "]  " +
+                            gl.west + ": " + skName(0) + "   " +
+                            gl.north + ": " + skName(1) + "   " +
+                            gl.east + ": " + skName(2) + "   " +
+                            gl.south + ": " + skName(3);
+                    } else {
+                        promptStr = std::string(atkLbl) + ": Atk   " +
+                            useLbl + ": Use   " +
+                            dgLbl + ": Dodge   " +
+                            potLbl + ": Pot   " +
+                            skModLbl + ": Skills   " +
+                            tgtLbl + ": Target   " +
+                            startLbl + ": Menu   " +
+                            backLbl + ": Hide";
                     }
-                    rows.push_back({std::string(startLbl) + " / " + backLbl, "Game Menu / Guide"});
-                    const float csW = 316.0f;
-                    const float csH = 32.0f + static_cast<float>(rows.size()) * 19.0f;
-                    const float csX = tvSafeArea ? 28.0f : 12.0f;
-                    const float csY = py - csH - 8.0f;
-                    const SDL_FRect csRect{csX, csY, csW, csH};
-                    drawWindowPanel(renderer, csRect, 224);
-                    SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
-                    drawScaledDebugText(renderer, csRect.x + 12.0f, csRect.y + 8.0f, 0.92f,
-                                        std::string("Controls  [") + backLbl + ": Hide]");
-                    for (std::size_t ri = 0; ri < rows.size(); ++ri) {
-                        const float ry = csRect.y + 28.0f + static_cast<float>(ri) * 19.0f;
-                        SDL_SetRenderDrawColor(renderer, 125, 211, 252, 255);
-                        drawScaledDebugText(renderer, csRect.x + 12.0f, ry, 0.84f, rows[ri].first);
-                        std::string desc = rows[ri].second;
-                        while (desc.size() > 3 && measureUiText(desc) * 0.84f > csW - 148.0f) desc.pop_back();
-                        SDL_SetRenderDrawColor(renderer, 232, 244, 255, 255);
-                        drawScaledDebugText(renderer, csRect.x + 136.0f, ry, 0.84f, desc);
+                    const float pw = std::min(static_cast<float>(sw) - 32.0f,
+                        (gUiFont && gUiFont->isLoaded() ? gUiFont->measureWidth(promptStr, 1.0f) : static_cast<float>(promptStr.size()) * 8.0f) + 28.0f);
+                    const float px = (static_cast<float>(sw) - pw) * 0.5f;
+                    const float py = static_cast<float>(sh) - (tvSafeArea ? 56.0f : 38.0f);
+                    render::ui::drawFantasyPanel(renderer, SDL_FRect{px, py, pw, 24.0f}, 12, 16, 26, 220, false);
+                    SDL_SetRenderDrawColor(renderer, rtHeld ? 255 : 220, rtHeld ? 225 : 235, rtHeld ? 135 : 250, 255);
+                    drawScaledDebugText(renderer, px + 14.0f, py + 7.0f, 1.0f, promptStr);
+
+                    // Simplified Standard Action RPG Controls Guide (toggle with Back / View or Start -> Control Hints)
+                    if (gamepadCheatSheetOpen && !worldState.activePluginWindow.has_value()) {
+                        const auto hudBtns = visibleKeyboundHudButtons();
+                        std::vector<std::pair<std::string, std::string>> rows = {
+                            {"L-Stick", "Move / Menus"},
+                            {"R-Stick / " + std::string(zmLbl), "Camera / Lock-On"},
+                            {std::string(atkLbl) + " / " + useLbl + " / " + dgLbl + " / " + potLbl, "Atk / Use / Dodge / Pot"},
+                            {std::string(skModLbl) + " + Face", "Skills 1-4"},
+                            {std::string(tgtLbl) + " / " + bagLbl, "Target / Bag"}
+                        };
+                        if (!hudBtns.empty()) {
+                            std::string dpadHudSummary;
+                            for (std::size_t hi = 0; hi < hudBtns.size(); ++hi) {
+                                if (hi > 0) dpadHudSummary += "/";
+                                dpadHudSummary += game.hud.buttons[static_cast<std::size_t>(hudBtns[hi])].label;
+                            }
+                            rows.push_back({"D-Pad", dpadHudSummary});
+                        }
+                        rows.push_back({std::string(startLbl) + " / " + backLbl, "Game Menu / Guide"});
+                        const float csW = 316.0f;
+                        const float csH = 32.0f + static_cast<float>(rows.size()) * 19.0f;
+                        const float csX = tvSafeArea ? 28.0f : 12.0f;
+                        const float csY = py - csH - 8.0f;
+                        const SDL_FRect csRect{csX, csY, csW, csH};
+                        drawWindowPanel(renderer, csRect, 224);
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
+                        drawScaledDebugText(renderer, csRect.x + 12.0f, csRect.y + 8.0f, 0.92f,
+                                            std::string("Controls  [") + backLbl + ": Hide]");
+                        for (std::size_t ri = 0; ri < rows.size(); ++ri) {
+                            const float ry = csRect.y + 28.0f + static_cast<float>(ri) * 19.0f;
+                            SDL_SetRenderDrawColor(renderer, 125, 211, 252, 255);
+                            drawScaledDebugText(renderer, csRect.x + 12.0f, ry, 0.84f, rows[ri].first);
+                            std::string desc = rows[ri].second;
+                            while (desc.size() > 3 && measureUiText(desc) * 0.84f > csW - 148.0f) desc.pop_back();
+                            SDL_SetRenderDrawColor(renderer, 232, 244, 255, 255);
+                            drawScaledDebugText(renderer, csRect.x + 136.0f, ry, 0.84f, desc);
+                        }
                     }
                 }
             }
@@ -14011,6 +14004,7 @@ EMSCRIPTEN_KEEPALIVE const char* morgana_desktop_state() {
         {"reducedMotion", gApp->reducedMotion ? 1 : 0},
         {"highContrast", gApp->highContrast ? 1 : 0},
         {"captions", gApp->soundCaptions ? 1 : 0},
+        {"controlHints", gApp->gamepadCheatSheetOpen ? 1 : 0},
         {"version", std::string(MORGANA_CLIENT_VERSION) + "-" + MORGANA_BUILD_SHA}
     };
     nlohmann::json j = {
@@ -14108,6 +14102,8 @@ EMSCRIPTEN_KEEPALIVE void morgana_setting_action(const char* key, int delta) {
         gApp->soundCaptions = !gApp->soundCaptions;
         if (!gApp->soundCaptions) gApp->activeCaptions.clear();
         gApp->savePersistedSettings();
+    } else if (k == "controlHints") {
+        gApp->gamepadCheatSheetOpen = !gApp->gamepadCheatSheetOpen;
     }
 }
 
