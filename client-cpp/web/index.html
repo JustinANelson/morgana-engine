@@ -1588,6 +1588,7 @@
 
     const isTouchDevice = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
     let touchVisible = isTouchDevice;
+    let gamepadActive = false;
     let started = false;
     let inWorld = false;
     let menuOpen = false;
@@ -1597,7 +1598,7 @@
 
     function syncTouchVisibility() {
       const showTop = started && inWorld;
-      const showTouch = showTop && touchVisible && !uiModalOpen;
+      const showTouch = showTop && touchVisible && !uiModalOpen && !gamepadActive;
       topBar.style.display = showTop ? 'flex' : 'none';
       topBar.classList.toggle('desktop-mode', !touchVisible);
       menuDrawer.classList.toggle('desktop-mode', !touchVisible);
@@ -1608,6 +1609,11 @@
       touchControls.style.display = showTouch ? 'block' : 'none';
       wasmMod?._morgana_set_touch_visible?.((showTop && touchVisible) ? 1 : 0);
     }
+
+    window.__morganaSetGamepadActive = (active) => {
+      gamepadActive = !!active;
+      syncTouchVisibility();
+    };
 
     window.__morganaSetInWorld = (v) => {
       inWorld = !!v;
@@ -1784,11 +1790,45 @@
     };
 
     window.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch' && !touchVisible) {
-        touchVisible = true;
-        syncTouchVisibility();
+      if (e.pointerType === 'touch') {
+        let changed = false;
+        if (!touchVisible) { touchVisible = true; changed = true; }
+        if (gamepadActive) {
+          gamepadActive = false;
+          wasmMod?._morgana_set_gamepad_active?.(0);
+          changed = true;
+        }
+        if (changed) syncTouchVisibility();
       }
     }, { passive: true });
+
+    // Launcher gamepad poller: press A/South or Start to sign in before WASM starts polling.
+    {
+      let prevBtn0 = false;
+      let prevBtn9 = false;
+      function pollLauncherGamepad() {
+        if (!started && navigator.getGamepads) {
+          const pads = navigator.getGamepads();
+          let b0 = false, b9 = false;
+          for (let i = 0; i < pads.length; ++i) {
+            const p = pads[i];
+            if (!p) continue;
+            if (p.buttons?.[0]?.pressed) b0 = true;
+            if (p.buttons?.[9]?.pressed) b9 = true;
+          }
+          if ((b0 && !prevBtn0) || (b9 && !prevBtn9)) {
+            const btnOnline = document.getElementById('btn-online');
+            if (btnOnline && !btnOnline.disabled && launcher && launcher.style.display !== 'none') {
+              btnOnline.click();
+            }
+          }
+          prevBtn0 = b0;
+          prevBtn9 = b9;
+          requestAnimationFrame(pollLauncherGamepad);
+        }
+      }
+      requestAnimationFrame(pollLauncherGamepad);
+    }
 
     menuBtn.addEventListener('click', () => {
       menuOpen = !menuOpen;

@@ -2,6 +2,12 @@
 
 ## 2026-12-18
 
+* **Feature** - **Mobile-UI controller parity & complete screen/modal gamepad navigation** (`client-cpp`):
+  * Added a unified controller **Game Menu Drawer** (`Back`/`View`) mirroring the mobile `TouchMenuRow` list (Items, Skills, Quests, Status, all visible `game.hud` `menu: true` buttons, Party Commands, Quick Chat, Map, Party & Social, Market, Zoom, Settings, Controller, Mute, Log Out).
+  * Expanded `quickChatOpen` (`L3`) into a tabbed **Party Cmds / Quick Chat** panel mirroring the mobile Command Wheel (`/cmd heal`, `/cmd attack`, `/cmd revive`, `/cmd hold`, `/cmd escape`, `/order next`, plus quick-chat presets).
+  * Added internal D-Pad/Left-Stick/action navigation with hold-to-repeat and gold focus borders for **Login** (native + web `#launcher`), **Character Select/Creation** (all visible rows + double-`X` delete confirmation), **Ghost Recovery**, **Shop** (browse, buy, buyback tab, open bag), **Bank & Guild Vault**, **Crafting**, **Quests**, **Skills** (ultimates grid), **Character** (stat allocation, gear slots, unequip, AFK toggle), **Inventory** (`LT+LB/RB` paging & `LT+Face` pin to Hotbar 1–4), **Controls** (Glyphs, Deadzone, Reset Defaults rows), and **Text Input** submit/cancel.
+  * Bound `RB` target cycle with auto lock-on, `R3` target lock-on / camera recenter (`LT+R3` zoom cycle), Right-Stick Y smooth scrolling in plugin windows, and automatic touch-control hiding on web while `gamepadActive` is true (tap screen to restore).
+  * Enabled the Console Action Prompt strip and **Controller Guide** cheat sheet on mobile UI as well as desktop, displaying live `LT+D-Pad` HUD button names and updated `Back: Menu` / `R3: Lock-On` / `L3: Cmds` labels.
 * **Improve** - **On-screen controller cheat sheet & full plugin-window gamepad navigation** (`client-cpp`):
   * Added an auto-shown translucent **Controller Guide** cheat sheet overlay (toggleable with `LT+Start` or `RT+Start`) using the active controller's glyph family and live `LT+D-Pad` HUD button labels.
   * Added complete D-Pad / `LB`/`RB` / `South` / `West` / `East`/`Start` navigation, auto-scrolling, and gold focus borders for custom 3-column gate windows (word list, quick rows, footer buttons, `LB`/`RB` part tabs, `West` quick-open), forge windows (gear rows, upgrade types, footer buttons), and generic plugin windows (tappable rows + buttons, `LB`/`RB` scroll).
