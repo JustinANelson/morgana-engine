@@ -1,0 +1,335 @@
+"""pixelstudio command line. Run with the RD Flow venv's Python (`tools/pixel-studio/studio.ps1` finds it):
+
+    serve                       keep RD Flow 64 loaded (http://127.0.0.1:7071); draw/refine use it when it is up
+    status | stop
+    caption-guide "<idea>"      the caption rules and two examples, for the agent writing the caption
+    caption-check <file|text>   word count and the model's own clean-up of a caption
+    draw    --name N --caption-file F [--n 8] [--seed S] [--palette P] [--game G] [--target WxH] [--opaque]
+    refine  --name N --from <name/NNN#i | image.png | sketch.aseprite> --caption-file F [--strength 0.6] [--mask M]
+    upscale --name N --from <ref|png> --caption-file F [--factor 2] [--strength 0.4] [--n 2]
+            larger than 64: enlarge, then redraw in overlapping 64 x 64 windows on the source's palette
+    pick    <name/NNN#i> --to <png> [--size WxH] [--anchor bottom] [--palette P] [--outline auto|#hex]
+            [--downscale 2] [--game G]
+    score   <png...> [--target WxH] [--palette P]
+    sheet   <png...> --out <png>
+    palette list | show <name|file> | export <name|file> --to <file.gpl>
+    aseprite review <name/NNN> [--out file]      candidates of a run as one .aseprite (frame + tag each)
+    aseprite sketch --out <file> [--w 64 --h 64] [--palette P]
+
+Output is JSON on stdout (`--human` for short text), so agents can chain commands.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from . import ops, palettes, paths, score, sheets, studio
+from .server import DEFAULT_PORT
+
+
+def _out(obj, human=False):
+    if human and isinstance(obj, dict) and "candidates" in obj:
+        print(f"{obj['ref']}: {len(obj['candidates'])} candidates, best first {obj['best']}")
+        print(f"  sheet  {obj['sheet']}")
+        for c in obj["candidates"]:
+            m = c["metrics"]
+            print(f"  #{c['index']} seed {c['seed']} score {m['score']} colours {m['colours']} flags {m['flags']}")
+        return
+    print(json.dumps(obj, indent=1))
+
+
+def _size(s):
+    if not s:
+        return None
+    w, h = s.lower().split("x")
+    return int(w), int(h)
+
+
+def _prompting():
+    """rdflow/prompting.py without importing rdflow (which pulls in torch)."""
+    p = paths.rdflow_dir() / "rdflow" / "prompting.py"
+    spec = importlib.util.spec_from_file_location("rdflow_prompting", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _url(port, path):
+    return f"http://127.0.0.1:{port}{path}"
+
+
+def _health(port):
+    try:
+        with urllib.request.urlopen(_url(port, "/health"), timeout=2) as r:
+            return json.loads(r.read())
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+def _post(port, path, body, timeout=900):
+    req = urllib.request.Request(_url(port, path), data=json.dumps(body).encode(), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise SystemExit(json.loads(e.read() or b"{}").get("error", str(e)))
+
+
+def _caption(a):
+    if getattr(a, "caption", None):
+        return a.caption
+    if getattr(a, "caption_file", None):
+        return Path(a.caption_file).read_text(encoding="utf-8").strip()
+    raise SystemExit("give --caption or --caption-file")
+
+
+def _request(a, source=None, mask=None):
+    req = {"name": a.name, "caption": _caption(a), "n": a.n, "seed": a.seed, "transparent": not a.opaque,
+           "palette": a.palette, "game": a.game, "steps": a.steps, "guidance": a.guidance,
+           "target": list(_size(a.target)) if a.target else None}
+    if source:
+        req.update(source=source, strength=a.strength)
+    if mask:
+        req["mask"] = mask
+    return {k: v for k, v in req.items() if v is not None}
+
+
+def _execute(req, a, kind="draw"):
+    h = _health(a.port)
+    if h and (h.get("ready") or not h.get("error")):
+        if not h.get("ready"):
+            print("waiting for the studio daemon to finish loading...", file=sys.stderr)
+        return _post(a.port, f"/{kind}", req)
+    print("no studio daemon: loading RD Flow 64 in this process (start `serve` to keep it loaded)", file=sys.stderr)
+    from .engine import Engine
+    job = studio.draw_run if kind == "draw" else studio.upscale_run
+    return job(Engine(paths.cache_dir()), req)
+
+
+def cmd_refine(a):
+    src = a.source
+    mask_path = a.mask
+    if src.lower().endswith((".aseprite", ".ase")):
+        from . import aseprite
+        img, mask = aseprite.extract(src, frame=a.frame)
+        tmp = paths.runs_dir() / "_inputs"
+        tmp.mkdir(parents=True, exist_ok=True)
+        stem = Path(src).stem
+        sk = ops.save(img, tmp / f"{stem}_f{a.frame}_sketch.png")
+        src = str(sk)
+        if mask is not None and not mask_path:
+            mp = tmp / f"{stem}_f{a.frame}_mask.png"
+            ops.save(ops.harden_alpha(_mask_rgba(mask)), mp)
+            mask_path = str(mp)
+    meta = _execute(_request(a, source=src, mask=mask_path), a)
+    if a.source.lower().endswith((".aseprite", ".ase")) and not a.no_write_back:
+        from . import aseprite
+        run = Path(meta["dir"])
+        order = meta["best"]
+        res = aseprite.write_back(a.source, [run / meta["candidates"][i]["file"] for i in order],
+                                  [f"{meta['ref']}#{i}" for i in order], frame=a.frame, in_place=a.in_place)
+        meta["aseprite"] = res
+    return meta
+
+
+def _mask_rgba(mask):
+    import numpy as np
+    m = np.zeros(mask.shape + (4,), np.uint8)
+    m[mask] = (255, 255, 255, 255)
+    m[~mask] = (0, 0, 0, 255)
+    return m
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="pixelstudio", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    ap.add_argument("--human", action="store_true", help="short text instead of JSON")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("serve")
+    s.add_argument("--text-device", default="auto")
+    sub.add_parser("status")
+    sub.add_parser("stop")
+
+    g = sub.add_parser("caption-guide")
+    g.add_argument("idea")
+    g.add_argument("--opaque", action="store_true")
+    g.add_argument("--palette")
+    g.add_argument("--game")
+    c = sub.add_parser("caption-check")
+    c.add_argument("caption", help="a caption file or the caption text")
+    c.add_argument("--opaque", action="store_true")
+
+    def gen_args(p):
+        p.add_argument("--name", required=True)
+        p.add_argument("--caption")
+        p.add_argument("--caption-file")
+        p.add_argument("--n", type=int, default=8)
+        p.add_argument("--seed", type=int)
+        p.add_argument("--palette", help="preset, file, hex list or 'game' (the game's art-bible.json)")
+        p.add_argument("--game")
+        p.add_argument("--target", help="WxH the trimmed subject must fit, for scoring")
+        p.add_argument("--opaque", action="store_true", help="a full-frame scene instead of a transparent sprite")
+        p.add_argument("--steps", type=int, default=16)
+        p.add_argument("--guidance", type=float, default=4.0)
+
+    d = sub.add_parser("draw")
+    gen_args(d)
+    r = sub.add_parser("refine")
+    gen_args(r)
+    r.add_argument("--from", dest="source", required=True)
+    r.add_argument("--strength", type=float, default=0.6)
+    r.add_argument("--mask", help="64 x 64 PNG, white = redraw (an .aseprite source uses its 'mask' layer)")
+    r.add_argument("--frame", type=int, default=1)
+    r.add_argument("--in-place", action="store_true", help="add the results to the .aseprite itself")
+    r.add_argument("--no-write-back", action="store_true")
+
+    up = sub.add_parser("upscale")
+    up.add_argument("--name", required=True)
+    up.add_argument("--from", dest="source", required=True)
+    up.add_argument("--caption")
+    up.add_argument("--caption-file")
+    up.add_argument("--factor", type=int, default=2)
+    up.add_argument("--strength", type=float, default=0.4)
+    up.add_argument("--n", type=int, default=2)
+    up.add_argument("--seed", type=int)
+    up.add_argument("--palette", help="default: the source's own colours")
+    up.add_argument("--game")
+    up.add_argument("--target")
+    up.add_argument("--opaque", action="store_true")
+
+    pk = sub.add_parser("pick")
+    pk.add_argument("ref")
+    pk.add_argument("--to", required=True)
+    pk.add_argument("--size")
+    pk.add_argument("--anchor", default="bottom", choices=["bottom", "center", "top"])
+    pk.add_argument("--margin", type=int, default=0)
+    pk.add_argument("--palette")
+    pk.add_argument("--game")
+    pk.add_argument("--outline")
+    pk.add_argument("--colours", type=int, help="reduce to at most this many colours (k-means in OKLab)")
+    pk.add_argument("--downscale", type=int, default=1)
+    pk.add_argument("--no-clean", action="store_true")
+
+    sc = sub.add_parser("score")
+    sc.add_argument("files", nargs="+")
+    sc.add_argument("--target")
+    sc.add_argument("--palette")
+    sc.add_argument("--game")
+    sc.add_argument("--opaque", action="store_true")
+
+    sh = sub.add_parser("sheet")
+    sh.add_argument("files", nargs="+")
+    sh.add_argument("--out", required=True)
+    sh.add_argument("--scale", type=int, default=4)
+
+    pl = sub.add_parser("palette")
+    pl.add_argument("action", choices=["list", "show", "export"])
+    pl.add_argument("spec", nargs="?")
+    pl.add_argument("--game")
+    pl.add_argument("--to")
+
+    asp = sub.add_parser("aseprite")
+    asp.add_argument("action", choices=["review", "sketch"])
+    asp.add_argument("run", nargs="?", help="name/NNN for review")
+    asp.add_argument("--out")
+    asp.add_argument("--w", type=int, default=64)
+    asp.add_argument("--h", type=int, default=64)
+    asp.add_argument("--palette")
+    asp.add_argument("--game")
+
+    a = ap.parse_args(argv)
+
+    if a.cmd == "serve":
+        from .server import serve
+        return serve(a.port, text_device=a.text_device)
+    if a.cmd == "status":
+        return _out(_health(a.port) or {"ready": False, "running": False})
+    if a.cmd == "stop":
+        return _out(_post(a.port, "/shutdown", {}, timeout=10) if _health(a.port) else {"running": False})
+    if a.cmd == "caption-guide":
+        pr = _prompting()
+        pal = palettes.resolve(a.palette, a.game) if a.palette else None
+        hexes = palettes.to_hex(pal) if pal is not None else None
+        msgs = pr.messages(a.idea, transparent=not a.opaque, palette=hexes)
+        return _out({"system": msgs[0]["content"], "user": msgs[1]["content"],
+                     "how": "Write the caption yourself following `system` for the request in `user`, save it to a "
+                            "file and pass it with --caption-file. Then run `caption-check` on it."})
+    if a.cmd == "caption-check":
+        text = Path(a.caption).read_text(encoding="utf-8") if Path(a.caption).exists() else a.caption
+        pr = _prompting()
+        fixed = pr.finalize(text, transparent=not a.opaque)
+        words = len(text.split())
+        problems = []
+        if words < 120:
+            problems.append(f"{words} words: 120-200 draws best")
+        if words > 240:
+            problems.append(f"{words} words: the model reads at most about 240")
+        low = text.lower()
+        for bad in ("pixel art", "pixelated", "64x64", "sprite", " image", "picture", "possibly", "appears",
+                    "seems"):
+            if bad in low:
+                problems.append(f"remove '{bad.strip()}'")
+        return _out({"words": words, "problems": problems, "finalized": fixed,
+                     "changed": fixed is not None and fixed.strip() != " ".join(text.split())})
+    if a.cmd == "draw":
+        return _out(_execute(_request(a), a), a.human)
+    if a.cmd == "refine":
+        return _out(cmd_refine(a), a.human)
+    if a.cmd == "upscale":
+        req = {"name": a.name, "caption": _caption(a), "source": a.source, "factor": a.factor, "strength": a.strength,
+               "n": a.n, "seed": a.seed, "palette": a.palette, "game": a.game, "transparent": not a.opaque,
+               "target": list(_size(a.target)) if a.target else None}
+        return _out(_execute({k: v for k, v in req.items() if v is not None}, a, "upscale"), a.human)
+    if a.cmd == "pick":
+        pal = palettes.resolve(a.palette, a.game) if a.palette else None
+        return _out(studio.pick(a.ref, a.to, game=a.game, size=_size(a.size), anchor=a.anchor, margin=a.margin,
+                                palette=pal, colours=a.colours, outline=a.outline, clean=not a.no_clean,
+                                downscale=a.downscale))
+    if a.cmd == "score":
+        pal = palettes.resolve(a.palette, a.game) if a.palette else None
+        return _out({f: score.measure(ops.load(f), transparent=not a.opaque, target=_size(a.target), palette=pal)
+                     for f in a.files})
+    if a.cmd == "sheet":
+        imgs = [ops.load(f) for f in a.files]
+        sheets.contact_sheet(imgs, [Path(f).stem for f in a.files], scale=a.scale).save(a.out)
+        return _out({"out": a.out, "count": len(imgs)})
+    if a.cmd == "palette":
+        if a.action == "list":
+            return _out({k: len(v) for k, v in palettes.PRESETS.items()})
+        pal = palettes.resolve(a.spec, a.game)
+        if a.action == "show":
+            return _out({"colours": palettes.to_hex(pal)})
+        if not a.to:
+            raise SystemExit("palette export needs --to file.gpl")
+        palettes.write_gpl(pal, a.to, name=str(a.spec))
+        return _out({"out": a.to, "colours": len(pal)})
+    if a.cmd == "aseprite":
+        from . import aseprite
+        pal = palettes.resolve(a.palette, a.game) if a.palette else None
+        if a.action == "sketch":
+            if not a.out:
+                raise SystemExit("aseprite sketch needs --out file.aseprite")
+            return _out(aseprite.new_sketch(a.out, a.w, a.h, pal))
+        if not a.run:
+            raise SystemExit("aseprite review needs a run: name/NNN")
+        name, _, attempt = a.run.partition("/")
+        p, meta = studio.resolve_ref(f"{name}/{attempt}#0" if attempt else f"{name}#0")
+        run = p.parent
+        files = [run / c["file"] for c in meta["candidates"]]
+        out = a.out or str(run / "candidates.aseprite")
+        if pal is None and meta["settings"].get("palette"):
+            pal = palettes.parse(meta["settings"]["palette"])
+        return _out(aseprite.review(files, out, [f"c{c['index']}" for c in meta["candidates"]], pal))
+
+
+if __name__ == "__main__":
+    main()

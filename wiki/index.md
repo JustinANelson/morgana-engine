@@ -24,6 +24,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Module: game-art](/architecture/game_art.md) - Tooling, not engine: the shared 32 x 48 sprite kit, the public games' art exporters and the command line, on top of the generic :artgen generators.
 * [Module: map-builder](/architecture/map_builder.md) - Tooling, not engine: compiles map recipes (JSON terrain, paths, walls, props, warps and enemy camps) into map documents using the tile index a tileset export wrote.
 * [Module Graph and Dependency Rules](/architecture/module_graph.md) - The Gradle module layout, who may depend on whom, and why the boundaries exist.
+* [Tool: Pixel Studio (local RD Flow 64 + Aseprite)](/architecture/pixel_studio.md) - Creator tool that draws, edits, scores and finishes 64 x 64 pixel art locally with RD Flow 64 and Aseprite, driven by agents through pixel_* MCP tools.
 * [Module: server-app](/architecture/server_app.md) - The dedicated authoritative server: Netty transport, coordinator, tick loop, owner policy, hot reload, and CLI tools.
 * [Module: server-persistence](/architecture/server_persistence.md) - JSON document collections, repositories, content loader, schema exporter, Tiled converter, and the game scaffolder.
 * [Module: shared-protocol](/architecture/shared_protocol.md) - Client/server packet definitions and the JSON/CBOR codec.

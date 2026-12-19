@@ -13,6 +13,7 @@ import { renderView } from './render-view.mjs';
 import { runEventScenario } from './scenario-test.mjs';
 import { TOOLS as LIVE_TOOLS, inputSchema as liveInputSchema, makeApi, resolveConfig, runTool as runLiveTool } from '../morgana-ctl/tools.mjs';
 import { analyzeGameReachability } from '../morgana-ctl/fuzz-playtest.mjs';
+import { PIXEL_TOOLS } from './pixel-studio.mjs';
 
 const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -92,6 +93,7 @@ const OFFLINE_TOOLS = [
     inputSchema: { type: 'object', properties: { scenario: { type: 'object' } }, required: ['scenario'] },
     run: async (a, api) => runEventScenario(a.scenario, api),
   },
+  ...PIXEL_TOOLS,
 ];
 
 export const ALL_TOOLS = [
@@ -117,7 +119,7 @@ export async function handleUnifiedMcp(msg, api = makeApi(resolveConfig())) {
             protocolVersion: SUPPORTED.includes(asked) ? asked : SUPPORTED[0],
             capabilities: { tools: { listChanged: false } },
             serverInfo: { name: 'morgana-dev', version: '1.0.0' },
-            instructions: 'Unified Morgana Engine MCP server: offline authoring, spatial map patching, transactional bundles, art/audio QA, static softlock fuzzing, live admin/time-travel control, and headless bot playtesting.',
+            instructions: 'Unified Morgana Engine MCP server: offline authoring, spatial map patching, transactional bundles, art/audio QA, local RD Flow 64 pixel art generation with an Aseprite hand-off (pixel_*), static softlock fuzzing, live admin/time-travel control, and headless bot playtesting.',
           },
         };
       }
@@ -130,7 +132,9 @@ export async function handleUnifiedMcp(msg, api = makeApi(resolveConfig())) {
         try {
           const offline = OFFLINE_TOOLS.find((t) => t.name === name);
           const out = offline ? await offline.run(args, api) : await runLiveTool(name, args, api);
-          return { id, result: { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }], isError: false } };
+          // A tool may return ready MCP content (text plus images), as the pixel studio does with its contact sheet.
+          const content = out && Array.isArray(out.mcpContent) ? out.mcpContent : [{ type: 'text', text: JSON.stringify(out, null, 2) }];
+          return { id, result: { content, isError: false } };
         } catch (e) {
           return { id, result: { content: [{ type: 'text', text: String(e.message || e) }], isError: true } };
         }

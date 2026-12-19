@@ -112,7 +112,8 @@ Usage:
   node tools/game-dev/cli.mjs balance-sim <game-dir> [--max-level <n>] [--json]
   node tools/game-dev/cli.mjs dialogue-decompile <event.json> [--out <file.dlg>]
   node tools/game-dev/cli.mjs patch-manifest <dir> --out <manifest.json> [--diff <old-manifest.json>]
-  node tools/game-dev/cli.mjs export <game-dir> --out <dir> [--target native|wasm|server-only] [--zip] [--force]`);
+  node tools/game-dev/cli.mjs export <game-dir> --out <dir> [--target native|wasm|server-only] [--zip] [--force]
+  node tools/game-dev/cli.mjs pixel <studio command...>   local RD Flow 64 pixel art (see tools/pixel-studio/README.md)`);
 }
 
 async function main() {
@@ -755,6 +756,14 @@ async function main() {
     const res = await runEventScenario(fsData, api);
     console.log(JSON.stringify(res, null, 2));
     if (!res.ok) process.exit(1);
+    return;
+  }
+
+  if (cmd === 'pixel') {
+    // Local RD Flow 64 pixel art (tools/pixel-studio): every argument after `pixel` goes to the studio unchanged.
+    const { runStudio } = await import('./pixel-studio.mjs');
+    const rest = process.argv.slice(process.argv.indexOf('pixel') + 1);
+    console.log(JSON.stringify(runStudio(rest), null, 2));
     return;
   }
 
