@@ -1685,6 +1685,75 @@ static void testCombatJuiceFeedback() {
     assert(ws.particles.empty());
 }
 
+static void testWorldObjectFarmParticles() {
+    state::WorldState ws;
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_map_snapshot",
+        "mapRefs": [{"id": 1, "revision": 1}],
+        "serverTick": 100,
+        "players": [],
+        "npcs": []
+    })"), 0);
+
+    // Initial load into an empty worldObjects map should not emit particles.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s0", "kind": "soil", "mapId": 1, "tileX": 2, "tileY": 2, "data": {}}]
+    })"), 10);
+    assert(ws.particles.empty());
+
+    // Tilling a new soil plot emits brown dust.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s1", "kind": "soil", "mapId": 1, "tileX": 3, "tileY": 2, "data": {}}]
+    })"), 20);
+    assert(ws.particles.size() == 6);
+    ws.particles.clear();
+
+    // Watering emits sky-blue droplets.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s1", "kind": "soil", "mapId": 1, "tileX": 3, "tileY": 2, "data": {"wateredUntil": "500"}}]
+    })"), 30);
+    assert(ws.particles.size() == 7);
+    ws.particles.clear();
+
+    // Planting a crop emits green sprouts.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s1", "kind": "soil", "mapId": 1, "tileX": 3, "tileY": 2, "data": {"wateredUntil": "500", "crop": "parsnip"}}]
+    })"), 40);
+    assert(ws.particles.size() == 5);
+    ws.particles.clear();
+
+    // Harvesting (clearing crop) emits gold sparkles.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s1", "kind": "soil", "mapId": 1, "tileX": 3, "tileY": 2, "data": {"wateredUntil": "500"}}]
+    })"), 50);
+    assert(ws.particles.size() == 9);
+    ws.particles.clear();
+
+    // Removing a planted crop object also emits gold sparkles.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s1", "kind": "soil", "mapId": 1, "tileX": 3, "tileY": 2, "data": {"crop": "parsnip"}}]
+    })"), 60);
+    ws.particles.clear();
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "removedIds": ["s1"]
+    })"), 70);
+    assert(ws.particles.size() == 9);
+}
+
 static void testGamepadProfile() {
     const auto xbox = core::glyphLabelsFor(core::GlyphFamily::XBOX);
     const auto ps = core::glyphLabelsFor(core::GlyphFamily::PLAYSTATION);
@@ -2870,6 +2939,7 @@ int main() {
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();
+    testWorldObjectFarmParticles();
     testGamepadProfile();
     testClientSettingsRoundTrip();
     testMapLightsParsing();

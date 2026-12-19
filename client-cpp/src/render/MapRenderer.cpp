@@ -2582,11 +2582,18 @@ void MapRenderer::renderFlat(
             bool drawn = false;
             if (extras.objectSprites) {
                 const auto look = extras.objectSprites->lookOf(wo, extras.worldTick);
-                const SDL_FRect dst{wx, wy, wsz, wsz};
+                const SDL_FRect baseDst{wx, wy, wsz, wsz};
                 for (size_t li = 0; li < look.layers.size(); ++li) {
                     SDL_FRect src{};
                     SDL_Texture* tex = tileSource(look.layers[li], ts, nowMs, src);
                     if (!tex) continue;
+                    SDL_FRect dst = baseDst;
+                    if (li > 0 && !extras.reducedMotion) {
+                        const float amp = (look.ready ? 1.5f : 1.15f) * scale;
+                        dst.x += std::sin(static_cast<float>(nowMs) * 0.0028f +
+                                          static_cast<float>(wo.tileX) * 0.9f +
+                                          static_cast<float>(wo.tileY) * 0.6f) * amp;
+                    }
                     const bool tint = li == 0 && look.watered;
                     if (tint) SDL_SetTextureColorMod(tex, 150, 128, 112);
                     SDL_RenderTexture(renderer, tex, &src, &dst);

@@ -2,6 +2,9 @@
 
 ## 2026-12-19
 
+* **Feature** - **Tactile farming particles & gentle crop breeze sway** (`client-cpp`):
+  * Added particle bursts in `WorldState.cpp` when `WorldObjectsUpdatedPacket` updates an already-populated map: dust on new `soil` till, water droplets on `wateredUntil` change, leaf sprouts when `crop` is planted, and gold sparkles when `crop` is harvested or removed.
+  * Added subtle horizontal crop breeze sway in `MapRenderer.cpp` on overlaid crop layers (`li > 0`, slightly livelier when `look.ready`, disabled when `reducedMotion`). Tests: `morgana_core_tests` (`testWorldObjectFarmParticles`).
 * **Fix** - **Toast deduplication, ground target tile cursor, HUD overlap fixes & tilted NPC tap picking** (`client-cpp`):
   * Deduplicated identical active toasts in `WorldState.cpp` (refreshing timer instead of stacking 3 duplicate banners).
   * Added `RenderWorldExtras.showTileCursor` / `cursorTileX` / `cursorTileY` / `cursorTone` (`0` green, `1` blue, `2` gold, `3` coral) and `MapRenderer::worldToScreen`, drawing a pulsing ground-plane cursor in both flat and tilted+yawed cameras.
