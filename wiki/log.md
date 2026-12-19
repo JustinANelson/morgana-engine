@@ -2,6 +2,10 @@
 
 ## 2026-12-18
 
+* **Improve** - **Gamepad support for plugin windows, custom HUD buttons, and right-stick camera** (`client-cpp`):
+  * Added D-Pad/South/East/Start navigation and gold focus border highlighting for `activePluginWindow` buttons (including custom layouts).
+  * Bound `LT + D-Pad` (`Up`/`Right`/`Down`/`Left`) to the first 4 visible, keybound, non-menu custom HUD buttons (`visibleKeyboundHudButtons()`) and showed their labels in the cross-hotbar prompt strip.
+  * Guarded D-Pad movement while `RT`/`LT` modifiers, chat, text inputs, or plugin windows are active, and added right-stick (`RIGHTX`) yaw rotation for tilted cameras.
 * **Feature** - **Standalone server `.bat` launchers in `game-dev` creation wizard** (`tools/game-dev`):
   * Added `[switch]$Gui` (`--gui`) support to generated `play.ps1` and generated `start-server-gui.bat` / `start-server.bat` (CRLF) in `tools/game-dev/create.mjs` so newly created games can run their dedicated server independently in its own Windows console with or without the desktop GUI. Tests: `tools/game-dev/test/game-dev.test.mjs`.
 * **Feature** - **Expanded Server GUI (`--gui`) account, character, and moderation controls** (`server-persistence`, `server-app`):
