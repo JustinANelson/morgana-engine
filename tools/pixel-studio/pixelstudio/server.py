@@ -6,6 +6,9 @@ lock, so they never fight over VRAM, and caption features are shared through the
     GET  /health    {"ready": bool, "placement", "load_s", "queue"}
     POST /draw      a request (see studio.draw_run) -> the run meta
     POST /upscale   a request (see studio.upscale_run) -> the run meta
+    POST /turnaround a request (see turnaround.turnaround_run) -> the run meta
+    POST /tile      a request (see tiles.tile_run) -> the run meta
+    POST /extend    a request (see tiles.extend_run) -> the run meta
     POST /shutdown
 """
 
@@ -85,13 +88,16 @@ def serve(port: int = DEFAULT_PORT, runs: Optional[Path] = None, text_device: st
                 self._send(200, {"ok": True})
                 threading.Thread(target=httpd.shutdown, daemon=True).start()
                 return
-            if self.path not in ("/draw", "/upscale"):
+            if self.path not in ("/draw", "/upscale", "/turnaround", "/tile", "/extend"):
                 return self._send(404, {"error": "not found"})
             state.ready.wait()
             if state.engine is None:
                 return self._send(503, {"error": state.error or "engine not loaded"})
             from .studio import draw_run, upscale_run
-            job = draw_run if self.path == "/draw" else upscale_run
+            from .tiles import extend_run, tile_run
+            from .turnaround import turnaround_run
+            job = {"/draw": draw_run, "/upscale": upscale_run, "/turnaround": turnaround_run,
+                   "/tile": tile_run, "/extend": extend_run}[self.path]
             state.waiting += 1
             try:
                 with state.lock:

@@ -62,21 +62,56 @@ a hex list, `game` (the `palette` of the game's `art-bible.json`, the same file 
 * `studio.ps1 aseprite review <name/NNN>`: a run's candidates as frames with tags, on the run's palette.
 * Finished `.aseprite` files go into the game with `node tools/game-dev/cli.mjs aseprite-sync`.
 
+## Characters: turnarounds and walk cycles
+
+RD Flow 64 has no reference-image input, but it draws a whole 64 x 64 picture at once, so a known view goes in the
+left half and the new one is inpainted in the right half, captioned as "two views of the same character side by
+side". The model copies hair, clothes, colours, height and feet from its neighbour.
+
+1. Draw an anchor: a caption for "a front view and a side view of the same <character> stand side by side ... each
+   one small, about two thirds of the height of the frame, standing at the bottom of the frame" gives two matching
+   figures about 44-48 px tall (sized for 32 x 48 cells). Pick a candidate whose left figure faces the viewer.
+2. `studio.ps1 --human turnaround --name hero --anchor hero_pair/001#4 --anchor-right --subject "young adventurer"
+   --look-file look.txt --game games/roguelike`. `look.txt` holds the sentences describing the character (repeated in
+   every caption); `--anchor-right` keeps the anchor's right figure as the right-facing view.
+3. It draws the back (and side) views beside the front view, and walk strides by redrawing only the legs of each idle
+   frame (the kept upper body stops the model turning walkers side-on). Candidates are ranked by the usual checks
+   plus colour identity, height and feet against the anchor; strides are put on the idle frame's exact colours.
+   Left is the mirror of right.
+4. Out come `sheet_engine.png` in the game's `sprites` layout (rows down, left, right, up; columns per
+   `stateFrames`, states other than idle and walk filled with idle frames and reported as placeholders), a 4x preview,
+   `walk.gif`, and every step's candidates. `pick hero/001#0 --to games/<id>/assets/sprites/<n>.png --game
+   games/<id>` installs it with provenance. Attack, cast and the other states are still hand work (or spritekiln).
+
+## Map tiles and wide scenes
+
+* `tile --name grass --caption-file cap.txt`: 64 x 64 textures made seamless by a seam pass (roll by half, inpaint
+  the cross where the edges meet, roll back). `seam_after` is a z-score of the join against the texture's own lines
+  (below 2.5 cannot be seen). Finish with `pick grass#2 --to ... --colours 5 --cells 32`: few colours read as clean
+  ground, and `--cells 32` writes the texture's 2 x 2 grid tiles as one strip.
+* `extend --name hills --caption-file cap.txt --width 256 --wrap`: a scene of any width at the model's own quality,
+  32 columns at a time beside the last 32, then a band redrawn across every join; `--wrap` joins the ends for a
+  repeating parallax layer. Captions should say the landscape continues past both sides and keep the horizon level.
+
 ## Commands
 
 `studio.ps1 <command>` (or `node tools/game-dev/cli.mjs pixel <command>`): `serve`, `status`, `stop`,
-`caption-guide`, `caption-check`, `draw`, `refine`, `upscale`, `pick`, `score`, `sheet`, `palette list|show|export`,
-`aseprite review|sketch`. Output is JSON (`--human` for a summary). Without a running daemon, `draw` loads the model
-in-process (about a minute).
+`caption-guide`, `caption-check`, `draw`, `refine`, `turnaround`, `tile`, `extend`, `upscale`, `pick`, `score`,
+`sheet`, `palette list|show|export`, `aseprite review|sketch`. Output is JSON (`--human` for a summary). Without a
+running daemon, the drawing commands load the model in-process (about a minute). MCP: `pixel_draw`, `pixel_refine`,
+`pixel_turnaround`, `pixel_tile`, `pixel_extend`, `pixel_pick`, `pixel_score`, `pixel_aseprite`, `pixel_status`,
+`pixel_caption_guide`.
 
 ## What it is good at, and what it is not
 
-* **Good:** items and icons, monsters and characters as single images, props, small buildings, portraits and small
-  scenes (`--opaque`), at 64 x 64 or smaller; sketch-to-finished-art; local edits; palette-locked sets.
+* **Good:** items and icons, monsters and characters, props, small buildings, portraits and small scenes
+  (`--opaque`) at 64 x 64 or smaller; four-direction character sheets with walk cycles; seamless ground textures;
+  wide backgrounds; sketch-to-finished-art; local edits; palette-locked sets.
 * **Experimental: `upscale`** (2-4x, up to 256 px): enlarge, then redraw in overlapping 64 x 64 windows on the
-  source's palette. It adds texture at the new size but also stray marks; review it closely.
-* **Not yet:** true direction turnarounds and animation. img2img keeps identity but turns a figure only part way.
-  Animated 23 x 4 character sheets go through `artgen/spritekiln` (SpriteKiln -> Aseprite -> sheet).
+  source's palette. It adds texture at the new size but also stray marks; review it closely. For width, prefer
+  `extend`.
+* **Not yet:** attack, cast and other action frames (filled with idle frames), and figures taller than 64 px.
+  Busy textures (grass) need `--colours 4-6` to read cleanly; regular grids (brick) may lose alignment at the seam.
 * **Text and lettering** are beyond the model.
 
 ## Tests

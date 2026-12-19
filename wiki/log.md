@@ -2,6 +2,10 @@
 
 ## 2026-12-19
 
+* **Feature** - **Pixel studio: character turnarounds with walk cycles, seamless tiles and wide scenes** (`tools/pixel-studio`, `tools/game-dev`):
+  * Added `turnaround` (`turnaround.py`, MCP `pixel_turnaround`): four-direction idle and walk sheets from one anchor by context inpainting (new view inpainted beside the known one; strides redraw only the legs), ranked by colour identity, height and feet against the anchor, written in the game's `sprites` layout with `walk.gif`. Checked in the C++ client against the roguelike's 32 x 48 profile.
+  * Added `tile` (seam pass by rolling and inpainting the joins; seam z-score) with `pick --cells`, and `extend` (scenes of any width with join repair and `--wrap`), MCP `pixel_tile` and `pixel_extend`. Roadmap G5 and G7 notes updated; [pixel studio](/architecture/pixel_studio.md).
+
 * **Feature** - **High-priority AI-assisted engine roadmap batch: G1 (`render_view`), M1 (named map regions), E2 (self switches & event scopes), E1 (extended event triggers), E7 (`event_trace`), and E8 (`scenario` tests)** (`core-domain`, `shared-protocol`, `script-luak`, `server-app`, `client-cpp`, `tools/game-dev`, `tools/morgana-ctl`):
   * Added `MapRegion` / `MapDefinition.regions` with bounds/uniqueness validation, wire mirroring (`PackedMap`, `MapData.hpp/.cpp`), `AdminMapDetail.regions`, and Lua `world.regions_at` / `world.in_region` (documented in `docs/API_REFERENCE.md`).
   * Added `EventScope { PLAYER, MAP, PARTY }`, `EventCommand.SetSelfSwitch` / `SetSelfVariable`, self-switch/variable conditions, and extended `EventTriggerType` (`REGION_ENTER`, `REGION_LEAVE`, `PARALLEL`, `TIMER`, `ITEM_USED`, `NPC_KILLED`, `QUEST_STATE_CHANGED`, `WORLD_FLAG_CHANGED`, `CLOCK_PHASE`) with `fireRegionEvents`, `tickExtendedMapEvents`, and `fireTriggerEvents`.

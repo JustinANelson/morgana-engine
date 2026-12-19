@@ -8,6 +8,13 @@
     refine  --name N --from <name/NNN#i | image.png | sketch.aseprite> --caption-file F [--strength 0.6] [--mask M]
     upscale --name N --from <ref|png> --caption-file F [--factor 2] [--strength 0.4] [--n 2]
             larger than 64: enlarge, then redraw in overlapping 64 x 64 windows on the source's palette
+    turnaround --name N --anchor <ref|png> --subject "young knight" --look-file F [--anchor-right] [--no-walk]
+            [--game G] [--cell 32x48] [--n 8]: back, side and walk views drawn beside the anchor's front view
+            (its left half), packed into an engine sheet (rows down, left, right, up)
+    tile    --name N --caption-file F [--n 4] [--band 6] [--palette P]: seamless 64 x 64 textures (seam pass by
+            inpainting the rolled joins); pick one with --cells 32 for a strip of 2 x 2 grid tiles
+    extend  --name N --caption-file F --width 256 [--from <ref|png>] [--wrap] [--n 4]: a scene wider than 64,
+            32 columns at a time beside the last 32 (backgrounds, parallax layers; --wrap joins the ends)
     pick    <name/NNN#i> --to <png> [--size WxH] [--anchor bottom] [--palette P] [--outline auto|#hex]
             [--downscale 2] [--game G]
     score   <png...> [--target WxH] [--palette P]
@@ -34,6 +41,16 @@ from .server import DEFAULT_PORT
 
 
 def _out(obj, human=False):
+    if human and isinstance(obj, dict) and obj.get("kind") == "turnaround":
+        print(f"{obj['ref']}: turnaround, engine sheet {obj['engine_sheet']}")
+        print(f"  preview {obj['sheet']}")
+        for step, s in obj["steps"].items():
+            best = s["candidates"][0]
+            print(f"  {step:11s} chosen {s['chosen']} total {best['total']} identity {best.get('identity')} "
+                  f"height {best.get('height_diff')} feet {best.get('baseline_diff')} flags {best['flags']}")
+        if obj.get("placeholder_states"):
+            print(f"  idle frames stand in for: {', '.join(obj['placeholder_states'])}")
+        return
     if human and isinstance(obj, dict) and "candidates" in obj:
         print(f"{obj['ref']}: {len(obj['candidates'])} candidates, best first {obj['best']}")
         print(f"  sheet  {obj['sheet']}")
@@ -109,7 +126,10 @@ def _execute(req, a, kind="draw"):
         return _post(a.port, f"/{kind}", req)
     print("no studio daemon: loading RD Flow 64 in this process (start `serve` to keep it loaded)", file=sys.stderr)
     from .engine import Engine
-    job = studio.draw_run if kind == "draw" else studio.upscale_run
+    from .tiles import extend_run, tile_run
+    from .turnaround import turnaround_run
+    job = {"draw": studio.draw_run, "upscale": studio.upscale_run, "turnaround": turnaround_run,
+           "tile": tile_run, "extend": extend_run}[kind]
     return job(Engine(paths.cache_dir()), req)
 
 
@@ -206,6 +226,44 @@ def main(argv=None):
     up.add_argument("--target")
     up.add_argument("--opaque", action="store_true")
 
+    ti = sub.add_parser("tile")
+    ti.add_argument("--name", required=True)
+    ti.add_argument("--caption")
+    ti.add_argument("--caption-file")
+    ti.add_argument("--n", type=int, default=4)
+    ti.add_argument("--seed", type=int)
+    ti.add_argument("--band", type=int, default=6)
+    ti.add_argument("--palette")
+    ti.add_argument("--game")
+
+    ex = sub.add_parser("extend")
+    ex.add_argument("--name", required=True)
+    ex.add_argument("--caption")
+    ex.add_argument("--caption-file")
+    ex.add_argument("--width", type=int, default=256)
+    ex.add_argument("--from", dest="source")
+    ex.add_argument("--wrap", action="store_true")
+    ex.add_argument("--n", type=int, default=4)
+    ex.add_argument("--seed", type=int)
+    ex.add_argument("--palette")
+    ex.add_argument("--game")
+    ex.add_argument("--transparent", action="store_true", help="a layer with see-through sky")
+
+    tu = sub.add_parser("turnaround")
+    tu.add_argument("--name", required=True)
+    tu.add_argument("--anchor", required=True, help="ref or 64 x 64 PNG with the front view in its left half")
+    tu.add_argument("--subject", required=True, help='short noun phrase, e.g. "young adventurer"')
+    tu.add_argument("--look", help="sentences describing hair, face, clothes, colours and gear")
+    tu.add_argument("--look-file")
+    tu.add_argument("--style", help="the closing style sentence (outline, shading, palette)")
+    tu.add_argument("--anchor-right", action="store_true", help="the anchor's right half is the right-facing view")
+    tu.add_argument("--no-walk", action="store_true")
+    tu.add_argument("--n", type=int, default=8)
+    tu.add_argument("--seed", type=int)
+    tu.add_argument("--palette")
+    tu.add_argument("--game", help="read the cell size and stateFrames from this game's sprites profile")
+    tu.add_argument("--cell", help="WxH (default: the game's, else 32x64)")
+
     pk = sub.add_parser("pick")
     pk.add_argument("ref")
     pk.add_argument("--to", required=True)
@@ -218,6 +276,7 @@ def main(argv=None):
     pk.add_argument("--colours", type=int, help="reduce to at most this many colours (k-means in OKLab)")
     pk.add_argument("--downscale", type=int, default=1)
     pk.add_argument("--no-clean", action="store_true")
+    pk.add_argument("--cells", type=int, help="cut a seamless texture into N x N grid tiles, as one strip")
 
     sc = sub.add_parser("score")
     sc.add_argument("files", nargs="+")
@@ -289,9 +348,23 @@ def main(argv=None):
                "n": a.n, "seed": a.seed, "palette": a.palette, "game": a.game, "transparent": not a.opaque,
                "target": list(_size(a.target)) if a.target else None}
         return _out(_execute({k: v for k, v in req.items() if v is not None}, a, "upscale"), a.human)
+    if a.cmd == "extend":
+        req = {"name": a.name, "caption": _caption(a), "width": a.width, "from": a.source, "wrap": a.wrap, "n": a.n,
+               "seed": a.seed, "palette": a.palette, "game": a.game, "transparent": a.transparent}
+        return _out(_execute({k: v for k, v in req.items() if v is not None}, a, "extend"), a.human)
+    if a.cmd == "tile":
+        req = {"name": a.name, "caption": _caption(a), "n": a.n, "seed": a.seed, "band": a.band,
+               "palette": a.palette, "game": a.game}
+        return _out(_execute({k: v for k, v in req.items() if v is not None}, a, "tile"), a.human)
+    if a.cmd == "turnaround":
+        look = a.look or (Path(a.look_file).read_text(encoding="utf-8") if a.look_file else None)
+        req = {"name": a.name, "anchor": a.anchor, "subject": a.subject, "look": look, "style": a.style,
+               "anchor_right": "right" if a.anchor_right else None, "walk": not a.no_walk, "n": a.n, "seed": a.seed,
+               "palette": a.palette, "game": a.game, "cell": list(_size(a.cell)) if a.cell else None}
+        return _out(_execute({k: v for k, v in req.items() if v is not None}, a, "turnaround"), a.human)
     if a.cmd == "pick":
         pal = palettes.resolve(a.palette, a.game) if a.palette else None
-        return _out(studio.pick(a.ref, a.to, game=a.game, size=_size(a.size), anchor=a.anchor, margin=a.margin,
+        return _out(studio.pick(a.ref, a.to, game=a.game, cells=a.cells, size=_size(a.size), anchor=a.anchor, margin=a.margin,
                                 palette=pal, colours=a.colours, outline=a.outline, clean=not a.no_clean,
                                 downscale=a.downscale))
     if a.cmd == "score":

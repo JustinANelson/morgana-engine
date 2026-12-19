@@ -3,8 +3,8 @@ type: Module
 title: "Tool: Pixel Studio (local RD Flow 64 + Aseprite)"
 description: "Creator tool that draws, edits, scores and finishes 64 x 64 pixel art locally with RD Flow 64 and Aseprite, driven by agents through pixel_* MCP tools."
 tags: [tooling, assets, art, llm, mcp, aseprite]
-code: ["tools/pixel-studio/pixelstudio/engine.py", "tools/pixel-studio/pixelstudio/rdedit.py", "tools/pixel-studio/pixelstudio/studio.py", "tools/pixel-studio/pixelstudio/score.py", "tools/pixel-studio/pixelstudio/aseprite.py", "tools/pixel-studio/lua/studio.lua", "tools/game-dev/pixel-studio.mjs"]
-symbols: ["sample_edit", "Engine", "draw_run", "upscale_run", "pick", "measure", "PIXEL_TOOLS"]
+code: ["tools/pixel-studio/pixelstudio/engine.py", "tools/pixel-studio/pixelstudio/rdedit.py", "tools/pixel-studio/pixelstudio/studio.py", "tools/pixel-studio/pixelstudio/turnaround.py", "tools/pixel-studio/pixelstudio/tiles.py", "tools/pixel-studio/pixelstudio/score.py", "tools/pixel-studio/pixelstudio/aseprite.py", "tools/pixel-studio/lua/studio.lua", "tools/game-dev/pixel-studio.mjs"]
+symbols: ["sample_edit", "Engine", "draw_run", "upscale_run", "turnaround_run", "tile_run", "extend_run", "pick", "measure", "PIXEL_TOOLS"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-19T22:00:00Z }
 stale_after: 2027-06-19T00:00:00Z
 ---
@@ -28,8 +28,10 @@ smaller, one package, tests for everything that runs without the model.
 | `studio` | Runs (`build/pixel-studio/runs/<name>/<NNN>/`, never overwritten: candidates, 8x previews, numbered `sheet.png`, `index.html`, `meta.json` with caption, seeds, settings and source), refs `name/NNN#i`, `pick` (finish and record provenance) and the experimental tiled `upscale`. |
 | `score.measure` | Objective checks per candidate: cut off, off centre, tiny, fragmented, orphan-pixel ratio, colour budget (about sqrt(area) colours), weak outline, semi-transparency, fit to a target size, palette drift. Taste stays with the agent or person looking at the sheet. |
 | `ops`, `palettes` | Exact-colour finishing (hard alpha, trim and place without scaling, mode downscale, OKLab remap, weighted k-means colour reduction that keeps small accents, orphan clean-up, selective outline) and palettes (presets, `.gpl`/`.hex`/`.pal`/`.txt`/`.json`, a game's `art-bible.json`, `ref:<image>:K`). |
+| `turnaround` | Four-direction character sheets with walk cycles by **context inpainting**: the known view sits in the left half, the new view is inpainted in the right half under a "two views of the same character side by side" caption, so the model copies the character. Walk strides redraw only the legs of each idle frame (a kept upper body stops the model turning walkers side-on) and are put on the idle frame's exact colours; left is mirrored. Candidates are ranked by checks plus colour identity, height and feet against the anchor. Writes a sheet in the game's `sprites` layout (other states filled with idle, reported), a preview and `walk.gif`. |
+| `tiles` | `tile_run`: seamless textures (roll by half, inpaint the joins, roll back; seam z-score against the texture's own lines) and `cells` for grid tiles. `extend_run`: scenes of any width, 32 columns at a time beside the last 32, then a band redrawn across every join, optionally wrapping (parallax layers). |
 | `aseprite` + `lua/studio.lua` | Headless Aseprite: a run as one file (frame and tag per candidate), a sketch template (`sketch` + `mask` layers), extraction of the sketch and mask, and results written back as `rd ...` layers in `<file>.rd.aseprite`. |
-| `tools/game-dev/pixel-studio.mjs` | `PIXEL_TOOLS` in the unified `morgana-dev` MCP server (`pixel_status`, `pixel_caption_guide`, `pixel_draw`, `pixel_refine`, `pixel_pick`, `pixel_score`, `pixel_aseprite`) and `cli.mjs pixel ...`. Draw and refine return the contact sheet as MCP image content, so the agent sees what it made. |
+| `tools/game-dev/pixel-studio.mjs` | `PIXEL_TOOLS` in the unified `morgana-dev` MCP server (`pixel_status`, `pixel_caption_guide`, `pixel_draw`, `pixel_refine`, `pixel_turnaround`, `pixel_tile`, `pixel_extend`, `pixel_pick`, `pixel_score`, `pixel_aseprite`) and `cli.mjs pixel ...`. Draw and refine return the contact sheet as MCP image content, so the agent sees what it made. |
 
 ## The agent writes the caption
 RD Flow 64 was trained on long plain descriptions (120-200 words, fixed order). `caption-guide` returns Retro
@@ -44,12 +46,15 @@ shape, inpainting changes only the mask, and flat Aseprite block-outs become fin
 
 ## Limits
 * 64 x 64 is the model's native size. `upscale` (tiled, up to 256 px) adds texture but also stray marks: experimental.
-* img2img variants keep identity but turn a figure only part way: no true turnarounds or animation yet. Animated
-  23 x 4 character sheets go through `artgen/spritekiln`. See roadmap G7.
+* Turnarounds cover idle and walk in four directions (checked in the C++ client with a Lanternfall-sized 32 x 48
+  profile); attack, cast and other action frames are filled with idle frames and still need hand work or
+  `artgen/spritekiln`. Figures are at most 64 px tall. See roadmap G7.
+* Seamless textures: busy ones (grass) want `pick --colours 4-6`; regular grids (brick) can lose alignment across
+  the seam band. Wide scenes via `extend` are full quality; `upscale` (taller and wider) stays experimental.
 * **Licence**: the weights are non-commercial (never ship or call the model from a game); the images belong to the
   creator, may be sold in games, and must not be used to train models. `pick` writes that into the game's
   `art-provenance.json` (roadmap G9), a file only this tool writes.
 
 Tests: `tools/pixel-studio/tests/test_pixelkit.py` (palettes, reduction, finishing, scoring, runs and refs, pick and
-provenance, the Aseprite round trip with a painted mask when Aseprite is found) and
+provenance, turnaround layout and identity, seam passes and scene extension through a fake engine, the Aseprite round trip with a painted mask when Aseprite is found) and
 `tools/game-dev/test/pixel-studio.test.mjs` (MCP listing, schemas, image content, the not-set-up error).

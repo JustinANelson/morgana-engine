@@ -115,11 +115,56 @@ export const PIXEL_TOOLS = [
         size: s('string', 'Canvas WxH, e.g. 32x32 or 32x48.'), anchor: s('string', 'bottom (default, feet on the floor), center or top.'),
         palette: GEN_PROPS.palette, game: GEN_PROPS.game, outline: s('string', '"auto" for a darkened selective outline, or a hex colour.'),
         downscale: s('number', 'Integer shrink (2 halves it) keeping exact colours.'),
-        colours: s('number', 'Reduce to at most this many colours (merges near-duplicate shades; 12-16 suits a 32px icon).'),
+        colours: s('number', 'Reduce to at most this many colours (merges near-duplicate shades; 12-16 suits a 32px icon, 4-6 a ground texture).'),
+        cells: s('number', 'For a pixel_tile texture: cut it into N x N grid tiles written as one strip (32 gives the 2 x 2 tiles of a 64 px texture).'),
       },
       required: ['ref', 'to'],
     },
-    run: async (a) => runStudio(['pick', a.ref, '--to', a.to, ...['size', 'anchor', 'palette', 'game', 'outline', 'downscale', 'colours'].flatMap((k) => (a[k] !== undefined && a[k] !== null && a[k] !== '' ? [`--${k}`, a[k]] : []))]),
+    run: async (a) => runStudio(['pick', a.ref, '--to', a.to, ...['size', 'anchor', 'palette', 'game', 'outline', 'downscale', 'colours', 'cells'].flatMap((k) => (a[k] !== undefined && a[k] !== null && a[k] !== '' ? [`--${k}`, a[k]] : []))]),
+  },
+  {
+    name: 'pixel_turnaround',
+    description: 'Turn one character into a full direction sheet with walk cycles. The anchor (a candidate whose left half is the front view, e.g. from a pixel_draw caption asking for "a front view and a side view of the same ... side by side, each about two thirds of the frame height") is kept; back and right-facing views are drawn beside it by inpainting, walk strides redraw only the legs, left is mirrored. Candidates are ranked by checks plus colour identity, height and feet against the anchor. Writes an engine-layout sheet (rows down, left, right, up; columns from the game\'s sprites.stateFrames, undrawn states filled with idle) and a walk.gif; returns the preview image. Pick the sheet with pixel_pick ref "<name>/NNN#0".',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: GEN_PROPS.name, anchor: s('string', 'Candidate ref or 64 x 64 PNG with the front view in its left half.'),
+        subject: s('string', 'Short noun phrase used in every caption, e.g. "young adventurer".'),
+        look: s('string', 'Two to four sentences on hair, face, clothes, colours and gear, repeated in every caption so every view matches.'),
+        style: s('string', 'Closing style sentence: outline, shading, light, palette.'),
+        anchorRight: s('boolean', 'The anchor\'s right half already shows the right-facing side view (skips drawing it).'),
+        walk: s('boolean', 'Draw walk cycles (default true).'),
+        n: GEN_PROPS.n, seed: GEN_PROPS.seed, palette: GEN_PROPS.palette,
+        game: s('string', 'Game folder: cell size and stateFrames come from its sprites profile.'),
+        cell: s('string', 'Cell WxH (default the game\'s, else 32x64).'),
+      },
+      required: ['name', 'anchor', 'subject', 'look'],
+    },
+    run: async (a) => {
+      const args = ['turnaround', '--name', a.name, '--anchor', a.anchor, '--subject', a.subject, '--look-file', captionFile(a.look)];
+      if (a.style) args.push('--style', a.style);
+      if (a.anchorRight) args.push('--anchor-right');
+      if (a.walk === false) args.push('--no-walk');
+      for (const k of ['n', 'seed', 'palette', 'game', 'cell']) if (a[k] !== undefined && a[k] !== null && a[k] !== '') args.push(`--${k}`, a[k]);
+      const meta = runStudio(args);
+      const summary = { ref: meta.ref, sheet: `${meta.ref}#0`, engineSheet: meta.engine_sheet, dir: meta.dir, placeholderStates: meta.placeholder_states, steps: Object.fromEntries(Object.entries(meta.steps).map(([k, v]) => [k, { chosen: v.chosen, best: v.candidates[0] }])) };
+      const content = [{ type: 'text', text: JSON.stringify(summary, null, 2) }];
+      const img = meta.dir && path.join(meta.dir, 'sheet_engine_x4.png');
+      if (img && fs.existsSync(img)) content.push({ type: 'image', mimeType: 'image/png', data: fs.readFileSync(img).toString('base64') });
+      return { mcpContent: content };
+    },
+  },
+  {
+    name: 'pixel_tile',
+    description: 'Seamless 64 x 64 ground or wall textures for map tiles: draws candidates, then a seam pass (roll by half, inpaint the joins, roll back) so each repeats without a visible join; seam_after is a z-score of the join against the texture\'s own lines (below 2.5 = invisible). The returned sheet shows each candidate tiled 2 x 2. Finish with pixel_pick colours 4-6 and cells 32 for a strip of grid tiles. Caption: material, pattern, colours, "filling the whole frame edge to edge with no border, seen from directly above, the same density everywhere".',
+    inputSchema: { type: 'object', properties: { name: GEN_PROPS.name, caption: GEN_PROPS.caption, n: s('number', 'Candidates (default 4).'), seed: GEN_PROPS.seed, palette: GEN_PROPS.palette, game: GEN_PROPS.game, band: s('number', 'Half-width of the redrawn join band (default 6).') }, required: ['name', 'caption'] },
+    run: async (a) => withSheet(runStudio(['tile', '--name', a.name, '--caption-file', captionFile(a.caption), ...['n', 'seed', 'palette', 'game', 'band'].flatMap((k) => (a[k] !== undefined && a[k] !== null && a[k] !== '' ? [`--${k}`, a[k]] : []))])),
+  },
+  {
+    name: 'pixel_extend',
+    description: 'A scene wider than 64 px at full quality (backgrounds, parallax layers, banners): starts from a drawn or given 64 x 64 scene, draws 32 new columns at a time beside the last 32, then redraws a band across every join; wrap also joins the two ends for a repeating layer. joins and wrap_error are z-scores (below 2.5 = invisible). Caption: the scene as a wide landscape "continuing past both sides of the frame", horizon at the same height throughout, no single centred subject.',
+    inputSchema: { type: 'object', properties: { name: GEN_PROPS.name, caption: GEN_PROPS.caption, width: s('number', 'Width in px, a multiple of 32 from 96 to 2048 (default 256).'), from: s('string', 'Optional candidate ref or 64 x 64 PNG to start from.'), wrap: s('boolean', 'Make the right end continue into the left end.'), transparent: s('boolean', 'Keep see-through sky (a foreground parallax layer).'), n: s('number', 'Candidates per step (default 4); the smoothest join wins.'), seed: GEN_PROPS.seed, palette: GEN_PROPS.palette, game: GEN_PROPS.game }, required: ['name', 'caption'] },
+    run: async (a) => withSheet(runStudio(['extend', '--name', a.name, '--caption-file', captionFile(a.caption), ...(a.wrap ? ['--wrap'] : []), ...(a.transparent ? ['--transparent'] : []), ...['width', 'from', 'n', 'seed', 'palette', 'game'].flatMap((k) => (a[k] !== undefined && a[k] !== null && a[k] !== '' ? [`--${k}`, a[k]] : []))])),
   },
   {
     name: 'pixel_score',

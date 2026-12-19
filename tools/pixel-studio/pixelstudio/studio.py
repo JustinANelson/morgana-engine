@@ -253,17 +253,21 @@ def finish(img: np.ndarray, *, size: Optional[tuple[int, int]] = None, anchor: s
     return out
 
 
-def pick(ref: str, dest: str, *, root: Optional[Path] = None, game: Optional[str] = None, **finish_kw) -> dict:
+def pick(ref: str, dest: str, *, root: Optional[Path] = None, game: Optional[str] = None, cells: Optional[int] = None,
+         **finish_kw) -> dict:
     """Finish candidate `ref` and write it to `dest`. Inside a game folder the pick is recorded in that game's
     art-provenance.json (a file only this tool writes), keyed by the asset's path in the game."""
     src, meta = resolve_ref(ref, root)
     out = finish(ops.load(src), **finish_kw)
+    if cells:
+        from .tiles import cells as _cells
+        out = _cells(out, cells)
     d = ops.save(out, dest)
     rec = {"asset": str(d), "from": ref, "model": meta.get("model"), "caption": meta.get("caption"),
            "settings": meta.get("settings"), "picked": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
            "finish": {k: (list(v) if isinstance(v, tuple) else (palettes.to_hex(v) if isinstance(v, np.ndarray) else v))
                       for k, v in finish_kw.items()},
-           "size": [int(out.shape[1]), int(out.shape[0])], "licence": "RD Flow 64 output: owned by the user; "
+           "size": [int(out.shape[1]), int(out.shape[0])], "cells": cells, "licence": "RD Flow 64 output: owned by the user; "
            "the model itself is non-commercial and outputs must not be used to train models"}
     if game:
         g = Path(game).resolve()

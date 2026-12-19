@@ -218,5 +218,166 @@ class AsepriteTests(unittest.TestCase):
             np.testing.assert_array_equal(img2, img, "rd layers are not part of the sketch")
 
 
+class FakeEngine:
+    """Stands in for RD Flow: with a mask, copies the left half into the masked area (a perfect 'same character');
+    without a source, draws a figure or a texture. Records the captions it was asked for."""
+
+    def __init__(self):
+        self.captions = []
+
+    def draw(self, caption, *, n=4, seed=None, transparent=True, palette=None, steps=16, guidance=4.0, source=None,
+             strength=1.0, mask=None):
+        from PIL import Image
+        self.captions.append(caption)
+        seed = 0 if seed is None else seed
+        out = []
+        for i in range(n):
+            if source is not None:
+                a = np.asarray(source, np.uint8).copy()
+                m = np.asarray(mask, np.uint8) >= 128 if mask is not None else np.ones((64, 64), bool)
+                if m[:, :32].any():   # a seam band: fill with a flat colour
+                    a[m] = (90, 140, 60, 255)
+                else:
+                    left = a[:, :32]
+                    a[:, 32:][m[:, 32:]] = left[m[:, 32:]]
+                    if i % 2:         # every other candidate: legs moved one pixel
+                        a[50:, 33:] = a[50:, 32:63].copy()
+            elif transparent:
+                a = np.zeros((64, 64, 4), np.uint8)
+                a[10:54, 6:26] = (200, 60, 40, 255)
+                a[10:54, 38:58] = (200, 60, 40, 255)
+            else:
+                rng = np.random.default_rng(seed + i)
+                a = np.full((64, 64, 4), 255, np.uint8)
+                a[..., :3] = rng.integers(60, 160, (64, 64, 3))
+            out.append(Image.fromarray(a, "RGBA"))
+        return out, {"seeds": [seed + i for i in range(n)], "draw_s": 0.0, "prompt_s": 0.0, "model": "fake",
+                     "caption_cache": "memory", "steps": steps, "guidance": guidance, "strength": strength,
+                     "inpaint": mask is not None, "transparent": transparent}
+
+
+LOOK = ("The knight wears a red tabard over grey chain mail, a round steel helmet, brown leather boots and carries a "
+        "small wooden shield on the left arm.")
+
+
+class TurnaroundTests(unittest.TestCase):
+    def test_caption_names_both_views_and_repeats_the_look(self):
+        from pixelstudio import turnaround
+        c = turnaround.caption("red knight", LOOK, "", "front", "back")
+        self.assertTrue(c.startswith("A front view and a back view of the same red knight"))
+        self.assertIn(LOOK, c)
+        self.assertIn("facing away from the viewer", c)
+        self.assertIn("transparent", c)
+
+    def test_identity_is_zero_for_the_same_colours(self):
+        from pixelstudio import turnaround
+        a = blob(32, 64, (4, 10, 28, 60))
+        self.assertAlmostEqual(turnaround.identity(a, a), 0.0)
+        self.assertGreater(turnaround.identity(blob(32, 64, (4, 10, 28, 60), (20, 200, 40)), a), 0.1)
+
+    def test_place_frame_puts_feet_on_the_bottom_row_and_refuses_tall_figures(self):
+        from pixelstudio import turnaround
+        fig = blob(32, 64, (8, 12, 24, 52))
+        cell = turnaround.place_frame(fig, 32, 48)
+        self.assertEqual(cell.shape, (48, 32, 4))
+        self.assertEqual(ops.bbox(cell)[3], 48)
+        with self.assertRaises(ValueError):
+            turnaround.place_frame(blob(32, 64, (8, 2, 24, 62)), 32, 48)
+
+    def test_build_sheet_follows_the_state_layout_and_reports_placeholders(self):
+        from pixelstudio import turnaround
+        fig = blob(32, 64, (8, 20, 24, 60))
+        dirs = {r: {"idle": [fig], "walk": [fig] * 4} for r in turnaround.ROWS}
+        sheet, ph = turnaround.build_sheet(dirs, (32, 48), {"idle": 2, "walk": 4, "attack": 3})
+        self.assertEqual(sheet.shape, (48 * 4, 32 * 9, 4))
+        self.assertEqual(ph, ["attack"])
+
+    def test_turnaround_run_writes_an_engine_sheet_and_mirrors_left(self):
+        from pixelstudio import turnaround
+        with tempfile.TemporaryDirectory() as tmp:
+            anchor = np.zeros((64, 64, 4), np.uint8)
+            anchor[12:58, 6:20] = (200, 60, 40, 255)     # front view, off centre so a mirror is visible
+            anchor[12:30, 6:12] = (240, 220, 180, 255)
+            src = Path(tmp) / "anchor.png"
+            ops.save(anchor, src)
+            eng = FakeEngine()
+            meta = turnaround.turnaround_run(eng, {"name": "knight", "anchor": str(src), "subject": "red knight",
+                                                   "look": LOOK, "n": 2, "seed": 5, "cell": [32, 48]}, Path(tmp))
+            self.assertEqual(len(eng.captions), 5)          # right, back and three walk directions
+            self.assertTrue(any("back view facing away" in c for c in eng.captions))
+            sheet = ops.load(meta["engine_sheet"])
+            self.assertEqual(sheet.shape, (48 * 4, 32 * 6, 4))
+            right = sheet[96:144, :32]
+            left = sheet[48:96, :32]
+            np.testing.assert_array_equal(left, right[:, ::-1])
+            self.assertTrue((Path(meta["dir"]) / "walk.gif").exists())
+            self.assertEqual(meta["steps"]["back"]["candidates"][0]["identity"], 0.0)
+            ref, _ = studio.resolve_ref("knight#0", Path(tmp))
+            self.assertEqual(ref.name, "sheet_engine.png")
+
+    def test_turnaround_reads_the_cell_and_frames_from_a_game(self):
+        from pixelstudio import turnaround
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / "g"
+            game.mkdir()
+            (game / "game.json").write_text(json.dumps({"sprites": {"cellWidth": 32, "cellHeight": 48,
+                                                                    "stateFrames": {"idle": 1, "walk": 4}}}))
+            self.assertEqual(turnaround.game_profile(str(game)), ((32, 48), {"idle": 1, "walk": 4}))
+
+
+class TileTests(unittest.TestCase):
+    def test_seam_error_finds_a_hard_join(self):
+        from pixelstudio import tiles
+        rng = np.random.default_rng(1)
+        smooth = np.full((64, 64, 4), 255, np.uint8)
+        smooth[..., :3] = rng.integers(100, 120, (64, 64, 3))
+        joined = smooth.copy()
+        joined[:, 0, :3] = 10
+        joined[:, -1, :3] = 250
+        self.assertLess(tiles.seam_error(smooth), tiles.SEAM_LIMIT)
+        self.assertGreater(tiles.seam_error(joined), tiles.SEAM_LIMIT)
+
+    def test_band_mask_and_cells(self):
+        from pixelstudio import tiles
+        m = tiles.band_mask(64, 6)
+        self.assertEqual(m[0, 32], 255)
+        self.assertEqual(m[32, 0], 255)
+        self.assertEqual(m[0, 0], 0)
+        img = np.arange(64 * 64 * 4, dtype=np.uint32).reshape(64, 64, 4).astype(np.uint8)
+        strip = tiles.cells(img, 32)
+        self.assertEqual(strip.shape, (32, 128, 4))
+        np.testing.assert_array_equal(strip[:, 32:64], img[:32, 32:])
+
+    def test_tile_run_rolls_the_joins_into_the_middle_and_back(self):
+        from pixelstudio import tiles
+        with tempfile.TemporaryDirectory() as tmp:
+            meta = tiles.tile_run(FakeEngine(), {"name": "grass", "n": 2, "seed": 3, "caption":
+                                                 "A seamless texture of short grass seen from above, filling the "
+                                                 "whole frame edge to edge."}, Path(tmp))
+            out = ops.load(Path(meta["dir"]) / "c00.png")
+            # the fake seam pass paints the redrawn band flat green: after rolling back it lies along the edges
+            self.assertEqual(tuple(out[0, 10, :3]), (90, 140, 60))
+            self.assertEqual(tuple(out[10, 0, :3]), (90, 140, 60))
+            self.assertNotEqual(tuple(out[20, 20, :3]), (90, 140, 60))
+            self.assertIn("seam_after", meta["candidates"][0]["metrics"])
+            pick = studio.pick("grass#0", str(Path(tmp) / "t.png"), root=Path(tmp), cells=32)
+            self.assertEqual(pick["size"], [128, 32])
+
+    def test_extend_run_grows_a_scene_and_measures_every_join(self):
+        from pixelstudio import tiles
+        with tempfile.TemporaryDirectory() as tmp:
+            eng = FakeEngine()
+            meta = tiles.extend_run(eng, {"name": "hills", "width": 160, "wrap": True, "n": 2, "seed": 1, "caption":
+                                          "A wide landscape of green hills continuing past both sides of the "
+                                          "frame."}, Path(tmp))
+            pano = ops.load(Path(meta["dir"]) / "c00.png")
+            self.assertEqual(pano.shape, (64, 160, 4))
+            self.assertEqual(len(meta["joins"]), 3)          # joins at 64, 96 and 128
+            self.assertIsNotNone(meta["wrap_error"])
+            with self.assertRaises(ValueError):
+                tiles.extend_run(eng, {"name": "x", "width": 100, "caption": "a wide landscape of green hills"},
+                                 Path(tmp))
+
+
 if __name__ == "__main__":
     unittest.main()
