@@ -1838,6 +1838,7 @@
       menuOpen = false;
       menuDrawer.style.display = 'none';
     }
+    window.__morganaCloseMenuDrawer = () => closeDrawer();
     touchToggle.addEventListener('click', () => {
       touchVisible = !touchVisible;
       syncTouchVisibility();

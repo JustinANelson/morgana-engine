@@ -2,6 +2,11 @@
 
 ## 2026-12-18
 
+* **Fix** - **Complete menu item visibility, cycling, and selection on controller** (`client-cpp`):
+  * Made the controller **Game Menu** auto-switch to 2 columns and shrink row height when needed so zero items are ever clipped off-screen, matched `D-Pad Left/Right` jumps to the exact rendered column split, and skipped disabled/header items cleanly. Also closes the HTML `#menu-drawer` when opening via `Start`.
+  * Fixed **Settings** (`settingsOpen`) so all 21 controls (`0..20`, including `SafeArea`, `Appearance`, `Camera`, `CRT`, and `Log Out`) are cycleable, selectable, and gold-highlighted.
+  * Added full D-Pad/Left-Stick cycling, selection, and gold focus borders for **Appearance** (`0..9`), **Party & Social** (all 4 tabs, rows, and action buttons), **Market** (`Refresh` + paged listings), **Trade**, **Stall**, **Offline Report**, and **Picture** overlays.
+  * Added a gold focus border to **Inventory** slots and auto-scrolling to **Quests** so `focusedQuestIdx` always stays in view.
 * **Improve** - **Simplified Standard Action RPG controller layout** (`client-cpp`):
   * Removed `LT` gameplay chords, D-Pad world movement, and accidental `L3` world popups so gameplay uses only one modifier (`RT + Face` for Skills 1–4) plus direct 1-tap controls: `L-Stick` move, `R-Stick`/`R3` camera & lock-on, `X`/`A`/`B`/`Y` attack/use/dodge/potion, `RB`/`LB` target/bag, `D-Pad` direct HUD quick-actions, `Start` unified Game Menu, and `Back`/`View` Controls Guide toggle.
   * Streamlined the bottom Console Action Prompt strip and **Controls** overlay to match.
