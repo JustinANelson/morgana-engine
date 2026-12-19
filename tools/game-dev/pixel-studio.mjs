@@ -134,6 +134,7 @@ export const PIXEL_TOOLS = [
         style: s('string', 'Closing style sentence: outline, shading, light, palette.'),
         anchorRight: s('boolean', 'The anchor\'s right half already shows the right-facing side view (skips drawing it).'),
         walk: s('boolean', 'Draw walk cycles (default true).'),
+        actions: s('string', 'Comma list of attack, cast, harvest, hurt, pickup, jump, or "none" (default: every state the game\'s stateFrames uses; ride stays idle).'),
         n: GEN_PROPS.n, seed: GEN_PROPS.seed, palette: GEN_PROPS.palette,
         game: s('string', 'Game folder: cell size and stateFrames come from its sprites profile.'),
         cell: s('string', 'Cell WxH (default the game\'s, else 32x64).'),
@@ -145,7 +146,7 @@ export const PIXEL_TOOLS = [
       if (a.style) args.push('--style', a.style);
       if (a.anchorRight) args.push('--anchor-right');
       if (a.walk === false) args.push('--no-walk');
-      for (const k of ['n', 'seed', 'palette', 'game', 'cell']) if (a[k] !== undefined && a[k] !== null && a[k] !== '') args.push(`--${k}`, a[k]);
+      for (const k of ['n', 'seed', 'palette', 'game', 'cell', 'actions']) if (a[k] !== undefined && a[k] !== null && a[k] !== '') args.push(`--${k}`, a[k]);
       const meta = runStudio(args);
       const summary = { ref: meta.ref, sheet: `${meta.ref}#0`, engineSheet: meta.engine_sheet, dir: meta.dir, placeholderStates: meta.placeholder_states, steps: Object.fromEntries(Object.entries(meta.steps).map(([k, v]) => [k, { chosen: v.chosen, best: v.candidates[0] }])) };
       const content = [{ type: 'text', text: JSON.stringify(summary, null, 2) }];

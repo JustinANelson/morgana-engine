@@ -2,6 +2,8 @@
 
 ## 2026-12-19
 
+* **Feature** - **Pixel studio turnarounds draw action frames** (`tools/pixel-studio`, `tools/game-dev`): `turnaround` now fills attack, cast, harvest, hurt and pickup by redrawing each idle frame from the shoulders down with the pose in the caption (back views redraw only the space around the body and the feet, so the figure keeps facing away), ranks action candidates against their own view's colours, allows weapons to reach the cell's sides, and makes jump frames by lifting the idle frame along an arc. `--actions` / MCP `actions` choose the states (default: those in the game's `stateFrames`). A full 23 x 4 roguelike sheet passes `art-audit` and renders in the C++ client. Page: [pixel studio](/architecture/pixel_studio.md).
+
 * **Feature** - **Pixel studio: character turnarounds with walk cycles, seamless tiles and wide scenes** (`tools/pixel-studio`, `tools/game-dev`):
   * Added `turnaround` (`turnaround.py`, MCP `pixel_turnaround`): four-direction idle and walk sheets from one anchor by context inpainting (new view inpainted beside the known one; strides redraw only the legs), ranked by colour identity, height and feet against the anchor, written in the game's `sprites` layout with `walk.gif`. Checked in the C++ client against the roguelike's 32 x 48 profile.
   * Added `tile` (seam pass by rolling and inpainting the joins; seam z-score) with `pick --cells`, and `extend` (scenes of any width with join repair and `--wrap`), MCP `pixel_tile` and `pixel_extend`. Roadmap G5 and G7 notes updated; [pixel studio](/architecture/pixel_studio.md).

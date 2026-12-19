@@ -258,6 +258,7 @@ def main(argv=None):
     tu.add_argument("--style", help="the closing style sentence (outline, shading, palette)")
     tu.add_argument("--anchor-right", action="store_true", help="the anchor's right half is the right-facing view")
     tu.add_argument("--no-walk", action="store_true")
+    tu.add_argument("--actions", help="comma list of attack,cast,harvest,hurt,pickup,jump; \"none\"; default: every one the game's stateFrames uses")
     tu.add_argument("--n", type=int, default=8)
     tu.add_argument("--seed", type=int)
     tu.add_argument("--palette")
@@ -359,7 +360,8 @@ def main(argv=None):
     if a.cmd == "turnaround":
         look = a.look or (Path(a.look_file).read_text(encoding="utf-8") if a.look_file else None)
         req = {"name": a.name, "anchor": a.anchor, "subject": a.subject, "look": look, "style": a.style,
-               "anchor_right": "right" if a.anchor_right else None, "walk": not a.no_walk, "n": a.n, "seed": a.seed,
+               "anchor_right": "right" if a.anchor_right else None, "walk": not a.no_walk,
+               "actions": None if not a.actions else ([] if a.actions == "none" else a.actions.split(",")), "n": a.n, "seed": a.seed,
                "palette": a.palette, "game": a.game, "cell": list(_size(a.cell)) if a.cell else None}
         return _out(_execute({k: v for k, v in req.items() if v is not None}, a, "turnaround"), a.human)
     if a.cmd == "pick":

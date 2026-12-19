@@ -315,6 +315,43 @@ class TurnaroundTests(unittest.TestCase):
             ref, _ = studio.resolve_ref("knight#0", Path(tmp))
             self.assertEqual(ref.name, "sheet_engine.png")
 
+    def test_actions_follow_the_game_frames_and_jump_lifts_the_idle_frame(self):
+        from pixelstudio import turnaround
+        with tempfile.TemporaryDirectory() as tmp:
+            anchor = np.zeros((64, 64, 4), np.uint8)
+            anchor[16:58, 8:22] = (200, 60, 40, 255)
+            src = Path(tmp) / "anchor.png"
+            ops.save(anchor, src)
+            eng = FakeEngine()
+            frames = {"idle": 1, "walk": 2, "attack": 4, "jump": 3, "hurt": 2, "ride": 1}
+            meta = turnaround.turnaround_run(eng, {"name": "k", "anchor": str(src), "subject": "red knight",
+                                                   "look": LOOK, "n": 2, "seed": 1, "cell": [32, 48],
+                                                   "frames": frames}, Path(tmp))
+            self.assertEqual(meta["settings"]["actions"], ["attack", "jump", "hurt"])
+            self.assertEqual(meta["placeholder_states"], ["ride"])
+            self.assertEqual(len(eng.captions), 5 + 2 * 3)   # views and walks, then attack and hurt in 3 views
+            self.assertTrue(any("in the same back view facing away" in c for c in eng.captions))
+            sheet = ops.load(meta["engine_sheet"])
+            self.assertEqual(sheet.shape, (48 * 4, 32 * 13, 4))
+            idle_bottom = ops.bbox(sheet[:48, :32])[3]
+            jump_bottoms = [ops.bbox(sheet[:48, 32 * c:32 * (c + 1)])[3] for c in (7, 8, 9)]
+            self.assertEqual(idle_bottom, 48)
+            self.assertTrue(all(b < 48 for b in jump_bottoms))
+            self.assertEqual(min(jump_bottoms), 48 - min(turnaround.JUMP_HEIGHT, 48 - 42))  # capped by the cell
+            with self.assertRaises(ValueError):
+                turnaround.turnaround_run(eng, {"name": "k", "anchor": str(src), "subject": "x", "look": LOOK,
+                                                "actions": ["dance"]}, Path(tmp))
+
+    def test_back_view_actions_keep_the_body_and_redraw_around_it(self):
+        from pixelstudio import turnaround
+        ref = np.zeros((64, 32, 4), np.uint8)
+        ref[10:60, 8:24] = (40, 120, 40, 255)
+        _, mask = turnaround._beside(ref, legs_only=True, waist=0.8, around=True)
+        m = np.asarray(mask)[:, 32:] >= 128
+        self.assertFalse(m[20, 12])          # the body is kept
+        self.assertTrue(m[20, 2])            # the space beside it may change
+        self.assertTrue(m[55, 12])           # and the feet
+
     def test_turnaround_reads_the_cell_and_frames_from_a_game(self):
         from pixelstudio import turnaround
         with tempfile.TemporaryDirectory() as tmp:

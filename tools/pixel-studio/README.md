@@ -62,7 +62,7 @@ a hex list, `game` (the `palette` of the game's `art-bible.json`, the same file 
 * `studio.ps1 aseprite review <name/NNN>`: a run's candidates as frames with tags, on the run's palette.
 * Finished `.aseprite` files go into the game with `node tools/game-dev/cli.mjs aseprite-sync`.
 
-## Characters: turnarounds and walk cycles
+## Characters: turnarounds, walk cycles and actions
 
 RD Flow 64 has no reference-image input, but it draws a whole 64 x 64 picture at once, so a known view goes in the
 left half and the new one is inpainted in the right half, captioned as "two views of the same character side by
@@ -78,10 +78,16 @@ side". The model copies hair, clothes, colours, height and feet from its neighbo
    frame (the kept upper body stops the model turning walkers side-on). Candidates are ranked by the usual checks
    plus colour identity, height and feet against the anchor; strides are put on the idle frame's exact colours.
    Left is the mirror of right.
-4. Out come `sheet_engine.png` in the game's `sprites` layout (rows down, left, right, up; columns per
-   `stateFrames`, states other than idle and walk filled with idle frames and reported as placeholders), a 4x preview,
+4. Actions (attack, cast, harvest, hurt, pickup) redraw each idle frame from the shoulders down (from the feet up
+   for pickup) with the pose in the caption, and pick two different key frames per direction. From behind, only the
+   space around the body and the feet are redrawn, so the cape stays and the weapon or spell appears beside it
+   (otherwise the model turns the figure to face the camera). Jump lifts the idle frame along an arc. By default
+   every state the game's `stateFrames` uses is drawn; `--actions attack,cast` or `none` chooses; `ride` stays idle.
+5. Out come `sheet_engine.png` in the game's `sprites` layout (rows down, left, right, up; columns per
+   `stateFrames`; any state not drawn is filled with idle frames and reported as a placeholder), a 4x preview,
    `walk.gif`, and every step's candidates. `pick hero/001#0 --to games/<id>/assets/sprites/<n>.png --game
-   games/<id>` installs it with provenance. Attack, cast and the other states are still hand work (or spritekiln).
+   games/<id>` installs it with provenance. A full 23 x 4 roguelike sheet takes about 10 minutes the first time
+   (each new caption is read once) and 3-4 minutes after.
 
 ## Map tiles and wide scenes
 
@@ -105,12 +111,15 @@ running daemon, the drawing commands load the model in-process (about a minute).
 ## What it is good at, and what it is not
 
 * **Good:** items and icons, monsters and characters, props, small buildings, portraits and small scenes
-  (`--opaque`) at 64 x 64 or smaller; four-direction character sheets with walk cycles; seamless ground textures;
+  (`--opaque`) at 64 x 64 or smaller; complete four-direction character sheets (idle, walk, attack, cast,
+  harvest, hurt, pickup, jump); seamless ground textures;
   wide backgrounds; sketch-to-finished-art; local edits; palette-locked sets.
 * **Experimental: `upscale`** (2-4x, up to 256 px): enlarge, then redraw in overlapping 64 x 64 windows on the
   source's palette. It adds texture at the new size but also stray marks; review it closely. For width, prefer
   `extend`.
-* **Not yet:** attack, cast and other action frames (filled with idle frames), and figures taller than 64 px.
+* **Weaker:** side-view casts lean toward the camera; weapons and spells are cut at the cell's width; action
+  timing is two key frames, not in-betweens. Review the sheet and repaint frames in Aseprite where needed.
+* **Not yet:** figures taller than 64 px, and `ride`.
   Busy textures (grass) need `--colours 4-6` to read cleanly; regular grids (brick) may lose alignment at the seam.
 * **Text and lettering** are beyond the model.
 

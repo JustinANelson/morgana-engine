@@ -36,6 +36,23 @@ POSES = {
     "right_walk": "walks to the right in a side view in profile, mid-stride with the front leg stepping forward, the "
                   "back leg pushing off behind and the arms swinging",
 }
+# action poses, `{vp}` = which way the figure faces; an action redraws the figure from ACTION_WAIST of its height down
+VIEW_PHRASE = {"front": "in the same front view facing the viewer", "back": "in the same back view facing away from the "
+               "viewer", "right": "in the same side view in profile facing right"}
+ACTION_POSES = {
+    "attack": "swings a weapon in an attack {vp}, the weapon arm raised and the blade drawn, feet planted apart",
+    "cast": "casts a spell {vp}, the hands raised holding a glowing ball of blue light",
+    "harvest": "swings a pickaxe down at the ground {vp}, bent forward at the waist with both hands on the handle",
+    "hurt": "flinches back from a blow {vp}, the head tilted back, the arms raised to guard and the knees bent",
+    "pickup": "crouches down low {vp} to pick something up from the ground, one knee bent and one hand reaching to "
+              "the floor",
+}
+ACTION_WAIST = {"attack": 0.3, "cast": 0.3, "harvest": 0.3, "hurt": 0.2, "pickup": 0.0}
+# frames per action: I = the idle frame, A and B = two different drawn poses; cycled to the game's frame count
+ACTION_PATTERN = {"attack": "IABB", "cast": "IABA", "harvest": "IABA", "hurt": "AI", "pickup": "ABA"}
+BACK_WAIST = 0.8    # from behind, actions keep the back and cape and add the weapon or effect around them
+FREE_HEIGHT = {"pickup", "hurt"}     # crouching and flinching change the height on purpose
+JUMP_HEIGHT = 8                       # px at the top of a jump arc
 VIEW_NAMES = {"front": "a front view", "back": "a back view", "right": "a side view"}
 DEFAULT_STYLE = ("A dark outline surrounds both figures, with soft shading and a light source from the upper left, "
                  "and both figures use exactly the same colours.")
@@ -45,17 +62,17 @@ DEFAULT_FRAMES = {"idle": 2, "walk": 4}
 STATE_ORDER = ["idle", "walk", "attack", "cast", "harvest", "jump", "hurt", "pickup", "ride"]
 
 
-def caption(subject: str, look: str, style: str, left: str, right: str) -> str:
+def caption(subject: str, look: str, style: str, left: str, right: str, right_pose: Optional[str] = None) -> str:
     """The side-by-side caption: framing, the character's look, what each half shows, layout, background, style."""
-    lv = VIEW_NAMES.get(left.replace("_walk", ""), "a view")
-    rv = VIEW_NAMES.get(right.replace("_walk", ""), "a view")
+    lv = VIEW_NAMES.get(left.split("_")[0], "a view")
+    rv = VIEW_NAMES.get(right.split("_")[0], "a view")
     head = f"{lv[0].upper()}{lv[1:]} and {rv} of the same {subject} stand side by side, each one full body and the same height."
     if lv == rv:
         head = f"Two views of the same {subject} stand side by side, each one full body and the same height."
     return " ".join([
         head, look.strip(),
         f"On the left half of the frame the {subject} {POSES[left]}.",
-        f"On the right half of the frame the same {subject} {POSES[right]}.",
+        f"On the right half of the frame the same {subject} {right_pose or POSES[right]}.",
         "Both figures are on the same baseline at the same size, with a narrow gap between them.",
         "The whole of both figures is visible with a clear margin on every side and nothing cut off.",
         "The background is transparent.", (style or DEFAULT_STYLE).strip()])
@@ -75,7 +92,8 @@ def identity(fig: np.ndarray, ref: np.ndarray) -> float:
     return float((d1 * na).sum() / na.sum() + (d2 * nb).sum() / nb.sum()) / 2
 
 
-def compare(fig: np.ndarray, ref: np.ndarray, front: np.ndarray) -> dict:
+def compare(fig: np.ndarray, ref: np.ndarray, front: np.ndarray, free_height: bool = False,
+            same_view: bool = False) -> dict:
     """Checks for one drawn half (HALF x 64) against the half it was drawn beside and the original front view."""
     m = score.measure(fig)
     flags = [f for f in m["flags"] if f not in ("off_centre",)]
@@ -86,7 +104,17 @@ def compare(fig: np.ndarray, ref: np.ndarray, front: np.ndarray) -> dict:
     out["height_diff"] = (fb[3] - fb[1]) - (rb[3] - rb[1])
     out["baseline_diff"] = fb[3] - rb[3]
     out["identity"] = round(identity(fig, front), 4)
-    total = m["score"] - 300 * out["identity"] - 4 * abs(out["height_diff"]) - 6 * abs(out["baseline_diff"])
+    total = m["score"] - 300 * out["identity"]
+    if same_view and "cut_off" in flags and not {"top", "bottom"} & set(m.get("touches_edge", [])):
+        # an action's weapon or spell may reach the side of the cell: not a cut-off figure
+        flags.remove("cut_off")
+        total += score.PENALTY["cut_off"]
+    if same_view:
+        # a pose of a view must keep that view's colours: a back view turned to the camera shows the front's colours
+        out["view_identity"] = round(identity(fig, ref), 4)
+        total -= 600 * out["view_identity"]
+    total = total - (0 if free_height else 4 * abs(out["height_diff"])) \
+        - 6 * abs(out["baseline_diff"])
     out["total"] = round(float(total), 2)
     return out
 
@@ -109,10 +137,13 @@ WAIST = 0.62  # walk frames redraw the figure from this share of its height down
 WAIST_BY_VIEW = {"back_walk": 0.8}  # from behind a cape or coat hides the legs: only the feet move
 
 
-def _beside(ref: np.ndarray, legs_only: bool = False, waist: float = WAIST) -> tuple[Image.Image, Image.Image]:
+def _beside(ref: np.ndarray, legs_only: bool = False, waist: float = WAIST,
+            around: bool = False) -> tuple[Image.Image, Image.Image]:
     """A 64 x 64 canvas with `ref` in the left half, and the mask of the right half. With `legs_only` the right half
     starts as a copy of `ref` and only the part below the waist is redrawn: the kept upper body fixes which way the
-    figure faces (asked for a walking pair, the model turns any walker side-on)."""
+    figure faces (asked for a walking pair, the model turns any walker side-on). With `around` the empty space around
+    the figure is redrawn as well, so a weapon or a spell can appear beside a body that is kept exactly (back views,
+    where the model otherwise turns the figure to face the camera)."""
     c = np.zeros((64, 64, 4), np.uint8)
     c[:, :HALF] = ref
     m = np.zeros((64, 64), np.uint8)
@@ -121,17 +152,23 @@ def _beside(ref: np.ndarray, legs_only: bool = False, waist: float = WAIST) -> t
         b = ops.bbox(ref)
         y = b[1] + int((b[3] - b[1]) * waist) if b else 32
         m[y:, HALF:] = 255
+        if around:
+            m[:, HALF:][ref[..., 3] < 128] = 255
     else:
         m[:, HALF:] = 255
     return Image.fromarray(c, "RGBA"), Image.fromarray(m, "L")
 
 
 def draw_view(engine, run: Path, step: str, ref: np.ndarray, left: str, right: str, front: np.ndarray,
-              req: dict, seed: int, log: dict) -> list[tuple[np.ndarray, dict]]:
+              req: dict, seed: int, log: dict, *, pose: Optional[str] = None, waist: Optional[float] = None,
+              free_height: bool = False, around: bool = False) -> list[tuple[np.ndarray, dict]]:
     """Draw `right` beside `ref` (which shows `left`), n times. Returns [(half, checks)] best first, and writes the
-    step's candidates and contact sheet into the run."""
-    cap = caption(req["subject"], req["look"], req.get("style") or "", left, right)
-    src, mask = _beside(ref, legs_only=right.endswith("_walk"), waist=WAIST_BY_VIEW.get(right, WAIST))
+    step's candidates and contact sheet into the run. With `waist`, only the part of `ref` below that share of its
+    height is redrawn (walks, actions); `pose` replaces the POSES phrase for the new view."""
+    cap = caption(req["subject"], req["look"], req.get("style") or "", left, right, pose)
+    if waist is None and right.endswith("_walk"):
+        waist = WAIST_BY_VIEW.get(right, WAIST)
+    src, mask = _beside(ref, legs_only=waist is not None, waist=WAIST if waist is None else waist, around=around)
     pal = req.get("_palette")
     images, info = engine.draw(cap, n=int(req.get("n", 8)), seed=seed, transparent=True, palette=pal,
                                steps=int(req.get("steps", 16)), guidance=float(req.get("guidance", 4.0)),
@@ -145,7 +182,7 @@ def draw_view(engine, run: Path, step: str, ref: np.ndarray, left: str, right: s
             fig = ops.remove_orphans(ops.remap(fig, palettes.used_colours(ref)))
             a = a.copy()
             a[:, HALF:] = fig
-        chk = compare(fig, ref, front)
+        chk = compare(fig, ref, front, free_height, same_view=pose is not None)
         if right.endswith("_walk") and "identity" in chk:
             # a stride must move the legs: reward change below the waist, up to a point
             chk["stride"] = round(legs_diff(fig, ref), 3)
@@ -170,9 +207,27 @@ def _two_strides(results: list[tuple[np.ndarray, dict]], idle: np.ndarray) -> tu
     return first[0], second[0], [first[1]["index"], second[1]["index"]]
 
 
+def _two_distinct(results: list[tuple[np.ndarray, dict]]) -> tuple[np.ndarray, np.ndarray, list]:
+    """The best pose, and among the good ones the one that differs most from it (two key frames of an action)."""
+    first = results[0]
+    good = [r for r in results[1:] if r[1]["total"] >= first[1]["total"] - 20] or results[1:2] or [first]
+
+    def diff(a, b):
+        return float((ops.opaque(a) != ops.opaque(b)).mean() +
+                     (np.abs(a[..., :3].astype(int) - b[..., :3].astype(int)).sum(-1) > 60).mean())
+    second = max(good, key=lambda r: diff(r[0], first[0]))
+    return first[0], second[0], [first[1]["index"], second[1]["index"]]
+
+
+def jump_frames(idle: np.ndarray, count: int) -> list[tuple[np.ndarray, int]]:
+    """A jump as the idle frame lifted along an arc: (frame, lift in px)."""
+    return [(idle, int(round(JUMP_HEIGHT * np.sin(np.pi * (k + 1) / (count + 1))))) for k in range(count)]
+
+
 # -- the sheet ------------------------------------------------------------------------------------------------------
-def place_frame(fig: np.ndarray, w: int, h: int) -> np.ndarray:
-    """A HALF x 64 figure into a w x h cell: feet on the bottom row, the half centred, no scaling."""
+def place_frame(fig: np.ndarray, w: int, h: int, lift: int = 0) -> np.ndarray:
+    """A HALF x 64 figure into a w x h cell: feet on the bottom row (or `lift` px above it, as far as the cell
+    allows), the half centred, no scaling."""
     b = ops.bbox(fig)
     cell = np.zeros((h, w, 4), np.uint8)
     if b is None:
@@ -187,7 +242,7 @@ def place_frame(fig: np.ndarray, w: int, h: int) -> np.ndarray:
     # keep the half's own horizontal placement when it fits, so frames do not jitter; else centre the figure
     if ox + x0 < 0 or ox + x1 > w:
         ox = (w - (x1 - x0)) // 2 - x0
-    dy = h - y1
+    dy = h - y1 - max(0, min(lift, h - (y1 - y0)))
     ys, xs = np.nonzero(fig[..., 3] > 0)
     cell[ys + dy, xs + ox] = fig[ys, xs]
     return cell
@@ -212,7 +267,9 @@ def build_sheet(dirs: dict[str, dict[str, list[np.ndarray]]], cell: tuple[int, i
             if state not in dirs[row] and state not in placeholders:
                 placeholders.append(state)
             for k in range(count):
-                sheet[r * h:(r + 1) * h, x * w:(x + 1) * w] = place_frame(src[k % len(src)], w, h)
+                item = src[k % len(src)]
+                fig, lift = item if isinstance(item, tuple) else (item, 0)
+                sheet[r * h:(r + 1) * h, x * w:(x + 1) * w] = place_frame(fig, w, h, lift)
                 x += 1
     return sheet, placeholders
 
@@ -261,6 +318,12 @@ def turnaround_run(engine, req: dict, root: Optional[Path] = None) -> dict:
     cell = tuple(req["cell"]) if req.get("cell") else (g_cell or (HALF, 64))
     frames = req.get("frames") or g_frames or DEFAULT_FRAMES
     walk = bool(req.get("walk", True))
+    actions = req.get("actions")
+    if actions is None:
+        actions = [st for st, c in layout(frames) if st in ACTION_POSES or st == "jump"]
+    unknown = [a for a in actions if a not in ACTION_POSES and a != "jump"]
+    if unknown:
+        raise ValueError(f"no pose for {unknown}: actions are {sorted(ACTION_POSES)} and jump")
     seed = int(req["seed"]) if req.get("seed") is not None else int(np.random.randint(0, 2**31 - 1 - 1000))
     run = studio.new_run_dir(name, root)
     ops.save(anchor, run / "anchor.png")
@@ -282,6 +345,20 @@ def turnaround_run(engine, req: dict, root: Optional[Path] = None) -> dict:
             a, b, chosen = _two_strides(res, views[v])
             log[f"{v}_walk"]["chosen"] = chosen
             strides[v] = [a, views[v], b, views[v]]
+    acts: dict[str, dict[str, list]] = {}
+    for j, act in enumerate(a for a in actions if a != "jump"):
+        acts[act] = {}
+        for i, v in enumerate(("front", "back", "right")):
+            pose = (req.get("action_poses") or {}).get(act) or ACTION_POSES[act]
+            res = draw_view(engine, run, f"{v}_{act}", views[v], v, f"{v}_{act}", front, req,
+                            seed + 1000 + 300 * j + 100 * i, log, pose=pose.format(vp=VIEW_PHRASE[v]),
+                            waist=BACK_WAIST if v == "back" else ACTION_WAIST[act], free_height=act in FREE_HEIGHT,
+                            around=v == "back")
+            a, b, chosen = _two_distinct(res)
+            log[f"{v}_{act}"]["chosen"] = chosen
+            keys = {"I": views[v], "A": a, "B": b}
+            acts[act][v] = [keys[c] for c in ACTION_PATTERN[act]]
+    n_jump = dict(layout(frames)).get("jump", 3)
     for v, fig in views.items():
         ops.save(fig, run / f"view_{v}.png")
         ops.save(fig, run / f"view_{v}_x8.png", scale=8)
@@ -292,6 +369,10 @@ def turnaround_run(engine, req: dict, root: Optional[Path] = None) -> dict:
         d = {"idle": [flip(views[v])]}
         if walk:
             d["walk"] = [flip(f) for f in strides[v]]
+        for act, per_view in acts.items():
+            d[act] = [flip(f) for f in per_view[v]]
+        if "jump" in actions:
+            d["jump"] = [(flip(f), lift) for f, lift in jump_frames(views[v], n_jump)]
         dirs[row] = d
     sheet, placeholders = build_sheet(dirs, cell, frames)
     ops.save(sheet, run / "sheet_engine.png")
@@ -307,7 +388,8 @@ def turnaround_run(engine, req: dict, root: Optional[Path] = None) -> dict:
         "name": name, "attempt": run.name, "ref": f"{name}/{run.name}", "kind": "turnaround",
         "created": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
         "anchor": anchor_desc, "subject": req["subject"], "look": req["look"], "style": req.get("style"),
-        "settings": {k: v for k, v in {"n": int(req.get("n", 8)), "seed": seed, "walk": walk, "cell": list(cell),
+        "settings": {k: v for k, v in {"n": int(req.get("n", 8)), "seed": seed, "walk": walk, "actions": actions,
+                                       "cell": list(cell),
                                        "frames": frames, "game": req.get("game"),
                                        "palette": palettes.to_hex(req["_palette"]) if req["_palette"] is not None
                                        else None}.items() if v is not None},
