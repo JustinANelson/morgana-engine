@@ -3001,6 +3001,18 @@
                         "type": "string"
                     }
                 },
+                "greenhouseMapIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "greenhouseTileTags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "wateredForTicks": {
                     "type": "integer"
                 },

@@ -38,23 +38,56 @@ object CropGrowth {
     data class State(val stage: Int, val ripe: Boolean, val withered: Boolean, val wateredNow: Boolean, val nextStageTick: Long?)
 
     /** The soil data for [crop] planted at [now] in soil that held [soil] (its watering is kept). */
-    fun plant(crop: CropDefinition, soil: Map<String, String>, now: Long, clock: WorldClock?): Map<String, String> {
+    fun plant(
+        crop: CropDefinition,
+        soil: Map<String, String>,
+        now: Long,
+        clock: WorldClock?,
+        ignoreSeasons: Boolean = false
+    ): Map<String, String> {
         val base = soil - CROP_KEYS
-        return schedule(crop, base + mapOf(KEY_CROP to crop.id, KEY_PLANTED to now.toString(), KEY_LAST_CARE to now.toString()), 0L, now, clock)
+        return schedule(
+            crop,
+            base + mapOf(KEY_CROP to crop.id, KEY_PLANTED to now.toString(), KEY_LAST_CARE to now.toString()),
+            0L,
+            now,
+            clock,
+            ignoreSeasons
+        )
     }
 
     /** The data after watering at [now] for [ticks]. Works on empty soil too. */
-    fun water(crop: CropDefinition?, data: Map<String, String>, now: Long, ticks: Long, clock: WorldClock?): Map<String, String> {
+    fun water(
+        crop: CropDefinition?,
+        data: Map<String, String>,
+        now: Long,
+        ticks: Long,
+        clock: WorldClock?,
+        ignoreSeasons: Boolean = false
+    ): Map<String, String> {
         val watered = data + (KEY_WATERED_UNTIL to (now + ticks).toString())
         if (crop == null) return watered
         val earned = pointsAt(crop, data, now)
-        return schedule(crop, watered + (KEY_LAST_CARE to now.toString()), earned, now, clock)
+        return schedule(crop, watered + (KEY_LAST_CARE to now.toString()), earned, now, clock, ignoreSeasons)
     }
 
     /** The data after a harvest at [now]: back to [CropDefinition.regrowToStage], or empty soil (watering kept) for a crop that does not regrow. */
-    fun harvested(crop: CropDefinition, data: Map<String, String>, now: Long, clock: WorldClock?): Map<String, String> {
+    fun harvested(
+        crop: CropDefinition,
+        data: Map<String, String>,
+        now: Long,
+        clock: WorldClock?,
+        ignoreSeasons: Boolean = false
+    ): Map<String, String> {
         if (crop.regrowToStage < 0) return data - CROP_KEYS
-        return schedule(crop, data + (KEY_LAST_CARE to now.toString()), crop.pointsToReach(crop.regrowToStage), now, clock)
+        return schedule(
+            crop,
+            data + (KEY_LAST_CARE to now.toString()),
+            crop.pointsToReach(crop.regrowToStage),
+            now,
+            clock,
+            ignoreSeasons
+        )
     }
 
     /** Empty soil, keeping its watering. */
@@ -88,7 +121,14 @@ object CropGrowth {
     }
 
     /** Banks [points] at [now] and writes when each stage begins and when the crop withers. */
-    private fun schedule(crop: CropDefinition, data: Map<String, String>, points: Long, now: Long, clock: WorldClock?): Map<String, String> {
+    private fun schedule(
+        crop: CropDefinition,
+        data: Map<String, String>,
+        points: Long,
+        now: Long,
+        clock: WorldClock?,
+        ignoreSeasons: Boolean = false
+    ): Map<String, String> {
         val wateredUntil = data[KEY_WATERED_UNTIL]?.toLongOrNull() ?: now
         val starts = mutableListOf<Long>()
         for (stage in crop.stages.indices) {
@@ -99,7 +139,7 @@ object CropGrowth {
         // The neglect clock starts when the last watering runs out (or at planting, if it was never watered).
         val lastCare = maxOf(data[KEY_LAST_CARE]?.toLongOrNull() ?: now, wateredUntil)
         val careWither = if (crop.witherAfterTicks > 0) (lastCare + crop.witherAfterTicks).takeIf { ripeAt == null || it < ripeAt } else null
-        val witherAt = listOfNotNull(careWither, seasonWither(crop, now, clock)).minOrNull()
+        val witherAt = listOfNotNull(careWither, if (ignoreSeasons) null else seasonWither(crop, now, clock)).minOrNull()
         val out = data + mapOf(KEY_BANKED to points.toString(), KEY_BANKED_AT to now.toString(), KEY_STAGES to starts.joinToString(","))
         return if (witherAt == null) out - KEY_WITHER_AT else out + (KEY_WITHER_AT to witherAt.toString())
     }

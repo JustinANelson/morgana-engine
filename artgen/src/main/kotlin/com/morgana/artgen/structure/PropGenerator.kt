@@ -302,7 +302,17 @@ enum class PropKind(val widthTiles: Int, val heightTiles: Int) {
     HUNTER_LODGE(5, 4),
     HUNTER_GATE(6, 3),
     PALISADE(1, 2),
-    CORNER_TOWER(5, 6)
+    CORNER_TOWER(5, 6),
+
+    /** Rural & farm multi-tile buildings (see `FarmProps`). */
+    FARMHOUSE_SMALL(4, 3),
+    FARMHOUSE_LARGE(5, 4),
+    BARN(5, 4),
+    SILO(2, 4),
+    WINDMILL(3, 5),
+    BAKERY_OVEN(2, 2),
+    LIVESTOCK_PEN(4, 3),
+    FISHING_PIER(3, 3)
 }
 
 /**
@@ -547,6 +557,14 @@ class PropGenerator(
             PropKind.SEALED_GATE -> MountainProps.sealedGate(canvas, w, h, primaryPalette ?: PalettePresets.SLATE_STONE, secondaryPalette ?: PalettePresets.ARCANE_VIOLET, s)
             PropKind.COTTAGE_LARGE, PropKind.INN, PropKind.SMITHY, PropKind.SHOP, PropKind.CHAPEL, PropKind.GUARDHOUSE, PropKind.GREAT_HALL ->
                 drawBuilding(canvas, w, h, kind, buildingRoof, buildingTheme, s)
+            PropKind.FARMHOUSE_SMALL -> FarmProps.farmhouseSmall(canvas, w, h, s)
+            PropKind.FARMHOUSE_LARGE -> FarmProps.farmhouseLarge(canvas, w, h, s)
+            PropKind.BARN -> FarmProps.barn(canvas, w, h, s)
+            PropKind.SILO -> FarmProps.silo(canvas, w, h, s)
+            PropKind.WINDMILL -> FarmProps.windmill(canvas, w, h, s)
+            PropKind.BAKERY_OVEN -> FarmProps.bakeryOven(canvas, w, h, s)
+            PropKind.LIVESTOCK_PEN -> FarmProps.livestockPen(canvas, w, h, s)
+            PropKind.FISHING_PIER -> FarmProps.fishingPier(canvas, w, h, s)
             PropKind.CATHEDRAL, PropKind.BELL_TOWER, PropKind.KEEP_TOWER, PropKind.GRAND_STAIRS, PropKind.CLOISTER, PropKind.ROUND_TOWER, PropKind.TURRET,
             PropKind.STONE_HOUSE_S, PropKind.STONE_HOUSE_M, PropKind.STONE_HOUSE_L, PropKind.LONG_HALL, PropKind.SLATE_TOWER, PropKind.SQUARE_TOWER,
             PropKind.GREAT_GATE, PropKind.GREAT_KEEP, PropKind.HUNTER_LODGE, PropKind.HUNTER_GATE, PropKind.PALISADE, PropKind.CORNER_TOWER -> Unit

@@ -25,10 +25,23 @@ node tools/game-dev/cli.mjs assets games/white-river --write-ui-heights --sheet 
 # Losslessly optimize game PNGs in-place (or --dry-run to preview savings)
 node tools/game-dev/cli.mjs assets games/white-river --optimize
 
-# Deterministic procedural SFX synthesis (WAV) from built-in presets or a JSON spec
+# Deterministic procedural SFX synthesis (WAV or OGG via ffmpeg/libvorbis) from built-in presets or a JSON spec
 node tools/game-dev/cli.mjs sfx --list-presets
-node tools/game-dev/cli.mjs sfx --preset coin --out games/white-river/assets/audio/sfx/coin.wav
-node tools/game-dev/cli.mjs sfx --spec audio-specs/sfx.json --out games/white-river/assets/audio/sfx
+node tools/game-dev/cli.mjs sfx --preset coin --out games/white-river/assets/sounds/coin.ogg
+node tools/game-dev/cli.mjs sfx --spec audio-specs/sfx.json --out games/white-river/assets/sounds --format ogg
+
+# Deterministic seamless stereo seasonal/location music & ambient nature loops (OGG Vorbis or WAV)
+node tools/game-dev/cli.mjs music --list-presets
+node tools/game-dev/cli.mjs music --preset spring --out games/white-river/assets/music/spring.ogg --bars 8
+node tools/game-dev/cli.mjs music --spec audio-specs/music.json --out games/white-river/assets/music
+node tools/game-dev/cli.mjs ambient --list-presets
+node tools/game-dev/cli.mjs ambient --preset birdsong --out games/white-river/assets/sounds/birdsong.ogg --duration 16
+node tools/game-dev/cli.mjs ambient --spec audio-specs/ambient.json --out games/white-river/assets/sounds
+
+# Illustrated banners, splash art, mascots & painterly upgrades (auto|gemini|comfyui|procedural backends)
+node tools/game-dev/cli.mjs illustrate --list-presets
+node tools/game-dev/cli.mjs illustrate --preset banner --out games/white-river/assets/pictures/banner.png --backend auto
+node tools/game-dev/cli.mjs illustrate --spec art-specs/illustrations.json --out games/white-river/assets/pictures
 
 # Pack PNGs into an optimized spritesheet atlas + JSON frame manifest
 node tools/game-dev/cli.mjs atlas games/white-river/assets/icons --out build/icons-atlas --padding 1 --pot

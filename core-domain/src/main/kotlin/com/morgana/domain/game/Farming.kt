@@ -23,6 +23,10 @@ data class FarmingDefinition(
      * no attribute on it, which suits a game whose tillable maps are farmland throughout.
      */
     val tillableTileTags: List<String> = emptyList(),
+    /** Maps where crops ignore seasonal planting and withering rules (e.g. a greenhouse interior). */
+    val greenhouseMapIds: List<Int> = emptyList(),
+    /** Tileset tags on the `GROUND` layer that act as a greenhouse, letting crops grow year-round on that tile. */
+    val greenhouseTileTags: List<String> = emptyList(),
     /** How long one watering lasts, in ticks; 0 means one day of the game's `clock` (or [DEFAULT_WATERED_TICKS] without one). */
     val wateredForTicks: Long = 0L,
     /** Whether a character who may not work a tile (someone else's claim) may still water it: neighbours helping out. */

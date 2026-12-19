@@ -15,12 +15,23 @@ import kotlin.math.max
  * A body sheet holds the figure in its own clothes; a gear sheet (a paperdoll overlay) holds only the visible pixels of
  * one worn piece drawn on a body with the same pose, so it sits exactly on any body of the same build and height.
  */
+/** Isolated neutral-tintable paperdoll layer kinds exported for `CharacterAppearanceCatalog`. */
+enum class HeroAppearancePart { BASE_BODY, EYES, HAIR, TOP, BOTTOM }
+
 object HeroRenderer {
     private const val CELL_W = 32
     private const val CELL_H = 48
     private const val GROUND_Y = 46f
     private const val BODY_LAYER = 0
     private const val GEAR_LAYER = 1
+    private const val BASE_LAYER = 2
+    private const val EYES_LAYER = 3
+    private const val HAIR_LAYER = 4
+    private const val TOP_LAYER = 5
+    private const val BOTTOM_LAYER = 6
+
+    private val NEUTRAL_TINT = 0xE8E8E8FF.toInt()
+    private val NEUTRAL_TRIM = 0xC8C8C8FF.toInt()
 
     /** One finished cell of [look] (and only [gear] when given, cut out of the dressed figure). */
     fun frame(
@@ -40,6 +51,112 @@ object HeroRenderer {
             return c.finish(setOf(GEAR_LAYER))
         }
         return c.finish(setOf(BODY_LAYER))
+    }
+
+    /** One depth-occluded, neutral-gray tintable appearance layer cell for [part]. */
+    fun appearanceFrame(
+        look: HeroLook, part: HeroAppearancePart, facing: HeroFacing, state: HeroState, frame: Int, frames: Int,
+        cellW: Int = CELL_W, cellH: Int = CELL_H
+    ): TileImage {
+        val sk = Skeleton(look)
+        val pose = HeroPoser.pose(sk, look.attack, state, frame, frames)
+        val scale = cellH / 48f
+        val groundY = cellH - 2f * scale
+        val c = HeroCanvas(cellW, cellH, View(facing, cellW / 2f, groundY, scale))
+        val targetLayer = when (part) {
+            HeroAppearancePart.BASE_BODY -> BASE_LAYER
+            HeroAppearancePart.EYES -> EYES_LAYER
+            HeroAppearancePart.HAIR -> HAIR_LAYER
+            HeroAppearancePart.TOP -> TOP_LAYER
+            HeroAppearancePart.BOTTOM -> BOTTOM_LAYER
+        }
+        drawAppearanceScene(c, sk, look, pose, part)
+        return c.finish(setOf(targetLayer))
+    }
+
+    /** A full 23x4-style tintable appearance layer sheet for [part]. */
+    fun appearanceSheet(
+        look: HeroLook, part: HeroAppearancePart, frames: Map<HeroState, Int>,
+        cellW: Int = CELL_W, cellH: Int = CELL_H
+    ): TileImage {
+        val total = HeroState.entries.sumOf { frames[it] ?: 0 }
+        val out = TileImage(cellW * total, cellH * 4)
+        for (facing in HeroFacing.entries) {
+            var col = 0
+            for (state in HeroState.entries) {
+                val n = frames[state] ?: 0
+                for (f in 0 until n) {
+                    val cell = appearanceFrame(look, part, facing, state, f, n, cellW, cellH)
+                    out.drawImage(cell, 0, 0, cellW, cellH, col * cellW, facing.ordinal * cellH)
+                    col++
+                }
+            }
+        }
+        return out
+    }
+
+    private fun drawAppearanceScene(c: HeroCanvas, sk: Skeleton, look: HeroLook, pose: Pose, part: HeroAppearancePart) {
+        val neutralSkin = Mat.of(NEUTRAL_TINT, spread = 0.20f)
+        val neutralGarment = Mat.of(NEUTRAL_TINT, spread = 0.26f)
+        val neutralTrim = Mat.of(NEUTRAL_TRIM, spread = 0.20f)
+        val neutralShoes = Mat.of(0x52463EFF, spread = 0.18f)
+
+        // Base body occluder (visible only when exporting BASE_BODY).
+        c.currentLayer = BASE_LAYER
+        for (i in 0..1) {
+            c.capsule(pose.hipJoint[i], pose.knee[i], sk.thighR, sk.shinR + 0.15f, neutralSkin)
+            c.capsule(pose.knee[i], pose.ankle[i], sk.shinR, sk.shinR - 0.25f, neutralSkin)
+            foot(c, pose, i, sk.shinR - 0.2f, if (part == HeroAppearancePart.BASE_BODY) neutralShoes else neutralSkin)
+        }
+        c.trunk(hips(sk, pose, 0f), neutralSkin)
+        for (i in 0..1) arm(c, sk, pose, i, neutralSkin, neutralSkin, neutralSkin, neutralSkin, false, false)
+        c.trunk(torso(sk, pose, 0f), neutralSkin)
+        c.capsule(pose.chest + V3(0f, -1f, 0f), pose.head + V3(0f, -sk.headR + 0.5f, -0.3f), 1.5f, 1.4f, neutralSkin)
+        val hp = c.newPart()
+        c.ellipsoid(pose.head, sk.headR * 0.92f, sk.headR * 1.06f, sk.headR * 0.94f, neutralSkin, hp, chinTaper = 0.22f)
+
+        // Eyes layer.
+        if (part == HeroAppearancePart.EYES) {
+            c.currentLayer = EYES_LAYER
+            drawEyes(c, pose.head, neutralSkin, NEUTRAL_TINT, hp, eyeLayer = EYES_LAYER)
+            return
+        }
+
+        // Bottom layer.
+        if (part == HeroAppearancePart.BOTTOM) {
+            c.currentLayer = BOTTOM_LAYER
+            val grow = 0.28f
+            for (i in 0..1) {
+                when (look.bottom) {
+                    BottomStyle.TROUSERS -> {
+                        c.capsule(pose.hipJoint[i], pose.knee[i], sk.thighR + grow, sk.shinR + 0.15f + grow, neutralGarment)
+                        c.capsule(pose.knee[i], pose.ankle[i], sk.shinR + grow, sk.shinR - 0.2f + grow, neutralGarment)
+                    }
+                    BottomStyle.SHORTS -> {
+                        c.capsule(pose.hipJoint[i], pose.knee[i], sk.thighR + grow, sk.shinR + 0.15f + grow, neutralGarment)
+                    }
+                    BottomStyle.SKIRT -> {}
+                }
+            }
+            c.trunk(hips(sk, pose, grow), neutralGarment)
+            if (look.bottom == BottomStyle.SKIRT) {
+                c.trunk(skirt(sk, pose, sk.hipY + 0.5f, 6.5f, 1.2f, 2.4f), neutralGarment, depthBias = 2f)
+            }
+            return
+        }
+
+        // Top layer.
+        if (part == HeroAppearancePart.TOP) {
+            c.currentLayer = TOP_LAYER
+            drawTopStyle(c, sk, look, pose, neutralGarment, neutralTrim, neutralSkin, drawUnderArms = false)
+            return
+        }
+
+        // Hair layer.
+        if (part == HeroAppearancePart.HAIR) {
+            c.currentLayer = HAIR_LAYER
+            hair(c, sk, look.copy(hairColor = NEUTRAL_TINT), pose)
+        }
     }
 
     /** A whole sheet: rows down, left, right, up; columns the states in engine order with [frames] each. */
@@ -77,30 +194,36 @@ object HeroRenderer {
         if (look.accessory == AccessoryStyle.CAPE) cape(c, sk, pose, acc, trim)
         // Legs and feet.
         for (i in 0..1) {
-            c.capsule(pose.hipJoint[i], pose.knee[i], sk.thighR, sk.shinR + 0.15f, bottom)
-            c.capsule(pose.knee[i], pose.ankle[i], sk.shinR, sk.shinR - 0.25f, if (look.bottom == BottomStyle.SKIRT) skin else bottom)
+            val upperLeg = if (look.bottom == BottomStyle.SKIRT) bottom else bottom
+            val lowerLeg = if (look.bottom == BottomStyle.SKIRT || look.bottom == BottomStyle.SHORTS) skin else bottom
+            c.capsule(pose.hipJoint[i], pose.knee[i], sk.thighR, sk.shinR + 0.15f, upperLeg)
+            c.capsule(pose.knee[i], pose.ankle[i], sk.shinR, sk.shinR - 0.25f, lowerLeg)
             foot(c, pose, i, sk.shinR - 0.2f, shoes)
         }
         // Hips.
         c.trunk(hips(sk, pose, 0f), bottom)
         if (look.bottom == BottomStyle.SKIRT) c.trunk(skirt(sk, pose, sk.hipY + 0.5f, 6.5f, 1.2f, 2.4f), bottom, depthBias = 2f)
         // Arms (drawn before and after the torso is decided by depth, not order).
-        val sleeve = if (look.top == TopStyle.VEST) skin else top
-        val cuff = if (look.top == TopStyle.VEST) skin else trim
-        for (i in 0..1) arm(c, sk, pose, i, sleeve, if (look.top == TopStyle.ROBE) top else skin, cuff, skin, look.top == TopStyle.ROBE, look.top != TopStyle.VEST)
+        val sleeve = if (look.top == TopStyle.VEST || look.top == TopStyle.SUNDRESS) skin else top
+        val cuff = if (look.top == TopStyle.VEST || look.top == TopStyle.SUNDRESS) skin else trim
+        for (i in 0..1) arm(c, sk, pose, i, sleeve, if (look.top == TopStyle.ROBE || look.top == TopStyle.SWEATER) top else skin, cuff, skin, look.top == TopStyle.ROBE, look.top != TopStyle.VEST && look.top != TopStyle.SUNDRESS)
         // Torso with belt, buckle, and collar.
         val beltY = sk.hipY + 0.9f
-        c.trunk(torso(sk, pose, 0f), top) { x, y, z ->
-            when {
-                y in beltY - 0.6f..beltY + 0.7f && look.top != TopStyle.ROBE -> if (z > 0.82f && abs(x) < 0.16f) trim else belt
-                look.top == TopStyle.VEST && y > sk.shoulderY - 3.5f && z > 0.3f && abs(x) < 0.45f -> skin
-                (look.top == TopStyle.SHIRT || look.top == TopStyle.TUNIC) && y > sk.shoulderY - 1.6f && z > 0.4f && abs(x) < 0.32f -> skin
-                look.top == TopStyle.ROBE && z > 0.75f && abs(x) < 0.16f -> trim
-                else -> top
+        if (look.top in setOf(TopStyle.SWEATER, TopStyle.OVERALLS, TopStyle.SUNDRESS)) {
+            drawTopStyle(c, sk, look, pose, top, trim, skin, drawUnderArms = true)
+        } else {
+            c.trunk(torso(sk, pose, 0f), top) { x, y, z ->
+                when {
+                    y in beltY - 0.6f..beltY + 0.7f && look.top != TopStyle.ROBE -> if (z > 0.82f && abs(x) < 0.16f) trim else belt
+                    look.top == TopStyle.VEST && y > sk.shoulderY - 3.5f && z > 0.3f && abs(x) < 0.45f -> skin
+                    (look.top == TopStyle.SHIRT || look.top == TopStyle.TUNIC) && y > sk.shoulderY - 1.6f && z > 0.4f && abs(x) < 0.32f -> skin
+                    look.top == TopStyle.ROBE && z > 0.75f && abs(x) < 0.16f -> trim
+                    else -> top
+                }
             }
+            if (look.top == TopStyle.TUNIC) c.trunk(skirt(sk, pose, sk.hipY + 0.2f, sk.hipY - 5f, 1.3f, 2.2f), top) { _, y, _ -> if (y < sk.hipY - 4.2f) trim else top }
+            if (look.top == TopStyle.ROBE) c.trunk(skirt(sk, pose, sk.hipY + 0.6f, 1.0f, 1.4f, 3.6f), top, depthBias = 3f) { x, y, z -> if (y < 2.2f || (z > 0.8f && abs(x) < 0.16f)) trim else top }
         }
-        if (look.top == TopStyle.TUNIC) c.trunk(skirt(sk, pose, sk.hipY + 0.2f, sk.hipY - 5f, 1.3f, 2.2f), top) { _, y, _ -> if (y < sk.hipY - 4.2f) trim else top }
-        if (look.top == TopStyle.ROBE) c.trunk(skirt(sk, pose, sk.hipY + 0.6f, 1.0f, 1.4f, 3.6f), top, depthBias = 3f) { x, y, z -> if (y < 2.2f || (z > 0.8f && abs(x) < 0.16f)) trim else top }
         when (look.accessory) {
             AccessoryStyle.SCARF -> scarf(c, sk, pose, acc)
             AccessoryStyle.SATCHEL -> satchel(c, sk, pose, acc, belt)
@@ -164,15 +287,100 @@ object HeroRenderer {
         )
     }
 
+    private fun drawTopStyle(
+        c: HeroCanvas, sk: Skeleton, look: HeroLook, pose: Pose,
+        top: Mat, trim: Mat, skin: Mat, drawUnderArms: Boolean
+    ) {
+        val grow = if (drawUnderArms) 0f else 0.32f
+        val p = c.newPart()
+        when (look.top) {
+            TopStyle.SWEATER -> {
+                for (i in 0..1) {
+                    val wrist = pose.hand[i] - (pose.hand[i] - pose.elbow[i]).norm() * 0.45f
+                    c.capsule(pose.shoulder[i], pose.elbow[i], sk.armR + 0.45f + grow * 0.5f, sk.armR + 0.4f + grow * 0.5f, top, p)
+                    c.capsule(pose.elbow[i], wrist, sk.armR + 0.4f + grow * 0.5f, sk.armR + 0.45f + grow * 0.5f, top, p)
+                    c.capsule(pose.elbow[i].lerp(wrist, 0.72f), wrist, sk.armR + 0.55f + grow * 0.5f, sk.armR + 0.55f + grow * 0.5f, trim, p)
+                }
+                c.trunk(torso(sk, pose, 0.3f + grow), top, p) { x, y, _ ->
+                    when {
+                        y < sk.hipY + 1.1f || y > sk.shoulderY - 0.8f -> trim
+                        (abs(x) < 0.25f || kotlin.math.abs((y * 0.7f).toInt() % 3) == 0) && y < sk.shoulderY - 1.5f -> top
+                        else -> top
+                    }
+                }
+            }
+            TopStyle.OVERALLS -> {
+                c.trunk(torso(sk, pose, 0.28f + grow), top, p) { x, y, z ->
+                    when {
+                        y < sk.hipY + 3.2f -> top
+                        z > 0.25f && abs(x) < 0.58f && y < sk.shoulderY - 2.0f -> if (y in sk.hipY + 4.4f..sk.hipY + 5.6f && abs(x) < 0.34f) trim else top
+                        z > 0.1f && abs(x) in 0.42f..0.64f -> top
+                        else -> null
+                    }
+                }
+                c.trunk(hips(sk, pose, 0.28f + grow), top, p)
+                for (i in 0..1) {
+                    c.capsule(pose.hipJoint[i], pose.knee[i], sk.thighR + 0.32f + grow * 0.5f, sk.shinR + 0.3f + grow * 0.5f, top, p)
+                }
+            }
+            TopStyle.SUNDRESS -> {
+                c.trunk(torso(sk, pose, 0.25f + grow), top, p) { x, y, z ->
+                    when {
+                        y > sk.shoulderY - 2.2f && z > 0.2f && abs(x) < 0.42f -> null
+                        y in sk.hipY + 0.2f..sk.hipY + 1.2f -> trim
+                        else -> top
+                    }
+                }
+                c.trunk(skirt(sk, pose, sk.hipY + 0.6f, 5.2f, 1.4f, 3.3f), top, p, depthBias = 2.5f) { _, y, _ ->
+                    if (y < 6.4f) trim else top
+                }
+            }
+            else -> {
+                val sleeve = if (look.top == TopStyle.VEST) null else top
+                if (sleeve != null) {
+                    for (i in 0..1) {
+                        val wrist = pose.hand[i] - (pose.hand[i] - pose.elbow[i]).norm() * 0.45f
+                        c.capsule(pose.shoulder[i], pose.elbow[i], sk.armR + 0.35f + grow * 0.5f, sk.armR + 0.3f + grow * 0.5f, sleeve, p)
+                        if (look.top == TopStyle.ROBE) {
+                            c.capsule(pose.elbow[i], wrist, sk.armR + 0.35f + grow * 0.5f, sk.armR + 1.1f + grow * 0.5f, sleeve, p)
+                        }
+                    }
+                }
+                c.trunk(torso(sk, pose, grow), top, p) { x, y, z ->
+                    when {
+                        look.top == TopStyle.VEST && y > sk.shoulderY - 3.5f && z > 0.3f && abs(x) < 0.45f -> null
+                        (look.top == TopStyle.SHIRT || look.top == TopStyle.TUNIC) && y > sk.shoulderY - 1.6f && z > 0.4f && abs(x) < 0.32f -> null
+                        look.top == TopStyle.ROBE && z > 0.75f && abs(x) < 0.16f -> trim
+                        else -> top
+                    }
+                }
+                if (look.top == TopStyle.TUNIC) {
+                    c.trunk(skirt(sk, pose, sk.hipY + 0.2f, sk.hipY - 5f, 1.3f, 2.2f), top, p) { _, y, _ -> if (y < sk.hipY - 4.2f) trim else top }
+                }
+                if (look.top == TopStyle.ROBE) {
+                    c.trunk(skirt(sk, pose, sk.hipY + 0.6f, 1.0f, 1.4f, 3.6f), top, p, depthBias = 3f) { x, y, z -> if (y < 2.2f || (z > 0.8f && abs(x) < 0.16f)) trim else top }
+                }
+            }
+        }
+        if (drawUnderArms) {
+            // Re-keep signature consistent; skin is already drawn under body.
+            @Suppress("UNUSED_EXPRESSION") skin
+        }
+    }
+
     private fun head(c: HeroCanvas, sk: Skeleton, look: HeroLook, pose: Pose, skin: Mat) {
         val hp = c.newPart()
         val h = pose.head
         val r = sk.headR
         c.ellipsoid(h, r * 0.92f, r * 1.06f, r * 0.94f, skin, hp, chinTaper = 0.22f)
+        drawEyes(c, h, skin, look.eyes, hp)
+        hair(c, sk, look, pose)
+    }
+
+    private fun drawEyes(c: HeroCanvas, h: V3, skin: Mat, eyeColor: Int, hp: Int, eyeLayer: Int = -1) {
         val view = c.view
         val sc = view.scale
-        // Face: crisp 2px tall anime eyes + subtle brow/bangs shadow row.
-        val eye = Mat(intArrayOf(look.eyes, look.eyes, look.eyes, look.eyes, look.eyes))
+        val eye = Mat(intArrayOf(eyeColor, eyeColor, eyeColor, eyeColor, eyeColor))
         val dark = Mat(intArrayOf(0x1E1A26FF, 0x1E1A26FF, 0x1E1A26FF, 0x1E1A26FF, 0x1E1A26FF))
         val catch = Mat(intArrayOf(0xF4F8FFFF.toInt(), 0xF4F8FFFF.toInt(), 0xF4F8FFFF.toInt(), 0xF4F8FFFF.toInt(), 0xF4F8FFFF.toInt()))
         val hx = view.sx(h); val hy = view.sy(h)
@@ -183,16 +391,16 @@ object HeroRenderer {
                 val rx = floor(hx + 0.9f * sc).toInt()
                 if (sc >= 1.25f) {
                     for (ex in listOf(lx, rx)) {
-                        c.detail(ex, ey - 1, skin, 0, hp); c.detail(ex + 1, ey - 1, skin, 0, hp)
-                        c.detail(ex, ey, dark, 0, hp); c.detail(ex + 1, ey, dark, 0, hp)
-                        c.detail(ex, ey + 1, catch, 0, hp); c.detail(ex + 1, ey + 1, dark, 0, hp)
-                        c.detail(ex, ey + 2, eye, 0, hp); c.detail(ex + 1, ey + 2, eye, 0, hp)
+                        if (eyeLayer < 0) { c.detail(ex, ey - 1, skin, 0, hp); c.detail(ex + 1, ey - 1, skin, 0, hp) }
+                        c.detail(ex, ey, dark, 0, hp, eyeLayer); c.detail(ex + 1, ey, dark, 0, hp, eyeLayer)
+                        c.detail(ex, ey + 1, catch, 0, hp, eyeLayer); c.detail(ex + 1, ey + 1, dark, 0, hp, eyeLayer)
+                        c.detail(ex, ey + 2, eye, 0, hp, eyeLayer); c.detail(ex + 1, ey + 2, eye, 0, hp, eyeLayer)
                     }
                 } else {
                     for (ex in listOf(lx, rx)) {
-                        c.detail(ex, ey - 1, skin, 0, hp); c.detail(ex + 1, ey - 1, skin, 0, hp)
-                        c.detail(ex, ey, catch, 0, hp); c.detail(ex + 1, ey, dark, 0, hp)
-                        c.detail(ex, ey + 1, eye, 0, hp); c.detail(ex + 1, ey + 1, eye, 0, hp)
+                        if (eyeLayer < 0) { c.detail(ex, ey - 1, skin, 0, hp); c.detail(ex + 1, ey - 1, skin, 0, hp) }
+                        c.detail(ex, ey, catch, 0, hp, eyeLayer); c.detail(ex + 1, ey, dark, 0, hp, eyeLayer)
+                        c.detail(ex, ey + 1, eye, 0, hp, eyeLayer); c.detail(ex + 1, ey + 1, eye, 0, hp, eyeLayer)
                     }
                 }
             }
@@ -200,19 +408,18 @@ object HeroRenderer {
                 val dir = if (view.facing == HeroFacing.E) 1 else -1
                 val ex = floor(hx + dir * 2.3f * sc).toInt()
                 if (sc >= 1.25f) {
-                    c.detail(ex, ey - 1, skin, 0, hp); c.detail(ex - dir, ey - 1, skin, 0, hp)
-                    c.detail(ex, ey, dark, 0, hp); c.detail(ex - dir, ey, dark, 0, hp)
-                    c.detail(ex, ey + 1, catch, 0, hp); c.detail(ex - dir, ey + 1, dark, 0, hp)
-                    c.detail(ex, ey + 2, eye, 0, hp); c.detail(ex - dir, ey + 2, eye, 0, hp)
+                    if (eyeLayer < 0) { c.detail(ex, ey - 1, skin, 0, hp); c.detail(ex - dir, ey - 1, skin, 0, hp) }
+                    c.detail(ex, ey, dark, 0, hp, eyeLayer); c.detail(ex - dir, ey, dark, 0, hp, eyeLayer)
+                    c.detail(ex, ey + 1, catch, 0, hp, eyeLayer); c.detail(ex - dir, ey + 1, dark, 0, hp, eyeLayer)
+                    c.detail(ex, ey + 2, eye, 0, hp, eyeLayer); c.detail(ex - dir, ey + 2, eye, 0, hp, eyeLayer)
                 } else {
-                    c.detail(ex, ey - 1, skin, 0, hp)
-                    c.detail(ex, ey, catch, 0, hp); c.detail(ex - dir, ey, dark, 0, hp)
-                    c.detail(ex, ey + 1, eye, 0, hp)
+                    if (eyeLayer < 0) { c.detail(ex, ey - 1, skin, 0, hp) }
+                    c.detail(ex, ey, catch, 0, hp, eyeLayer); c.detail(ex - dir, ey, dark, 0, hp, eyeLayer)
+                    c.detail(ex, ey + 1, eye, 0, hp, eyeLayer)
                 }
             }
             HeroFacing.N -> {}
         }
-        hair(c, sk, look, pose)
     }
 
     private fun hair(c: HeroCanvas, sk: Skeleton, look: HeroLook, pose: Pose) {
@@ -275,6 +482,27 @@ object HeroRenderer {
             HairStyle.PONYTAIL -> c.capsule(h + V3(0f, 2.4f, -r + 0.6f), h + V3(0f, -5.8f, -r - 2.2f), 1.8f, 0.95f, m, p)
             HairStyle.BUN -> c.sphere(h + V3(0f, r - 0.5f, -2.3f), 2.3f, m, p)
             HairStyle.BOB -> c.capsule(h + V3(0f, -1f, -1.5f), h + V3(0f, -sk.headR + 1.4f, -1.7f), r - 0.4f, r - 0.6f, m, p)
+            HairStyle.BRAIDS -> {
+                for (side in listOf(-1f, 1f)) {
+                    c.capsule(h + V3(side * (r - 0.4f), 0.2f, -0.6f), h + V3(side * (r + 0.5f), -sk.headR - 3.6f, 0.4f), 1.35f, 0.85f, m, p)
+                    c.sphere(h + V3(side * (r + 0.55f), -sk.headR - 4.0f, 0.5f), 0.95f, m, p)
+                }
+            }
+            HairStyle.CURLY -> {
+                val puffs = listOf(
+                    V3(-r * 0.72f, 2.2f, -0.2f), V3(r * 0.72f, 2.2f, -0.2f),
+                    V3(-r * 0.45f, r * 0.85f, 0.1f), V3(r * 0.45f, r * 0.85f, 0.1f),
+                    V3(0f, r * 0.95f, -0.6f), V3(-r * 0.78f, -0.4f, -1.2f),
+                    V3(r * 0.78f, -0.4f, -1.2f), V3(0f, 0.8f, -r * 0.75f)
+                )
+                for (off in puffs) c.sphere(h + off, 2.35f, m, p)
+            }
+            HairStyle.PIGTAILS -> {
+                for (side in listOf(-1f, 1f)) {
+                    c.sphere(h + V3(side * (r + 0.2f), 2.1f, -1.0f), 1.65f, m, p)
+                    c.capsule(h + V3(side * (r + 0.7f), 1.6f, -1.1f), h + V3(side * (r + 1.4f), -3.2f, -0.9f), 1.45f, 0.75f, m, p)
+                }
+            }
             else -> {}
         }
     }
@@ -353,10 +581,40 @@ object HeroRenderer {
             HeroGearKind.HOOD -> c.sphere(pose.head + V3(0f, 0.5f, -0.4f), sk.headR + 1.6f, m) { n ->
                 if (n.z > 0.35f && n.y < 0.4f && abs(n.x) < 0.7f) null else if (n.z > 0.2f && n.y < 0.48f && abs(n.x) < 0.8f) acc else m
             }
+            HeroGearKind.STRAW_HAT -> {
+                val p = c.newPart()
+                val crownY = pose.head.y + sk.headR * 0.35f
+                val brimC = pose.head.copy(y = crownY)
+                // Wide sunhat brim
+                c.ellipsoid(brimC, sk.headR + 5.0f, 1.05f, sk.headR + 4.8f, m, p)
+                // Tapered straw crown with ribbon band
+                c.ellipsoid(brimC + V3(0f, 2.2f, -0.1f), sk.headR + 0.6f, 3.0f, sk.headR + 0.5f, m, p) { n ->
+                    when {
+                        n.y < -0.5f -> null
+                        n.y in -0.35f..0.05f -> acc
+                        else -> m
+                    }
+                }
+            }
             HeroGearKind.COAT -> coat(c, sk, pose, m, acc)
             HeroGearKind.HARNESS -> harness(c, sk, pose, m, acc)
             HeroGearKind.ROBE -> robe(c, sk, pose, m, acc)
             HeroGearKind.PLATE -> plateArmour(c, sk, pose, m, acc)
+            HeroGearKind.OVERALLS -> drawTopStyle(c, sk, HeroLook("gear", top = TopStyle.OVERALLS), pose, m, acc, m, drawUnderArms = false)
+            HeroGearKind.SUNDRESS -> drawTopStyle(c, sk, HeroLook("gear", top = TopStyle.SUNDRESS), pose, m, acc, m, drawUnderArms = false)
+            HeroGearKind.SWEATER -> drawTopStyle(c, sk, HeroLook("gear", top = TopStyle.SWEATER), pose, m, acc, m, drawUnderArms = false)
+            HeroGearKind.APRON -> {
+                val p = c.newPart()
+                c.trunk(skirt(sk, pose, sk.hipY + 3.6f, sk.hipY - 6.0f, 0.95f, 1.55f, front = 0.7f), m, p) { x, y, z ->
+                    when {
+                        z <= 0.08f -> null
+                        y in sk.hipY + 0.6f..sk.hipY + 1.5f -> acc
+                        y < sk.hipY - 4.8f -> acc
+                        abs(x) < 0.14f && y > sk.hipY + 2.0f -> acc
+                        else -> m
+                    }
+                }
+            }
             HeroGearKind.BOOTS, HeroGearKind.SABATONS -> for (i in 0..1) {
                 val p = c.newPart()
                 val knee = pose.knee[i]; val ankle = pose.ankle[i]

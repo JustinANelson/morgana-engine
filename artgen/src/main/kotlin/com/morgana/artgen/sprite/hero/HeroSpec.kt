@@ -13,12 +13,12 @@ enum class HeroState(val key: String) { IDLE("idle"), WALK("walk"), ATTACK("atta
 /** Body build: shoulder width and limb thickness. Gear fits every body of the same build and height. */
 enum class HeroBuild { SLIM, AVERAGE, BROAD }
 
-enum class HairStyle { BALD, SHORT, SWEPT, SPIKY, BOB, LONG, PONYTAIL, BUN }
+enum class HairStyle { BALD, SHORT, SWEPT, SPIKY, BOB, LONG, PONYTAIL, BUN, BRAIDS, CURLY, PIGTAILS }
 
 /** What the body itself wears on top: arms are bare for VEST, sleeved for the others; TUNIC and ROBE hang below the hips. */
-enum class TopStyle { SHIRT, VEST, TUNIC, ROBE }
+enum class TopStyle { SHIRT, VEST, TUNIC, ROBE, SWEATER, OVERALLS, SUNDRESS }
 
-enum class BottomStyle { TROUSERS, SKIRT }
+enum class BottomStyle { TROUSERS, SKIRT, SHORTS }
 
 enum class AccessoryStyle { NONE, SCARF, CAPE, SATCHEL, APRON }
 
@@ -42,10 +42,15 @@ enum class HeroGearKind(val slot: String) {
     HELM("HEAD"),
     CIRCLET("HEAD"),
     HOOD("HEAD"),
+    STRAW_HAT("HEAD"),
     COAT("TORSO"),
     HARNESS("TORSO"),
     ROBE("TORSO"),
     PLATE("TORSO"),
+    OVERALLS("TORSO"),
+    APRON("TORSO"),
+    SUNDRESS("TORSO"),
+    SWEATER("TORSO"),
     BOOTS("FEET"),
     SABATONS("FEET")
 }

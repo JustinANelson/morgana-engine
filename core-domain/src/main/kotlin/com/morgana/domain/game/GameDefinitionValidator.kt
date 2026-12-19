@@ -623,6 +623,10 @@ object GameDefinitionValidator {
         if (f.tillableTileTags.size > FarmingDefinition.MAX_TAGS || f.tillableTileTags.any { !com.morgana.domain.map.TilesetDefinition.NAME_PATTERN.matches(it) }) {
             error("/farming/tillableTileTags", "at most ${FarmingDefinition.MAX_TAGS} tags of lower-case letters, digits or _")
         }
+        if (f.greenhouseMapIds.any { it <= 0 }) error("/farming/greenhouseMapIds", "map ids are 1 or more")
+        if (f.greenhouseTileTags.size > FarmingDefinition.MAX_TAGS || f.greenhouseTileTags.any { !com.morgana.domain.map.TilesetDefinition.NAME_PATTERN.matches(it) }) {
+            error("/farming/greenhouseTileTags", "at most ${FarmingDefinition.MAX_TAGS} tags of lower-case letters, digits or _")
+        }
         if (f.wateredForTicks !in 0..FarmingDefinition.MAX_TICKS) error("/farming/wateredForTicks", "must be 0 to ${FarmingDefinition.MAX_TICKS} (got ${f.wateredForTicks})")
         if (f.lifeskillId.isNotBlank() && !CropDefinition.ID_PATTERN.matches(f.lifeskillId)) {
             error("/farming/lifeskillId", "must be 1 to 32 characters: lower-case letters, digits or _")

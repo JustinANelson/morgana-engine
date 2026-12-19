@@ -76,6 +76,16 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
         return f.tillableTileTags.any { it in tags }
     }
 
+    /** Whether the tile acts as a greenhouse (ignoring seasonal planting and withering rules). */
+    fun isGreenhouse(sim: WorldSimulation, f: FarmingDefinition, mapId: Int, tileX: Int, tileY: Int): Boolean {
+        if (f.greenhouseMapIds.isNotEmpty() && sim.contentMapId(mapId) in f.greenhouseMapIds) return true
+        if (f.greenhouseTileTags.isEmpty()) return false
+        val map = sim.maps[mapId] ?: return false
+        val ground = map.getCell(TileCoord(tileX, tileY))?.layers?.get(MapLayer.GROUND) ?: return false
+        val tags = sim.tilesets[ground.tilesetId]?.propertiesAt(ground.srcTileX, ground.srcTileY)?.tags.orEmpty()
+        return f.greenhouseTileTags.any { it in tags }
+    }
+
     // ---- sowing (ItemUseHandler) ------------------------------------------------------------------------------------------------
 
     override fun use(sim: WorldSimulation, player: CharacterState, slotIndex: Int, item: ItemDefinition, out: MutableList<WorldSimulationEvent>): Boolean {
@@ -85,10 +95,11 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
         val mapId = player.position.mapId
         val soil = sim.worldObjectAt(mapId, facing.x, facing.y)?.takeIf { it.kind == f.soilKind }
         val now = now(sim)
+        val greenhouse = isGreenhouse(sim, f, mapId, facing.x, facing.y)
         val refusal = when {
             soil == null -> "Sow seeds in tilled soil."
             soil.data[CropGrowth.KEY_CROP] != null -> "Something is already growing there."
-            !CropGrowth.inSeason(crop, now, sim.clock) -> "${crop.displayName} can only be planted in ${crop.seasons.joinToString(", ")}."
+            !greenhouse && !CropGrowth.inSeason(crop, now, sim.clock) -> "${crop.displayName} can only be planted in ${crop.seasons.joinToString(", ")}."
             else -> sim.tileWorkRefusal(player.id, mapId, facing.x, facing.y)
         }
         if (refusal != null || soil == null) {
@@ -100,7 +111,7 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
         sim.players[player.id] = updated
         out.add(WorldSimulationEvent.CharacterUpdated(updated))
         out.add(WorldSimulationEvent.ItemUsed(player.id, item.id, slotIndex))
-        WorldStateSystem.setData(sim, soil.id, CropGrowth.plant(crop, soil.data, now, sim.clock), out)
+        WorldStateSystem.setData(sim, soil.id, CropGrowth.plant(crop, soil.data, now, sim.clock, ignoreSeasons = greenhouse), out)
         out.add(WorldSimulationEvent.FloatingTextEmitted(mapId, facing.x, facing.y, "Planted ${crop.displayName}", "RESOURCE", "#A3E635"))
         return true
     }
@@ -141,7 +152,8 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
             }
         }
         val now = now(sim)
-        WorldStateSystem.setData(sim, obj.id, CropGrowth.water(crop, obj.data, now, f.wateredTicks(sim.game.definition.clock), sim.clock), out)
+        val greenhouse = isGreenhouse(sim, f, obj.mapId, obj.tileX, obj.tileY)
+        WorldStateSystem.setData(sim, obj.id, CropGrowth.water(crop, obj.data, now, f.wateredTicks(sim.game.definition.clock), sim.clock, ignoreSeasons = greenhouse), out)
         out.add(WorldSimulationEvent.FloatingTextEmitted(obj.mapId, obj.tileX, obj.tileY, "Watered", "RESOURCE", "#60A5FA"))
         return true
     }
@@ -152,7 +164,8 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
         val obj = sim.worldObjectAt(mapId, tileX, tileY)?.takeIf { it.kind == f.soilKind } ?: return false
         val crop = obj.data[CropGrowth.KEY_CROP]?.let { f.crop(it) }
         val ticks = if (ticksOverride > 0L) ticksOverride else f.wateredTicks(sim.game.definition.clock)
-        WorldStateSystem.setData(sim, obj.id, CropGrowth.water(crop, obj.data, now(sim), ticks, sim.clock), out)
+        val greenhouse = isGreenhouse(sim, f, mapId, tileX, tileY)
+        WorldStateSystem.setData(sim, obj.id, CropGrowth.water(crop, obj.data, now(sim), ticks, sim.clock, ignoreSeasons = greenhouse), out)
         return true
     }
 
@@ -197,7 +210,8 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
             )
             sim.advanceQuestProgress(player.id, QuestObjectiveType.COLLECT_ITEM, produce.id, totalAmount, out)
         }
-        WorldStateSystem.setData(sim, obj.id, CropGrowth.harvested(crop, obj.data, now(sim), sim.clock), out)
+        val greenhouse = farming(sim)?.let { isGreenhouse(sim, it, obj.mapId, obj.tileX, obj.tileY) } ?: false
+        WorldStateSystem.setData(sim, obj.id, CropGrowth.harvested(crop, obj.data, now(sim), sim.clock, ignoreSeasons = greenhouse), out)
         if (crop.xpReward > 0) sim.grantXpToCharacter(player.id, crop.xpReward, out)
         return true
     }

@@ -168,6 +168,9 @@ object ContentValidator {
             f.tillableMapIds.forEachIndexed { i, id ->
                 if (id !in catalog.maps) c.warn(ContentCollection.MAPS, id, "/farming/tillableMapIds/$i", "missing_map_link", "Farming lets map $id be tilled, but it does not exist")
             }
+            f.greenhouseMapIds.forEachIndexed { i, id ->
+                if (id !in catalog.maps) c.warn(ContentCollection.MAPS, id, "/farming/greenhouseMapIds/$i", "missing_map_link", "Farming marks map $id as a greenhouse, but it does not exist")
+            }
         }
         game.npcSchedules?.routines?.forEachIndexed { i, r ->
             val at = "/npcSchedules/routines/$i"

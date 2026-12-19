@@ -99,7 +99,7 @@ class FarmingTest {
     }
 
     private fun WorldSimulation.at(tick: Long) { worldEpochTicks = tick - currentTick }
-    private fun WorldSimulation.soil(x: Int = 3, y: Int = 2): WorldObject? = worldObjectAt(1, x, y)
+    private fun WorldSimulation.soil(x: Int = 3, y: Int = 2, mapId: Int = 1): WorldObject? = worldObjectAt(mapId, x, y)
     private fun WorldSimulation.sow(who: String = "p", itemId: Int = 32): List<WorldSimulationEvent> =
         useInventorySlot(who, players.getValue(who).inventory.slots.indexOfFirst { it?.itemId == itemId })
     private fun WorldSimulation.count(who: String, itemId: Int): Int = players.getValue(who).inventory.slots.filterNotNull().filter { it.itemId == itemId }.sumOf { it.amount }
@@ -461,5 +461,61 @@ class FarmingTest {
         repeat(124) { i -> plantAndHarvestAt((100 + i) * 400L) }
         assertEquals(20, s.players.getValue("p").lifeskillState.branchLevelOf("green_thumb", 5))
         assertTrue(s.count("p", 33) > 185, "bonus yield from high mastery should grant extra produce")
+    }
+
+    @Test
+    fun `greenhouse maps allow planting watering growing and harvesting out of season`() {
+        val ghFarming = farming.copy(greenhouseMapIds = listOf(2))
+        val s = sim(ghFarming)
+        s.registerMap(MapDefinition(id = 2, name = "Greenhouse", width = 12, height = 12))
+        // Move Pat into map 2 facing (3, 2)
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(2, 2, 2, Direction.RIGHT)))
+        s.at(400L) // Summer (berry is Spring-only)
+        s.playerInteractFacing("p")
+        assertNotNull(s.soil(3, 2, mapId = 2))
+        val sowEvents = s.sow(itemId = 34)
+        assertTrue(sowEvents.any { it is WorldSimulationEvent.FloatingTextEmitted && it.text == "Planted Berry" })
+        val plantedData = s.soil(3, 2, mapId = 2)!!.data
+        assertNull(plantedData[CropGrowth.KEY_WITHER_AT], "greenhouse crop should not schedule season wither")
+
+        // Water it and confirm it still does not schedule season wither
+        s.playerInteractFacing("p")
+        val wateredData = s.soil(3, 2, mapId = 2)!!.data
+        assertNull(wateredData[CropGrowth.KEY_WITHER_AT])
+        assertFalse(CropGrowth.state(berry, wateredData, 600L).withered)
+
+        // Advance well into Summer/Fall and harvest regrowing berry
+        s.at(700L)
+        assertTrue(CropGrowth.state(berry, wateredData, 700L).ripe)
+        s.playerInteractFacing("p")
+        assertEquals(2, s.count("p", 35), "harvested regrowing berry out of season inside greenhouse")
+        val regrowData = s.soil(3, 2, mapId = 2)!!.data
+        assertNull(regrowData[CropGrowth.KEY_WITHER_AT], "regrowing greenhouse crop should not schedule season wither")
+    }
+
+    @Test
+    fun `greenhouse tile tags bypass seasons per tile while non-tagged tiles enforce seasons`() {
+        val ghFarming = farming.copy(greenhouseTileTags = listOf("greenhouse"))
+        val s = sim(ghFarming)
+        s.tilesets[9] = TilesetDefinition(9, "GlassFloor", tiles = listOf(TileProperties(0, 0, tags = listOf("greenhouse"))))
+        s.registerMap(
+            MapDefinition(id = 1, name = "Field", width = 12, height = 12)
+                .withCell(3, 2, MapCell(layers = mapOf(MapLayer.GROUND to TilePlacement(9, 0, 0))))
+                .withCell(3, 3, MapCell(layers = mapOf(MapLayer.GROUND to TilePlacement(9, 1, 0))))
+        )
+        s.at(400L) // Summer
+
+        // Tile (3, 2) has greenhouse tag -> allowed
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 2, Direction.RIGHT)))
+        s.playerInteractFacing("p")
+        s.sow(itemId = 34)
+        assertEquals("berry", s.soil(3, 2)!!.data[CropGrowth.KEY_CROP])
+        assertNull(s.soil(3, 2)!!.data[CropGrowth.KEY_WITHER_AT])
+
+        // Tile (3, 3) lacks greenhouse tag -> rejected
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 3, Direction.RIGHT)))
+        s.playerInteractFacing("p")
+        assertTrue(s.sow(itemId = 34).said("Berry can only be planted in Spring."))
+        assertNull(s.soil(3, 3)!!.data[CropGrowth.KEY_CROP])
     }
 }

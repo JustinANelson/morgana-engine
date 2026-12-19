@@ -224,6 +224,32 @@ object ArtGenCli {
                     if ("update-ui-heights" in flags) com.morgana.artgen.export.GameJsonUiHeightsUpdater.update(game, r.uiHeights)
                     0
                 }
+                "appearance" -> {
+                    // appearance --game <folder> [--first-id 100] [--build slim|average|broad] [--cell 32x48] [--write-game-json]
+                    val game = Paths.get(flags["game"] ?: error("Missing --game <game folder> for 'appearance'"))
+                    val firstId = flags["first-id"]?.toInt() ?: 100
+                    val build = com.morgana.artgen.sprite.hero.HeroBuild.valueOf((flags["build"] ?: "average").uppercase())
+                    val cellParts = (flags["cell"] ?: "32x48").lowercase().split('x')
+                    val cellW = cellParts.getOrNull(0)?.toIntOrNull() ?: 32
+                    val cellH = cellParts.getOrNull(1)?.toIntOrNull() ?: 48
+                    val writeGameJson = "write-game-json" in flags
+                    val r = com.morgana.artgen.export.AppearanceKitExporter.export(
+                        gameDir = game,
+                        firstId = firstId,
+                        build = build,
+                        cellWidth = cellW,
+                        cellHeight = cellH,
+                        writeGameJson = writeGameJson
+                    )
+                    out.println("Wrote ${r.writtenFiles.size} Paperdoll v2 appearance sheets into ${r.paperdollDir}")
+                    out.println("gearIds: " + r.gearIds.entries.joinToString(", ") { "${it.key}=${it.value}" })
+                    if (r.updatedGameJson != null) {
+                        out.println("Updated appearance catalog in ${r.updatedGameJson}")
+                    } else {
+                        out.println("appearance:\n${r.catalogJson}")
+                    }
+                    0
+                }
                 "hero-poses" -> {
                     // hero-poses --spec <file.json> --body <id> --out <poses.json> [--sheet <guide.png>]: the poser's joints per frame
                     val specPath = Paths.get(flags["spec"] ?: error("Missing --spec <hero spec JSON> for 'hero-poses'"))
@@ -745,6 +771,7 @@ object ArtGenCli {
               spec <file.json> [--out <dir>] [--split]
               gametilesets --game <game folder> --specs <folder|a.json,b.json> [--first-id 100] [--layout rpgmaker]   (writes owned tilesets from the id up, plus tilesets.index.json; rpgmaker writes A1 to E role sheets per spec, ten ids apart)
               heroes --spec <hero spec.json> --game <game folder> [--update-ui-heights]   (draws posed 32x48 / 48x64 character bodies to assets/sprites/<id>.png and worn-gear overlays to assets/paperdolls/<id>.png; writes only the ids the spec lists)
+              appearance --game <game folder> [--first-id 100] [--build slim|average|broad] [--cell 32x48] [--write-game-json]   (exports tintable Paperdoll v2 cozy appearance sheets: body, eyes, hair, sweaters, overalls, sundresses, shorts/skirts, straw sunhat, apron, and appearance catalog JSON)
               hero-poses --spec <hero spec.json> --body <id> --out <poses.json> [--sheet <guide.png>]   (writes the poser's joints per frame as screen positions, for motion transfer onto other art)
               icons --spec <icon spec.json> --game <game folder>   (draws item icons to assets/icons/<id>.png and projectiles to assets/projectiles/<id>.png)
               vfx --spec <vfx spec.json> --game <game folder>   (draws horizontal animation strips to assets/animations/<id>.png)

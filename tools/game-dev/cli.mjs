@@ -11,6 +11,16 @@ import { compileDialoguePath, decompileDialogue } from './dlg-compile.mjs';
 import { generateLuaTypes } from './lua-tools.mjs';
 import { optimizeGameAssets } from './png-optimize.mjs';
 import { SFX_PRESETS, generateSfxFromSpec, synthesizeWav } from './sfx-gen.mjs';
+import { writeAudioFile } from './lib/ogg-encode.mjs';
+import {
+  AMBIENT_PRESETS,
+  MUSIC_PRESETS,
+  generateAmbientFromSpec,
+  generateMusicFromSpec,
+  synthesizeAmbient,
+  synthesizeMusic,
+} from './music-gen.mjs';
+import { ILLUSTRATE_PRESETS, generateIllustration, generateIllustrationsFromSpec } from './illustrate.mjs';
 import { startWatcher } from './watch.mjs';
 import { diffPngFiles } from './img-diff.mjs';
 import { auditEconomy } from './economy.mjs';
@@ -56,7 +66,10 @@ Usage:
   node tools/game-dev/cli.mjs check <game-dir> [--json]
   node tools/game-dev/cli.mjs lua-types <game-dir> [--write] [--force]
   node tools/game-dev/cli.mjs assets <game-dir> [--write-ui-heights] [--sheet <out.html>] [--optimize] [--dry-run] [--json]
-  node tools/game-dev/cli.mjs sfx (--list-presets | --preset <name> --out <file.wav> [--seed <n>] | --spec <spec.json> --out <dir>) [--force]
+  node tools/game-dev/cli.mjs sfx (--list-presets | --preset <name> --out <file.wav|ogg> [--seed <n>] | --spec <spec.json> --out <dir> [--format wav|ogg]) [--force]
+  node tools/game-dev/cli.mjs music (--list-presets | --preset <name> --out <file.ogg|wav> [--bars <n>] [--bpm <n>] [--seed <n>] | --spec <spec.json> --out <dir> [--format ogg|wav]) [--force]
+  node tools/game-dev/cli.mjs ambient (--list-presets | --preset <name> --out <file.ogg|wav> [--duration <sec>] [--seed <n>] | --spec <spec.json> --out <dir> [--format ogg|wav]) [--force]
+  node tools/game-dev/cli.mjs illustrate (--list-presets | --preset <name> --out <file.png> [--prompt <text>] [--input <png>] [--width <n>] [--height <n>] [--backend auto|gemini|comfyui|procedural] [--comfyui-url <url>] [--seed <n>] | --spec <manifest.json> --out <dir>) [--dry-run] [--force]
   node tools/game-dev/cli.mjs atlas <input-dir> --out <basepath> [--padding <n>] [--max-width <n>] [--pot]
   node tools/game-dev/cli.mjs dialogue <file-or-dir> --out <events-dir> [--force]
   node tools/game-dev/cli.mjs watch <game-dir> [--admin <url>] [--token <tok>] [--data <server-data>] [--dialogues <dir>] [--sfx-spec <file>]
@@ -123,20 +136,147 @@ async function main() {
       }
       const seed = flags.seed !== undefined ? Number(flags.seed) : 1337;
       const wav = synthesizeWav({ preset: flags.preset, seed });
-      fs.mkdirSync(path.dirname(outPath), { recursive: true });
-      fs.writeFileSync(outPath, wav);
-      console.log(`Generated ${outPath} (${wav.length} bytes, preset=${flags.preset})`);
+      writeAudioFile(outPath, wav, { quality: flags.quality !== undefined ? Number(flags.quality) : 5 });
+      console.log(`Generated ${outPath} (preset=${flags.preset})`);
       return;
     }
     if (typeof flags.spec === 'string') {
       if (typeof flags.out !== 'string' || !flags.out.trim()) {
         throw new Error('Missing --out <dir> for sfx --spec');
       }
-      const res = generateSfxFromSpec(flags.spec, flags.out, { force: Boolean(flags.force) });
+      const res = generateSfxFromSpec(flags.spec, flags.out, {
+        force: Boolean(flags.force),
+        format: typeof flags.format === 'string' ? flags.format : undefined,
+        quality: flags.quality !== undefined ? Number(flags.quality) : undefined,
+      });
       console.log(`SFX spec -> ${res.outDir}: ${res.generated.length} generated, ${res.skipped.length} skipped`);
       return;
     }
     throw new Error('sfx requires --list-presets, --preset <name>, or --spec <spec.json>');
+  }
+
+  if (cmd === 'music') {
+    if (flags['list-presets']) {
+      console.log('Available music presets:', Object.keys(MUSIC_PRESETS).join(', '));
+      return;
+    }
+    if (typeof flags.preset === 'string') {
+      if (typeof flags.out !== 'string' || !flags.out.trim()) {
+        throw new Error('Missing --out <file.ogg|wav> for music --preset');
+      }
+      const outPath = path.resolve(flags.out);
+      if (fs.existsSync(outPath) && !flags.force) {
+        console.log(`Skipped existing ${outPath} (pass --force to overwrite)`);
+        return;
+      }
+      const wav = synthesizeMusic({
+        preset: flags.preset,
+        bars: flags.bars !== undefined ? Number(flags.bars) : undefined,
+        bpm: flags.bpm !== undefined ? Number(flags.bpm) : undefined,
+        seed: flags.seed !== undefined ? Number(flags.seed) : undefined,
+      });
+      writeAudioFile(outPath, wav, { quality: flags.quality !== undefined ? Number(flags.quality) : 5 });
+      console.log(`Generated ${outPath} (preset=${flags.preset})`);
+      return;
+    }
+    if (typeof flags.spec === 'string') {
+      if (typeof flags.out !== 'string' || !flags.out.trim()) {
+        throw new Error('Missing --out <dir> for music --spec');
+      }
+      const res = generateMusicFromSpec(flags.spec, flags.out, {
+        force: Boolean(flags.force),
+        format: typeof flags.format === 'string' ? flags.format : undefined,
+        quality: flags.quality !== undefined ? Number(flags.quality) : undefined,
+      });
+      console.log(`Music spec -> ${res.outDir}: ${res.generated.length} generated, ${res.skipped.length} skipped`);
+      return;
+    }
+    throw new Error('music requires --list-presets, --preset <name>, or --spec <spec.json>');
+  }
+
+  if (cmd === 'ambient') {
+    if (flags['list-presets']) {
+      console.log('Available ambient presets:', Object.keys(AMBIENT_PRESETS).join(', '));
+      return;
+    }
+    if (typeof flags.preset === 'string') {
+      if (typeof flags.out !== 'string' || !flags.out.trim()) {
+        throw new Error('Missing --out <file.ogg|wav> for ambient --preset');
+      }
+      const outPath = path.resolve(flags.out);
+      if (fs.existsSync(outPath) && !flags.force) {
+        console.log(`Skipped existing ${outPath} (pass --force to overwrite)`);
+        return;
+      }
+      const wav = synthesizeAmbient({
+        preset: flags.preset,
+        duration: flags.duration !== undefined ? Number(flags.duration) : undefined,
+        seed: flags.seed !== undefined ? Number(flags.seed) : undefined,
+      });
+      writeAudioFile(outPath, wav, { quality: flags.quality !== undefined ? Number(flags.quality) : 5 });
+      console.log(`Generated ${outPath} (preset=${flags.preset})`);
+      return;
+    }
+    if (typeof flags.spec === 'string') {
+      if (typeof flags.out !== 'string' || !flags.out.trim()) {
+        throw new Error('Missing --out <dir> for ambient --spec');
+      }
+      const res = generateAmbientFromSpec(flags.spec, flags.out, {
+        force: Boolean(flags.force),
+        format: typeof flags.format === 'string' ? flags.format : undefined,
+        quality: flags.quality !== undefined ? Number(flags.quality) : undefined,
+      });
+      console.log(`Ambient spec -> ${res.outDir}: ${res.generated.length} generated, ${res.skipped.length} skipped`);
+      return;
+    }
+    throw new Error('ambient requires --list-presets, --preset <name>, or --spec <spec.json>');
+  }
+
+  if (cmd === 'illustrate') {
+    if (flags['list-presets']) {
+      console.log('Available illustrate presets:', Object.keys(ILLUSTRATE_PRESETS).join(', '));
+      return;
+    }
+    if (typeof flags.spec === 'string') {
+      if (typeof flags.out !== 'string' || !flags.out.trim()) {
+        throw new Error('Missing --out <dir> for illustrate --spec');
+      }
+      const res = await generateIllustrationsFromSpec(flags.spec, flags.out, {
+        backend: typeof flags.backend === 'string' ? flags.backend : undefined,
+        comfyuiUrl: typeof flags['comfyui-url'] === 'string' ? flags['comfyui-url'] : undefined,
+        dryRun: Boolean(flags['dry-run']),
+        force: Boolean(flags.force),
+      });
+      console.log(`Illustrate spec -> ${res.outDir}: ${res.generated.length} generated, ${res.skipped.length} skipped`);
+      return;
+    }
+    if (typeof flags.out !== 'string' || !flags.out.trim()) {
+      throw new Error('Missing --out <file.png> for illustrate');
+    }
+    const outPath = path.resolve(flags.out);
+    if (!flags['dry-run'] && fs.existsSync(outPath) && !flags.force) {
+      console.log(`Skipped existing ${outPath} (pass --force to overwrite)`);
+      return;
+    }
+    const res = await generateIllustration({
+      preset: typeof flags.preset === 'string' ? flags.preset : 'splash',
+      prompt: typeof flags.prompt === 'string' ? flags.prompt : undefined,
+      input: typeof flags.input === 'string' ? flags.input : undefined,
+      width: flags.width !== undefined ? Number(flags.width) : undefined,
+      height: flags.height !== undefined ? Number(flags.height) : undefined,
+      backend: typeof flags.backend === 'string' ? flags.backend : 'auto',
+      comfyuiUrl: typeof flags['comfyui-url'] === 'string' ? flags['comfyui-url'] : undefined,
+      seed: flags.seed !== undefined ? Number(flags.seed) : undefined,
+      dryRun: Boolean(flags['dry-run']),
+    });
+    if (flags['dry-run']) {
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, res.png);
+    console.log(`Generated ${outPath} (${res.png.length} bytes, backend=${res.backend})`);
+    return;
   }
 
   if (cmd === 'atlas') {

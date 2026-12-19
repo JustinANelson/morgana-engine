@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeAudioFile } from './lib/ogg-encode.mjs';
 
 export const SFX_PRESETS = {
   ui_click: {
@@ -274,7 +275,7 @@ export function synthesizeWav(recipe = {}) {
 }
 
 /**
- * Generates `.wav` files from a JSON SFX spec (`{ defaults?, sounds: { name: recipe } }`).
+ * Generates `.wav` or `.ogg` files from a JSON SFX spec (`{ defaults?, format?, quality?, sounds: { name: recipe } }`).
  * Existing files are preserved unless `opts.force` is true.
  */
 export function generateSfxFromSpec(specPath, outDir, opts = {}) {
@@ -283,19 +284,22 @@ export function generateSfxFromSpec(specPath, outDir, opts = {}) {
   const raw = JSON.parse(fs.readFileSync(absSpec, 'utf8'));
   const defaults = raw.defaults || {};
   const sounds = raw.sounds || {};
+  const format = String(opts.format || raw.format || 'wav').toLowerCase().replace(/^\./, '');
+  const quality = opts.quality ?? raw.quality ?? 5;
 
   fs.mkdirSync(absOut, { recursive: true });
   const generated = [];
   const skipped = [];
 
   for (const [name, recipe] of Object.entries(sounds)) {
-    const outFile = path.join(absOut, `${name}.wav`);
+    const ext = format === 'ogg' ? 'ogg' : 'wav';
+    const outFile = path.join(absOut, `${name}.${ext}`);
     if (fs.existsSync(outFile) && !opts.force) {
       skipped.push(outFile);
       continue;
     }
     const wav = synthesizeWav({ ...defaults, ...recipe });
-    fs.writeFileSync(outFile, wav);
+    writeAudioFile(outFile, wav, { quality });
     generated.push(outFile);
   }
 

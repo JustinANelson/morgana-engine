@@ -1,5 +1,13 @@
 # Directory Update Log
 
+## 2026-12-19
+
+* **Feature** - **Year-round greenhouse farming, OGG music/ambient synthesis, illustration CLI, cozy Paperdoll v2 kit, and farm multi-tile buildings** (`core-domain`, `tools/game-dev`, `artgen`):
+  * Added `greenhouseMapIds` and `greenhouseTileTags` to `FarmingDefinition`, `ignoreSeasons` to `CropGrowth`, `FarmingSystem.isGreenhouse(...)`, validation in `GameDefinitionValidator` and `ContentValidation`, and unit tests in `FarmingTest`.
+  * Added `tools/game-dev/lib/ogg-encode.mjs` (ffmpeg/libvorbis `.ogg` encoding), `.ogg` output support in `sfx-gen.mjs`, and `tools/game-dev/music-gen.mjs` with seamless stereo loop synthesis for 6 music presets (`spring`, `summer`, `fall`, `winter`, `indoors`, `mine`) and 4 ambient presets (`birdsong`, `rain`, `hearth`, `creek`).
+  * Added `tools/game-dev/illustrate.mjs` with `auto|gemini|comfyui|procedural` backends, presets (`banner`, `splash`, `mascot`, `building_stylize`), and batch manifest mode with no-overwrite guards.
+  * Added cozy `HeroSpec` styles/gear (`BRAIDS`, `CURLY`, `PIGTAILS`, `SWEATER`, `OVERALLS`, `SUNDRESS`, `SHORTS`, `STRAW_HAT`, `APRON`), `HeroRenderer.appearanceFrame`/`appearanceSheet` tintable layer export, `AppearanceKitExporter` (`artgen appearance --write-game-json`), and `FarmProps` (`FARMHOUSE_SMALL`, `FARMHOUSE_LARGE`, `BARN`, `SILO`, `WINDMILL` with `sailPhase`, `BAKERY_OVEN`, `LIVESTOCK_PEN`, `FISHING_PIER`).
+
 ## 2026-12-18
 
 * **Improve** - **Unstuck command, target unlock, stair/warp differentiation, stepped Forge gamepad nav, and Shop Sell tab** (`core-domain`, `server-app`, `client-cpp`):

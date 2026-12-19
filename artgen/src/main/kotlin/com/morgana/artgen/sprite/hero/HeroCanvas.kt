@@ -254,11 +254,12 @@ internal class HeroCanvas(val w: Int, val h: Int, val view: View) {
     }
 
     /** Sets one pixel over what is there when it is part [onPart] (a face detail on the head). */
-    fun detail(x: Int, y: Int, m: Mat, t: Int, onPart: Int) {
+    fun detail(x: Int, y: Int, m: Mat, t: Int, onPart: Int, setLayer: Int = -1) {
         if (x !in 0 until w || y !in 0 until h) return
         val i = y * w + x
         if (part[i] != onPart) return
         mat[i] = m; tone[i] = t
+        if (setLayer >= 0) layer[i] = setLayer
     }
 
     /**
