@@ -1245,7 +1245,7 @@ static void testWorldStateAndGameplayPackets() {
     ws.pendingSounds.clear();
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_play_sound", "soundId": "hit"})"), 1120);
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_play_anim", "mapId": 27, "tileX": 10, "tileY": 10, "animationId": 1, "soundId": "fireball"})"), 1121);
-    assert(ws.pendingSounds.size() == 2 && ws.pendingSounds[0] == "hit" && ws.pendingSounds[1] == "fireball");
+    assert(ws.pendingSounds.size() == 2 && ws.pendingSounds[0].soundId == "hit" && ws.pendingSounds[1].soundId == "fireball" && ws.pendingSounds[1].spatial);
 
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_boss_telegraph", "mapId": 27, "centerX": 48, "centerY": 83, "radius": 2, "windUpTicks": 10, "label": "Slam"})"), 1130);
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_skill_fx", "mapId": 27, "effect": "SLASH", "fromX": 100.0, "fromY": 100.0, "toX": 160.0, "toY": 120.0, "radius": 24.0, "spanTicks": 5})"), 1131);
@@ -2345,11 +2345,11 @@ static void testSeamMotionAndAudioFeedback() {
 
     ws.pendingSounds.clear();
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_open_ui", "windowType": "BANK"})"), 1200);
-    assert(!ws.pendingSounds.empty() && ws.pendingSounds.back() == "ui_click");
+    assert(!ws.pendingSounds.empty() && ws.pendingSounds.back().soundId == "ui_click");
 
     ws.pendingSounds.clear();
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_float_text", "mapId": 0, "tileX": 5, "tileY": 5, "text": "-24", "colorHex": "#ef4444"})"), 1250);
-    assert(!ws.pendingSounds.empty() && ws.pendingSounds.back() == "hit");
+    assert(!ws.pendingSounds.empty() && ws.pendingSounds.back().soundId == "hit");
 }
 
 static void testHudLabelsPartyAndLoot() {
@@ -3027,6 +3027,32 @@ void testUiTelemetry() {
     assert(json.find("\"overlaps\"") != std::string::npos);
 }
 
+static void testAudioCuesAndEditorCommands() {
+    const auto musPkt = protocol::decodeServerJson(R"({"pkt":"s_play_music","trackId":"boss_theme","fadeMs":800,"restoreDefault":false})");
+    assert(std::holds_alternative<protocol::PlayMusicPacket>(musPkt));
+    const auto& mp = std::get<protocol::PlayMusicPacket>(musPkt);
+    assert(mp.trackId == "boss_theme" && mp.fadeMs == 800 && !mp.restoreDefault);
+
+    const auto ambPkt = protocol::decodeServerJson(R"({"pkt":"s_play_ambient","trackId":"cyber_rain","fadeMs":1500,"restoreDefault":false})");
+    assert(std::holds_alternative<protocol::PlayAmbientPacket>(ambPkt));
+    const auto& ap = std::get<protocol::PlayAmbientPacket>(ambPkt);
+    assert(ap.trackId == "cyber_rain" && ap.fadeMs == 1500 && !ap.restoreDefault);
+
+    state::WorldState ws;
+    ws.apply(musPkt, 100);
+    assert(ws.pendingMusicCue.has_value() && ws.pendingMusicCue->trackId == "boss_theme" && ws.pendingMusicCue->fadeMs == 800);
+    ws.apply(ambPkt, 100);
+    assert(ws.pendingAmbientCue.has_value() && ws.pendingAmbientCue->trackId == "cyber_rain" && ws.pendingAmbientCue->fadeMs == 1500);
+
+    auto musicCmd = editor::makeDefaultCommand("play_music");
+    assert(musicCmd["pkt"] == "play_music" && musicCmd.contains("fadeMs"));
+    assert(editor::describeCommand(musicCmd).find("town_theme") != std::string::npos);
+
+    auto ambCmd = editor::makeDefaultCommand("play_ambient");
+    assert(ambCmd["pkt"] == "play_ambient");
+    assert(editor::describeCommand(ambCmd).find("birdsong") != std::string::npos);
+}
+
 int main() {
     testWorldZoom();
     testTouchControlsLayout();
@@ -3073,6 +3099,7 @@ int main() {
     testAmbientTrackMetadata();
     testUiTelemetry();
     testMapRegionsMetadata();
+    testAudioCuesAndEditorCommands();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

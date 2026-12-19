@@ -847,6 +847,18 @@ object ContentValidator {
                         if (cmd.ticks !in 1..12000) error(col, id, "$p/ticks", "out_of_range", "Wait ticks must be between 1 and 12000")
                     is EventCommand.PlaySound ->
                         if (cmd.soundId.isBlank()) error(col, id, "$p/soundId", "missing_required", "play_sound needs a sound id")
+                    is EventCommand.PlayMusic -> {
+                        if (cmd.fadeMs !in 0..10_000) error(col, id, "$p/fadeMs", "out_of_range", "Music fadeMs must be between 0 and 10000")
+                        if (cmd.trackId.isNotBlank() && !Regex("[a-z0-9_]{1,48}").matches(cmd.trackId)) {
+                            error(col, id, "$p/trackId", "invalid_format", "Music trackId must be lower-case letters, digits, or '_'")
+                        }
+                    }
+                    is EventCommand.PlayAmbient -> {
+                        if (cmd.fadeMs !in 0..10_000) error(col, id, "$p/fadeMs", "out_of_range", "Ambient fadeMs must be between 0 and 10000")
+                        if (cmd.trackId.isNotBlank() && !Regex("[a-z0-9_]{1,48}").matches(cmd.trackId)) {
+                            error(col, id, "$p/trackId", "invalid_format", "Ambient trackId must be lower-case letters, digits, or '_'")
+                        }
+                    }
                     is EventCommand.ShowPicture -> {
                         if (cmd.pictureId.isBlank()) error(col, id, "$p/pictureId", "missing_required", "show_picture needs a picture id")
                         if (cmd.durationTicks !in 0..12000) error(col, id, "$p/durationTicks", "out_of_range", "Picture duration ticks must be between 0 and 12000")

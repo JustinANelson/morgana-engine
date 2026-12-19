@@ -125,7 +125,9 @@ test('MIDI export is deterministic with valid MThd header', () => {
 test('generateMusic dry-run returns payloads for lyria and sf2 backends', async () => {
   const lyria = await generateMusic({ preset: 'spring', backend: 'lyria', dryRun: true, apiKey: 'test' });
   assert.equal(lyria.backend, 'lyria');
-  assert.ok(lyria.request.url.includes('lyria-4'));
+  assert.ok(lyria.request.url.includes('/v1beta/interactions'));
+  assert.equal(lyria.request.body.model, 'lyria-4');
+  assert.equal(lyria.request.headers['x-goog-api-key'], '<GEMINI_API_KEY>');
 
   const sf2 = await generateMusic({ preset: 'winter', backend: 'sf2', soundfont: 'gm.sf2', dryRun: true });
   assert.equal(sf2.backend, 'sf2');

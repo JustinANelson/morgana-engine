@@ -450,7 +450,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                     const float drift = (static_cast<float>(fxSeed & 0xFFu) / 255.0f - 0.5f) * 0.9f;
                     const bool crit = (msg.text.find('!') != std::string::npos || msg.text.find("CRIT") != std::string::npos);
                     if (!msg.text.empty() && msg.text[0] == '-') {
-                        pendingSounds.push_back(crit ? "crit" : "hit");
+                        pendingSounds.push_back(PendingSoundCue{crit ? "crit" : "hit", true, msg.tileX, msg.tileY});
                         if (crit) {
                             pendingHitStopSec = std::max(pendingHitStopSec, 0.025f);
                             pendingShake = std::max(pendingShake, 3.5f);
@@ -499,7 +499,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             }
         } else if constexpr (std::is_same_v<T, protocol::OpenUiWindowPacket>) {
             if (!msg.windowType.empty() && msg.windowType != "CLOSE") {
-                pendingSounds.push_back("ui_click");
+                pendingSounds.push_back(PendingSoundCue{"ui_click", false, 0, 0});
             }
             if (msg.windowType == "DIALOGUE") {
                 activeDialogue = msg;
@@ -648,9 +648,13 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
         } else if constexpr (std::is_same_v<T, protocol::SpellCooldownPacket>) {
             spellCooldownUntilMs[msg.spellId] = nowMs + static_cast<std::uint64_t>(std::max(0, msg.durationTicks)) * 50ULL;
         } else if constexpr (std::is_same_v<T, protocol::PlaySoundPacket>) {
-            if (!msg.soundId.empty()) pendingSounds.push_back(msg.soundId);
+            if (!msg.soundId.empty()) pendingSounds.push_back(PendingSoundCue{msg.soundId, false, 0, 0});
+        } else if constexpr (std::is_same_v<T, protocol::PlayMusicPacket>) {
+            pendingMusicCue = PendingTrackCue{msg.trackId, msg.fadeMs, msg.restoreDefault};
+        } else if constexpr (std::is_same_v<T, protocol::PlayAmbientPacket>) {
+            pendingAmbientCue = PendingTrackCue{msg.trackId, msg.fadeMs, msg.restoreDefault};
         } else if constexpr (std::is_same_v<T, protocol::TriggerAnimationPacket>) {
-            if (!msg.soundId.empty()) pendingSounds.push_back(msg.soundId);
+            if (!msg.soundId.empty()) pendingSounds.push_back(PendingSoundCue{msg.soundId, true, msg.tileX, msg.tileY});
             if (!msg.casterEntityId.empty()) {
                 if (auto nit = npcs.find(msg.casterEntityId); nit != npcs.end()) {
                     nit->second.attackStartMs = nowMs;

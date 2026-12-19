@@ -2,17 +2,21 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { discoverGameAudioRefs } from './audio-studio.mjs';
+import { analyzeStereoPcm, decodeWavBuffer } from './lib/dsp.mjs';
 import { probeFfmpeg } from './lib/ogg-encode.mjs';
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
 
-function toDb(linear) {
-  if (linear <= 1e-6) return -120;
-  return Number((20 * Math.log10(linear)).toFixed(2));
-}
-
-function decodeStatsViaFfmpeg(filePath) {
+function analyzeAudioFile(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.wav') {
+    try {
+      const dec = decodeWavBuffer(fs.readFileSync(filePath));
+      return analyzeStereoPcm(dec.left, dec.right, dec.sampleRate);
+    } catch { /* fall back to ffmpeg */ }
+  }
   const status = probeFfmpeg();
   if (!status.available) return null;
   const res = spawnSync(
@@ -23,30 +27,16 @@ function decodeStatsViaFfmpeg(filePath) {
   if (res.error || res.status !== 0 || !res.stdout || res.stdout.length < 8) return null;
   const buf = res.stdout;
   const frames = Math.floor(buf.length / 4);
-  let maxAbs = 0;
-  let sumSq = 0;
-  for (let i = 0; i < frames * 2; i++) {
-    const s = buf.readInt16LE(i * 2) / 32768;
-    const a = Math.abs(s);
-    if (a > maxAbs) maxAbs = a;
-    sumSq += s * s;
+  const left = new Float32Array(frames);
+  const right = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) {
+    left[i] = buf.readInt16LE(i * 4) / 32768;
+    right[i] = buf.readInt16LE(i * 4 + 2) / 32768;
   }
-  const rms = Math.sqrt(sumSq / Math.max(1, frames * 2));
-  // Seam jump between final frame and first frame (detects clicks at loop wrap).
-  const firstL = buf.readInt16LE(0) / 32768;
-  const firstR = buf.readInt16LE(2) / 32768;
-  const lastL = buf.readInt16LE((frames - 1) * 4) / 32768;
-  const lastR = buf.readInt16LE((frames - 1) * 4 + 2) / 32768;
-  const seamDelta = Number(Math.max(Math.abs(lastL - firstL), Math.abs(lastR - firstR)).toFixed(4));
-  return {
-    durationSec: Number((frames / 22050).toFixed(2)),
-    peakDb: toDb(maxAbs),
-    rmsDb: toDb(rms),
-    seamDelta,
-  };
+  return analyzeStereoPcm(left, right, 22050);
 }
 
-function masterFileInPlace(filePath, { isMusic, normalize, trimSilence, quality = 5 }) {
+function masterFileInPlace(filePath, { isMusic, normalize, trimSilence, targetLufs, quality = 5 }) {
   const status = probeFfmpeg();
   if (!status.available) {
     throw new Error('ffmpeg is required for --normalize / --trim-silence.');
@@ -56,7 +46,7 @@ function masterFileInPlace(filePath, { isMusic, normalize, trimSilence, quality 
     filters.push('silenceremove=start_periods=1:start_threshold=-50dB:stop_periods=-1:stop_threshold=-50dB');
   }
   if (normalize) {
-    const target = isMusic ? -16 : -14;
+    const target = targetLufs ?? (isMusic ? -16 : -14);
     filters.push(`loudnorm=I=${target}:TP=-1.5:LRA=11`);
   }
   if (filters.length === 0) return false;
@@ -79,11 +69,20 @@ function masterFileInPlace(filePath, { isMusic, normalize, trimSilence, quality 
 }
 
 /**
- * Scans `<gameDir>/assets/{music,sounds}` for `.ogg`/`.wav` audio, validates size budgets and loop seams,
- * and optionally normalizes loudness (`-16 LUFS` music, `-14 LUFS` SFX) and trims SFX silence.
+ * Scans `<gameDir>/assets/{music,sounds}` for `.ogg`/`.wav` audio, validates size budgets,
+ * loudness/LUFS, phase correlation, DC offset, clipping, and loop seams, optionally normalizes
+ * loudness (`-16 LUFS` music, `-14 LUFS` SFX) and trims SFX silence, and optionally audits
+ * `data/` references against shipped assets.
  */
 export function checkGameAudio(gameDir, opts = {}) {
   const absGame = path.resolve(gameDir);
+  const biblePath = path.join(absGame, 'audio-bible.json');
+  let bible = null;
+  if (fs.existsSync(biblePath)) {
+    try { bible = JSON.parse(fs.readFileSync(biblePath, 'utf8')); } catch { bible = null; }
+  }
+  const maxSeam = Number(bible?.maxSeamDelta ?? 0.18);
+
   const dirs = [
     { name: 'music', dir: path.join(absGame, 'assets', 'music'), isMusic: true },
     { name: 'sounds', dir: path.join(absGame, 'assets', 'sounds'), isMusic: false },
@@ -92,6 +91,8 @@ export function checkGameAudio(gameDir, opts = {}) {
   const files = [];
   const errors = [];
   const warnings = [];
+  const presentMusic = new Set();
+  const presentSounds = new Set();
   let totalBytes = 0;
 
   for (const d of dirs) {
@@ -102,12 +103,20 @@ export function checkGameAudio(gameDir, opts = {}) {
       const ext = path.extname(entry).toLowerCase();
       if (ext !== '.ogg' && ext !== '.wav') continue;
 
+      const baseId = entry.slice(0, -ext.length);
+      if (d.isMusic) presentMusic.add(baseId);
+      else {
+        presentSounds.add(baseId);
+        presentSounds.add(baseId.replace(/_\d+$/, ''));
+      }
+
       let mastered = false;
       if (opts.normalize || opts.trimSilence) {
         mastered = masterFileInPlace(full, {
           isMusic: d.isMusic,
           normalize: Boolean(opts.normalize),
           trimSilence: Boolean(opts.trimSilence),
+          targetLufs: d.isMusic ? bible?.targetMusicLufs : bible?.targetSfxLufs,
           quality: opts.quality ?? 5,
         });
       }
@@ -121,16 +130,30 @@ export function checkGameAudio(gameDir, opts = {}) {
       if (ext === '.wav') {
         warnings.push(`${rel}: uncompressed .wav (convert to .ogg for runtime AssetManifest)`);
       }
-      const stats = decodeStatsViaFfmpeg(full);
+      const stats = analyzeAudioFile(full);
       if (stats) {
-        if (stats.peakDb > -0.1) warnings.push(`${rel}: peak ${stats.peakDb} dBFS risks clipping`);
+        if (stats.peakDb > -0.1 || stats.clippedSamples > 0) warnings.push(`${rel}: peak ${stats.peakDb} dBFS (${stats.clippedSamples} clipped samples) risks clipping`);
         if (stats.rmsDb < -55) warnings.push(`${rel}: nearly silent (RMS ${stats.rmsDb} dBFS)`);
-        if (d.isMusic && stats.seamDelta > 0.18) {
-          warnings.push(`${rel}: noticeable loop seam discontinuity (${stats.seamDelta})`);
+        if (stats.dcOffset > 0.02) warnings.push(`${rel}: high DC offset (${stats.dcOffset})`);
+        if (stats.stereoCorrelation < -0.25) warnings.push(`${rel}: negative stereo correlation (${stats.stereoCorrelation}) may cause mono cancellation`);
+        if (d.isMusic && stats.seamDelta > maxSeam) {
+          warnings.push(`${rel}: noticeable loop seam discontinuity (${stats.seamDelta} > ${maxSeam})`);
         }
       }
       files.push({ path: rel, kind: d.name, sizeBytes, mastered, ...(stats || {}) });
     }
+  }
+
+  let missingRefs = null;
+  if (opts.auditRefs) {
+    const refs = discoverGameAudioRefs(absGame);
+    const missingMusic = refs.music.filter((id) => !presentMusic.has(id));
+    const missingAmbients = refs.ambients.filter((id) => !presentSounds.has(id) && !presentMusic.has(id));
+    const missingSounds = refs.sounds.filter((id) => !presentSounds.has(id));
+    missingRefs = { missingMusic, missingAmbients, missingSounds };
+    for (const id of missingMusic) warnings.push(`missing music/${id}.ogg (referenced in data/)`);
+    for (const id of missingAmbients) warnings.push(`missing ambient ${id}.ogg (referenced in data/)`);
+    for (const id of missingSounds) warnings.push(`missing sounds/${id}.ogg (referenced in data/)`);
   }
 
   if (totalBytes > MAX_TOTAL_BYTES) {
@@ -142,7 +165,9 @@ export function checkGameAudio(gameDir, opts = {}) {
     gameDir: absGame,
     fileCount: files.length,
     totalBytes,
+    hasAudioBible: Boolean(bible),
     files,
+    ...(missingRefs ? { missingRefs } : {}),
     errors,
     warnings,
   };

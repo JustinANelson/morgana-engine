@@ -752,6 +752,10 @@ void EventEditorUi::renderSelectedCommandInspector(
         modified |= editJsonInt("Max Length", edited, "maxLength", 64);
     } else if (pkt == "play_sound") {
         modified |= editJsonString("Sound ID", edited, "soundId", "click");
+    } else if (pkt == "play_music" || pkt == "play_ambient") {
+        modified |= editJsonString("Track ID", edited, "trackId", "");
+        modified |= editJsonInt("Fade (ms)", edited, "fadeMs", 1200);
+        modified |= editJsonBool("Restore Default", edited, "restoreDefault", false);
     } else if (pkt == "play_animation") {
         modified |= editJsonInt("Animation ID", edited, "animationId", 1);
         const auto it = catalog.animations.find(edited.value("animationId", 0));

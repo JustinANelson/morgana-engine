@@ -256,7 +256,20 @@ public:
     std::uint8_t pendingFlashB = 255;
     std::uint32_t fxSeed = 0x51A7BEEFu;
     std::deque<ToastEntry> toasts;
-    std::vector<std::string> pendingSounds;
+    struct PendingSoundCue {
+        std::string soundId;
+        bool spatial = false;
+        int tileX = 0;
+        int tileY = 0;
+    };
+    struct PendingTrackCue {
+        std::string trackId;
+        int fadeMs = 1200;
+        bool restoreDefault = false;
+    };
+    std::vector<PendingSoundCue> pendingSounds;
+    std::optional<PendingTrackCue> pendingMusicCue;
+    std::optional<PendingTrackCue> pendingAmbientCue;
     std::vector<protocol::QuestGuide> questGuides;
     std::unordered_map<int, std::string> npcQuestMarkers;
     std::vector<protocol::WorldMapOverviewEntry> worldMapOverview;

@@ -728,18 +728,33 @@ struct AppContext {
 
     static const char* captionForSoundId(const std::string& snd) {
         if (snd == "crit") return "[Critical Hit!]";
-        if (snd == "hit" || snd == "combat_hit") return "[Hit]";
+        if (snd == "hit" || snd == "combat_hit" || snd == "sword_hit") return "[Hit]";
         if (snd == "level_up") return "[Level Up!]";
+        if (snd == "quest_complete") return "[Quest Complete!]";
+        if (snd == "quest_accept") return "[Quest Accepted]";
         if (snd == "chest_open") return "[Chest Opened]";
-        if (snd == "door_open") return "[Door Opened]";
+        if (snd == "door_open" || snd == "door") return "[Door Opened]";
+        if (snd == "door_close") return "[Door Closed]";
         if (snd == "pickup") return "[Item Pickup]";
+        if (snd == "coin" || snd == "gold_coins" || snd == "retro_coin") return "[Coins]";
         if (snd == "heal" || snd == "spell_heal") return "[Healing Pulse]";
         if (snd == "fireball" || snd == "spell_fire") return "[Fire Spell]";
         if (snd == "ice_cast" || snd == "spell_ice") return "[Frost Spell]";
+        if (snd == "spell_lightning") return "[Lightning Spell]";
         if (snd == "spell_dark") return "[Shadow Spell]";
-        if (snd == "water_cast") return "[Water Spell]";
-        if (snd == "rock_cast") return "[Earth Spell]";
-        if (snd == "sword_blocked" || snd == "bow_blocked") return "[Attack Blocked]";
+        if (snd == "water_cast" || snd == "spell_water") return "[Water Spell]";
+        if (snd == "rock_cast" || snd == "spell_earth") return "[Earth Spell]";
+        if (snd == "sword_blocked" || snd == "bow_blocked" || snd == "shield_block") return "[Attack Blocked]";
+        if (snd == "parry_ring" || snd == "sword_clash") return "[Parry!]";
+        if (snd == "boss_roar") return "[Boss Roar!]";
+        if (snd == "laser_shot" || snd == "retro_laser") return "[Laser Shot]";
+        if (snd == "explosion_heavy" || snd == "retro_explosion") return "[Explosion!]";
+        if (snd == "jump_stinger") return "[Stinger!]";
+        if (snd == "heartbeat_thump") return "[Heartbeat]";
+        if (snd == "fish_bite") return "[Fish Bite!]";
+        if (snd == "fish_catch") return "[Fish Caught!]";
+        if (snd == "anvil_clang") return "[Anvil Clang]";
+        if (snd == "death") return "[Defeated]";
         return "";
     }
     std::string confirmDeleteCharId;
@@ -1644,7 +1659,13 @@ struct AppContext {
                 std::string wt = itemIt->second.weaponType;
                 for (auto& ch : wt) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
                 if (wt.find("bow") != std::string::npos) return "bow_attack";
-                if (wt.find("staff") != std::string::npos || wt.find("wand") != std::string::npos) return "spell";
+                if (wt.find("gun") != std::string::npos || wt.find("laser") != std::string::npos || wt.find("blaster") != std::string::npos) return "laser_shot";
+                if (wt.find("staff") != std::string::npos || wt.find("wand") != std::string::npos) {
+                    if (audioEngine && audioEngine->hasAsset("sounds/spell_cast.ogg")) return "spell_cast";
+                    return "spell";
+                }
+                if (wt.find("hoe") != std::string::npos) return "hoe";
+                if (wt.find("sword") != std::string::npos && audioEngine && audioEngine->hasAsset("sounds/sword_swing.ogg")) return "sword_swing";
             }
         }
         return "swing";
@@ -2319,8 +2340,32 @@ struct AppContext {
         return true;
     }
 
-    /** Picks the looping ambient track id for the current map and weather. */
+    bool musicOverrideActive = false;
+    std::string musicOverrideTrack;
+    bool ambientOverrideActive = false;
+    std::string ambientOverrideTrack;
+    int lastAudioRegionTileX = -999;
+    int lastAudioRegionTileY = -999;
+
+    /** Picks the active BGM track id: event/script override -> enclosing MapRegion -> map default. */
+    std::string resolveActiveMusicTrack() const {
+        if (musicOverrideActive) return musicOverrideTrack;
+        const int tx = static_cast<int>(std::floor(localTileX));
+        const int ty = static_cast<int>(std::floor(localTileY));
+        for (auto it = map.regions.rbegin(); it != map.regions.rend(); ++it) {
+            if (!it->bgmTrackId.empty() && it->contains(tx, ty)) return it->bgmTrackId;
+        }
+        return map.bgmTrackId;
+    }
+
+    /** Picks the looping ambient track id: event/script override -> enclosing MapRegion -> map default -> weather fallback. */
     std::string resolveAmbientTrack() const {
+        if (ambientOverrideActive) return ambientOverrideTrack;
+        const int tx = static_cast<int>(std::floor(localTileX));
+        const int ty = static_cast<int>(std::floor(localTileY));
+        for (auto it = map.regions.rbegin(); it != map.regions.rend(); ++it) {
+            if (!it->ambientTrackId.empty() && it->contains(tx, ty)) return it->ambientTrackId;
+        }
         if (!map.ambientTrackId.empty()) return map.ambientTrackId;
         if (!map.indoors) {
             if (map.weather == "STORM") {
@@ -2330,6 +2375,18 @@ struct AppContext {
             if (map.weather == "RAIN") return "rain";
         }
         return "";
+    }
+
+    void syncRegionAudio(float fadeSec = 1.2f) {
+        if (!audioEngine) return;
+        const std::string wantBgm = resolveActiveMusicTrack();
+        if (wantBgm != audioEngine->currentMusicTrackId()) {
+            audioEngine->playMusic(wantBgm, fadeSec);
+        }
+        const std::string wantAmb = resolveAmbientTrack();
+        if (wantAmb != audioEngine->currentAmbientTrackId()) {
+            audioEngine->playAmbient(wantAmb, fadeSec);
+        }
     }
 
     /** Looks up the first matching surface tag on the GROUND tile under ([tx], [ty]). */
@@ -2362,8 +2419,7 @@ struct AppContext {
         clearPreview();
         if (audioEngine) {
             audioEngine->reset();
-            if (!map.bgmTrackId.empty()) audioEngine->playMusic(map.bgmTrackId);
-            audioEngine->playAmbient(resolveAmbientTrack());
+            syncRegionAudio(0.4f);
         }
     }
 
@@ -2506,10 +2562,13 @@ struct AppContext {
         }
         if (moved) {
             std::cout << "[map] " << map.id << " " << map.name << " " << map.width << "x" << map.height << " from the server\n";
-            if (audioEngine) {
-                if (!map.bgmTrackId.empty()) audioEngine->playMusic(map.bgmTrackId);
-                audioEngine->playAmbient(resolveAmbientTrack());
-            }
+            musicOverrideActive = false;
+            musicOverrideTrack.clear();
+            ambientOverrideActive = false;
+            ambientOverrideTrack.clear();
+            lastAudioRegionTileX = -999;
+            lastAudioRegionTileY = -999;
+            syncRegionAudio(1.2f);
         }
         return moved;
     }
@@ -3619,7 +3678,9 @@ struct AppContext {
                         std::holds_alternative<protocol::ResourceNodeUpdatedPacket>(pkt) ||
                         std::holds_alternative<protocol::WorldObjectsUpdatedPacket>(pkt) ||
                         std::holds_alternative<protocol::TriggerAnimationPacket>(pkt) ||
-                        std::holds_alternative<protocol::PlaySoundPacket>(pkt);
+                        std::holds_alternative<protocol::PlaySoundPacket>(pkt) ||
+                        std::holds_alternative<protocol::PlayMusicPacket>(pkt) ||
+                        std::holds_alternative<protocol::PlayAmbientPacket>(pkt);
                     if (isInteractionResponse) {
                         watchdog.onResponseReceived();
                     }
@@ -3808,11 +3869,53 @@ struct AppContext {
                 worldState.pendingTileChanges.clear();
                 invalidateMinimapFor(map.id);
             }
+            if (worldState.pendingMusicCue.has_value()) {
+                const auto cue = *worldState.pendingMusicCue;
+                worldState.pendingMusicCue.reset();
+                const float fadeSec = std::max(0.05f, static_cast<float>(cue.fadeMs) / 1000.0f);
+                if (cue.restoreDefault || cue.trackId.empty()) {
+                    musicOverrideActive = false;
+                    musicOverrideTrack.clear();
+                } else {
+                    musicOverrideActive = true;
+                    musicOverrideTrack = cue.trackId;
+                }
+                syncRegionAudio(fadeSec);
+            }
+            if (worldState.pendingAmbientCue.has_value()) {
+                const auto cue = *worldState.pendingAmbientCue;
+                worldState.pendingAmbientCue.reset();
+                const float fadeSec = std::max(0.05f, static_cast<float>(cue.fadeMs) / 1000.0f);
+                if (cue.restoreDefault || cue.trackId.empty()) {
+                    ambientOverrideActive = false;
+                    ambientOverrideTrack.clear();
+                } else {
+                    ambientOverrideActive = true;
+                    ambientOverrideTrack = cue.trackId;
+                }
+                syncRegionAudio(fadeSec);
+            }
             if (audioEngine) {
-                for (const auto& snd : worldState.pendingSounds) {
-                    audioEngine->playSfx(snd);
+                const int curTx = static_cast<int>(std::floor(localTileX));
+                const int curTy = static_cast<int>(std::floor(localTileY));
+                if (curTx != lastAudioRegionTileX || curTy != lastAudioRegionTileY) {
+                    lastAudioRegionTileX = curTx;
+                    lastAudioRegionTileY = curTy;
+                    if (!map.regions.empty()) syncRegionAudio(1.2f);
+                }
+                for (const auto& cue : worldState.pendingSounds) {
+                    if (cue.spatial) {
+                        const float dx = static_cast<float>(cue.tileX) - localTileX;
+                        const float dy = static_cast<float>(cue.tileY) - localTileY;
+                        const float dist = std::hypot(dx, dy);
+                        const float pan = std::clamp(dx / 10.0f, -0.85f, 0.85f);
+                        const float distScale = std::clamp(1.0f / (1.0f + dist * 0.08f), 0.15f, 1.0f);
+                        audioEngine->playSfxAt(cue.soundId, pan, distScale);
+                    } else {
+                        audioEngine->playSfx(cue.soundId);
+                    }
                     if (soundCaptions) {
-                        const char* cap = captionForSoundId(snd);
+                        const char* cap = captionForSoundId(cue.soundId);
                         if (cap && cap[0] != '\0') {
                             const bool dup = !activeCaptions.empty() && activeCaptions.back().text == cap &&
                                              nowMs >= activeCaptions.back().createdMs &&

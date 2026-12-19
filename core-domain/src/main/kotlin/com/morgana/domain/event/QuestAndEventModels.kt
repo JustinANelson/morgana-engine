@@ -537,6 +537,24 @@ sealed interface EventCommand {
         val soundId: String = "click"
     ) : EventCommand
 
+    /** Switches background music to [trackId] (crossfading over [fadeMs]), or restores the map/region default when [restoreDefault] is true. */
+    @Serializable
+    @SerialName("play_music")
+    data class PlayMusic(
+        val trackId: String = "",
+        val fadeMs: Int = 1200,
+        val restoreDefault: Boolean = false
+    ) : EventCommand
+
+    /** Switches looping ambient audio to [trackId] (crossfading over [fadeMs]), or restores the map/region/weather default when [restoreDefault] is true. */
+    @Serializable
+    @SerialName("play_ambient")
+    data class PlayAmbient(
+        val trackId: String = "",
+        val fadeMs: Int = 1200,
+        val restoreDefault: Boolean = false
+    ) : EventCommand
+
     /** Displays a picture overlay ([pictureId]) with optional [title] and auto-close [durationTicks] (0 = manual close). */
     @Serializable
     @SerialName("show_picture")

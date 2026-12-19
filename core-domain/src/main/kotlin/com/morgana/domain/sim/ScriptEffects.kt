@@ -295,6 +295,18 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
         is ScriptEffect.AddFriendship -> addFriendship(effect.playerId, effect.npcId, effect.delta, out)
         is ScriptEffect.SetWorldFlag -> setWorldFlag(effect.id, effect.on, out)
         is ScriptEffect.OpenShop -> if (players.containsKey(effect.playerId) && shops.containsKey(effect.shopId)) openShopFor(effect.playerId, effect.shopId, out)
+        is ScriptEffect.PlaySound -> {
+            val mapId = players[effect.playerId]?.position?.mapId ?: 0
+            out.add(WorldSimulationEvent.SoundPlayed(effect.playerId, mapId, effect.soundId))
+        }
+        is ScriptEffect.PlayMusic -> {
+            val mapId = players[effect.playerId]?.position?.mapId ?: 0
+            out.add(WorldSimulationEvent.MusicChanged(effect.playerId, mapId, effect.trackId, effect.fadeMs.coerceIn(0, 10_000), effect.restoreDefault))
+        }
+        is ScriptEffect.PlayAmbient -> {
+            val mapId = players[effect.playerId]?.position?.mapId ?: 0
+            out.add(WorldSimulationEvent.AmbientChanged(effect.playerId, mapId, effect.trackId, effect.fadeMs.coerceIn(0, 10_000), effect.restoreDefault))
+        }
         is ScriptEffect.RemoveNpc -> {
             val list = mapNpcs[effect.mapId] ?: return emptyList()
             val gone = list.firstOrNull { it.instanceId == effect.instanceId } ?: return emptyList()

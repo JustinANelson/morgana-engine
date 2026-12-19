@@ -7,7 +7,13 @@ import { checkGame } from './check.mjs';
 import { patchMapFile } from './patch-map.mjs';
 import { applyContentBundle } from './apply-bundle.mjs';
 import { auditArt } from './art-audit.mjs';
+import path from 'node:path';
+import fs from 'node:fs';
 import { checkGameAudio } from './audio-check.mjs';
+import { buildAudioGallery, generateAudioPack, loopifyAudioFile } from './audio-studio.mjs';
+import { generateMusic, synthesizeAmbient } from './music-gen.mjs';
+import { synthesizeSfxVariations, synthesizeWav } from './sfx-gen.mjs';
+import { writeAudioFile } from './lib/ogg-encode.mjs';
 import { buildQaGallery } from './qa-gallery.mjs';
 import { renderView } from './render-view.mjs';
 import { runEventScenario } from './scenario-test.mjs';
@@ -50,9 +56,135 @@ const OFFLINE_TOOLS = [
   },
   {
     name: 'audio_check',
-    description: 'Audit audio file budgets, loop-seam clicks, peak/RMS levels, and optionally normalize/trim silence.',
-    inputSchema: { type: 'object', properties: { gameDir: { type: 'string' }, normalize: { type: 'boolean' }, trimSilence: { type: 'boolean' } }, required: ['gameDir'] },
-    run: async (a) => checkGameAudio(a.gameDir, { normalize: Boolean(a.normalize), trimSilence: Boolean(a.trimSilence) }),
+    description: 'Audit audio file budgets, LUFS loudness, stereo correlation, loop-seam clicks, and optionally normalize/trim silence or audit data/ references.',
+    inputSchema: { type: 'object', properties: { gameDir: { type: 'string' }, normalize: { type: 'boolean' }, trimSilence: { type: 'boolean' }, auditRefs: { type: 'boolean' } }, required: ['gameDir'] },
+    run: async (a) => checkGameAudio(a.gameDir, { normalize: Boolean(a.normalize), trimSilence: Boolean(a.trimSilence), auditRefs: Boolean(a.auditRefs) }),
+  },
+  {
+    name: 'audio_generate_sfx',
+    description: 'Generate a studio-grade multi-layer stereo SFX preset (with optional pitch/filter variations) to .ogg or .wav.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        preset: { type: 'string' },
+        outPath: { type: 'string' },
+        variations: { type: 'integer' },
+        seed: { type: 'integer' },
+        quality: { type: 'integer' },
+        force: { type: 'boolean' },
+      },
+      required: ['preset', 'outPath'],
+    },
+    run: async (a) => {
+      const outPath = path.resolve(a.outPath);
+      const q = a.quality ?? 5;
+      if ((a.variations ?? 0) > 1) {
+        const ext = path.extname(outPath) || '.ogg';
+        const base = outPath.slice(0, -ext.length);
+        const vars = synthesizeSfxVariations({ preset: a.preset, seed: a.seed }, a.variations);
+        const written = [];
+        for (const v of vars) {
+          const vp = `${base}_${v.index}${ext}`;
+          if (fs.existsSync(vp) && !a.force) continue;
+          writeAudioFile(vp, v.wav, { quality: q });
+          written.push(vp);
+        }
+        return { preset: a.preset, files: written };
+      }
+      if (fs.existsSync(outPath) && !a.force) return { skipped: true, outPath };
+      const wav = synthesizeWav({ preset: a.preset, seed: a.seed });
+      writeAudioFile(outPath, wav, { quality: q });
+      return { preset: a.preset, outPath };
+    },
+  },
+  {
+    name: 'audio_generate_music',
+    description: 'Generate a seamless multi-genre BGM loop via synth, FluidSynth SF2, or Gemini Lyria 4 Interactions API.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        preset: { type: 'string' },
+        outPath: { type: 'string' },
+        backend: { type: 'string' },
+        model: { type: 'string' },
+        prompt: { type: 'string' },
+        soundfont: { type: 'string' },
+        previousInteractionId: { type: 'string' },
+        referenceAudioPath: { type: 'string' },
+        biblePath: { type: 'string' },
+        bars: { type: 'integer' },
+        bpm: { type: 'integer' },
+        seed: { type: 'integer' },
+        loopify: { type: 'boolean' },
+        dryRun: { type: 'boolean' },
+        force: { type: 'boolean' },
+      },
+      required: ['preset'],
+    },
+    run: async (a) => {
+      const res = await generateMusic({
+        preset: a.preset,
+        backend: a.backend || 'synth',
+        model: a.model,
+        prompt: a.prompt,
+        soundfont: a.soundfont,
+        previousInteractionId: a.previousInteractionId,
+        referenceAudioPath: a.referenceAudioPath,
+        biblePath: a.biblePath,
+        bars: a.bars,
+        bpm: a.bpm,
+        seed: a.seed,
+        loopify: a.loopify !== false,
+        dryRun: Boolean(a.dryRun),
+      });
+      if (a.dryRun || !a.outPath) return { backend: res.backend, dryRun: Boolean(res.dryRun), request: res.request, command: res.command, interactionId: res.interactionId, songPlan: res.songPlan };
+      const outPath = path.resolve(a.outPath);
+      if (fs.existsSync(outPath) && !a.force) return { skipped: true, outPath };
+      writeAudioFile(outPath, res.wav, { quality: 5 });
+      return { backend: res.backend, outPath, interactionId: res.interactionId, songPlan: res.songPlan };
+    },
+  },
+  {
+    name: 'audio_generate_ambient',
+    description: 'Generate a seamless stereo ambient soundscape loop (birdsong, rain, storm, hearth, creek, dungeon_drip, scifi_hum, etc.).',
+    inputSchema: {
+      type: 'object',
+      properties: { preset: { type: 'string' }, outPath: { type: 'string' }, duration: { type: 'number' }, seed: { type: 'integer' }, force: { type: 'boolean' } },
+      required: ['preset', 'outPath'],
+    },
+    run: async (a) => {
+      const outPath = path.resolve(a.outPath);
+      if (fs.existsSync(outPath) && !a.force) return { skipped: true, outPath };
+      const wav = synthesizeAmbient({ preset: a.preset, duration: a.duration, seed: a.seed });
+      writeAudioFile(outPath, wav, { quality: 5 });
+      return { preset: a.preset, outPath };
+    },
+  },
+  {
+    name: 'audio_generate_pack',
+    description: 'Generate a cohesive genre-matched audio pack (BGM, ambients, SFX, variations, audio-bible.json, provenance) without overwriting existing files.',
+    inputSchema: {
+      type: 'object',
+      properties: { gameDir: { type: 'string' }, genre: { type: 'string' }, backend: { type: 'string' }, format: { type: 'string' }, variations: { type: 'integer' }, bars: { type: 'integer' }, dryRun: { type: 'boolean' }, force: { type: 'boolean' } },
+      required: ['gameDir'],
+    },
+    run: async (a) => generateAudioPack(a.gameDir, a),
+  },
+  {
+    name: 'audio_loopify',
+    description: 'Trim, splice, crossfade, and master any WAV/OGG/MP3 recording into a seamless looping OGG/WAV track.',
+    inputSchema: {
+      type: 'object',
+      properties: { inputPath: { type: 'string' }, outPath: { type: 'string' }, targetSec: { type: 'number' }, crossfadeSec: { type: 'number' }, quality: { type: 'integer' } },
+      required: ['inputPath', 'outPath'],
+    },
+    run: async (a) => loopifyAudioFile(a.inputPath, a.outPath, a),
+  },
+  {
+    name: 'audio_gallery',
+    description: 'Build an interactive HTML5 Audio Studio QA Gallery with dual-channel mixer, loop-seam tester, and SFX pitch-jitter audition.',
+    inputSchema: { type: 'object', properties: { gameDir: { type: 'string' }, outPath: { type: 'string' } }, required: ['gameDir'] },
+    run: async (a) => buildAudioGallery(a.gameDir, a.outPath || 'build/audio-gallery.html'),
   },
   {
     name: 'qa_gallery',

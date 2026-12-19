@@ -579,6 +579,27 @@
                     "type": "object",
                     "properties": {
                         "_type": {
+                            "const": "play_ambient"
+                        },
+                        "trackId": {
+                            "type": "string"
+                        },
+                        "fadeMs": {
+                            "type": "integer"
+                        },
+                        "restoreDefault": {
+                            "type": "boolean"
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
                             "const": "play_animation"
                         },
                         "animationId": {
@@ -588,6 +609,27 @@
                     "required": [
                         "_type",
                         "animationId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "play_music"
+                        },
+                        "trackId": {
+                            "type": "string"
+                        },
+                        "fadeMs": {
+                            "type": "integer"
+                        },
+                        "restoreDefault": {
+                            "type": "boolean"
+                        }
+                    },
+                    "required": [
+                        "_type"
                     ],
                     "additionalProperties": false
                 },

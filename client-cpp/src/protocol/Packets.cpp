@@ -1044,6 +1044,20 @@ ServerPacket decodeServerJson(const std::string& payload) {
     if (pkt == "s_play_sound") {
         return PlaySoundPacket{j.value("soundId", "")};
     }
+    if (pkt == "s_play_music") {
+        PlayMusicPacket p;
+        p.trackId = j.value("trackId", "");
+        p.fadeMs = j.value("fadeMs", 1200);
+        p.restoreDefault = j.value("restoreDefault", false);
+        return p;
+    }
+    if (pkt == "s_play_ambient") {
+        PlayAmbientPacket p;
+        p.trackId = j.value("trackId", "");
+        p.fadeMs = j.value("fadeMs", 1200);
+        p.restoreDefault = j.value("restoreDefault", false);
+        return p;
+    }
     if (pkt == "s_play_anim") {
         TriggerAnimationPacket p;
         p.mapId = j.value("mapId", 0);

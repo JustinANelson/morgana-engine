@@ -157,6 +157,7 @@ struct MapRegion {
     std::string bgmTrackId;
     std::string ambientTrackId;
     std::string weather;
+    bool contains(int tx, int ty) const { return tx >= x && tx < x + width && ty >= y && ty < y + height; }
     bool operator==(const MapRegion&) const = default;
 };
 

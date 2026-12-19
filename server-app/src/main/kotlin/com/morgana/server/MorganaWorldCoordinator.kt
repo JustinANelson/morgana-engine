@@ -4056,6 +4056,22 @@ class MorganaWorldCoordinator(
                         broadcastToMap(ev.mapId, pkt)
                     }
                 }
+                is WorldSimulationEvent.MusicChanged -> {
+                    val pkt = ServerPacket.PlayMusic(ev.trackId, ev.fadeMs, ev.restoreDefault)
+                    if (ev.characterId.isNotEmpty()) {
+                        sessionByCharacterId[ev.characterId]?.send(pkt)
+                    } else if (ev.mapId > 0) {
+                        broadcastToMap(ev.mapId, pkt)
+                    }
+                }
+                is WorldSimulationEvent.AmbientChanged -> {
+                    val pkt = ServerPacket.PlayAmbient(ev.trackId, ev.fadeMs, ev.restoreDefault)
+                    if (ev.characterId.isNotEmpty()) {
+                        sessionByCharacterId[ev.characterId]?.send(pkt)
+                    } else if (ev.mapId > 0) {
+                        broadcastToMap(ev.mapId, pkt)
+                    }
+                }
                 is WorldSimulationEvent.PictureShown -> {
                     sessionByCharacterId[ev.characterId]?.send(
                         ServerPacket.ShowPicture(ev.pictureId, ev.title, ev.durationTicks)

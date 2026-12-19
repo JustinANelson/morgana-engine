@@ -45,7 +45,8 @@ object ScriptCapability {
         is ScriptEffect.WarpPlayer, is ScriptEffect.GrapplePlayer, is ScriptEffect.EnterHome, is ScriptEffect.LeaveHome -> TELEPORT
         is ScriptEffect.ApplyStatus, is ScriptEffect.RemoveStatus, is ScriptEffect.StunNpc -> STATUS
         is ScriptEffect.BroadcastMessage, is ScriptEffect.SendPlayerMessage, is ScriptEffect.SendMail, is ScriptEffect.NpcSay,
-        is ScriptEffect.OpenWindow, is ScriptEffect.CloseWindow, is ScriptEffect.OpenShop -> MESSAGE
+        is ScriptEffect.OpenWindow, is ScriptEffect.CloseWindow, is ScriptEffect.OpenShop,
+        is ScriptEffect.PlaySound, is ScriptEffect.PlayMusic, is ScriptEffect.PlayAmbient -> MESSAGE
         is ScriptEffect.EmitFloatingText, is ScriptEffect.TriggerAnimation, is ScriptEffect.EmitSkillEffect -> VISUAL
         is ScriptEffect.SpawnProjectile -> PROJECTILE
         is ScriptEffect.AwardExperience, is ScriptEffect.SetPlayerVariable, is ScriptEffect.SetRunSeed, is ScriptEffect.AddFriendship -> PROGRESSION

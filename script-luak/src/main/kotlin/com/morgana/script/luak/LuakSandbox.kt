@@ -677,6 +677,35 @@ object LuakSandbox {
                 return LuaValue.NIL
             }
         })
+        // world.play_sound(playerId, soundId): plays an SFX clip for one player.
+        world.set("play_sound", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                val playerId = a?.checkjstring() ?: return LuaValue.NIL
+                val soundId = b?.checkjstring() ?: return LuaValue.NIL
+                if (soundId.isNotBlank()) effectsOut.add(ScriptEffect.PlaySound(playerId, soundId))
+                return LuaValue.NIL
+            }
+        })
+        // world.play_music(playerId, trackId, [fadeMs]): crossfades BGM for one player (empty trackId restores default).
+        world.set("play_music", object : ThreeArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?, c: LuaValue?): LuaValue? {
+                val playerId = a?.checkjstring() ?: return LuaValue.NIL
+                val trackId = if (b == null || b.isnil()) "" else b.checkjstring().orEmpty()
+                val fadeMs = if (c == null || c.isnil()) 1200 else c.checkint().coerceIn(0, 10_000)
+                effectsOut.add(ScriptEffect.PlayMusic(playerId, trackId, fadeMs, restoreDefault = trackId.isEmpty()))
+                return LuaValue.NIL
+            }
+        })
+        // world.play_ambient(playerId, trackId, [fadeMs]): crossfades ambient audio for one player (empty restores default).
+        world.set("play_ambient", object : ThreeArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?, c: LuaValue?): LuaValue? {
+                val playerId = a?.checkjstring() ?: return LuaValue.NIL
+                val trackId = if (b == null || b.isnil()) "" else b.checkjstring().orEmpty()
+                val fadeMs = if (c == null || c.isnil()) 1200 else c.checkint().coerceIn(0, 10_000)
+                effectsOut.add(ScriptEffect.PlayAmbient(playerId, trackId, fadeMs, restoreDefault = trackId.isEmpty()))
+                return LuaValue.NIL
+            }
+        })
         world.set("get_home", object : OneArgFunction() {
             override fun call(arg: LuaValue?): LuaValue? {
                 val h = worldView.homeOf(arg?.checkjstring() ?: return LuaValue.NIL) ?: return LuaValue.NIL

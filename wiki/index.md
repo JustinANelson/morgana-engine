@@ -13,6 +13,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 ## Architecture
 
 * [Module: artgen](/architecture/artgen.md) - Creator tool: engine-free pixel-art generator (themed tiles, autotiles, props, structures, paper-doll characters and monsters, JSON tileset specs) with a command-line tool; only the starter tileset is used at runtime.
+* [Audio Studio: Multi-Genre SFX, Music & Ambient Pipeline](/architecture/audio_studio.md) - Offline deterministic DSP synthesis, Lyria 4 Interactions API & FluidSynth SF2 backends, genre audio packs, seamless loopification, QA gallery, and runtime audio upgrades.
 * [Build and Toolchain Versions](/architecture/build_toolchain.md) - Pinned versions of Gradle, Kotlin, JDK, and every major library.
 * [Module: client-android](/architecture/client_android.md) - The Android launcher with LibGDX natives packaging and emulator loopback defaults.
 * [Module: client-core](/architecture/client_core.md) - The platform-independent LibGDX client: state, renderer, HUD, F1 editor, networking, assets, audio.

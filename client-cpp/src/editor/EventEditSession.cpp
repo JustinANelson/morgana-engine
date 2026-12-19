@@ -13,6 +13,8 @@ const std::vector<CommandCatalogEntry>& eventCommandCatalog() {
         {"show_picture",      "Show Picture",         "Dialogue & UI"},
         {"text_input",        "Text Input",           "Dialogue & UI"},
         {"play_sound",        "Play Sound",           "Dialogue & UI"},
+        {"play_music",        "Play Music",           "Dialogue & UI"},
+        {"play_ambient",      "Play Ambient",         "Dialogue & UI"},
         {"play_animation",    "Play Animation",       "Dialogue & UI"},
 
         {"give_item",         "Give Item",            "Items & Rewards"},
@@ -76,6 +78,14 @@ nlohmann::json makeDefaultCommand(const std::string& pktType) {
         c["maxLength"] = 64;
     } else if (pktType == "play_sound") {
         c["soundId"] = "click";
+    } else if (pktType == "play_music") {
+        c["trackId"] = "town_theme";
+        c["fadeMs"] = 1200;
+        c["restoreDefault"] = false;
+    } else if (pktType == "play_ambient") {
+        c["trackId"] = "birdsong";
+        c["fadeMs"] = 1200;
+        c["restoreDefault"] = false;
     } else if (pktType == "play_animation") {
         c["animationId"] = 1;
     } else if (pktType == "give_item" || pktType == "take_item") {
@@ -217,6 +227,9 @@ std::string describeCommand(const nlohmann::json& cmd) {
         os << "Common Event #" << cmd.value("commonEventId", 1);
     } else if (pkt == "play_sound") {
         os << cmd.value("soundId", "click");
+    } else if (pkt == "play_music" || pkt == "play_ambient") {
+        if (cmd.value("restoreDefault", false)) os << "(restore default)";
+        else os << cmd.value("trackId", "") << " (" << cmd.value("fadeMs", 1200) << "ms)";
     } else if (pkt == "play_animation") {
         os << "Anim #" << cmd.value("animationId", 1);
     } else if (pkt == "teach_spell") {

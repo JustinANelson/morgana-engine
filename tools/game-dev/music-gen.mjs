@@ -1,476 +1,93 @@
+// Multi-genre Background Music & Ambient Soundscape Studio for Morgana Engine.
+// Supports offline DSP synthesis (synth), FluidSynth SF2 rendering (sf2), and Gemini Lyria 4
+// Interactions API generation & multi-turn editing (lyria), plus Format-1 MIDI export with GM drums.
+
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {
+  DEFAULT_SAMPLE_RATE,
+  addPan,
+  applyChorus,
+  applyStereoDelay,
+  applyStereoReverb,
+  createBiquad,
+  createNoiseGen,
+  decodeWavBuffer,
+  loopifyStereoPcm,
+  masterStereoPcm,
+  mulberry32,
+  wrapSeamlessLoop,
+} from './lib/dsp.mjs';
+import { AMBIENT_PRESETS, MUSIC_GENRES, MUSIC_PRESETS, composeArrangement } from './lib/music-genres.mjs';
+import { gmDrumNoteFor, gmProgramFor, renderDrumHit, renderInstrumentNote } from './lib/music-instruments.mjs';
 import { encodePcmToWav, writeAudioFile } from './lib/ogg-encode.mjs';
 
-const DEFAULT_SAMPLE_RATE = 44100;
+export { AMBIENT_PRESETS, MUSIC_GENRES, MUSIC_PRESETS, composeArrangement };
 
-function mulberry32(seed) {
-  let a = (seed >>> 0) || 1;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function midiToFreq(midi) {
-  return 440 * Math.pow(2, (midi - 69) / 12);
-}
-
-/** Smoothly mixes stereo sample with constant-power panning (-1 left .. +1 right). */
-function addPan(left, right, idx, sample, pan) {
-  const angle = (Math.max(-1, Math.min(1, pan)) + 1) * (Math.PI / 4);
-  left[idx] += sample * Math.cos(angle);
-  right[idx] += sample * Math.sin(angle);
-}
-
-/** Karplus-Strong plucked acoustic guitar note with gentle body resonance. */
-function renderGuitarNote(left, right, startSec, durSec, midi, vel, pan, sr, rng) {
-  const freq = midiToFreq(midi);
-  const start = Math.floor(startSec * sr);
-  const len = Math.max(16, Math.round(durSec * sr));
-  const period = Math.max(2, Math.round(sr / freq));
-  const ring = new Float32Array(period);
-  // Warm filtered pluck excitation
-  let prevExc = 0;
-  for (let i = 0; i < period; i++) {
-    const white = rng() * 2 - 1;
-    prevExc = prevExc * 0.55 + white * 0.45;
-    ring[i] = prevExc;
+export function listMusicPresetsByGenre(genre) {
+  const entries = Object.entries(MUSIC_PRESETS);
+  if (!genre || genre === 'all') {
+    return entries.map(([id, cfg]) => ({ id, genre: cfg.genre, mood: cfg.mood, key: cfg.key, bpm: cfg.bpm }));
   }
-  const damping = 0.9962 - (freq > 350 ? 0.0012 : 0);
-  let pos = 0;
-  let last = 0;
-  let bodyLp = 0;
-  const maxLen = Math.min(len, left.length - start);
-  for (let i = 0; i < maxLen; i++) {
-    const cur = ring[pos];
-    const next = (cur + last) * 0.5 * damping;
-    last = cur;
-    ring[pos] = next;
-    pos++;
-    if (pos >= period) pos = 0;
-    const t = i / sr;
-    const env = Math.min(1, t / 0.004) * Math.exp(-t * 1.45) * (t > durSec - 0.06 ? Math.max(0, (durSec - t) / 0.06) : 1);
-    bodyLp += 0.14 * (cur - bodyLp);
-    const s = (cur * 0.72 + bodyLp * 0.45) * env * vel;
-    addPan(left, right, start + i, s, pan);
-  }
-}
-
-/** Soft felt piano note (additive warm harmonics + subtle hammer thump). */
-function renderPianoNote(left, right, startSec, durSec, midi, vel, pan, sr, rng) {
-  const freq = midiToFreq(midi);
-  const start = Math.floor(startSec * sr);
-  const len = Math.min(Math.round(durSec * sr), left.length - start);
-  const twoPi = 2 * Math.PI;
-  const detune = 1 + (rng() - 0.5) * 0.0018;
-  const decayRate = 1.15 + Math.max(0, (midi - 60) * 0.045);
-
-  for (let i = 0; i < len; i++) {
-    const t = i / sr;
-    const atk = Math.min(1, t / 0.012);
-    const rel = t > durSec - 0.12 ? Math.max(0, (durSec - t) / 0.12) : 1;
-    const env = atk * rel;
-    const h1 = Math.sin(twoPi * freq * t) * Math.exp(-t * decayRate);
-    const h2 = 0.34 * Math.sin(twoPi * freq * 2 * detune * t) * Math.exp(-t * decayRate * 1.8);
-    const h3 = 0.12 * Math.sin(twoPi * freq * 3 * t) * Math.exp(-t * decayRate * 2.9);
-    const h4 = 0.04 * Math.sin(twoPi * freq * 4 * t) * Math.exp(-t * decayRate * 4.2);
-    const hammer = t < 0.018 ? (rng() * 2 - 1) * Math.exp(-t * 280) * 0.08 : 0;
-    const s = (h1 + h2 + h3 + h4 + hammer) * env * vel * 0.72;
-    addPan(left, right, start + i, s, pan);
-  }
-}
-
-/** Light woodwind / flute note with gentle breath onset and subtle vibrato. */
-function renderFluteNote(left, right, startSec, durSec, midi, vel, pan, sr, rng) {
-  const freq = midiToFreq(midi);
-  const start = Math.floor(startSec * sr);
-  const len = Math.min(Math.round(durSec * sr), left.length - start);
-  const twoPi = 2 * Math.PI;
-  let phase = 0;
-  let breathLp = 0;
-
-  for (let i = 0; i < len; i++) {
-    const t = i / sr;
-    const atk = Math.min(1, t / 0.085);
-    const rel = t > durSec - 0.18 ? Math.max(0, (durSec - t) / 0.18) : 1;
-    const vibAmt = Math.min(1, Math.max(0, (t - 0.14) / 0.25)) * 0.0045;
-    const f = freq * (1 + Math.sin(twoPi * 5.2 * t) * vibAmt);
-    phase += f / sr;
-    const body = Math.sin(twoPi * phase) * 0.85 + Math.sin(twoPi * phase * 2) * 0.16 + Math.sin(twoPi * phase * 3) * 0.04;
-    breathLp += 0.08 * ((rng() * 2 - 1) - breathLp);
-    const breathEnv = Math.exp(-t * 8) * 0.12 + 0.03;
-    const s = (body + breathLp * breathEnv) * atk * rel * vel * 0.56;
-    addPan(left, right, start + i, s, pan);
-  }
-}
-
-/** Warm acoustic bass note. */
-function renderBassNote(left, right, startSec, durSec, midi, vel, sr) {
-  const freq = midiToFreq(midi);
-  const start = Math.floor(startSec * sr);
-  const len = Math.min(Math.round(durSec * sr), left.length - start);
-  const twoPi = 2 * Math.PI;
-
-  for (let i = 0; i < len; i++) {
-    const t = i / sr;
-    const atk = Math.min(1, t / 0.015);
-    const rel = t > durSec - 0.08 ? Math.max(0, (durSec - t) / 0.08) : 1;
-    const env = atk * Math.exp(-t * 1.9) * rel;
-    const s = (Math.sin(twoPi * freq * t) * 0.85 + Math.sin(twoPi * freq * 2 * t) * 0.22) * env * vel * 0.72;
-    addPan(left, right, start + i, s, 0);
-  }
-}
-
-/** Delicate celesta / chime sparkle note for winter & cavern textures. */
-function renderChimeNote(left, right, startSec, durSec, midi, vel, pan, sr) {
-  const freq = midiToFreq(midi);
-  const start = Math.floor(startSec * sr);
-  const len = Math.min(Math.round(durSec * sr), left.length - start);
-  const twoPi = 2 * Math.PI;
-
-  for (let i = 0; i < len; i++) {
-    const t = i / sr;
-    const atk = Math.min(1, t / 0.004);
-    const rel = t > durSec - 0.06 ? Math.max(0, (durSec - t) / 0.06) : 1;
-    const s = (
-      Math.sin(twoPi * freq * t) * Math.exp(-t * 2.1) +
-      0.28 * Math.sin(twoPi * freq * 2.0 * t) * Math.exp(-t * 3.8) +
-      0.1 * Math.sin(twoPi * freq * 3.01 * t) * Math.exp(-t * 5.2)
-    ) * atk * rel * vel * 0.48;
-    addPan(left, right, start + i, s, pan);
-  }
-}
-
-/** Lightweight stereo Schroeder-style reverb (4 parallel combs + 2 allpasses per channel). */
-function applyStereoReverb(left, right, sr, wet = 0.26) {
-  const scale = sr / 44100;
-  const combDelaysL = [1116, 1188, 1277, 1356].map((d) => Math.max(8, Math.round(d * scale)));
-  const combDelaysR = [1139, 1211, 1300, 1379].map((d) => Math.max(8, Math.round(d * scale)));
-  const apDelays = [225, 556].map((d) => Math.max(8, Math.round(d * scale)));
-  const feedback = 0.78;
-
-  function processChannel(input, combDelays) {
-    const combs = combDelays.map((d) => ({ buf: new Float32Array(d), idx: 0, lp: 0 }));
-    const aps = apDelays.map((d) => ({ buf: new Float32Array(d), idx: 0 }));
-    const out = new Float32Array(input.length);
-
-    for (let i = 0; i < input.length; i++) {
-      const x = input[i];
-      let sum = 0;
-      for (let c = 0; c < combs.length; c++) {
-        const cm = combs[c];
-        const y = cm.buf[cm.idx];
-        cm.lp = cm.lp * 0.35 + y * 0.65;
-        cm.buf[cm.idx] = x + cm.lp * feedback;
-        cm.idx++;
-        if (cm.idx >= cm.buf.length) cm.idx = 0;
-        sum += y;
-      }
-      let sig = sum * 0.25;
-      for (let a = 0; a < aps.length; a++) {
-        const ap = aps[a];
-        const bufOut = ap.buf[ap.idx];
-        const g = 0.5;
-        ap.buf[ap.idx] = sig + bufOut * g;
-        sig = bufOut - sig * g;
-        ap.idx++;
-        if (ap.idx >= ap.buf.length) ap.idx = 0;
-      }
-      out[i] = x * (1 - wet) + sig * wet;
-    }
-    return out;
-  }
-
-  return [processChannel(left, combDelaysL), processChannel(right, combDelaysR)];
-}
-
-/** Wraps the reverb/decay tail beyond `loopFrames` back into the start for a seamless loop. */
-function wrapSeamlessLoop(left, right, loopFrames, fadeFrames) {
-  const outL = new Float32Array(loopFrames);
-  const outR = new Float32Array(loopFrames);
-  const tailLen = Math.max(0, left.length - loopFrames);
-
-  for (let i = 0; i < loopFrames; i++) {
-    outL[i] = left[i];
-    outR[i] = right[i];
-  }
-  for (let i = 0; i < tailLen; i++) {
-    const dest = i % loopFrames;
-    const fade = tailLen > fadeFrames && i > tailLen - fadeFrames
-      ? (tailLen - i) / fadeFrames
-      : 1;
-    outL[dest] += left[loopFrames + i] * fade;
-    outR[dest] += right[loopFrames + i] * fade;
-  }
-  return [outL, outR];
-}
-
-/** Soft limiter + peak normalization so loops sit evenly around -1 dBFS max. */
-function masterStereo(left, right, targetPeak = 0.85) {
-  let maxAbs = 0;
-  for (let i = 0; i < left.length; i++) {
-    const a = Math.abs(left[i]);
-    const b = Math.abs(right[i]);
-    if (a > maxAbs) maxAbs = a;
-    if (b > maxAbs) maxAbs = b;
-  }
-  const scale = maxAbs > 0.0001 ? Math.min(2.2, targetPeak / maxAbs) : 1;
-  const interleaved = new Float32Array(left.length * 2);
-  for (let i = 0; i < left.length; i++) {
-    interleaved[i * 2] = Math.tanh(left[i] * scale);
-    interleaved[i * 2 + 1] = Math.tanh(right[i] * scale);
-  }
-  return interleaved;
+  return entries
+    .filter(([, cfg]) => cfg.genre === genre)
+    .map(([id, cfg]) => ({ id, genre: cfg.genre, mood: cfg.mood, key: cfg.key, bpm: cfg.bpm }));
 }
 
 /**
- * Built-in cozy seasonal & location music presets.
- * Chords are arrays of MIDI note numbers; melodies reference scale degrees inside each preset's key.
- */
-export const MUSIC_PRESETS = {
-  spring: {
-    bpm: 92,
-    beatsPerBar: 4,
-    defaultBars: 8,
-    reverbWet: 0.28,
-    lead: 'flute',
-    arp: 'guitar',
-    chords: [
-      [53, 57, 60, 64], // Fmaj7
-      [55, 59, 62, 67], // G6
-      [52, 55, 59, 62], // Em7
-      [57, 60, 64, 67], // Am7
-      [53, 57, 60, 64], // Fmaj7
-      [50, 53, 57, 60], // Dm7
-      [55, 59, 62, 65], // G7
-      [48, 52, 55, 60], // C
-    ],
-    scale: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 79],
-    melodyRhythm: [0, 1.5, 2, 3, 0, 1, 2.5, 3.5],
-    seed: 101,
-  },
-  summer: {
-    bpm: 104,
-    beatsPerBar: 4,
-    defaultBars: 8,
-    reverbWet: 0.22,
-    lead: 'guitar',
-    arp: 'guitar',
-    chords: [
-      [55, 59, 62, 67], // G
-      [50, 54, 57, 62], // D
-      [52, 55, 59, 64], // Em
-      [48, 52, 55, 60], // C
-      [55, 59, 62, 67], // G
-      [48, 52, 55, 64], // Cadd9
-      [50, 54, 57, 60], // D7
-      [55, 59, 62, 67], // G
-    ],
-    scale: [67, 69, 71, 72, 74, 76, 78, 79, 81, 83],
-    melodyRhythm: [0, 0.5, 1.5, 2.5, 3, 0, 1, 2, 3.5],
-    seed: 202,
-  },
-  fall: {
-    bpm: 80,
-    beatsPerBar: 3,
-    defaultBars: 8,
-    reverbWet: 0.34,
-    lead: 'piano',
-    arp: 'guitar',
-    chords: [
-      [50, 53, 57, 60], // Dm7
-      [55, 58, 62, 65], // Gm7
-      [48, 52, 55, 58], // C7
-      [53, 57, 60, 64], // Fmaj7
-      [46, 50, 53, 57], // Bbmaj7
-      [50, 53, 57, 62], // Dm
-      [45, 49, 52, 55], // A7
-      [50, 53, 57, 60], // Dm7
-    ],
-    scale: [62, 64, 65, 67, 69, 70, 72, 74, 76, 77],
-    melodyRhythm: [0, 1.5, 2, 0, 1, 2.5],
-    seed: 303,
-  },
-  winter: {
-    bpm: 72,
-    beatsPerBar: 4,
-    defaultBars: 8,
-    reverbWet: 0.42,
-    lead: 'chime',
-    arp: 'piano',
-    chords: [
-      [57, 60, 64, 69], // Am
-      [53, 57, 60, 64], // Fmaj7
-      [48, 52, 55, 60], // C
-      [55, 59, 62, 67], // G
-      [50, 53, 57, 60], // Dm7
-      [57, 60, 64, 67], // Am7
-      [52, 55, 59, 62], // Em7
-      [57, 60, 64, 69], // Am
-    ],
-    scale: [69, 71, 72, 74, 76, 77, 79, 81, 84],
-    melodyRhythm: [0, 2, 3, 0, 1.5, 2.5],
-    seed: 404,
-  },
-  indoors: {
-    bpm: 84,
-    beatsPerBar: 4,
-    defaultBars: 8,
-    reverbWet: 0.25,
-    lead: 'piano',
-    arp: 'piano',
-    chords: [
-      [53, 57, 60, 64], // Fmaj7
-      [50, 53, 57, 60], // Dm7
-      [55, 58, 62, 65], // Gm7
-      [48, 52, 55, 60], // C
-      [53, 57, 60, 62], // F6
-      [46, 50, 53, 57], // Bbmaj7
-      [48, 52, 55, 58], // C7
-      [53, 57, 60, 64], // Fmaj7
-    ],
-    scale: [65, 67, 69, 70, 72, 74, 76, 77, 79],
-    melodyRhythm: [0, 1, 2.5, 3, 0, 2, 3],
-    seed: 505,
-  },
-  mine: {
-    bpm: 64,
-    beatsPerBar: 4,
-    defaultBars: 8,
-    reverbWet: 0.52,
-    lead: 'chime',
-    arp: 'piano',
-    chords: [
-      [45, 48, 52, 57], // Am (low)
-      [41, 45, 48, 52], // Fmaj7
-      [43, 47, 50, 55], // G
-      [40, 43, 47, 52], // Em
-      [45, 48, 52, 55], // Am7
-      [38, 41, 45, 50], // Dm
-      [40, 44, 47, 52], // E
-      [45, 48, 52, 57], // Am
-    ],
-    scale: [64, 67, 69, 71, 72, 76, 79],
-    melodyRhythm: [0, 2.5, 1, 3],
-    seed: 606,
-  },
-};
-
-/** Built-in ambient nature loop presets. */
-export const AMBIENT_PRESETS = {
-  birdsong: {
-    defaultDuration: 16,
-    description: 'Sunny meadow breeze with soft distant birdsong chirps',
-    seed: 701,
-  },
-  rain: {
-    defaultDuration: 16,
-    description: 'Gentle steady rain patter with soft droplet impacts',
-    seed: 702,
-  },
-  hearth: {
-    defaultDuration: 16,
-    description: 'Warm crackling fireplace rumble with stochastic wood pops',
-    seed: 703,
-  },
-  creek: {
-    defaultDuration: 16,
-    description: 'Babbling brook with softly modulated resonant water streams',
-    seed: 704,
-  },
-};
-
-/**
- * Deterministically synthesizes a seamless stereo music loop as a 16-bit PCM WAV Buffer.
+ * Deterministically synthesizes a seamless stereo multi-genre music loop as a 16-bit PCM WAV Buffer.
  */
 export function synthesizeMusic({ preset = 'spring', bars, seed, sampleRate = DEFAULT_SAMPLE_RATE, bpm } = {}) {
-  const cfg = MUSIC_PRESETS[preset];
-  if (!cfg) {
-    throw new Error(`Unknown music preset '${preset}'. Available: ${Object.keys(MUSIC_PRESETS).join(', ')}`);
-  }
   const sr = Math.max(16000, Math.round(sampleRate));
-  const useBpm = bpm ? Math.max(40, Math.min(180, Number(bpm))) : cfg.bpm;
-  const useBars = Math.max(2, Math.round(bars ?? cfg.defaultBars));
-  const beatSec = 60 / useBpm;
-  const barSec = beatSec * cfg.beatsPerBar;
-  const loopSec = useBars * barSec;
-  const tailSec = 2.6;
-  const loopFrames = Math.round(loopSec * sr);
-  const totalFrames = Math.round((loopSec + tailSec) * sr);
+  const arr = composeArrangement({ preset, bars, bpm, seed });
+  const cfg = arr.cfg;
+  const tailSec = 2.8;
+  const loopFrames = Math.round(arr.loopSec * sr);
+  const totalFrames = Math.round((arr.loopSec + tailSec) * sr);
   const rng = mulberry32(seed ?? cfg.seed);
 
-  const left = new Float32Array(totalFrames);
-  const right = new Float32Array(totalFrames);
+  let left = new Float32Array(totalFrames);
+  let right = new Float32Array(totalFrames);
 
-  let melodyIdx = Math.floor(cfg.scale.length / 2);
-
-  for (let b = 0; b < useBars; b++) {
-    const chord = cfg.chords[b % cfg.chords.length];
-    const barStart = b * barSec;
-
-    // Bass root on beat 1 (and fifth lightly in 4/4)
-    renderBassNote(left, right, barStart, barSec * 0.92, chord[0] - 12, 0.34, sr);
-    if (cfg.beatsPerBar === 4) {
-      renderBassNote(left, right, barStart + beatSec * 2, barSec * 0.45, chord[2] - 12, 0.2, sr);
-    }
-
-    // Arpeggiated accompaniment across the bar
-    const step = 0.5;
-    const stepsPerBar = Math.round(cfg.beatsPerBar / step);
-    for (let s = 0; s < stepsPerBar; s++) {
-      const nIdx = s % chord.length;
-      const note = chord[nIdx] + (s >= chord.length ? 12 : 0);
-      const t = barStart + s * step * beatSec;
-      const pan = ((s % 2 === 0) ? -0.32 : 0.32);
-      const vel = (s === 0 ? 0.34 : 0.22) * (0.9 + rng() * 0.18);
-      if (cfg.arp === 'guitar') {
-        renderGuitarNote(left, right, t, beatSec * 1.9, note, vel, pan, sr, rng);
-      } else {
-        renderPianoNote(left, right, t, beatSec * 2.2, note, vel * 0.9, pan, sr, rng);
-      }
-    }
-
-    // Gentle melodic motif
-    const rhythm = cfg.melodyRhythm;
-    const hitCount = cfg.beatsPerBar === 3 ? 3 : 4;
-    for (let m = 0; m < hitCount; m++) {
-      if (rng() < 0.18 && m > 0) continue; // breathing space
-      const beatOffset = rhythm[(b * 2 + m) % rhythm.length];
-      if (beatOffset >= cfg.beatsPerBar) continue;
-      const t = barStart + beatOffset * beatSec;
-      const stepDelta = Math.floor(rng() * 5) - 2; // -2..+2
-      melodyIdx = Math.max(0, Math.min(cfg.scale.length - 1, melodyIdx + stepDelta));
-      const note = cfg.scale[melodyIdx];
-      const dur = beatSec * (rng() < 0.4 ? 1.85 : 1.15);
-      const vel = (m === 0 ? 0.36 : 0.28) * (0.9 + rng() * 0.18);
-      const pan = (rng() - 0.5) * 0.35;
-
-      if (cfg.lead === 'flute') {
-        renderFluteNote(left, right, t, dur, note, vel, pan, sr, rng);
-      } else if (cfg.lead === 'guitar') {
-        renderGuitarNote(left, right, t, dur * 1.3, note, vel * 1.05, pan, sr, rng);
-      } else if (cfg.lead === 'chime') {
-        renderChimeNote(left, right, t, dur * 1.8, note, vel, pan, sr);
-      } else {
-        renderPianoNote(left, right, t, dur * 1.5, note, vel, pan, sr, rng);
-      }
+  for (const lane of ['bass', 'pad', 'arp', 'counter', 'lead']) {
+    for (const ev of arr.tracks[lane]) {
+      renderInstrumentNote(ev.voice, left, right, {
+        startSec: ev.startBeat * arr.beatSec,
+        durSec: ev.durBeat * arr.beatSec,
+        midi: ev.midi,
+        vel: ev.vel,
+        pan: ev.pan,
+      }, sr, rng);
     }
   }
+  for (const hit of arr.tracks.drums) {
+    renderDrumHit(hit.drum, left, right, {
+      startSec: hit.startBeat * arr.beatSec,
+      vel: hit.vel,
+      pan: hit.pan,
+    }, sr, rng);
+  }
 
-  const [revL, revR] = applyStereoReverb(left, right, sr, cfg.reverbWet);
-  const [loopL, loopR] = wrapSeamlessLoop(revL, revR, loopFrames, Math.round(sr * 0.25));
-  const interleaved = masterStereo(loopL, loopR, 0.82);
+  if (cfg.chorus) [left, right] = applyChorus(left, right, sr, cfg.chorus);
+  if (cfg.delay) [left, right] = applyStereoDelay(left, right, sr, cfg.delay);
+  const revOpts = cfg.reverb || { roomSize: 0.78, damping: 0.35, wet: cfg.reverbWet ?? 0.28 };
+  [left, right] = applyStereoReverb(left, right, sr, revOpts);
+
+  const [loopL, loopR] = wrapSeamlessLoop(left, right, loopFrames, Math.round(sr * 0.25));
+  const interleaved = masterStereoPcm(loopL, loopR, sr, {
+    targetPeak: 0.84,
+    compThresholdDb: -15,
+    compRatio: 2.3,
+    seamlessLoop: true,
+    ...(cfg.eq || {}),
+  });
   return encodePcmToWav(interleaved, { sampleRate: sr, channels: 2 });
 }
 
 /**
- * Deterministically synthesizes a seamless stereo ambient nature loop as a 16-bit PCM WAV Buffer.
+ * Deterministically synthesizes any of the 14 seamless stereo ambient nature/environment loops.
  */
 export function synthesizeAmbient({ preset = 'birdsong', duration, seed, sampleRate = DEFAULT_SAMPLE_RATE } = {}) {
   const cfg = AMBIENT_PRESETS[preset];
@@ -479,138 +96,234 @@ export function synthesizeAmbient({ preset = 'birdsong', duration, seed, sampleR
   }
   const sr = Math.max(16000, Math.round(sampleRate));
   const loopSec = Math.max(2, Number(duration ?? cfg.defaultDuration));
-  const tailSec = 1.2;
+  const tailSec = 1.4;
   const loopFrames = Math.round(loopSec * sr);
   const totalFrames = Math.round((loopSec + tailSec) * sr);
   const rng = mulberry32(seed ?? cfg.seed);
-
-  const left = new Float32Array(totalFrames);
-  const right = new Float32Array(totalFrames);
+  const ngL = createNoiseGen(rng);
+  const ngR = createNoiseGen(rng);
   const twoPi = 2 * Math.PI;
 
+  let left = new Float32Array(totalFrames);
+  let right = new Float32Array(totalFrames);
+
   if (preset === 'birdsong') {
-    // Soft breeze (slowly modulated pink-ish noise)
-    let lpL = 0, lpR = 0, lp2L = 0, lp2R = 0;
+    const bpL = createBiquad('bandpass', 420, 0.7, 0, sr);
+    const bpR = createBiquad('bandpass', 460, 0.7, 0, sr);
     for (let i = 0; i < totalFrames; i++) {
       const t = i / sr;
-      const swell = 0.55 + 0.45 * Math.sin(twoPi * t / loopSec * 2);
-      const nL = rng() * 2 - 1;
-      const nR = rng() * 2 - 1;
-      lpL += 0.035 * (nL - lpL);
-      lpR += 0.035 * (nR - lpR);
-      lp2L += 0.012 * (lpL - lp2L);
-      lp2R += 0.012 * (lpR - lp2R);
-      left[i] = (lpL - lp2L) * 0.45 * swell;
-      right[i] = (lpR - lp2R) * 0.45 * swell;
+      const swell = 0.55 + 0.45 * Math.sin(twoPi * (t / loopSec) * 2);
+      left[i] = bpL.process(ngL.pink()) * 0.5 * swell;
+      right[i] = bpR.process(ngR.pink()) * 0.5 * swell;
     }
-    // Periodic chirps
-    const chirpCount = Math.max(4, Math.round(loopSec * 0.75));
-    for (let c = 0; c < chirpCount; c++) {
-      const startSec = (c / chirpCount) * loopSec + rng() * (loopSec / chirpCount) * 0.7;
+    const chirps = Math.max(4, Math.round(loopSec * 0.75));
+    for (let c = 0; c < chirps; c++) {
+      const startSec = (c / chirps) * loopSec + rng() * (loopSec / chirps) * 0.7;
       const pan = (rng() - 0.5) * 1.4;
-      const baseFreq = 2600 + rng() * 2200;
+      const baseFreq = 2500 + rng() * 2300;
       const notes = 1 + Math.floor(rng() * 3);
-      for (let n = 0; n < notes; n++) {
-        const nt = startSec + n * (0.09 + rng() * 0.05);
-        const ndur = 0.065 + rng() * 0.055;
-        const startIdx = Math.floor(nt * sr);
-        const endIdx = Math.min(totalFrames, startIdx + Math.round(ndur * sr));
+      for (let k = 0; k < notes; k++) {
+        const nt = startSec + k * (0.09 + rng() * 0.05);
+        const ndur = 0.06 + rng() * 0.055;
+        const sIdx = Math.floor(nt * sr);
+        const eIdx = Math.min(totalFrames, sIdx + Math.round(ndur * sr));
         let phase = 0;
-        for (let i = startIdx; i < endIdx; i++) {
-          const lt = (i - startIdx) / sr;
-          const u = lt / ndur;
-          const freq = baseFreq * (1 + Math.sin(u * Math.PI) * 0.28 + (rng() - 0.5) * 0.005);
-          phase += freq / sr;
-          const env = Math.sin(u * Math.PI) * Math.exp(-u * 1.2) * 0.22;
-          addPan(left, right, i, Math.sin(twoPi * phase) * env, pan);
+        for (let i = sIdx; i < eIdx; i++) {
+          const u = (i - sIdx) / Math.max(1, eIdx - sIdx);
+          phase += (baseFreq * (1 + Math.sin(u * Math.PI) * 0.28)) / sr;
+          addPan(left, right, i, Math.sin(twoPi * phase) * Math.sin(u * Math.PI) * Math.exp(-u * 1.2) * 0.24, pan);
         }
       }
     }
-  } else if (preset === 'rain') {
-    let lpL = 0, lpR = 0;
+  } else if (preset === 'rain' || preset === 'storm' || preset === 'cyber_rain') {
+    const isStorm = preset === 'storm';
+    const isCyber = preset === 'cyber_rain';
+    const lpL = createBiquad('lowpass', isStorm ? 2600 : 1850, 0.75, 0, sr);
+    const lpR = createBiquad('lowpass', isStorm ? 2400 : 1750, 0.75, 0, sr);
+    const droneL = isCyber ? createBiquad('bandpass', 110, 4.5, 0, sr) : null;
     for (let i = 0; i < totalFrames; i++) {
-      const nL = rng() * 2 - 1;
-      const nR = rng() * 2 - 1;
-      lpL += 0.22 * (nL - lpL);
-      lpR += 0.22 * (nR - lpR);
-      left[i] = lpL * 0.28;
-      right[i] = lpR * 0.28;
+      const t = i / sr;
+      const gust = isStorm ? (0.68 + 0.32 * Math.sin(twoPi * (t / loopSec) * 3)) : 1.0;
+      left[i] = lpL.process(ngL.pink()) * (isStorm ? 0.56 : 0.38) * gust;
+      right[i] = lpR.process(ngR.pink()) * (isStorm ? 0.56 : 0.38) * gust;
+      if (isCyber) {
+        const d = (Math.sin(twoPi * 55 * t) * 0.08 + Math.sin(twoPi * 82.4 * t) * 0.05) + droneL.process(ngL.brown()) * 0.14;
+        left[i] += d;
+        right[i] += d;
+      }
     }
-    // Gentle rain droplet patter
-    const drops = Math.round(loopSec * 48);
+    const drops = Math.round(loopSec * (isStorm ? 64 : 44));
     for (let d = 0; d < drops; d++) {
       const idx = Math.floor(rng() * loopFrames);
       const pan = (rng() - 0.5) * 1.8;
       const dur = 0.008 + rng() * 0.018;
       const f = 900 + rng() * 2600;
       const len = Math.min(totalFrames - idx, Math.round(dur * sr));
-      const amp = 0.06 + rng() * 0.14;
+      const amp = 0.07 + rng() * 0.14;
       for (let i = 0; i < len; i++) {
         const t = i / sr;
-        const env = Math.exp(-t / (dur * 0.28));
-        addPan(left, right, idx + i, (Math.sin(twoPi * f * t) * 0.5 + (rng() * 2 - 1) * 0.5) * env * amp, pan);
+        addPan(left, right, idx + i, (Math.sin(twoPi * f * t) * 0.5 + (rng() * 2 - 1) * 0.5) * Math.exp(-t / (dur * 0.28)) * amp, pan);
+      }
+    }
+    if (isStorm) {
+      const tStart = Math.floor(loopFrames * 0.32);
+      const tLen = Math.min(totalFrames - tStart, Math.round(3.6 * sr));
+      const tFilt = createBiquad('lowpass', 220, 1.1, 0, sr);
+      for (let i = 0; i < tLen; i++) {
+        const u = i / tLen;
+        const env = Math.min(1, u / 0.08) * Math.exp(-u * 2.4) * 0.72;
+        const s = tFilt.process(ngL.brown()) * env;
+        left[tStart + i] += s;
+        right[tStart + i] += s * 0.92;
       }
     }
   } else if (preset === 'hearth') {
-    // Low warm fire rumble
-    let rumbleL = 0, rumbleR = 0;
+    const lpL = createBiquad('lowpass', 180, 0.8, 0, sr);
+    const lpR = createBiquad('lowpass', 190, 0.8, 0, sr);
     for (let i = 0; i < totalFrames; i++) {
       const t = i / sr;
       const flicker = 0.72 + 0.28 * Math.sin(twoPi * 0.37 * t) * Math.sin(twoPi * 0.19 * t + 1.1);
-      rumbleL += 0.016 * ((rng() * 2 - 1) - rumbleL);
-      rumbleR += 0.016 * ((rng() * 2 - 1) - rumbleR);
-      left[i] = rumbleL * 1.5 * flicker;
-      right[i] = rumbleR * 1.5 * flicker;
+      left[i] = lpL.process(ngL.brown()) * 0.85 * flicker;
+      right[i] = lpR.process(ngR.brown()) * 0.85 * flicker;
     }
-    // Wood crackles & pops
-    const crackles = Math.round(loopSec * 14);
+    const crackles = Math.round(loopSec * 16);
     for (let k = 0; k < crackles; k++) {
       const idx = Math.floor(rng() * loopFrames);
       const pan = (rng() - 0.5) * 1.1;
-      const popDur = 0.003 + rng() * 0.012;
-      const len = Math.min(totalFrames - idx, Math.round(popDur * sr));
-      const amp = 0.15 + rng() * 0.38;
+      const len = Math.min(totalFrames - idx, Math.round((0.003 + rng() * 0.012) * sr));
+      const amp = 0.18 + rng() * 0.38;
       for (let i = 0; i < len; i++) {
-        const env = Math.exp(-i / Math.max(1, len * 0.22));
-        addPan(left, right, idx + i, (rng() * 2 - 1) * env * amp, pan);
+        addPan(left, right, idx + i, (rng() * 2 - 1) * Math.exp(-i / Math.max(1, len * 0.22)) * amp, pan);
       }
     }
-  } else if (preset === 'creek') {
-    // Babbling brook: two resonant low-passed noise streams modulated asynchronously
-    let lpL1 = 0, lpL2 = 0, lpR1 = 0, lpR2 = 0;
+  } else if (preset === 'creek' || preset === 'ocean_waves') {
+    const isOcean = preset === 'ocean_waves';
+    const bpL = createBiquad('bandpass', isOcean ? 480 : 950, 0.9, 0, sr);
+    const bpR = createBiquad('bandpass', isOcean ? 520 : 1050, 0.9, 0, sr);
     for (let i = 0; i < totalFrames; i++) {
       const t = i / sr;
-      const modL = 0.07 + 0.05 * Math.sin(twoPi * t / loopSec * 5 + Math.sin(twoPi * t * 1.7));
-      const modR = 0.07 + 0.05 * Math.sin(twoPi * t / loopSec * 7 + Math.sin(twoPi * t * 2.1));
-      const nL = rng() * 2 - 1;
-      const nR = rng() * 2 - 1;
-      lpL1 += modL * (nL - lpL1);
-      lpL2 += 0.015 * (lpL1 - lpL2);
-      lpR1 += modR * (nR - lpR1);
-      lpR2 += 0.015 * (lpR1 - lpR2);
-      left[i] = (lpL1 - lpL2) * 0.72 + lpL2 * 0.32;
-      right[i] = (lpR1 - lpR2) * 0.72 + lpR2 * 0.32;
+      if ((i & 31) === 0) {
+        const mod = isOcean
+          ? 240 + 620 * Math.pow(0.5 + 0.5 * Math.sin(twoPi * (t / loopSec) * 2), 1.6)
+          : 720 + 520 * Math.sin(twoPi * (t / loopSec) * 5 + Math.sin(twoPi * t * 1.7));
+        bpL.setParams('bandpass', mod, 0.9, 0);
+        bpR.setParams('bandpass', mod * 1.07, 0.9, 0);
+      }
+      const env = isOcean ? (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(twoPi * (t / loopSec) * 2), 1.4)) : 1.0;
+      left[i] = bpL.process(ngL.pink()) * (isOcean ? 0.9 : 0.7) * env;
+      right[i] = bpR.process(ngR.pink()) * (isOcean ? 0.9 : 0.7) * env;
     }
-    // Tiny bubble plinks
-    const bubbles = Math.round(loopSec * 12);
-    for (let b = 0; b < bubbles; b++) {
+    if (!isOcean) {
+      const bubbles = Math.round(loopSec * 12);
+      for (let b = 0; b < bubbles; b++) {
+        const idx = Math.floor(rng() * loopFrames);
+        const pan = (rng() - 0.5) * 1.6;
+        const f0 = 320 + rng() * 480;
+        const len = Math.min(totalFrames - idx, Math.round((0.03 + rng() * 0.04) * sr));
+        let phase = 0;
+        for (let i = 0; i < len; i++) {
+          const u = i / Math.max(1, len);
+          phase += (f0 * (1 + u * 0.85)) / sr;
+          addPan(left, right, idx + i, Math.sin(twoPi * phase) * Math.sin(u * Math.PI) * 0.14, pan);
+        }
+      }
+    }
+  } else if (preset === 'wind_howl') {
+    const bpL = createBiquad('bandpass', 420, 4.2, 0, sr);
+    const bpR = createBiquad('bandpass', 480, 4.0, 0, sr);
+    for (let i = 0; i < totalFrames; i++) {
+      const t = i / sr;
+      if ((i & 31) === 0) {
+        const fL = 240 + 360 * (0.5 + 0.5 * Math.sin(twoPi * (t / loopSec) * 2 + 0.4));
+        const fR = 260 + 340 * (0.5 + 0.5 * Math.sin(twoPi * (t / loopSec) * 3));
+        bpL.setParams('bandpass', fL, 4.2, 0);
+        bpR.setParams('bandpass', fR, 4.0, 0);
+      }
+      left[i] = bpL.process(ngL.pink()) * 0.72;
+      right[i] = bpR.process(ngR.pink()) * 0.72;
+    }
+  } else if (preset === 'forest_night') {
+    const lpL = createBiquad('lowpass', 520, 0.8, 0, sr);
+    const lpR = createBiquad('lowpass', 540, 0.8, 0, sr);
+    for (let i = 0; i < totalFrames; i++) {
+      const t = i / sr;
+      const swell = 0.6 + 0.4 * Math.sin(twoPi * (t / loopSec) * 2);
+      left[i] = lpL.process(ngL.brown()) * 0.25 * swell;
+      right[i] = lpR.process(ngR.brown()) * 0.25 * swell;
+      // Soft cricket pulse trains
+      const c1 = Math.sin(twoPi * 4120 * t) * Math.max(0, Math.sin(twoPi * 16 * t)) * Math.max(0, Math.sin(twoPi * 1.0 * t));
+      const c2 = Math.sin(twoPi * 3680 * t) * Math.max(0, Math.sin(twoPi * 14 * t)) * Math.max(0, Math.sin(twoPi * 0.75 * t + 1.4));
+      left[i] += c1 * 0.06 + c2 * 0.03;
+      right[i] += c1 * 0.03 + c2 * 0.06;
+    }
+  } else if (preset === 'dungeon_drip' || preset === 'crypt_drone') {
+    const isCrypt = preset === 'crypt_drone';
+    const lpL = createBiquad('lowpass', isCrypt ? 140 : 220, 1.4, 0, sr);
+    const lpR = createBiquad('lowpass', isCrypt ? 155 : 230, 1.4, 0, sr);
+    for (let i = 0; i < totalFrames; i++) {
+      const t = i / sr;
+      const mod = 0.7 + 0.3 * Math.sin(twoPi * (t / loopSec) * 2);
+      let sL = lpL.process(ngL.brown()) * 0.65 * mod;
+      let sR = lpR.process(ngR.brown()) * 0.65 * mod;
+      if (isCrypt) {
+        const dr = Math.sin(twoPi * 55 * t) * 0.1 + Math.sin(twoPi * 55.4 * t) * 0.08 + Math.sin(twoPi * 82.4 * t) * 0.06;
+        sL += dr;
+        sR += dr * 0.95;
+      }
+      left[i] = sL;
+      right[i] = sR;
+    }
+    const drips = Math.max(3, Math.round(loopSec * 0.65));
+    for (let d = 0; d < drips; d++) {
       const idx = Math.floor(rng() * loopFrames);
-      const pan = (rng() - 0.5) * 1.6;
-      const f0 = 320 + rng() * 480;
-      const dur = 0.03 + rng() * 0.04;
-      const len = Math.min(totalFrames - idx, Math.round(dur * sr));
+      const pan = (rng() - 0.5) * 1.5;
+      const f0 = 760 + rng() * 680;
+      const len = Math.min(totalFrames - idx, Math.round(0.08 * sr));
       let phase = 0;
       for (let i = 0; i < len; i++) {
         const u = i / Math.max(1, len);
-        const f = f0 * (1 + u * 0.85);
-        phase += f / sr;
-        addPan(left, right, idx + i, Math.sin(twoPi * phase) * Math.sin(u * Math.PI) * 0.14, pan);
+        phase += (f0 * (1 + u * 0.55)) / sr;
+        addPan(left, right, idx + i, Math.sin(twoPi * phase) * Math.exp(-u * 6.5) * 0.24, pan);
+      }
+    }
+    [left, right] = applyStereoReverb(left, right, sr, 'cavern');
+  } else if (preset === 'scifi_hum') {
+    const bp = createBiquad('bandpass', 180, 2.2, 0, sr);
+    for (let i = 0; i < totalFrames; i++) {
+      const t = i / sr;
+      const hum = Math.sin(twoPi * 60 * t) * 0.18 + Math.sin(twoPi * 120 * t) * 0.08 + Math.sin(twoPi * 180 * t) * 0.04;
+      const lfo = 0.8 + 0.2 * Math.sin(twoPi * (t / loopSec) * 3);
+      const air = bp.process(ngL.pink()) * 0.22;
+      left[i] = (hum + air) * lfo;
+      right[i] = (hum * 0.96 + air * 1.04) * lfo;
+    }
+  } else {
+    // tavern_murmur / market_day: warm modulated multi-band crowd ambience
+    const isMarket = preset === 'market_day';
+    const bpL = createBiquad('bandpass', isMarket ? 950 : 620, 1.0, 0, sr);
+    const bpR = createBiquad('bandpass', isMarket ? 1120 : 740, 1.0, 0, sr);
+    for (let i = 0; i < totalFrames; i++) {
+      const t = i / sr;
+      const modL = 0.65 + 0.35 * Math.sin(twoPi * (t / loopSec) * 4 + Math.sin(twoPi * t * 1.3));
+      const modR = 0.65 + 0.35 * Math.sin(twoPi * (t / loopSec) * 5 + Math.sin(twoPi * t * 1.7));
+      left[i] = bpL.process(ngL.pink()) * 0.55 * modL;
+      right[i] = bpR.process(ngR.pink()) * 0.55 * modR;
+    }
+    const clinks = Math.round(loopSec * 0.8);
+    for (let k = 0; k < clinks; k++) {
+      const idx = Math.floor(rng() * loopFrames);
+      const pan = (rng() - 0.5) * 1.4;
+      const f = (isMarket ? 1800 : 2200) + rng() * 1400;
+      const len = Math.min(totalFrames - idx, Math.round(0.09 * sr));
+      for (let i = 0; i < len; i++) {
+        const u = i / Math.max(1, len);
+        addPan(left, right, idx + i, Math.sin(twoPi * f * (i / sr)) * Math.exp(-u * 8) * 0.08, pan);
       }
     }
   }
 
   const [loopL, loopR] = wrapSeamlessLoop(left, right, loopFrames, Math.round(sr * 0.3));
-  const interleaved = masterStereo(loopL, loopR, 0.72);
+  const interleaved = masterStereoPcm(loopL, loopR, sr, { targetPeak: 0.72, compThresholdDb: -16, compRatio: 1.8, seamlessLoop: true });
   return encodePcmToWav(interleaved, { sampleRate: sr, channels: 2 });
 }
 
@@ -648,16 +361,7 @@ export function generateAmbientFromSpec(specPath, outDir, opts = {}) {
   return generateFromSpec(specPath, outDir, opts, synthesizeAmbient, 'loops');
 }
 
-// ---- Standard MIDI File (Format 1), SF2 FluidSynth, and Lyria backends ---------------------------
-
-const LYRIA_PROMPTS = {
-  spring: 'Gentle cozy acoustic guitar fingerpicking with soft felt piano and light wooden flute melody, sunny spring village meadow, calm seamless instrumental game loop, no vocals.',
-  summer: 'Warm bright acoustic guitar strumming, light marimba accents, breezy golden summer countryside, cheerful relaxed instrumental game loop, no vocals.',
-  fall: 'Wistful waltz in 3/4 time on soft felt piano and warm nylon guitar, autumn harvest twilight, cozy nostalgic instrumental game loop, no vocals.',
-  winter: 'Soft delicate piano arpeggios and shimmering celesta chimes, quiet snowy evening by a cottage window, peaceful instrumental game loop, no vocals.',
-  indoors: 'Intimate warm felt piano and soft acoustic backing inside a sunlit wooden farmhouse, gentle cozy instrumental game loop, no vocals.',
-  mine: 'Sparse atmospheric echoing celesta chimes and low resonant piano chords inside a calm subterranean cavern, gentle instrumental game loop, no vocals.',
-};
+// ---- Standard MIDI File (Format 1 with GM percussion ch 10), SF2 FluidSynth, and Lyria 4 backends ----
 
 function writeVarLen(value) {
   let v = Math.max(0, Math.round(value));
@@ -675,7 +379,7 @@ function buildMidiTrack(events) {
     lastTick = ev.tick;
     chunks.push(writeVarLen(delta), ev.bytes);
   }
-  chunks.push(Buffer.from([0x00, 0xff, 0x2f, 0x00])); // End of track
+  chunks.push(Buffer.from([0x00, 0xff, 0x2f, 0x00]));
   const data = Buffer.concat(chunks);
   const hdr = Buffer.alloc(8);
   hdr.write('MTrk', 0, 'ascii');
@@ -683,76 +387,62 @@ function buildMidiTrack(events) {
   return Buffer.concat([hdr, data]);
 }
 
-function gmProgramFor(voice) {
-  if (voice === 'flute') return 73; // Flute
-  if (voice === 'guitar') return 24; // Acoustic Guitar (nylon)
-  if (voice === 'chime') return 8; // Celesta
-  if (voice === 'bass') return 32; // Acoustic Bass
-  return 0; // Acoustic Grand Piano
-}
-
 /** Encodes a built-in music preset deterministically as a Format-1 Standard MIDI File Buffer. */
 export function encodePresetToMidiBuffer({ preset = 'spring', bars, bpm, seed } = {}) {
-  const cfg = MUSIC_PRESETS[preset];
-  if (!cfg) {
-    throw new Error(`Unknown music preset '${preset}'. Available: ${Object.keys(MUSIC_PRESETS).join(', ')}`);
-  }
   const ppq = 480;
-  const useBpm = bpm ? Math.max(40, Math.min(180, Number(bpm))) : cfg.bpm;
-  const useBars = Math.max(2, Math.round(bars ?? cfg.defaultBars));
-  const rng = mulberry32(seed ?? cfg.seed);
-  const mpqn = Math.round(60_000_000 / useBpm);
+  const arr = composeArrangement({ preset, bars, bpm, seed });
+  const mpqn = Math.round(60_000_000 / arr.bpm);
 
   const tempoTrack = buildMidiTrack([
     { tick: 0, order: 0, bytes: Buffer.from([0xff, 0x51, 0x03, (mpqn >> 16) & 0xff, (mpqn >> 8) & 0xff, mpqn & 0xff]) },
-    { tick: 0, order: 1, bytes: Buffer.from([0xff, 0x58, 0x04, cfg.beatsPerBar, 2, 24, 8]) },
+    { tick: 0, order: 1, bytes: Buffer.from([0xff, 0x58, 0x04, arr.beatsPerBar, 2, 24, 8]) },
   ]);
 
-  const bassEv = [{ tick: 0, order: 0, bytes: Buffer.from([0xc0, gmProgramFor('bass')]) }];
-  const arpEv = [{ tick: 0, order: 0, bytes: Buffer.from([0xc1, gmProgramFor(cfg.arp)]) }];
-  const leadEv = [{ tick: 0, order: 0, bytes: Buffer.from([0xc2, gmProgramFor(cfg.lead)]) }];
+  const tracks = [tempoTrack];
+  const laneChannels = [
+    { lane: 'bass', ch: 0, vol: 98, pan: 64 },
+    { lane: 'arp', ch: 1, vol: 80, pan: 46 },
+    { lane: 'lead', ch: 2, vol: 108, pan: 64 },
+    { lane: 'pad', ch: 3, vol: 68, pan: 64 },
+    { lane: 'counter', ch: 4, vol: 72, pan: 88 },
+  ];
 
-  const addNote = (arr, ch, startBeat, durBeat, midi, vel) => {
-    const t0 = Math.max(0, Math.round(startBeat * ppq));
-    const t1 = Math.max(t0 + 20, Math.round((startBeat + durBeat) * ppq));
-    const n = Math.max(21, Math.min(108, Math.round(midi)));
-    const v = Math.max(1, Math.min(127, Math.round(vel)));
-    arr.push({ tick: t0, order: 2, bytes: Buffer.from([0x90 | ch, n, v]) });
-    arr.push({ tick: t1, order: 1, bytes: Buffer.from([0x80 | ch, n, 0]) });
-  };
-
-  let melodyIdx = Math.floor(cfg.scale.length / 2);
-  for (let b = 0; b < useBars; b++) {
-    const chord = cfg.chords[b % cfg.chords.length];
-    const barBeat = b * cfg.beatsPerBar;
-    addNote(bassEv, 0, barBeat, cfg.beatsPerBar * 0.9, chord[0] - 12, 82);
-    if (cfg.beatsPerBar === 4) {
-      addNote(bassEv, 0, barBeat + 2, 1.8, chord[2] - 12, 64);
+  for (const spec of laneChannels) {
+    const notes = arr.tracks[spec.lane];
+    if (!notes || notes.length === 0) continue;
+    const ev = [
+      { tick: 0, order: 0, bytes: Buffer.from([0xc0 | spec.ch, gmProgramFor(notes[0].voice)]) },
+      { tick: 0, order: 0, bytes: Buffer.from([0xb0 | spec.ch, 7, spec.vol]) },
+      { tick: 0, order: 0, bytes: Buffer.from([0xb0 | spec.ch, 10, spec.pan]) },
+    ];
+    for (const n of notes) {
+      const t0 = Math.max(0, Math.round(n.startBeat * ppq));
+      const t1 = Math.max(t0 + 20, Math.round((n.startBeat + n.durBeat) * ppq));
+      const midi = Math.max(21, Math.min(108, Math.round(n.midi)));
+      const vel = Math.max(1, Math.min(127, Math.round(n.vel * 220)));
+      ev.push({ tick: t0, order: 2, bytes: Buffer.from([0x90 | spec.ch, midi, vel]) });
+      ev.push({ tick: t1, order: 1, bytes: Buffer.from([0x80 | spec.ch, midi, 0]) });
     }
-
-    const stepsPerBar = Math.round(cfg.beatsPerBar / 0.5);
-    for (let s = 0; s < stepsPerBar; s++) {
-      const note = chord[s % chord.length] + (s >= chord.length ? 12 : 0);
-      const vel = (s === 0 ? 74 : 52) + Math.round((rng() - 0.5) * 10);
-      addNote(arpEv, 1, barBeat + s * 0.5, 1.35, note, vel);
-    }
-
-    const hitCount = cfg.beatsPerBar === 3 ? 3 : 4;
-    for (let m = 0; m < hitCount; m++) {
-      if (rng() < 0.18 && m > 0) continue;
-      const offset = cfg.melodyRhythm[(b * 2 + m) % cfg.melodyRhythm.length];
-      if (offset >= cfg.beatsPerBar) continue;
-      melodyIdx = Math.max(0, Math.min(cfg.scale.length - 1, melodyIdx + (Math.floor(rng() * 5) - 2)));
-      const dur = rng() < 0.4 ? 1.8 : 1.05;
-      addNote(leadEv, 2, barBeat + offset, dur, cfg.scale[melodyIdx], m === 0 ? 86 : 70);
-    }
+    tracks.push(buildMidiTrack(ev));
   }
 
-  const tracks = [tempoTrack, buildMidiTrack(bassEv), buildMidiTrack(arpEv), buildMidiTrack(leadEv)];
+  // Channel 10 (index 9) GM percussion track
+  if (arr.tracks.drums.length > 0) {
+    const drumEv = [];
+    for (const hit of arr.tracks.drums) {
+      const t0 = Math.max(0, Math.round(hit.startBeat * ppq));
+      const note = gmDrumNoteFor(hit.drum);
+      const vel = Math.max(1, Math.min(127, Math.round(hit.vel * 127)));
+      drumEv.push({ tick: t0, order: 2, bytes: Buffer.from([0x99, note, vel]) });
+      drumEv.push({ tick: t0 + 80, order: 1, bytes: Buffer.from([0x89, note, 0]) });
+    }
+    tracks.push(buildMidiTrack(drumEv));
+  }
+
   const mthd = Buffer.alloc(14);
   mthd.write('MThd', 0, 'ascii');
   mthd.writeUInt32BE(6, 4);
-  mthd.writeUInt16BE(1, 8); // Format 1
+  mthd.writeUInt16BE(1, 8);
   mthd.writeUInt16BE(tracks.length, 10);
   mthd.writeUInt16BE(ppq, 12);
   return Buffer.concat([mthd, ...tracks]);
@@ -763,40 +453,120 @@ export function probeFluidSynth() {
   return !res.error && res.status === 0;
 }
 
-/** Builds the redacted request payload for Google's Lyria music generation API (`lyria-4`). */
-export function buildLyriaMusicRequest({ preset = 'spring', prompt, model } = {}) {
+/**
+ * Builds the official Gemini Interactions API (`v1beta/interactions`) request payload for `lyria-4`
+ * (also supports `lyria-3.5` and `lyria-3-clip-preview`).
+ */
+export function buildLyriaMusicRequest({
+  preset = 'spring',
+  prompt,
+  model,
+  previousInteractionId,
+  referenceAudioPath,
+  audioBiblePrompt,
+} = {}) {
   const useModel = model || process.env.GEMINI_MUSIC_MODEL || 'lyria-4';
-  const usePrompt = prompt || LYRIA_PROMPTS[preset] || LYRIA_PROMPTS.spring;
-  return {
-    url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(useModel)}:generateContent`,
+  const presetPrompt = MUSIC_PRESETS[preset]?.lyriaPrompt || MUSIC_PRESETS.spring.lyriaPrompt;
+  const parts = [];
+  if (audioBiblePrompt) parts.push(String(audioBiblePrompt).trim());
+  parts.push(prompt || presetPrompt);
+  const fullPrompt = parts.filter(Boolean).join(' ');
+
+  let input = fullPrompt;
+  if (referenceAudioPath && fs.existsSync(referenceAudioPath)) {
+    const ext = path.extname(referenceAudioPath).toLowerCase();
+    const mimeType = ext === '.mp3' ? 'audio/mp3' : 'audio/wav';
+    const data = fs.readFileSync(referenceAudioPath).toString('base64');
+    input = [
+      { type: 'audio', mime_type: mimeType, data },
+      { type: 'text', text: fullPrompt },
+    ];
+  }
+
+  const body = {
     model: useModel,
-    body: {
-      contents: [{ role: 'user', parts: [{ text: usePrompt }] }],
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-      },
+    input,
+  };
+  if (previousInteractionId) {
+    body.previous_interaction_id = previousInteractionId;
+  }
+  if (!String(useModel).includes('clip')) {
+    body.response_format = { type: 'audio', mime_type: 'audio/wav' };
+  }
+
+  return {
+    url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': '<GEMINI_API_KEY>',
     },
+    model: useModel,
+    body,
   };
 }
 
-function finalizeExternalAudioToWav(inputPath, { loudnorm = true } = {}) {
+function finalizeExternalAudioToWav(inputPath, { loudnorm = true, loopify = true, targetSec } = {}) {
   const tmpOut = path.join(os.tmpdir(), `morgana-music-final-${Date.now()}-${Math.floor(Math.random() * 1e6)}.wav`);
   try {
     const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', inputPath];
     if (loudnorm) args.push('-af', 'loudnorm=I=-16:TP=-1.5:LRA=11');
-    args.push('-ar', '44100', '-ac', '2', tmpOut);
+    args.push('-ar', '44100', '-ac', '2', '-c:a', 'pcm_s16le', tmpOut);
     const res = spawnSync('ffmpeg', args, { encoding: 'utf8' });
-    if (res.error || res.status !== 0) {
-      return fs.readFileSync(inputPath);
+    const rawWav = (!res.error && res.status === 0 && fs.existsSync(tmpOut))
+      ? fs.readFileSync(tmpOut)
+      : fs.readFileSync(inputPath);
+    if (!loopify) return rawWav;
+    try {
+      const dec = decodeWavBuffer(rawWav);
+      const [l, r] = loopifyStereoPcm(dec.left, dec.right, dec.sampleRate, { targetSec, crossfadeSec: 1.5 });
+      const mastered = masterStereoPcm(l, r, dec.sampleRate, { targetPeak: 0.84, compThresholdDb: -15, compRatio: 2.0, seamlessLoop: true });
+      return encodePcmToWav(mastered, { sampleRate: dec.sampleRate, channels: 2 });
+    } catch {
+      return rawWav;
     }
-    return fs.readFileSync(tmpOut);
   } finally {
     fs.rmSync(tmpOut, { force: true });
   }
 }
 
+function extractInteractionsAudio(data) {
+  if (data?.output_audio?.data) {
+    return {
+      data: data.output_audio.data,
+      mimeType: data.output_audio.mime_type || 'audio/wav',
+    };
+  }
+  const steps = Array.isArray(data?.steps) ? data.steps : [];
+  for (let s = steps.length - 1; s >= 0; s--) {
+    const step = steps[s];
+    if (step?.type !== 'model_output') continue;
+    const content = Array.isArray(step.content) ? step.content : [];
+    for (let c = content.length - 1; c >= 0; c--) {
+      const item = content[c];
+      if (item?.type === 'audio' && item.data) {
+        return { data: item.data, mimeType: item.mime_type || 'audio/wav' };
+      }
+    }
+  }
+  return null;
+}
+
+function extractInteractionsText(data) {
+  if (typeof data?.output_text === 'string' && data.output_text.trim()) return data.output_text;
+  const steps = Array.isArray(data?.steps) ? data.steps : [];
+  const texts = [];
+  for (const step of steps) {
+    if (step?.type !== 'model_output') continue;
+    for (const item of step.content || []) {
+      if (item?.type === 'text' && item.text) texts.push(item.text);
+    }
+  }
+  return texts.join('\n').trim();
+}
+
 /**
- * Generates music via `auto|synth|sf2|lyria` backend and returns `{ backend, wav?, dryRun?, request?, command? }`.
+ * Generates music via `auto|synth|sf2|lyria` backend and returns
+ * `{ backend, wav?, dryRun?, request?, command?, interactionId?, songPlan? }`.
  */
 export async function generateMusic(opts = {}) {
   const preset = opts.preset || 'spring';
@@ -808,9 +578,28 @@ export async function generateMusic(opts = {}) {
     else backend = 'synth';
   }
 
+  let audioBiblePrompt = opts.audioBiblePrompt;
+  if (!audioBiblePrompt && opts.biblePath && fs.existsSync(opts.biblePath)) {
+    try {
+      const bible = JSON.parse(fs.readFileSync(opts.biblePath, 'utf8'));
+      audioBiblePrompt = bible.musicStylePrompt || '';
+    } catch { /* ignore invalid bible */ }
+  }
+
   if (opts.dryRun) {
     if (backend === 'lyria') {
-      return { backend, dryRun: true, request: buildLyriaMusicRequest({ preset, prompt: opts.prompt, model: opts.model }) };
+      return {
+        backend,
+        dryRun: true,
+        request: buildLyriaMusicRequest({
+          preset,
+          prompt: opts.prompt,
+          model: opts.model,
+          previousInteractionId: opts.previousInteractionId,
+          referenceAudioPath: opts.referenceAudioPath,
+          audioBiblePrompt,
+        }),
+      };
     }
     if (backend === 'sf2') {
       return {
@@ -840,7 +629,7 @@ export async function generateMusic(opts = {}) {
       if (res.error || res.status !== 0) {
         throw new Error(`fluidsynth failed: ${res.stderr || res.error?.message || res.status}`);
       }
-      return { backend, wav: finalizeExternalAudioToWav(rawWav, { loudnorm: true }) };
+      return { backend, wav: finalizeExternalAudioToWav(rawWav, { loudnorm: true, loopify: opts.loopify !== false, targetSec: opts.targetSec }) };
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -848,25 +637,41 @@ export async function generateMusic(opts = {}) {
 
   if (backend === 'lyria') {
     if (!apiKey) throw new Error('GEMINI_API_KEY is required when --backend lyria is used.');
-    const req = buildLyriaMusicRequest({ preset, prompt: opts.prompt, model: opts.model });
-    const resp = await fetch(`${req.url}?key=${encodeURIComponent(apiKey)}`, {
+    const req = buildLyriaMusicRequest({
+      preset,
+      prompt: opts.prompt,
+      model: opts.model,
+      previousInteractionId: opts.previousInteractionId,
+      referenceAudioPath: opts.referenceAudioPath,
+      audioBiblePrompt,
+    });
+    const fetchFn = opts.fetchFn || globalThis.fetch;
+    const resp = await fetchFn(req.url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify(req.body),
     });
     if (!resp.ok) {
       throw new Error(`Lyria music API failed (${resp.status}): ${(await resp.text()).slice(0, 400)}`);
     }
     const data = await resp.json();
-    const parts = data?.candidates?.[0]?.content?.parts || [];
-    const audioPart = parts.find((p) => p?.inlineData?.data);
-    if (!audioPart) throw new Error('Lyria API returned no audio data in response.');
-    const mime = String(audioPart.inlineData.mimeType || 'audio/mpeg');
+    const audioPart = extractInteractionsAudio(data);
+    if (!audioPart) throw new Error('Lyria Interactions API returned no audio output.');
+    const mime = String(audioPart.mimeType || 'audio/wav');
     const ext = mime.includes('wav') ? 'wav' : mime.includes('ogg') ? 'ogg' : 'mp3';
-    const tmpRaw = path.join(os.tmpdir(), `morgana-lyria-${Date.now()}.${ext}`);
+    const tmpRaw = path.join(os.tmpdir(), `morgana-lyria-${Date.now()}-${Math.floor(Math.random() * 1e6)}.${ext}`);
     try {
-      fs.writeFileSync(tmpRaw, Buffer.from(audioPart.inlineData.data, 'base64'));
-      return { backend, wav: finalizeExternalAudioToWav(tmpRaw, { loudnorm: true }) };
+      fs.writeFileSync(tmpRaw, Buffer.from(audioPart.data, 'base64'));
+      return {
+        backend,
+        model: req.model,
+        interactionId: data.id || null,
+        songPlan: extractInteractionsText(data),
+        wav: finalizeExternalAudioToWav(tmpRaw, { loudnorm: true, loopify: opts.loopify !== false, targetSec: opts.targetSec }),
+      };
     } finally {
       fs.rmSync(tmpRaw, { force: true });
     }

@@ -374,5 +374,8 @@ sealed interface ScriptEffect {
     @Serializable data class SetHomeAccess(val ownerId: String, val policy: String) : ScriptEffect
     @Serializable data class InviteToHome(val ownerId: String, val targetId: String) : ScriptEffect
     @Serializable data class UninviteFromHome(val ownerId: String, val targetId: String) : ScriptEffect
+    @Serializable data class PlaySound(val playerId: String, val soundId: String) : ScriptEffect
+    @Serializable data class PlayMusic(val playerId: String, val trackId: String, val fadeMs: Int = 1200, val restoreDefault: Boolean = false) : ScriptEffect
+    @Serializable data class PlayAmbient(val playerId: String, val trackId: String, val fadeMs: Int = 1200, val restoreDefault: Boolean = false) : ScriptEffect
     @Serializable data class UpgradeHome(val ownerId: String, val newTier: Int) : ScriptEffect
 }

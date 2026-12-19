@@ -1169,6 +1169,16 @@ sealed interface ServerPacket {
     @SerialName("s_play_sound")
     data class PlaySound(val soundId: String) : ServerPacket
 
+    /** Switches background music on the client (`restoreDefault = true` clears an event/script override). */
+    @Serializable
+    @SerialName("s_play_music")
+    data class PlayMusic(val trackId: String, val fadeMs: Int = 1200, val restoreDefault: Boolean = false) : ServerPacket
+
+    /** Switches looping ambient audio on the client (`restoreDefault = true` clears an event/script override). */
+    @Serializable
+    @SerialName("s_play_ambient")
+    data class PlayAmbient(val trackId: String, val fadeMs: Int = 1200, val restoreDefault: Boolean = false) : ServerPacket
+
     /**
      * A spell the receiving player just cast is cooling down for [durationTicks] (20 per second) from now. Lets the client
      * draw an exact quickbar sweep instead of estimating it. New packet type: older clients decode it as `Unknown` and ignore it.

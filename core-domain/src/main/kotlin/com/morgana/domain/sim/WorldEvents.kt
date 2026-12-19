@@ -99,6 +99,22 @@ sealed interface WorldSimulationEvent {
         val soundId: String
     ) : WorldSimulationEvent
 
+    data class MusicChanged(
+        val characterId: String,
+        val mapId: Int,
+        val trackId: String,
+        val fadeMs: Int = 1200,
+        val restoreDefault: Boolean = false
+    ) : WorldSimulationEvent
+
+    data class AmbientChanged(
+        val characterId: String,
+        val mapId: Int,
+        val trackId: String,
+        val fadeMs: Int = 1200,
+        val restoreDefault: Boolean = false
+    ) : WorldSimulationEvent
+
     data class PictureShown(
         val characterId: String,
         val pictureId: String,

@@ -960,6 +960,18 @@ struct PlaySoundPacket {
     std::string soundId;
 };
 
+struct PlayMusicPacket {
+    std::string trackId;
+    int fadeMs = 1200;
+    bool restoreDefault = false;
+};
+
+struct PlayAmbientPacket {
+    std::string trackId;
+    int fadeMs = 1200;
+    bool restoreDefault = false;
+};
+
 struct TriggerAnimationPacket {
     int mapId = 0;
     int tileX = 0;
@@ -1175,6 +1187,8 @@ using ServerPacket = std::variant<
     OpenUiWindowPacket,
     SpellCooldownPacket,
     PlaySoundPacket,
+    PlayMusicPacket,
+    PlayAmbientPacket,
     TriggerAnimationPacket,
     BossTelegraphPacket,
     SkillEffectPacket,

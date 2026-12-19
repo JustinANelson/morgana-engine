@@ -506,6 +506,12 @@ internal fun WorldSimulation.runEventSteps(
             is EventCommand.PlaySound -> {
                 if (!disconnectDrain) out.add(WorldSimulationEvent.SoundPlayed(characterId, player.position.mapId, cmd.soundId))
             }
+            is EventCommand.PlayMusic -> {
+                if (!disconnectDrain) out.add(WorldSimulationEvent.MusicChanged(characterId, player.position.mapId, cmd.trackId, cmd.fadeMs, cmd.restoreDefault))
+            }
+            is EventCommand.PlayAmbient -> {
+                if (!disconnectDrain) out.add(WorldSimulationEvent.AmbientChanged(characterId, player.position.mapId, cmd.trackId, cmd.fadeMs, cmd.restoreDefault))
+            }
             is EventCommand.ShowPicture -> {
                 if (!disconnectDrain) out.add(WorldSimulationEvent.PictureShown(characterId, cmd.pictureId, cmd.title, cmd.durationTicks))
             }
