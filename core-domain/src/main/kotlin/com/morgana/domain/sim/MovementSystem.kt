@@ -190,12 +190,36 @@ internal fun WorldSimulation.movePlayerImpl(
                 zLevelsEnabled = zLevelsOn
             )
         }
+        val curPx = player.position.pixelX
+        val curPy = player.position.pixelY
+        val curLx = kotlin.math.floor((curPx + ts * SUB_TILE_BOX_LEFT) / ts).toInt()
+        val curRx = kotlin.math.floor((curPx + ts * SUB_TILE_BOX_RIGHT) / ts).toInt()
+        val curTy = kotlin.math.floor((curPy + ts * SUB_TILE_BOX_TOP) / ts).toInt()
+        val curBy = kotlin.math.floor((curPy + ts * SUB_TILE_BOX_BOTTOM) / ts).toInt()
+        val curCenterX = curPx + ts * 0.5f
+        val curCenterY = curPy + ts * 0.5f
         fun boxBlocked(candPx: Float, candPy: Float): Boolean {
             val lx = kotlin.math.floor((candPx + ts * SUB_TILE_BOX_LEFT) / ts).toInt()
             val rx = kotlin.math.floor((candPx + ts * SUB_TILE_BOX_RIGHT) / ts).toInt()
             val ty = kotlin.math.floor((candPy + ts * SUB_TILE_BOX_TOP) / ts).toInt()
             val by = kotlin.math.floor((candPy + ts * SUB_TILE_BOX_BOTTOM) / ts).toInt()
-            return cellBlocked(lx, ty) || cellBlocked(rx, ty) || cellBlocked(lx, by) || cellBlocked(rx, by)
+            val candCenterX = candPx + ts * 0.5f
+            val candCenterY = candPy + ts * 0.5f
+            fun cornerBlockedForStep(cx: Int, cy: Int): Boolean {
+                if (!cellBlocked(cx, cy)) return false
+                // Anti-trap safeguard: if already overlapping this blocked corner, allow stepping strictly away from it.
+                val alreadyOverlapping = cx in curLx..curRx && cy in curTy..curBy
+                if (alreadyOverlapping) {
+                    val cellCenterX = (cx + 0.5f) * ts
+                    val cellCenterY = (cy + 0.5f) * ts
+                    val curDist = kotlin.math.hypot(curCenterX - cellCenterX, curCenterY - cellCenterY)
+                    val candDist = kotlin.math.hypot(candCenterX - cellCenterX, candCenterY - cellCenterY)
+                    if (candDist > curDist + 0.01f) return false
+                }
+                return true
+            }
+            return cornerBlockedForStep(lx, ty) || cornerBlockedForStep(rx, ty) ||
+                cornerBlockedForStep(lx, by) || cornerBlockedForStep(rx, by)
         }
         if (boxBlocked(px, py)) {
             if (deltaPixelsX != 0f && deltaPixelsY != 0f) {

@@ -2,6 +2,13 @@
 
 ## 2026-12-18
 
+* **Improve** - **Unstuck command, target unlock, stair/warp differentiation, stepped Forge gamepad nav, and Shop Sell tab** (`core-domain`, `server-app`, `client-cpp`):
+  * Added an anti-trap sub-tile safeguard in `MovementSystem.kt` and `predictSubTileStep` so a player already overlapping a blocked corner can step strictly away from it without ever stepping deeper in (`Phase15ModulesTest`).
+  * Added built-in `/unstuck` (and `/stuck`) in `MorganaWorldCoordinator` (5s cooldown, spiral search for nearest safe non-warp tile at start town, yields to game Lua `unstuck` command when registered) and `Unstuck` buttons in the Web `#menu-drawer`, controller `Start` Game Menu, and native touch menu (`UnstuckCommandTest`).
+  * Added amber `#F59E0B` lighting to down-stairs (`nextMapId != 0`) in `FloorGenerator.kt`, shared `world::isReturnExitWarp` classifier (`MapData.hpp/.cpp`), upright in-world `^ EXIT` (cyan) vs `v DEEPER` (gold) beacons in `MapRenderer::drawWarpMarkers`, and matching cyan/gold minimap warp markers.
+  * Updated `cycleHostileTarget()` and `R3` lock-on (`client-cpp/src/main.cpp`) so cycling past the last nearby enemy unlocks targeting completely before wrapping around.
+  * Replaced the flat Forge gamepad list with a 3-step flow (`1. Equipment` -> `2. Upgrade Type` -> `3. Enhance`, `Cancel` backs out step by step) with active-column gold framing, step prompt bar, and cleaned up a stray Forge draw block inside the `SDL_EVENT_KEY_DOWN` handler.
+  * Added a dedicated `Sell` tab to the Shop window (`Buy`/`Sell`/`Buyback`) with `boundOnPickup` parsing, payout/stat display, focused item summary bar, `Prev`/`Next` pagination on all tabs, dynamic gamepad controls (`Sell 1` / `Sell All`), and cleaned up duplicate `West` glyphs on the Inventory panel when a shop/bank is open.
 * **Improve** - **Tighter sub-tile feet collision box and cardinal corner-nudging** (`core-domain`, `client-cpp`):
   * Tightened the sub-tile player collision box in `MovementSystem.kt` and `predictSubTileStep` (`client-cpp/src/main.cpp`) from `0.20..0.80` × `0.15..0.88` to a feet-core box `0.32..0.68` × `0.42..0.78` so characters glide past grazed props and doorways instead of snagging on wide invisible corners.
   * Added matching cardinal corner-nudging on both server and client prediction so pure cardinal movement into a single grazed corner slides smoothly around the obstacle while flat walls and blocked corners still stop cleanly (`Phase15ModulesTest`).

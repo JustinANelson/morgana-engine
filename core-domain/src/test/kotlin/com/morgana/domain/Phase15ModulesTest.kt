@@ -219,6 +219,22 @@ class Phase15ModulesTest {
     }
 
     @Test
+    fun `anti-trap safeguard lets a player step away from an overlapped blocked corner`() {
+        // Place player grazing into blocked tile (4,5) on the right edge (pixelX = 3*32 + 12 = 108 -> box right = 129.76 > 128).
+        val sim = worldWithWalls(4 to 5)
+        val base = sim.players.getValue("a")
+        sim.spawnOrUpdatePlayer(base.copy(position = base.position.copy(pixelX = 3f * 32f + 12f, pixelY = 5f * 32f)))
+        sim.stepTick()
+        // Stepping RIGHT (deeper into the blocked tile) stays blocked.
+        sim.movePlayer("a", Direction.RIGHT, MovementMode.SUB_TILE, deltaPixelsX = 4f)
+        assertEquals(3f * 32f + 12f, sim.players.getValue("a").position.pixelX, "cannot step deeper into overlapped wall")
+        // Stepping LEFT (strictly away from (4,5)) succeeds so the player cannot stay trapped.
+        sim.stepTick()
+        sim.movePlayer("a", Direction.LEFT, MovementMode.SUB_TILE, deltaPixelsX = -4f)
+        assertEquals(3f * 32f + 8f, sim.players.getValue("a").position.pixelX, "should step away freely from overlapped wall")
+    }
+
+    @Test
     fun `party experience sharing is ignored when parties are off`() {
         fun xpOfMemberB(modules: ModuleFlags): Long {
             val sim = world(modules)

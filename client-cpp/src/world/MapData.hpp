@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -205,6 +206,7 @@ struct ItemSummary {
     std::unordered_map<std::string, int> vitalMaxBonuses;
     /** A named boss unique: no sockets or gems, fixed quality. */
     bool unique = false;
+    bool boundOnPickup = false;
     struct FixedAffix { std::string stat; std::string statId; int value = 0; };
     /** Affixes the item always carries (a unique's crit, dodge, life leech, magic find...). */
     std::vector<FixedAffix> fixedAffixes;
@@ -352,6 +354,7 @@ public:
     const MapDefinition* find(int mapId) const;
     void applyTileChanges(int mapId, const std::vector<protocol::TileChange>& changes);
     void clear() { maps_.clear(); }
+    const std::unordered_map<int, MapDefinition>& all() const { return maps_; }
 
 private:
     std::unordered_map<int, MapDefinition> maps_;
@@ -378,6 +381,8 @@ MapDefinition loadMapDefinition(const std::string& mapJsonPath);
 int findFirstMapId(const std::string& gameDir);
 ContentCatalog loadContentCatalog(const std::string& gameDir);
 std::pair<int, std::string> resolveCurrencyItem(const std::unordered_map<int, ItemSummary>& items);
+/** True when a warp cell represents an entrance/exit returning to a safe zone rather than descending deeper. */
+bool isReturnExitWarp(const MapCell& cell, int currentMapId, const std::unordered_set<int>* safeMapIds = nullptr);
 /**
  * The label on a small skill button: the skill's `shortName`, else its name when it has at most 8 characters, else
  * the first word of 4 to 8 letters ("Shoulder Charge" -> "Shoulder"), else the first 8 characters.

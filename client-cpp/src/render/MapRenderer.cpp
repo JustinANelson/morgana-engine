@@ -1281,6 +1281,72 @@ void MapRenderer::drawFloatingTexts(
     }
 }
 
+void MapRenderer::drawWarpMarkers(
+    SDL_Renderer* renderer, const world::MapDefinition& map, const RenderWorldExtras& extras,
+    float focusPx, float focusPy, float ts, std::uint64_t nowMs,
+    const std::function<void(float worldX, float worldY, float& sx, float& sy)>& toScreen
+) {
+    if (map.moral.empty() || map.moral == "SAFE_ZONE") return;
+    const float maxDistSq = 11.5f * 11.5f;
+    const float focusTx = focusPx / ts;
+    const float focusTy = focusPy / ts;
+    const float pulse = extras.reducedMotion ? 0.65f : (0.5f + 0.5f * std::sin(static_cast<float>(nowMs) * 0.005f));
+    const Uint8 ringAlpha = static_cast<Uint8>(130.0f + pulse * 95.0f);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+
+    for (int wy = 0; wy < map.height; ++wy) {
+        const float dy = (static_cast<float>(wy) + 0.5f) - focusTy;
+        if (dy * dy > maxDistSq) continue;
+        for (int wx = 0; wx < map.width; ++wx) {
+            const float dx = (static_cast<float>(wx) + 0.5f) - focusTx;
+            if (dx * dx + dy * dy > maxDistSq) continue;
+            const auto* cell = map.cellAt(wx, wy);
+            if (!cell || !cell->isWarp) continue;
+
+            const bool isExit = world::isReturnExitWarp(*cell, map.id, extras.safeZoneMapIds);
+            float sx = 0.0f, sy = 0.0f;
+            toScreen((static_cast<float>(wx) + 0.5f) * ts, (static_cast<float>(wy) + 0.5f) * ts, sx, sy);
+            const float cx = std::round(sx);
+            const float cy = std::round(sy);
+
+            const Uint8 br = isExit ? 56 : 251;
+            const Uint8 bg = isExit ? 189 : 191;
+            const Uint8 bb = isExit ? 248 : 36;
+            const Uint8 fr = isExit ? 12 : 34;
+            const Uint8 fg = isExit ? 30 : 22;
+            const Uint8 fb = isExit ? 52 : 10;
+            const Uint8 tr = isExit ? 125 : 254;
+            const Uint8 tg = isExit ? 240 : 240;
+            const Uint8 tb = isExit ? 255 : 138;
+
+            // Gentle pulsing beacon ring on the tile center.
+            const float r = 10.0f + pulse * 3.0f;
+            SDL_FRect ring{cx - r, cy - r * 0.65f, r * 2.0f, r * 1.3f};
+            SDL_SetRenderDrawColor(renderer, br, bg, bb, ringAlpha);
+            SDL_RenderRect(renderer, &ring);
+
+            // Upright floating pill directly above the stair/portal tile.
+            const char* label = isExit ? "^ EXIT" : "v DEEPER";
+            const float pillScale = 0.78f;
+            const float tw = measureMapText(extras.font, label, pillScale);
+            const float pw = tw + 12.0f;
+            const float ph = 15.0f;
+            const float bob = extras.reducedMotion ? 0.0f : (pulse * 2.5f);
+            const SDL_FRect pill{cx - pw * 0.5f, cy - 26.0f - bob, pw, ph};
+            SDL_SetRenderDrawColor(renderer, fr, fg, fb, 224);
+            SDL_RenderFillRect(renderer, &pill);
+            SDL_SetRenderDrawColor(renderer, br, bg, bb, 245);
+            SDL_RenderRect(renderer, &pill);
+            if (extras.font && extras.font->isLoaded()) {
+                extras.font->drawText(renderer, pill.x + 6.0f, pill.y + 3.0f, label, tr, tg, tb, 255, pillScale);
+            } else {
+                SDL_SetRenderDrawColor(renderer, tr, tg, tb, 255);
+                SDL_RenderDebugText(renderer, pill.x + 6.0f, pill.y + 3.0f, label);
+            }
+        }
+    }
+}
+
 void MapRenderer::drawQuestGuides(
     SDL_Renderer* renderer, const world::MapDefinition& map, const RenderWorldExtras& extras,
     float screenW, float screenH, float playerPx, float playerPy, float ts, std::uint64_t nowMs,
@@ -1859,6 +1925,13 @@ void MapRenderer::render(
         const float playerPx = extras.hasFocusEntity ? (extras.focusTileX + 0.5f) * ts : (camCenterTileX + 0.5f) * ts;
         const float playerPy = extras.hasFocusEntity ? (extras.focusTileY + 0.5f) * ts : (camCenterTileY + 0.5f) * ts;
         drawQuestGuides(renderer, map, extras, W, H, playerPx, playerPy, ts, nowMs, [&](float wx, float wy, float& sx, float& sy) {
+            proj.project((wx - pCamX) * pScale, (wy - pCamY) * pScale, sx, sy);
+        });
+    }
+    if (!map.moral.empty() && map.moral != "SAFE_ZONE") {
+        const float focusPx = extras.hasFocusEntity ? (extras.focusTileX + 0.5f) * ts : (camCenterTileX + 0.5f) * ts;
+        const float focusPy = extras.hasFocusEntity ? (extras.focusTileY + 0.5f) * ts : (camCenterTileY + 0.5f) * ts;
+        drawWarpMarkers(renderer, map, extras, focusPx, focusPy, ts, nowMs, [&](float wx, float wy, float& sx, float& sy) {
             proj.project((wx - pCamX) * pScale, (wy - pCamY) * pScale, sx, sy);
         });
     }
@@ -3911,6 +3984,12 @@ void MapRenderer::renderFlat(
         const float playerPx = (extras.hasFocusEntity ? (extras.focusTileX + 0.5f) * ts : camX + viewWorldW * 0.5f);
         const float playerPy = (extras.hasFocusEntity ? (extras.focusTileY + 0.5f) * ts : camY + viewWorldH * 0.5f);
         drawQuestGuides(renderer, map, extras, static_cast<float>(screenWidth), static_cast<float>(screenHeight), playerPx, playerPy, ts, nowMs,
+                        [&](float wx, float wy, float& sx, float& sy) { sx = (wx - camX) * scale; sy = (wy - camY) * scale; });
+    }
+    if (!map.moral.empty() && map.moral != "SAFE_ZONE" && standingMap_ == nullptr) {
+        const float focusPx = (extras.hasFocusEntity ? (extras.focusTileX + 0.5f) * ts : camX + viewWorldW * 0.5f);
+        const float focusPy = (extras.hasFocusEntity ? (extras.focusTileY + 0.5f) * ts : camY + viewWorldH * 0.5f);
+        drawWarpMarkers(renderer, map, extras, focusPx, focusPy, ts, nowMs,
                         [&](float wx, float wy, float& sx, float& sy) { sx = (wx - camX) * scale; sy = (wy - camY) * scale; });
     }
 

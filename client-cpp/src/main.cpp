@@ -281,12 +281,35 @@ static void predictSubTileStep(
         if (cx == curTx && cy == curTy) return false;
         return cellBlockedAtZ(map, cx, cy, zLevel);
     };
+    const float curPx = px;
+    const float curPy = py;
+    const int curBoxL = static_cast<int>(std::floor((curPx + ts * kBoxL) / ts));
+    const int curBoxR = static_cast<int>(std::floor((curPx + ts * kBoxR) / ts));
+    const int curBoxT = static_cast<int>(std::floor((curPy + ts * kBoxT) / ts));
+    const int curBoxB = static_cast<int>(std::floor((curPy + ts * kBoxB) / ts));
+    const float curCenterX = curPx + ts * 0.5f;
+    const float curCenterY = curPy + ts * 0.5f;
     auto boxBlockedAt = [&](float candPx, float candPy) {
         const int lx = static_cast<int>(std::floor((candPx + ts * kBoxL) / ts));
         const int rx = static_cast<int>(std::floor((candPx + ts * kBoxR) / ts));
         const int ty = static_cast<int>(std::floor((candPy + ts * kBoxT) / ts));
         const int by = static_cast<int>(std::floor((candPy + ts * kBoxB) / ts));
-        return cornerBlocked(lx, ty) || cornerBlocked(rx, ty) || cornerBlocked(lx, by) || cornerBlocked(rx, by);
+        const float candCenterX = candPx + ts * 0.5f;
+        const float candCenterY = candPy + ts * 0.5f;
+        auto cornerBlockedForStep = [&](int cx, int cy) {
+            if (!cornerBlocked(cx, cy)) return false;
+            const bool alreadyOverlapping = (cx >= curBoxL && cx <= curBoxR && cy >= curBoxT && cy <= curBoxB);
+            if (alreadyOverlapping) {
+                const float cellCenterX = (static_cast<float>(cx) + 0.5f) * ts;
+                const float cellCenterY = (static_cast<float>(cy) + 0.5f) * ts;
+                const float curDist = std::hypot(curCenterX - cellCenterX, curCenterY - cellCenterY);
+                const float candDist = std::hypot(candCenterX - cellCenterX, candCenterY - cellCenterY);
+                if (candDist > curDist + 0.01f) return false;
+            }
+            return true;
+        };
+        return cornerBlockedForStep(lx, ty) || cornerBlockedForStep(rx, ty) ||
+               cornerBlockedForStep(lx, by) || cornerBlockedForStep(rx, by);
     };
     auto attempt = [&](float ox, float oy) -> bool {
         const float candPx = px + ox;
@@ -531,7 +554,8 @@ struct AppContext {
     bool chatOpen = false;
     std::string chatDraft;
     int chatChannelIdx = 0;
-    bool shopBuybackTab = false;
+    int shopTab = 0;                        // 0=Buy, 1=Sell, 2=Buyback
+    int lastActiveShopId = 0;
     bool inventoryOpen = false;
     int selectedInvSlot = -1;
     int hoveredInvSlot = -1;
@@ -571,6 +595,11 @@ struct AppContext {
     int gateActivePart = 0;                 // 3-part Gate Terminal active keyword slot (0=Theme, 1=Shape, 2=Danger)
     float gateWordScroll = 0.0f;            // scroll offset for the active part's word list
     float forgeGearScroll = 0.0f;           // scroll offset for the Forge Held Equipment list
+    int forgeStep = 0;                      // 0=Equipment, 1=Upgrade Type, 2=Footer buttons (Enhance)
+    int forgeGearIdx = 0;
+    int forgeTypeIdx = 0;
+    int forgeBtnIdx = 0;
+    bool prevForgeUiOpen = false;
     bool minimapVisible = true;
     bool touchControlsVisible = false;
     ui::TouchControlState touchState;
@@ -2568,6 +2597,7 @@ struct AppContext {
         }
         if (cands.empty()) {
             selectedTargetId.clear();
+            lockOnCamEnabled = false;
             return;
         }
         std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) {
@@ -2576,11 +2606,26 @@ struct AppContext {
         });
         for (std::size_t i = 0; i < cands.size(); ++i) {
             if (cands[i].id == selectedTargetId) {
-                selectedTargetId = cands[(i + 1) % cands.size()].id;
+                if (i + 1 < cands.size()) {
+                    selectedTargetId = cands[i + 1].id;
+                } else {
+                    // Cycled through all nearby enemies: unlock completely before wrapping around.
+                    selectedTargetId.clear();
+                    lockOnCamEnabled = false;
+                }
                 return;
             }
         }
         selectedTargetId = cands.front().id;
+    }
+
+    void triggerUnstuck() {
+        closeActiveModal();
+        controllerMenuOpen = false;
+        touchState.menuOpen = false;
+        if (online && ws.isConnected()) {
+            ws.sendText(protocol::encodeClientJson(protocol::SendChatPacket{"MAP", "/unstuck"}));
+        }
     }
 
     bool closeActiveModal() {
@@ -2667,6 +2712,7 @@ struct AppContext {
         rows.push_back({"fullscreen", "Fullscreen", true, false, false, -1});
 #endif
         rows.push_back({"mute", (audioEngine && audioEngine->isMuted()) ? "Unmute" : "Mute", true, false, false, -1});
+        rows.push_back({"unstuck", "Unstuck", true, false, false, -1});
         rows.push_back({"logout", "Log Out", true, false, true, -1});
         return rows;
     }
@@ -2701,6 +2747,7 @@ struct AppContext {
         else if (row.id == "settings") toggleSettings();
         else if (row.id == "controls") { controlsOpen = true; listeningAction.reset(); focusedControlRow = 0; }
         else if (row.id == "mute") toggleMute();
+        else if (row.id == "unstuck") triggerUnstuck();
         else if (row.id == "logout") logout();
     }
 
@@ -4028,15 +4075,46 @@ struct AppContext {
         const SDL_FRect charCloseRect{charRect.x + charRect.w - closeW - 8.0f, charRect.y + 6.0f, closeW, closeH};
         const SDL_FRect charUnequipRect{charRect.x + charRect.w - 108.0f, charRect.y + charRect.h - 44.0f, 94.0f, 38.0f};
 
-        const float shopW = std::min(380.0f, static_cast<float>(sw) - 24.0f);
-        const float shopH = std::min(360.0f, static_cast<float>(sh) - 24.0f);
-        const float shopY = std::clamp(58.0f, 12.0f, std::max(12.0f, static_cast<float>(sh) - shopH - 12.0f));
-        const SDL_FRect shopRect{std::max(12.0f, (static_cast<float>(sw) - shopW) * 0.5f - (inventoryOpen && sw > 760 ? 120.0f : 0.0f)), shopY, shopW, shopH};
+        if (worldState.activeShopId != lastActiveShopId) {
+            shopTab = 0;
+            shopScrollOffset = 0;
+            focusedShopRow = 0;
+            lastActiveShopId = worldState.activeShopId;
+        }
+        const float shopW = std::min(430.0f, static_cast<float>(sw) - 24.0f);
+        const float shopH = std::min(392.0f, static_cast<float>(sh) - 20.0f);
+        const float shopY = std::clamp(50.0f, 10.0f, std::max(10.0f, static_cast<float>(sh) - shopH - 10.0f));
+        const SDL_FRect shopRect{std::max(12.0f, (static_cast<float>(sw) - shopW) * 0.5f - (inventoryOpen && sw > 780 ? 130.0f : 0.0f)), shopY, shopW, shopH};
         const SDL_FRect shopCloseRect{shopRect.x + shopRect.w - closeW - 8.0f, shopRect.y + 6.0f, closeW, closeH};
         const SDL_FRect shopBagRect{shopCloseRect.x - 56.0f, shopRect.y + 6.0f, 50.0f, closeH};
-        const SDL_FRect shopBuybackBtnRect{shopBagRect.x - 82.0f, shopRect.y + 6.0f, 76.0f, closeH};
-        const SDL_FRect shopPrevRect{shopRect.x + 14.0f, shopRect.y + shopRect.h - 44.0f, 74.0f, 38.0f};
-        const SDL_FRect shopNextRect{shopRect.x + 96.0f, shopRect.y + shopRect.h - 44.0f, 74.0f, 38.0f};
+        const SDL_FRect shopBuyTabRect{shopRect.x + 12.0f, shopRect.y + 36.0f, 58.0f, 24.0f};
+        const SDL_FRect shopSellTabRect{shopBuyTabRect.x + shopBuyTabRect.w + 4.0f, shopRect.y + 36.0f, 58.0f, 24.0f};
+        const SDL_FRect shopBuybackTabRect{shopSellTabRect.x + shopSellTabRect.w + 4.0f, shopRect.y + 36.0f, 74.0f, 24.0f};
+        const int shopPageSize = std::max(3, static_cast<int>((shopH - 152.0f) / 40.0f));
+        const SDL_FRect shopPrevRect{shopRect.x + 12.0f, shopRect.y + shopRect.h - 46.0f, 66.0f, 26.0f};
+        const SDL_FRect shopNextRect{shopRect.x + 84.0f, shopRect.y + shopRect.h - 46.0f, 66.0f, 26.0f};
+        struct ShopSellEntry {
+            int slotIdx = -1;
+            protocol::InventorySlot slot;
+            const world::ItemSummary* def = nullptr;
+            int unitPayout = 0;
+            bool bound = false;
+        };
+        auto buildSellableEntries = [&](int shopCurrencyId, int sellRatePercent) {
+            std::vector<ShopSellEntry> out;
+            for (std::size_t i = 0; i < worldState.inventorySlots.size(); ++i) {
+                const auto& opt = worldState.inventorySlots[i];
+                if (!opt.has_value() || opt->itemId <= 0 || opt->amount <= 0) continue;
+                if (opt->itemId == shopCurrencyId) continue;
+                auto iit = itemCatalog.find(opt->itemId);
+                const world::ItemSummary* def = (iit != itemCatalog.end()) ? &iit->second : nullptr;
+                const int basePrice = def ? def->price : 1;
+                const int payout = std::max(1, (basePrice * sellRatePercent) / 100);
+                const bool bound = def ? def->boundOnPickup : false;
+                out.push_back({static_cast<int>(i), *opt, def, payout, bound});
+            }
+            return out;
+        };
 
         // Desktop combat dock (action combat, no touch controls): the touch cluster's buttons in the same order and
         // colours, in one row: [ATK S1 S2 S3 ULT] [Dash Pot] [Use Target]. Hotbar slot 1 is the Pot button, so the
@@ -4177,6 +4255,7 @@ struct AppContext {
                 touchMenuRows.push_back({"zoom", "Zoom", true, false, false, -1});
                 touchMenuRows.push_back({"settings", "Settings", true, false, false, -1});
                 touchMenuRows.push_back({"mute", (audioEngine && audioEngine->isMuted()) ? "Unmute" : "Mute", true, false, false, -1});
+                touchMenuRows.push_back({"unstuck", "Unstuck", true, false, false, -1});
                 touchMenuRows.push_back({"logout", "Log Out", true, false, true, -1});
             }
         }
@@ -4432,6 +4511,13 @@ struct AppContext {
             (worldState.activePluginWindow->id == "gate" || worldState.activePluginWindow->id == "script:gate");
         const bool isForgeUi = worldState.activePluginWindow.has_value() &&
             (worldState.activePluginWindow->id == "forge" || worldState.activePluginWindow->id == "script:forge");
+        if (isForgeUi && !prevForgeUiOpen) {
+            forgeStep = 0;
+            forgeGearIdx = 0;
+            forgeTypeIdx = 0;
+            forgeBtnIdx = 0;
+        }
+        prevForgeUiOpen = isForgeUi;
         if (worldState.activePluginWindow.has_value()) {
             const auto& pwin = *worldState.activePluginWindow;
             if (worldState.pluginWindowSerial != pluginWindowSeen) {
@@ -4972,48 +5058,95 @@ struct AppContext {
                 if (pointInRect(mx, my, shopCloseRect)) {
                     worldState.activeShopId = 0;
                     shopScrollOffset = 0;
-                    shopBuybackTab = false;
+                    shopTab = 0;
                     return;
                 }
                 if (pointInRect(mx, my, shopBagRect)) {
                     toggleInventory();
                     return;
                 }
+                const auto sit = shopCatalog.find(worldState.activeShopId);
                 const bool hasBuyback = (worldState.buybackShopId == worldState.activeShopId && !worldState.shopBuybacks.empty());
-                if (hasBuyback && pointInRect(mx, my, shopBuybackBtnRect)) {
-                    shopBuybackTab = !shopBuybackTab;
-                    shopScrollOffset = 0;
-                    return;
+                if (!hasBuyback && shopTab == 2) shopTab = 0;
+                if (pointInRect(mx, my, shopBuyTabRect)) {
+                    shopTab = 0; shopScrollOffset = 0; focusedShopRow = 0; return;
                 }
-                if (shopBuybackTab && hasBuyback) {
-                    const int total = static_cast<int>(worldState.shopBuybacks.size());
-                    const int pageSize = 6;
-                    for (int row = 0; row < pageSize; ++row) {
+                if (pointInRect(mx, my, shopSellTabRect)) {
+                    shopTab = 1; shopScrollOffset = 0; focusedShopRow = 0; return;
+                }
+                if (hasBuyback && pointInRect(mx, my, shopBuybackTabRect)) {
+                    shopTab = 2; shopScrollOffset = 0; focusedShopRow = 0; return;
+                }
+                const int shopCurrencyId = (sit != shopCatalog.end() && sit->second.currencyItemId > 0)
+                    ? sit->second.currencyItemId : currencyItemId;
+                const int sellRatePct = (sit != shopCatalog.end()) ? sit->second.sellRatePercent : 50;
+                if (shopTab == 1) {
+                    const auto sellables = buildSellableEntries(shopCurrencyId, sellRatePct);
+                    const int total = static_cast<int>(sellables.size());
+                    if (pointInRect(mx, my, shopPrevRect) && shopScrollOffset > 0) {
+                        shopScrollOffset = std::max(0, shopScrollOffset - shopPageSize);
+                        return;
+                    }
+                    if (pointInRect(mx, my, shopNextRect) && shopScrollOffset + shopPageSize < total) {
+                        shopScrollOffset += shopPageSize;
+                        return;
+                    }
+                    for (int row = 0; row < shopPageSize; ++row) {
                         const int entryIdx = shopScrollOffset + row;
                         if (entryIdx >= total) break;
-                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 74.0f, shopRect.y + 64.0f + static_cast<float>(row) * 40.0f + 4.0f, 60.0f, 28.0f};
+                        const float ry = shopRect.y + 66.0f + static_cast<float>(row) * 40.0f;
+                        const SDL_FRect rowR{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f};
+                        const SDL_FRect sellBtn{shopRect.x + shopRect.w - 76.0f, ry + 4.0f, 60.0f, 28.0f};
+                        const auto& se = sellables[static_cast<std::size_t>(entryIdx)];
+                        if (pointInRect(mx, my, sellBtn) && !se.bound && online && ws.isConnected()) {
+                            focusedShopRow = entryIdx;
+                            ws.sendText(protocol::encodeClientJson(protocol::ShopSellPacket{worldState.activeShopId, se.slotIdx, 1}));
+                            return;
+                        }
+                        if (pointInRect(mx, my, rowR)) {
+                            focusedShopRow = entryIdx;
+                            return;
+                        }
+                    }
+                } else if (shopTab == 2 && hasBuyback) {
+                    const int total = static_cast<int>(worldState.shopBuybacks.size());
+                    if (pointInRect(mx, my, shopPrevRect) && shopScrollOffset > 0) {
+                        shopScrollOffset = std::max(0, shopScrollOffset - shopPageSize);
+                        return;
+                    }
+                    if (pointInRect(mx, my, shopNextRect) && shopScrollOffset + shopPageSize < total) {
+                        shopScrollOffset += shopPageSize;
+                        return;
+                    }
+                    for (int row = 0; row < shopPageSize; ++row) {
+                        const int entryIdx = shopScrollOffset + row;
+                        if (entryIdx >= total) break;
+                        const float ry = shopRect.y + 66.0f + static_cast<float>(row) * 40.0f;
+                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 76.0f, ry + 4.0f, 60.0f, 28.0f};
                         if (pointInRect(mx, my, buyBtn) && online && ws.isConnected()) {
+                            focusedShopRow = entryIdx;
                             ws.sendText(protocol::encodeClientJson(protocol::ShopBuybackPacket{worldState.activeShopId, entryIdx}));
                             return;
                         }
                     }
-                } else if (auto sit = shopCatalog.find(worldState.activeShopId); sit != shopCatalog.end()) {
+                } else if (sit != shopCatalog.end()) {
                     const auto& shop = sit->second;
                     const int total = static_cast<int>(shop.entries.size());
-                    const int pageSize = 6;
                     if (pointInRect(mx, my, shopPrevRect) && shopScrollOffset > 0) {
-                        shopScrollOffset = std::max(0, shopScrollOffset - pageSize);
+                        shopScrollOffset = std::max(0, shopScrollOffset - shopPageSize);
                         return;
                     }
-                    if (pointInRect(mx, my, shopNextRect) && shopScrollOffset + pageSize < total) {
-                        shopScrollOffset += pageSize;
+                    if (pointInRect(mx, my, shopNextRect) && shopScrollOffset + shopPageSize < total) {
+                        shopScrollOffset += shopPageSize;
                         return;
                     }
-                    for (int row = 0; row < pageSize; ++row) {
+                    for (int row = 0; row < shopPageSize; ++row) {
                         const int entryIdx = shopScrollOffset + row;
                         if (entryIdx >= total) break;
-                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 74.0f, shopRect.y + 64.0f + static_cast<float>(row) * 40.0f + 4.0f, 60.0f, 28.0f};
+                        const float ry = shopRect.y + 66.0f + static_cast<float>(row) * 40.0f;
+                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 76.0f, ry + 4.0f, 60.0f, 28.0f};
                         if (pointInRect(mx, my, buyBtn) && online && ws.isConnected()) {
+                            focusedShopRow = entryIdx;
                             ws.sendText(protocol::encodeClientJson(protocol::ShopBuyPacket{shop.id, entryIdx, 1}));
                             return;
                         }
@@ -6174,35 +6307,62 @@ struct AppContext {
                     }
                 }
             } else if (shopOpen) {
+                const auto sit = shopCatalog.find(worldState.activeShopId);
                 const bool hasBuyback = (worldState.buybackShopId == worldState.activeShopId && !worldState.shopBuybacks.empty());
-                const int pageSize = 6;
+                const int tabCount = hasBuyback ? 3 : 2;
+                if (shopTab >= tabCount) shopTab = 0;
+                const int shopCurrencyId = (sit != shopCatalog.end() && sit->second.currencyItemId > 0)
+                    ? sit->second.currencyItemId : currencyItemId;
+                const int sellRatePct = (sit != shopCatalog.end()) ? sit->second.sellRatePercent : 50;
+                const auto sellables = (shopTab == 1) ? buildSellableEntries(shopCurrencyId, sellRatePct) : std::vector<ShopSellEntry>{};
                 int total = 0;
-                if (shopBuybackTab && hasBuyback) total = static_cast<int>(worldState.shopBuybacks.size());
-                else if (auto sit = shopCatalog.find(worldState.activeShopId); sit != shopCatalog.end()) total = static_cast<int>(sit->second.entries.size());
+                if (shopTab == 1) total = static_cast<int>(sellables.size());
+                else if (shopTab == 2 && hasBuyback) total = static_cast<int>(worldState.shopBuybacks.size());
+                else if (sit != shopCatalog.end()) total = static_cast<int>(sit->second.entries.size());
                 if (total > 0) focusedShopRow = std::clamp(focusedShopRow, 0, total - 1);
                 else focusedShopRow = 0;
                 if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP && total > 0) {
                     focusedShopRow = (focusedShopRow + total - 1) % total;
-                    shopScrollOffset = (focusedShopRow / pageSize) * pageSize;
+                    shopScrollOffset = (focusedShopRow / shopPageSize) * shopPageSize;
                 } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN && total > 0) {
                     focusedShopRow = (focusedShopRow + 1) % total;
-                    shopScrollOffset = (focusedShopRow / pageSize) * pageSize;
-                } else if ((btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) && hasBuyback) {
-                    shopBuybackTab = !shopBuybackTab;
+                    shopScrollOffset = (focusedShopRow / shopPageSize) * shopPageSize;
+                } else if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) {
+                    shopTab = (shopTab + tabCount - 1) % tabCount;
+                    shopScrollOffset = 0;
+                    focusedShopRow = 0;
+                } else if (btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
+                    shopTab = (shopTab + 1) % tabCount;
                     shopScrollOffset = 0;
                     focusedShopRow = 0;
                 } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && total > 0 && online && ws.isConnected()) {
-                    if (shopBuybackTab && hasBuyback) {
+                    if (shopTab == 1) {
+                        const auto& se = sellables[static_cast<std::size_t>(focusedShopRow)];
+                        if (!se.bound) {
+                            ws.sendText(protocol::encodeClientJson(protocol::ShopSellPacket{worldState.activeShopId, se.slotIdx, 1}));
+                        }
+                    } else if (shopTab == 2 && hasBuyback) {
                         ws.sendText(protocol::encodeClientJson(protocol::ShopBuybackPacket{worldState.activeShopId, focusedShopRow}));
                     } else {
                         ws.sendText(protocol::encodeClientJson(protocol::ShopBuyPacket{worldState.activeShopId, focusedShopRow, 1}));
                     }
                 } else if (btn == SDL_GAMEPAD_BUTTON_WEST) {
-                    toggleInventory();
+                    if (shopTab == 0) {
+                        shopTab = 1;
+                        shopScrollOffset = 0;
+                        focusedShopRow = 0;
+                    } else if (shopTab == 1 && total > 0 && online && ws.isConnected()) {
+                        const auto& se = sellables[static_cast<std::size_t>(focusedShopRow)];
+                        if (!se.bound) {
+                            ws.sendText(protocol::encodeClientJson(protocol::ShopSellPacket{worldState.activeShopId, se.slotIdx, std::max(1, se.slot.amount)}));
+                        }
+                    } else {
+                        toggleInventory();
+                    }
                 } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
                     worldState.activeShopId = 0;
                     shopScrollOffset = 0;
-                    shopBuybackTab = false;
+                    shopTab = 0;
                 }
             } else if (bankOpen) {
                 if (selectedBankSlot < 0) selectedBankSlot = 0;
@@ -6431,58 +6591,110 @@ struct AppContext {
                 }
             } else if (worldState.activePluginWindow.has_value() && isForgeUi) {
                 const auto& pw = *worldState.activePluginWindow;
-                enum class ForgeFocusKind { GEAR, TYPE, FOOTER };
-                struct ForgeFocusItem { ForgeFocusKind kind; int index; };
-                std::vector<ForgeFocusItem> items;
+                std::vector<int> navGearIndices;
                 for (std::size_t gi = 0; gi < forgeLayout.gearIndices.size(); ++gi) {
                     const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.gearIndices[gi])];
-                    if (!row.action.empty() && row.action != "g:NONE") items.push_back({ForgeFocusKind::GEAR, static_cast<int>(gi)});
+                    if (!row.action.empty() && row.action != "g:NONE") navGearIndices.push_back(static_cast<int>(gi));
                 }
-                for (std::size_t ti = 0; ti < forgeLayout.typeIndices.size(); ++ti) {
-                    items.push_back({ForgeFocusKind::TYPE, static_cast<int>(ti)});
-                }
-                for (std::size_t bi = 0; bi < forgeLayout.footerBtns.size(); ++bi) {
-                    items.push_back({ForgeFocusKind::FOOTER, static_cast<int>(bi)});
-                }
-                const int total = static_cast<int>(items.size());
-                if ((btn == SDL_GAMEPAD_BUTTON_DPAD_UP || btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT) && total > 0) {
-                    focusedPluginButton = (focusedPluginButton + total - 1) % total;
-                } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN || btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) && total > 0) {
-                    focusedPluginButton = (focusedPluginButton + 1) % total;
-                } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && total > 0) {
-                    if (pw.lines.size() >= 4) {
-                        worldState.pluginInputValues["gear_key"] = pw.lines[2];
-                        worldState.pluginInputValues["utype"] = pw.lines[3];
+                const int gearCount = static_cast<int>(navGearIndices.size());
+                const int typeCount = static_cast<int>(forgeLayout.typeIndices.size());
+                const int btnCount = static_cast<int>(forgeLayout.footerBtns.size());
+                forgeStep = std::clamp(forgeStep, 0, 2);
+                if (gearCount > 0) forgeGearIdx = std::clamp(forgeGearIdx, 0, gearCount - 1); else forgeGearIdx = 0;
+                if (typeCount > 0) forgeTypeIdx = std::clamp(forgeTypeIdx, 0, typeCount - 1); else forgeTypeIdx = 0;
+                if (btnCount > 0) forgeBtnIdx = std::clamp(forgeBtnIdx, 0, btnCount - 1); else forgeBtnIdx = 0;
+
+                auto syncForgeGearScroll = [&]() {
+                    if (!forgeLayout.scrollable || gearCount <= 0) return;
+                    const int gi = navGearIndices[static_cast<std::size_t>(forgeGearIdx)];
+                    const auto& gr = forgeLayout.gearRects[static_cast<std::size_t>(gi)];
+                    if (gr.y < forgeLayout.gearClip.y) {
+                        forgeGearScroll = std::max(0.0f, forgeGearScroll - (forgeLayout.gearClip.y - gr.y) - 6.0f);
+                    } else if (gr.y + gr.h > forgeLayout.gearClip.y + forgeLayout.gearClip.h) {
+                        forgeGearScroll = std::min(forgeLayout.maxScroll, forgeGearScroll + (gr.y + gr.h - (forgeLayout.gearClip.y + forgeLayout.gearClip.h)) + 6.0f);
                     }
-                    const auto& it = items[static_cast<std::size_t>(std::clamp(focusedPluginButton, 0, total - 1))];
-                    if (it.kind == ForgeFocusKind::GEAR) {
-                        const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.gearIndices[static_cast<std::size_t>(it.index)])];
-                        if (!row.action.empty() && row.action != "g:NONE") sendPluginAction(pw.id, row.action);
-                    } else if (it.kind == ForgeFocusKind::TYPE) {
-                        const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.typeIndices[static_cast<std::size_t>(it.index)])];
-                        if (!row.action.empty()) sendPluginAction(pw.id, row.action);
-                    } else {
-                        const auto& b = pw.buttons[static_cast<std::size_t>(it.index)];
-                        if (b.enabled) sendPluginAction(pw.id, b.id);
+                };
+                auto syncTypeToPicked = [&]() {
+                    for (int ti = 0; ti < typeCount; ++ti) {
+                        const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.typeIndices[static_cast<std::size_t>(ti)])];
+                        if (row.label.rfind("> ", 0) == 0) { forgeTypeIdx = ti; return; }
                     }
-                } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
+                    forgeTypeIdx = 0;
+                };
+                auto closeForge = [&]() {
                     const std::string wid = pw.id;
                     worldState.activePluginWindow.reset();
                     worldState.pluginInputValues.clear();
                     focusedPluginButton = 0;
+                    forgeStep = 0;
                     if (online && ws.isConnected()) {
                         ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
                     }
-                }
-                if (total > 0 && forgeLayout.scrollable) {
-                    const auto& it = items[static_cast<std::size_t>(std::clamp(focusedPluginButton, 0, total - 1))];
-                    if (it.kind == ForgeFocusKind::GEAR) {
-                        const auto& gr = forgeLayout.gearRects[static_cast<std::size_t>(it.index)];
-                        if (gr.y < forgeLayout.gearClip.y) {
-                            forgeGearScroll = std::max(0.0f, forgeGearScroll - (forgeLayout.gearClip.y - gr.y) - 6.0f);
-                        } else if (gr.y + gr.h > forgeLayout.gearClip.y + forgeLayout.gearClip.h) {
-                            forgeGearScroll = std::min(forgeLayout.maxScroll, forgeGearScroll + (gr.y + gr.h - (forgeLayout.gearClip.y + forgeLayout.gearClip.h)) + 6.0f);
+                };
+
+                if (btn == SDL_GAMEPAD_BUTTON_START) {
+                    closeForge();
+                } else if (forgeStep == 0) {
+                    if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP && gearCount > 0) {
+                        forgeGearIdx = (forgeGearIdx + gearCount - 1) % gearCount;
+                        syncForgeGearScroll();
+                    } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN && gearCount > 0) {
+                        forgeGearIdx = (forgeGearIdx + 1) % gearCount;
+                        syncForgeGearScroll();
+                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) && typeCount > 0) {
+                        forgeStep = 1;
+                        syncTypeToPicked();
+                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && gearCount > 0) {
+                        if (pw.lines.size() >= 4) {
+                            worldState.pluginInputValues["gear_key"] = pw.lines[2];
+                            worldState.pluginInputValues["utype"] = pw.lines[3];
                         }
+                        const int gi = navGearIndices[static_cast<std::size_t>(forgeGearIdx)];
+                        const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.gearIndices[static_cast<std::size_t>(gi)])];
+                        if (!row.action.empty() && row.action != "g:NONE") sendPluginAction(pw.id, row.action);
+                        if (typeCount > 0) {
+                            forgeStep = 1;
+                            syncTypeToPicked();
+                        }
+                    } else if (btn == SDL_GAMEPAD_BUTTON_EAST) {
+                        closeForge();
+                    }
+                } else if (forgeStep == 1) {
+                    if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP && typeCount > 0) {
+                        forgeTypeIdx = (forgeTypeIdx + typeCount - 1) % typeCount;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN && typeCount > 0) {
+                        forgeTypeIdx = (forgeTypeIdx + 1) % typeCount;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT || btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_EAST) {
+                        forgeStep = 0;
+                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) && btnCount > 0) {
+                        forgeStep = 2;
+                        forgeBtnIdx = 0;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && typeCount > 0) {
+                        if (pw.lines.size() >= 4) {
+                            worldState.pluginInputValues["gear_key"] = pw.lines[2];
+                            worldState.pluginInputValues["utype"] = pw.lines[3];
+                        }
+                        const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.typeIndices[static_cast<std::size_t>(forgeTypeIdx)])];
+                        if (!row.action.empty()) sendPluginAction(pw.id, row.action);
+                        if (btnCount > 0) {
+                            forgeStep = 2;
+                            forgeBtnIdx = 0;
+                        }
+                    }
+                } else {
+                    if ((btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT || btn == SDL_GAMEPAD_BUTTON_DPAD_UP) && btnCount > 0) {
+                        forgeBtnIdx = (forgeBtnIdx + btnCount - 1) % btnCount;
+                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) && btnCount > 0) {
+                        forgeBtnIdx = (forgeBtnIdx + 1) % btnCount;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_EAST) {
+                        forgeStep = (typeCount > 0) ? 1 : 0;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && btnCount > 0) {
+                        if (pw.lines.size() >= 4) {
+                            worldState.pluginInputValues["gear_key"] = pw.lines[2];
+                            worldState.pluginInputValues["utype"] = pw.lines[3];
+                        }
+                        const auto& b = pw.buttons[static_cast<std::size_t>(forgeBtnIdx)];
+                        if (b.enabled) sendPluginAction(pw.id, b.id);
                     }
                 }
             } else if (worldState.activePluginWindow.has_value()) {
@@ -6585,13 +6797,14 @@ struct AppContext {
                             case core::GamepadAction::HOTBAR_1: activateHotbarSlot(0, nowMs); break;
                             case core::GamepadAction::CYCLE_TARGET:
                                 cycleHostileTarget();
-                                if (cameraTilt != 0 && !selectedTargetId.empty()) lockOnCamEnabled = true;
+                                if (cameraTilt != 0) lockOnCamEnabled = !selectedTargetId.empty();
                                 break;
                             case core::GamepadAction::INVENTORY: toggleInventory(); break;
                             case core::GamepadAction::ZOOM:
                                 if (cameraTilt != 0) {
                                     if (lockOnCamEnabled) {
                                         lockOnCamEnabled = false;
+                                        selectedTargetId.clear();
                                     } else {
                                         if (selectedTargetId.empty()) cycleHostileTarget();
                                         if (!selectedTargetId.empty()) lockOnCamEnabled = true;
@@ -7131,6 +7344,7 @@ struct AppContext {
                             else if (row.id == "zoom") { zoomSetting = core::WorldZoom::nextSetting(zoomSetting); savePersistedSettings(); }
                             else if (row.id == "settings") toggleSettings();
                             else if (row.id == "mute") toggleMute();
+                            else if (row.id == "unstuck") triggerUnstuck();
                             else if (row.id == "logout") logout();
                             if (row.id != "zoom" && row.id != "mute") touchState.menuOpen = false;
                             consumedByTouchUi = true;
@@ -7362,119 +7576,16 @@ struct AppContext {
                         }
                     }
                 } else if (worldState.activePluginWindow.has_value() && isForgeUi) {
-                const auto& pw = *worldState.activePluginWindow;
-                const auto& F = forgeLayout;
-                drawPanel(renderer, F.win, 6, 18, 36, 242);
-                SDL_SetRenderDrawColor(renderer, 56, 214, 248, 255);
-                drawScaledDebugText(renderer, F.win.x + 16.0f, F.win.y + 14.0f, 1.05f, "FORGE // " + pw.title);
-                drawPanel(renderer, F.close, 56, 28, 38, 240);
-                SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
-                drawScaledDebugText(renderer, F.close.x + 16.0f, F.close.y + 11.0f, 1.0f, "Close");
-
-                const SDL_FRect banner{F.win.x + 14.0f, F.win.y + 46.0f, F.win.w - 28.0f, 42.0f};
-                drawPanel(renderer, banner, 10, 28, 52, 236);
-                if (!pw.lines.empty()) {
-                    SDL_SetRenderDrawColor(renderer, 224, 244, 255, 255);
-                    drawScaledDebugText(renderer, banner.x + 10.0f, banner.y + 6.0f, 0.95f, pw.lines[0]);
-                }
-                if (pw.lines.size() >= 2) {
-                    SDL_SetRenderDrawColor(renderer, 125, 211, 252, 255);
-                    drawScaledDebugText(renderer, banner.x + 10.0f, banner.y + 24.0f, 0.9f, pw.lines[1]);
-                }
-
-                // Panel 1: HELD EQUIPMENT
-                int forgeFocusIdx = 0;
-                drawPanel(renderer, F.gearPanel, 8, 20, 38, 232);
-                drawPanel(renderer, SDL_FRect{F.gearPanel.x + 6.0f, F.gearPanel.y + 4.0f, 134.0f, 18.0f}, 18, 72, 108, 245);
-                SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
-                drawScaledDebugText(renderer, F.gearPanel.x + 12.0f, F.gearPanel.y + 7.0f, 0.85f, "HELD EQUIPMENT");
-                const SDL_Rect gearClipI{static_cast<int>(F.gearClip.x), static_cast<int>(F.gearClip.y), static_cast<int>(F.gearClip.w), static_cast<int>(F.gearClip.h)};
-                SDL_SetRenderClipRect(renderer, &gearClipI);
-                for (std::size_t gi = 0; gi < F.gearRects.size(); ++gi) {
-                    const auto& rr = F.gearRects[gi];
-                    const auto& row = pw.rows[static_cast<std::size_t>(F.gearIndices[gi])];
-                    const bool picked = (row.label.rfind("> ", 0) == 0);
-                    const bool isNav = (!row.action.empty() && row.action != "g:NONE");
-                    const bool gpFocused = isNav && gamepadActive && (forgeFocusIdx == focusedPluginButton);
-                    if (isNav) ++forgeFocusIdx;
-                    drawPanel(renderer, rr, picked ? 22 : (gpFocused ? 18 : 12), picked ? 86 : (gpFocused ? 52 : 30), picked ? 128 : (gpFocused ? 78 : 54), 238);
-                    SDL_SetRenderDrawColor(renderer, gpFocused ? 250 : (picked ? 103 : 42), gpFocused ? 212 : (picked ? 232 : 84), gpFocused ? 102 : (picked ? 249 : 132), 255);
-                    SDL_RenderRect(renderer, &rr);
-                    SDL_SetRenderDrawColor(renderer, picked ? 255 : 210, picked ? 255 : 230, 255, 255);
-                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.85f, row.label);
-                    SDL_SetRenderDrawColor(renderer, 148, 210, 245, 255);
-                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 20.0f, 0.9f, row.value);
-                }
-                SDL_SetRenderClipRect(renderer, nullptr);
-                if (F.scrollable) {
-                    drawPanel(renderer, F.gearScrollUp, 18, 46, 78, 235);
-                    drawScaledDebugText(renderer, F.gearScrollUp.x + 12.0f, F.gearScrollUp.y + 11.0f, 1.0f, "^");
-                    drawPanel(renderer, F.gearScrollDn, 18, 46, 78, 235);
-                    drawScaledDebugText(renderer, F.gearScrollDn.x + 12.0f, F.gearScrollDn.y + 11.0f, 1.0f, "v");
-                }
-
-                // Panel 2: UPGRADE TYPE
-                drawPanel(renderer, F.typePanel, 8, 20, 38, 232);
-                drawPanel(renderer, SDL_FRect{F.typePanel.x + 6.0f, F.typePanel.y + 4.0f, 118.0f, 18.0f}, 18, 72, 108, 245);
-                SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
-                drawScaledDebugText(renderer, F.typePanel.x + 12.0f, F.typePanel.y + 7.0f, 0.85f, "UPGRADE TYPE");
-                for (std::size_t ti = 0; ti < F.typeRects.size(); ++ti) {
-                    const auto& rr = F.typeRects[ti];
-                    const auto& row = pw.rows[static_cast<std::size_t>(F.typeIndices[ti])];
-                    const bool picked = (row.label.rfind("> ", 0) == 0);
-                    const bool gpFocused = gamepadActive && (forgeFocusIdx == focusedPluginButton);
-                    ++forgeFocusIdx;
-                    drawPanel(renderer, rr, picked ? 22 : (gpFocused ? 18 : 12), picked ? 86 : (gpFocused ? 52 : 30), picked ? 128 : (gpFocused ? 78 : 54), 238);
-                    SDL_SetRenderDrawColor(renderer, gpFocused ? 250 : (picked ? 103 : 42), gpFocused ? 212 : (picked ? 232 : 84), gpFocused ? 102 : (picked ? 249 : 132), 255);
-                    SDL_RenderRect(renderer, &rr);
-                    SDL_SetRenderDrawColor(renderer, picked ? 255 : 215, picked ? 255 : 235, 255, 255);
-                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.88f, row.label);
-                    SDL_SetRenderDrawColor(renderer, 148, 210, 245, 255);
-                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 20.0f, 0.85f, row.value);
-                }
-
-                // Panel 3: MATERIALS (Required vs Available)
-                drawPanel(renderer, F.matPanel, 8, 20, 38, 232);
-                drawPanel(renderer, SDL_FRect{F.matPanel.x + 6.0f, F.matPanel.y + 4.0f, 108.0f, 18.0f}, 18, 72, 108, 245);
-                SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
-                drawScaledDebugText(renderer, F.matPanel.x + 12.0f, F.matPanel.y + 7.0f, 0.85f, "MATERIALS");
-                for (std::size_t mi = 0; mi < F.matRects.size(); ++mi) {
-                    const auto& rr = F.matRects[mi];
-                    const auto& row = pw.rows[static_cast<std::size_t>(F.matIndices[mi])];
-                    const bool isOk = (row.action == "m:ok");
-                    const bool isShort = (row.action == "m:short");
-                    drawPanel(renderer, rr, isShort ? 56 : (isOk ? 14 : 12), isOk ? 56 : 26, isOk ? 34 : 48, 236);
-                    SDL_SetRenderDrawColor(renderer, isShort ? 248 : (isOk ? 74 : 72), isShort ? 113 : (isOk ? 222 : 165), isShort ? 113 : (isOk ? 128 : 210), 255);
-                    SDL_RenderRect(renderer, &rr);
-                    SDL_SetRenderDrawColor(renderer, 232, 244, 255, 255);
-                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.88f, row.label);
-                    SDL_SetRenderDrawColor(renderer, isShort ? 252 : (isOk ? 134 : 165), isShort ? 165 : (isOk ? 239 : 215), isShort ? 165 : (isOk ? 172 : 245), 255);
-                    drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 20.0f, 0.9f, row.value);
-                }
-
-                // Footer buttons
-                for (std::size_t bi = 0; bi < F.footerBtns.size(); ++bi) {
-                    const auto& btn = pw.buttons[bi];
-                    const auto& br = F.footerBtns[bi];
-                    const bool primary = (bi == 0);
-                    if (btn.enabled) {
-                        drawPanel(renderer, br, primary ? 18 : 20, primary ? 96 : 44, primary ? 138 : 76, 242);
-                        SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
-                    } else {
-                        drawPanel(renderer, br, 16, 22, 34, 210);
-                        SDL_SetRenderDrawColor(renderer, 75, 90, 115, 200);
+                    if (ev.key.key == SDLK_ESCAPE) {
+                        const std::string wid = worldState.activePluginWindow->id;
+                        worldState.activePluginWindow.reset();
+                        worldState.pluginInputValues.clear();
+                        forgeStep = 0;
+                        if (online && ws.isConnected()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
+                        }
                     }
-                    SDL_RenderRect(renderer, &br);
-                    if (gamepadActive && forgeFocusIdx == focusedPluginButton) {
-                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
-                        SDL_RenderRect(renderer, &br);
-                    }
-                    ++forgeFocusIdx;
-                    SDL_SetRenderDrawColor(renderer, btn.enabled ? 240 : 120, btn.enabled ? 252 : 135, btn.enabled ? 255 : 155, 255);
-                    const float tw = measureUiText(btn.label);
-                    drawScaledDebugText(renderer, br.x + (br.w - tw) * 0.5f, br.y + 13.0f, 1.0f, btn.label);
-                }
-            } else if (worldState.activePluginWindow.has_value()) {
+                } else if (worldState.activePluginWindow.has_value()) {
                     const auto& pw = *worldState.activePluginWindow;
                     if (ev.key.key == SDLK_ESCAPE) {
                         const std::string wid = pw.id;
@@ -8652,6 +8763,11 @@ struct AppContext {
             extras.reducedMotion = reducedMotion;
             extras.objectSprites = &objectSprites;
             extras.worldTick = serverTickEstimate.at(nowMs);
+            std::unordered_set<int> safeZoneMapIds;
+            for (const auto& [mid, md] : mapCache.all()) {
+                if (md.moral == "SAFE_ZONE") safeZoneMapIds.insert(mid);
+            }
+            extras.safeZoneMapIds = &safeZoneMapIds;
             for (const auto& hb : game.hud.buttons) {
                 if (hb.action == "command:/rewrite") {
                     std::string lbl = hb.label;
@@ -10078,7 +10194,7 @@ struct AppContext {
                     }
                     drawPanel(renderer, invDropRect, 118, 46, 52, 245);
                     SDL_SetRenderDrawColor(renderer, 255, 235, 235, 255);
-                    if (gamepadActive) {
+                    if (gamepadActive && !invActionSplit) {
                         const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
                         drawScaledDebugText(renderer, invDropRect.x + 6.0f, invDropRect.y + 12.0f, 0.86f, std::string(gl.west) + ":Drop");
                     } else {
@@ -10089,7 +10205,8 @@ struct AppContext {
                     const auto fam = effectiveGlyphFamily();
                     const auto gl = core::glyphLabelsFor(fam);
                     const char* itModLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::ITEM_MOD), fam);
-                    const std::string hint = std::string(gl.south) + ":Use " + gl.west + ":Drop " + gl.north + ":Sort " + itModLbl + "+" + gl.lb + "/" + gl.rb + ":Pg";
+                    const char* westTag = shopOpen ? ":Sell " : ((bankOpen || guildBankOpen) ? ":Dep " : ":Drop ");
+                    const std::string hint = std::string(gl.south) + ":Use " + gl.west + westTag + gl.north + ":Sort " + itModLbl + "+" + gl.lb + "/" + gl.rb + ":Pg";
                     SDL_SetRenderDrawColor(renderer, 175, 205, 235, 240);
                     drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + invRect.h - 14.0f, 0.78f, hint);
                 }
@@ -10218,35 +10335,131 @@ struct AppContext {
                     ? sit->second.name
                     : ("Shop #" + std::to_string(worldState.activeShopId));
                 drawModalHeader(renderer, shopRect, shopTitle, shopCloseRect);
-                const bool hasBuyback = (worldState.buybackShopId == worldState.activeShopId && !worldState.shopBuybacks.empty());
-                if (hasBuyback) {
-                    drawPanel(renderer, shopBuybackBtnRect, shopBuybackTab ? 68 : 45, shopBuybackTab ? 98 : 64, shopBuybackTab ? 142 : 96, 235);
-                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-                    drawScaledDebugText(renderer, shopBuybackBtnRect.x + 8.0f, shopBuybackBtnRect.y + 8.0f, 1.0f, shopBuybackTab ? "Shop" : "Buyback");
-                }
                 drawPanel(renderer, shopBagRect, 45, 64, 96, 235);
                 SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
                 drawScaledDebugText(renderer, shopBagRect.x + 12.0f, shopBagRect.y + 8.0f, 1.0f, "Bag");
 
+                const bool hasBuyback = (worldState.buybackShopId == worldState.activeShopId && !worldState.shopBuybacks.empty());
+                if (!hasBuyback && shopTab == 2) shopTab = 0;
+
+                auto drawShopTab = [&](const SDL_FRect& r, const char* lbl, bool active, Uint8 ar, Uint8 ag, Uint8 ab) {
+                    drawPanel(renderer, r, active ? ar : 22, active ? ag : 32, active ? ab : 50, 240);
+                    if (active) {
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
+                        SDL_RenderRect(renderer, &r);
+                    }
+                    SDL_SetRenderDrawColor(renderer, active ? 255 : 190, active ? 250 : 206, active ? 235 : 228, 255);
+                    const float tw = measureUiText(lbl) * 0.92f;
+                    drawScaledDebugText(renderer, r.x + (r.w - tw) * 0.5f, r.y + 7.0f, 0.92f, lbl);
+                };
+                drawShopTab(shopBuyTabRect, "Buy", shopTab == 0, 32, 92, 66);
+                drawShopTab(shopSellTabRect, "Sell", shopTab == 1, 128, 88, 28);
+                if (hasBuyback) drawShopTab(shopBuybackTabRect, "Buyback", shopTab == 2, 54, 82, 128);
+
                 const int shopCurrencyId = (sit != shopCatalog.end() && sit->second.currencyItemId > 0)
                     ? sit->second.currencyItemId
                     : currencyItemId;
+                const int sellRatePct = (sit != shopCatalog.end()) ? sit->second.sellRatePercent : 50;
                 const auto curIt = itemCatalog.find(shopCurrencyId);
                 const std::string shopCurName = (curIt != itemCatalog.end() && !curIt->second.name.empty()) ? curIt->second.name : currencyName;
+                const std::string balText = shopCurName + ": " + std::to_string(shopCurrencyId > 0 ? worldState.countItem(shopCurrencyId) : 0);
                 SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
-                drawScaledDebugText(renderer, shopRect.x + 14.0f, shopRect.y + 38.0f, 1.0f,
-                                    "Your " + shopCurName + ": " + std::to_string(shopCurrencyId > 0 ? worldState.countItem(shopCurrencyId) : 0));
+                drawScaledDebugText(renderer, shopRect.x + shopRect.w - 14.0f - measureUiText(balText) * 0.9f, shopRect.y + 42.0f, 0.9f, balText);
 
-                if (shopBuybackTab && hasBuyback) {
-                    const int total = static_cast<int>(worldState.shopBuybacks.size());
-                    const int pageSize = 6;
-                    for (int row = 0; row < pageSize; ++row) {
+                auto compactStats = [](const world::ItemSummary* def) -> std::string {
+                    if (!def) return "";
+                    std::string s;
+                    if (def->attackDamage > 0) s += "ATK +" + std::to_string(def->attackDamage);
+                    if (def->armorDefense > 0) {
+                        if (!s.empty()) s += " ";
+                        s += "DEF +" + std::to_string(def->armorDefense);
+                    }
+                    if (s.empty() && !def->type.empty()) s = def->type;
+                    return s;
+                };
+
+                int total = 0;
+                std::string summaryLine;
+                if (shopTab == 1) {
+                    const auto sellables = buildSellableEntries(shopCurrencyId, sellRatePct);
+                    total = static_cast<int>(sellables.size());
+                    if (total > 0) focusedShopRow = std::clamp(focusedShopRow, 0, total - 1);
+                    else focusedShopRow = 0;
+                    if (total == 0) {
+                        SDL_SetRenderDrawColor(renderer, 165, 185, 212, 235);
+                        drawScaledDebugText(renderer, shopRect.x + 20.0f, shopRect.y + 92.0f, 0.95f, "No sellable items in your bag.");
+                    } else {
+                        const auto& fse = sellables[static_cast<std::size_t>(focusedShopRow)];
+                        const std::string fname = fse.def ? fse.def->name : ("Item #" + std::to_string(fse.slot.itemId));
+                        summaryLine = fname + (fse.slot.plus > 0 ? (" +" + std::to_string(fse.slot.plus)) : "") +
+                            " x" + std::to_string(fse.slot.amount) +
+                            (fse.bound ? "  [BOUND]" : ("  |  Sell: +" + std::to_string(fse.unitPayout) + " " + shopCurName));
+                        for (int row = 0; row < shopPageSize; ++row) {
+                            const int entryIdx = shopScrollOffset + row;
+                            if (entryIdx >= total) break;
+                            const auto& se = sellables[static_cast<std::size_t>(entryIdx)];
+                            const float ry = shopRect.y + 66.0f + static_cast<float>(row) * 40.0f;
+                            const SDL_FRect shopRowR{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f};
+                            const bool sFocused = (entryIdx == focusedShopRow);
+                            drawPanel(renderer, shopRowR, sFocused ? 46 : 22, sFocused ? 48 : 28, sFocused ? 72 : 44, 235);
+                            if (sFocused) {
+                                SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
+                                SDL_RenderRect(renderer, &shopRowR);
+                            }
+                            if (se.def) {
+                                if (SDL_Texture* iconTex = assets->getIcon(se.def->iconId)) {
+                                    SDL_FRect dst{shopRect.x + 18.0f, ry + 4.0f, 28.0f, 28.0f};
+                                    SDL_RenderTexture(renderer, iconTex, nullptr, &dst);
+                                }
+                            }
+                            Uint8 nr = 236, ng = 242, nb = 255;
+                            if (se.slot.rarity == "magic" || se.slot.rarity == "uncommon") { nr = 96; ng = 185; nb = 255; }
+                            else if (se.slot.rarity == "rare") { nr = 250; ng = 212; nb = 102; }
+                            else if (se.slot.rarity == "relic" || se.slot.rarity == "epic" || se.slot.rarity == "legendary") { nr = 245; ng = 158; nb = 11; }
+                            std::string label = (se.def ? se.def->name : ("Item #" + std::to_string(se.slot.itemId)));
+                            if (se.slot.plus > 0) label += " +" + std::to_string(se.slot.plus);
+                            if (se.slot.amount > 1) label += " (x" + std::to_string(se.slot.amount) + ")";
+                            SDL_SetRenderDrawColor(renderer, nr, ng, nb, 255);
+                            drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 6.0f, 0.92f, label);
+
+                            if (se.bound) {
+                                SDL_SetRenderDrawColor(renderer, 248, 128, 128, 255);
+                                drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 0.84f, "Bound - cannot sell");
+                            } else {
+                                std::string sub = "Sell: +" + std::to_string(se.unitPayout) + " " + shopCurName;
+                                const std::string st = compactStats(se.def);
+                                if (!st.empty()) sub += "  |  " + st;
+                                SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
+                                drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 0.84f, sub);
+                            }
+
+                            const SDL_FRect sellBtn{shopRect.x + shopRect.w - 76.0f, ry + 4.0f, 60.0f, 28.0f};
+                            drawPanel(renderer, sellBtn, se.bound ? 48 : 138, se.bound ? 52 : 98, se.bound ? 62 : 30, 245);
+                            SDL_SetRenderDrawColor(renderer, se.bound ? 145 : 255, se.bound ? 155 : 246, se.bound ? 170 : 215, 255);
+                            drawScaledDebugText(renderer, sellBtn.x + 14.0f, sellBtn.y + 10.0f, 1.0f, "Sell");
+                            if (!touchControlsVisible && se.def && pointInRect(lastMouseX, lastMouseY, shopRowR)) {
+                                populateItemTip(*se.def, &se.slot, se.unitPayout, true);
+                            }
+                        }
+                    }
+                } else if (shopTab == 2 && hasBuyback) {
+                    total = static_cast<int>(worldState.shopBuybacks.size());
+                    if (total > 0) focusedShopRow = std::clamp(focusedShopRow, 0, total - 1);
+                    else focusedShopRow = 0;
+                    if (total > 0) {
+                        const auto& fbe = worldState.shopBuybacks[static_cast<std::size_t>(focusedShopRow)];
+                        auto fiit = itemCatalog.find(fbe.stack.itemId);
+                        const std::string fname = (fiit != itemCatalog.end()) ? fiit->second.name : ("Item #" + std::to_string(fbe.stack.itemId));
+                        summaryLine = fname + (fbe.stack.amount > 1 ? (" x" + std::to_string(fbe.stack.amount)) : "") +
+                            "  |  Buy back: " + std::to_string(fbe.price) + " " + shopCurName;
+                    }
+                    for (int row = 0; row < shopPageSize; ++row) {
                         const int entryIdx = shopScrollOffset + row;
                         if (entryIdx >= total) break;
                         const auto& be = worldState.shopBuybacks[static_cast<std::size_t>(entryIdx)];
-                        const float ry = shopRect.y + 64.0f + static_cast<float>(row) * 40.0f;
+                        const float ry = shopRect.y + 66.0f + static_cast<float>(row) * 40.0f;
                         const SDL_FRect shopRowR{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f};
-                        const bool sFocused = gamepadActive && (entryIdx == focusedShopRow);
+                        const bool sFocused = (entryIdx == focusedShopRow);
                         drawPanel(renderer, shopRowR, sFocused ? 38 : 22, sFocused ? 54 : 28, sFocused ? 86 : 44, 235);
                         if (sFocused) {
                             SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
@@ -10261,30 +10474,40 @@ struct AppContext {
                             }
                         }
                         SDL_SetRenderDrawColor(renderer, 236, 242, 255, 255);
-                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 7.0f, 1.0f, iname + (be.stack.amount > 1 ? (" x" + std::to_string(be.stack.amount)) : ""));
+                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 6.0f, 0.92f, iname + (be.stack.amount > 1 ? (" x" + std::to_string(be.stack.amount)) : ""));
                         SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
-                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 1.0f, std::to_string(be.price));
+                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 0.84f, "Price: " + std::to_string(be.price) + " " + shopCurName);
 
-                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 74.0f, ry + 4.0f, 60.0f, 28.0f};
+                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 76.0f, ry + 4.0f, 60.0f, 28.0f};
                         drawPanel(renderer, buyBtn, 40, 108, 72, 245);
                         SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
                         drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, "Buy");
-                        if (!touchControlsVisible && iit != itemCatalog.end() &&
-                            pointInRect(lastMouseX, lastMouseY, SDL_FRect{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f})) {
+                        if (!touchControlsVisible && iit != itemCatalog.end() && pointInRect(lastMouseX, lastMouseY, shopRowR)) {
                             populateItemTip(iit->second, &be.stack, be.price, true);
                         }
                     }
                 } else if (sit != shopCatalog.end()) {
                     const auto& shop = sit->second;
-                    const int total = static_cast<int>(shop.entries.size());
-                    const int pageSize = 6;
-                    for (int row = 0; row < pageSize; ++row) {
+                    total = static_cast<int>(shop.entries.size());
+                    if (total > 0) focusedShopRow = std::clamp(focusedShopRow, 0, total - 1);
+                    else focusedShopRow = 0;
+                    if (total > 0) {
+                        const auto& fe = shop.entries[static_cast<std::size_t>(focusedShopRow)];
+                        auto fiit = itemCatalog.find(fe.itemId);
+                        const std::string fname = (fiit != itemCatalog.end()) ? fiit->second.name : ("Item #" + std::to_string(fe.itemId));
+                        const int fBase = (fiit != itemCatalog.end()) ? fiit->second.price : 1;
+                        const int fCost = (fe.priceOverride > 0) ? fe.priceOverride : std::max(1, fBase * shop.buyRatePercent / 100);
+                        summaryLine = fname + "  |  " + std::to_string(fCost) + " " + shopCurName;
+                        const std::string fst = (fiit != itemCatalog.end()) ? compactStats(&fiit->second) : "";
+                        if (!fst.empty()) summaryLine += "  (" + fst + ")";
+                    }
+                    for (int row = 0; row < shopPageSize; ++row) {
                         const int entryIdx = shopScrollOffset + row;
                         if (entryIdx >= total) break;
                         const auto& entry = shop.entries[static_cast<std::size_t>(entryIdx)];
-                        const float ry = shopRect.y + 64.0f + static_cast<float>(row) * 40.0f;
+                        const float ry = shopRect.y + 66.0f + static_cast<float>(row) * 40.0f;
                         const SDL_FRect shopRowR{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f};
-                        const bool sFocused = gamepadActive && (entryIdx == focusedShopRow);
+                        const bool sFocused = (entryIdx == focusedShopRow);
                         drawPanel(renderer, shopRowR, sFocused ? 38 : 22, sFocused ? 54 : 28, sFocused ? 86 : 44, 235);
                         if (sFocused) {
                             SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
@@ -10301,8 +10524,8 @@ struct AppContext {
                             }
                         }
                         SDL_SetRenderDrawColor(renderer, 236, 242, 255, 255);
-                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 7.0f, 1.0f, iname);
-                        std::string priceStr = std::to_string(cost) + "g";
+                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 6.0f, 0.92f, iname);
+                        std::string priceStr = std::to_string(cost) + " " + shopCurName;
                         bool isUpgrade = false;
                         if (iit != itemCatalog.end()) {
                             std::string cmpSlot = iit->second.equipSlot;
@@ -10329,31 +10552,54 @@ struct AppContext {
                             }
                         }
                         SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
-                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 1.0f, priceStr);
+                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 0.84f, priceStr);
                         if (isUpgrade) {
                             SDL_SetRenderDrawColor(renderer, 120, 245, 145, 255);
-                            drawScaledDebugText(renderer, shopRect.x + 52.0f + static_cast<float>(priceStr.size()) * 8.0f + 8.0f, ry + 21.0f, 1.0f, "[UP]");
+                            drawScaledDebugText(renderer, shopRect.x + 52.0f + measureUiText(priceStr) * 0.84f + 8.0f, ry + 21.0f, 0.84f, "[UP]");
                         }
 
-                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 74.0f, ry + 4.0f, 60.0f, 28.0f};
+                        const SDL_FRect buyBtn{shopRect.x + shopRect.w - 76.0f, ry + 4.0f, 60.0f, 28.0f};
                         drawPanel(renderer, buyBtn, 40, 108, 72, 245);
                         SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
                         drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, "Buy");
-                        if (!touchControlsVisible && iit != itemCatalog.end() &&
-                            pointInRect(lastMouseX, lastMouseY, SDL_FRect{shopRect.x + 12.0f, ry, shopRect.w - 24.0f, 36.0f})) {
+                        if (!touchControlsVisible && iit != itemCatalog.end() && pointInRect(lastMouseX, lastMouseY, shopRowR)) {
                             populateItemTip(iit->second, nullptr, cost, true);
                         }
                     }
-                    if (shopScrollOffset > 0) {
-                        drawPanel(renderer, shopPrevRect, 34, 48, 74, 235);
-                        SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                        drawScaledDebugText(renderer, shopPrevRect.x + 18.0f, shopPrevRect.y + 9.0f, 1.0f, "Prev");
+                }
+
+                // Focused item summary bar so players always know exactly what they're buying or selling.
+                if (!summaryLine.empty()) {
+                    const SDL_FRect sumBar{shopRect.x + 12.0f, shopRect.y + shopRect.h - 72.0f, shopRect.w - 24.0f, 22.0f};
+                    drawPanel(renderer, sumBar, 10, 22, 42, 240);
+                    SDL_SetRenderDrawColor(renderer, shopTab == 1 ? 253 : 165, shopTab == 1 ? 224 : 235, shopTab == 1 ? 115 : 255, 255);
+                    std::string trimmedSum = summaryLine;
+                    while (trimmedSum.size() > 6 && measureUiText(trimmedSum) * 0.82f > sumBar.w - 14.0f) trimmedSum.pop_back();
+                    drawScaledDebugText(renderer, sumBar.x + 8.0f, sumBar.y + 6.0f, 0.82f, trimmedSum);
+                }
+
+                if (shopScrollOffset > 0) {
+                    drawPanel(renderer, shopPrevRect, 34, 48, 74, 235);
+                    SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                    drawScaledDebugText(renderer, shopPrevRect.x + 16.0f, shopPrevRect.y + 8.0f, 0.9f, "Prev");
+                }
+                if (shopScrollOffset + shopPageSize < total) {
+                    drawPanel(renderer, shopNextRect, 34, 48, 74, 235);
+                    SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+                    drawScaledDebugText(renderer, shopNextRect.x + 16.0f, shopNextRect.y + 8.0f, 0.9f, "Next");
+                }
+                if (gamepadActive) {
+                    const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
+                    std::string hint;
+                    if (shopTab == 0) {
+                        hint = std::string(gl.south) + ":Buy  " + gl.west + ":Sell Tab  " + gl.lb + "/" + gl.rb + ":Tabs  " + gl.east + ":Close";
+                    } else if (shopTab == 1) {
+                        hint = std::string(gl.south) + ":Sell 1  " + gl.west + ":Sell All  " + gl.lb + "/" + gl.rb + ":Tabs  " + gl.east + ":Close";
+                    } else {
+                        hint = std::string(gl.south) + ":Buy Back  " + gl.lb + "/" + gl.rb + ":Tabs  " + gl.east + ":Close";
                     }
-                    if (shopScrollOffset + pageSize < total) {
-                        drawPanel(renderer, shopNextRect, 34, 48, 74, 235);
-                        SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                        drawScaledDebugText(renderer, shopNextRect.x + 18.0f, shopNextRect.y + 9.0f, 1.0f, "Next");
-                    }
+                    SDL_SetRenderDrawColor(renderer, 175, 205, 235, 240);
+                    drawScaledDebugText(renderer, shopRect.x + 14.0f, shopRect.y + shopRect.h - 15.0f, 0.78f, hint);
                 }
             }
 
@@ -10638,13 +10884,24 @@ struct AppContext {
                         for (int idx : seen) {
                             const int wx = idx % map.width;
                             const int wy = idx / map.width;
+                            const auto* wcell = map.cellAt(wx, wy);
+                            const bool isExit = (wcell != nullptr) && world::isReturnExitWarp(*wcell, map.id, &safeZoneMapIds);
                             auto [sx, sy] = toMm(static_cast<float>(wx) + 0.5f, static_cast<float>(wy) + 0.5f);
-                            SDL_SetRenderDrawColor(renderer, 56, 189, 248, 255);
-                            SDL_FRect outer{sx - 3.0f, sy - 3.0f, 6.0f, 6.0f};
-                            SDL_RenderFillRect(renderer, &outer);
-                            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
-                            SDL_FRect inner{sx - 1.5f, sy - 1.5f, 3.0f, 3.0f};
-                            SDL_RenderFillRect(renderer, &inner);
+                            if (isExit) {
+                                SDL_SetRenderDrawColor(renderer, 56, 189, 248, 255);
+                                SDL_FRect outer{sx - 3.0f, sy - 3.0f, 6.0f, 6.0f};
+                                SDL_RenderFillRect(renderer, &outer);
+                                SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+                                SDL_FRect inner{sx - 1.5f, sy - 1.5f, 3.0f, 3.0f};
+                                SDL_RenderFillRect(renderer, &inner);
+                            } else {
+                                SDL_SetRenderDrawColor(renderer, 251, 191, 36, 255);
+                                SDL_FRect outer{sx - 3.5f, sy - 3.5f, 7.0f, 7.0f};
+                                SDL_RenderFillRect(renderer, &outer);
+                                SDL_SetRenderDrawColor(renderer, 254, 249, 195, 255);
+                                SDL_FRect inner{sx - 1.5f, sy - 1.5f, 3.0f, 3.0f};
+                                SDL_RenderFillRect(renderer, &inner);
+                            }
                         }
                     }
 
@@ -12430,11 +12687,16 @@ struct AppContext {
                 }
 
                 // Panel 1: HELD EQUIPMENT
-                int forgeFocusIdx = 0;
+                int forgeGearNavIdx = 0;
                 drawPanel(renderer, F.gearPanel, 8, 20, 38, 232);
-                drawPanel(renderer, SDL_FRect{F.gearPanel.x + 6.0f, F.gearPanel.y + 4.0f, 134.0f, 18.0f}, 18, 72, 108, 245);
-                SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
-                drawScaledDebugText(renderer, F.gearPanel.x + 12.0f, F.gearPanel.y + 7.0f, 0.85f, "HELD EQUIPMENT");
+                if (gamepadActive && forgeStep == 0) {
+                    SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
+                    SDL_RenderRect(renderer, &F.gearPanel);
+                }
+                drawPanel(renderer, SDL_FRect{F.gearPanel.x + 6.0f, F.gearPanel.y + 4.0f, 134.0f, 18.0f},
+                          (gamepadActive && forgeStep == 0) ? 102 : 18, (gamepadActive && forgeStep == 0) ? 78 : 72, (gamepadActive && forgeStep == 0) ? 24 : 108, 245);
+                SDL_SetRenderDrawColor(renderer, (gamepadActive && forgeStep == 0) ? 254 : 165, (gamepadActive && forgeStep == 0) ? 240 : 245, (gamepadActive && forgeStep == 0) ? 138 : 255, 255);
+                drawScaledDebugText(renderer, F.gearPanel.x + 12.0f, F.gearPanel.y + 7.0f, 0.85f, "1. EQUIPMENT");
                 const SDL_Rect gearClipI{static_cast<int>(F.gearClip.x), static_cast<int>(F.gearClip.y), static_cast<int>(F.gearClip.w), static_cast<int>(F.gearClip.h)};
                 SDL_SetRenderClipRect(renderer, &gearClipI);
                 for (std::size_t gi = 0; gi < F.gearRects.size(); ++gi) {
@@ -12442,8 +12704,8 @@ struct AppContext {
                     const auto& row = pw.rows[static_cast<std::size_t>(F.gearIndices[gi])];
                     const bool picked = (row.label.rfind("> ", 0) == 0);
                     const bool isNav = (!row.action.empty() && row.action != "g:NONE");
-                    const bool gpFocused = isNav && gamepadActive && (forgeFocusIdx == focusedPluginButton);
-                    if (isNav) ++forgeFocusIdx;
+                    const bool gpFocused = isNav && gamepadActive && (forgeStep == 0) && (forgeGearNavIdx == forgeGearIdx);
+                    if (isNav) ++forgeGearNavIdx;
                     drawPanel(renderer, rr, picked ? 22 : (gpFocused ? 18 : 12), picked ? 86 : (gpFocused ? 52 : 30), picked ? 128 : (gpFocused ? 78 : 54), 238);
                     SDL_SetRenderDrawColor(renderer, gpFocused ? 250 : (picked ? 103 : 42), gpFocused ? 212 : (picked ? 232 : 84), gpFocused ? 102 : (picked ? 249 : 132), 255);
                     SDL_RenderRect(renderer, &rr);
@@ -12462,15 +12724,19 @@ struct AppContext {
 
                 // Panel 2: UPGRADE TYPE
                 drawPanel(renderer, F.typePanel, 8, 20, 38, 232);
-                drawPanel(renderer, SDL_FRect{F.typePanel.x + 6.0f, F.typePanel.y + 4.0f, 118.0f, 18.0f}, 18, 72, 108, 245);
-                SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
-                drawScaledDebugText(renderer, F.typePanel.x + 12.0f, F.typePanel.y + 7.0f, 0.85f, "UPGRADE TYPE");
+                if (gamepadActive && forgeStep == 1) {
+                    SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
+                    SDL_RenderRect(renderer, &F.typePanel);
+                }
+                drawPanel(renderer, SDL_FRect{F.typePanel.x + 6.0f, F.typePanel.y + 4.0f, 134.0f, 18.0f},
+                          (gamepadActive && forgeStep == 1) ? 102 : 18, (gamepadActive && forgeStep == 1) ? 78 : 72, (gamepadActive && forgeStep == 1) ? 24 : 108, 245);
+                SDL_SetRenderDrawColor(renderer, (gamepadActive && forgeStep == 1) ? 254 : 165, (gamepadActive && forgeStep == 1) ? 240 : 245, (gamepadActive && forgeStep == 1) ? 138 : 255, 255);
+                drawScaledDebugText(renderer, F.typePanel.x + 12.0f, F.typePanel.y + 7.0f, 0.85f, "2. UPGRADE TYPE");
                 for (std::size_t ti = 0; ti < F.typeRects.size(); ++ti) {
                     const auto& rr = F.typeRects[ti];
                     const auto& row = pw.rows[static_cast<std::size_t>(F.typeIndices[ti])];
                     const bool picked = (row.label.rfind("> ", 0) == 0);
-                    const bool gpFocused = gamepadActive && (forgeFocusIdx == focusedPluginButton);
-                    ++forgeFocusIdx;
+                    const bool gpFocused = gamepadActive && (forgeStep == 1) && (static_cast<int>(ti) == forgeTypeIdx);
                     drawPanel(renderer, rr, picked ? 22 : (gpFocused ? 18 : 12), picked ? 86 : (gpFocused ? 52 : 30), picked ? 128 : (gpFocused ? 78 : 54), 238);
                     SDL_SetRenderDrawColor(renderer, gpFocused ? 250 : (picked ? 103 : 42), gpFocused ? 212 : (picked ? 232 : 84), gpFocused ? 102 : (picked ? 249 : 132), 255);
                     SDL_RenderRect(renderer, &rr);
@@ -12484,7 +12750,7 @@ struct AppContext {
                 drawPanel(renderer, F.matPanel, 8, 20, 38, 232);
                 drawPanel(renderer, SDL_FRect{F.matPanel.x + 6.0f, F.matPanel.y + 4.0f, 108.0f, 18.0f}, 18, 72, 108, 245);
                 SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
-                drawScaledDebugText(renderer, F.matPanel.x + 12.0f, F.matPanel.y + 7.0f, 0.85f, "MATERIALS");
+                drawScaledDebugText(renderer, F.matPanel.x + 12.0f, F.matPanel.y + 7.0f, 0.85f, "3. MATERIALS");
                 for (std::size_t mi = 0; mi < F.matRects.size(); ++mi) {
                     const auto& rr = F.matRects[mi];
                     const auto& row = pw.rows[static_cast<std::size_t>(F.matIndices[mi])];
@@ -12512,14 +12778,26 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, 75, 90, 115, 200);
                     }
                     SDL_RenderRect(renderer, &br);
-                    if (gamepadActive && forgeFocusIdx == focusedPluginButton) {
+                    if (gamepadActive && forgeStep == 2 && static_cast<int>(bi) == forgeBtnIdx) {
                         SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
                         SDL_RenderRect(renderer, &br);
                     }
-                    ++forgeFocusIdx;
                     SDL_SetRenderDrawColor(renderer, btn.enabled ? 240 : 120, btn.enabled ? 252 : 135, btn.enabled ? 255 : 155, 255);
                     const float tw = measureUiText(btn.label);
                     drawScaledDebugText(renderer, br.x + (br.w - tw) * 0.5f, br.y + 13.0f, 1.0f, btn.label);
+                }
+                if (gamepadActive) {
+                    const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
+                    std::string stepHint;
+                    if (forgeStep == 0) {
+                        stepHint = std::string("Step 1/3  ") + gl.south + ": Select Gear  " + gl.east + ": Close";
+                    } else if (forgeStep == 1) {
+                        stepHint = std::string("Step 2/3  ") + gl.south + ": Select Upgrade  " + gl.east + ": Back to Gear";
+                    } else {
+                        stepHint = std::string("Step 3/3  ") + gl.south + ": Enhance  " + gl.east + ": Back to Upgrade";
+                    }
+                    SDL_SetRenderDrawColor(renderer, 250, 212, 102, 240);
+                    drawScaledDebugText(renderer, F.win.x + 16.0f, F.win.y + F.win.h - 12.0f, 0.78f, stepHint);
                 }
             } else if (worldState.activePluginWindow.has_value()) {
                 const auto& pw = *worldState.activePluginWindow;

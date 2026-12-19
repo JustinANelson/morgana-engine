@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace morgana::render {
@@ -99,6 +100,8 @@ struct RenderWorldExtras {
     long long worldTick = 0;
     /** Optional callout label (e.g. "[G] REWRITE") shown over weakened corrupted entities; empty disables it. */
     std::string rewriteCallout;
+    /** Optional set of safe-zone map IDs used to classify exit/return warps vs. deeper-floor stairs. */
+    const std::unordered_set<int>* safeZoneMapIds = nullptr;
 };
 
 
@@ -256,6 +259,11 @@ private:
     /** Quest guide markers (on screen) and edge arrows (off screen), with [toScreen] from world pixels to the screen. */
     void drawQuestGuides(SDL_Renderer* renderer, const world::MapDefinition& map, const RenderWorldExtras& extras,
                          float screenW, float screenH, float playerPx, float playerPy, float ts, std::uint64_t nowMs,
+                         const std::function<void(float worldX, float worldY, float& sx, float& sy)>& toScreen);
+
+    /** Upright in-world EXIT (cyan) vs DEEPER (gold) stair/warp markers on combat maps. */
+    void drawWarpMarkers(SDL_Renderer* renderer, const world::MapDefinition& map, const RenderWorldExtras& extras,
+                         float focusPx, float focusPy, float ts, std::uint64_t nowMs,
                          const std::function<void(float worldX, float worldY, float& sx, float& sy)>& toScreen);
 
     void ensureShadowTexture(SDL_Renderer* renderer);

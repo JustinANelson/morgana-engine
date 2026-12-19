@@ -524,7 +524,11 @@ object FloorGeneration {
                 i == shrineAt && shrine != null -> floorCell(shrine.tile, TileAttribute.Blocked).copy(
                     extraAttributes = listOf(TileAttribute.LightSource(shrine.lightRadiusPixels, shrine.lightHex, shrine.lightIntensity, flicker = false))
                 )
-                hasStairs && x == stairsX && y == stairsY -> floorCell(g.stairsTile, stairsWarp)
+                hasStairs && x == stairsX && y == stairsY -> floorCell(g.stairsTile, stairsWarp).let { base ->
+                    if (g.exitAtEntrance && g.nextMapId != 0) base.copy(
+                        extraAttributes = listOf(TileAttribute.LightSource(96f, "#F59E0B", 0.9f, flicker = false))
+                    ) else base
+                }
                 entranceX >= 0 && x == entranceX && y == entranceY -> floorCell(g.entranceTile ?: g.stairsTile, TileAttribute.Warp(g.exitMapId, g.exitX, g.exitY)).copy(
                     extraAttributes = listOf(TileAttribute.LightSource(96f, "#38BDF8", 0.9f, flicker = false))
                 )

@@ -1688,7 +1688,64 @@ class MorganaWorldCoordinator(
     private fun handleServerCommand(session: ClientSession, charId: String, line: String): Boolean =
         handleIpCommand(session, charId, line) || handlePluginCommand(session, charId, line) || handleModerationCommand(session, charId, line) ||
             handleIgnoreCommand(session, charId, line) || handleRolePlayCommand(session, charId, line) || handleTipsCommand(session, charId, line) ||
-            handleWhisperCommand(session, charId, line)
+            handleWhisperCommand(session, charId, line) || handleUnstuckCommand(session, charId, line)
+
+    /** Last timestamp (ms) each character used built-in `/unstuck`. Not saved. */
+    private val lastUnstuckAtMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Built-in `/unstuck` (and `/stuck`): warps the player to the nearest open non-warp tile at their class start town. */
+    private fun handleUnstuckCommand(session: ClientSession, charId: String, line: String): Boolean {
+        val trimmed = line.trim().removePrefix("/")
+        val verb = trimmed.substringBefore(' ').lowercase()
+        if (verb != "unstuck" && verb != "stuck") return false
+        if (simulation.scripts.registry.getCommand("unstuck") != null) return false
+        val player = simulation.players[charId] ?: return true
+        val now = System.currentTimeMillis()
+        val prev = lastUnstuckAtMs[charId] ?: 0L
+        if (now - prev < 5000L) {
+            val waitSec = ((5000L - (now - prev)) + 999L) / 1000L
+            sendSystemMessage(session, "Please wait ${waitSec}s before using /unstuck again.")
+            return true
+        }
+        val classDef = simulation.classes[player.classId]
+        val safeMap = (classDef?.let { simulation.maps[it.startMapId] })
+            ?: simulation.maps.values.firstOrNull { it.moral == com.morgana.domain.map.MapMoral.SAFE_ZONE }
+            ?: simulation.maps[player.position.mapId]
+            ?: run { sendSystemMessage(session, "No safe destination map found."); return true }
+        val baseX = (if (classDef != null && classDef.startMapId == safeMap.id) classDef.startX else safeMap.width / 2)
+            .coerceIn(0, (safeMap.width - 1).coerceAtLeast(0))
+        val baseY = (if (classDef != null && classDef.startMapId == safeMap.id) classDef.startY else safeMap.height / 2)
+            .coerceIn(0, (safeMap.height - 1).coerceAtLeast(0))
+        fun isSafeCell(x: Int, y: Int): Boolean {
+            if (x < 0 || y < 0 || x >= safeMap.width || y >= safeMap.height) return false
+            val cell = safeMap.getCell(x, y) ?: return false
+            if (cell.isBlocked || cell.attribute is com.morgana.domain.map.TileAttribute.ZBlock || cell.attribute is com.morgana.domain.map.TileAttribute.Warp) return false
+            val hasNpc = simulation.mapNpcs[safeMap.id]?.any { it.isAlive && it.tileX == x && it.tileY == y } == true
+            return !hasNpc
+        }
+        var destX = baseX
+        var destY = baseY
+        var found = isSafeCell(baseX, baseY)
+        if (!found) {
+            outer@ for (r in 1..6) {
+                for (dy in -r..r) {
+                    for (dx in -r..r) {
+                        if (kotlin.math.abs(dx) != r && kotlin.math.abs(dy) != r) continue
+                        if (isSafeCell(baseX + dx, baseY + dy)) {
+                            destX = baseX + dx
+                            destY = baseY + dy
+                            found = true
+                            break@outer
+                        }
+                    }
+                }
+            }
+        }
+        lastUnstuckAtMs[charId] = now
+        dispatchEvents(simulation.applyScriptEffect(com.morgana.domain.script.ScriptEffect.WarpPlayer(player.id, safeMap.id, destX, destY)))
+        sendSystemMessage(session, "Unstuck! Teleported to ${safeMap.name.ifBlank { "Map ${safeMap.id}" }}.")
+        return true
+    }
 
     /** Who last whispered to each character (character id to sender name), for `/r`. Not saved. */
     private val lastWhisperFrom = java.util.concurrent.ConcurrentHashMap<String, String>()

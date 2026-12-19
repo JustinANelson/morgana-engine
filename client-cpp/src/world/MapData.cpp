@@ -805,6 +805,7 @@ static void addItem(std::unordered_map<int, ItemSummary>& catalog, const nlohman
         }
     }
     item.unique = j.value("unique", false);
+    item.boundOnPickup = j.value("boundOnPickup", false);
     if (j.contains("fixedAffixes") && j["fixedAffixes"].is_array()) {
         for (const auto& a : j["fixedAffixes"]) {
             if (!a.is_object()) continue;
@@ -1131,6 +1132,31 @@ std::pair<int, std::string> resolveCurrencyItem(const std::unordered_map<int, It
         }
     }
     return {bestId, bestName};
+}
+
+bool isReturnExitWarp(const MapCell& cell, int /*currentMapId*/, const std::unordered_set<int>* safeMapIds) {
+    auto lowerHex = [](std::string s) {
+        for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return s;
+    };
+    bool hasAmber = false;
+    bool hasCyan = false;
+    int targetMapId = 0;
+    for (const auto& a : cell.attributes) {
+        if (!a.is_object()) continue;
+        const std::string t = a.value("_type", "");
+        if (t == "light_source") {
+            const std::string hex = lowerHex(a.value("colorHex", ""));
+            if (hex == "#f59e0b") hasAmber = true;
+            else if (hex == "#38bdf8") hasCyan = true;
+        } else if (t == "warp") {
+            targetMapId = a.value("targetMapId", 0);
+        }
+    }
+    if (hasAmber) return false;
+    if (hasCyan) return true;
+    if (safeMapIds && targetMapId > 0 && safeMapIds->contains(targetMapId)) return true;
+    return targetMapId == 1;
 }
 
 } // namespace morgana::world
