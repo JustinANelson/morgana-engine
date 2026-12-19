@@ -2,6 +2,9 @@
 
 ## 2026-12-18
 
+* **Improve** - **Tighter sub-tile feet collision box and cardinal corner-nudging** (`core-domain`, `client-cpp`):
+  * Tightened the sub-tile player collision box in `MovementSystem.kt` and `predictSubTileStep` (`client-cpp/src/main.cpp`) from `0.20..0.80` × `0.15..0.88` to a feet-core box `0.32..0.68` × `0.42..0.78` so characters glide past grazed props and doorways instead of snagging on wide invisible corners.
+  * Added matching cardinal corner-nudging on both server and client prediction so pure cardinal movement into a single grazed corner slides smoothly around the obstacle while flat walls and blocked corners still stop cleanly (`Phase15ModulesTest`).
 * **Fix** - **Uniform 3D dungeon wall elevation and HUD/chat cleanup** (`client-cpp`):
   * Unified `StandingProps` and `MapRenderer` wall rendering so every dungeon wall cell (`kWallTop | kWallFace`) extrudes at its own physical tile footprint to full height `wallFaceRows` with exposed vertical masonry faces on all 4 cardinal sides, symmetrical tile-center camera-yaw sorting (quantized strict weak order), and preserved overlapping prop `kFringeStands` anchors (`testStandingProps` in `core_tests.cpp`).
   * Hid the gamepad cheat sheet and bottom Console Action Prompt strip by default (`gamepadCheatSheetOpen = false`), keeping the temporary `[RT]` held skill bar and adding `Control Hints: On/Off` toggles in the `Start` Game Menu and Web Desktop Settings alongside `Back`/View.

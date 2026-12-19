@@ -266,6 +266,10 @@ static void predictSubTileStep(
     const std::unordered_map<int, protocol::TileOffset>* neighborOffsets = nullptr,
     const world::MapCache* mapCache = nullptr
 ) {
+    constexpr float kBoxL = 0.32f;
+    constexpr float kBoxR = 0.68f;
+    constexpr float kBoxT = 0.42f;
+    constexpr float kBoxB = 0.78f;
     const float ts = static_cast<float>(std::max(1, map.tileSize));
     auto cellBlockedAtZ = [](const world::MapDefinition& m, int x, int y, int z) {
         const auto* c = m.cellAt(x, y);
@@ -273,13 +277,24 @@ static void predictSubTileStep(
     };
     const int curTx = static_cast<int>(std::floor((px + ts * 0.5f) / ts));
     const int curTy = static_cast<int>(std::floor((py + ts * 0.5f) / ts));
+    auto cornerBlocked = [&](int cx, int cy) {
+        if (cx == curTx && cy == curTy) return false;
+        return cellBlockedAtZ(map, cx, cy, zLevel);
+    };
+    auto boxBlockedAt = [&](float candPx, float candPy) {
+        const int lx = static_cast<int>(std::floor((candPx + ts * kBoxL) / ts));
+        const int rx = static_cast<int>(std::floor((candPx + ts * kBoxR) / ts));
+        const int ty = static_cast<int>(std::floor((candPy + ts * kBoxT) / ts));
+        const int by = static_cast<int>(std::floor((candPy + ts * kBoxB) / ts));
+        return cornerBlocked(lx, ty) || cornerBlocked(rx, ty) || cornerBlocked(lx, by) || cornerBlocked(rx, by);
+    };
     auto attempt = [&](float ox, float oy) -> bool {
         const float candPx = px + ox;
         const float candPy = py + oy;
         const int candTx = static_cast<int>(std::floor((candPx + ts * 0.5f) / ts));
         const int candTy = static_cast<int>(std::floor((candPy + ts * 0.5f) / ts));
         if (candTx >= 0 && candTx < map.width && candTy >= 0 && candTy < map.height) {
-            if (cellBlockedAtZ(map, candTx, candTy, zLevel)) return false;
+            if (boxBlockedAt(candPx, candPy)) return false;
             if (candTx != curTx && candTy != curTy &&
                 (cellBlockedAtZ(map, candTx, curTy, zLevel) || cellBlockedAtZ(map, curTx, candTy, zLevel))) {
                 return false;
@@ -313,11 +328,48 @@ static void predictSubTileStep(
         }
         return false;
     };
+    auto tryCornerNudge = [&](float dx, float dy) -> bool {
+        const float candPx = px + dx;
+        const float candPy = py + dy;
+        const int lx = static_cast<int>(std::floor((candPx + ts * kBoxL) / ts));
+        const int rx = static_cast<int>(std::floor((candPx + ts * kBoxR) / ts));
+        const int ty = static_cast<int>(std::floor((candPy + ts * kBoxT) / ts));
+        const int by = static_cast<int>(std::floor((candPy + ts * kBoxB) / ts));
+        if (dx == 0.0f && dy != 0.0f) {
+            const int leadY = (dy < 0.0f) ? ty : by;
+            const bool leftBlocked = cornerBlocked(lx, leadY);
+            const bool rightBlocked = cornerBlocked(rx, leadY);
+            if (lx != rx && leftBlocked != rightBlocked) {
+                const float stepMag = std::abs(dy);
+                const float nudgeX = leftBlocked
+                    ? std::min(stepMag, std::max(0.5f, rx * ts - (candPx + ts * kBoxL) + 0.25f))
+                    : -std::min(stepMag, std::max(0.5f, (candPx + ts * kBoxR) - rx * ts + 0.25f));
+                return attempt(nudgeX, 0.0f);
+            }
+        } else if (dy == 0.0f && dx != 0.0f) {
+            const int leadX = (dx < 0.0f) ? lx : rx;
+            const bool topBlocked = cornerBlocked(leadX, ty);
+            const bool botBlocked = cornerBlocked(leadX, by);
+            if (ty != by && topBlocked != botBlocked) {
+                const float stepMag = std::abs(dx);
+                const float nudgeY = topBlocked
+                    ? std::min(stepMag, std::max(0.5f, by * ts - (candPy + ts * kBoxT) + 0.25f))
+                    : -std::min(stepMag, std::max(0.5f, (candPy + ts * kBoxB) - by * ts + 0.25f));
+                return attempt(0.0f, nudgeY);
+            }
+        }
+        return false;
+    };
 
-    if (!attempt(step.deltaPixelsX, step.deltaPixelsY) &&
-        step.deltaPixelsX != 0.0f && step.deltaPixelsY != 0.0f) {
-        if (!attempt(step.deltaPixelsX, 0.0f)) {
-            attempt(0.0f, step.deltaPixelsY);
+    if (!attempt(step.deltaPixelsX, step.deltaPixelsY)) {
+        if (step.deltaPixelsX != 0.0f && step.deltaPixelsY != 0.0f) {
+            if (!attempt(step.deltaPixelsX, 0.0f) && !attempt(0.0f, step.deltaPixelsY)) {
+                if (!tryCornerNudge(step.deltaPixelsX, 0.0f)) {
+                    tryCornerNudge(0.0f, step.deltaPixelsY);
+                }
+            }
+        } else {
+            tryCornerNudge(step.deltaPixelsX, step.deltaPixelsY);
         }
     }
 }

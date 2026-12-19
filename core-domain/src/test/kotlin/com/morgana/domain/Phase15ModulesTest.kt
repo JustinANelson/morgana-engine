@@ -168,6 +168,57 @@ class Phase15ModulesTest {
     }
 
     @Test
+    fun `tighter sub-tile footprint clears grazed prop margins`() {
+        // Blocked tile at (4,4). Player starts at (3,5) shifted +8px right (old 0.80 margin would snag (4,4),
+        // new 0.68 margin clears it: 104 + 21.76 = 125.76 < 128).
+        val sim = worldWithWalls(4 to 4)
+        val base = sim.players.getValue("a")
+        sim.spawnOrUpdatePlayer(base.copy(position = base.position.copy(pixelX = 3f * 32f + 8f, pixelY = 5f * 32f)))
+        sim.stepTick()
+        sim.movePlayer("a", Direction.UP, MovementMode.SUB_TILE, deltaPixelsY = -8f)
+        val after = sim.players.getValue("a").position
+        assertEquals(5f * 32f - 8f, after.pixelY, "should walk up past (4,4) without snagging")
+        assertEquals(3f * 32f + 8f, after.pixelX)
+
+        // Walking UP directly beneath blocked (3,4) stops before clipping into (3,4), yet closer than the old 0.15 margin.
+        val sim2 = worldWithWalls(3 to 4)
+        val base2 = sim2.players.getValue("a")
+        sim2.spawnOrUpdatePlayer(base2.copy(position = base2.position.copy(pixelX = 3f * 32f, pixelY = 5f * 32f - 10f)))
+        sim2.stepTick()
+        // At pixelY=150, top of new box is 150 + 32*0.42 = 163.44 > 160; stepping -3px -> 147 + 13.44 = 160.44 > 160 (allowed).
+        sim2.movePlayer("a", Direction.UP, MovementMode.SUB_TILE, deltaPixelsY = -3f)
+        val after2 = sim2.players.getValue("a").position
+        assertEquals(147f, after2.pixelY, "new 0.42 top margin allows closer approach to prop without clipping")
+        sim2.stepTick()
+        sim2.movePlayer("a", Direction.UP, MovementMode.SUB_TILE, deltaPixelsY = -8f)
+        assertEquals(147f, sim2.players.getValue("a").position.pixelY, "cannot clip into blocked tile (3,4)")
+    }
+
+    @Test
+    fun `cardinal movement nudges smoothly around a grazed corner and stops on flat walls`() {
+        // Player straddling columns 3 and 4 (pixelX=108 -> box X is [118.24, 129.76]), close enough to row 4
+        // (pixelY=150 -> box top 163.44) that stepping UP -8px (box top 155.44) hits corner (3,4).
+        val sim = worldWithWalls(3 to 4)
+        val base = sim.players.getValue("a")
+        sim.spawnOrUpdatePlayer(base.copy(position = base.position.copy(pixelX = 3f * 32f + 12f, pixelY = 5f * 32f - 10f)))
+        sim.stepTick()
+        sim.movePlayer("a", Direction.UP, MovementMode.SUB_TILE, deltaPixelsY = -8f)
+        val after = sim.players.getValue("a").position
+        assertTrue(after.pixelX > 3f * 32f + 12f, "should nudge right around blocked corner (3,4), got ${after.pixelX}")
+        assertEquals(5f * 32f - 10f, after.pixelY)
+
+        // With both (3,4) and (4,4) blocked (flat wall), player stops cleanly.
+        val walled = worldWithWalls(3 to 4, 4 to 4)
+        val baseW = walled.players.getValue("a")
+        walled.spawnOrUpdatePlayer(baseW.copy(position = baseW.position.copy(pixelX = 3f * 32f + 12f, pixelY = 5f * 32f - 10f)))
+        walled.stepTick()
+        walled.movePlayer("a", Direction.UP, MovementMode.SUB_TILE, deltaPixelsY = -8f)
+        val afterW = walled.players.getValue("a").position
+        assertEquals(3f * 32f + 12f, afterW.pixelX)
+        assertEquals(5f * 32f - 10f, afterW.pixelY)
+    }
+
+    @Test
     fun `party experience sharing is ignored when parties are off`() {
         fun xpOfMemberB(modules: ModuleFlags): Long {
             val sim = world(modules)

@@ -14,6 +14,11 @@ import com.morgana.domain.spatial.WorldPosition
  * the public API is exposed by thin delegating methods on [WorldSimulation].
  */
 
+private const val SUB_TILE_BOX_LEFT = 0.32f
+private const val SUB_TILE_BOX_RIGHT = 0.68f
+private const val SUB_TILE_BOX_TOP = 0.42f
+private const val SUB_TILE_BOX_BOTTOM = 0.78f
+
 internal fun WorldSimulation.movePlayerImpl(
     characterId: String,
     direction: Direction,
@@ -49,14 +54,18 @@ internal fun WorldSimulation.movePlayerImpl(
     }
 
     var sprintDrainVitalId: String? = null
-    val targetCoord: TileCoord
-    val newPosCandidate: WorldPosition
+    var targetCoord: TileCoord
+    var newPosCandidate: WorldPosition
+    var clampedDxVal = 0f
+    var clampedDyVal = 0f
 
     if (mode == MovementMode.SUB_TILE && (deltaPixelsX != 0f || deltaPixelsY != 0f)) {
         val sprintRules = game.definition.sprint?.takeIf { it.enabled }
         val hasStamina = sprintRules == null || (player.vitals[sprintRules.staminaVitalId]?.cur ?: 0) > 0
         val eqMovePct = com.morgana.domain.game.EquipmentPassiveBonuses.resolve(player, game.definition, items).moveSpeedPercent
         val (clampedDx, clampedDy, sprinting) = MovementRules.limitStep(deltaPixelsX, deltaPixelsY, sprintRules?.speedPercent, hasStamina, player.equipment.mountSpeedPercent(items).let { mount -> com.morgana.domain.game.ClassPassive.scale(mount, game.definition.passiveOf(player.classId).moveSpeedPercent + eqMovePct) })
+        clampedDxVal = clampedDx
+        clampedDyVal = clampedDy
         if (sprinting && sprintRules != null && currentTick % sprintRules.stepsPerStamina == 0L) sprintDrainVitalId = sprintRules.staminaVitalId
         val nextPx = player.position.pixelX + clampedDx
         val nextPy = player.position.pixelY + clampedDy
@@ -160,14 +169,11 @@ internal fun WorldSimulation.movePlayerImpl(
     val zLevelsOn = modules.isEnabled(OptionalModule.Z_LEVELS)
     val unlocked = unlockedDoors[currentMap.id]?.keys ?: emptySet()
     val depleted = mapResources[currentMap.id]?.filterValues { it.depleted }?.keys ?: emptySet()
+    var moveStepDirection = direction
     if (mode == MovementMode.SUB_TILE && !(player.isFlying && mayFlyOver(currentMap))) {
         val ts = currentMap.tileSize.toFloat()
         val px = newPosCandidate.pixelX
         val py = newPosCandidate.pixelY
-        val lx = kotlin.math.floor((px + ts * 0.20f) / ts).toInt()
-        val rx = kotlin.math.floor((px + ts * 0.80f) / ts).toInt()
-        val ty = kotlin.math.floor((py + ts * 0.15f) / ts).toInt()
-        val by = kotlin.math.floor((py + ts * 0.88f) / ts).toInt()
         val zLv = player.position.zLevel
         val from = player.position.tileCoord
         fun cellBlocked(cx: Int, cy: Int): Boolean {
@@ -184,17 +190,103 @@ internal fun WorldSimulation.movePlayerImpl(
                 zLevelsEnabled = zLevelsOn
             )
         }
-        if (cellBlocked(lx, ty) || cellBlocked(rx, ty) || cellBlocked(lx, by) || cellBlocked(rx, by)) {
+        fun boxBlocked(candPx: Float, candPy: Float): Boolean {
+            val lx = kotlin.math.floor((candPx + ts * SUB_TILE_BOX_LEFT) / ts).toInt()
+            val rx = kotlin.math.floor((candPx + ts * SUB_TILE_BOX_RIGHT) / ts).toInt()
+            val ty = kotlin.math.floor((candPy + ts * SUB_TILE_BOX_TOP) / ts).toInt()
+            val by = kotlin.math.floor((candPy + ts * SUB_TILE_BOX_BOTTOM) / ts).toInt()
+            return cellBlocked(lx, ty) || cellBlocked(rx, ty) || cellBlocked(lx, by) || cellBlocked(rx, by)
+        }
+        if (boxBlocked(px, py)) {
             if (deltaPixelsX != 0f && deltaPixelsY != 0f) {
                 val horizontal = movePlayerImpl(characterId, if (deltaPixelsX < 0f) Direction.LEFT else Direction.RIGHT, mode, deltaPixelsX, 0f)
                 if (players[characterId]?.lastMoveTick == currentTick) return out + horizontal
                 val vertical = movePlayerImpl(characterId, if (deltaPixelsY < 0f) Direction.UP else Direction.DOWN, mode, 0f, deltaPixelsY)
                 return out + vertical
             }
-            val turned = player.copy(position = player.position.copy(direction = direction))
-            players[characterId] = turned
-            out.add(WorldSimulationEvent.CharacterUpdated(turned))
-            return out
+            val lx = kotlin.math.floor((px + ts * SUB_TILE_BOX_LEFT) / ts).toInt()
+            val rx = kotlin.math.floor((px + ts * SUB_TILE_BOX_RIGHT) / ts).toInt()
+            val ty = kotlin.math.floor((py + ts * SUB_TILE_BOX_TOP) / ts).toInt()
+            val by = kotlin.math.floor((py + ts * SUB_TILE_BOX_BOTTOM) / ts).toInt()
+            var nudgeDx = 0f
+            var nudgeDy = 0f
+            if (deltaPixelsX == 0f && clampedDyVal != 0f) {
+                val leadY = if (clampedDyVal < 0f) ty else by
+                val leftBlocked = cellBlocked(lx, leadY)
+                val rightBlocked = cellBlocked(rx, leadY)
+                if (lx != rx && leftBlocked != rightBlocked) {
+                    val stepMag = kotlin.math.abs(clampedDyVal)
+                    nudgeDx = if (leftBlocked) {
+                        val needed = rx * ts - (px + ts * SUB_TILE_BOX_LEFT) + 0.25f
+                        kotlin.math.min(stepMag, kotlin.math.max(0.5f, needed))
+                    } else {
+                        val needed = (px + ts * SUB_TILE_BOX_RIGHT) - rx * ts + 0.25f
+                        -kotlin.math.min(stepMag, kotlin.math.max(0.5f, needed))
+                    }
+                }
+            } else if (deltaPixelsY == 0f && clampedDxVal != 0f) {
+                val leadX = if (clampedDxVal < 0f) lx else rx
+                val topBlocked = cellBlocked(leadX, ty)
+                val botBlocked = cellBlocked(leadX, by)
+                if (ty != by && topBlocked != botBlocked) {
+                    val stepMag = kotlin.math.abs(clampedDxVal)
+                    nudgeDy = if (topBlocked) {
+                        val needed = by * ts - (py + ts * SUB_TILE_BOX_TOP) + 0.25f
+                        kotlin.math.min(stepMag, kotlin.math.max(0.5f, needed))
+                    } else {
+                        val needed = (py + ts * SUB_TILE_BOX_BOTTOM) - by * ts + 0.25f
+                        -kotlin.math.min(stepMag, kotlin.math.max(0.5f, needed))
+                    }
+                }
+            }
+            var nudged = false
+            if (nudgeDx != 0f || nudgeDy != 0f) {
+                val nudgedPx = player.position.pixelX + nudgeDx
+                val nudgedPy = player.position.pixelY + nudgeDy
+                val nudgedTileX = kotlin.math.floor((nudgedPx + ts * 0.5f) / ts).toInt()
+                val nudgedTileY = kotlin.math.floor((nudgedPy + ts * 0.5f) / ts).toInt()
+                val nudgedCoord = TileCoord(nudgedTileX, nudgedTileY)
+                val nudgeDir = when {
+                    nudgeDx < 0f -> Direction.LEFT
+                    nudgeDx > 0f -> Direction.RIGHT
+                    nudgeDy < 0f -> Direction.UP
+                    else -> Direction.DOWN
+                }
+                val nudgeNpcBlocked = nudgedCoord != from && (
+                    (mapNpcs[currentMap.id]?.any {
+                        it.isAlive && it.ownerId == null && it.tileX == nudgedCoord.x && it.tileY == nudgedCoord.y &&
+                            (!zLevelsOn || zLv == 0)
+                    } ?: false) || isTileBlockedByObject(currentMap.id, nudgedCoord.x, nudgedCoord.y)
+                )
+                val nudgeTravOk = nudgedCoord == from || currentMap.canTraverse(
+                    from = from,
+                    to = nudgedCoord,
+                    direction = nudgeDir,
+                    isNpc = false,
+                    unlockedDoors = unlocked,
+                    depletedResources = depleted,
+                    zLevel = zLv,
+                    zLevelsEnabled = zLevelsOn
+                )
+                if (currentMap.isInBounds(nudgedCoord) && !boxBlocked(nudgedPx, nudgedPy) && nudgeTravOk && !nudgeNpcBlocked) {
+                    targetCoord = nudgedCoord
+                    moveStepDirection = nudgeDir
+                    newPosCandidate = player.position.copy(
+                        tileX = nudgedTileX,
+                        tileY = nudgedTileY,
+                        pixelX = nudgedPx,
+                        pixelY = nudgedPy,
+                        direction = direction
+                    )
+                    nudged = true
+                }
+            }
+            if (!nudged) {
+                val turned = player.copy(position = player.position.copy(direction = direction))
+                players[characterId] = turned
+                out.add(WorldSimulationEvent.CharacterUpdated(turned))
+                return out
+            }
         }
     }
     if (targetCoord != player.position.tileCoord) {
@@ -210,7 +302,7 @@ internal fun WorldSimulation.movePlayerImpl(
             val directOk = currentMap.canTraverse(
                 from = from,
                 to = targetCoord,
-                direction = direction,
+                direction = moveStepDirection,
                 isNpc = false,
                 unlockedDoors = unlocked,
                 depletedResources = depleted,
