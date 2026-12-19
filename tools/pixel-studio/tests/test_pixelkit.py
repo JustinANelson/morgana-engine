@@ -327,15 +327,15 @@ class TurnaroundTests(unittest.TestCase):
             meta = turnaround.turnaround_run(eng, {"name": "k", "anchor": str(src), "subject": "red knight",
                                                    "look": LOOK, "n": 2, "seed": 1, "cell": [32, 48],
                                                    "frames": frames}, Path(tmp))
-            self.assertEqual(meta["settings"]["actions"], ["attack", "jump", "hurt"])   # ride is opt-in
-            self.assertEqual(meta["placeholder_states"], ["ride"])
+            self.assertEqual(meta["settings"]["actions"], ["attack", "jump", "hurt", "ride"])
+            self.assertEqual(meta["placeholder_states"], [])
             rode = turnaround.turnaround_run(FakeEngine(), {"name": "r", "anchor": str(src), "subject": "red knight",
                                                             "look": LOOK, "n": 2, "seed": 1, "cell": [32, 48],
                                                             "frames": {"idle": 1, "ride": 2}, "walk": False,
                                                             "actions": ["ride"]}, Path(tmp))
             self.assertEqual(rode["placeholder_states"], [])
             self.assertIn("front_ride", rode["steps"])
-            self.assertEqual(len(eng.captions), 5 + 2 * 3)   # views and walks, then attack and hurt in 3 views
+            self.assertEqual(len(eng.captions), 5 + 3 * 3)   # views and walks, then attack, hurt and ride in 3 views
             self.assertTrue(any("in the same back view facing away" in c for c in eng.captions))
             sheet = ops.load(meta["engine_sheet"])
             self.assertEqual(sheet.shape, (48 * 4, 32 * 13, 4))

@@ -46,9 +46,10 @@ ACTION_POSES = {
     "hurt": "flinches back from a blow {vp}, the head tilted back, the arms raised to guard and the knees bent",
     "pickup": "crouches down low {vp} to pick something up from the ground, one knee bent and one hand reaching to "
               "the floor",
-    # the engine draws the mount separately: this is the rider, seated (frame 0) and bobbing (the gait)
+    # the engine draws the mount separately: this is the rider, seated (frame 0) and bobbing (the gait). Asked for
+    # reins (or anything in the hands), the model drew stray straps and weapons with no horse to tie them to
     "ride": "sits astride an unseen saddle as if riding a horse {vp}, the knees bent and the legs apart at the sides, "
-            "both hands held low in front holding reins",
+            "both empty hands resting low in front of the waist, holding nothing",
 }
 ACTION_WAIST = {"attack": 0.3, "cast": 0.3, "harvest": 0.3, "hurt": 0.2, "pickup": 0.0, "ride": 0.45}
 # frames per action: I = the idle frame, A and B = two different drawn poses; cycled to the game's frame count
@@ -57,7 +58,7 @@ BACK_WAIST = 0.8    # from behind, actions keep the back and cape and add the we
 # (view, action) -> (waist, around): poses where the model turns the figure if the body is redrawn keep it instead
 KEEP_BODY = {("right", "cast"): (0.55, True)}
 FREE_HEIGHT = {"pickup", "hurt", "ride"}     # crouching and flinching change the height on purpose
-EXPERIMENTAL = {"ride"}               # not drawn unless named in `actions`
+EXPERIMENTAL: set = set()             # states drawn only when named in `actions`
 JUMP_HEIGHT = 8                       # px at the top of a jump arc
 VIEW_NAMES = {"front": "a front view", "back": "a back view", "right": "a side view"}
 DEFAULT_STYLE = ("A dark outline surrounds both figures, with soft shading and a light source from the upper left, "
@@ -378,7 +379,6 @@ def turnaround_run(engine, req: dict, root: Optional[Path] = None) -> dict:
     walk = bool(req.get("walk", True))
     actions = req.get("actions")
     if actions is None:
-        # ride is experimental (the model invents odd reins and loses the cape from behind): drawn only when asked for
         actions = [st for st, c in layout(frames) if (st in ACTION_POSES and st not in EXPERIMENTAL) or st == "jump"]
     unknown = [a for a in actions if a not in ACTION_POSES and a != "jump"]
     if unknown:

@@ -2,6 +2,8 @@
 
 ## 2026-12-19
 
+* **Feature** - **Pixel studio turnarounds draw `ride` by default** (`tools/pixel-studio`, `tools/game-dev`): the seated rider is now asked for with empty hands, since a caption with reins made the model draw stray straps and weapons with no horse; with that, ride frames came out clean in all four directions and ride joined the default actions. [pixel studio](/architecture/pixel_studio.md).
+
 * **Fix** - **Pixel studio turnarounds: crouching and seated poses stay inside the cell** (`tools/pixel-studio`): `ride`, `pickup` and `hurt` no longer redraw below the anchor's feet (the model stretched seated legs down past a 48 px cell) and are penalised for growing taller; back-view `ride` redraws only the legs, so the cape is kept. [pixel studio](/architecture/pixel_studio.md).
 * **Feature** - **Professional Multi-Genre SoundFX, Background Music & Ambient Studio + Runtime Audio Upgrades** (`tools/game-dev`, `core-domain`, `shared-protocol`, `script-luak`, `server-app`, `client-cpp`):
   * Added zero-dependency 44.1 kHz stereo DSP core (`tools/game-dev/lib/dsp.mjs`: PolyBLEP oscillators/supersaw, colored & 15-bit LFSR noise, RBJ biquads, 2/3-op FM, modal percussion, upgraded Karplus-Strong plucks, chorus, stereo delay, 6-comb/3-allpass reverb, EQ/compressor/limiter mastering, signal/LUFS analysis, and seamless `loopifyStereoPcm`).

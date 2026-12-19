@@ -85,10 +85,9 @@ side". The model copies hair, clothes, colours, height and feet from its neighbo
    space around the body and the feet are redrawn, so the cape stays and the weapon or spell appears beside it
    (otherwise the model turns the figure to face the camera); side-view casts do the same, so the spell appears in
    front of a figure that stays in profile. Jump lifts the idle frame along an arc. By default
-   every state the game's `stateFrames` uses is drawn; `--actions attack,cast` or `none` chooses. `ride` (the
-   seated rider; the engine draws the mount separately) is experimental and drawn only when named: the seated legs
-   and the back view (cape kept) work, but the model invents odd reins in the side view, so expect to repaint those.
-   Crouching, flinching and seated poses never reach below the anchor's feet.
+   every state the game's `stateFrames` uses is drawn; `--actions attack,cast` or `none` chooses. `ride` is the
+   seated rider with empty hands (the engine draws the mount separately). Crouching, flinching and seated poses never
+   reach below the anchor's feet.
 5. Out come `sheet_engine.png` in the game's `sprites` layout (rows down, left, right, up; columns per
    `stateFrames`; any state not drawn is filled with idle frames and reported as a placeholder), a 4x preview,
    `walk.gif`, and every step's candidates. `pick hero/001#0 --to games/<id>/assets/sprites/<n>.png --game
@@ -135,7 +134,6 @@ running daemon, the drawing commands load the model in-process (about a minute).
   `extend`.
 * **Weaker:** weapons and spells are cut at the cell's width (a game choice: wider cells keep more); action
   timing is two key frames, not in-betweens. Review the sheet and repaint frames in Aseprite where needed.
-* **Experimental:** `ride` (only with `--actions ride`).
 * **Not yet:** turnarounds of figures taller than 64 px (`tall` draws one view).
   Busy textures (grass) need `--colours 4-6` to read cleanly; regular grids (brick) may lose alignment at the seam.
 * **Text and lettering** are beyond the model.
