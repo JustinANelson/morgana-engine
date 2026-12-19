@@ -57,6 +57,7 @@ import com.morgana.domain.systems.CombatStanceSystem
 import com.morgana.domain.systems.GrappleSystem
 import com.morgana.domain.systems.TerritorySystem
 import com.morgana.domain.systems.FarmingSystem
+import com.morgana.domain.systems.HousingSystem
 import com.morgana.domain.systems.NpcScheduleSystem
 import com.morgana.domain.systems.RelationshipSystem
 import com.morgana.domain.systems.WorldFlagSystem
@@ -96,18 +97,18 @@ class SystemSeamsTest {
         assertEquals(
             listOf(
                 RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem, StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
-                ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, NpcScheduleSystem, RelationshipSystem, WorldFlagSystem, CombatStanceSystem, GrappleSystem, BountySystem, ScriptedWarps, InstancingSystem, ScriptedSystem
+                ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, HousingSystem, NpcScheduleSystem, RelationshipSystem, WorldFlagSystem, CombatStanceSystem, GrappleSystem, BountySystem, ScriptedWarps, InstancingSystem, ScriptedSystem
             ),
-            s.systems.take(29)
+            s.systems.take(30)
         )
-        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.systems.drop(29)))
+        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.systems.drop(30)))
         assertEquals(listOf(ScriptedWarps, InstancingSystem), s.warpRouters)
         assertEquals(listOf(RebirthSystem, PromotionSystem, ScriptedSystem), s.requirementGates)
         assertEquals(listOf(RebirthSystem, PromotionSystem, ArenaSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem), s.eventCommandHandlers)
-        assertEquals(listOf(ArenaSystem, GuildWarSystem, PetSystem, StallSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, CombatStanceSystem, GrappleSystem, BountySystem), s.chatCommandHandlers)
+        assertEquals(listOf(ArenaSystem, GuildWarSystem, PetSystem, StallSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, HousingSystem, CombatStanceSystem, GrappleSystem, BountySystem), s.chatCommandHandlers)
         assertEquals(listOf(SchedulerSystem), s.wallClockListeners)
         assertEquals(listOf(TerritorySystem, ScriptedSystem), s.scheduleHandlers)
-        assertEquals(listOf(TerritorySystem, ScriptedSystem), s.worldObjectGates)
+        assertEquals(listOf(TerritorySystem, HousingSystem, ScriptedSystem), s.worldObjectGates)
         assertEquals(listOf(FarmingSystem, ScriptedSystem), s.worldObjectInteractions)
         assertEquals(listOf(TerritorySystem), s.tileWorkGates)
         assertEquals(listOf(FarmingSystem), s.groundInteractions)

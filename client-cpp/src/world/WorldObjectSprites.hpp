@@ -36,10 +36,11 @@ struct ServerTickEstimate {
     }
 };
 
-/** What to draw for one world object: its tiles bottom first (soil, then the crop on it), and whether it shows as watered. */
+/** What to draw for one world object: its tiles bottom first (soil, then the crop on it), whether it shows as watered, and whether it is ready to harvest/collect. */
 struct WorldObjectLook {
     std::vector<TileRef> layers;
     bool watered = false;
+    bool ready = false;
 };
 
 /**

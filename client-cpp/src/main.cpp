@@ -654,6 +654,34 @@ struct AppContext {
     bool cameraTiltDragging = false;
     float cameraYawRad = 0.0f;
     float cameraYawTargetRad = 0.0f;
+    bool cameraYawCustomized = false;
+    bool autoWalkActive = false;
+    bool autoWalkInteract = false;
+    int autoWalkMapId = -1;
+    float autoWalkTileX = 0.0f;
+    float autoWalkTileY = 0.0f;
+    float autoWalkLastDist = 0.0f;
+    std::uint64_t autoWalkProgressMs = 0;
+    void cancelAutoWalk() {
+        autoWalkActive = false;
+        autoWalkInteract = false;
+        autoWalkMapId = -1;
+    }
+    void faceToward(float targetTileX, float targetTileY) {
+        const float vx = targetTileX - localTileX;
+        const float vy = targetTileY - localTileY;
+        if (std::hypot(vx, vy) < 0.05f) return;
+        const int ix = (vx < -0.35f) ? -1 : (vx > 0.35f ? 1 : 0);
+        const int iy = (vy < -0.35f) ? -1 : (vy > 0.35f ? 1 : 0);
+        if (ix < 0 && iy < 0) localDir = protocol::Direction::UP_LEFT;
+        else if (ix > 0 && iy < 0) localDir = protocol::Direction::UP_RIGHT;
+        else if (ix < 0 && iy > 0) localDir = protocol::Direction::DOWN_LEFT;
+        else if (ix > 0 && iy > 0) localDir = protocol::Direction::DOWN_RIGHT;
+        else if (ix < 0) localDir = protocol::Direction::LEFT;
+        else if (ix > 0) localDir = protocol::Direction::RIGHT;
+        else if (iy < 0) localDir = protocol::Direction::UP;
+        else localDir = protocol::Direction::DOWN;
+    }
     bool actionCamEnabled = false;
     bool lockOnCamEnabled = false;
     bool rmbCamDown = false;
@@ -663,7 +691,7 @@ struct AppContext {
     bool mmbCamDragging = false;
     float mmbCamDownX = 0.0f, mmbCamDownY = 0.0f, mmbCamLastX = 0.0f, mmbCamLastY = 0.0f;
     void beginCameraTiltDrag() {
-        if (cameraTilt == 0) return;
+        if (cameraTilt == 0 || game.cameraLock) return;
         if (!cameraTiltDragging) {
             cameraTiltDragging = true;
             cameraTiltDragTarget = (cameraTiltCurrent > 0.01f) ? cameraTiltCurrent : (cameraTilt == 2 ? 1.0f : 0.6f);
@@ -2212,8 +2240,22 @@ struct AppContext {
     }
 
     void setGame(world::GameMetadata metadata) {
+        const bool gameChanged = (game.id != metadata.id);
         game = std::move(metadata);
-        if (!cameraTiltChosen) cameraTilt = game.defaultCameraTilt;
+        if (game.cameraLock) {
+            cameraTilt = game.defaultCameraTilt;
+            cameraYawRad = game.defaultCameraYawRad;
+            cameraYawTargetRad = game.defaultCameraYawRad;
+            cameraTiltDragging = false;
+            cameraYawCustomized = false;
+        } else {
+            if (!cameraTiltChosen) cameraTilt = game.defaultCameraTilt;
+            if (gameChanged || !cameraYawCustomized) {
+                cameraYawRad = game.defaultCameraYawRad;
+                cameraYawTargetRad = game.defaultCameraYawRad;
+                cameraYawCustomized = false;
+            }
+        }
         if (game.appearance.has_value()) {
             appearanceCatalog = game.appearance;
             choice = appearanceCatalog->normalize(choice);
@@ -2239,6 +2281,7 @@ struct AppContext {
         mapCache.clear();
         map = {};
         clearMinimap();
+        cameraYawCustomized = false;
     }
 
     /** Offline viewing only: the game folder on disk, if there is one. Online, everything comes from the server. */
@@ -5254,7 +5297,14 @@ struct AppContext {
                 const SDL_FRect captionsBtnR{setRect.x + 16.0f, setRect.y + 412.0f, 146.0f, 28.0f};
                 const SDL_FRect controlsBtnR{setRect.x + 176.0f, setRect.y + 412.0f, 146.0f, 28.0f};
                 const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 450.0f, 306.0f, 30.0f};
-                if (pointInRect(mx, my, camBtnR)) { cameraTilt = (cameraTilt + 1) % 3; cameraTiltChosen = true; savePersistedSettings(); return; }
+                if (pointInRect(mx, my, camBtnR)) {
+                    if (!game.cameraLock) {
+                        cameraTilt = (cameraTilt + 1) % 3;
+                        cameraTiltChosen = true;
+                        savePersistedSettings();
+                    }
+                    return;
+                }
                 if (pointInRect(mx, my, crtBtnR)) { crtOverlay = !crtOverlay; savePersistedSettings(); return; }
                 if (pointInRect(mx, my, redMotionBtnR)) {
                     reducedMotion = !reducedMotion;
@@ -5710,7 +5760,19 @@ struct AppContext {
                 float bestFriendlyDist = 999.0f;
                 for (const auto& [nid, ne] : worldState.npcs) {
                     if (!ne.alive) continue;
-                    const float d = std::hypot(ne.visX - tapTileX, ne.visY - tapTileY);
+                    float d = std::hypot(ne.visX - tapTileX, ne.visY - tapTileY);
+                    if (mapRenderer) {
+                        float nsx = 0.0f, nsy = 0.0f, nsk = 1.0f;
+                        if (mapRenderer->worldToScreen((ne.visX + 0.5f) * ts, (ne.visY + 0.5f) * ts, nsx, nsy, nsk)) {
+                            const float halfW = 24.0f * nsk;
+                            const float topH = 60.0f * nsk;
+                            const float botH = 10.0f * nsk;
+                            if (mx >= nsx - halfW && mx <= nsx + halfW && my >= nsy - topH && my <= nsy + botH) {
+                                const float screenNorm = std::hypot((mx - nsx) / std::max(1.0f, halfW), (my - (nsy - topH * 0.45f)) / std::max(1.0f, topH));
+                                d = std::min(d, screenNorm * 0.5f);
+                            }
+                        }
+                    }
                     if (d < bestDist) {
                         bestDist = d;
                         bestId = nid;
@@ -5728,19 +5790,60 @@ struct AppContext {
                     }
                 }
                 selectedTargetId = bestId;
-                if (fromMouse && !modalOpen && !editorMode) {
-                    if (bestFriendly && bestFriendlyDist <= 2.6f) {
-                        triggerInteract();
-                    } else if (onCombatMap()) {
-                        hasMousePos = true;
-                        lastMouseX = mx;
-                        lastMouseY = my;
-                        lmbAttackHeld = true;
-                        float wx = 0.0f, wy = 0.0f;
-                        if (screenToWorldPx(mx, my, sw, sh, wx, wy)) {
-                            triggerAttack(nowMs, &wx, &wy);
+                if (!modalOpen && !editorMode) {
+                    if (!onCombatMap()) {
+                        bool hitObj = false;
+                        float targetX = tapTileX;
+                        float targetY = tapTileY;
+                        if (bestFriendly) {
+                            auto nit = worldState.npcs.find(bestId);
+                            if (nit != worldState.npcs.end()) {
+                                targetX = nit->second.visX;
+                                targetY = nit->second.visY;
+                                hitObj = true;
+                            }
                         } else {
-                            triggerAttack(nowMs);
+                            float bestObjDist = 0.95f;
+                            for (const auto& [_, wo] : worldState.worldObjects) {
+                                const float d = std::hypot(static_cast<float>(wo.tileX) - tapTileX, static_cast<float>(wo.tileY) - tapTileY);
+                                if (d < bestObjDist) {
+                                    bestObjDist = d;
+                                    targetX = static_cast<float>(wo.tileX);
+                                    targetY = static_cast<float>(wo.tileY);
+                                    hitObj = true;
+                                }
+                            }
+                        }
+                        const float playerDist = std::hypot(targetX - localTileX, targetY - localTileY);
+                        if (hitObj && playerDist <= 1.65f) {
+                            cancelAutoWalk();
+                            faceToward(targetX, targetY);
+                            triggerInteract();
+                        } else if (playerDist > 0.35f) {
+                            autoWalkActive = true;
+                            autoWalkInteract = hitObj;
+                            autoWalkMapId = worldState.activeMapId;
+                            autoWalkTileX = targetX;
+                            autoWalkTileY = targetY;
+                            autoWalkLastDist = playerDist;
+                            autoWalkProgressMs = nowMs;
+                        } else {
+                            cancelAutoWalk();
+                        }
+                    } else if (fromMouse) {
+                        if (bestFriendly && bestFriendlyDist <= 2.6f) {
+                            triggerInteract();
+                        } else {
+                            hasMousePos = true;
+                            lastMouseX = mx;
+                            lastMouseY = my;
+                            lmbAttackHeld = true;
+                            float wx = 0.0f, wy = 0.0f;
+                            if (screenToWorldPx(mx, my, sw, sh, wx, wy)) {
+                                triggerAttack(nowMs, &wx, &wy);
+                            } else {
+                                triggerAttack(nowMs);
+                            }
                         }
                     }
                 }
@@ -7142,7 +7245,7 @@ struct AppContext {
                 hasMousePos = true;
                 lastMouseX = lx;
                 lastMouseY = ly;
-                if (!editorMode && cameraTilt != 0) {
+                if (!editorMode && cameraTilt != 0 && !game.cameraLock) {
                     if (actionCamEnabled && !modalOpen) {
                         cameraYawTargetRad += ev.motion.xrel * 0.0045f;
                         if (std::abs(ev.motion.xrel) > 2.0f) lockOnCamEnabled = false;
@@ -7154,6 +7257,7 @@ struct AppContext {
                             beginCameraTiltDrag();
                         }
                         if (rmbCamDragging) {
+                            cameraYawCustomized = true;
                             cameraYawTargetRad += (lx - rmbCamLastX) * 0.0065f;
                             cameraTiltDragTarget = std::clamp(cameraTiltDragTarget + (ly - rmbCamLastY) * 0.0030f, 0.35f, 1.0f);
                         }
@@ -7167,6 +7271,7 @@ struct AppContext {
                             beginCameraTiltDrag();
                         }
                         if (mmbCamDragging) {
+                            cameraYawCustomized = true;
                             cameraYawTargetRad += (lx - mmbCamLastX) * 0.0065f;
                             cameraTiltDragTarget = std::clamp(cameraTiltDragTarget + (ly - mmbCamLastY) * 0.0030f, 0.35f, 1.0f);
                         }
@@ -7287,7 +7392,7 @@ struct AppContext {
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_RIGHT && ev.button.which != SDL_TOUCH_MOUSEID) {
                 const float lx = ev.button.x * mouseToLogicalX;
                 const float ly = ev.button.y * mouseToLogicalY;
-                if (!modalOpen && !editorMode && cameraTilt != 0) {
+                if (!modalOpen && !editorMode && cameraTilt != 0 && !game.cameraLock) {
                     rmbCamDown = true;
                     rmbCamDragging = false;
                     rmbCamDownX = rmbCamLastX = lx;
@@ -7319,7 +7424,7 @@ struct AppContext {
                     rmbCamDragging = false;
                 }
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_MIDDLE && ev.button.which != SDL_TOUCH_MOUSEID) {
-                if (!modalOpen && !editorMode && cameraTilt != 0) {
+                if (!modalOpen && !editorMode && cameraTilt != 0 && !game.cameraLock) {
                     const float lx = ev.button.x * mouseToLogicalX;
                     const float ly = ev.button.y * mouseToLogicalY;
                     mmbCamDown = true;
@@ -7476,10 +7581,11 @@ struct AppContext {
                     touchDy = touchState.moveY;
                 } else if ((touchState.camJoyPending || touchState.camJoyActive) && fid == touchState.camJoyFingerId) {
                     touchState.updateCamJoystick(fx, fy);
-                    if (touchState.camJoyActive && cameraTilt != 0) {
+                    if (touchState.camJoyActive && cameraTilt != 0 && !game.cameraLock) {
                         touchCamActive = true;
                         lockOnCamEnabled = false;
                         beginCameraTiltDrag();
+                        cameraYawCustomized = true;
                         cameraYawTargetRad += touchState.camDeltaX * 0.0065f;
                         cameraTiltDragTarget = std::clamp(cameraTiltDragTarget + touchState.camDeltaY * 0.0030f, 0.35f, 1.0f);
                     }
@@ -7792,9 +7898,9 @@ struct AppContext {
                         savePersistedSettings();
                     }
                     else if (ev.key.key == SDLK_N) { nightMode = !nightMode; daylight = nightMode ? 0.35f : 1.0f; }
-                    else if (ev.key.key == SDLK_HOME && !modalOpen && cameraTilt != 0) {
+                    else if (ev.key.key == SDLK_HOME && !modalOpen && cameraTilt != 0 && !game.cameraLock) {
                         constexpr float kTwoPi = 6.28318530718f;
-                        cameraYawTargetRad = std::round(cameraYawTargetRad / kTwoPi) * kTwoPi;
+                        cameraYawTargetRad = game.defaultCameraYawRad + std::round((cameraYawTargetRad - game.defaultCameraYawRad) / kTwoPi) * kTwoPi;
                         lockOnCamEnabled = false;
                     }
                     else if (ev.key.key == SDLK_F && game.actionCombat && !modalOpen) triggerActionToken("F", nowMs);
@@ -7931,9 +8037,9 @@ struct AppContext {
                 if (keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]) dx += 1.0f;
                 if (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]) dy -= 1.0f;
                 if (keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]) dy += 1.0f;
-                if (cameraTilt != 0) {
-                    if (keys[SDL_SCANCODE_LEFTBRACKET]) cameraYawTargetRad -= 2.2f * dt;
-                    if (keys[SDL_SCANCODE_RIGHTBRACKET]) cameraYawTargetRad += 2.2f * dt;
+                if (cameraTilt != 0 && !game.cameraLock) {
+                    if (keys[SDL_SCANCODE_LEFTBRACKET]) { cameraYawCustomized = true; cameraYawTargetRad -= 2.2f * dt; }
+                    if (keys[SDL_SCANCODE_RIGHTBRACKET]) { cameraYawCustomized = true; cameraYawTargetRad += 2.2f * dt; }
                 }
             }
             if (actionCamEnabled && (modalOpen || chatOpen || editorMode || worldState.activeTextInput.has_value() ||
@@ -8033,8 +8139,41 @@ struct AppContext {
                 dx += touchDx;
                 dy += touchDy;
             }
+            const bool manualMove = (dx != 0.0f || dy != 0.0f);
+            if (manualMove || modalOpen || editorMode || chatOpen || worldState.activeTextInput.has_value() ||
+                worldState.activePluginWindow.has_value() || (autoWalkActive && autoWalkMapId != worldState.activeMapId)) {
+                cancelAutoWalk();
+            }
             const float rawInputDx = dx, rawInputDy = dy;
-            if (cameraTilt != 0 && std::abs(cameraYawRad) > 0.0001f && (dx != 0.0f || dy != 0.0f)) {
+            bool usedAutoWalkWorldDir = false;
+            if (!manualMove && autoWalkActive && online && !worldState.localCharacterId.empty()) {
+                const float vx = autoWalkTileX - localTileX;
+                const float vy = autoWalkTileY - localTileY;
+                const float dist = std::hypot(vx, vy);
+                const float stopDist = autoWalkInteract ? 1.05f : 0.30f;
+                if (dist <= stopDist) {
+                    const bool doInteract = autoWalkInteract;
+                    const float tx = autoWalkTileX, ty = autoWalkTileY;
+                    cancelAutoWalk();
+                    if (doInteract) {
+                        faceToward(tx, ty);
+                        triggerInteract();
+                    }
+                } else {
+                    if (dist < autoWalkLastDist - 0.08f) {
+                        autoWalkLastDist = dist;
+                        autoWalkProgressMs = nowMs;
+                    } else if (nowMs > autoWalkProgressMs + 700ULL) {
+                        cancelAutoWalk();
+                    }
+                    if (autoWalkActive) {
+                        dx = vx / dist;
+                        dy = vy / dist;
+                        usedAutoWalkWorldDir = true;
+                    }
+                }
+            }
+            if (!usedAutoWalkWorldDir && cameraTilt != 0 && std::abs(cameraYawRad) > 0.0001f && (dx != 0.0f || dy != 0.0f)) {
                 const float c = std::cos(cameraYawRad);
                 const float s = std::sin(cameraYawRad);
                 const float wx = dx * c - dy * s;
@@ -8814,6 +8953,46 @@ struct AppContext {
                 if (md.moral == "SAFE_ZONE") safeZoneMapIds.insert(mid);
             }
             extras.safeZoneMapIds = &safeZoneMapIds;
+            if (game.hasFarming && !onCombatMap() && !editorMode && map.width > 0 && map.height > 0 &&
+                (game.tillableMapIds.empty() ||
+                 std::find(game.tillableMapIds.begin(), game.tillableMapIds.end(), worldState.activeMapId) != game.tillableMapIds.end())) {
+                int fdx = 0, fdy = 0;
+                switch (localDir) {
+                    case protocol::Direction::UP: fdy = -1; break;
+                    case protocol::Direction::DOWN: fdy = 1; break;
+                    case protocol::Direction::LEFT: fdx = -1; break;
+                    case protocol::Direction::RIGHT: fdx = 1; break;
+                    case protocol::Direction::UP_LEFT: fdx = -1; fdy = -1; break;
+                    case protocol::Direction::UP_RIGHT: fdx = 1; fdy = -1; break;
+                    case protocol::Direction::DOWN_LEFT: fdx = -1; fdy = 1; break;
+                    case protocol::Direction::DOWN_RIGHT: fdx = 1; fdy = 1; break;
+                }
+                const int ftx = static_cast<int>(std::round(localTileX)) + fdx;
+                const int fty = static_cast<int>(std::round(localTileY)) + fdy;
+                if (ftx >= 0 && fty >= 0 && ftx < map.width && fty < map.height) {
+                    int tone = 0; // green = tillable / plantable
+                    if (const auto* cell = map.cellAt(ftx, fty); cell && cell->isBlockedAtZ(0)) {
+                        tone = 3; // coral = blocked
+                    } else {
+                        for (const auto& [_, wo] : worldState.worldObjects) {
+                            if (wo.tileX != ftx || wo.tileY != fty) continue;
+                            const auto look = objectSprites.lookOf(wo, extras.worldTick);
+                            if (look.ready) { tone = 2; break; } // gold = ready to harvest / collect
+                            if (wo.kind == "soil") {
+                                if (wo.data.count("crop") && !look.watered) tone = 1; // blue = needs water
+                                else tone = 0;
+                            } else {
+                                tone = 2; // gold = interactive object
+                            }
+                            break;
+                        }
+                    }
+                    extras.showTileCursor = true;
+                    extras.cursorTileX = ftx;
+                    extras.cursorTileY = fty;
+                    extras.cursorTone = tone;
+                }
+            }
             for (const auto& hb : game.hud.buttons) {
                 if (hb.action == "command:/rewrite") {
                     std::string lbl = hb.label;
@@ -8975,7 +9154,9 @@ struct AppContext {
             }
 
             {
-                const auto desiredSkin = game.uiSkin == "terminal" ? render::ui::SkinMode::Terminal : render::ui::SkinMode::Classic;
+                const auto desiredSkin = game.uiSkin == "terminal"
+                    ? render::ui::SkinMode::Terminal
+                    : (game.uiSkin == "cozy" ? render::ui::SkinMode::Cozy : render::ui::SkinMode::Classic);
                 if (render::ui::skinMode() != desiredSkin) {
                     render::ui::setSkinMode(desiredSkin);
                     clearMinimap();
@@ -9491,13 +9672,17 @@ struct AppContext {
 
             // Top-center RPG Toasts & New-Player Tips (with loot toasts anchored below top-left unit frame)
             if (!worldState.toasts.empty()) {
-                float ty = !worldState.partyRows().empty() ? std::max(94.0f, 18.0f + unitFrameH + 10.0f) : 64.0f;
+                float ty = !worldState.partyRows().empty() ? std::max(72.0f, 18.0f + unitFrameH + 8.0f) : (touchControlsVisible ? 12.0f : 18.0f);
                 float lootY = std::max(96.0f, 18.0f + unitFrameH + 8.0f);
-                // Below the game's own panels along the top edge (last frame's layout), as for the built-in frame.
+                // Only push toasts down below panels that actually overlap the horizontal band where the toast draws.
                 for (const auto& pl : customHudLayout) {
                     if (pl.y < 80.0f && pl.y + pl.h < static_cast<float>(sh) * 0.4f) {
-                        ty = std::max(ty, pl.y + pl.h + 8.0f);
-                        lootY = std::max(lootY, pl.y + pl.h + 8.0f);
+                        if (pl.x + pl.w > static_cast<float>(sw) * 0.28f && pl.x < static_cast<float>(sw) * 0.72f) {
+                            ty = std::max(ty, pl.y + pl.h + 8.0f);
+                        }
+                        if (pl.x < 260.0f) {
+                            lootY = std::max(lootY, pl.y + pl.h + 8.0f);
+                        }
                     }
                 }
                 for (const auto& t : worldState.toasts) {
@@ -14145,10 +14330,11 @@ EMSCRIPTEN_KEEPALIVE void morgana_set_touch_move(float dx, float dy) {
 EMSCRIPTEN_KEEPALIVE void morgana_set_touch_cam(float dxPx, float dyPx, int active) {
     if (!gApp) return;
     if (active != 0) {
-        if (gApp->cameraTilt != 0) {
+        if (gApp->cameraTilt != 0 && !gApp->game.cameraLock) {
             gApp->touchCamActive = true;
             gApp->lockOnCamEnabled = false;
             gApp->beginCameraTiltDrag();
+            gApp->cameraYawCustomized = true;
             gApp->cameraYawTargetRad += dxPx * 0.0065f;
             gApp->cameraTiltDragTarget = std::clamp(gApp->cameraTiltDragTarget + dyPx * 0.0030f, 0.35f, 1.0f);
         }

@@ -9,6 +9,7 @@ import com.morgana.domain.systems.WorldObjectResult
 import com.morgana.domain.systems.WorldStateSystem
 import com.morgana.domain.systems.TerritorySystem
 import com.morgana.domain.systems.FarmingSystem
+import com.morgana.domain.systems.HousingSystem
 import com.morgana.domain.systems.NpcScheduleSystem
 import com.morgana.domain.systems.RelationshipSystem
 import com.morgana.domain.systems.WorldFlagSystem
@@ -354,13 +355,19 @@ class WorldSimulation(
     val worldObjects: MutableMap<Int, MutableMap<String, com.morgana.domain.entity.WorldObject>> = linkedMapOf()
 
     /** Tile to object id, per map: the index that makes "what is built here" a lookup. Derived from [worldObjects]; never saved. */
-    private val worldObjectTiles: MutableMap<Int, MutableMap<Long, String>> = linkedMapOf()
+    internal val worldObjectTiles: MutableMap<Int, MutableMap<Long, String>> = linkedMapOf()
 
     /** Map id to kind to the ids of that kind: an index so "every claim on this map" does not scan every object. Derived; never saved. */
-    private val worldObjectsByKind: MutableMap<Int, MutableMap<String, MutableSet<String>>> = linkedMapOf()
+    internal val worldObjectsByKind: MutableMap<Int, MutableMap<String, MutableSet<String>>> = linkedMapOf()
 
     /** Maps whose objects changed since the server last saved them. Persistence bookkeeping, not simulation state. */
     val dirtyWorldObjectMaps: MutableSet<Int> = linkedSetOf()
+
+    /** Persisted per-owner home interiors, keyed by owner character id. */
+    val homes: MutableMap<String, com.morgana.domain.entity.OwnedHome> = linkedMapOf()
+
+    /** Owners whose [homes] record changed since the server last saved it. Persistence bookkeeping, not simulation state. */
+    val dirtyHomeOwners: MutableSet<String> = linkedSetOf()
 
     /** Systems that react to scheduled warnings and occurrences ([ScheduleHandler]). */
     val scheduleHandlers: MutableList<ScheduleHandler> = mutableListOf()
@@ -415,7 +422,7 @@ class WorldSimulation(
         listOf(
             RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem,
             StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
-            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, NpcScheduleSystem, RelationshipSystem, WorldFlagSystem, CombatStanceSystem, GrappleSystem, BountySystem,
+            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, HousingSystem, NpcScheduleSystem, RelationshipSystem, WorldFlagSystem, CombatStanceSystem, GrappleSystem, BountySystem,
             ScriptedWarps, // before instancing: a plugin sees a warp as it was made, and its redirect is routed again
             InstancingSystem,
             ScriptedSystem, // last: the engine's own systems give their opinion before a game's Lua plugins
@@ -1313,6 +1320,13 @@ class WorldSimulation(
         }
     }
 
+    /** Puts saved home records back at boot without marking them dirty. */
+    fun loadHomes(loaded: Collection<com.morgana.domain.entity.OwnedHome>) {
+        for (home in loaded) {
+            homes[home.ownerId] = home
+        }
+    }
+
     private fun tileKey(x: Int, y: Int): Long = (x.toLong() shl 32) or (y.toLong() and 0xFFFFFFFFL)
 
     /** Cancels a one-off made with [scheduleOnce]; false if there was none. */
@@ -1574,12 +1588,36 @@ class WorldSimulation(
             players.values.filter { it.position.mapId == mapId && abs(it.position.tileX - x) <= radius && abs(it.position.tileY - y) <= radius }.forEach {
                 list.add(ScriptEntitySnapshot(isPlayer = true, id = it.id, mapId = mapId, x = it.position.tileX, y = it.position.tileY, name = it.name))
             }
-            mapNpcs[mapId]?.filter { it.isAlive(game.lifeVitalId) && abs(it.tileX - x) <= radius && abs(it.tileY - y) <= radius }?.forEach {
-                list.add(ScriptEntitySnapshot(isPlayer = false, id = it.instanceId, mapId = mapId, x = it.tileX, y = it.tileY, name = npcs[it.npcId]?.name ?: "NPC"))
+                mapNpcs[mapId]?.filter { it.isAlive(game.lifeVitalId) && abs(it.tileX - x) <= radius && abs(it.tileY - y) <= radius }?.forEach {
+                    list.add(ScriptEntitySnapshot(isPlayer = false, id = it.instanceId, mapId = mapId, x = it.tileX, y = it.tileY, name = npcs[it.npcId]?.name ?: "NPC"))
+                }
+                return list
             }
-            return list
+
+            override fun homeOf(ownerId: String): com.morgana.domain.script.ScriptHomeSnapshot? {
+                val home = homes[ownerId] ?: return null
+                val cap = game.definition.housing?.tier(home.tier)?.maxObjects ?: 0
+                return com.morgana.domain.script.ScriptHomeSnapshot(
+                    ownerId = home.ownerId,
+                    tier = home.tier,
+                    access = home.access.name,
+                    invitedIds = home.invitedIds.sorted(),
+                    objectCount = home.objects.size,
+                    maxObjects = cap
+                )
+            }
+
+            override fun homeOwnerOnMap(mapId: Int): String? = HousingSystem.homeOwnerOf(this@WorldSimulation, mapId)
+
+            override fun claimAllows(ownerId: String, targetId: String): Boolean =
+                ownerId == targetId || TerritorySystem.isAllowedByOwner(this@WorldSimulation, ownerId, targetId)
+
+            override fun weatherAt(mapId: Int): Pair<String, Float> {
+                val map = maps[mapId] ?: return "NONE" to 0f
+                val w = com.morgana.domain.game.WorldWeather.effective(map, game.definition.weather, effectiveWorldTick())
+                return w.type.name to w.intensity
+            }
         }
-    }
 
     /** Equips a learned ultimate action skill (or `0` to clear) into the character's single ultimate slot. */
     fun equipUltimateSkill(characterId: String, skillId: Int): CharacterState? {

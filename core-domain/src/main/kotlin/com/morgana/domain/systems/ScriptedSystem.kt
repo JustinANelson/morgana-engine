@@ -77,6 +77,8 @@ object ScriptedSystem :
         is ScriptEffect.GiveItem -> this.playerId == playerId
         is ScriptEffect.RemoveItem -> this.playerId == playerId
         is ScriptEffect.WarpPlayer -> this.playerId == playerId
+        is ScriptEffect.EnterHome -> this.playerId == playerId
+        is ScriptEffect.LeaveHome -> this.playerId == playerId
         is ScriptEffect.ApplyStatus -> targetPlayerId == playerId
         is ScriptEffect.RemoveStatus -> targetPlayerId == playerId
         is ScriptEffect.AwardExperience -> this.playerId == playerId

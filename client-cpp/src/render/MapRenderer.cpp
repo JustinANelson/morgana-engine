@@ -1254,6 +1254,39 @@ void MapRenderer::drawElevatedCanopy(
     }
 }
 
+static void drawReadyBubbles(
+    SDL_Renderer* renderer, const world::MapDefinition& map, const RenderWorldExtras& extras,
+    std::uint64_t nowMs,
+    const std::function<void(float worldX, float worldY, float& sx, float& sy, float& k)>& toScreen
+) {
+    if (!extras.worldObjects || extras.worldObjects->empty() || !extras.objectSprites) return;
+    const float ts = static_cast<float>(std::max(1, map.tileSize));
+    const float t = static_cast<float>(nowMs) * 0.005f;
+    for (const auto& [_, wo] : *extras.worldObjects) {
+        const auto look = extras.objectSprites->lookOf(wo, extras.worldTick);
+        if (!look.ready) continue;
+        float sx = 0.0f, sy = 0.0f, k = 1.0f;
+        toScreen((static_cast<float>(wo.tileX) + 0.5f) * ts, (static_cast<float>(wo.tileY) + 0.5f) * ts, sx, sy, k);
+        if (k <= 0.1f) continue;
+        const float bob = std::sin(t + static_cast<float>(wo.tileX) * 0.7f + static_cast<float>(wo.tileY) * 1.1f) * 3.0f * std::min(k, 1.5f);
+        const float radius = std::clamp(8.5f * k, 5.5f, 15.0f);
+        const float bx = sx;
+        const float by = sy - 20.0f * k + bob;
+        // Soft drop shadow + glossy golden harvest bubble + crisp exclamation mark.
+        ui::drawDisc(renderer, bx, by + 2.0f, radius, 24, 14, 6, 95);
+        ui::drawDisc(renderer, bx, by, radius, 255, 224, 96, 238);
+        ui::drawRing(renderer, bx, by, radius, std::max(1.2f, radius * 0.18f), 255, 250, 220, 245);
+        const float barW = std::max(2.0f, radius * 0.28f);
+        const float barH = std::max(3.5f, radius * 0.62f);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 96, 56, 12, 245);
+        SDL_FRect stem{bx - barW * 0.5f, by - barH * 0.72f, barW, barH};
+        SDL_RenderFillRect(renderer, &stem);
+        SDL_FRect dot{bx - barW * 0.5f, by + barH * 0.42f, barW, barW};
+        SDL_RenderFillRect(renderer, &dot);
+    }
+}
+
 void MapRenderer::drawFloatingTexts(
     SDL_Renderer* renderer, const world::MapDefinition& map, const world::SpriteProfile& spriteProfile,
     const RenderWorldExtras& extras,
@@ -1921,6 +1954,12 @@ void MapRenderer::render(
         proj.project(fx, fy, sx, sy);
         k = proj.scaleAt(fx, fy) * pScale;
     });
+    drawReadyBubbles(renderer, map, extras, nowMs, [&](float wx, float wy, float& sx, float& sy, float& k) {
+        const float fx = (wx - pCamX) * pScale;
+        const float fy = (wy - pCamY) * pScale;
+        proj.project(fx, fy, sx, sy);
+        k = proj.scaleAt(fx, fy) * pScale;
+    });
     if (extras.questGuides && !extras.questGuides->empty()) {
         const float playerPx = extras.hasFocusEntity ? (extras.focusTileX + 0.5f) * ts : (camCenterTileX + 0.5f) * ts;
         const float playerPy = extras.hasFocusEntity ? (extras.focusTileY + 0.5f) * ts : (camCenterTileY + 0.5f) * ts;
@@ -1945,6 +1984,20 @@ bool MapRenderer::tiltedScreenToWorld(float sx, float sy, float& worldX, float& 
     worldX = fx / lastScale_ + lastCamX_;
     worldY = fy / lastScale_ + lastCamY_;
     return true;
+}
+
+bool MapRenderer::worldToScreen(float worldX, float worldY, float& outSx, float& outSy, float& outScale) const {
+    if (lastTilted_) {
+        const float fx = (worldX - lastCamX_) * lastScale_;
+        const float fy = (worldY - lastCamY_) * lastScale_;
+        lastProj_.project(fx, fy, outSx, outSy);
+        outScale = lastProj_.scaleAt(fx, fy) * lastScale_;
+        return outScale > 0.05f;
+    }
+    outSx = (worldX - lastFlatCamX_) * lastFlatScale_;
+    outSy = (worldY - lastFlatCamY_) * lastFlatScale_;
+    outScale = lastFlatScale_;
+    return outScale > 0.05f;
 }
 
 SDL_Texture* MapRenderer::ensureTarget(SDL_Renderer* renderer, SDL_Texture*& tex, int w, int h) {
@@ -2351,6 +2404,11 @@ void MapRenderer::renderFlat(
     }
     camX = core::WorldZoom::snap(camX, scale);
     camY = core::WorldZoom::snap(camY, scale);
+    if (!proj) {
+        lastFlatCamX_ = camX;
+        lastFlatCamY_ = camY;
+        lastFlatScale_ = scale;
+    }
     if (outCamX) *outCamX = camX;
     if (outCamY) *outCamY = camY;
 
@@ -2632,11 +2690,18 @@ void MapRenderer::renderFlat(
             bool drawn = false;
             if (extras.objectSprites) {
                 const auto look = extras.objectSprites->lookOf(wo, extras.worldTick);
-                const SDL_FRect dst{wx, wy, wsz, wsz};
+                const SDL_FRect baseDst{wx, wy, wsz, wsz};
                 for (size_t li = 0; li < look.layers.size(); ++li) {
                     SDL_FRect src{};
                     SDL_Texture* tex = tileSource(look.layers[li], ts, nowMs, src);
                     if (!tex) continue;
+                    SDL_FRect dst = baseDst;
+                    if (li > 0 && !extras.reducedMotion) {
+                        const float amp = (look.ready ? 1.5f : 1.15f) * scale;
+                        dst.x += std::sin(static_cast<float>(nowMs) * 0.0028f +
+                                          static_cast<float>(wo.tileX) * 0.9f +
+                                          static_cast<float>(wo.tileY) * 0.6f) * amp;
+                    }
                     const bool tint = li == 0 && look.watered;
                     if (tint) SDL_SetTextureColorMod(tex, 150, 128, 112);
                     SDL_RenderTexture(renderer, tex, &src, &dst);
@@ -2654,6 +2719,37 @@ void MapRenderer::renderFlat(
                 drawMapText(renderer, extras.font, wx + 6.0f, wy + 8.0f, wo.kind.substr(0, 4), 240, 230, 210, 255);
             }
         }
+    }
+
+    // Ground target tile highlight (warps cleanly with the ground plane under flat and tilted+yawed cameras).
+    if (extras.showTileCursor && extras.cursorTileX >= x0 && extras.cursorTileX <= x1 &&
+        extras.cursorTileY >= y0 && extras.cursorTileY <= y1) {
+        const float cx = std::round((static_cast<float>(extras.cursorTileX) * ts - camX) * scale);
+        const float cy = std::round((static_cast<float>(extras.cursorTileY) * ts - camY) * scale);
+        const float csz = ts * scale;
+        const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(nowMs) * 0.0065f);
+        Uint8 cr = 74, cg = 222, cb = 128; // 0 = ready to till/plant (green)
+        if (extras.cursorTone == 1) { cr = 96; cg = 165; cb = 250; }      // needs water (blue)
+        else if (extras.cursorTone == 2) { cr = 250; cg = 204; cb = 21; } // ready / interactable (gold)
+        else if (extras.cursorTone == 3) { cr = 248; cg = 113; cb = 113; }// blocked (coral)
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        const SDL_FRect fill{cx + 1.0f, cy + 1.0f, std::max(1.0f, csz - 2.0f), std::max(1.0f, csz - 2.0f)};
+        SDL_SetRenderDrawColor(renderer, cr, cg, cb, static_cast<Uint8>(38.0f + 26.0f * pulse));
+        SDL_RenderFillRect(renderer, &fill);
+        SDL_SetRenderDrawColor(renderer, cr, cg, cb, static_cast<Uint8>(195.0f + 50.0f * pulse));
+        SDL_RenderRect(renderer, &fill);
+        const SDL_FRect inner{cx + 2.0f, cy + 2.0f, std::max(1.0f, csz - 4.0f), std::max(1.0f, csz - 4.0f)};
+        SDL_RenderRect(renderer, &inner);
+        const float bl = std::max(4.0f, csz * 0.24f);
+        SDL_SetRenderDrawColor(renderer, 255, 252, 235, 235);
+        SDL_RenderLine(renderer, cx + 1.0f, cy + 1.0f, cx + bl, cy + 1.0f);
+        SDL_RenderLine(renderer, cx + 1.0f, cy + 1.0f, cx + 1.0f, cy + bl);
+        SDL_RenderLine(renderer, cx + csz - bl, cy + 1.0f, cx + csz - 1.0f, cy + 1.0f);
+        SDL_RenderLine(renderer, cx + csz - 1.0f, cy + 1.0f, cx + csz - 1.0f, cy + bl);
+        SDL_RenderLine(renderer, cx + 1.0f, cy + csz - 1.0f, cx + bl, cy + csz - 1.0f);
+        SDL_RenderLine(renderer, cx + 1.0f, cy + csz - bl, cx + 1.0f, cy + csz - 1.0f);
+        SDL_RenderLine(renderer, cx + csz - bl, cy + csz - 1.0f, cx + csz - 1.0f, cy + csz - 1.0f);
+        SDL_RenderLine(renderer, cx + csz - 1.0f, cy + csz - bl, cx + csz - 1.0f, cy + csz - 1.0f);
     }
 
     } // ground stage
@@ -4033,6 +4129,11 @@ void MapRenderer::renderFlat(
     // Floating combat / XP text (arcing hop + scale pop + crisp outline). Tilted: drawn upright by render().
     if (standingMap_ == nullptr) {
         drawFloatingTexts(renderer, map, spriteProfile, extras, [&](float wx, float wy, float& sx, float& sy, float& k) {
+            sx = (wx - camX) * scale;
+            sy = (wy - camY) * scale;
+            k = scale;
+        });
+        drawReadyBubbles(renderer, map, extras, nowMs, [&](float wx, float wy, float& sx, float& sy, float& k) {
             sx = (wx - camX) * scale;
             sy = (wy - camY) * scale;
             k = scale;

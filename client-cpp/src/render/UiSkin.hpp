@@ -4,7 +4,7 @@
 
 namespace morgana::render::ui {
 
-enum class SkinMode { Classic, Terminal };
+enum class SkinMode { Classic, Terminal, Cozy };
 void setSkinMode(SkinMode mode);
 SkinMode skinMode();
 

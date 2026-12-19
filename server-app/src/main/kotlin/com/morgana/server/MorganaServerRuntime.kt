@@ -109,7 +109,9 @@ class MorganaServerRuntime private constructor(
             /** Accept one-time login tickets minted by the `dev-ticket` tool (for automation); off by default, see [DevTickets]. */
             devLogin: Boolean = DevTickets.enabledByEnvironment(),
             /** Turns the admin API on at this port (loopback) even when `server.json` does not; see [AdminHttpServer]. */
-            adminPort: Int? = null
+            adminPort: Int? = null,
+            /** When false, the caller (e.g. the dedicated-server supervisor) owns [AdminHttpServer] so it stays alive across restarts. */
+            startAdminServer: Boolean = true
         ): MorganaServerRuntime {
             val effectiveGameDir = gameDir ?: resolveDefaultGameDir(dataDir)
             // Resolve TLS first: a broken certificate setup must stop startup, never fall back to plain text.
@@ -128,7 +130,7 @@ class MorganaServerRuntime private constructor(
             val plugins = pluginsDir?.let { PluginManager(it, coordinator.hookRegistry, flags = { coordinator.simulation.modules }, messenger = coordinator::messagePlayer, ui = coordinator.pluginUi) }
             coordinator.plugins = plugins
             plugins?.loadAll()
-            val adminConfig = serverConfig.admin?.takeIf { it.enabled } ?: adminPort?.let { com.morgana.persistence.AdminConfig(enabled = true, port = it) }
+            val adminConfig = if (!startAdminServer) null else (serverConfig.admin?.takeIf { it.enabled } ?: adminPort?.let { com.morgana.persistence.AdminConfig(enabled = true, port = it) })
             val admin = adminConfig?.let { a ->
                 AdminHttpServer(AdminApi(CoordinatorAdminBackend(coordinator), AdminToken.loadOrCreate(dataDir)), a.bindAddress, a.port).also { it.start() }
             }

@@ -309,6 +309,26 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
         is ScriptEffect.HealObject -> healWorldObject(effect.id, effect.amount, out)
         is ScriptEffect.SetObjectData -> setWorldObjectData(effect.id, effect.data, out)
         is ScriptEffect.WaterSoil -> waterSoil(effect.mapId, effect.x, effect.y, effect.ticks, out)
+        is ScriptEffect.EnsureHome -> com.morgana.domain.systems.HousingSystem.ensureHome(this, effect.ownerId, effect.tier)
+        is ScriptEffect.EnterHome -> {
+            val p = players[effect.playerId] ?: return emptyList()
+            val (ok, reason) = com.morgana.domain.systems.HousingSystem.enterHome(this, p, effect.ownerId, out)
+            if (!ok && reason != null) out.add(tellPlayer(p, reason, "WARNING"))
+        }
+        is ScriptEffect.LeaveHome -> {
+            val p = players[effect.playerId] ?: return emptyList()
+            com.morgana.domain.systems.HousingSystem.leaveHome(this, p, out)
+        }
+        is ScriptEffect.SetHomeAccess -> {
+            val policy = runCatching { com.morgana.domain.entity.HomeAccessPolicy.valueOf(effect.policy.uppercase()) }.getOrNull() ?: return emptyList()
+            com.morgana.domain.systems.HousingSystem.setAccess(this, effect.ownerId, policy, out)
+        }
+        is ScriptEffect.InviteToHome -> com.morgana.domain.systems.HousingSystem.invite(this, effect.ownerId, effect.targetId)
+        is ScriptEffect.UninviteFromHome -> com.morgana.domain.systems.HousingSystem.uninvite(this, effect.ownerId, effect.targetId, out)
+        is ScriptEffect.UpgradeHome -> {
+            val (ok, reason) = com.morgana.domain.systems.HousingSystem.upgradeHome(this, effect.ownerId, effect.newTier, out)
+            if (!ok && reason != null) players[effect.ownerId]?.let { out.add(tellPlayer(it, reason, "WARNING")) }
+        }
         is ScriptEffect.SetTileLayer -> {
             val cell = maps[effect.mapId]?.getCell(effect.x, effect.y) ?: return emptyList()
             val layers = if (effect.placement == null) cell.layers - effect.layer else cell.layers + (effect.layer to effect.placement)

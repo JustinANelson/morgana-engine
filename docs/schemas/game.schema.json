@@ -465,6 +465,16 @@
                         }
                     ]
                 },
+                "housing": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.HousingDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "npcSchedules": {
                     "anyOf": [
                         {
@@ -1018,6 +1028,12 @@
                 },
                 "camera": {
                     "type": "string"
+                },
+                "cameraYawDeg": {
+                    "type": "number"
+                },
+                "cameraLock": {
+                    "type": "boolean"
                 },
                 "mapTransition": {
                     "type": "string"
@@ -3207,6 +3223,67 @@
             "required": [],
             "additionalProperties": false
         },
+        "com.morgana.domain.game.HousingDefinition": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "defaultAccess": {
+                    "type": "string",
+                    "enum": [
+                        "OWNER_ONLY",
+                        "FRIENDS",
+                        "PUBLIC"
+                    ]
+                },
+                "furnitureKinds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "tiers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.HousingTierDefinition"
+                    }
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.HousingTierDefinition": {
+            "type": "object",
+            "properties": {
+                "tier": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "templateMapId": {
+                    "type": "integer"
+                },
+                "entryX": {
+                    "type": "integer"
+                },
+                "entryY": {
+                    "type": "integer"
+                },
+                "maxObjects": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "tier",
+                "name",
+                "templateMapId",
+                "entryX",
+                "entryY"
+            ],
+            "additionalProperties": false
+        },
         "com.morgana.domain.game.NpcSchedulesDefinition": {
             "type": "object",
             "properties": {
@@ -3249,6 +3326,9 @@
                     "items": {
                         "type": "integer"
                     }
+                },
+                "requiresFlag": {
+                    "type": "string"
                 }
             },
             "required": [

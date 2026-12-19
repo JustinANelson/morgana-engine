@@ -161,7 +161,8 @@ class ServerGuiLogicTest {
         val backend = FakeBackend()
         var saved = 0
         var stopped = 0
-        val cmds = ServerConsoleCommands(backend, onSave = { saved++ }, onStop = { stopped++ })
+        var restarted = 0
+        val cmds = ServerConsoleCommands(backend, onSave = { saved++ }, onStop = { stopped++ }, onRestart = { restarted++ })
 
         assertTrue(cmds.execute("help").ok)
         assertTrue(cmds.execute("status").lines.any { it.contains("Tick 1234") })
@@ -188,6 +189,8 @@ class ServerGuiLogicTest {
         assertTrue(cmds.execute("characters").lines.any { it.contains("Sir Lancelot") })
         assertTrue(cmds.execute("delchar \"Sir Lancelot\"").ok)
         assertTrue(cmds.execute("kickall maintenance").ok)
+        assertTrue(cmds.execute("restart").ok)
+        assertEquals(1, restarted)
         assertTrue(cmds.execute("stop").ok)
         assertEquals(1, stopped)
 

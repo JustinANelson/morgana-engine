@@ -18,7 +18,9 @@ data class CommandOutput(
 class ServerConsoleCommands(
     private val backend: AdminBackend,
     private val onSave: () -> Unit,
-    private val onStop: () -> Unit
+    private val onStop: () -> Unit,
+    private val onRestart: (() -> Unit)? = null,
+    private val actor: String = ACTOR
 ) {
     fun execute(rawInput: String): CommandOutput {
         val tokens = tokenize(rawInput)
@@ -50,6 +52,8 @@ class ServerConsoleCommands(
                     "  delchar <name>                            Permanently delete a character",
                     "  warp <player> <mapId> <x> <y>             Move an online player",
                     "  give <player> <itemId> [amount]           Grant items to an online player",
+                    "  start                                     Start the server (when stopped)",
+                    "  restart                                   Restart the server gracefully",
                     "  stop (or shutdown)                        Stop the server gracefully"
                 )
             )
@@ -80,11 +84,11 @@ class ServerConsoleCommands(
             "broadcast", "say" -> {
                 val msg = args.joinToString(" ").trim()
                 if (msg.isEmpty()) return CommandOutput(false, listOf("Usage: $cmd <message>"))
-                val res = backend.broadcast(msg, ACTOR)
+                val res = backend.broadcast(msg, actor)
                 CommandOutput(res.ok, listOf(res.message))
             }
             "reload" -> {
-                val res = backend.reloadContent(ACTOR)
+                val res = backend.reloadContent(actor)
                 CommandOutput(res.ok, listOf(res.message))
             }
             "save" -> {
@@ -95,7 +99,7 @@ class ServerConsoleCommands(
                 if (args.isEmpty()) return CommandOutput(false, listOf("Usage: kick <player> [reason]"))
                 val target = args[0]
                 val reason = args.drop(1).joinToString(" ")
-                val res = backend.kick(target, reason, ACTOR)
+                val res = backend.kick(target, reason, actor)
                 CommandOutput(res.ok, listOf(res.message))
             }
             "kickall" -> {
@@ -160,12 +164,12 @@ class ServerConsoleCommands(
                 val duration = ModerationService.parseDuration(args[1])
                     ?: return CommandOutput(false, listOf("Invalid duration '${args[1]}'. Use e.g. 30m, 12h, 7d, or perm."))
                 val reason = args.drop(2).joinToString(" ")
-                val res = backend.sanction(SanctionKind.MUTE, target, duration, reason, ACTOR)
+                val res = backend.sanction(SanctionKind.MUTE, target, duration, reason, actor)
                 CommandOutput(res.ok, listOf(res.message))
             }
             "unmute" -> {
                 if (args.isEmpty()) return CommandOutput(false, listOf("Usage: unmute <player>"))
-                val res = backend.lift(SanctionKind.MUTE, args[0], ACTOR)
+                val res = backend.lift(SanctionKind.MUTE, args[0], actor)
                 CommandOutput(res.ok, listOf(res.message))
             }
             "ban" -> {
@@ -175,12 +179,12 @@ class ServerConsoleCommands(
                 val duration = parsedDuration ?: 0L
                 val reasonStart = if (parsedDuration != null) 2 else 1
                 val reason = args.drop(reasonStart).joinToString(" ")
-                val res = backend.sanction(SanctionKind.BAN, target, duration, reason, ACTOR)
+                val res = backend.sanction(SanctionKind.BAN, target, duration, reason, actor)
                 CommandOutput(res.ok, listOf(res.message))
             }
             "unban" -> {
                 if (args.isEmpty()) return CommandOutput(false, listOf("Usage: unban <player>"))
-                val res = backend.lift(SanctionKind.BAN, args[0], ACTOR)
+                val res = backend.lift(SanctionKind.BAN, args[0], actor)
                 CommandOutput(res.ok, listOf(res.message))
             }
             "warp" -> {
@@ -189,7 +193,7 @@ class ServerConsoleCommands(
                 val mapId = args[1].toIntOrNull() ?: return CommandOutput(false, listOf("Invalid mapId '${args[1]}'."))
                 val x = args[2].toIntOrNull() ?: return CommandOutput(false, listOf("Invalid x '${args[2]}'."))
                 val y = args[3].toIntOrNull() ?: return CommandOutput(false, listOf("Invalid y '${args[3]}'."))
-                val res = backend.warp(target, mapId, x, y, ACTOR)
+                val res = backend.warp(target, mapId, x, y, actor)
                 CommandOutput(res.ok, listOf(res.message))
             }
             "give" -> {
@@ -199,8 +203,13 @@ class ServerConsoleCommands(
                 val amount = if (args.size >= 3) {
                     args[2].toIntOrNull() ?: return CommandOutput(false, listOf("Invalid amount '${args[2]}'."))
                 } else 1
-                val res = backend.give(target, itemId, amount, ACTOR)
+                val res = backend.give(target, itemId, amount, actor)
                 CommandOutput(res.ok, listOf(res.message))
+            }
+            "restart" -> {
+                val restart = onRestart ?: return CommandOutput(false, listOf("Restart is not configured."))
+                restart()
+                CommandOutput(true, listOf("Restarting server..."))
             }
             "stop", "shutdown" -> {
                 onStop()

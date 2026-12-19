@@ -88,6 +88,19 @@ object TerritorySystem : WorldObjectGate, com.morgana.domain.sim.TileWorkGate, c
 
     private fun allowed(claim: WorldObject): Set<String> = claim.data[KEY_ALLOW]?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty()
 
+    /** Whether [characterId] is in `/claim allow` for any claim owned by [ownerId]. */
+    fun isAllowedByOwner(sim: WorldSimulation, ownerId: String, characterId: String): Boolean {
+        val kinds = sim.game.definition.territory?.claimKinds?.map { it.kind } ?: return false
+        for (mapId in sim.worldObjects.keys) {
+            for (kind in kinds) {
+                for (claim in sim.worldObjectsOfKind(mapId, kind)) {
+                    if (claim.ownerCharacterId == ownerId && characterId in allowed(claim)) return true
+                }
+            }
+        }
+        return false
+    }
+
     /** True while an attack window is open on [claim]. */
     fun isWindowOpen(claim: WorldObject): Boolean = claim.data[KEY_WINDOW] == OPEN
 

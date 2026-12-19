@@ -55,6 +55,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Farming (soil and crops)](/systems/farming.md) - Till the ground, sow, water and harvest: soil is a world object, a crop lives in its data, and growth is derived from the tick so crops grow while nobody is near.
 * [Friends List](/systems/friends.md) - A per-character friends list with online and offline notices: FriendRules, the friends module, packets and the Friends window.
 * [Guilds](/systems/guilds.md) - Guild ranks, invitations, kicks and succession: GuildRules, the coordinator flow, the roster packet and the Guild window.
+* [Housing (Persisted Home Interiors)](/systems/housing.md) - Per-owner persisted interior instances with upgrade tiers, visitor access policies, and indoor furniture.
 * [Ignore List](/systems/ignore.md) - A per-character ignore list that hides chat, whispers, mail and invitations from chosen players: IgnoreRules, the ignore module, commands and the window.
 * [Instanced Maps](/systems/instancing.md) - How maps marked instanced become private per-party copies: entering, sharing, rejoining, closing, limits, and what counts as content.
 * [Interaction, Inventory, and Equipment](/systems/inventory_interaction.md) - Interact-facing, harvesting, pickup, item use, equipment, dropping, and stat allocation.

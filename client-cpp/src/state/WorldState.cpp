@@ -6,6 +6,18 @@
 
 namespace morgana::state {
 
+static void pushToast(std::deque<ToastEntry>& toasts, ToastEntry entry) {
+    for (auto& existing : toasts) {
+        if (existing.title == entry.title && existing.text == entry.text && existing.kind == entry.kind) {
+            existing.ageSec = 0.0f;
+            existing.durationSec = std::max(existing.durationSec, entry.durationSec);
+            return;
+        }
+    }
+    toasts.push_back(std::move(entry));
+    while (toasts.size() > 3) toasts.pop_front();
+}
+
 static float posToTileX(const protocol::WorldPosition& p) {
     return p.subPixel ? (p.pixelX / 32.0f) : static_cast<float>(p.tileX);
 }
@@ -432,8 +444,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                     return true;
                 };
                 if (isItemLootText(msg.text)) {
-                    toasts.push_back(ToastEntry{"Loot", msg.text, "loot", 0.0f, 3.2f});
-                    while (toasts.size() > 3) toasts.pop_front();
+                    pushToast(toasts, ToastEntry{"Loot", msg.text, "loot", 0.0f, 3.2f});
                 } else {
                     fxSeed = fxSeed * 1664525u + 1013904223u;
                     const float drift = (static_cast<float>(fxSeed & 0xFFu) / 255.0f - 0.5f) * 0.9f;
@@ -530,14 +541,46 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 resources[std::to_string(msg.resource.tileX) + "," + std::to_string(msg.resource.tileY)] = msg.resource;
             }
         } else if constexpr (std::is_same_v<T, protocol::TipPacket>) {
-            toasts.push_back(ToastEntry{msg.title, msg.text, "TIP", 0.0f, ui::tipSeconds(msg.title, msg.text)});
-            while (toasts.size() > 3) toasts.pop_front();
+            pushToast(toasts, ToastEntry{msg.title, msg.text, "TIP", 0.0f, ui::tipSeconds(msg.title, msg.text)});
         } else if constexpr (std::is_same_v<T, protocol::WorldObjectsUpdatedPacket>) {
             if (msg.mapId == 0 || msg.mapId == activeMapId) {
+                const bool hadObjects = !worldObjects.empty();
                 for (const auto& rid : msg.removedIds) {
+                    const auto it = worldObjects.find(rid);
+                    if (hadObjects && it != worldObjects.end() && it->second.data.count("crop")) {
+                        spawnBurst(static_cast<float>(it->second.tileX) + 0.5f,
+                                   static_cast<float>(it->second.tileY) + 0.45f,
+                                   9, 250, 216, 84, 1.8f, 0.55f, 3.0f, -0.6f, true, false);
+                    }
                     worldObjects.erase(rid);
                 }
                 for (const auto& wo : msg.upserted) {
+                    const auto prevIt = worldObjects.find(wo.id);
+                    const bool isNew = prevIt == worldObjects.end();
+                    const auto newCrop = wo.data.find("crop");
+                    const auto oldCrop = isNew ? decltype(newCrop){} : prevIt->second.data.find("crop");
+                    const bool hadCrop = !isNew && oldCrop != prevIt->second.data.end() && !oldCrop->second.empty();
+                    const bool hasCrop = newCrop != wo.data.end() && !newCrop->second.empty();
+                    const auto newWater = wo.data.find("wateredUntil");
+                    const auto oldWater = isNew ? decltype(newWater){} : prevIt->second.data.find("wateredUntil");
+                    const bool waterChanged =
+                        newWater != wo.data.end() && !newWater->second.empty() &&
+                        (isNew || oldWater == prevIt->second.data.end() || oldWater->second != newWater->second);
+                    if (hadObjects) {
+                        const float cx = static_cast<float>(wo.tileX) + 0.5f;
+                        const float cy = static_cast<float>(wo.tileY) + 0.5f;
+                        if (isNew && wo.kind == "soil") {
+                            spawnBurst(cx, cy, 6, 148, 102, 62, 1.3f, 0.35f, 2.8f, 2.6f, false, false);
+                        }
+                        if (waterChanged) {
+                            spawnBurst(cx, cy - 0.05f, 7, 96, 190, 255, 1.5f, 0.38f, 2.6f, 3.0f, false, false);
+                        }
+                        if (hadCrop && !hasCrop) {
+                            spawnBurst(cx, cy - 0.05f, 9, 250, 216, 84, 1.8f, 0.55f, 3.0f, -0.6f, true, false);
+                        } else if (!hadCrop && hasCrop) {
+                            spawnBurst(cx, cy - 0.05f, 5, 110, 224, 116, 1.15f, 0.42f, 2.6f, -0.8f, false, false);
+                        }
+                    }
                     worldObjects[wo.id] = wo;
                 }
             }
@@ -781,8 +824,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 speechBubbles[msg.senderEntityId] = SpeechBubble{msg.message, nowMs + 4500};
             }
             if (!msg.notice.empty()) {
-                toasts.push_back(ToastEntry{"", msg.message, msg.notice, 0.0f, 4.0f});
-                while (toasts.size() > 3) toasts.pop_front();
+                pushToast(toasts, ToastEntry{"", msg.message, msg.notice, 0.0f, 4.0f});
             }
         } else if constexpr (std::is_same_v<T, protocol::PartyUpdatedPacket>) {
             party = msg.party;
@@ -828,8 +870,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
         } else if constexpr (std::is_same_v<T, protocol::OfflineTrainingReportPacket>) {
             offlineTrainingReport = msg;
             const std::string tMsg = msg.focusName + " Lv." + std::to_string(msg.startLevel) + "->" + std::to_string(msg.endLevel) + " (" + std::to_string(msg.minutesTrained) + "m)";
-            toasts.push_back(ToastEntry{"Offline Training", tMsg, "GOOD", 0.0f, 5.0f});
-            while (toasts.size() > 3) toasts.pop_front();
+            pushToast(toasts, ToastEntry{"Offline Training", tMsg, "GOOD", 0.0f, 5.0f});
         }
     }, pkt);
 

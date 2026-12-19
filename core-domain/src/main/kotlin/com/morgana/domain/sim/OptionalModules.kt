@@ -85,7 +85,8 @@ enum class OptionalModule(
     SCHEDULER("scheduler", "Scheduler", "Real-world-time events: weekly resets, daily bonuses, timed windows with advance warnings in chat and for Lua plugins (needs schedules in the game rules).", setOf(SystemTags.SURVIVAL, SystemTags.RPG, SystemTags.ROLEPLAY)),
     Z_LEVELS("zLevels", "Z-levels and bridges", "Walkable height layers so characters can cross both over and under bridges.", setOf(SystemTags.RPG, SystemTags.ROGUELIKE, SystemTags.ROLEPLAY)),
     GRAPPLE("grapple", "Grapple and hookshot", "Pulls characters across gaps of blocked tiles to grapple anchor tiles.", setOf(SystemTags.RPG, SystemTags.ROGUELIKE)),
-    BOUNTIES("bounties", "Player bounties", "Place and claim currency bounties on players in PvP (/bounty).", setOf(SystemTags.RPG, SystemTags.SURVIVAL));
+    BOUNTIES("bounties", "Player bounties", "Place and claim currency bounties on players in PvP (/bounty).", setOf(SystemTags.RPG, SystemTags.SURVIVAL)),
+    HOUSING("housing", "Housing", "Per-owner persisted interior instances with access policies, upgrades and furniture.", setOf(SystemTags.FARMING, SystemTags.RPG, SystemTags.ROLEPLAY), setOf("worldState", "instancing"));
 
     companion object {
         fun fromConfigKey(key: String): OptionalModule? = entries.firstOrNull { it.configKey == key }

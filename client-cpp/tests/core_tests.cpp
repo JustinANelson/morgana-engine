@@ -1744,6 +1744,75 @@ static void testCombatJuiceFeedback() {
     assert(ws.particles.empty());
 }
 
+static void testWorldObjectFarmParticles() {
+    state::WorldState ws;
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_map_snapshot",
+        "mapRefs": [{"id": 1, "revision": 1}],
+        "serverTick": 100,
+        "players": [],
+        "npcs": []
+    })"), 0);
+
+    // Initial load into an empty worldObjects map should not emit particles.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s0", "kind": "soil", "mapId": 1, "tileX": 2, "tileY": 2, "data": {}}]
+    })"), 10);
+    assert(ws.particles.empty());
+
+    // Tilling a new soil plot emits brown dust.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s1", "kind": "soil", "mapId": 1, "tileX": 3, "tileY": 2, "data": {}}]
+    })"), 20);
+    assert(ws.particles.size() == 6);
+    ws.particles.clear();
+
+    // Watering emits sky-blue droplets.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s1", "kind": "soil", "mapId": 1, "tileX": 3, "tileY": 2, "data": {"wateredUntil": "500"}}]
+    })"), 30);
+    assert(ws.particles.size() == 7);
+    ws.particles.clear();
+
+    // Planting a crop emits green sprouts.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s1", "kind": "soil", "mapId": 1, "tileX": 3, "tileY": 2, "data": {"wateredUntil": "500", "crop": "parsnip"}}]
+    })"), 40);
+    assert(ws.particles.size() == 5);
+    ws.particles.clear();
+
+    // Harvesting (clearing crop) emits gold sparkles.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s1", "kind": "soil", "mapId": 1, "tileX": 3, "tileY": 2, "data": {"wateredUntil": "500"}}]
+    })"), 50);
+    assert(ws.particles.size() == 9);
+    ws.particles.clear();
+
+    // Removing a planted crop object also emits gold sparkles.
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "upserted": [{"id": "s1", "kind": "soil", "mapId": 1, "tileX": 3, "tileY": 2, "data": {"crop": "parsnip"}}]
+    })"), 60);
+    ws.particles.clear();
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_world_objects",
+        "mapId": 1,
+        "removedIds": ["s1"]
+    })"), 70);
+    assert(ws.particles.size() == 9);
+}
+
 static void testGamepadProfile() {
     const auto xbox = core::glyphLabelsFor(core::GlyphFamily::XBOX);
     const auto ps = core::glyphLabelsFor(core::GlyphFamily::PLAYSTATION);
@@ -2588,7 +2657,9 @@ static void testWorldObjectSprites() {
     assert(world::WorldObjectSprites::lookIdAt(jar.data, 499) == "working");
     assert(world::WorldObjectSprites::lookIdAt(jar.data, 500) == "ready");
     assert(lookSprites.lookOf(jar, 100).layers.at(0).srcTileX == 1);
+    assert(!lookSprites.lookOf(jar, 100).ready && "working look is not ready");
     assert(lookSprites.lookOf(jar, 900).layers.at(0).srcTileX == 2 && "switches on time with no packet");
+    assert(lookSprites.lookOf(jar, 900).ready && "ready look sets ready flag for floating bubble");
     jar.data["lookAt"] = "900:hidden, 300:ready,bad,:x";
     assert(world::WorldObjectSprites::lookIdAt(jar.data, 400) == "ready" && "entries need not be in order; malformed ones are skipped");
     assert(lookSprites.lookOf(jar, 950).layers.empty() && "a look with no sprite draws the box");
@@ -2612,6 +2683,28 @@ static void testWorldObjectSprites() {
     post.data["level"] = "9";
     assert(sprites.claimRadiusOf(post) == 7);
     assert(sprites.claimRadiusOf(soil) == 0);
+
+    // UI metadata: cozy skin, cameraYawDeg, and cameraLock.
+    const auto cozyMeta = world::parseGameMetadata(nlohmann::json::parse(R"({
+        "name": "Cozy Test",
+        "ui": {"skin": "cozy", "camera": "tilted", "cameraYawDeg": 30, "cameraLock": true}
+    })"));
+    assert(cozyMeta.uiSkin == "cozy");
+    assert(cozyMeta.defaultCameraTilt == 1);
+    assert(std::abs(cozyMeta.defaultCameraYawRad - (30.0f * 0.017453292519943295f)) < 0.001f);
+    assert(cozyMeta.cameraLock);
+
+    // Toast deduplication: identical repeated notices refresh instead of stacking.
+    state::WorldState ws;
+    protocol::ChatBroadcastPacket notice;
+    notice.channel = "SYSTEM";
+    notice.message = "Out of season.";
+    notice.notice = "WARNING";
+    ws.apply(notice, 0);
+    ws.stepInterpolation(1.5f);
+    ws.apply(notice, 1500);
+    assert(ws.toasts.size() == 1 && "duplicate toast must not stack");
+    assert(ws.toasts.front().ageSec == 0.0f && "duplicate toast refreshes age");
 
     world::ServerTickEstimate est;
     assert(est.at(1000) == 0);
@@ -2926,6 +3019,7 @@ int main() {
     testTrevenaDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();
+    testWorldObjectFarmParticles();
     testGamepadProfile();
     testClientSettingsRoundTrip();
     testMapLightsParsing();
