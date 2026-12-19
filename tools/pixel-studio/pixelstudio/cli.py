@@ -44,6 +44,9 @@ def _out(obj, human=False):
     if human and isinstance(obj, dict) and obj.get("kind") == "turnaround":
         print(f"{obj['ref']}: turnaround, engine sheet {obj['engine_sheet']}")
         print(f"  preview {obj['sheet']}")
+        f = obj.get("facing") or {}
+        print(f"  side view faced {f.get('faced')} ({f.get('how')}, lean {f.get('lean')})"
+              + (": mirrored to face right" if f.get("mirrored") else ""))
         for step, s in obj["steps"].items():
             best = s["candidates"][0]
             print(f"  {step:11s} chosen {s['chosen']} total {best['total']} identity {best.get('identity')} "
@@ -258,6 +261,7 @@ def main(argv=None):
     tu.add_argument("--style", help="the closing style sentence (outline, shading, palette)")
     tu.add_argument("--anchor-right", action="store_true", help="the anchor's right half is the right-facing view")
     tu.add_argument("--no-walk", action="store_true")
+    tu.add_argument("--right-faces", choices=["left", "right"], help="which way the side view faces, if detection is wrong")
     tu.add_argument("--actions", help="comma list of attack,cast,harvest,hurt,pickup,jump; \"none\"; default: every one the game's stateFrames uses")
     tu.add_argument("--n", type=int, default=8)
     tu.add_argument("--seed", type=int)
@@ -360,7 +364,7 @@ def main(argv=None):
     if a.cmd == "turnaround":
         look = a.look or (Path(a.look_file).read_text(encoding="utf-8") if a.look_file else None)
         req = {"name": a.name, "anchor": a.anchor, "subject": a.subject, "look": look, "style": a.style,
-               "anchor_right": "right" if a.anchor_right else None, "walk": not a.no_walk,
+               "anchor_right": "right" if a.anchor_right else None, "right_faces": a.right_faces, "walk": not a.no_walk,
                "actions": None if not a.actions else ([] if a.actions == "none" else a.actions.split(",")), "n": a.n, "seed": a.seed,
                "palette": a.palette, "game": a.game, "cell": list(_size(a.cell)) if a.cell else None}
         return _out(_execute({k: v for k, v in req.items() if v is not None}, a, "turnaround"), a.human)

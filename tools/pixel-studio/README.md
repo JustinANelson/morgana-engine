@@ -77,11 +77,14 @@ side". The model copies hair, clothes, colours, height and feet from its neighbo
 3. It draws the back (and side) views beside the front view, and walk strides by redrawing only the legs of each idle
    frame (the kept upper body stops the model turning walkers side-on). Candidates are ranked by the usual checks
    plus colour identity, height and feet against the anchor; strides are put on the idle frame's exact colours.
-   Left is the mirror of right.
+   Left is the mirror of right. The side view is checked for which way it faces (the lightest part of the head is
+   usually the face) and mirrored to face right if needed; the result reports it, and `--right-faces left|right`
+   overrides the check for light hair or helmets.
 4. Actions (attack, cast, harvest, hurt, pickup) redraw each idle frame from the shoulders down (from the feet up
    for pickup) with the pose in the caption, and pick two different key frames per direction. From behind, only the
    space around the body and the feet are redrawn, so the cape stays and the weapon or spell appears beside it
-   (otherwise the model turns the figure to face the camera). Jump lifts the idle frame along an arc. By default
+   (otherwise the model turns the figure to face the camera); side-view casts do the same, so the spell appears in
+   front of a figure that stays in profile. Jump lifts the idle frame along an arc. By default
    every state the game's `stateFrames` uses is drawn; `--actions attack,cast` or `none` chooses; `ride` stays idle.
 5. Out come `sheet_engine.png` in the game's `sprites` layout (rows down, left, right, up; columns per
    `stateFrames`; any state not drawn is filled with idle frames and reported as a placeholder), a 4x preview,
@@ -117,7 +120,7 @@ running daemon, the drawing commands load the model in-process (about a minute).
 * **Experimental: `upscale`** (2-4x, up to 256 px): enlarge, then redraw in overlapping 64 x 64 windows on the
   source's palette. It adds texture at the new size but also stray marks; review it closely. For width, prefer
   `extend`.
-* **Weaker:** side-view casts lean toward the camera; weapons and spells are cut at the cell's width; action
+* **Weaker:** weapons and spells are cut at the cell's width (a game choice: wider cells keep more); action
   timing is two key frames, not in-betweens. Review the sheet and repaint frames in Aseprite where needed.
 * **Not yet:** figures taller than 64 px, and `ride`.
   Busy textures (grass) need `--colours 4-6` to read cleanly; regular grids (brick) may lose alignment at the seam.

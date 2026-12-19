@@ -342,6 +342,25 @@ class TurnaroundTests(unittest.TestCase):
                 turnaround.turnaround_run(eng, {"name": "k", "anchor": str(src), "subject": "x", "look": LOOK,
                                                 "actions": ["dance"]}, Path(tmp))
 
+    def test_side_view_facing_is_detected_and_turned_to_face_right(self):
+        from pixelstudio import turnaround
+        fig = np.zeros((64, 32, 4), np.uint8)
+        fig[10:60, 8:24] = (60, 40, 30, 255)           # dark hair and body
+        fig[14:22, 8:13] = (240, 200, 170, 255)         # a light face on the left: faces left
+        self.assertLess(turnaround.facing_lean(fig), -turnaround.FACING_MIN)
+        turned, info = turnaround.face_right(fig)
+        self.assertTrue(info["mirrored"])
+        self.assertGreater(turnaround.facing_lean(turned), turnaround.FACING_MIN)
+        same, info = turnaround.face_right(fig, "right")
+        self.assertFalse(info["mirrored"])
+        self.assertEqual(info["how"], "given")
+        front = np.zeros((64, 32, 4), np.uint8)
+        front[10:60, 8:24] = (60, 40, 30, 255)
+        front[14:22, 12:20] = (240, 200, 170, 255)      # face in the middle: unclear, kept
+        _, info = turnaround.face_right(front)
+        self.assertFalse(info["mirrored"])
+        self.assertTrue(info["how"].startswith("unclear"))
+
     def test_back_view_actions_keep_the_body_and_redraw_around_it(self):
         from pixelstudio import turnaround
         ref = np.zeros((64, 32, 4), np.uint8)

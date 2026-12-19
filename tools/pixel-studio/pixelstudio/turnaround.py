@@ -51,6 +51,8 @@ ACTION_WAIST = {"attack": 0.3, "cast": 0.3, "harvest": 0.3, "hurt": 0.2, "pickup
 # frames per action: I = the idle frame, A and B = two different drawn poses; cycled to the game's frame count
 ACTION_PATTERN = {"attack": "IABB", "cast": "IABA", "harvest": "IABA", "hurt": "AI", "pickup": "ABA"}
 BACK_WAIST = 0.8    # from behind, actions keep the back and cape and add the weapon or effect around them
+# (view, action) -> (waist, around): poses where the model turns the figure if the body is redrawn keep it instead
+KEEP_BODY = {("right", "cast"): (0.55, True)}
 FREE_HEIGHT = {"pickup", "hurt"}     # crouching and flinching change the height on purpose
 JUMP_HEIGHT = 8                       # px at the top of a jump arc
 VIEW_NAMES = {"front": "a front view", "back": "a back view", "right": "a side view"}
@@ -219,6 +221,49 @@ def _two_distinct(results: list[tuple[np.ndarray, dict]]) -> tuple[np.ndarray, n
     return first[0], second[0], [first[1]["index"], second[1]["index"]]
 
 
+FACING_MIN = 0.03    # head lean (share of the figure's width) below which the facing is unclear
+
+
+def facing_lean(fig: np.ndarray) -> float:
+    """Which way a side view faces: the centroid of the brightest fifth of the head's pixels (usually the face) against
+    the head's middle, as a share of the figure's width. Positive = faces right. Near 0 for front and back views, and
+    unreliable where the hair or helmet is lighter than the face (use `right_faces` then)."""
+    b = ops.bbox(fig)
+    if b is None:
+        return 0.0
+    x0, y0, x1, y1 = b
+    head = fig[y0:y0 + max(6, (y1 - y0) * 3 // 10), x0:x1].astype(int)
+    op = head[..., 3] >= 128
+    ys, xs = np.nonzero(op)
+    if len(xs) < 6:
+        return 0.0
+    lum = (head[..., :3] @ np.array([299, 587, 114]))[op]
+    bright = lum > np.percentile(lum, 80)
+    if not bright.any():          # the face is under a fifth of the head: take the brightest colour
+        bright = lum == lum.max()
+    return float((xs[bright].mean() - (xs.min() + xs.max()) / 2) / max(1, x1 - x0))
+
+
+def face_right(fig: np.ndarray, override: Optional[str] = None) -> tuple[np.ndarray, dict]:
+    """The side view turned to face right (mirrored when it faces left). Returns it and what was decided."""
+    lean = facing_lean(fig)
+    if override in ("left", "right"):
+        faces, how = override, "given"
+    elif abs(lean) >= FACING_MIN:
+        faces, how = ("right" if lean > 0 else "left"), "detected"
+    else:
+        faces, how = "right", "unclear: assumed right; pass right_faces if the left and right rows are swapped"
+    info = {"lean": round(lean, 3), "faced": faces, "how": how, "mirrored": faces == "left"}
+    return (fig[:, ::-1].copy() if faces == "left" else fig), info
+
+
+def mask_mode(view: str, act: str) -> tuple[float, bool]:
+    """(waist, around) for an action in a view: back views and KEEP_BODY poses keep the body and redraw around it."""
+    if view == "back":
+        return BACK_WAIST, True
+    return KEEP_BODY.get((view, act), (ACTION_WAIST[act], False))
+
+
 def jump_frames(idle: np.ndarray, count: int) -> list[tuple[np.ndarray, int]]:
     """A jump as the idle frame lifted along an arc: (frame, lift in px)."""
     return [(idle, int(round(JUMP_HEIGHT * np.sin(np.pi * (k + 1) / (count + 1))))) for k in range(count)]
@@ -302,7 +347,8 @@ def game_profile(game: Optional[str]) -> tuple[Optional[tuple[int, int]], Option
 def turnaround_run(engine, req: dict, root: Optional[Path] = None) -> dict:
     """req: name, anchor (a candidate ref or a 64 x 64 PNG with the front view in its left half), subject (a short
     noun phrase, e.g. "young adventurer"), look (sentences describing hair, clothes and colours), optional style,
-    anchor_right ("right" when the anchor's right half is already the right-facing side view), walk (default true),
+    anchor_right ("right" when the anchor's right half is already the side view), right_faces ("left" or "right":
+    which way that side view faces, when the detection in facing_lean cannot tell), walk (default true),
     n, seed, palette, game, cell [w, h], frames {state: count}, steps, guidance."""
     for k in ("anchor", "subject", "look"):
         if not req.get(k):
@@ -336,6 +382,7 @@ def turnaround_run(engine, req: dict, root: Optional[Path] = None) -> dict:
         views["right"] = anchor_right
     else:
         views["right"] = draw_view(engine, run, "right", front, "front", "right", front, req, seed + 100, log)[0][0]
+    views["right"], facing = face_right(views["right"], req.get("right_faces"))
     views["back"] = draw_view(engine, run, "back", front, "front", "back", front, req, seed + 200, log)[0][0]
     strides = {}
     if walk:
@@ -352,8 +399,7 @@ def turnaround_run(engine, req: dict, root: Optional[Path] = None) -> dict:
             pose = (req.get("action_poses") or {}).get(act) or ACTION_POSES[act]
             res = draw_view(engine, run, f"{v}_{act}", views[v], v, f"{v}_{act}", front, req,
                             seed + 1000 + 300 * j + 100 * i, log, pose=pose.format(vp=VIEW_PHRASE[v]),
-                            waist=BACK_WAIST if v == "back" else ACTION_WAIST[act], free_height=act in FREE_HEIGHT,
-                            around=v == "back")
+                            waist=mask_mode(v, act)[0], free_height=act in FREE_HEIGHT, around=mask_mode(v, act)[1])
             a, b, chosen = _two_distinct(res)
             log[f"{v}_{act}"]["chosen"] = chosen
             keys = {"I": views[v], "A": a, "B": b}
@@ -394,7 +440,7 @@ def turnaround_run(engine, req: dict, root: Optional[Path] = None) -> dict:
                                        "palette": palettes.to_hex(req["_palette"]) if req["_palette"] is not None
                                        else None}.items() if v is not None},
         "model": "Retro-Diffusion/rd-flow-64",
-        "steps": log, "placeholder_states": placeholders,
+        "steps": log, "facing": facing, "placeholder_states": placeholders,
         "engine_sheet": str(run / "sheet_engine.png"), "sheet": str(run / "sheet.png"), "dir": str(run),
         "candidates": [{"index": 0, "file": "sheet_engine.png"}], "best": [0],
     }
