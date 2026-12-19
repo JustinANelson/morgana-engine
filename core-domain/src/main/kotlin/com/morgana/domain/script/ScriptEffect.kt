@@ -47,6 +47,13 @@ sealed interface ScriptEffect {
     ) : ScriptEffect
 
     @Serializable
+    data class StunNpc(
+        val mapId: Int,
+        val npcInstanceId: String,
+        val durationTicks: Int
+    ) : ScriptEffect
+
+    @Serializable
     data class GiveItem(
         val playerId: String,
         val itemId: Int,

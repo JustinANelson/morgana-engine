@@ -433,6 +433,13 @@ float MapRenderer::propAlphaAt(int x, int y) const {
     return it == propFade_.end() ? 1.0f : it->second;
 }
 
+bool MapRenderer::isWideStandingProp(int x, int y) const {
+    if (x < 0 || y < 0 || x >= standing_.width || y >= standing_.height || propId_.empty()) return false;
+    const int id = propId_[static_cast<std::size_t>(y * standing_.width + x)];
+    if (id < 0 || id >= static_cast<int>(propSpanX_.size())) return false;
+    return propSpanX_[static_cast<std::size_t>(id)] >= 3;
+}
+
 float MapRenderer::surfaceLiftTiles(const world::MapDefinition& map, float fx, float fy, int zLevel) const {
     if (standingMap_ != &map) {
         return zLevel > 0 ? static_cast<float>(zLevel) * kZLevelLiftTiles : 0.0f;
@@ -983,9 +990,34 @@ void MapRenderer::drawStandingCards(
         // See-through: a prop (every card of it, its front row too) fades as a whole while it hides your character
         // (updatePropFades); a wall face fades where it covers the character's sprite.
         const bool isWallFace = (c.flags & StandingProps::kWallFace) != 0;
+        const bool isRotatedWide = (std::abs(proj.sinY) > 0.0001f || proj.cosY < 0.9999f) && !isWallFace && isWideStandingProp(c.x, c.y);
         const bool faded = isWallFace && behind && (c.y < c.anchor) &&
             (dst.x < focusR && dst.x + dst.w > focusL && dst.y < focusB && dst.y + dst.h > focusT);
         const float alpha = isWallFace ? (faded ? 0.45f : 1.0f) : propAlphaAt(c.x, c.y);
+        auto drawWorldAlignedQuad = [&](SDL_Texture* tex, const SDL_FRect& srcRect, float qAlpha) {
+            float tw = 1.0f, th = 1.0f;
+            SDL_GetTextureSize(tex, &tw, &th);
+            const bool isCanalBr = isElevatedProp && isWaterCellForProp(map, c.x, c.y);
+            const float eOff = isElevatedProp ? ((isCanalBr ? 0.32f : kZLevelLiftTiles) * ts * scale) : 0.0f;
+            const float botH = eOff + static_cast<float>(c.anchor - c.y) * ts * scale;
+            const float topH = botH + ts * scale;
+            const float fl = (c.x * ts - camX) * scale;
+            const float fr = ((c.x + 1) * ts - camX) * scale;
+            const float fb = ((c.anchor + 1) * ts - camY) * scale;
+            const float fx[4] = {fl, fr, fr, fl};
+            const float fh[4] = {topH, topH, botH, botH};
+            const float u[4] = {srcRect.x, srcRect.x + srcRect.w, srcRect.x + srcRect.w, srcRect.x};
+            const float wv[4] = {srcRect.y, srcRect.y, srcRect.y + srcRect.h, srcRect.y + srcRect.h};
+            const int qIdx[6] = {0, 1, 2, 0, 2, 3};
+            SDL_Vertex v[4]{};
+            for (int k = 0; k < 4; ++k) {
+                proj.project(fx[k], fb, v[k].position.x, v[k].position.y);
+                v[k].position.y -= fh[k] * proj.scaleAt(fx[k], fb);
+                v[k].color = SDL_FColor{1.0f, 1.0f, 1.0f, qAlpha};
+                v[k].tex_coord = SDL_FPoint{u[k] / tw, wv[k] / th};
+            }
+            SDL_RenderGeometry(renderer, tex, v, 4, qIdx, 6);
+        };
         auto drawLayers = [&](const world::MapLayer* layers, int count) {
             struct Piece { const world::TileRef* tile; SDL_Texture* tex; SDL_FRect src; };
             Piece pieces[4];
@@ -1001,6 +1033,13 @@ void MapRenderer::drawStandingCards(
             if (n == 0) return;
             const auto alphaMod = static_cast<Uint8>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
             const int tilePx = std::max(1, map.tileSize);
+            if (isRotatedWide) {
+                for (int i = 0; i < n; ++i) {
+                    drawWorldAlignedQuad(pieces[i].tex, pieces[i].src, alpha);
+                    drawTileGlow(renderer, *pieces[i].tile, pieces[i].src, dst, ts, nowMs, c.x, c.y, alpha);
+                }
+                return;
+            }
             if (alpha < 0.999f && n > 1) {
                 // Stack the layers in a tile-sized picture first, so overlapping layers do not show through each other.
                 if (!cellCompose_ || cellComposeSize_ != tilePx) {
@@ -1547,6 +1586,7 @@ void MapRenderer::render(
         // Props: standing prop cards that touch and stand on the same row (one house, one tree) fade together.
         propId_.assign(static_cast<std::size_t>(standing_.width) * static_cast<std::size_t>(standing_.height), -1);
         propIsLarge_.clear();
+        propSpanX_.clear();
         propCenterX_.clear();
         propFade_.clear();
         cellFade_.clear();
@@ -1587,6 +1627,7 @@ void MapRenderer::render(
                         }
                     }
                     propIsLarge_.push_back((maxX - minX + 1) >= 4 || (maxY - minY + 1) >= 4);
+                    propSpanX_.push_back(maxX - minX + 1);
                     propCenterX_.push_back(static_cast<float>(sumX / static_cast<double>(countX)));
                     ++nextId;
                 }

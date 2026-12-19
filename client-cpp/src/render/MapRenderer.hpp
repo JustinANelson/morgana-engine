@@ -221,6 +221,8 @@ private:
                          float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras);
     /** The current fade of the prop standing on cell ([x], [y]): 1 opaque, down to [kPropFadeAlpha]. */
     float propAlphaAt(int x, int y) const;
+    /** True if the standing prop at ([x], [y]) spans 3+ tiles horizontally (e.g. a long fence) and should stay world-aligned. */
+    bool isWideStandingProp(int x, int y) const;
     /** Vertical lift (in tiles) for an entity or focus box at continuous tile coords ([fx], [fy]) and [zLevel]. */
     float surfaceLiftTiles(const world::MapDefinition& map, float fx, float fy, int zLevel) const;
 
@@ -292,6 +294,7 @@ private:
      */
     std::vector<int> propId_;
     std::vector<bool> propIsLarge_;         // indexed by propId: true if width >= 4 or height >= 4
+    std::vector<int> propSpanX_;            // indexed by propId: horizontal tile span (maxX - minX + 1)
     std::vector<float> propCenterX_;        // mean (x + 0.5f) per propId for cohesive billboarding
     std::unordered_map<int, float> propFade_; // props now (or still) see-through: id -> alpha, 1 opaque
     std::unordered_map<int, float> cellFade_; // per-cell fade alpha for large props (key: y * width + x)

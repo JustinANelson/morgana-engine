@@ -43,7 +43,7 @@ object ScriptCapability {
         is ScriptEffect.HealPlayer, is ScriptEffect.HealNpc -> HEAL
         is ScriptEffect.GiveItem, is ScriptEffect.RemoveItem, is ScriptEffect.UpgradeGear, is ScriptEffect.GiveGift -> INVENTORY
         is ScriptEffect.WarpPlayer, is ScriptEffect.GrapplePlayer -> TELEPORT
-        is ScriptEffect.ApplyStatus, is ScriptEffect.RemoveStatus -> STATUS
+        is ScriptEffect.ApplyStatus, is ScriptEffect.RemoveStatus, is ScriptEffect.StunNpc -> STATUS
         is ScriptEffect.BroadcastMessage, is ScriptEffect.SendPlayerMessage, is ScriptEffect.SendMail, is ScriptEffect.NpcSay,
         is ScriptEffect.OpenWindow, is ScriptEffect.CloseWindow, is ScriptEffect.OpenShop -> MESSAGE
         is ScriptEffect.EmitFloatingText, is ScriptEffect.TriggerAnimation, is ScriptEffect.EmitSkillEffect -> VISUAL

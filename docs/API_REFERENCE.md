@@ -405,6 +405,7 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.damage_npc` | `(mapId, npcInstanceId, amount, [vitalId], [sourcePlayerId])` | Inflicts damage on an NPC. |
 | `world.heal_player` | `(targetId, amount, [vitalId])` | Restores vital points to a player. |
 | `world.heal_npc` | `(mapId, npcInstanceId, amount, [vitalId])` | Restores vital points to an NPC. |
+| `world.stun_npc` | `(mapId, npcInstanceId, durationTicks)` | Stuns a live NPC for `durationTicks` (clamped `1..600`). |
 | `world.give_item` | `(playerId, itemId, [amount])` | Adds item(s) to a player's inventory. |
 | `world.remove_item` | `(playerId, itemId, [amount])` | Removes item(s) from a player's inventory. |
 | `world.warp_player` | `(playerId, mapId, x, y)` | Teleports player to destination coordinate. |

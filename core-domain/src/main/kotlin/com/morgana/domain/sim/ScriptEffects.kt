@@ -6,6 +6,8 @@ import com.morgana.domain.script.ScriptEffect
 import com.morgana.domain.script.ScriptWindow
 import com.morgana.domain.spatial.Direction
 import com.morgana.domain.spatial.WorldPosition
+import com.morgana.domain.stats.ActiveStatusEffect
+import com.morgana.domain.stats.StatusEffectType
 import com.morgana.domain.stats.VitalState
 
 internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<WorldSimulationEvent> {
@@ -105,6 +107,18 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
                     colorHex = "#22C55E"
                 )
             )
+            out.add(WorldSimulationEvent.NpcUpdated(updatedNpc))
+        }
+        is ScriptEffect.StunNpc -> {
+            val list = mapNpcs[effect.mapId] ?: return emptyList()
+            val idx = list.indexOfFirst { it.instanceId == effect.npcInstanceId }
+            if (idx < 0) return emptyList()
+            val npc = list[idx]
+            if (!npc.isAlive) return emptyList()
+            val ticks = effect.durationTicks.coerceIn(1, 600)
+            val stun = ActiveStatusEffect("script-stun", StatusEffectType.STUN, "", 0, emptyMap(), ticks)
+            val updatedNpc = npc.copy(statusEffects = npc.statusEffects.filterNot { it.id == "script-stun" } + stun)
+            list[idx] = updatedNpc
             out.add(WorldSimulationEvent.NpcUpdated(updatedNpc))
         }
         is ScriptEffect.GiveItem -> {

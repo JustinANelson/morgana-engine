@@ -251,6 +251,7 @@
       }
       #menu-drawer:not(.desktop-mode) {
         top: calc(max(10px, env(safe-area-inset-top, 0px)) + 148px);
+        max-height: calc(var(--app-h, 100dvh) - 168px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
       }
       #top-bar button {
         padding: 6px 7px;

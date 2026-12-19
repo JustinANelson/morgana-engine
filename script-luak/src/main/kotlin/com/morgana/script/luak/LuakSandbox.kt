@@ -539,6 +539,16 @@ object LuakSandbox {
             }
         })
 
+        world.set("stun_npc", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val mapId = args.checkint(1)
+                val instanceId = args.checkjstring(2)
+                val durationTicks = args.checkint(3)
+                effectsOut.add(ScriptEffect.StunNpc(mapId, instanceId, durationTicks))
+                return LuaValue.NIL
+            }
+        })
+
         world.set("give_item", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 val playerId = args.checkjstring(1)

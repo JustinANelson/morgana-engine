@@ -1707,12 +1707,18 @@ struct AppContext {
         if (resolvedSkillId > 0 && !isActionSkillUnlocked(resolvedSkillId)) {
             return;
         }
-        const bool newSwing = (nowMs >= attackUntilMs || nowMs >= attackStartMs + 260ULL);
-        if (newSwing) {
-            attackStartMs = nowMs;
-            if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
+        const bool isDodge = (token == "SPACE");
+        if (isDodge && resolvedSkillId == 0) {
+            return;
         }
-        attackUntilMs = std::max(attackUntilMs, nowMs + 390);
+        if (!isDodge) {
+            const bool newSwing = (nowMs >= attackUntilMs || nowMs >= attackStartMs + 260ULL);
+            if (newSwing) {
+                attackStartMs = nowMs;
+                if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
+            }
+            attackUntilMs = std::max(attackUntilMs, nowMs + 390);
+        }
         if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
             ws.sendText(protocol::encodeClientJson(protocol::CustomActionPacket{
                 "input", computeAimParams(token, resolvedSkillId, explicitAimX, explicitAimY)
@@ -1933,15 +1939,28 @@ struct AppContext {
         }
     }
 
+    void selectFirstInventorySlotOnPage() {
+        const int base = invPage * 20;
+        const int total = static_cast<int>(worldState.inventorySlots.size());
+        for (int i = 0; i < 20 && (base + i) < total; ++i) {
+            if (worldState.inventorySlots[static_cast<std::size_t>(base + i)].has_value()) {
+                selectedInvSlot = base + i;
+                return;
+            }
+        }
+        selectedInvSlot = base;
+    }
+
     void toggleInventory() {
         if (screen != ClientScreen::IN_WORLD) return;
         inventoryOpen = !inventoryOpen;
         if (audioEngine) audioEngine->playUiClick();
-        if (!inventoryOpen) {
+        if (inventoryOpen) {
+            if (selectedInvSlot < 0) selectFirstInventorySlotOnPage();
+        } else {
             selectedInvSlot = -1;
-        hoveredInvSlot = -1;
-        invPage = 0;
             hoveredInvSlot = -1;
+            invPage = 0;
             composeTargetSlot = -1;
         }
     }
@@ -2453,8 +2472,31 @@ struct AppContext {
             case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
                 return core::GlyphFamily::NINTENDO;
             default:
-                return core::GlyphFamily::XBOX;
+                break;
         }
+        if (const char* rawName = SDL_GetGamepadName(pad)) {
+            std::string lower(rawName);
+            for (char& ch : lower) {
+                if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+            }
+            if (lower.find("dualsense") != std::string::npos ||
+                lower.find("dualshock") != std::string::npos ||
+                lower.find("ps5") != std::string::npos ||
+                lower.find("ps4") != std::string::npos ||
+                lower.find("playstation") != std::string::npos ||
+                lower.find("054c") != std::string::npos ||
+                lower.find("wireless controller") != std::string::npos) {
+                return core::GlyphFamily::PLAYSTATION;
+            }
+            if (lower.find("nintendo") != std::string::npos ||
+                lower.find("switch") != std::string::npos ||
+                lower.find("pro controller") != std::string::npos ||
+                lower.find("joy-con") != std::string::npos ||
+                lower.find("057e") != std::string::npos) {
+                return core::GlyphFamily::NINTENDO;
+            }
+        }
+        return core::GlyphFamily::XBOX;
     }
 
     void triggerRumble(Uint16 lowFreq, Uint16 highFreq, Uint32 durationMs) {
@@ -2561,8 +2603,15 @@ struct AppContext {
         }
         rows.push_back({"hdr_sys", "// SYSTEM", false, true, false, -1});
         rows.push_back({"zoom", "Zoom", true, false, false, -1});
+        const char* glyphName = gamepadMapping.glyphOverride == 1 ? "Xbox"
+            : gamepadMapping.glyphOverride == 2 ? "PS"
+            : gamepadMapping.glyphOverride == 3 ? "Switch" : "Auto";
+        rows.push_back({"glyphs", std::string("Prompts: ") + glyphName, true, false, false, -1});
         rows.push_back({"settings", "Settings", true, false, false, -1});
         rows.push_back({"controls", "Controller", true, false, false, -1});
+#ifdef __EMSCRIPTEN__
+        rows.push_back({"fullscreen", "Fullscreen", true, false, false, -1});
+#endif
         rows.push_back({"mute", (audioEngine && audioEngine->isMuted()) ? "Unmute" : "Mute", true, false, false, -1});
         rows.push_back({"logout", "Log Out", true, false, true, -1});
         return rows;
@@ -2570,7 +2619,7 @@ struct AppContext {
 
     void activateControllerMenuRow(const ui::TouchMenuRow& row) {
         if (row.isHeader || !row.enabled) return;
-        const bool keepOpen = (row.id == "zoom" || row.id == "mute");
+        const bool keepOpen = (row.id == "zoom" || row.id == "mute" || row.id == "glyphs");
         if (!keepOpen) controllerMenuOpen = false;
         if (row.id == "bag") toggleInventory();
         else if (row.id == "skills") toggleSkills();
@@ -2583,6 +2632,15 @@ struct AppContext {
         else if (row.id == "social") toggleSocial();
         else if (row.id == "market") toggleMarket();
         else if (row.id == "zoom") { zoomSetting = core::WorldZoom::nextSetting(zoomSetting); savePersistedSettings(); }
+        else if (row.id == "glyphs") {
+            gamepadMapping.glyphOverride = (gamepadMapping.glyphOverride + 1) % 4;
+            savePersistedSettings();
+        }
+#ifdef __EMSCRIPTEN__
+        else if (row.id == "fullscreen") {
+            EM_ASM({ document.getElementById('fs-btn')?.click(); });
+        }
+#endif
         else if (row.id == "settings") toggleSettings();
         else if (row.id == "controls") { controlsOpen = true; listeningAction.reset(); focusedControlRow = 0; }
         else if (row.id == "mute") toggleMute();
@@ -5999,7 +6057,7 @@ struct AppContext {
                 } else if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
                     settingsOpen = false;
                     if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) skillsOpen = true;
-                    else inventoryOpen = true;
+                    else { inventoryOpen = true; if (selectedInvSlot < 0) selectFirstInventorySlotOnPage(); }
                 }
             } else if (inventoryOpen) {
                 if (selectedInvSlot < 0) selectedInvSlot = 0;
@@ -6217,7 +6275,7 @@ struct AppContext {
                     characterOpen = false;
                 } else if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
                     characterOpen = false;
-                    if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) inventoryOpen = true;
+                    if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) { inventoryOpen = true; if (selectedInvSlot < 0) selectFirstInventorySlotOnPage(); }
                     else questsOpen = true;
                 }
             } else if (quickChatOpen) {
@@ -6423,7 +6481,7 @@ struct AppContext {
                     else if (settingsOpen) cur = 4;
                     closeActiveModal();
                     const int next = (cur + dir + 5) % 5;
-                    if (next == 0) inventoryOpen = true;
+                    if (next == 0) { inventoryOpen = true; if (selectedInvSlot < 0) selectFirstInventorySlotOnPage(); }
                     else if (next == 1) characterOpen = true;
                     else if (next == 2) questsOpen = true;
                     else if (next == 3) skillsOpen = true;
@@ -9794,7 +9852,12 @@ struct AppContext {
                 }
                 drawPanel(renderer, invSortRect, 34, 52, 82, 235);
                 SDL_SetRenderDrawColor(renderer, 220, 235, 255, 255);
-                drawScaledDebugText(renderer, invSortRect.x + 9.0f, invSortRect.y + 8.0f, 1.0f, "Sort");
+                if (gamepadActive) {
+                    const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
+                    drawScaledDebugText(renderer, invSortRect.x + 5.0f, invSortRect.y + 8.0f, 0.85f, std::string(gl.north) + ":Srt");
+                } else {
+                    drawScaledDebugText(renderer, invSortRect.x + 9.0f, invSortRect.y + 8.0f, 1.0f, "Sort");
+                }
 
                 const float gridX = invRect.x + 16.0f;
                 const float gridY = invRect.y + 40.0f;
@@ -9930,12 +9993,22 @@ struct AppContext {
                     }
                     drawPanel(renderer, invUseRect, 40, 108, 72, 245);
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                    drawScaledDebugText(renderer, invUseRect.x + 12.0f, invUseRect.y + 12.0f, 1.0f, "Use/Eq");
+                    if (gamepadActive) {
+                        const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
+                        drawScaledDebugText(renderer, invUseRect.x + 6.0f, invUseRect.y + 12.0f, 0.88f, std::string(gl.south) + ":Use");
+                    } else {
+                        drawScaledDebugText(renderer, invUseRect.x + 12.0f, invUseRect.y + 12.0f, 1.0f, "Use/Eq");
+                    }
                     if (shopOpen || bankOpen || guildBankOpen) {
                         const bool dep = (bankOpen || guildBankOpen);
                         drawPanel(renderer, invSellRect, dep ? 46 : 138, dep ? 92 : 102, dep ? 148 : 34, 245);
                         SDL_SetRenderDrawColor(renderer, 255, 248, 220, 255);
-                        drawScaledDebugText(renderer, invSellRect.x + (dep ? 10.0f : 20.0f), invSellRect.y + 12.0f, 1.0f, dep ? "Deposit" : "Sell");
+                        if (gamepadActive) {
+                            const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
+                            drawScaledDebugText(renderer, invSellRect.x + 6.0f, invSellRect.y + 12.0f, 0.86f, std::string(gl.west) + (dep ? ":Dep" : ":Sell"));
+                        } else {
+                            drawScaledDebugText(renderer, invSellRect.x + (dep ? 10.0f : 20.0f), invSellRect.y + 12.0f, 1.0f, dep ? "Deposit" : "Sell");
+                        }
                     } else {
                         const bool picking = (composeTargetSlot == selectedInvSlot);
                         drawPanel(renderer, invComposeRect, picking ? 148 : 56, picking ? 106 : 78, picking ? 34 : 134, 245);
@@ -9944,12 +10017,18 @@ struct AppContext {
                     }
                     drawPanel(renderer, invDropRect, 118, 46, 52, 245);
                     SDL_SetRenderDrawColor(renderer, 255, 235, 235, 255);
-                    drawScaledDebugText(renderer, invDropRect.x + 18.0f, invDropRect.y + 12.0f, 1.0f, "Drop");
+                    if (gamepadActive) {
+                        const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
+                        drawScaledDebugText(renderer, invDropRect.x + 6.0f, invDropRect.y + 12.0f, 0.86f, std::string(gl.west) + ":Drop");
+                    } else {
+                        drawScaledDebugText(renderer, invDropRect.x + 18.0f, invDropRect.y + 12.0f, 1.0f, "Drop");
+                    }
                 }
                 if (gamepadActive) {
                     const auto fam = effectiveGlyphFamily();
+                    const auto gl = core::glyphLabelsFor(fam);
                     const char* itModLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::ITEM_MOD), fam);
-                    const std::string hint = std::string(itModLbl) + "+Face: Pin Hotbar   " + itModLbl + "+LB/RB: Page";
+                    const std::string hint = std::string(gl.south) + ":Use " + gl.west + ":Drop " + gl.north + ":Sort " + itModLbl + "+" + gl.lb + "/" + gl.rb + ":Pg";
                     SDL_SetRenderDrawColor(renderer, 175, 205, 235, 240);
                     drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + invRect.h - 14.0f, 0.78f, hint);
                 }
@@ -13141,8 +13220,11 @@ struct AppContext {
                     drawScaledDebugText(renderer, rowR.x + 10.0f, rowR.y + 6.0f, 1.0f,
                                         std::to_string(qi + 1) + ". " + lbl);
                 }
-                SDL_SetRenderDrawColor(renderer, 165, 195, 225, 235);
-                drawScaledDebugText(renderer, qcRect.x + 14.0f, qcRect.y + qcH - 22.0f, 0.8f, "LB/RB or L/R: Switch Tab");
+                {
+                    const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
+                    SDL_SetRenderDrawColor(renderer, 165, 195, 225, 235);
+                    drawScaledDebugText(renderer, qcRect.x + 14.0f, qcRect.y + qcH - 22.0f, 0.8f, std::string(gl.lb) + "/" + gl.rb + " or L/R: Switch Tab");
+                }
             }
 
             // Controller Disconnected notice banner
@@ -13431,7 +13513,10 @@ struct AppContext {
                 drawScaledDebugText(renderer, gx + (gw - measureUiText(gSub) * 0.9f) * 0.5f, gy + 28.0f, 0.9f, gSub);
                 const auto* escBtn = findEscapeHudButton();
                 std::string btnLbl = escBtn ? escBtn->label : "Open Bag";
-                if (gamepadActive) btnLbl += " [A]";
+                if (gamepadActive) {
+                    const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
+                    btnLbl += std::string(" [") + gl.south + "]";
+                }
                 ghostReturnBtnRect = SDL_FRect{gx + (gw - 168.0f) * 0.5f, gy + 48.0f, 168.0f, 28.0f};
                 render::ui::drawFantasyPanel(renderer, ghostReturnBtnRect, 14, 52, 80, 242, false);
                 if (gamepadActive) {

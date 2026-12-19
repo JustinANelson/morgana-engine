@@ -2,6 +2,11 @@
 
 ## 2026-12-18
 
+* **Feature** - **Lua `world.stun_npc`, wide-prop world alignment, PS5/glyph picker, dodge guard, and portrait drawer fix** (`core-domain`, `script-luak`, `client-cpp`):
+  * Added `ScriptEffect.StunNpc` (`STATUS` capability) and Lua binding `world.stun_npc(map_id, instance_id, ticks)` so scripts can stagger/pause NPCs cleanly (clamped `1..600` ticks).
+  * Updated `MapRenderer` to keep wide standing props (`propSpanX_ >= 3`, e.g., long fences) rendered as world-aligned upright quads when the tilted camera rotates instead of billboarding sideways.
+  * Added PS5/DualSense and Switch controller name detection in `detectGamepadFamily`, a live **Prompts** selector (`Auto`/`Xbox`/`PS`/`Switch`) and **Fullscreen** toggle inside the Game Menu (`Start`), dynamic glyph labels in Inventory/Quick Chat/Ghost Recovery, auto-selection of the first non-empty Inventory slot on open, and proper `SPACE` dodge handling in `triggerActionToken` (no weapon-swing animation/sound or fallback basic attack when unbound).
+  * Added `max-height` on `#menu-drawer:not(.desktop-mode)` in portrait orientation (`web/index.html`) so bottom items (`Fullscreen`, `Touch`, `Log Out`) stay scrollable and tappable.
 * **Fix** - **Complete menu item visibility, cycling, and selection on controller** (`client-cpp`):
   * Made the controller **Game Menu** auto-switch to 2 columns and shrink row height when needed so zero items are ever clipped off-screen, matched `D-Pad Left/Right` jumps to the exact rendered column split, and skipped disabled/header items cleanly. Also closes the HTML `#menu-drawer` when opening via `Start`.
   * Fixed **Settings** (`settingsOpen`) so all 21 controls (`0..20`, including `SafeArea`, `Appearance`, `Camera`, `CRT`, and `Log Out`) are cycleable, selectable, and gold-highlighted.
