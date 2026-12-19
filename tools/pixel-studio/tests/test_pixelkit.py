@@ -376,6 +376,12 @@ class TurnaroundTests(unittest.TestCase):
         self.assertFalse(m[20, 12])          # the body is kept
         self.assertTrue(m[20, 2])            # the space beside it may change
         self.assertTrue(m[55, 12])           # and the feet
+        self.assertTrue(m[62, 12])           # and, for a standing pose, below them
+        _, mask = turnaround._beside(ref, legs_only=True, waist=0.8, around=True, floor=True)
+        m = np.asarray(mask)[:, 32:] >= 128
+        self.assertTrue(m[55, 12])
+        self.assertFalse(m[62, 12])          # a crouch or a seated rider never reaches below the feet
+        self.assertFalse(m[62, 2])
 
     def test_turnaround_reads_the_cell_and_frames_from_a_game(self):
         from pixelstudio import turnaround

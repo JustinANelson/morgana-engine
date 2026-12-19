@@ -47,7 +47,7 @@ shape, inpainting changes only the mask, and flat Aseprite block-outs become fin
 ## Limits
 * 64 x 64 is the model's native size. `upscale` (tiled, up to 256 px) adds texture but also stray marks: experimental.
 * Turnarounds fill every state of a 23 x 4 sheet (idle, walk, attack, cast, harvest, jump, hurt; pickup too),
-  checked in the C++ client and `art-audit` with the roguelike's 32 x 48 profile. Weapons are cut at the cell width, actions are two key frames, and `ride` is experimental (drawn only when named; odd reins, the back view loses the cape). Turnarounds are for figures up to 64 px; `tall`
+  checked in the C++ client and `art-audit` with the roguelike's 32 x 48 profile. Weapons are cut at the cell width, actions are two key frames, and `ride` is experimental (drawn only when named; odd reins in the side view). Turnarounds are for figures up to 64 px; `tall`
   draws single views up to 256 px. See roadmap G7.
 * Seamless textures: busy ones (grass) want `pick --colours 4-6`; regular grids (brick) can lose alignment across
   the seam band. Wide scenes via `extend` are full quality; `upscale` (taller and wider) stays experimental.

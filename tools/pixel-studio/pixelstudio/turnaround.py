@@ -119,8 +119,9 @@ def compare(fig: np.ndarray, ref: np.ndarray, front: np.ndarray, free_height: bo
         # a pose of a view must keep that view's colours: a back view turned to the camera shows the front's colours
         out["view_identity"] = round(identity(fig, ref), 4)
         total -= 600 * out["view_identity"]
-    total = total - (0 if free_height else 4 * abs(out["height_diff"])) \
-        - 6 * abs(out["baseline_diff"])
+    # a crouch, a fall or a seated rider may shrink, never grow: a taller pose stretched the legs past the cell
+    grow = max(0, out["height_diff"]) if free_height else abs(out["height_diff"])
+    total = total - 4 * grow - 6 * abs(out["baseline_diff"])
     out["total"] = round(float(total), 2)
     return out
 
@@ -144,12 +145,14 @@ WAIST_BY_VIEW = {"back_walk": 0.8}  # from behind a cape or coat hides the legs:
 
 
 def _beside(ref: np.ndarray, legs_only: bool = False, waist: float = WAIST,
-            around: bool = False) -> tuple[Image.Image, Image.Image]:
+            around: bool = False, floor: bool = False) -> tuple[Image.Image, Image.Image]:
     """A 64 x 64 canvas with `ref` in the left half, and the mask of the right half. With `legs_only` the right half
     starts as a copy of `ref` and only the part below the waist is redrawn: the kept upper body fixes which way the
     figure faces (asked for a walking pair, the model turns any walker side-on). With `around` the empty space around
     the figure is redrawn as well, so a weapon or a spell can appear beside a body that is kept exactly (back views,
-    where the model otherwise turns the figure to face the camera)."""
+    where the model otherwise turns the figure to face the camera). With `floor` nothing below the figure's feet is
+    redrawn: a crouch, a flinch or a seated rider stays inside the anchor's height (the model stretched seated legs
+    down past the feet, past the cell)."""
     c = np.zeros((64, 64, 4), np.uint8)
     c[:, :HALF] = ref
     m = np.zeros((64, 64), np.uint8)
@@ -160,6 +163,8 @@ def _beside(ref: np.ndarray, legs_only: bool = False, waist: float = WAIST,
         m[y:, HALF:] = 255
         if around:
             m[:, HALF:][ref[..., 3] < 128] = 255
+        if floor and b:
+            m[b[3]:, HALF:] = 0
     else:
         m[:, HALF:] = 255
     return Image.fromarray(c, "RGBA"), Image.fromarray(m, "L")
@@ -174,7 +179,8 @@ def draw_view(engine, run: Path, step: str, ref: np.ndarray, left: str, right: s
     cap = caption(req["subject"], req["look"], req.get("style") or "", left, right, pose)
     if waist is None and right.endswith("_walk"):
         waist = WAIST_BY_VIEW.get(right, WAIST)
-    src, mask = _beside(ref, legs_only=waist is not None, waist=WAIST if waist is None else waist, around=around)
+    src, mask = _beside(ref, legs_only=waist is not None, waist=WAIST if waist is None else waist, around=around,
+                        floor=free_height)
     pal = req.get("_palette")
     images, info = engine.draw(cap, n=int(req.get("n", 8)), seed=seed, transparent=True, palette=pal,
                                steps=int(req.get("steps", 16)), guidance=float(req.get("guidance", 4.0)),
@@ -264,8 +270,9 @@ def face_right(fig: np.ndarray, override: Optional[str] = None) -> tuple[np.ndar
 def mask_mode(view: str, act: str) -> tuple[float, bool]:
     """(waist, around) for an action in a view: back views and KEEP_BODY poses keep the body and redraw around it."""
     if view == "back":
-        # seated legs change the outline from behind too: redraw from the waist, keeping the back
-        return (ACTION_WAIST[act], True) if act == "ride" else (BACK_WAIST, True)
+        # the cape covers the back down to the knees: from behind every action, ride included, redraws only the legs
+        # and the space around the body (redrawing from the waist lost the cape)
+        return BACK_WAIST, True
     return KEEP_BODY.get((view, act), (ACTION_WAIST[act], False))
 
 
