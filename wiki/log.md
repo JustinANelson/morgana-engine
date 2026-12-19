@@ -2,6 +2,9 @@
 
 ## 2026-12-18
 
+* **Improve** - **On-screen controller cheat sheet & full plugin-window gamepad navigation** (`client-cpp`):
+  * Added an auto-shown translucent **Controller Guide** cheat sheet overlay (toggleable with `LT+Start` or `RT+Start`) using the active controller's glyph family and live `LT+D-Pad` HUD button labels.
+  * Added complete D-Pad / `LB`/`RB` / `South` / `West` / `East`/`Start` navigation, auto-scrolling, and gold focus borders for custom 3-column gate windows (word list, quick rows, footer buttons, `LB`/`RB` part tabs, `West` quick-open), forge windows (gear rows, upgrade types, footer buttons), and generic plugin windows (tappable rows + buttons, `LB`/`RB` scroll).
 * **Improve** - **Gamepad support for plugin windows, custom HUD buttons, and right-stick camera** (`client-cpp`):
   * Added D-Pad/South/East/Start navigation and gold focus border highlighting for `activePluginWindow` buttons (including custom layouts).
   * Bound `LT + D-Pad` (`Up`/`Right`/`Down`/`Left`) to the first 4 visible, keybound, non-menu custom HUD buttons (`visibleKeyboundHudButtons()`) and showed their labels in the cross-hotbar prompt strip.

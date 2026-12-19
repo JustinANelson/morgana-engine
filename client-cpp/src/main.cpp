@@ -644,6 +644,7 @@ struct AppContext {
     std::uint64_t gamepadDisconnectUntilMs = 0;
     int focusedDialogueChoice = 0;
     int focusedPluginButton = 0;
+    bool gamepadCheatSheetOpen = true;
     int focusedSettingIdx = 0;
     bool prevModalOpen = false;
     std::uint64_t modalOpenMs = 0;
@@ -4219,6 +4220,7 @@ struct AppContext {
                     gateWordScroll = 0.0f;
                     forgeGearScroll = 0.0f;
                     gateActivePart = 0;
+                    focusedPluginButton = 0;
                 }
                 pluginViewKey = key;
                 activePluginInputIdx = 0;
@@ -6207,6 +6209,7 @@ struct AppContext {
                 }
 
                 // Panel 1: HELD EQUIPMENT
+                int forgeFocusIdx = 0;
                 drawPanel(renderer, F.gearPanel, 8, 20, 38, 232);
                 drawPanel(renderer, SDL_FRect{F.gearPanel.x + 6.0f, F.gearPanel.y + 4.0f, 134.0f, 18.0f}, 18, 72, 108, 245);
                 SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
@@ -6217,8 +6220,11 @@ struct AppContext {
                     const auto& rr = F.gearRects[gi];
                     const auto& row = pw.rows[static_cast<std::size_t>(F.gearIndices[gi])];
                     const bool picked = (row.label.rfind("> ", 0) == 0);
-                    drawPanel(renderer, rr, picked ? 22 : 12, picked ? 86 : 30, picked ? 128 : 54, 238);
-                    SDL_SetRenderDrawColor(renderer, picked ? 103 : 42, picked ? 232 : 84, picked ? 249 : 132, 255);
+                    const bool isNav = (!row.action.empty() && row.action != "g:NONE");
+                    const bool gpFocused = isNav && gamepadActive && (forgeFocusIdx == focusedPluginButton);
+                    if (isNav) ++forgeFocusIdx;
+                    drawPanel(renderer, rr, picked ? 22 : (gpFocused ? 18 : 12), picked ? 86 : (gpFocused ? 52 : 30), picked ? 128 : (gpFocused ? 78 : 54), 238);
+                    SDL_SetRenderDrawColor(renderer, gpFocused ? 250 : (picked ? 103 : 42), gpFocused ? 212 : (picked ? 232 : 84), gpFocused ? 102 : (picked ? 249 : 132), 255);
                     SDL_RenderRect(renderer, &rr);
                     SDL_SetRenderDrawColor(renderer, picked ? 255 : 210, picked ? 255 : 230, 255, 255);
                     drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.85f, row.label);
@@ -6242,8 +6248,10 @@ struct AppContext {
                     const auto& rr = F.typeRects[ti];
                     const auto& row = pw.rows[static_cast<std::size_t>(F.typeIndices[ti])];
                     const bool picked = (row.label.rfind("> ", 0) == 0);
-                    drawPanel(renderer, rr, picked ? 22 : 12, picked ? 86 : 30, picked ? 128 : 54, 238);
-                    SDL_SetRenderDrawColor(renderer, picked ? 103 : 42, picked ? 232 : 84, picked ? 249 : 132, 255);
+                    const bool gpFocused = gamepadActive && (forgeFocusIdx == focusedPluginButton);
+                    ++forgeFocusIdx;
+                    drawPanel(renderer, rr, picked ? 22 : (gpFocused ? 18 : 12), picked ? 86 : (gpFocused ? 52 : 30), picked ? 128 : (gpFocused ? 78 : 54), 238);
+                    SDL_SetRenderDrawColor(renderer, gpFocused ? 250 : (picked ? 103 : 42), gpFocused ? 212 : (picked ? 232 : 84), gpFocused ? 102 : (picked ? 249 : 132), 255);
                     SDL_RenderRect(renderer, &rr);
                     SDL_SetRenderDrawColor(renderer, picked ? 255 : 215, picked ? 255 : 235, 255, 255);
                     drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.88f, row.label);
@@ -6283,10 +6291,11 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, 75, 90, 115, 200);
                     }
                     SDL_RenderRect(renderer, &br);
-                    if (gamepadActive && static_cast<int>(bi) == focusedPluginButton) {
+                    if (gamepadActive && forgeFocusIdx == focusedPluginButton) {
                         SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
                         SDL_RenderRect(renderer, &br);
                     }
+                    ++forgeFocusIdx;
                     SDL_SetRenderDrawColor(renderer, btn.enabled ? 240 : 120, btn.enabled ? 252 : 135, btn.enabled ? 255 : 155, 255);
                     const float tw = measureUiText(btn.label);
                     drawScaledDebugText(renderer, br.x + (br.w - tw) * 0.5f, br.y + 13.0f, 1.0f, btn.label);
@@ -6519,6 +6528,8 @@ struct AppContext {
                         listeningAction.reset();
                         savePersistedSettings();
                     }
+                } else if ((ltHeld || rtHeld) && btn == SDL_GAMEPAD_BUTTON_START) {
+                    gamepadCheatSheetOpen = !gamepadCheatSheetOpen;
                 } else if (controlsOpen) {
                     const int count = static_cast<int>(core::GamepadMapping::kActionCount);
                     if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP) {
@@ -6655,17 +6666,63 @@ struct AppContext {
                     } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
                         quickChatOpen = false;
                     }
-                } else if (worldState.activePluginWindow.has_value()) {
+                } else if (worldState.activePluginWindow.has_value() && isGateUi) {
                     const auto& pw = *worldState.activePluginWindow;
-                    const int btnCount = static_cast<int>(pw.buttons.size());
-                    if ((btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT || btn == SDL_GAMEPAD_BUTTON_DPAD_UP) && btnCount > 0) {
-                        focusedPluginButton = (focusedPluginButton + btnCount - 1) % btnCount;
-                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) && btnCount > 0) {
-                        focusedPluginButton = (focusedPluginButton + 1) % btnCount;
-                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && btnCount > 0) {
-                        const int idx = std::clamp(focusedPluginButton, 0, btnCount - 1);
-                        const auto& b = pw.buttons[static_cast<std::size_t>(idx)];
-                        if (b.enabled) sendPluginAction(pw.id, b.id);
+                    enum class GateFocusKind { WORD, QUICK, FOOTER };
+                    struct GateFocusItem { GateFocusKind kind; int index; };
+                    std::vector<GateFocusItem> items;
+                    items.reserve(gateLayout.wordIndices.size() + 4 + gateLayout.footerBtns.size());
+                    for (std::size_t wi = 0; wi < gateLayout.wordIndices.size(); ++wi) {
+                        items.push_back({GateFocusKind::WORD, static_cast<int>(wi)});
+                    }
+                    for (int qrIdx : {gateLayout.questRowIdx, gateLayout.bookmarkRowIdx, gateLayout.eventRowIdx, gateLayout.recentRowIdx}) {
+                        if (qrIdx >= 0) items.push_back({GateFocusKind::QUICK, qrIdx});
+                    }
+                    for (std::size_t bi = 0; bi < gateLayout.footerBtns.size(); ++bi) {
+                        items.push_back({GateFocusKind::FOOTER, static_cast<int>(bi)});
+                    }
+                    const int total = static_cast<int>(items.size());
+                    if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
+                        const int dir = (btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) ? 1 : 2;
+                        gateActivePart = (gateActivePart + dir) % 3;
+                        gateWordScroll = 0.0f;
+                        focusedPluginButton = 0;
+                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_UP || btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT) && total > 0) {
+                        focusedPluginButton = (focusedPluginButton + total - 1) % total;
+                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN || btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) && total > 0) {
+                        focusedPluginButton = (focusedPluginButton + 1) % total;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_WEST) {
+                        for (std::size_t bi = 0; bi < gateLayout.footerBtns.size(); ++bi) {
+                            const auto& b = pw.buttons[bi];
+                            if (b.id == "open" && b.enabled) {
+                                sendPluginAction(pw.id, b.id);
+                                break;
+                            }
+                        }
+                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && total > 0) {
+                        const auto& it = items[static_cast<std::size_t>(std::clamp(focusedPluginButton, 0, total - 1))];
+                        if (it.kind == GateFocusKind::WORD) {
+                            const int rowIdx = gateLayout.wordIndices[static_cast<std::size_t>(it.index)];
+                            const auto& row = pw.rows[static_cast<std::size_t>(rowIdx)];
+                            if (!row.action.empty()) {
+                                sendPluginAction(pw.id, row.action);
+                                for (int step = 1; step <= 2; ++step) {
+                                    const int nextP = (gateActivePart + step) % 3;
+                                    if (gateLayout.partWords[nextP].empty()) {
+                                        gateActivePart = nextP;
+                                        gateWordScroll = 0.0f;
+                                        focusedPluginButton = 0;
+                                        break;
+                                    }
+                                }
+                            }
+                        } else if (it.kind == GateFocusKind::QUICK) {
+                            const auto& row = pw.rows[static_cast<std::size_t>(it.index)];
+                            if (!row.action.empty()) sendPluginAction(pw.id, row.action);
+                        } else {
+                            const auto& b = pw.buttons[static_cast<std::size_t>(it.index)];
+                            if (b.enabled) sendPluginAction(pw.id, b.id);
+                        }
                     } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
                         const std::string wid = pw.id;
                         worldState.activePluginWindow.reset();
@@ -6673,6 +6730,115 @@ struct AppContext {
                         focusedPluginButton = 0;
                         if (online && ws.isConnected()) {
                             ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
+                        }
+                    }
+                    if (total > 0 && gateLayout.scrollable) {
+                        const auto& it = items[static_cast<std::size_t>(std::clamp(focusedPluginButton, 0, total - 1))];
+                        if (it.kind == GateFocusKind::WORD) {
+                            const auto& wr = gateLayout.wordRects[static_cast<std::size_t>(it.index)];
+                            if (wr.y < gateLayout.wordClip.y) {
+                                gateWordScroll = std::max(0.0f, gateWordScroll - (gateLayout.wordClip.y - wr.y) - 6.0f);
+                            } else if (wr.y + wr.h > gateLayout.wordClip.y + gateLayout.wordClip.h) {
+                                gateWordScroll = std::min(gateLayout.maxScroll, gateWordScroll + (wr.y + wr.h - (gateLayout.wordClip.y + gateLayout.wordClip.h)) + 6.0f);
+                            }
+                        }
+                    }
+                } else if (worldState.activePluginWindow.has_value() && isForgeUi) {
+                    const auto& pw = *worldState.activePluginWindow;
+                    enum class ForgeFocusKind { GEAR, TYPE, FOOTER };
+                    struct ForgeFocusItem { ForgeFocusKind kind; int index; };
+                    std::vector<ForgeFocusItem> items;
+                    for (std::size_t gi = 0; gi < forgeLayout.gearIndices.size(); ++gi) {
+                        const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.gearIndices[gi])];
+                        if (!row.action.empty() && row.action != "g:NONE") items.push_back({ForgeFocusKind::GEAR, static_cast<int>(gi)});
+                    }
+                    for (std::size_t ti = 0; ti < forgeLayout.typeIndices.size(); ++ti) {
+                        items.push_back({ForgeFocusKind::TYPE, static_cast<int>(ti)});
+                    }
+                    for (std::size_t bi = 0; bi < forgeLayout.footerBtns.size(); ++bi) {
+                        items.push_back({ForgeFocusKind::FOOTER, static_cast<int>(bi)});
+                    }
+                    const int total = static_cast<int>(items.size());
+                    if ((btn == SDL_GAMEPAD_BUTTON_DPAD_UP || btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT) && total > 0) {
+                        focusedPluginButton = (focusedPluginButton + total - 1) % total;
+                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN || btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) && total > 0) {
+                        focusedPluginButton = (focusedPluginButton + 1) % total;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && total > 0) {
+                        if (pw.lines.size() >= 4) {
+                            worldState.pluginInputValues["gear_key"] = pw.lines[2];
+                            worldState.pluginInputValues["utype"] = pw.lines[3];
+                        }
+                        const auto& it = items[static_cast<std::size_t>(std::clamp(focusedPluginButton, 0, total - 1))];
+                        if (it.kind == ForgeFocusKind::GEAR) {
+                            const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.gearIndices[static_cast<std::size_t>(it.index)])];
+                            if (!row.action.empty() && row.action != "g:NONE") sendPluginAction(pw.id, row.action);
+                        } else if (it.kind == ForgeFocusKind::TYPE) {
+                            const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.typeIndices[static_cast<std::size_t>(it.index)])];
+                            if (!row.action.empty()) sendPluginAction(pw.id, row.action);
+                        } else {
+                            const auto& b = pw.buttons[static_cast<std::size_t>(it.index)];
+                            if (b.enabled) sendPluginAction(pw.id, b.id);
+                        }
+                    } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
+                        const std::string wid = pw.id;
+                        worldState.activePluginWindow.reset();
+                        worldState.pluginInputValues.clear();
+                        focusedPluginButton = 0;
+                        if (online && ws.isConnected()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
+                        }
+                    }
+                    if (total > 0 && forgeLayout.scrollable) {
+                        const auto& it = items[static_cast<std::size_t>(std::clamp(focusedPluginButton, 0, total - 1))];
+                        if (it.kind == ForgeFocusKind::GEAR) {
+                            const auto& gr = forgeLayout.gearRects[static_cast<std::size_t>(it.index)];
+                            if (gr.y < forgeLayout.gearClip.y) {
+                                forgeGearScroll = std::max(0.0f, forgeGearScroll - (forgeLayout.gearClip.y - gr.y) - 6.0f);
+                            } else if (gr.y + gr.h > forgeLayout.gearClip.y + forgeLayout.gearClip.h) {
+                                forgeGearScroll = std::min(forgeLayout.maxScroll, forgeGearScroll + (gr.y + gr.h - (forgeLayout.gearClip.y + forgeLayout.gearClip.h)) + 6.0f);
+                            }
+                        }
+                    }
+                } else if (worldState.activePluginWindow.has_value()) {
+                    const auto& pw = *worldState.activePluginWindow;
+                    const int rowCount = static_cast<int>(plugLayout.tapRows.size());
+                    const int btnCount = static_cast<int>(pw.buttons.size());
+                    const int total = rowCount + btnCount;
+                    if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER && plugLayout.scrollable) {
+                        pluginScroll = std::max(0.0f, pluginScroll - plugLayout.content.h * 0.75f);
+                    } else if (btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER && plugLayout.scrollable) {
+                        pluginScroll = std::min(plugLayout.maxScroll, pluginScroll + plugLayout.content.h * 0.75f);
+                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT || btn == SDL_GAMEPAD_BUTTON_DPAD_UP) && total > 0) {
+                        focusedPluginButton = (focusedPluginButton + total - 1) % total;
+                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) && total > 0) {
+                        focusedPluginButton = (focusedPluginButton + 1) % total;
+                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && total > 0) {
+                        const int idx = std::clamp(focusedPluginButton, 0, total - 1);
+                        if (idx < rowCount) {
+                            const auto& tr = plugLayout.tapRows[static_cast<std::size_t>(idx)];
+                            if (!tr.action.empty()) sendPluginAction(pw.id, tr.action);
+                        } else {
+                            const auto& b = pw.buttons[static_cast<std::size_t>(idx - rowCount)];
+                            if (b.enabled) sendPluginAction(pw.id, b.id);
+                        }
+                    } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
+                        const std::string wid = pw.id;
+                        worldState.activePluginWindow.reset();
+                        worldState.pluginInputValues.clear();
+                        focusedPluginButton = 0;
+                        if (online && ws.isConnected()) {
+                            ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
+                        }
+                    }
+                    if (total > 0 && plugLayout.scrollable) {
+                        const int idx = std::clamp(focusedPluginButton, 0, total - 1);
+                        if (idx < rowCount) {
+                            const auto& tr = plugLayout.tapRows[static_cast<std::size_t>(idx)].rect;
+                            if (tr.y < plugLayout.content.y) {
+                                pluginScroll = std::max(0.0f, pluginScroll - (plugLayout.content.y - tr.y) - 6.0f);
+                            } else if (tr.y + tr.h > plugLayout.content.y + plugLayout.content.h) {
+                                pluginScroll = std::min(plugLayout.maxScroll, pluginScroll + (tr.y + tr.h - (plugLayout.content.y + plugLayout.content.h)) + 6.0f);
+                            }
                         }
                     }
                 } else if (modalOpen) {
@@ -10941,6 +11107,7 @@ struct AppContext {
                 }
 
                 // Left Panel: WORD list
+                int gateFocusIdx = 0;
                 drawPanel(renderer, G.wordPanel, 8, 20, 38, 232);
                 drawPanel(renderer, SDL_FRect{G.wordPanel.x + 6.0f, G.wordPanel.y + 4.0f, 74.0f, 18.0f}, 18, 72, 108, 245);
                 SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
@@ -10952,8 +11119,13 @@ struct AppContext {
                     const int rowIdx = G.wordIndices[wi];
                     const auto& row = pw.rows[static_cast<std::size_t>(rowIdx)];
                     const bool picked = (row.label.rfind("> ", 0) == 0);
-                    drawPanel(renderer, rr, picked ? 22 : 12, picked ? 86 : 30, picked ? 128 : 54, 238);
-                    if (picked) {
+                    const bool gpFocused = gamepadActive && (gateFocusIdx == focusedPluginButton);
+                    ++gateFocusIdx;
+                    drawPanel(renderer, rr, picked ? 22 : (gpFocused ? 18 : 12), picked ? 86 : (gpFocused ? 52 : 30), picked ? 128 : (gpFocused ? 78 : 54), 238);
+                    if (gpFocused) {
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
+                        SDL_RenderRect(renderer, &rr);
+                    } else if (picked) {
                         SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
                         SDL_RenderRect(renderer, &rr);
                     }
@@ -11113,6 +11285,11 @@ struct AppContext {
                 if (G.questRowIdx >= 0) {
                     const auto& qr = pw.rows[static_cast<std::size_t>(G.questRowIdx)];
                     drawPanel(renderer, G.questRow, 74, 34, 96, 242);
+                    if (gamepadActive && gateFocusIdx == focusedPluginButton) {
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
+                        SDL_RenderRect(renderer, &G.questRow);
+                    }
+                    ++gateFocusIdx;
                     SDL_SetRenderDrawColor(renderer, 253, 224, 71, 255);
                     std::string qt = "Quest: " + qr.value;
                     while (qt.size() > 3 && measureUiText(qt) > G.questRow.w - 14.0f) qt.pop_back();
@@ -11121,6 +11298,11 @@ struct AppContext {
                 if (G.bookmarkRowIdx >= 0) {
                     const auto& br = pw.rows[static_cast<std::size_t>(G.bookmarkRowIdx)];
                     drawPanel(renderer, G.bookmarkRow, 56, 46, 16, 238);
+                    if (gamepadActive && gateFocusIdx == focusedPluginButton) {
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
+                        SDL_RenderRect(renderer, &G.bookmarkRow);
+                    }
+                    ++gateFocusIdx;
                     SDL_SetRenderDrawColor(renderer, 253, 224, 71, 255);
                     std::string bt = "* " + br.value;
                     while (bt.size() > 3 && measureUiText(bt) > G.bookmarkRow.w - 14.0f) bt.pop_back();
@@ -11129,6 +11311,11 @@ struct AppContext {
                 if (G.eventRowIdx >= 0) {
                     const auto& er = pw.rows[static_cast<std::size_t>(G.eventRowIdx)];
                     drawPanel(renderer, G.eventRow, 22, 54, 88, 235);
+                    if (gamepadActive && gateFocusIdx == focusedPluginButton) {
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
+                        SDL_RenderRect(renderer, &G.eventRow);
+                    }
+                    ++gateFocusIdx;
                     SDL_SetRenderDrawColor(renderer, 130, 245, 255, 255);
                     std::string et = "Event: " + er.value;
                     while (et.size() > 3 && measureUiText(et) > G.eventRow.w - 14.0f) et.pop_back();
@@ -11137,6 +11324,11 @@ struct AppContext {
                 if (G.recentRowIdx >= 0) {
                     const auto& rr = pw.rows[static_cast<std::size_t>(G.recentRowIdx)];
                     drawPanel(renderer, G.recentRow, 16, 36, 62, 235);
+                    if (gamepadActive && gateFocusIdx == focusedPluginButton) {
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
+                        SDL_RenderRect(renderer, &G.recentRow);
+                    }
+                    ++gateFocusIdx;
                     SDL_SetRenderDrawColor(renderer, 210, 230, 250, 255);
                     std::string rt = "Recent: " + rr.value;
                     while (rt.size() > 3 && measureUiText(rt) > G.recentRow.w - 14.0f) rt.pop_back();
@@ -11160,10 +11352,11 @@ struct AppContext {
                         SDL_RenderRect(renderer, &bR);
                     }
                     std::string label = isOpen ? "Gate In" : btn.label;
-                    if (gamepadActive && static_cast<int>(bi) == focusedPluginButton) {
+                    if (gamepadActive && gateFocusIdx == focusedPluginButton) {
                         SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
                         SDL_RenderRect(renderer, &bR);
                     }
+                    ++gateFocusIdx;
                     const float lw = measureUiText(label);
                     SDL_SetRenderDrawColor(renderer, btn.enabled ? 245 : 130, btn.enabled ? 250 : 145, 255, 255);
                     drawScaledDebugText(renderer, bR.x + std::max(6.0f, (bR.w - lw) * 0.5f), bR.y + 12.0f, 1.0f, label);
@@ -11190,6 +11383,7 @@ struct AppContext {
                 }
 
                 // Panel 1: HELD EQUIPMENT
+                int forgeFocusIdx = 0;
                 drawPanel(renderer, F.gearPanel, 8, 20, 38, 232);
                 drawPanel(renderer, SDL_FRect{F.gearPanel.x + 6.0f, F.gearPanel.y + 4.0f, 134.0f, 18.0f}, 18, 72, 108, 245);
                 SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
@@ -11200,8 +11394,11 @@ struct AppContext {
                     const auto& rr = F.gearRects[gi];
                     const auto& row = pw.rows[static_cast<std::size_t>(F.gearIndices[gi])];
                     const bool picked = (row.label.rfind("> ", 0) == 0);
-                    drawPanel(renderer, rr, picked ? 22 : 12, picked ? 86 : 30, picked ? 128 : 54, 238);
-                    SDL_SetRenderDrawColor(renderer, picked ? 103 : 42, picked ? 232 : 84, picked ? 249 : 132, 255);
+                    const bool isNav = (!row.action.empty() && row.action != "g:NONE");
+                    const bool gpFocused = isNav && gamepadActive && (forgeFocusIdx == focusedPluginButton);
+                    if (isNav) ++forgeFocusIdx;
+                    drawPanel(renderer, rr, picked ? 22 : (gpFocused ? 18 : 12), picked ? 86 : (gpFocused ? 52 : 30), picked ? 128 : (gpFocused ? 78 : 54), 238);
+                    SDL_SetRenderDrawColor(renderer, gpFocused ? 250 : (picked ? 103 : 42), gpFocused ? 212 : (picked ? 232 : 84), gpFocused ? 102 : (picked ? 249 : 132), 255);
                     SDL_RenderRect(renderer, &rr);
                     SDL_SetRenderDrawColor(renderer, picked ? 255 : 210, picked ? 255 : 230, 255, 255);
                     drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.85f, row.label);
@@ -11225,8 +11422,10 @@ struct AppContext {
                     const auto& rr = F.typeRects[ti];
                     const auto& row = pw.rows[static_cast<std::size_t>(F.typeIndices[ti])];
                     const bool picked = (row.label.rfind("> ", 0) == 0);
-                    drawPanel(renderer, rr, picked ? 22 : 12, picked ? 86 : 30, picked ? 128 : 54, 238);
-                    SDL_SetRenderDrawColor(renderer, picked ? 103 : 42, picked ? 232 : 84, picked ? 249 : 132, 255);
+                    const bool gpFocused = gamepadActive && (forgeFocusIdx == focusedPluginButton);
+                    ++forgeFocusIdx;
+                    drawPanel(renderer, rr, picked ? 22 : (gpFocused ? 18 : 12), picked ? 86 : (gpFocused ? 52 : 30), picked ? 128 : (gpFocused ? 78 : 54), 238);
+                    SDL_SetRenderDrawColor(renderer, gpFocused ? 250 : (picked ? 103 : 42), gpFocused ? 212 : (picked ? 232 : 84), gpFocused ? 102 : (picked ? 249 : 132), 255);
                     SDL_RenderRect(renderer, &rr);
                     SDL_SetRenderDrawColor(renderer, picked ? 255 : 215, picked ? 255 : 235, 255, 255);
                     drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 5.0f, 0.88f, row.label);
@@ -11266,10 +11465,11 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, 75, 90, 115, 200);
                     }
                     SDL_RenderRect(renderer, &br);
-                    if (gamepadActive && static_cast<int>(bi) == focusedPluginButton) {
+                    if (gamepadActive && forgeFocusIdx == focusedPluginButton) {
                         SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
                         SDL_RenderRect(renderer, &br);
                     }
+                    ++forgeFocusIdx;
                     SDL_SetRenderDrawColor(renderer, btn.enabled ? 240 : 120, btn.enabled ? 252 : 135, btn.enabled ? 255 : 155, 255);
                     const float tw = measureUiText(btn.label);
                     drawScaledDebugText(renderer, br.x + (br.w - tw) * 0.5f, br.y + 13.0f, 1.0f, btn.label);
@@ -11302,15 +11502,21 @@ struct AppContext {
                     drawModalHeader(renderer, plugRect, pw.title, fr(L.close));
                 }
 
-                for (const auto& tr : L.tapRows) {
+                for (std::size_t ti = 0; ti < L.tapRows.size(); ++ti) {
+                    const auto& tr = L.tapRows[ti];
                     const SDL_FRect trR = fr(tr.rect);
+                    const bool gpFocused = gamepadActive && (static_cast<int>(ti) == focusedPluginButton);
                     if (isTerm) {
-                        drawPanel(renderer, trR, 14, 34, 60, 238);
-                        SDL_SetRenderDrawColor(renderer, 56, 214, 248, 255);
+                        drawPanel(renderer, trR, gpFocused ? 22 : 14, gpFocused ? 54 : 34, gpFocused ? 86 : 60, 238);
+                        SDL_SetRenderDrawColor(renderer, gpFocused ? 250 : 56, gpFocused ? 212 : 214, gpFocused ? 102 : 248, 255);
                         const SDL_FRect stripe{trR.x, trR.y, 4.0f, trR.h};
                         SDL_RenderFillRect(renderer, &stripe);
                     } else {
-                        drawPanel(renderer, trR, 26, 38, 64, 238);
+                        drawPanel(renderer, trR, gpFocused ? 38 : 26, gpFocused ? 54 : 38, gpFocused ? 88 : 64, 238);
+                    }
+                    if (gpFocused) {
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
+                        SDL_RenderRect(renderer, &trR);
                     }
                 }
                 for (const auto& t : L.texts) {
@@ -11386,7 +11592,7 @@ struct AppContext {
                     } else {
                         drawPanel(renderer, bR, btn.enabled ? 40 : 26, btn.enabled ? 92 : 30, btn.enabled ? 132 : 42, 240);
                     }
-                    if (gamepadActive && static_cast<int>(i) == focusedPluginButton) {
+                    if (gamepadActive && static_cast<int>(L.tapRows.size() + i) == focusedPluginButton) {
                         SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
                         SDL_RenderRect(renderer, &bR);
                     }
@@ -11879,7 +12085,8 @@ struct AppContext {
                         tgtLbl + ": Target   " +
                         bagLbl + ": Bag   " +
                         skModLbl + "+Btn: Skills   " +
-                        menuLbl + ": Menu";
+                        menuLbl + ": Menu  |  " +
+                        itModLbl + "+" + menuLbl + ": Guide";
                 }
                 const float pw = std::min(static_cast<float>(sw) - 32.0f,
                     (gUiFont && gUiFont->isLoaded() ? gUiFont->measureWidth(promptStr, 1.0f) : static_cast<float>(promptStr.size()) * 8.0f) + 28.0f);
@@ -11888,6 +12095,50 @@ struct AppContext {
                 render::ui::drawFantasyPanel(renderer, SDL_FRect{px, py, pw, 24.0f}, 12, 16, 26, 220, false);
                 SDL_SetRenderDrawColor(renderer, rtHeld ? 255 : 220, rtHeld ? 225 : 235, rtHeld ? 135 : 250, 255);
                 drawScaledDebugText(renderer, px + 14.0f, py + 7.0f, 1.0f, promptStr);
+
+                // On-screen Controller Cheat Sheet overlay (toggle with LT+Start or RT+Start)
+                if (gamepadCheatSheetOpen && !worldState.activePluginWindow.has_value()) {
+                    const char* dgLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::DODGE_OR_SKILL5), fam);
+                    const char* chLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::CHARACTER), fam);
+                    const auto hudBtns = visibleKeyboundHudButtons();
+                    std::string dpadHudSummary = "HUD Actions";
+                    if (!hudBtns.empty()) {
+                        dpadHudSummary.clear();
+                        for (std::size_t hi = 0; hi < hudBtns.size(); ++hi) {
+                            if (hi > 0) dpadHudSummary += "/";
+                            dpadHudSummary += game.hud.buttons[static_cast<std::size_t>(hudBtns[hi])].label;
+                        }
+                    }
+                    const std::vector<std::pair<std::string, std::string>> rows = {
+                        {"L-Stick / D-Pad", "Move"},
+                        {"R-Stick", "Rotate Camera"},
+                        {std::string(atkLbl) + " / " + useLbl + " / " + dgLbl, "Atk / Use / Sk5"},
+                        {std::string(tgtLbl) + " / " + bagLbl, "Target / Bag"},
+                        {std::string(skModLbl) + " + Face", "Skills 1-4"},
+                        {std::string(itModLbl) + " + Face", "Hotbar 1-4"},
+                        {std::string(itModLbl) + " + D-Pad", dpadHudSummary},
+                        {std::string(chLbl) + " / " + menuLbl, "Char / Settings"},
+                        {"Menus", std::string("D-Pad ") + useLbl + ":OK " + dgLbl + ":Back " + bagLbl + "/" + tgtLbl + ":Tab"}
+                    };
+                    const float csW = 316.0f;
+                    const float csH = 32.0f + static_cast<float>(rows.size()) * 19.0f;
+                    const float csX = tvSafeArea ? 28.0f : 12.0f;
+                    const float csY = py - csH - 8.0f;
+                    const SDL_FRect csRect{csX, csY, csW, csH};
+                    drawWindowPanel(renderer, csRect, 224);
+                    SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
+                    drawScaledDebugText(renderer, csRect.x + 12.0f, csRect.y + 8.0f, 0.92f,
+                                        std::string("Controller Guide  [") + itModLbl + "+" + menuLbl + ": Hide]");
+                    for (std::size_t ri = 0; ri < rows.size(); ++ri) {
+                        const float ry = csRect.y + 28.0f + static_cast<float>(ri) * 19.0f;
+                        SDL_SetRenderDrawColor(renderer, 125, 211, 252, 255);
+                        drawScaledDebugText(renderer, csRect.x + 12.0f, ry, 0.84f, rows[ri].first);
+                        std::string desc = rows[ri].second;
+                        while (desc.size() > 3 && measureUiText(desc) * 0.84f > csW - 148.0f) desc.pop_back();
+                        SDL_SetRenderDrawColor(renderer, 232, 244, 255, 255);
+                        drawScaledDebugText(renderer, csRect.x + 136.0f, ry, 0.84f, desc);
+                    }
+                }
             }
 
             // Quick-Chat Radial / Preset Panel (L3 or V)
