@@ -160,3 +160,50 @@ Gaps identified by comparing Morgana's README, wiki, roadmap, tile attributes, a
 - [ ] **M** **Beds**: rest and respawn-point tiles/objects.
 
 **Priority note on existing roadmap items:** mounts, achievements and titles, factions and reputation, NPC schedules, duels, death-penalty presets, and OAuth/social login are already tracked in sections B–F above and were validated as high-value candidates to move up.
+
+## AI-assisted engine: graphics, mapping and events (owner direction 2026-12-19)
+Goal: make Morgana the first-choice engine for building online games with an AI. The rule for every item: it is **data** (schema-versioned JSON a model can write), **viewable** (renders to a PNG or a text summary a model can read back) and **testable** (runs headless with a pass/fail result). Same `**P**` / `**M**` key as above; new gameplay numbers go in `game.json` with a validated range and a default equal to today's behaviour ([hard-coded constants](/issues/hardcoded_gameplay_constants.md)). Items that overlap the Mirage-family review above are marked.
+
+**Suggested order:** G1, M1, E2, E1, E8, E7, then G2 with E3, M3 with M4, M5, G6. The first five make "the AI wrote it and it is proven to work" true; the rest build on them.
+
+### Graphics
+- [ ] **P** **G1. Headless render of the real client view**: draw any map at a chosen time of day, weather, camera tilt and set of entities to a PNG, exposed as an MCP tool (`render_view`). Today's `mapview` shows only the compiled recipe, not lighting, roofs, fringe layers or props in front of characters ([rendering](/client/rendering.md)).
+- [ ] **P** **G2. Screen effects as event commands**: fade, flash, tint, shake, letterbox, zoom, camera pan and follow. The client has shake and tint internally but no event command reaches them. *(Overlaps "animation-authored camera shake" above.)*
+- [ ] **P** **G3. Data-driven particle and VFX emitters**: JSON emitter definitions (rate, lifetime, curves, blend, attach to an entity, tile or projectile) read by `WorldFx`, so an effect needs neither C++ nor a pre-drawn strip.
+- [ ] **P** **G4. 2D materials**: optional normal and emissive maps per tileset and sprite, and baked or dynamic lightmaps; `:artgen` can output normal maps from the `ReliefShading` heightfields it already computes ([artgen](/architecture/artgen.md)).
+- [ ] **P** **G5. Parallax and overlay layers per map**: sky, distant hills, fog sheets and cloud shadows with their own scroll speeds. *(Same item as "Panorama, parallax, and fog-texture overlays" above.)*
+- [ ] **P** **G6. Style lock per game**: a style file (palette ramps, outline rule, light direction, pixel density) enforced by `art-audit` and passed to every generator and AI image backend, so generated art does not drift into mixed styles. *Started 2026-12-19: `art-audit.mjs` and an `art-bible.json` that `illustrate` loads ([agent control](/server/agent_control.md)); `:artgen` and the other backends do not read it yet.*
+- [ ] **P** **G7. Consistent characters**: one character spec yields a matching portrait, sprite sheet in every direction and every equipment layer, with reference images and an identity check through `img-diff`. Today `portraits`, `HeroRenderer` and `illustrate` each draw their own version.
+- [ ] **P** **G8. Runtime palette swaps and recolour slots** (hair, cloth, team colour) besides plain tint.
+- [ ] **P** **G9. Asset provenance**: per asset, the generator, seed, prompt, backend and licence that made it, so AI assets can be reproduced, audited and regenerated without overwriting hand edits (AGENTS.md mandate 9).
+- [ ] **P** **G10. Visual regression tests**: golden PNGs of key views compared with `img-diff`, so a renderer or art change shows what else moved.
+
+### Mapping
+- [ ] **P** **M1. Named regions on maps**: polygons or rectangles with an id and tags (`town_square`, `boss_arena`) that events, spawns, weather, music, scripts and quests can name instead of coordinates ([maps and tiles](/domain/maps_and_tiles.md)).
+- [ ] **P** **M2. Protected regions for partial regeneration**: re-run a recipe on part of a map while hand-edited regions are kept; today a map edited in F1 (revision above 1) is skipped as a whole ([map builder](/architecture/map_builder.md)).
+- [ ] **P** **M3. Prefabs as content**: reusable multi-layer chunks (a house with its door warp, attributes, lights and interior link) in their own collection; today stamps exist only on the editor clipboard ([F1 editor](/client/f1_editor.md)).
+- [ ] **P** **M4. Automatic interiors**: placing a building prefab creates a matching interior map with reciprocal warps.
+- [ ] **P** **M5. Playability lint**: reachability from every warp and spawn, dead-end warps, unreachable quest targets, choke points, spawn level against density, missing seam openings; a pass/fail report for `check` and MCP. *Started 2026-12-19: `fuzz-playtest.mjs` checks static reachability, blocked warps, unobtainable items and broken event labels; choke points, spawn density and seams remain.*
+- [ ] **P** **M6. Semantic map summaries in MCP**: `inspect_map` returns regions, landmarks, open sites and paths between points of interest, bringing the `map_info.py` loop ([AI-assisted mapping](/playbooks/ai_assisted_mapping.md)) into the live server tools.
+- [ ] **P** **M7. Map patches as a first-class format**: apply, preview and undo a patch through the normal validator, so AI edits are small and reviewable. *Started 2026-12-19: `patch-map.mjs` applies non-destructive spatial ops offline; preview, undo and the live server path remain.*
+- [ ] **P** **M8. Live co-editing with an AI co-editor**: item 8 of "Better than Intersect" above, with the AI as one more editor holding its own presence and locks.
+- [ ] **P** **M9. Maps beyond 256 x 256**: chunked maps or a streamed grid on top of `worldX`/`worldY` ([seamless world](/systems/seamless_world.md)).
+- [ ] **P** **M10. Dressing by tileset tags**: "dress this region as an autumn forest" chooses props and decals by tag rather than tile id, so generated maps survive art changes ([tileset documents](/content/tilesets.md)).
+
+### Events
+Today an `EventPage` has a condition, a trigger, a sprite and commands, with three triggers (`ACTION_INTERACT`, `PLAYER_TOUCH`, `AUTORUN_ON_ENTER`) and one tile per event ([events and quests](/systems/events_quests.md)).
+- [ ] **P** **E1. More triggers**: parallel (every tick), a per-event timer, region enter and leave (M1), item used, NPC killed, quest state changed, world clock or season, world flag changed.
+- [ ] **P** **E2. Self switches, event-local variables and explicit ownership**: an event instance per player, per map, or per party or instance, so whether a chest opens once for everyone or once per player is stated, not guessed.
+- [ ] **P** **E3. Cutscene timelines**: input lock, parallel move routes for NPCs, players and the camera, wait for all, skippable, with defined behaviour for other players nearby; uses G2. *(Same item as "Cutscenes" above.)*
+- [ ] **P** **E4. Move routes**: step lists, wander in a region, path to a named point, face a target, loop (beyond `move_npc`).
+- [ ] **P** **E5. Event graphics and bounds per page**: facing, walk or step animation, pass-through, always on top, and events that cover several tiles or a region.
+- [ ] **P** **E6. A full event script format**: extend the `.dlg` compiler to every command with a lossless round trip to event JSON, a schema and editor support.
+- [ ] **P** **E7. Event trace and debugger**: conditions checked, page chosen and variables changed, step by step, as an `event_trace` MCP tool.
+- [ ] **P** **E8. Scenario tests for events and quests**: declarative "given these flags, walk the bot here, talk to this NPC, expect this quest state" tests on the bot player and the deterministic simulation, so a generated quest ships with proof it can be finished ([deterministic replay](/systems/deterministic_replay.md)). *The headless bot player (`bot-player.mjs`, MCP `bot_*`) and simulation snapshots landed 2026-12-19 and are the base for this; the test format does not exist yet.*
+- [ ] **M** **E9. World events and live ops**: scheduled or GM-started multi-map events (invasion, festival, boss spawn) with phases, announcements and rewards on the scheduler and world flags ([scheduler](/systems/scheduler.md), [world flags](/systems/world_flags.md)).
+- [ ] **M** **E10. LLM-driven NPCs that keep determinism**: dialogue is generated outside the simulation and recorded as a replay input, never inside a tick; guardrails (allowed topics, allowed commands, a cost cap) and an offline mode that bakes dialogue into an ordinary dialogue tree ([determinism](/domain/determinism_and_rng.md)).
+- [ ] **P** **E11. Event commands and Lua stay equal**: every command has a Lua call and the reverse, with a test that fails when one is missing ([scripting](/systems/scripting.md)).
+
+### Shared requirements
+- [ ] **P** One MCP surface covering authoring, viewing (G1, M6), checking (M5, E7) and testing (E8), so a model can loop write, look, test without a person ([agent control](/server/agent_control.md)). *Started 2026-12-19: `tools/game-dev/mcp.mjs` serves offline authoring beside every live `morgana-ctl` tool; the viewing, checking and testing tools above are still to come.*
+- [ ] **P** Content bundles: one request ("add a haunted mill quest") becomes maps, events, NPCs, art and tests applied as one validated change that can be undone. *Started 2026-12-19: `apply-bundle.mjs` (symbolic ids, rollback); bundled tests remain.*
