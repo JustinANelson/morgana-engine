@@ -275,7 +275,7 @@ def main(argv=None):
     tu.add_argument("--anchor-right", action="store_true", help="the anchor's right half is the right-facing view")
     tu.add_argument("--no-walk", action="store_true")
     tu.add_argument("--right-faces", choices=["left", "right"], help="which way the side view faces, if detection is wrong")
-    tu.add_argument("--actions", help="comma list of attack,cast,harvest,hurt,pickup,jump; \"none\"; default: every one the game's stateFrames uses")
+    tu.add_argument("--actions", help="comma list of attack,cast,harvest,hurt,pickup,ride,jump; \"none\"; default: every one the game's stateFrames uses")
     tu.add_argument("--n", type=int, default=8)
     tu.add_argument("--seed", type=int)
     tu.add_argument("--palette")

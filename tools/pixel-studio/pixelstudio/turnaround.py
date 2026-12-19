@@ -46,14 +46,18 @@ ACTION_POSES = {
     "hurt": "flinches back from a blow {vp}, the head tilted back, the arms raised to guard and the knees bent",
     "pickup": "crouches down low {vp} to pick something up from the ground, one knee bent and one hand reaching to "
               "the floor",
+    # the engine draws the mount separately: this is the rider, seated (frame 0) and bobbing (the gait)
+    "ride": "sits astride an unseen saddle as if riding a horse {vp}, the knees bent and the legs apart at the sides, "
+            "both hands held low in front holding reins",
 }
-ACTION_WAIST = {"attack": 0.3, "cast": 0.3, "harvest": 0.3, "hurt": 0.2, "pickup": 0.0}
+ACTION_WAIST = {"attack": 0.3, "cast": 0.3, "harvest": 0.3, "hurt": 0.2, "pickup": 0.0, "ride": 0.45}
 # frames per action: I = the idle frame, A and B = two different drawn poses; cycled to the game's frame count
-ACTION_PATTERN = {"attack": "IABB", "cast": "IABA", "harvest": "IABA", "hurt": "AI", "pickup": "ABA"}
+ACTION_PATTERN = {"attack": "IABB", "cast": "IABA", "harvest": "IABA", "hurt": "AI", "pickup": "ABA", "ride": "AB"}
 BACK_WAIST = 0.8    # from behind, actions keep the back and cape and add the weapon or effect around them
 # (view, action) -> (waist, around): poses where the model turns the figure if the body is redrawn keep it instead
 KEEP_BODY = {("right", "cast"): (0.55, True)}
-FREE_HEIGHT = {"pickup", "hurt"}     # crouching and flinching change the height on purpose
+FREE_HEIGHT = {"pickup", "hurt", "ride"}     # crouching and flinching change the height on purpose
+EXPERIMENTAL = {"ride"}               # not drawn unless named in `actions`
 JUMP_HEIGHT = 8                       # px at the top of a jump arc
 VIEW_NAMES = {"front": "a front view", "back": "a back view", "right": "a side view"}
 DEFAULT_STYLE = ("A dark outline surrounds both figures, with soft shading and a light source from the upper left, "
@@ -260,7 +264,8 @@ def face_right(fig: np.ndarray, override: Optional[str] = None) -> tuple[np.ndar
 def mask_mode(view: str, act: str) -> tuple[float, bool]:
     """(waist, around) for an action in a view: back views and KEEP_BODY poses keep the body and redraw around it."""
     if view == "back":
-        return BACK_WAIST, True
+        # seated legs change the outline from behind too: redraw from the waist, keeping the back
+        return (ACTION_WAIST[act], True) if act == "ride" else (BACK_WAIST, True)
     return KEEP_BODY.get((view, act), (ACTION_WAIST[act], False))
 
 
@@ -366,7 +371,8 @@ def turnaround_run(engine, req: dict, root: Optional[Path] = None) -> dict:
     walk = bool(req.get("walk", True))
     actions = req.get("actions")
     if actions is None:
-        actions = [st for st, c in layout(frames) if st in ACTION_POSES or st == "jump"]
+        # ride is experimental (the model invents odd reins and loses the cape from behind): drawn only when asked for
+        actions = [st for st, c in layout(frames) if (st in ACTION_POSES and st not in EXPERIMENTAL) or st == "jump"]
     unknown = [a for a in actions if a not in ACTION_POSES and a != "jump"]
     if unknown:
         raise ValueError(f"no pose for {unknown}: actions are {sorted(ACTION_POSES)} and jump")

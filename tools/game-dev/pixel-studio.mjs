@@ -135,7 +135,7 @@ export const PIXEL_TOOLS = [
         anchorRight: s('boolean', 'The anchor\'s right half already shows the right-facing side view (skips drawing it).'),
         walk: s('boolean', 'Draw walk cycles (default true).'),
         rightFaces: s('string', '"left" or "right": which way the side view faces, when the automatic check (brightest head pixels = face) is wrong, e.g. for light hair or helmets. The result reports facing.'),
-        actions: s('string', 'Comma list of attack, cast, harvest, hurt, pickup, jump, or "none" (default: every state the game\'s stateFrames uses; ride stays idle).'),
+        actions: s('string', 'Comma list of attack, cast, harvest, hurt, pickup, ride (experimental, drawn only when named: the rider, seated; the mount is drawn separately), jump, or "none" (default: every state the game\'s stateFrames uses, except ride).'),
         n: GEN_PROPS.n, seed: GEN_PROPS.seed, palette: GEN_PROPS.palette,
         game: s('string', 'Game folder: cell size and stateFrames come from its sprites profile.'),
         cell: s('string', 'Cell WxH (default the game\'s, else 32x64).'),
