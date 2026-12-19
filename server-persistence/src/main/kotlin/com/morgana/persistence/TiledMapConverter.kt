@@ -267,6 +267,7 @@ object TiledMapConverter {
             TiledProperty("morganaRevision", "int", JsonPrimitive(map.revision)),
             TiledProperty("morganaMoral", "string", JsonPrimitive(map.moral.name)),
             TiledProperty("bgmTrackId", "string", JsonPrimitive(map.bgmTrackId)),
+            TiledProperty("ambientTrackId", "string", JsonPrimitive(map.ambientTrackId)),
             TiledProperty("weather", "string", JsonPrimitive(map.weather.name)),
             TiledProperty("ambientLightHex", "string", JsonPrimitive(map.ambientLightHex)),
             TiledProperty("isIndoors", "bool", JsonPrimitive(map.isIndoors)),
@@ -360,6 +361,7 @@ object TiledMapConverter {
         val revision = int("morganaRevision") ?: 1
         val moral = str("morganaMoral")?.let { runCatching { MapMoral.valueOf(it) }.getOrNull() } ?: MapMoral.SAFE_ZONE
         val bgm = str("bgmTrackId") ?: "town_theme"
+        val ambientTrack = str("ambientTrackId") ?: ""
         val weather = str("weather")?.let { runCatching { WeatherType.valueOf(it) }.getOrNull() } ?: WeatherType.NONE
         val ambient = str("ambientLightHex") ?: "#FFFFFF"
         val isIndoors = (propMap["isIndoors"] as? JsonPrimitive)?.booleanOrNull ?: false
@@ -467,6 +469,7 @@ object TiledMapConverter {
             // The world is 32 units per tile whatever size the art is (see GameDefinition.tileArtSize).
             moral = moral,
             bgmTrackId = bgm,
+            ambientTrackId = ambientTrack,
             weather = weather,
             ambientLightHex = ambient,
             isIndoors = isIndoors,

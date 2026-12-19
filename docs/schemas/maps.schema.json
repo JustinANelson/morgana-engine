@@ -36,6 +36,9 @@
                 "bgmTrackId": {
                     "type": "string"
                 },
+                "ambientTrackId": {
+                    "type": "string"
+                },
                 "weather": {
                     "type": "string",
                     "enum": [
@@ -1146,6 +1149,16 @@
                     ]
                 },
                 "bgmTrackId": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "ambientTrackId": {
                     "anyOf": [
                         {
                             "type": "string"

@@ -5,9 +5,12 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   ILLUSTRATE_PRESETS,
+  encodeRgbaPng,
   generateIllustration,
   generateIllustrationsFromSpec,
+  generatePortraitSet,
 } from '../illustrate.mjs';
+import { decodePngRgba } from '../atlas-pack.mjs';
 
 function pngDims(buf) {
   assert.deepEqual(
@@ -62,6 +65,46 @@ test('batch spec respects no-overwrite guard', async () => {
     const second = await generateIllustrationsFromSpec(specPath, outDir);
     assert.equal(second.generated.length, 0);
     assert.equal(second.skipped.length, 2);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('post-processing removes bg, pixelizes, quantizes palette, and outlines', async () => {
+  const res = await generateIllustration({
+    preset: 'mascot',
+    width: 64,
+    height: 64,
+    backend: 'procedural',
+    removeBg: true,
+    pixelize: '32x32',
+    palette: ['#5A3820', '#E0B866', '#74A852', '#D89848'],
+    outline: '#201814',
+  });
+  assert.deepEqual(pngDims(res.png), { width: 32, height: 32 });
+  const dec = decodePngRgba(res.png);
+  assert.equal(dec.rgba[3], 0, 'top-left corner should remain transparent');
+});
+
+test('styleRef attaches extra image part in gemini dry-run and portrait set generates all moods', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-portrait-test-'));
+  try {
+    const refPath = path.join(tmp, 'ref.png');
+    fs.writeFileSync(refPath, encodeRgbaPng(4, 4, new Uint8Array(4 * 4 * 4)));
+    const dry = await generateIllustration({ preset: 'banner', backend: 'gemini', styleRef: refPath, dryRun: true, apiKey: 'test' });
+    assert.equal(dry.request.body.contents[0].parts.length, 2, 'styleRef should add inlineData part');
+
+    const pRes = await generatePortraitSet({
+      name: 'baker',
+      outDir: tmp,
+      backend: 'procedural',
+      width: 64,
+      height: 64,
+    });
+    assert.equal(pRes.generated.length, 5);
+    for (const mood of ['neutral', 'happy', 'sad', 'surprised', 'blush']) {
+      assert.deepEqual(pngDims(fs.readFileSync(path.join(tmp, `baker_${mood}.png`))), { width: 64, height: 64 });
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

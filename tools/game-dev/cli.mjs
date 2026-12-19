@@ -15,12 +15,17 @@ import { writeAudioFile } from './lib/ogg-encode.mjs';
 import {
   AMBIENT_PRESETS,
   MUSIC_PRESETS,
+  encodePresetToMidiBuffer,
   generateAmbientFromSpec,
+  generateMusic,
   generateMusicFromSpec,
   synthesizeAmbient,
   synthesizeMusic,
 } from './music-gen.mjs';
-import { ILLUSTRATE_PRESETS, generateIllustration, generateIllustrationsFromSpec } from './illustrate.mjs';
+import { ILLUSTRATE_PRESETS, generateIllustration, generateIllustrationsFromSpec, generatePortraitSet } from './illustrate.mjs';
+import { checkGameAudio } from './audio-check.mjs';
+import { importSheet } from './import-sheet.mjs';
+import { buildQaGallery } from './qa-gallery.mjs';
 import { startWatcher } from './watch.mjs';
 import { diffPngFiles } from './img-diff.mjs';
 import { auditEconomy } from './economy.mjs';
@@ -67,9 +72,13 @@ Usage:
   node tools/game-dev/cli.mjs lua-types <game-dir> [--write] [--force]
   node tools/game-dev/cli.mjs assets <game-dir> [--write-ui-heights] [--sheet <out.html>] [--optimize] [--dry-run] [--json]
   node tools/game-dev/cli.mjs sfx (--list-presets | --preset <name> --out <file.wav|ogg> [--seed <n>] | --spec <spec.json> --out <dir> [--format wav|ogg]) [--force]
-  node tools/game-dev/cli.mjs music (--list-presets | --preset <name> --out <file.ogg|wav> [--bars <n>] [--bpm <n>] [--seed <n>] | --spec <spec.json> --out <dir> [--format ogg|wav]) [--force]
+  node tools/game-dev/cli.mjs music (--list-presets | --preset <name> --out <file.ogg|wav|mid> [--backend auto|synth|sf2|lyria] [--soundfont <file.sf2>] [--midi <file.mid>] [--bars <n>] [--bpm <n>] [--seed <n>] | --spec <spec.json> --out <dir> [--format ogg|wav]) [--dry-run] [--force]
   node tools/game-dev/cli.mjs ambient (--list-presets | --preset <name> --out <file.ogg|wav> [--duration <sec>] [--seed <n>] | --spec <spec.json> --out <dir> [--format ogg|wav]) [--force]
-  node tools/game-dev/cli.mjs illustrate (--list-presets | --preset <name> --out <file.png> [--prompt <text>] [--input <png>] [--width <n>] [--height <n>] [--backend auto|gemini|comfyui|procedural] [--comfyui-url <url>] [--seed <n>] | --spec <manifest.json> --out <dir>) [--dry-run] [--force]
+  node tools/game-dev/cli.mjs audio-check <game-dir> [--normalize] [--trim-silence] [--json]
+  node tools/game-dev/cli.mjs illustrate (--list-presets | --preset <name> --out <file.png> [--prompt <text>] [--input <png>] [--style-ref <png>] [--remove-bg] [--tolerance <n>] [--pixelize <WxH>] [--palette <#hex,...>] [--outline [#hex]] [--width <n>] [--height <n>] [--backend auto|gemini|comfyui|procedural] [--comfyui-url <url>] [--seed <n>] | --spec <manifest.json> --out <dir>) [--dry-run] [--force]
+  node tools/game-dev/cli.mjs portraits --name <id> --out <dir> [--prompt <text>] [--expressions neutral,happy,sad,surprised,blush] [--style-ref <png>] [--remove-bg] [--backend auto|gemini|comfyui|procedural] [--seed <n>] [--dry-run] [--force]
+  node tools/game-dev/cli.mjs import-sheet <input.png> --out <out.png> [--format rpgmaker-char|lpc|tileset] [--tile-size <n>] [--force]
+  node tools/game-dev/cli.mjs qa-gallery <game-dir> [--out build/qa-gallery.html]
   node tools/game-dev/cli.mjs atlas <input-dir> --out <basepath> [--padding <n>] [--max-width <n>] [--pot]
   node tools/game-dev/cli.mjs dialogue <file-or-dir> --out <events-dir> [--force]
   node tools/game-dev/cli.mjs watch <game-dir> [--admin <url>] [--token <tok>] [--data <server-data>] [--dialogues <dir>] [--sfx-spec <file>]
@@ -165,18 +174,39 @@ async function main() {
         throw new Error('Missing --out <file.ogg|wav> for music --preset');
       }
       const outPath = path.resolve(flags.out);
-      if (fs.existsSync(outPath) && !flags.force) {
+      if (!flags['dry-run'] && fs.existsSync(outPath) && !flags.force) {
         console.log(`Skipped existing ${outPath} (pass --force to overwrite)`);
         return;
       }
-      const wav = synthesizeMusic({
+      if (outPath.toLowerCase().endsWith('.mid') || flags['export-midi']) {
+        const mid = encodePresetToMidiBuffer({
+          preset: flags.preset,
+          bars: flags.bars !== undefined ? Number(flags.bars) : undefined,
+          bpm: flags.bpm !== undefined ? Number(flags.bpm) : undefined,
+          seed: flags.seed !== undefined ? Number(flags.seed) : undefined,
+        });
+        fs.mkdirSync(path.dirname(outPath), { recursive: true });
+        fs.writeFileSync(outPath, mid);
+        console.log(`Generated MIDI ${outPath} (${mid.length} bytes, preset=${flags.preset})`);
+        return;
+      }
+      const res = await generateMusic({
         preset: flags.preset,
+        backend: typeof flags.backend === 'string' ? flags.backend : 'synth',
+        soundfont: typeof flags.soundfont === 'string' ? flags.soundfont : undefined,
+        midi: typeof flags.midi === 'string' ? flags.midi : undefined,
+        prompt: typeof flags.prompt === 'string' ? flags.prompt : undefined,
         bars: flags.bars !== undefined ? Number(flags.bars) : undefined,
         bpm: flags.bpm !== undefined ? Number(flags.bpm) : undefined,
         seed: flags.seed !== undefined ? Number(flags.seed) : undefined,
+        dryRun: Boolean(flags['dry-run']),
       });
-      writeAudioFile(outPath, wav, { quality: flags.quality !== undefined ? Number(flags.quality) : 5 });
-      console.log(`Generated ${outPath} (preset=${flags.preset})`);
+      if (flags['dry-run']) {
+        console.log(JSON.stringify(res, null, 2));
+        return;
+      }
+      writeAudioFile(outPath, res.wav, { quality: flags.quality !== undefined ? Number(flags.quality) : 5 });
+      console.log(`Generated ${outPath} (preset=${flags.preset}, backend=${res.backend})`);
       return;
     }
     if (typeof flags.spec === 'string') {
@@ -262,6 +292,12 @@ async function main() {
       preset: typeof flags.preset === 'string' ? flags.preset : 'splash',
       prompt: typeof flags.prompt === 'string' ? flags.prompt : undefined,
       input: typeof flags.input === 'string' ? flags.input : undefined,
+      styleRef: typeof flags['style-ref'] === 'string' ? flags['style-ref'] : undefined,
+      removeBg: Boolean(flags['remove-bg']),
+      tolerance: flags.tolerance !== undefined ? Number(flags.tolerance) : undefined,
+      pixelize: typeof flags.pixelize === 'string' ? flags.pixelize : (flags.pixelize === true ? '64x64' : undefined),
+      palette: typeof flags.palette === 'string' ? flags.palette : undefined,
+      outline: flags.outline,
       width: flags.width !== undefined ? Number(flags.width) : undefined,
       height: flags.height !== undefined ? Number(flags.height) : undefined,
       backend: typeof flags.backend === 'string' ? flags.backend : 'auto',
@@ -276,6 +312,73 @@ async function main() {
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.writeFileSync(outPath, res.png);
     console.log(`Generated ${outPath} (${res.png.length} bytes, backend=${res.backend})`);
+    return;
+  }
+
+  if (cmd === 'audio-check') {
+    const gameDir = positionals[1];
+    if (!gameDir) throw new Error('Usage: audio-check <game-dir> [--normalize] [--trim-silence] [--json]');
+    const res = checkGameAudio(gameDir, {
+      normalize: Boolean(flags.normalize),
+      trimSilence: Boolean(flags['trim-silence']),
+      quality: flags.quality !== undefined ? Number(flags.quality) : 5,
+    });
+    if (flags.json) console.log(JSON.stringify(res, null, 2));
+    else {
+      console.log(`audio-check (${res.gameDir}): ${res.fileCount} file(s), ${(res.totalBytes / 1024).toFixed(1)} KB, ${res.errors.length} error(s), ${res.warnings.length} warning(s)`);
+      for (const e of res.errors) console.error('ERROR:', e);
+      for (const w of res.warnings) console.warn('WARN:', w);
+    }
+    if (!res.ok) process.exit(1);
+    return;
+  }
+
+  if (cmd === 'portraits') {
+    if (typeof flags.out !== 'string' || !flags.out.trim()) {
+      throw new Error('Usage: portraits --name <id> --out <dir> [--prompt <text>] [--expressions a,b,c] [--style-ref <png>] [--remove-bg] [--backend ...]');
+    }
+    const exprs = typeof flags.expressions === 'string'
+      ? flags.expressions.split(',').map((s) => s.trim()).filter(Boolean)
+      : undefined;
+    const res = await generatePortraitSet({
+      name: typeof flags.name === 'string' ? flags.name : 'npc',
+      prompt: typeof flags.prompt === 'string' ? flags.prompt : undefined,
+      expressions: exprs,
+      outDir: flags.out,
+      backend: typeof flags.backend === 'string' ? flags.backend : 'auto',
+      styleRef: typeof flags['style-ref'] === 'string' ? flags['style-ref'] : undefined,
+      width: flags.width !== undefined ? Number(flags.width) : 256,
+      height: flags.height !== undefined ? Number(flags.height) : 256,
+      seed: flags.seed !== undefined ? Number(flags.seed) : 1337,
+      removeBg: Boolean(flags['remove-bg']),
+      force: Boolean(flags.force),
+      dryRun: Boolean(flags['dry-run']),
+    });
+    console.log(`Portraits -> ${res.outDir}: ${res.generated.length} generated, ${res.skipped.length} skipped`);
+    return;
+  }
+
+  if (cmd === 'import-sheet') {
+    const inputPath = positionals[1];
+    if (!inputPath || typeof flags.out !== 'string' || !flags.out.trim()) {
+      throw new Error('Usage: import-sheet <input.png> --out <out.png> [--format rpgmaker-char|lpc|tileset] [--tile-size <n>] [--force]');
+    }
+    const res = importSheet(inputPath, flags.out, {
+      format: typeof flags.format === 'string' ? flags.format : 'rpgmaker-char',
+      tileSize: flags['tile-size'] !== undefined ? Number(flags['tile-size']) : 32,
+      force: Boolean(flags.force),
+    });
+    if (res.skipped) console.log(`Skipped ${res.outPath}: ${res.reason}`);
+    else console.log(`Imported ${res.format} -> ${res.outPath} (${res.width}x${res.height}, uiHeight=${res.uiHeight})`);
+    return;
+  }
+
+  if (cmd === 'qa-gallery') {
+    const gameDir = positionals[1];
+    if (!gameDir) throw new Error('Usage: qa-gallery <game-dir> [--out build/qa-gallery.html]');
+    const outPath = typeof flags.out === 'string' ? flags.out : path.join('build', 'qa-gallery.html');
+    const res = buildQaGallery(gameDir, outPath);
+    console.log(`QA Gallery -> ${res.outPath} (${JSON.stringify(res.counts)})`);
     return;
   }
 

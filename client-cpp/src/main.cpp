@@ -2262,6 +2262,42 @@ struct AppContext {
         return true;
     }
 
+    /** Picks the looping ambient track id for the current map and weather. */
+    std::string resolveAmbientTrack() const {
+        if (!map.ambientTrackId.empty()) return map.ambientTrackId;
+        if (!map.indoors) {
+            if (map.weather == "STORM") {
+                if (audioEngine && audioEngine->hasAsset("sounds/storm.ogg")) return "storm";
+                return "rain";
+            }
+            if (map.weather == "RAIN") return "rain";
+        }
+        return "";
+    }
+
+    /** Looks up the first matching surface tag on the GROUND tile under ([tx], [ty]). */
+    std::string surfaceTagAt(int tx, int ty) const {
+        const auto* cell = map.cellAt(tx, ty);
+        if (!cell) return "";
+        const auto& ground = cell->layers[static_cast<std::size_t>(world::MapLayer::GROUND)];
+        if (!ground.has_value()) return "";
+        const auto itFolder = contentCatalog.rawByFolder.find("tilesets");
+        if (itFolder == contentCatalog.rawByFolder.end()) return "";
+        const auto itTs = itFolder->second.find(ground->tilesetId);
+        if (itTs == itFolder->second.end() || !itTs->second.contains("tiles") || !itTs->second["tiles"].is_array()) return "";
+        for (const auto& t : itTs->second["tiles"]) {
+            if (t.value("tileX", -1) != ground->srcTileX || t.value("tileY", -1) != ground->srcTileY) continue;
+            if (!t.contains("tags") || !t["tags"].is_array() || t["tags"].empty()) break;
+            for (const char* preferred : {"grass", "wood", "stone", "water", "snow", "soil", "sand", "dirt"}) {
+                for (const auto& tag : t["tags"]) {
+                    if (tag.is_string() && tag.get<std::string>() == preferred) return preferred;
+                }
+            }
+            if (t["tags"][0].is_string()) return t["tags"][0].get<std::string>();
+        }
+        return "";
+    }
+
     /** Draws and plays from the files the library now names. */
     void reloadArt() {
         if (assets) assets->clear();
@@ -2270,6 +2306,7 @@ struct AppContext {
         if (audioEngine) {
             audioEngine->reset();
             if (!map.bgmTrackId.empty()) audioEngine->playMusic(map.bgmTrackId);
+            audioEngine->playAmbient(resolveAmbientTrack());
         }
     }
 
@@ -2412,7 +2449,10 @@ struct AppContext {
         }
         if (moved) {
             std::cout << "[map] " << map.id << " " << map.name << " " << map.width << "x" << map.height << " from the server\n";
-            if (audioEngine && !map.bgmTrackId.empty()) audioEngine->playMusic(map.bgmTrackId);
+            if (audioEngine) {
+                if (!map.bgmTrackId.empty()) audioEngine->playMusic(map.bgmTrackId);
+                audioEngine->playAmbient(resolveAmbientTrack());
+            }
         }
         return moved;
     }
@@ -8013,7 +8053,13 @@ struct AppContext {
                 footstepTimerSec += dt;
                 if (footstepTimerSec >= 0.38f) {
                     footstepTimerSec = 0.0f;
-                    if (audioEngine) audioEngine->playFootstep();
+                    if (audioEngine) {
+                        std::string surf;
+                        if (const auto* lp = worldState.localPlayer()) {
+                            surf = surfaceTagAt(static_cast<int>(std::floor(lp->visX)), static_cast<int>(std::floor(lp->visY)));
+                        }
+                        audioEngine->playFootstep(surf);
+                    }
                     if (!reducedMotion && worldState.particles.size() < 240) {
                         const auto* lp = worldState.localPlayer();
                         if (lp) {
@@ -14834,6 +14880,7 @@ int main(int argc, char* argv[]) {
     if (!ctx->map.bgmTrackId.empty()) {
         ctx->audioEngine->playMusic(ctx->map.bgmTrackId);
     }
+    ctx->audioEngine->playAmbient(ctx->resolveAmbientTrack());
     ctx->mapRenderer = std::make_unique<render::MapRenderer>(*ctx->assets);
     ctx->editorUi.init(ctx->window, ctx->renderer);
 

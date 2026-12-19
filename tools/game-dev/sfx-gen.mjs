@@ -122,6 +122,97 @@ export const SFX_PRESETS = {
     lowpass: 0.45,
     gain: 0.5,
   },
+  // Surface-aware footsteps
+  footstep_grass: {
+    wave: 'noise', duration: 0.09, attack: 0.008, decay: 0.04, sustain: 0.15, release: 0.04,
+    lowpass: 0.42, gain: 0.34,
+  },
+  footstep_wood: {
+    wave: 'triangle', duration: 0.075, attack: 0.002, decay: 0.03, sustain: 0.1, release: 0.03,
+    freqStart: 195, freqEnd: 88, lowpass: 0.38, gain: 0.44,
+  },
+  footstep_stone: {
+    wave: 'noise', duration: 0.065, attack: 0.001, decay: 0.025, sustain: 0.08, release: 0.025,
+    lowpass: 0.65, gain: 0.4,
+  },
+  footstep_water: {
+    wave: 'noise', duration: 0.15, attack: 0.005, decay: 0.06, sustain: 0.2, release: 0.06,
+    lowpass: 0.36, vibratoFreq: 18, vibratoDepth: 0.25, gain: 0.42,
+  },
+  footstep_snow: {
+    wave: 'noise', duration: 0.11, attack: 0.012, decay: 0.05, sustain: 0.12, release: 0.04,
+    lowpass: 0.28, gain: 0.35,
+  },
+  footstep_soil: {
+    wave: 'noise', duration: 0.09, attack: 0.004, decay: 0.04, sustain: 0.1, release: 0.03,
+    lowpass: 0.22, gain: 0.38,
+  },
+  // Cozy farming, crafting, fishing & spell foley
+  wood_creak: {
+    wave: 'saw', duration: 0.34, attack: 0.03, decay: 0.1, sustain: 0.35, release: 0.12,
+    freqStart: 135, freqEnd: 92, vibratoFreq: 24, vibratoDepth: 0.09, lowpass: 0.25, gain: 0.32,
+  },
+  water_splash: {
+    wave: 'noise', duration: 0.38, attack: 0.004, decay: 0.14, sustain: 0.25, release: 0.16,
+    lowpass: 0.48, vibratoFreq: 12, vibratoDepth: 0.3, gain: 0.48,
+  },
+  crop_rustle: {
+    wave: 'noise', duration: 0.22, attack: 0.02, decay: 0.08, sustain: 0.25, release: 0.09,
+    lowpass: 0.55, vibratoFreq: 15, vibratoDepth: 0.18, gain: 0.32,
+  },
+  anvil_clang: {
+    duration: 0.45, attack: 0.002, decay: 0.12, sustain: 0.22, release: 0.26, gain: 0.48,
+    notes: [
+      { freq: 1180, start: 0, duration: 0.42, wave: 'sine' },
+      { freq: 2460, start: 0, duration: 0.28, wave: 'triangle' },
+      { freq: 3690, start: 0, duration: 0.16, wave: 'sine' },
+    ],
+  },
+  fish_cast: {
+    wave: 'noise', duration: 0.28, attack: 0.02, decay: 0.09, sustain: 0.2, release: 0.12,
+    freqStart: 420, freqEnd: 1100, lowpass: 0.62, gain: 0.38,
+  },
+  fish_reel: {
+    duration: 0.34, attack: 0.004, decay: 0.03, sustain: 0.2, release: 0.03, gain: 0.35,
+    notes: [
+      { freq: 420, start: 0.0, duration: 0.04, wave: 'square' },
+      { freq: 440, start: 0.08, duration: 0.04, wave: 'square' },
+      { freq: 460, start: 0.16, duration: 0.04, wave: 'square' },
+      { freq: 490, start: 0.24, duration: 0.04, wave: 'square' },
+    ],
+  },
+  animal_cluck: {
+    duration: 0.18, attack: 0.006, decay: 0.04, sustain: 0.2, release: 0.04, gain: 0.38,
+    notes: [
+      { freq: 620, freqEnd: 460, start: 0.0, duration: 0.07, wave: 'triangle' },
+      { freq: 680, freqEnd: 510, start: 0.09, duration: 0.08, wave: 'triangle' },
+    ],
+  },
+  animal_moo: {
+    wave: 'saw', duration: 0.65, attack: 0.08, decay: 0.18, sustain: 0.55, release: 0.22,
+    freqStart: 138, freqEnd: 108, vibratoFreq: 5, vibratoDepth: 0.03, lowpass: 0.18, gain: 0.42,
+  },
+  spell_fire: {
+    wave: 'noise', duration: 0.48, attack: 0.03, decay: 0.16, sustain: 0.35, release: 0.2,
+    lowpass: 0.32, vibratoFreq: 9, vibratoDepth: 0.28, gain: 0.46,
+  },
+  spell_ice: {
+    duration: 0.42, attack: 0.005, decay: 0.09, sustain: 0.3, release: 0.18, gain: 0.42,
+    notes: [
+      { freq: 1318.5, start: 0.0, duration: 0.18, wave: 'sine' },
+      { freq: 1760.0, start: 0.06, duration: 0.22, wave: 'triangle' },
+      { freq: 2093.0, start: 0.12, duration: 0.28, wave: 'sine' },
+    ],
+  },
+  spell_heal: {
+    duration: 0.56, attack: 0.015, decay: 0.12, sustain: 0.45, release: 0.24, gain: 0.4,
+    notes: [
+      { freq: 523.25, start: 0.0, duration: 0.24, wave: 'sine' },
+      { freq: 659.25, start: 0.08, duration: 0.26, wave: 'sine' },
+      { freq: 783.99, start: 0.16, duration: 0.3, wave: 'sine' },
+      { freq: 1046.5, start: 0.24, duration: 0.32, wave: 'sine' },
+    ],
+  },
 };
 
 function mulberry32(seed) {

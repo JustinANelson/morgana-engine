@@ -426,6 +426,7 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     out.height = j.value("height", 0);
     out.tileSize = j.value("tileSize", 32);
     out.bgmTrackId = j.value("bgmTrackId", "");
+    out.ambientTrackId = j.value("ambientTrackId", "");
     out.weather = j.value("weather", "NONE");
     out.weatherIntensity = j.value("weatherIntensity", 0.5f);
     out.ambientLightHex = j.value("ambientLightHex", "#FFFFFF");
@@ -433,7 +434,7 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     out.indoors = j.value("isIndoors", false);
     for (const auto& [k, v] : j.items()) {
         if (k == "id" || k == "revision" || k == "name" || k == "width" || k == "height" || k == "tileSize" ||
-            k == "bgmTrackId" || k == "weather" || k == "weatherIntensity" || k == "ambientLightHex" ||
+            k == "bgmTrackId" || k == "ambientTrackId" || k == "weather" || k == "weatherIntensity" || k == "ambientLightHex" ||
             k == "moral" || k == "walls" || k == "island" || k == "grade" || k == "motes" ||
             k == "isIndoors" || k == "lights" || k == "palette" || k == "runs" || k == "cells" || k == "tiles") {
             continue;
@@ -633,6 +634,7 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map, const char* attr
     j["height"] = map.height;
     j["tileSize"] = map.tileSize;
     j["bgmTrackId"] = map.bgmTrackId;
+    j["ambientTrackId"] = map.ambientTrackId;
     j["weather"] = map.weather;
     j["weatherIntensity"] = map.weatherIntensity;
     j["ambientLightHex"] = map.ambientLightHex;

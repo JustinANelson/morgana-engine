@@ -334,6 +334,8 @@ data class MapDefinition(
     val tileSize: Int = WorldPosition.DEFAULT_TILE_SIZE,
     val moral: MapMoral = MapMoral.SAFE_ZONE,
     val bgmTrackId: String = "town_theme",
+    /** Optional looping ambient sound/music track id played concurrently with [bgmTrackId] (empty = weather fallback or silence). */
+    val ambientTrackId: String = "",
     /**
      * Legacy fixed weather. Weather is now a world/zone feature (see `WeatherDefinition` in the game definition); these two
      * values are used only by games that define no weather zones, so older worlds look the same. The editor no longer sets them.

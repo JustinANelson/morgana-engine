@@ -1,4 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { encodePcmToWav, writeAudioFile } from './lib/ogg-encode.mjs';
 
@@ -644,4 +646,231 @@ export function generateMusicFromSpec(specPath, outDir, opts = {}) {
 
 export function generateAmbientFromSpec(specPath, outDir, opts = {}) {
   return generateFromSpec(specPath, outDir, opts, synthesizeAmbient, 'loops');
+}
+
+// ---- Standard MIDI File (Format 1), SF2 FluidSynth, and Lyria backends ---------------------------
+
+const LYRIA_PROMPTS = {
+  spring: 'Gentle cozy acoustic guitar fingerpicking with soft felt piano and light wooden flute melody, sunny spring village meadow, calm seamless instrumental game loop, no vocals.',
+  summer: 'Warm bright acoustic guitar strumming, light marimba accents, breezy golden summer countryside, cheerful relaxed instrumental game loop, no vocals.',
+  fall: 'Wistful waltz in 3/4 time on soft felt piano and warm nylon guitar, autumn harvest twilight, cozy nostalgic instrumental game loop, no vocals.',
+  winter: 'Soft delicate piano arpeggios and shimmering celesta chimes, quiet snowy evening by a cottage window, peaceful instrumental game loop, no vocals.',
+  indoors: 'Intimate warm felt piano and soft acoustic backing inside a sunlit wooden farmhouse, gentle cozy instrumental game loop, no vocals.',
+  mine: 'Sparse atmospheric echoing celesta chimes and low resonant piano chords inside a calm subterranean cavern, gentle instrumental game loop, no vocals.',
+};
+
+function writeVarLen(value) {
+  let v = Math.max(0, Math.round(value));
+  const bytes = [v & 0x7f];
+  while ((v >>= 7) > 0) bytes.unshift((v & 0x7f) | 0x80);
+  return Buffer.from(bytes);
+}
+
+function buildMidiTrack(events) {
+  const sorted = [...events].sort((a, b) => a.tick - b.tick || a.order - b.order);
+  const chunks = [];
+  let lastTick = 0;
+  for (const ev of sorted) {
+    const delta = Math.max(0, ev.tick - lastTick);
+    lastTick = ev.tick;
+    chunks.push(writeVarLen(delta), ev.bytes);
+  }
+  chunks.push(Buffer.from([0x00, 0xff, 0x2f, 0x00])); // End of track
+  const data = Buffer.concat(chunks);
+  const hdr = Buffer.alloc(8);
+  hdr.write('MTrk', 0, 'ascii');
+  hdr.writeUInt32BE(data.length, 4);
+  return Buffer.concat([hdr, data]);
+}
+
+function gmProgramFor(voice) {
+  if (voice === 'flute') return 73; // Flute
+  if (voice === 'guitar') return 24; // Acoustic Guitar (nylon)
+  if (voice === 'chime') return 8; // Celesta
+  if (voice === 'bass') return 32; // Acoustic Bass
+  return 0; // Acoustic Grand Piano
+}
+
+/** Encodes a built-in music preset deterministically as a Format-1 Standard MIDI File Buffer. */
+export function encodePresetToMidiBuffer({ preset = 'spring', bars, bpm, seed } = {}) {
+  const cfg = MUSIC_PRESETS[preset];
+  if (!cfg) {
+    throw new Error(`Unknown music preset '${preset}'. Available: ${Object.keys(MUSIC_PRESETS).join(', ')}`);
+  }
+  const ppq = 480;
+  const useBpm = bpm ? Math.max(40, Math.min(180, Number(bpm))) : cfg.bpm;
+  const useBars = Math.max(2, Math.round(bars ?? cfg.defaultBars));
+  const rng = mulberry32(seed ?? cfg.seed);
+  const mpqn = Math.round(60_000_000 / useBpm);
+
+  const tempoTrack = buildMidiTrack([
+    { tick: 0, order: 0, bytes: Buffer.from([0xff, 0x51, 0x03, (mpqn >> 16) & 0xff, (mpqn >> 8) & 0xff, mpqn & 0xff]) },
+    { tick: 0, order: 1, bytes: Buffer.from([0xff, 0x58, 0x04, cfg.beatsPerBar, 2, 24, 8]) },
+  ]);
+
+  const bassEv = [{ tick: 0, order: 0, bytes: Buffer.from([0xc0, gmProgramFor('bass')]) }];
+  const arpEv = [{ tick: 0, order: 0, bytes: Buffer.from([0xc1, gmProgramFor(cfg.arp)]) }];
+  const leadEv = [{ tick: 0, order: 0, bytes: Buffer.from([0xc2, gmProgramFor(cfg.lead)]) }];
+
+  const addNote = (arr, ch, startBeat, durBeat, midi, vel) => {
+    const t0 = Math.max(0, Math.round(startBeat * ppq));
+    const t1 = Math.max(t0 + 20, Math.round((startBeat + durBeat) * ppq));
+    const n = Math.max(21, Math.min(108, Math.round(midi)));
+    const v = Math.max(1, Math.min(127, Math.round(vel)));
+    arr.push({ tick: t0, order: 2, bytes: Buffer.from([0x90 | ch, n, v]) });
+    arr.push({ tick: t1, order: 1, bytes: Buffer.from([0x80 | ch, n, 0]) });
+  };
+
+  let melodyIdx = Math.floor(cfg.scale.length / 2);
+  for (let b = 0; b < useBars; b++) {
+    const chord = cfg.chords[b % cfg.chords.length];
+    const barBeat = b * cfg.beatsPerBar;
+    addNote(bassEv, 0, barBeat, cfg.beatsPerBar * 0.9, chord[0] - 12, 82);
+    if (cfg.beatsPerBar === 4) {
+      addNote(bassEv, 0, barBeat + 2, 1.8, chord[2] - 12, 64);
+    }
+
+    const stepsPerBar = Math.round(cfg.beatsPerBar / 0.5);
+    for (let s = 0; s < stepsPerBar; s++) {
+      const note = chord[s % chord.length] + (s >= chord.length ? 12 : 0);
+      const vel = (s === 0 ? 74 : 52) + Math.round((rng() - 0.5) * 10);
+      addNote(arpEv, 1, barBeat + s * 0.5, 1.35, note, vel);
+    }
+
+    const hitCount = cfg.beatsPerBar === 3 ? 3 : 4;
+    for (let m = 0; m < hitCount; m++) {
+      if (rng() < 0.18 && m > 0) continue;
+      const offset = cfg.melodyRhythm[(b * 2 + m) % cfg.melodyRhythm.length];
+      if (offset >= cfg.beatsPerBar) continue;
+      melodyIdx = Math.max(0, Math.min(cfg.scale.length - 1, melodyIdx + (Math.floor(rng() * 5) - 2)));
+      const dur = rng() < 0.4 ? 1.8 : 1.05;
+      addNote(leadEv, 2, barBeat + offset, dur, cfg.scale[melodyIdx], m === 0 ? 86 : 70);
+    }
+  }
+
+  const tracks = [tempoTrack, buildMidiTrack(bassEv), buildMidiTrack(arpEv), buildMidiTrack(leadEv)];
+  const mthd = Buffer.alloc(14);
+  mthd.write('MThd', 0, 'ascii');
+  mthd.writeUInt32BE(6, 4);
+  mthd.writeUInt16BE(1, 8); // Format 1
+  mthd.writeUInt16BE(tracks.length, 10);
+  mthd.writeUInt16BE(ppq, 12);
+  return Buffer.concat([mthd, ...tracks]);
+}
+
+export function probeFluidSynth() {
+  const res = spawnSync('fluidsynth', ['--version'], { encoding: 'utf8' });
+  return !res.error && res.status === 0;
+}
+
+/** Builds the redacted request payload for Google's Lyria music generation API (`lyria-4`). */
+export function buildLyriaMusicRequest({ preset = 'spring', prompt, model } = {}) {
+  const useModel = model || process.env.GEMINI_MUSIC_MODEL || 'lyria-4';
+  const usePrompt = prompt || LYRIA_PROMPTS[preset] || LYRIA_PROMPTS.spring;
+  return {
+    url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(useModel)}:generateContent`,
+    model: useModel,
+    body: {
+      contents: [{ role: 'user', parts: [{ text: usePrompt }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+      },
+    },
+  };
+}
+
+function finalizeExternalAudioToWav(inputPath, { loudnorm = true } = {}) {
+  const tmpOut = path.join(os.tmpdir(), `morgana-music-final-${Date.now()}-${Math.floor(Math.random() * 1e6)}.wav`);
+  try {
+    const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', inputPath];
+    if (loudnorm) args.push('-af', 'loudnorm=I=-16:TP=-1.5:LRA=11');
+    args.push('-ar', '44100', '-ac', '2', tmpOut);
+    const res = spawnSync('ffmpeg', args, { encoding: 'utf8' });
+    if (res.error || res.status !== 0) {
+      return fs.readFileSync(inputPath);
+    }
+    return fs.readFileSync(tmpOut);
+  } finally {
+    fs.rmSync(tmpOut, { force: true });
+  }
+}
+
+/**
+ * Generates music via `auto|synth|sf2|lyria` backend and returns `{ backend, wav?, dryRun?, request?, command? }`.
+ */
+export async function generateMusic(opts = {}) {
+  const preset = opts.preset || 'spring';
+  const apiKey = opts.apiKey ?? process.env.GEMINI_API_KEY;
+  let backend = String(opts.backend || 'synth').toLowerCase();
+  if (backend === 'auto') {
+    if (apiKey) backend = 'lyria';
+    else if (opts.soundfont && probeFluidSynth()) backend = 'sf2';
+    else backend = 'synth';
+  }
+
+  if (opts.dryRun) {
+    if (backend === 'lyria') {
+      return { backend, dryRun: true, request: buildLyriaMusicRequest({ preset, prompt: opts.prompt, model: opts.model }) };
+    }
+    if (backend === 'sf2') {
+      return {
+        backend,
+        dryRun: true,
+        soundfont: opts.soundfont || '<soundfont.sf2>',
+        midi: opts.midi || `<generated:${preset}.mid>`,
+        command: ['fluidsynth', '-ni', opts.soundfont || '<soundfont.sf2>', opts.midi || `<generated:${preset}.mid>`, '-F', '<out.wav>', '-r', '44100'],
+      };
+    }
+    return { backend: 'synth', dryRun: true, preset, bars: opts.bars ?? MUSIC_PRESETS[preset]?.defaultBars ?? 8 };
+  }
+
+  if (backend === 'synth') {
+    return { backend, wav: synthesizeMusic({ preset, bars: opts.bars, bpm: opts.bpm, seed: opts.seed }) };
+  }
+
+  if (backend === 'sf2') {
+    if (!opts.soundfont) throw new Error('--soundfont <file.sf2> is required when --backend sf2 is used.');
+    if (!probeFluidSynth()) throw new Error('fluidsynth was not found on PATH. Install FluidSynth or use --backend synth.');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-sf2-'));
+    try {
+      const midPath = opts.midi ? path.resolve(opts.midi) : path.join(tmpDir, `${preset}.mid`);
+      if (!opts.midi) fs.writeFileSync(midPath, encodePresetToMidiBuffer({ preset, bars: opts.bars, bpm: opts.bpm, seed: opts.seed }));
+      const rawWav = path.join(tmpDir, 'raw.wav');
+      const res = spawnSync('fluidsynth', ['-ni', path.resolve(opts.soundfont), midPath, '-F', rawWav, '-r', '44100'], { encoding: 'utf8' });
+      if (res.error || res.status !== 0) {
+        throw new Error(`fluidsynth failed: ${res.stderr || res.error?.message || res.status}`);
+      }
+      return { backend, wav: finalizeExternalAudioToWav(rawWav, { loudnorm: true }) };
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
+  if (backend === 'lyria') {
+    if (!apiKey) throw new Error('GEMINI_API_KEY is required when --backend lyria is used.');
+    const req = buildLyriaMusicRequest({ preset, prompt: opts.prompt, model: opts.model });
+    const resp = await fetch(`${req.url}?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req.body),
+    });
+    if (!resp.ok) {
+      throw new Error(`Lyria music API failed (${resp.status}): ${(await resp.text()).slice(0, 400)}`);
+    }
+    const data = await resp.json();
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const audioPart = parts.find((p) => p?.inlineData?.data);
+    if (!audioPart) throw new Error('Lyria API returned no audio data in response.');
+    const mime = String(audioPart.inlineData.mimeType || 'audio/mpeg');
+    const ext = mime.includes('wav') ? 'wav' : mime.includes('ogg') ? 'ogg' : 'mp3';
+    const tmpRaw = path.join(os.tmpdir(), `morgana-lyria-${Date.now()}.${ext}`);
+    try {
+      fs.writeFileSync(tmpRaw, Buffer.from(audioPart.inlineData.data, 'base64'));
+      return { backend, wav: finalizeExternalAudioToWav(tmpRaw, { loudnorm: true }) };
+    } finally {
+      fs.rmSync(tmpRaw, { force: true });
+    }
+  }
+
+  throw new Error(`Unknown music backend '${backend}'. Expected: auto, synth, sf2, lyria.`);
 }

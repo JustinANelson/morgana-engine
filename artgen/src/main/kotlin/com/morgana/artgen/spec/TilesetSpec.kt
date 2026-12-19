@@ -334,10 +334,13 @@ data class PropLayerSpec(
     /** Roof colour for a building kind (`INN`, `SMITHY`...); ignored by other kinds. */
     val roof: BuildingRoof? = null,
     /** Wall colours for a building kind; ignored by other kinds. */
-    val buildingTheme: BuildingTheme? = null
+    val buildingTheme: BuildingTheme? = null,
+    /** Number of animation frames (1..16). Frame 0..N-1 are packed side-by-side when > 1 (e.g. spinning windmill). */
+    val frames: Int = 1
 ) {
     init {
         if (name.isBlank()) throw SpecException("PropLayerSpec 'name' must not be blank")
+        if (frames !in 1..16) throw SpecException("Prop '$name' frames must be 1..16, got $frames")
     }
 }
 

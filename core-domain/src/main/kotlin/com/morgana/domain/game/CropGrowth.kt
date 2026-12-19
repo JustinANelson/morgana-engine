@@ -34,16 +34,20 @@ object CropGrowth {
     /** The tick it withers; absent when it never will. */
     const val KEY_WITHER_AT = "witherAt"
 
+    /** Optional active fertilizer id applied to this soil tile. */
+    const val KEY_FERTILIZER = "fertilizer"
+
     /** What a crop's soil holds right now. */
     data class State(val stage: Int, val ripe: Boolean, val withered: Boolean, val wateredNow: Boolean, val nextStageTick: Long?)
 
-    /** The soil data for [crop] planted at [now] in soil that held [soil] (its watering is kept). */
+    /** The soil data for [crop] planted at [now] in soil that held [soil] (its watering and fertilizer are kept). */
     fun plant(
         crop: CropDefinition,
         soil: Map<String, String>,
         now: Long,
         clock: WorldClock?,
-        ignoreSeasons: Boolean = false
+        ignoreSeasons: Boolean = false,
+        speedBonusPercent: Int = 0
     ): Map<String, String> {
         val base = soil - CROP_KEYS
         return schedule(
@@ -52,7 +56,8 @@ object CropGrowth {
             0L,
             now,
             clock,
-            ignoreSeasons
+            ignoreSeasons,
+            speedBonusPercent
         )
     }
 
@@ -63,35 +68,55 @@ object CropGrowth {
         now: Long,
         ticks: Long,
         clock: WorldClock?,
-        ignoreSeasons: Boolean = false
+        ignoreSeasons: Boolean = false,
+        speedBonusPercent: Int = 0
     ): Map<String, String> {
         val watered = data + (KEY_WATERED_UNTIL to (now + ticks).toString())
         if (crop == null) return watered
-        val earned = pointsAt(crop, data, now)
-        return schedule(crop, watered + (KEY_LAST_CARE to now.toString()), earned, now, clock, ignoreSeasons)
+        val earned = pointsAt(crop, data, now, speedBonusPercent)
+        return schedule(crop, watered + (KEY_LAST_CARE to now.toString()), earned, now, clock, ignoreSeasons, speedBonusPercent)
     }
 
-    /** The data after a harvest at [now]: back to [CropDefinition.regrowToStage], or empty soil (watering kept) for a crop that does not regrow. */
+    /** Applies [fertilizerId] to empty or planted soil and reschedules growth with [newSpeedBonusPercent]. */
+    fun fertilize(
+        crop: CropDefinition?,
+        data: Map<String, String>,
+        fertilizerId: String,
+        newSpeedBonusPercent: Int,
+        now: Long,
+        clock: WorldClock?,
+        ignoreSeasons: Boolean = false,
+        oldSpeedBonusPercent: Int = 0
+    ): Map<String, String> {
+        val next = data + (KEY_FERTILIZER to fertilizerId)
+        if (crop == null) return next
+        val earned = pointsAt(crop, data, now, oldSpeedBonusPercent)
+        return schedule(crop, next, earned, now, clock, ignoreSeasons, newSpeedBonusPercent)
+    }
+
+    /** The data after a harvest at [now]: back to [CropDefinition.regrowToStage], or empty soil (watering kept, fertilizer cleared). */
     fun harvested(
         crop: CropDefinition,
         data: Map<String, String>,
         now: Long,
         clock: WorldClock?,
-        ignoreSeasons: Boolean = false
+        ignoreSeasons: Boolean = false,
+        speedBonusPercent: Int = 0
     ): Map<String, String> {
-        if (crop.regrowToStage < 0) return data - CROP_KEYS
+        if (crop.regrowToStage < 0) return data - CROP_KEYS - KEY_FERTILIZER
         return schedule(
             crop,
             data + (KEY_LAST_CARE to now.toString()),
             crop.pointsToReach(crop.regrowToStage),
             now,
             clock,
-            ignoreSeasons
+            ignoreSeasons,
+            speedBonusPercent
         )
     }
 
     /** Empty soil, keeping its watering. */
-    fun cleared(data: Map<String, String>): Map<String, String> = data - CROP_KEYS
+    fun cleared(data: Map<String, String>): Map<String, String> = data - CROP_KEYS - KEY_FERTILIZER
 
     /** The crop's state at [now], from its data alone. */
     fun state(crop: CropDefinition, data: Map<String, String>, now: Long): State {
@@ -111,12 +136,12 @@ object CropGrowth {
         data[KEY_STAGES]?.split(',')?.mapNotNull { it.trim().toLongOrNull() }.orEmpty()
 
     /** Growth points earned by [now], from the last bank, capped at ripe. */
-    fun pointsAt(crop: CropDefinition, data: Map<String, String>, now: Long): Long {
+    fun pointsAt(crop: CropDefinition, data: Map<String, String>, now: Long, speedBonusPercent: Int = 0): Long {
         val banked = data[KEY_BANKED]?.toLongOrNull() ?: 0L
         val from = data[KEY_BANKED_AT]?.toLongOrNull() ?: now
         val span = (now - from).coerceAtLeast(0L)
         val wateredSpan = ((data[KEY_WATERED_UNTIL]?.toLongOrNull() ?: from) - from).coerceIn(0L, span)
-        val earned = banked + wateredSpan * wateredRate(crop) + (span - wateredSpan) * dryRate(crop)
+        val earned = banked + wateredSpan * wateredRate(crop, speedBonusPercent) + (span - wateredSpan) * dryRate(crop, speedBonusPercent)
         return earned.coerceAtMost(crop.pointsToReach(crop.ripeStage))
     }
 
@@ -127,12 +152,13 @@ object CropGrowth {
         points: Long,
         now: Long,
         clock: WorldClock?,
-        ignoreSeasons: Boolean = false
+        ignoreSeasons: Boolean = false,
+        speedBonusPercent: Int = 0
     ): Map<String, String> {
         val wateredUntil = data[KEY_WATERED_UNTIL]?.toLongOrNull() ?: now
         val starts = mutableListOf<Long>()
         for (stage in crop.stages.indices) {
-            val tick = tickReaching(crop, crop.pointsToReach(stage), points, now, wateredUntil) ?: break
+            val tick = tickReaching(crop, crop.pointsToReach(stage), points, now, wateredUntil, speedBonusPercent) ?: break
             starts += tick
         }
         val ripeAt = starts.getOrNull(crop.ripeStage)
@@ -145,13 +171,13 @@ object CropGrowth {
     }
 
     /** The first tick on which the points reach [target], or null if they never will (a dry crop that needs water). */
-    private fun tickReaching(crop: CropDefinition, target: Long, points: Long, now: Long, wateredUntil: Long): Long? {
+    private fun tickReaching(crop: CropDefinition, target: Long, points: Long, now: Long, wateredUntil: Long, speedBonusPercent: Int = 0): Long? {
         if (points >= target) return now
         val wetTicks = (wateredUntil - now).coerceAtLeast(0L)
-        val wet = wateredRate(crop)
+        val wet = wateredRate(crop, speedBonusPercent)
         val wetGain = wetTicks * wet
         if (points + wetGain >= target) return now + ceilDiv(target - points, wet)
-        val dry = dryRate(crop)
+        val dry = dryRate(crop, speedBonusPercent)
         if (dry == 0L) return null
         return now + wetTicks + ceilDiv(target - points - wetGain, dry)
     }
@@ -174,8 +200,14 @@ object CropGrowth {
     fun inSeason(crop: CropDefinition, now: Long, clock: WorldClock?): Boolean =
         clock == null || crop.seasons.isEmpty() || clock.at(now).seasonName in crop.seasons
 
-    private fun wateredRate(crop: CropDefinition): Long = crop.waterGrowthPercent.toLong()
-    private fun dryRate(crop: CropDefinition): Long = if (crop.needsWater) 0L else 100L
+    private fun scaleRate(base: Long, speedBonusPercent: Int): Long =
+        if (base <= 0L) 0L else ((base * (100L + speedBonusPercent.coerceAtLeast(0).toLong())) / 100L).coerceAtLeast(1L)
+
+    private fun wateredRate(crop: CropDefinition, speedBonusPercent: Int = 0): Long =
+        scaleRate(crop.waterGrowthPercent.toLong(), speedBonusPercent)
+
+    private fun dryRate(crop: CropDefinition, speedBonusPercent: Int = 0): Long =
+        scaleRate(if (crop.needsWater) 0L else 100L, speedBonusPercent)
     private fun ceilDiv(a: Long, b: Long): Long = (a + b - 1) / b
 
     private val CROP_KEYS = setOf(KEY_CROP, KEY_PLANTED, KEY_BANKED, KEY_BANKED_AT, KEY_LAST_CARE, KEY_STAGES, KEY_WITHER_AT)

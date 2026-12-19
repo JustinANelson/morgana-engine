@@ -627,6 +627,21 @@ object GameDefinitionValidator {
         if (f.greenhouseTileTags.size > FarmingDefinition.MAX_TAGS || f.greenhouseTileTags.any { !com.morgana.domain.map.TilesetDefinition.NAME_PATTERN.matches(it) }) {
             error("/farming/greenhouseTileTags", "at most ${FarmingDefinition.MAX_TAGS} tags of lower-case letters, digits or _")
         }
+        if (f.rainWaterCheckIntervalTicks < 1) error("/farming/rainWaterCheckIntervalTicks", "must be 1 or more")
+        if (f.wateringCanCapacity !in 0..FarmingDefinition.MAX_CAN_CAPACITY) error("/farming/wateringCanCapacity", "must be 0 to ${FarmingDefinition.MAX_CAN_CAPACITY}")
+        if (f.waterRefillTileTags.size > FarmingDefinition.MAX_TAGS || f.waterRefillTileTags.any { !com.morgana.domain.map.TilesetDefinition.NAME_PATTERN.matches(it) }) {
+            error("/farming/waterRefillTileTags", "at most ${FarmingDefinition.MAX_TAGS} tags of lower-case letters, digits or _")
+        }
+        if (f.fertilizers.size > FarmingDefinition.MAX_FERTILIZERS) error("/farming/fertilizers", "at most ${FarmingDefinition.MAX_FERTILIZERS} fertilizers")
+        f.fertilizers.forEachIndexed { i, fert ->
+            val at = "/farming/fertilizers/$i"
+            if (!CropDefinition.ID_PATTERN.matches(fert.id)) error("$at/id", "must be 1 to 32 characters: lower-case letters, digits or _")
+            if (f.fertilizers.indexOfFirst { it.id == fert.id } != i) error("$at/id", "fertilizer id '${fert.id}' is used twice")
+            if (fert.itemId <= 0) error("$at/itemId", "must be an item id of 1 or more")
+            if (fert.speedBonusPercent !in 0..300) error("$at/speedBonusPercent", "must be 0 to 300")
+            if (fert.qualityBonusPercent !in 0..100) error("$at/qualityBonusPercent", "must be 0 to 100")
+            if (fert.yieldBonus !in 0..10) error("$at/yieldBonus", "must be 0 to 10")
+        }
         if (f.wateredForTicks !in 0..FarmingDefinition.MAX_TICKS) error("/farming/wateredForTicks", "must be 0 to ${FarmingDefinition.MAX_TICKS} (got ${f.wateredForTicks})")
         if (f.lifeskillId.isNotBlank() && !CropDefinition.ID_PATTERN.matches(f.lifeskillId)) {
             error("/farming/lifeskillId", "must be 1 to 32 characters: lower-case letters, digits or _")
@@ -641,6 +656,10 @@ object GameDefinitionValidator {
             if (c.seedItemId <= 0) error("$at/seedItemId", "must be an item id of 1 or more")
             else if (f.crops.indexOfFirst { it.seedItemId == c.seedItemId } != i) error("$at/seedItemId", "item ${c.seedItemId} already plants another crop")
             if (c.produceItemId <= 0) error("$at/produceItemId", "must be an item id of 1 or more")
+            if (c.silverProduceItemId < 0) error("$at/silverProduceItemId", "must be 0 or more")
+            if (c.goldProduceItemId < 0) error("$at/goldProduceItemId", "must be 0 or more")
+            if (c.silverChancePercent !in 0..100) error("$at/silverChancePercent", "must be 0 to 100")
+            if (c.goldChancePercent !in 0..100) error("$at/goldChancePercent", "must be 0 to 100")
             if (c.minYield !in 0..FarmingDefinition.MAX_YIELD || c.maxYield !in c.minYield..FarmingDefinition.MAX_YIELD) {
                 error("$at/minYield", "0 <= minYield <= maxYield <= ${FarmingDefinition.MAX_YIELD} must hold")
             }

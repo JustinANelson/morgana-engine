@@ -43,5 +43,10 @@ Townsfolk for a farming game are the [villagers](/systems/villagers.md) systems:
 
 ## Not built yet
 - Lua registration for the two new seams (`TileWorkGate`, `GroundInteraction`); a Lua hook for yield and quality. (`world.water_soil(mapId, x, y, [ticks])` is available under `state` so Lua scripts such as sprinklers can water soil.)
-- Crop quality, fertiliser, rain watering crops, watering-can capacity and refills, a tool-swing animation.
-- Empty soil reverting to grass; an F1 editor form for the `farming` section (it is authored in `game.json`).
+- Empty soil reverting to grass; a tool-swing animation; an F1 editor form for the `farming` section (it is authored in `game.json`).
+
+## Rain, Fertilizers, Quality Tiers & Watering-Can Refill
+- **Rain auto-watering**: set `"rainWatersSoil": true` (and optional `"rainWaterCheckIntervalTicks"`, default `200`). `FarmingSystem.onTick` waters dry outdoor non-greenhouse soil during `RAIN` weather (no-op when disabled so existing replays stay identical).
+- **Fertilizers**: list entries in `"fertilizers"` (`id`, `name`, `itemId`, `speedBonusPercent`, `qualityBonusPercent`, `yieldBonus`). Use on empty or planted soil; cleared on non-regrowing harvest or clear.
+- **Crop quality tiers**: optional per-crop `silverProduceItemId`, `goldProduceItemId`, `silverChancePercent`, `goldChancePercent` rolled deterministically via `sim.rng` with active fertilizer's `qualityBonusPercent`.
+- **Watering-can capacity & refill**: set `"wateringCanCapacity"` (`> 0`, stored in `ItemStack.durability`) and `"waterRefillTileTags"` (e.g. `["water"]`). Interacting with a water-tagged ground tile refills the carried/equipped can.

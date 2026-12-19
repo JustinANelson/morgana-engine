@@ -29,9 +29,11 @@ public:
     AudioEngine& operator=(const AudioEngine&) = delete;
 
     void playMusic(const std::string& trackId);
+    /** Plays a looping ambient layer concurrently with BGM (empty string fades out and stops). */
+    void playAmbient(const std::string& trackId);
     void playSfx(const std::string& soundId, float pitchJitter = 0.07f);
     void playUiClick();
-    void playFootstep();
+    void playFootstep(const std::string& surfaceTag = "");
     void update();
     /** Stops everything and forgets the loaded clips: the files behind the ids have changed. */
     void reset();
@@ -42,8 +44,13 @@ public:
     bool isSuspended() const { return suspended_; }
     void setBgmVolume(float v);
     float bgmVolume() const { return bgmVolume_; }
+    void setAmbientVolume(float v);
+    float ambientVolume() const { return ambientVolume_; }
     void setSfxVolume(float v);
     float sfxVolume() const { return sfxVolume_; }
+
+    const std::string& currentAmbientTrackId() const { return currentAmbientId_; }
+    bool hasAsset(const std::string& manifestRelPath) const { return resolve_ && !resolve_(manifestRelPath).empty(); }
 
 private:
     const AudioClip* loadOgg(const std::string& fullPath);
@@ -54,10 +61,15 @@ private:
     SDL_AudioStream* bgmStream_ = nullptr;
     SDL_AudioStream* fadingBgmStream_ = nullptr;
     float crossfadeProgress_ = 1.0f;
+    SDL_AudioStream* ambientStream_ = nullptr;
+    SDL_AudioStream* fadingAmbientStream_ = nullptr;
+    float ambientCrossfadeProgress_ = 1.0f;
     std::uint64_t lastUpdateMs_ = 0;
     std::uint32_t pitchSeed_ = 0x9E3779B9u;
     std::string currentTrackId_;
     const AudioClip* currentBgm_ = nullptr;
+    std::string currentAmbientId_;
+    const AudioClip* currentAmbient_ = nullptr;
     std::vector<SDL_AudioStream*> sfxStreams_;
     std::size_t nextSfxIdx_ = 0;
     std::unordered_map<std::string, AudioClip> cache_;
@@ -66,6 +78,7 @@ private:
     bool muted_ = false;
     bool suspended_ = false;
     float bgmVolume_ = 0.35f;
+    float ambientVolume_ = 0.45f;
     float sfxVolume_ = 0.65f;
 };
 

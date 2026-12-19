@@ -250,6 +250,18 @@ object ArtGenCli {
                     }
                     0
                 }
+                "season-variants" -> {
+                    // season-variants --in <sheet.png> --out <dir> [--seasons summer,fall,winter]
+                    val inPath = Paths.get(flags["in"] ?: error("Missing --in <sheet.png> for 'season-variants'"))
+                    val outDir = Paths.get(flags["out"] ?: error("Missing --out <dir> for 'season-variants'"))
+                    val seasons = (flags["seasons"] ?: "summer,fall,winter").split(',')
+                        .map { it.trim().uppercase() }
+                        .filter { it.isNotEmpty() }
+                        .map { com.morgana.artgen.material.SeasonKind.valueOf(it) }
+                    val written = com.morgana.artgen.material.SeasonVariantGenerator.exportVariants(inPath, outDir, seasons)
+                    out.println("Wrote ${written.size} seasonal variant(s) into $outDir")
+                    0
+                }
                 "hero-poses" -> {
                     // hero-poses --spec <file.json> --body <id> --out <poses.json> [--sheet <guide.png>]: the poser's joints per frame
                     val specPath = Paths.get(flags["spec"] ?: error("Missing --spec <hero spec JSON> for 'hero-poses'"))
@@ -772,6 +784,7 @@ object ArtGenCli {
               gametilesets --game <game folder> --specs <folder|a.json,b.json> [--first-id 100] [--layout rpgmaker]   (writes owned tilesets from the id up, plus tilesets.index.json; rpgmaker writes A1 to E role sheets per spec, ten ids apart)
               heroes --spec <hero spec.json> --game <game folder> [--update-ui-heights]   (draws posed 32x48 / 48x64 character bodies to assets/sprites/<id>.png and worn-gear overlays to assets/paperdolls/<id>.png; writes only the ids the spec lists)
               appearance --game <game folder> [--first-id 100] [--build slim|average|broad] [--cell 32x48] [--write-game-json]   (exports tintable Paperdoll v2 cozy appearance sheets: body, eyes, hair, sweaters, overalls, sundresses, shorts/skirts, straw sunhat, apron, and appearance catalog JSON)
+              season-variants --in <sheet.png> --out <dir> [--seasons summer,fall,winter]   (derives Summer, Fall, and Winter palette-swapped tileset/prop sheets from a base PNG)
               hero-poses --spec <hero spec.json> --body <id> --out <poses.json> [--sheet <guide.png>]   (writes the poser's joints per frame as screen positions, for motion transfer onto other art)
               icons --spec <icon spec.json> --game <game folder>   (draws item icons to assets/icons/<id>.png and projectiles to assets/projectiles/<id>.png)
               vfx --spec <vfx spec.json> --game <game folder>   (draws horizontal animation strips to assets/animations/<id>.png)

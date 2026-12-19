@@ -2,6 +2,12 @@
 
 ## 2026-12-19
 
+* **Feature** - **Dual-channel ambient audio, Lyria/SF2 music backends, audio-check, AI post-processing, portraits, sheet importer, QA gallery, seasonal variants, animated multi-tile props, and farming polish** (`core-domain`, `shared-protocol`, `server-persistence`, `client-cpp`, `artgen`, `tools/game-dev`):
+  * Added `ambientTrackId` to `MapDefinition`, `FloorTheme`, `InstancingSystem`, `PackedMap`, `TiledMapConverter`, `MapData`, and `MapEditorUi`, plus dual-channel `AudioEngine::playAmbient` / `setAmbientVolume` with weather rain/storm fallback and surface-aware `playFootstep(surfaceTag)`.
+  * Added Format-1 MIDI export, `--backend sf2` (FluidSynth) and `--backend lyria` (`lyria-4`) music generation in `music-gen.mjs`, 17 expanded foley/footstep presets in `sfx-gen.mjs`, and `audio-check.mjs` (size budgets, loop-seam check, LUFS normalization, silence trim).
+  * Added `lib/image-ops.mjs` (corner flood-fill bg removal, box pixelize, palette quantization, 1px outline), `--style-ref` and 5-mood `portraits` in `illustrate.mjs`, `import-sheet.mjs` (`rpgmaker-char`/`lpc`/`tileset` -> `23x4`), and `qa-gallery.mjs` (interactive Paperdoll v2 combinator HTML).
+  * Added `SeasonVariantGenerator` (`artgen season-variants`) and `PropLayerSpec.frames` animated multi-tile prop export (spinning `WINDMILL` frames).
+  * Added opt-in farming polish: `rainWatersSoil` (`TickParticipant` no-op when off), `wateringCanCapacity` + `waterRefillTileTags`, `fertilizers`, and crop `silverProduceItemId`/`goldProduceItemId` quality tiers.
 * **Feature** - **Year-round greenhouse farming, OGG music/ambient synthesis, illustration CLI, cozy Paperdoll v2 kit, and farm multi-tile buildings** (`core-domain`, `tools/game-dev`, `artgen`):
   * Added `greenhouseMapIds` and `greenhouseTileTags` to `FarmingDefinition`, `ignoreSeasons` to `CropGrowth`, `FarmingSystem.isGreenhouse(...)`, validation in `GameDefinitionValidator` and `ContentValidation`, and unit tests in `FarmingTest`.
   * Added `tools/game-dev/lib/ogg-encode.mjs` (ffmpeg/libvorbis `.ogg` encoding), `.ogg` output support in `sfx-gen.mjs`, and `tools/game-dev/music-gen.mjs` with seamless stereo loop synthesis for 6 music presets (`spring`, `summer`, `fall`, `winter`, `indoors`, `mine`) and 4 ambient presets (`birdsong`, `rain`, `hearth`, `creek`).

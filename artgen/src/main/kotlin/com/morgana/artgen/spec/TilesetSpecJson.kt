@@ -266,7 +266,8 @@ object TilesetSpecJson {
           "secondaryPalette": { "type": "string" },
           "style": { "type": "string", "enum": [$styleEnums] },
           "roof": { "type": "string", "enum": ["RED", "BROWN", "SLATE", "GREEN", "THATCH"] },
-          "buildingTheme": { "type": "string", "enum": ["DEFAULT", "DESERT", "EMBER", "PORT"] }
+          "buildingTheme": { "type": "string", "enum": ["DEFAULT", "DESERT", "EMBER", "PORT"] },
+          "frames": { "type": "integer", "minimum": 1, "maximum": 16 }
         }
       }
     }
@@ -405,7 +406,8 @@ object TilesetSpecJson {
         val style = obj.optString("style")?.let { parseEnum<PixelStyle>(it, "$path.style") }
         val roof = obj.optString("roof")?.let { parseEnum<BuildingRoof>(it, "$path.roof") }
         val buildingTheme = obj.optString("buildingTheme")?.let { parseEnum<BuildingTheme>(it, "$path.buildingTheme") }
-        return PropLayerSpec(name, kind, primary, secondary, style, roof, buildingTheme)
+        val frames = obj.optInt("frames") ?: 1
+        return PropLayerSpec(name, kind, primary, secondary, style, roof, buildingTheme, frames)
     }
 
     private fun paletteToJson(p: PaletteSpec): String = buildString {
@@ -489,6 +491,7 @@ object TilesetSpecJson {
         if (p.style != null) parts += "\"style\": ${quote(p.style.name)}"
         if (p.roof != null) parts += "\"roof\": ${quote(p.roof.name)}"
         if (p.buildingTheme != null) parts += "\"buildingTheme\": ${quote(p.buildingTheme.name)}"
+        if (p.frames > 1) parts += "\"frames\": ${p.frames}"
         append("{${parts.joinToString(", ")}}")
     }
 

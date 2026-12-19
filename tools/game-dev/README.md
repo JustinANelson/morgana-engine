@@ -25,23 +25,32 @@ node tools/game-dev/cli.mjs assets games/white-river --write-ui-heights --sheet 
 # Losslessly optimize game PNGs in-place (or --dry-run to preview savings)
 node tools/game-dev/cli.mjs assets games/white-river --optimize
 
-# Deterministic procedural SFX synthesis (WAV or OGG via ffmpeg/libvorbis) from built-in presets or a JSON spec
+# Deterministic procedural SFX synthesis (WAV or OGG via ffmpeg/libvorbis; includes surface footsteps & cozy foley presets)
 node tools/game-dev/cli.mjs sfx --list-presets
 node tools/game-dev/cli.mjs sfx --preset coin --out games/white-river/assets/sounds/coin.ogg
 node tools/game-dev/cli.mjs sfx --spec audio-specs/sfx.json --out games/white-river/assets/sounds --format ogg
 
-# Deterministic seamless stereo seasonal/location music & ambient nature loops (OGG Vorbis or WAV)
+# Seamless stereo music (synth, MIDI, FluidSynth SF2, or Lyria) & ambient nature loops (OGG Vorbis or WAV)
 node tools/game-dev/cli.mjs music --list-presets
 node tools/game-dev/cli.mjs music --preset spring --out games/white-river/assets/music/spring.ogg --bars 8
-node tools/game-dev/cli.mjs music --spec audio-specs/music.json --out games/white-river/assets/music
+node tools/game-dev/cli.mjs music --preset fall --out build/fall.mid
+node tools/game-dev/cli.mjs music --preset spring --backend sf2 --soundfont gm.sf2 --out spring.ogg
+node tools/game-dev/cli.mjs music --preset spring --backend lyria --out spring.ogg
 node tools/game-dev/cli.mjs ambient --list-presets
 node tools/game-dev/cli.mjs ambient --preset birdsong --out games/white-river/assets/sounds/birdsong.ogg --duration 16
-node tools/game-dev/cli.mjs ambient --spec audio-specs/ambient.json --out games/white-river/assets/sounds
 
-# Illustrated banners, splash art, mascots & painterly upgrades (auto|gemini|comfyui|procedural backends)
+# Audit audio size budgets, peak/RMS levels, loop-seam clicks, and optionally LUFS-normalize / trim SFX silence
+node tools/game-dev/cli.mjs audio-check games/white-river --normalize --trim-silence
+
+# Illustrated banners, splash art, mascots & expression portraits (auto|gemini|comfyui|procedural + post-processing)
 node tools/game-dev/cli.mjs illustrate --list-presets
-node tools/game-dev/cli.mjs illustrate --preset banner --out games/white-river/assets/pictures/banner.png --backend auto
-node tools/game-dev/cli.mjs illustrate --spec art-specs/illustrations.json --out games/white-river/assets/pictures
+node tools/game-dev/cli.mjs illustrate --preset banner --style-ref anchor.png --out games/white-river/assets/pictures/banner.png
+node tools/game-dev/cli.mjs illustrate --preset mascot --remove-bg --pixelize 64x64 --outline --out mascot.png
+node tools/game-dev/cli.mjs portraits --name baker --out games/white-river/assets/pictures/portraits --backend auto
+
+# Import RPG Maker 3x4 or Universal LPC 64x64 sheets to Morgana 23x4 layout, and generate interactive visual QA gallery
+node tools/game-dev/cli.mjs import-sheet hero_rm.png --out games/white-river/assets/sprites/1.png --format rpgmaker-char
+node tools/game-dev/cli.mjs qa-gallery games/white-river --out build/qa-gallery.html
 
 # Pack PNGs into an optimized spritesheet atlas + JSON frame manifest
 node tools/game-dev/cli.mjs atlas games/white-river/assets/icons --out build/icons-atlas --padding 1 --pot

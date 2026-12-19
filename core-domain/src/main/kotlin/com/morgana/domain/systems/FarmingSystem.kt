@@ -7,12 +7,16 @@ import com.morgana.domain.game.CropDefinition
 import com.morgana.domain.game.CropGrowth
 import com.morgana.domain.game.FarmingDefinition
 import com.morgana.domain.game.WorldObjectKind
+import com.morgana.domain.game.WorldWeather
 import com.morgana.domain.item.ItemDefinition
 import com.morgana.domain.map.MapLayer
+import com.morgana.domain.map.WeatherType
 import com.morgana.domain.sim.GameSystem
 import com.morgana.domain.sim.GroundInteraction
 import com.morgana.domain.sim.ItemUseHandler
 import com.morgana.domain.sim.OptionalModule
+import com.morgana.domain.sim.TickParticipant
+import com.morgana.domain.sim.TickStage
 import com.morgana.domain.sim.WorldObjectInteraction
 import com.morgana.domain.sim.WorldSimulation
 import com.morgana.domain.sim.WorldSimulationEvent
@@ -38,16 +42,56 @@ import com.morgana.domain.spatial.TileCoord
  * - **Whose land**: planting, harvesting and clearing ask the [com.morgana.domain.sim.TileWorkGate]s (a claim's owner and
  *   helpers only); watering is open to everyone unless `farming.anyoneMayWater` is false.
  */
-object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction, GameSystem {
+object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction, TickParticipant, GameSystem {
     override val key: String = OptionalModule.FARMING.configKey
+    override val stage: TickStage = TickStage.AFTER_EVENTS
 
     private fun farming(sim: WorldSimulation): FarmingDefinition? = sim.game.definition.farming
     private fun now(sim: WorldSimulation): Long = sim.effectiveWorldTick()
+    private fun speedBonus(f: FarmingDefinition, data: Map<String, String>): Int =
+        data[CropGrowth.KEY_FERTILIZER]?.let { f.fertilizer(it)?.speedBonusPercent } ?: 0
 
-    // ---- tilling (GroundInteraction) --------------------------------------------------------------------------------------------
+    // ---- rain auto-watering (TickParticipant) -----------------------------------------------------------------------------------
+
+    override fun onTick(sim: WorldSimulation, out: MutableList<WorldSimulationEvent>) {
+        if (!sim.modules.isEnabled(OptionalModule.FARMING)) return
+        val f = farming(sim) ?: return
+        if (!f.rainWatersSoil) return
+        val interval = f.rainWaterCheckIntervalTicks.coerceAtLeast(1).toLong()
+        if (sim.currentTick % interval != 0L) return
+        val now = now(sim)
+        val ticks = f.wateredTicks(sim.game.definition.clock)
+        val mapIds = sim.worldObjects.keys.sorted()
+        for (mapId in mapIds) {
+            val map = sim.maps[mapId] ?: continue
+            if (map.isIndoors) continue
+            val weather = WorldWeather.effective(map, sim.game.definition.weather, now).type
+            if (weather != WeatherType.RAIN) continue
+            val soils = sim.worldObjectsOfKind(mapId, f.soilKind)
+            for (obj in soils) {
+                if (isGreenhouse(sim, f, mapId, obj.tileX, obj.tileY)) continue
+                val wateredUntil = obj.data[CropGrowth.KEY_WATERED_UNTIL]?.toLongOrNull() ?: Long.MIN_VALUE
+                if (wateredUntil > now) continue
+                val crop = obj.data[CropGrowth.KEY_CROP]?.let { f.crop(it) }
+                WorldStateSystem.setData(
+                    sim,
+                    obj.id,
+                    CropGrowth.water(crop, obj.data, now, ticks, sim.clock, ignoreSeasons = false, speedBonusPercent = speedBonus(f, obj.data)),
+                    out
+                )
+            }
+        }
+    }
+
+    // ---- tilling & watering-can refill (GroundInteraction) ----------------------------------------------------------------------
 
     override fun interactGround(sim: WorldSimulation, player: CharacterState, mapId: Int, tileX: Int, tileY: Int, out: MutableList<WorldSimulationEvent>): Boolean {
         val f = farming(sim) ?: return false
+        if (f.wateringCanCapacity > 0 && f.waterRefillTileTags.isNotEmpty() && hasTool(sim, player, f.waterToolItemIds) && hasTileTag(sim, mapId, tileX, tileY, f.waterRefillTileTags)) {
+            refillWateringCan(sim, player, f, out)
+            out.add(WorldSimulationEvent.FloatingTextEmitted(mapId, tileX, tileY, "Refilled", "RESOURCE", "#38BDF8"))
+            return true
+        }
         if (!hasTool(sim, player, f.tillToolItemIds)) return false
         // On a map that is never tilled the hoe has nothing to say: the use goes on to people nearby and events.
         if (f.tillableMapIds.isNotEmpty() && sim.contentMapId(mapId) !in f.tillableMapIds) return false
@@ -79,17 +123,60 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
     /** Whether the tile acts as a greenhouse (ignoring seasonal planting and withering rules). */
     fun isGreenhouse(sim: WorldSimulation, f: FarmingDefinition, mapId: Int, tileX: Int, tileY: Int): Boolean {
         if (f.greenhouseMapIds.isNotEmpty() && sim.contentMapId(mapId) in f.greenhouseMapIds) return true
-        if (f.greenhouseTileTags.isEmpty()) return false
+        return f.greenhouseTileTags.isNotEmpty() && hasTileTag(sim, mapId, tileX, tileY, f.greenhouseTileTags)
+    }
+
+    private fun hasTileTag(sim: WorldSimulation, mapId: Int, tileX: Int, tileY: Int, wanted: List<String>): Boolean {
+        if (wanted.isEmpty()) return false
         val map = sim.maps[mapId] ?: return false
         val ground = map.getCell(TileCoord(tileX, tileY))?.layers?.get(MapLayer.GROUND) ?: return false
         val tags = sim.tilesets[ground.tilesetId]?.propertiesAt(ground.srcTileX, ground.srcTileY)?.tags.orEmpty()
-        return f.greenhouseTileTags.any { it in tags }
+        return wanted.any { it in tags }
     }
 
-    // ---- sowing (ItemUseHandler) ------------------------------------------------------------------------------------------------
+    // ---- sowing & fertilizing (ItemUseHandler) ----------------------------------------------------------------------------------
 
     override fun use(sim: WorldSimulation, player: CharacterState, slotIndex: Int, item: ItemDefinition, out: MutableList<WorldSimulationEvent>): Boolean {
         val f = farming(sim) ?: return false
+        val fert = f.fertilizerForItem(item.id)
+        if (fert != null) {
+            val facing = player.position.tileCoord.step(player.position.direction)
+            val mapId = player.position.mapId
+            val soil = sim.worldObjectAt(mapId, facing.x, facing.y)?.takeIf { it.kind == f.soilKind }
+            val refusal = when {
+                soil == null -> "Apply fertilizer to tilled soil."
+                soil.data[CropGrowth.KEY_FERTILIZER] != null -> "That soil is already fertilized."
+                else -> sim.tileWorkRefusal(player.id, mapId, facing.x, facing.y)
+            }
+            if (refusal != null || soil == null) {
+                out.add(sim.tellPlayer(player, refusal ?: "Apply fertilizer to tilled soil.", "WARNING"))
+                return true
+            }
+            val (inventory, _) = player.inventory.removeFromSlot(slotIndex, 1) ?: return true
+            val updated = player.copy(inventory = inventory)
+            sim.players[player.id] = updated
+            out.add(WorldSimulationEvent.CharacterUpdated(updated))
+            out.add(WorldSimulationEvent.ItemUsed(player.id, item.id, slotIndex))
+            val crop = soil.data[CropGrowth.KEY_CROP]?.let { f.crop(it) }
+            val greenhouse = isGreenhouse(sim, f, mapId, facing.x, facing.y)
+            WorldStateSystem.setData(
+                sim,
+                soil.id,
+                CropGrowth.fertilize(
+                    crop,
+                    soil.data,
+                    fert.id,
+                    fert.speedBonusPercent,
+                    now(sim),
+                    sim.clock,
+                    ignoreSeasons = greenhouse,
+                    oldSpeedBonusPercent = speedBonus(f, soil.data)
+                ),
+                out
+            )
+            out.add(WorldSimulationEvent.FloatingTextEmitted(mapId, facing.x, facing.y, "Fertilized", "RESOURCE", "#FACC15"))
+            return true
+        }
         val crop = f.cropForSeed(item.id) ?: return false
         val facing = player.position.tileCoord.step(player.position.direction)
         val mapId = player.position.mapId
@@ -111,7 +198,12 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
         sim.players[player.id] = updated
         out.add(WorldSimulationEvent.CharacterUpdated(updated))
         out.add(WorldSimulationEvent.ItemUsed(player.id, item.id, slotIndex))
-        WorldStateSystem.setData(sim, soil.id, CropGrowth.plant(crop, soil.data, now, sim.clock, ignoreSeasons = greenhouse), out)
+        WorldStateSystem.setData(
+            sim,
+            soil.id,
+            CropGrowth.plant(crop, soil.data, now, sim.clock, ignoreSeasons = greenhouse, speedBonusPercent = speedBonus(f, soil.data)),
+            out
+        )
         out.add(WorldSimulationEvent.FloatingTextEmitted(mapId, facing.x, facing.y, "Planted ${crop.displayName}", "RESOURCE", "#A3E635"))
         return true
     }
@@ -151,9 +243,18 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
                 return true
             }
         }
+        if (f.wateringCanCapacity > 0 && !consumeWaterCharge(sim, player, f, out)) {
+            out.add(sim.tellPlayer(player, "Your watering can is empty. Refill it at water.", "WARNING"))
+            return true
+        }
         val now = now(sim)
         val greenhouse = isGreenhouse(sim, f, obj.mapId, obj.tileX, obj.tileY)
-        WorldStateSystem.setData(sim, obj.id, CropGrowth.water(crop, obj.data, now, f.wateredTicks(sim.game.definition.clock), sim.clock, ignoreSeasons = greenhouse), out)
+        WorldStateSystem.setData(
+            sim,
+            obj.id,
+            CropGrowth.water(crop, obj.data, now, f.wateredTicks(sim.game.definition.clock), sim.clock, ignoreSeasons = greenhouse, speedBonusPercent = speedBonus(f, obj.data)),
+            out
+        )
         out.add(WorldSimulationEvent.FloatingTextEmitted(obj.mapId, obj.tileX, obj.tileY, "Watered", "RESOURCE", "#60A5FA"))
         return true
     }
@@ -165,8 +266,61 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
         val crop = obj.data[CropGrowth.KEY_CROP]?.let { f.crop(it) }
         val ticks = if (ticksOverride > 0L) ticksOverride else f.wateredTicks(sim.game.definition.clock)
         val greenhouse = isGreenhouse(sim, f, mapId, tileX, tileY)
-        WorldStateSystem.setData(sim, obj.id, CropGrowth.water(crop, obj.data, now(sim), ticks, sim.clock, ignoreSeasons = greenhouse), out)
+        WorldStateSystem.setData(
+            sim,
+            obj.id,
+            CropGrowth.water(crop, obj.data, now(sim), ticks, sim.clock, ignoreSeasons = greenhouse, speedBonusPercent = speedBonus(f, obj.data)),
+            out
+        )
         return true
+    }
+
+    private fun consumeWaterCharge(sim: WorldSimulation, player: CharacterState, f: FarmingDefinition, out: MutableList<WorldSimulationEvent>): Boolean {
+        val cap = f.wateringCanCapacity
+        val eqEntry = player.equipment.equipped.entries.firstOrNull { it.value.itemId in f.waterToolItemIds }
+        if (eqEntry != null) {
+            val cur = eqEntry.value.durability.coerceAtMost(cap)
+            if (cur <= 0) return false
+            val newMap = player.equipment.equipped.toMutableMap()
+            newMap[eqEntry.key] = eqEntry.value.copy(durability = cur - 1)
+            val updated = player.copy(equipment = player.equipment.copy(equipped = newMap))
+            sim.players[player.id] = updated
+            out.add(WorldSimulationEvent.CharacterUpdated(updated))
+            return true
+        }
+        val slotIdx = player.inventory.slots.indexOfFirst { it != null && it.itemId in f.waterToolItemIds }
+        if (slotIdx < 0) return false
+        val stack = player.inventory.slots[slotIdx]!!
+        val cur = stack.durability.coerceAtMost(cap)
+        if (cur <= 0) return false
+        val newSlots = player.inventory.slots.toMutableList()
+        newSlots[slotIdx] = stack.copy(durability = cur - 1)
+        val updated = player.copy(inventory = player.inventory.copy(slots = newSlots))
+        sim.players[player.id] = updated
+        out.add(WorldSimulationEvent.CharacterUpdated(updated))
+        return true
+    }
+
+    private fun refillWateringCan(sim: WorldSimulation, player: CharacterState, f: FarmingDefinition, out: MutableList<WorldSimulationEvent>) {
+        val cap = f.wateringCanCapacity
+        val eqEntry = player.equipment.equipped.entries.firstOrNull { it.value.itemId in f.waterToolItemIds }
+        if (eqEntry != null) {
+            val newMap = player.equipment.equipped.toMutableMap()
+            newMap[eqEntry.key] = eqEntry.value.copy(durability = cap)
+            val updated = player.copy(equipment = player.equipment.copy(equipped = newMap))
+            sim.players[player.id] = updated
+            out.add(WorldSimulationEvent.CharacterUpdated(updated))
+            return
+        }
+        val slotIdx = player.inventory.slots.indexOfFirst { it != null && it.itemId in f.waterToolItemIds }
+        if (slotIdx >= 0) {
+            val stack = player.inventory.slots[slotIdx]!!
+            val newSlots = player.inventory.slots.toMutableList()
+            newSlots[slotIdx] = stack.copy(durability = cap)
+            val updated = player.copy(inventory = player.inventory.copy(slots = newSlots))
+            sim.players[player.id] = updated
+            out.add(WorldSimulationEvent.CharacterUpdated(updated))
+        }
     }
 
     private fun harvest(sim: WorldSimulation, player: CharacterState, obj: WorldObject, crop: CropDefinition, out: MutableList<WorldSimulationEvent>): Boolean {
@@ -174,13 +328,29 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
             out.add(sim.tellPlayer(player, it, "WARNING"))
             return true
         }
-        val produce = sim.items[crop.produceItemId]
-        val baseAmount = sim.rng.nextIntInclusive(crop.minYield, crop.maxYield)
+        val f = farming(sim)
+        val fert = f?.let { def -> obj.data[CropGrowth.KEY_FERTILIZER]?.let { def.fertilizer(it) } }
+        val qualityBonus = fert?.qualityBonusPercent ?: 0
+        val produceId = when {
+            (crop.goldProduceItemId > 0 || crop.silverProduceItemId > 0) -> {
+                val roll = sim.rng.nextIntInclusive(1, 100)
+                val goldChance = (crop.goldChancePercent + qualityBonus).coerceIn(0, 100)
+                val silverChance = (crop.silverChancePercent + qualityBonus).coerceIn(0, 100)
+                when {
+                    crop.goldProduceItemId > 0 && roll <= goldChance -> crop.goldProduceItemId
+                    crop.silverProduceItemId > 0 && roll <= goldChance + silverChance -> crop.silverProduceItemId
+                    else -> crop.produceItemId
+                }
+            }
+            else -> crop.produceItemId
+        }
+        val produce = sim.items[produceId] ?: sim.items[crop.produceItemId]
+        val baseAmount = sim.rng.nextIntInclusive(crop.minYield, crop.maxYield) + (fert?.yieldBonus ?: 0)
         if (produce != null && baseAmount > 0 && player.inventory.addItem(produce, baseAmount).overflowAmount > 0) {
             out.add(sim.tellPlayer(player, "Your bag is too full to harvest ${crop.displayName}.", "WARNING"))
             return true
         }
-        val lifeskillBonusPct = farming(sim)?.lifeskillId?.takeIf { it.isNotBlank() }?.let { lsId ->
+        val lifeskillBonusPct = f?.lifeskillId?.takeIf { it.isNotBlank() }?.let { lsId ->
             sim.lifeskillConfig()?.findLifeskill(lsId)?.let { ls ->
                 sim.onLifeskillActionCompleted(player.id, ls, "", out)
             }
@@ -210,8 +380,9 @@ object FarmingSystem : ItemUseHandler, WorldObjectInteraction, GroundInteraction
             )
             sim.advanceQuestProgress(player.id, QuestObjectiveType.COLLECT_ITEM, produce.id, totalAmount, out)
         }
-        val greenhouse = farming(sim)?.let { isGreenhouse(sim, it, obj.mapId, obj.tileX, obj.tileY) } ?: false
-        WorldStateSystem.setData(sim, obj.id, CropGrowth.harvested(crop, obj.data, now(sim), sim.clock, ignoreSeasons = greenhouse), out)
+        val greenhouse = f?.let { isGreenhouse(sim, it, obj.mapId, obj.tileX, obj.tileY) } ?: false
+        val speed = f?.let { speedBonus(it, obj.data) } ?: 0
+        WorldStateSystem.setData(sim, obj.id, CropGrowth.harvested(crop, obj.data, now(sim), sim.clock, ignoreSeasons = greenhouse, speedBonusPercent = speed), out)
         if (crop.xpReward > 0) sim.grantXpToCharacter(player.id, crop.xpReward, out)
         return true
     }

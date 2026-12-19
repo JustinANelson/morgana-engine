@@ -339,6 +339,12 @@ EditorActions MapEditorUi::renderPanels(
             map.bgmTrackId = bgmBuf;
             actions.draftModified = true;
         }
+        char ambientBuf[64]{};
+        std::snprintf(ambientBuf, sizeof(ambientBuf), "%s", map.ambientTrackId.c_str());
+        if (ImGui::InputText("Ambient Track", ambientBuf, sizeof(ambientBuf))) {
+            map.ambientTrackId = ambientBuf;
+            actions.draftModified = true;
+        }
 
         constexpr const char* kWeathers[4] = {"NONE", "RAIN", "STORM", "SNOW"};
         int wIdx = 0;

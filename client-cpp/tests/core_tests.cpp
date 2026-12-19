@@ -2880,6 +2880,27 @@ static void testEventTemplatesAndDuplicate() {
     assert(ev.draft()["pages"][0]["commands"].size() == 1);
 }
 
+static void testAmbientTrackMetadata() {
+    world::MapDefinition m;
+    m.id = 42;
+    m.name = "Lakeside";
+    m.width = 4;
+    m.height = 4;
+    m.cells.resize(16);
+    m.bgmTrackId = "spring";
+    m.ambientTrackId = "creek";
+    const auto j = world::serializeMapDefinition(m);
+    assert(j.value("ambientTrackId", "") == "creek");
+    const auto parsed = world::parseMapDefinition(j);
+    assert(parsed.ambientTrackId == "creek");
+    assert(parsed.bgmTrackId == "spring");
+    assert(parsed.extraFields.find("ambientTrackId") == parsed.extraFields.end());
+    // Default empty when absent (legacy map compatibility).
+    nlohmann::json legacy = j;
+    legacy.erase("ambientTrackId");
+    assert(world::parseMapDefinition(legacy).ambientTrackId.empty());
+}
+
 int main() {
     testWorldZoom();
     testTouchControlsLayout();
@@ -2922,6 +2943,7 @@ int main() {
     testMultiGameNeutrality();
     testMirroredAdminAndUtilityPackets();
     testGamepadMapping();
+    testAmbientTrackMetadata();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

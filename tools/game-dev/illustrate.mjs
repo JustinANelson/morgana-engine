@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { postProcessPngBuffer } from './lib/image-ops.mjs';
 
 export const ILLUSTRATE_PRESETS = {
   banner: {
@@ -30,6 +31,13 @@ export const ILLUSTRATE_PRESETS = {
     aspectRatio: '1:1',
     transparent: true,
     prompt: 'Upgrade this pixel-art farm building into crisp, cozy painterly top-down 2.5D game art preserving the exact silhouette, roof angle, doorway placement, and bottom footprint grid alignment.',
+  },
+  portrait: {
+    width: 256,
+    height: 256,
+    aspectRatio: '1:1',
+    transparent: true,
+    prompt: 'Warm cozy storybook RPG dialogue bust portrait, shoulders up, expressive friendly face, soft painterly shading, clean silhouette on solid light background, no text.',
   },
 };
 
@@ -120,12 +128,81 @@ function mulberry32(seed) {
  * Renders a deterministic storybook-framed placeholder PNG (sky gradient, sun halo, rolling hills,
  * wildflowers, and wooden sign plaque / mascot medallion) for offline/CI use.
  */
-export function renderProceduralIllustration({ preset = 'splash', width, height, seed = 1337 } = {}) {
+export function renderProceduralIllustration({ preset = 'splash', width, height, seed = 1337, expression = 'neutral' } = {}) {
   const p = ILLUSTRATE_PRESETS[preset] || ILLUSTRATE_PRESETS.splash;
   const w = Math.max(16, Math.round(width ?? p.width));
   const h = Math.max(16, Math.round(height ?? p.height));
   const rgba = new Uint8Array(w * h * 4);
   const rng = mulberry32(seed);
+
+  if (preset === 'portrait') {
+    const mood = String(expression || 'neutral').toLowerCase();
+    // Cozy portrait medallion bust with expression-specific eyes, brows, mouth, and blush
+    const cx = w * 0.5;
+    const cy = h * 0.44;
+    const headR = Math.min(w, h) * 0.23;
+    // Soft warm parchment background
+    for (let y = 0; y < h; y++) {
+      const ty = y / Math.max(1, h - 1);
+      for (let x = 0; x < w; x++) {
+        blendPx(rgba, w, h, x, y, Math.round(lerp(244, 224, ty)), Math.round(lerp(236, 212, ty)), Math.round(lerp(218, 190, ty)), 255);
+      }
+    }
+    // Shoulders / tunic
+    for (let y = Math.floor(h * 0.62); y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const d = Math.hypot((x - cx) / (w * 0.34), (y - h * 0.92) / (h * 0.3));
+        if (d <= 1) blendPx(rgba, w, h, x, y, 88, 134, 96, 255);
+      }
+    }
+    // Head + hair crown
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (Math.hypot(x - cx, y - (cy - headR * 0.22)) <= headR * 1.12 && y < cy + headR * 0.5) {
+          blendPx(rgba, w, h, x, y, 108, 68, 42, 255);
+        }
+        if (Math.hypot((x - cx) * 1.05, (y - cy) * 0.92) <= headR) {
+          blendPx(rgba, w, h, x, y, 238, 192, 156, 255);
+        }
+        if (mood === 'blush' || mood === 'happy') {
+          const dBL = Math.hypot(x - (cx - headR * 0.52), y - (cy + headR * 0.14));
+          const dBR = Math.hypot(x - (cx + headR * 0.52), y - (cy + headR * 0.14));
+          if (dBL < headR * 0.18 || dBR < headR * 0.18) {
+            blendPx(rgba, w, h, x, y, 232, 128, 126, mood === 'blush' ? 150 : 85);
+          }
+        }
+      }
+    }
+    // Eyes
+    const eyeY = Math.round(cy - headR * 0.08);
+    const eyeOff = Math.round(headR * 0.36);
+    const eyeR = Math.max(2, Math.round(headR * (mood === 'surprised' ? 0.14 : 0.10)));
+    for (const ex of [Math.round(cx - eyeOff), Math.round(cx + eyeOff)]) {
+      for (let dy = -eyeR; dy <= eyeR; dy++) {
+        for (let dx = -eyeR; dx <= eyeR; dx++) {
+          if (Math.hypot(dx, dy) <= eyeR) {
+            blendPx(rgba, w, h, ex + dx, eyeY + dy, 48, 36, 46, 255);
+          }
+        }
+      }
+    }
+    // Mouth by mood
+    const mouthY = Math.round(cy + headR * 0.4);
+    for (let dx = -Math.round(headR * 0.25); dx <= Math.round(headR * 0.25); dx++) {
+      const u = dx / Math.max(1, headR * 0.25);
+      let my = mouthY;
+      if (mood === 'happy' || mood === 'blush') my = mouthY - Math.round((1 - u * u) * headR * 0.12) + Math.round(headR * 0.06);
+      else if (mood === 'sad') my = mouthY + Math.round((1 - u * u) * headR * 0.10) - Math.round(headR * 0.05);
+      else if (mood === 'surprised') {
+        if (Math.abs(u) < 0.45) {
+          for (let oy = -2; oy <= 4; oy++) blendPx(rgba, w, h, Math.round(cx + dx), mouthY + oy, 92, 46, 46, 255);
+        }
+        continue;
+      }
+      for (let t = 0; t < 2; t++) blendPx(rgba, w, h, Math.round(cx + dx), my + t, 112, 58, 52, 255);
+    }
+    return encodeRgbaPng(w, h, rgba);
+  }
 
   if (preset === 'mascot') {
     // Transparent medallion frame with warm sunlit glow and cozy silhouette badge
@@ -268,11 +345,15 @@ export function renderProceduralIllustration({ preset = 'splash', width, height,
 }
 
 /** Builds the redacted request payload for the Gemini Image Generation REST API. */
-export function buildGeminiImageRequest({ prompt, aspectRatio = '16:9', inputPngPath, model } = {}) {
+export function buildGeminiImageRequest({ prompt, aspectRatio = '16:9', inputPngPath, styleRefPath, model } = {}) {
   const useModel = model || process.env.GEMINI_IMAGE_MODEL || 'gemini-nano-banana-3';
-  const parts = [{ text: prompt }];
+  const parts = [{ text: styleRefPath ? `${prompt} Match the exact color palette, brushwork, and lighting style of the reference image.` : prompt }];
   if (inputPngPath) {
     const bytes = fs.readFileSync(path.resolve(inputPngPath));
+    parts.push({ inlineData: { mimeType: 'image/png', data: bytes.toString('base64') } });
+  }
+  if (styleRefPath) {
+    const bytes = fs.readFileSync(path.resolve(styleRefPath));
     parts.push({ inlineData: { mimeType: 'image/png', data: bytes.toString('base64') } });
   }
   return {
@@ -426,7 +507,7 @@ export async function generateIllustration(opts = {}) {
 
   if (opts.dryRun) {
     if (backend === 'gemini') {
-      return { backend, dryRun: true, request: buildGeminiImageRequest({ prompt, aspectRatio, inputPngPath: opts.input, model: opts.model }) };
+      return { backend, dryRun: true, request: buildGeminiImageRequest({ prompt, aspectRatio, inputPngPath: opts.input, styleRefPath: opts.styleRef, model: opts.model }) };
     }
     if (backend === 'comfyui') {
       const wf = buildComfyUiWorkflow({
@@ -439,26 +520,88 @@ export async function generateIllustration(opts = {}) {
     return { backend: 'procedural', dryRun: true, preset: presetName, width, height, seed };
   }
 
+  let png = null;
   if (backend === 'gemini') {
     if (!apiKey) throw new Error('GEMINI_API_KEY is required when --backend gemini is used.');
-    const req = buildGeminiImageRequest({ prompt, aspectRatio, inputPngPath: opts.input, model: opts.model });
-    return { backend, png: await callGeminiImage(req, apiKey), width, height };
-  }
-
-  if (backend === 'comfyui') {
+    const req = buildGeminiImageRequest({ prompt, aspectRatio, inputPngPath: opts.input, styleRefPath: opts.styleRef, model: opts.model });
+    png = await callGeminiImage(req, apiKey);
+  } else if (backend === 'comfyui') {
     const wf = buildComfyUiWorkflow({
       prompt, width, height, seed,
       checkpoint: opts.checkpoint,
       inputImageName: opts.input ? path.basename(opts.input) : null,
     });
-    return { backend, png: await callComfyUi(comfyuiUrl, wf, opts.input), width, height };
+    png = await callComfyUi(comfyuiUrl, wf, opts.input);
+  } else if (backend === 'procedural') {
+    png = renderProceduralIllustration({ preset: presetName, width, height, seed, expression: opts.expression });
+  } else {
+    throw new Error(`Unknown illustrate backend '${backend}'. Expected: auto, gemini, comfyui, procedural.`);
   }
 
-  if (backend === 'procedural') {
-    return { backend, png: renderProceduralIllustration({ preset: presetName, width, height, seed }), width, height };
-  }
+  const processed = postProcessPngBuffer(png, {
+    removeBg: Boolean(opts.removeBg),
+    tolerance: opts.tolerance,
+    pixelize: opts.pixelize,
+    palette: Array.isArray(opts.palette) ? opts.palette : (typeof opts.palette === 'string' ? opts.palette.split(',').map((s) => s.trim()).filter(Boolean) : undefined),
+    outline: opts.outline,
+  });
+  return { backend, png: processed, width, height };
+}
 
-  throw new Error(`Unknown illustrate backend '${backend}'. Expected: auto, gemini, comfyui, procedural.`);
+/**
+ * Generates a consistent NPC expression portrait set (`neutral`, `happy`, `sad`, `surprised`, `blush`).
+ * Generates `neutral` first, then passes it as `input` reference for every other mood.
+ */
+export async function generatePortraitSet({
+  name = 'npc',
+  prompt,
+  expressions = ['neutral', 'happy', 'sad', 'surprised', 'blush'],
+  outDir,
+  backend = 'auto',
+  styleRef,
+  width = 256,
+  height = 256,
+  seed = 1337,
+  removeBg = false,
+  force = false,
+  dryRun = false,
+} = {}) {
+  const absOut = path.resolve(outDir);
+  fs.mkdirSync(absOut, { recursive: true });
+  const generated = [];
+  const skipped = [];
+  const basePrompt = prompt || ILLUSTRATE_PRESETS.portrait.prompt;
+  const baseFile = path.join(absOut, `${name}_neutral.png`);
+
+  for (const expr of expressions) {
+    const outFile = path.join(absOut, `${name}_${expr}.png`);
+    if (!dryRun && fs.existsSync(outFile) && !force) {
+      skipped.push(outFile);
+      continue;
+    }
+    const exprPrompt = expr === 'neutral'
+      ? `${basePrompt} Neutral calm expression.`
+      : `${basePrompt} Keep the exact same character, hair, clothing, and angle, changing ONLY the facial expression to: ${expr}.`;
+    const refInput = (expr !== 'neutral' && fs.existsSync(baseFile)) ? baseFile : undefined;
+    const res = await generateIllustration({
+      preset: 'portrait',
+      prompt: exprPrompt,
+      expression: expr,
+      input: refInput,
+      styleRef,
+      width,
+      height,
+      backend,
+      seed,
+      removeBg,
+      dryRun,
+    });
+    if (!dryRun && res.png) {
+      fs.writeFileSync(outFile, res.png);
+    }
+    generated.push({ expression: expr, outFile, backend: res.backend });
+  }
+  return { outDir: absOut, generated, skipped };
 }
 
 /**

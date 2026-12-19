@@ -168,6 +168,7 @@ data class FloorTheme(
     val bossNpcId: Int? = null,
     val ambientLightHex: String? = null,
     val bgmTrackId: String? = null,
+    val ambientTrackId: String? = null,
     val weather: WeatherType? = null,
     /** 0 to 1; null keeps the template's. */
     val weatherIntensity: Float? = null,

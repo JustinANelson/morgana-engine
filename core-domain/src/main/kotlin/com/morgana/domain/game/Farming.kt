@@ -33,11 +33,25 @@ data class FarmingDefinition(
     val anyoneMayWater: Boolean = true,
     /** Optional base lifeskill id (from `lifeskillMastery.lifeskills`) advanced on each crop harvest. */
     val lifeskillId: String = "",
+    /** When true, outdoor non-greenhouse soil is watered automatically during RAIN weather. */
+    val rainWatersSoil: Boolean = false,
+    /** How often (in ticks) rain auto-watering checks soil objects when [rainWatersSoil] is true. */
+    val rainWaterCheckIntervalTicks: Int = 200,
+    /** Maximum water charges per watering can (0 = unlimited). Uses `ItemStack.durability`. */
+    val wateringCanCapacity: Int = 0,
+    /** Tileset tags on the `GROUND` layer that refill an empty/partial watering can on interact (e.g. `water`, `well`). */
+    val waterRefillTileTags: List<String> = emptyList(),
+    /** Optional fertilizers usable on tilled soil before or after sowing. */
+    val fertilizers: List<FertilizerDefinition> = emptyList(),
     val crops: List<CropDefinition> = emptyList()
 ) {
     fun crop(id: String): CropDefinition? = crops.firstOrNull { it.id == id }
 
     fun cropForSeed(itemId: Int): CropDefinition? = crops.firstOrNull { it.seedItemId == itemId }
+
+    fun fertilizer(id: String): FertilizerDefinition? = fertilizers.firstOrNull { it.id == id }
+
+    fun fertilizerForItem(itemId: Int): FertilizerDefinition? = fertilizers.firstOrNull { it.itemId == itemId }
 
     /** The length of one watering for a game whose clock is [clock]. */
     fun wateredTicks(clock: ClockDefinition?): Long = when {
@@ -56,7 +70,25 @@ data class FarmingDefinition(
         const val MAX_WATER_PERCENT = 1000
         const val MAX_TOOL_ITEMS = 32
         const val MAX_TAGS = 16
+        const val MAX_FERTILIZERS = 32
+        const val MAX_CAN_CAPACITY = 1000
     }
+}
+
+/** A soil fertilizer item that boosts growth speed, crop quality rolls, and/or harvest yield. */
+@Serializable
+data class FertilizerDefinition(
+    val id: String,
+    val name: String = "",
+    val itemId: Int,
+    /** Extra growth rate percentage added while active (e.g. 25 = 1.25x growth speed). */
+    val speedBonusPercent: Int = 0,
+    /** Extra percentage added to silver/gold quality rolls at harvest. */
+    val qualityBonusPercent: Int = 0,
+    /** Flat bonus produce added per harvest. */
+    val yieldBonus: Int = 0
+) {
+    val displayName: String get() = name.ifBlank { id }
 }
 
 /** One crop: the seed that plants it, how it grows, and what it gives. */
@@ -70,6 +102,14 @@ data class CropDefinition(
     val seedItemId: Int,
     /** The item a harvest gives. */
     val produceItemId: Int,
+    /** Optional silver-quality produce item id (0 = disabled). */
+    val silverProduceItemId: Int = 0,
+    /** Optional gold-quality produce item id (0 = disabled). */
+    val goldProduceItemId: Int = 0,
+    /** Base percentage chance to harvest silver quality (0..100). */
+    val silverChancePercent: Int = 0,
+    /** Base percentage chance to harvest gold quality (0..100). */
+    val goldChancePercent: Int = 0,
     val minYield: Int = 1,
     val maxYield: Int = 1,
     /**

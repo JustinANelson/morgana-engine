@@ -150,6 +150,7 @@ struct MapDefinition {
     int height = 0;
     int tileSize = 32;
     std::string bgmTrackId;
+    std::string ambientTrackId;
     std::string weather = "NONE";
     float weatherIntensity = 0.5f;
     std::string ambientLightHex = "#FFFFFF";

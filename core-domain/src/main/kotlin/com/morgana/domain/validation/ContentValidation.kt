@@ -160,10 +160,15 @@ object ContentValidator {
             f.crops.forEachIndexed { i, crop ->
                 item(crop.seedItemId, "/farming/crops/$i/seedItemId", "Crop ${crop.id}")
                 item(crop.produceItemId, "/farming/crops/$i/produceItemId", "Crop ${crop.id}")
+                if (crop.silverProduceItemId > 0) item(crop.silverProduceItemId, "/farming/crops/$i/silverProduceItemId", "Crop ${crop.id} silver")
+                if (crop.goldProduceItemId > 0) item(crop.goldProduceItemId, "/farming/crops/$i/goldProduceItemId", "Crop ${crop.id} gold")
                 val seed = catalog.items[crop.seedItemId]
                 if (seed != null && seed.equipmentSlotOrNull() != null) {
                     c.error(ContentCollection.ITEMS, seed.id, "/farming/crops/$i/seedItemId", "invalid_value", "Crop ${crop.id}'s seed ${seed.name} is equipment, so using it equips it instead of planting it")
                 }
+            }
+            f.fertilizers.forEachIndexed { i, fert ->
+                item(fert.itemId, "/farming/fertilizers/$i/itemId", "Fertilizer ${fert.id}")
             }
             f.tillableMapIds.forEachIndexed { i, id ->
                 if (id !in catalog.maps) c.warn(ContentCollection.MAPS, id, "/farming/tillableMapIds/$i", "missing_map_link", "Farming lets map $id be tilled, but it does not exist")

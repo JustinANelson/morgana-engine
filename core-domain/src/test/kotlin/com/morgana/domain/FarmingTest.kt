@@ -518,4 +518,95 @@ class FarmingTest {
         assertTrue(s.sow(itemId = 34).said("Berry can only be planted in Spring."))
         assertNull(s.soil(3, 3)!!.data[CropGrowth.KEY_CROP])
     }
+
+    @Test
+    fun `rain waters outdoor soil automatically while skipping indoor and greenhouse maps`() {
+        val rainFarming = farming.copy(rainWatersSoil = true, rainWaterCheckIntervalTicks = 1, greenhouseMapIds = listOf(2))
+        val s = sim(rainFarming)
+        s.registerMap(MapDefinition(id = 1, name = "Field", width = 12, height = 12, weather = com.morgana.domain.map.WeatherType.RAIN))
+        s.registerMap(MapDefinition(id = 2, name = "Greenhouse", width = 12, height = 12, weather = com.morgana.domain.map.WeatherType.RAIN))
+        s.registerMap(MapDefinition(id = 3, name = "Cellar", width = 12, height = 12, weather = com.morgana.domain.map.WeatherType.RAIN, isIndoors = true))
+
+        // Till on all three maps
+        s.playerInteractFacing("p")
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(2, 2, 2, Direction.RIGHT)))
+        s.playerInteractFacing("p")
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(3, 2, 2, Direction.RIGHT)))
+        s.playerInteractFacing("p")
+
+        s.stepTick()
+
+        assertNotNull(s.soil(3, 2, mapId = 1)!!.data[CropGrowth.KEY_WATERED_UNTIL], "outdoor soil watered by rain")
+        assertNull(s.soil(3, 2, mapId = 2)!!.data[CropGrowth.KEY_WATERED_UNTIL], "greenhouse soil skipped by rain")
+        assertNull(s.soil(3, 2, mapId = 3)!!.data[CropGrowth.KEY_WATERED_UNTIL], "indoor soil skipped by rain")
+    }
+
+    @Test
+    fun `fertilizer boosts growth speed, yield, and quality tier rolls`() {
+        val fertItem = ItemDefinition(id = 40, name = "Compost", type = ItemType.MATERIAL, stackable = true, maxStack = 99)
+        val goldParsnip = ItemDefinition(id = 41, name = "Gold Parsnip", type = ItemType.MATERIAL, stackable = true, maxStack = 99)
+        val fertDef = com.morgana.domain.game.FertilizerDefinition(
+            id = "compost", name = "Compost", itemId = 40, speedBonusPercent = 100, qualityBonusPercent = 100, yieldBonus = 2
+        )
+        val richParsnip = parsnip.copy(goldProduceItemId = 41, goldChancePercent = 5)
+        val f = farming.copy(fertilizers = listOf(fertDef), crops = listOf(richParsnip))
+        val s = sim(f)
+        s.items[40] = fertItem
+        s.items[41] = goldParsnip
+        val bag = s.players.getValue("p").inventory.addItem(fertItem, 2).updatedInventory
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(inventory = bag))
+
+        s.at(0L)
+        s.playerInteractFacing("p") // till
+        val fertSlot = s.players.getValue("p").inventory.slots.indexOfFirst { it?.itemId == 40 }
+        s.useInventorySlot("p", fertSlot)
+        assertEquals("compost", s.soil()!!.data[CropGrowth.KEY_FERTILIZER])
+
+        s.sow()
+        val starts = CropGrowth.stageStarts(s.soil()!!.data)
+        assertEquals(50L, starts[1], "100% speed bonus halves stage duration from 100 to 50 ticks")
+
+        s.at(starts.last())
+        s.playerInteractFacing("p") // harvest
+        assertEquals(3, s.count("p", 41), "gold produce with +2 yield bonus from fertilizer")
+        assertNull(s.soil()!!.data[CropGrowth.KEY_FERTILIZER], "fertilizer cleared after non-regrowing harvest")
+    }
+
+    @Test
+    fun `watering can tracks capacity, refuses when empty, and refills at water tiles`() {
+        val capFarming = farming.copy(wateringCanCapacity = 2, waterRefillTileTags = listOf("water"))
+        val s = sim(capFarming)
+        s.tilesets[8] = TilesetDefinition(8, "Pond", tiles = listOf(TileProperties(0, 0, tags = listOf("water"))))
+        s.registerMap(
+            MapDefinition(id = 1, name = "Field", width = 12, height = 12)
+                .withCell(1, 2, MapCell(layers = mapOf(MapLayer.GROUND to TilePlacement(8, 0, 0))))
+        )
+
+        // Till two soil tiles (3,2) and (3,3)
+        s.playerInteractFacing("p")
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 3, Direction.RIGHT)))
+        s.playerInteractFacing("p")
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 4, Direction.RIGHT)))
+        s.playerInteractFacing("p")
+
+        // Water tile (3,2): 2 -> 1
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 2, Direction.RIGHT)))
+        s.playerInteractFacing("p")
+        assertEquals(1, s.players.getValue("p").inventory.slots.first { it?.itemId == 31 }!!.durability)
+
+        // Water tile (3,3): 1 -> 0
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 3, Direction.RIGHT)))
+        s.playerInteractFacing("p")
+        assertEquals(0, s.players.getValue("p").inventory.slots.first { it?.itemId == 31 }!!.durability)
+
+        // Water tile (3,4): empty -> refused
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 4, Direction.RIGHT)))
+        assertTrue(s.playerInteractFacing("p").said("watering can is empty"))
+
+        // Face pond tile (1,2) -> refilled to 2
+        s.spawnOrUpdatePlayer(s.players.getValue("p").copy(position = WorldPosition.fromTile(1, 2, 2, Direction.LEFT)))
+        val refillEvents = s.playerInteractFacing("p")
+        assertTrue(refillEvents.any { it is WorldSimulationEvent.FloatingTextEmitted && it.text == "Refilled" })
+        assertEquals(2, s.players.getValue("p").inventory.slots.first { it?.itemId == 31 }!!.durability)
+    }
 }

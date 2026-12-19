@@ -88,4 +88,30 @@ class FarmPropsTest {
         assertTrue(Files.isRegularFile(gameDir.resolve("assets/tilesets/90.png")))
         assertTrue(Files.isRegularFile(gameDir.resolve("tilesets.index.json")))
     }
+
+    @Test
+    fun `animated multi-tile windmill exports all frames side by side`(@TempDir tempDir: Path) {
+        val specFile = tempDir.resolve("anim_windmill.json")
+        Files.writeString(
+            specFile,
+            """
+            {
+              "name": "anim_windmill",
+              "tileSize": 32,
+              "columns": 12,
+              "seed": 77,
+              "props": [
+                { "kind": "windmill", "name": "mill", "frames": 4 }
+              ]
+            }
+            """.trimIndent()
+        )
+        val gameDir = tempDir.resolve("game")
+        Files.createDirectories(gameDir)
+        val res = GameTilesetExporter.export(gameDir, listOf(specFile), firstId = 95)
+        assertTrue(res.props.containsKey("mill"))
+        assertTrue(res.props.containsKey("mill_f1"))
+        assertTrue(res.props.containsKey("mill_f2"))
+        assertTrue(res.props.containsKey("mill_f3"))
+    }
 }

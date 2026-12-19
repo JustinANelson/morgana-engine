@@ -7,11 +7,14 @@ import { hasFfmpeg, writeAudioFile } from '../lib/ogg-encode.mjs';
 import {
   AMBIENT_PRESETS,
   MUSIC_PRESETS,
+  encodePresetToMidiBuffer,
   generateAmbientFromSpec,
+  generateMusic,
   generateMusicFromSpec,
   synthesizeAmbient,
   synthesizeMusic,
 } from '../music-gen.mjs';
+import { SFX_PRESETS } from '../sfx-gen.mjs';
 
 function wavInfo(buf) {
   assert.equal(buf.toString('ascii', 0, 4), 'RIFF');
@@ -108,5 +111,29 @@ test('OGG Vorbis encoding produces valid OggS file when ffmpeg+libvorbis is avai
     assert.ok(bytes.length > 1000);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('MIDI export is deterministic with valid MThd header', () => {
+  const a = encodePresetToMidiBuffer({ preset: 'fall', bars: 4, seed: 123 });
+  const b = encodePresetToMidiBuffer({ preset: 'fall', bars: 4, seed: 123 });
+  assert.equal(a.toString('ascii', 0, 4), 'MThd');
+  assert.equal(Buffer.compare(a, b), 0);
+  assert.ok(a.length > 100);
+});
+
+test('generateMusic dry-run returns payloads for lyria and sf2 backends', async () => {
+  const lyria = await generateMusic({ preset: 'spring', backend: 'lyria', dryRun: true, apiKey: 'test' });
+  assert.equal(lyria.backend, 'lyria');
+  assert.ok(lyria.request.url.includes('lyria-4'));
+
+  const sf2 = await generateMusic({ preset: 'winter', backend: 'sf2', soundfont: 'gm.sf2', dryRun: true });
+  assert.equal(sf2.backend, 'sf2');
+  assert.ok(sf2.command.includes('fluidsynth'));
+});
+
+test('expanded surface footsteps and foley presets exist', () => {
+  for (const k of ['footstep_grass', 'footstep_wood', 'footstep_stone', 'footstep_water', 'footstep_snow', 'footstep_soil', 'anvil_clang', 'fish_cast', 'fish_reel', 'spell_fire', 'spell_ice', 'spell_heal']) {
+    assert.ok(SFX_PRESETS[k], `missing SFX preset ${k}`);
   }
 });

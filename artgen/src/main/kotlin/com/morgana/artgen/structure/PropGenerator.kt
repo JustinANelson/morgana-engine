@@ -351,7 +351,8 @@ class PropGenerator(
         primaryPalette: PaletteRamp? = null,
         secondaryPalette: PaletteRamp? = null,
         buildingRoof: BuildingRoof? = null,
-        buildingTheme: BuildingTheme = BuildingTheme.DEFAULT
+        buildingTheme: BuildingTheme = BuildingTheme.DEFAULT,
+        frame: Int = 0
     ): GeneratedProp {
         require(name.isNotBlank()) { "Prop name must not be blank" }
         val w = kind.widthTiles * tileSize
@@ -561,7 +562,7 @@ class PropGenerator(
             PropKind.FARMHOUSE_LARGE -> FarmProps.farmhouseLarge(canvas, w, h, s)
             PropKind.BARN -> FarmProps.barn(canvas, w, h, s)
             PropKind.SILO -> FarmProps.silo(canvas, w, h, s)
-            PropKind.WINDMILL -> FarmProps.windmill(canvas, w, h, s)
+            PropKind.WINDMILL -> FarmProps.windmill(canvas, w, h, s, sailPhase = frame)
             PropKind.BAKERY_OVEN -> FarmProps.bakeryOven(canvas, w, h, s)
             PropKind.LIVESTOCK_PEN -> FarmProps.livestockPen(canvas, w, h, s)
             PropKind.FISHING_PIER -> FarmProps.fishingPier(canvas, w, h, s)

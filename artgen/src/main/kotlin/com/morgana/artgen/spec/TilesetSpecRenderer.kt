@@ -178,22 +178,47 @@ object TilesetSpecRenderer {
             val secondary = prop.secondaryPalette?.let {
                 resolvedPalettes[it.lowercase()] ?: throw SpecException("Unknown secondaryPalette '$it'")
             }
-            val raw = propGen.generateProp(
-                name = prop.name,
-                kind = prop.kind,
-                style = prop.style ?: spec.style,
-                primaryPalette = primary,
-                secondaryPalette = secondary,
-                buildingRoof = prop.roof,
-                buildingTheme = prop.buildingTheme ?: BuildingTheme.DEFAULT
-            )
-            val generated = if (rmxp) finishProp(raw, spec.tileSize) else raw
-            renderedProps[prop.name] = generated
-            tiles += generated.slicedTiles
-            if (generated.widthTiles == 1 && generated.heightTiles == 1) {
-                unitTiles += generated.slicedTiles
+            if (prop.frames > 1) {
+                for (f in 0 until prop.frames) {
+                    val fName = if (f == 0) prop.name else "${prop.name}_f$f"
+                    val raw = propGen.generateProp(
+                        name = fName,
+                        kind = prop.kind,
+                        style = prop.style ?: spec.style,
+                        primaryPalette = primary,
+                        secondaryPalette = secondary,
+                        buildingRoof = prop.roof,
+                        buildingTheme = prop.buildingTheme ?: BuildingTheme.DEFAULT,
+                        frame = f
+                    )
+                    val generated = if (rmxp) finishProp(raw, spec.tileSize) else raw
+                    renderedProps[fName] = generated
+                    tiles += generated.slicedTiles
+                    if (generated.widthTiles == 1 && generated.heightTiles == 1) {
+                        unitTiles += generated.slicedTiles
+                    } else {
+                        multiProps += generated
+                    }
+                }
             } else {
-                multiProps += generated
+                val raw = propGen.generateProp(
+                    name = prop.name,
+                    kind = prop.kind,
+                    style = prop.style ?: spec.style,
+                    primaryPalette = primary,
+                    secondaryPalette = secondary,
+                    buildingRoof = prop.roof,
+                    buildingTheme = prop.buildingTheme ?: BuildingTheme.DEFAULT,
+                    frame = 0
+                )
+                val generated = if (rmxp) finishProp(raw, spec.tileSize) else raw
+                renderedProps[prop.name] = generated
+                tiles += generated.slicedTiles
+                if (generated.widthTiles == 1 && generated.heightTiles == 1) {
+                    unitTiles += generated.slicedTiles
+                } else {
+                    multiProps += generated
+                }
             }
         }
 

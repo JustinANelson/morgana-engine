@@ -3022,6 +3022,27 @@
                 "lifeskillId": {
                     "type": "string"
                 },
+                "rainWatersSoil": {
+                    "type": "boolean"
+                },
+                "rainWaterCheckIntervalTicks": {
+                    "type": "integer"
+                },
+                "wateringCanCapacity": {
+                    "type": "integer"
+                },
+                "waterRefillTileTags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "fertilizers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.FertilizerDefinition"
+                    }
+                },
                 "crops": {
                     "type": "array",
                     "items": {
@@ -3031,6 +3052,34 @@
             },
             "required": [
                 "soilKind"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.FertilizerDefinition": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "itemId": {
+                    "type": "integer"
+                },
+                "speedBonusPercent": {
+                    "type": "integer"
+                },
+                "qualityBonusPercent": {
+                    "type": "integer"
+                },
+                "yieldBonus": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "id",
+                "itemId"
             ],
             "additionalProperties": false
         },
@@ -3047,6 +3096,18 @@
                     "type": "integer"
                 },
                 "produceItemId": {
+                    "type": "integer"
+                },
+                "silverProduceItemId": {
+                    "type": "integer"
+                },
+                "goldProduceItemId": {
+                    "type": "integer"
+                },
+                "silverChancePercent": {
+                    "type": "integer"
+                },
+                "goldChancePercent": {
                     "type": "integer"
                 },
                 "minYield": {

@@ -1,7 +1,7 @@
 {
     "formatVersion": 1,
     "seed": 4208861222,
-    "contentFingerprint": "6f39f0bbecee25f6",
+    "contentFingerprint": "867d9679449da29f",
     "inputs": [
         {
             "_type": "com.morgana.domain.replay.SimInput.SpawnPlayer",
@@ -253,6 +253,7 @@
                     "journeymanBranches": [],
                     "grandmasterBranches": []
                 },
+                "friendships": {},
                 "schemaVersion": 2
             }
         },
