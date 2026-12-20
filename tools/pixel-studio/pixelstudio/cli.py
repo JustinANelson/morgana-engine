@@ -63,11 +63,14 @@ def _out(obj, human=False):
               + ("  (experimental slot: check every frame)" if obj.get("experimental") else ""))
         print(f"  preview {obj['preview']}")
         for step, s in obj["steps"].items():
+            if "chosen" not in s:
+                print(f"  {step:9s} {', '.join(f'{k} {v}' for k, v in s.items())}")
+                continue
             print(f"  {step:9s} chosen {s['chosen']} gear {s['gear_px']} px score {s['score']}"
                   + ("  rejected: no gear like the idle frame's" if s.get("rejected") else ""))
         for row, frames in obj["frames_report"].items():
             odd = [f"{i}: {f}" for i, f in enumerate(frames) if f not in ("idle", "same", "mirrored")
-                   and not (f.startswith("moved") and "nearest" not in f)]
+                   and not f.startswith("material") and not (f.startswith("moved") and "nearest" not in f)]
             print(f"  {row:5s} " + (", ".join(odd) if odd else "every frame placed"))
         return
     if human and isinstance(obj, dict) and "candidates" in obj:

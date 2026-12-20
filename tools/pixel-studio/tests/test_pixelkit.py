@@ -470,6 +470,41 @@ class TileTests(unittest.TestCase):
                 paperdoll.paperdoll_run(eng, {"name": "x", "body": str(body), "slot": "sword", "item": "a long sword",
                                               "cell": [cw, ch]}, Path(tmp))
 
+    def test_clothing_follows_the_body_colours_it_covered_into_other_poses(self):
+        from pixelstudio import paperdoll
+        skin, tunic, mail = (230, 180, 150, 255), (150, 120, 80, 255), (120, 130, 150, 255)
+        idle = np.zeros((48, 32, 4), np.uint8)
+        idle[6:16, 11:21] = skin                                         # head
+        idle[16:34, 9:23] = tunic                                        # tunic
+        idle[34:46, 11:21] = (60, 40, 30, 255)                           # legs
+        layer = np.zeros_like(idle)
+        layer[16:34, 9:23] = mail                                        # the shirt drawn over the tunic
+        layer[15, 12:20] = (240, 190, 160, 255)                          # and the chin re-shaded by the drawing
+        region = paperdoll.slot_mask(idle, "torso")
+        covered, table, touched = paperdoll.material(layer, idle, region)
+        self.assertIn(tunic[:3], covered)
+        self.assertNotIn(skin[:3], touched)                              # head colours never spread
+        pose = np.zeros_like(idle)                                       # an action: the arm swings out
+        pose[6:16, 11:21] = skin
+        pose[16:34, 9:23] = (152, 121, 82, 255)                          # the tunic, in a shade of its own
+        pose[18:22, 23:30] = (152, 121, 82, 255)
+        pose[34:46, 11:21] = (60, 40, 30, 255)
+        rr = np.nonzero(region.any(axis=1))[0]
+        worn = paperdoll.dress(pose, covered, table, (rr[0], rr[-1] + 1), None, idle, layer)
+        self.assertEqual(tuple(worn[20, 26]), mail)                      # the sleeve that moved is mail too
+        self.assertEqual(tuple(worn[25, 15]), mail)
+        self.assertFalse(worn[10, 15, 3])                                # the face is left alone
+        self.assertFalse(worn[40, 15, 3])                                # and the legs
+        tight = paperdoll.covered_mask(pose, idle, touched, (rr[0], rr[-1] + 1))
+        self.assertTrue(tight[20, 26])
+        self.assertFalse(tight[10, 15])
+        # each gear colour may vary by its own tolerance
+        own = np.array([mail[:3]], np.uint8)
+        near = np.zeros_like(idle)
+        near[0, 0] = (125, 135, 155, 255)
+        self.assertEqual(paperdoll.core_pixels(near, own, np.array([0.001])), 0)
+        self.assertEqual(paperdoll.core_pixels(near, own, np.array([0.09])), 1)
+
     def test_paperdoll_tells_gear_from_redrawn_hair_by_its_own_colours(self):
         from pixelstudio import paperdoll
         body = np.zeros((48, 32, 4), np.uint8)

@@ -114,11 +114,17 @@ side". The model copies hair, clothes, colours, height and feet from its neighbo
 
 * `--body` is a turnaround run (its subject, look, style, cell and frames are reused) or any body sheet PNG in the
   engine layout (then pass `--game` or the look). The layer only fits the body it was drawn on.
-* `--slot` is `head`, `torso`, `legs`, `feet` or `back`; only that part of the figure is redrawn. `head` is
-  reliable (a steel helmet came out on all 92 frames of the roguelike hero). The others are **experimental**: arms
-  move in every action and walk frames redraw the waist and legs, so many frames are drawn one by one and the gear
-  varies; a mail shirt was missing on cast and harvest frames and had sleeves on only some side frames. The run lists
-  `missing_frames`. Weapons, shields and gloves are not drawn yet.
+* `--slot` is `head`, `torso`, `legs`, `feet` or `back`; only that part of the figure is redrawn. Headgear and body
+  armour were checked on the roguelike hero (a steel helmet, a red tabard, a grey mail shirt: on every frame in every
+  direction). `legs`, `feet` and `back` use the armour method but have not been tried on the model yet, so they are
+  flagged experimental. Weapons, shields and gloves are not drawn yet.
+* Headgear is moved with the head. Clothing follows the body's colours instead, since arms move in every pose: the
+  idle frame shows which colours the gear covered (the tunic's) and what it made of them, and every other frame gets
+  the same change wherever those colours are (shades of their own matched to the nearest), using the drawn pattern
+  where the body did not move. Pose frames are also redrawn in a mask of just their clothing pixels and keep the
+  drawing when it adds as much of the gear's colour as the idle gear has; gear without colours clearly apart from the
+  clothing it covers (grey mail on a grey tunic) cannot be checked, so it keeps the colour transfer (subtler on
+  action frames).
 * The gear is drawn on the front idle frame, then on the side and back idle frames beside the geared front, so it is
   one piece all the way round; left mirrors right when the body's rows are mirrors.
 * Every other frame gets the idle layer moved to where that part of the body went (walks, attacks, jumps). Where it
@@ -151,15 +157,15 @@ running daemon, the drawing commands load the model in-process (about a minute).
 
 * **Good:** items and icons, monsters and characters, props, small buildings, portraits and small scenes
   (`--opaque`) at 64 x 64 or smaller; complete four-direction character sheets (idle, walk, attack, cast,
-  harvest, hurt, pickup, jump, ride) and headgear paperdoll layers for them; bosses up to 256 px tall; seamless ground textures;
+  harvest, hurt, pickup, jump, ride) and headgear and body-armour paperdoll layers for them; bosses up to 256 px tall; seamless ground textures;
   wide backgrounds; sketch-to-finished-art; local edits; palette-locked sets.
 * **Experimental: `upscale`** (2-4x, up to 256 px): enlarge, then redraw in overlapping 64 x 64 windows on the
   source's palette. It adds texture at the new size but also stray marks; review it closely. For width, prefer
   `extend`.
 * **Weaker:** weapons and spells are cut at the cell's width (a game choice: wider cells keep more); action
   timing is two key frames, not in-betweens. Review the sheet and repaint frames in Aseprite where needed.
-* **Not yet:** turnarounds of figures taller than 64 px (`tall` draws one view); reliable paperdolls for anything but
-  headgear (body armour, legs and feet are experimental; weapons, shields and gloves are not drawn).
+* **Not yet:** turnarounds of figures taller than 64 px (`tall` draws one view); paperdolls of held weapons, shields
+  and gloves; legs, feet and back layers are untested.
   Busy textures (grass) need `--colours 4-6` to read cleanly; regular grids (brick) may lose alignment at the seam.
 * **Text and lettering** are beyond the model.
 
