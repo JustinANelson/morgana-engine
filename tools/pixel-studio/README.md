@@ -114,10 +114,22 @@ side". The model copies hair, clothes, colours, height and feet from its neighbo
 
 * `--body` is a turnaround run (its subject, look, style, cell and frames are reused) or any body sheet PNG in the
   engine layout (then pass `--game` or the look). The layer only fits the body it was drawn on.
-* `--slot` is `head`, `torso`, `legs`, `feet` or `back`; only that part of the figure is redrawn. Headgear, body
-  armour and leg armour were checked on the roguelike hero (a steel helmet, a red tabard, a grey mail shirt, steel
-  greaves: on every frame in every direction). `feet` and `back` use the armour method but have not been tried on the
-  model yet, so they are flagged experimental. Weapons, shields and gloves are not drawn yet.
+* `--slot` names where it is worn. Slots are data: a band of the figure's height (`--band TOP,BOTTOM`, shares of the
+  height from the top of the head; write `--band=-0.1,0.4` when it starts above the head), how far past the outline
+  the gear may reach (`--pad`, px) and a method (`--method shape` for gear moved with that part of the body, such as
+  headgear; `material` for clothing, which follows the body's colours). The built-in slots are `head` (shape),
+  `torso`, `legs`, `feet` and `back` (material); the engine's names work too (`HELMET`, `ARMOR`, `BOOTS`,
+  `CLOAK`, or the paperdoll slots `HEAD`, `TORSO`, `LEGS`, `FEET`, `BACK`). A name of your own takes a band and a
+  method (`--slot hood --band=-0.1,0.4 --method shape`), and a built-in takes another band (a long coat:
+  `--slot torso --band 0.3,0.85`). Headgear, body armour and leg armour were checked on the roguelike hero (a steel
+  helmet, a red tabard, a grey mail shirt, steel greaves: on every frame in every direction); every other slot, and
+  any slot given a band, pad or method of its own, is flagged experimental. A wide waist band (0.5-0.68) for a
+  leather belt on the roguelike hero, who already wears one, repainted the whole tunic band and blotched every pose,
+  so there is no built-in belt slot: give a narrow band of your own and check every frame. Weapons, shields and
+  gloves are not drawn yet.
+* `--item-id ID --game games/<id>` draws an item of that game: its slot (its `paperdollSlot`, else its equipment
+  slot's, as the engine resolves it; an `ACCESSORY` needs `--slot`) and, without `--item`, its name and description
+  as the gear's words. The run reports `target`, the `assets/paperdolls/<paperdollSpriteId>.png` to pick it to.
 * Headgear is moved with the head. Clothing follows the body's colours instead, since arms move in every pose: the
   idle frame shows which colours the gear covered (the tunic's) and what it made of them, and every other frame gets
   the same change wherever those colours are (shades of their own matched to the nearest), using the drawn pattern
@@ -160,7 +172,7 @@ running daemon, the drawing commands load the model in-process (about a minute).
 
 * **Good:** items and icons, monsters and characters, props, small buildings, portraits and small scenes
   (`--opaque`) at 64 x 64 or smaller; complete four-direction character sheets (idle, walk, attack, cast,
-  harvest, hurt, pickup, jump, ride) and headgear and body-armour paperdoll layers for them; bosses up to 256 px tall; seamless ground textures;
+  harvest, hurt, pickup, jump, ride) and worn-gear paperdoll layers for them (headgear, body and leg armour checked); bosses up to 256 px tall; seamless ground textures;
   wide backgrounds; sketch-to-finished-art; local edits; palette-locked sets.
 * **Experimental: `upscale`** (2-4x, up to 256 px): enlarge, then redraw in overlapping 64 x 64 windows on the
   source's palette. It adds texture at the new size but also stray marks; review it closely. For width, prefer
@@ -168,7 +180,7 @@ running daemon, the drawing commands load the model in-process (about a minute).
 * **Weaker:** weapons and spells are cut at the cell's width (a game choice: wider cells keep more); action
   timing is two key frames, not in-betweens. Review the sheet and repaint frames in Aseprite where needed.
 * **Not yet:** turnarounds of figures taller than 64 px (`tall` draws one view); paperdolls of held weapons, shields
-  and gloves; feet and back layers are untested.
+  and gloves; feet, back and custom-slot layers are untested (a belt failed).
   Busy textures (grass) need `--colours 4-6` to read cleanly; regular grids (brick) may lose alignment at the seam.
 * **Text and lettering** are beyond the model.
 

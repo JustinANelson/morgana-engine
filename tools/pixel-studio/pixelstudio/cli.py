@@ -17,8 +17,11 @@
             32 columns at a time beside the last 32 (backgrounds, parallax layers; --wrap joins the ends)
     tall    --name N --from <ref of the top half> --caption-file F --height 96|128 [--n 4]: a figure taller than
             64 (bosses), grown downward 32 rows at a time from a drawn upper half
-    paperdoll --name N --body <turnaround name/NNN | body sheet.png> --slot head|torso|legs|feet|back --item "..."
-            [--n 6]: a worn-gear layer sheet in the body's layout (pick it into assets/paperdolls/<id>.png)
+    paperdoll --name N --body <turnaround name/NNN | body sheet.png> --slot head|torso|legs|feet|back|<own>
+            --item "..." [--band TOP,BOTTOM] [--method shape|material] [--pad PX] [--item-id ID --game G] [--n 6]:
+            a worn-gear layer sheet in the body's layout (pick it into assets/paperdolls/<id>.png); --slot also takes
+            the engine's names (HELMET, ARMOR, BOOTS, CLOAK, TORSO, ...), and --item-id reads slot and item from the
+            game's item
     pick    <name/NNN#i> --to <png> [--size WxH] [--anchor bottom] [--palette P] [--outline auto|#hex]
             [--downscale 2] [--game G]
     score   <png...> [--target WxH] [--palette P]
@@ -59,9 +62,13 @@ def _out(obj, human=False):
             print(f"  idle frames stand in for: {', '.join(obj['placeholder_states'])}")
         return
     if human and isinstance(obj, dict) and obj.get("kind") == "paperdoll":
+        sp = obj.get("slot_spec") or {}
         print(f"{obj['ref']}: {obj['slot']} layer {obj['layer']}"
+              + (f" (band {sp['band'][0]}-{sp['band'][1]}, {sp['method']})" if sp else "")
               + ("  (experimental slot: check every frame)" if obj.get("experimental") else ""))
         print(f"  preview {obj['preview']}")
+        if obj.get("target"):
+            print(f"  pick it to {obj['target']}: studio.ps1 pick {obj['ref']}#0 --to {obj['target']}")
         for step, s in obj["steps"].items():
             if "chosen" not in s:
                 print(f"  {step:9s} {', '.join(f'{k} {v}' for k, v in s.items())}")
@@ -262,8 +269,12 @@ def main(argv=None):
     pd = sub.add_parser("paperdoll")
     pd.add_argument("--name", required=True)
     pd.add_argument("--body", required=True)
-    pd.add_argument("--slot", required=True)
-    pd.add_argument("--item", required=True)
+    pd.add_argument("--slot")
+    pd.add_argument("--item")
+    pd.add_argument("--item-id", type=int)
+    pd.add_argument("--band", help="TOP,BOTTOM: the slot's rows as shares of the figure's height")
+    pd.add_argument("--method", choices=["shape", "material"])
+    pd.add_argument("--pad", type=int)
     pd.add_argument("--subject")
     pd.add_argument("--look")
     pd.add_argument("--look-file")
@@ -400,7 +411,11 @@ def main(argv=None):
         return _out(_execute({k: v for k, v in req.items() if v is not None}, a, "upscale"), a.human)
     if a.cmd == "paperdoll":
         look = Path(a.look_file).read_text(encoding="utf-8") if a.look_file else a.look
-        req = {"name": a.name, "body": a.body, "slot": a.slot, "item": a.item, "subject": a.subject, "look": look,
+        band = [float(v) for v in a.band.split(",")] if a.band else None
+        if band is not None and len(band) != 2:
+            raise SystemExit("--band takes TOP,BOTTOM, e.g. 0.5,0.66")
+        req = {"name": a.name, "body": a.body, "slot": a.slot, "item": a.item, "item_id": a.item_id, "band": band,
+               "method": a.method, "pad": a.pad, "subject": a.subject, "look": look,
                "style": a.style, "game": a.game, "n": a.n, "seed": a.seed, "palette": a.palette}
         return _out(_execute({k: v for k, v in req.items() if v is not None}, a, "paperdoll"), a.human)
     if a.cmd == "tall":

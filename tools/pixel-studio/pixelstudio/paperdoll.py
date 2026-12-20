@@ -2,9 +2,12 @@
 
 A paperdoll layer in the engine is a sheet in the same layout as the body it is drawn over (rows down, left, right,
 up; columns from `sprites.stateFrames`), transparent except for the gear. This draws the gear on the body's idle frame
-in each direction by inpainting only the slot (the head for a helmet), keeps the pixels that changed as the layer, and
-carries the layer to every other frame of the row by finding where that part of the body moved to. Frames where it
-cannot be found (a crouch redraws the whole figure) get the gear drawn on them directly. The front is drawn first; the
+in each direction by inpainting only the slot (a band of the figure's height: the head for a helmet), keeps the pixels
+that changed as the layer, and carries the layer to every other frame of the row by the slot's method: "shape" moves
+it to where that part of the body went (headgear), "material" repaints the body colours the gear covered wherever they
+are (clothing, whose sleeves and legs move in every pose). Frames neither can place get the gear drawn on them
+directly. Slots are data (SlotSpec): the built-in ones, the engine's slot names, or a band and method of the caller's
+own; an item of a game's content gives its slot and description. The front is drawn first; the
 other directions are drawn beside it as context ("two views of the same adventurer, wearing the same helmet"), so the
 gear stays the same piece all the way round. The body may be a turnaround run or any sheet in the engine's layout.
 """
@@ -12,6 +15,8 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
@@ -20,18 +25,6 @@ from PIL import Image
 
 from . import ops, palettes, score, sheets, studio, turnaround as ta
 
-# the part of the figure's height each slot may change: (top, bottom) as shares of the figure's height from its top,
-# and how far past the body's outline (px) the gear may reach. Headgear is moved with the head (it keeps its shape);
-# clothing (MATERIAL_SLOTS) follows the body's colours, since arms and legs move in every pose. Torso and legs were
-# checked on the model (a red tabard, a grey mail shirt and steel greaves on the roguelike hero); feet and back use
-# the same method but have not been, so they are still flagged experimental.
-SLOTS = {
-    "head": (-0.1, 0.34, 3),    # a helmet may rise above the hair
-    "torso": (0.3, 0.64, 2),    # from the neck: at 0.2 a big-headed figure's chin was redrawn with the shirt
-    "legs": (0.55, 0.9, 2),
-    "feet": (0.8, 1.0, 2),
-    "back": (0.12, 0.85, 4),    # a cape or a pack
-}
 CHANGED = 40        # summed RGB difference above which a pixel counts as changed (the gear)
 MIN_GEAR = 12       # changed pixels below which a candidate drew no gear
 MATCH_LIMIT = 0.15  # share of the slot's body pixels that may differ when the idle slot is found in another frame
@@ -43,17 +36,15 @@ OWN_COLOUR = 0.1    # for clothing, a gear colour must be at least this far from
 CORE_SHARE = (0.6, 1.6)  # drawn gear needs this share of the idle gear's own-colour pixels (the colours the body
                     # does not have: a helmet's steel); redrawn hair, or a headband for a helmet, has far fewer, and
                     # sleeves the idle frame does not show, far more
-EXPERIMENTAL_SLOTS = {"feet", "back"}
-# Clothing slots follow the body's colours rather than its shape: arms and legs move in every pose, but a turnaround
-# keeps one set of colours in every frame (strides are mapped onto the idle colours). The idle frame shows which body
-# colours the gear covered (the tunic's) and what it turned them into; every other frame gets the same change wherever
-# those colours are, so a mail shirt follows the sleeves through an attack. (Moving the drawn layer, or drawing the
-# gear frame by frame, left it missing on cast and harvest frames and gave some side frames sleeves.) A pose whose
+# The material method: clothing follows the body's colours rather than its shape. Arms and legs move in every pose,
+# but a turnaround keeps one set of colours in every frame (strides are mapped onto the idle colours). The idle frame
+# shows which body colours the gear covered (the tunic's) and what it turned them into; every other frame gets the same
+# change wherever those colours are, so a mail shirt follows the sleeves through an attack. (Moving the drawn layer, or
+# drawing the gear frame by frame, left it missing on cast and harvest frames and gave some side frames sleeves.) A pose whose
 # position the idle slot cannot be found in also has its clothing pixels redrawn in a tight mask beside the geared
 # idle, kept only when the drawing adds about as many gear-coloured pixels as the idle gear has (for its size); gear
 # too close in colour to the clothing it covers (grey mail on a grey tunic) cannot be checked that way and keeps the
 # colour transfer.
-MATERIAL_SLOTS = {"torso", "legs", "feet", "back"}
 COVERED = 0.5       # a body colour counts as covered when the gear changed at least this share of its slot pixels
 IN_SLOT = 0.5       # ... and at least this share of all its pixels on the figure lie in the slot (a cape's green,
                     # whose edges the gear touched, runs far below a shirt)
@@ -71,10 +62,123 @@ SEARCH = (6, 12)    # how far (x, y) the slot is searched for in another frame: 
 ROW_LABEL = {"down": "front", "left": "left", "right": "right", "up": "back"}
 
 
-def slot_mask(cell: np.ndarray, slot: str) -> np.ndarray:
-    """Where the gear for `slot` may be drawn on a body cell: the slot's rows, as wide as the body there plus a
-    margin. Bool array of the cell's shape."""
-    top, bottom, pad = SLOTS[slot]
+# Slots are data: a band of the figure's height, how far past the outline the gear may reach, and the method that
+# carries the idle gear to every other frame. "shape" moves the layer with that part of the body (headgear keeps its
+# shape); "material" follows the body's colours, since arms and legs move in every pose (see MATERIAL below). The
+# built-in slots cover the engine's worn paperdoll slots; a game may name its own (a hood, a sash) with a band and a
+# method, and any built-in may be given another band (a long coat). Only `checked` slots were tried on the model (a
+# steel helmet, a red tabard, a grey mail shirt and steel greaves on the roguelike hero); every other slot, and any
+# slot given a band, pad or method of its own, is flagged experimental.
+@dataclass(frozen=True)
+class SlotSpec:
+    name: str
+    top: float          # the band's top and bottom, as shares of the figure's height from its top
+    bottom: float
+    pad: int            # px past the body's outline the gear may reach
+    method: str         # "shape" or "material"
+    checked: bool = False
+
+    def to_json(self) -> dict:
+        return {"name": self.name, "band": [self.top, self.bottom], "pad": self.pad, "method": self.method,
+                "checked": self.checked}
+
+
+# A built-in "waist" slot (0.5-0.68, material) was tried on the roguelike hero with a leather belt and dropped: the hero
+# already wears one, the model repainted the whole tunic band, and the colour transfer blotched every pose. A belt
+# needs a narrower band of the caller's own.
+SLOTS = {s.name: s for s in [
+    SlotSpec("head", -0.1, 0.34, 3, "shape", True),     # a helmet may rise above the hair
+    SlotSpec("torso", 0.3, 0.64, 2, "material", True),  # from the neck: at 0.2 a big-headed figure's chin was redrawn
+    SlotSpec("legs", 0.55, 0.9, 2, "material", True),
+    SlotSpec("feet", 0.8, 1.0, 2, "material"),
+    SlotSpec("back", 0.12, 0.85, 4, "material"),        # a cape or a pack
+]}
+METHODS = ("shape", "material")
+MATERIAL_SLOTS = {k for k, s in SLOTS.items() if s.method == "material"}
+EXPERIMENTAL_SLOTS = {k for k, s in SLOTS.items() if not s.checked}
+# the engine's paperdoll slots (PaperdollSlot) drawn here, and the ones that are held or ridden, not worn
+ENGINE_SLOTS = {"HEAD": "head", "TORSO": "torso", "LEGS": "legs", "FEET": "feet", "BACK": "back"}
+HELD_SLOTS = {"MAIN_HAND", "OFF_HAND", "HANDS", "TOOL", "MOUNT", "BODY", "EYES", "HAIR"}
+# EquipmentSlot.defaultPaperdollSlot: the paperdoll slot of an item that does not name one (custom slots: ACCESSORY)
+EQUIP_TO_PAPERDOLL = {"WEAPON": "MAIN_HAND", "TOOL": "TOOL", "SHIELD": "OFF_HAND", "HELMET": "HEAD", "ARMOR": "TORSO",
+                      "GLOVES": "HANDS", "BOOTS": "FEET", "AMMO": "BACK", "CLOAK": "BACK", "MOUNT": "MOUNT"}
+ITEM_TYPE_SLOTS = {"WEAPON", "SHIELD", "HELMET", "ARMOR", "BOOTS", "RING", "AMULET", "TOOL", "AMMO"}
+BAND_RANGE = (-0.25, 1.0)
+PAD_RANGE = (0, 8)
+
+
+def resolve_slot(slot: Optional[str], band=None, pad=None, method=None) -> SlotSpec:
+    """The slot to draw: a built-in name (head, torso, legs, feet, back), an engine paperdoll slot (HEAD,
+    TORSO, ...) or equipment slot (HELMET, ARMOR, BOOTS, CLOAK), or a name of the caller's own given with `band` and
+    `method`. `band` ([top, bottom]), `pad` and `method` override a built-in's (a long coat: torso to 0.85)."""
+    key = (slot or "").strip()
+    base: Optional[SlotSpec] = None
+    if key.lower() in SLOTS:
+        base = SLOTS[key.lower()]
+    else:
+        up = key.upper()
+        pd = EQUIP_TO_PAPERDOLL.get(up, up)
+        if pd in ENGINE_SLOTS:
+            base = SLOTS[ENGINE_SLOTS[pd]]
+        elif pd in HELD_SLOTS:
+            raise ValueError(f"{key} is not a worn slot ({pd}): weapons, shields, gloves, tools, mounts and the "
+                             "body itself are not drawn yet")
+    if base is None:
+        if not key or band is None or method is None:
+            raise ValueError(f"slot must be one of {', '.join(SLOTS)} or an engine slot ({', '.join(ENGINE_SLOTS)}); "
+                             f"a slot of your own ('{key or '?'}') needs band [top, bottom] and method "
+                             f"({' or '.join(METHODS)})")
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,23}", key.lower()):
+            raise ValueError(f"slot name '{key}': letters, digits and _ only")
+        base = SlotSpec(key.lower(), 0.0, 1.0, 2, "material")
+    top, bottom = (float(band[0]), float(band[1])) if band is not None else (base.top, base.bottom)
+    if not (BAND_RANGE[0] <= top < bottom <= BAND_RANGE[1]) or bottom - top < 0.05:
+        raise ValueError(f"band [{top}, {bottom}]: top < bottom, at least 0.05 apart, within {list(BAND_RANGE)}")
+    p = int(pad) if pad is not None else base.pad
+    if not PAD_RANGE[0] <= p <= PAD_RANGE[1]:
+        raise ValueError(f"pad {p}: {PAD_RANGE[0]}..{PAD_RANGE[1]} px")
+    m = method or base.method
+    if m not in METHODS:
+        raise ValueError(f"method must be {' or '.join(METHODS)}")
+    same = (top, bottom, p, m) == (base.top, base.bottom, base.pad, base.method)
+    return SlotSpec(base.name, top, bottom, p, m, base.checked and same)
+
+
+def game_item(game: str, item_id: int) -> dict:
+    """An item of a game's content (games/<id>/data/items/*.json) by id: its name, description, the paperdoll slot it
+    is drawn in (its paperdollSlot, else its equipment slot's default, as the engine resolves it) and its
+    paperdollSpriteId."""
+    for f in sorted((Path(game) / "data" / "items").glob("*.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(d, dict) or d.get("id") != item_id:
+            continue
+        equip = (d.get("equipSlot") or "").strip() or (d.get("type") if d.get("type") in ITEM_TYPE_SLOTS else "")
+        pd = d.get("paperdollSlot") or (EQUIP_TO_PAPERDOLL.get(equip, "ACCESSORY") if equip else None)
+        return {"id": item_id, "name": d.get("name") or "", "description": d.get("description") or "",
+                "equip_slot": equip or None, "paperdoll_slot": pd, "sprite_id": int(d.get("paperdollSpriteId") or 0),
+                "file": str(f)}
+    raise ValueError(f"no item with id {item_id} in {Path(game) / 'data' / 'items'}")
+
+
+def item_phrase(item: dict) -> str:
+    """A caption phrase for a game item from its name and description: "an iron helm, a sturdy keep-forged helm"."""
+    name = item["name"].strip()
+    if not name:
+        return ""
+    words = name.lower()     # the model reads "an iron helm", not a title
+    desc = item["description"].strip().rstrip(".")
+    phrase = f"{'an' if words[0] in 'aeiou' else 'a'} {words}"
+    return f"{phrase}, {desc[0].lower() + desc[1:]}" if desc else phrase
+
+
+def slot_mask(cell: np.ndarray, slot) -> np.ndarray:
+    """Where the gear for `slot` (a SlotSpec or a built-in slot's name) may be drawn on a body cell: the slot's rows,
+    as wide as the body there plus a margin. Bool array of the cell's shape."""
+    spec = slot if isinstance(slot, SlotSpec) else SLOTS[slot]
+    top, bottom, pad = spec.top, spec.bottom, spec.pad
     h, w = cell.shape[:2]
     m = np.zeros((h, w), bool)
     b = ops.bbox(cell)
@@ -359,63 +463,31 @@ def _draw(engine, caption, canvas, mask, xy, cell_shape, seed, kw, n):
     return res
 
 
-def paperdoll_run(engine, req: dict, root: Optional[Path] = None) -> dict:
-    """req: name, body (a turnaround ref name/NNN or a PNG body sheet in the engine layout), slot (head, torso, legs,
-    feet, back), item (the gear as a phrase: "a round steel helmet with a riveted brim and a short nose guard"),
-    subject / look / style (default: the turnaround's), cell / frames / game (default: the turnaround's), n, seed,
-    palette."""
-    slot = req.get("slot")
-    if slot not in SLOTS:
-        raise ValueError(f"slot must be one of {', '.join(SLOTS)} (weapons, shields and gloves are not drawn yet)")
-    item = (req.get("item") or "").strip()
-    if len(item.split()) < 3:
-        raise ValueError("item too short: describe the gear, e.g. 'a round steel helmet with a riveted brim'")
-    body_ref = req.get("body")
-    if not body_ref:
-        raise ValueError("paperdoll needs 'body': a turnaround run (name/NNN) or a body sheet PNG")
-    meta_src: dict = {}
-    p = Path(str(body_ref))
-    if p.suffix.lower() == ".png" and p.exists():
-        sheet = ops.load(p)
-    else:
-        ref = str(body_ref) if "#" in str(body_ref) else f"{body_ref}#0"
-        _, meta_src = studio.resolve_ref(ref, root)
-        if meta_src.get("kind") != "turnaround":
-            raise ValueError(f"{body_ref} is not a turnaround run: pass its engine sheet PNG instead")
-        sheet = ops.load(Path(meta_src["engine_sheet"]))
-    st = meta_src.get("settings", {})
-    cell = req.get("cell") or st.get("cell")
-    frames = req.get("frames") or st.get("frames")
-    if not cell or not frames:
-        gc, gf = ta.game_profile(req.get("game") or st.get("game"))
-        cell, frames = cell or gc, frames or gf
-    if not cell:
-        raise ValueError("the cell size is unknown: pass game, or cell [w, h] and frames")
-    cw, ch = int(cell[0]), int(cell[1])
-    if sheet.shape[0] != 4 * ch or sheet.shape[1] % cw:
-        raise ValueError(f"the body sheet is {sheet.shape[1]} x {sheet.shape[0]}, not 4 rows of {cw} x {ch} cells")
-    if cw > ta.HALF or ch > 60:
-        raise ValueError(f"cells up to {ta.HALF} x 60 px only (this one is {cw} x {ch})")
-    cols = sheet.shape[1] // cw
-    states = [st_ for st_, c in ta.layout(frames) for _ in range(c)] if frames else ["idle"] * cols
-    states = (states + ["idle"] * cols)[:cols]
-    subject = req.get("subject") or meta_src.get("subject") or "character"
-    look = req.get("look") or meta_src.get("look") or ""
-    style = req.get("style") or meta_src.get("style") or ""
-    name = req.get("name") or "gear"
-    n = int(req.get("n", 6))
-    if not 1 <= n <= 16:
-        raise ValueError("n must be 1..16")
-    pal = palettes.resolve(req["palette"], req.get("game")) if req.get("palette") else None
-    seed = int(req["seed"]) if req.get("seed") is not None else int(np.random.randint(0, 2**31 - 1 - 100000))
-    kw = dict(transparent=True, palette=pal, steps=int(req.get("steps", 16)), guidance=float(req.get("guidance", 4.0)))
-    run = studio.new_run_dir(name, root)
-    look_gear = f"{look.strip()} The {subject} wears {item}.".strip()
+class _Job:
+    """One paperdoll run: the body sheet, the slot, the captions' words and the layers drawn so far. The idle frames
+    are drawn by `draw_idles`; every other frame of a row is carried by the slot method's function in CARRY."""
 
-    def cell_at(r, c):
-        return sheet[r * ch:(r + 1) * ch, c * cw:(c + 1) * cw]
+    def __init__(self, engine, sheet, cell, spec: SlotSpec, states, words: dict, n, seed, kw, run):
+        self.engine, self.sheet, self.spec, self.states = engine, sheet, spec, states
+        self.cw, self.ch = cell
+        self.cols = sheet.shape[1] // self.cw
+        self.subject, self.look, self.style, self.item = words["subject"], words["look"], words["style"], words["item"]
+        self.look_gear = f"{self.look.strip()} The {self.subject} wears {self.item}.".strip()
+        self.n, self.seed, self.kw, self.run, self.name = n, seed, kw, run, words["name"]
+        self.log: dict = {}
+        self.report: dict[str, list] = {}
+        self.layers = {r: [np.zeros((self.ch, self.cw, 4), np.uint8) for _ in range(self.cols)] for r in ta.ROWS}
+        self.gear_idle: dict[str, np.ndarray] = {}
+        self.front_strict = np.zeros((0, 3), np.uint8)   # the front's gear colours, for side views short of their own
+        self.mirrored = False
 
-    def pick_best(step, res, body, mask, like=None, prefer=None, fullest=False):
+    def cell_at(self, r, c):
+        return self.sheet[r * self.ch:(r + 1) * self.ch, c * self.cw:(c + 1) * self.cw]
+
+    def mask(self, body):
+        return slot_mask(body, self.spec)
+
+    def pick_best(self, step, res, body, mask, like=None, prefer=None, fullest=False):
         """The candidate with gear and the best score (with `like`, (colours, pixels): the idle gear's own colours
         and how many pixels have them, the candidate whose gear has most of them, None if none has enough); writes
         the step's contact sheet."""
@@ -441,164 +513,249 @@ def paperdoll_run(engine, req: dict, root: Optional[Path] = None) -> dict:
                 total += 100 * min(share, 1.0) - (1000 if not low <= share <= CORE_SHARE[1] else 0)
             scored.append((total, i, drawn, layer, px))
         sheets.contact_sheet([s[2] for s in scored], [f"{s[0]:.0f} {s[4]}px" for s in scored], scale=4,
-                             title=f"{name}/{run.name} {step}").save(run / f"{step}_sheet.png")
+                             title=f"{self.name}/{self.run.name} {step}").save(self.run / f"{step}_sheet.png")
         best = max(scored, key=lambda s: s[0])
-        log[step] = {"chosen": best[1], "gear_px": best[4], "score": round(best[0], 1)}
+        self.log[step] = {"chosen": best[1], "gear_px": best[4], "score": round(best[0], 1)}
         if best[0] < -500:
-            log[step]["rejected"] = True
+            self.log[step]["rejected"] = True
             return best[2], None
         return best[2], best[3]
 
-    log: dict = {}
-    layers = {r: [np.zeros((ch, cw, 4), np.uint8) for _ in range(cols)] for r in ta.ROWS}
-    gear_idle: dict[str, np.ndarray] = {}
-    # 1. the front idle frame alone
-    body = cell_at(0, 0)
-    mask = slot_mask(body, slot)
-    canvas, xy = _canvas(body)
-    cm = np.zeros((64, 64), bool)
-    cm[xy[1]:xy[1] + ch, xy[0]:xy[0] + cw] = mask
-    drawn, layers["down"][0] = pick_best("down", _draw(engine, _single_caption(subject, look, style, item), canvas, cm,
-                                                        xy, (ch, cw), seed, kw, n), body, mask,
-                                         fullest=slot in MATERIAL_SLOTS)
-    gear_idle["down"] = drawn
-    if not (layers["down"][0][..., 3] > 0).sum() >= MIN_GEAR:
-        raise ValueError(f"no candidate drew the {slot} gear on the front view: describe it more plainly or try "
-                         "another seed")
-
-    # 2. the other directions beside the geared front (left mirrors right when the body's rows are mirrors)
-    def beside(row_view, pose, body, left, step, sd, like=None, prefer=None, mask=None, left_view="front"):
-        mask = slot_mask(body, slot) if mask is None else mask
+    def _inpaint(self, caption, body, left, mask, seed):
         canvas, xy = _canvas(body, left)
         cm = np.zeros((64, 64), bool)
-        cm[xy[1]:xy[1] + ch, xy[0]:xy[0] + cw] = mask
-        cap = ta.caption(subject, look_gear, style, left_view, row_view, right_pose=pose)
-        return pick_best(step, _draw(engine, cap, canvas, cm, xy, (ch, cw), sd, kw, n), body, mask, like, prefer)
+        cm[xy[1]:xy[1] + self.ch, xy[0]:xy[0] + self.cw] = mask
+        return _draw(self.engine, caption, canvas, cm, xy, (self.ch, self.cw), seed, self.kw, self.n)
 
-    front_own = gear_colours(layers["down"][0], cell_at(0, 0))
-    prefer = (front_own, core_pixels(layers["down"][0], front_own))   # the side shows less of it: a bonus, not a rule
-    for k, (row, view) in enumerate([("right", "right"), ("up", "back")]):
-        r = ta.ROWS.index(row)
-        gear_idle[row], layers[row][0] = beside(view, None, cell_at(r, 0), gear_idle["down"], row, seed + 100 * (k + 1),
-                                                prefer=prefer)
-    mirrored = all(np.array_equal(cell_at(1, c), cell_at(2, c)[:, ::-1]) for c in range(cols))
-    if not mirrored:
-        gear_idle["left"], layers["left"][0] = beside("right", "stands in the same side view facing left",
-                                                      cell_at(1, 0), gear_idle["down"], "left", seed + 300,
-                                                      prefer=prefer)
+    def beside(self, row_view, pose, body, left, step, sd, like=None, prefer=None, mask=None, left_view="front"):
+        """The gear drawn on `body` beside `left` (a geared view of the same figure) as context."""
+        mask = self.mask(body) if mask is None else mask
+        cap = ta.caption(self.subject, self.look_gear, self.style, left_view, row_view, right_pose=pose)
+        return self.pick_best(step, self._inpaint(cap, body, left, mask, sd), body, mask, like, prefer)
 
-    # 3. every other frame of each row: the idle slot found and the layer moved there, else drawn on that frame
-    report: dict[str, list] = {}
-    front_strict = np.zeros((0, 3), np.uint8)
-    for r, row in enumerate(ta.ROWS):
-        if row == "left" and mirrored:
+    def pose_of(self, row, c):
+        vp = ta.VIEW_PHRASE.get(ta.ROW_VIEW[row], "")
+        return ta.ACTION_POSES[self.states[c]].format(vp=vp) if self.states[c] in ta.ACTION_POSES else None
+
+    def draw_idles(self):
+        """1. the front idle frame alone; 2. the side and back idle frames beside the geared front (left mirrors right
+        when the body's rows are mirrors)."""
+        body = self.cell_at(0, 0)
+        mask = self.mask(body)
+        res = self._inpaint(_single_caption(self.subject, self.look, self.style, self.item), body, None, mask,
+                            self.seed)
+        self.gear_idle["down"], self.layers["down"][0] = self.pick_best("down", res, body, mask,
+                                                                        fullest=self.spec.method == "material")
+        if not (self.layers["down"][0][..., 3] > 0).sum() >= MIN_GEAR:
+            raise ValueError(f"no candidate drew the {self.spec.name} gear on the front view: describe it more "
+                             "plainly or try another seed")
+        front_own = gear_colours(self.layers["down"][0], body)
+        prefer = (front_own, core_pixels(self.layers["down"][0], front_own))  # the side shows less: a bonus, no rule
+        for k, (row, view) in enumerate([("right", "right"), ("up", "back")]):
+            r = ta.ROWS.index(row)
+            self.gear_idle[row], self.layers[row][0] = self.beside(view, None, self.cell_at(r, 0),
+                                                                   self.gear_idle["down"], row,
+                                                                   self.seed + 100 * (k + 1), prefer=prefer)
+        self.mirrored = all(np.array_equal(self.cell_at(1, c), self.cell_at(2, c)[:, ::-1]) for c in range(self.cols))
+        if not self.mirrored:
+            self.gear_idle["left"], self.layers["left"][0] = self.beside(
+                "right", "stands in the same side view facing left", self.cell_at(1, 0), self.gear_idle["down"],
+                "left", self.seed + 300, prefer=prefer)
+
+    def carry(self):
+        """3. every other frame of each row, by the slot's method."""
+        for r, row in enumerate(ta.ROWS):
+            if row == "left" and self.mirrored:
+                continue
+            self.report[row] = ["idle"]
+            CARRY[self.spec.method](self, r, row)
+        if self.mirrored:
+            self.layers["left"] = [l[:, ::-1].copy() for l in self.layers["right"]]
+            self.report["left"] = ["mirrored"] * self.cols
+
+    def target(self, r, row, c, idle) -> Optional[np.ndarray]:
+        """Frame c of the row, or None when there is nothing to carry: an empty frame, or one the same as the idle
+        (which gets the idle layer). Either is reported."""
+        target = self.cell_at(r, c)
+        if ops.bbox(target) is None:
+            self.report[row].append("empty")
+            return None
+        if np.array_equal(target, idle):
+            self.layers[row][c] = self.layers[row][0].copy()
+            self.report[row].append("same")
+            return None
+        return target
+
+
+def _carry_shape(job: _Job, r: int, row: str):
+    """Gear that keeps its shape (headgear): the idle layer moved to where that part of the body went; where it
+    cannot be found (a crouch redraws the head), the gear drawn on that frame and kept only if it has most of the
+    idle gear's own colours, else the idle layer moved to the nearest match."""
+    idle = job.cell_at(r, 0)
+    region = job.mask(idle)
+    own = gear_colours(job.layers[row][0], idle)
+    like = (own, core_pixels(job.layers[row][0], own))
+    for c in range(1, job.cols):
+        target = job.target(r, row, c, idle)
+        if target is None:
             continue
-        idle = cell_at(r, 0)
-        region = slot_mask(idle, slot)
-        own = gear_colours(layers[row][0], idle)
-        like = (own, core_pixels(layers[row][0], own))
-        report[row] = ["idle"]
-        if slot in MATERIAL_SLOTS:
-            covered, table, touched = material(layers[row][0], idle, region)
-            rr = np.nonzero(region.any(axis=1))[0]
-            ib = ops.bbox(idle)
-            idle_cov = int(covered_mask(idle, idle, touched, (rr[0], rr[-1] + 1)).sum())
-            strict = gear_colours(layers[row][0], idle, touched, (rr[0], rr[-1] + 1))
-            like = (strict, core_pixels(layers[row][0], strict))
-            if row == "down":
-                front_strict = strict
-            elif row != "up" and like[1] < MIN_GEAR and len(front_strict):
-                # the same piece seen from the side shows little steel apart from the knife: check it by the front's
-                # own colours (the side greaves had 6 px of their own, too few to tell a drawing from a plain one).
-                # Not from the back, where a cape hides most of it and redraws in its mask took the cape away
-                seen = core_pixels(layers[row][0], front_strict, SHADE)
-                if seen >= MIN_GEAR:
-                    strict, like = front_strict, (front_strict, seen)
-            # a pose's gear can be checked only when the idle gear has pixels in colours clearly apart from the
-            # clothing it covers (a red tabard: 75; grey mail on a grey tunic: 1, which a redrawn tunic or a knife
-            # matches as well), else the colour transfer stays (a colour-gap threshold sat right on the tabard's)
-            verifiable = like[1] >= MIN_GEAR
-            for c in range(1, cols):
-                target = cell_at(r, c)
-                tb = ops.bbox(target)
-                if tb is None:
-                    report[row].append("empty")
-                    continue
-                if np.array_equal(target, idle):
-                    layers[row][c] = layers[row][0].copy()
-                    report[row].append("same")
-                    continue
-                dx, dy, miss = find_shift(idle, region, target)
-                moved = shift(layers[row][0], dx, dy) if miss <= MATCH_LIMIT else None
-                base = tb[3] - ib[3]          # the feet: a jump lifts the whole band, a crouch keeps its bottom
-                tr, ir = region_rows_centre(target, rr[0] + base, rr[-1] + 1 + base), \
-                    region_rows_centre(idle, rr[0], rr[-1] + 1)
-                band = (rr[0] + base, rr[-1] + 1 + base)
-                layers[row][c] = dress(target, covered, table, band, moved, idle, layers[row][0], base, tr - ir,
-                                       touched, strict)
-                if moved is not None:
-                    report[row].append(f"material, moved {dx},{dy}")
-                    continue
-                # a pose: redraw just its shirt pixels beside the geared idle, kept if it has as much of the gear's
-                # own colours for its size as the idle frame; else the colour transfer stays
-                tight = covered_mask(target, idle, touched, band)
-                if tight.sum() < MIN_GEAR or not like[1] or not idle_cov or not verifiable:
-                    report[row].append("material")
-                    continue
-                view = ta.ROW_VIEW[row]
-                vp = ta.VIEW_PHRASE.get(view, "")
-                pose = ta.ACTION_POSES[states[c]].format(vp=vp) if states[c] in ta.ACTION_POSES else None
-                want = (like[0], core_pixels(layers[row][0], like[0], SHADE) * tight.sum() / idle_cov, SHADE)
-                drawn = None
-                for attempt in range(REDRAW_TRIES):   # a second seed rescues most poses the first missed
-                    _, drawn = beside(view, pose, target, gear_idle[row], f"{row}_{c:02d}" + "_b" * attempt,
-                                      seed + 1000 + 50 * r + c + 7919 * attempt, like=want, mask=tight,
-                                      left_view=view)
-                    if drawn is not None:
-                        break
-                if drawn is not None:
-                    layers[row][c] = drawn
-                    report[row].append("material, drawn")
-                else:
-                    report[row].append("material")
-            log[f"{row}_material"] = {"covered_colours": len(covered), "touched_colours": len(touched),
-                                      "poses_redrawn": verifiable}
+        dx, dy, miss = find_shift(idle, region, target)
+        if miss <= MATCH_LIMIT:
+            job.layers[row][c] = shift(job.layers[row][0], dx, dy)
+            job.report[row].append(f"moved {dx},{dy}")
             continue
-        for c in range(1, cols):
-            target = cell_at(r, c)
-            if ops.bbox(target) is None:
-                report[row].append("empty")
-                continue
-            if np.array_equal(target, idle):
-                layers[row][c] = layers[row][0].copy()
-                report[row].append("same")
-                continue
-            dx, dy, miss = find_shift(idle, region, target)
-            if miss <= MATCH_LIMIT:
-                layers[row][c] = shift(layers[row][0], dx, dy)
-                report[row].append(f"moved {dx},{dy}")
-                continue
-            view = ta.ROW_VIEW[row]
-            vp = ta.VIEW_PHRASE.get(view, "")
-            pose = ta.ACTION_POSES[states[c]].format(vp=vp) if states[c] in ta.ACTION_POSES else None
-            _, drawn = beside(view, pose, target, gear_idle[row], f"{row}_{c:02d}", seed + 1000 + 50 * r + c,
-                              like=like)
+        _, drawn = job.beside(ta.ROW_VIEW[row], job.pose_of(row, c), target, job.gear_idle[row], f"{row}_{c:02d}",
+                              job.seed + 1000 + 50 * r + c, like=like)
+        if drawn is not None:
+            job.layers[row][c] = drawn
+            job.report[row].append("drawn")
+        elif miss <= FALLBACK_LIMIT:
+            job.layers[row][c] = shift(job.layers[row][0], dx, dy)
+            job.report[row].append(f"moved {dx},{dy} (nearest; drawing failed)")
+        else:
+            job.report[row].append("missing")
+
+
+def _carry_material(job: _Job, r: int, row: str):
+    """Gear that follows the body's colours (clothing: see the material method above)."""
+    idle = job.cell_at(r, 0)
+    region = job.mask(idle)
+    idle_layer = job.layers[row][0]
+    covered, table, touched = material(idle_layer, idle, region)
+    rr = np.nonzero(region.any(axis=1))[0]
+    ib = ops.bbox(idle)
+    idle_cov = int(covered_mask(idle, idle, touched, (rr[0], rr[-1] + 1)).sum())
+    strict = gear_colours(idle_layer, idle, touched, (rr[0], rr[-1] + 1))
+    like = (strict, core_pixels(idle_layer, strict))
+    if row == "down":
+        job.front_strict = strict
+    elif row != "up" and like[1] < MIN_GEAR and len(job.front_strict):
+        # the same piece seen from the side shows little steel apart from the knife: check it by the front's own
+        # colours (the side greaves had 6 px of their own, too few to tell a drawing from a plain one). Not from the
+        # back, where a cape hides most of it and redraws in its mask took the cape away
+        seen = core_pixels(idle_layer, job.front_strict, SHADE)
+        if seen >= MIN_GEAR:
+            strict, like = job.front_strict, (job.front_strict, seen)
+    # a pose's gear can be checked only when the idle gear has pixels in colours clearly apart from the clothing it
+    # covers (a red tabard: 75; grey mail on a grey tunic: 1, which a redrawn tunic or a knife matches as well), else
+    # the colour transfer stays (a colour-gap threshold sat right on the tabard's)
+    verifiable = like[1] >= MIN_GEAR
+    for c in range(1, job.cols):
+        target = job.target(r, row, c, idle)
+        if target is None:
+            continue
+        tb = ops.bbox(target)
+        dx, dy, miss = find_shift(idle, region, target)
+        moved = shift(idle_layer, dx, dy) if miss <= MATCH_LIMIT else None
+        base = tb[3] - ib[3]          # the feet: a jump lifts the whole band, a crouch keeps its bottom
+        band = (rr[0] + base, rr[-1] + 1 + base)
+        tr, ir = region_rows_centre(target, *band), region_rows_centre(idle, rr[0], rr[-1] + 1)
+        job.layers[row][c] = dress(target, covered, table, band, moved, idle, idle_layer, base, tr - ir, touched,
+                                   strict)
+        if moved is not None:
+            job.report[row].append(f"material, moved {dx},{dy}")
+            continue
+        # a pose: redraw just its clothing pixels beside the geared idle, kept if it has as much of the gear's own
+        # colours for its size as the idle frame; else the colour transfer stays
+        tight = covered_mask(target, idle, touched, band)
+        if tight.sum() < MIN_GEAR or not like[1] or not idle_cov or not verifiable:
+            job.report[row].append("material")
+            continue
+        view = ta.ROW_VIEW[row]
+        want = (like[0], core_pixels(idle_layer, like[0], SHADE) * tight.sum() / idle_cov, SHADE)
+        drawn = None
+        for attempt in range(REDRAW_TRIES):   # a second seed rescues most poses the first missed
+            _, drawn = job.beside(view, job.pose_of(row, c), target, job.gear_idle[row],
+                                  f"{row}_{c:02d}" + "_b" * attempt, job.seed + 1000 + 50 * r + c + 7919 * attempt,
+                                  like=want, mask=tight, left_view=view)
             if drawn is not None:
-                layers[row][c] = drawn
-                report[row].append("drawn")
-            elif miss <= FALLBACK_LIMIT:
-                layers[row][c] = shift(layers[row][0], dx, dy)
-                report[row].append(f"moved {dx},{dy} (nearest; drawing failed)")
-            else:
-                report[row].append("missing")
-    if mirrored:
-        layers["left"] = [l[:, ::-1].copy() for l in layers["right"]]
-        report["left"] = ["mirrored"] * cols
+                break
+        if drawn is not None:
+            job.layers[row][c] = drawn
+            job.report[row].append("material, drawn")
+        else:
+            job.report[row].append("material")
+    job.log[f"{row}_material"] = {"covered_colours": len(covered), "touched_colours": len(touched),
+                                  "poses_redrawn": verifiable}
+
+
+CARRY = {"shape": _carry_shape, "material": _carry_material}
+
+
+def _load_body(body_ref, root) -> tuple[np.ndarray, dict]:
+    """The body sheet and, for a turnaround run, its meta."""
+    p = Path(str(body_ref))
+    if p.suffix.lower() == ".png" and p.exists():
+        return ops.load(p), {}
+    ref = str(body_ref) if "#" in str(body_ref) else f"{body_ref}#0"
+    _, meta_src = studio.resolve_ref(ref, root)
+    if meta_src.get("kind") != "turnaround":
+        raise ValueError(f"{body_ref} is not a turnaround run: pass its engine sheet PNG instead")
+    return ops.load(Path(meta_src["engine_sheet"])), meta_src
+
+
+def paperdoll_run(engine, req: dict, root: Optional[Path] = None) -> dict:
+    """req: name, body (a turnaround ref name/NNN or a PNG body sheet in the engine layout), slot (see resolve_slot:
+    head, torso, legs, feet, back, an engine slot such as HELMET, or a name of your own with band and method),
+    band [top, bottom] / pad / method (for a slot of your own, or to override a built-in's), item (the gear as a
+    phrase: "a round steel helmet with a riveted brim and a short nose guard"), item_id (an item of `game`: its slot
+    and, without `item`, its name and description; the layer's target is its paperdollSpriteId), subject / look /
+    style (default: the turnaround's), cell / frames / game (default: the turnaround's), n, seed, palette."""
+    body_ref = req.get("body")
+    if not body_ref:
+        raise ValueError("paperdoll needs 'body': a turnaround run (name/NNN) or a body sheet PNG")
+    sheet, meta_src = _load_body(body_ref, root)
+    st = meta_src.get("settings", {})
+    game = req.get("game") or st.get("game")
+    game_it = None
+    if req.get("item_id") is not None:
+        if not game:
+            raise ValueError("item_id needs game (the game the item belongs to)")
+        game_it = game_item(game, int(req["item_id"]))
+    slot = req.get("slot") or (game_it["paperdoll_slot"] if game_it else None)
+    if game_it and not req.get("slot") and not slot:
+        raise ValueError(f"item {game_it['id']} ({game_it['name']}) is not equipment: pass slot")
+    if game_it and not req.get("slot") and slot == "ACCESSORY":
+        raise ValueError(f"item {game_it['id']} ({game_it['name']}) is drawn as an ACCESSORY: pass slot (a built-in, "
+                         "or a name of your own with band and method) for where it is worn")
+    spec = resolve_slot(slot, req.get("band"), req.get("pad"), req.get("method"))
+    item = (req.get("item") or (item_phrase(game_it) if game_it else "")).strip()
+    if len(item.split()) < 3:
+        raise ValueError("item too short: describe the gear, e.g. 'a round steel helmet with a riveted brim'")
+    cell = req.get("cell") or st.get("cell")
+    frames = req.get("frames") or st.get("frames")
+    if not cell or not frames:
+        gc, gf = ta.game_profile(game)
+        cell, frames = cell or gc, frames or gf
+    if not cell:
+        raise ValueError("the cell size is unknown: pass game, or cell [w, h] and frames")
+    cw, ch = int(cell[0]), int(cell[1])
+    if sheet.shape[0] != 4 * ch or sheet.shape[1] % cw:
+        raise ValueError(f"the body sheet is {sheet.shape[1]} x {sheet.shape[0]}, not 4 rows of {cw} x {ch} cells")
+    if cw > ta.HALF or ch > 60:
+        raise ValueError(f"cells up to {ta.HALF} x 60 px only (this one is {cw} x {ch})")
+    cols = sheet.shape[1] // cw
+    states = [st_ for st_, c in ta.layout(frames) for _ in range(c)] if frames else ["idle"] * cols
+    states = (states + ["idle"] * cols)[:cols]
+    words = {"subject": req.get("subject") or meta_src.get("subject") or "character",
+             "look": req.get("look") or meta_src.get("look") or "",
+             "style": req.get("style") or meta_src.get("style") or "", "item": item, "name": req.get("name") or "gear"}
+    n = int(req.get("n", 6))
+    if not 1 <= n <= 16:
+        raise ValueError("n must be 1..16")
+    pal = palettes.resolve(req["palette"], req.get("game")) if req.get("palette") else None
+    seed = int(req["seed"]) if req.get("seed") is not None else int(np.random.randint(0, 2**31 - 1 - 100000))
+    kw = dict(transparent=True, palette=pal, steps=int(req.get("steps", 16)), guidance=float(req.get("guidance", 4.0)))
+    run = studio.new_run_dir(words["name"], root)
+
+    job = _Job(engine, sheet, (cw, ch), spec, states, words, n, seed, kw, run)
+    job.draw_idles()
+    job.carry()
 
     out = np.zeros_like(sheet)
     for r, row in enumerate(ta.ROWS):
         for c in range(cols):
-            out[r * ch:(r + 1) * ch, c * cw:(c + 1) * cw] = layers[row][c]
+            out[r * ch:(r + 1) * ch, c * cw:(c + 1) * cw] = job.layers[row][c]
     ops.save(out, run / "layer.png")
     worn = sheet.copy()
     on = out[..., 3] > 0
@@ -606,18 +763,20 @@ def paperdoll_run(engine, req: dict, root: Optional[Path] = None) -> dict:
     ops.save(worn, run / "worn.png")
     ops.save(worn, run / "worn_x4.png", scale=4)
     ops.save(sheet, run / "body.png")
-    missing = [f"{row} {i}" for row, fr in report.items() for i, f in enumerate(fr) if f == "missing"]
-    meta = {"name": name, "attempt": run.name, "ref": f"{name}/{run.name}", "kind": "paperdoll", "slot": slot,
-            "experimental": slot in EXPERIMENTAL_SLOTS, "missing_frames": missing,
-            "item": item, "subject": subject,
+    missing = [f"{row} {i}" for row, fr in job.report.items() for i, f in enumerate(fr) if f == "missing"]
+    meta = {"name": words["name"], "attempt": run.name, "ref": f"{words['name']}/{run.name}", "kind": "paperdoll",
+            "slot": spec.name, "slot_spec": spec.to_json(), "experimental": not spec.checked,
+            "missing_frames": missing, "item": item, "subject": words["subject"],
             "created": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
             "settings": {k: v for k, v in {"body": str(body_ref), "cell": [cw, ch], "frames": frames, "n": n,
-                                           "seed": seed, "game": req.get("game") or st.get("game"),
+                                           "seed": seed, "game": game, "item_id": game_it["id"] if game_it else None,
                                            "palette": palettes.to_hex(pal) if pal is not None else None}.items()
                          if v is not None},
-            "model": "Retro-Diffusion/rd-flow-64", "steps": log, "frames_report": report,
+            "model": "Retro-Diffusion/rd-flow-64", "steps": job.log, "frames_report": job.report,
             "candidates": [{"index": 0, "file": "layer.png"}], "best": [0],
             "layer": str(run / "layer.png"), "preview": str(run / "worn_x4.png"), "sheet": str(run / "worn_x4.png"),
             "dir": str(run)}
+    if game_it and game_it["sprite_id"] > 0:   # where the engine looks for this item's layer
+        meta["target"] = str(Path(game) / "assets" / "paperdolls" / f"{game_it['sprite_id']}.png")
     (run / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return meta

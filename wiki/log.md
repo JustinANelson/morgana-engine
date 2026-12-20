@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-20
+
+* **Feature** - **Pixel studio paperdolls: slots are data** (`tools/pixel-studio`, `tools/game-dev`): a slot is now a `SlotSpec` (a band of the figure's height, a pad and a method, `shape` or `material`) instead of a fixed list, and a run is a `_Job` with one carry function per method. `paperdoll` (MCP `pixel_paperdoll`) takes the engine's slot names (`HELMET`, `ARMOR`, `BOOTS`, `CLOAK`, `HEAD`, `TORSO`, ...), a slot of the caller's own (`--band`, `--method`, `--pad`), another band for a built-in (a long coat), and `--item-id` with `--game` to read an item's slot, words and `paperdollSpriteId` target. Built-in slots behave as before; overrides and custom slots are flagged experimental. A built-in `waist` slot was tried with a leather belt on the roguelike hero, who already wears one, and dropped: the model repainted the whole tunic band and the colour transfer blotched every pose. [pixel studio](/architecture/pixel_studio.md).
+
 ## 2026-12-19
 
 * **Feature** - **Pixel studio paperdolls: leg armour** (`tools/pixel-studio`): the `legs` slot is no longer experimental. Greaves cover the trousers only below the knee, so a colour the gear covers in part now carries just the gear's own colours to the same place nearby (not the model's re-shading of a cape or outline); gear colours are told apart from the clothing underneath and the body outside the slot (a knife at the hip no longer hides steel); and a side view with too few colours of its own checks its pose redraws by the front's (never the back, where the cape fills the mask). Steel greaves came out on every front and side frame of the roguelike hero, the cape intact from behind; the tabard was unchanged. [pixel studio](/architecture/pixel_studio.md).

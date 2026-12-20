@@ -470,6 +470,75 @@ class TileTests(unittest.TestCase):
                 paperdoll.paperdoll_run(eng, {"name": "x", "body": str(body), "slot": "sword", "item": "a long sword",
                                               "cell": [cw, ch]}, Path(tmp))
 
+    def test_paperdoll_slots_are_data_engine_names_and_slots_of_your_own(self):
+        from pixelstudio import paperdoll
+        self.assertEqual(paperdoll.resolve_slot("HELMET"), paperdoll.SLOTS["head"])     # equipment slot id
+        self.assertEqual(paperdoll.resolve_slot("TORSO").method, "material")             # engine paperdoll slot
+        self.assertEqual(paperdoll.resolve_slot("cloak").name, "back")                    # CLOAK draws at BACK
+        self.assertTrue(paperdoll.resolve_slot("legs").checked)
+        coat = paperdoll.resolve_slot("torso", band=[0.3, 0.85])                          # a long coat
+        self.assertEqual((coat.name, coat.bottom, coat.method), ("torso", 0.85, "material"))
+        self.assertFalse(coat.checked)                                                    # overridden: experimental
+        hood = paperdoll.resolve_slot("hood", band=[-0.1, 0.4], method="shape", pad=3)
+        self.assertEqual((hood.name, hood.top, hood.pad, hood.method, hood.checked), ("hood", -0.1, 3, "shape", False))
+        for bad in [dict(slot="WEAPON"), dict(slot="gloves"), dict(slot="sash"), dict(slot="sash", band=[0.5, 0.6]),
+                    dict(slot="sash", band=[0.6, 0.5], method="material"), dict(slot="head", method="paint"),
+                    dict(slot="head", pad=20), dict(slot="bad name!", band=[0.5, 0.6], method="shape")]:
+            with self.assertRaises(ValueError, msg=str(bad)):
+                paperdoll.resolve_slot(bad["slot"], bad.get("band"), bad.get("pad"), bad.get("method"))
+
+    def test_paperdoll_draws_an_item_of_a_game_in_a_slot_of_its_own(self):
+        from pixelstudio import paperdoll
+        cw, ch = 32, 48
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / "game"
+            (game / "data" / "items").mkdir(parents=True)
+            for d in [{"id": 7, "name": "Iron Helm", "description": "A sturdy riveted helm.", "type": "HELMET",
+                       "paperdollSpriteId": 12},
+                      {"id": 8, "name": "Leather Belt", "description": "Worn at the waist.", "type": "MISC",
+                       "equipSlot": "BELT", "paperdollSpriteId": 13},
+                      {"id": 9, "name": "Apple", "type": "CONSUMABLE"}]:
+                (game / "data" / "items" / f"item_{d['id']:03d}.json").write_text(json.dumps(d), encoding="utf-8")
+            helm = paperdoll.game_item(str(game), 7)
+            self.assertEqual((helm["paperdoll_slot"], helm["sprite_id"]), ("HEAD", 12))
+            self.assertEqual(paperdoll.item_phrase(helm), "an iron helm, a sturdy riveted helm")
+            self.assertEqual(paperdoll.game_item(str(game), 8)["paperdoll_slot"], "ACCESSORY")   # a custom slot
+            with self.assertRaises(ValueError):
+                paperdoll.game_item(str(game), 99)
+            fig = np.zeros((ch, cw, 4), np.uint8)
+            fig[8:18, 11:21] = (200, 160, 120, 255)
+            fig[18:46, 9:23] = (60, 60, 160, 255)
+            fig[18:30, 9:12] = (160, 60, 60, 255)
+            sheet = np.zeros((4 * ch, 2 * cw, 4), np.uint8)
+            for r in range(4):
+                for c in range(2):
+                    sheet[r * ch:(r + 1) * ch, c * cw:(c + 1) * cw] = fig[:, ::-1] if r == 1 else fig
+            body = Path(tmp) / "body.png"
+            ops.save(sheet, body)
+            base = {"body": str(body), "game": str(game), "n": 2, "seed": 1, "subject": "knight", "look": LOOK,
+                    "cell": [cw, ch], "frames": {"idle": 1, "walk": 1}}
+            with self.assertRaises(ValueError):                                       # an accessory needs a slot
+                paperdoll.paperdoll_run(FakeEngine(), dict(base, name="belt", item_id=8), Path(tmp))
+            with self.assertRaises(ValueError):                                       # an apple is not equipment
+                paperdoll.paperdoll_run(FakeEngine(), dict(base, name="apple", item_id=9), Path(tmp))
+            eng = FakeEngine()
+            meta = paperdoll.paperdoll_run(eng, dict(base, name="belt", item_id=8, slot="belt", band=[0.6, 0.7],
+                                                     method="shape"), Path(tmp))
+            self.assertEqual(meta["slot_spec"], {"name": "belt", "band": [0.6, 0.7], "pad": 2, "method": "shape",
+                                                 "checked": False})
+            self.assertTrue(meta["experimental"])
+            self.assertEqual(Path(meta["target"]), game / "assets" / "paperdolls" / "13.png")
+            self.assertIn("a leather belt, worn at the waist", eng.captions[0])
+            layer = ops.load(meta["layer"])[:ch, :cw]
+            ys = np.nonzero((layer[..., 3] > 0).any(axis=1))[0]
+            fh = 46 - 8
+            self.assertGreaterEqual(ys[0], 8 + round(0.6 * fh) - 2)                   # only the band (and its pad)
+            self.assertLessEqual(ys[-1], 8 + round(0.7 * fh) + 2)
+            self.assertEqual(meta["frames_report"]["down"], ["idle", "same"])
+            helm_meta = paperdoll.paperdoll_run(FakeEngine(), dict(base, name="helm", item_id=7), Path(tmp))
+            self.assertEqual(helm_meta["slot"], "head")
+            self.assertFalse(helm_meta["experimental"])
+
     def test_clothing_follows_the_body_colours_it_covered_into_other_poses(self):
         from pixelstudio import paperdoll
         skin, tunic, mail = (230, 180, 150, 255), (150, 120, 80, 255), (120, 130, 150, 255)
