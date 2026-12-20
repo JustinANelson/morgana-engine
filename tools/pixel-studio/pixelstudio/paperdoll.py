@@ -22,9 +22,9 @@ from . import ops, palettes, score, sheets, studio, turnaround as ta
 
 # the part of the figure's height each slot may change: (top, bottom) as shares of the figure's height from its top,
 # and how far past the body's outline (px) the gear may reach. Headgear is moved with the head (it keeps its shape);
-# clothing (MATERIAL_SLOTS) follows the body's colours, since arms and legs move in every pose. Torso was checked on
-# the model (a red tabard and a grey mail shirt on the roguelike hero); legs, feet and back use the same method but
-# have not been, so they are still flagged experimental.
+# clothing (MATERIAL_SLOTS) follows the body's colours, since arms and legs move in every pose. Torso and legs were
+# checked on the model (a red tabard, a grey mail shirt and steel greaves on the roguelike hero); feet and back use
+# the same method but have not been, so they are still flagged experimental.
 SLOTS = {
     "head": (-0.1, 0.34, 3),    # a helmet may rise above the hair
     "torso": (0.3, 0.64, 2),    # from the neck: at 0.2 a big-headed figure's chin was redrawn with the shirt
@@ -43,7 +43,7 @@ OWN_COLOUR = 0.1    # for clothing, a gear colour must be at least this far from
 CORE_SHARE = (0.6, 1.6)  # drawn gear needs this share of the idle gear's own-colour pixels (the colours the body
                     # does not have: a helmet's steel); redrawn hair, or a headband for a helmet, has far fewer, and
                     # sleeves the idle frame does not show, far more
-EXPERIMENTAL_SLOTS = {"legs", "feet", "back"}
+EXPERIMENTAL_SLOTS = {"feet", "back"}
 # Clothing slots follow the body's colours rather than its shape: arms and legs move in every pose, but a turnaround
 # keeps one set of colours in every frame (strides are mapped onto the idle colours). The idle frame shows which body
 # colours the gear covered (the tunic's) and what it turned them into; every other frame gets the same change wherever
@@ -127,10 +127,16 @@ def find_shift(ref: np.ndarray, region: np.ndarray, cell: np.ndarray) -> tuple[i
     return best
 
 
-def gear_colours(layer: np.ndarray, body: np.ndarray, under: Optional[set] = None) -> np.ndarray:
+def gear_colours(layer: np.ndarray, body: np.ndarray, under: Optional[set] = None,
+                 rows: Optional[tuple[int, int]] = None) -> np.ndarray:
     """The layer's colours that the body does not have (the gear's own: a helmet's steel), [K, 3]; with `under` (the
-    clothing colours the gear lies on), also at least OWN_COLOUR from those."""
+    clothing colours the gear lies on), also at least OWN_COLOUR from those. With `rows` (the slot's band) the body's
+    colours there do not count, only `under` does: steel greaves over brown trousers are their own colour even if a
+    knife held at the hip is steel too."""
     cols = np.unique(layer[layer[..., 3] > 0][:, :3], axis=0)
+    if rows is not None:
+        body = body.copy()
+        body[max(0, rows[0]):rows[1]] = 0
     have = np.unique(body[ops.opaque(body)][:, :3], axis=0)
     if not len(cols) or not len(have):
         return cols
@@ -241,15 +247,24 @@ NEAR = 2            # px around the same place on the idle frame searched for a 
 
 def dress(target: np.ndarray, covered: set, table: dict, rows: tuple[int, int],
           moved: Optional[np.ndarray] = None, idle: Optional[np.ndarray] = None,
-          idle_layer: Optional[np.ndarray] = None, base: int = 0, dx: int = 0) -> np.ndarray:
+          idle_layer: Optional[np.ndarray] = None, base: int = 0, dx: int = 0,
+          touched: Optional[set] = None, own: Optional[np.ndarray] = None) -> np.ndarray:
     """The gear on another frame: each pixel within `rows` whose colour stands for a covered idle colour becomes what
     the idle frame made of it: the moved idle layer's pixel where the slot lined up, else the idle layer's pixel at the
     same place (`base` rows lower for a jump, `dx` across for a figure that moved sideways) if the idle body had that
-    colour there or within NEAR px (the drawn pattern and its shading), else the colour table. With `moved`, its pixels over empty space (a pauldron) are kept too."""
+    colour there or within NEAR px (the drawn pattern and its shading), else the colour table. A `touched` colour
+    the gear only partly covered (trousers under greaves that stop at the knee) takes only a nearby idle pixel in one
+    of the gear's `own` colours (the steel, not the model's re-shading of a cape or an outline). With `moved`, its
+    pixels over empty space (a pauldron) are kept too."""
     h, w = target.shape[:2]
     out = np.zeros_like(target)
     r0, r1 = max(0, rows[0]), min(h, rows[1])
     names = as_idle(target, idle) if idle is not None else {}
+    owned: set = set()
+    if touched and own is not None and len(own) and idle_layer is not None:
+        cols = np.unique(idle_layer[idle_layer[..., 3] > 0][:, :3], axis=0)
+        if len(cols):
+            owned = {_key(c) for c, d in zip(cols, palettes.nearest(cols, own)[1]) if d <= SHADE}
     for y in range(r0, r1):
         for x in range(w):
             px = target[y, x]
@@ -258,7 +273,8 @@ def dress(target: np.ndarray, covered: set, table: dict, rows: tuple[int, int],
                     out[y, x] = moved[y, x]
                 continue
             k = names.get(_key(px), _key(px))
-            if k not in covered:
+            partly = k not in covered
+            if partly and (not owned or k not in touched):
                 continue
             if moved is not None and moved[y, x, 3] > 0:
                 out[y, x] = moved[y, x]
@@ -271,7 +287,8 @@ def dress(target: np.ndarray, covered: set, table: dict, rows: tuple[int, int],
                         for xx in range(ix - d, ix + d + 1):
                             if max(abs(yy - iy), abs(xx - ix)) != d or not (0 <= yy < h and 0 <= xx < w):
                                 continue
-                            if idle_layer[yy, xx, 3] > 0 and _key(idle[yy, xx]) == k:
+                            if idle_layer[yy, xx, 3] > 0 and _key(idle[yy, xx]) == k and \
+                                    (not partly or _key(idle_layer[yy, xx]) in owned):
                                 hit = idle_layer[yy, xx]
                                 break
                         if hit is not None:
@@ -281,6 +298,8 @@ def dress(target: np.ndarray, covered: set, table: dict, rows: tuple[int, int],
                 if hit is not None:
                     out[y, x] = hit
                     continue
+            if partly:
+                continue
             g = table.get(k + ((x + y) % 2,)) or table.get(k)
             if g is not None:
                 out[y, x] = (*g, 255)
@@ -470,6 +489,7 @@ def paperdoll_run(engine, req: dict, root: Optional[Path] = None) -> dict:
 
     # 3. every other frame of each row: the idle slot found and the layer moved there, else drawn on that frame
     report: dict[str, list] = {}
+    front_strict = np.zeros((0, 3), np.uint8)
     for r, row in enumerate(ta.ROWS):
         if row == "left" and mirrored:
             continue
@@ -483,8 +503,17 @@ def paperdoll_run(engine, req: dict, root: Optional[Path] = None) -> dict:
             rr = np.nonzero(region.any(axis=1))[0]
             ib = ops.bbox(idle)
             idle_cov = int(covered_mask(idle, idle, touched, (rr[0], rr[-1] + 1)).sum())
-            strict = gear_colours(layers[row][0], idle, touched)
+            strict = gear_colours(layers[row][0], idle, touched, (rr[0], rr[-1] + 1))
             like = (strict, core_pixels(layers[row][0], strict))
+            if row == "down":
+                front_strict = strict
+            elif row != "up" and like[1] < MIN_GEAR and len(front_strict):
+                # the same piece seen from the side shows little steel apart from the knife: check it by the front's
+                # own colours (the side greaves had 6 px of their own, too few to tell a drawing from a plain one).
+                # Not from the back, where a cape hides most of it and redraws in its mask took the cape away
+                seen = core_pixels(layers[row][0], front_strict, SHADE)
+                if seen >= MIN_GEAR:
+                    strict, like = front_strict, (front_strict, seen)
             # a pose's gear can be checked only when the idle gear has pixels in colours clearly apart from the
             # clothing it covers (a red tabard: 75; grey mail on a grey tunic: 1, which a redrawn tunic or a knife
             # matches as well), else the colour transfer stays (a colour-gap threshold sat right on the tabard's)
@@ -505,7 +534,8 @@ def paperdoll_run(engine, req: dict, root: Optional[Path] = None) -> dict:
                 tr, ir = region_rows_centre(target, rr[0] + base, rr[-1] + 1 + base), \
                     region_rows_centre(idle, rr[0], rr[-1] + 1)
                 band = (rr[0] + base, rr[-1] + 1 + base)
-                layers[row][c] = dress(target, covered, table, band, moved, idle, layers[row][0], base, tr - ir)
+                layers[row][c] = dress(target, covered, table, band, moved, idle, layers[row][0], base, tr - ir,
+                                       touched, strict)
                 if moved is not None:
                     report[row].append(f"material, moved {dx},{dy}")
                     continue

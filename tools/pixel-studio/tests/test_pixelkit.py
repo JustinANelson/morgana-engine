@@ -498,6 +498,22 @@ class TileTests(unittest.TestCase):
         tight = paperdoll.covered_mask(pose, idle, touched, (rr[0], rr[-1] + 1))
         self.assertTrue(tight[20, 26])
         self.assertFalse(tight[10, 15])
+        # greaves that cover only the shins: the trousers are touched, not covered, so a pose takes the steel only
+        # where the idle had it nearby, and never the model's re-shading of the trousers
+        trousers, steel, shade = (60, 40, 30, 255), (170, 180, 200, 255), (70, 48, 36, 255)
+        legs_idle = np.zeros_like(idle)
+        legs_idle[34:46, 11:21] = trousers
+        greaves = np.zeros_like(idle)
+        greaves[40:46, 11:21] = steel
+        greaves[34:36, 11:21] = shade
+        stride = legs_idle.copy()
+        stride[40:46, 21] = trousers                                     # a leg moved out one px
+        rows = (34, 46)
+        partly = paperdoll.dress(stride, set(), {}, rows, None, legs_idle, greaves, 0, 0, {trousers[:3]},
+                                 np.array([steel[:3]], np.uint8))
+        self.assertEqual(tuple(partly[42, 21]), steel)                   # the shin that moved keeps its steel
+        self.assertFalse(partly[34, 15, 3])                              # re-shading is not carried
+        self.assertFalse(partly[37, 15, 3])                              # the thigh (3 px up) stays bare
         # each gear colour may vary by its own tolerance
         own = np.array([mail[:3]], np.uint8)
         near = np.zeros_like(idle)
