@@ -143,9 +143,13 @@ class AsyncPersistenceWriter(private val dataStore: MorganaDataStore) : AutoClos
 
     /** Synchronously saves [doc], superseding any older queued exploration write for that character. */
     fun saveExplorationNow(doc: ExplorationDocument) {
-        synchronized(charLock(doc.id)) {
-            nextExplorationGen(doc.id)
-            dataStore.social.exploration.save(doc.id, doc)
+        // Same lock order as drainAutosave (SqliteDatabase.lock -> charLock): taking charLock first deadlocked a disconnect
+        // against a background autosave on SQLite.
+        dataStore.inTransaction {
+            synchronized(charLock(doc.id)) {
+                nextExplorationGen(doc.id)
+                dataStore.social.exploration.save(doc.id, doc)
+            }
         }
     }
 
@@ -229,9 +233,11 @@ class AsyncPersistenceWriter(private val dataStore: MorganaDataStore) : AutoClos
     }
 
     private fun writeExplorationIfCurrent(doc: ExplorationDocument, gen: Long) {
-        synchronized(charLock(doc.id)) {
-            if (explorationGenerations[doc.id] == gen) {
-                dataStore.social.exploration.save(doc.id, doc)
+        dataStore.inTransaction {
+            synchronized(charLock(doc.id)) {
+                if (explorationGenerations[doc.id] == gen) {
+                    dataStore.social.exploration.save(doc.id, doc)
+                }
             }
         }
     }

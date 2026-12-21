@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+* **Fix** - **Persistence deadlock on SQLite** (`server-app`): a disconnect's synchronous exploration save took the character lock and then the SQLite lock, while a background autosave took them the other way round, so a player leaving during an autosave could hang the tick (it hung `check` in `Phase16SqliteServerTest`). `AsyncPersistenceWriter` exploration writes now take the SQLite lock first, like character saves; regression test in `AsyncPersistenceWriterTest`.
+
 * **Feature** - **Event commands and Lua stay equal (roadmap E11)** (`core-domain`, `script-luak`): `world.run_command(player, command)` runs any event command (event-file JSON shape) for a player through `ScriptEffect.RunEventCommands`, gated by a new `events` script capability, and 22 shorthands (`start_quest`, `show_dialogue`, `teach_spell`, `run_common_event`, ...) cover every command that had no Lua call. `EventLuaParityTest` fails when an event command has no Lua call or a `world` function is unclassified. [scripting](/systems/scripting.md).
 
 * **Feature** - **Content bundles carry tests and can be undone** (`tools/game-dev`): bundles take every content collection plus `tests` (scenario files under the game's `tests/scenarios/`), write an undo record (`.bundle-undo/`, gitignored; MCP `undo_bundle`), and with `runTests` reload the live server, run the bundled scenarios and roll back on a failure; MCP `run_game_scenarios` reruns a game's scenarios. [agent control](/server/agent_control.md).

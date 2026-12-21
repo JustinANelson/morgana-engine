@@ -94,4 +94,26 @@ class AsyncPersistenceWriterTest {
         coordinator.close()
         store.close()
     }
+
+    /**
+     * Regression: a disconnect's synchronous exploration save took the character lock before the SQLite lock while a background
+     * autosave held them the other way round, deadlocking `check` (Phase16SqliteServerTest hung). Both now take SQLite first.
+     */
+    @Test
+    @org.junit.jupiter.api.Timeout(60)
+    fun `synchronous exploration saves and background autosaves never deadlock on sqlite`(@TempDir dir: Path) {
+        com.morgana.persistence.ServerConfig.save(dir, com.morgana.persistence.ServerConfig().withPlayerData(com.morgana.persistence.PlayerDataBackend.SQLITE))
+        MorganaDataStore(dir).use { store ->
+            AsyncPersistenceWriter(store).use { writer ->
+                val ch = CharacterState(id = "char-x", accountId = "acc-1", name = "Racer", level = 1)
+                repeat(400) { i ->
+                    writer.enqueueAutosave(listOf(ch.copy(level = 1 + i % 50)), ServerState(worldEpochTicks = i.toLong()))
+                    writer.enqueueExploration(ExplorationDocument(id = "char-x", maps = mapOf(1 to ExploredMap(listOf(i.toLong())))))
+                    writer.saveExplorationNow(ExplorationDocument(id = "char-x", maps = mapOf(1 to ExploredMap(listOf(i.toLong() + 1)))))
+                }
+                writer.flush()
+                assertEquals(listOf(400L), store.social.exploration.findById("char-x")?.maps?.get(1)?.chunkBits)
+            }
+        }
+    }
 }
