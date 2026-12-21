@@ -64,6 +64,59 @@ class WebSocketTransportTest {
         }
     }
 
+    /** Collects binary frames (CBOR) and counts text frames, which a CBOR session must no longer get after login. */
+    private class BinaryCollector : WebSocket.Listener {
+        val frames = LinkedBlockingQueue<ByteArray>()
+        @Volatile var textFrames = 0
+        private val partial = java.io.ByteArrayOutputStream()
+        override fun onBinary(ws: WebSocket, data: java.nio.ByteBuffer, last: Boolean): CompletionStage<*>? {
+            val chunk = ByteArray(data.remaining()).also { data.get(it) }
+            partial.write(chunk)
+            if (last) {
+                frames.add(partial.toByteArray())
+                partial.reset()
+            }
+            ws.request(1)
+            return null
+        }
+        override fun onText(ws: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
+            if (last) textFrames++
+            ws.request(1)
+            return null
+        }
+    }
+
+    @Test
+    fun `a client that asks for cbor_frames gets binary CBOR frames after login`(@TempDir dir: Path) {
+        MorganaServerRuntime.start(dir, port = 0, watchContent = false, webSocketPort = 0).use { server ->
+            val collector = BinaryCollector()
+            val ws = HttpClient.newHttpClient().newWebSocketBuilder()
+                .buildAsync(URI.create("ws://127.0.0.1:${server.webSocketPort}/"), collector)
+                .get(5, TimeUnit.SECONDS)
+            ws.sendText(
+                PacketCodec.encodeClientJson(
+                    ClientPacket.Authenticate(
+                        "CborPlayer", "pw", true, 1, protocolVersion = PROTOCOL_VERSION,
+                        capabilities = com.morgana.protocol.ProtocolCapabilities.DEFAULT_CLIENT_CAPABILITIES + com.morgana.protocol.ProtocolCapabilities.CBOR_FRAMES
+                    )
+                ),
+                true
+            ).get(5, TimeUnit.SECONDS)
+            val packets = mutableListOf<ServerPacket>()
+            val deadline = System.currentTimeMillis() + 5000
+            while (packets.none { it is ServerPacket.MapStateSnapshot } && System.currentTimeMillis() < deadline) {
+                val frame = collector.frames.poll(100, TimeUnit.MILLISECONDS) ?: continue
+                packets += PacketCodec.decodeServerCborFrame(frame)
+            }
+            val auth = packets.filterIsInstance<ServerPacket.AuthResult>().firstOrNull()
+            assertNotNull(auth, "login answered in a CBOR frame")
+            assertTrue(auth!!.success)
+            assertTrue(packets.any { it is ServerPacket.MapStateSnapshot }, "the map snapshot arrives as CBOR too")
+            assertEquals(0, collector.textFrames, "no JSON text once the client asked for CBOR")
+            ws.sendClose(WebSocket.NORMAL_CLOSURE, "done").get(5, TimeUnit.SECONDS)
+        }
+    }
+
     @Test
     fun `WebSocket is off unless a port is given`(@TempDir dir: Path) {
         MorganaServerRuntime.start(dir, port = 0, watchContent = false, webSocketPort = null).use { server ->

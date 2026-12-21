@@ -3,7 +3,9 @@
 **Date**: 2026-11-19  
 **Context**: After offloading periodic autosaves and exploration writes to `AsyncPersistenceWriter`, `:server-app:stressTest` (`--counts 250,500,1000,2000,4000 --ticks 200 --layout spread --aoi --sqlite`) showed the simulation and coordinator loop staying well under the 50 ms (20 TPS) budget up to **4,000 players** (`4.07 ms` avg, `7.45 ms` p95, `20.55 ms` max, `0` over-budget ticks). However, outbound packet fan-out scaled quadratically to **2,002,141 packets/tick** (`1,000` players per map × watchers), meaning network serialization and socket bandwidth will bottleneck before CPU simulation.
 
-The following four optimizations are queued for future implementation, ordered from highest impact / lowest risk to largest protocol change.
+The following four optimizations were queued, ordered from highest impact / lowest risk to largest protocol change.
+
+**Status (2026-12-20)**: 1 done (2026-11-17, `ClientSession.sendEncoded`, now `SharedFrame`); 2 done (`ServerPacket.EntityMoves`, a batch per viewer every `MOVE_BATCH_TICKS`); 3 done as negotiated CBOR frames (`cbor_frames`, see `wiki/protocol/wire_format.md`); 4 done (`areaOfInterest.maxVisiblePlayers` in `server.json`, see `wiki/server/optional_modules.md`).
 
 ---
 

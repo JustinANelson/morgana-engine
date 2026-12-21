@@ -269,7 +269,7 @@ class MorganaNettyServer(
 
         private fun startSession(ctx: ChannelHandlerContext) {
             if (session != null) return
-            val nettySession = NettyClientSession(ctx.channel())
+            val nettySession = NettyClientSession(ctx.channel(), webSocket = startOnHandshake)
             session = nettySession
             coordinator.onSessionConnected(nettySession)
             if (preLoginSeconds > 0) {
@@ -333,7 +333,9 @@ class MorganaNettyServer(
     }
 
     private class NettyClientSession(
-        private val channel: Channel
+        private val channel: Channel,
+        /** Only the WebSocket port can carry binary CBOR frames; the length-prefixed TCP port is text only. */
+        private val webSocket: Boolean = false
     ) : ClientSession {
         override val sessionId: String = channel.id().asShortText()
         override var characterId: String? = null
@@ -345,19 +347,31 @@ class MorganaNettyServer(
         /** Evaluated on demand: an optional-TLS connection only gains its SslHandler once the first bytes arrive. */
         override val isEncrypted: Boolean get() = channel.pipeline().get(SslHandler::class.java) != null
 
-        override fun send(packet: ServerPacket) = write(PacketCodec.encodeServerJson(packet))
+        /** True once the client asked for [ProtocolCapabilities.CBOR_FRAMES] on a WebSocket. */
+        @Volatile private var binary = false
 
-        override fun sendEncoded(packet: ServerPacket, encoded: () -> String) = write(encoded())
+        override fun useBinaryFrames(on: Boolean) { binary = on && webSocket }
+
+        override fun send(packet: ServerPacket) =
+            if (binary) writeBinary(PacketCodec.encodeServerCborFrame(packet)) else write(PacketCodec.encodeServerJson(packet))
+
+        override fun sendEncoded(packet: ServerPacket, encoded: () -> String) =
+            if (binary) writeBinary(PacketCodec.encodeServerCborFrame(packet)) else write(encoded())
+
+        override fun sendFrame(frame: SharedFrame) = if (binary) writeBinary(frame.cbor) else write(frame.json)
+
+        /** A binary WebSocket frame passes the text codec untouched (it only converts strings). */
+        private fun writeBinary(bytes: ByteArray) = write(io.netty.handler.codec.http.websocketx.BinaryWebSocketFrame(io.netty.buffer.Unpooled.wrappedBuffer(bytes)))
 
         private val flushQueued = java.util.concurrent.atomic.AtomicBoolean(false)
 
         /**
-         * Queues [text] and flushes once for the whole burst: a tick sends dozens of packets to a busy player, and a flush
+         * Queues [message] and flushes once for the whole burst: a tick sends dozens of packets to a busy player, and a flush
          * per packet was a system call per packet. The flush runs after the writes already queued on the connection's loop.
          */
-        private fun write(text: String) {
+        private fun write(message: Any) {
             if (!channel.isActive) return
-            channel.write(text)
+            channel.write(message)
             if (flushQueued.compareAndSet(false, true)) {
                 try {
                     channel.eventLoop().execute {

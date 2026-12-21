@@ -117,7 +117,22 @@ interface ClientSession {
      */
     fun sendEncoded(packet: ServerPacket, encoded: () -> String) = send(packet)
 
+    /** Sends a broadcast's [frame], encoded at most once per wire format however many recipients share it. */
+    fun sendFrame(frame: SharedFrame) = sendEncoded(frame.packet) { frame.json }
+
+    /**
+     * Switches this session to binary CBOR frames ([ProtocolCapabilities.CBOR_FRAMES]) or back to JSON text. Only a WebSocket
+     * connection can carry them; other sessions ignore it.
+     */
+    fun useBinaryFrames(on: Boolean) {}
+
     fun close(reason: String = "")
+}
+
+/** One broadcast packet and its wire forms, each worked out only when a recipient first needs it. Used on the tick thread only. */
+class SharedFrame(val packet: ServerPacket) {
+    val json: String by lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(packet) }
+    val cbor: ByteArray by lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerCborFrame(packet) }
 }
 
 private val MODERATION_COMMANDS = setOf("kick", "mute", "unmute", "mutes", "ban", "unban", "bans", "report", "reports", "modlog")
@@ -436,6 +451,7 @@ class MorganaWorldCoordinator(
         sessionByCharacterId.remove(charId)
         questGuideKeys.remove(charId)
         viewerAreas.remove(charId)
+        visiblePlayers.remove(charId)
         revealedConditionalNpcs.remove(charId)
         lastEntityTile.remove("p:$charId")
         lastPlayerSent.remove(charId)
@@ -511,6 +527,7 @@ class MorganaWorldCoordinator(
         saveChangedHomes(everyTicks = 200L)
         if (simulation.currentTick % 1200L == 0L) expireMarketListings()
         if (simulation.currentTick % 10L == 0L) updateExploration()
+        refreshVisiblePlayers()
         flushMoves()
         recordTick(startedNanos)
     }
@@ -743,6 +760,7 @@ class MorganaWorldCoordinator(
 
     private fun handleAuthentication(session: ClientSession, packet: ClientPacket.Authenticate, check: CredentialCheck? = null) {
         clientCapabilitiesBySession[session.sessionId] = packet.capabilities.toSet()
+        session.useBinaryFrames(ProtocolCapabilities.CBOR_FRAMES in packet.capabilities)
         if (packet.protocolVersion != PROTOCOL_VERSION) {
             val theirs = if (packet.protocolVersion == 0) "no protocol version" else "protocol ${packet.protocolVersion}"
             session.send(
@@ -1010,6 +1028,7 @@ class MorganaWorldCoordinator(
     /** Lets a client whose connection dropped return to its character with the token from its last login or resume. */
     private fun handleResume(session: ClientSession, packet: ClientPacket.ResumeSession) {
         clientCapabilitiesBySession[session.sessionId] = packet.capabilities.toSet()
+        session.useBinaryFrames(ProtocolCapabilities.CBOR_FRAMES in packet.capabilities)
         if (packet.protocolVersion != PROTOCOL_VERSION) {
             session.send(ServerPacket.AuthResult(false, "Protocol mismatch: please update your client.", serverProtocolVersion = PROTOCOL_VERSION))
             return
@@ -3965,7 +3984,50 @@ class MorganaWorldCoordinator(
 
     /** Area-of-interest buckets from the `areaOfInterest` section of `server.json`; null (the default) sends every map change to everyone on the map. */
     private val areaOfInterest: AreaOfInterest? =
-        ServerConfig.load(dataStore.rootDir).areaOfInterest?.takeIf { it.enabled }?.let { AreaOfInterest(it.cellTiles, it.radiusCells) }
+        ServerConfig.load(dataStore.rootDir).areaOfInterest?.takeIf { it.enabled }?.let { AreaOfInterest(it.cellTiles, it.radiusCells, it.maxVisiblePlayers) }
+
+    /**
+     * For each viewer whose area holds more players than `areaOfInterest.maxVisiblePlayers`, the players they are sent
+     * ([AreaOfInterest.pickVisible]); a viewer with no entry is sent everyone in their area. Refreshed every [VISIBLE_REFRESH_TICKS].
+     */
+    private val visiblePlayers = HashMap<String, Set<String>>()
+
+    /** Whether [viewer] is sent [otherId]'s updates under the visible-player cap (always true for themselves and without a cap). */
+    private fun capAllows(viewer: CharacterState, otherId: String): Boolean =
+        viewer.id == otherId || visiblePlayers[viewer.id]?.contains(otherId) ?: true
+
+    /**
+     * Re-picks who each viewer in a crowded area is sent, then tells them: a player who comes into the picked set arrives
+     * whole ([ServerPacket.PlayerUpdated]), one who drops out is removed ([ServerPacket.PlayerLeftMap]) and is no longer drawn.
+     */
+    private fun refreshVisiblePlayers() {
+        val aoi = areaOfInterest ?: return
+        if (aoi.maxVisiblePlayers <= 0 || simulation.currentTick % VISIBLE_REFRESH_TICKS != 0L) return
+        val byMap = simulation.players.values.groupBy { it.position.mapId }
+        for ((mapId, onMap) in byMap) {
+            for (viewer in onMap) {
+                val session = sessionByCharacterId[viewer.id] ?: continue
+                val vx = viewer.position.tileX
+                val vy = viewer.position.tileY
+                val inArea = onMap.filter { it.id != viewer.id && aoi.sees(vx, vy, it.position.tileX, it.position.tileY) }
+                val picked = aoi.pickVisible(vx, vy, inArea.map {
+                    AreaOfInterest.Candidate(it.id, it.position.tileX, it.position.tileY,
+                        (viewer.partyId != null && it.partyId == viewer.partyId) || (viewer.guildId != null && it.guildId == viewer.guildId))
+                })
+                val before = visiblePlayers[viewer.id]
+                if (picked == null) visiblePlayers.remove(viewer.id) else visiblePlayers[viewer.id] = picked
+                if (before == picked) continue
+                for (other in inArea) {
+                    val wasSent = before?.contains(other.id) ?: true
+                    val isSent = picked?.contains(other.id) ?: true
+                    when {
+                        isSent && !wasSent -> session.send(ServerPacket.PlayerUpdated(toPublicSnapshot(other)))
+                        wasSent && !isSent -> session.send(ServerPacket.PlayerLeftMap(other.id, mapId))
+                    }
+                }
+            }
+        }
+    }
 
     /** Where each broadcast entity (`p:<character id>`, `n:<npc instance id>`) was when it was last announced, so a move out of view still reaches the viewers who saw it leave. */
     private val lastEntityTile = HashMap<String, Pair<Int, Int>>()
@@ -4081,6 +4143,7 @@ class MorganaWorldCoordinator(
                         lastPlayerSent.remove(ev.character.id)
                         sessionByCharacterId[ev.character.id]?.let { sendFullMapSnapshotTo(it, ev.currentMapId) }
                         viewerAreas[ev.character.id] = Triple(ev.currentMapId, ev.character.position.tileX, ev.character.position.tileY)
+                        visiblePlayers.remove(ev.character.id)
                     }
                     sendQuestGuides(ev.character, force = changedMap)
                     if (index !in superseded) broadcastPlayerUpdate(ev.character)
@@ -4526,11 +4589,11 @@ class MorganaWorldCoordinator(
     private fun broadcastTileChanges(mapId: Int, changes: List<com.morgana.domain.map.TileChange>) {
         if (changes.isEmpty()) return
         val patch = ServerPacket.MapTilesChanged(mapId, changes)
-        val encoded = lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(patch) }
+        val frame = SharedFrame(patch)
         val whole = lazy(LazyThreadSafetyMode.NONE) { simulation.maps[mapId]?.let { ServerPacket.MapDefinitionUpdated(it) } }
         for ((charId, session) in sessionByCharacterId) {
             if (clientCapabilitiesBySession[session.sessionId]?.contains(ProtocolCapabilities.TILE_EDITS) == true) {
-                session.sendEncoded(patch) { encoded.value }
+                session.sendFrame(frame)
             } else if (simulation.players[charId]?.position?.mapId == mapId) {
                 whole.value?.let { session.send(it) }
             }
@@ -4538,20 +4601,20 @@ class MorganaWorldCoordinator(
     }
 
     private fun broadcastWorldObjects(mapId: Int, packet: ServerPacket) {
-        val encoded = lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(packet) }
+        val frame = SharedFrame(packet)
         for (p in simulation.players.values) {
             if (p.position.mapId != mapId) continue
             val session = sessionByCharacterId[p.id] ?: continue
-            if (clientCapabilitiesBySession[session.sessionId]?.contains(ProtocolCapabilities.WORLD_OBJECTS) == true) session.sendEncoded(packet) { encoded.value }
+            if (clientCapabilitiesBySession[session.sessionId]?.contains(ProtocolCapabilities.WORLD_OBJECTS) == true) session.sendFrame(frame)
         }
     }
 
     private fun broadcastToMap(mapId: Int, packet: ServerPacket, exclude: ((CharacterState) -> Boolean)? = null) {
         // Encoded at most once, however many players are on the map (encoding per recipient was most of a busy tick).
-        val encoded = lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(packet) }
+        val frame = SharedFrame(packet)
         for (p in simulation.players.values) {
             if (p.position.mapId == mapId && exclude?.invoke(p) != true) {
-                sessionByCharacterId[p.id]?.sendEncoded(packet) { encoded.value }
+                sessionByCharacterId[p.id]?.sendFrame(frame)
             }
         }
     }
@@ -4567,13 +4630,13 @@ class MorganaWorldCoordinator(
         exclude: ((CharacterState) -> Boolean)? = null
     ) {
         val aoi = areaOfInterest ?: return broadcastToMap(mapId, packet, exclude)
-        val encoded = lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(packet) }
+        val frame = SharedFrame(packet)
         for (p in simulation.players.values) {
             if (p.position.mapId != mapId || exclude?.invoke(p) == true) continue
             val px = p.position.tileX
             val py = p.position.tileY
             if (p.id == alwaysTo || aoi.sees(px, py, tileX, tileY) || aoi.sees(px, py, alsoX, alsoY)) {
-                sessionByCharacterId[p.id]?.sendEncoded(packet) { encoded.value }
+                sessionByCharacterId[p.id]?.sendFrame(frame)
             }
         }
     }
@@ -4589,7 +4652,7 @@ class MorganaWorldCoordinator(
             // Nothing others can see changed except perhaps where the player stands.
             if (prev.position == snapshot.position) return
             lastPlayerSent[character.id] = snapshot
-            broadcastNearDelta(character.position.mapId, x, y, before.first, before.second, pkt, ServerPacket.PlayerMoved(character.id, snapshot.position), alwaysTo = character.id)
+            broadcastNearDelta(character.position.mapId, x, y, before.first, before.second, pkt, ServerPacket.PlayerMoved(character.id, snapshot.position), alwaysTo = character.id, exclude = capExclude(character.id))
             val across = crossBorderViewers(character.position.mapId, x, y)
             if (across.isNotEmpty()) {
                 val movedAcross = ServerPacket.PlayerMoved(character.id, snapshot.position, character.position.mapId)
@@ -4597,10 +4660,14 @@ class MorganaWorldCoordinator(
             }
         } else {
             lastPlayerSent[character.id] = snapshot
-            broadcastNear(character.position.mapId, x, y, pkt, before.first, before.second, alwaysTo = character.id)
+            broadcastNear(character.position.mapId, x, y, pkt, before.first, before.second, alwaysTo = character.id, exclude = capExclude(character.id))
             for (viewer in crossBorderViewers(character.position.mapId, x, y)) if (viewer != character.id) sessionByCharacterId[viewer]?.send(pkt)
         }
     }
+
+    /** Leaves out the viewers the visible-player cap hides [characterId] from; null (no filter) when there is no cap in force. */
+    private fun capExclude(characterId: String): ((CharacterState) -> Boolean)? =
+        if (visiblePlayers.isEmpty()) null else { viewer -> !capAllows(viewer, characterId) }
 
     /** A player's public snapshot without where they stand and without the bars other players never see (only life is shown over their head). */
     private fun lookOf(s: PublicPlayerSnapshot): PublicPlayerSnapshot =
@@ -4749,7 +4816,7 @@ class MorganaWorldCoordinator(
         alwaysTo: String? = null, exclude: ((CharacterState) -> Boolean)? = null
     ) {
         val aoi = areaOfInterest
-        val fullText = lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(full) }
+        val fullFrame = SharedFrame(full)
         for (p in simulation.players.values) {
             if (p.position.mapId != mapId || exclude?.invoke(p) == true) continue
             val session = sessionByCharacterId[p.id] ?: continue
@@ -4758,7 +4825,7 @@ class MorganaWorldCoordinator(
             val seesOld = aoi.sees(p.position.tileX, p.position.tileY, alsoX, alsoY)
             when {
                 seesNew && seesOld -> queueMove(p.id, compact)
-                seesNew || seesOld || p.id == alwaysTo -> session.sendEncoded(full) { fullText.value }
+                seesNew || seesOld || p.id == alwaysTo -> session.sendFrame(fullFrame)
             }
         }
     }
@@ -4789,7 +4856,7 @@ class MorganaWorldCoordinator(
             }
         }
         for (other in simulation.players.values) {
-            if (other.id != character.id && other.position.mapId == mapId &&
+            if (other.id != character.id && other.position.mapId == mapId && capAllows(character, other.id) &&
                 aoi.newlyCovered(old.second, old.third, x, y, other.position.tileX, other.position.tileY)
             ) session.send(ServerPacket.PlayerUpdated(toPublicSnapshot(other)))
         }
@@ -4799,11 +4866,14 @@ class MorganaWorldCoordinator(
     }
 
     private fun broadcastToAll(packet: ServerPacket) {
-        val encoded = lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(packet) }
-        sessionsById.values.forEach { it.sendEncoded(packet) { encoded.value } }
+        val frame = SharedFrame(packet)
+        sessionsById.values.forEach { it.sendFrame(frame) }
     }
 }
 
+
+/** How often (ticks) the visible-player cap re-picks who each viewer in a crowded area is sent: once a second. */
+private const val VISIBLE_REFRESH_TICKS = 20L
 
 /** How long the generated game wiki is reused before it is rebuilt from the live content. */
 private const val WIKI_CACHE_MS = 10_000L

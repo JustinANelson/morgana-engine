@@ -842,7 +842,7 @@ struct AppContext {
     void recordPacket(const char* dir, const std::string& rawJson) {
         std::string pktType = "unknown";
         try {
-            const auto j = nlohmann::json::parse(rawJson);
+            const auto j = protocol::parseServerPayload(rawJson);
             if (j.is_object() && j.contains("pkt") && j["pkt"].is_string()) {
                 pktType = j["pkt"].get<std::string>();
             }

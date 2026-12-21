@@ -122,7 +122,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Client Packets (c_*)](/protocol/client_packets.md) - Every client-to-server packet and its purpose.
 * [Server Packets (s_*)](/protocol/server_packets.md) - Every server-to-client packet and when it is sent.
 * [Session Lifecycle](/protocol/session_lifecycle.md) - What happens from connect to disconnect, including first-account rules and saves.
-* [Wire Format and Transport](/protocol/wire_format.md) - TCP framing, text encoding, the unused CBOR codec, size limits, and the tick scheduler.
+* [Wire Format and Transport](/protocol/wire_format.md) - TCP and WebSocket framing, JSON text and negotiated CBOR binary frames, size limits, and the tick scheduler.
 
 ## Content & Data Pipeline
 
@@ -150,7 +150,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [ADR 0006: Decompose WorldSimulation into Extension-Function Systems](/decisions/0006_system_decomposition.md) - Why the 2,466-line simulation class became a facade plus per-domain system files.
 * [ADR 0007: Validate Before Apply (Strict F1 Saves, All-or-Nothing Reload)](/decisions/0007_validate_before_apply.md) - Invalid content never reaches the live world, with one deliberate relaxation: links between maps may dangle.
 * [ADR 0008: Maintain the Wiki as an OKF Bundle with Lint](/decisions/0008_okf_wiki.md) - Why the project knowledge base uses Open Knowledge Format v0.2 and a code-drift linter.
-* [ADR 0009: JSON Text Frames on the Wire (CBOR Deferred)](/decisions/0009_json_wire_format.md) - The current wire format is JSON over length-prefixed TCP; CBOR exists but is unused.
+* [ADR 0009: JSON Text Frames on the Wire (CBOR Frames Negotiated)](/decisions/0009_json_wire_format.md) - JSON is the wire format; since 2026-12-20 a WebSocket client may ask for the same JSON tree as binary CBOR frames.
 * [ADR 0010: Rename FADE to Morgana ORPG](/decisions/0010_morgana_rename.md) - The product and package rename, what changed, and what was intentionally left alone.
 * [ADR 0011: Security Baseline](/decisions/0011_security_baseline.md) - Salted password hashing, explicit owner bootstrap, protocol versioning, server-side rate limits, and login throttling.
 * [ADR 0012: TLS with Fingerprint Pinning](/decisions/0012_tls_fingerprint_pinning.md) - Why player-hosted worlds use automatic self-signed certificates verified by invite-code fingerprints instead of certificate authorities.

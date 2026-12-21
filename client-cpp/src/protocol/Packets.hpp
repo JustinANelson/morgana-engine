@@ -408,6 +408,16 @@ struct PluginWindowDto {
     std::vector<PluginWindowInput> inputs;
 };
 
+// The server may send binary CBOR frames (the same tree as the JSON, "cbor_frames") to a client that asks for them. Asked for
+// only where the platform socket delivers binary messages; the Android and Apple bridges pass text only.
+inline std::vector<std::string> defaultClientCapabilities() {
+    std::vector<std::string> caps = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui", "art_v2", "character_art", "soft_seams"};
+#if !defined(__ANDROID__) && !defined(__APPLE__)
+    caps.emplace_back("cbor_frames");
+#endif
+    return caps;
+}
+
 // ---- Client Packets ----
 
 struct AuthenticatePacket {
@@ -417,13 +427,13 @@ struct AuthenticatePacket {
     int requestedClassId = 1;
     int requestedSpriteId = 1;
     int protocolVersion = PROTOCOL_VERSION;
-    std::vector<std::string> capabilities = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui", "art_v2", "character_art", "soft_seams"};
+    std::vector<std::string> capabilities = defaultClientCapabilities();
 };
 
 struct ResumeSessionPacket {
     std::string token;
     int protocolVersion = PROTOCOL_VERSION;
-    std::vector<std::string> capabilities = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui", "art_v2", "character_art", "soft_seams"};
+    std::vector<std::string> capabilities = defaultClientCapabilities();
 };
 
 struct ChooseCharacterPacket {
@@ -1232,6 +1242,12 @@ PaperdollSlot paperdollSlotFromString(const std::string& s);
 
 std::string encodeClientJson(const ClientPacket& packet);
 ServerPacket decodeServerJson(const std::string& payload);
+
+/** True when [payload] is a binary CBOR frame rather than JSON text (a CBOR map starts with a byte from 0xA0 to 0xBF; JSON with '{'). */
+bool isCborPayload(const std::string& payload);
+
+/** Parses a server frame, JSON text or CBOR, into the same JSON tree. Throws on a malformed frame. */
+nlohmann::json parseServerPayload(const std::string& payload);
 
 void from_json(const nlohmann::json& j, CharacterAppearanceCatalog& out);
 void from_json(const nlohmann::json& j, CharacterAppearanceChoice& out);

@@ -163,7 +163,7 @@ void WebSocketClient::readerLoop() {
         if (bytesRead > 0) {
             accum.append(chunk.data(), bytesRead);
         }
-        if (bufType == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE) {
+        if (bufType == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE || bufType == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE) {
             std::lock_guard<std::mutex> lock(queueMutex_);
             inbox_.push_back(std::move(accum));
             accum.clear();
@@ -217,8 +217,8 @@ void WebSocketClient::handleAsyncOpen() {
 }
 
 void WebSocketClient::handleAsyncMessage(const char* data, std::size_t len, bool isText) {
-    if (!isText || !data || len == 0) return;
-    if (data[len - 1] == '\0') --len;
+    if (!data || len == 0) return;
+    if (isText && data[len - 1] == '\0') --len;
     if (len == 0) return;
     std::lock_guard<std::mutex> lock(queueMutex_);
     inbox_.emplace_back(data, len);

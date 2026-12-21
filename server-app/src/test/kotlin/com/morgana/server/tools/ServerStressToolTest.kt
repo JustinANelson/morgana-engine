@@ -28,4 +28,24 @@ class ServerStressToolTest {
         assertTrue(result.maxMs >= result.p95Ms)
         assertTrue(result.outboundPerTick > 0)
     }
+
+    @Test
+    fun `the wire and cap flags, real encoding and the capacity line`(@TempDir dir: Path) {
+        val opts = parseStressArgs(arrayOf("--counts", "12", "--ticks", "20", "--wire", "cbor", "--cap", "8"))
+        assertEquals(StressWire.CBOR, opts.wire)
+        assertEquals(8, opts.maxVisiblePlayers)
+        assertTrue(opts.aoi, "a cap turns area of interest on")
+        val cbor = runStressStage(12, opts, dir.resolve("cbor"))
+        val json = runStressStage(12, opts.copy(wire = StressWire.JSON), dir.resolve("json"))
+        assertTrue(cbor.bytesPerPlayerSecond > 0 && json.bytesPerPlayerSecond > cbor.bytesPerPlayerSecond,
+            "CBOR ${cbor.bytesPerPlayerSecond} B/s vs JSON ${json.bytesPerPlayerSecond} B/s per player")
+
+        val line = stressCapacityLine(listOf(
+            StressStageResult(500, 4.0, 9.0, 12.0, 0, 10),
+            StressStageResult(1000, 12.0, 30.0, 40.0, 0, 10, bytesPerPlayerSecond = 2048),
+            StressStageResult(2000, 30.0, 60.0, 90.0, 9, 10)
+        ))
+        assertEquals("Capacity: 1000 players at 20 TPS on one server, 2.0 KB/s sent per player", line)
+        assertTrue(stressCapacityLine(listOf(StressStageResult(10, 60.0, 70.0, 80.0, 10, 1))).startsWith("Capacity: no stage"))
+    }
 }

@@ -453,8 +453,19 @@ std::string encodeClientJson(const ClientPacket& packet) {
     return j.dump();
 }
 
+bool isCborPayload(const std::string& payload) {
+    if (payload.empty()) return false;
+    const auto first = static_cast<unsigned char>(payload[0]);
+    return first >= 0xA0 && first <= 0xBF;
+}
+
+nlohmann::json parseServerPayload(const std::string& payload) {
+    if (isCborPayload(payload)) return nlohmann::json::from_cbor(payload);
+    return nlohmann::json::parse(payload);
+}
+
 ServerPacket decodeServerJson(const std::string& payload) {
-    const auto j = nlohmann::json::parse(payload);
+    const auto j = parseServerPayload(payload);
     const std::string pkt = j.value("pkt", "unknown");
 
     if (pkt == "s_auth_res" || pkt == "s_auth_result") {

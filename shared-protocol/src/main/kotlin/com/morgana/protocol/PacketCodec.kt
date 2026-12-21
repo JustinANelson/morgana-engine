@@ -91,6 +91,14 @@ object PacketCodec {
     fun decodeServerJson(payload: String): ServerPacket =
         json.decodeFromString<ServerPacket>(payload)
 
+    /** [packet] as a binary frame for [ProtocolCapabilities.CBOR_FRAMES]: the JSON wire tree (same fields, same defaults left out) in CBOR. */
+    fun encodeServerCborFrame(packet: ServerPacket): ByteArray =
+        JsonCbor.encode((if (keepsDefaults(packet)) json else serverJson).encodeToJsonElement(ServerPacket.serializer(), packet))
+
+    /** Reads a frame written by [encodeServerCborFrame]. */
+    fun decodeServerCborFrame(bytes: ByteArray): ServerPacket =
+        json.decodeFromJsonElement(ServerPacket.serializer(), JsonCbor.decode(bytes))
+
     fun encodeClientCbor(packet: ClientPacket): ByteArray =
         cbor.encodeToByteArray<ClientPacket>(packet)
 

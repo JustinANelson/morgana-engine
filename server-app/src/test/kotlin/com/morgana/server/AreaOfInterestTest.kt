@@ -47,7 +47,7 @@ class AreaOfInterestTest {
         override fun close(reason: String) {}
     }
 
-    private fun coordinator(dir: Path): MorganaWorldCoordinator {
+    private fun coordinator(dir: Path, extra: String = ""): MorganaWorldCoordinator {
         com.morgana.persistence.GameScaffolder.scaffold(dir, "AOI Test")
         // Replace map 1 with a 120x40 open map so players can stand two AoI cells apart without depending on a developer game.
         val cells = List(120 * 40) { com.morgana.domain.map.MapCell() }
@@ -57,7 +57,7 @@ class AreaOfInterestTest {
         )
         val store = MorganaDataStore(dir)
         store.world.maps.save(1, bigMap)
-        Files.writeString(dir.resolve("server.json"), """{ "areaOfInterest": { "enabled": true } }""")
+        Files.writeString(dir.resolve("server.json"), """{ "areaOfInterest": { "enabled": true$extra } }""")
         return MorganaWorldCoordinator(store, ownerPolicy = OwnerPolicy(dir) { null }, packetLimits = PacketLimitSettings(enabled = false))
     }
 
@@ -112,5 +112,52 @@ class AreaOfInterestTest {
         step(3)
         assertEquals(30, sim.players.getValue(ida).position.tileX)
         assertTrue(a.updatesAbout(idFar) > before, "the newly covered cell is brought up to date")
+    }
+
+    @Test
+    fun `a crowded area keeps party and guild first, then the nearest, reproducibly`() {
+        val capped = AreaOfInterest(maxVisiblePlayers = 3)
+        val cands = listOf(
+            AreaOfInterest.Candidate("far-friend", 25, 25, companion = true),
+            AreaOfInterest.Candidate("b", 2, 0, companion = false),
+            AreaOfInterest.Candidate("a", 0, 2, companion = false),
+            AreaOfInterest.Candidate("c", 1, 1, companion = false),
+            AreaOfInterest.Candidate("z", 9, 9, companion = false)
+        )
+        assertEquals(listOf("far-friend", "c", "a"), capped.pickVisible(0, 0, cands)!!.toList(), "friend, then nearest; a and b tie, a wins by id")
+        assertEquals(null, capped.pickVisible(0, 0, cands.take(3)), "under the cap everyone is sent")
+        assertEquals(null, aoi.pickVisible(0, 0, cands), "no cap by default")
+    }
+
+    @Test
+    fun `with a visible-player cap a viewer in a hub is sent only the nearest players`(@TempDir tmp: Path) {
+        val c = coordinator(tmp, extra = ", \"maxVisiblePlayers\": 8")
+        val sim = c.simulation
+        val viewer = join(c, "hub_viewer")
+        val others = (1..10).map { join(c, "hub_$it") }
+        val vid = viewer.characterId!!
+        fun place(id: String, x: Int, y: Int) = sim.spawnOrUpdatePlayer(sim.players.getValue(id).copy(position = WorldPosition.fromTile(1, x, y, Direction.DOWN)))
+        place(vid, 5, 5)
+        others.forEachIndexed { i, s -> place(s.characterId!!, 6 + i, 5) } // hub_9 and hub_10 are the two farthest
+        repeat(20) { c.stepServerTick() }
+        val hidden = others.takeLast(2).map { it.characterId!! }.toSet()
+        val left = viewer.sent.filterIsInstance<ServerPacket.PlayerLeftMap>().map { it.characterId }.toSet()
+        assertEquals(hidden, left, "the two farthest are taken off the viewer's screen")
+
+        val farthest = others.last()
+        val nearest = others.first()
+        val farBefore = viewer.updatesAbout(farthest.characterId!!)
+        val nearBefore = viewer.updatesAbout(nearest.characterId!!)
+        c.handleClientPacket(farthest, ClientPacket.FaceDirection(Direction.UP))
+        c.handleClientPacket(nearest, ClientPacket.FaceDirection(Direction.UP))
+        repeat(2) { c.stepServerTick() }
+        assertEquals(farBefore, viewer.updatesAbout(farthest.characterId!!), "a hidden player's updates are not sent")
+        assertEquals(nearBefore + 1, viewer.updatesAbout(nearest.characterId!!), "a picked player's are")
+
+        // The crowd thins out: once the area fits under the cap the hidden players come back whole.
+        others.take(4).forEach { place(it.characterId!!, 100, 35) }
+        repeat(20) { c.stepServerTick() }
+        assertTrue(viewer.sent.filterIsInstance<ServerPacket.PlayerUpdated>().any { it.player.characterId == farthest.characterId },
+            "the farthest player is sent again")
     }
 }

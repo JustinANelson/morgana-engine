@@ -89,6 +89,14 @@ object ProtocolCapabilities {
      */
     const val TILE_EDITS = "tile_edits"
 
+    /**
+     * The client reads binary WebSocket frames holding CBOR ([JsonCbor]): the same tree and `pkt` field as the JSON frames, about
+     * a third smaller and cheaper to parse. The server switches a WebSocket session to binary frames when its login or resume
+     * advertises this; the client keeps sending JSON text. Native sockets without permessage-deflate gain the most. Not in
+     * [DEFAULT_CLIENT_CAPABILITIES]; a JSON-only client never sees a binary frame. No packet changed, so no version bump.
+     */
+    const val CBOR_FRAMES = "cbor_frames"
+
     /** Default capability set advertised by standard Morgana clients. */
     val DEFAULT_CLIENT_CAPABILITIES: List<String> = listOf(
         SOFT_SEAMS,

@@ -153,9 +153,11 @@ data class RolePlayConfig(
  * @property enabled whether the buckets are used
  * @property cellTiles side of a cell in tiles (default 30; keep it at least as wide as the screen)
  * @property radiusCells how many cells around the player's own are included (default 1)
+ * @property maxVisiblePlayers the most other players one viewer is sent at once in a crowded area: party and guild members
+ *   first, then the nearest (default 0, no cap; otherwise 8..1000). Bounds a hub's bandwidth; the rest are not drawn.
  */
 @Serializable
-data class AreaOfInterestConfig(val enabled: Boolean = false, val cellTiles: Int = 30, val radiusCells: Int = 1)
+data class AreaOfInterestConfig(val enabled: Boolean = false, val cellTiles: Int = 30, val radiusCells: Int = 1, val maxVisiblePlayers: Int = 0)
 
 /**
  * `instances` section of `server.json`: limits for instanced maps (module `instancing`).
@@ -354,6 +356,7 @@ data class ServerConfig(
             config.areaOfInterest?.let { a ->
                 if (a.cellTiles !in 8..200) throw ServerConfigException("$file has areaOfInterest.cellTiles ${a.cellTiles}; it must be between 8 and 200")
                 if (a.radiusCells !in 1..5) throw ServerConfigException("$file has areaOfInterest.radiusCells ${a.radiusCells}; it must be between 1 and 5")
+                if (a.maxVisiblePlayers != 0 && a.maxVisiblePlayers !in 8..1000) throw ServerConfigException("$file has areaOfInterest.maxVisiblePlayers ${a.maxVisiblePlayers}; it must be 0 (no cap) or between 8 and 1000")
             }
             config.admin?.let { a ->
                 if (a.port !in 0..65535) throw ServerConfigException("$file has admin.port ${a.port}; it must be between 0 and 65535")

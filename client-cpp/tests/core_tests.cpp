@@ -90,6 +90,21 @@ static void testProtocolPackets() {
     assert(std::get<protocol::PongPacket>(pongPkt).clientTimestampMs == 12345);
     assert(std::get<protocol::PongPacket>(pongPkt).serverTick == 99);
 
+    // cbor_frames: the server sends the JSON tree as binary CBOR; it decodes to the same packet.
+    {
+        const auto bytes = nlohmann::json::to_cbor(nlohmann::json{{"pkt", "s_pong"}, {"clientTimestampMs", 12345}, {"serverTick", 99}});
+        const std::string frame(bytes.begin(), bytes.end());
+        assert(protocol::isCborPayload(frame));
+        assert(!protocol::isCborPayload(R"({"pkt":"s_pong"})"));
+        const auto cborPong = protocol::decodeServerJson(frame);
+        assert(std::holds_alternative<protocol::PongPacket>(cborPong));
+        assert(std::get<protocol::PongPacket>(cborPong).serverTick == 99);
+        const auto caps = protocol::AuthenticatePacket{}.capabilities;
+#if !defined(__ANDROID__) && !defined(__APPLE__)
+        assert(std::find(caps.begin(), caps.end(), "cbor_frames") != caps.end());
+#endif
+    }
+
     const auto authOk = protocol::decodeServerJson(R"({"pkt":"s_auth_res","success":true,"message":"ok","character":{"id":"char-1"}})");
     assert(std::holds_alternative<protocol::AuthResultPacket>(authOk));
     assert(std::get<protocol::AuthResultPacket>(authOk).success);
