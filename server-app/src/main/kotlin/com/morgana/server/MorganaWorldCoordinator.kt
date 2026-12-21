@@ -132,7 +132,7 @@ interface ClientSession {
 /** One broadcast packet and its wire forms, each worked out only when a recipient first needs it. Used on the tick thread only. */
 class SharedFrame(val packet: ServerPacket) {
     val json: String by lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerJson(packet) }
-    val cbor: ByteArray by lazy(LazyThreadSafetyMode.NONE) { PacketCodec.encodeServerCborFrame(packet) }
+    val cbor: ByteArray by lazy(LazyThreadSafetyMode.NONE) { PacketCodec.cborFrameOf(json) }
 }
 
 private val MODERATION_COMMANDS = setOf("kick", "mute", "unmute", "mutes", "ban", "unban", "bans", "report", "reports", "modlog")
@@ -4003,22 +4003,27 @@ class MorganaWorldCoordinator(
     /**
      * Re-picks who each viewer in a crowded area is sent, then tells them: a player who comes into the picked set arrives
      * whole ([ServerPacket.PlayerUpdated]), one who drops out is removed ([ServerPacket.PlayerLeftMap]) and is no longer drawn.
+     * Each viewer is re-picked once every [VISIBLE_REFRESH_TICKS], spread over the ticks by a stable slot, so a crowded hub
+     * costs a little every tick instead of a long tick once a second.
      */
     private fun refreshVisiblePlayers() {
         val aoi = areaOfInterest ?: return
-        if (aoi.maxVisiblePlayers <= 0 || simulation.currentTick % VISIBLE_REFRESH_TICKS != 0L) return
-        val byMap = simulation.players.values.groupBy { it.position.mapId }
+        if (aoi.maxVisiblePlayers <= 0) return
+        val slot = simulation.currentTick % VISIBLE_REFRESH_TICKS
+        val byMap = simulation.players.values.sortedBy { it.id }.groupBy { it.position.mapId }
         for ((mapId, onMap) in byMap) {
+            if (onMap.size <= aoi.maxVisiblePlayers + 1 && visiblePlayers.isEmpty()) continue
             for (viewer in onMap) {
+                if (Math.floorMod(viewer.id.hashCode(), VISIBLE_REFRESH_TICKS.toInt()).toLong() != slot) continue
                 val session = sessionByCharacterId[viewer.id] ?: continue
                 val vx = viewer.position.tileX
                 val vy = viewer.position.tileY
                 val inArea = onMap.filter { it.id != viewer.id && aoi.sees(vx, vy, it.position.tileX, it.position.tileY) }
+                val before = visiblePlayers[viewer.id]
                 val picked = aoi.pickVisible(vx, vy, inArea.map {
                     AreaOfInterest.Candidate(it.id, it.position.tileX, it.position.tileY,
                         (viewer.partyId != null && it.partyId == viewer.partyId) || (viewer.guildId != null && it.guildId == viewer.guildId))
-                })
-                val before = visiblePlayers[viewer.id]
+                }, sticky = before.orEmpty())
                 if (picked == null) visiblePlayers.remove(viewer.id) else visiblePlayers[viewer.id] = picked
                 if (before == picked) continue
                 for (other in inArea) {

@@ -36,6 +36,21 @@ class CborFramesTest {
     }
 
     @Test
+    fun `the fast transcoder reads the same tree as the JSON parser`() {
+        val texts = listOf(
+            """{"pkt":"s_chat","text":"quote \" back\\slash \n tab\t \u00e9 \ud83d\ude00 ✓ ünï","empty":""}""",
+            """[0,-1,23,24,255,256,65535,65536,4294967296,-4294967297,9223372036854775807,-9223372036854775808]""",
+            """{"f":1.5,"g":-0.25,"h":1.0E10,"i":155.7,"nested":{"a":[],"b":{},"c":[[1],[2,{"d":null}]]},"t":true,"u":false}""",
+            """ { "spaced" : [ 1 , 2 ] } """
+        )
+        for (text in texts) assertEquals(Json.parseToJsonElement(text), JsonCbor.decode(JsonCbor.transcode(text)), text)
+        // a definite-length frame and a transcoded one decode alike
+        val p = ServerPacket.Pong(clientTimestampMs = 5L, serverTick = 9)
+        val text = PacketCodec.encodeServerJson(p)
+        assertEquals(JsonCbor.decode(JsonCbor.encode(Json.parseToJsonElement(text))), JsonCbor.decode(PacketCodec.cborFrameOf(text)))
+    }
+
+    @Test
     fun `known encodings match RFC 8949`() {
         fun enc(json: String) = JsonCbor.encode(Json.parseToJsonElement(json)).joinToString(" ") { "%02x".format(it) }
         assertEquals("a1 61 61 01", enc("""{"a":1}"""))

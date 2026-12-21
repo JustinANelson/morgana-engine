@@ -353,10 +353,23 @@ class MorganaNettyServer(
         override fun useBinaryFrames(on: Boolean) { binary = on && webSocket }
 
         override fun send(packet: ServerPacket) =
-            if (binary) writeBinary(PacketCodec.encodeServerCborFrame(packet)) else write(PacketCodec.encodeServerJson(packet))
+            if (binary) writeCborOf(PacketCodec.encodeServerJson(packet)) else write(PacketCodec.encodeServerJson(packet))
 
         override fun sendEncoded(packet: ServerPacket, encoded: () -> String) =
-            if (binary) writeBinary(PacketCodec.encodeServerCborFrame(packet)) else write(encoded())
+            if (binary) writeCborOf(encoded()) else write(encoded())
+
+        /**
+         * The tick thread only encodes the JSON text; the connection's own event loop (another core) transcodes it to CBOR and
+         * writes it. Writes from outside the loop are queued on that same loop in order, so packets keep their order.
+         */
+        private fun writeCborOf(json: String) {
+            if (!channel.isActive) return
+            try {
+                channel.eventLoop().execute { writeBinary(PacketCodec.cborFrameOf(json)) }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                // the loop is shutting down: nothing more can be sent anyway
+            }
+        }
 
         override fun sendFrame(frame: SharedFrame) = if (binary) writeBinary(frame.cbor) else write(frame.json)
 

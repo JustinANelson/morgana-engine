@@ -107,6 +107,12 @@ static void testProtocolPackets() {
         const auto cborPong = protocol::decodeServerJson(frame);
         assert(std::holds_alternative<protocol::PongPacket>(cborPong));
         assert(std::get<protocol::PongPacket>(cborPong).serverTick == 99);
+        // The server's fast path writes maps and arrays with indefinite length (0xBF ... 0xFF).
+        const std::string indefinite = std::string("\xBF\x63pkt\x66s_pong\x6AserverTick\x18\x63\xFF", 26);
+        assert(protocol::isCborPayload(indefinite));
+        const auto indefPong = protocol::decodeServerJson(indefinite);
+        assert(std::holds_alternative<protocol::PongPacket>(indefPong));
+        assert(std::get<protocol::PongPacket>(indefPong).serverTick == 99);
         const auto caps = protocol::AuthenticatePacket{}.capabilities;
 #if !defined(__ANDROID__) && !defined(__APPLE__)
         assert(std::find(caps.begin(), caps.end(), "cbor_frames") != caps.end());

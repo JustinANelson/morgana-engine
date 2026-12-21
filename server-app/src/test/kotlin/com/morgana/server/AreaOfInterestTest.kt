@@ -117,14 +117,15 @@ class AreaOfInterestTest {
     @Test
     fun `a crowded area keeps party and guild first, then the nearest, reproducibly`() {
         val capped = AreaOfInterest(maxVisiblePlayers = 3)
-        val cands = listOf(
-            AreaOfInterest.Candidate("far-friend", 25, 25, companion = true),
-            AreaOfInterest.Candidate("b", 2, 0, companion = false),
+        val cands = listOf( // in id order, as the server passes them
             AreaOfInterest.Candidate("a", 0, 2, companion = false),
+            AreaOfInterest.Candidate("b", 2, 0, companion = false),
             AreaOfInterest.Candidate("c", 1, 1, companion = false),
+            AreaOfInterest.Candidate("far-friend", 25, 25, companion = true),
             AreaOfInterest.Candidate("z", 9, 9, companion = false)
         )
-        assertEquals(listOf("far-friend", "c", "a"), capped.pickVisible(0, 0, cands)!!.toList(), "friend, then nearest; a and b tie, a wins by id")
+        assertEquals(listOf("far-friend", "c", "a"), capped.pickVisible(0, 0, cands)!!.toList(), "friend, then nearest; a and b tie, a comes first")
+        assertEquals(listOf("far-friend", "c", "b"), capped.pickVisible(0, 0, cands, sticky = setOf("b"))!!.toList(), "the one already shown keeps its place in a tie")
         assertEquals(null, capped.pickVisible(0, 0, cands.take(3)), "under the cap everyone is sent")
         assertEquals(null, aoi.pickVisible(0, 0, cands), "no cap by default")
     }

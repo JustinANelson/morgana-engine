@@ -58,12 +58,32 @@ data class StressStageResult(
         }
 }
 
+/**
+ * Stands in for Netty's event loops: a CBOR session transcodes its per-viewer packets there, off the tick thread, as
+ * `MorganaNettyServer` does. [drain] waits until the loops have caught up.
+ */
+private class StressWireLoops : AutoCloseable {
+    private val pool = java.util.concurrent.Executors.newFixedThreadPool((Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 8)) { r ->
+        Thread(r, "stress-wire").apply { isDaemon = true }
+    }
+    private val pending = AtomicLong(0L)
+    fun run(job: () -> Unit) {
+        pending.incrementAndGet()
+        pool.execute { try { job() } finally { pending.decrementAndGet() } }
+    }
+    fun drain() { while (pending.get() > 0L) Thread.onSpinWait() }
+    override fun close() { pool.shutdownNow() }
+}
+
 private class StressSession(
     override val sessionId: String,
     private val outboundCounter: AtomicLong,
     private val bytes: AtomicLong,
-    private val wire: StressWire
+    private val wire: StressWire,
+    private val loops: StressWireLoops
 ) : ClientSession {
+    private fun cborOf(json: String) = loops.run { bytes.addAndGet(PacketCodec.cborFrameOf(json).size.toLong()) }
+
     override var characterId: String? = null
     override val isEncrypted: Boolean get() = true
     override fun send(packet: ServerPacket) {
@@ -71,12 +91,16 @@ private class StressSession(
         when (wire) {
             StressWire.NONE -> {}
             StressWire.JSON -> bytes.addAndGet(PacketCodec.encodeServerJson(packet).length.toLong())
-            StressWire.CBOR -> bytes.addAndGet(PacketCodec.encodeServerCborFrame(packet).size.toLong())
+            StressWire.CBOR -> cborOf(PacketCodec.encodeServerJson(packet))
         }
     }
     override fun sendEncoded(packet: ServerPacket, encoded: () -> String) {
         outboundCounter.incrementAndGet()
-        if (wire != StressWire.NONE) bytes.addAndGet(encoded().length.toLong())
+        when (wire) {
+            StressWire.NONE -> {}
+            StressWire.JSON -> bytes.addAndGet(encoded().length.toLong())
+            StressWire.CBOR -> cborOf(encoded())
+        }
     }
     // A broadcast is encoded once and shared, exactly as the Netty session does.
     override fun sendFrame(frame: SharedFrame) {
@@ -178,6 +202,7 @@ fun runStressStage(playerCount: Int, options: StressOptions, tempRoot: Path): St
         packetLimits = PacketLimitSettings(enabled = false)
     )
 
+    val loops = StressWireLoops()
     return try {
         val outbound = AtomicLong(0L)
         val bytes = AtomicLong(0L)
@@ -185,7 +210,7 @@ fun runStressStage(playerCount: Int, options: StressOptions, tempRoot: Path): St
         val mapIds = coordinator.simulation.maps.keys.filter { it < 1_000_000 }.sorted().ifEmpty { listOf(1) }
 
         for (idx in 0 until playerCount) {
-            val session = StressSession("stress-$idx", outbound, bytes, options.wire)
+            val session = StressSession("stress-$idx", outbound, bytes, options.wire, loops)
             coordinator.onSessionConnected(session)
             coordinator.handleClientPacket(
                 session,
@@ -213,6 +238,7 @@ fun runStressStage(playerCount: Int, options: StressOptions, tempRoot: Path): St
 
         // Warm up 10 ticks and reset outbound counter before timing.
         repeat(10) { coordinator.stepServerTick(50) }
+        loops.drain()
         outbound.set(0L)
         bytes.set(0L)
 
@@ -236,7 +262,9 @@ fun runStressStage(playerCount: Int, options: StressOptions, tempRoot: Path): St
             coordinator.stepServerTick(50)
             val elapsed = System.nanoTime() - start
             tickNanos[t] = elapsed
-            if (elapsed >= 50_000_000L) overBudget++
+            // The tick is over budget if the tick thread, or the event loops still writing its packets, ran past 50 ms.
+            loops.drain()
+            if (System.nanoTime() - start >= 50_000_000L) overBudget++
         }
 
         val sorted = tickNanos.sortedArray()
@@ -250,6 +278,7 @@ fun runStressStage(playerCount: Int, options: StressOptions, tempRoot: Path): St
         val perPlayerSecond = if (playerCount == 0) 0L else (bytes.get() / seconds / playerCount).toLong()
         StressStageResult(playerCount, avgMs, p95Ms, maxMs, overBudget, outboundPerTick, perPlayerSecond)
     } finally {
+        loops.close()
         coordinator.close()
         dataStore.close()
     }
