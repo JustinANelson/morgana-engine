@@ -311,6 +311,7 @@ export function createOrUpdateSession(coordDir, params, nowIso = new Date().toIS
     status: params.status ?? existing?.status ?? 'active',
     dirty: params.dirty ?? existing?.dirty ?? false,
     forceOverride: params.forceOverride ?? existing?.forceOverride ?? false,
+    allowOffMain: Boolean(params.allowOffMain ?? existing?.allowOffMain ?? false),
     task: params.task ?? existing?.task ?? '',
     claimedPaths: params.claimedPaths ?? existing?.claimedPaths ?? [],
     autoTrackedPaths: params.autoTrackedPaths ?? existing?.autoTrackedPaths ?? [],
@@ -425,11 +426,10 @@ export function checkConflict({ selfSession, targetWorktree, targetRelPath, sess
     const suggestedSlug = `${selfSession.agent || 'agent'}-work`;
     const reason =
       `Coordination lock: ${peerList} is active in this worktree (${normTarget}). ` +
-      `To work concurrently without colliding on the same working tree, create an isolated worktree:\n` +
-      `  node tools/agent-coord/cli.mjs worktree create ${suggestedSlug}\n` +
-      `Then perform your edits in the new sibling directory. ` +
-      `(If the user explicitly wants you to share this worktree anyway, run: ` +
-      `node tools/agent-coord/cli.mjs claim --force --session ${selfSession.sessionId} --task "...")`;
+      `Ask the user first before creating a temporary worktree or modifying files here:\n` +
+      `  1. Release a finished peer session: node tools/agent-coord/cli.mjs release --session <peer-session-id>\n` +
+      `  2. Share this worktree anyway: node tools/agent-coord/cli.mjs claim --force --session ${selfSession.sessionId} --task "..."\n` +
+      `  3. Create an isolated sibling worktree (only after user approval): node tools/agent-coord/cli.mjs allow-off-main --session ${selfSession.sessionId} && node tools/agent-coord/cli.mjs worktree create ${suggestedSlug}`;
     return {
       blocked: true,
       sameWorktreePeers,
@@ -561,9 +561,9 @@ export function formatPeerContext({ peers, messages, selfWorktree, selfAgent = '
     if (hasSameWorktree) {
       const slug = `${selfAgent}-task`;
       lines.push(
-        `Action required before editing files or running mutating git commands: create an isolated worktree with:` +
-        `\n  node tools/agent-coord/cli.mjs worktree create ${slug}` +
-        `\nThen work inside the new sibling directory.`
+        `Action required before editing files or running mutating git commands: ask the user first whether to ` +
+        `release the peer session (if finished), share this worktree, or create an isolated worktree ` +
+        `(only after approval: node tools/agent-coord/cli.mjs allow-off-main, then node tools/agent-coord/cli.mjs worktree create ${slug}).`
       );
     }
   }
@@ -581,6 +581,134 @@ export function formatPeerContext({ peers, messages, selfWorktree, selfAgent = '
 export function isAgentCoordCommand(cmd) {
   if (!cmd) return false;
   return /\btools[\\/]agent-coord[\\/]cli\.mjs\b/i.test(cmd) || /\bagent-coord\b/i.test(cmd);
+}
+
+export function getMainWorktreePath(gitCommonDir) {
+  const norm = normalizePath(gitCommonDir);
+  if (!norm) return '';
+  if (norm.toLowerCase().endsWith('/.git')) {
+    return normalizePath(path.dirname(norm));
+  }
+  return '';
+}
+
+function splitShellSegments(cmd) {
+  return String(cmd || '').split(/(?:&&|\|\||[;|&])/);
+}
+
+function parseGitCommand(segment) {
+  const trimmed = segment.trim();
+  if (!trimmed) return null;
+  const tokens = trimmed.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g);
+  if (!tokens || tokens.length < 2) return null;
+  const exe = tokens[0].replace(/^["']|["']$/g, '').toLowerCase();
+  if (exe !== 'git' && !exe.endsWith('/git') && !exe.endsWith('\\git') && exe !== 'git.exe') {
+    return null;
+  }
+  let idx = 1;
+  while (idx < tokens.length) {
+    const tok = tokens[idx];
+    if (tok === '-C' || tok === '-c' || tok === '--git-dir' || tok === '--work-tree') {
+      idx += 2;
+      continue;
+    }
+    if (tok.startsWith('-')) {
+      idx += 1;
+      continue;
+    }
+    return {
+      subcommand: tok.toLowerCase(),
+      args: tokens.slice(idx + 1).map((t) => t.replace(/^["']|["']$/g, '')),
+    };
+  }
+  return null;
+}
+
+export function isWorktreeCreateCommand(cmd) {
+  if (!cmd) return false;
+  for (const seg of splitShellSegments(cmd)) {
+    const trimmed = seg.trim();
+    if (!trimmed) continue;
+    if (isAgentCoordCommand(trimmed) && /\bworktree\s+create\b/i.test(trimmed)) {
+      return true;
+    }
+    const gitCmd = parseGitCommand(trimmed);
+    if (gitCmd && gitCmd.subcommand === 'worktree' && (gitCmd.args[0] || '').toLowerCase() === 'add') {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isLeaveMainBranchCommand(cmd) {
+  if (!cmd) return false;
+  for (const seg of splitShellSegments(cmd)) {
+    const gitCmd = parseGitCommand(seg);
+    if (!gitCmd) continue;
+    const { subcommand, args } = gitCmd;
+    if (subcommand === 'switch') {
+      for (const arg of args) {
+        if (arg === '--') break;
+        if (arg === '-c' || arg === '-C' || arg === '--create' || arg === '--force-create' || arg === '-d' || arg === '--detach') {
+          return true;
+        }
+        if (arg.startsWith('-')) continue;
+        if (arg !== 'main') return true;
+        break;
+      }
+    } else if (subcommand === 'checkout') {
+      for (const arg of args) {
+        if (arg === '--') break;
+        if (arg === '-b' || arg === '-B' || arg === '--orphan' || arg === '--detach') {
+          return true;
+        }
+        if (arg.startsWith('-')) continue;
+        if (arg !== 'main') return true;
+        break;
+      }
+    }
+  }
+  return false;
+}
+
+export function checkOutsideMainAction({ cmd = '', targetWorktree = '', targetBranch = '', mainWorktree = '', selfSession } = {}) {
+  if (selfSession?.allowOffMain) {
+    return { ask: false, reason: '' };
+  }
+  const sessionArg = selfSession?.sessionId ? ` --session ${selfSession.sessionId}` : '';
+  const approveHint =
+    `Ask the user first whether to work outside 'main' (or release a finished peer / stay on 'main' instead). ` +
+    `Only after the user approves, run:\n` +
+    `  node tools/agent-coord/cli.mjs allow-off-main${sessionArg}`;
+
+  if (cmd && isWorktreeCreateCommand(cmd)) {
+    return {
+      ask: true,
+      reason: `Off-main guard: creating a temporary git worktree works outside 'main'. ${approveHint}`,
+    };
+  }
+  if (cmd && isLeaveMainBranchCommand(cmd)) {
+    return {
+      ask: true,
+      reason: `Off-main guard: switching to or creating a branch off 'main' works outside 'main'. ${approveHint}`,
+    };
+  }
+
+  const normMain = normalizePath(mainWorktree);
+  const normTarget = normalizePath(targetWorktree);
+  if (normMain && normTarget && normTarget !== normMain) {
+    return {
+      ask: true,
+      reason: `Off-main guard: editing in linked worktree (${normTarget}) is outside 'main' (${normMain}). ${approveHint}`,
+    };
+  }
+  if (targetBranch && targetBranch !== 'main' && targetBranch !== 'HEAD') {
+    return {
+      ask: true,
+      reason: `Off-main guard: editing on branch '${targetBranch}' is outside 'main'. ${approveHint}`,
+    };
+  }
+  return { ask: false, reason: '' };
 }
 
 export function isMutatingGitCommand(cmd) {

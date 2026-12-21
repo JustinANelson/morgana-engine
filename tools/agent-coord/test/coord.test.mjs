@@ -12,7 +12,9 @@ import {
   classifySession,
   getCoordDir,
   isAgentCoordCommand,
+  isLeaveMainBranchCommand,
   isMutatingGitCommand,
+  isWorktreeCreateCommand,
   normalizePath,
   readSession,
   resolveGitContext,
@@ -147,8 +149,31 @@ describe('agent-coord', () => {
       assert.equal(claudeDeny.hookSpecificOutput?.permissionDecision, 'deny');
       assert.ok(claudeDeny.hookSpecificOutput?.permissionDecisionReason?.includes('worktree create'));
 
-      // Claude runs agent-coord worktree create -> allowed by Bash PreToolUse
+      // Claude runs agent-coord worktree create before approval -> asks first
       const wtCmd = `node "${CLI_PATH}" worktree create claude-ui --session claude:claude-1 --agent claude`;
+      const claudeAskCoord = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PreToolUse',
+        session_id: 'claude-1',
+        cwd: repoDir,
+        tool_name: 'Bash',
+        tool_input: { command: wtCmd },
+      }, repoDir);
+      assert.equal(claudeAskCoord.hookSpecificOutput?.permissionDecision, 'ask');
+      assert.ok(claudeAskCoord.hookSpecificOutput?.permissionDecisionReason?.includes('allow-off-main'));
+
+      // allow-off-main itself passes freely through Bash PreToolUse
+      const allowCmd = `node "${CLI_PATH}" allow-off-main --session claude:claude-1`;
+      const claudeAllowCmd = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PreToolUse',
+        session_id: 'claude-1',
+        cwd: repoDir,
+        tool_name: 'Bash',
+        tool_input: { command: allowCmd },
+      }, repoDir);
+      assert.deepEqual(claudeAllowCmd, {});
+
+      // Actually record user approval via CLI, then worktree create passes Bash PreToolUse
+      runCli(['allow-off-main', '--session', 'claude:claude-1'], repoDir);
       const claudeAllowCoord = runHook(CLAUDE_HOOK, {
         hook_event_name: 'PreToolUse',
         session_id: 'claude-1',
@@ -232,9 +257,23 @@ describe('agent-coord', () => {
       }, repoDir);
       assert.deepEqual(agyAllowStatus, { decision: 'allow' });
 
-      // Antigravity creates worktree and edits there -> allowed
+      // Antigravity creates worktree and tries to edit there before approval -> denied by off-main guard
       runCli(['worktree', 'create', 'gem-fix', '--session', 'agy:gem-2', '--agent', 'gemini'], repoDir);
       const gemWtDir = path.join(base, 'repo-gem-fix');
+      const agyAskWt = runHook(AGY_HOOK, {
+        hookEventName: 'PreToolUse',
+        conversationId: 'gem-2',
+        cwd: gemWtDir,
+        toolCall: {
+          name: 'edit_file',
+          args: { Path: path.join(gemWtDir, 'README.md') },
+        },
+      }, gemWtDir);
+      assert.equal(agyAskWt.decision, 'deny');
+      assert.ok(agyAskWt.reason.includes('allow-off-main'));
+
+      // After user approves off-main work -> editing in worktree is allowed
+      runCli(['allow-off-main', '--session', 'agy:gem-2'], repoDir);
       const agyAllowWt = runHook(AGY_HOOK, {
         hookEventName: 'PreToolUse',
         conversationId: 'gem-2',
@@ -492,8 +531,9 @@ describe('agent-coord', () => {
         cwd: repoDir,
       }, repoDir);
 
-      // Claude in linked worktree edits shared-protocol/Packets.kt
+      // Claude in linked worktree edits shared-protocol/Packets.kt (approved off-main)
       runCli(['worktree', 'create', 'proto-wt', '--session', 'claude:proto', '--agent', 'claude'], repoDir);
+      runCli(['allow-off-main', '--session', 'claude:proto'], repoDir);
       const wtDir = path.join(base, 'repo-proto-wt');
       const protoFile = path.join(wtDir, 'shared-protocol', 'Packets.kt');
       fs.mkdirSync(path.dirname(protoFile), { recursive: true });
@@ -815,6 +855,121 @@ describe('agent-coord', () => {
     } finally {
       cleanupTemp(engineBase);
       cleanupTemp(gameDir);
+    }
+  });
+
+  test('Off-main guard asks before creating worktrees, branching off main, or editing non-main branches', () => {
+    // Command classification checks
+    assert.equal(isWorktreeCreateCommand('node tools/agent-coord/cli.mjs worktree create fix-ui'), true);
+    assert.equal(isWorktreeCreateCommand(`node "${CLI_PATH}" worktree create fix-ui`), true);
+    assert.equal(isWorktreeCreateCommand('git worktree add -b feat ../repo-feat'), true);
+    assert.equal(isWorktreeCreateCommand('git -C repo worktree add ../repo-feat'), true);
+    assert.equal(isWorktreeCreateCommand('git worktree list'), false);
+    assert.equal(isWorktreeCreateCommand('node tools/agent-coord/cli.mjs allow-off-main --session claude:1'), false);
+    assert.equal(isWorktreeCreateCommand('echo "git worktree add"'), false);
+
+    assert.equal(isLeaveMainBranchCommand('git checkout -b feat'), true);
+    assert.equal(isLeaveMainBranchCommand('git checkout -B feat'), true);
+    assert.equal(isLeaveMainBranchCommand('git switch -c feat'), true);
+    assert.equal(isLeaveMainBranchCommand('git switch -C feat'), true);
+    assert.equal(isLeaveMainBranchCommand('git switch feat'), true);
+    assert.equal(isLeaveMainBranchCommand('git checkout feat'), true);
+    assert.equal(isLeaveMainBranchCommand('git status && git checkout -b feat'), true);
+    assert.equal(isLeaveMainBranchCommand('git checkout main'), false);
+    assert.equal(isLeaveMainBranchCommand('git switch main'), false);
+    assert.equal(isLeaveMainBranchCommand('git checkout -- README.md'), false);
+    assert.equal(isLeaveMainBranchCommand('git status'), false);
+
+    const { base, repoDir } = makeTempRepo();
+    const { base: otherBase, repoDir: otherDir } = makeTempRepo();
+    try {
+      // Claude: branching off main -> permissionDecision: 'ask'
+      const claudeAskBranch = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PreToolUse',
+        session_id: 'claude-off',
+        cwd: repoDir,
+        tool_name: 'Bash',
+        tool_input: { command: 'git checkout -b feature/test' },
+      }, repoDir);
+      assert.equal(claudeAskBranch.hookSpecificOutput?.permissionDecision, 'ask');
+      assert.ok(claudeAskBranch.hookSpecificOutput?.permissionDecisionReason?.includes('allow-off-main'));
+
+      // Antigravity: creating worktree -> decision: 'deny' asking user first
+      const agyAskWt = runHook(AGY_HOOK, {
+        hookEventName: 'PreToolUse',
+        conversationId: 'gem-off',
+        cwd: repoDir,
+        toolCall: {
+          name: 'run_command',
+          args: { CommandLine: `node "${CLI_PATH}" worktree create gem-temp` },
+        },
+      }, repoDir);
+      assert.equal(agyAskWt.decision, 'deny');
+      assert.ok(agyAskWt.reason.includes('allow-off-main'));
+
+      // Cross-repo edit on another repo's main branch does NOT trigger off-main guard
+      const crossRepoEdit = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PreToolUse',
+        session_id: 'claude-off',
+        cwd: repoDir,
+        tool_name: 'Edit',
+        tool_input: { file_path: path.join(otherDir, 'README.md') },
+      }, repoDir);
+      assert.deepEqual(crossRepoEdit, {});
+
+      // Switch main repo itself to a non-main branch -> editing asks for each agent (when alone in repo)
+      execFileSync('git', ['checkout', '-b', 'feature/local'], { cwd: repoDir, stdio: 'ignore' });
+      runHook(AGY_HOOK, { hookEventName: 'Stop', conversationId: 'gem-off', cwd: repoDir }, repoDir);
+
+      const claudeAskEdit = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PreToolUse',
+        session_id: 'claude-off',
+        cwd: repoDir,
+        tool_name: 'Edit',
+        tool_input: { file_path: path.join(repoDir, 'README.md') },
+      }, repoDir);
+      assert.equal(claudeAskEdit.hookSpecificOutput?.permissionDecision, 'ask');
+      assert.ok(claudeAskEdit.hookSpecificOutput?.permissionDecisionReason?.includes('allow-off-main'));
+
+      const allowOut = runCli(['allow-off-main', '--session', 'claude:claude-off'], repoDir);
+      assert.ok(allowOut.includes('Allowed off-main work for session claude:claude-off'));
+      const claudeAllowed = runHook(CLAUDE_HOOK, {
+        hook_event_name: 'PreToolUse',
+        session_id: 'claude-off',
+        cwd: repoDir,
+        tool_name: 'Edit',
+        tool_input: { file_path: path.join(repoDir, 'README.md') },
+      }, repoDir);
+      assert.deepEqual(claudeAllowed, {});
+
+      // Stop Claude cleanly, then verify Antigravity hits off-main guard until allow-off-main
+      runHook(CLAUDE_HOOK, { hook_event_name: 'Stop', session_id: 'claude-off', cwd: repoDir }, repoDir);
+      const agyAskEdit = runHook(AGY_HOOK, {
+        hookEventName: 'PreToolUse',
+        conversationId: 'gem-off',
+        cwd: repoDir,
+        toolCall: {
+          name: 'edit_file',
+          args: { Path: path.join(repoDir, 'README.md') },
+        },
+      }, repoDir);
+      assert.equal(agyAskEdit.decision, 'deny');
+      assert.ok(agyAskEdit.reason.includes('allow-off-main'));
+
+      runCli(['allow-off-main', '--session', 'agy:gem-off'], repoDir);
+      const agyAllowed = runHook(AGY_HOOK, {
+        hookEventName: 'PreToolUse',
+        conversationId: 'gem-off',
+        cwd: repoDir,
+        toolCall: {
+          name: 'edit_file',
+          args: { Path: path.join(repoDir, 'README.md') },
+        },
+      }, repoDir);
+      assert.deepEqual(agyAllowed, { decision: 'allow' });
+    } finally {
+      cleanupTemp(base);
+      cleanupTemp(otherBase);
     }
   });
 });

@@ -74,6 +74,7 @@ Usage:
   node tools/agent-coord/cli.mjs status [--json]
   node tools/agent-coord/cli.mjs ports [--json]
   node tools/agent-coord/cli.mjs claim --task <text> [--paths p1,p2] [--session <id>] [--agent <name>] [--force]
+  node tools/agent-coord/cli.mjs allow-off-main [--session <id>] [--agent <name>]
   node tools/agent-coord/cli.mjs release [--session <id>] [--agent <name>]
   node tools/agent-coord/cli.mjs note --to <gemini|claude|all> [--kind info|handoff|warning] [--session <id>] [--agent <name>] <message>
   node tools/agent-coord/cli.mjs handoff --to <gemini|claude|all> [--next <text>] [--status <text>] [--session <id>] [--agent <name>]
@@ -127,7 +128,8 @@ function cmdStatus(coordDir, ctx, flags) {
       const taskPart = s.task ? ` task="${s.task}"` : '';
       const dirtyPart = s.dirty ? ' dirty=true' : '';
       const forcePart = s.forceOverride ? ' force=true' : '';
-      console.log(`  - ${s.sessionId} (${s.agent}) [${s.effectiveState}] wt=${s.worktree} branch=${s.branch}${dirtyPart}${forcePart}${taskPart}${filesPart}`);
+      const offMainPart = s.allowOffMain ? ' allowOffMain=true' : '';
+      console.log(`  - ${s.sessionId} (${s.agent}) [${s.effectiveState}] wt=${s.worktree} branch=${s.branch}${dirtyPart}${forcePart}${offMainPart}${taskPart}${filesPart}`);
     }
   }
   console.log('');
@@ -163,6 +165,21 @@ function cmdClaim(coordDir, ctx, flags) {
     forceOverride,
   });
   console.log(JSON.stringify(updated, null, 2));
+}
+
+function cmdAllowOffMain(coordDir, ctx, flags) {
+  const sessionId = resolveSessionId(coordDir, ctx, flags);
+  const existing = readSession(coordDir, sessionId);
+  const agent = typeof flags.agent === 'string' ? flags.agent : (existing?.agent || 'cli');
+  createOrUpdateSession(coordDir, {
+    sessionId,
+    agent,
+    worktree: existing?.worktree || ctx.worktree,
+    branch: existing?.branch || ctx.branch,
+    status: existing?.status || 'active',
+    allowOffMain: true,
+  });
+  console.log(`Allowed off-main work for session ${sessionId}`);
 }
 
 function cmdRelease(coordDir, ctx, flags) {
@@ -559,6 +576,9 @@ function main() {
       break;
     case 'claim':
       cmdClaim(coordDir, ctx, flags);
+      break;
+    case 'allow-off-main':
+      cmdAllowOffMain(coordDir, ctx, flags);
       break;
     case 'release':
       cmdRelease(coordDir, ctx, flags);

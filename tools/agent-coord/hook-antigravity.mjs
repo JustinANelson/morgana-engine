@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   addAutoTrackedPath,
   checkConflict,
+  checkOutsideMainAction,
   checkPrivateGameStaging,
   computeFingerprint,
   createOrUpdateSession,
@@ -10,6 +11,7 @@ import {
   formatPeerContext,
   getBlockingPeers,
   getCoordDir,
+  getMainWorktreePath,
   isAgentCoordCommand,
   isEngineCodePath,
   isEngineCommitPath,
@@ -188,11 +190,33 @@ function handlePreToolUse(payload, coordDir, ctx) {
         reason: conflict.reason,
       };
     }
+
+    const targetMainWorktree = getMainWorktreePath(targetCtx.gitCommonDir);
+    const offMain = checkOutsideMainAction({
+      targetWorktree,
+      targetBranch: targetCtx.branch,
+      mainWorktree: targetMainWorktree,
+      selfSession: session,
+    });
+    if (offMain.ask) {
+      return {
+        decision: 'deny',
+        reason: offMain.reason,
+      };
+    }
+
     return { decision: 'allow' };
   }
 
   if (toolName === 'run_command') {
     const cmd = args.CommandLine || '';
+    const offMain = checkOutsideMainAction({ cmd, selfSession: session });
+    if (offMain.ask) {
+      return {
+        decision: 'deny',
+        reason: offMain.reason,
+      };
+    }
     if (isAgentCoordCommand(cmd)) {
       return { decision: 'allow' };
     }

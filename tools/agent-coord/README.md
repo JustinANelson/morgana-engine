@@ -12,8 +12,9 @@ Both agents run lifecycle hooks that share state in `<git-common-dir>/agent-coor
 When one agent is active (or stopped with uncommitted changes) in a worktree and the user starts the other agent:
 
 1. **Automatic Awareness**: On `SessionStart` and prompt submission (`PreInvocation` / `UserPromptSubmit`), the incoming agent automatically receives a system/context notice listing active peers, their worktree/branch, task summary, touched files, and any unread inter-agent notes.
-2. **Collision Prevention**: On `PreToolUse` (`edit_file`/`write_file`/`Edit`/`Write`/`MultiEdit` or mutating `git` commands in `run_command`/`Bash`), if another blocking peer owns the same worktree, the edit/git command is **denied** with the exact command to spin up an isolated sibling worktree.
+2. **Collision Prevention**: On `PreToolUse` (`edit_file`/`write_file`/`Edit`/`Write`/`MultiEdit` or mutating `git` commands in `run_command`/`Bash`), if another blocking peer owns the same worktree, the edit/git command is **denied** with guidance to ask the user first (release a finished peer, share the worktree with `--force`, or approve creating a sibling worktree).
 3. **Guardrails**:
+   - **Off-Main Confirmation Guard**: `PreToolUse` asks before working outside `main` — creating a worktree (`agent-coord worktree create` or `git worktree add`), branching/switching off `main` (`git checkout -b/-B`, `git switch -c/-C`, or non-`main` target), or editing in a linked worktree / non-`main` branch. Claude Code receives `permissionDecision: 'ask'`; Antigravity receives `decision: 'deny'` so it asks the user first. After user approval, record consent for the current session with `node tools/agent-coord/cli.mjs allow-off-main --session <id>`.
    - **Private-Game Leak Guard**: `PreToolUse` denies `git add` / `git commit` if any private game files (`games/trevana-realms/`, `Trevana*`, `Trevena*`, `Fragment*`, etc.) are staged or targeted.
    - **Protocol-Boundary Alerts**: Editing `shared-protocol/` triggers a `PostToolUse` reminder to mirror changes in `client-cpp/src/protocol/` and run `ctest`; cross-worktree protocol edits emit a high-priority warning.
 4. **Automatic Release**: On `Stop` / `SessionEnd`, if the worktree is clean and has no manual path claims, the session is marked `done` so peers can immediately use that worktree again. If dirty, it enters `idle-dirty` for a 15-minute grace period (`MORGANA_COORD_IDLE_GRACE_SEC`).
@@ -49,6 +50,8 @@ node tools/agent-coord/cli.mjs inbox
 
 # Explicitly claim or force-share a worktree (use --force only when intentionally pairing in one tree)
 node tools/agent-coord/cli.mjs claim --task "Pair debugging" --force
+# Allow the current session to work outside main (after user approval)
+node tools/agent-coord/cli.mjs allow-off-main --session <id>
 node tools/agent-coord/cli.mjs release
 
 # Prune old done/stale sessions

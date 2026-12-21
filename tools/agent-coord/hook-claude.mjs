@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   addAutoTrackedPath,
   checkConflict,
+  checkOutsideMainAction,
   checkPrivateGameStaging,
   computeFingerprint,
   createOrUpdateSession,
@@ -10,6 +11,7 @@ import {
   formatPeerContext,
   getBlockingPeers,
   getCoordDir,
+  getMainWorktreePath,
   isAgentCoordCommand,
   isEngineCodePath,
   isEngineCommitPath,
@@ -175,6 +177,23 @@ function handlePreToolUse(payload, coordDir, ctx) {
       };
     }
 
+    const targetMainWorktree = getMainWorktreePath(targetCtx.gitCommonDir);
+    const offMain = checkOutsideMainAction({
+      targetWorktree,
+      targetBranch: targetCtx.branch,
+      mainWorktree: targetMainWorktree,
+      selfSession: session,
+    });
+    if (offMain.ask) {
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'ask',
+          permissionDecisionReason: offMain.reason,
+        },
+      };
+    }
+
     if (conflict.warning) {
       return {
         hookSpecificOutput: {
@@ -190,6 +209,16 @@ function handlePreToolUse(payload, coordDir, ctx) {
 
   if (toolName === 'Bash') {
     const cmd = input.command || '';
+    const offMain = checkOutsideMainAction({ cmd, selfSession: session });
+    if (offMain.ask) {
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'ask',
+          permissionDecisionReason: offMain.reason,
+        },
+      };
+    }
     if (isAgentCoordCommand(cmd)) {
       return {};
     }

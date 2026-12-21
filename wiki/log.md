@@ -2,6 +2,8 @@
 
 ## 2026-12-21
 
+* **Tooling** - **Off-main confirmation guard in `agent-coord` hooks** (`tools/agent-coord`): added `allowOffMain` session flag, `getMainWorktreePath`, `isWorktreeCreateCommand`, `isLeaveMainBranchCommand`, and `checkOutsideMainAction` in `lib/store.mjs`, plus `cli.mjs allow-off-main [--session <id>]`. Both `hook-claude.mjs` (`permissionDecision: 'ask'`) and `hook-antigravity.mjs` (`decision: 'deny'`) now check before creating a worktree (`agent-coord worktree create` / `git worktree add`), branching or switching off `main`, or editing in a linked worktree / non-`main` branch, while allowing `git checkout main`, `git checkout -- <file>`, `cli.mjs allow-off-main`, and cross-repo edits on another repo's `main`. Updated peer conflict/context messages to ask the user before creating temporary worktrees.
+
 * **Feature** - **Engine-wide tall grass (`tall_grass`) and shallow water (`shallow_water`)** (`core-domain`, `client-cpp`): added `TileAttribute.TallGrass` (`colorHex`, `tipColorHex`, `swayStrength`, `rustleSoundId`) and `TileAttribute.ShallowWater` (`colorHex`, `foamColorHex`, `rippleStrength`, `splashSoundId`) with `ScriptTileAttributes` Lua bridging, `ContentValidator` checks (`TallGrassAttributeTest`, `ShallowWaterAttributeTest`), and updated `docs/schemas/maps.schema.json`. In `client-cpp`, added `MapCell` fields and helpers, `Grass` and `Water` brushes in `MapEditSession` / `MapEditorUi`, depth-sorted swaying grass blades and shallow water shimmer/wading/ripple overlays in `MapRenderer` (flat 2D and tilted 2.5D), `AudioEngine::playGrassRustle` and `AudioEngine::playWaterSplash` (with synthesized fallbacks), and leaf/droplet particle bursts on step in `main.cpp`. See [World Rendering](/client/rendering.md).
 
 ## 2026-12-20
