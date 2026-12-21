@@ -3,7 +3,7 @@ type: Concept
 title: "Multi-LLM Agent Coordination"
 description: "Automatic session discovery, same-worktree collision prevention, isolated git worktrees, port allocation, serialized merges, guardrail hooks, and MCP servers shared by Antigravity (Gemini) and Claude Code."
 tags: [tooling, workflow, multi-llm, git, mcp]
-code: ["tools/agent-coord/lib/store.mjs", "tools/agent-coord/lib/git.mjs", "tools/agent-coord/cli.mjs", "tools/agent-coord/mcp.mjs", "tools/agent-coord/hook-antigravity.mjs", "tools/agent-coord/hook-claude.mjs", ".agents/hooks.json", ".claude/settings.json", ".mcp.json", ".agents/mcp_config.json", "scripts/verify.ps1"]
+code: ["tools/agent-coord/lib/store.mjs", "tools/agent-coord/lib/guards.mjs", "tools/agent-coord/lib/git.mjs", "tools/agent-coord/cli.mjs", "tools/agent-coord/mcp.mjs", "tools/agent-coord/hook-antigravity.mjs", "tools/agent-coord/hook-claude.mjs", ".agents/hooks.json", ".claude/settings.json", ".mcp.json", ".agents/mcp_config.json", "scripts/verify.ps1"]
 symbols: ["resolveGitContext", "checkConflict", "classifySession", "createWorktree", "isMutatingGitCommand", "formatPeerContext", "allocateWorktreePorts", "acquireMergeLock", "checkPrivateGameStaging", "runCoordTool"]
 generated: { by: antigravity/gemini-4-neon, at: 2026-12-15T23:55:00Z }
 stale_after: 2027-06-15T00:00:00Z

@@ -3,7 +3,7 @@ type: Module
 title: "Tool: Pixel Studio (local RD Flow 64 + Aseprite)"
 description: "Creator tool that draws, edits, scores and finishes 64 x 64 pixel art locally with RD Flow 64 and Aseprite, driven by agents through pixel_* MCP tools."
 tags: [tooling, assets, art, llm, mcp, aseprite]
-code: ["tools/pixel-studio/pixelstudio/engine.py", "tools/pixel-studio/pixelstudio/rdedit.py", "tools/pixel-studio/pixelstudio/studio.py", "tools/pixel-studio/pixelstudio/turnaround.py", "tools/pixel-studio/pixelstudio/tiles.py", "tools/pixel-studio/pixelstudio/paperdoll.py", "tools/pixel-studio/pixelstudio/score.py", "tools/pixel-studio/pixelstudio/aseprite.py", "tools/pixel-studio/lua/studio.lua", "tools/game-dev/pixel-studio.mjs"]
+code: ["tools/pixel-studio/pixelstudio/engine.py", "tools/pixel-studio/pixelstudio/rdedit.py", "tools/pixel-studio/pixelstudio/studio.py", "tools/pixel-studio/pixelstudio/turnaround.py", "tools/pixel-studio/pixelstudio/tiles.py", "tools/pixel-studio/pixelstudio/paperdoll.py", "tools/pixel-studio/pixelstudio/paperdoll_ops.py", "tools/pixel-studio/pixelstudio/score.py", "tools/pixel-studio/pixelstudio/aseprite.py", "tools/pixel-studio/lua/studio.lua", "tools/game-dev/pixel-studio.mjs"]
 symbols: ["sample_edit", "Engine", "draw_run", "upscale_run", "turnaround_run", "tile_run", "extend_run", "tall_run", "paperdoll_run", "resolve_slot", "SlotSpec", "game_item", "material", "dress", "pick", "measure", "PIXEL_TOOLS"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-19T22:00:00Z }
 stale_after: 2027-06-19T00:00:00Z

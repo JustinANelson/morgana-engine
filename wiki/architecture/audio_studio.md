@@ -3,7 +3,7 @@ type: Architecture
 title: "Audio Studio: Multi-Genre SFX, Music & Ambient Pipeline"
 description: "Offline deterministic DSP synthesis, Lyria 4 Interactions API & FluidSynth SF2 backends, genre audio packs, seamless loopification, QA gallery, and runtime audio upgrades."
 tags: [audio, music, sfx, tooling, dsp, client]
-code: ["tools/game-dev/lib/dsp.mjs", "tools/game-dev/lib/music-instruments.mjs", "tools/game-dev/lib/music-genres.mjs", "tools/game-dev/sfx-gen.mjs", "tools/game-dev/music-gen.mjs", "tools/game-dev/audio-studio.mjs", "tools/game-dev/audio-check.mjs", "client-cpp/src/audio/AudioEngine.cpp"]
+code: ["tools/game-dev/lib/dsp.mjs", "tools/game-dev/lib/dsp-fx.mjs", "tools/game-dev/lib/music-instruments.mjs", "tools/game-dev/lib/music-genres.mjs", "tools/game-dev/sfx-gen.mjs", "tools/game-dev/lib/sfx-recipe-helpers.mjs", "tools/game-dev/lib/sfx-presets-a.mjs", "tools/game-dev/lib/sfx-presets-b.mjs", "tools/game-dev/music-gen.mjs", "tools/game-dev/audio-studio.mjs", "tools/game-dev/audio-check.mjs", "client-cpp/src/audio/AudioEngine.cpp"]
 symbols: ["SFX_PRESETS", "MUSIC_PRESETS", "AMBIENT_PRESETS", "GENRE_AUDIO_PACKS", "AudioEngine", "composeArrangement", "loopifyStereoPcm"]
 generated: { by: gemini-neon-high, at: 2026-12-19T22:50:00Z }
 stale_after: 2027-06-19T00:00:00Z

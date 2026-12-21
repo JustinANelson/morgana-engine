@@ -23,24 +23,19 @@ const WORLD_PROPERTIES = new Set(['tick', 'now_ms', 'clock']);
  * directly from `script-luak` Kotlin sources when available, with a built-in fallback.
  */
 export function extractEngineLuaApi(engineRoot = DEFAULT_ENGINE_ROOT) {
-  const runtimePath = path.join(
-    engineRoot,
-    'script-luak/src/main/kotlin/com/morgana/script/luak/LuakScriptRuntime.kt',
-  );
-  const sandboxPath = path.join(
-    engineRoot,
-    'script-luak/src/main/kotlin/com/morgana/script/luak/LuakSandbox.kt',
-  );
+  const luakDir = path.join(engineRoot, 'script-luak/src/main/kotlin/com/morgana/script/luak');
 
   const registerHooks = new Set();
   const worldMembers = new Set();
   const forbiddenGlobals = new Set();
   let source = 'fallback';
 
-  if (fs.existsSync(runtimePath) && fs.existsSync(sandboxPath)) {
+  if (fs.existsSync(luakDir)) {
+    const ktFiles = fs.readdirSync(luakDir).filter((f) => f.endsWith('.kt')).sort();
+    const combinedSrc = ktFiles.map((f) => fs.readFileSync(path.join(luakDir, f), 'utf8')).join('\n');
     source = 'engine-sources';
-    const runtimeSrc = fs.readFileSync(runtimePath, 'utf8');
-    const sandboxSrc = fs.readFileSync(sandboxPath, 'utf8');
+    const runtimeSrc = combinedSrc;
+    const sandboxSrc = combinedSrc;
 
     for (const m of runtimeSrc.matchAll(/reg\.set\("([a-z0-9_]+)"/g)) {
       registerHooks.add(m[1]);

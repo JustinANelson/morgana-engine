@@ -61,7 +61,6 @@ MASK_COLOUR = 0.1   # the same, for the tight mask a pose's gear is redrawn in (
 SEARCH = (6, 12)    # how far (x, y) the slot is searched for in another frame: jumps lift it, crouches lower it
 ROW_LABEL = {"down": "front", "left": "left", "right": "right", "up": "back"}
 
-
 # Slots are data: a band of the figure's height, how far past the outline the gear may reach, and the method that
 # carries the idle gear to every other frame. "shape" moves the layer with that part of the body (headgear keeps its
 # shape); "material" follows the body's colours, since arms and legs move in every pose (see MATERIAL below). The
@@ -81,7 +80,6 @@ class SlotSpec:
     def to_json(self) -> dict:
         return {"name": self.name, "band": [self.top, self.bottom], "pad": self.pad, "method": self.method,
                 "checked": self.checked}
-
 
 # A built-in "waist" slot (0.5-0.68, material) was tried on the roguelike hero with a leather belt and dropped: the hero
 # already wears one, the model repainted the whole tunic band, and the colour transfer blotched every pose. A belt
@@ -105,7 +103,6 @@ EQUIP_TO_PAPERDOLL = {"WEAPON": "MAIN_HAND", "TOOL": "TOOL", "SHIELD": "OFF_HAND
 ITEM_TYPE_SLOTS = {"WEAPON", "SHIELD", "HELMET", "ARMOR", "BOOTS", "RING", "AMULET", "TOOL", "AMMO"}
 BAND_RANGE = (-0.25, 1.0)
 PAD_RANGE = (0, 8)
-
 
 def resolve_slot(slot: Optional[str], band=None, pad=None, method=None) -> SlotSpec:
     """The slot to draw: a built-in name (head, torso, legs, feet, back), an engine paperdoll slot (HEAD,
@@ -143,7 +140,6 @@ def resolve_slot(slot: Optional[str], band=None, pad=None, method=None) -> SlotS
     same = (top, bottom, p, m) == (base.top, base.bottom, base.pad, base.method)
     return SlotSpec(base.name, top, bottom, p, m, base.checked and same)
 
-
 def game_item(game: str, item_id: int) -> dict:
     """An item of a game's content (games/<id>/data/items/*.json) by id: its name, description, the paperdoll slot it
     is drawn in (its paperdollSlot, else its equipment slot's default, as the engine resolves it) and its
@@ -162,7 +158,6 @@ def game_item(game: str, item_id: int) -> dict:
                 "file": str(f)}
     raise ValueError(f"no item with id {item_id} in {Path(game) / 'data' / 'items'}")
 
-
 def item_phrase(item: dict) -> str:
     """A caption phrase for a game item from its name and description: "an iron helm, a sturdy keep-forged helm"."""
     name = item["name"].strip()
@@ -172,7 +167,6 @@ def item_phrase(item: dict) -> str:
     desc = item["description"].strip().rstrip(".")
     phrase = f"{'an' if words[0] in 'aeiou' else 'a'} {words}"
     return f"{phrase}, {desc[0].lower() + desc[1:]}" if desc else phrase
-
 
 def slot_mask(cell: np.ndarray, slot) -> np.ndarray:
     """Where the gear for `slot` (a SlotSpec or a built-in slot's name) may be drawn on a body cell: the slot's rows,
@@ -196,236 +190,10 @@ def slot_mask(cell: np.ndarray, slot) -> np.ndarray:
     m[max(0, r0 - pad):min(h, r1 + (pad if bottom < 1 else 0)), max(0, cols[0] - pad):min(w, cols[-1] + pad + 1)] = True
     return m
 
-
-def gear_layer(drawn: np.ndarray, body: np.ndarray, mask: np.ndarray) -> np.ndarray:
-    """The pixels inside `mask` where `drawn` differs from `body`: the gear, as a transparent layer."""
-    d = np.abs(drawn[..., :3].astype(int) - body[..., :3].astype(int)).sum(axis=2)
-    new = ops.opaque(drawn) & (~ops.opaque(body) | (d > CHANGED)) & mask
-    out = np.zeros_like(drawn)
-    out[new] = drawn[new]
-    out[new, 3] = 255
-    return out
-
-
-def find_shift(ref: np.ndarray, region: np.ndarray, cell: np.ndarray) -> tuple[int, int, float]:
-    """Where the body pixels of `ref` inside `region` are in `cell`: the (dx, dy) shift with the fewest mismatched
-    pixels, and that share."""
-    ys, xs = np.nonzero(region & ops.opaque(ref))
-    if not len(ys):
-        return 0, 0, 1.0
-    h, w = cell.shape[:2]
-    want = ref[ys, xs, :3].astype(int)
-    best = (0, 0, 1.0)
-    for dy in range(-SEARCH[1], SEARCH[1] + 1):
-        for dx in range(-SEARCH[0], SEARCH[0] + 1):
-            ty, tx = ys + dy, xs + dx
-            inside = (ty >= 0) & (ty < h) & (tx >= 0) & (tx < w)
-            bad = np.ones(len(ys), bool)
-            ty2, tx2 = ty[inside], tx[inside]
-            got = cell[ty2, tx2]
-            ok = (got[:, 3] >= 128) & (np.abs(got[:, :3].astype(int) - want[inside]).sum(axis=1) <= CHANGED)
-            bad[np.nonzero(inside)[0][ok]] = False
-            share = float(bad.mean())
-            if share < best[2] - 1e-9 or (abs(share - best[2]) < 1e-9 and abs(dx) + abs(dy) < abs(best[0]) + abs(best[1])):
-                best = (dx, dy, share)
-    return best
-
-
-def gear_colours(layer: np.ndarray, body: np.ndarray, under: Optional[set] = None,
-                 rows: Optional[tuple[int, int]] = None) -> np.ndarray:
-    """The layer's colours that the body does not have (the gear's own: a helmet's steel), [K, 3]; with `under` (the
-    clothing colours the gear lies on), also at least OWN_COLOUR from those. With `rows` (the slot's band) the body's
-    colours there do not count, only `under` does: steel greaves over brown trousers are their own colour even if a
-    knife held at the hip is steel too."""
-    cols = np.unique(layer[layer[..., 3] > 0][:, :3], axis=0)
-    if rows is not None:
-        body = body.copy()
-        body[max(0, rows[0]):rows[1]] = 0
-    have = np.unique(body[ops.opaque(body)][:, :3], axis=0)
-    if not len(cols) or not len(have):
-        return cols
-    _, d = palettes.nearest(cols, have)
-    cols = cols[d > SAME_COLOUR]
-    if under and len(cols):
-        _, d = palettes.nearest(cols, np.array(sorted(under), np.uint8))
-        cols = cols[d > OWN_COLOUR]
-    return cols
-
-
-def core_pixels(layer: np.ndarray, colours: np.ndarray, tol=SAME_COLOUR) -> int:
-    """How many of the layer's pixels have one of `colours` (or one within `tol` of it: a distance, or one per
-    colour)."""
-    px = layer[layer[..., 3] > 0][:, :3]
-    if not len(px) or not len(colours):
-        return 0
-    idx, d = palettes.nearest(px, colours)
-    limit = np.asarray(tol)[idx] if np.ndim(tol) else tol
-    return int((d <= limit).sum())
-
-
-def _key(rgb) -> tuple:
-    return int(rgb[0]), int(rgb[1]), int(rgb[2])
-
-
-def material(layer: np.ndarray, body: np.ndarray, region: np.ndarray) -> tuple[set, dict, set]:
-    """What the gear on an idle frame did to the body's colours: the covered colours, for each (colour, pixel
-    parity) and each colour alone the gear colour it most often became (parity keeps a mail or checked texture), and
-    the touched colours: the clothing the gear lies on at all (a tabard covers the chest of a tunic whose sleeves
-    stay, so the tunic is touched but not covered). Head colours and colours mostly outside the slot are in neither."""
-    total: dict = {}
-    for px in body[ops.opaque(body)]:
-        k = _key(px)
-        total[k] = total.get(k, 0) + 1
-    above: dict = {}
-    rr = np.nonzero(region.any(axis=1))[0]
-    if len(rr):
-        for px in body[:rr[0]][ops.opaque(body[:rr[0]])]:
-            k = _key(px)
-            above[k] = above.get(k, 0) + 1
-    on = region & ops.opaque(body)
-    gear = layer[..., 3] > 0
-    count: dict = {}
-    hits: dict = {}
-    votes: dict = {}
-    ys, xs = np.nonzero(on)
-    for y, x in zip(ys, xs):
-        k = _key(body[y, x])
-        count[k] = count.get(k, 0) + 1
-        if gear[y, x]:
-            hits[k] = hits.get(k, 0) + 1
-            g = _key(layer[y, x])
-            for kk in (k + ((x + y) % 2,), k):
-                votes.setdefault(kk, {})
-                votes[kk][g] = votes[kk].get(g, 0) + 1
-    clothing = {k for k, n in count.items() if n >= IN_SLOT * total[k] and above.get(k, 0) <= ABOVE * total[k]}
-    touched = {k for k in clothing if hits.get(k, 0) >= 3}
-    covered = {k for k in touched if hits[k] >= COVERED * count[k]}
-    table = {kk: max(v.items(), key=lambda it: it[1])[0] for kk, v in votes.items() if kk[:3] in covered}
-    return covered, table, touched
-
-
-def clean(layer: np.ndarray, body: np.ndarray, covered: set, own: np.ndarray) -> np.ndarray:
-    """An idle clothing layer without the re-shading the model did around the gear (the face, hair and cape edges in
-    the slot): only pixels over a covered body colour, or in one of the gear's own colours (mail sleeves over a
-    tunic whose chest stayed leather)."""
-    out = np.zeros_like(layer)
-    ys, xs = np.nonzero(layer[..., 3] > 0)
-    for y, x in zip(ys, xs):
-        keep = body[y, x, 3] >= 128 and _key(body[y, x]) in covered
-        if not keep and len(own):
-            keep = palettes.nearest(layer[y, x, :3][None], own)[1][0] <= SAME_COLOUR
-        if keep:
-            out[y, x] = layer[y, x]
-    return out
-
-
-def as_idle(target: np.ndarray, idle: np.ndarray, tol: float = NEAR_COLOUR) -> dict:
-    """Each of the target's colours -> the idle frame's colour it stands for (the nearest, within `tol`)."""
-    tc = np.unique(target[ops.opaque(target)][:, :3], axis=0)
-    ic = np.unique(idle[ops.opaque(idle)][:, :3], axis=0)
-    if not len(tc) or not len(ic):
-        return {}
-    idx, d = palettes.nearest(tc, ic)
-    return {_key(t): _key(ic[i]) for t, i, dd in zip(tc, idx, d) if dd <= tol}
-
-
-def covered_mask(target: np.ndarray, idle: np.ndarray, covered: set, rows: tuple[int, int]) -> np.ndarray:
-    """The target's pixels within `rows` that stand for a covered idle colour (the shirt in this pose), grown by 1 px."""
-    names = as_idle(target, idle, MASK_COLOUR)
-    h, w = target.shape[:2]
-    m = np.zeros((h, w), bool)
-    for y in range(max(0, rows[0]), min(h, rows[1])):
-        for x in range(w):
-            if target[y, x, 3] >= 128 and names.get(_key(target[y, x])) in covered:
-                m[y, x] = True
-    g = m.copy()
-    g[1:] |= m[:-1]
-    g[:-1] |= m[1:]
-    g[:, 1:] |= m[:, :-1]
-    g[:, :-1] |= m[:, 1:]
-    return g & ops.opaque(target)
-
-
-NEAR = 2            # px around the same place on the idle frame searched for a pixel of the same body colour
-
-
-def dress(target: np.ndarray, covered: set, table: dict, rows: tuple[int, int],
-          moved: Optional[np.ndarray] = None, idle: Optional[np.ndarray] = None,
-          idle_layer: Optional[np.ndarray] = None, base: int = 0, dx: int = 0,
-          touched: Optional[set] = None, own: Optional[np.ndarray] = None) -> np.ndarray:
-    """The gear on another frame: each pixel within `rows` whose colour stands for a covered idle colour becomes what
-    the idle frame made of it: the moved idle layer's pixel where the slot lined up, else the idle layer's pixel at the
-    same place (`base` rows lower for a jump, `dx` across for a figure that moved sideways) if the idle body had that
-    colour there or within NEAR px (the drawn pattern and its shading), else the colour table. A `touched` colour
-    the gear only partly covered (trousers under greaves that stop at the knee) takes only a nearby idle pixel in one
-    of the gear's `own` colours (the steel, not the model's re-shading of a cape or an outline). With `moved`, its
-    pixels over empty space (a pauldron) are kept too."""
-    h, w = target.shape[:2]
-    out = np.zeros_like(target)
-    r0, r1 = max(0, rows[0]), min(h, rows[1])
-    names = as_idle(target, idle) if idle is not None else {}
-    owned: set = set()
-    if touched and own is not None and len(own) and idle_layer is not None:
-        cols = np.unique(idle_layer[idle_layer[..., 3] > 0][:, :3], axis=0)
-        if len(cols):
-            owned = {_key(c) for c, d in zip(cols, palettes.nearest(cols, own)[1]) if d <= SHADE}
-    for y in range(r0, r1):
-        for x in range(w):
-            px = target[y, x]
-            if px[3] < 128:
-                if moved is not None and moved[y, x, 3] > 0:
-                    out[y, x] = moved[y, x]
-                continue
-            k = names.get(_key(px), _key(px))
-            partly = k not in covered
-            if partly and (not owned or k not in touched):
-                continue
-            if moved is not None and moved[y, x, 3] > 0:
-                out[y, x] = moved[y, x]
-                continue
-            iy, ix = y - base, x - dx
-            if idle is not None:
-                hit = None
-                for d in range(NEAR + 1):
-                    for yy in range(iy - d, iy + d + 1):
-                        for xx in range(ix - d, ix + d + 1):
-                            if max(abs(yy - iy), abs(xx - ix)) != d or not (0 <= yy < h and 0 <= xx < w):
-                                continue
-                            if idle_layer[yy, xx, 3] > 0 and _key(idle[yy, xx]) == k and \
-                                    (not partly or _key(idle_layer[yy, xx]) in owned):
-                                hit = idle_layer[yy, xx]
-                                break
-                        if hit is not None:
-                            break
-                    if hit is not None:
-                        break
-                if hit is not None:
-                    out[y, x] = hit
-                    continue
-            if partly:
-                continue
-            g = table.get(k + ((x + y) % 2,)) or table.get(k)
-            if g is not None:
-                out[y, x] = (*g, 255)
-    return out
-
-
-def region_rows_centre(cell: np.ndarray, r0: int, r1: int) -> int:
-    """The middle column of the body's pixels in rows r0..r1 (the torso's centre, ignoring a raised weapon)."""
-    rows = ops.opaque(cell)[max(0, r0):max(0, r1)]
-    xs = np.nonzero(rows.any(axis=0))[0]
-    return int(round((xs[0] + xs[-1]) / 2)) if len(xs) else cell.shape[1] // 2
-
-
-def shift(layer: np.ndarray, dx: int, dy: int) -> np.ndarray:
-    out = np.zeros_like(layer)
-    h, w = layer.shape[:2]
-    ys, xs = np.nonzero(layer[..., 3] > 0)
-    ty, tx = ys + dy, xs + dx
-    keep = (ty >= 0) & (ty < h) & (tx >= 0) & (tx < w)
-    out[ty[keep], tx[keep]] = layer[ys[keep], xs[keep]]
-    return out
-
+from .paperdoll_ops import (
+    _key, as_idle, clean, core_pixels, covered_mask, dress, find_shift,
+    gear_colours, gear_layer, material, region_rows_centre, shift,
+)
 
 def _canvas(cell: np.ndarray, left: Optional[np.ndarray] = None) -> tuple[np.ndarray, tuple[int, int]]:
     """A 64 x 64 canvas: the cell centred (alone) or in the right half beside `left`, feet 4 px above the bottom.
@@ -441,14 +209,12 @@ def _canvas(cell: np.ndarray, left: Optional[np.ndarray] = None) -> tuple[np.nda
     c[y:y + h, x:x + w] = cell
     return c, (x, y)
 
-
 def _single_caption(subject: str, look: str, style: str, item: str) -> str:
     return " ".join([f"A {subject} seen from the front, standing straight and facing the viewer, about two thirds of "
                      f"the height of the frame, wearing {item}.", look.strip(), f"The {subject} wears {item}.",
                      "The figure stands in the middle of the frame. The view is a straight front view.",
                      "The whole figure is visible with a clear margin on every side and nothing cut off.",
                      "The background is transparent.", (style or ta.DEFAULT_STYLE).strip()])
-
 
 def _draw(engine, caption, canvas, mask, xy, cell_shape, seed, kw, n):
     """n inpaintings of the canvas; returns [(drawn cell, metrics)] in the order drawn."""
@@ -461,7 +227,6 @@ def _draw(engine, caption, canvas, mask, xy, cell_shape, seed, kw, n):
         a = np.asarray(o, np.uint8)
         res.append((a[y:y + h, x:x + w].copy(), score.measure(a, transparent=True)))
     return res
-
 
 class _Job:
     """One paperdoll run: the body sheet, the slot, the captions' words and the layers drawn so far. The idle frames
@@ -586,7 +351,6 @@ class _Job:
             return None
         return target
 
-
 def _carry_shape(job: _Job, r: int, row: str):
     """Gear that keeps its shape (headgear): the idle layer moved to where that part of the body went; where it
     cannot be found (a crouch redraws the head), the gear drawn on that frame and kept only if it has most of the
@@ -614,7 +378,6 @@ def _carry_shape(job: _Job, r: int, row: str):
             job.report[row].append(f"moved {dx},{dy} (nearest; drawing failed)")
         else:
             job.report[row].append("missing")
-
 
 def _carry_material(job: _Job, r: int, row: str):
     """Gear that follows the body's colours (clothing: see the material method above)."""
@@ -678,9 +441,7 @@ def _carry_material(job: _Job, r: int, row: str):
     job.log[f"{row}_material"] = {"covered_colours": len(covered), "touched_colours": len(touched),
                                   "poses_redrawn": verifiable}
 
-
 CARRY = {"shape": _carry_shape, "material": _carry_material}
-
 
 def _load_body(body_ref, root) -> tuple[np.ndarray, dict]:
     """The body sheet and, for a turnaround run, its meta."""
@@ -692,7 +453,6 @@ def _load_body(body_ref, root) -> tuple[np.ndarray, dict]:
     if meta_src.get("kind") != "turnaround":
         raise ValueError(f"{body_ref} is not a turnaround run: pass its engine sheet PNG instead")
     return ops.load(Path(meta_src["engine_sheet"])), meta_src
-
 
 def paperdoll_run(engine, req: dict, root: Optional[Path] = None) -> dict:
     """req: name, body (a turnaround ref name/NNN or a PNG body sheet in the engine layout), slot (see resolve_slot:

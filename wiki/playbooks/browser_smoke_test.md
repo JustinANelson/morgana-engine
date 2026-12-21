@@ -3,7 +3,7 @@ type: Playbook
 title: "Browser Smoke Test"
 description: "Run and extend the headless-Chrome smoke test of the web client: what it covers, how the client describes itself to it, and how to add a step."
 tags: [playbook, quality, web, testing]
-code: ["smoke-test/run.mjs", "smoke-test/package.json"]
+code: ["smoke-test/run.mjs", "smoke-test/lib/harness.mjs", "smoke-test/package.json"]
 symbols: ["GameProbe"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-11T12:00:00Z }
 stale_after: 2027-05-10T00:00:00Z

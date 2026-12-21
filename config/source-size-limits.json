@@ -96,34 +96,6 @@
     "server-app/src/main/resources/admin/app.js": {
       "maxLines": 1683,
       "maxBytes": 70272
-    },
-    "smoke-test/run.mjs": {
-      "maxLines": 722,
-      "maxBytes": 41966
-    },
-    "tools/agent-coord/lib/store.mjs": {
-      "maxLines": 938,
-      "maxBytes": 31359
-    },
-    "tools/agent-coord/test/coord.test.mjs": {
-      "maxLines": 975,
-      "maxBytes": 39111
-    },
-    "tools/game-dev/cli.mjs": {
-      "maxLines": 892,
-      "maxBytes": 44720
-    },
-    "tools/game-dev/lib/dsp.mjs": {
-      "maxLines": 1039,
-      "maxBytes": 38494
-    },
-    "tools/game-dev/sfx-gen.mjs": {
-      "maxLines": 1297,
-      "maxBytes": 68346
-    },
-    "tools/pixel-studio/pixelstudio/paperdoll.py": {
-      "maxLines": 782,
-      "maxBytes": 44299
     }
   }
 }
