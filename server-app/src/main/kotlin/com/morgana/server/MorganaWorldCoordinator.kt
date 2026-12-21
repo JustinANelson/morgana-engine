@@ -127,6 +127,11 @@ private val MODERATION_COMMANDS = setOf("kick", "mute", "unmute", "mutes", "ban"
 private const val SCRIPT_WINDOW_PREFIX = "script:"
 
 private const val MAX_METRIC_SAMPLES = 180
+/** Applied map patches kept for undo, and the most steps one patch may have (admin API limits, not gameplay). */
+private const val MAX_MAP_PATCH_UNDO = 32
+private const val MAX_MAP_PATCH_OPS = 500
+/** Map patches use the content files' `_type` tags for both steps and tile attributes. */
+private val MAP_PATCH_JSON = kotlinx.serialization.json.Json { classDiscriminator = "_type"; ignoreUnknownKeys = false }
 
 /** Entity moves are sent to each viewer in one packet every this many ticks. */
 private const val MOVE_BATCH_TICKS = 2L
@@ -2251,6 +2256,92 @@ class MorganaWorldCoordinator(
                 com.morgana.domain.map.MapSummarizer.summarize(live, catalog, com.morgana.domain.map.MapSummaryOptions(includeAscii = ascii))
             }
         )
+    }
+
+    private class AppliedMapPatch(val id: String, val undo: com.morgana.domain.map.MapPatch, val revisions: Map<Int, Int>)
+    private val appliedMapPatches = ArrayDeque<AppliedMapPatch>()
+    private var mapPatchCounter = 0
+
+    /**
+     * Previews ([dryRun]) or applies a map patch (roadmap M7) through the same rules as any content save: the patch is applied
+     * to copies, the whole catalog is validated and the playability lint is run before and after. Nothing is saved when a step
+     * fails, a changed map has a validation error, or the patch adds a playability error. An applied patch is saved, hot-swapped
+     * to connected clients and kept (the last few) so [adminMapPatchUndo] can revert it.
+     */
+    @Synchronized
+    fun adminMapPatch(patchJson: String, dryRun: Boolean, actor: String): com.morgana.server.admin.AdminMapPatchResult {
+        val patch = try {
+            MAP_PATCH_JSON.decodeFromString(com.morgana.domain.map.MapPatch.serializer(), patchJson)
+        } catch (e: Exception) {
+            return com.morgana.server.admin.AdminMapPatchResult(false, false, dryRun, "Not a valid map patch: ${e.message?.take(200)}")
+        }
+        if (patch.ops.isEmpty()) return com.morgana.server.admin.AdminMapPatchResult(false, false, dryRun, "The patch has no steps.")
+        if (patch.ops.size > MAX_MAP_PATCH_OPS) return com.morgana.server.admin.AdminMapPatchResult(false, false, dryRun, "At most $MAX_MAP_PATCH_OPS steps per patch.")
+        return applyMapPatch(patch, dryRun, actor, recordUndo = true)
+    }
+
+    /** Reverts applied patch [undoId]; only the most recent patch can be undone, and not after its maps were edited again. */
+    @Synchronized
+    fun adminMapPatchUndo(undoId: String, dryRun: Boolean, actor: String): com.morgana.server.admin.AdminMapPatchResult {
+        val last = appliedMapPatches.lastOrNull()
+            ?: return com.morgana.server.admin.AdminMapPatchResult(false, false, dryRun, "There is no map patch to undo.")
+        if (last.id != undoId) return com.morgana.server.admin.AdminMapPatchResult(false, false, dryRun,
+            "Only the most recent patch (${last.id}) can be undone; undo patches newest first.")
+        val edited = last.revisions.filter { (id, rev) -> simulation.maps[id]?.revision != rev }.keys
+        if (edited.isNotEmpty()) return com.morgana.server.admin.AdminMapPatchResult(false, false, dryRun,
+            "Map(s) ${edited.joinToString()} changed after patch ${last.id}; undoing would lose those edits.")
+        val result = applyMapPatch(last.undo, dryRun, actor, recordUndo = false)
+        if (result.applied) appliedMapPatches.removeLast()
+        return result.copy(undoId = if (result.applied) "" else last.id)
+    }
+
+    private fun applyMapPatch(patch: com.morgana.domain.map.MapPatch, dryRun: Boolean, actor: String, recordUndo: Boolean): com.morgana.server.admin.AdminMapPatchResult {
+        val catalog = simulation.toContentCatalog()
+        val result = com.morgana.domain.map.MapPatcher.apply(catalog.maps, patch)
+        if (!result.ok) return com.morgana.server.admin.AdminMapPatchResult(false, false, dryRun, "Nothing changed: a step could not be applied.", problems = result.problems)
+        if (result.changed.isEmpty()) return com.morgana.server.admin.AdminMapPatchResult(true, false, dryRun, "The patch changes nothing.")
+        val after = catalog.copy(maps = catalog.maps + result.changed)
+        val validation = ContentValidator.validate(after, simulation.game.definition).issues
+            .filter { it.severity == com.morgana.domain.validation.IssueSeverity.ERROR && it.collection == ContentCollection.MAPS && it.id in result.changed.keys }
+            .map { "map ${it.id} ${it.pointer} [${it.code}] ${it.message}" }
+        val before = com.morgana.domain.validation.PlayabilityLint.lint(catalog).issues
+        val lintAfter = com.morgana.domain.validation.PlayabilityLint.lint(after).issues
+        fun key(i: com.morgana.domain.validation.PlayabilityIssue) = Triple(i.code, i.message, i.severity)
+        val beforeKeys = before.map(::key).toSet(); val afterKeys = lintAfter.map(::key).toSet()
+        val info = com.morgana.domain.validation.PlayabilitySeverity.INFO
+        val added = lintAfter.filter { key(it) !in beforeKeys && it.severity != info }
+        val resolved = before.filter { key(it) !in afterKeys && it.severity != info }
+        val preview = result.bounds.associate { b ->
+            val m = result.changed.getValue(b.mapId)
+            val art = com.morgana.domain.map.MapSummarizer.summarize(m, after, com.morgana.domain.map.MapSummaryOptions(includeAscii = true, maxSites = 0, maxRoutes = 0)).ascii
+            val x0 = (b.minX - 2).coerceAtLeast(0); val x1 = (b.maxX + 2).coerceAtMost(m.width - 1)
+            val y0 = (b.minY - 2).coerceAtLeast(0); val y1 = (b.maxY + 2).coerceAtMost(m.height - 1)
+            "map ${b.mapId} x $x0..$x1 y $y0..$y1" to (y0..y1).map { art[it].substring(x0, x1 + 1) }
+        }
+        val newErrors = added.count { it.severity == com.morgana.domain.validation.PlayabilitySeverity.ERROR }
+        fun out(ok: Boolean, applied: Boolean, message: String, undoId: String = "") = com.morgana.server.admin.AdminMapPatchResult(
+            ok, applied, dryRun, message, result.bounds, emptyList(), validation, added, resolved, preview, undoId)
+        if (validation.isNotEmpty() || newErrors > 0) return out(false, false,
+            "Nothing changed: the patch would leave ${validation.size} validation error(s) and $newErrors new playability error(s).")
+        if (dryRun) return out(true, false, "Preview only: ${result.changed.size} map(s) would change. Send again with dryRun=false to apply.")
+        recorder?.markGap("map patch")
+        val events = mutableListOf<com.morgana.domain.sim.WorldSimulationEvent>()
+        for ((id, m) in result.changed) {
+            val bumped = m.copy(revision = maxOf(m.revision, (simulation.maps[id]?.revision ?: 0) + 1))
+            simulation.registerMap(bumped)
+            dataStore.world.maps.save(id, bumped)
+            events += com.morgana.domain.sim.WorldSimulationEvent.MapHotSwapped(bumped)
+        }
+        dispatchEvents(events)
+        val revisions = result.changed.keys.associateWith { simulation.maps.getValue(it).revision }
+        var undoId = ""
+        if (recordUndo) {
+            undoId = "patch-${++mapPatchCounter}"
+            appliedMapPatches.addLast(AppliedMapPatch(undoId, result.undo, revisions))
+            while (appliedMapPatches.size > MAX_MAP_PATCH_UNDO) appliedMapPatches.removeFirst()
+        }
+        moderation.audit(actor, if (recordUndo) "map_patch" else "map_patch_undo", result.changed.keys.joinToString(","), patch.description.take(200))
+        return out(true, true, "Applied to ${result.changed.size} map(s).", undoId)
     }
 
     /** The playability lint (roadmap M5) over the live content, including unsaved F1 edits. */

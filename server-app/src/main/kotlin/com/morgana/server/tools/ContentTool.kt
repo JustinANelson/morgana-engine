@@ -121,6 +121,7 @@ fun main(args: Array<String>) {
         "game" -> gameCommand(resolveGameDir(), "write" in options)
         "new-game" -> newGameCommand(options["name"].orEmpty(), options["dir"], options["id"])
         "game-wiki" -> gameWikiCommand(resolveGameDir(), options["out"])
+        "map-patch" -> mapPatchCommand(resolveGameDir(), Paths.get(options["file"].orEmpty()), "apply" in options, options["undo-out"])
         "playability" -> playabilityCommand(
             if (gameOpt != null) listOf(gameOpt) else listOf(Paths.get("games")).filter { Files.isDirectory(it) }
                 .flatMap { root -> Files.list(root).use { s -> s.filter { Files.exists(it.resolve("game.json")) }.sorted().toList() } },
@@ -618,6 +619,43 @@ internal fun gameWikiCommand(gameDir: Path, out: String?): Int {
     for ((name, bytes) in pages) Files.write(target.resolve(name), bytes)
     println("Wrote ${pages.size} files for ${game.definition.name} to ${target.toAbsolutePath()}")
     println("Open ${target.resolve("index.html").toAbsolutePath()} in a browser.")
+    return 0
+}
+
+/**
+ * Offline map patch (roadmap M7): applies [patchFile] (a `MapPatch`, `_type` tags) to the game's maps, validates the result and
+ * runs the playability lint before and after. Previews unless [apply]; when applied, saves only the changed maps and writes the
+ * undo patch to [undoOut] (default: the patch file with `.undo.json`), which this same command applies to revert.
+ */
+internal fun mapPatchCommand(gameDir: Path, patchFile: Path, apply: Boolean, undoOut: String?): Int {
+    val dataDir = listOf("data", "world").map { gameDir.resolve(it) }.firstOrNull { Files.isDirectory(it) }
+        ?: run { System.err.println("No data folder in $gameDir. Pass --game <folder>."); return 2 }
+    if (!Files.isRegularFile(patchFile)) { System.err.println("Patch file '$patchFile' not found. Pass --file <patch.json>."); return 2 }
+    val patchJson = kotlinx.serialization.json.Json { classDiscriminator = "_type"; ignoreUnknownKeys = false }
+    val patch = try { patchJson.decodeFromString(com.morgana.domain.map.MapPatch.serializer(), Files.readString(patchFile)) }
+        catch (e: Exception) { System.err.println("Not a valid map patch: ${e.message}"); return 2 }
+    val catalog = ContentLoader.load(dataDir).catalog
+    val result = com.morgana.domain.map.MapPatcher.apply(catalog.maps, patch)
+    result.problems.forEach { println("  problem $it") }
+    if (!result.ok) { println("Nothing changed."); return 1 }
+    val after = catalog.copy(maps = catalog.maps + result.changed)
+    val errors = com.morgana.domain.validation.ContentValidator.validate(after, gameDefinitionFor(dataDir)).issues
+        .filter { it.severity == IssueSeverity.ERROR && it.collection == ContentCollection.MAPS && it.id in result.changed.keys }
+    val before = com.morgana.domain.validation.PlayabilityLint.lint(catalog).issues.map { it.code to it.message }.toSet()
+    val added = com.morgana.domain.validation.PlayabilityLint.lint(after).issues
+        .filter { (it.code to it.message) !in before && it.severity != com.morgana.domain.validation.PlayabilitySeverity.INFO }
+    result.bounds.forEach { println("map ${it.mapId}: ${it.changedTiles} tile(s) in x ${it.minX}..${it.maxX}, y ${it.minY}..${it.maxY}") }
+    errors.forEach { println("  ERROR   map ${it.id} ${it.pointer} [${it.code}] ${it.message}") }
+    added.forEach { println("  ${it.severity.name.padEnd(7)} new ${it.code}: ${it.message}") }
+    val blocked = errors.isNotEmpty() || added.any { it.severity == com.morgana.domain.validation.PlayabilitySeverity.ERROR }
+    if (blocked) { println("Nothing changed: fix the errors above."); return 1 }
+    if (!apply) { println("Preview only. Run again with --apply to save ${result.changed.size} map(s)."); return 0 }
+    val repo = com.morgana.persistence.WorldContentRepository(dataDir)
+    result.changed.forEach { (id, m) -> repo.maps.save(id, m.copy(revision = maxOf(m.revision, (catalog.maps[id]?.revision ?: 0) + 1))) }
+    val undoPath = Paths.get(undoOut ?: patchFile.toString().removeSuffix(".json") + ".undo.json")
+    Files.writeString(undoPath, kotlinx.serialization.json.Json { classDiscriminator = "_type"; prettyPrint = true }
+        .encodeToString(com.morgana.domain.map.MapPatch.serializer(), result.undo))
+    println("Saved ${result.changed.size} map(s). Undo with: --file $undoPath --apply")
     return 0
 }
 

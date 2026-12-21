@@ -66,6 +66,8 @@ class CoordinatorAdminBackend(private val coordinator: MorganaWorldCoordinator) 
     override fun evalLua(code: String, dryRun: Boolean, actor: String) = coordinator.adminEvalLua(code, dryRun, actor)
     override fun eventTrace(eventId: Int?, player: String?, limit: Int) = coordinator.adminEventTrace(eventId, player, limit)
     override fun playability() = coordinator.adminPlayability()
+    override fun mapPatch(patchJson: String, dryRun: Boolean, actor: String) = coordinator.adminMapPatch(patchJson, dryRun, actor)
+    override fun mapPatchUndo(undoId: String, dryRun: Boolean, actor: String) = coordinator.adminMapPatchUndo(undoId, dryRun, actor)
 
     override fun schemaGet(name: String): String? {
         val normalized = name.lowercase().removeSuffix(".schema.json").removeSuffix(".json")

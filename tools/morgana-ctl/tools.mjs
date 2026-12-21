@@ -294,6 +294,20 @@ export const TOOLS = [
     },
   },
   {
+    name: 'patch_map',
+    description: 'Preview (dryRun, the default) or apply a map patch (M7) through the content validator and playability lint. patch = {description, ops:[...]}, each op tagged with _type: paint {mapId,x,y,w,h,layer,tile:{tilesetId,srcTileX,srcTileY}}, erase {mapId,x,y,w,h,layers}, set_attribute {mapId,x,y,w,h,attribute:{_type:"blocked"|"warp"|...}}, clear_attributes, carve_path {mapId,points:[[x,y],...],width,tile?,clearBlocked}, place_npc {mapId,npcId,x,y}, remove_npc {mapId,slotIndex}, put_region {mapId,region}, remove_region {mapId,regionId}, link_warps {mapId,x,y,toMapId,toX,toY,oneWay,arriveDx,arriveDy}. Returns changed areas, validation errors, new and resolved playability issues, an ASCII preview of each changed area, and an undoId when applied.',
+    props: { patch: { type: 'object', description: 'The MapPatch: {description, ops}.' }, dryRun: bool('Preview only (default true).') },
+    required: ['patch'],
+    run: (a, api) => api.post('/api/maps/patch', { patch: a.patch, dryRun: a.dryRun !== false }),
+  },
+  {
+    name: 'undo_map_patch',
+    description: 'Undo the most recent applied map patch by its undoId (refused if its maps were edited since).',
+    props: { undoId: str('The undoId patch_map returned.'), dryRun: bool('Preview only (default false).') },
+    required: ['undoId'],
+    run: (a, api) => api.post('/api/maps/undo', { undoId: a.undoId, dryRun: a.dryRun === true }),
+  },
+  {
     name: 'playability_lint',
     description: 'Static playability check of the live content (M5): reachability from class starts, warps into walls, dead ends, quest targets with no reachable source, seams that do not line up, crowded maps and level jumps, and (severity=info) choke points. ok=false means at least one error.',
     props: { severity: str('Lowest severity to list: error, warning (default) or info.') },

@@ -76,4 +76,8 @@ interface AdminBackend {
     fun eventTrace(eventId: Int? = null, player: String? = null, limit: Int = 50): List<AdminEventTraceEntry> = emptyList()
     /** The playability lint over the live content (roadmap M5); null when the backend has no content. */
     fun playability(): com.morgana.domain.validation.PlayabilityReport? = null
+    /** Previews or applies a map patch (roadmap M7). */
+    fun mapPatch(patchJson: String, dryRun: Boolean, actor: String): AdminMapPatchResult = AdminMapPatchResult(false, false, dryRun, "Map patches are not supported.")
+    /** Reverts the most recent applied map patch [undoId]. */
+    fun mapPatchUndo(undoId: String, dryRun: Boolean, actor: String): AdminMapPatchResult = AdminMapPatchResult(false, false, dryRun, "Map patches are not supported.")
 }

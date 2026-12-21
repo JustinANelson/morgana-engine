@@ -77,6 +77,28 @@ data class AdminTicket(val ticket: String, val username: String, val expiresInSe
 @Serializable data class SetClockRequest(val day: Long? = null, val season: String? = null, val timeOfDayPermille: Int? = null)
 @Serializable data class SnapshotRequest(val name: String = "")
 @Serializable data class AdminSnapshotInfo(val name: String, val worldTick: Long, val capturedAtMs: Long)
+/** A map patch (roadmap M7) and whether only to preview it. [patch] is a [com.morgana.domain.map.MapPatch] as JSON (`_type` tags). */
+@Serializable data class MapPatchRequest(val patch: kotlinx.serialization.json.JsonElement = kotlinx.serialization.json.JsonNull, val dryRun: Boolean = true)
+@Serializable data class MapPatchUndoRequest(val undoId: String = "", val dryRun: Boolean = false)
+
+/**
+ * What a map patch did or would do: the area changed on each map, problems that stopped steps, content validation errors,
+ * playability findings the patch adds or removes, an ASCII picture of each changed area afterwards, and the id to undo it.
+ */
+@Serializable data class AdminMapPatchResult(
+    val ok: Boolean,
+    val applied: Boolean,
+    val dryRun: Boolean,
+    val message: String,
+    val changed: List<com.morgana.domain.map.MapPatchBounds> = emptyList(),
+    val problems: List<String> = emptyList(),
+    val validationErrors: List<String> = emptyList(),
+    val newIssues: List<com.morgana.domain.validation.PlayabilityIssue> = emptyList(),
+    val resolvedIssues: List<com.morgana.domain.validation.PlayabilityIssue> = emptyList(),
+    val preview: Map<String, List<String>> = emptyMap(),
+    val undoId: String = ""
+)
+
 @Serializable data class LuaEvalRequest(val code: String = "", val dryRun: Boolean = true)
 @Serializable data class AdminLuaEvalResult(
     val ok: Boolean,

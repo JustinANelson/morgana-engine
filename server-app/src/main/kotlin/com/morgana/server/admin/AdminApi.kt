@@ -87,7 +87,7 @@ class AdminApi(
             recordFailure(remote)
             return error(401, "A valid token is required.")
         }
-        if (body.length > if (path.startsWith("/api/content/") || path == "/api/game-json") MAX_CONTENT_BODY else MAX_BODY) return error(413, "Request too large.")
+        if (body.length > if (path.startsWith("/api/content/") || path == "/api/game-json" || path == "/api/maps/patch") MAX_CONTENT_BODY else MAX_BODY) return error(413, "Request too large.")
         return try {
             route(verb, path, query, body)
         } catch (_: ServerStoppedException) {
@@ -266,6 +266,14 @@ class AdminApi(
                 val player = query["player"]?.takeIf { it.isNotBlank() }?.take(MAX_NAME)
                 val limit = query["limit"]?.toIntOrNull()?.coerceIn(1, 128) ?: 50
                 ok(ListSerializer(AdminEventTraceEntry.serializer()), backend.eventTrace(eventId, player, limit))
+            }
+            "/api/maps/patch" -> needs("POST") ?: run {
+                val r = parse(MapPatchRequest.serializer(), body)
+                ok(AdminMapPatchResult.serializer(), backend.mapPatch(r.patch.toString(), r.dryRun, ACTOR))
+            }
+            "/api/maps/undo" -> needs("POST") ?: run {
+                val r = parse(MapPatchUndoRequest.serializer(), body)
+                ok(AdminMapPatchResult.serializer(), backend.mapPatchUndo(r.undoId.trim().take(MAX_NAME), r.dryRun, ACTOR))
             }
             "/api/lint/playability" -> needs("GET") ?: run {
                 val report = backend.playability() ?: return error(404, "This server has no content to lint.")

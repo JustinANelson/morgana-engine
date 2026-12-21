@@ -4,7 +4,7 @@ title: "Gradle Tasks"
 description: "Every project task a contributor or agent needs, with arguments."
 tags: [gradle, tasks]
 code: ["build.gradle.kts", "server-app/build.gradle.kts", "dev-tools/build.gradle.kts", "script-luak/build.gradle.kts"]
-symbols: ["validateContent", "validateScripts", "exportContentSchemas", "seedWorld", "replayDiff", "wikiLint", "wikiIndex", "wikiImpact", "grantOwner", "verifyThirdParty", "stressTest", "playabilityLint"]
+symbols: ["validateContent", "validateScripts", "exportContentSchemas", "seedWorld", "replayDiff", "wikiLint", "wikiIndex", "wikiImpact", "grantOwner", "verifyThirdParty", "stressTest", "playabilityLint", "mapPatch"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
@@ -25,6 +25,7 @@ stale_after: 2027-05-06T00:00:00Z
 | `:server-app:gameDefinition` | Validate `game.json` (or show the built-in Morgana Classic); `-PcontentArgs="--write"` creates `game.json` from the built-in one ([game definition](/domain/game_definition.md)) |
 | `:verifyThirdParty` | Check the vendored files in `third-party/` against `third-party/checksums.sha256` (runs before `:script-luak` compiles and in `check`) |
 | `:script-luak:test` | Smoke tests for the vendored Luak runtime (loads from `third-party/`, sandbox limits work) |
+| `:server-app:mapPatch` | Preview or apply a [map patch](/content/map_patches.md): `-PcontentArgs="--game <dir> --file patch.json [--apply]"`; writes an undo patch |
 | `:server-app:playabilityLint` | [Playability lint](/content/playability_lint.md) of every game (or `-PcontentArgs="--game <dir> [--json] [--info]"`); exit 1 on errors; part of `check` |
 | `:server-app:validateContent` | Validate `server-data/world`; `-PcontentArgs="--json"` for JSON output; exit 1 on errors |
 | `:server-app:validateScripts` | Validate all Lua scripts: `-PcontentArgs="--dir <path>"`; exit 1 on errors |
