@@ -56,14 +56,6 @@
     "client-cpp/src/main.cpp": {
       "maxLines": 15628,
       "maxBytes": 944031
-    },
-    "client-cpp/src/render/MapRenderer.cpp": {
-      "maxLines": 4705,
-      "maxBytes": 262693
-    },
-    "client-cpp/tests/core_tests.cpp": {
-      "maxLines": 3291,
-      "maxBytes": 169898
     }
   }
 }

@@ -152,6 +152,17 @@ set(MORGANA_CLIENT_SOURCES
     src/net/WebSocketClient.cpp
     src/render/FontRenderer.cpp
     src/render/MapRenderer.cpp
+    src/render/MapRendererProps.cpp
+    src/render/MapRendererTerrainFx.cpp
+    src/render/MapRendererStanding.cpp
+    src/render/MapRendererAtmosphere.cpp
+    src/render/MapRendererTilted.cpp
+    src/render/MapRendererFlat.cpp
+    src/render/MapRendererFlatGround.cpp
+    src/render/MapRendererFlatEntities.cpp
+    src/render/MapRendererFlatEntityUi.cpp
+    src/render/MapRendererFlatFx.cpp
+    src/render/MapRendererFlatLighting.cpp
     src/render/WorldFxDraw.cpp
     src/render/UiSkin.cpp
     src/main.cpp
@@ -227,6 +238,11 @@ elseif(NOT ANDROID AND NOT IOS)
     enable_testing()
     add_executable(morgana_core_tests
         tests/core_tests.cpp
+        tests/render_tests.cpp
+        tests/ui_tests.cpp
+        tests/world_state_tests.cpp
+        tests/editor_tests.cpp
+        tests/client_misc_tests.cpp
         tests/i18n_tests.cpp
     )
     target_link_libraries(morgana_core_tests PRIVATE morgana_core)

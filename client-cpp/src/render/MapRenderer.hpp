@@ -27,6 +27,10 @@ namespace morgana::render {
 /** Who a name over a character belongs to: picks its colour and how readily it gives way to others. */
 enum class NameKind : unsigned char { OTHER_PLAYER, SELF, PARTY, HOSTILE, FRIENDLY };
 
+struct FlatRenderCtx;
+struct FlatPendingName;
+struct FlatPendingOverlay;
+
 struct RenderEntity {
     std::string id;
     std::string name;
@@ -176,6 +180,17 @@ private:
         float* outCamX,
         float* outCamY
     );
+    void renderFlatGround(const FlatRenderCtx& ctx);
+    void renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int maxZ, bool includeCards);
+    void renderFlatEntityUi(
+        const FlatRenderCtx& ctx,
+        const std::vector<FlatPendingName>& names,
+        const std::vector<FlatPendingOverlay>& overlays,
+        float baseScaleX,
+        float baseScaleY
+    );
+    void renderFlatOverlayFx(const FlatRenderCtx& ctx);
+    void renderFlatLighting(const FlatRenderCtx& ctx);
 
     /**
      * Draws [texture] (a flat picture [w] x [h]) on the screen through [proj], as a mesh of strips; ground [farDepth]
