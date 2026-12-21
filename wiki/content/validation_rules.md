@@ -3,7 +3,7 @@ type: Reference
 title: "Validation Rules and Issue Codes"
 description: "Every check the content validator performs and the issue codes it emits."
 tags: [content, validation]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ContentLoader.kt"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentMapValidation.kt", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentEntityValidation.kt", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentEventValidation.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ContentLoader.kt"]
 symbols: ["missing_reference", "out_of_bounds", "non_reciprocal_neighbor", "unknown_field", "filename_mismatch", "newer_schema", "suspicious_stack", "missing_map_link"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

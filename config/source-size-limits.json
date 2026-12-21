@@ -89,29 +89,13 @@
       "maxLines": 3291,
       "maxBytes": 169898
     },
-    "core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatModule.kt": {
-      "maxLines": 971,
-      "maxBytes": 62096
-    },
-    "core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinitionValidator.kt": {
-      "maxLines": 1177,
-      "maxBytes": 87342
-    },
     "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatSystem.kt": {
       "maxLines": 2069,
       "maxBytes": 103537
     },
-    "core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt": {
-      "maxLines": 1045,
-      "maxBytes": 49160
-    },
     "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt": {
       "maxLines": 1753,
       "maxBytes": 95528
-    },
-    "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt": {
-      "maxLines": 957,
-      "maxBytes": 73393
     },
     "game-art/src/main/kotlin/com/morgana/gameart/export/LpcRpgArtExporter.kt": {
       "maxLines": 936,

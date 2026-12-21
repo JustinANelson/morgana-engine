@@ -3,7 +3,7 @@ type: Simulation System
 title: "Page Events, Dialogue, and Quests"
 description: "How event pages are chosen, which commands exist, and how quest objectives progress."
 tags: [events, quests]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/event/QuestAndEventModels.kt"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/EventQuestAndTriggers.kt", "core-domain/src/main/kotlin/com/morgana/domain/event/QuestAndEventModels.kt"]
 symbols: ["runEventSteps", "eventConditionHolds", "formatEventText", "PendingDialogue", "PendingEventWait", "PendingTextInput", "tickEventWaits", "submitTextInputImpl", "EventCondition", "selectDialogueChoiceImpl", "resolveActiveEventPageImpl", "executeEventCommandsImpl", "advanceQuestProgress", "completeQuestIfEligible", "EventPageCondition", "AUTORUN_ON_ENTER"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

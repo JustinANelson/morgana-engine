@@ -3,7 +3,7 @@ type: Simulation System
 title: "Procedural Dungeon Floors"
 description: "Seeded rooms-and-corridors floors for roguelike runs: the FloorGenerator recipe on an instanced map, how each party copy is generated, stairs, the boss and exit, validation."
 tags: [roguelike, maps, instancing, generation]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/map/FloorGenerator.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/FloorGeneration.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/InstanceSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/InstancingSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/map/FloorGenerator.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/FloorGeneration.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/InstanceSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/InstancingSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentMapValidation.kt", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentEntityValidation.kt", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentEventValidation.kt"]
 symbols: ["FloorGenerator", "FloorGeneration", "GeneratedFloor", "WeightedSpawn", "WeightedLoot", "WeightedTile", "openGeneratedFloor", "invalid_floor_generator", "next_floor_not_generated"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-11-13T12:00:00Z }
 stale_after: 2027-05-12T00:00:00Z
