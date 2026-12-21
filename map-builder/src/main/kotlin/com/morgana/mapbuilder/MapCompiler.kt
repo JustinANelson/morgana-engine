@@ -6,7 +6,6 @@ import com.morgana.domain.map.MapLayer
 import com.morgana.domain.map.MapNpcSpawnSlot
 import com.morgana.domain.map.TileAttribute
 import com.morgana.domain.map.TilePlacement
-import com.morgana.artgen.autotile.AutotileBitmask
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.random.Random

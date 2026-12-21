@@ -109,7 +109,6 @@ Morgana Engine includes automatic coordination hooks for **Antigravity (Gemini)*
 | Add or change a wire packet | `shared-protocol/.../Packets.kt`, `client-cpp/src/protocol/Packets.{hpp,cpp}` | `shared-protocol:test`, `ctest --test-dir client-cpp/build` |
 | Add a HUD widget, source, or skin | `core-domain/.../game/HudDefinition.kt`, `client-cpp/src/ui/` | `HudDefinitionTest`, `morgana_core_tests` |
 | Add a content type or schema field | `ContentValidation.kt`, `server-persistence/.../ContentLoader.kt`, `MorganaWorldCoordinator.kt` | `:server-app:exportContentSchemas`, `:server-app:validateContent` |
-| Add a procedural art generator | `artgen/.../structure/PropGenerator.kt`, `artgen/...` | `:artgen:test` |
 | Run headless web client smoke test | `smoke-test/run.mjs`, `tools/morgana-ctl/cli.mjs` | `.\gradlew.bat :server-app:run --args="--game games/blank --web --agent"` + `node smoke-test/run.mjs` |
 | Fast scoped verification | `scripts/verify.ps1` | `.\scripts\verify.ps1 -Scope changed` (or `-Scope full`) |
 | Coordinate concurrent LLMs | `tools/agent-coord/cli.mjs`, `tools/agent-coord/mcp.mjs`, `.agents/hooks.json`, `.claude/settings.json` | `node --test tools/agent-coord/test/coord.test.mjs` |

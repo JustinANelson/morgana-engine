@@ -6,46 +6,22 @@ import { checkGame } from './check.mjs';
 import { createGame, runInteractiveCreate } from './create.mjs';
 import { inspectGameAssets } from './assets.mjs';
 import { exportGame } from './export.mjs';
-import { packAtlas } from './atlas-pack.mjs';
 import { compileDialoguePath, decompileDialogue } from './dlg-compile.mjs';
 import { generateLuaTypes } from './lua-tools.mjs';
-import { optimizeGameAssets } from './png-optimize.mjs';
-import { SFX_GENRES, SFX_PRESETS, generateSfxFromSpec, listSfxPresetsByGenre, synthesizeSfxVariations, synthesizeWav } from './sfx-gen.mjs';
-import { writeAudioFile } from './lib/ogg-encode.mjs';
-import {
-  AMBIENT_PRESETS,
-  MUSIC_GENRES,
-  MUSIC_PRESETS,
-  encodePresetToMidiBuffer,
-  generateAmbientFromSpec,
-  generateMusic,
-  generateMusicFromSpec,
-  listMusicPresetsByGenre,
-  synthesizeAmbient,
-  synthesizeMusic,
-} from './music-gen.mjs';
-import { GENRE_AUDIO_PACKS, buildAudioGallery, generateAudioPack, loopifyAudioFile } from './audio-studio.mjs';
-import { ILLUSTRATE_PRESETS, generateIllustration, generateIllustrationsFromSpec, generatePortraitSet } from './illustrate.mjs';
-import { checkGameAudio } from './audio-check.mjs';
-import { importSheet } from './import-sheet.mjs';
-import { buildQaGallery } from './qa-gallery.mjs';
 import { patchMapFile } from './patch-map.mjs';
 import { applyContentBundle } from './apply-bundle.mjs';
-import { auditArt } from './art-audit.mjs';
 import { prepareSandbox } from './sandbox.mjs';
 import { handleUnifiedMcp } from './mcp.mjs';
 import { renderView } from './render-view.mjs';
 import { runEventScenario } from './scenario-test.mjs';
 import { makeApi, resolveConfig } from '../morgana-ctl/tools.mjs';
 import { startWatcher } from './watch.mjs';
-import { diffPngFiles } from './img-diff.mjs';
 import { auditEconomy } from './economy.mjs';
 import { startNetSim } from './net-sim.mjs';
 import { analyzeDependencies, buildWorldMapHtml, formatMermaidGraph } from './dep-graph.mjs';
 import { applyAutotileRules } from './autotile.mjs';
 import { importLdtkWorld } from './ldtk-import.mjs';
 import { checkI18nLocale, extractI18nStrings, writeI18nOutput } from './i18n.mjs';
-import { syncAsepriteAssets } from './aseprite-sync.mjs';
 import { inspectSaveData } from './save-inspect.mjs';
 import { launchMultiClient } from './multi-client.mjs';
 import { findOrphanAssets, findReferences } from './refs.mjs';
@@ -53,7 +29,6 @@ import { simulateBalanceCurves } from './balance-sim.mjs';
 import { buildPatchManifest, diffPatchManifests } from './patch-manifest.mjs';
 
 import { parseArgs, printUsage } from './lib/cli-usage.mjs';
-import { handleAudioCommand } from './lib/cli-audio.mjs';
 
 async function main() {
   const { positionals, flags } = parseArgs(process.argv.slice(2));
@@ -84,124 +59,6 @@ async function main() {
     return;
   }
 
-  if (await handleAudioCommand(cmd, positionals, flags)) return;
-
-  if (cmd === 'illustrate') {
-    if (flags['list-presets']) {
-      console.log('Available illustrate presets:', Object.keys(ILLUSTRATE_PRESETS).join(', '));
-      return;
-    }
-    if (typeof flags.spec === 'string') {
-      if (typeof flags.out !== 'string' || !flags.out.trim()) {
-        throw new Error('Missing --out <dir> for illustrate --spec');
-      }
-      const res = await generateIllustrationsFromSpec(flags.spec, flags.out, {
-        backend: typeof flags.backend === 'string' ? flags.backend : undefined,
-        comfyuiUrl: typeof flags['comfyui-url'] === 'string' ? flags['comfyui-url'] : undefined,
-        dryRun: Boolean(flags['dry-run']),
-        force: Boolean(flags.force),
-      });
-      console.log(`Illustrate spec -> ${res.outDir}: ${res.generated.length} generated, ${res.skipped.length} skipped`);
-      return;
-    }
-    if (typeof flags.out !== 'string' || !flags.out.trim()) {
-      throw new Error('Missing --out <file.png> for illustrate');
-    }
-    const outPath = path.resolve(flags.out);
-    if (!flags['dry-run'] && fs.existsSync(outPath) && !flags.force) {
-      console.log(`Skipped existing ${outPath} (pass --force to overwrite)`);
-      return;
-    }
-    const res = await generateIllustration({
-      preset: typeof flags.preset === 'string' ? flags.preset : 'splash',
-      prompt: typeof flags.prompt === 'string' ? flags.prompt : undefined,
-      input: typeof flags.input === 'string' ? flags.input : undefined,
-      styleRef: typeof flags['style-ref'] === 'string' ? flags['style-ref'] : undefined,
-      removeBg: Boolean(flags['remove-bg']),
-      tolerance: flags.tolerance !== undefined ? Number(flags.tolerance) : undefined,
-      pixelize: typeof flags.pixelize === 'string' ? flags.pixelize : (flags.pixelize === true ? '64x64' : undefined),
-      palette: typeof flags.palette === 'string' ? flags.palette : undefined,
-      outline: flags.outline,
-      width: flags.width !== undefined ? Number(flags.width) : undefined,
-      height: flags.height !== undefined ? Number(flags.height) : undefined,
-      backend: typeof flags.backend === 'string' ? flags.backend : 'auto',
-      comfyuiUrl: typeof flags['comfyui-url'] === 'string' ? flags['comfyui-url'] : undefined,
-      seed: flags.seed !== undefined ? Number(flags.seed) : undefined,
-      dryRun: Boolean(flags['dry-run']),
-    });
-    if (flags['dry-run']) {
-      console.log(JSON.stringify(res, null, 2));
-      return;
-    }
-    fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    fs.writeFileSync(outPath, res.png);
-    console.log(`Generated ${outPath} (${res.png.length} bytes, backend=${res.backend})`);
-    return;
-  }
-
-  if (cmd === 'portraits') {
-    if (typeof flags.out !== 'string' || !flags.out.trim()) {
-      throw new Error('Usage: portraits --name <id> --out <dir> [--prompt <text>] [--expressions a,b,c] [--style-ref <png>] [--remove-bg] [--backend ...]');
-    }
-    const exprs = typeof flags.expressions === 'string'
-      ? flags.expressions.split(',').map((s) => s.trim()).filter(Boolean)
-      : undefined;
-    const res = await generatePortraitSet({
-      name: typeof flags.name === 'string' ? flags.name : 'npc',
-      prompt: typeof flags.prompt === 'string' ? flags.prompt : undefined,
-      expressions: exprs,
-      outDir: flags.out,
-      backend: typeof flags.backend === 'string' ? flags.backend : 'auto',
-      styleRef: typeof flags['style-ref'] === 'string' ? flags['style-ref'] : undefined,
-      width: flags.width !== undefined ? Number(flags.width) : 256,
-      height: flags.height !== undefined ? Number(flags.height) : 256,
-      seed: flags.seed !== undefined ? Number(flags.seed) : 1337,
-      removeBg: Boolean(flags['remove-bg']),
-      force: Boolean(flags.force),
-      dryRun: Boolean(flags['dry-run']),
-    });
-    console.log(`Portraits -> ${res.outDir}: ${res.generated.length} generated, ${res.skipped.length} skipped`);
-    return;
-  }
-
-  if (cmd === 'import-sheet') {
-    const inputPath = positionals[1];
-    if (!inputPath || typeof flags.out !== 'string' || !flags.out.trim()) {
-      throw new Error('Usage: import-sheet <input.png> --out <out.png> [--format rpgmaker-char|lpc|tileset] [--tile-size <n>] [--force]');
-    }
-    const res = importSheet(inputPath, flags.out, {
-      format: typeof flags.format === 'string' ? flags.format : 'rpgmaker-char',
-      tileSize: flags['tile-size'] !== undefined ? Number(flags['tile-size']) : 32,
-      force: Boolean(flags.force),
-    });
-    if (res.skipped) console.log(`Skipped ${res.outPath}: ${res.reason}`);
-    else console.log(`Imported ${res.format} -> ${res.outPath} (${res.width}x${res.height}, uiHeight=${res.uiHeight})`);
-    return;
-  }
-
-  if (cmd === 'qa-gallery') {
-    const gameDir = positionals[1];
-    if (!gameDir) throw new Error('Usage: qa-gallery <game-dir> [--out build/qa-gallery.html]');
-    const outPath = typeof flags.out === 'string' ? flags.out : path.join('build', 'qa-gallery.html');
-    const res = buildQaGallery(gameDir, outPath);
-    console.log(`QA Gallery -> ${res.outPath} (${JSON.stringify(res.counts)})`);
-    return;
-  }
-
-  if (cmd === 'atlas') {
-    const inputDir = positionals[1];
-    if (!inputDir || typeof flags.out !== 'string' || !flags.out.trim()) {
-      throw new Error('Usage: atlas <input-dir> --out <basepath> [--padding <n>] [--max-width <n>] [--pot]');
-    }
-    const res = packAtlas(inputDir, flags.out, {
-      padding: flags.padding !== undefined ? Number(flags.padding) : 1,
-      maxWidth: flags['max-width'] !== undefined ? Number(flags['max-width']) : 2048,
-      powerOfTwo: Boolean(flags.pot),
-    });
-    console.log(`Packed ${res.frameCount} frame(s) into ${res.pngPath} (${res.width}x${res.height}, ${res.bytes} B) + ${res.jsonPath}`);
-    return;
-  }
-
   if (cmd === 'dialogue') {
     const inputPath = positionals[1];
     if (!inputPath || typeof flags.out !== 'string' || !flags.out.trim()) {
@@ -209,18 +66,6 @@ async function main() {
     }
     const res = compileDialoguePath(inputPath, flags.out, { force: Boolean(flags.force) });
     console.log(`Dialogue -> ${res.outDir}: ${res.compiled.length} compiled, ${res.skipped.length} skipped`);
-    return;
-  }
-
-  if (cmd === 'img-diff') {
-    const [pA, pB] = [positionals[1], positionals[2]];
-    if (!pA || !pB) throw new Error('Usage: img-diff <a.png> <b.png> [--out <diff.png>] [--threshold <n>] [--max-diff-pct <pct>] [--json]');
-    const res = diffPngFiles(pA, pB, { out: flags.out, threshold: flags.threshold });
-    if (flags.json) console.log(JSON.stringify(res, null, 2));
-    else console.log(`img-diff: ${res.diffPixels}/${res.totalPixels} pixel(s) differ (${res.mismatchPercent}%)${res.outPath ? ` -> ${res.outPath}` : ''}`);
-    if (flags['max-diff-pct'] !== undefined && res.mismatchPercent > Number(flags['max-diff-pct'])) {
-      process.exit(1);
-    }
     return;
   }
 
@@ -252,14 +97,6 @@ async function main() {
     if (!ldtkPath || typeof flags.out !== 'string') throw new Error('Usage: import-ldtk <world.ldtk> --out <maps-dir> [--first-id <n>] [--force]');
     const res = importLdtkWorld(ldtkPath, flags.out, { firstId: flags['first-id'], force: Boolean(flags.force) });
     console.log(`import-ldtk -> ${res.outDir}: ${res.imported.length} imported, ${res.skipped.length} skipped`);
-    return;
-  }
-
-  if (cmd === 'aseprite-sync') {
-    const srcDir = positionals[1];
-    if (!srcDir || typeof flags.game !== 'string') throw new Error('Usage: aseprite-sync <src-dir> --game <game-dir> [--aseprite <exe>] [--sub <sprites|icons|tilesets>] [--dry-run]');
-    const res = syncAsepriteAssets(srcDir, flags.game, { aseprite: flags.aseprite, sub: flags.sub, dryRun: Boolean(flags['dry-run']) });
-    console.log(`aseprite-sync: ${res.jobs.length} source file(s), ${res.exported.length} exported${res.dryRun ? ' (dry-run)' : ''}`);
     return;
   }
 
@@ -378,7 +215,6 @@ async function main() {
       token: typeof flags.token === 'string' ? flags.token : undefined,
       dataDir: typeof flags.data === 'string' ? flags.data : undefined,
       dialoguesDir: typeof flags.dialogues === 'string' ? flags.dialogues : undefined,
-      sfxSpec: typeof flags['sfx-spec'] === 'string' ? flags['sfx-spec'] : undefined,
     });
     console.log(`Watching ${gameDir} (Ctrl+C to stop)...`);
     await new Promise(() => {});
@@ -456,19 +292,6 @@ async function main() {
   }
 
   if (cmd === 'assets') {
-    if (flags.optimize) {
-      const optRes = optimizeGameAssets(gameDir, { dryRun: Boolean(flags['dry-run']) });
-      if (flags.json) {
-        console.log(JSON.stringify(optRes, null, 2));
-      } else {
-        const tag = optRes.dryRun ? ' (dry-run)' : '';
-        console.log(`PNG optimize${tag} (${optRes.gameDir}): ${optRes.filesOptimized}/${optRes.filesScanned} file(s) shrunk, saved ${optRes.bytesSaved} byte(s)`);
-        for (const d of optRes.details) {
-          console.log(`  ${d.file}: ${d.originalBytes} -> ${d.optimizedBytes} (-${d.bytesSaved} B)`);
-        }
-      }
-      return;
-    }
     const res = inspectGameAssets(gameDir, {
       writeUiHeights: Boolean(flags['write-ui-heights']),
       sheet: typeof flags.sheet === 'string' ? flags.sheet : undefined,
@@ -498,13 +321,6 @@ async function main() {
     if (typeof flags.bundle !== 'string') throw new Error('Usage: apply-bundle <game-dir> --bundle <bundle.json> [--dry-run]');
     const bundle = JSON.parse(fs.readFileSync(path.resolve(flags.bundle), 'utf8'));
     const res = applyContentBundle(gDir, bundle, { dryRun: Boolean(flags['dry-run']) });
-    console.log(JSON.stringify(res, null, 2));
-    if (!res.ok) process.exit(1);
-    return;
-  }
-
-  if (cmd === 'art-audit') {
-    const res = auditArt(positionals[1] || gameDir);
     console.log(JSON.stringify(res, null, 2));
     if (!res.ok) process.exit(1);
     return;
@@ -546,14 +362,6 @@ async function main() {
     const res = await runEventScenario(fsData, api);
     console.log(JSON.stringify(res, null, 2));
     if (!res.ok) process.exit(1);
-    return;
-  }
-
-  if (cmd === 'pixel') {
-    // Local RD Flow 64 pixel art (tools/pixel-studio): every argument after `pixel` goes to the studio unchanged.
-    const { runStudio } = await import('./pixel-studio.mjs');
-    const rest = process.argv.slice(process.argv.indexOf('pixel') + 1);
-    console.log(JSON.stringify(runStudio(rest), null, 2));
     return;
   }
 

@@ -7,7 +7,7 @@
 - **Deterministic 20 TPS Core (`:core-domain`)**: Pure Kotlin simulation covering grid & sub-tile movement, a seamless world of placed maps (monsters chase across borders), realtime & action combat (combos, hitboxes, dodge i-frames, piercing projectiles, ground-targeted AoEs, weapon-type skill kits), procedural dungeon floors, instanced co-op runs, random loot affixes, sockets and gems, deterministic `+` composition, gathering with sweet-spot timing, boons, skill trees, parties, guilds, trading, and page-based quests/events.
 - **Native client (`client-cpp/`)**: skinned HUD, 2D lighting and weather, particles, gamepads with rumble and glyphs, touch, colorblind palette, asset streaming with SHA-256 caching, and the `F1` live editor (Dear ImGui): maps, tilesets, lights, map and common events, and content and rules forms, all saved through the server's validation.
 - **Data First, Git-Friendly (`:server-persistence`)**: Every content definition is a schema-validated JSON file on disk (optional SQLite for player data), editable equally via `F1`, a text editor, Tiled, map recipes (`:map-builder`), or scripts through one validation & hot-reload pipeline.
-- **Art tools (`:artgen`, `:game-art`)**: procedural tilesets, autotiles, props and paper-doll characters in a hand-pixelled style.
+- **Data-driven assets**: games ship plain PNG/OGG/WAV files under `assets/` (validated by `:server-app:validateArt`). Procedural pixel art, music, SFX, and asset packs are generated externally by the standalone **AssetForge** toolkit.
 
 ## Quickstart
 

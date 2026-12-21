@@ -18,7 +18,7 @@ class EngineBoundaryTest {
     private val repoRoot: Path = Paths.get("..").toAbsolutePath().normalize()
 
     private val engineModules = listOf(
-        "core-domain", "shared-protocol", "server-persistence", "server-app", "artgen", "map-builder",
+        "core-domain", "shared-protocol", "server-persistence", "server-app", "map-builder",
         "script-luak", "plugin-example"
     )
 
@@ -107,18 +107,21 @@ class EngineBoundaryTest {
     @Test
     fun `no module below the clients depends on a client module`() {
         val client = Regex("""^import com\.morgana\.(client|server)\.""")
-        val offenders = mainSources(listOf("core-domain", "shared-protocol", "server-persistence", "artgen", "script-luak")).flatMap { (file, lines) ->
+        val offenders = mainSources(listOf("core-domain", "shared-protocol", "server-persistence", "script-luak")).flatMap { (file, lines) ->
             lines.filter { client.containsMatchIn(it) }.map { "$file: $it" }
         }
         assertTrue(offenders.isEmpty(), "Lower layers import client or server code:\n" + offenders.joinToString("\n"))
     }
 
     @Test
-    fun `no engine module depends on the game art tooling`() {
+    fun `no engine module depends on external asset tooling`() {
         val offenders = engineModules.filter { module ->
             val build = repoRoot.resolve(module).resolve("build.gradle.kts")
-            Files.isRegularFile(build) && Files.readString(build).contains(":game-art")
+            if (!Files.isRegularFile(build)) false else {
+                val text = Files.readString(build)
+                text.contains(":game-art") || text.contains(":artgen")
+            }
         }
-        assertTrue(offenders.isEmpty(), "Engine modules depend on :game-art (game tooling): $offenders")
+        assertTrue(offenders.isEmpty(), "Engine modules depend on removed asset tooling (:artgen / :game-art): $offenders")
     }
 }

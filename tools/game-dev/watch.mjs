@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkGame } from './check.mjs';
 import { compileDialoguePath } from './dlg-compile.mjs';
-import { generateSfxFromSpec } from './sfx-gen.mjs';
 
 function resolveAdminToken(opts) {
   if (opts.token) return opts.token;
@@ -20,18 +19,12 @@ function resolveAdminToken(opts) {
  */
 export async function runWatchPass(gameDir, opts = {}) {
   const absGame = path.resolve(gameDir);
-  const compiled = { dialogues: [], sfx: [] };
+  const compiled = { dialogues: [] };
 
   if (opts.dialoguesDir && fs.existsSync(opts.dialoguesDir)) {
     const eventsOut = path.join(absGame, 'data', 'events');
     const res = compileDialoguePath(opts.dialoguesDir, eventsOut, { force: Boolean(opts.force) });
     compiled.dialogues = res.compiled;
-  }
-
-  if (opts.sfxSpec && fs.existsSync(opts.sfxSpec)) {
-    const sfxOut = path.join(absGame, 'assets', 'audio', 'sfx');
-    const res = generateSfxFromSpec(opts.sfxSpec, sfxOut, { force: Boolean(opts.force) });
-    compiled.sfx = res.generated;
   }
 
   const check = checkGame(absGame);
@@ -59,7 +52,7 @@ export async function runWatchPass(gameDir, opts = {}) {
 }
 
 /**
- * Watches `gameDir` (data, scripts, game.json) and optional dialogues/sfx-spec,
+ * Watches `gameDir` (data, scripts, game.json) and optional dialogues,
  * running `runWatchPass` on debounced file changes.
  */
 export function startWatcher(gameDir, opts = {}) {
@@ -71,7 +64,6 @@ export function startWatcher(gameDir, opts = {}) {
     path.join(absGame, 'game.json'),
   ];
   if (opts.dialoguesDir) targets.push(path.resolve(opts.dialoguesDir));
-  if (opts.sfxSpec) targets.push(path.resolve(opts.sfxSpec));
 
   let timer = null;
   let running = false;

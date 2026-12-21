@@ -11,7 +11,7 @@ stale_after: 2027-05-21T00:00:00Z
 
 # Module: `:map-builder`
 
-A recipe is one way to make a map; the `F1` editors and hand-written JSON are the others, and all of them go through the same validation. `:map-builder` depends on `:core-domain`, `:server-persistence` and `:artgen`; no engine module depends on it.
+A recipe is one way to make a map; the `F1` editors and hand-written JSON are the others, and all of them go through the same validation. `:map-builder` depends on `:core-domain` and `:server-persistence` (with its own `AutotileBitmask`); no engine module depends on it.
 
 ## Recipe format
 A recipe (`MapRecipe`) names the map (`id`, size up to 256 x 256, `moral`, `bgm`, `neighbors`, `seed`, and `instanced` with `instanceOwner` `PARTY` or `GUILD` for a dungeon, raid or guild hall), a `base` terrain, the `terrains` and an ordered list of `ops` (`"op": "..."`):

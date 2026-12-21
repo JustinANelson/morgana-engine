@@ -26,8 +26,6 @@ include(
     ":shared-protocol",
     ":server-persistence",
     ":server-app",
-    ":artgen",
-    ":game-art",
     ":game-tests",
     ":map-builder",
     ":script-luak",

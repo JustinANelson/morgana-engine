@@ -20,38 +20,5 @@
     "third-party/",
     "games/"
   ],
-  "baseline": {
-    "artgen/src/main/kotlin/com/morgana/artgen/cli/ArtGenCli.kt": {
-      "maxLines": 804,
-      "maxBytes": 53672
-    },
-    "artgen/src/main/kotlin/com/morgana/artgen/material/MaterialTileGenerator.kt": {
-      "maxLines": 1220,
-      "maxBytes": 60608
-    },
-    "artgen/src/main/kotlin/com/morgana/artgen/sprite/LpcPaperDollRenderer.kt": {
-      "maxLines": 2029,
-      "maxBytes": 92293
-    },
-    "artgen/src/main/kotlin/com/morgana/artgen/sprite/PaperDollSpriteGenerator.kt": {
-      "maxLines": 2666,
-      "maxBytes": 130652
-    },
-    "artgen/src/main/kotlin/com/morgana/artgen/sprite/PaperDollUniversal.kt": {
-      "maxLines": 806,
-      "maxBytes": 29637
-    },
-    "artgen/src/main/kotlin/com/morgana/artgen/sprite/hero/HeroRenderer.kt": {
-      "maxLines": 829,
-      "maxBytes": 45181
-    },
-    "artgen/src/main/kotlin/com/morgana/artgen/structure/DungeonTilesetGenerator.kt": {
-      "maxLines": 1323,
-      "maxBytes": 61784
-    },
-    "artgen/src/main/kotlin/com/morgana/artgen/structure/PropGenerator.kt": {
-      "maxLines": 3109,
-      "maxBytes": 130562
-    }
-  }
+  "baseline": {}
 }

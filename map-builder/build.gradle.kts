@@ -15,7 +15,6 @@ application {
 dependencies {
     implementation(project(":core-domain"))
     implementation(project(":server-persistence"))
-    implementation(project(":artgen"))
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:$serializationVersion")
 
     testImplementation("org.junit.jupiter:junit-jupiter:$junitVersion")

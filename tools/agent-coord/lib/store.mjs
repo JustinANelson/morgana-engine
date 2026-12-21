@@ -22,8 +22,6 @@ export const ENGINE_COMMIT_PREFIXES = [
   ...ENGINE_CODE_PREFIXES,
   'dev-tools/',
   'map-builder/',
-  'artgen/',
-  'game-art/',
   'game-tests/',
   'scripts/',
   'wiki/',

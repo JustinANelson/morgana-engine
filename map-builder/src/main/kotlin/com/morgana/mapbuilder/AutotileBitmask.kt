@@ -1,4 +1,4 @@
-package com.morgana.artgen.autotile
+package com.morgana.mapbuilder
 
 /**
  * Supported autotiling bitmask layouts for 2D tilemaps.

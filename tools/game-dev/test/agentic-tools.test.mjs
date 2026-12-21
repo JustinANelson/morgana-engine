@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { patchMapFile } from '../patch-map.mjs';
 import { applyContentBundle } from '../apply-bundle.mjs';
-import { auditArt } from '../art-audit.mjs';
 import { prepareSandbox } from '../sandbox.mjs';
 import { handleUnifiedMcp } from '../mcp.mjs';
 
@@ -77,17 +76,10 @@ test('applyContentBundle allocates symbolic IDs, resolves refs, and rolls back o
   }
 });
 
-test('auditArt detects missing surface footstep audio and sandbox dry-run isolates copy', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-art-'));
+test('sandbox dry-run isolates copy', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-sandbox-'));
   try {
-    fs.mkdirSync(path.join(tmp, 'data', 'tilesets'), { recursive: true });
     fs.writeFileSync(path.join(tmp, 'game.json'), JSON.stringify({ id: 't', name: 'T' }));
-    fs.writeFileSync(path.join(tmp, 'art-bible.json'), JSON.stringify({ tileSize: 32, palette: ['#4a7c59', '#f4ead5'] }));
-    fs.writeFileSync(path.join(tmp, 'data', 'tilesets', 'tileset_001.json'), JSON.stringify({ properties: { '0,0': { tags: ['grass'] } } }));
-
-    const audit = auditArt(tmp);
-    assert.equal(audit.hasArtBible, true);
-    assert.ok(audit.warnings.some((w) => w.code === 'MISSING_SURFACE_AUDIO' && w.tag === 'grass'));
 
     const sb = await prepareSandbox(tmp, { dryRun: true });
     assert.equal(sb.dryRun, true);
@@ -104,7 +96,6 @@ test('unified morgana-dev MCP exposes both offline and live tools', async () => 
   const names = new Set(list.result.tools.map((t) => t.name));
   assert.ok(names.has('patch_map'));
   assert.ok(names.has('apply_bundle'));
-  assert.ok(names.has('art_audit'));
   assert.ok(names.has('fuzz_game'));
   assert.ok(names.has('create_snapshot'));
   assert.ok(names.has('bot_observe'));

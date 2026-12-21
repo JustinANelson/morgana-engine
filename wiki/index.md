@@ -12,8 +12,6 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 
 ## Architecture
 
-* [Module: artgen](/architecture/artgen.md) - Creator tool: engine-free pixel-art generator (themed tiles, autotiles, props, structures, paper-doll characters and monsters, JSON tileset specs) with a command-line tool; only the starter tileset is used at runtime.
-* [Audio Studio: Multi-Genre SFX, Music & Ambient Pipeline](/architecture/audio_studio.md) - Offline deterministic DSP synthesis, Lyria 4 Interactions API & FluidSynth SF2 backends, genre audio packs, seamless loopification, QA gallery, and runtime audio upgrades.
 * [Build and Toolchain Versions](/architecture/build_toolchain.md) - Pinned versions of Gradle, Kotlin, JDK, and every major library.
 * [Module: client-android](/architecture/client_android.md) - The Android launcher with LibGDX natives packaging and emulator loopback defaults.
 * [Module: client-core](/architecture/client_core.md) - The platform-independent LibGDX client: state, renderer, HUD, F1 editor, networking, assets, audio.
@@ -22,10 +20,8 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Module: client-web](/architecture/client_web.md) - The browser client: client-core compiled to JavaScript by gdx-teavm, talking to the server over WebSocket.
 * [Module: core-domain](/architecture/core_domain.md) - The pure Kotlin rules engine: models, the 20 TPS simulation, and content validation.
 * [Module: dev-tools](/architecture/dev_tools.md) - Repository tooling that keeps the wiki healthy: lint, index generation, and change-impact lookup.
-* [Module: game-art](/architecture/game_art.md) - Tooling, not engine: the shared 32 x 48 sprite kit, the public games' art exporters and the command line, on top of the generic :artgen generators.
 * [Module: map-builder](/architecture/map_builder.md) - Tooling, not engine: compiles map recipes (JSON terrain, paths, walls, props, warps and enemy camps) into map documents using the tile index a tileset export wrote.
 * [Module Graph and Dependency Rules](/architecture/module_graph.md) - The Gradle module layout, who may depend on whom, and why the boundaries exist.
-* [Tool: Pixel Studio (local RD Flow 64 + Aseprite)](/architecture/pixel_studio.md) - Creator tool that draws, edits, scores and finishes 64 x 64 pixel art locally with RD Flow 64 and Aseprite, driven by agents through pixel_* MCP tools.
 * [Module: server-app](/architecture/server_app.md) - The dedicated authoritative server: Netty transport, coordinator, tick loop, owner policy, hot reload, and CLI tools.
 * [Module: server-persistence](/architecture/server_persistence.md) - JSON document collections, repositories, content loader, schema exporter, Tiled converter, and the game scaffolder.
 * [Module: shared-protocol](/architecture/shared_protocol.md) - Client/server packet definitions and the JSON/CBOR codec.

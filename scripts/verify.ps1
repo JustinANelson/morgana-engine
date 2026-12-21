@@ -79,8 +79,6 @@ try {
                 "server-persistence",
                 "server-app",
                 "map-builder",
-                "artgen",
-                "game-art",
                 "game-tests",
                 "dev-tools",
                 "plugin-example",
