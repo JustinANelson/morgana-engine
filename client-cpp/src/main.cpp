@@ -10159,6 +10159,7 @@ struct AppContext {
             hudUnitFrameExtra = 0.0f;
             if (!game.hud.empty()) {
                 const auto hudState = customHudState();
+                const auto dpadHudBtns = (gamepadActive && !touchControlsVisible) ? visibleKeyboundHudButtons() : std::vector<int>{};
                 // `unit_frame` panels hang under the status frame; the party frames and quest tracker move down for them.
                 const ui::HudUnitFrameSpot frameSpot{
                     touchControlsVisible ? hudLeft : 10.0f,
@@ -10294,8 +10295,21 @@ struct AppContext {
                                 drawScaledDebugText(renderer, br.x + br.w - 4.0f - static_cast<float>(badge.size()) * 7.0f, br.y + 2.0f, 0.85f, badge);
                             }
                             if (!b.key.empty() && !touchControlsVisible) {
-                                SDL_SetRenderDrawColor(renderer, 170, 185, 210, 255);
-                                drawScaledDebugText(renderer, br.x + 3.0f, br.y + 2.0f, 0.75f, b.key);
+                                std::string keyLbl = b.key;
+                                bool isDpadReady = false;
+                                if (gamepadActive) {
+                                    static constexpr const char* kDpadTags[4] = {"D-U", "D-R", "D-D", "D-L"};
+                                    for (std::size_t di = 0; di < dpadHudBtns.size() && di < 4; ++di) {
+                                        if (dpadHudBtns[di] == w.index) {
+                                            keyLbl = kDpadTags[di];
+                                            isDpadReady = w.enabled && !b.enableWhen.empty();
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (isDpadReady) SDL_SetRenderDrawColor(renderer, 255, 232, 128, 255);
+                                else SDL_SetRenderDrawColor(renderer, 170, 185, 210, 255);
+                                drawScaledDebugText(renderer, br.x + 3.0f, br.y + 2.0f, 0.75f, keyLbl);
                             }
                             if ((!touchControlsVisible || longPressTipReady) && pointInRect(tipAnchorX, tipAnchorY, br)) {
                                 hoverTip.active = true;
@@ -13741,6 +13755,7 @@ struct AppContext {
                     const char* backLbl = core::GamepadMapping::buttonLabel(core::GamepadButton::BACK, fam);
                     const char* zmLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::ZOOM), fam);
                     std::string promptStr;
+                    bool hasReadyDpadAction = false;
                     if (rtHeld) {
                         const auto* wset = activeWeaponSet();
                         auto skName = [&](int slotIdx) -> std::string {
@@ -13761,7 +13776,23 @@ struct AppContext {
                             gl.east + ": " + skName(2) + "   " +
                             gl.south + ": " + skName(3);
                     } else {
-                        promptStr = std::string(atkLbl) + ": Atk   " +
+                        const auto hudBtns = visibleKeyboundHudButtons();
+                        if (!hudBtns.empty()) {
+                            const auto stNow = customHudState();
+                            static constexpr const char* kDpadNames[4] = {"D-Up", "D-Rt", "D-Dn", "D-Lt"};
+                            std::string readyPrefix;
+                            for (std::size_t hi = 0; hi < hudBtns.size() && hi < 4; ++hi) {
+                                const auto& hb = game.hud.buttons[static_cast<std::size_t>(hudBtns[hi])];
+                                if (!hb.enableWhen.empty() && ui::conditionHolds(hb.enableWhen, stNow)) {
+                                    readyPrefix += std::string("[") + kDpadNames[hi] + ": " + hb.label + "!]  ";
+                                    hasReadyDpadAction = true;
+                                }
+                            }
+                            if (hasReadyDpadAction) {
+                                promptStr = readyPrefix;
+                            }
+                        }
+                        promptStr += std::string(atkLbl) + ": Atk   " +
                             useLbl + ": Use   " +
                             dgLbl + ": Dodge   " +
                             potLbl + ": Pot   " +
@@ -13774,8 +13805,8 @@ struct AppContext {
                         (gUiFont && gUiFont->isLoaded() ? gUiFont->measureWidth(promptStr, 1.0f) : static_cast<float>(promptStr.size()) * 8.0f) + 28.0f);
                     const float px = (static_cast<float>(sw) - pw) * 0.5f;
                     const float py = static_cast<float>(sh) - (tvSafeArea ? 56.0f : 38.0f);
-                    render::ui::drawFantasyPanel(renderer, SDL_FRect{px, py, pw, 24.0f}, 12, 16, 26, 220, false);
-                    SDL_SetRenderDrawColor(renderer, rtHeld ? 255 : 220, rtHeld ? 225 : 235, rtHeld ? 135 : 250, 255);
+                    render::ui::drawFantasyPanel(renderer, SDL_FRect{px, py, pw, 24.0f}, hasReadyDpadAction ? 42 : 12, hasReadyDpadAction ? 34 : 16, hasReadyDpadAction ? 14 : 26, 228, false);
+                    SDL_SetRenderDrawColor(renderer, (rtHeld || hasReadyDpadAction) ? 255 : 220, (rtHeld || hasReadyDpadAction) ? 225 : 235, (rtHeld || hasReadyDpadAction) ? 135 : 250, 255);
                     drawScaledDebugText(renderer, px + 14.0f, py + 7.0f, 1.0f, promptStr);
 
                     // Simplified Standard Action RPG Controls Guide (toggle with Back / View or Start -> Control Hints)
