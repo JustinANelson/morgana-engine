@@ -30,6 +30,8 @@ coverage/
 hs_err_pid*.log
 # The admin panel token (see wiki/server/admin_panel.md) is a secret wherever the data folder is.
 admin-token.txt
+# Undo records of applied content bundles (tools/game-dev/apply-bundle.mjs).
+.bundle-undo/
 
 # IDE, Kotlin daemon, and OS files
 .kotlin/

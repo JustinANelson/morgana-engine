@@ -295,6 +295,8 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
         is ScriptEffect.AddFriendship -> addFriendship(effect.playerId, effect.npcId, effect.delta, out)
         is ScriptEffect.SetWorldFlag -> setWorldFlag(effect.id, effect.on, out)
         is ScriptEffect.OpenShop -> if (players.containsKey(effect.playerId) && shops.containsKey(effect.shopId)) openShopFor(effect.playerId, effect.shopId, out)
+        is ScriptEffect.RunEventCommands -> if (players.containsKey(effect.playerId) && effect.commands.isNotEmpty())
+            runEventSteps(effect.playerId, SCRIPT_EVENT_ID, listOf(effect.commands), out, effect.commands)
         is ScriptEffect.PlaySound -> {
             val mapId = players[effect.playerId]?.position?.mapId ?: 0
             out.add(WorldSimulationEvent.SoundPlayed(effect.playerId, mapId, effect.soundId))
@@ -424,3 +426,6 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
     }
     return out
 }
+
+/** The event id event commands run from Lua (`world.run_command`) are run under: no event of a game has id 0. */
+internal const val SCRIPT_EVENT_ID = 0

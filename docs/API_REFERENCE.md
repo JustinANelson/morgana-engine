@@ -44,6 +44,7 @@ When `capabilities` is specified in `game.json`, any script that attempts an ung
 | `"vital"` | `ConsumeVital` |
 | `"state"` | `SetState`, `ScheduleOnce`, `CancelSchedule`, `PlaceObject`, `RemoveObject`, `DamageObject`, `HealObject`, `SetObjectData`, `DespawnNpcs`, `ResetMap` |
 | `"tiles"` | `SetTileLayer`, `SetTileAttribute`, `RestoreTile` (`world.set_tile`, `set_tile_attribute`, `restore_tile`) |
+| `"events"` | `RunEventCommands` (`world.run_command` and the event-command shorthands below); an event command can give items, warp and start quests, so a game that lists capabilities grants this one on purpose |
 
 ---
 
@@ -454,6 +455,8 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.npc_schedule` | `(npcId)` | A query: where an NPC of `game.json` `npcSchedules` is heading and where its one copy stands, `{ npc_id, at, stop_map_id, stop_x, stop_y, instance_id, map_id, x, y }` (the last four absent while it is not in the world), or `nil` when it keeps no routine today. |
 | `world.flag` | `(flagId)` | A query: whether the world flag declared in `game.json` `worldFlags` is set (`true`/`false`), or `nil` for an id that is not declared. A flag is the world switch of the same id. |
 | `world.set_flag` | `(flagId, [on])` | Sets (`on` true or left out) or clears a declared world flag; the map areas waiting for it open or close for everyone at once ([world flags](../wiki/systems/world_flags.md)). Needs the `state` capability. |
+| `world.run_command` | `(playerId, command)` | Runs an event command, or a list of them, for a player exactly as an event would (roadmap E11). `command` is a table in the event-file JSON shape: `{ _type = "start_quest", questId = 3 }`, `{ _type = "dialogue", speakerName = "Ann", text = "Hi", choices = { { label = "Yes", commands = { ... } } } }`. Dialogue and text input pause and continue as in an event; an invalid command is a script error. Needs the `events` capability. |
+| `world.show_dialogue`, `set_switch`, `add_variable`, `start_quest`, `complete_quest`, `open_bank`, `open_crafting`, `rebirth`, `guild_donate`, `guild_contributions`, `promote`, `repair_gear`, `respec_attributes`, `change_class`, `arena_queue`, `teach_spell`, `run_common_event`, `show_picture`, `move_npc`, `text_input`, `show_message`, `wait_ticks` | `(playerId, ...)` | Shorthands for `world.run_command` with one command; the arguments after the player id are the command's fields in order (for example `world.start_quest(p, questId)`, `world.show_dialogue(p, speaker, text, portraitId, choices)`, `world.change_class(p, classId, currencyItemId, cost)`). `EventLuaParityTest` keeps every event command reachable from Lua. Needs the `events` capability. |
 | `world.play_sound` | `(playerId, soundId)` | Plays a sound effect by id (`assets/sounds/<soundId>.ogg` or numbered variations `_1.._8`) for one player. Needs the `message` capability. |
 | `world.play_music` | `(playerId, trackId, [fadeMs])` | Crossfades background music for one player (`""` restores the map/region default; `fadeMs` 0..10000, default 1200). Needs the `message` capability. |
 | `world.play_ambient` | `(playerId, trackId, [fadeMs])` | Crossfades looping ambient audio for one player (`""` restores the map/region/weather default; `fadeMs` 0..10000, default 1200). Needs the `message` capability. |

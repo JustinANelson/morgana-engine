@@ -311,6 +311,13 @@ sealed interface ScriptEffect {
     @Serializable
     data class SetWorldFlag(val id: String, val on: Boolean) : ScriptEffect
 
+    /**
+     * Runs event [commands] for [playerId] as if an event had them (roadmap E11: every event command has a Lua call). Dialogue
+     * and text input pause and continue as in an event; control steps (`if`, labels, loops) work inside the list.
+     */
+    @Serializable
+    data class RunEventCommands(val playerId: String, val commands: List<com.morgana.domain.event.EventCommand>) : ScriptEffect
+
     /** Opens shop [shopId] for [playerId], as talking to its shopkeeper does. */
     @Serializable
     data class OpenShop(val playerId: String, val shopId: Int) : ScriptEffect

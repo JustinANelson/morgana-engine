@@ -5,7 +5,7 @@ import readline from 'node:readline';
 import { generateGameIndex } from './index.mjs';
 import { checkGame } from './check.mjs';
 import { patchMapFile } from './patch-map.mjs';
-import { applyContentBundle } from './apply-bundle.mjs';
+import { applyContentBundle, applyBundleAndTest, undoContentBundle } from './apply-bundle.mjs';
 import { auditArt } from './art-audit.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -16,7 +16,7 @@ import { synthesizeSfxVariations, synthesizeWav } from './sfx-gen.mjs';
 import { writeAudioFile } from './lib/ogg-encode.mjs';
 import { buildQaGallery } from './qa-gallery.mjs';
 import { renderView } from './render-view.mjs';
-import { runEventScenario } from './scenario-test.mjs';
+import { runEventScenario, runGameScenarios } from './scenario-test.mjs';
 import { TOOLS as LIVE_TOOLS, inputSchema as liveInputSchema, makeApi, resolveConfig, runTool as runLiveTool } from '../morgana-ctl/tools.mjs';
 import { analyzeGameReachability } from '../morgana-ctl/fuzz-playtest.mjs';
 import { PIXEL_TOOLS } from './pixel-studio.mjs';
@@ -44,9 +44,17 @@ const OFFLINE_TOOLS = [
   },
   {
     name: 'apply_bundle',
-    description: 'Transactionally apply a multi-file content bundle with symbolic "$item:slug" ID allocation and automatic rollback on failure.',
-    inputSchema: { type: 'object', properties: { gameDir: { type: 'string' }, bundle: { type: 'object' }, dryRun: { type: 'boolean' } }, required: ['gameDir', 'bundle'] },
-    run: async (a) => applyContentBundle(a.gameDir, a.bundle, { dryRun: Boolean(a.dryRun) }),
+    description: 'Transactionally apply a content bundle (maps, classes, items, npcs, events, common_events, quests, shops, recipes, spells, resources, animations, and tests: {slug: scenario}) with symbolic "$item:slug" ids, rollback when the game check fails, and an undo record (undoPath). With runTests the live server reloads and runs every bundled scenario test; any failure rolls the bundle back.',
+    inputSchema: { type: 'object', properties: { gameDir: { type: 'string' }, bundle: { type: 'object' }, dryRun: { type: 'boolean' }, runTests: { type: 'boolean' }, undoOut: { type: 'string' } }, required: ['gameDir', 'bundle'] },
+    run: async (a, api) => (a.runTests && !a.dryRun
+      ? applyBundleAndTest(a.gameDir, a.bundle, api, runEventScenario, { undoOut: a.undoOut || null })
+      : applyContentBundle(a.gameDir, a.bundle, { dryRun: Boolean(a.dryRun), undoOut: a.undoOut || null })),
+  },
+  {
+    name: 'undo_bundle',
+    description: 'Undo an applied content bundle from the undoPath apply_bundle returned: restores changed files and deletes created ones.',
+    inputSchema: { type: 'object', properties: { undoPath: { type: 'string' } }, required: ['undoPath'] },
+    run: async (a) => undoContentBundle(a.undoPath),
   },
   {
     name: 'art_audit',
@@ -224,6 +232,12 @@ const OFFLINE_TOOLS = [
     description: 'Execute a declarative event/quest scenario test with automatic snapshot rollback and event_trace assertions (E8).',
     inputSchema: { type: 'object', properties: { scenario: { type: 'object' } }, required: ['scenario'] },
     run: async (a, api) => runEventScenario(a.scenario, api),
+  },
+  {
+    name: 'run_game_scenarios',
+    description: 'Run every scenario test a game keeps in tests/scenarios (written by content bundles) against the live server; only = filter by file name.',
+    inputSchema: { type: 'object', properties: { gameDir: { type: 'string' }, only: { type: 'string' } }, required: ['gameDir'] },
+    run: async (a, api) => runGameScenarios(a.gameDir, api, { only: a.only || '' }),
   },
   ...PIXEL_TOOLS,
 ];

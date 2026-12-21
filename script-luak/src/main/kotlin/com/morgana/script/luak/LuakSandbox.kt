@@ -677,6 +677,29 @@ object LuakSandbox {
                 return LuaValue.NIL
             }
         })
+        // world.run_command(playerId, {_type = "start_quest", questId = 3}): runs any event command for a player (E11), the
+        // same JSON shape as event files; a list of commands runs in order. The named calls below are shorthands for it.
+        world.set("run_command", object : TwoArgFunction() {
+            override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
+                val playerId = a?.checkjstring() ?: return LuaValue.NIL
+                effectsOut.add(ScriptEffect.RunEventCommands(playerId, eventCommandsOf(b ?: LuaValue.NIL)))
+                return LuaValue.NIL
+            }
+        })
+        for ((luaName, spec) in EVENT_COMMAND_SHORTHANDS) {
+            val (type, fields) = spec
+            world.set(luaName, object : VarArgFunction() {
+                override fun invoke(args: Varargs): Varargs {
+                    val playerId = args.checkjstring(1)
+                    val obj = buildMap<String, kotlinx.serialization.json.JsonElement> {
+                        put("_type", kotlinx.serialization.json.JsonPrimitive(type))
+                        fields.forEachIndexed { i, f -> val v = args.arg(i + 2); if (!v.isnil()) put(f, luaToJson(v)) }
+                    }
+                    effectsOut.add(ScriptEffect.RunEventCommands(playerId, listOf(decodeEventCommand(kotlinx.serialization.json.JsonObject(obj)))))
+                    return LuaValue.NIL
+                }
+            })
+        }
         // world.play_sound(playerId, soundId): plays an SFX clip for one player.
         world.set("play_sound", object : TwoArgFunction() {
             override fun call(a: LuaValue?, b: LuaValue?): LuaValue? {
@@ -1174,6 +1197,73 @@ object LuakSandbox {
         is Int -> LuaValue.valueOf(tree)
         is Number -> LuaValue.valueOf(tree.toDouble())
         else -> LuaValue.valueOf(tree.toString())
+    }
+
+    /**
+     * Lua calls that run one event command (E11): Lua name to the command's `_type` and the names of its arguments after the
+     * player id, in order. Every event command without a Lua call of its own is here; `EventLuaParityTest` keeps it complete.
+     */
+    val EVENT_COMMAND_SHORTHANDS: Map<String, Pair<String, List<String>>> = linkedMapOf(
+        "show_dialogue" to ("dialogue" to listOf("speakerName", "text", "portraitId", "choices")),
+        "set_switch" to ("set_switch" to listOf("switchId", "value", "scope")),
+        "add_variable" to ("add_variable" to listOf("variableId", "delta", "scope")),
+        "start_quest" to ("start_quest" to listOf("questId")),
+        "complete_quest" to ("complete_quest" to listOf("questId")),
+        "open_bank" to ("open_bank" to emptyList()),
+        "open_crafting" to ("open_crafting" to listOf("stationType")),
+        "rebirth" to ("rebirth" to listOf("classId")),
+        "guild_donate" to ("guild_donate" to listOf("itemId", "amount")),
+        "guild_contributions" to ("guild_contributions" to emptyList()),
+        "promote" to ("promote" to emptyList()),
+        "repair_gear" to ("repair_gear" to listOf("currencyItemId")),
+        "respec_attributes" to ("respec_attributes" to listOf("currencyItemId", "pricePerPoint")),
+        "change_class" to ("change_class" to listOf("classId", "currencyItemId", "cost")),
+        "arena_queue" to ("arena_queue" to listOf("action", "size")),
+        "teach_spell" to ("teach_spell" to listOf("spellId")),
+        "run_common_event" to ("run_common_event" to listOf("commonEventId")),
+        "show_picture" to ("show_picture" to listOf("pictureId", "title", "durationTicks")),
+        "move_npc" to ("move_npc" to listOf("npcId", "direction", "steps", "faceOnly")),
+        "text_input" to ("text_input" to listOf("prompt", "variableId", "scope", "isNumeric", "defaultValue", "maxLength")),
+        "show_message" to ("message" to listOf("text")),
+        "wait_ticks" to ("wait" to listOf("ticks"))
+    )
+
+    private val EVENT_JSON = kotlinx.serialization.json.Json { classDiscriminator = "_type"; ignoreUnknownKeys = false }
+
+    /** A Lua value as JSON: tables with keys 1..n are arrays, other tables objects; whole numbers stay whole. */
+    fun luaToJson(v: LuaValue): kotlinx.serialization.json.JsonElement = when {
+        v.isnil() -> kotlinx.serialization.json.JsonNull
+        v.isboolean() -> kotlinx.serialization.json.JsonPrimitive(v.toboolean())
+        v.isnumber() && !v.isstring() || v.type() == LuaValue.TNUMBER -> v.todouble().let { d ->
+            if (d == Math.floor(d) && Math.abs(d) < 9e15) kotlinx.serialization.json.JsonPrimitive(d.toLong()) else kotlinx.serialization.json.JsonPrimitive(d)
+        }
+        v.istable() -> {
+            val n = v.length()
+            val keys = mutableListOf<LuaValue>()
+            var k: LuaValue = LuaValue.NIL
+            while (true) {
+                val next = v.next(k) ?: break
+                k = next.arg1() ?: break
+                if (k.isnil()) break
+                keys += k
+            }
+            if (n > 0 && keys.size == n) kotlinx.serialization.json.JsonArray((1..n).map { luaToJson(v.get(it) ?: LuaValue.NIL) })
+            else kotlinx.serialization.json.JsonObject(keys.associate { it.tojstring() to luaToJson(v.get(it) ?: LuaValue.NIL) }.toSortedMap())
+        }
+        else -> kotlinx.serialization.json.JsonPrimitive(v.tojstring())
+    }
+
+    /** One event command from its JSON form; a script error (not a crash) when it is not a valid command. */
+    fun decodeEventCommand(json: kotlinx.serialization.json.JsonElement): com.morgana.domain.event.EventCommand = try {
+        EVENT_JSON.decodeFromJsonElement(com.morgana.domain.event.EventCommand.serializer(), json)
+    } catch (e: Exception) {
+        throw LuaError("not a valid event command: ${e.message?.lineSequence()?.firstOrNull()?.take(160)}")
+    }
+
+    /** A command table, or a list of them, as event commands. */
+    fun eventCommandsOf(v: LuaValue): List<com.morgana.domain.event.EventCommand> {
+        val json = luaToJson(v)
+        return if (json is kotlinx.serialization.json.JsonArray) json.map(::decodeEventCommand) else listOf(decodeEventCommand(json))
     }
 
     /** A Lua table of string, number and boolean values as the string map scripts store (numbers and booleans become text). */

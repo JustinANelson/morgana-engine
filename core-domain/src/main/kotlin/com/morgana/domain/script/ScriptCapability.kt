@@ -22,6 +22,12 @@ object ScriptCapability {
     /** Changing map tiles at runtime (`world.set_tile`, `set_tile_attribute`, `restore_tile`). */
     const val TILES = "tiles"
 
+    /**
+     * Running event commands from Lua (`world.run_command` and its shorthands, roadmap E11). An event command can give items,
+     * warp, start quests and more, so a game that limits its scripts' capabilities must grant this one on purpose.
+     */
+    const val EVENTS = "events"
+
     val ALL: Set<String> = setOf(
         DAMAGE,
         HEAL,
@@ -34,7 +40,8 @@ object ScriptCapability {
         PROGRESSION,
         VITAL,
         STATE,
-        TILES
+        TILES,
+        EVENTS
     )
 
     /** Returns the capability required by this effect. */
@@ -56,6 +63,7 @@ object ScriptCapability {
         is ScriptEffect.WaterSoil, is ScriptEffect.DespawnNpcs, is ScriptEffect.ResetMap, is ScriptEffect.SetCompanions, is ScriptEffect.SpawnNpc, is ScriptEffect.RemoveNpc,
         is ScriptEffect.EnsureHome, is ScriptEffect.SetHomeAccess, is ScriptEffect.InviteToHome, is ScriptEffect.UninviteFromHome, is ScriptEffect.UpgradeHome -> STATE
         is ScriptEffect.SetTileLayer, is ScriptEffect.SetTileAttribute, is ScriptEffect.RestoreTile -> TILES
+        is ScriptEffect.RunEventCommands -> EVENTS
     }
 }
 

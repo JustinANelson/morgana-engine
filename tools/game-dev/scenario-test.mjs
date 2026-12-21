@@ -105,3 +105,25 @@ export async function runEventScenario(scenario, api, env = process.env) {
     }
   }
 }
+
+/**
+ * Runs every scenario test kept in a game (`tests/scenarios/*.json`, the folder content bundles write their tests to)
+ * against the live server, in file name order. `only` limits it to names containing that text.
+ */
+export async function runGameScenarios(gameDir, api, { only = '' } = {}, env = process.env) {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const dir = path.join(path.resolve(gameDir), 'tests', 'scenarios');
+  if (!fs.existsSync(dir)) return { ok: true, ran: 0, results: [] };
+  const results = [];
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
+    if (only && !file.includes(only)) continue;
+    const scenario = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+    try {
+      results.push({ file, ...(await runEventScenario(scenario, api, env)) });
+    } catch (e) {
+      results.push({ file, ok: false, name: scenario.name || file, failures: [String(e.message || e)] });
+    }
+  }
+  return { ok: results.every((r) => r.ok), ran: results.length, results };
+}

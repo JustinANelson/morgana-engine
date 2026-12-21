@@ -17,7 +17,8 @@
         "progression",
         "vital",
         "state",
-        "tiles"
+        "tiles",
+        "events"
     ],
     "attributes": [
         {

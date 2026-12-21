@@ -778,4 +778,14 @@ class EventFlowTest {
         assertEquals(2, s.p().position.mapId)
         assertEquals(listOf(1), s.p().quests[15]?.objectiveCounts)
     }
+
+    @Test
+    fun `event commands from Lua run as an event does (E11)`() {
+        val s = sim()
+        val events = s.applyScriptEffect(com.morgana.domain.script.ScriptEffect.RunEventCommands("p1",
+            listOf(set("from_lua", 4), say("Hello from a script"))))
+        assertEquals(4, s.p().variables["from_lua"])
+        assertEquals(listOf("Hello from a script"), events.lines())
+        assertTrue(s.applyScriptEffect(com.morgana.domain.script.ScriptEffect.RunEventCommands("nobody", listOf(set("x", 1)))).isEmpty())
+    }
 }

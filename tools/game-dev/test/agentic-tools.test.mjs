@@ -109,3 +109,41 @@ test('unified morgana-dev MCP exposes both offline and live tools', async () => 
   assert.ok(names.has('create_snapshot'));
   assert.ok(names.has('bot_observe'));
 });
+
+test('bundles carry scenario tests, write an undo record, and roll back when a live test fails', async () => {
+  const { undoContentBundle, applyBundleAndTest } = await import('../apply-bundle.mjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-bundle-tests-'));
+  try {
+    fs.mkdirSync(path.join(tmp, 'data', 'items'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'game.json'), JSON.stringify({ id: 'test', name: 'Test' }));
+    const bundle = {
+      name: 'mill quest',
+      items: { flour: { name: 'Flour' } },
+      tests: { gets_flour: { given: { provision: { username: 'Bot', give: [{ itemId: '$item:flour' }] } }, steps: [] } },
+    };
+    const res = applyContentBundle(tmp, bundle);
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.equal(res.tests.length, 1);
+    const test = JSON.parse(fs.readFileSync(res.tests[0], 'utf8'));
+    assert.equal(test.given.provision.give[0].itemId, res.allocated['$item:flour']);
+    assert.ok(fs.existsSync(res.undoPath));
+    assert.equal(undoContentBundle(res.undoPath).ok, true);
+    assert.equal(fs.existsSync(path.join(tmp, 'data', 'items', 'item_001.json')), false);
+    assert.equal(fs.existsSync(res.tests[0]), false);
+
+    const reloads = [];
+    const api = { post: async (r) => { reloads.push(r); return { ok: true }; } };
+    const failing = await applyBundleAndTest(tmp, bundle, api, async (s) => ({ ok: false, name: s.name, failures: ['no flour'] }));
+    assert.equal(failing.ok, false);
+    assert.equal(failing.rolledBack, true);
+    assert.deepEqual(reloads, ['/api/reload', '/api/reload']);
+    assert.equal(fs.existsSync(path.join(tmp, 'data', 'items', 'item_001.json')), false);
+    const passing = await applyBundleAndTest(tmp, bundle, api, async (s) => ({ ok: true, name: s.name, failures: [] }));
+    assert.equal(passing.ok, true);
+    assert.equal(passing.testResults.length, 1);
+    assert.ok(fs.existsSync(path.join(tmp, 'data', 'items', 'item_001.json')));
+    assert.equal(applyContentBundle(tmp, { widgets: {} }).ok, false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
