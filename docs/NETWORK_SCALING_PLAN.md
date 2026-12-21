@@ -5,7 +5,7 @@
 
 The following four optimizations were queued, ordered from highest impact / lowest risk to largest protocol change.
 
-**Status (2026-12-20)**: 1 done (2026-11-17, `ClientSession.sendEncoded`, now `SharedFrame`); 2 done (`ServerPacket.EntityMoves`, a batch per viewer every `MOVE_BATCH_TICKS`); 3 done as negotiated CBOR frames (`cbor_frames`, see `wiki/protocol/wire_format.md`); 4 done (`areaOfInterest.maxVisiblePlayers` in `server.json`, see `wiki/server/optional_modules.md`).
+**Status (2026-12-20)**: 1 done (2026-11-17, `ClientSession.sendEncoded`, now `SharedFrame`); 2 done (`ServerPacket.EntityMoves`, a batch per viewer every `MOVE_BATCH_TICKS`); 3 done as negotiated CBOR frames (`cbor_frames`, see `wiki/protocol/wire_format.md`); 4 done (`areaOfInterest.maxVisiblePlayers` in `server.json`, see `wiki/server/optional_modules.md`); 5 done (750 players per server, see `wiki/server/capacity.md`).
 
 ---
 
@@ -32,3 +32,8 @@ The following four optimizations were queued, ordered from highest impact / lowe
 * **Plan**:
   * Add a configurable `maxVisiblePlayers` cap per observer in `AreaOfInterestConfig` (`server.json`), prioritizing party/guild members and closest-distance players when a cell exceeds the cap.
   * Keeps outbound bandwidth bounded even under extreme hub crowding.
+
+## 5. Publish a Players-per-Server Figure
+
+* **Done (2026-12-20)**: `stressTest` now really encodes every packet (`--wire json|cbor`), counts bytes per player, takes `--cap`, and prints a `Capacity:` line. Result on an 8-core laptop: **750 players at 20 TPS** with CBOR and `maxVisiblePlayers` 64 (about 40 KB/s each), 500 without the cap. The first run showed CBOR frames costing more than JSON and the cap's re-pick spiking. That led to `JsonCbor.transcode` (CBOR straight from the shared JSON text, on the event loop) and per-viewer re-pick slots. Full table and method: `wiki/server/capacity.md`.
+

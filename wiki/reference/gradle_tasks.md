@@ -18,7 +18,7 @@ stale_after: 2027-05-06T00:00:00Z
 | `check` | Full gate: tests, Android lint, wiki lint ([gate](/playbooks/verification_gate.md)) |
 | `test` / `cleanTest test --no-build-cache` | Unit/integration tests (force execution) |
 | `:server-app:run` | Run the server (cwd = repo root) |
-| `:server-app:stressTest` | Benchmark 20 TPS tick times across ramping player counts (`-PstressArgs="--counts 25,50,100,200 --ticks 400 --layout spread --aoi --sqlite"`) |
+| `:server-app:stressTest` | Benchmark 20 TPS tick times across ramping player counts (`-PstressArgs="--counts 25,50,100,200 --ticks 400 --layout spread --aoi --sqlite"`; `--wire none|json|cbor` encodes and counts bytes, `--cap N` sets `maxVisiblePlayers`; ends with a `Capacity:` line, see [server capacity](/server/capacity.md)) |
 | `:client-desktop:run` | Run the desktop client |
 | `:client-android:assembleDebug` | Build the debug APK |
 | `:server-app:tiledExport` / `:server-app:tiledImport` | Write maps as Tiled `.tmj` files / validate a Tiled map and save it: `-PcontentArgs="--game games/my-game --file <map.tmj>"` ([Tiled](/content/tiled_conversion.md)) |

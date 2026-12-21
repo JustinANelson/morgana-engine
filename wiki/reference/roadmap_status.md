@@ -35,7 +35,7 @@ Ranked by what most separates Morgana from Intersect Engine and the Mirage Sourc
 - [ ] **8. Live co-editing** (new): two builders on one map at once with presence (who is editing where), per-map or per-region locks, and edits streamed to the other editor; Mirage's draw was mapping together in-game. Today a second editor's save simply replaces the first.
 - [ ] **9. Importers** (new): Intersect and RPG Maker tilesets and character sheets into the game-owned art layout (slicing, renumbering, a preview), and where practical their maps; Tiled import already exists.
 - [ ] **10. Creator onboarding** (new): a "make your first game in 15 minutes" guide that follows the wizard and the editors, a gallery of sample games in the realm templates, and the wiki published as a browsable docs site.
-- [ ] **Smaller, also new**: *a REST admin API and web panel done 2026-11-14 ([admin panel](/server/admin_panel.md));* a load-test bot with a published players-per-server figure (the single coordinator lock in item 12 of the design review is the known limit).
+- [ ] **Smaller, also new**: *a REST admin API and web panel done 2026-11-14 ([admin panel](/server/admin_panel.md));* *a load-test bot with a published players-per-server figure done 2026-12-20 (750 players at 20 TPS with CBOR and the visible-player cap, see [server capacity](/server/capacity.md));* the single coordinator lock in item 12 of the design review is the known limit.
 
 ## Diablo-style demo game (owner direction 2026-11-14)
 The demo is a co-op roguelike / Diablo-style dungeon crawler with an MMO-style hub and instanced dungeons, grown from [Lanternfall](/content/roguelike_game.md). Owner instruction: work the items in this order.
