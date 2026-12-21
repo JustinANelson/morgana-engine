@@ -972,6 +972,11 @@ ServerPacket decodeServerJson(const std::string& payload) {
     if (pkt == "s_player_left") {
         return PlayerLeftMapPacket{j.value("characterId", ""), j.value("mapId", 0)};
     }
+    if (pkt == "s_spectate") {
+        SpectateTargetPacket p;
+        if (j.contains("characterId") && j["characterId"].is_string()) p.characterId = j["characterId"].get<std::string>();
+        return p;
+    }
     if (pkt == "s_npc_sync") {
         NpcUpdatedPacket p;
         if (j.contains("npc")) p.npc = parseNpc(j["npc"]);

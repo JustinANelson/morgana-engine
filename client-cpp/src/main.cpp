@@ -8437,8 +8437,16 @@ struct AppContext {
                     default: break;
                 }
             }
-            const float targetCamX = localTileX + lookAheadX;
-            const float targetCamY = localTileY + lookAheadY;
+            float targetCamX = localTileX + lookAheadX;
+            float targetCamY = localTileY + lookAheadY;
+            // Spectating (fallen, /spectate): follow the watched player while they are here and standing.
+            if (!worldState.spectateTargetId.empty()) {
+                const auto watched = worldState.players.find(worldState.spectateTargetId);
+                if (watched != worldState.players.end() && watched->second.hp > 0) {
+                    targetCamX = watched->second.visX;
+                    targetCamY = watched->second.visY;
+                }
+            }
             const float camDist = std::hypot(targetCamX - camTileX, targetCamY - camTileY);
             if (camDist > 4.0f) {
                 camTileX = targetCamX;

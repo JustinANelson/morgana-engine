@@ -910,6 +910,11 @@ struct PlayerLeftMapPacket {
     int mapId = 0;
 };
 
+/** s_spectate: watch this player while fallen (empty: back to your own character). */
+struct SpectateTargetPacket {
+    std::string characterId;
+};
+
 struct NpcUpdatedPacket {
     MapNpcInstance npc;
 };
@@ -1186,6 +1191,7 @@ using ServerPacket = std::variant<
     CharacterSyncPacket,
     PlayerUpdatedPacket,
     PlayerLeftMapPacket,
+    SpectateTargetPacket,
     NpcUpdatedPacket,
     NpcMovedPacket,
     PlayerMovedPacket,

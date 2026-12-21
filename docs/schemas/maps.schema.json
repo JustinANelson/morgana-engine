@@ -1311,6 +1311,9 @@
                 },
                 "tierVariable": {
                     "type": "string"
+                },
+                "percentPerDepth": {
+                    "type": "integer"
                 }
             },
             "required": [],

@@ -227,6 +227,8 @@ public:
     std::optional<protocol::OfflineTrainingReportPacket> offlineTrainingReport;
     bool localAfkTraining = false;
     bool localIsGhost = false;
+    /** The player the camera follows while the local character has fallen (`/spectate`); empty for the local character. */
+    std::string spectateTargetId;
     int localCastingSpellId = 0;
     int localCastTotalTicks = 0;
     long long localCastFinishTick = 0;

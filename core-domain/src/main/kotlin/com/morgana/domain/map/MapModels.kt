@@ -495,6 +495,8 @@ data class MapDefinition(
  * [attackPercentPerMember] to their damage and [xpPercentPerMember] to their XP reward, counting at most [maxMembers]
  * players. With [levelFollowsMembers] the monsters also follow the party's average level, [percentPerLevel] percent of
  * life and damage for each level they differ from the monster's own, at most [maxLevelShift] levels either way.
+ * [percentPerDepth] adds to life and damage for each floor of the party's run below the first (depth 2 is one floor down),
+ * so a descent keeps getting harder even where its floors share one map; 0 (the default) leaves depth out.
  *
  * A monster is rescaled when more players arrive only while it is untouched (full life, no target); the dungeon grows
  * with the party and never shrinks mid-run. Pure arithmetic in [scaleFor].
@@ -610,7 +612,9 @@ data class InstanceScaling(
     /** Difficulty levels the player who opens the dungeon can pick, easiest first; empty means one difficulty. */
     val tiers: List<DifficultyTier> = emptyList(),
     /** The player number that picks the tier (an NPC's dialogue sets it before the warp): 0 is the first tier. */
-    val tierVariable: String = "dungeon_tier"
+    val tierVariable: String = "dungeon_tier",
+    /** Percent added to monster life and damage for each floor of the run below the first; 0 means depth does not matter. */
+    val percentPerDepth: Int = 0
 ) {
     /** The tier index a player asking for [requested] at [averageLevel] actually gets: the highest one they are allowed. */
     fun tierFor(requested: Int, averageLevel: Int): Int {
@@ -624,11 +628,11 @@ data class InstanceScaling(
      * The scale for a monster of level [npcLevel] when [members] players of average level [averageLevel] are inside, on
      * difficulty tier [tier] (an index into [tiers]; ignored when there are none).
      */
-    fun scaleFor(members: Int, averageLevel: Int, npcLevel: Int, tier: Int = 0): com.morgana.domain.entity.NpcScale {
+    fun scaleFor(members: Int, averageLevel: Int, npcLevel: Int, tier: Int = 0, depth: Int = 1): com.morgana.domain.entity.NpcScale {
         val t = tiers.getOrNull(tier)
         val extra = members.coerceIn(1, maxMembers.coerceAtLeast(1)) - 1
         val shift = if (levelFollowsMembers) (averageLevel - npcLevel).coerceIn(-maxLevelShift, maxLevelShift) else 0
-        val levelPercent = shift * percentPerLevel
+        val levelPercent = shift * percentPerLevel + (depth.coerceIn(1, MAX_DEPTH) - 1) * percentPerDepth
         fun tiered(percent: Int, tierPercent: Int) = (percent.toLong() * tierPercent / 100).toInt().coerceAtLeast(MIN_PERCENT)
         return com.morgana.domain.entity.NpcScale(
             hpPercent = tiered((100 + extra * hpPercentPerMember + levelPercent).coerceAtLeast(MIN_PERCENT), t?.hpPercent ?: 100),
@@ -641,6 +645,9 @@ data class InstanceScaling(
 
     companion object {
         const val MIN_PERCENT = 10
+
+        /** Depth counted for [percentPerDepth] at most, so an endless descent's numbers stay bounded. */
+        const val MAX_DEPTH = 100
     }
 }
 

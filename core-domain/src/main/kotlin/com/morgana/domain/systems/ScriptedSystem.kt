@@ -57,7 +57,7 @@ import com.morgana.domain.sim.tellPlayer
 object ScriptedSystem :
     RequirementGate, MonsterBehavior, CombatArbiter, ActionGate, ActivityInterrupter, CombatObserver, KillObserver, ItemUseHandler,
     ScheduleHandler, WorldObjectGate, com.morgana.domain.sim.WorldObjectInteraction, com.morgana.domain.sim.TileEntryObserver,
-    com.morgana.domain.sim.NpcInteraction, GameSystem {
+    com.morgana.domain.sim.NpcInteraction, com.morgana.domain.sim.BossObserver, GameSystem {
     override val key: String = OptionalModule.LUA_PLUGINS.configKey
 
     private fun WorldSimulation.active(moduleId: String): Boolean =
@@ -169,6 +169,24 @@ object ScriptedSystem :
         val snapshot = view.getPlayer(victim.id) ?: return victim
         for (hook in hooks) sim.apply(hook.afterStruck!!.invoke(snapshot, view), out, keepOutOf = victim.id)
         return victim
+    }
+
+    // --- BossObserver
+
+    override fun onBossPhase(sim: WorldSimulation, boss: com.morgana.domain.entity.MapNpcInstance, phaseIndex: Int, out: MutableList<WorldSimulationEvent>) {
+        val hooks = sim.scripts.registry.bossHooks().filter { it.onPhase != null && it.covers(boss.npcId) && sim.active(it.moduleId) }
+        if (hooks.isEmpty()) return
+        val view = sim.asScriptWorldView()
+        val snapshot = view.getNpc(boss.mapId, boss.instanceId) ?: return
+        for (hook in hooks) sim.apply(hook.onPhase!!.invoke(snapshot, phaseIndex + 1, view), out)
+    }
+
+    override fun onBossEnraged(sim: WorldSimulation, boss: com.morgana.domain.entity.MapNpcInstance, out: MutableList<WorldSimulationEvent>) {
+        val hooks = sim.scripts.registry.bossHooks().filter { it.onEnrage != null && it.covers(boss.npcId) && sim.active(it.moduleId) }
+        if (hooks.isEmpty()) return
+        val view = sim.asScriptWorldView()
+        val snapshot = view.getNpc(boss.mapId, boss.instanceId) ?: return
+        for (hook in hooks) sim.apply(hook.onEnrage!!.invoke(snapshot, view), out)
     }
 
     // --- KillObserver

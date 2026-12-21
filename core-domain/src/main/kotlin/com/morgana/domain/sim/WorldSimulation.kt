@@ -314,6 +314,9 @@ class WorldSimulation(
     /** Systems that share in what a player earns by a kill ([KillObserver]). */
     val killObservers: MutableList<KillObserver> = mutableListOf()
 
+    /** Systems told when a boss changes phase or enrages ([BossObserver]). */
+    val bossObservers: MutableList<BossObserver> = mutableListOf()
+
     /** Systems that can stop a character doing something for now ([ActionGate]). */
     val actionGates: MutableList<ActionGate> = mutableListOf()
 
@@ -420,6 +423,7 @@ class WorldSimulation(
         if (system is TickParticipant) tickParticipants += system
         if (system is CombatArbiter) combatArbiters += system
         if (system is KillObserver) killObservers += system
+        if (system is BossObserver) bossObservers += system
         if (system is ActionGate) actionGates += system
         if (system is ActivityInterrupter) activityInterrupters += system
         if (system is CombatObserver) combatObservers += system

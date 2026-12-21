@@ -4,7 +4,7 @@ title: "System Seams and Installed Systems"
 description: "How the kernel reaches the systems built on it: twelve seam interfaces, WorldSimulation.install, the installed systems, the boundary test and what stays in the kernel."
 tags: [systems, kernel, seams, adr]
 code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/RequirementGate.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/EventCommandHandler.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/SystemSeams.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/MonsterBehavior.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WarpRouter.kt", "core-domain/src/test/kotlin/com/morgana/domain/WarpRouterTest.kt", "core-domain/src/test/kotlin/com/morgana/domain/MonsterBehaviorTest.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems", "core-domain/src/test/kotlin/com/morgana/domain/RequirementGateTest.kt", "core-domain/src/test/kotlin/com/morgana/domain/SystemSeamsTest.kt"]
-symbols: ["NpcInteraction", "RequirementGate", "EventCommandHandler", "MonsterBehavior", "TickParticipant", "CombatArbiter", "ChatCommandHandler", "ItemUseHandler", "KillObserver", "GameSystem", "SystemStatus", "systemStatus", "ActionGate", "ActivityInterrupter", "CombatObserver", "TickStage", "PlayerActivity", "install", "ArenaSystem", "GuildWarSystem", "PetSystem", "PromotionSystem", "RebirthSystem", "StallSystem", "DurabilitySystem", "GearUpgradeSystem", "RespecSystem", "ThreatSystem", "BossEncounterSystem"]
+symbols: ["NpcInteraction", "RequirementGate", "EventCommandHandler", "MonsterBehavior", "TickParticipant", "CombatArbiter", "ChatCommandHandler", "ItemUseHandler", "KillObserver", "BossObserver", "GameSystem", "SystemStatus", "systemStatus", "ActionGate", "ActivityInterrupter", "CombatObserver", "TickStage", "PlayerActivity", "install", "ArenaSystem", "GuildWarSystem", "PetSystem", "PromotionSystem", "RebirthSystem", "StallSystem", "DurabilitySystem", "GearUpgradeSystem", "RespecSystem", "ThreatSystem", "BossEncounterSystem"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-21T21:00:00Z }
 stale_after: 2027-05-20T00:00:00Z
 ---
@@ -38,6 +38,7 @@ stale_after: 2027-05-20T00:00:00Z
 | `ScheduleHandler` | react to a scheduled warning or start | the scheduler, for each trigger it raises |
 | `ItemUseHandler` | give an item a use of its own (a pet item adopts its pet) | using an inventory slot |
 | `KillObserver` | share in a kill's reward (a pet earns experience beside its owner) | the monster-death path, after the killer's XP |
+| `BossObserver` | react to a boss reaching a phase or enraging | `BossEncounterSystem`, in the boss's tick |
 
 `WorldSimulation` keeps one list per seam plus `systems` (everything installed). `install` is a no-op for an object already installed, and one object can serve several seams. A game or add-on installs its own before ticking (`sim.install(MySystem)`), or reorders and clears the lists (`sim.eventCommandHandlers.add(0, handler)` takes a command ahead of the built-in one, `sim.systems` shows what is on). A system that is not installed does nothing: its commands are skipped, its tick never runs, its gates never block.
 
@@ -91,6 +92,7 @@ Every seam is open to a game's Lua plugin. The plugin API is in `docs/API_REFERE
 | `ActivityInterrupter` | `register.on_interrupt` |
 | `CombatObserver` | `register.combat_observer` |
 | `KillObserver` | `register.on_kill` |
+| `BossObserver` | `register.boss` |
 | `TileEntryObserver` | `register.on_enter_tile` |
 | `NpcInteraction` | `register.npc_talk` |
 | `ChatCommandHandler` | `register.command` (older, not through the adapter) |

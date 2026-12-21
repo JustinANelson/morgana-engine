@@ -601,4 +601,32 @@ class LuaPluginSeamsTest {
         )
         assertTrue(plain.scripts.registry.monsterHooks().isEmpty() && plain.scripts.registry.requirementHooks().isEmpty())
     }
+
+    // --- register.boss
+
+    @Test
+    fun `a Lua boss hook hears the phase change and the enrage`() {
+        val sim = world()
+        sim.npcs[10] = ogre(10).copy(
+            encounter = com.morgana.domain.content.BossEncounter(
+                phases = listOf(com.morgana.domain.content.BossPhase(fromLifePercent = 100), com.morgana.domain.content.BossPhase(fromLifePercent = 50)),
+                enrageAfterTicks = 40, enrageAnnounce = "The ogre seethes!"
+            )
+        )
+        sim.load("boss.lua", """
+            register.boss{ npcs = { 10 },
+              on_phase = function(boss, phase, world) world.set_state("phase", { n = tostring(phase), npc = tostring(boss.npc_id) }) end,
+              on_enrage = function(boss, world) world.broadcast("enraged " .. boss.npc_id) end }""")
+        sim.ticks(5) // the ogre spots the tank and the fight (and the enrage clock) starts
+        val i = sim.mapNpcs.getValue(1).indexOfFirst { it.spawnSlotIndex == 0 }
+        val o = sim.mapNpcs.getValue(1)[i]
+        sim.mapNpcs.getValue(1)[i] = o.copy(vitals = o.vitals + ("hp" to o.vitals.getValue("hp").copy(cur = 40_000)))
+        val events = (1..60).flatMap { sim.stepTick() }
+        assertEquals("2", sim.state("phase")?.get("n"), "phase 2 (1-based) is reported")
+        assertEquals("10", sim.state("phase")?.get("npc"))
+        assertTrue(sim.ogre().enraged, "the enrage timer ran out")
+        assertTrue(events.said("The ogre seethes!"), "the enrage is announced")
+        assertTrue(events.said("enraged 10"), "and the hook saw it")
+        assertTrue(sim.load("bad.lua", "register.boss{ npcs = { 10 } }") is ScriptCompilationResult.Error, "a hook with nothing to run is refused")
+    }
 }

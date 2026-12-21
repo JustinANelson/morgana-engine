@@ -288,6 +288,12 @@ sealed interface WorldSimulationEvent {
         val mode: com.morgana.domain.game.PermadeathMode
     ) : WorldSimulationEvent
 
+    /**
+     * [viewerId] (a fallen or ghost player) asked to watch [targetId] (`/spectate`), or stopped (null). Presentation only: the
+     * server points that client's camera at the target; nothing in the world changes.
+     */
+    data class SpectateChanged(val viewerId: String, val targetId: String?) : WorldSimulationEvent
+
     data class RunEnded(
         val runId: String,
         val ownerKey: String,

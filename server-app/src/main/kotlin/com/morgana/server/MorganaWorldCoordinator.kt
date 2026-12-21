@@ -452,6 +452,7 @@ class MorganaWorldCoordinator(
         questGuideKeys.remove(charId)
         viewerAreas.remove(charId)
         visiblePlayers.remove(charId)
+        spectating.remove(charId)
         revealedConditionalNpcs.remove(charId)
         lastEntityTile.remove("p:$charId")
         lastPlayerSent.remove(charId)
@@ -3992,6 +3993,9 @@ class MorganaWorldCoordinator(
      */
     private val visiblePlayers = HashMap<String, Set<String>>()
 
+    /** Who each fallen player is watching (`/spectate`), so their camera can be handed back when they stand again. */
+    private val spectating = HashMap<String, String>()
+
     /** Whether [viewer] is sent [otherId]'s updates under the visible-player cap (always true for themselves and without a cap). */
     private fun capAllows(viewer: CharacterState, otherId: String): Boolean =
         viewer.id == otherId || visiblePlayers[viewer.id]?.contains(otherId) ?: true
@@ -4129,6 +4133,10 @@ class MorganaWorldCoordinator(
             when (ev) {
                 is WorldSimulationEvent.CharacterUpdated -> {
                     sessionByCharacterId[ev.character.id]?.send(characterSync(ev.character))
+                    if (ev.character.id in spectating && ev.character.isAlive(simulation.game.lifeVitalId) && !ev.character.isGhost) {
+                        spectating.remove(ev.character.id)
+                        sessionByCharacterId[ev.character.id]?.send(ServerPacket.SpectateTarget(null))
+                    }
                     sendQuestGuides(ev.character)
                     if (index !in superseded) broadcastPlayerUpdate(ev.character)
                     syncViewerArea(ev.character)
@@ -4415,6 +4423,11 @@ class MorganaWorldCoordinator(
                         }
                         session.send(ServerPacket.SessionEnded(reason, resumable = false))
                     }
+                }
+                is WorldSimulationEvent.SpectateChanged -> {
+                    val target = ev.targetId
+                    if (target == null) spectating.remove(ev.viewerId) else spectating[ev.viewerId] = target
+                    sessionByCharacterId[ev.viewerId]?.send(ServerPacket.SpectateTarget(ev.targetId))
                 }
                 is WorldSimulationEvent.RunEnded -> {
                     // Summary notice was emitted via ChatEmitted; future leaderboard persistence hooks in here.

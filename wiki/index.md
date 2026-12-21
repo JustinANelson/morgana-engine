@@ -51,6 +51,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Combat stance (SAFE / PvE / PvP)](/systems/combat_stance.md) - A stance each character chooses: only two PvP-stance characters can hurt each other. Per-map permission, arming and disarming times, forced PvP in a siege window, and a shared 'in combat' record.
 * [Companions](/systems/companions.md) - Allies that scripts attach to a character (world.set_companions): they follow across maps and instances and fight beside it, in melee or from range, scaling with its level.
 * [Deterministic Replay](/systems/deterministic_replay.md) - Input-log recorder, replay player, state hashing, JSON codec, and the golden-master test workflow.
+* [Dungeon Runs and Co-op Death Rules](/systems/dungeon_runs.md) - Run tracking on generated floors (seed, depth, timer, outcome), extraction and roguelite state, permadeath, ghosts, wipes, spectating and the disconnect grace.
 * [Shops, Bank, and Crafting](/systems/economy.md) - Buy/sell rate rules, bank storage, and recipe crafting including crafting-station enforcement.
 * [Page Events, Dialogue, and Quests](/systems/events_quests.md) - How event pages are chosen, which commands exist, and how quest objectives progress.
 * [Exploration: Fog of War and the World Map](/systems/exploration.md) - Per-character explored chunks, fog on the minimap, the World Map window and its layout: Exploration, WorldMapLayout, the exploration module and packets.

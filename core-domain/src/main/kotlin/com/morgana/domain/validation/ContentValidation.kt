@@ -367,6 +367,7 @@ object ContentValidator {
                 if (s.xpPercentPerMember !in 0..1000) error(col, m.id, "/scaling/xpPercentPerMember", "out_of_range", "xpPercentPerMember must be 0 to 1000")
                 if (s.percentPerLevel !in 0..50) error(col, m.id, "/scaling/percentPerLevel", "out_of_range", "percentPerLevel must be 0 to 50")
                 if (s.maxLevelShift !in 0..100) error(col, m.id, "/scaling/maxLevelShift", "out_of_range", "maxLevelShift must be 0 to 100")
+                if (s.percentPerDepth !in 0..200) error(col, m.id, "/scaling/percentPerDepth", "out_of_range", "percentPerDepth must be 0 to 200")
                 if (s.tiers.size > 8) error(col, m.id, "/scaling/tiers", "out_of_range", "A dungeon offers at most 8 difficulty tiers")
                 if (s.tiers.isNotEmpty() && s.tierVariable.isBlank()) error(col, m.id, "/scaling/tierVariable", "missing_required", "Difficulty tiers need a tierVariable")
                 s.tiers.forEachIndexed { ti, t ->
@@ -618,6 +619,9 @@ object ContentValidator {
             n.encounter?.let { enc ->
                 if (enc.phases.isEmpty()) error(col, n.id, "/encounter/phases", "missing_required", "A boss encounter needs at least one phase")
                 if (enc.lockoutTicks < 0) error(col, n.id, "/encounter/lockoutTicks", "out_of_range", "lockoutTicks must be 0 or more")
+                if (enc.enrageAfterTicks !in 0..720000) error(col, n.id, "/encounter/enrageAfterTicks", "out_of_range", "enrageAfterTicks must be 0 (never) to 720000 (ten hours)")
+                if (enc.enrageAttackPercent !in 10..1000) error(col, n.id, "/encounter/enrageAttackPercent", "out_of_range", "enrageAttackPercent must be 10 to 1000")
+                if (enc.enrageMoveSpeedPercent !in 10..1000) error(col, n.id, "/encounter/enrageMoveSpeedPercent", "out_of_range", "enrageMoveSpeedPercent must be 10 to 1000")
                 var previous = Int.MAX_VALUE
                 enc.phases.forEachIndexed { pi, ph ->
                     val p = "/encounter/phases/$pi"

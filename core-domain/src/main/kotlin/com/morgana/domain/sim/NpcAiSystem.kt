@@ -89,7 +89,9 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
                         variantId = newVariant?.id,
                         phaseIndex = 0,
                         zone = null,
-                        abilityReadyTicks = emptyMap()
+                        abilityReadyTicks = emptyMap(),
+                        fightStartTick = -1L,
+                        enraged = false
                     )
                     npcList[idx] = npc
                     out.add(WorldSimulationEvent.NpcUpdated(npc))
@@ -245,7 +247,9 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
                     vitals = npc.vitals.mapValues { (_, v) -> v.copy(cur = v.max) },
                     phaseIndex = 0,
                     zone = null,
-                    abilityReadyTicks = emptyMap()
+                    abilityReadyTicks = emptyMap(),
+                    fightStartTick = -1L,
+                    enraged = false
                 )
                 npcList[idx] = npc
                 out.add(WorldSimulationEvent.NpcUpdated(npc))

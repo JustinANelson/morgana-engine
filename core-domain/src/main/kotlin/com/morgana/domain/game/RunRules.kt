@@ -48,7 +48,13 @@ data class RunRulesDefinition(
     /** When true, every player on a generated floor being downed/dead ends the run immediately. */
     val wipeEndsRun: Boolean = true,
     /** Item ids preserved when [stateMode] is `EPHEMERAL` (for meta-currencies / permanent unlock tokens). */
-    val metaCurrencyItemIds: Set<Int> = emptySet()
+    val metaCurrencyItemIds: Set<Int> = emptySet(),
+    /**
+     * Ticks a run waits when nobody is left on its floors but a member is offline (a dropped connection), so they can log
+     * back in and carry on; 0 (the default) ends it at once, as before. Keep it within `instances.emptyTicks`, or the floor
+     * closes first and the returning player lands outside.
+     */
+    val disconnectGraceTicks: Int = 0
 )
 
 /** Snapshot of a character's progression before entering a dungeon run (used by `EXTRACTION` and `EPHEMERAL` modes). */
@@ -75,5 +81,7 @@ data class DungeonRunState(
     val kills: Int = 0,
     val deaths: Int = 0,
     val memberIds: Set<String> = emptySet(),
-    val memberSnapshots: Map<String, PreRunSnapshot> = emptyMap()
+    val memberSnapshots: Map<String, PreRunSnapshot> = emptyMap(),
+    /** The tick the run was first seen with nobody on its floors while a member was offline, or -1 (see `disconnectGraceTicks`). */
+    val emptySinceTick: Long = -1L
 )

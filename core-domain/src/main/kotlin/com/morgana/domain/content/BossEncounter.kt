@@ -18,7 +18,18 @@ data class BossEncounter(
      * World ticks a participant stays "saved" to this boss after its kill (1,728,000 is one real day; 12,096,000 a week).
      * While saved they get no XP and no drops from it. 0 means no lockout.
      */
-    val lockoutTicks: Long = 0L
+    val lockoutTicks: Long = 0L,
+    /**
+     * Ticks after the boss first takes a target before it enrages (an enrage timer: a fight that runs long gets harder);
+     * 0 means it never does. 20 ticks are one second. The clock restarts when the boss resets.
+     */
+    val enrageAfterTicks: Int = 0,
+    /** Once enraged, the boss's damage in percent of what its phase deals (stacks with the phase's `attackPercent`). */
+    val enrageAttackPercent: Int = 150,
+    /** Once enraged, the boss's step time in percent of its phase's (below 100 is faster). */
+    val enrageMoveSpeedPercent: Int = 100,
+    /** Said to everyone on the map when the boss enrages; blank for "<name> is enraged!". */
+    val enrageAnnounce: String = ""
 )
 
 /** One stage of a boss fight. */

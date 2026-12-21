@@ -247,6 +247,19 @@ class ScriptNpcTalkHook(
     fun covers(npcId: Int): Boolean = npcIds.isEmpty() || npcId in npcIds
 }
 
+/**
+ * A plugin following boss fights (`register.boss`): [onPhase] is told the boss and the phase it reached (1-based), [onEnrage]
+ * when its enrage timer runs out. [npcIds] limits it to those bosses; empty means every boss. Effects apply at once.
+ */
+class ScriptBossHook(
+    val moduleId: String,
+    val npcIds: Set<Int> = emptySet(),
+    val onPhase: ((boss: ScriptNpcSnapshot, phase: Int, world: ScriptWorldView) -> List<ScriptEffect>)? = null,
+    val onEnrage: ((boss: ScriptNpcSnapshot, world: ScriptWorldView) -> List<ScriptEffect>)? = null
+) {
+    fun covers(npcId: Int): Boolean = npcIds.isEmpty() || npcId in npcIds
+}
+
 /** A plugin sharing in a kill: [run] is told the killer and the experience the kill earned them, and may cause effects. */
 class ScriptKillHook(
     val moduleId: String,

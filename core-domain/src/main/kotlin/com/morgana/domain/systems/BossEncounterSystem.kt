@@ -41,10 +41,12 @@ object BossEncounterSystem : MonsterBehavior, GameSystem {
     ): MapNpcInstance = if (def.encounter != null) sim.tickBossEncounter(npc, def, map, out) else npc
 
     override fun adjustVariant(sim: WorldSimulation, npc: MapNpcInstance, variant: EnemyVariantDefinition?): EnemyVariantDefinition? {
-        val phase = sim.bossPhase(npc) ?: return variant
-        if (phase.attackPercent == 100 && phase.moveSpeedPercent == 100) return variant
+        sim.bossPhase(npc) ?: return variant
+        val attack = sim.bossAttackPercent(npc)
+        val move = sim.bossMoveSpeedPercent(npc)
+        if (attack == 100 && move == 100) return variant
         val base = variant ?: EnemyVariantDefinition(id = "phase", label = "", levelBonus = 0)
-        return base.copy(attackPercent = base.attackPercent * phase.attackPercent / 100, moveSpeedPercent = base.moveSpeedPercent * phase.moveSpeedPercent / 100)
+        return base.copy(attackPercent = base.attackPercent * attack / 100, moveSpeedPercent = base.moveSpeedPercent * move / 100)
     }
 
     override fun mayBeElite(sim: WorldSimulation, def: NpcDefinition): Boolean = def.encounter == null
@@ -55,6 +57,20 @@ object BossEncounterSystem : MonsterBehavior, GameSystem {
 /** The phase [npc] is in right now, or null when its definition has no encounter. */
 internal fun WorldSimulation.bossPhase(npc: MapNpcInstance) =
     npcs[npc.npcId]?.encounter?.phases?.let { it.getOrNull(npc.phaseIndex.coerceIn(0, max(0, it.size - 1))) }
+
+/** [npc]'s damage in percent of normal right now: its phase's `attackPercent`, times the enrage bonus once it has enraged. */
+internal fun WorldSimulation.bossAttackPercent(npc: MapNpcInstance): Int {
+    val phase = bossPhase(npc) ?: return 100
+    val enrage = if (npc.enraged) npcs[npc.npcId]?.encounter?.enrageAttackPercent ?: 100 else 100
+    return (phase.attackPercent.toLong() * enrage / 100).toInt()
+}
+
+/** [npc]'s step time in percent of normal right now (phase, then enrage). */
+internal fun WorldSimulation.bossMoveSpeedPercent(npc: MapNpcInstance): Int {
+    val phase = bossPhase(npc) ?: return 100
+    val enrage = if (npc.enraged) npcs[npc.npcId]?.encounter?.enrageMoveSpeedPercent ?: 100 else 100
+    return (phase.moveSpeedPercent.toLong() * enrage / 100).toInt()
+}
 
 /**
  * One tick of a boss's scripted fight (see `BossEncounter`): resolves a danger zone whose time is up, moves to the
@@ -95,6 +111,21 @@ internal fun WorldSimulation.tickBossEncounter(
         }
         for (addId in phase.summonNpcIds) summonAdd(npc, addId, map, out)
         out.add(WorldSimulationEvent.NpcUpdated(npc))
+        for (o in bossObservers) o.onBossPhase(this, npc, reached, out)
+    }
+
+    // 2b. The enrage clock: it starts with the first target and, once run out, the boss hits harder for the rest of the fight.
+    if (npc.fightStartTick < 0 && npc.targetEntityId != null) npc = npc.copy(fightStartTick = currentTick)
+    if (encounter.enrageAfterTicks > 0 && !npc.enraged && npc.fightStartTick >= 0 && currentTick - npc.fightStartTick >= encounter.enrageAfterTicks) {
+        npc = npc.copy(enraged = true)
+        out.add(
+            WorldSimulationEvent.ChatEmitted(
+                channel = "SYSTEM", mapId = map.id, senderId = npc.instanceId, senderName = def.name,
+                message = encounter.enrageAnnounce.ifBlank { "${def.name} is enraged!" }, showOverheadBubble = false, colorHex = "#F87171", notice = "WARNING"
+            )
+        )
+        out.add(WorldSimulationEvent.NpcUpdated(npc))
+        for (o in bossObservers) o.onBossEnraged(this, npc, out)
     }
 
     // 3. A new telegraphed attack, while someone is being fought.
@@ -143,7 +174,7 @@ private fun WorldSimulation.resolveBossZone(
 ) {
     val spell = spells[zone.spellId] ?: return
     val lifeId = game.lifeVitalId
-    val attackPercent = bossPhase(boss)?.attackPercent ?: 100
+    val attackPercent = bossAttackPercent(boss)
     val npcAttrs = game.definition.attributes.associate { a -> a.id to (def.attributes[a.id] ?: a.base) }
     val victims = players.values.filter {
         it.position.mapId == map.id && it.isAlive(lifeId) &&

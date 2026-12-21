@@ -51,6 +51,7 @@ class ScriptRegistry {
     private val interruptHooks = mutableListOf<ScriptInterruptHook>()
     private val combatObserverHooks = mutableListOf<ScriptCombatObserverHook>()
     private val killHooks = mutableListOf<ScriptKillHook>()
+    private val bossHooks = mutableListOf<ScriptBossHook>()
     private val scheduleHooks = mutableListOf<ScriptScheduleHook>()
     private val objectGateHooks = mutableListOf<ScriptObjectGateHook>()
     private val objectUseHooks = mutableListOf<ScriptObjectUseHook>()
@@ -180,6 +181,12 @@ class ScriptRegistry {
 
     fun killHooks(): List<ScriptKillHook> = killHooks
 
+    fun registerBossHook(hook: ScriptBossHook) {
+        bossHooks += hook
+    }
+
+    fun bossHooks(): List<ScriptBossHook> = bossHooks
+
     fun registerScheduleHook(hook: ScriptScheduleHook) {
         scheduleHooks += hook
     }
@@ -236,6 +243,7 @@ class ScriptRegistry {
         interruptHooks.clear()
         combatObserverHooks.clear()
         killHooks.clear()
+        bossHooks.clear()
         scheduleHooks.clear()
         objectGateHooks.clear()
         objectUseHooks.clear()

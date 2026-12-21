@@ -90,6 +90,14 @@ static void testProtocolPackets() {
     assert(std::get<protocol::PongPacket>(pongPkt).clientTimestampMs == 12345);
     assert(std::get<protocol::PongPacket>(pongPkt).serverTick == 99);
 
+    // s_spectate: watch a player while fallen; null means back to yourself.
+    {
+        const auto watch = protocol::decodeServerJson(R"({"pkt":"s_spectate","characterId":"char-9"})");
+        assert(std::holds_alternative<protocol::SpectateTargetPacket>(watch));
+        assert(std::get<protocol::SpectateTargetPacket>(watch).characterId == "char-9");
+        const auto stop = protocol::decodeServerJson(R"({"pkt":"s_spectate","characterId":null})");
+        assert(std::get<protocol::SpectateTargetPacket>(stop).characterId.empty());
+    }
     // cbor_frames: the server sends the JSON tree as binary CBOR; it decodes to the same packet.
     {
         const auto bytes = nlohmann::json::to_cbor(nlohmann::json{{"pkt", "s_pong"}, {"clientTimestampMs", 12345}, {"serverTick", 99}});

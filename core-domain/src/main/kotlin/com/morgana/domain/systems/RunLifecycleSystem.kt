@@ -136,7 +136,13 @@ object RunLifecycleSystem : GameSystem, CombatArbiter, TickParticipant, KillObse
                 continue
             }
 
-            // Completion check: nobody in the run is still on a generated floor (they exited to hub, or disconnected)
+            // Completion check: nobody in the run is still on a generated floor (they exited to hub, or disconnected).
+            // With a disconnect grace, a run whose missing members are only offline waits for them to come back.
+            if (inDungeon.isEmpty() && cfg.disconnectGraceTicks > 0 && run.memberIds.any { it !in sim.players }) {
+                val since = if (run.emptySinceTick < 0) sim.currentTick.also { sim.activeRuns[ownerKey] = run.copy(emptySinceTick = it) } else run.emptySinceTick
+                if (sim.currentTick - since < cfg.disconnectGraceTicks) continue
+            }
+            if (inDungeon.isNotEmpty() && run.emptySinceTick >= 0) sim.activeRuns[ownerKey] = run.copy(emptySinceTick = -1L)
             if (inDungeon.isEmpty()) {
                 val extracted = membersOnline.any { !it.fallen && it.isAlive(sim.game.lifeVitalId) }
                 finishRun(sim, run, cfg, outcome = if (extracted) "EXTRACTED" else "ABANDONED", extractSuccess = extracted, returnMembers = emptyList(), out = out)
@@ -148,6 +154,10 @@ object RunLifecycleSystem : GameSystem, CombatArbiter, TickParticipant, KillObse
         val cmd = parts.firstOrNull()?.lowercase() ?: return false
         val cfg = rules(sim)
         return when (cmd) {
+            "spectate" -> {
+                spectate(sim, player, parts.getOrNull(1), out)
+                true
+            }
             "run" -> {
                 if (cfg == null) {
                     out.add(sim.tellPlayer(player, "Dungeon run tracking is not enabled in this realm.", "INFO"))
@@ -244,6 +254,39 @@ object RunLifecycleSystem : GameSystem, CombatArbiter, TickParticipant, KillObse
             }
             else -> false
         }
+    }
+
+    /**
+     * `/spectate [name|off]`: a fallen or ghost player watches a living player on the same map (by default the nearest living
+     * party member, else the nearest living player), so a party wipe-in-waiting can follow the fight. `off` returns the camera.
+     */
+    private fun spectate(sim: WorldSimulation, player: CharacterState, arg: String?, out: MutableList<WorldSimulationEvent>) {
+        val lifeId = sim.game.lifeVitalId
+        if (arg.equals("off", ignoreCase = true)) {
+            out.add(WorldSimulationEvent.SpectateChanged(player.id, null))
+            out.add(sim.tellPlayer(player, "Camera back on you.", "INFO"))
+            return
+        }
+        if (player.isAlive(lifeId) && !player.isGhost) {
+            out.add(sim.tellPlayer(player, "You can spectate once you have fallen.", "INFO"))
+            return
+        }
+        val living = sim.players.values.filter {
+            it.id != player.id && it.position.mapId == player.position.mapId && it.isAlive(lifeId) && !it.isGhost
+        }
+        fun dist(o: CharacterState): Int =
+            maxOf(kotlin.math.abs(o.position.tileX - player.position.tileX), kotlin.math.abs(o.position.tileY - player.position.tileY))
+        val target = if (arg != null) {
+            living.firstOrNull { it.name.equals(arg, ignoreCase = true) }
+        } else {
+            living.sortedWith(compareBy<CharacterState>({ player.partyId == null || it.partyId != player.partyId }, { dist(it) }, { it.id })).firstOrNull()
+        }
+        if (target == null) {
+            out.add(sim.tellPlayer(player, if (arg != null) "Nobody called $arg is standing on this map." else "Nobody is left standing here to watch.", "INFO"))
+            return
+        }
+        out.add(WorldSimulationEvent.SpectateChanged(player.id, target.id))
+        out.add(sim.tellPlayer(player, "Spectating ${target.name}. /spectate off to stop.", "INFO"))
     }
 
     private fun finishRun(

@@ -953,6 +953,14 @@ sealed interface ServerPacket {
     @SerialName("s_player_left")
     data class PlayerLeftMap(val characterId: String, val mapId: Int) : ServerPacket
 
+    /**
+     * Points this client's camera at another player ([characterId]) while its own character has fallen (`/spectate`), or back
+     * at its own character (null). A new packet type, which older clients decode as `Unknown` and ignore.
+     */
+    @Serializable
+    @SerialName("s_spectate")
+    data class SpectateTarget(val characterId: String? = null) : ServerPacket
+
     @Serializable
     @SerialName("s_npc_sync")
     data class NpcUpdated(val npc: MapNpcInstance) : ServerPacket

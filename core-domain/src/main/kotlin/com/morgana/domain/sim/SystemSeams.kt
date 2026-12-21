@@ -58,6 +58,15 @@ interface KillObserver {
     fun onKillReward(sim: WorldSimulation, killer: CharacterState, xpReward: Long, out: MutableList<WorldSimulationEvent>)
 }
 
+/** A system that reacts to a boss fight's turning points (plugins' `register.boss`). */
+interface BossObserver {
+    /** [boss] has just reached phase [phaseIndex] (0-based) of its encounter. */
+    fun onBossPhase(sim: WorldSimulation, boss: MapNpcInstance, phaseIndex: Int, out: MutableList<WorldSimulationEvent>)
+
+    /** [boss]'s enrage timer has just run out. */
+    fun onBossEnraged(sim: WorldSimulation, boss: MapNpcInstance, out: MutableList<WorldSimulationEvent>)
+}
+
 /** What a character is trying to do when an [ActionGate] is asked. */
 enum class PlayerActivity { MOVE, ATTACK, CAST, USE_ITEM, TRADE }
 

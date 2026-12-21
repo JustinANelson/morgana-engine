@@ -295,6 +295,14 @@ Reacts to the blows of a fight; give either or both. `after_attack(attacker, wor
 
 `after_skill_hit(attacker, hit, world)` runs when an action-combat skill (or its projectile) lands on a monster, after the hit's damage, reaction and knockback are applied. `hit` has `skill_id`, `reaction` (`NONE`, `STAGGER`, `KNOCKDOWN`, `AIRBORNE` or `GRAB`; projectiles give `NONE`), `map_id`, `instance_id`, `npc_id`, `x`, `y`, `damage`, `crit` and `killed`. Use it for follow-ups such as link or combo bonuses (`world.damage_npc` does not call it again).
 
+#### `register.boss{ npcs, on_phase, on_enrage }`
+Follows boss fights (NPCs with an `encounter`). `on_phase(boss, phase, world)` runs when a boss reaches a phase (`phase` 1-based; the opening phase is not reported), `on_enrage(boss, world)` when its `enrageAfterTicks` runs out. `npcs` limits it to those npc ids (all bosses when left out); at least one of the two functions is required. `boss` is the NPC table of `world.get_npc`; effects apply at once.
+```lua
+register.boss{ npcs = { 20 },
+  on_phase = function(boss, phase, world) if phase == 2 then world.spawn_npc(boss.map_id, 21, boss.x + 2, boss.y) end end,
+  on_enrage = function(boss, world) world.broadcast("The floor cracks!") end }
+```
+
 #### `register.on_kill(function(killer, xp, world))`
 Told when a player kills a monster and how much experience it earned them. Effects may change the killer (give an item, award experience, heal). Action budget.
 ```lua

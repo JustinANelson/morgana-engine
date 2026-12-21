@@ -197,6 +197,18 @@
                 },
                 "lockoutTicks": {
                     "type": "integer"
+                },
+                "enrageAfterTicks": {
+                    "type": "integer"
+                },
+                "enrageAttackPercent": {
+                    "type": "integer"
+                },
+                "enrageMoveSpeedPercent": {
+                    "type": "integer"
+                },
+                "enrageAnnounce": {
+                    "type": "string"
                 }
             },
             "required": [],

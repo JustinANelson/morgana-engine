@@ -12,6 +12,7 @@ import com.morgana.domain.map.MapDefinition
 import com.morgana.domain.sim.SeededRandomSource
 import com.morgana.domain.sim.WorldSimulation
 import com.morgana.domain.sim.WorldSimulationEvent
+import com.morgana.domain.sim.runChatCommand
 import com.morgana.domain.spatial.Direction
 import com.morgana.domain.spatial.WorldPosition
 import com.morgana.domain.stats.VitalState
@@ -173,5 +174,22 @@ class GhostTest {
         s.kill("dead")
         repeat(3) { s.stepTick() }
         assertTrue(s.p("dead").isGhost)
+    }
+
+    private fun WorldSimulation.command(id: String, vararg parts: String): List<WorldSimulationEvent> =
+        mutableListOf<WorldSimulationEvent>().also { runChatCommand(p(id), parts.toList(), it) }
+
+    @Test
+    fun `a fallen player spectates a living one, and the living cannot`() {
+        val s = sim(GhostDefinition())
+        val refused = s.command("healer", "spectate")
+        assertTrue(refused.none { it is WorldSimulationEvent.SpectateChanged }, "the living are not spectators")
+        s.kill("dead")
+        val watch = s.command("dead", "spectate").filterIsInstance<WorldSimulationEvent.SpectateChanged>().single()
+        assertEquals("dead", watch.viewerId)
+        assertEquals("healer", watch.targetId, "the nearest player still standing")
+        assertEquals("healer", s.command("dead", "spectate", "Healer").filterIsInstance<WorldSimulationEvent.SpectateChanged>().single().targetId)
+        assertTrue(s.command("dead", "spectate", "Nobody").none { it is WorldSimulationEvent.SpectateChanged })
+        assertEquals(null, s.command("dead", "spectate", "off").filterIsInstance<WorldSimulationEvent.SpectateChanged>().single().targetId)
     }
 }

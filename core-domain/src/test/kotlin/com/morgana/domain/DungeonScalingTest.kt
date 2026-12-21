@@ -139,4 +139,13 @@ class DungeonScalingTest {
         assertEquals(1, sim.instances.getValue(sim.players.getValue("bob").position.mapId).tier, "a later arrival shares the opener's tier")
         assertEquals(300, sim.wolfIn("bob").vitals.getValue("hp").max)
     }
+
+    @Test
+    fun `each floor down the run adds the depth percent, capped, and nothing by default`() {
+        val deep = InstanceScaling(hpPercentPerMember = 0, attackPercentPerMember = 0, percentPerDepth = 10)
+        assertEquals(NpcScale(100, 100, 100, 0), deep.scaleFor(1, 10, 10, depth = 1), "the first floor is as written")
+        assertEquals(NpcScale(130, 130, 100, 0), deep.scaleFor(1, 10, 10, depth = 4), "three floors down: 30% tougher")
+        assertEquals(deep.scaleFor(1, 10, 10, depth = InstanceScaling.MAX_DEPTH), deep.scaleFor(1, 10, 10, depth = 10_000), "depth is bounded")
+        assertEquals(NpcScale(100, 100, 100, 0), InstanceScaling(hpPercentPerMember = 0, attackPercentPerMember = 0).scaleFor(1, 10, 10, depth = 9))
+    }
 }

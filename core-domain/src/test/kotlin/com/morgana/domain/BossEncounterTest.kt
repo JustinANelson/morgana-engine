@@ -14,6 +14,7 @@ import com.morgana.domain.map.MapDefinition
 import com.morgana.domain.map.MapNpcSpawnSlot
 import com.morgana.domain.sim.SeededRandomSource
 import com.morgana.domain.sim.adjustedVariant
+import com.morgana.domain.systems.bossAttackPercent
 import com.morgana.domain.sim.handleNpcKilled
 import com.morgana.domain.sim.WorldSimulation
 import com.morgana.domain.sim.WorldSimulationEvent
@@ -145,5 +146,29 @@ class BossEncounterTest {
         sim.hero("bob", 11, 14)
         sim.handleNpcKilled(first, sim.npcs.getValue(20), sim.players.getValue("ann"), mutableListOf())
         assertEquals(1, sim.mapGroundItems[1].orEmpty().count { it.stack.itemId == 90 && it.ownerCharacterId == "bob" }, "the unsaved player gets the drop")
+    }
+
+    @Test
+    fun `a boss enrages when its timer runs out, hits harder, and calms down when it resets`() {
+        val sim = world()
+        sim.npcs[20] = bossDef.copy(encounter = bossDef.encounter!!.copy(enrageAfterTicks = 60, enrageAttackPercent = 300))
+        sim.hero("tank", 10, 14)
+        sim.until(limit = 10) { null }
+        val started = sim.boss().fightStartTick
+        assertTrue(started >= 0, "the enrage clock starts with the first target")
+        assertTrue(!sim.boss().enraged)
+        assertEquals(100, sim.bossAttackPercent(sim.boss()))
+        val said = sim.until(limit = 80) { (it as? WorldSimulationEvent.ChatEmitted)?.takeIf { c -> "enraged" in c.message } }
+        assertNotNull(said, "the enrage is announced: ${'$'}{bossDef.name} is enraged!")
+        assertTrue(sim.boss().enraged)
+        assertTrue(sim.currentTick - started >= 60)
+        assertEquals(300, sim.bossAttackPercent(sim.boss()), "enraged, the boss deals three times its phase's damage")
+        // the boss dies and comes back: the new fight starts calm, with its clock cleared
+        sim.players.remove("tank")
+        val i = sim.mapNpcs.getValue(1).indexOfFirst { it.npcId == 20 }
+        sim.mapNpcs.getValue(1)[i] = sim.boss().copy(vitals = mapOf("hp" to sim.boss().vitals.getValue("hp").copy(cur = 0)), respawnAtTick = sim.currentTick + 1, targetEntityId = null)
+        val reset = sim.until(limit = 10) { e -> (e as? WorldSimulationEvent.NpcUpdated)?.npc?.takeIf { it.npcId == 20 && it.isAlive } }
+        assertNotNull(reset, "the boss came back")
+        assertTrue(!reset!!.enraged && reset.fightStartTick < 0, "a reset boss is calm again and its clock is cleared")
     }
 }

@@ -39,10 +39,10 @@ Ranked by what most separates Morgana from Intersect Engine and the Mirage Sourc
 
 ## Diablo-style demo game (owner direction 2026-11-14)
 The demo is a co-op roguelike / Diablo-style dungeon crawler with an MMO-style hub and instanced dungeons, grown from [Lanternfall](/content/roguelike_game.md). Owner instruction: work the items in this order.
-- [ ] **2. Run lifecycle** (co-op roguelike step 3 below).
-- [ ] **3. Co-op death rules** (step 5 below): downed state and revive, spectate, a wipe ends the run, optional hardcore.
-- [ ] **4. Difficulty scaling** by party size and depth (monster health, damage and loot), optional difficulty tiers.
-- [ ] **5. Boss mechanics**: telegraphed ground attacks, phases, enrage timers, adds; scriptable in Lua.
+- [x] **2. Run lifecycle** (co-op roguelike step 3 below). *(Done 2026-12-20: run documents, outcomes and timers were already built; added `runs.disconnectGraceTicks` and the [dungeon runs](/systems/dungeon_runs.md) page.)*
+- [x] **3. Co-op death rules** (step 5 below): downed state and revive, spectate, a wipe ends the run, optional hardcore. *(Done 2026-12-20: ghosts, revives, wipes and permadeath existed; added `/spectate` with the `s_spectate` camera packet.)*
+- [x] **4. Difficulty scaling** by party size and depth (monster health, damage and loot), optional difficulty tiers. *(Done 2026-12-20: party size, level and tiers existed; added `scaling.percentPerDepth`.)*
+- [x] **5. Boss mechanics**: telegraphed ground attacks, phases, enrage timers, adds; scriptable in Lua. *(Done 2026-12-20: telegraphs, phases and adds existed; added the enrage timer, the `BossObserver` seam and `register.boss`.)*
 - [ ] **6. Progress between runs** (step 6 below); run-only state (step 4) only if roguelite perks are wanted.
 - [ ] **7. Art and audio**: directional, multi-frame sprites; attack and spell effects; game-owned music and sound effects.
 - [ ] **8. Combat feel**: mouse targeting, hold to attack, ground-targeted spells, a cast bar.
@@ -52,9 +52,9 @@ The demo is a co-op roguelike / Diablo-style dungeon crawler with an MMO-style h
 
 ## Co-op roguelikes (owner direction 2026-11-13)
 Target shape: **hub plus dungeon runs** (a persistent town; parties enter generated, private dungeon runs and return with permanent progress). A "whole realm is one run" game is a realm whose hub is a small lobby. Plan and reasoning: [ADR 0016](/decisions/0016_map_instancing_and_coop_roguelikes.md). Each step follows the new-system checklist in [optional modules](/server/optional_modules.md).
-- [ ] **3. Run lifecycle**: a run document (seed, party, depth, start tick), the end of a run (success or wipe), what happens when everyone disconnects, a run timer. *Done with step 2:* stairs between floors, a boss beside the last floor's exit, the exit back to the hub, a fresh floor when a party starts again.
+- [x] **3. Run lifecycle**: a run document (seed, party, depth, start tick), the end of a run (success or wipe), what happens when everyone disconnects, a run timer. *Done with step 2:* stairs between floors, a boss beside the last floor's exit, the exit back to the hub, a fresh floor when a party starts again.
 - [ ] **4. Run-only state**: items, levels or perks gained during a run, kept apart from the character and wiped (or partly banked) when it ends.
-- [ ] **5. Co-op death rules**: downed state with a revive window, spectating after death, a wipe ends the run, optional permadeath per realm (also the "death penalty presets" item in section D).
+- [x] **5. Co-op death rules**: downed state with a revive window, spectating after death, a wipe ends the run, optional permadeath per realm (also the "death penalty presets" item in section D).
 - [ ] **6. Progress between runs**: unlocks, a meta currency spent in the hub, run history and leaderboards; shareable seeds and verifiable runs through [deterministic replay](/systems/deterministic_replay.md).
 - [ ] **7. A sample roguelike realm**: a small game (hub, two floor themes, a boss) that exercises all of the above, offered as a New Realm Wizard template. *First version 2026-11-13:* [Lanternfall](/content/roguelike_game.md) (`games/roguelike`: Lantern Camp hub, two crypt floors and the Frost Caverns with the Frost Warden), in the wizard and the SDK; it grows as steps 3 to 6 land. *2026-11-14:* a second, bigger demo, Emberdeep (deleted 2026-11-19) (`games/emberdeep`: Time Fantasy art, the 64 x 48 town of Brightwater, twelve generated floors in four bands with four guardians).
 

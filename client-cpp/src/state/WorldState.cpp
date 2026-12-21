@@ -44,6 +44,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 activeMapId = msg.activeMapId;
                 mapChanged = true;
                 floatingTexts.clear();
+                spectateTargetId.clear(); // a new map: the camera is yours again
                 particles.clear();
                 bossTelegraphs.clear();
                 skillEffects.clear();
@@ -304,6 +305,8 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                     }
                 }
             }
+        } else if constexpr (std::is_same_v<T, protocol::SpectateTargetPacket>) {
+            spectateTargetId = msg.characterId;
         } else if constexpr (std::is_same_v<T, protocol::PlayerLeftMapPacket>) {
             if (msg.mapId == 0 || msg.mapId == activeMapId) {
                 players.erase(msg.characterId);

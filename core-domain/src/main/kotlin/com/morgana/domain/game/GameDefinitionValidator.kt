@@ -151,6 +151,7 @@ object GameDefinitionValidator {
         }
         definition.runs?.let { runs ->
             if (runs.timeLimitTicks !in 0..1_000_000) error("/runs/timeLimitTicks", "must be 0 to 1000000 (got ${runs.timeLimitTicks})")
+            if (runs.disconnectGraceTicks !in 0..72_000) error("/runs/disconnectGraceTicks", "must be 0 to 72000 (got ${runs.disconnectGraceTicks})")
             runs.metaCurrencyItemIds.forEach { itemId ->
                 if (itemId < 1) error("/runs/metaCurrencyItemIds", "item ids must be >= 1 (got $itemId)")
             }

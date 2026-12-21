@@ -19,6 +19,7 @@ import com.morgana.domain.script.ScriptItemSubject
 import com.morgana.domain.script.ScriptItemUseHook
 import com.morgana.domain.script.ScriptItemUseResult
 import com.morgana.domain.script.ScriptKillHook
+import com.morgana.domain.script.ScriptBossHook
 import com.morgana.domain.script.ScriptObjectGateHook
 import com.morgana.domain.script.ScriptObjectUseHook
 import com.morgana.domain.script.ScriptScheduleHook
@@ -533,6 +534,41 @@ class LuakScriptRuntime(
                             effects.toList()
                         }
                     }
+                )
+                return LuaValue.NIL
+            }
+        })
+
+        // register.boss{ npcs = { 20 }, on_phase = fn(boss, phase, world), on_enrage = fn(boss, world) }
+        reg.set("boss", object : OneArgFunction() {
+            override fun call(arg: LuaValue?): LuaValue? {
+                val t = arg?.checktable() ?: return LuaValue.NIL
+                val ids = (t.get("npcs") ?: LuaValue.NIL).takeIf { it.istable() }?.checktable()?.let { list -> (1..list.length()).map { list.get(it).checkint() }.toSet() } ?: emptySet()
+                val phaseFn = (t.get("on_phase") ?: LuaValue.NIL).takeIf { it.isfunction() }?.checkfunction()
+                val enrageFn = (t.get("on_enrage") ?: LuaValue.NIL).takeIf { it.isfunction() }?.checkfunction()
+                if (phaseFn == null && enrageFn == null) throw LuaError("register.boss needs on_phase or on_enrage")
+                registry.registerBossHook(
+                    ScriptBossHook(
+                        moduleId, ids,
+                        onPhase = phaseFn?.let { fn ->
+                            { boss, phase, view ->
+                                val effects = mutableListOf<ScriptEffect>()
+                                runQuery(moduleId, budget.actionInstructions, emptyList(), view, effects) { w ->
+                                    fn.call(LuakSandbox.npcToTable(boss), LuaValue.valueOf(phase), w)
+                                    effects.toList()
+                                }
+                            }
+                        },
+                        onEnrage = enrageFn?.let { fn ->
+                            { boss, view ->
+                                val effects = mutableListOf<ScriptEffect>()
+                                runQuery(moduleId, budget.actionInstructions, emptyList(), view, effects) { w ->
+                                    fn.call(LuakSandbox.npcToTable(boss), w)
+                                    effects.toList()
+                                }
+                            }
+                        }
+                    )
                 )
                 return LuaValue.NIL
             }

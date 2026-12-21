@@ -85,6 +85,12 @@ internal fun WorldSimulation.scaleInstanceMonsters(instanceMapId: Int, entering:
     val party = players.values.filter { it.position.mapId == instanceMapId && it.id != entering.id } + entering
     val averageLevel = party.sumOf { it.level } / party.size
     val tier = instances[instanceMapId]?.tier ?: 0
+    // The run's depth counting this floor: the floors its party has been on, plus this one if it is new to them.
+    val depth = instances[instanceMapId]?.let { inst ->
+        val run = activeRuns[inst.ownerKey]
+        val visited = run?.floorsVisited.orEmpty()
+        (visited.size + if (inst.templateMapId in visited) 0 else 1).coerceAtLeast(run?.depth ?: 1)
+    } ?: 1
     val list = mapNpcs[instanceMapId] ?: return
     if (scaling.tiers.isNotEmpty() && players[entering.id]?.position?.mapId != instanceMapId) {
         out.add(tellPlayer(entering, "Difficulty: ${scaling.tiers.getOrNull(tier)?.name ?: "Normal"}.", "INFO"))
@@ -94,7 +100,7 @@ internal fun WorldSimulation.scaleInstanceMonsters(instanceMapId: Int, entering:
         val npc = list[i]
         val def = npcs[npc.npcId] ?: continue
         if (def.behavior != NpcBehavior.PASSIVE && def.behavior != NpcBehavior.ATTACK_ON_SIGHT) continue
-        val scale = scaling.scaleFor(party.size, averageLevel, def.level, tier)
+        val scale = scaling.scaleFor(party.size, averageLevel, def.level, tier, depth)
         if (npc.scale == scale) continue
         if (!npc.isAlive) {
             list[i] = npc.copy(scale = scale)

@@ -390,6 +390,10 @@ data class MapNpcInstance(
     val zone: BossZone? = null,
     /** When each boss ability (by spell id) may next be used. */
     val abilityReadyTicks: Map<Int, Long> = emptyMap(),
+    /** The tick this boss first took a target in the current fight (its enrage clock), or -1 while it has not. */
+    val fightStartTick: Long = -1L,
+    /** True once the boss's `encounter.enrageAfterTicks` has run out this fight. */
+    val enraged: Boolean = false,
     /** True once the monster has moved in free pixel steps (game with `subTileMovement`); [pixelX] and [pixelY] are then its top-left in map pixels. */
     val subPixel: Boolean = false,
     val pixelX: Float = 0f,

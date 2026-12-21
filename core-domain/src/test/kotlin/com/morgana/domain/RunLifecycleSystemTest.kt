@@ -204,4 +204,34 @@ class RunLifecycleSystemTest {
         val diff = world(seed = 321L).also { it.executeAdminSlashCommand("h1", "/seed 888"); it.enterDungeon(); it.stepTick() }
         assertNotEquals(hashOnce(), StateHasher.hash(diff))
     }
+
+    @Test
+    fun `a dropped connection gets a grace period before the run is abandoned`() {
+        val sim = world(runs = RunRulesDefinition(enabled = true, disconnectGraceTicks = 100))
+        sim.enterDungeon()
+        sim.stepTick()
+        assertEquals(1, sim.activeRuns.size, "the run started")
+        val onFloor = sim.players.getValue("h1")
+        sim.players.remove("h1") // the connection drops
+        repeat(60) { sim.stepTick() }
+        assertEquals(1, sim.activeRuns.size, "the run waits for the missing delver")
+        sim.spawnOrUpdatePlayer(onFloor) // back on the floor within the grace
+        sim.stepTick()
+        assertEquals(-1L, sim.activeRuns.values.single().emptySinceTick, "their return clears the wait")
+        sim.players.remove("h1")
+        var ended: WorldSimulationEvent.RunEnded? = null
+        repeat(105) { sim.stepTick().filterIsInstance<WorldSimulationEvent.RunEnded>().firstOrNull()?.let { ended = it } }
+        assertEquals("ABANDONED", ended?.outcome, "gone past the grace, the run ends")
+        assertTrue(sim.activeRuns.isEmpty())
+    }
+
+    @Test
+    fun `without a grace a run whose delver drops is abandoned at once, as before`() {
+        val sim = world()
+        sim.enterDungeon()
+        sim.stepTick()
+        sim.players.remove("h1")
+        val ended = sim.stepTick().filterIsInstance<WorldSimulationEvent.RunEnded>().firstOrNull()
+        assertEquals("ABANDONED", ended?.outcome)
+    }
 }
