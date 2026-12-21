@@ -1,0 +1,205 @@
+{
+  "maxLines": 800,
+  "maxBytes": 40960,
+  "extensions": [
+    ".kt",
+    ".kts",
+    ".java",
+    ".cpp",
+    ".cc",
+    ".c",
+    ".hpp",
+    ".h",
+    ".mjs",
+    ".js",
+    ".ts",
+    ".py",
+    ".lua"
+  ],
+  "ignoredPrefixes": [
+    "third-party/",
+    "games/"
+  ],
+  "baseline": {
+    "artgen/src/main/kotlin/com/morgana/artgen/cli/ArtGenCli.kt": {
+      "maxLines": 804,
+      "maxBytes": 53672
+    },
+    "artgen/src/main/kotlin/com/morgana/artgen/material/MaterialTileGenerator.kt": {
+      "maxLines": 1220,
+      "maxBytes": 60608
+    },
+    "artgen/src/main/kotlin/com/morgana/artgen/sprite/LpcPaperDollRenderer.kt": {
+      "maxLines": 2029,
+      "maxBytes": 92293
+    },
+    "artgen/src/main/kotlin/com/morgana/artgen/sprite/PaperDollSpriteGenerator.kt": {
+      "maxLines": 2666,
+      "maxBytes": 130652
+    },
+    "artgen/src/main/kotlin/com/morgana/artgen/sprite/PaperDollUniversal.kt": {
+      "maxLines": 806,
+      "maxBytes": 29637
+    },
+    "artgen/src/main/kotlin/com/morgana/artgen/sprite/hero/HeroRenderer.kt": {
+      "maxLines": 829,
+      "maxBytes": 45181
+    },
+    "artgen/src/main/kotlin/com/morgana/artgen/structure/DungeonTilesetGenerator.kt": {
+      "maxLines": 1323,
+      "maxBytes": 61784
+    },
+    "artgen/src/main/kotlin/com/morgana/artgen/structure/PropGenerator.kt": {
+      "maxLines": 3109,
+      "maxBytes": 130562
+    },
+    "client-cpp/src/editor/EventEditSession.cpp": {
+      "maxLines": 848,
+      "maxBytes": 35893
+    },
+    "client-cpp/src/editor/EventEditorUi.cpp": {
+      "maxLines": 878,
+      "maxBytes": 37633
+    },
+    "client-cpp/src/main.cpp": {
+      "maxLines": 15628,
+      "maxBytes": 944031
+    },
+    "client-cpp/src/protocol/Packets.cpp": {
+      "maxLines": 1586,
+      "maxBytes": 74049
+    },
+    "client-cpp/src/protocol/Packets.hpp": {
+      "maxLines": 1262,
+      "maxBytes": 29711
+    },
+    "client-cpp/src/render/MapRenderer.cpp": {
+      "maxLines": 4705,
+      "maxBytes": 262693
+    },
+    "client-cpp/src/state/WorldState.cpp": {
+      "maxLines": 1169,
+      "maxBytes": 58523
+    },
+    "client-cpp/src/world/MapData.cpp": {
+      "maxLines": 1311,
+      "maxBytes": 56369
+    },
+    "client-cpp/tests/core_tests.cpp": {
+      "maxLines": 3291,
+      "maxBytes": 169898
+    },
+    "core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatModule.kt": {
+      "maxLines": 971,
+      "maxBytes": 62096
+    },
+    "core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinition.kt": {
+      "maxLines": 790,
+      "maxBytes": 41323
+    },
+    "core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinitionValidator.kt": {
+      "maxLines": 1177,
+      "maxBytes": 87342
+    },
+    "core-domain/src/main/kotlin/com/morgana/domain/item/ItemAndInventory.kt": {
+      "maxLines": 882,
+      "maxBytes": 41528
+    },
+    "core-domain/src/main/kotlin/com/morgana/domain/map/FloorGenerator.kt": {
+      "maxLines": 859,
+      "maxBytes": 46981
+    },
+    "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatSystem.kt": {
+      "maxLines": 2069,
+      "maxBytes": 103537
+    },
+    "core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt": {
+      "maxLines": 1045,
+      "maxBytes": 49160
+    },
+    "core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiSystem.kt": {
+      "maxLines": 764,
+      "maxBytes": 44937
+    },
+    "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt": {
+      "maxLines": 1753,
+      "maxBytes": 95528
+    },
+    "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt": {
+      "maxLines": 957,
+      "maxBytes": 73393
+    },
+    "game-art/src/main/kotlin/com/morgana/gameart/export/LpcRpgArtExporter.kt": {
+      "maxLines": 936,
+      "maxBytes": 45259
+    },
+    "game-art/src/main/kotlin/com/morgana/gameart/sprite/MonsterArt.kt": {
+      "maxLines": 821,
+      "maxBytes": 43791
+    },
+    "game-art/src/main/kotlin/com/morgana/gameart/sprite/RpgSpriteGenerator.kt": {
+      "maxLines": 838,
+      "maxBytes": 41780
+    },
+    "map-builder/src/main/kotlin/com/morgana/mapbuilder/MapCompiler.kt": {
+      "maxLines": 1150,
+      "maxBytes": 62778
+    },
+    "script-luak/src/main/kotlin/com/morgana/script/luak/LuakSandbox.kt": {
+      "maxLines": 1433,
+      "maxBytes": 74769
+    },
+    "script-luak/src/main/kotlin/com/morgana/script/luak/LuakScriptRuntime.kt": {
+      "maxLines": 1269,
+      "maxBytes": 59381
+    },
+    "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt": {
+      "maxLines": 4897,
+      "maxBytes": 281073
+    },
+    "server-app/src/main/kotlin/com/morgana/server/gui/ServerGuiWindow.kt": {
+      "maxLines": 992,
+      "maxBytes": 40308
+    },
+    "server-app/src/main/kotlin/com/morgana/server/tools/wiki/GameWiki.kt": {
+      "maxLines": 795,
+      "maxBytes": 50472
+    },
+    "server-app/src/main/resources/admin/app.js": {
+      "maxLines": 1683,
+      "maxBytes": 70272
+    },
+    "shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt": {
+      "maxLines": 1351,
+      "maxBytes": 53852
+    },
+    "smoke-test/run.mjs": {
+      "maxLines": 722,
+      "maxBytes": 41966
+    },
+    "tools/agent-coord/lib/store.mjs": {
+      "maxLines": 938,
+      "maxBytes": 31359
+    },
+    "tools/agent-coord/test/coord.test.mjs": {
+      "maxLines": 975,
+      "maxBytes": 39111
+    },
+    "tools/game-dev/cli.mjs": {
+      "maxLines": 892,
+      "maxBytes": 44720
+    },
+    "tools/game-dev/lib/dsp.mjs": {
+      "maxLines": 1039,
+      "maxBytes": 38494
+    },
+    "tools/game-dev/sfx-gen.mjs": {
+      "maxLines": 1297,
+      "maxBytes": 68346
+    },
+    "tools/pixel-studio/pixelstudio/paperdoll.py": {
+      "maxLines": 782,
+      "maxBytes": 44299
+    }
+  }
+}

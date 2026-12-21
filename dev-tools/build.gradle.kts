@@ -24,12 +24,37 @@ registerWikiTool("wikiLint", "Lint the OKF wiki: conformance, links, code refere
 registerWikiTool("wikiIndex", "Regenerate wiki/index.md from page frontmatter", "index")
 registerWikiTool("wikiImpact", "List wiki pages affected by changed source files (-PwikiArgs=\"--git <ref>\" or file paths)", "impact")
 
-// EngineBoundaryTest reads the engine's source files, which Gradle cannot see as inputs: without this declaration the test counted as
-// up to date and silently did not re-run when a module's sources changed (a java.time import in :core-domain got through for a day).
+// EngineBoundaryTest and SourceFileSizeTest read source files across the repo, which Gradle cannot see as inputs: without this
+// declaration the test task counted as up to date and silently did not re-run when sources changed.
 tasks.test {
     inputs.files(
         rootProject.fileTree(rootProject.projectDir) {
-            include("*/src/main/**/*.kt", "*/src/main/**/*.java", "*/build.gradle.kts")
+            include(
+                "config/source-size-limits.json",
+                "*/src/main/**/*.kt",
+                "*/src/main/**/*.java",
+                "*/src/test/**/*.kt",
+                "*/src/test/**/*.java",
+                "*/build.gradle.kts",
+                "client-cpp/src/**/*.cpp",
+                "client-cpp/src/**/*.hpp",
+                "client-cpp/src/**/*.h",
+                "client-cpp/tests/**/*.cpp",
+                "client-cpp/tests/**/*.hpp",
+                "tools/**/*.mjs",
+                "tools/**/*.js",
+                "tools/**/*.py",
+                "smoke-test/**/*.mjs",
+                "smoke-test/**/*.js",
+                "server-app/src/main/resources/admin/**/*.js",
+            )
+            exclude(
+                "**/build/**",
+                "**/node_modules/**",
+                "**/.venv/**",
+                "artgen/comfyui/**",
+                "artgen/rd/**",
+            )
         }
     ).withPropertyName("engineSources")
 }
