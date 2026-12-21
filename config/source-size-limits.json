@@ -89,14 +89,6 @@
       "maxLines": 3291,
       "maxBytes": 169898
     },
-    "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatSystem.kt": {
-      "maxLines": 2069,
-      "maxBytes": 103537
-    },
-    "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt": {
-      "maxLines": 1753,
-      "maxBytes": 95528
-    },
     "game-art/src/main/kotlin/com/morgana/gameart/export/LpcRpgArtExporter.kt": {
       "maxLines": 936,
       "maxBytes": 45259
