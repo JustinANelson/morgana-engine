@@ -3,7 +3,7 @@ type: Reference
 title: "Moderation Tools"
 description: "Bans, mutes, kicks with reasons, a player report queue and an audit log: commands, who may use them, what is stored and what is not done yet."
 tags: [moderation, admin, safety, commands]
-code: ["server-app/src/main/kotlin/com/morgana/server/moderation/ModerationService.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+code: ["server-app/src/main/kotlin/com/morgana/server/moderation/ModerationService.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorCommands.kt"]
 symbols: ["ModerationService", "Sanction", "Report", "AuditEntry", "handleModerationCommand", "handleServerCommand"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-12T20:00:00Z }
 stale_after: 2027-05-11T00:00:00Z

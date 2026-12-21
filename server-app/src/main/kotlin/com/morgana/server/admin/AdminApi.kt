@@ -527,6 +527,8 @@ class AdminApi(
         private val PANEL_FILES = mapOf(
             "/" to ("index.html" to "text/html; charset=utf-8"),
             "/index.html" to ("index.html" to "text/html; charset=utf-8"),
+            "/app-studio.js" to ("app-studio.js" to "text/javascript; charset=utf-8"),
+            "/app-world.js" to ("app-world.js" to "text/javascript; charset=utf-8"),
             "/app.js" to ("app.js" to "text/javascript; charset=utf-8"),
             "/admin.css" to ("admin.css" to "text/css; charset=utf-8")
         )

@@ -3,7 +3,7 @@ type: Reference
 title: "Connection Limits and IP Bans"
 description: "Per-address connection caps, connection-rate limits, strikes and temporary bans, the pre-login timeout, and operator commands."
 tags: [security, connections, bans, server]
-code: ["server-app/src/main/kotlin/com/morgana/server/ConnectionGate.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerRuntime.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/AddressRange.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt"]
+code: ["server-app/src/main/kotlin/com/morgana/server/ConnectionGate.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorCommands.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerRuntime.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/AddressRange.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt"]
 symbols: ["ConnectionGate", "ConnectionGateSettings", "GateVerdict", "AbuseReporter", "IpBan", "ConnectionsConfig", "AddressRange", "handleIpCommand", "disconnectBanned", "keyOf", "preLoginSeconds"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

@@ -3,7 +3,7 @@ type: Concept
 title: "Hot Reload"
 description: "How file edits and /reload update a running server, and what is deliberately not applied."
 tags: [content, reload]
-code: ["server-app/src/main/kotlin/com/morgana/server/ContentWatcher.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt"]
+code: ["server-app/src/main/kotlin/com/morgana/server/ContentWatcher.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorContentReload.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt"]
 symbols: ["MORGANA_CONTENT_WATCH", "ContentReloadResult", "debounceMs", "ContentCatalogHotSwapped"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

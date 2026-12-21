@@ -3,7 +3,7 @@ type: Concept
 title: "Dev Login Tickets"
 description: "One-time login tickets so automation (an LLM driving a client, a test script) can enter the world without typing a password; opt-in per server."
 tags: [security, access, tooling]
-code: ["server-app/src/main/kotlin/com/morgana/server/DevTickets.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt"]
+code: ["server-app/src/main/kotlin/com/morgana/server/DevTickets.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAuth.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt"]
 symbols: ["DevTickets", "devTickets", "handleResume", "--dev-login", "MORGANA_DEV_LOGIN", "dev-ticket"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-25T12:00:00Z }
 stale_after: 2027-05-24T00:00:00Z

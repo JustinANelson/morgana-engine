@@ -3,7 +3,7 @@ type: Concept
 title: "Reconnect and Session Resume"
 description: "How a client whose connection dropped (backgrounded app, locked phone, network loss) returns to its character: heartbeat, resume tokens, backoff, takeover."
 tags: [client, server, network]
-code: ["server-app/src/main/kotlin/com/morgana/server/ResumeTokens.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+code: ["server-app/src/main/kotlin/com/morgana/server/ResumeTokens.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAuth.kt"]
 symbols: ["ResumeTokens", "ResumeSession", "SessionEnded", "evictExistingSession", "completeLogin"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-08T12:00:00Z }
 stale_after: 2027-05-07T00:00:00Z

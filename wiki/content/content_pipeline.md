@@ -3,7 +3,7 @@ type: Concept
 title: "Content Pipeline"
 description: "The single validate, persist, hot-reload, broadcast path that GUI edits, file edits, and agents all share."
 tags: [content, pipeline]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/validation", "server-persistence/src/main/kotlin/com/morgana/persistence/ContentLoader.kt", "server-app/src/main/kotlin/com/morgana/server/ContentWatcher.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/validation", "server-persistence/src/main/kotlin/com/morgana/persistence/ContentLoader.kt", "server-app/src/main/kotlin/com/morgana/server/ContentWatcher.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorPackets.kt"]
 symbols: ["ContentValidator", "ContentLoader", "ContentWatcher", "acceptEdit", "reloadContent"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

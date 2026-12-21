@@ -3,7 +3,7 @@ type: Concept
 title: "Characters per Account"
 description: "How one account holds several characters: the list after login, creating, choosing and deleting, the rules, and what older clients see."
 tags: [server, client, accounts, protocol]
-code: ["server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/ResumeTokens.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/CharacterNames.kt", "smoke-test/character-look.mjs"]
+code: ["server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAdminAccounts.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAuth.kt", "server-app/src/main/kotlin/com/morgana/server/ResumeTokens.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/CharacterNames.kt", "smoke-test/character-look.mjs"]
 symbols: ["CharacterList", "CharacterSlot", "ChooseCharacter", "CreateCharacter", "DeleteCharacter", "CharacterNames", "SessionConfig", "maxCharacters"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-13T12:00:00Z }
 stale_after: 2027-05-12T00:00:00Z

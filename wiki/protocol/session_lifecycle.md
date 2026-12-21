@@ -3,7 +3,7 @@ type: Protocol
 title: "Session Lifecycle"
 description: "What happens from connect to disconnect, including first-account rules and saves."
 tags: [protocol, session]
-code: ["server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt"]
+code: ["server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAuth.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt"]
 symbols: ["onSessionConnected", "onSessionDisconnected", "PublicPlayerSnapshot", "dispatchLogin"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

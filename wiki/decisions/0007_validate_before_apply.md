@@ -3,7 +3,7 @@ type: Decision
 title: "ADR 0007: Validate Before Apply (Strict F1 Saves, All-or-Nothing Reload)"
 description: "Invalid content never reaches the live world, with one deliberate relaxation: links between maps may dangle."
 tags: [adr, validation]
-code: ["server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt"]
+code: ["server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorPackets.kt", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt"]
 symbols: ["acceptEdit", "reloadContent", "missing_map_link"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

@@ -3,7 +3,7 @@ type: Simulation System
 title: "Whispers"
 description: "Private chat between online characters: /w, /whisper and /tell to send, /r to answer the last whisperer; scripts may take over names nobody online has."
 tags: [chat, whisper, social]
-code: ["server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+code: ["server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorCommands.kt"]
 symbols: ["handleWhisperCommand", "lastWhisperFrom", "ChatChannel"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-07T12:00:00Z }
 stale_after: 2027-06-07T00:00:00Z

@@ -3,7 +3,7 @@ type: Simulation System
 title: "Mail"
 description: "Player-to-player letters with an optional item attachment: the MailRules domain rules, the mail module, packets, storage and the Mail window."
 tags: [mail, social]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/mail/MailRules.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/mail/MailRules.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAuth.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorEconomyMail.kt"]
 symbols: ["MailRules", "MailMessageDocument", "handleSendMail", "handleMailAction", "announceMailOnLogin", "SendMail", "MailAction", "MailInbox"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-14T12:00:00Z }
 stale_after: 2027-05-13T00:00:00Z
