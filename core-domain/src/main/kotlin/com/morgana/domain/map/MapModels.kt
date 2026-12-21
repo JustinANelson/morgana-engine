@@ -212,6 +212,34 @@ sealed interface TileAttribute {
     @Serializable
     @SerialName("grapple_anchor")
     data object GrappleAnchor : TileAttribute
+
+    /**
+     * Walkable waist-high foliage (tall grass, reeds, wheat) that sways in the breeze, rustles with leaf
+     * particles and sound when entities step through it, and depth-sorts around characters' lower bodies
+     * in both flat 2D and tilted 2.5D cameras.
+     */
+    @Serializable
+    @SerialName("tall_grass")
+    data class TallGrass(
+        val colorHex: String = "#3E8E41",
+        val tipColorHex: String = "#74C365",
+        val swayStrength: Float = 1.0f,
+        val rustleSoundId: String = ""
+    ) : TileAttribute
+
+    /**
+     * Walkable ankle/knee-deep water (streams, shorelines, puddles, flooded ruins) that draws animated
+     * surface shimmer, a foreground wading band over characters' lower legs, and expanding ripples,
+     * splash droplets, and splash SFX as entities wade through it.
+     */
+    @Serializable
+    @SerialName("shallow_water")
+    data class ShallowWater(
+        val colorHex: String = "#3A8EC2",
+        val foamColorHex: String = "#BCE8FF",
+        val rippleStrength: Float = 1.0f,
+        val splashSoundId: String = ""
+    ) : TileAttribute
 }
 
 /** Who shares one copy of an instanced map. */

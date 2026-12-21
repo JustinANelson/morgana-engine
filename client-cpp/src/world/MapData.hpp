@@ -128,6 +128,16 @@ struct MapCell {
     bool isZGateway = false;
     int zGatewayTarget = 0;
     std::uint8_t zBlockMask = 0;
+    bool isTallGrass = false;
+    std::string tallGrassColorHex = "#3E8E41";
+    std::string tallGrassTipColorHex = "#74C365";
+    float tallGrassSway = 1.0f;
+    std::string tallGrassSoundId;
+    bool isShallowWater = false;
+    std::string shallowWaterColorHex = "#3A8EC2";
+    std::string shallowWaterFoamColorHex = "#BCE8FF";
+    float shallowWaterRipple = 1.0f;
+    std::string shallowWaterSoundId;
 
     bool hasZAttribute() const { return isZGateway || zBlockMask != 0; }
     bool isBlockedAtZ(int zLevel) const {
@@ -393,6 +403,22 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map, const char* attr
 bool setCellBlockedAttribute(MapCell& cell, bool setBlocked);
 void setCellLightAttribute(MapCell& cell, float radiusPixels, const std::string& colorHex, float intensity, bool flicker);
 bool removeCellLightAttribute(MapCell& cell);
+void setCellTallGrassAttribute(
+    MapCell& cell,
+    const std::string& colorHex = "#3E8E41",
+    const std::string& tipColorHex = "#74C365",
+    float swayStrength = 1.0f,
+    const std::string& rustleSoundId = ""
+);
+bool removeCellTallGrassAttribute(MapCell& cell);
+void setCellShallowWaterAttribute(
+    MapCell& cell,
+    const std::string& colorHex = "#3A8EC2",
+    const std::string& foamColorHex = "#BCE8FF",
+    float rippleStrength = 1.0f,
+    const std::string& splashSoundId = ""
+);
+bool removeCellShallowWaterAttribute(MapCell& cell);
 ContentCatalog parseContentCatalog(const nlohmann::json& catalog);
 
 // Loaders for a local game folder (offline viewing and tests).

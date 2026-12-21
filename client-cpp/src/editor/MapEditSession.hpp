@@ -20,7 +20,9 @@ enum class MapEditorTool {
     LIGHT,
     EVENT,
     WARP,
-    NPC_SPAWN
+    NPC_SPAWN,
+    TALL_GRASS,
+    SHALLOW_WATER
 };
 
 struct ClipboardStamp {
@@ -61,6 +63,16 @@ public:
     int warpTargetX = 0;
     int warpTargetY = 0;
     int npcSpawnId = 1;
+
+    std::string tallGrassColorHex = "#3E8E41";
+    std::string tallGrassTipColorHex = "#74C365";
+    float tallGrassSway = 1.0f;
+    std::string tallGrassSoundId;
+
+    std::string shallowWaterColorHex = "#3A8EC2";
+    std::string shallowWaterFoamColorHex = "#BCE8FF";
+    float shallowWaterRipple = 1.0f;
+    std::string shallowWaterSoundId;
 
     std::array<bool, 5> layerVisible = {true, true, true, true, true};
     bool soloActiveLayer = false;
@@ -115,6 +127,8 @@ private:
     bool editLightAt(int x, int y, bool remove);
     bool editWarpAt(int x, int y, bool remove);
     bool editNpcSpawnAt(int x, int y, bool remove);
+    bool editTallGrassAt(int x, int y, bool remove);
+    bool editShallowWaterAt(int x, int y, bool remove);
     void recordHistory(const world::MapDefinition& before);
 
     std::optional<world::MapDefinition> draft_;

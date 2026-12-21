@@ -115,6 +115,10 @@ bool MapEditSession::apply(int x, int y, bool secondary) {
             changed = editWarpAt(x, y, true);
         } else if (tool == MapEditorTool::NPC_SPAWN) {
             changed = editNpcSpawnAt(x, y, true);
+        } else if (tool == MapEditorTool::TALL_GRASS) {
+            changed = editTallGrassAt(x, y, true);
+        } else if (tool == MapEditorTool::SHALLOW_WATER) {
+            changed = editShallowWaterAt(x, y, true);
         } else if (tool != MapEditorTool::EYEDROPPER) {
             changed = eraseAt(x, y);
         }
@@ -146,6 +150,12 @@ bool MapEditSession::apply(int x, int y, bool secondary) {
                 break;
             case MapEditorTool::NPC_SPAWN:
                 changed = editNpcSpawnAt(x, y, false);
+                break;
+            case MapEditorTool::TALL_GRASS:
+                changed = editTallGrassAt(x, y, false);
+                break;
+            case MapEditorTool::SHALLOW_WATER:
+                changed = editShallowWaterAt(x, y, false);
                 break;
         }
     }
@@ -384,6 +394,32 @@ bool MapEditSession::editWarpAt(int x, int y, bool remove) {
         {"targetY", warpTargetY}
     });
     cell->isWarp = true;
+    return true;
+}
+
+bool MapEditSession::editTallGrassAt(int x, int y, bool remove) {
+    auto* cell = draft_->cellAtMut(x, y);
+    if (!cell) return false;
+    if (remove) {
+        return world::removeCellTallGrassAttribute(*cell);
+    }
+    const std::string col = tallGrassColorHex.empty() ? "#3E8E41" : tallGrassColorHex;
+    const std::string tip = tallGrassTipColorHex.empty() ? "#74C365" : tallGrassTipColorHex;
+    const float sway = std::clamp(tallGrassSway, 0.0f, 2.0f);
+    world::setCellTallGrassAttribute(*cell, col, tip, sway, tallGrassSoundId);
+    return true;
+}
+
+bool MapEditSession::editShallowWaterAt(int x, int y, bool remove) {
+    auto* cell = draft_->cellAtMut(x, y);
+    if (!cell) return false;
+    if (remove) {
+        return world::removeCellShallowWaterAttribute(*cell);
+    }
+    const std::string col = shallowWaterColorHex.empty() ? "#3A8EC2" : shallowWaterColorHex;
+    const std::string foam = shallowWaterFoamColorHex.empty() ? "#BCE8FF" : shallowWaterFoamColorHex;
+    const float ripple = std::clamp(shallowWaterRipple, 0.0f, 2.0f);
+    world::setCellShallowWaterAttribute(*cell, col, foam, ripple, shallowWaterSoundId);
     return true;
 }
 

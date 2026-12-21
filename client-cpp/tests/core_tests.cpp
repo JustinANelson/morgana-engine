@@ -3084,6 +3084,158 @@ static void testAudioCuesAndEditorCommands() {
     assert(editor::describeCommand(ambCmd).find("birdsong") != std::string::npos);
 }
 
+static void testTallGrass() {
+    const nlohmann::json mapJson = {
+        {"id", 9},
+        {"name", "Meadow"},
+        {"width", 3},
+        {"height", 2},
+        {"tileSize", 32},
+        {"cells", nlohmann::json::array({
+            {
+                {"attribute", {
+                    {"_type", "tall_grass"},
+                    {"colorHex", "#2E7D32"},
+                    {"tipColorHex", "#81C784"},
+                    {"swayStrength", 1.5f},
+                    {"rustleSoundId", "reeds_swish"}
+                }}
+            },
+            {
+                {"attribute", {{"_type", "light_source"}, {"radiusPixels", 96.0f}, {"colorHex", "#FFCC77"}}},
+                {"extraAttributes", nlohmann::json::array({
+                    {{"_type", "tall_grass"}, {"swayStrength", 9.0f}}
+                })}
+            },
+            nlohmann::json::object(),
+            nlohmann::json::object(),
+            nlohmann::json::object(),
+            nlohmann::json::object()
+        })}
+    };
+    const auto parsed = world::parseMapDefinition(mapJson);
+    const auto* c0 = parsed.cellAt(0, 0);
+    assert(c0 && c0->isTallGrass && !c0->blocked);
+    assert(c0->tallGrassColorHex == "#2E7D32");
+    assert(c0->tallGrassTipColorHex == "#81C784");
+    assert(std::abs(c0->tallGrassSway - 1.5f) < 0.001f);
+    assert(c0->tallGrassSoundId == "reeds_swish");
+
+    const auto* c1 = parsed.cellAt(1, 0);
+    assert(c1 && c1->isTallGrass);
+    assert(c1->tallGrassColorHex == "#3E8E41");
+    assert(c1->tallGrassTipColorHex == "#74C365");
+    assert(std::abs(c1->tallGrassSway - 2.0f) < 0.001f); // clamped
+
+    // Helper functions keep sibling attributes intact.
+    world::MapCell cell = *c1;
+    assert(cell.attributes.size() == 2);
+    world::setCellTallGrassAttribute(cell, "#C29B38", "#F0D570", 0.8f, "wheat_rustle");
+    assert(cell.isTallGrass && cell.tallGrassColorHex == "#C29B38" && cell.tallGrassSoundId == "wheat_rustle");
+    assert(cell.attributes.size() == 2);
+    assert(world::removeCellTallGrassAttribute(cell));
+    assert(!cell.isTallGrass && cell.attributes.size() == 1);
+    assert(cell.attributes[0].value("_type", "") == "light_source");
+    assert(!world::removeCellTallGrassAttribute(cell));
+
+    // F1 MapEditSession TALL_GRASS brush + undo/redo.
+    editor::MapEditSession session;
+    session.load(parsed);
+    session.tool = editor::MapEditorTool::TALL_GRASS;
+    session.tallGrassColorHex = "#44AA55";
+    session.tallGrassTipColorHex = "#99EE88";
+    session.tallGrassSway = 1.25f;
+    session.tallGrassSoundId = "grass_rustle";
+    assert(session.apply(2, 1, false));
+    const auto* painted = session.draft().cellAt(2, 1);
+    assert(painted && painted->isTallGrass && painted->tallGrassColorHex == "#44AA55");
+    assert(std::abs(painted->tallGrassSway - 1.25f) < 0.001f);
+    assert(session.apply(2, 1, true));
+    assert(!session.draft().cellAt(2, 1)->isTallGrass);
+    assert(session.undo());
+    assert(session.draft().cellAt(2, 1)->isTallGrass);
+    assert(session.undo());
+    assert(!session.draft().cellAt(2, 1)->isTallGrass);
+    assert(session.redo());
+    assert(session.draft().cellAt(2, 1)->isTallGrass);
+}
+
+static void testShallowWater() {
+    const nlohmann::json mapJson = {
+        {"id", 10},
+        {"name", "Brook"},
+        {"width", 3},
+        {"height", 2},
+        {"tileSize", 32},
+        {"cells", nlohmann::json::array({
+            {
+                {"attribute", {
+                    {"_type", "shallow_water"},
+                    {"colorHex", "#2B7A9E"},
+                    {"foamColorHex", "#D2F4FF"},
+                    {"rippleStrength", 1.4f},
+                    {"splashSoundId", "stream_splash"}
+                }}
+            },
+            {
+                {"attribute", {{"_type", "light_source"}, {"radiusPixels", 96.0f}, {"colorHex", "#FFCC77"}}},
+                {"extraAttributes", nlohmann::json::array({
+                    {{"_type", "shallow_water"}, {"rippleStrength", 8.0f}}
+                })}
+            },
+            nlohmann::json::object(),
+            nlohmann::json::object(),
+            nlohmann::json::object(),
+            nlohmann::json::object()
+        })}
+    };
+    const auto parsed = world::parseMapDefinition(mapJson);
+    const auto* c0 = parsed.cellAt(0, 0);
+    assert(c0 && c0->isShallowWater && !c0->blocked);
+    assert(c0->shallowWaterColorHex == "#2B7A9E");
+    assert(c0->shallowWaterFoamColorHex == "#D2F4FF");
+    assert(std::abs(c0->shallowWaterRipple - 1.4f) < 0.001f);
+    assert(c0->shallowWaterSoundId == "stream_splash");
+
+    const auto* c1 = parsed.cellAt(1, 0);
+    assert(c1 && c1->isShallowWater);
+    assert(c1->shallowWaterColorHex == "#3A8EC2");
+    assert(c1->shallowWaterFoamColorHex == "#BCE8FF");
+    assert(std::abs(c1->shallowWaterRipple - 2.0f) < 0.001f); // clamped
+
+    // Helper functions keep sibling attributes intact.
+    world::MapCell cell = *c1;
+    assert(cell.attributes.size() == 2);
+    world::setCellShallowWaterAttribute(cell, "#246C99", "#A8E2FF", 0.9f, "puddle_plop");
+    assert(cell.isShallowWater && cell.shallowWaterColorHex == "#246C99" && cell.shallowWaterSoundId == "puddle_plop");
+    assert(cell.attributes.size() == 2);
+    assert(world::removeCellShallowWaterAttribute(cell));
+    assert(!cell.isShallowWater && cell.attributes.size() == 1);
+    assert(cell.attributes[0].value("_type", "") == "light_source");
+    assert(!world::removeCellShallowWaterAttribute(cell));
+
+    // F1 MapEditSession SHALLOW_WATER brush + undo/redo.
+    editor::MapEditSession session;
+    session.load(parsed);
+    session.tool = editor::MapEditorTool::SHALLOW_WATER;
+    session.shallowWaterColorHex = "#3399CC";
+    session.shallowWaterFoamColorHex = "#EEFAFF";
+    session.shallowWaterRipple = 1.3f;
+    session.shallowWaterSoundId = "water_splash";
+    assert(session.apply(2, 1, false));
+    const auto* painted = session.draft().cellAt(2, 1);
+    assert(painted && painted->isShallowWater && painted->shallowWaterColorHex == "#3399CC");
+    assert(std::abs(painted->shallowWaterRipple - 1.3f) < 0.001f);
+    assert(session.apply(2, 1, true));
+    assert(!session.draft().cellAt(2, 1)->isShallowWater);
+    assert(session.undo());
+    assert(session.draft().cellAt(2, 1)->isShallowWater);
+    assert(session.undo());
+    assert(!session.draft().cellAt(2, 1)->isShallowWater);
+    assert(session.redo());
+    assert(session.draft().cellAt(2, 1)->isShallowWater);
+}
+
 int main() {
     testLocalization();
     testWorldZoom();
@@ -3132,6 +3284,8 @@ int main() {
     testUiTelemetry();
     testMapRegionsMetadata();
     testAudioCuesAndEditorCommands();
+    testTallGrass();
+    testShallowWater();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

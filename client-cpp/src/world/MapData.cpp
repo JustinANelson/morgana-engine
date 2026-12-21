@@ -262,6 +262,16 @@ static void recomputeCellFlags(MapCell& cell) {
     cell.isZGateway = false;
     cell.zGatewayTarget = 0;
     cell.zBlockMask = 0;
+    cell.isTallGrass = false;
+    cell.tallGrassColorHex = "#3E8E41";
+    cell.tallGrassTipColorHex = "#74C365";
+    cell.tallGrassSway = 1.0f;
+    cell.tallGrassSoundId.clear();
+    cell.isShallowWater = false;
+    cell.shallowWaterColorHex = "#3A8EC2";
+    cell.shallowWaterFoamColorHex = "#BCE8FF";
+    cell.shallowWaterRipple = 1.0f;
+    cell.shallowWaterSoundId.clear();
     for (const auto& a : cell.attributes) {
         const std::string t = attributeTypeOf(a);
         if (t == "blocked" || t == "resource_node") cell.blocked = true;
@@ -275,6 +285,20 @@ static void recomputeCellFlags(MapCell& cell) {
             if (zl >= 0 && zl < 8) {
                 cell.zBlockMask |= static_cast<std::uint8_t>(1u << zl);
             }
+        }
+        if (t == "tall_grass") {
+            cell.isTallGrass = true;
+            cell.tallGrassColorHex = a.value("colorHex", std::string("#3E8E41"));
+            cell.tallGrassTipColorHex = a.value("tipColorHex", std::string("#74C365"));
+            cell.tallGrassSway = std::clamp(a.value("swayStrength", 1.0f), 0.0f, 2.0f);
+            cell.tallGrassSoundId = a.value("rustleSoundId", std::string());
+        }
+        if (t == "shallow_water") {
+            cell.isShallowWater = true;
+            cell.shallowWaterColorHex = a.value("colorHex", std::string("#3A8EC2"));
+            cell.shallowWaterFoamColorHex = a.value("foamColorHex", std::string("#BCE8FF"));
+            cell.shallowWaterRipple = std::clamp(a.value("rippleStrength", 1.0f), 0.0f, 2.0f);
+            cell.shallowWaterSoundId = a.value("splashSoundId", std::string());
         }
     }
 }
@@ -331,6 +355,88 @@ bool removeCellLightAttribute(MapCell& cell) {
         cell.attributes.end()
     );
     return cell.attributes.size() != before;
+}
+
+void setCellTallGrassAttribute(
+    MapCell& cell,
+    const std::string& colorHex,
+    const std::string& tipColorHex,
+    float swayStrength,
+    const std::string& rustleSoundId
+) {
+    nlohmann::json attr{
+        {"_type", "tall_grass"},
+        {"colorHex", colorHex},
+        {"tipColorHex", tipColorHex},
+        {"swayStrength", std::clamp(swayStrength, 0.0f, 2.0f)},
+        {"rustleSoundId", rustleSoundId}
+    };
+    bool replaced = false;
+    for (auto& a : cell.attributes) {
+        if (attributeTypeOf(a) == "tall_grass") {
+            a = std::move(attr);
+            replaced = true;
+            break;
+        }
+    }
+    if (!replaced) {
+        cell.attributes.push_back(std::move(attr));
+    }
+    recomputeCellFlags(cell);
+}
+
+bool removeCellTallGrassAttribute(MapCell& cell) {
+    const std::size_t before = cell.attributes.size();
+    cell.attributes.erase(
+        std::remove_if(cell.attributes.begin(), cell.attributes.end(), [](const nlohmann::json& a) {
+            return attributeTypeOf(a) == "tall_grass";
+        }),
+        cell.attributes.end()
+    );
+    const bool changed = (cell.attributes.size() != before) || cell.isTallGrass;
+    recomputeCellFlags(cell);
+    return changed;
+}
+
+void setCellShallowWaterAttribute(
+    MapCell& cell,
+    const std::string& colorHex,
+    const std::string& foamColorHex,
+    float rippleStrength,
+    const std::string& splashSoundId
+) {
+    nlohmann::json attr{
+        {"_type", "shallow_water"},
+        {"colorHex", colorHex},
+        {"foamColorHex", foamColorHex},
+        {"rippleStrength", std::clamp(rippleStrength, 0.0f, 2.0f)},
+        {"splashSoundId", splashSoundId}
+    };
+    bool replaced = false;
+    for (auto& a : cell.attributes) {
+        if (attributeTypeOf(a) == "shallow_water") {
+            a = std::move(attr);
+            replaced = true;
+            break;
+        }
+    }
+    if (!replaced) {
+        cell.attributes.push_back(std::move(attr));
+    }
+    recomputeCellFlags(cell);
+}
+
+bool removeCellShallowWaterAttribute(MapCell& cell) {
+    const std::size_t before = cell.attributes.size();
+    cell.attributes.erase(
+        std::remove_if(cell.attributes.begin(), cell.attributes.end(), [](const nlohmann::json& a) {
+            return attributeTypeOf(a) == "shallow_water";
+        }),
+        cell.attributes.end()
+    );
+    const bool changed = (cell.attributes.size() != before) || cell.isShallowWater;
+    recomputeCellFlags(cell);
+    return changed;
 }
 
 static bool isBlockingAttribute(const nlohmann::json& attr) {

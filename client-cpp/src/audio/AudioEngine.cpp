@@ -412,6 +412,87 @@ void AudioEngine::playFootstep(const std::string& surfaceTag) {
     playClipInternal(footstepClip_, 0.12f, 0.08f, 0.0f);
 }
 
+void AudioEngine::playGrassRustle(const std::string& customSoundId) {
+    if (device_ == 0 || muted_) return;
+    if (!customSoundId.empty()) {
+        if (const AudioClip* clip = resolveSfxVariant(customSoundId)) {
+            playClipInternal(*clip, 0.34f, 0.10f, 0.0f);
+            return;
+        }
+    }
+    for (const char* candidate : {"footstep_tall_grass", "grass_rustle"}) {
+        if (const AudioClip* clip = resolveSfxVariant(candidate)) {
+            playClipInternal(*clip, 0.32f, 0.10f, 0.0f);
+            return;
+        }
+    }
+    if (grassRustleClip_.samples.empty()) {
+        constexpr int kRate = 22050;
+        constexpr int kCount = (kRate * 110) / 1000;
+        grassRustleClip_.sampleRate = kRate;
+        grassRustleClip_.channels = 1;
+        grassRustleClip_.samples.resize(kCount);
+        std::uint32_t ns = 0x2F6E2B1u;
+        float prev = 0.0f;
+        for (int i = 0; i < kCount; ++i) {
+            ns = ns * 1664525u + 1013904223u;
+            const float t = static_cast<float>(i) / static_cast<float>(kRate);
+            const float white = static_cast<float>(ns & 0xFFFFu) / 32767.5f - 1.0f;
+            // High-pass filtered noise for a crisp leafy brush.
+            const float hp = white - prev * 0.78f;
+            prev = white;
+            // Soft double-swish envelope mimicking legs parting tall blades.
+            const float e1 = std::exp(-std::pow((t - 0.028f) / 0.020f, 2.0f));
+            const float e2 = 0.65f * std::exp(-std::pow((t - 0.072f) / 0.024f, 2.0f));
+            const float env = e1 + e2;
+            grassRustleClip_.samples[static_cast<std::size_t>(i)] = static_cast<std::int16_t>(
+                std::clamp(hp * env * 3400.0f, -32000.0f, 32000.0f)
+            );
+        }
+    }
+    playClipInternal(grassRustleClip_, 0.24f, 0.10f, 0.0f);
+}
+
+void AudioEngine::playWaterSplash(const std::string& customSoundId) {
+    if (device_ == 0 || muted_) return;
+    if (!customSoundId.empty()) {
+        if (const AudioClip* clip = resolveSfxVariant(customSoundId)) {
+            playClipInternal(*clip, 0.34f, 0.10f, 0.0f);
+            return;
+        }
+    }
+    for (const char* candidate : {"footstep_shallow_water", "footstep_water", "water_splash"}) {
+        if (const AudioClip* clip = resolveSfxVariant(candidate)) {
+            playClipInternal(*clip, 0.32f, 0.10f, 0.0f);
+            return;
+        }
+    }
+    if (waterSplashClip_.samples.empty()) {
+        constexpr int kRate = 22050;
+        constexpr int kCount = (kRate * 130) / 1000;
+        waterSplashClip_.sampleRate = kRate;
+        waterSplashClip_.channels = 1;
+        waterSplashClip_.samples.resize(kCount);
+        std::uint32_t ns = 0x51A7F3C9u;
+        float prev = 0.0f;
+        for (int i = 0; i < kCount; ++i) {
+            ns = ns * 1664525u + 1013904223u;
+            const float t = static_cast<float>(i) / static_cast<float>(kRate);
+            const float white = static_cast<float>(ns & 0xFFFFu) / 32767.5f - 1.0f;
+            const float spray = white - prev * 0.62f;
+            prev = white;
+            // Soft rising plop plus airy splash tail.
+            const float plopFreq = 260.0f + 420.0f * (t / 0.13f);
+            const float plop = std::sin(2.0f * 3.1415926f * plopFreq * t) * std::exp(-t * 36.0f);
+            const float sprayEnv = std::exp(-std::pow((t - 0.042f) / 0.036f, 2.0f));
+            waterSplashClip_.samples[static_cast<std::size_t>(i)] = static_cast<std::int16_t>(
+                std::clamp((plop * 0.55f + spray * sprayEnv * 0.85f) * 3800.0f, -32000.0f, 32000.0f)
+            );
+        }
+    }
+    playClipInternal(waterSplashClip_, 0.24f, 0.10f, 0.0f);
+}
+
 void AudioEngine::update() {
     if (device_ == 0) return;
 

@@ -498,6 +498,30 @@
                     "type": "object",
                     "properties": {
                         "_type": {
+                            "const": "shallow_water"
+                        },
+                        "colorHex": {
+                            "type": "string"
+                        },
+                        "foamColorHex": {
+                            "type": "string"
+                        },
+                        "rippleStrength": {
+                            "type": "number"
+                        },
+                        "splashSoundId": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
                             "const": "shop"
                         },
                         "shopId": {
@@ -555,6 +579,30 @@
                     "required": [
                         "_type",
                         "soundId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "tall_grass"
+                        },
+                        "colorHex": {
+                            "type": "string"
+                        },
+                        "tipColorHex": {
+                            "type": "string"
+                        },
+                        "swayStrength": {
+                            "type": "number"
+                        },
+                        "rustleSoundId": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "_type"
                     ],
                     "additionalProperties": false
                 },

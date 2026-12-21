@@ -274,6 +274,19 @@ private:
                          float focusPx, float focusPy, float ts, std::uint64_t nowMs,
                          const std::function<void(float worldX, float worldY, float& sx, float& sy)>& toScreen);
 
+    void updateTallGrassRustle(const world::MapDefinition& map, const std::vector<RenderEntity>& entities, std::uint64_t nowMs);
+    float computeTallGrassSwayPx(int tx, int ty, float swayStrength, std::uint64_t nowMs, bool reducedMotion) const;
+    void drawTallGrassBlades(
+        SDL_Renderer* renderer, const world::MapCell& cell, int tx, int ty, int rowPart,
+        float camX, float camY, float scale, float ts, std::uint64_t nowMs,
+        bool reducedMotion, const TiltProjection* proj
+    ) const;
+    void drawShallowWaterSurface(
+        SDL_Renderer* renderer, const world::MapCell& cell, int tx, int ty, int pass,
+        float camX, float camY, float scale, float ts, std::uint64_t nowMs,
+        bool reducedMotion, const TiltProjection* proj
+    ) const;
+
     void ensureShadowTexture(SDL_Renderer* renderer);
     void ensureTargetReticleTexture(SDL_Renderer* renderer);
     void ensureGlowTexture(SDL_Renderer* renderer);
@@ -324,6 +337,10 @@ private:
     int cellComposeSize_ = 0;
     std::unordered_map<std::string, SDL_Texture*> entityFrameCache_;
     std::unordered_map<int, SDL_Texture*> plainSpriteTextures_;
+    int grassMapId_ = -1;
+    std::unordered_map<std::string, std::pair<int, int>> entityLastTile_;
+    std::unordered_map<std::uint64_t, std::uint64_t> grassRustleMs_;
+    std::unordered_map<std::uint64_t, std::uint64_t> waterRippleMs_;
 };
 
 } // namespace morgana::render

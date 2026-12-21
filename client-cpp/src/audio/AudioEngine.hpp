@@ -52,6 +52,8 @@ public:
     void duckBgm(float targetFactor = 0.42f, float holdSec = 1.1f, float recoverSec = 0.8f);
     void playUiClick();
     void playFootstep(const std::string& surfaceTag = "");
+    void playGrassRustle(const std::string& customSoundId = "");
+    void playWaterSplash(const std::string& customSoundId = "");
     void update();
     /** Stops everything and forgets the loaded clips: the files behind the ids have changed. */
     void reset();
@@ -109,6 +111,8 @@ private:
     std::unordered_map<std::string, int> lastVariantIdx_;
     AudioClip uiClickClip_;
     AudioClip footstepClip_;
+    AudioClip grassRustleClip_;
+    AudioClip waterSplashClip_;
     bool muted_ = false;
     bool suspended_ = false;
     float bgmVolume_ = 0.35f;

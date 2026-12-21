@@ -190,7 +190,7 @@ EditorActions MapEditorUi::renderPanels(
     if (ImGui::Begin(tbTitle.c_str())) {
         ImGui::Text("Tool:");
         struct ToolDef { MapEditorTool t; const char* lbl; const char* tip; };
-        constexpr ToolDef kTools[10] = {
+        constexpr ToolDef kTools[12] = {
             {MapEditorTool::BRUSH, "Brush", "Brush (B)"},
             {MapEditorTool::ERASER, "Eraser", "Eraser (E)"},
             {MapEditorTool::FLOOD_FILL, "Fill", "Flood Fill (G)"},
@@ -200,9 +200,11 @@ EditorActions MapEditorUi::renderPanels(
             {MapEditorTool::LIGHT, "Light", "Light (L)"},
             {MapEditorTool::EVENT, "Event", "Event"},
             {MapEditorTool::WARP, "Warp", "Warp (W)"},
-            {MapEditorTool::NPC_SPAWN, "NPC", "NPC Spawn (N)"}
+            {MapEditorTool::NPC_SPAWN, "NPC", "NPC Spawn (N)"},
+            {MapEditorTool::TALL_GRASS, "Grass", "Tall Grass (Right-click removes)"},
+            {MapEditorTool::SHALLOW_WATER, "Water", "Shallow Water (Right-click removes)"}
         };
-        for (int i = 0; i < 10; ++i) {
+        for (int i = 0; i < 12; ++i) {
             if (i % 4 != 0) ImGui::SameLine();
             const bool active = (session.tool == kTools[i].t);
             if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.68f, 0.52f, 0.22f, 1.0f));
@@ -284,6 +286,48 @@ EditorActions MapEditorUi::renderPanels(
                 session.lightColorHex = colBuf;
             }
             ImGui::Checkbox("Flicker", &session.lightFlicker);
+        }
+
+        if (session.tool == MapEditorTool::TALL_GRASS) {
+            ImGui::Separator();
+            ImGui::Text("Tall Grass Brush (Right-click removes):");
+            char gColBuf[16]{};
+            std::snprintf(gColBuf, sizeof(gColBuf), "%s", session.tallGrassColorHex.c_str());
+            if (ImGui::InputText("Base Color", gColBuf, sizeof(gColBuf))) {
+                session.tallGrassColorHex = gColBuf;
+            }
+            char tColBuf[16]{};
+            std::snprintf(tColBuf, sizeof(tColBuf), "%s", session.tallGrassTipColorHex.c_str());
+            if (ImGui::InputText("Tip Color", tColBuf, sizeof(tColBuf))) {
+                session.tallGrassTipColorHex = tColBuf;
+            }
+            ImGui::SliderFloat("Sway", &session.tallGrassSway, 0.0f, 2.0f, "%.2f");
+            char sndBuf[64]{};
+            std::snprintf(sndBuf, sizeof(sndBuf), "%s", session.tallGrassSoundId.c_str());
+            if (ImGui::InputText("Sound ID", sndBuf, sizeof(sndBuf))) {
+                session.tallGrassSoundId = sndBuf;
+            }
+        }
+
+        if (session.tool == MapEditorTool::SHALLOW_WATER) {
+            ImGui::Separator();
+            ImGui::Text("Shallow Water Brush (Right-click removes):");
+            char wColBuf[16]{};
+            std::snprintf(wColBuf, sizeof(wColBuf), "%s", session.shallowWaterColorHex.c_str());
+            if (ImGui::InputText("Water Color", wColBuf, sizeof(wColBuf))) {
+                session.shallowWaterColorHex = wColBuf;
+            }
+            char fColBuf[16]{};
+            std::snprintf(fColBuf, sizeof(fColBuf), "%s", session.shallowWaterFoamColorHex.c_str());
+            if (ImGui::InputText("Foam Color", fColBuf, sizeof(fColBuf))) {
+                session.shallowWaterFoamColorHex = fColBuf;
+            }
+            ImGui::SliderFloat("Ripple", &session.shallowWaterRipple, 0.0f, 2.0f, "%.2f");
+            char wSndBuf[64]{};
+            std::snprintf(wSndBuf, sizeof(wSndBuf), "%s", session.shallowWaterSoundId.c_str());
+            if (ImGui::InputText("Splash Sound", wSndBuf, sizeof(wSndBuf))) {
+                session.shallowWaterSoundId = wSndBuf;
+            }
         }
 
         ImGui::Separator();

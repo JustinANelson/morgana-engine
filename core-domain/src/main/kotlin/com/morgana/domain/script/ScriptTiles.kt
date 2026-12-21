@@ -93,6 +93,8 @@ object ScriptTileAttributes {
         is TileAttribute.ZGateway -> "z_gateway"
         is TileAttribute.ZBlock -> "z_block"
         TileAttribute.GrappleAnchor -> "grapple_anchor"
+        is TileAttribute.TallGrass -> "tall_grass"
+        is TileAttribute.ShallowWater -> "shallow_water"
     }
 
     fun toTree(attribute: TileAttribute): Map<String, Any?> {
@@ -129,6 +131,18 @@ object ScriptTileAttributes {
                 attribute.direction?.let { "direction" to it.name }
             ).toMap()
             is TileAttribute.ZBlock -> mapOf("zLevel" to attribute.zLevel)
+            is TileAttribute.TallGrass -> mapOf(
+                "colorHex" to attribute.colorHex,
+                "tipColorHex" to attribute.tipColorHex,
+                "swayStrength" to attribute.swayStrength.toDouble(),
+                "rustleSoundId" to attribute.rustleSoundId
+            )
+            is TileAttribute.ShallowWater -> mapOf(
+                "colorHex" to attribute.colorHex,
+                "foamColorHex" to attribute.foamColorHex,
+                "rippleStrength" to attribute.rippleStrength.toDouble(),
+                "splashSoundId" to attribute.splashSoundId
+            )
         }
         return linkedMapOf<String, Any?>("type" to typeOf(attribute)) + fields
     }
@@ -194,6 +208,18 @@ object ScriptTileAttributes {
             "z_gateway" -> TileAttribute.ZGateway(int("targetZ", 1), direction("direction", required = false))
             "z_block" -> TileAttribute.ZBlock(int("zLevel", 0))
             "grapple_anchor" -> TileAttribute.GrappleAnchor
+            "tall_grass" -> TileAttribute.TallGrass(
+                colorHex = str("colorHex", "#3E8E41"),
+                tipColorHex = str("tipColorHex", "#74C365"),
+                swayStrength = float("swayStrength", 1.0f),
+                rustleSoundId = str("rustleSoundId", "")
+            )
+            "shallow_water" -> TileAttribute.ShallowWater(
+                colorHex = str("colorHex", "#3A8EC2"),
+                foamColorHex = str("foamColorHex", "#BCE8FF"),
+                rippleStrength = float("rippleStrength", 1.0f),
+                splashSoundId = str("splashSoundId", "")
+            )
             else -> throw IllegalArgumentException("unknown tile attribute type '$type'")
         }
     }

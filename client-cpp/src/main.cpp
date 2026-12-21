@@ -818,6 +818,10 @@ struct AppContext {
     bool prevModalOpen = false;
     std::uint64_t modalOpenMs = 0;
     float footstepTimerSec = 0.0f;
+    int lastLocalGrassTileX = -999999;
+    int lastLocalGrassTileY = -999999;
+    int lastLocalWaterTileX = -999999;
+    int lastLocalWaterTileY = -999999;
     std::unordered_map<int, std::uint64_t> skillCooldownTotalMs;
     std::string loginServer = "127.0.0.1:7002";
     bool loginTls = false;
@@ -2411,6 +2415,82 @@ struct AppContext {
         const std::string wantAmb = resolveAmbientTrack();
         if (wantAmb != audioEngine->currentAmbientTrackId()) {
             audioEngine->playAmbient(wantAmb, fadeSec);
+        }
+    }
+
+    void spawnGrassRustleFx(float tileX, float tileY, const world::MapCell& cell) {
+        if (audioEngine) {
+            audioEngine->playGrassRustle(cell.tallGrassSoundId);
+        }
+        if (reducedMotion || worldState.particles.size() >= 240) return;
+        auto parseRgb = [](const std::string& hex, Uint8& r, Uint8& g, Uint8& b) {
+            const std::size_t s = (!hex.empty() && hex[0] == '#') ? 1 : 0;
+            if (hex.size() - s < 6) return;
+            auto nib = [](char c) -> int {
+                if (c >= '0' && c <= '9') return c - '0';
+                if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+                if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+                return 0;
+            };
+            r = static_cast<Uint8>((nib(hex[s]) << 4) | nib(hex[s + 1]));
+            g = static_cast<Uint8>((nib(hex[s + 2]) << 4) | nib(hex[s + 3]));
+            b = static_cast<Uint8>((nib(hex[s + 4]) << 4) | nib(hex[s + 5]));
+        };
+        Uint8 br = 62, bg = 142, bb = 65;
+        Uint8 tr = 116, tg = 195, tb = 101;
+        parseRgb(cell.tallGrassColorHex, br, bg, bb);
+        parseRgb(cell.tallGrassTipColorHex, tr, tg, tb);
+        for (int i = 0; i < 4 && worldState.particles.size() < 240; ++i) {
+            const bool tip = (i & 1) != 0;
+            state::ParticleEntry leaf;
+            leaf.tileX = tileX + ((rng() % 9) - 4) * 0.06f;
+            leaf.tileY = tileY + 0.08f + ((rng() % 5) - 2) * 0.04f;
+            leaf.vx = ((rng() % 11) - 5) * 0.14f;
+            leaf.vy = -0.35f - (rng() % 5) * 0.09f;
+            leaf.size = 2.8f + (rng() % 2) * 0.9f;
+            leaf.r = tip ? tr : br;
+            leaf.g = tip ? tg : bg;
+            leaf.b = tip ? tb : bb;
+            leaf.durationSec = 0.42f + (rng() % 3) * 0.06f;
+            worldState.particles.push_back(leaf);
+        }
+    }
+
+    void spawnWaterSplashFx(float tileX, float tileY, const world::MapCell& cell) {
+        if (audioEngine) {
+            audioEngine->playWaterSplash(cell.shallowWaterSoundId);
+        }
+        if (reducedMotion || worldState.particles.size() >= 240) return;
+        auto parseRgb = [](const std::string& hex, Uint8& r, Uint8& g, Uint8& b) {
+            const std::size_t s = (!hex.empty() && hex[0] == '#') ? 1 : 0;
+            if (hex.size() - s < 6) return;
+            auto nib = [](char c) -> int {
+                if (c >= '0' && c <= '9') return c - '0';
+                if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+                if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+                return 0;
+            };
+            r = static_cast<Uint8>((nib(hex[s]) << 4) | nib(hex[s + 1]));
+            g = static_cast<Uint8>((nib(hex[s + 2]) << 4) | nib(hex[s + 3]));
+            b = static_cast<Uint8>((nib(hex[s + 4]) << 4) | nib(hex[s + 5]));
+        };
+        Uint8 wr = 58, wg = 142, wb = 194;
+        Uint8 fr = 188, fg = 232, fb = 255;
+        parseRgb(cell.shallowWaterColorHex, wr, wg, wb);
+        parseRgb(cell.shallowWaterFoamColorHex, fr, fg, fb);
+        for (int i = 0; i < 5 && worldState.particles.size() < 240; ++i) {
+            const bool foam = (i & 1) == 0;
+            state::ParticleEntry drop;
+            drop.tileX = tileX + ((rng() % 7) - 3) * 0.05f;
+            drop.tileY = tileY + 0.14f + ((rng() % 3) - 1) * 0.03f;
+            drop.vx = ((rng() % 11) - 5) * 0.16f;
+            drop.vy = -0.45f - (rng() % 5) * 0.10f;
+            drop.size = 2.4f + (rng() % 2) * 0.8f;
+            drop.r = foam ? fr : wr;
+            drop.g = foam ? fg : wg;
+            drop.b = foam ? fb : wb;
+            drop.durationSec = 0.34f + (rng() % 3) * 0.05f;
+            worldState.particles.push_back(drop);
         }
     }
 
@@ -8535,30 +8615,60 @@ struct AppContext {
 
             localMoving = (dx != 0.0f || dy != 0.0f);
             if (localMoving && !worldState.localIsGhost) {
-                footstepTimerSec += dt;
-                if (footstepTimerSec >= 0.38f) {
+                const auto* lp = worldState.localPlayer();
+                const int gtx = lp ? static_cast<int>(std::floor(lp->visX + 0.5f)) : -999999;
+                const int gty = lp ? static_cast<int>(std::floor(lp->visY + 0.5f)) : -999999;
+                const auto* grassCell = lp ? map.cellAt(gtx, gty) : nullptr;
+                const bool onTallGrass = (grassCell && grassCell->isTallGrass);
+                const bool onShallowWater = (grassCell && grassCell->isShallowWater);
+                const bool enteredNewGrass = onTallGrass && (gtx != lastLocalGrassTileX || gty != lastLocalGrassTileY);
+                const bool enteredNewWater = onShallowWater && (gtx != lastLocalWaterTileX || gty != lastLocalWaterTileY);
+                if (onTallGrass) {
+                    lastLocalGrassTileX = gtx;
+                    lastLocalGrassTileY = gty;
+                } else {
+                    lastLocalGrassTileX = -999999;
+                    lastLocalGrassTileY = -999999;
+                }
+                if (onShallowWater) {
+                    lastLocalWaterTileX = gtx;
+                    lastLocalWaterTileY = gty;
+                } else {
+                    lastLocalWaterTileX = -999999;
+                    lastLocalWaterTileY = -999999;
+                }
+                if (enteredNewGrass || enteredNewWater) {
                     footstepTimerSec = 0.0f;
-                    if (audioEngine) {
-                        std::string surf;
-                        if (const auto* lp = worldState.localPlayer()) {
-                            surf = surfaceTagAt(static_cast<int>(std::floor(lp->visX)), static_cast<int>(std::floor(lp->visY)));
-                        }
-                        audioEngine->playFootstep(surf);
-                    }
-                    if (!reducedMotion && worldState.particles.size() < 240) {
-                        const auto* lp = worldState.localPlayer();
-                        if (lp) {
-                            state::ParticleEntry dust;
-                            dust.tileX = lp->visX + ((rng() % 5) - 2) * 0.04f;
-                            dust.tileY = lp->visY + 0.14f;
-                            dust.vx = ((rng() % 7) - 3) * 0.08f;
-                            dust.vy = -0.25f;
-                            dust.size = 2.6f;
-                            dust.r = 215;
-                            dust.g = 210;
-                            dust.b = 195;
-                            dust.durationSec = 0.32f;
-                            worldState.particles.push_back(dust);
+                    if (enteredNewGrass) spawnGrassRustleFx(lp->visX, lp->visY, *grassCell);
+                    if (enteredNewWater) spawnWaterSplashFx(lp->visX, lp->visY, *grassCell);
+                } else {
+                    footstepTimerSec += dt;
+                    if (footstepTimerSec >= 0.38f) {
+                        footstepTimerSec = 0.0f;
+                        if (onTallGrass || onShallowWater) {
+                            if (onTallGrass) spawnGrassRustleFx(lp->visX, lp->visY, *grassCell);
+                            if (onShallowWater) spawnWaterSplashFx(lp->visX, lp->visY, *grassCell);
+                        } else {
+                            if (audioEngine) {
+                                std::string surf;
+                                if (lp) {
+                                    surf = surfaceTagAt(static_cast<int>(std::floor(lp->visX)), static_cast<int>(std::floor(lp->visY)));
+                                }
+                                audioEngine->playFootstep(surf);
+                            }
+                            if (!reducedMotion && worldState.particles.size() < 240 && lp) {
+                                state::ParticleEntry dust;
+                                dust.tileX = lp->visX + ((rng() % 5) - 2) * 0.04f;
+                                dust.tileY = lp->visY + 0.14f;
+                                dust.vx = ((rng() % 7) - 3) * 0.08f;
+                                dust.vy = -0.25f;
+                                dust.size = 2.6f;
+                                dust.r = 215;
+                                dust.g = 210;
+                                dust.b = 195;
+                                dust.durationSec = 0.32f;
+                                worldState.particles.push_back(dust);
+                            }
                         }
                     }
                 }

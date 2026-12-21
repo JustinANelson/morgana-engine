@@ -463,6 +463,16 @@ object ContentValidator {
                         ref(col, m.id, "$p/shopId", ContentCollection.SHOPS, a.shopId, a.shopId in cat.shops, optional = false)
                     is TileAttribute.LightSource ->
                         if (!HEX_COLOR.matches(a.colorHex)) error(col, m.id, "$p/colorHex", "invalid_color", "Expected #RRGGBB, got '${a.colorHex}'")
+                    is TileAttribute.TallGrass -> {
+                        if (!HEX_COLOR.matches(a.colorHex)) error(col, m.id, "$p/colorHex", "invalid_color", "Expected #RRGGBB, got '${a.colorHex}'")
+                        if (!HEX_COLOR.matches(a.tipColorHex)) error(col, m.id, "$p/tipColorHex", "invalid_color", "Expected #RRGGBB, got '${a.tipColorHex}'")
+                        if (a.swayStrength !in 0f..2f) error(col, m.id, "$p/swayStrength", "out_of_range", "Expected swayStrength in 0..2, got ${a.swayStrength}")
+                    }
+                    is TileAttribute.ShallowWater -> {
+                        if (!HEX_COLOR.matches(a.colorHex)) error(col, m.id, "$p/colorHex", "invalid_color", "Expected #RRGGBB, got '${a.colorHex}'")
+                        if (!HEX_COLOR.matches(a.foamColorHex)) error(col, m.id, "$p/foamColorHex", "invalid_color", "Expected #RRGGBB, got '${a.foamColorHex}'")
+                        if (a.rippleStrength !in 0f..2f) error(col, m.id, "$p/rippleStrength", "out_of_range", "Expected rippleStrength in 0..2, got ${a.rippleStrength}")
+                    }
                     else -> {}
                 }
             }
