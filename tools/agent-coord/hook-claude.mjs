@@ -32,6 +32,7 @@ import {
 import { getDirtyEngineFiles, isWorktreeDirty } from './lib/git.mjs';
 import { validateGameEdit } from '../game-dev/lib/validate-edit.mjs';
 import { checkSourceFileSize } from './lib/size-guard.mjs';
+import { checkClientLocalization } from './lib/i18n-guard.mjs';
 
 function readStdinJson() {
   const raw = fs.readFileSync(0, 'utf8');
@@ -313,6 +314,10 @@ function handlePostToolUse(payload, coordDir, ctx) {
   const sizeNotice = checkSourceFileSize(targetCtx.worktree, targetPath);
   if (sizeNotice) {
     extraNotices.push(sizeNotice);
+  }
+  const i18nNotice = checkClientLocalization(targetCtx.worktree, targetPath);
+  if (i18nNotice) {
+    extraNotices.push(i18nNotice);
   }
 
   writeSession(coordDir, {

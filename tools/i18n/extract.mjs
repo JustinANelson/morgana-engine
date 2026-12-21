@@ -7,10 +7,13 @@
 //   node tools/i18n/extract.mjs --out <path>         # Write template to a custom path
 //   node tools/i18n/extract.mjs --merge <file.json>  # Merge extracted keys into an existing catalog without overwriting
 //   node tools/i18n/extract.mjs --check <dir>        # Validate all catalogs in <dir> (excluding template.json)
+//   node tools/i18n/extract.mjs --audit              # Report bare UI literals, template drift, and catalog coverage
+//   node tools/i18n/extract.mjs --audit-strict       # Same as --audit, but exits non-zero on findings or errors
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { auditClientLocalization } from './audit.mjs';
 
 const PLACEHOLDER_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 
@@ -532,54 +535,78 @@ export function checkCatalog(catalog, template = null, label = 'catalog') {
 }
 
 function parseArgs(argv) {
-  const opts = { game: null, out: null, merge: null, check: null };
+  const opts = { game: null, out: null, merge: null, check: null, audit: false, auditStrict: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--game' && i + 1 < argv.length) opts.game = argv[++i];
     else if (a === '--out' && i + 1 < argv.length) opts.out = argv[++i];
     else if (a === '--merge' && i + 1 < argv.length) opts.merge = argv[++i];
     else if (a === '--check' && i + 1 < argv.length) opts.check = argv[++i];
+    else if (a === '--audit') opts.audit = true;
+    else if (a === '--audit-strict') { opts.audit = true; opts.auditStrict = true; }
     else if (a === '--help' || a === '-h') opts.help = true;
     else throw new Error(`Unknown argument: ${a}`);
   }
   return opts;
 }
 
+function runCheckDir(dirPath) {
+  const dir = path.resolve(dirPath);
+  if (!fs.existsSync(dir)) {
+    console.error(`Directory not found: ${dir}`);
+    return true;
+  }
+  const tplPath = path.join(dir, 'template.json');
+  const template = fs.existsSync(tplPath) ? JSON.parse(fs.readFileSync(tplPath, 'utf8')) : null;
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'template.json').sort();
+  let hadErrors = false;
+  for (const file of files) {
+    const full = path.join(dir, file);
+    let parsed;
+    try {
+      parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+    } catch (ex) {
+      console.error(`${file}: invalid JSON: ${ex.message}`);
+      hadErrors = true;
+      continue;
+    }
+    const res = checkCatalog(parsed, template, file);
+    const pct = res.total > 0 ? Math.round((res.translated / res.total) * 100) : 100;
+    console.log(`${file}: ${res.translated}/${res.total} (${pct}%) translated, ${res.errors.length} error(s)`);
+    for (const e of res.errors) console.error(`  ${e}`);
+    if (res.errors.length > 0) hadErrors = true;
+  }
+  if (files.length === 0) console.log(`No catalogs found in ${dir} (excluding template.json).`);
+  return hadErrors;
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
-    console.log('Usage: node tools/i18n/extract.mjs [--game <dir>] [--out <path>] [--merge <catalog.json>] [--check <dir>]');
+    console.log('Usage: node tools/i18n/extract.mjs [--game <dir>] [--out <path>] [--merge <catalog.json>] [--check <dir>] [--audit] [--audit-strict]');
+    return;
+  }
+
+  if (opts.audit) {
+    const res = auditClientLocalization(process.cwd());
+    console.log(`=== Client Localization Audit ===`);
+    console.log(`Suspected bare visible literals: ${res.findings.length}`);
+    for (const f of res.findings) {
+      console.log(`  ${f.file}:${f.line} [${f.sink}] "${f.text}"`);
+    }
+    console.log(`Template drift: ${res.missingTemplateKeys.length} missing, ${res.staleTemplateKeys.length} stale`);
+    for (const k of res.missingTemplateKeys) console.log(`  MISSING: "${k}"`);
+    for (const k of res.staleTemplateKeys) console.log(`  STALE: "${k}"`);
+    console.log(`Catalogs (client-cpp/assets/lang):`);
+    const catalogErrors = runCheckDir(path.join(process.cwd(), 'client-cpp', 'assets', 'lang'));
+    if (opts.auditStrict && (res.findings.length > 0 || res.missingTemplateKeys.length > 0 || catalogErrors)) {
+      process.exit(1);
+    }
     return;
   }
 
   if (opts.check) {
-    const dir = path.resolve(opts.check);
-    if (!fs.existsSync(dir)) {
-      console.error(`Directory not found: ${dir}`);
-      process.exit(1);
-    }
-    const tplPath = path.join(dir, 'template.json');
-    const template = fs.existsSync(tplPath) ? JSON.parse(fs.readFileSync(tplPath, 'utf8')) : null;
-    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'template.json').sort();
-    let hadErrors = false;
-    for (const file of files) {
-      const full = path.join(dir, file);
-      let parsed;
-      try {
-        parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
-      } catch (ex) {
-        console.error(`${file}: invalid JSON: ${ex.message}`);
-        hadErrors = true;
-        continue;
-      }
-      const res = checkCatalog(parsed, template, file);
-      const pct = res.total > 0 ? Math.round((res.translated / res.total) * 100) : 100;
-      console.log(`${file}: ${res.translated}/${res.total} (${pct}%) translated, ${res.errors.length} error(s)`);
-      for (const e of res.errors) console.error(`  ${e}`);
-      if (res.errors.length > 0) hadErrors = true;
-    }
-    if (files.length === 0) console.log(`No catalogs found in ${dir} (excluding template.json).`);
-    if (hadErrors) process.exit(1);
+    if (runCheckDir(opts.check)) process.exit(1);
     return;
   }
 

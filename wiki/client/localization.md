@@ -18,6 +18,9 @@ code:
   - server-app/src/main/kotlin/com/morgana/server/assets/GameAssets.kt
   - server-app/src/main/kotlin/com/morgana/server/assets/AssetHttpHandler.kt
   - tools/i18n/extract.mjs
+  - tools/i18n/audit.mjs
+  - tools/agent-coord/lib/i18n-guard.mjs
+  - dev-tools/src/test/kotlin/com/morgana/devtools/ClientLocalizationTest.kt
 symbols:
   - Localizer
   - Catalog
@@ -114,7 +117,18 @@ node tools/i18n/extract.mjs --merge client-cpp/assets/lang/fr.json
 
 # Validate JSON, language tags, placeholder parity, and coverage
 node tools/i18n/extract.mjs --check client-cpp/assets/lang
+
+# Audit client UI files for bare visible literals, template drift, and catalog coverage
+node tools/i18n/extract.mjs --audit
+node tools/i18n/extract.mjs --audit-strict   # exit non-zero on findings, drift, or errors
 ```
+
+### Guardrails Encouraging Complete Localization
+
+1. **Live `PostToolUse` nudge (`[i18n-guard]`)** — `tools/agent-coord/lib/i18n-guard.mjs` runs automatically in both Antigravity and Claude Code hooks whenever a file under `client-cpp/src/{app,ui,render,state}/` is edited, flagging bare string literals passed to visible UI/messaging sinks and `tr()` keys not yet extracted into `template.json`. Append `// i18n-ignore` on the line only for intentionally untranslated literals.
+2. **Audit report (`--audit` / `--audit-strict`)** — `tools/i18n/audit.mjs` scans all client UI sources for bare literals, template drift (missing/stale keys), and catalog coverage.
+3. **CI / Gradle gate (`ClientLocalizationTest`)** — part of `.\gradlew.bat check` (`:dev-tools:test`), verifying `client-cpp/assets/lang/template.json` covers every `tr`/`trf`/`trc`/`trn`/`N_` key in `client-cpp/src/` and every shipped catalog preserves `{placeholder}` parity.
+4. **Visual verification (`--lang qps`)** — launch the client with `--lang qps` to pseudo-localize every translated string (brackets, accents, +33% length) so any unlocalized or clipped UI label stands out immediately.
 
 WebAssembly hosts expose `language` and `languageTag` in `morgana_desktop_state()` and accept `"language"` in `morgana_setting_action()` to cycle languages.
 

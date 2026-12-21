@@ -10,6 +10,7 @@ import {
   mergeCatalog,
   checkCatalog,
 } from './extract.mjs';
+import { auditCppSource, findMissingTemplateKeys, isClientUiPath } from './audit.mjs';
 
 test('extractPlaceholders finds named placeholders and ignores escaped braces', () => {
   assert.deepEqual(extractPlaceholders('Hello {name}, {count} items!'), ['count', 'name']);
@@ -135,4 +136,48 @@ test('checkCatalog catches missing language, invalid types, and placeholder mism
   };
   const fail = checkCatalog(bad, tpl, 'bad.json');
   assert.ok(fail.errors.length >= 4, JSON.stringify(fail.errors));
+});
+
+test('auditCppSource flags bare visible literals and ignores wrapped/ignored/technical strings', () => {
+  const src = `
+    // drawScaledDebugText(r, 0, 0, 1.0f, "Commented out");
+    drawScaledDebugText(r, 0, 0, 1.0f, "Hardcoded label");
+    drawScaledDebugText(r, 0, 0, 1.0f, tr("Localized label"));
+    drawScaledDebugText(r, 0, 0, 1.0f, "OK");
+    drawScaledDebugText(r, 0, 0, 1.0f, "Ignored literal"); // i18n-ignore
+    drawScaledDebugText(r, 0, 0, 1.0f, "HP: " + std::to_string(hp) + " / " + std::to_string(maxHp));
+    drawModalHeader(r, winR, "Raw Header", closeR);
+    statusBanner = "Connecting soon...";
+    zoneBannerName = tr("Town Square");
+    addChatLine(tr("System"), "Direct chat", "#ffffff", nowMs);
+    pushToast(toasts, ToastEntry{"Loot Drop", tr("Found item"), "GOOD", 0.0f, 4.0f});
+    if (kind == "INFO") return;
+  `;
+  const findings = auditCppSource(src, 'client-cpp/src/app/Sample.cpp');
+  const texts = findings.map((f) => f.text);
+  assert.deepEqual(texts, [
+    'Hardcoded label',
+    'Raw Header',
+    'Connecting soon...',
+    'Direct chat',
+    'Loot Drop',
+  ]);
+  assert.equal(isClientUiPath('client-cpp/src/app/Sample.cpp'), true);
+  assert.equal(isClientUiPath('client-cpp/src/editor/MapEditorUi.cpp'), false);
+  assert.equal(isClientUiPath('server-app/src/main/kotlin/Foo.kt'), false);
+});
+
+test('findMissingTemplateKeys detects unextracted tr/trf/trc keys', () => {
+  const src = `
+    const char* a = tr("Known");
+    const char* b = tr("Brand New");
+    const char* c = trf("Hello {who}", {{"who", w}});
+    const char* d = trc("verb", "Equip");
+  `;
+  const tpl = {
+    strings: { Known: '' },
+    contexts: { verb: {} },
+  };
+  const missing = findMissingTemplateKeys(src, tpl);
+  assert.deepEqual(missing, ['[verb] Equip', 'Brand New', 'Hello {who}']);
 });

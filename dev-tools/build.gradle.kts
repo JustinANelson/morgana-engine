@@ -39,6 +39,7 @@ tasks.test {
                 "client-cpp/src/**/*.cpp",
                 "client-cpp/src/**/*.hpp",
                 "client-cpp/src/**/*.h",
+                "client-cpp/assets/lang/*.json",
                 "client-cpp/tests/**/*.cpp",
                 "client-cpp/tests/**/*.hpp",
                 "tools/**/*.mjs",
