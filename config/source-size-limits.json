@@ -53,37 +53,13 @@
       "maxLines": 3109,
       "maxBytes": 130562
     },
-    "client-cpp/src/editor/EventEditSession.cpp": {
-      "maxLines": 848,
-      "maxBytes": 35893
-    },
-    "client-cpp/src/editor/EventEditorUi.cpp": {
-      "maxLines": 878,
-      "maxBytes": 37633
-    },
     "client-cpp/src/main.cpp": {
       "maxLines": 15628,
       "maxBytes": 944031
     },
-    "client-cpp/src/protocol/Packets.cpp": {
-      "maxLines": 1586,
-      "maxBytes": 74049
-    },
-    "client-cpp/src/protocol/Packets.hpp": {
-      "maxLines": 1262,
-      "maxBytes": 29711
-    },
     "client-cpp/src/render/MapRenderer.cpp": {
       "maxLines": 4705,
       "maxBytes": 262693
-    },
-    "client-cpp/src/state/WorldState.cpp": {
-      "maxLines": 1169,
-      "maxBytes": 58523
-    },
-    "client-cpp/src/world/MapData.cpp": {
-      "maxLines": 1311,
-      "maxBytes": 56369
     },
     "client-cpp/tests/core_tests.cpp": {
       "maxLines": 3291,

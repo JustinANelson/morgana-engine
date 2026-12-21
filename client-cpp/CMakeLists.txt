@@ -91,18 +91,23 @@ add_library(morgana_core STATIC
     src/core/GamepadMapping.cpp
     src/core/WorldZoom.cpp
     src/editor/ContentFormSession.cpp
+    src/editor/EventCommandCatalog.cpp
     src/editor/EventEditSession.cpp
     src/editor/MapEditSession.cpp
     src/i18n/Localization.cpp
     src/i18n/TextLocalization.cpp
     src/i18n/Utf8.cpp
     src/protocol/Packets.cpp
+    src/protocol/ServerPacketDecode.cpp
+    src/protocol/ServerPacketDecodeExtra.cpp
     src/render/Atmosphere.cpp
     src/render/WorldFx.cpp
     src/render/PaperdollComposer.cpp
     src/render/StandingProps.cpp
     src/state/ClientWatchdog.cpp
     src/state/WorldState.cpp
+    src/state/WorldStateFxPackets.cpp
+    src/state/WorldStateUpdate.cpp
     src/ui/CustomHud.cpp
     src/ui/NameLabels.cpp
     src/ui/GateWindowText.cpp
@@ -111,6 +116,8 @@ add_library(morgana_core STATIC
     src/ui/TipText.cpp
     src/ui/UiTelemetry.cpp
     src/world/MapData.cpp
+    src/world/MapSerialize.cpp
+    src/world/ContentCatalog.cpp
     src/world/WorldObjectSprites.cpp
     src/world/GameClock.cpp
 )
@@ -139,6 +146,7 @@ set(MORGANA_CLIENT_SOURCES
     src/audio/AudioEngine.cpp
     src/editor/ContentEditorUi.cpp
     src/editor/EventEditorUi.cpp
+    src/editor/EventEditorUiInspector.cpp
     src/editor/MapEditorUi.cpp
     src/net/HttpFetcher.cpp
     src/net/WebSocketClient.cpp

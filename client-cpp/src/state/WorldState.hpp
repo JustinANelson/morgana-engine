@@ -325,6 +325,9 @@ public:
     const PlayerEntity* localPlayer() const;
     PlayerEntity* localPlayerMut();
     int countItem(int itemId) const;
+
+private:
+    void applyFxAndSocialPacket(const protocol::ServerPacket& pkt, std::uint64_t nowMs);
 };
 
 } // namespace morgana::state
