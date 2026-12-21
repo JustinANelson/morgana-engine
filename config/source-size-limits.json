@@ -52,10 +52,6 @@
     "artgen/src/main/kotlin/com/morgana/artgen/structure/PropGenerator.kt": {
       "maxLines": 3109,
       "maxBytes": 130562
-    },
-    "client-cpp/src/main.cpp": {
-      "maxLines": 15628,
-      "maxBytes": 944031
     }
   }
 }

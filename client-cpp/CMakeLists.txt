@@ -165,6 +165,42 @@ set(MORGANA_CLIENT_SOURCES
     src/render/MapRendererFlatLighting.cpp
     src/render/WorldFxDraw.cpp
     src/render/UiSkin.cpp
+    src/app/AppCharSelect.cpp
+    src/app/AppCombatSkills.cpp
+    src/app/AppDebugMinimap.cpp
+    src/app/AppEditorsChatHud.cpp
+    src/app/AppEmscripten.cpp
+    src/app/AppInputEvents.cpp
+    src/app/AppInputEventsWorld.cpp
+    src/app/AppInputGamepad.cpp
+    src/app/AppInputGamepadModals.cpp
+    src/app/AppInputMenus.cpp
+    src/app/AppInputTap.cpp
+    src/app/AppInputTapModals.cpp
+    src/app/AppRenderBars.cpp
+    src/app/AppRenderChatCustom.cpp
+    src/app/AppRenderEditors.cpp
+    src/app/AppRenderHud.cpp
+    src/app/AppRenderInvChar.cpp
+    src/app/AppRenderMenus.cpp
+    src/app/AppRenderMinimap.cpp
+    src/app/AppRenderModalsA.cpp
+    src/app/AppRenderModalsB.cpp
+    src/app/AppRenderOverlays.cpp
+    src/app/AppRenderPluginGate.cpp
+    src/app/AppRenderShop.cpp
+    src/app/AppRenderShopBag.cpp
+    src/app/AppRenderTouchUi.cpp
+    src/app/AppRenderTradeStall.cpp
+    src/app/AppRenderWorld.cpp
+    src/app/AppSettingsI18n.cpp
+    src/app/AppSimStep.cpp
+    src/app/AppTick.cpp
+    src/app/AppTickHelpersA.cpp
+    src/app/AppTickHelpersB.cpp
+    src/app/AppTickLayout.cpp
+    src/app/AppTickNetwork.cpp
+    src/app/AppWorldAudio.cpp
     src/main.cpp
 )
 if(APPLE)
