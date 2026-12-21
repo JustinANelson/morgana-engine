@@ -130,6 +130,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Content Collections](/content/content_collections.md) - All fifteen content types: directory, file name, model class, JSON Schema, and reference rules.
 * [Content Pipeline](/content/content_pipeline.md) - The single validate, persist, hot-reload, broadcast path that GUI edits, file edits, and agents all share.
 * [Hot Reload](/content/hot_reload.md) - How file edits and /reload update a running server, and what is deliberately not applied.
+* [Playability Lint](/content/playability_lint.md) - Static pass/fail check (roadmap M5) that a whole game can be played: reachability, warp landings, dead ends, quest targets, seams, spawns and choke points.
 * [Ashen Keep: the Reference Co-op Dungeon Crawler & Roguelike](/content/roguelike_game.md) - games/roguelike, the reference dungeon crawler and roguelike realm: Ashen Keep multiplayer hub and Floor 1 (The Sunken Crypt) built with the Trevana Realms tileset and paperdoll workflow.
 * [Tiled Map Conversion](/content/tiled_conversion.md) - Round-tripping maps through Tiled .tmj with every tileset, tile animation and attribute kept, and the tiledExport / tiledImport commands that run it.
 * [Tileset Documents](/content/tilesets.md) - Optional data/tilesets/tileset_<id>.json files that say what a sheet's tiles are: blocking, material (footsteps), flat, default animation and tags.

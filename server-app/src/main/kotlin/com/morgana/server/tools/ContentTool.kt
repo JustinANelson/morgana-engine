@@ -121,6 +121,10 @@ fun main(args: Array<String>) {
         "game" -> gameCommand(resolveGameDir(), "write" in options)
         "new-game" -> newGameCommand(options["name"].orEmpty(), options["dir"], options["id"])
         "game-wiki" -> gameWikiCommand(resolveGameDir(), options["out"])
+        "playability" -> playabilityCommand(
+            if (gameOpt != null) listOf(gameOpt) else listOf(Paths.get("games")).filter { Files.isDirectory(it) }
+                .flatMap { root -> Files.list(root).use { s -> s.filter { Files.exists(it.resolve("game.json")) }.sorted().toList() } },
+            "json" in options, "info" in options)
         "tiled-export" -> tiledExportCommand(
             resolveGameDir(),
             options["map"].orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() },
@@ -615,6 +619,28 @@ internal fun gameWikiCommand(gameDir: Path, out: String?): Int {
     println("Wrote ${pages.size} files for ${game.definition.name} to ${target.toAbsolutePath()}")
     println("Open ${target.resolve("index.html").toAbsolutePath()} in a browser.")
     return 0
+}
+
+/**
+ * Runs the [com.morgana.domain.validation.PlayabilityLint] (roadmap M5) on each game and returns 1 if any has an error.
+ * Warnings and (with `--info`) choke points are printed but do not fail; `--json` prints one report per game.
+ */
+internal fun playabilityCommand(games: List<Path>, asJson: Boolean, showInfo: Boolean): Int {
+    if (games.isEmpty()) { println("No game projects found. Pass --game <folder>."); return 2 }
+    var failed = false
+    for (game in games) {
+        val dataDir = listOf("data", "world").map { game.resolve(it) }.firstOrNull { Files.isDirectory(it) } ?: continue
+        val report = com.morgana.domain.validation.PlayabilityLint.lint(ContentLoader.load(dataDir).catalog)
+        if (!report.ok) failed = true
+        if (asJson) { println(reportJson.encodeToString(report)); continue }
+        val s = report.stats
+        println("${game.fileName}: ${s.reachableMaps}/${s.maps} maps reachable, ${s.reachableTiles}/${s.walkableTiles} open tiles reached, " +
+            "${s.obtainableItems} obtainable items, ${s.chokePoints} choke points")
+        report.issues.filter { showInfo || it.severity != com.morgana.domain.validation.PlayabilitySeverity.INFO }
+            .forEach { println("  ${it.severity.name.padEnd(7)} ${it.code}: ${it.message}") }
+    }
+    if (!asJson) println(if (failed) "Playability: errors found." else "Playability: ok.")
+    return if (failed) 1 else 0
 }
 
 /** Prints the art report for each game and returns 1 if any game ships art the server would refuse. */

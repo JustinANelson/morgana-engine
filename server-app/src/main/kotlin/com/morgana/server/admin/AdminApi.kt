@@ -265,6 +265,15 @@ class AdminApi(
                 val limit = query["limit"]?.toIntOrNull()?.coerceIn(1, 128) ?: 50
                 ok(ListSerializer(AdminEventTraceEntry.serializer()), backend.eventTrace(eventId, player, limit))
             }
+            "/api/lint/playability" -> needs("GET") ?: run {
+                val report = backend.playability() ?: return error(404, "This server has no content to lint.")
+                val minimum = when (query["severity"]?.lowercase()) {
+                    "error" -> com.morgana.domain.validation.PlayabilitySeverity.ERROR
+                    "info" -> com.morgana.domain.validation.PlayabilitySeverity.INFO
+                    else -> com.morgana.domain.validation.PlayabilitySeverity.WARNING
+                }
+                ok(com.morgana.domain.validation.PlayabilityReport.serializer(), report.copy(issues = report.issues.filter { it.severity.ordinal <= minimum.ordinal }))
+            }
             else -> when {
                 path.startsWith("/api/schemas/") -> {
                     if (verb != "GET") return error(405, "Use GET for $path")

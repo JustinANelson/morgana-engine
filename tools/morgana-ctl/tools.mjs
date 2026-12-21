@@ -293,6 +293,13 @@ export const TOOLS = [
     },
   },
   {
+    name: 'playability_lint',
+    description: 'Static playability check of the live content (M5): reachability from class starts, warps into walls, dead ends, quest targets with no reachable source, seams that do not line up, crowded maps and level jumps, and (severity=info) choke points. ok=false means at least one error.',
+    props: { severity: str('Lowest severity to list: error, warning (default) or info.') },
+    required: [],
+    run: (a, api) => api.get('/api/lint/playability' + (a.severity ? '?severity=' + q(a.severity) : '')),
+  },
+  {
     name: 'bot_connect',
     description: 'Connect a headless WebSocket player bot to the server using a dev login ticket (minted via login_ticket or provision_tester).',
     props: { id: str('Bot session id (default "default").'), wsUrl: str('WebSocket URL, e.g. ws://127.0.0.1:7002/.'), ticket: str('One-time dev login ticket.'), name: str('Optional display label.'), gameDir: str('Optional game directory for A* pathfinding blocked grid.') },

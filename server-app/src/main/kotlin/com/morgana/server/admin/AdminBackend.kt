@@ -74,4 +74,6 @@ interface AdminBackend {
     fun setClock(day: Long?, season: String?, timeOfDayPermille: Int?, actor: String): AdminResult = AdminResult(false, "Clock override is not supported.")
     fun evalLua(code: String, dryRun: Boolean, actor: String): AdminLuaEvalResult = AdminLuaEvalResult(false, dryRun, error = "Lua eval is not supported.")
     fun eventTrace(eventId: Int? = null, player: String? = null, limit: Int = 50): List<AdminEventTraceEntry> = emptyList()
+    /** The playability lint over the live content (roadmap M5); null when the backend has no content. */
+    fun playability(): com.morgana.domain.validation.PlayabilityReport? = null
 }

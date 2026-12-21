@@ -2247,6 +2247,11 @@ class MorganaWorldCoordinator(
         )
     }
 
+    /** The playability lint (roadmap M5) over the live content, including unsaved F1 edits. */
+    @Synchronized
+    fun adminPlayability(): com.morgana.domain.validation.PlayabilityReport =
+        com.morgana.domain.validation.PlayabilityLint.lint(simulation.toContentCatalog())
+
     @Synchronized
     fun adminEventTrace(eventId: Int?, player: String?, limit: Int): List<com.morgana.server.admin.AdminEventTraceEntry> {
         val max = limit.coerceIn(1, 128)

@@ -50,6 +50,13 @@ class AdminTimeTravelTest {
             calls += "trace:$eventId:$player:$limit"
             return listOf(AdminEventTraceEntry(tick = 42L, eventId = eventId ?: 1, eventName = "Chest", playerId = player ?: "p1", trigger = "ACTION_INTERACT", pageChosen = 0))
         }
+        override fun playability() = com.morgana.domain.validation.PlayabilityLint.lint(
+            com.morgana.domain.validation.ContentCatalog(
+                maps = mapOf(1 to com.morgana.domain.map.MapDefinition(id = 1, name = "Walled", width = 5, height = 5,
+                    cells = List(25) { com.morgana.domain.map.MapCell(attribute = com.morgana.domain.map.TileAttribute.Blocked) })),
+                classes = mapOf(1 to com.morgana.domain.content.ClassDefinition(id = 1, name = "Hero", startMapId = 1, startX = 1, startY = 1))
+            )
+        )
     }
 
     @Test
@@ -71,5 +78,16 @@ class AdminTimeTravelTest {
         assertEquals(200, traceResp.status)
         assertTrue(String(traceResp.body).contains("Chest"))
         assertEquals("trace:7:p1:10", backend.calls.last())
+    }
+
+    @Test
+    fun `playability lint endpoint reports errors and filters by severity`() {
+        val api = AdminApi(StubBackend(), "secret")
+        val resp = api.handle("GET", "/api/lint/playability", "", "Bearer secret", "127.0.0.1")
+        val body = String(resp.body)
+        assertEquals(200, resp.status, body)
+        assertTrue(body.contains("start_blocked"), body)
+        assertTrue(body.contains("\"ok\":false") || body.contains("\"ok\": false"), body)
+        assertEquals(405, api.handle("POST", "/api/lint/playability", "", "Bearer secret", "127.0.0.1").status)
     }
 }

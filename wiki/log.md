@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+* **Feature** - **Playability lint (roadmap M5)** (`core-domain`, `server-app`, `tools/morgana-ctl`): `PlayabilityLint` walks a game from its class starts through tiles, warps, event warps, seams and generated floors and reports blocked starts and warp landings (errors), unreachable maps, dead-end pockets, unreachable spawns and events, quest targets and recipe inputs with no reachable source, seams that do not line up, crowded maps, level jumps and (info) choke points. It runs as `:server-app:playabilityLint` in `check`, live at `GET /api/lint/playability` and as MCP `playability_lint`. [playability lint](/content/playability_lint.md).
+
 * **Feature** - **Pixel studio paperdolls: slots are data** (`tools/pixel-studio`, `tools/game-dev`): a slot is now a `SlotSpec` (a band of the figure's height, a pad and a method, `shape` or `material`) instead of a fixed list, and a run is a `_Job` with one carry function per method. `paperdoll` (MCP `pixel_paperdoll`) takes the engine's slot names (`HELMET`, `ARMOR`, `BOOTS`, `CLOAK`, `HEAD`, `TORSO`, ...), a slot of the caller's own (`--band`, `--method`, `--pad`), another band for a built-in (a long coat), and `--item-id` with `--game` to read an item's slot, words and `paperdollSpriteId` target. Built-in slots behave as before; overrides and custom slots are flagged experimental. A built-in `waist` slot was tried with a leather belt on the roguelike hero, who already wears one, and dropped: the model repainted the whole tunic band and the colour transfer blotched every pose. [pixel studio](/architecture/pixel_studio.md).
 
 ## 2026-12-19

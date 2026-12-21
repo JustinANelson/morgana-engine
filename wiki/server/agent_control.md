@@ -30,7 +30,7 @@ Tests: `AdminApiTest`, `AdminTimeTravelTest`, `AdminOpsTest`, `DevLoginTest`, `W
 
 ## Time-Travel, Lua Eval & Unified Agentic Tooling
 * **Time-travel & simulation controls** (`--agent` Admin API): `GET /api/sim/snapshots`, `POST /api/sim/snapshot`, `POST /api/sim/restore` (up to 16 named in-memory `WorldSnapshot`s), `POST /api/world/weather` (`mapWeatherOverrides`, `AUTO|NONE|RAIN|SNOW|FOG|ASH`), `POST /api/world/clock` (jump day/season/timeOfDayPermille), and `POST /api/lua/eval` (isolated sandboxed `LuakScriptRuntime.evalSnippet`, dry-run by default).
-* **Headless bot player & softlock fuzzer**: `tools/morgana-ctl/bot-player.mjs` (WebSocket `AgentPlayer`, A* `findPath`, compact `observe()`, MCP `bot_connect`/`bot_observe`/`bot_action`/`bot_disconnect`) and `fuzz-playtest.mjs` (static map/warp/item/label softlock analysis).
+* **Headless bot player & softlock fuzzer**: `tools/morgana-ctl/bot-player.mjs` (WebSocket `AgentPlayer`, A* `findPath`, compact `observe()`, MCP `bot_connect`/`bot_observe`/`bot_action`/`bot_disconnect`) and `fuzz-playtest.mjs` (static map/warp/item/label softlock analysis, superseded by the [playability lint](/content/playability_lint.md), MCP `playability_lint`, `GET /api/lint/playability`).
 * **Unified MCP & offline authoring**: `tools/game-dev/mcp.mjs` exposes offline authoring (`patch-map`, `apply-bundle` with symbolic `$id` allocation & rollback, `art-audit` + `art-bible.json`, `sandbox`) alongside all live `morgana-ctl` tools.
 * **Opt-in runtime sidecars**: `tools/morgana-ctl/ai-gm.mjs` (policy-clamped Game Master) and `npc-dialogue-bridge.mjs` (contextual `npc.bark.<id>` writer with deterministic offline fallback).
 
