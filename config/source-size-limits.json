@@ -89,25 +89,9 @@
       "maxLines": 3291,
       "maxBytes": 169898
     },
-    "script-luak/src/main/kotlin/com/morgana/script/luak/LuakSandbox.kt": {
-      "maxLines": 1433,
-      "maxBytes": 74769
-    },
-    "script-luak/src/main/kotlin/com/morgana/script/luak/LuakScriptRuntime.kt": {
-      "maxLines": 1269,
-      "maxBytes": 59381
-    },
     "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt": {
       "maxLines": 4897,
       "maxBytes": 281073
-    },
-    "server-app/src/main/kotlin/com/morgana/server/gui/ServerGuiWindow.kt": {
-      "maxLines": 992,
-      "maxBytes": 40308
-    },
-    "server-app/src/main/kotlin/com/morgana/server/tools/wiki/GameWiki.kt": {
-      "maxLines": 795,
-      "maxBytes": 50472
     },
     "server-app/src/main/resources/admin/app.js": {
       "maxLines": 1683,
