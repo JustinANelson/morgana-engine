@@ -51,7 +51,7 @@ interface AdminBackend {
     fun contentPut(collection: String, id: Int, json: String, actor: String): AdminResult
 
     fun inspectPlayer(name: String): AdminPlayerDetail? = null
-    fun inspectMap(mapId: Int): AdminMapDetail? = null
+    fun inspectMap(mapId: Int, summary: Boolean = false, ascii: Boolean = false): AdminMapDetail? = null
     fun recentErrors(limit: Int): List<AdminErrorEntry> = emptyList()
 
     fun gameJsonGet(): String? = null

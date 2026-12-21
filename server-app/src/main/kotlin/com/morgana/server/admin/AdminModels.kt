@@ -150,7 +150,9 @@ data class AdminMapDetail(
     val npcs: List<AdminMapNpc>,
     val objects: List<AdminMapObject>,
     val drops: List<AdminMapDrop>,
-    val regions: List<AdminMapRegion> = emptyList()
+    val regions: List<AdminMapRegion> = emptyList(),
+    /** Landmarks, open areas, build sites, routes and (when asked) an ASCII picture (roadmap M6); null unless asked for. */
+    val summary: com.morgana.domain.map.MapSummary? = null
 )
 
 @Serializable

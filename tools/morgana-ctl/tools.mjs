@@ -42,6 +42,7 @@ export function makeApi(config, fetchImpl = globalThis.fetch) {
 
 const str = (description) => ({ type: 'string', description });
 const int = (description) => ({ type: 'integer', description });
+const bool = (description) => ({ type: 'boolean', description });
 const q = (s) => encodeURIComponent(s);
 
 export const TOOLS = [
@@ -185,9 +186,9 @@ export const TOOLS = [
   },
   {
     name: 'inspect_map',
-    description: 'Inspect a live map: online players, NPCs (HP/pos), world objects (crops/claims/chests + data), and ground drops.',
-    props: { mapId: int('Map id.') }, required: ['mapId'],
-    run: (a, api) => api.get('/api/inspect/map?mapId=' + a.mapId),
+    description: 'Inspect a live map: online players, NPCs (HP/pos), world objects (crops/claims/chests + data), ground drops, and a summary (M6): landmarks (warps, events, shops, spawns, regions, starts), separate open areas, clear build sites, walking routes between landmarks, and with ascii=true a text picture of the map.',
+    props: { mapId: int('Map id.'), summary: bool('Include the summary (default true).'), ascii: bool('Include the ASCII picture (default false; implies summary).') }, required: ['mapId'],
+    run: (a, api) => api.get('/api/inspect/map?mapId=' + a.mapId + (a.summary === false ? '&summary=false' : '') + (a.ascii ? '&ascii=true' : '')),
   },
   {
     name: 'recent_errors',

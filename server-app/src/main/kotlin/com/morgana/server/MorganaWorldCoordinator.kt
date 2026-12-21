@@ -2190,7 +2190,7 @@ class MorganaWorldCoordinator(
     }
 
     @Synchronized
-    fun adminInspectMap(mapId: Int): com.morgana.server.admin.AdminMapDetail? {
+    fun adminInspectMap(mapId: Int, summary: Boolean = false, ascii: Boolean = false): com.morgana.server.admin.AdminMapDetail? {
         val map = simulation.maps[mapId] ?: return null
         val players = simulation.players.values
             .filter { sessionByCharacterId.containsKey(it.id) && it.position.mapId == mapId }
@@ -2243,7 +2243,13 @@ class MorganaWorldCoordinator(
             npcs = npcs,
             objects = objects,
             drops = drops,
-            regions = regions
+            regions = regions,
+            summary = if (!summary) null else {
+                val catalog = simulation.toContentCatalog()
+                // An instance copy holds its generated tiles, so summarise those rather than treating the floor as unknown.
+                val live = if (mapId in catalog.maps) map else map.copy(generator = null)
+                com.morgana.domain.map.MapSummarizer.summarize(live, catalog, com.morgana.domain.map.MapSummaryOptions(includeAscii = ascii))
+            }
         )
     }
 

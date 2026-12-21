@@ -202,7 +202,9 @@ class AdminApi(
             }
             "/api/inspect/map" -> needs("GET") ?: run {
                 val mapId = query["mapId"]?.toIntOrNull() ?: throw IllegalArgumentException("a valid mapId query parameter is required")
-                val map = backend.inspectMap(mapId) ?: return error(404, "Map $mapId not found.")
+                val ascii = query["ascii"] == "true"
+                val summary = ascii || query["summary"] != "false"
+                val map = backend.inspectMap(mapId, summary, ascii) ?: return error(404, "Map $mapId not found.")
                 ok(AdminMapDetail.serializer(), map)
             }
             "/api/errors" -> needs("GET") ?: run {
