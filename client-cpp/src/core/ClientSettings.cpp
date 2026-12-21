@@ -38,6 +38,7 @@ std::string serializeClientSettings(const ClientSettings& s) {
         {"reducedMotion", s.reducedMotion},
         {"highContrast", s.highContrast},
         {"soundCaptions", s.soundCaptions},
+        {"language", s.language},
         {"cameraTilt", std::clamp(s.cameraTilt, 0, 2)},
         {"cameraTiltChosen", s.cameraTiltChosen},
         {"uiScale", std::clamp(s.uiScale, 1.0f, 1.5f)},
@@ -80,6 +81,7 @@ ClientSettings parseClientSettings(const std::string& jsonText) {
         s.reducedMotion = j.value("reducedMotion", s.reducedMotion);
         s.highContrast = j.value("highContrast", s.highContrast);
         s.soundCaptions = j.value("soundCaptions", s.soundCaptions);
+        if (j.contains("language") && j["language"].is_string()) s.language = j["language"].get<std::string>();
         s.uiScale = std::clamp(j.value("uiScale", s.uiScale), 1.0f, 1.5f);
         if (j.contains("lastServer") && j["lastServer"].is_string()) {
             s.lastServer = j["lastServer"].get<std::string>();

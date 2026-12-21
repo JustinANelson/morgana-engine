@@ -27,6 +27,8 @@ struct ClientSettings {
     int cameraTilt = 0; // 0 flat (top-down), 1 tilted, 2 steep
     bool cameraTiltChosen = false; // the player picked [cameraTilt]; otherwise the game's `ui.camera` is used
     float uiScale = 1.0f;
+    /** BCP 47 language tag the player chose ("fr", "pt-BR", "qps" for the pseudo-language); empty = the system's. */
+    std::string language;
     std::string lastServer;
     bool lastUseTls = false;
     std::string lastUsername;

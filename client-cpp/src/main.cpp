@@ -9,6 +9,9 @@
 #include "core/WorldZoom.hpp"
 #include "editor/MapEditSession.hpp"
 #include "editor/MapEditorUi.hpp"
+#include "i18n/Localization.hpp"
+#include "i18n/TextLocalization.hpp"
+#include "i18n/Utf8.hpp"
 
 #ifndef MORGANA_CLIENT_VERSION
 #define MORGANA_CLIENT_VERSION "0.25.0"
@@ -61,6 +64,25 @@
 #include <vector>
 
 using namespace morgana;
+using morgana::i18n::tr;
+using morgana::i18n::trc;
+using morgana::i18n::trf;
+using morgana::i18n::trn;
+using morgana::i18n::N_;
+
+/** The first [n] characters of [s] (code points, so a word in any language is never cut mid-letter). */
+static std::string clipChars(const std::string& s, std::size_t n) { return std::string(i18n::utf8::prefixCodePoints(s, n)); }
+
+/** Appends what the player typed (any language) to [dst], skipping control characters, up to [maxChars] characters. */
+static void appendTyped(std::string& dst, const std::string& typed, std::size_t maxChars) {
+    std::size_t have = i18n::utf8::length(dst);
+    for (std::size_t pos = 0; pos < typed.size() && have < maxChars;) {
+        const char32_t cp = i18n::utf8::next(typed, pos);
+        if (cp < 32 || cp == 0x7F || (cp >= 0x80 && cp < 0xA0) || cp == i18n::utf8::kReplacement) continue;
+        i18n::utf8::append(dst, cp);
+        ++have;
+    }
+}
 
 enum class ClientScreen {
     LOGIN,
@@ -200,7 +222,7 @@ static constexpr float kPhoneStripH = 68.0f;
 
 static float measureUiText(const std::string& text) {
     if (gUiFont && gUiFont->isLoaded()) return gUiFont->measureWidth(text);
-    return 8.0f * static_cast<float>(text.size());
+    return 8.0f * static_cast<float>(i18n::utf8::length(text));
 }
 
 static void drawScaledDebugText(SDL_Renderer* renderer, float x, float y, float scale, const std::string& text) {
@@ -243,14 +265,14 @@ static void drawModalHeader(SDL_Renderer* renderer, const SDL_FRect& winR, const
         drawScaledDebugText(renderer, winR.x + 14.0f, winR.y + 13.0f, 1.0f, title);
         render::ui::drawFantasyPanel(renderer, closeR, 68, 26, 36, 238, false);
         SDL_SetRenderDrawColor(renderer, 255, 224, 224, 255);
-        const float cw = measureUiText("Close");
-        drawScaledDebugText(renderer, closeR.x + (closeR.w - cw) * 0.5f, closeR.y + (closeR.h - 10.0f) * 0.5f, 1.0f, "Close");
+        const float cw = measureUiText(tr("Close"));
+        drawScaledDebugText(renderer, closeR.x + (closeR.w - cw) * 0.5f, closeR.y + (closeR.h - 10.0f) * 0.5f, 1.0f, tr("Close"));
     } else {
         SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
         drawScaledDebugText(renderer, winR.x + 14.0f, winR.y + 14.0f, 1.0f, title);
         drawPanel(renderer, closeR, 50, 34, 42, 235);
         SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
-        drawScaledDebugText(renderer, closeR.x + 10.0f, closeR.y + 8.0f, 1.0f, "Close");
+        drawScaledDebugText(renderer, closeR.x + 10.0f, closeR.y + 8.0f, 1.0f, tr("Close"));
     }
 }
 
@@ -476,7 +498,7 @@ struct AppContext {
     net::HttpFetcher fetcher;
     std::vector<assets::ManifestEntry> activeManifest;
     int currencyItemId = 0;
-    std::string currencyName = "Currency";
+    std::string currencyName = tr("Currency");
 
     net::WebSocketClient ws;
     state::WorldState worldState;
@@ -490,6 +512,8 @@ struct AppContext {
     std::uint64_t nextReconnectMs = 0;
     ClientScreen screen = ClientScreen::IN_WORLD;
     std::string statusBanner;
+    /** The "Authenticating as ..." line last shown in [statusBanner] (replaced by the error if the connection drops). */
+    std::string authenticatingBanner;
 
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
@@ -726,35 +750,35 @@ struct AppContext {
     };
     std::deque<SoundCaptionEntry> activeCaptions;
 
-    static const char* captionForSoundId(const std::string& snd) {
-        if (snd == "crit") return "[Critical Hit!]";
-        if (snd == "hit" || snd == "combat_hit" || snd == "sword_hit") return "[Hit]";
-        if (snd == "level_up") return "[Level Up!]";
-        if (snd == "quest_complete") return "[Quest Complete!]";
-        if (snd == "quest_accept") return "[Quest Accepted]";
-        if (snd == "chest_open") return "[Chest Opened]";
-        if (snd == "door_open" || snd == "door") return "[Door Opened]";
-        if (snd == "door_close") return "[Door Closed]";
-        if (snd == "pickup") return "[Item Pickup]";
-        if (snd == "coin" || snd == "gold_coins" || snd == "retro_coin") return "[Coins]";
-        if (snd == "heal" || snd == "spell_heal") return "[Healing Pulse]";
-        if (snd == "fireball" || snd == "spell_fire") return "[Fire Spell]";
-        if (snd == "ice_cast" || snd == "spell_ice") return "[Frost Spell]";
-        if (snd == "spell_lightning") return "[Lightning Spell]";
-        if (snd == "spell_dark") return "[Shadow Spell]";
-        if (snd == "water_cast" || snd == "spell_water") return "[Water Spell]";
-        if (snd == "rock_cast" || snd == "spell_earth") return "[Earth Spell]";
-        if (snd == "sword_blocked" || snd == "bow_blocked" || snd == "shield_block") return "[Attack Blocked]";
-        if (snd == "parry_ring" || snd == "sword_clash") return "[Parry!]";
-        if (snd == "boss_roar") return "[Boss Roar!]";
-        if (snd == "laser_shot" || snd == "retro_laser") return "[Laser Shot]";
-        if (snd == "explosion_heavy" || snd == "retro_explosion") return "[Explosion!]";
-        if (snd == "jump_stinger") return "[Stinger!]";
-        if (snd == "heartbeat_thump") return "[Heartbeat]";
-        if (snd == "fish_bite") return "[Fish Bite!]";
-        if (snd == "fish_catch") return "[Fish Caught!]";
-        if (snd == "anvil_clang") return "[Anvil Clang]";
-        if (snd == "death") return "[Defeated]";
+    static std::string captionForSoundId(const std::string& snd) {
+        if (snd == "crit") return tr("[Critical Hit!]");
+        if (snd == "hit" || snd == "combat_hit" || snd == "sword_hit") return tr("[Hit]");
+        if (snd == "level_up") return tr("[Level Up!]");
+        if (snd == "quest_complete") return tr("[Quest Complete!]");
+        if (snd == "quest_accept") return tr("[Quest Accepted]");
+        if (snd == "chest_open") return tr("[Chest Opened]");
+        if (snd == "door_open" || snd == "door") return tr("[Door Opened]");
+        if (snd == "door_close") return tr("[Door Closed]");
+        if (snd == "pickup") return tr("[Item Pickup]");
+        if (snd == "coin" || snd == "gold_coins" || snd == "retro_coin") return tr("[Coins]");
+        if (snd == "heal" || snd == "spell_heal") return tr("[Healing Pulse]");
+        if (snd == "fireball" || snd == "spell_fire") return tr("[Fire Spell]");
+        if (snd == "ice_cast" || snd == "spell_ice") return tr("[Frost Spell]");
+        if (snd == "spell_lightning") return tr("[Lightning Spell]");
+        if (snd == "spell_dark") return tr("[Shadow Spell]");
+        if (snd == "water_cast" || snd == "spell_water") return tr("[Water Spell]");
+        if (snd == "rock_cast" || snd == "spell_earth") return tr("[Earth Spell]");
+        if (snd == "sword_blocked" || snd == "bow_blocked" || snd == "shield_block") return tr("[Attack Blocked]");
+        if (snd == "parry_ring" || snd == "sword_clash") return tr("[Parry!]");
+        if (snd == "boss_roar") return tr("[Boss Roar!]");
+        if (snd == "laser_shot" || snd == "retro_laser") return tr("[Laser Shot]");
+        if (snd == "explosion_heavy" || snd == "retro_explosion") return tr("[Explosion!]");
+        if (snd == "jump_stinger") return tr("[Stinger!]");
+        if (snd == "heartbeat_thump") return tr("[Heartbeat]");
+        if (snd == "fish_bite") return tr("[Fish Bite!]");
+        if (snd == "fish_catch") return tr("[Fish Caught!]");
+        if (snd == "anvil_clang") return tr("[Anvil Clang]");
+        if (snd == "death") return tr("[Defeated]");
         return "";
     }
     std::string confirmDeleteCharId;
@@ -797,7 +821,7 @@ struct AppContext {
     std::unordered_map<int, std::uint64_t> skillCooldownTotalMs;
     std::string loginServer = "127.0.0.1:7002";
     bool loginTls = false;
-    std::string loginUser = "Admin";
+    std::string loginUser = tr("Admin");
     std::string loginPass;
     int loginFocus = 0; // -1 none, 0 server, 1 username, 2 password
     core::ClientLog clientLog;
@@ -969,13 +993,13 @@ struct AppContext {
         std::vector<std::string> lines;
         {
             std::ostringstream ss;
-            ss << std::fixed << std::setprecision(1) << "FPS: " << fpsSmoothed << " (" << lastFrameMs << " ms)  Win: " << sw << "x" << sh;
+            ss << std::fixed << std::setprecision(1) << tr("FPS: ") << fpsSmoothed << " (" << lastFrameMs << tr(" ms)  Win: ") << sw << "x" << sh;
             lines.push_back(ss.str());
         }
-        lines.push_back(std::string("Screen: ") + screenName(screen) + "  Online: " + (ws.isConnected() ? "yes" : "no"));
+        lines.push_back(trf("Screen: {screen}  Online: {ws}", {{"screen", screenName(screen)}, {"ws", (ws.isConnected() ? "yes" : "no")}}));
         {
             std::ostringstream ss;
-            ss << "Map " << map.id << " (" << map.name << ")  Pos: (" << std::fixed << std::setprecision(1) << localTileX << ", " << localTileY << ")";
+            ss << tr("Map ") << map.id << " (" << map.name << tr(")  Pos: (") << std::fixed << std::setprecision(1) << localTileX << ", " << localTileY << ")";
             lines.push_back(ss.str());
         }
         if (hasMousePos && screen == ClientScreen::IN_WORLD) {
@@ -991,21 +1015,18 @@ struct AppContext {
                          : !cell->attributes.empty() ? cell->attributes.front().value("_type", "ATTR")
                          : "OPEN";
                 }
-                lines.push_back("Cursor Tile: (" + std::to_string(tx) + ", " + std::to_string(ty) + ") [" + attr + "]");
+                lines.push_back(trf("Cursor Tile: ({tx}, {ty}) [{attr}]", {{"tx", std::to_string(tx)}, {"ty", std::to_string(ty)}, {"attr", attr}}));
             }
         }
         lines.push_back(
-            "Entities: P=" + std::to_string(worldState.players.size()) +
-            " N=" + std::to_string(worldState.npcs.size()) +
-            " O=" + std::to_string(worldState.worldObjects.size()) +
-            " G=" + std::to_string(worldState.groundItems.size())
+            trf("Entities: P={players} N={npcs} O={worldObjects} G={groundItems}", {{"players", std::to_string(worldState.players.size())}, {"npcs", std::to_string(worldState.npcs.size())}, {"worldObjects", std::to_string(worldState.worldObjects.size())}, {"groundItems", std::to_string(worldState.groundItems.size())}})
         );
-        lines.push_back("Recent Packets:");
+        lines.push_back(tr("Recent Packets:"));
         const std::size_t startIdx = recentPackets.size() > 6 ? recentPackets.size() - 6 : 0;
         for (std::size_t i = startIdx; i < recentPackets.size(); ++i) {
             lines.push_back("  " + recentPackets[i]);
         }
-        lines.push_back("[F3] Debug  [F4] Bounds (" + std::string(debugBounds ? "ON" : "OFF") + ")");
+        lines.push_back(trf("[F3] Debug  [F4] Bounds ({debugBounds})", {{"debugBounds", std::string(debugBounds ? "ON" : "OFF")}}));
 
         float maxW = 240.0f;
         for (const auto& l : lines) maxW = std::max(maxW, measureUiText(l) + 20.0f);
@@ -1125,24 +1146,24 @@ struct AppContext {
     void syncWindowTitle() {
         std::string tag;
         if (screen == ClientScreen::LOGIN) {
-            tag = "[Connect]";
+            tag = tr("[Connect]");
         } else if (!online) {
-            tag = "[Offline]";
+            tag = tr("[Offline]");
         } else if (screen == ClientScreen::AUTH_FAILED) {
-            tag = "[Auth Failed]";
+            tag = tr("[Auth Failed]");
         } else if (!ws.isActive()) {
-            tag = "[Disconnected]";
+            tag = tr("[Disconnected]");
         } else if (screen == ClientScreen::CONNECTING) {
-            tag = "[Connecting]";
+            tag = tr("[Connecting]");
         } else if (screen == ClientScreen::CHARACTER_SELECT) {
-            tag = "[Character Select]";
+            tag = tr("[Character Select]");
         } else {
             const auto* lp = worldState.localPlayer();
             const std::string cname = lp && !lp->name.empty() ? lp->name : username;
-            const std::string mname = map.name.empty() ? ("Map " + std::to_string(map.id)) : map.name;
-            tag = "[Online - " + cname + " @ " + mname + "]";
+            const std::string mname = map.name.empty() ? (trf("Map {map}", {{"map", std::to_string(map.id)}})) : map.name;
+            tag = trf("[Online - {cname} @ {mname}]", {{"cname", cname}, {"mname", mname}});
         }
-        const std::string title = (game.name.empty() ? std::string("Morgana Realms") : game.name) + " " + tag;
+        const std::string title = (game.name.empty() ? std::string(tr("Morgana Realms")) : game.name) + " " + tag;
         if (title != lastWindowTitle) {
             SDL_SetWindowTitle(window, title.c_str());
             lastWindowTitle = title;
@@ -1241,21 +1262,21 @@ struct AppContext {
             return options.empty() ? std::string() : (options.front().name.empty() ? options.front().id : options.front().name);
         };
         if (row == 0) {
-            if (charList.classes.empty()) return {"Class", "Melee"};
+            if (charList.classes.empty()) return {tr("Class"), tr("Melee")};
             const int ci = std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1);
-            return {"Class", charList.classes[static_cast<std::size_t>(ci)].name};
+            return {tr("Class"), charList.classes[static_cast<std::size_t>(ci)].name};
         }
         if (!appearanceCatalog.has_value()) return {"", ""};
         const auto& cat = *appearanceCatalog;
         switch (row) {
-            case 1: return cat.skinTones.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Skin"), nameOf(cat.skinTones, choice.skinColorId)};
-            case 2: return cat.hairStyles.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Hair"), nameOf(cat.hairStyles, choice.hairStyleId)};
-            case 3: return cat.hairColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Hair Color"), nameOf(cat.hairColors, choice.hairColorId)};
-            case 4: return cat.shirtStyles.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Shirt"), nameOf(cat.shirtStyles, choice.shirtStyleId)};
-            case 5: return cat.shirtColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Shirt Color"), nameOf(cat.shirtColors, choice.shirtColorId)};
-            case 6: return cat.pantsStyles.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Pants"), nameOf(cat.pantsStyles, choice.pantsStyleId)};
-            case 7: return cat.pantsColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Pants Color"), nameOf(cat.pantsColors, choice.pantsColorId)};
-            case 8: return cat.eyeColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string("Eyes"), nameOf(cat.eyeColors, choice.eyeColorId)};
+            case 1: return cat.skinTones.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string(tr("Skin")), nameOf(cat.skinTones, choice.skinColorId)};
+            case 2: return cat.hairStyles.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string(tr("Hair")), nameOf(cat.hairStyles, choice.hairStyleId)};
+            case 3: return cat.hairColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string(tr("Hair Color")), nameOf(cat.hairColors, choice.hairColorId)};
+            case 4: return cat.shirtStyles.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string(tr("Shirt")), nameOf(cat.shirtStyles, choice.shirtStyleId)};
+            case 5: return cat.shirtColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string(tr("Shirt Color")), nameOf(cat.shirtColors, choice.shirtColorId)};
+            case 6: return cat.pantsStyles.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string(tr("Pants")), nameOf(cat.pantsStyles, choice.pantsStyleId)};
+            case 7: return cat.pantsColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string(tr("Pants Color")), nameOf(cat.pantsColors, choice.pantsColorId)};
+            case 8: return cat.eyeColors.empty() ? std::pair<std::string, std::string>{} : std::pair{std::string(tr("Eyes")), nameOf(cat.eyeColors, choice.eyeColorId)};
             default: return {"", ""};
         }
     }
@@ -1265,11 +1286,11 @@ struct AppContext {
         while (!newCharName.empty() && newCharName.back() == ' ') newCharName.pop_back();
         while (!newCharName.empty() && newCharName.front() == ' ') newCharName.erase(newCharName.begin());
         if (newCharName.size() < 2) {
-            statusBanner = "Type a name for your character (2 to 20 letters).";
+            statusBanner = tr("Type a name for your character (2 to 20 letters).");
             return;
         }
         if (!online || !ws.isConnected()) {
-            statusBanner = "Not connected to the server.";
+            statusBanner = tr("Not connected to the server.");
             return;
         }
         blurNameBox();
@@ -1288,7 +1309,7 @@ struct AppContext {
             spriteId,
             choice
         }));
-        statusBanner = "Creating character " + newCharName + "...";
+        statusBanner = trf("Creating character {newCharName}...", {{"newCharName", newCharName}});
         screen = ClientScreen::CONNECTING;
     }
 
@@ -1298,7 +1319,7 @@ struct AppContext {
         const auto& slot = charList.characters[static_cast<std::size_t>(idx)];
         confirmDeleteCharId.clear();
         ws.sendText(protocol::encodeClientJson(protocol::ChooseCharacterPacket{slot.id}));
-        statusBanner = "Entering world as " + slot.name + "...";
+        statusBanner = trf("Entering world as {slot}...", {{"slot", slot.name}});
         screen = ClientScreen::CONNECTING;
     }
 
@@ -1313,7 +1334,7 @@ struct AppContext {
             {"confirmName", slot.name}
         };
         ws.sendText(pkt.dump());
-        statusBanner = "Deleting " + slot.name + "...";
+        statusBanner = trf("Deleting {slot}...", {{"slot", slot.name}});
     }
 
     void randomizeAppearance() {
@@ -1872,22 +1893,22 @@ struct AppContext {
     }
 
     std::string displayActionKey(const std::string& token, bool compact) const {
-        if (token == "LMB") return compact ? "CTL" : "LMB / Ctrl";
-        if (token == "RMB") return compact ? "1" : "1 / RMB";
+        if (token == "LMB") return compact ? "CTL" : tr("LMB / Ctrl");
+        if (token == "RMB") return compact ? "1" : tr("1 / RMB");
         if (token == "Q") return "2";
         if (token == "TAB") return "3";
         if (token == "F") return "4";
-        if (token == "SPACE") return compact ? "SPC" : "Space";
-        return compact ? token.substr(0, 3) : token;
+        if (token == "SPACE") return compact ? "SPC" : tr("Space");
+        return compact ? clipChars(token, 3) : token;
     }
 
     static std::string displayTouchActionLabel(const std::string& token) {
         if (token == "LMB") return "ATK";
-        if (token == "RMB") return "Skill 1";
-        if (token == "Q") return "Skill 2";
-        if (token == "TAB") return "Skill 3";
-        if (token == "F") return "Ult";
-        if (token == "SPACE") return "Dodge";
+        if (token == "RMB") return tr("Skill 1");
+        if (token == "Q") return tr("Skill 2");
+        if (token == "TAB") return tr("Skill 3");
+        if (token == "F") return tr("Ult");
+        if (token == "SPACE") return tr("Dodge");
         return token;
     }
 
@@ -2038,14 +2059,14 @@ struct AppContext {
             worldState.toasts.push_back(state::ToastEntry{a.title, a.text, a.kind, 0.0f, 5.0f});
             while (worldState.toasts.size() > 3) worldState.toasts.pop_front();
             const std::string color = (a.kind == "GOOD") ? "#4ADE80" : "#F87171";
-            worldState.addChatLine("Watchdog", a.text, color, nowMs);
+            worldState.addChatLine(tr("Watchdog"), a.text, color, nowMs);
             std::cerr << "[watchdog][" << a.kind << "] " << a.title << ": " << a.text << "\n";
         }
     }
 
     void sendPluginAction(const std::string& windowId, const std::string& actionId) {
         ws.sendText(protocol::encodeClientJson(protocol::PluginActionPacket{windowId, actionId, worldState.pluginInputValues}));
-        watchdog.expectResponse(SDL_GetTicks(), "window action");
+        watchdog.expectResponse(SDL_GetTicks(), tr("window action"));
     }
 
     void triggerInteract() {
@@ -2065,8 +2086,8 @@ struct AppContext {
             ws.sendText(protocol::encodeClientJson(protocol::PickupPacket{}));
             ws.sendText(protocol::encodeClientJson(protocol::InteractPacket{}));
             if (ctx == "talk" || ctx == "shop" || ctx == "open" || ctx == "use") {
-                const char* label = (ctx == "talk") ? "NPC interaction"
-                    : (ctx == "shop" ? "shop interaction" : "object interaction");
+                const std::string label = (ctx == "talk") ? tr("NPC interaction")
+                    : (ctx == "shop" ? tr("shop interaction") : tr("object interaction"));
                 watchdog.expectResponse(SDL_GetTicks(), label);
             }
             if (autoGatherEnabled) {
@@ -2219,11 +2240,11 @@ struct AppContext {
     }
 
     std::string resolveNpcName(const std::string& rawName, int npcId) const {
-        if (!rawName.empty()) return rawName;
+        if (!rawName.empty()) return i18n::localizer().localizeContent(rawName);
         if (auto it = npcCatalog.find(npcId); it != npcCatalog.end() && !it->second.name.empty()) {
             return it->second.name;
         }
-        return "NPC #" + std::to_string(npcId);
+        return trf("NPC #{npcId}", {{"npcId", std::to_string(npcId)}});
     }
 
     int resolveNpcSprite(int rawSpriteId, int npcId) const {
@@ -2260,7 +2281,9 @@ struct AppContext {
     }
 
     void setCatalog(world::ContentCatalog catalog) {
+        // The editors read contentCatalog as sent; only the copies the game shows are translated.
         contentCatalog = catalog;
+        i18n::localizeCatalog(catalog);
         itemCatalog = std::move(catalog.items);
         shopCatalog = std::move(catalog.shops);
         spellCatalog = std::move(catalog.spells);
@@ -2276,6 +2299,8 @@ struct AppContext {
 
     void setGame(world::GameMetadata metadata) {
         const bool gameChanged = (game.id != metadata.id);
+        rawGame = metadata;
+        i18n::localizeGameMetadata(metadata);
         game = std::move(metadata);
         if (game.cameraLock) {
             cameraTilt = game.defaultCameraTilt;
@@ -2414,6 +2439,7 @@ struct AppContext {
 
     /** Draws and plays from the files the library now names. */
     void reloadArt() {
+        reloadGameLanguages();
         if (assets) assets->clear();
         if (mapRenderer) mapRenderer->clearArtCache();
         clearPreview();
@@ -2503,7 +2529,7 @@ struct AppContext {
         SDL_RenderFillRect(renderer, &fill);
         SDL_SetRenderDrawColor(renderer, 230, 238, 252, 255);
         drawScaledDebugText(renderer, x, y - 16.0f, 1.0f,
-            "Downloading game art " + std::to_string(assetSync.doneFiles()) + " / " + std::to_string(assetSync.totalFiles()));
+            trf("Downloading game art {doneFiles} / {totalFiles}", {{"doneFiles", std::to_string(assetSync.doneFiles())}, {"totalFiles", std::to_string(assetSync.totalFiles())}}));
     }
 
     /** Takes the game, its content and its maps from the server's packets. */
@@ -2631,12 +2657,12 @@ struct AppContext {
         touchDy = 0.0f;
 #ifdef __EMSCRIPTEN__
         screen = ClientScreen::AUTH_FAILED;
-        statusBanner = "Signed out.";
+        statusBanner = tr("Signed out.");
         EM_ASM({ window.__morganaOnLogout?.(); });
 #else
         screen = ClientScreen::LOGIN;
         loginFocus = 2;
-        statusBanner = "Logged out.";
+        statusBanner = tr("Logged out.");
 #endif
     }
 
@@ -2652,7 +2678,7 @@ struct AppContext {
         touchDy = 0.0f;
         clearGameContent();
         lastNotifiedScreen = ClientScreen::CONNECTING;
-        username = user.empty() ? "Admin" : user;
+        username = user.empty() ? tr("Admin") : user;
         std::string host;
         int port = 7002;
         if (parseHostPort(spec, host, port) && ws.connect(host, port, useTls)) {
@@ -2661,12 +2687,13 @@ struct AppContext {
             connectPort = port;
             connectTls = useTls;
             screen = ClientScreen::CONNECTING;
-            statusBanner = "Authenticating as " + username + "...";
+            statusBanner = trf("Authenticating as {username}...", {{"username", username}});
+            authenticatingBanner = statusBanner;
             ws.sendText(protocol::encodeClientJson(protocol::AuthenticatePacket{username, pass.empty() ? "password" : pass}));
         } else {
             online = true;
             screen = ClientScreen::AUTH_FAILED;
-            statusBanner = "Failed to connect to " + spec + ": " + ws.lastError();
+            statusBanner = trf("Failed to connect to {spec}: {lastError}", {{"spec", spec}, {"lastError", ws.lastError()}});
         }
     }
 
@@ -2816,10 +2843,10 @@ struct AppContext {
     }
 
     static constexpr const char* kQuickChatPresets[6] = {
-        "Hello!", "Thanks!", "Follow me", "Help!", "Ready!", "Wait a sec"
+        N_("Hello!"), N_("Thanks!"), N_("Follow me"), N_("Help!"), N_("Ready!"), N_("Wait a sec")
     };
     static constexpr const char* kPartyCmdLabels[6] = {
-        "Heal!", "Attack!", "Revive!", "Hold!", "Escape!", "Cycle Tactics"
+        N_("Heal!"), N_("Attack!"), N_("Revive!"), N_("Hold!"), N_("Escape!"), N_("Cycle Tactics")
     };
     static constexpr const char* kPartyCmdTexts[6] = {
         "/cmd heal", "/cmd attack", "/cmd revive", "/cmd hold", "/cmd escape", "/order next"
@@ -2834,42 +2861,42 @@ struct AppContext {
             menuHudIdx = ui::menuButtons(game.hud, hudSt);
             for (int bi : menuHudIdx) {
                 const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
-                if (b.id == "trades" || b.label == "Trade") hasCustomTrade = true;
+                if (b.id == "trades" || b.label == "Trade" || b.label == i18n::localizer().localizeContent("Trade")) hasCustomTrade = true;
             }
         }
-        rows.push_back({"hdr_menu", "// MENU", false, true, false, -1});
-        rows.push_back({"bag", "Items", true, false, false, -1});
-        rows.push_back({"skills", "Skills", true, false, false, -1});
-        rows.push_back({"quests", "Quests", true, false, false, -1});
-        rows.push_back({"char", "Status", true, false, false, -1});
+        rows.push_back({"hdr_menu", tr("// MENU"), false, true, false, -1});
+        rows.push_back({"bag", tr("Items"), true, false, false, -1});
+        rows.push_back({"skills", tr("Skills"), true, false, false, -1});
+        rows.push_back({"quests", tr("Quests"), true, false, false, -1});
+        rows.push_back({"char", tr("Status"), true, false, false, -1});
         for (int bi : menuHudIdx) {
             const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
             rows.push_back({"hud", b.label.empty() ? "?" : b.label, ui::conditionHolds(b.enableWhen, hudSt), false, false, bi});
         }
-        rows.push_back({"cmds", "Party Commands", true, false, false, -1});
-        rows.push_back({"chat", "Quick Chat", true, false, false, -1});
+        rows.push_back({"cmds", tr("Party Commands"), true, false, false, -1});
+        rows.push_back({"chat", tr("Quick Chat"), true, false, false, -1});
         if (!worldState.worldMapOverview.empty()) {
-            rows.push_back({"map", "Map", true, false, false, -1});
+            rows.push_back({"map", tr("Map"), true, false, false, -1});
         }
-        rows.push_back({"social", "Party & Social", true, false, false, -1});
+        rows.push_back({"social", tr("Party & Social"), true, false, false, -1});
         if (!hasCustomTrade) {
-            rows.push_back({"market", "Market", true, false, false, -1});
+            rows.push_back({"market", tr("Market"), true, false, false, -1});
         }
-        rows.push_back({"hdr_sys", "// SYSTEM", false, true, false, -1});
-        rows.push_back({"zoom", "Zoom", true, false, false, -1});
-        const char* glyphName = gamepadMapping.glyphOverride == 1 ? "Xbox"
+        rows.push_back({"hdr_sys", tr("// SYSTEM"), false, true, false, -1});
+        rows.push_back({"zoom", tr("Zoom"), true, false, false, -1});
+        const std::string glyphName = gamepadMapping.glyphOverride == 1 ? tr("Xbox")
             : gamepadMapping.glyphOverride == 2 ? "PS"
-            : gamepadMapping.glyphOverride == 3 ? "Switch" : "Auto";
-        rows.push_back({"glyphs", std::string("Prompts: ") + glyphName, true, false, false, -1});
-        rows.push_back({"hints", std::string("Control Hints: ") + (gamepadCheatSheetOpen ? "On" : "Off"), true, false, false, -1});
-        rows.push_back({"settings", "Settings", true, false, false, -1});
-        rows.push_back({"controls", "Controller", true, false, false, -1});
+            : gamepadMapping.glyphOverride == 3 ? tr("Switch") : tr("Auto");
+        rows.push_back({"glyphs", std::string(tr("Prompts: ")) + glyphName, true, false, false, -1});
+        rows.push_back({"hints", std::string(tr("Control Hints: ")) + (gamepadCheatSheetOpen ? tr("On") : tr("Off")), true, false, false, -1});
+        rows.push_back({"settings", tr("Settings"), true, false, false, -1});
+        rows.push_back({"controls", tr("Controller"), true, false, false, -1});
 #ifdef __EMSCRIPTEN__
-        rows.push_back({"fullscreen", "Fullscreen", true, false, false, -1});
+        rows.push_back({"fullscreen", tr("Fullscreen"), true, false, false, -1});
 #endif
-        rows.push_back({"mute", (audioEngine && audioEngine->isMuted()) ? "Unmute" : "Mute", true, false, false, -1});
-        rows.push_back({"unstuck", "Unstuck", true, false, false, -1});
-        rows.push_back({"logout", "Log Out", true, false, true, -1});
+        rows.push_back({"mute", (audioEngine && audioEngine->isMuted()) ? tr("Unmute") : tr("Mute"), true, false, false, -1});
+        rows.push_back({"unstuck", tr("Unstuck"), true, false, false, -1});
+        rows.push_back({"logout", tr("Log Out"), true, false, true, -1});
         return rows;
     }
 
@@ -2907,6 +2934,208 @@ struct AppContext {
         else if (row.id == "logout") logout();
     }
 
+    // ---- Language ---------------------------------------------------------------------------------------------
+    /** The player's choice ("" = follow the system), persisted with the other settings. */
+    std::string languageSetting;
+    /** The game's labels as sent, before translation (setGame translates a copy into [game]). */
+    world::GameMetadata rawGame;
+    /** The engine font the client started with; always in the font chain. */
+    std::string engineFontPath;
+    /** Where the engine's language files were found (`client-cpp/assets/lang`, `engine_assets/lang`, ...). */
+    std::string engineLangDir;
+
+    static std::string systemLanguage() {
+        int count = 0;
+        SDL_Locale** locales = SDL_GetPreferredLocales(&count);
+        std::string tag;
+        if (locales && count > 0 && locales[0] && locales[0]->language) {
+            tag = locales[0]->language;
+            if (locales[0]->country && *locales[0]->country) tag += std::string("-") + locales[0]->country;
+        }
+        if (locales) SDL_free(locales);
+        return tag;
+    }
+
+    std::string effectiveLanguage() const { return languageSetting.empty() ? systemLanguage() : languageSetting; }
+
+    std::string currentLanguageName() const {
+        auto& loc = i18n::localizer();
+        const std::string active = loc.language().empty() ? "en" : loc.language();
+        std::string name = active;
+        for (const auto& l : loc.availableLanguages()) if (l.tag == active) name = l.name;
+        if (languageSetting.empty()) return name + " (" + tr("System") + ")";
+        return name;
+    }
+
+    static std::optional<std::string> readTextFile(const std::string& path) {
+        std::size_t size = 0;
+        void* raw = SDL_LoadFile(path.c_str(), &size);
+        if (!raw) return std::nullopt;
+        std::string text(static_cast<const char*>(raw), size);
+        SDL_free(raw);
+        return text;
+    }
+
+    /** Reads the engine's language files once, from the first folder that exists. */
+    void loadEngineLanguages() {
+        std::vector<std::string> dirs;
+        if (const char* base = SDL_GetBasePath()) {
+            dirs.push_back(std::string(base) + "assets/lang");
+            dirs.push_back(std::string(base) + "engine_assets/lang");
+            dirs.push_back(std::string(base) + "../assets/lang");
+        }
+        for (const char* d : {"/engine_assets/lang", "engine_assets/lang", "assets/lang", "../assets/lang", "client-cpp/assets/lang"}) dirs.emplace_back(d);
+        for (const auto& dir : dirs) {
+            std::error_code ec;
+            if (!std::filesystem::is_directory(dir, ec)) continue;
+            int loaded = 0;
+            for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+                const auto path = entry.path();
+                if (path.extension() != ".json" || path.stem() == "template") continue;
+                const auto text = readTextFile(path.string());
+                if (!text) continue;
+                try {
+                    i18n::localizer().addEngineCatalog(i18n::Catalog::parseText(*text));
+                    ++loaded;
+                } catch (const std::exception& ex) {
+                    clientLog.warn("Language file " + path.string() + ": " + ex.what());
+                }
+            }
+            engineLangDir = dir;
+            clientLog.info("Loaded " + std::to_string(loaded) + " engine language file(s) from " + dir);
+            break;
+        }
+    }
+
+    /** The game's own `assets/lang/<tag>.json` files: from its folder offline, from the server's manifest online. */
+    void reloadGameLanguages() {
+        auto& loc = i18n::localizer();
+        loc.clearGameCatalogs();
+        std::vector<std::string> paths;
+        if (!activeManifest.empty()) {
+            for (const auto& e : activeManifest) {
+                if (e.path.rfind("lang/", 0) == 0 && e.path != "lang/template.json" && e.path.size() > 10 && e.path.substr(e.path.size() - 5) == ".json") {
+                    const std::string file = library.resolve(e.path);
+                    if (!file.empty()) paths.push_back(file);
+                }
+            }
+        } else if (!online && !gameDir.empty()) {
+            std::error_code ec;
+            const std::filesystem::path dir = std::filesystem::path(gameDir) / "assets" / "lang";
+            if (std::filesystem::is_directory(dir, ec)) {
+                for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+                    if (entry.path().extension() == ".json" && entry.path().stem() != "template") paths.push_back(entry.path().string());
+                }
+            }
+        }
+        std::sort(paths.begin(), paths.end());
+        for (const auto& path : paths) {
+            const auto text = readTextFile(path);
+            if (!text) continue;
+            try {
+                loc.addGameCatalog(i18n::Catalog::parseText(*text));
+            } catch (const std::exception& ex) {
+                clientLog.warn("Game language file " + path + ": " + ex.what());
+            }
+        }
+        applyLanguage(true);
+    }
+
+    /** System fonts that cover other scripts, most fitting for [lang] first. Opened only when a glyph needs one. */
+    static std::vector<std::string> systemFallbackFonts(const std::string& lang) {
+        std::vector<std::string> cjkJa, cjkZh, cjkKo, other;
+#if defined(_WIN32)
+        const std::string w = "C:/Windows/Fonts/";
+        cjkJa = {w + "YuGothM.ttc", w + "meiryo.ttc", w + "msgothic.ttc"};
+        cjkZh = {w + "msyh.ttc", w + "msjh.ttc", w + "simsun.ttc"};
+        cjkKo = {w + "malgun.ttf", w + "gulim.ttc"};
+        other = {w + "segoeui.ttf", w + "arial.ttf", w + "tahoma.ttf", w + "Nirmala.ttf", w + "seguisym.ttf"};
+#elif defined(__ANDROID__)
+        const std::string a = "/system/fonts/";
+        cjkJa = {a + "NotoSansCJK-Regular.ttc"};
+        cjkZh = {a + "NotoSansCJK-Regular.ttc", a + "NotoSansSC-Regular.otf"};
+        cjkKo = {a + "NotoSansCJK-Regular.ttc"};
+        other = {a + "Roboto-Regular.ttf", a + "NotoSans-Regular.ttf", a + "NotoNaskhArabic-Regular.ttf",
+                 a + "NotoSansDevanagari-Regular.ttf", a + "NotoSansThai-Regular.ttf", a + "NotoSansHebrew-Regular.ttf"};
+#elif defined(__APPLE__)
+        cjkJa = {"/System/Library/Fonts/Hiragino Sans GB.ttc"};
+        cjkZh = {"/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/Hiragino Sans GB.ttc"};
+        cjkKo = {"/System/Library/Fonts/AppleSDGothicNeo.ttc"};
+        other = {"/System/Library/Fonts/Helvetica.ttc", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                 "/Library/Fonts/Arial Unicode.ttf"};
+#elif !defined(__EMSCRIPTEN__)
+        const std::vector<std::string> noto = {"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc"};
+        cjkJa = noto;
+        cjkZh = noto;
+        cjkKo = noto;
+        other = {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                 "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+                 "/usr/share/fonts/truetype/freefont/FreeSans.ttf"};
+#endif
+        const std::string primary = lang.substr(0, lang.find('-'));
+        std::vector<std::string> out = other;
+        auto addAll = [&](const std::vector<std::string>& v) {
+            for (const auto& f : v) if (std::find(out.begin(), out.end(), f) == out.end()) out.push_back(f);
+        };
+        if (primary == "ja") { addAll(cjkJa); addAll(cjkZh); addAll(cjkKo); }
+        else if (primary == "ko") { addAll(cjkKo); addAll(cjkJa); addAll(cjkZh); }
+        else { addAll(cjkZh); addAll(cjkJa); addAll(cjkKo); }
+        return out;
+    }
+
+    /** The font chain for the current language: its own fonts, the engine font, then system fonts on demand. */
+    void rebuildFonts() {
+        if (!uiFont || !renderer) return;
+        std::vector<std::string> chain;
+        for (const auto& f : i18n::localizer().fonts()) {
+            // A game's language file names a font in its own assets ("fonts/NotoSansJP.ttf"); the engine's may too.
+            const std::string resolved = library.resolve(f);
+            if (!resolved.empty()) chain.push_back(resolved);
+            if (!engineLangDir.empty()) chain.push_back(engineLangDir + "/../" + f);
+            chain.push_back(f);
+        }
+        if (!engineFontPath.empty()) chain.push_back(engineFontPath);
+        const auto fallbacks = systemFallbackFonts(i18n::localizer().language());
+        if (!chain.empty() && uiFont->setFonts(renderer, chain, 13.0f)) {
+            gUiFont = uiFont.get();
+            for (const auto& f : fallbacks) uiFont->addLazyFallback(f);
+        }
+        editorUi.setFonts(chain, fallbacks, i18n::localizer().language());
+    }
+
+    /** Applies the chosen language: catalogs, fonts and every translated copy of the game's text. */
+    void applyLanguage(bool force = false) {
+        auto& loc = i18n::localizer();
+        const auto before = loc.revision();
+        loc.setLanguage(effectiveLanguage());
+        if (!force && loc.revision() == before) return;
+        rebuildFonts();
+        // Translate again from the copies as sent.
+        world::GameMetadata g = rawGame;
+        i18n::localizeGameMetadata(g);
+        game.name = g.name;
+        game.attributes = g.attributes;
+        game.vitals = g.vitals;
+        game.equipmentSlots = g.equipmentSlots;
+        game.equipmentPassives = g.equipmentPassives;
+        game.hud = g.hud;
+        if (g.appearance) appearanceCatalog = g.appearance;
+        world::ContentCatalog c = contentCatalog;
+        setCatalog(std::move(c));
+    }
+
+    /** Settings: the next language (the system's, then each available one). */
+    void cycleLanguage() {
+        const auto langs = i18n::localizer().availableLanguages();
+        std::vector<std::string> order{""};
+        for (const auto& l : langs) order.push_back(l.tag);
+        auto it = std::find(order.begin(), order.end(), languageSetting);
+        languageSetting = (it == order.end() || std::next(it) == order.end()) ? order.front() : *std::next(it);
+        applyLanguage();
+        savePersistedSettings();
+    }
+
     void savePersistedSettings() const {
         core::ClientSettings s;
         if (audioEngine) {
@@ -2930,6 +3159,7 @@ struct AppContext {
         s.reducedMotion = reducedMotion;
         s.highContrast = highContrast;
         s.soundCaptions = soundCaptions;
+        s.language = languageSetting;
         s.uiScale = uiScale;
         s.lastServer = loginServer;
         s.lastUseTls = loginTls;
@@ -2993,6 +3223,7 @@ struct AppContext {
         reducedMotion = s.reducedMotion;
         highContrast = s.highContrast;
         soundCaptions = s.soundCaptions;
+        languageSetting = s.language;
         render::ui::setHighContrast(highContrast);
         uiScale = s.uiScale;
         gamepadMapping = s.gamepadMapping;
@@ -3012,11 +3243,11 @@ struct AppContext {
         loginServer = trimCopy(loginServer);
         loginUser = trimCopy(loginUser);
         if (loginServer.empty()) {
-            statusBanner = "Enter a server address (host:port).";
+            statusBanner = tr("Enter a server address (host:port).");
             loginFocus = 0;
             return;
         }
-        if (loginUser.empty()) loginUser = "Admin";
+        if (loginUser.empty()) loginUser = tr("Admin");
         savePersistedSettings();
         connectOnline(loginServer, loginTls, loginUser, loginPass);
     }
@@ -3182,7 +3413,7 @@ struct AppContext {
         nlohmann::json copy = contentEditor.draft();
         copy["id"] = maxId + 1;
         if (copy.contains("name") && copy["name"].is_string()) {
-            copy["name"] = copy["name"].get<std::string>() + " (Copy)";
+            copy["name"] = trf("{copy} (Copy)", {{"copy", copy["name"].get<std::string>()}});
         }
         contentEditor.load(kind, copy);
     }
@@ -3515,7 +3746,7 @@ struct AppContext {
         worldState.activeDialogue.reset();
         if (online && ws.isConnected()) {
             ws.sendText(protocol::encodeClientJson(protocol::SelectDialogueChoicePacket{eventId, choiceIndex}));
-            watchdog.expectResponse(SDL_GetTicks(), "dialogue choice");
+            watchdog.expectResponse(SDL_GetTicks(), tr("dialogue choice"));
         }
     }
 
@@ -3545,12 +3776,13 @@ struct AppContext {
             for (const auto& raw : inbox) {
                 recordPacket("<-", raw);
                 try {
-                    const auto pkt = protocol::decodeServerJson(raw);
+                    auto pkt = protocol::decodeServerJson(raw);
+                    i18n::localizeServerPacket(pkt);
                     if (std::holds_alternative<protocol::AuthResultPacket>(pkt)) {
                         const auto& res = std::get<protocol::AuthResultPacket>(pkt);
                         if (!res.success) {
                             screen = ClientScreen::AUTH_FAILED;
-                            statusBanner = res.message.empty() ? "Authentication failed." : res.message;
+                            statusBanner = res.message.empty() ? tr("Authentication failed.") : res.message;
                             std::cerr << "[auth] rejected: " << statusBanner << "\n";
                         } else {
                             std::cout << "[auth] ok: " << res.message << "\n";
@@ -3558,7 +3790,7 @@ struct AppContext {
                             reconnectAttempts = 0;
                             sessionResumable = true;
                             if (!res.characterId.empty()) {
-                                statusBanner = "Loading world...";
+                                statusBanner = tr("Loading world...");
                             }
                         }
                     } else if (std::holds_alternative<protocol::SessionEndedPacket>(pkt)) {
@@ -3567,7 +3799,7 @@ struct AppContext {
                         if (!se.resumable) {
                             resumeToken.clear();
                             screen = ClientScreen::AUTH_FAILED;
-                            statusBanner = se.reason.empty() ? "Session ended." : se.reason;
+                            statusBanner = se.reason.empty() ? tr("Session ended.") : se.reason;
                         }
                     } else if (std::holds_alternative<protocol::CharacterListPacket>(pkt)) {
                         const auto& cl = std::get<protocol::CharacterListPacket>(pkt);
@@ -3631,10 +3863,10 @@ struct AppContext {
                             // --char on an account with no characters (a developer or test login): make it, class 1.
                             preferredCharCreateSent = true;
                             ws.sendText(protocol::encodeClientJson(protocol::CreateCharacterPacket{preferredChar, 1, 0, std::nullopt}));
-                            statusBanner = "Creating " + preferredChar + "...";
+                            statusBanner = trf("Creating {preferredChar}...", {{"preferredChar", preferredChar}});
                         } else if (matchedPreferred) {
                             ws.sendText(protocol::encodeClientJson(protocol::ChooseCharacterPacket{matchedPreferred->id}));
-                            statusBanner = "Entering world as " + matchedPreferred->name + "...";
+                            statusBanner = trf("Entering world as {matchedPreferred}...", {{"matchedPreferred", matchedPreferred->name}});
                             screen = ClientScreen::CONNECTING;
                         } else {
                             // A refused create comes back as a fresh list with the reason in its message:
@@ -3856,7 +4088,7 @@ struct AppContext {
 
                 if (map.id > 0 && map.id != lastBannerMapId && !map.name.empty()) {
                     lastBannerMapId = map.id;
-                    zoneBannerName = map.name;
+                    zoneBannerName = i18n::localizer().localizeContent(map.name);
                     zoneBannerStartMs = nowMs;
                     zoneBannerUntilMs = nowMs + 2800ULL;
                     clientLog.info("Entered map " + std::to_string(map.id) + " (" + map.name + ")");
@@ -3915,8 +4147,8 @@ struct AppContext {
                         audioEngine->playSfx(cue.soundId);
                     }
                     if (soundCaptions) {
-                        const char* cap = captionForSoundId(cue.soundId);
-                        if (cap && cap[0] != '\0') {
+                        const std::string cap = captionForSoundId(cue.soundId);
+                        if (!cap.empty()) {
                             const bool dup = !activeCaptions.empty() && activeCaptions.back().text == cap &&
                                              nowMs >= activeCaptions.back().createdMs &&
                                              (nowMs - activeCaptions.back().createdMs) < 400ULL;
@@ -3933,12 +4165,12 @@ struct AppContext {
             // Lost while choosing: say so instead of leaving a form whose buttons can no longer do anything.
             stopCreating();
             screen = ClientScreen::AUTH_FAILED;
-            statusBanner = "The connection to the server was lost. Please sign in again.";
+            statusBanner = tr("The connection to the server was lost. Please sign in again.");
             clientLog.warn("Connection lost on character select");
         } else if (online && !ws.isActive() && screen == ClientScreen::CONNECTING) {
             screen = ClientScreen::AUTH_FAILED;
-            if (statusBanner.empty() || statusBanner.rfind("Authenticating", 0) == 0) {
-                statusBanner = ws.lastError().empty() ? "Disconnected from server." : ws.lastError();
+            if (statusBanner.empty() || statusBanner == authenticatingBanner) {
+                statusBanner = ws.lastError().empty() ? tr("Disconnected from server.") : ws.lastError();
             }
             clientLog.error("Connect/Auth failed: " + statusBanner);
         } else if (online && !ws.isActive() && screen == ClientScreen::IN_WORLD &&
@@ -4022,7 +4254,7 @@ struct AppContext {
                     if (slot > 0) skSs << ",";
                     const auto& bs = bar[static_cast<std::size_t>(slot)];
                     const int sid = bs.skillId;
-                    std::string lbl = slot == 4 ? "Dash" : (slot == 3 && !bs.gear ? "ULT" : bs.token);
+                    std::string lbl = slot == 4 ? tr("Dash") : (slot == 3 && !bs.gear ? "ULT" : bs.token);
                     if (sid <= 0) {
                         if (slot < 4) skSs << "{\"l\":\"LOCK\",\"icon\":0,\"cd\":0,\"req\":0,\"locked\":1}";
                         else skSs << "{\"l\":\"\",\"icon\":0,\"cd\":0,\"req\":0}";
@@ -4072,7 +4304,7 @@ struct AppContext {
                     const auto st = customHudState();
                     for (const int bi : ui::menuButtons(game.hud, st)) {
                         const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
-                        if (b.id == "trades" || b.label == "Trade") hasCustomTrade = true;
+                        if (b.id == "trades" || b.label == "Trade" || b.label == i18n::localizer().localizeContent("Trade")) hasCustomTrade = true;
                         menuRows.push_back({{"i", bi}, {"l", b.label}, {"on", ui::conditionHolds(b.enableWhen, st) ? 1 : 0}});
                     }
                 }
@@ -4431,32 +4663,32 @@ struct AppContext {
                     menuHudIdx = ui::menuButtons(game.hud, hudSt);
                     for (int bi : menuHudIdx) {
                         const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
-                        if (b.id == "trades" || b.label == "Trade") hasCustomTrade = true;
+                        if (b.id == "trades" || b.label == "Trade" || b.label == i18n::localizer().localizeContent("Trade")) hasCustomTrade = true;
                     }
                 }
-                touchMenuRows.push_back({"hdr_menu", "// MENU", false, true, false, -1});
-                touchMenuRows.push_back({"bag", "Items", true, false, false, -1});
-                touchMenuRows.push_back({"skills", "Skills", true, false, false, -1});
-                touchMenuRows.push_back({"quests", "Quests", true, false, false, -1});
-                touchMenuRows.push_back({"char", "Status", true, false, false, -1});
+                touchMenuRows.push_back({"hdr_menu", tr("// MENU"), false, true, false, -1});
+                touchMenuRows.push_back({"bag", tr("Items"), true, false, false, -1});
+                touchMenuRows.push_back({"skills", tr("Skills"), true, false, false, -1});
+                touchMenuRows.push_back({"quests", tr("Quests"), true, false, false, -1});
+                touchMenuRows.push_back({"char", tr("Status"), true, false, false, -1});
                 for (int bi : menuHudIdx) {
                     const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
                     touchMenuRows.push_back({"hud", b.label.empty() ? "?" : b.label, ui::conditionHolds(b.enableWhen, hudSt), false, false, bi});
                 }
-                touchMenuRows.push_back({"chat", "Chat", true, false, false, -1});
+                touchMenuRows.push_back({"chat", tr("Chat"), true, false, false, -1});
                 if (!worldState.worldMapOverview.empty()) {
-                    touchMenuRows.push_back({"map", "Map", true, false, false, -1});
+                    touchMenuRows.push_back({"map", tr("Map"), true, false, false, -1});
                 }
-                touchMenuRows.push_back({"social", "Party & Social", true, false, false, -1});
+                touchMenuRows.push_back({"social", tr("Party & Social"), true, false, false, -1});
                 if (!hasCustomTrade) {
-                    touchMenuRows.push_back({"market", "Market", true, false, false, -1});
+                    touchMenuRows.push_back({"market", tr("Market"), true, false, false, -1});
                 }
-                touchMenuRows.push_back({"hdr_sys", "// SYSTEM", false, true, false, -1});
-                touchMenuRows.push_back({"zoom", "Zoom", true, false, false, -1});
-                touchMenuRows.push_back({"settings", "Settings", true, false, false, -1});
-                touchMenuRows.push_back({"mute", (audioEngine && audioEngine->isMuted()) ? "Unmute" : "Mute", true, false, false, -1});
-                touchMenuRows.push_back({"unstuck", "Unstuck", true, false, false, -1});
-                touchMenuRows.push_back({"logout", "Log Out", true, false, true, -1});
+                touchMenuRows.push_back({"hdr_sys", tr("// SYSTEM"), false, true, false, -1});
+                touchMenuRows.push_back({"zoom", tr("Zoom"), true, false, false, -1});
+                touchMenuRows.push_back({"settings", tr("Settings"), true, false, false, -1});
+                touchMenuRows.push_back({"mute", (audioEngine && audioEngine->isMuted()) ? tr("Unmute") : tr("Mute"), true, false, false, -1});
+                touchMenuRows.push_back({"unstuck", tr("Unstuck"), true, false, false, -1});
+                touchMenuRows.push_back({"logout", tr("Log Out"), true, false, true, -1});
             }
         }
 #endif
@@ -4767,7 +4999,7 @@ struct AppContext {
         const SDL_FRect skillsCloseRect{skillsRect.x + skillsRect.w - closeW - 8.0f, skillsRect.y + 6.0f, closeW, closeH};
 
         const float setW = std::min(340.0f, static_cast<float>(sw) - 24.0f);
-        const float setH = std::min(496.0f, static_cast<float>(sh) - 16.0f);
+        const float setH = std::min(534.0f, static_cast<float>(sh) - 16.0f);
         const SDL_FRect setRect{(static_cast<float>(sw) - setW) * 0.5f, std::max(8.0f, (static_cast<float>(sh) - setH) * 0.5f), setW, setH};
         const SDL_FRect setCloseRect{setRect.x + setRect.w - closeW - 8.0f, setRect.y + 6.0f, closeW, closeH};
 
@@ -5413,7 +5645,9 @@ struct AppContext {
                 const SDL_FRect hcBtnR{setRect.x + 176.0f, setRect.y + 374.0f, 146.0f, 28.0f};
                 const SDL_FRect captionsBtnR{setRect.x + 16.0f, setRect.y + 412.0f, 146.0f, 28.0f};
                 const SDL_FRect controlsBtnR{setRect.x + 176.0f, setRect.y + 412.0f, 146.0f, 28.0f};
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 450.0f, 306.0f, 30.0f};
+                const SDL_FRect languageBtnR{setRect.x + 16.0f, setRect.y + 450.0f, 306.0f, 28.0f};
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 488.0f, 306.0f, 30.0f};
+                if (pointInRect(mx, my, languageBtnR)) { cycleLanguage(); return; }
                 if (pointInRect(mx, my, camBtnR)) {
                     if (!game.cameraLock) {
                         cameraTilt = (cameraTilt + 1) % 3;
@@ -5539,7 +5773,7 @@ struct AppContext {
                 for (int qi = 0; qi < 6; ++qi) {
                     const SDL_FRect rowR{qcRect.x + 12.0f, qcRect.y + 38.0f + static_cast<float>(qi) * 28.0f, qcW - 24.0f, 24.0f};
                     if (pointInRect(mx, my, rowR)) {
-                        sendChatMessage(quickChatTab == 0 ? kPartyCmdTexts[qi] : kQuickChatPresets[qi]);
+                        sendChatMessage(quickChatTab == 0 ? std::string(kPartyCmdTexts[qi]) : tr(kQuickChatPresets[qi]));
                         quickChatOpen = false;
                         return;
                     }
@@ -6022,7 +6256,7 @@ struct AppContext {
                         sendDeleteSelected();
                     } else {
                         confirmDeleteCharId = slot.id;
-                        statusBanner = "Tap Confirm Del? again to delete " + slot.name + " permanently.";
+                        statusBanner = trf("Tap Confirm Del? again to delete {slot} permanently.", {{"slot", slot.name}});
                     }
                     return;
                 }
@@ -6036,7 +6270,7 @@ struct AppContext {
                     startCreating();
                     focusNameBox(nameBoxRect);
                 } else {
-                    statusBanner = "This account already has the most characters allowed.";
+                    statusBanner = tr("This account already has the most characters allowed.");
                 }
             }
         };
@@ -6096,7 +6330,7 @@ struct AppContext {
                 } else {
                     confirmDeleteCharId = slot.id;
                     deleteCharConfirmUntilMs = nowMs + 3000ULL;
-                    statusBanner = "Press X again to delete " + slot.name;
+                    statusBanner = trf("Press X again to delete {slot}", {{"slot", slot.name}});
                 }
             } else if (btn == SDL_GAMEPAD_BUTTON_EAST && creatingChar && !charList.characters.empty()) {
                 stopCreating();
@@ -6420,7 +6654,7 @@ struct AppContext {
                     focusedDialogueChoice = 0;
                 }
             } else if (settingsOpen) {
-                const int numSettings = 21; // 0-1 vol, 2-19 2-col toggles/buttons, 20 Log Out
+                const int numSettings = 22; // 0-1 vol, 2-19 2-col toggles/buttons, 20 Language, 21 Log Out
                 const bool hasApp = appearanceCatalog.has_value();
                 auto isSettingValid = [&](int idx) { return idx != 11 || hasApp; };
                 if (!isSettingValid(focusedSettingIdx)) focusedSettingIdx = 10;
@@ -6498,6 +6732,9 @@ struct AppContext {
                             focusedControlRow = 0;
                             break;
                         case 20:
+                            cycleLanguage();
+                            break;
+                        case 21:
                             settingsOpen = false;
                             logout();
                             break;
@@ -6767,7 +7004,7 @@ struct AppContext {
                 } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) {
                     const int qi = std::clamp(quickChatIdx, 0, 5);
                     if (quickChatTab == 0) sendChatMessage(kPartyCmdTexts[qi]);
-                    else sendChatMessage(kQuickChatPresets[qi]);
+                    else sendChatMessage(tr(kQuickChatPresets[qi]));
                     quickChatOpen = false;
                 } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
                     quickChatOpen = false;
@@ -7194,7 +7431,7 @@ struct AppContext {
                 } else if (ev.type == SDL_EVENT_KEY_DOWN) {
                     if (ev.key.key == SDLK_BACKSPACE) {
                         if (std::string* dst = activeLoginField(); dst && !dst->empty()) {
-                            dst->pop_back();
+                            i18n::utf8::popBack(*dst);
                         }
                     } else if (!ev.key.repeat) {
                         if (ev.key.key == SDLK_TAB) {
@@ -7251,7 +7488,7 @@ struct AppContext {
                         } else if (nameFocused) {
                             // Typing a name: letters arrive as text input, so no letter shortcuts here.
                             if (ev.key.key == SDLK_BACKSPACE && !newCharName.empty()) {
-                                newCharName.pop_back();
+                                i18n::utf8::popBack(newCharName);
                             } else if (ev.key.key == SDLK_TAB) {
                                 blurNameBox();
                             } else if (ev.key.key == SDLK_V && (ev.key.mod & SDL_KMOD_CTRL)) {
@@ -7287,7 +7524,7 @@ struct AppContext {
                             if (confirmDeleteCharId == slot.id) sendDeleteSelected();
                             else {
                                 confirmDeleteCharId = slot.id;
-                                statusBanner = "Press Delete again to delete " + slot.name + " permanently.";
+                                statusBanner = trf("Press Delete again to delete {slot} permanently.", {{"slot", slot.name}});
                             }
                         } else if (ev.key.key == SDLK_N &&
                                    static_cast<int>(charList.characters.size()) < charList.maxCharacters) {
@@ -7332,29 +7569,21 @@ struct AppContext {
                     const std::size_t maxLen = static_cast<std::size_t>(std::max(1, ti.maxLength));
                     for (char ch : added) {
                         if (worldState.textInputDraft.size() >= maxLen) break;
-                        if (ti.isNumeric) {
-                            if ((ch >= '0' && ch <= '9') || (ch == '-' && worldState.textInputDraft.empty())) {
-                                worldState.textInputDraft.push_back(ch);
-                            }
-                        } else if (ch >= 32 && ch < 127) {
+                        if (!ti.isNumeric) break;
+                        if ((ch >= '0' && ch <= '9') || (ch == '-' && worldState.textInputDraft.empty())) {
                             worldState.textInputDraft.push_back(ch);
                         }
                     }
+                    if (!ti.isNumeric) appendTyped(worldState.textInputDraft, added, maxLen);
                 } else if (worldState.activePluginWindow.has_value() && !worldState.activePluginWindow->inputs.empty()) {
                     const auto& pw = *worldState.activePluginWindow;
                     const int idx = std::clamp(activePluginInputIdx, 0, static_cast<int>(pw.inputs.size()) - 1);
                     const auto& inp = pw.inputs[static_cast<std::size_t>(idx)];
                     std::string& val = worldState.pluginInputValues[inp.id];
                     const std::size_t maxLen = static_cast<std::size_t>(std::max(1, inp.maxLength));
-                    for (char ch : added) {
-                        if (ch >= 32 && ch < 127 && val.size() < maxLen) val.push_back(ch);
-                    }
+                    appendTyped(val, added, maxLen);
                 } else if (chatOpen) {
-                    for (char ch : added) {
-                        if (ch >= 32 && ch < 127 && chatDraft.size() < 120) {
-                            chatDraft.push_back(ch);
-                        }
-                    }
+                    appendTyped(chatDraft, added, 120);
                 }
             } else if (ev.type == SDL_EVENT_MOUSE_MOTION && ev.motion.which != SDL_TOUCH_MOUSEID) {
                 const float lx = ev.motion.x * mouseToLogicalX;
@@ -7829,7 +8058,7 @@ struct AppContext {
                             ws.sendText(protocol::encodeClientJson(protocol::SubmitTextInputPacket{eid, "", true}));
                         }
                     } else if (ev.key.key == SDLK_BACKSPACE && !worldState.textInputDraft.empty()) {
-                        worldState.textInputDraft.pop_back();
+                        i18n::utf8::popBack(worldState.textInputDraft);
                     } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
                         const std::string val = worldState.textInputDraft;
                         worldState.activeTextInput.reset();
@@ -7862,7 +8091,7 @@ struct AppContext {
                     } else if (ev.key.key == SDLK_BACKSPACE && !pw.inputs.empty()) {
                         const int idx = std::clamp(activePluginInputIdx, 0, static_cast<int>(pw.inputs.size()) - 1);
                         std::string& val = worldState.pluginInputValues[pw.inputs[static_cast<std::size_t>(idx)].id];
-                        if (!val.empty()) val.pop_back();
+                        if (!val.empty()) i18n::utf8::popBack(val);
                     }
                 } else if (chatOpen) {
                     if (ev.key.key == SDLK_ESCAPE) {
@@ -7871,7 +8100,7 @@ struct AppContext {
                     } else if (ev.key.key == SDLK_TAB) {
                         chatChannelIdx = (chatChannelIdx + 1) % 4;
                     } else if (ev.key.key == SDLK_BACKSPACE && !chatDraft.empty()) {
-                        chatDraft.pop_back();
+                        i18n::utf8::popBack(chatDraft);
                     } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
                         sendChatMessage(chatDraft);
                         chatOpen = false;
@@ -7950,10 +8179,10 @@ struct AppContext {
                         else if (ev.key.key == SDLK_DOWN) quickChatIdx = (quickChatIdx + 1) % 6;
                         else if (ev.key.key == SDLK_V) quickChatOpen = false;
                         else if (ev.key.key >= SDLK_1 && ev.key.key <= SDLK_6) {
-                            sendChatMessage(kQuickChatPresets[ev.key.key - SDLK_1]);
+                            sendChatMessage(tr(kQuickChatPresets[ev.key.key - SDLK_1]));
                             quickChatOpen = false;
                         } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
-                            sendChatMessage(kQuickChatPresets[std::clamp(quickChatIdx, 0, 5)]);
+                            sendChatMessage(tr(kQuickChatPresets[std::clamp(quickChatIdx, 0, 5)]));
                             quickChatOpen = false;
                         }
                     } else if (touchState.cmdWheelOpen && ev.key.key >= SDLK_1 && ev.key.key <= SDLK_5) {
@@ -8557,10 +8786,10 @@ struct AppContext {
             SDL_SetRenderDrawColor(renderer, 212, 174, 96, 210);
             SDL_RenderLine(renderer, loginX + 18.0f, loginY + 42.0f, loginX + loginW - 18.0f, loginY + 42.0f);
             SDL_SetRenderDrawColor(renderer, 235, 240, 250, 255);
-            drawScaledDebugText(renderer, loginX + 18.0f, loginY + 14.0f, 1.8f, "Morgana Realms - Connect");
+            drawScaledDebugText(renderer, loginX + 18.0f, loginY + 14.0f, 1.8f, tr("Morgana Realms - Connect"));
 
             const bool caretOn = ((SDL_GetTicks() / 500) % 2 == 0);
-            auto drawLoginField = [&](int idx, const SDL_FRect& r, const char* label, const std::string& val, const char* placeholder, bool masked) {
+            auto drawLoginField = [&](int idx, const SDL_FRect& r, const std::string& label, const std::string& val, const std::string& placeholder, bool masked) {
                 SDL_SetRenderDrawColor(renderer, 175, 195, 225, 255);
                 drawScaledDebugText(renderer, r.x, r.y - 16.0f, 1.0f, label);
                 if (loginFocus == idx) {
@@ -8581,23 +8810,23 @@ struct AppContext {
                 }
             };
 
-            drawLoginField(0, serverBoxRect, "Server (host:port)", loginServer, "127.0.0.1:7002", false);
+            drawLoginField(0, serverBoxRect, tr("Server (host:port)"), loginServer, "127.0.0.1:7002", false);
             drawPanel(renderer, tlsBtnRect, loginTls ? 44 : 34, loginTls ? 105 : 46, loginTls ? 82 : 70, 245);
             SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-            drawScaledDebugText(renderer, tlsBtnRect.x + 12.0f, tlsBtnRect.y + 10.0f, 1.0f, loginTls ? "TLS: ON" : "TLS: OFF");
+            drawScaledDebugText(renderer, tlsBtnRect.x + 12.0f, tlsBtnRect.y + 10.0f, 1.0f, loginTls ? tr("TLS: ON") : tr("TLS: OFF"));
 
-            drawLoginField(1, userBoxRect, "Username", loginUser, "Admin", false);
-            drawLoginField(2, passBoxRect, "Password", loginPass, "(optional / password)", true);
+            drawLoginField(1, userBoxRect, tr("Username"), loginUser, tr("Admin"), false);
+            drawLoginField(2, passBoxRect, tr("Password"), loginPass, tr("(optional / password)"), true);
 
             drawPanel(renderer, connectBtnRect, 40, 118, 76, 245);
             SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-            const std::string connectLbl = "Connect";
+            const std::string connectLbl = tr("Connect");
             const float connectLblW = measureUiText(connectLbl);
             drawScaledDebugText(renderer, connectBtnRect.x + (connectBtnRect.w - connectLblW) * 0.5f, connectBtnRect.y + 12.0f, 1.0f, connectLbl);
 
             if (!statusBanner.empty()) {
                 SDL_SetRenderDrawColor(renderer, 255, 150, 120, 255);
-                const std::string msg = statusBanner.size() > 54 ? (statusBanner.substr(0, 51) + "...") : statusBanner;
+                const std::string msg = statusBanner.size() > 54 ? (clipChars(statusBanner, 51) + "...") : statusBanner;
                 drawScaledDebugText(renderer, loginX + 18.0f, loginY + loginH - 22.0f, 1.0f, msg);
             }
         } else if (screen == ClientScreen::CONNECTING || screen == ClientScreen::AUTH_FAILED) {
@@ -8608,38 +8837,38 @@ struct AppContext {
                 statusBoxRect.x + 24.0f,
                 statusBoxRect.y + 28.0f,
                 2.0f,
-                screen == ClientScreen::AUTH_FAILED ? "Connection / Auth Failed" : "Connecting to Realm..."
+                screen == ClientScreen::AUTH_FAILED ? tr("Connection / Auth Failed") : tr("Connecting to Realm...")
             );
             SDL_SetRenderDrawColor(renderer, 225, 232, 244, 255);
-            const std::string shownBanner = statusBanner.size() > 68 ? (statusBanner.substr(0, 65) + "...") : statusBanner;
+            const std::string shownBanner = statusBanner.size() > 68 ? (clipChars(statusBanner, 65) + "...") : statusBanner;
             drawScaledDebugText(renderer, statusBoxRect.x + 24.0f, statusBoxRect.y + 84.0f, 1.0f, shownBanner);
             SDL_SetRenderDrawColor(renderer, 150, 166, 194, 255);
             drawScaledDebugText(renderer, statusBoxRect.x + 24.0f, statusBoxRect.y + statusBoxRect.h - 36.0f, 1.0f,
 #ifdef __EMSCRIPTEN__
-                "Press ESC to exit"
+                tr("Press ESC to exit")
 #else
-                "Esc: Back to Login"
+                tr("Esc: Back to Login")
 #endif
             );
 #ifndef __EMSCRIPTEN__
             drawPanel(renderer, statusBackBtnRect, 45, 64, 96, 245);
             SDL_SetRenderDrawColor(renderer, 235, 242, 255, 255);
             drawScaledDebugText(renderer, statusBackBtnRect.x + 22.0f, statusBackBtnRect.y + 10.0f, 1.0f,
-                screen == ClientScreen::CONNECTING ? "Cancel" : "Back to Login");
+                screen == ClientScreen::CONNECTING ? tr("Cancel") : tr("Back to Login"));
 #endif
         } else if (screen == ClientScreen::CHARACTER_SELECT) {
             drawPanel(renderer, SDL_FRect{panelX, panelY, panelW, panelH}, 22, 27, 39, 245);
             SDL_SetRenderDrawColor(renderer, 212, 174, 96, 210);
             SDL_RenderLine(renderer, panelX + 24.0f, panelY + 46.0f, panelX + panelW - 24.0f, panelY + 46.0f);
             SDL_SetRenderDrawColor(renderer, 235, 240, 250, 255);
-            drawScaledDebugText(renderer, panelX + 24.0f, panelY + 18.0f, 2.0f, game.name + " - Character Select");
+            drawScaledDebugText(renderer, panelX + 24.0f, panelY + 18.0f, 2.0f, trf("{game} - Character Select", {{"game", game.name}}));
             SDL_SetRenderDrawColor(renderer, 155, 175, 205, 255);
             drawScaledDebugText(
                 renderer,
                 panelX + 24.0f,
                 panelY + 52.0f,
                 1.0f,
-                "Account: " + username + (statusBanner.empty() ? "" : ("   |   " + statusBanner))
+                trf("Account: {username}{statusBanner}", {{"username", username}, {"statusBanner", (statusBanner.empty() ? "" : ("   |   " + statusBanner))}})
             );
 
             if (!compactForm) drawPanel(renderer, leftRect, 16, 20, 30, 230);
@@ -8647,7 +8876,7 @@ struct AppContext {
                 // The compact creation form uses the whole width; the character list returns on Cancel.
             } else if (charList.characters.empty()) {
                 SDL_SetRenderDrawColor(renderer, 170, 185, 210, 255);
-                drawScaledDebugText(renderer, leftRect.x + 18.0f, leftRect.y + 24.0f, 1.0f, "No characters yet.");
+                drawScaledDebugText(renderer, leftRect.x + 18.0f, leftRect.y + 24.0f, 1.0f, tr("No characters yet."));
             } else {
                 for (int i = 0; i < static_cast<int>(charList.characters.size()); ++i) {
                     const auto& c = charList.characters[static_cast<std::size_t>(i)];
@@ -8662,7 +8891,7 @@ struct AppContext {
                         rowRect.x + 12.0f,
                         rowRect.y + 26.0f,
                         1.0f,
-                        "Lv." + std::to_string(c.level) + " " + c.className
+                        trf("Lv.{c} {className}", {{"c", std::to_string(c.level)}, {"className", c.className}})
                     );
                 }
             }
@@ -8670,26 +8899,26 @@ struct AppContext {
             if (!charList.characters.empty() && !creatingChar) {
                 drawPanel(renderer, playBtnRect, 40, 110, 72, 245);
                 SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                drawScaledDebugText(renderer, playBtnRect.x + 18.0f, playBtnRect.y + 17.0f, 1.0f, "Play (Enter)");
+                drawScaledDebugText(renderer, playBtnRect.x + 18.0f, playBtnRect.y + 17.0f, 1.0f, tr("Play (Enter)"));
 
                 const int idx = std::clamp(selectedCharIdx, 0, static_cast<int>(charList.characters.size()) - 1);
                 const bool confirmingDel = (confirmDeleteCharId == charList.characters[static_cast<std::size_t>(idx)].id);
                 drawPanel(renderer, deleteBtnRect, confirmingDel ? 178 : 96, confirmingDel ? 36 : 34, confirmingDel ? 46 : 42, 245);
                 SDL_SetRenderDrawColor(renderer, 255, 228, 228, 255);
                 drawScaledDebugText(renderer, deleteBtnRect.x + (confirmingDel ? 16.0f : 38.0f), deleteBtnRect.y + 17.0f, 1.0f,
-                                    confirmingDel ? "Confirm Del?" : "Delete");
+                                    confirmingDel ? tr("Confirm Del?") : tr("Delete"));
             }
             if (!creatingChar || !charList.characters.empty()) {
                 drawPanel(renderer, newBtnRect, 45, 64, 96, 245);
                 SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                drawScaledDebugText(renderer, newBtnRect.x + 16.0f, newBtnRect.y + 17.0f, 1.0f, creatingChar ? "Cancel" : "+ New (N)");
+                drawScaledDebugText(renderer, newBtnRect.x + 16.0f, newBtnRect.y + 17.0f, 1.0f, creatingChar ? tr("Cancel") : tr("+ New (N)"));
             }
 
             drawPanel(renderer, rightRect, 16, 20, 30, 230);
 
             if (creatingChar) {
                 SDL_SetRenderDrawColor(renderer, 235, 240, 255, 255);
-                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 14.0f, 1.0f, "Create New Character");
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 14.0f, 1.0f, tr("Create New Character"));
 
                 // Name box: click to type. Shows a caret while it has the keyboard.
                 if (nameFocused) {
@@ -8699,7 +8928,7 @@ struct AppContext {
                 const bool caretOn = nameFocused && ((SDL_GetTicks() / 500) % 2 == 0);
                 if (newCharName.empty() && !nameFocused) {
                     SDL_SetRenderDrawColor(renderer, 130, 145, 170, 255);
-                    drawScaledDebugText(renderer, nameBoxRect.x + 8.0f, nameBoxRect.y + 11.0f, 1.0f, "Click here to type a name");
+                    drawScaledDebugText(renderer, nameBoxRect.x + 8.0f, nameBoxRect.y + 11.0f, 1.0f, tr("Click here to type a name"));
                 } else {
                     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
                     drawScaledDebugText(renderer, nameBoxRect.x + 8.0f, nameBoxRect.y + 11.0f, 1.0f, newCharName + (caretOn ? "_" : ""));
@@ -8735,8 +8964,8 @@ struct AppContext {
                     drawScaledDebugText(renderer, prevR.x + 9.0f, textY, 1.0f, "<");
                     drawScaledDebugText(renderer, nextR.x + 9.0f, textY, 1.0f, ">");
                     const float valueW = nextR.x - (prevR.x + prevR.w);
-                    const std::string shown = value.size() > 13 ? value.substr(0, 12) + "." : value;
-                    const float tx = prevR.x + prevR.w + (valueW - static_cast<float>(shown.size()) * 8.0f) * 0.5f;
+                    const std::string shown = value.size() > 13 ? clipChars(value, 12) + "." : value;
+                    const float tx = prevR.x + prevR.w + (valueW - measureUiText(shown)) * 0.5f;
                     drawScaledDebugText(renderer, tx, textY, 1.0f, shown);
                 }
                 if (!compactForm) {
@@ -8744,28 +8973,28 @@ struct AppContext {
                         const int cIdx = std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1);
                         const std::string& desc = charList.classes[static_cast<std::size_t>(cIdx)].description;
                         if (!desc.empty()) {
-                            const std::string shownDesc = desc.size() > 54 ? (desc.substr(0, 51) + "...") : desc;
+                            const std::string shownDesc = desc.size() > 54 ? (clipChars(desc, 51) + "...") : desc;
                             SDL_SetRenderDrawColor(renderer, 185, 206, 235, 255);
                             drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 76.0f + kCreateRows * createRowH - 4.0f, 1.0f, shownDesc);
                         }
                     }
                     SDL_SetRenderDrawColor(renderer, 130, 145, 170, 255);
                     drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 76.0f + kCreateRows * createRowH + 14.0f, 1.0f,
-                        charList.characters.empty() ? "Enter: create" : "Enter: create   Esc: back");
+                        charList.characters.empty() ? tr("Enter: create") : tr("Enter: create   Esc: back"));
                 }
 
                 drawPanel(renderer, createBtnRect, 48, 120, 80, 245);
                 SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                drawScaledDebugText(renderer, createBtnRect.x + 20.0f, createBtnRect.y + 17.0f, 1.0f, "Create Character");
+                drawScaledDebugText(renderer, createBtnRect.x + 20.0f, createBtnRect.y + 17.0f, 1.0f, tr("Create Character"));
                 if (appearanceCatalog.has_value()) {
                     drawPanel(renderer, randomizeBtnRect, 45, 64, 96, 245);
                     SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                    drawScaledDebugText(renderer, randomizeBtnRect.x + 34.0f, randomizeBtnRect.y + 17.0f, 1.0f, "Randomize");
+                    drawScaledDebugText(renderer, randomizeBtnRect.x + 34.0f, randomizeBtnRect.y + 17.0f, 1.0f, tr("Randomize"));
                 }
             } else {
                 SDL_SetRenderDrawColor(renderer, 200, 215, 235, 255);
-                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 16.0f, 1.0f, "Up/Down: Select   Enter: Play");
-                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 36.0f, 1.0f, "N: Create Character   Esc: Quit");
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 16.0f, 1.0f, tr("Up/Down: Select   Enter: Play"));
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 36.0f, 1.0f, tr("N: Create Character   Esc: Quit"));
             }
 
             // The selected character stands at the bottom of the info panel, under its class blurb: as large as fits
@@ -8786,7 +9015,7 @@ struct AppContext {
                 SDL_SetRenderDrawColor(renderer, 235, 240, 255, 255);
                 drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 68.0f, 1.0f, selSlot.name);
                 SDL_SetRenderDrawColor(renderer, 175, 195, 225, 255);
-                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 88.0f, 1.0f, "Lv." + std::to_string(selSlot.level) + " " + selSlot.className);
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 88.0f, 1.0f, trf("Lv.{selSlot} {className}", {{"selSlot", std::to_string(selSlot.level)}, {"className", selSlot.className}}));
                 if (auto cit = cachedCharLayers.find(selSlot.id); cit != cachedCharLayers.end() && !cit->second.empty()) {
                     previewLayers = &cit->second;
                     previewBodySprite = selSlot.spriteId;
@@ -8925,7 +9154,12 @@ struct AppContext {
                 std::unordered_set<std::string> nextLiveCorrupted;
                 for (const auto& [nid, ne] : worldState.npcs) {
                     const std::string resolvedName = resolveNpcName(ne.name, ne.npcId);
-                    const bool isCorr = (rewriteBtn != nullptr) && (resolvedName.rfind("Corrupted ", 0) == 0);
+                    // Matched on the name as the game wrote it, not as translated.
+                    std::string sourceName = ne.name;
+                    if (sourceName.empty()) {
+                        if (auto rit = contentCatalog.npcs.find(ne.npcId); rit != contentCatalog.npcs.end()) sourceName = rit->second.name;
+                    }
+                    const bool isCorr = (rewriteBtn != nullptr) && (sourceName.rfind("Corrupted ", 0) == 0);
                     if (!ne.alive) {
                         if (isCorr && liveCorruptedIds.count(nid) > 0) {
                             const float dx = ne.visX - localTileX;
@@ -9401,23 +9635,23 @@ struct AppContext {
             // Level badge on the portrait's lower-right corner
             {
                 const std::string lvTxt = std::to_string(lvl);
-                const float lvW = std::max(22.0f, static_cast<float>(lvTxt.size()) * 8.0f + 10.0f);
+                const float lvW = std::max(22.0f, measureUiText(lvTxt) + 10.0f);
                 const SDL_FRect lvR{portraitR.x + portraitR.w - lvW + 5.0f, portraitR.y + portraitR.h - 11.0f, lvW, 16.0f};
                 render::ui::drawFantasyPanel(renderer, lvR, 72, 46, 14, 248, false);
                 SDL_SetRenderDrawColor(renderer, 255, 226, 140, 255);
-                drawScaledDebugText(renderer, lvR.x + (lvR.w - static_cast<float>(lvTxt.size()) * 8.0f) * 0.5f, lvR.y + 4.0f, 1.0f, lvTxt);
+                drawScaledDebugText(renderer, lvR.x + (lvR.w - measureUiText(lvTxt)) * 0.5f, lvR.y + 4.0f, 1.0f, lvTxt);
             }
 
             {
                 const std::string moneyTxt = (online && currencyItemId > 0) ? std::to_string(curMoney) + "g" : "";
-                std::string nameTxt = heroName + (worldState.localIsGhost ? " [GHOST]" : "");
-                const std::size_t maxNameChars = static_cast<std::size_t>(std::max(4.0f, (barW - (moneyTxt.empty() ? 0.0f : static_cast<float>(moneyTxt.size()) * 8.0f + 8.0f)) / 8.0f));
+                std::string nameTxt = heroName + (worldState.localIsGhost ? tr(" [GHOST]") : "");
+                const std::size_t maxNameChars = static_cast<std::size_t>(std::max(4.0f, (barW - (moneyTxt.empty() ? 0.0f : measureUiText(moneyTxt) + 8.0f)) / 8.0f));
                 if (nameTxt.size() > maxNameChars) nameTxt = nameTxt.substr(0, maxNameChars - 2) + "..";
                 SDL_SetRenderDrawColor(renderer, worldState.localIsGhost ? 175 : 248, worldState.localIsGhost ? 200 : 236, worldState.localIsGhost ? 255 : 200, 255);
                 drawScaledDebugText(renderer, barX, 17.0f, 1.0f, nameTxt);
                 if (!moneyTxt.empty()) {
                     SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
-                    drawScaledDebugText(renderer, barX + barW - static_cast<float>(moneyTxt.size()) * 8.0f, 17.0f, 1.0f, moneyTxt);
+                    drawScaledDebugText(renderer, barX + barW - measureUiText(moneyTxt), 17.0f, 1.0f, moneyTxt);
                 }
             }
             } // !phoneStrip
@@ -9428,8 +9662,8 @@ struct AppContext {
                 const Uint8 hpR = colorblindPalette ? 235 : 208;
                 const Uint8 hpG = colorblindPalette ? 138 : 48;
                 const Uint8 hpB = colorblindPalette ? 32 : 56;
-                vitalViews.push_back({online ? worldState.localHp : 100, online ? std::max(1, worldState.localMaxHp) : 100, hpR, hpG, hpB, localHpTrail, "HP", "Health"});
-                vitalViews.push_back({online ? worldState.localMp : 20, online ? std::max(1, worldState.localMaxMp) : 20, 44, 112, 218, 0.0f, "MP", "Mana"});
+                vitalViews.push_back({online ? worldState.localHp : 100, online ? std::max(1, worldState.localMaxHp) : 100, hpR, hpG, hpB, localHpTrail, "HP", tr("Health")});
+                vitalViews.push_back({online ? worldState.localMp : 20, online ? std::max(1, worldState.localMaxMp) : 20, 44, 112, 218, 0.0f, "MP", tr("Mana")});
             } else {
                 for (int i = 0; i < vitalCount; ++i) {
                     const auto& vd = game.vitals[static_cast<std::size_t>(i)];
@@ -9529,11 +9763,11 @@ struct AppContext {
                     contentX = pPort.x + pPort.w + 8.0f;
                 }
                 const float barAreaW = stripR.x + stripR.w - 8.0f - contentX;
-                std::string head = heroName + (worldState.localIsGhost ? " [GHOST]" : "");
-                const std::string lvTxt = "Lv " + std::to_string(lvl);
+                std::string head = heroName + (worldState.localIsGhost ? tr(" [GHOST]") : "");
+                const std::string lvTxt = trf("Lv {lvl}", {{"lvl", std::to_string(lvl)}});
                 const float lvW = measureUiText(lvTxt);
                 const float ptsW = worldState.unspentStatPoints > 0 ? measureUiText("+" + std::to_string(worldState.unspentStatPoints)) + 6.0f : 0.0f;
-                while (head.size() > 3 && measureUiText(head) > barAreaW - lvW - ptsW - 6.0f) head.pop_back();
+                while (head.size() > 3 && measureUiText(head) > barAreaW - lvW - ptsW - 6.0f) i18n::utf8::popBack(head);
                 SDL_SetRenderDrawColor(renderer, worldState.localIsGhost ? 175 : (isTermSkin ? 103 : 236), worldState.localIsGhost ? 200 : (isTermSkin ? 232 : 244), isTermSkin ? 249 : 255, 255);
                 drawScaledDebugText(renderer, contentX, stripR.y + 6.0f, 1.0f, head);
                 SDL_SetRenderDrawColor(renderer, 255, 226, 140, 255);
@@ -9597,23 +9831,23 @@ struct AppContext {
                 const float xpRatio = (online && need > 0) ? std::clamp(static_cast<float>(static_cast<double>(xp) / static_cast<double>(need)), 0.0f, 1.0f) : (online ? 1.0f : 0.0f);
                 render::ui::drawStyledBar(renderer, xr, xpRatio, 0.0f, 150, 92, 220, 235);
                 std::string xpLbl;
-                if (!online) xpLbl = "EXP --";
-                else if (need <= 0) xpLbl = "EXP MAX";
+                if (!online) xpLbl = tr("EXP --");
+                else if (need <= 0) xpLbl = tr("EXP MAX");
                 else {
                     const int tenths = static_cast<int>(std::floor(static_cast<double>(xp) * 1000.0 / static_cast<double>(need)));
-                    xpLbl = "EXP " + std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + "%";
+                    xpLbl = trf("EXP {tenths}.{tenths2}%", {{"tenths", std::to_string(tenths / 10)}, {"tenths2", std::to_string(tenths % 10)}});
                     if (!compactFrame) xpLbl += "  " + std::to_string(xp) + "/" + std::to_string(need);
                 }
                 SDL_SetRenderDrawColor(renderer, 245, 240, 255, 255);
-                drawScaledDebugText(renderer, xr.x + (xr.w - static_cast<float>(xpLbl.size()) * 8.0f) * 0.5f, xr.y + 2.0f, 1.0f, xpLbl);
+                drawScaledDebugText(renderer, xr.x + (xr.w - measureUiText(xpLbl)) * 0.5f, xr.y + 2.0f, 1.0f, xpLbl);
             }
             if (showFooter) {
                 if (worldState.unspentStatPoints > 0) {
                     SDL_SetRenderDrawColor(renderer, 120, 245, 150, 255);
-                    drawScaledDebugText(renderer, 16.0f, 96.0f, 1.0f, "+" + std::to_string(worldState.unspentStatPoints) + " Stat Pts" + (compactFrame ? "" : " [P]"));
+                    drawScaledDebugText(renderer, 16.0f, 96.0f, 1.0f, trf("+{unspentStatPoints} Stat Pts{compactFrame}", {{"unspentStatPoints", std::to_string(worldState.unspentStatPoints)}, {"compactFrame", (compactFrame ? "" : " [P]")}}));
                 } else {
                     SDL_SetRenderDrawColor(renderer, 145, 168, 202, 255);
-                    drawScaledDebugText(renderer, 16.0f, 96.0f, 1.0f, "[P] Character  [I] Bag");
+                    drawScaledDebugText(renderer, 16.0f, 96.0f, 1.0f, tr("[P] Character  [I] Bag"));
                 }
             }
             } // phoneStrip else
@@ -9635,7 +9869,7 @@ struct AppContext {
                 SDL_FRect mFg{momX + 6.0f, momY + 4.0f, (momW - 12.0f) * mRatio, 12.0f};
                 SDL_RenderFillRect(renderer, &mFg);
                 SDL_SetRenderDrawColor(renderer, 255, 250, 235, 255);
-                const std::string mLabel = worldState.empoweredTicks > 0 ? "EMPOWERED!" : ("MOMENTUM " + std::to_string(worldState.momentum) + "%");
+                const std::string mLabel = worldState.empoweredTicks > 0 ? tr("EMPOWERED!") : (trf("MOMENTUM {momentum}%", {{"momentum", std::to_string(worldState.momentum)}}));
                 drawScaledDebugText(renderer, momX + 12.0f, momY + 6.0f, 1.0f, mLabel);
                 if (phoneStrip) mobileLeftBottomY = momY + 20.0f;
             }
@@ -9646,7 +9880,7 @@ struct AppContext {
                 std::vector<StatusPill> pills;
                 if (worldState.empoweredTicks > 0) {
                     const int sec = std::max(1, (worldState.empoweredTicks + 19) / 20);
-                    pills.push_back({"EMP " + std::to_string(sec) + "s", 250, 205, 80});
+                    pills.push_back({trf("EMP {sec}s", {{"sec", std::to_string(sec)}}), 250, 205, 80});
                 }
                 if (worldState.localCastingSpellId > 0) {
                     pills.push_back({"CASTING", 165, 130, 255});
@@ -9685,9 +9919,9 @@ struct AppContext {
                     const auto when = game.clock.at(serverTickEstimate.at(nowMs));
                     sub = when.seasonName + " " + std::to_string(when.dayOfSeason) + "  " + when.clockText();
                 } else if (render::ui::skinMode() == render::ui::SkinMode::Terminal) {
-                    sub = onCombatMap() ? "COMBAT SECTOR" : "SAFE ZONE";
+                    sub = onCombatMap() ? tr("COMBAT SECTOR") : tr("SAFE ZONE");
                 } else {
-                    sub = onCombatMap() ? "Wilds" : "Town";
+                    sub = onCombatMap() ? tr("Wilds") : tr("Town");
                 }
                 const float textW = (gUiFont && gUiFont->isLoaded())
                     ? gUiFont->measureWidth(zoneBannerName, 1.25f)
@@ -9763,7 +9997,7 @@ struct AppContext {
                     const SDL_FRect tfR{tfX, tfY, tfW, tfH};
                     targetFrameRect = tfR;
                     drawPanel(renderer, tfR, 8, 18, 34, isTermSkin ? 205 : 220);
-                    const std::string tLv = tLevel > 0 ? ("Lv " + std::to_string(tLevel)) : "";
+                    const std::string tLv = tLevel > 0 ? (trf("Lv {tLevel}", {{"tLevel", std::to_string(tLevel)}})) : "";
                     const float tLvW = tLv.empty() ? 0.0f : measureUiText(tLv);
                     if (!tLv.empty()) {
                         // Red when it is well above you, as a warning; amber a little above; grey below.
@@ -9774,7 +10008,7 @@ struct AppContext {
                         drawScaledDebugText(renderer, tfX + tfW - tLvW - 8.0f, tfY + 6.0f, 1.0f, tLv);
                     }
                     std::string tShown = tName;
-                    while (tShown.size() > 3 && measureUiText(tShown) > tfW - tLvW - 22.0f) tShown.pop_back();
+                    while (tShown.size() > 3 && measureUiText(tShown) > tfW - tLvW - 22.0f) i18n::utf8::popBack(tShown);
                     SDL_SetRenderDrawColor(renderer, tnR, tnG, tnB, 255);
                     drawScaledDebugText(renderer, tfX + 8.0f, tfY + 6.0f, 1.0f, tShown);
                     const float barW = tfW - 16.0f;
@@ -9790,7 +10024,7 @@ struct AppContext {
                         240
                     );
                     SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
-                    const std::string hpLabel = (tMaxHp >= 9000) ? "HP INF" : ("HP " + std::to_string(tHp) + "/" + std::to_string(tMaxHp));
+                    const std::string hpLabel = (tMaxHp >= 9000) ? tr("HP INF") : (trf("HP {tHp}/{tMaxHp}", {{"tHp", std::to_string(tHp)}, {"tMaxHp", std::to_string(tMaxHp)}}));
                     drawScaledDebugText(renderer, tfX + 12.0f, tfY + 23.0f, 1.0f, hpLabel);
                 }
             }
@@ -9815,7 +10049,7 @@ struct AppContext {
                     const std::string msg = t.title.empty() ? body : (t.title + ": " + body);
                     const float textW = (gUiFont && gUiFont->isLoaded())
                         ? gUiFont->measureWidth(msg, 1.0f)
-                        : (static_cast<float>(msg.size()) * 8.0f);
+                        : (measureUiText(msg));
                     const float tw = std::clamp(textW + 26.0f, 120.0f, std::max(140.0f, static_cast<float>(sw) - 40.0f));
                     const float remSec = std::max(0.0f, t.durationSec - t.ageSec);
                     const float tAlpha = (remSec < 0.6f) ? std::clamp(remSec / 0.6f, 0.0f, 1.0f) : 1.0f;
@@ -9917,14 +10151,14 @@ struct AppContext {
                     const float sayW = touchControlsVisible ? 64.0f : 50.0f;
                     chatSayBtnRect = SDL_FRect{chatUpBtnRect.x - sayW - 6.0f, by, sayW, btnH};
                     SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
-                    drawScaledDebugText(renderer, chatX + 8.0f, by + (btnH - 8.0f) * 0.5f, 1.0f, "Chat");
-                    auto drawChatHdrBtn = [&](const SDL_FRect& r, const char* lbl, Uint8 br, Uint8 bg, Uint8 bb) {
+                    drawScaledDebugText(renderer, chatX + 8.0f, by + (btnH - 8.0f) * 0.5f, 1.0f, tr("Chat"));
+                    auto drawChatHdrBtn = [&](const SDL_FRect& r, const std::string& lbl, Uint8 br, Uint8 bg, Uint8 bb) {
                         drawPanel(renderer, r, br, bg, bb, 240);
                         SDL_SetRenderDrawColor(renderer, 238, 248, 255, 255);
-                        const float tw = static_cast<float>(std::strlen(lbl)) * 8.0f;
+                        const float tw = measureUiText(lbl);
                         drawScaledDebugText(renderer, r.x + (r.w - tw) * 0.5f, r.y + (r.h - 8.0f) * 0.5f, 1.0f, lbl);
                     };
-                    drawChatHdrBtn(chatSayBtnRect, "Say", 20, 92, 118);
+                    drawChatHdrBtn(chatSayBtnRect, tr("Say"), 20, 92, 118);
                     drawChatHdrBtn(chatUpBtnRect, "^", 28, 44, 70);
                     drawChatHdrBtn(chatDownBtnRect, "v", 28, 44, 70);
                     drawChatHdrBtn(chatCloseBtnRect, "X", 92, 34, 44);
@@ -9973,7 +10207,7 @@ struct AppContext {
                     );
                 } else if (!touchControlsVisible && !chatExpanded && !gamepadActive) {
                     SDL_SetRenderDrawColor(renderer, 140, 158, 188, static_cast<Uint8>(255.0f * boxAlphaF));
-                    drawScaledDebugText(renderer, chatX + 8.0f, chatY + chatHdrH + 6.0f + static_cast<float>(chatLines) * 16.0f, 1.0f, "[Enter: Chat | E: Use | I: Bag | Ctrl: Atk]");
+                    drawScaledDebugText(renderer, chatX + 8.0f, chatY + chatHdrH + 6.0f + static_cast<float>(chatLines) * 16.0f, 1.0f, tr("[Enter: Chat | E: Use | I: Bag | Ctrl: Atk]"));
                 }
             } else if (chatAllowed && !modalOpen && touchControlsVisible && !characterOpen) {
                 if (portraitTouchLayout(sw, sh)) {
@@ -9982,13 +10216,13 @@ struct AppContext {
                     lastChatBoxRect = SDL_FRect{static_cast<float>(sw) - padR - 70.0f - 6.0f - 58.0f, mmBox.y + mmBox.h + 6.0f, 58.0f, 28.0f};
                     drawPanel(renderer, lastChatBoxRect, 8, 18, 34, 205);
                     SDL_SetRenderDrawColor(renderer, 103, 232, 249, 235);
-                    const float cw = measureUiText("Chat");
-                    drawScaledDebugText(renderer, lastChatBoxRect.x + (lastChatBoxRect.w - cw) * 0.5f, lastChatBoxRect.y + 9.0f, 1.0f, "Chat");
+                    const float cw = measureUiText(tr("Chat"));
+                    drawScaledDebugText(renderer, lastChatBoxRect.x + (lastChatBoxRect.w - cw) * 0.5f, lastChatBoxRect.y + 9.0f, 1.0f, tr("Chat"));
                 } else {
                     lastChatBoxRect = SDL_FRect{(static_cast<float>(sw) - 76.0f) * 0.5f, static_cast<float>(sh) - 34.0f - chatBottomInset, 76.0f, 34.0f};
                     drawPanel(renderer, lastChatBoxRect, 8, 18, 34, 205);
                     SDL_SetRenderDrawColor(renderer, 103, 232, 249, 235);
-                    drawScaledDebugText(renderer, lastChatBoxRect.x + 22.0f, lastChatBoxRect.y + 12.0f, 1.0f, "Chat");
+                    drawScaledDebugText(renderer, lastChatBoxRect.x + 22.0f, lastChatBoxRect.y + 12.0f, 1.0f, tr("Chat"));
                 }
             }
 
@@ -10018,7 +10252,7 @@ struct AppContext {
                 hoverTip.lines.clear();
                 hoverTip.title = def.name + (inst && inst->plus > 0 ? (" +" + std::to_string(inst->plus)) : "");
                 const int showPrice = (priceOverride > 0) ? priceOverride : def.price;
-                hoverTip.subtitle = (def.type.empty() ? "Item" : def.type) + "  |  " + std::to_string(showPrice) + " " + currencyName;
+                hoverTip.subtitle = (def.type.empty() ? tr("Item") : def.type) + "  |  " + std::to_string(showPrice) + " " + currencyName;
                 if (inst && !inst->rarity.empty() && inst->rarity != "normal" && inst->rarity != "common") {
                     std::string rLabel = inst->rarity;
                     rLabel[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(rLabel[0])));
@@ -10026,7 +10260,7 @@ struct AppContext {
                     if (inst->rarity == "refined" || inst->rarity == "magic") { rr = 96; rg = 165; rb = 250; }
                     else if (inst->rarity == "rare" || inst->rarity == "super" || inst->rarity == "legendary") { rr = 250; rg = 204; rb = 21; }
                     else if (inst->rarity == "relic") { rr = 251; rg = 146; rb = 60; }
-                    hoverTip.lines.push_back({"Quality: " + rLabel, rr, rg, rb});
+                    hoverTip.lines.push_back({trf("Quality: {rLabel}", {{"rLabel", rLabel}}), rr, rg, rb});
                 }
                 if (inst && !inst->sockets.empty()) {
                     std::string sNames;
@@ -10035,12 +10269,12 @@ struct AppContext {
                         const int gid = inst->sockets[si];
                         if (gid > 0) {
                             auto git = itemCatalog.find(gid);
-                            sNames += (git != itemCatalog.end()) ? git->second.name : ("Mod #" + std::to_string(gid));
+                            sNames += (git != itemCatalog.end()) ? git->second.name : (trf("Mod #{gid}", {{"gid", std::to_string(gid)}}));
                         } else {
-                            sNames += "Empty";
+                            sNames += tr("Empty");
                         }
                     }
-                    hoverTip.lines.push_back({"Sockets: " + sNames, 192, 132, 252});
+                    hoverTip.lines.push_back({trf("Sockets: {sNames}", {{"sNames", sNames}}), 192, 132, 252});
                 }
                 int atk = def.attackDamage;
                 int arm = def.armorDefense;
@@ -10084,17 +10318,17 @@ struct AppContext {
                     }
                     if (slotIsEquip) {
                         if (!hasEqMatch) {
-                            hoverTip.lines.push_back({"EMPTY SLOT (Upgrade)", 103, 232, 249});
+                            hoverTip.lines.push_back({tr("EMPTY SLOT (Upgrade)"), 103, 232, 249});
                         } else {
                             const int scoreDiff = (atk - eqAtk) + (arm - eqArm);
-                            if (scoreDiff > 0) hoverTip.lines.push_back({"UPGRADE vs equipped", 120, 245, 145});
-                            else if (scoreDiff < 0) hoverTip.lines.push_back({"DOWNGRADE vs equipped", 255, 120, 120});
-                            else hoverTip.lines.push_back({"EVEN vs equipped", 200, 215, 238});
+                            if (scoreDiff > 0) hoverTip.lines.push_back({tr("UPGRADE vs equipped"), 120, 245, 145});
+                            else if (scoreDiff < 0) hoverTip.lines.push_back({tr("DOWNGRADE vs equipped"), 255, 120, 120});
+                            else hoverTip.lines.push_back({tr("EVEN vs equipped"), 200, 215, 238});
                         }
                     }
                 }
                 if (atk > 0 || (hasEqMatch && eqAtk > 0)) {
-                    std::string s = "ATK " + std::to_string(atk);
+                    std::string s = trf("ATK {atk}", {{"atk", std::to_string(atk)}});
                     Uint8 sr = 235, sg = 240, sb = 250;
                     if (hasEqMatch && atk != eqAtk) {
                         const int d = atk - eqAtk;
@@ -10106,7 +10340,7 @@ struct AppContext {
                     hoverTip.lines.push_back({s, sr, sg, sb});
                 }
                 if (arm > 0 || (hasEqMatch && eqArm > 0)) {
-                    std::string s = "DEF " + std::to_string(arm);
+                    std::string s = trf("DEF {arm}", {{"arm", std::to_string(arm)}});
                     Uint8 sr = 235, sg = 240, sb = 250;
                     if (hasEqMatch && arm != eqArm) {
                         const int d = arm - eqArm;
@@ -10125,7 +10359,7 @@ struct AppContext {
                     if (av != 0) hoverTip.lines.push_back({(av > 0 ? "+" : "") + std::to_string(av) + " " + upStr(ak), 150, 220, 255});
                 }
                 for (const auto& [vk, vv] : def.vitalMaxBonuses) {
-                    if (vv != 0) hoverTip.lines.push_back({(vv > 0 ? "+" : "") + std::to_string(vv) + " Max " + upStr(vk), 150, 240, 195});
+                    if (vv != 0) hoverTip.lines.push_back({trf("{vv}{vv2} Max {vk}", {{"vv", (vv > 0 ? "+" : "")}, {"vv2", std::to_string(vv)}, {"vk", upStr(vk)}}), 150, 240, 195});
                 }
                 auto fmtAffix = [&](const std::string& stat, const std::string& statId, int value) -> std::string {
                     const std::string sign = value > 0 ? "+" : "";
@@ -10135,7 +10369,7 @@ struct AppContext {
                     if (stat == "LIFE_LEECH_PERCENT") return sign + std::to_string(value) + "% Life Leech";
                     if (stat == "MAGIC_FIND_PERCENT") return sign + std::to_string(value) + "% Magic Find";
                     if (stat == "ATTRIBUTE") return sign + std::to_string(value) + " " + upStr(statId);
-                    if (stat == "VITAL_MAX") return sign + std::to_string(value) + " Max " + upStr(statId);
+                    if (stat == "VITAL_MAX") return trf("{sign}{value} Max {statId}", {{"sign", sign}, {"value", std::to_string(value)}, {"statId", upStr(statId)}});
                     return "";
                 };
                 for (const auto& fa : def.fixedAffixes) {
@@ -10314,7 +10548,7 @@ struct AppContext {
                             if ((!touchControlsVisible || longPressTipReady) && pointInRect(tipAnchorX, tipAnchorY, br)) {
                                 hoverTip.active = true;
                                 hoverTip.title = b.label + (b.key.empty() ? "" : (" [" + b.key + "]"));
-                                hoverTip.subtitle = w.enabled ? "Ready" : (b.enableWhen.empty() ? "Locked" : ("Requires " + b.enableWhen));
+                                hoverTip.subtitle = w.enabled ? tr("Ready") : (b.enableWhen.empty() ? tr("Locked") : (trf("Requires {enableWhen}", {{"enableWhen", b.enableWhen}})));
                                 hoverTip.lines.clear();
                                 wrapTipLines(b.tooltip.empty() ? b.action : b.tooltip, hoverTip.lines, 210, 224, 245);
                             }
@@ -10341,7 +10575,7 @@ struct AppContext {
                 constexpr float btnGap = 5.0f;
                 const float barStartX = static_cast<float>(sw) - 12.0f - safePadX - (7.0f * btnW + 6.0f * btnGap);
                 const float barY = 10.0f + safePadY;
-                const char* labels[7] = {"Bag", "Char", "Quests", "Skills", "Map", "Social", "Opts"};
+                const std::string labels[7] = {tr("Bag"), tr("Char"), tr("Quests"), tr("Skills"), tr("Map"), tr("Social"), tr("Opts")};
                 const bool activeFlags[7] = {inventoryOpen, characterOpen, questsOpen, skillsOpen, worldMapOpen, socialOpen, settingsOpen};
                 for (int bi = 0; bi < 7; ++bi) {
                     if (bi == 4 && worldState.worldMapOverview.empty()) continue;
@@ -10363,21 +10597,21 @@ struct AppContext {
                         SDL_RenderFillRect(renderer, &pip);
                     }
                     if (pointInRect(lastMouseX, lastMouseY, bRect)) {
-                        static const char* kMenuTitles[7] = {"Bag [I]", "Character [C]", "Quests [J]", "Skills [K]", "World Map [M]", "Social [O]", "Settings [Esc]"};
+                        static const char* kMenuTitles[7] = {N_("Bag [I]"), N_("Character [C]"), N_("Quests [J]"), N_("Skills [K]"), N_("World Map [M]"), N_("Social [O]"), N_("Settings [Esc]")};
                         static const char* kMenuTips[7] = {
-                            "View items, consumables, mods, and equipment.",
-                            "Inspect attributes, allocate stat points, and view equipped gear.",
-                            "Track active contracts and objectives.",
-                            "Inspect class skills and weapon arts.",
-                            "View the world map overview.",
-                            "View party roster, friends, and guild.",
-                            "Camera, CRT scanlines, audio, and display options."
+                            N_("View items, consumables, mods, and equipment."),
+                            N_("Inspect attributes, allocate stat points, and view equipped gear."),
+                            N_("Track active contracts and objectives."),
+                            N_("Inspect class skills and weapon arts."),
+                            N_("View the world map overview."),
+                            N_("View party roster, friends, and guild."),
+                            N_("Camera, CRT scanlines, audio, and display options.")
                         };
                         hoverTip.active = true;
-                        hoverTip.title = kMenuTitles[bi];
-                        hoverTip.subtitle = isAct ? "Open" : "Click to open";
+                        hoverTip.title = tr(kMenuTitles[bi]);
+                        hoverTip.subtitle = isAct ? tr("Open") : tr("Click to open");
                         hoverTip.lines.clear();
-                        wrapTipLines(kMenuTips[bi], hoverTip.lines, 210, 224, 245);
+                        wrapTipLines(tr(kMenuTips[bi]), hoverTip.lines, 210, 224, 245);
                     }
                 }
             }
@@ -10385,7 +10619,7 @@ struct AppContext {
             // Right-side Inventory Panel
             if (inventoryOpen) {
                 drawWindowPanel(renderer, invRect, 248);
-                drawModalHeader(renderer, invRect, "Inventory", invCloseRect);
+                drawModalHeader(renderer, invRect, tr("Inventory"), invCloseRect);
                 if (totalInvPages > 1) {
                     drawPanel(renderer, invPrevPageRect, 28, 40, 62, 235);
                     SDL_SetRenderDrawColor(renderer, 200, 230, 255, 255);
@@ -10401,9 +10635,9 @@ struct AppContext {
                 SDL_SetRenderDrawColor(renderer, 220, 235, 255, 255);
                 if (gamepadActive) {
                     const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
-                    drawScaledDebugText(renderer, invSortRect.x + 5.0f, invSortRect.y + 8.0f, 0.85f, std::string(gl.north) + ":Srt");
+                    drawScaledDebugText(renderer, invSortRect.x + 5.0f, invSortRect.y + 8.0f, 0.85f, trf("{north}:Srt", {{"north", std::string(gl.north)}}));
                 } else {
-                    drawScaledDebugText(renderer, invSortRect.x + 9.0f, invSortRect.y + 8.0f, 1.0f, "Sort");
+                    drawScaledDebugText(renderer, invSortRect.x + 9.0f, invSortRect.y + 8.0f, 1.0f, tr("Sort"));
                 }
 
                 const float gridX = invRect.x + 16.0f;
@@ -10509,13 +10743,13 @@ struct AppContext {
                     worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)].has_value()) {
                     const auto& slot = *worldState.inventorySlots[static_cast<std::size_t>(selectedInvSlot)];
                     auto it = itemCatalog.find(slot.itemId);
-                    const std::string itemName = (it != itemCatalog.end()) ? it->second.name : ("Item #" + std::to_string(slot.itemId));
+                    const std::string itemName = (it != itemCatalog.end()) ? it->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(slot.itemId)}}));
                     const int price = (it != itemCatalog.end()) ? it->second.price : 0;
                     const bool lockedSel = (it != itemCatalog.end()) && isEquippableItem(it->second) && !canLocalEquip(it->second);
                     if (lockedSel) {
                         SDL_SetRenderDrawColor(renderer, 255, 130, 130, 255);
-                        const std::string why = !classReqSatisfied(it->second) ? " [Wrong Class]" : (" [Req Lv " + std::to_string(it->second.levelReq) + "]");
-                        drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + invRect.h - 66.0f, 1.0f, (itemName + why).substr(0, 32));
+                        const std::string why = !classReqSatisfied(it->second) ? tr(" [Wrong Class]") : (trf(" [Req Lv {levelReq}]", {{"levelReq", std::to_string(it->second.levelReq)}}));
+                        drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + invRect.h - 66.0f, 1.0f, clipChars(itemName + why, 32));
                     } else {
                         SDL_SetRenderDrawColor(renderer, 235, 242, 255, 255);
                         drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + invRect.h - 66.0f, 1.0f, itemName + " (" + std::to_string(price) + "g)");
@@ -10525,13 +10759,13 @@ struct AppContext {
                             if (cmpOk) {
                                 std::string cmpTag;
                                 if (dScore > 0) {
-                                    cmpTag = "[UPGRADE +" + std::to_string(dScore) + "]";
+                                    cmpTag = trf("[UPGRADE +{dScore}]", {{"dScore", std::to_string(dScore)}});
                                     SDL_SetRenderDrawColor(renderer, 120, 245, 145, 255);
                                 } else if (dScore < 0) {
-                                    cmpTag = "[DOWN " + std::to_string(dScore) + "]";
+                                    cmpTag = trf("[DOWN {dScore}]", {{"dScore", std::to_string(dScore)}});
                                     SDL_SetRenderDrawColor(renderer, 255, 120, 120, 255);
                                 } else {
-                                    cmpTag = "[EVEN]";
+                                    cmpTag = tr("[EVEN]");
                                     SDL_SetRenderDrawColor(renderer, 185, 200, 222, 255);
                                 }
                                 drawScaledDebugText(renderer, invRect.x + invRect.w - 14.0f - measureUiText(cmpTag), invRect.y + invRect.h - 66.0f, 1.0f, cmpTag);
@@ -10542,7 +10776,7 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
                     if (gamepadActive) {
                         const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
-                        drawScaledDebugText(renderer, invUseRect.x + 6.0f, invUseRect.y + 12.0f, 0.88f, std::string(gl.south) + ":Use");
+                        drawScaledDebugText(renderer, invUseRect.x + 6.0f, invUseRect.y + 12.0f, 0.88f, trf("{south}:Use", {{"south", std::string(gl.south)}}));
                     } else {
                         drawScaledDebugText(renderer, invUseRect.x + 12.0f, invUseRect.y + 12.0f, 1.0f, "Use/Eq");
                     }
@@ -10552,31 +10786,31 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, 255, 248, 220, 255);
                         if (gamepadActive) {
                             const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
-                            drawScaledDebugText(renderer, invSellRect.x + 6.0f, invSellRect.y + 12.0f, 0.86f, std::string(gl.west) + (dep ? ":Dep" : ":Sell"));
+                            drawScaledDebugText(renderer, invSellRect.x + 6.0f, invSellRect.y + 12.0f, 0.86f, std::string(gl.west) + (dep ? tr(":Dep") : tr(":Sell")));
                         } else {
-                            drawScaledDebugText(renderer, invSellRect.x + (dep ? 10.0f : 20.0f), invSellRect.y + 12.0f, 1.0f, dep ? "Deposit" : "Sell");
+                            drawScaledDebugText(renderer, invSellRect.x + (dep ? 10.0f : 20.0f), invSellRect.y + 12.0f, 1.0f, dep ? tr("Deposit") : tr("Sell"));
                         }
                     } else {
                         const bool picking = (composeTargetSlot == selectedInvSlot);
                         drawPanel(renderer, invComposeRect, picking ? 148 : 56, picking ? 106 : 78, picking ? 34 : 134, 245);
                         SDL_SetRenderDrawColor(renderer, 255, 248, 220, 255);
-                        drawScaledDebugText(renderer, invComposeRect.x + 12.0f, invComposeRect.y + 12.0f, 1.0f, picking ? "Pick +1" : "Compose");
+                        drawScaledDebugText(renderer, invComposeRect.x + 12.0f, invComposeRect.y + 12.0f, 1.0f, picking ? tr("Pick +1") : tr("Compose"));
                     }
                     drawPanel(renderer, invDropRect, 118, 46, 52, 245);
                     SDL_SetRenderDrawColor(renderer, 255, 235, 235, 255);
                     if (gamepadActive && !invActionSplit) {
                         const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
-                        drawScaledDebugText(renderer, invDropRect.x + 6.0f, invDropRect.y + 12.0f, 0.86f, std::string(gl.west) + ":Drop");
+                        drawScaledDebugText(renderer, invDropRect.x + 6.0f, invDropRect.y + 12.0f, 0.86f, trf("{west}:Drop", {{"west", std::string(gl.west)}}));
                     } else {
-                        drawScaledDebugText(renderer, invDropRect.x + 18.0f, invDropRect.y + 12.0f, 1.0f, "Drop");
+                        drawScaledDebugText(renderer, invDropRect.x + 18.0f, invDropRect.y + 12.0f, 1.0f, tr("Drop"));
                     }
                 }
                 if (gamepadActive) {
                     const auto fam = effectiveGlyphFamily();
                     const auto gl = core::glyphLabelsFor(fam);
                     const char* itModLbl = core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(core::GamepadAction::ITEM_MOD), fam);
-                    const char* westTag = shopOpen ? ":Sell " : ((bankOpen || guildBankOpen) ? ":Dep " : ":Drop ");
-                    const std::string hint = std::string(gl.south) + ":Use " + gl.west + westTag + gl.north + ":Sort " + itModLbl + "+" + gl.lb + "/" + gl.rb + ":Pg";
+                    const std::string westTag = shopOpen ? tr(":Sell ") : ((bankOpen || guildBankOpen) ? tr(":Dep ") : tr(":Drop "));
+                    const std::string hint = trf("{south}:Use {west}{westTag}{north}:Sort {itModLbl}+{lb}/{rb}:Pg", {{"south", std::string(gl.south)}, {"west", gl.west}, {"westTag", westTag}, {"north", gl.north}, {"itModLbl", itModLbl}, {"lb", gl.lb}, {"rb", gl.rb}});
                     SDL_SetRenderDrawColor(renderer, 175, 205, 235, 240);
                     drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + invRect.h - 14.0f, 0.78f, hint);
                 }
@@ -10585,7 +10819,7 @@ struct AppContext {
             // Left-side Character & Equipment Sheet
             if (characterOpen) {
                 drawWindowPanel(renderer, charRect, 248);
-                drawModalHeader(renderer, charRect, "Character & Gear", charCloseRect);
+                drawModalHeader(renderer, charRect, tr("Character & Gear"), charCloseRect);
 
                 int charAllocIdx = 0;
                 const int attrCount = std::min(6, static_cast<int>(game.attributes.size()));
@@ -10609,25 +10843,25 @@ struct AppContext {
                     if (!touchControlsVisible && pointInRect(lastMouseX, lastMouseY, SDL_FRect{charRect.x + 12.0f, ry - 2.0f, 138.0f, 22.0f})) {
                         hoverTip.active = true;
                         hoverTip.title = ad.name + " (" + ad.shortName + ")";
-                        hoverTip.subtitle = "Current: " + std::to_string(val) + " (Base " + std::to_string(ad.base) + ")";
+                        hoverTip.subtitle = trf("Current: {val} (Base {base})", {{"val", std::to_string(val)}, {"base", std::to_string(ad.base)}});
                         hoverTip.lines.clear();
-                        std::string attrTip = "Character attribute.";
-                        if (ad.id == "str") attrTip = "Increases melee Attack Power and Max HP.";
-                        else if (ad.id == "agi") attrTip = "Increases Crit Chance, Dodge Chance, and Max Stamina.";
-                        else if (ad.id == "int") attrTip = "Increases Spell Power, Max MP, and MP Regen.";
-                        else if (ad.id == "vit") attrTip = "Increases Defense, Max HP, and HP Regen.";
+                        std::string attrTip = tr("Character attribute.");
+                        if (ad.id == "str") attrTip = tr("Increases melee Attack Power and Max HP.");
+                        else if (ad.id == "agi") attrTip = tr("Increases Crit Chance, Dodge Chance, and Max Stamina.");
+                        else if (ad.id == "int") attrTip = tr("Increases Spell Power, Max MP, and MP Regen.");
+                        else if (ad.id == "vit") attrTip = tr("Increases Defense, Max HP, and HP Regen.");
                         wrapTipLines(attrTip, hoverTip.lines, 210, 224, 245);
                     }
                 }
                 const float ptsY = charRect.y + 48.0f + static_cast<float>(attrCount) * 24.0f;
                 SDL_SetRenderDrawColor(renderer, 150, 225, 175, 255);
-                drawScaledDebugText(renderer, charRect.x + 14.0f, ptsY, 1.0f, "Pts: " + std::to_string(worldState.unspentStatPoints));
+                drawScaledDebugText(renderer, charRect.x + 14.0f, ptsY, 1.0f, trf("Pts: {unspentStatPoints}", {{"unspentStatPoints", std::to_string(worldState.unspentStatPoints)}}));
                 {
                     const long long xpCur = worldState.localXp;
                     const long long xpNext = std::max(1LL, worldState.localXpToNext);
                     const float xpRatio = std::clamp(static_cast<float>(xpCur) / static_cast<float>(xpNext), 0.0f, 1.0f);
                     SDL_SetRenderDrawColor(renderer, 250, 215, 115, 255);
-                    drawScaledDebugText(renderer, charRect.x + 14.0f, ptsY + 22.0f, 0.9f, "EXP " + std::to_string(xpCur) + "/" + std::to_string(xpNext));
+                    drawScaledDebugText(renderer, charRect.x + 14.0f, ptsY + 22.0f, 0.9f, trf("EXP {xpCur}/{xpNext}", {{"xpCur", std::to_string(xpCur)}, {"xpNext", std::to_string(xpNext)}}));
                     render::ui::drawStyledBar(renderer, SDL_FRect{charRect.x + 14.0f, ptsY + 37.0f, 134.0f, 8.0f}, xpRatio, 0.0f, 232, 178, 42, 240);
                 }
 
@@ -10659,13 +10893,13 @@ struct AppContext {
                         }
                     } else {
                         SDL_SetRenderDrawColor(renderer, 115, 130, 158, 255);
-                        drawScaledDebugText(renderer, slotRect.x + 9.0f, slotRect.y + 18.0f, 1.0f, es.label.substr(0, 3));
+                        drawScaledDebugText(renderer, slotRect.x + 9.0f, slotRect.y + 18.0f, 1.0f, clipChars(es.label, 3));
                         if (!touchControlsVisible && pointInRect(lastMouseX, lastMouseY, slotRect)) {
                             hoverTip.active = true;
-                            hoverTip.title = es.label + " Slot";
-                            hoverTip.subtitle = "Empty";
+                            hoverTip.title = trf("{es} Slot", {{"es", es.label}});
+                            hoverTip.subtitle = tr("Empty");
                             hoverTip.lines.clear();
-                            wrapTipLines("Equip gear for this slot from your Bag [I].", hoverTip.lines, 200, 215, 238);
+                            wrapTipLines(tr("Equip gear for this slot from your Bag [I]."), hoverTip.lines, 200, 215, 238);
                         }
                     }
                 }
@@ -10674,15 +10908,15 @@ struct AppContext {
                     auto eqIt = worldState.equipped.find(selectedEquipSlot);
                     if (eqIt != worldState.equipped.end()) {
                         auto itemIt = itemCatalog.find(eqIt->second.itemId);
-                        const std::string ename = (itemIt != itemCatalog.end()) ? itemIt->second.name : ("Item #" + std::to_string(eqIt->second.itemId));
+                        const std::string ename = (itemIt != itemCatalog.end()) ? itemIt->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(eqIt->second.itemId)}}));
                         SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
                         drawScaledDebugText(renderer, charRect.x + 14.0f, charRect.y + charRect.h - 32.0f, 1.0f, ename);
                         drawPanel(renderer, charUnequipRect, 118, 52, 56, 245);
                         SDL_SetRenderDrawColor(renderer, 255, 235, 235, 255);
-                        drawScaledDebugText(renderer, charUnequipRect.x + 16.0f, charUnequipRect.y + 10.0f, 1.0f, "Unequip");
+                        drawScaledDebugText(renderer, charUnequipRect.x + 16.0f, charUnequipRect.y + 10.0f, 1.0f, tr("Unequip"));
                     } else {
                         SDL_SetRenderDrawColor(renderer, 150, 168, 196, 255);
-                        drawScaledDebugText(renderer, charRect.x + 14.0f, charRect.y + charRect.h - 32.0f, 1.0f, selectedEquipSlot + ": (empty)");
+                        drawScaledDebugText(renderer, charRect.x + 14.0f, charRect.y + charRect.h - 32.0f, 1.0f, trf("{selectedEquipSlot}: (empty)", {{"selectedEquipSlot", selectedEquipSlot}}));
                     }
                 }
                 if (worldState.offlineTrainingReport.has_value() || worldState.localAfkTraining) {
@@ -10693,7 +10927,7 @@ struct AppContext {
                         SDL_RenderRect(renderer, &afkBtn);
                     }
                     SDL_SetRenderDrawColor(renderer, 235, 245, 255, 255);
-                    drawScaledDebugText(renderer, afkBtn.x + 12.0f, afkBtn.y + 7.0f, 1.0f, worldState.localAfkTraining ? "AFK Train: ON" : "AFK Train: OFF");
+                    drawScaledDebugText(renderer, afkBtn.x + 12.0f, afkBtn.y + 7.0f, 1.0f, worldState.localAfkTraining ? tr("AFK Train: ON") : tr("AFK Train: OFF"));
                 }
             }
 
@@ -10703,16 +10937,16 @@ struct AppContext {
                 const auto sit = shopCatalog.find(worldState.activeShopId);
                 const std::string shopTitle = (sit != shopCatalog.end() && !sit->second.name.empty())
                     ? sit->second.name
-                    : ("Shop #" + std::to_string(worldState.activeShopId));
+                    : (trf("Shop #{activeShopId}", {{"activeShopId", std::to_string(worldState.activeShopId)}}));
                 drawModalHeader(renderer, shopRect, shopTitle, shopCloseRect);
                 drawPanel(renderer, shopBagRect, 45, 64, 96, 235);
                 SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                drawScaledDebugText(renderer, shopBagRect.x + 12.0f, shopBagRect.y + 8.0f, 1.0f, "Bag");
+                drawScaledDebugText(renderer, shopBagRect.x + 12.0f, shopBagRect.y + 8.0f, 1.0f, tr("Bag"));
 
                 const bool hasBuyback = (worldState.buybackShopId == worldState.activeShopId && !worldState.shopBuybacks.empty());
                 if (!hasBuyback && shopTab == 2) shopTab = 0;
 
-                auto drawShopTab = [&](const SDL_FRect& r, const char* lbl, bool active, Uint8 ar, Uint8 ag, Uint8 ab) {
+                auto drawShopTab = [&](const SDL_FRect& r, const std::string& lbl, bool active, Uint8 ar, Uint8 ag, Uint8 ab) {
                     drawPanel(renderer, r, active ? ar : 22, active ? ag : 32, active ? ab : 50, 240);
                     if (active) {
                         SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
@@ -10722,9 +10956,9 @@ struct AppContext {
                     const float tw = measureUiText(lbl) * 0.92f;
                     drawScaledDebugText(renderer, r.x + (r.w - tw) * 0.5f, r.y + 7.0f, 0.92f, lbl);
                 };
-                drawShopTab(shopBuyTabRect, "Buy", shopTab == 0, 32, 92, 66);
-                drawShopTab(shopSellTabRect, "Sell", shopTab == 1, 128, 88, 28);
-                if (hasBuyback) drawShopTab(shopBuybackTabRect, "Buyback", shopTab == 2, 54, 82, 128);
+                drawShopTab(shopBuyTabRect, tr("Buy"), shopTab == 0, 32, 92, 66);
+                drawShopTab(shopSellTabRect, tr("Sell"), shopTab == 1, 128, 88, 28);
+                if (hasBuyback) drawShopTab(shopBuybackTabRect, tr("Buyback"), shopTab == 2, 54, 82, 128);
 
                 const int shopCurrencyId = (sit != shopCatalog.end() && sit->second.currencyItemId > 0)
                     ? sit->second.currencyItemId
@@ -10739,10 +10973,10 @@ struct AppContext {
                 auto compactStats = [](const world::ItemSummary* def) -> std::string {
                     if (!def) return "";
                     std::string s;
-                    if (def->attackDamage > 0) s += "ATK +" + std::to_string(def->attackDamage);
+                    if (def->attackDamage > 0) s += trf("ATK +{attackDamage}", {{"attackDamage", std::to_string(def->attackDamage)}});
                     if (def->armorDefense > 0) {
                         if (!s.empty()) s += " ";
-                        s += "DEF +" + std::to_string(def->armorDefense);
+                        s += trf("DEF +{armorDefense}", {{"armorDefense", std::to_string(def->armorDefense)}});
                     }
                     if (s.empty() && !def->type.empty()) s = def->type;
                     return s;
@@ -10757,13 +10991,13 @@ struct AppContext {
                     else focusedShopRow = 0;
                     if (total == 0) {
                         SDL_SetRenderDrawColor(renderer, 165, 185, 212, 235);
-                        drawScaledDebugText(renderer, shopRect.x + 20.0f, shopRect.y + 92.0f, 0.95f, "No sellable items in your bag.");
+                        drawScaledDebugText(renderer, shopRect.x + 20.0f, shopRect.y + 92.0f, 0.95f, tr("No sellable items in your bag."));
                     } else {
                         const auto& fse = sellables[static_cast<std::size_t>(focusedShopRow)];
-                        const std::string fname = fse.def ? fse.def->name : ("Item #" + std::to_string(fse.slot.itemId));
+                        const std::string fname = fse.def ? fse.def->name : (trf("Item #{itemId}", {{"itemId", std::to_string(fse.slot.itemId)}}));
                         summaryLine = fname + (fse.slot.plus > 0 ? (" +" + std::to_string(fse.slot.plus)) : "") +
                             " x" + std::to_string(fse.slot.amount) +
-                            (fse.bound ? "  [BOUND]" : ("  |  Sell: +" + std::to_string(fse.unitPayout) + " " + shopCurName));
+                            (fse.bound ? tr("  [BOUND]") : (trf("  |  Sell: +{unitPayout} {shopCurName}", {{"unitPayout", std::to_string(fse.unitPayout)}, {"shopCurName", shopCurName}})));
                         for (int row = 0; row < shopPageSize; ++row) {
                             const int entryIdx = shopScrollOffset + row;
                             if (entryIdx >= total) break;
@@ -10786,7 +11020,7 @@ struct AppContext {
                             if (se.slot.rarity == "magic" || se.slot.rarity == "uncommon") { nr = 96; ng = 185; nb = 255; }
                             else if (se.slot.rarity == "rare") { nr = 250; ng = 212; nb = 102; }
                             else if (se.slot.rarity == "relic" || se.slot.rarity == "epic" || se.slot.rarity == "legendary") { nr = 245; ng = 158; nb = 11; }
-                            std::string label = (se.def ? se.def->name : ("Item #" + std::to_string(se.slot.itemId)));
+                            std::string label = (se.def ? se.def->name : (trf("Item #{itemId}", {{"itemId", std::to_string(se.slot.itemId)}})));
                             if (se.slot.plus > 0) label += " +" + std::to_string(se.slot.plus);
                             if (se.slot.amount > 1) label += " (x" + std::to_string(se.slot.amount) + ")";
                             SDL_SetRenderDrawColor(renderer, nr, ng, nb, 255);
@@ -10794,9 +11028,9 @@ struct AppContext {
 
                             if (se.bound) {
                                 SDL_SetRenderDrawColor(renderer, 248, 128, 128, 255);
-                                drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 0.84f, "Bound - cannot sell");
+                                drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 0.84f, tr("Bound - cannot sell"));
                             } else {
-                                std::string sub = "Sell: +" + std::to_string(se.unitPayout) + " " + shopCurName;
+                                std::string sub = trf("Sell: +{unitPayout} {shopCurName}", {{"unitPayout", std::to_string(se.unitPayout)}, {"shopCurName", shopCurName}});
                                 const std::string st = compactStats(se.def);
                                 if (!st.empty()) sub += "  |  " + st;
                                 SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
@@ -10806,7 +11040,7 @@ struct AppContext {
                             const SDL_FRect sellBtn{shopRect.x + shopRect.w - 76.0f, ry + 4.0f, 60.0f, 28.0f};
                             drawPanel(renderer, sellBtn, se.bound ? 48 : 138, se.bound ? 52 : 98, se.bound ? 62 : 30, 245);
                             SDL_SetRenderDrawColor(renderer, se.bound ? 145 : 255, se.bound ? 155 : 246, se.bound ? 170 : 215, 255);
-                            drawScaledDebugText(renderer, sellBtn.x + 14.0f, sellBtn.y + 10.0f, 1.0f, "Sell");
+                            drawScaledDebugText(renderer, sellBtn.x + 14.0f, sellBtn.y + 10.0f, 1.0f, tr("Sell"));
                             if (!touchControlsVisible && se.def && pointInRect(lastMouseX, lastMouseY, shopRowR)) {
                                 populateItemTip(*se.def, &se.slot, se.unitPayout, true);
                             }
@@ -10819,9 +11053,8 @@ struct AppContext {
                     if (total > 0) {
                         const auto& fbe = worldState.shopBuybacks[static_cast<std::size_t>(focusedShopRow)];
                         auto fiit = itemCatalog.find(fbe.stack.itemId);
-                        const std::string fname = (fiit != itemCatalog.end()) ? fiit->second.name : ("Item #" + std::to_string(fbe.stack.itemId));
-                        summaryLine = fname + (fbe.stack.amount > 1 ? (" x" + std::to_string(fbe.stack.amount)) : "") +
-                            "  |  Buy back: " + std::to_string(fbe.price) + " " + shopCurName;
+                        const std::string fname = (fiit != itemCatalog.end()) ? fiit->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(fbe.stack.itemId)}}));
+                        summaryLine = trf("{fname}{fbe}  |  Buy back: {price} {shopCurName}", {{"fname", fname}, {"fbe", (fbe.stack.amount > 1 ? (" x" + std::to_string(fbe.stack.amount)) : "")}, {"price", std::to_string(fbe.price)}, {"shopCurName", shopCurName}});
                     }
                     for (int row = 0; row < shopPageSize; ++row) {
                         const int entryIdx = shopScrollOffset + row;
@@ -10836,7 +11069,7 @@ struct AppContext {
                             SDL_RenderRect(renderer, &shopRowR);
                         }
                         auto iit = itemCatalog.find(be.stack.itemId);
-                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(be.stack.itemId));
+                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(be.stack.itemId)}}));
                         if (iit != itemCatalog.end()) {
                             if (SDL_Texture* iconTex = assets->getIcon(iit->second.iconId)) {
                                 SDL_FRect dst{shopRect.x + 18.0f, ry + 4.0f, 28.0f, 28.0f};
@@ -10846,12 +11079,12 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, 236, 242, 255, 255);
                         drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 6.0f, 0.92f, iname + (be.stack.amount > 1 ? (" x" + std::to_string(be.stack.amount)) : ""));
                         SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
-                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 0.84f, "Price: " + std::to_string(be.price) + " " + shopCurName);
+                        drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 0.84f, trf("Price: {price} {shopCurName}", {{"price", std::to_string(be.price)}, {"shopCurName", shopCurName}}));
 
                         const SDL_FRect buyBtn{shopRect.x + shopRect.w - 76.0f, ry + 4.0f, 60.0f, 28.0f};
                         drawPanel(renderer, buyBtn, 40, 108, 72, 245);
                         SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                        drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, "Buy");
+                        drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, tr("Buy"));
                         if (!touchControlsVisible && iit != itemCatalog.end() && pointInRect(lastMouseX, lastMouseY, shopRowR)) {
                             populateItemTip(iit->second, &be.stack, be.price, true);
                         }
@@ -10864,7 +11097,7 @@ struct AppContext {
                     if (total > 0) {
                         const auto& fe = shop.entries[static_cast<std::size_t>(focusedShopRow)];
                         auto fiit = itemCatalog.find(fe.itemId);
-                        const std::string fname = (fiit != itemCatalog.end()) ? fiit->second.name : ("Item #" + std::to_string(fe.itemId));
+                        const std::string fname = (fiit != itemCatalog.end()) ? fiit->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(fe.itemId)}}));
                         const int fBase = (fiit != itemCatalog.end()) ? fiit->second.price : 1;
                         const int fCost = (fe.priceOverride > 0) ? fe.priceOverride : std::max(1, fBase * shop.buyRatePercent / 100);
                         summaryLine = fname + "  |  " + std::to_string(fCost) + " " + shopCurName;
@@ -10884,7 +11117,7 @@ struct AppContext {
                             SDL_RenderRect(renderer, &shopRowR);
                         }
                         auto iit = itemCatalog.find(entry.itemId);
-                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(entry.itemId));
+                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(entry.itemId)}}));
                         const int basePrice = (iit != itemCatalog.end()) ? iit->second.price : 1;
                         const int cost = (entry.priceOverride > 0) ? entry.priceOverride : std::max(1, basePrice * shop.buyRatePercent / 100);
                         if (iit != itemCatalog.end()) {
@@ -10925,13 +11158,13 @@ struct AppContext {
                         drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 0.84f, priceStr);
                         if (isUpgrade) {
                             SDL_SetRenderDrawColor(renderer, 120, 245, 145, 255);
-                            drawScaledDebugText(renderer, shopRect.x + 52.0f + measureUiText(priceStr) * 0.84f + 8.0f, ry + 21.0f, 0.84f, "[UP]");
+                            drawScaledDebugText(renderer, shopRect.x + 52.0f + measureUiText(priceStr) * 0.84f + 8.0f, ry + 21.0f, 0.84f, tr("[UP]"));
                         }
 
                         const SDL_FRect buyBtn{shopRect.x + shopRect.w - 76.0f, ry + 4.0f, 60.0f, 28.0f};
                         drawPanel(renderer, buyBtn, 40, 108, 72, 245);
                         SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                        drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, "Buy");
+                        drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, tr("Buy"));
                         if (!touchControlsVisible && iit != itemCatalog.end() && pointInRect(lastMouseX, lastMouseY, shopRowR)) {
                             populateItemTip(iit->second, nullptr, cost, true);
                         }
@@ -10944,29 +11177,29 @@ struct AppContext {
                     drawPanel(renderer, sumBar, 10, 22, 42, 240);
                     SDL_SetRenderDrawColor(renderer, shopTab == 1 ? 253 : 165, shopTab == 1 ? 224 : 235, shopTab == 1 ? 115 : 255, 255);
                     std::string trimmedSum = summaryLine;
-                    while (trimmedSum.size() > 6 && measureUiText(trimmedSum) * 0.82f > sumBar.w - 14.0f) trimmedSum.pop_back();
+                    while (trimmedSum.size() > 6 && measureUiText(trimmedSum) * 0.82f > sumBar.w - 14.0f) i18n::utf8::popBack(trimmedSum);
                     drawScaledDebugText(renderer, sumBar.x + 8.0f, sumBar.y + 6.0f, 0.82f, trimmedSum);
                 }
 
                 if (shopScrollOffset > 0) {
                     drawPanel(renderer, shopPrevRect, 34, 48, 74, 235);
                     SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                    drawScaledDebugText(renderer, shopPrevRect.x + 16.0f, shopPrevRect.y + 8.0f, 0.9f, "Prev");
+                    drawScaledDebugText(renderer, shopPrevRect.x + 16.0f, shopPrevRect.y + 8.0f, 0.9f, tr("Prev"));
                 }
                 if (shopScrollOffset + shopPageSize < total) {
                     drawPanel(renderer, shopNextRect, 34, 48, 74, 235);
                     SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                    drawScaledDebugText(renderer, shopNextRect.x + 16.0f, shopNextRect.y + 8.0f, 0.9f, "Next");
+                    drawScaledDebugText(renderer, shopNextRect.x + 16.0f, shopNextRect.y + 8.0f, 0.9f, tr("Next"));
                 }
                 if (gamepadActive) {
                     const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
                     std::string hint;
                     if (shopTab == 0) {
-                        hint = std::string(gl.south) + ":Buy  " + gl.west + ":Sell Tab  " + gl.lb + "/" + gl.rb + ":Tabs  " + gl.east + ":Close";
+                        hint = trf("{south}:Buy  {west}:Sell Tab  {lb}/{rb}:Tabs  {east}:Close", {{"south", std::string(gl.south)}, {"west", gl.west}, {"lb", gl.lb}, {"rb", gl.rb}, {"east", gl.east}});
                     } else if (shopTab == 1) {
-                        hint = std::string(gl.south) + ":Sell 1  " + gl.west + ":Sell All  " + gl.lb + "/" + gl.rb + ":Tabs  " + gl.east + ":Close";
+                        hint = trf("{south}:Sell 1  {west}:Sell All  {lb}/{rb}:Tabs  {east}:Close", {{"south", std::string(gl.south)}, {"west", gl.west}, {"lb", gl.lb}, {"rb", gl.rb}, {"east", gl.east}});
                     } else {
-                        hint = std::string(gl.south) + ":Buy Back  " + gl.lb + "/" + gl.rb + ":Tabs  " + gl.east + ":Close";
+                        hint = trf("{south}:Buy Back  {lb}/{rb}:Tabs  {east}:Close", {{"south", std::string(gl.south)}, {"lb", gl.lb}, {"rb", gl.rb}, {"east", gl.east}});
                     }
                     SDL_SetRenderDrawColor(renderer, 175, 205, 235, 240);
                     drawScaledDebugText(renderer, shopRect.x + 14.0f, shopRect.y + shopRect.h - 15.0f, 0.78f, hint);
@@ -11040,10 +11273,10 @@ struct AppContext {
                             else if (tipSlot.rarity == "relic") { rr = 251; rg = 146; rb = 60; }
                             else if (tipSlot.rarity == "unique" || tipSlot.rarity == "epic") { rr = 192; rg = 132; rb = 252; }
                             else if (tipSlot.rarity == "elite") { rr = 239; rg = 68; rb = 68; }
-                            statLines.push_back({"Quality: " + rLabel, rr, rg, rb});
+                            statLines.push_back({trf("Quality: {rLabel}", {{"rLabel", rLabel}}), rr, rg, rb});
                         }
                         if (tipSlot.compositionPoints > 0) {
-                            statLines.push_back({"Comp: " + std::to_string(tipSlot.compositionPoints) + " pts", 140, 235, 255});
+                            statLines.push_back({trf("Comp: {compositionPoints} pts", {{"compositionPoints", std::to_string(tipSlot.compositionPoints)}}), 140, 235, 255});
                         }
                         if (!tipSlot.sockets.empty()) {
                             int filled = 0;
@@ -11054,19 +11287,19 @@ struct AppContext {
                                 if (gid > 0) {
                                     ++filled;
                                     auto git = itemCatalog.find(gid);
-                                    sockNames += (git != itemCatalog.end()) ? git->second.name : ("Gem #" + std::to_string(gid));
+                                    sockNames += (git != itemCatalog.end()) ? git->second.name : (trf("Gem #{gid}", {{"gid", std::to_string(gid)}}));
                                 } else {
-                                    sockNames += "Empty";
+                                    sockNames += tr("Empty");
                                 }
                             }
-                            statLines.push_back({"Sockets " + std::to_string(filled) + "/" + std::to_string(tipSlot.sockets.size()) + ": " + sockNames, 250, 215, 130});
+                            statLines.push_back({trf("Sockets {filled}/{sockets}: {sockNames}", {{"filled", std::to_string(filled)}, {"sockets", std::to_string(tipSlot.sockets.size())}, {"sockNames", sockNames}}), 250, 215, 130});
                         }
                         if (def.levelReq > 1) {
                             const bool ok = worldState.localLevel >= def.levelReq;
-                            statLines.push_back({"Req Lv." + std::to_string(def.levelReq), ok ? Uint8(165) : Uint8(255), ok ? Uint8(220) : Uint8(115), ok ? Uint8(175) : Uint8(115)});
+                            statLines.push_back({trf("Req Lv.{levelReq}", {{"levelReq", std::to_string(def.levelReq)}}), ok ? Uint8(165) : Uint8(255), ok ? Uint8(220) : Uint8(115), ok ? Uint8(175) : Uint8(115)});
                         }
                         if (isEquippableItem(def) && !classReqSatisfied(def)) {
-                            statLines.push_back({"Cannot equip (Class)", 255, 115, 115});
+                            statLines.push_back({tr("Cannot equip (Class)"), 255, 115, 115});
                         }
                         int itemAtk = def.attackDamage;
                         int itemDef = def.armorDefense;
@@ -11079,7 +11312,7 @@ struct AppContext {
                             else if (ra.stat == "ARMOR_DEFENSE") itemDef += ra.value;
                         }
                         if (itemAtk > 0 || (hasEquippedMatch && eqAtk > 0)) {
-                            std::string s = "ATK " + std::to_string(itemAtk);
+                            std::string s = trf("ATK {itemAtk}", {{"itemAtk", std::to_string(itemAtk)}});
                             Uint8 sr = 235, sg = 240, sb = 250;
                             if (hasEquippedMatch && itemAtk != eqAtk) {
                                 const int d = itemAtk - eqAtk;
@@ -11091,7 +11324,7 @@ struct AppContext {
                             statLines.push_back({s, sr, sg, sb});
                         }
                         if (itemDef > 0 || (hasEquippedMatch && eqDef > 0)) {
-                            std::string s = "DEF " + std::to_string(itemDef);
+                            std::string s = trf("DEF {itemDef}", {{"itemDef", std::to_string(itemDef)}});
                             Uint8 sr = 235, sg = 240, sb = 250;
                             if (hasEquippedMatch && itemDef != eqDef) {
                                 const int d = itemDef - eqDef;
@@ -11112,9 +11345,9 @@ struct AppContext {
                         }
                         for (const auto& [vk, vv] : def.vitalMaxBonuses) {
                             if (vv == 0) continue;
-                            statLines.push_back({(vv > 0 ? "+" : "") + std::to_string(vv) + " Max " + upperId(vk), 150, 240, 195});
+                            statLines.push_back({trf("{vv}{vv2} Max {vk}", {{"vv", (vv > 0 ? "+" : "")}, {"vv2", std::to_string(vv)}, {"vk", upperId(vk)}}), 150, 240, 195});
                         }
-                        if (def.unique) statLines.push_back({"Boss Unique (no sockets)", 251, 146, 60});
+                        if (def.unique) statLines.push_back({tr("Boss Unique (no sockets)"), 251, 146, 60});
                         auto formatAffix = [&](const std::string& stat, const std::string& statId, int value) -> std::string {
                             const std::string sign = value > 0 ? "+" : "";
                             auto pctBp = [](int bp) { const int whole = bp / 100, frac = std::abs(bp % 100) / 10; return std::to_string(whole) + (frac ? "." + std::to_string(frac) : ""); };
@@ -11123,9 +11356,9 @@ struct AppContext {
                             if (stat == "LIFE_LEECH_PERCENT") return sign + std::to_string(value) + "% Life Leech";
                             if (stat == "MAGIC_FIND_PERCENT") return sign + std::to_string(value) + "% Magic Find";
                             if (stat == "ATTRIBUTE") return sign + std::to_string(value) + " " + upperId(statId);
-                            if (stat == "VITAL_MAX") return sign + std::to_string(value) + " Max " + upperId(statId);
-                            if (stat == "ATTACK_DAMAGE") return sign + std::to_string(value) + " ATK";
-                            if (stat == "ARMOR_DEFENSE") return sign + std::to_string(value) + " DEF";
+                            if (stat == "VITAL_MAX") return trf("{sign}{value} Max {statId}", {{"sign", sign}, {"value", std::to_string(value)}, {"statId", upperId(statId)}});
+                            if (stat == "ATTACK_DAMAGE") return trf("{sign}{value} ATK", {{"sign", sign}, {"value", std::to_string(value)}});
+                            if (stat == "ARMOR_DEFENSE") return trf("{sign}{value} DEF", {{"sign", sign}, {"value", std::to_string(value)}});
                             return "";
                         };
                         for (const auto& fa : def.fixedAffixes) {
@@ -11159,7 +11392,7 @@ struct AppContext {
                         drawScaledDebugText(renderer, tipX + 10.0f, tipY + 10.0f, 1.0f, tipTitle);
                         SDL_SetRenderDrawColor(renderer, 155, 185, 225, 255);
                         drawScaledDebugText(renderer, tipX + 10.0f, tipY + 26.0f, 1.0f,
-                                            (def.type.empty() ? "Item" : def.type) + "  |  " + std::to_string(def.price) + " " + currencyName);
+                                            (def.type.empty() ? tr("Item") : def.type) + "  |  " + std::to_string(def.price) + " " + currencyName);
                         float dy = tipY + 42.0f;
                         for (const auto& sl : statLines) {
                             SDL_SetRenderDrawColor(renderer, sl.r, sl.g, sl.b, 255);
@@ -11452,7 +11685,7 @@ struct AppContext {
                     SDL_SetRenderClipRect(renderer, nullptr);
 
                     // Compact zone + coordinate badge tucked beneath minimap
-                    const std::string zoneName = map.name.empty() ? ("Map " + std::to_string(map.id)) : map.name;
+                    const std::string zoneName = map.name.empty() ? (trf("Map {map}", {{"map", std::to_string(map.id)}})) : map.name;
                     const std::string coordText = zoneName + " (" +
                         std::to_string(static_cast<int>(std::floor(localTileX + 0.5f))) + "," +
                         std::to_string(static_cast<int>(std::floor(localTileY + 0.5f))) + ")";
@@ -11463,7 +11696,7 @@ struct AppContext {
                     std::string clippedCoord = coordText;
                     if (measureUiText(clippedCoord) > maxBadgeTextW) clippedCoord = zoneName;
                     if (measureUiText(clippedCoord) > maxBadgeTextW) {
-                        while (clippedCoord.size() > 4 && measureUiText(clippedCoord + "...") > maxBadgeTextW) clippedCoord.pop_back();
+                        while (clippedCoord.size() > 4 && measureUiText(clippedCoord + "...") > maxBadgeTextW) i18n::utf8::popBack(clippedCoord);
                         clippedCoord += "...";
                     }
                     float badgeW = std::max(mmBox.w, measureUiText(clippedCoord) + 14.0f);
@@ -11477,7 +11710,7 @@ struct AppContext {
                         const float bandW = mmBox.w - 8.0f;
                         const auto bandTextW = [&](const std::string& t) { return measureUiText(t) * kBandScale; };
                         if (bandTextW(inName) > bandW - 6.0f) {
-                            while (inName.size() > 3 && bandTextW(inName + "..") > bandW - 6.0f) inName.pop_back();
+                            while (inName.size() > 3 && bandTextW(inName + "..") > bandW - 6.0f) i18n::utf8::popBack(inName);
                             inName += "..";
                         }
                         const float bandY = isTermSkin ? (mmBox.y + 4.0f) : (mmBox.y + mmBox.h - 18.0f);
@@ -11501,7 +11734,7 @@ struct AppContext {
                         const float offX = badgeX + badgeW - offW;
                         render::ui::drawFantasyPanel(renderer, SDL_FRect{offX, offY, offW, 18.0f}, 48, 16, 20, 225, false);
                         SDL_SetRenderDrawColor(renderer, 255, 145, 145, 255);
-                        drawScaledDebugText(renderer, offX + 12.0f, offY + 5.0f, 1.0f, online ? "Reconnecting..." : "Offline Mode");
+                        drawScaledDebugText(renderer, offX + 12.0f, offY + 5.0f, 1.0f, online ? tr("Reconnecting...") : tr("Offline Mode"));
                     questCardInfoBtnRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
                     } else if (!modalOpen && !inventoryOpen && !characterOpen && !questsOpen && sh >= 300 && !worldState.quests.empty()) {
                         // Compact Pinned Quest Card directly under the minimap (with Info button for full Quest Log)
@@ -11545,7 +11778,7 @@ struct AppContext {
                                     if (space != std::string::npos && space > 2) cut = space;
                                     if (lines.size() == 1) {
                                         std::string last = rest;
-                                        while (last.size() > 3 && measureUiText(last + "..") > lineMaxW) last.pop_back();
+                                        while (last.size() > 3 && measureUiText(last + "..") > lineMaxW) i18n::utf8::popBack(last);
                                         lines.push_back(last.size() < rest.size() ? last + ".." : last);
                                         break;
                                     }
@@ -11579,7 +11812,7 @@ struct AppContext {
                             if (touchControlsVisible && render::ui::skinMode() == render::ui::SkinMode::Terminal && !activeQs.empty()) {
                                 const auto* qs = activeQs[0];
                                 const auto qit = questCatalog.find(qs->questId);
-                                std::string label = (qit != questCatalog.end()) ? qit->second.name : ("Quest #" + std::to_string(qs->questId));
+                                std::string label = (qit != questCatalog.end()) ? qit->second.name : (trf("Quest #{questId}", {{"questId", std::to_string(qs->questId)}}));
                                 std::string objLine;
                                 if (qit != questCatalog.end() && !qit->second.objectives.empty()) {
                                     std::size_t pickOi = 0;
@@ -11592,7 +11825,7 @@ struct AppContext {
                                     objLine = "- " + qit->second.objectives[pickOi].description + " (" + std::to_string(cur) + "/" + std::to_string(req) + ")";
                                 }
                                 while (label.size() > 4 && measureUiText("> " + label) > qtW - 36.0f) {
-                                    label.pop_back();
+                                    i18n::utf8::popBack(label);
                                 }
                                 std::vector<std::string> wrappedObj;
                                 if (!objLine.empty()) wrappedObj = wrapObjective(objLine);
@@ -11616,7 +11849,7 @@ struct AppContext {
                             questCardRect = qcR;
                             drawWindowPanel(renderer, qcR, 205);
                             SDL_SetRenderDrawColor(renderer, 250, 218, 120, 255);
-                            drawScaledDebugText(renderer, qtX + 10.0f, qtY + 7.0f, 1.0f, touchControlsVisible ? "Quest" : "Active Quests");
+                            drawScaledDebugText(renderer, qtX + 10.0f, qtY + 7.0f, 1.0f, touchControlsVisible ? tr("Quest") : tr("Active Quests"));
                             questCardInfoBtnRect = SDL_FRect{qtX + qtW - 25.0f, qtY + 4.0f, 20.0f, 16.0f};
                             drawPanel(renderer, questCardInfoBtnRect, 24, 52, 86, 235);
                             SDL_SetRenderDrawColor(renderer, 165, 243, 252, 255);
@@ -11626,7 +11859,7 @@ struct AppContext {
                             for (int qi = 0; qi < showCount; ++qi) {
                                 const auto* qs = activeQs[static_cast<std::size_t>(qi)];
                                 const auto qit = questCatalog.find(qs->questId);
-                                std::string qTitle = (qit != questCatalog.end()) ? qit->second.name : ("Quest #" + std::to_string(qs->questId));
+                                std::string qTitle = (qit != questCatalog.end()) ? qit->second.name : (trf("Quest #{questId}", {{"questId", std::to_string(qs->questId)}}));
                                 bool allDone = false;
                                 if (qit != questCatalog.end() && !qit->second.objectives.empty()) {
                                     allDone = true;
@@ -11636,7 +11869,7 @@ struct AppContext {
                                     }
                                 }
                                 if (measureUiText(qTitle) > qtW - 20.0f) {
-                                    while (qTitle.size() > 3 && measureUiText(qTitle + "..") > qtW - 20.0f) qTitle.pop_back();
+                                    while (qTitle.size() > 3 && measureUiText(qTitle + "..") > qtW - 20.0f) i18n::utf8::popBack(qTitle);
                                     qTitle += "..";
                                 }
                                 SDL_SetRenderDrawColor(renderer, allDone ? 120 : 238, allDone ? 245 : 244, allDone ? 165 : 255, 255);
@@ -11657,11 +11890,11 @@ struct AppContext {
             // Quest Log Panel
             if (questsOpen) {
                 drawWindowPanel(renderer, questRect, 248);
-                drawModalHeader(renderer, questRect, "Quest Log", questCloseRect);
+                drawModalHeader(renderer, questRect, tr("Quest Log"), questCloseRect);
 
                 if (worldState.quests.empty()) {
                     SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                    drawScaledDebugText(renderer, questRect.x + 14.0f, questRect.y + 46.0f, 1.0f, "No active or completed quests.");
+                    drawScaledDebugText(renderer, questRect.x + 14.0f, questRect.y + 46.0f, 1.0f, tr("No active or completed quests."));
                 } else {
                     std::vector<const protocol::PlayerQuestState*> qList;
                     for (const auto& [_, qs] : worldState.quests) qList.push_back(&qs);
@@ -11704,7 +11937,7 @@ struct AppContext {
                             SDL_RenderRect(renderer, &qfR);
                         }
                         const auto qit = questCatalog.find(qs->questId);
-                        const std::string qname = (qit != questCatalog.end()) ? qit->second.name : ("Quest #" + std::to_string(qs->questId));
+                        const std::string qname = (qit != questCatalog.end()) ? qit->second.name : (trf("Quest #{questId}", {{"questId", std::to_string(qs->questId)}}));
                         const bool done = (qs->status == "COMPLETED");
                         bool ready = false;
                         if (!done && qit != questCatalog.end() && !qit->second.objectives.empty()) {
@@ -11715,7 +11948,7 @@ struct AppContext {
                             }
                         }
                         SDL_SetRenderDrawColor(renderer, (done || ready) ? 120 : 250, (done || ready) ? 235 : 215, (done || ready) ? 150 : 105, 255);
-                        const std::string tag = done ? "[Done] " : (ready ? "[Ready] " : "[Active] ");
+                        const std::string tag = done ? tr("[Done] ") : (ready ? tr("[Ready] ") : tr("[Active] "));
                         drawScaledDebugText(renderer, questRect.x + 14.0f, qy, 1.0f, tag + qname);
                         qy += 16.0f;
                         if (!done && qit != questCatalog.end()) {
@@ -11742,7 +11975,7 @@ struct AppContext {
             // Crafting Panel
             if (craftOpen) {
                 drawWindowPanel(renderer, craftRect, 248);
-                drawModalHeader(renderer, craftRect, "Crafting: " + worldState.activeCraftingStation, craftCloseRect);
+                drawModalHeader(renderer, craftRect, trf("Crafting: {activeCraftingStation}", {{"activeCraftingStation", worldState.activeCraftingStation}}), craftCloseRect);
 
                 const auto recipes = filteredRecipes();
                 const int total = static_cast<int>(recipes.size());
@@ -11782,27 +12015,27 @@ struct AppContext {
                     const SDL_FRect craftBtn{craftRect.x + craftRect.w - 76.0f, ry + 8.0f, 62.0f, 28.0f};
                     drawPanel(renderer, craftBtn, 40, 108, 72, 245);
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                    drawScaledDebugText(renderer, craftBtn.x + 12.0f, craftBtn.y + 10.0f, 1.0f, "Craft");
+                    drawScaledDebugText(renderer, craftBtn.x + 12.0f, craftBtn.y + 10.0f, 1.0f, tr("Craft"));
                 }
                 if (craftScrollOffset > 0) {
                     drawPanel(renderer, craftPrevRect, 34, 48, 74, 235);
                     SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                    drawScaledDebugText(renderer, craftPrevRect.x + 18.0f, craftPrevRect.y + 9.0f, 1.0f, "Prev");
+                    drawScaledDebugText(renderer, craftPrevRect.x + 18.0f, craftPrevRect.y + 9.0f, 1.0f, tr("Prev"));
                 }
                 if (craftScrollOffset + pageSize < total) {
                     drawPanel(renderer, craftNextRect, 34, 48, 74, 235);
                     SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                    drawScaledDebugText(renderer, craftNextRect.x + 18.0f, craftNextRect.y + 9.0f, 1.0f, "Next");
+                    drawScaledDebugText(renderer, craftNextRect.x + 18.0f, craftNextRect.y + 9.0f, 1.0f, tr("Next"));
                 }
             }
 
             // Bank Storage Panel
             if (bankOpen) {
                 drawWindowPanel(renderer, bankRect, 248);
-                drawModalHeader(renderer, bankRect, "Bank Vault", bankCloseRect);
+                drawModalHeader(renderer, bankRect, tr("Bank Vault"), bankCloseRect);
                 drawPanel(renderer, bankBagRect, 45, 64, 96, 235);
                 SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                drawScaledDebugText(renderer, bankBagRect.x + 12.0f, bankBagRect.y + 8.0f, 1.0f, "Bag");
+                drawScaledDebugText(renderer, bankBagRect.x + 12.0f, bankBagRect.y + 8.0f, 1.0f, tr("Bag"));
 
                 const float bGridX = bankRect.x + 16.0f;
                 const float bGridY = bankRect.y + 40.0f;
@@ -11836,19 +12069,19 @@ struct AppContext {
                     worldState.bankSlots[static_cast<std::size_t>(selectedBankSlot)].has_value()) {
                     const auto& slot = *worldState.bankSlots[static_cast<std::size_t>(selectedBankSlot)];
                     auto it = itemCatalog.find(slot.itemId);
-                    const std::string itemName = (it != itemCatalog.end()) ? it->second.name : ("Item #" + std::to_string(slot.itemId));
+                    const std::string itemName = (it != itemCatalog.end()) ? it->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(slot.itemId)}}));
                     SDL_SetRenderDrawColor(renderer, 235, 242, 255, 255);
                     drawScaledDebugText(renderer, bankRect.x + 14.0f, bankRect.y + bankRect.h - 66.0f, 1.0f, itemName);
                     drawPanel(renderer, bankWithdrawRect, 40, 108, 72, 245);
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                    drawScaledDebugText(renderer, bankWithdrawRect.x + 28.0f, bankWithdrawRect.y + 12.0f, 1.0f, "Withdraw");
+                    drawScaledDebugText(renderer, bankWithdrawRect.x + 28.0f, bankWithdrawRect.y + 12.0f, 1.0f, tr("Withdraw"));
                 }
             }
 
             // Settings & Volume Panel
             if (settingsOpen) {
                 drawWindowPanel(renderer, setRect, 248);
-                drawModalHeader(renderer, setRect, std::string("Settings [O]  v") + MORGANA_CLIENT_VERSION + "-" + MORGANA_BUILD_SHA, setCloseRect);
+                drawModalHeader(renderer, setRect, std::string(tr("Settings [O]  v")) + MORGANA_CLIENT_VERSION + "-" + MORGANA_BUILD_SHA, setCloseRect);
 
                 const int bgmPct = audioEngine ? static_cast<int>(std::round(audioEngine->bgmVolume() * 100.0f)) : 0;
                 const int sfxPct = audioEngine ? static_cast<int>(std::round(audioEngine->sfxVolume() * 100.0f)) : 0;
@@ -11864,8 +12097,8 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
                     drawScaledDebugText(renderer, setRect.x + 289.0f, y + 6.0f, 1.0f, "+");
                 };
-                drawVolRow(setRect.y + 52.0f, "Music Volume", bgmPct);
-                drawVolRow(setRect.y + 88.0f, "SFX Volume", sfxPct);
+                drawVolRow(setRect.y + 52.0f, tr("Music Volume"), bgmPct);
+                drawVolRow(setRect.y + 88.0f, tr("SFX Volume"), sfxPct);
 
                 const SDL_FRect muteBtnR{setRect.x + 16.0f, setRect.y + 124.0f, 146.0f, 28.0f};
                 const SDL_FRect mmBtnR{setRect.x + 176.0f, setRect.y + 124.0f, 146.0f, 28.0f};
@@ -11891,15 +12124,15 @@ struct AppContext {
                     const SDL_FRect rowFocus{setRect.x + 10.0f, fy, setRect.w - 20.0f, 28.0f};
                     SDL_RenderRect(renderer, &rowFocus);
                 }
-                drawToggleBtn(muteBtnR, (audioEngine && audioEngine->isMuted()) ? "Audio: Muted" : "Audio: On", 2);
-                drawToggleBtn(mmBtnR, minimapVisible ? "Minimap: On" : "Minimap: Off", 3);
-                drawToggleBtn(nightBtnR, nightMode ? "Time: Night" : "Time: Day", 4);
-                drawToggleBtn(zoomBtnR, "Zoom: " + core::WorldZoom::label(zoomSetting == 0 ? core::WorldZoom::resolve(zoomSetting, sw, sh, density) : zoomSetting), 5);
-                drawToggleBtn(chatFadeBtnR, ephemeralChat ? "Chat: Fade" : "Chat: Always", 6);
-                drawToggleBtn(autoLootBtnR, autoLootEnabled ? "AutoLoot: On" : "AutoLoot: Off", 7);
-                drawToggleBtn(shakeBtnR, screenShakeEnabled ? "Shake: On" : "Shake: Off", 8);
-                drawToggleBtn(rumbleBtnR, rumbleEnabled ? "Rumble: On" : "Rumble: Off", 9);
-                drawToggleBtn(safeBtnR, tvSafeArea ? "SafeArea: On" : "SafeArea: Off", 10);
+                drawToggleBtn(muteBtnR, (audioEngine && audioEngine->isMuted()) ? tr("Audio: Muted") : tr("Audio: On"), 2);
+                drawToggleBtn(mmBtnR, minimapVisible ? tr("Minimap: On") : tr("Minimap: Off"), 3);
+                drawToggleBtn(nightBtnR, nightMode ? tr("Time: Night") : tr("Time: Day"), 4);
+                drawToggleBtn(zoomBtnR, trf("Zoom: {core}", {{"core", core::WorldZoom::label(zoomSetting == 0 ? core::WorldZoom::resolve(zoomSetting, sw, sh, density) : zoomSetting)}}), 5);
+                drawToggleBtn(chatFadeBtnR, ephemeralChat ? tr("Chat: Fade") : tr("Chat: Always"), 6);
+                drawToggleBtn(autoLootBtnR, autoLootEnabled ? tr("AutoLoot: On") : tr("AutoLoot: Off"), 7);
+                drawToggleBtn(shakeBtnR, screenShakeEnabled ? tr("Shake: On") : tr("Shake: Off"), 8);
+                drawToggleBtn(rumbleBtnR, rumbleEnabled ? tr("Rumble: On") : tr("Rumble: Off"), 9);
+                drawToggleBtn(safeBtnR, tvSafeArea ? tr("SafeArea: On") : tr("SafeArea: Off"), 10);
 
                 if (appearanceCatalog.has_value()) {
                     const SDL_FRect appBtnR{setRect.x + 176.0f, setRect.y + 260.0f, 146.0f, 28.0f};
@@ -11909,52 +12142,54 @@ struct AppContext {
                         SDL_RenderRect(renderer, &appBtnR);
                     }
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                    drawScaledDebugText(renderer, appBtnR.x + 14.0f, appBtnR.y + 8.0f, 1.0f, "Appearance [G]");
+                    drawScaledDebugText(renderer, appBtnR.x + 14.0f, appBtnR.y + 8.0f, 1.0f, tr("Appearance [G]"));
                 }
                 const SDL_FRect autoPotBtnR{setRect.x + 16.0f, setRect.y + 298.0f, 146.0f, 28.0f};
                 const std::string autoPotTxt = (autoPotionThresholdPercent > 0)
-                    ? ("AutoPot: " + std::to_string(autoPotionThresholdPercent) + "%")
-                    : "AutoPot: Off";
+                    ? (trf("AutoPot: {autoPotionThresholdPercent}%", {{"autoPotionThresholdPercent", std::to_string(autoPotionThresholdPercent)}}))
+                    : tr("AutoPot: Off");
                 drawToggleBtn(autoPotBtnR, autoPotTxt, 12);
                 const SDL_FRect cbBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 28.0f};
-                drawToggleBtn(cbBtnR, colorblindPalette ? "CB Mode: On" : "CB Mode: Off", 13);
+                drawToggleBtn(cbBtnR, colorblindPalette ? tr("CB Mode: On") : tr("CB Mode: Off"), 13);
                 const SDL_FRect camBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 146.0f, 28.0f};
-                drawToggleBtn(camBtnR, cameraTilt == 0 ? "Camera: Flat" : (cameraTilt == 1 ? "Camera: Tilted" : "Camera: Steep"), 14);
+                drawToggleBtn(camBtnR, cameraTilt == 0 ? tr("Camera: Flat") : (cameraTilt == 1 ? tr("Camera: Tilted") : tr("Camera: Steep")), 14);
                 const SDL_FRect crtBtnR{setRect.x + 176.0f, setRect.y + 336.0f, 146.0f, 28.0f};
-                drawToggleBtn(crtBtnR, crtOverlay ? "CRT: On" : "CRT: Off", 15);
+                drawToggleBtn(crtBtnR, crtOverlay ? tr("CRT: On") : tr("CRT: Off"), 15);
                 const SDL_FRect redMotionBtnR{setRect.x + 16.0f, setRect.y + 374.0f, 146.0f, 28.0f};
-                drawToggleBtn(redMotionBtnR, reducedMotion ? "RedMotion: On" : "RedMotion: Off", 16);
+                drawToggleBtn(redMotionBtnR, reducedMotion ? tr("RedMotion: On") : tr("RedMotion: Off"), 16);
                 const SDL_FRect hcBtnR{setRect.x + 176.0f, setRect.y + 374.0f, 146.0f, 28.0f};
-                drawToggleBtn(hcBtnR, highContrast ? "Contrast: High" : "Contrast: Std", 17);
+                drawToggleBtn(hcBtnR, highContrast ? tr("Contrast: High") : tr("Contrast: Std"), 17);
                 const SDL_FRect captionsBtnR{setRect.x + 16.0f, setRect.y + 412.0f, 146.0f, 28.0f};
-                drawToggleBtn(captionsBtnR, soundCaptions ? "Captions: On" : "Captions: Off", 18);
+                drawToggleBtn(captionsBtnR, soundCaptions ? tr("Captions: On") : tr("Captions: Off"), 18);
                 const SDL_FRect controlsBtnR{setRect.x + 176.0f, setRect.y + 412.0f, 146.0f, 28.0f};
-                drawToggleBtn(controlsBtnR, "Controls...", 19);
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 450.0f, 306.0f, 30.0f};
+                drawToggleBtn(controlsBtnR, tr("Controls..."), 19);
+                const SDL_FRect languageBtnR{setRect.x + 16.0f, setRect.y + 450.0f, 306.0f, 28.0f};
+                drawToggleBtn(languageBtnR, trf("Language: {language}", {{"language", currentLanguageName()}}), 20);
+                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 488.0f, 306.0f, 30.0f};
                 drawPanel(renderer, logoutBtnR, 128, 38, 46, 245);
-                if (gamepadActive && focusedSettingIdx == 20) {
+                if (gamepadActive && focusedSettingIdx == 21) {
                     SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
                     SDL_RenderRect(renderer, &logoutBtnR);
                 }
                 SDL_SetRenderDrawColor(renderer, 255, 232, 232, 255);
-                drawScaledDebugText(renderer, logoutBtnR.x + 124.0f, logoutBtnR.y + 9.0f, 1.0f, "Log Out");
+                drawScaledDebugText(renderer, logoutBtnR.x + 124.0f, logoutBtnR.y + 9.0f, 1.0f, tr("Log Out"));
             }
 
             // Controller Mapping Panel
             if (controlsOpen) {
                 drawWindowPanel(renderer, controlsRect, 248);
-                drawModalHeader(renderer, controlsRect, "Controller Mapping", controlsCloseRect);
+                drawModalHeader(renderer, controlsRect, tr("Controller Mapping"), controlsCloseRect);
                 const auto fam = effectiveGlyphFamily();
                 const char* padName = gamepad ? SDL_GetGamepadName(gamepad) : nullptr;
                 const std::string statusLine = padName
-                    ? (std::string("Controller: ") + padName)
-                    : "No controller connected (bindings still saved)";
+                    ? (std::string(tr("Controller: ")) + padName)
+                    : tr("No controller connected (bindings still saved)");
                 SDL_SetRenderDrawColor(renderer, 175, 200, 230, 255);
-                drawScaledDebugText(renderer, controlsRect.x + 16.0f, controlsRect.y + 46.0f, 1.0f, statusLine.substr(0, 62));
+                drawScaledDebugText(renderer, controlsRect.x + 16.0f, controlsRect.y + 46.0f, 1.0f, clipChars(statusLine, 62));
 
-                const char* glyphLabel = gamepadMapping.glyphOverride == 1 ? "Glyphs: Xbox"
-                    : gamepadMapping.glyphOverride == 2 ? "Glyphs: PS"
-                    : gamepadMapping.glyphOverride == 3 ? "Glyphs: Nintendo" : "Glyphs: Auto";
+                const std::string glyphLabel = gamepadMapping.glyphOverride == 1 ? tr("Glyphs: Xbox")
+                    : gamepadMapping.glyphOverride == 2 ? tr("Glyphs: PS")
+                    : gamepadMapping.glyphOverride == 3 ? tr("Glyphs: Nintendo") : tr("Glyphs: Auto");
                 const SDL_FRect glyphBtnR{controlsRect.x + 16.0f, controlsRect.y + 72.0f, 166.0f, 28.0f};
                 drawPanel(renderer, glyphBtnR, 34, 48, 74, 235);
                 if (gamepadActive && focusedControlRow == -3) {
@@ -11965,7 +12200,7 @@ struct AppContext {
                 drawScaledDebugText(renderer, glyphBtnR.x + 10.0f, glyphBtnR.y + 8.0f, 1.0f, glyphLabel);
 
                 SDL_SetRenderDrawColor(renderer, 215, 228, 248, 255);
-                drawScaledDebugText(renderer, controlsRect.x + 196.0f, controlsRect.y + 80.0f, 1.0f, "Deadzone");
+                drawScaledDebugText(renderer, controlsRect.x + 196.0f, controlsRect.y + 80.0f, 1.0f, tr("Deadzone"));
                 const SDL_FRect dzMinusR{controlsRect.x + 286.0f, controlsRect.y + 72.0f, 28.0f, 28.0f};
                 const SDL_FRect dzPlusR{controlsRect.x + 368.0f, controlsRect.y + 72.0f, 28.0f, 28.0f};
                 drawPanel(renderer, dzMinusR, 34, 48, 74, 235);
@@ -11989,7 +12224,7 @@ struct AppContext {
                     SDL_RenderRect(renderer, &resetBtnR);
                 }
                 SDL_SetRenderDrawColor(renderer, 255, 232, 232, 255);
-                drawScaledDebugText(renderer, resetBtnR.x + 14.0f, resetBtnR.y + 8.0f, 1.0f, "Reset Defaults");
+                drawScaledDebugText(renderer, resetBtnR.x + 14.0f, resetBtnR.y + 8.0f, 1.0f, tr("Reset Defaults"));
 
                 const float colW = (controlsRect.w - 44.0f) * 0.5f;
                 for (std::size_t i = 0; i < core::GamepadMapping::kActionCount; ++i) {
@@ -12009,7 +12244,7 @@ struct AppContext {
                         SDL_RenderRect(renderer, &bindBtnR);
                     }
                     const std::string btnText = isListening
-                        ? "Press btn..."
+                        ? tr("Press btn...")
                         : core::GamepadMapping::buttonLabel(gamepadMapping.buttonFor(act), fam);
                     SDL_SetRenderDrawColor(renderer, isListening ? 255 : 235, isListening ? 235 : 244, isListening ? 140 : 255, 255);
                     drawScaledDebugText(renderer, bindBtnR.x + 10.0f, bindBtnR.y + 9.0f, 1.0f, btnText);
@@ -12021,21 +12256,21 @@ struct AppContext {
                     controlsRect.x + 16.0f,
                     controlsRect.y + controlsRect.h - 24.0f,
                     1.0f,
-                    listeningAction.has_value() ? "Press any controller button/trigger (Esc to cancel)" : "Click an action or press South to rebind"
+                    listeningAction.has_value() ? tr("Press any controller button/trigger (Esc to cancel)") : tr("Click an action or press South to rebind")
                 );
             }
 
             // Appearance Customizer Panel
             if (appearanceOpen && appearanceCatalog.has_value()) {
                 drawWindowPanel(renderer, appRect, 248);
-                drawModalHeader(renderer, appRect, "Appearance [G]", appCloseRect);
+                drawModalHeader(renderer, appRect, tr("Appearance [G]"), appCloseRect);
 
-                static const char* kAppLabels[8] = {"Skin", "Hair", "Hair Col", "Shirt", "Shirt Col", "Pants", "Pants Col", "Eyes"};
+                static const char* kAppLabels[8] = {N_("Skin"), N_("Hair"), N_("Hair Col"), N_("Shirt"), N_("Shirt Col"), N_("Pants"), N_("Pants Col"), N_("Eyes")};
                 for (int row = 0; row < 8; ++row) {
                     const float ry = appRect.y + 46.0f + static_cast<float>(row) * 32.0f;
                     const bool appFoc = gamepadActive && (focusedAppearanceRow == row);
                     SDL_SetRenderDrawColor(renderer, appFoc ? 250 : 215, appFoc ? 215 : 228, appFoc ? 110 : 248, 255);
-                    drawScaledDebugText(renderer, appRect.x + 16.0f, ry + 6.0f, 1.0f, kAppLabels[row]);
+                    drawScaledDebugText(renderer, appRect.x + 16.0f, ry + 6.0f, 1.0f, tr(kAppLabels[row]));
                     drawPanel(renderer, SDL_FRect{appRect.x + 132.0f, ry, 28.0f, 24.0f}, appFoc ? 52 : 34, appFoc ? 68 : 48, appFoc ? 104 : 74, 235);
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
                     drawScaledDebugText(renderer, appRect.x + 142.0f, ry + 6.0f, 1.0f, "<");
@@ -12062,24 +12297,24 @@ struct AppContext {
                     SDL_RenderRect(renderer, &randB);
                 }
                 SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                drawScaledDebugText(renderer, randB.x + 28.0f, randB.y + 9.0f, 1.0f, "Randomize");
+                drawScaledDebugText(renderer, randB.x + 28.0f, randB.y + 9.0f, 1.0f, tr("Randomize"));
                 drawPanel(renderer, saveB, 40, 108, 72, 245);
                 if (gamepadActive && focusedAppearanceRow == 9) {
                     SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
                     SDL_RenderRect(renderer, &saveB);
                 }
                 SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                drawScaledDebugText(renderer, saveB.x + 48.0f, saveB.y + 9.0f, 1.0f, "Done");
+                drawScaledDebugText(renderer, saveB.x + 48.0f, saveB.y + 9.0f, 1.0f, tr("Done"));
             }
 
             // World Map Window
             if (worldMapOpen) {
                 drawWindowPanel(renderer, wMapRect, 248);
-                drawModalHeader(renderer, wMapRect, "World Map [M]", wMapCloseRect);
+                drawModalHeader(renderer, wMapRect, tr("World Map [M]"), wMapCloseRect);
 
                 if (worldState.worldMapOverview.empty()) {
                     SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                    drawScaledDebugText(renderer, wMapRect.x + 16.0f, wMapRect.y + 48.0f, 1.0f, "No world map layout available.");
+                    drawScaledDebugText(renderer, wMapRect.x + 16.0f, wMapRect.y + 48.0f, 1.0f, tr("No world map layout available."));
                 } else {
                     int minX = worldState.worldMapOverview[0].gridX, maxX = minX;
                     int minY = worldState.worldMapOverview[0].gridY, maxY = minY;
@@ -12104,10 +12339,10 @@ struct AppContext {
                         const bool isExp = isCur || worldState.exploredMapIds.contains(oe.mapId);
                         drawPanel(renderer, cellR, isCur ? 38 : (isExp ? 28 : 18), isCur ? 96 : (isExp ? 62 : 22), isCur ? 132 : (isExp ? 86 : 32), 240);
                         SDL_SetRenderDrawColor(renderer, isCur ? 255 : (isExp ? 220 : 120), isCur ? 245 : (isExp ? 235 : 135), isCur ? 150 : 245, 255);
-                        drawScaledDebugText(renderer, cx + 6.0f, cy + 6.0f, 1.0f, oe.name.substr(0, 14));
+                        drawScaledDebugText(renderer, cx + 6.0f, cy + 6.0f, 1.0f, clipChars(oe.name, 14));
                         if (oe.minLevel > 0 || oe.maxLevel > 0) {
                             SDL_SetRenderDrawColor(renderer, 175, 200, 230, 255);
-                            drawScaledDebugText(renderer, cx + 6.0f, cy + 24.0f, 1.0f, "Lv." + std::to_string(oe.minLevel) + "-" + std::to_string(oe.maxLevel));
+                            drawScaledDebugText(renderer, cx + 6.0f, cy + 24.0f, 1.0f, trf("Lv.{minLevel}-{maxLevel}", {{"minLevel", std::to_string(oe.minLevel)}, {"maxLevel", std::to_string(oe.maxLevel)}}));
                         }
                     }
                 }
@@ -12115,7 +12350,7 @@ struct AppContext {
                     const auto& qg = worldState.questGuides.front();
                     SDL_SetRenderDrawColor(renderer, 250, 220, 110, 255);
                     drawScaledDebugText(renderer, wMapRect.x + 16.0f, wMapRect.y + wMapRect.h - 32.0f, 1.0f,
-                                        "Quest Guide: " + qg.targetMapName + (qg.viaMapName.empty() ? "" : (" (via " + qg.viaMapName + ")")));
+                                        trf("Quest Guide: {targetMapName}{qg}", {{"targetMapName", qg.targetMapName}, {"qg", (qg.viaMapName.empty() ? "" : (tr(" (via ") + qg.viaMapName + ")"))}}));
                 }
             }
 
@@ -12192,7 +12427,7 @@ struct AppContext {
                         const float textX = pBox.x + pBox.w + 6.0f;
                         const float innerW = cardR.x + cardR.w - 8.0f - textX;
                         std::string mName = (row.leader ? "* " : "") + row.name;
-                        while (mName.size() > 3 && measureUiText(mName) > innerW) mName.pop_back();
+                        while (mName.size() > 3 && measureUiText(mName) > innerW) i18n::utf8::popBack(mName);
                         if (!row.here) SDL_SetRenderDrawColor(renderer, 150, 160, 180, 255);
                         else SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
                         drawScaledDebugText(renderer, textX, cardR.y + 6.0f, 1.0f, mName);
@@ -12221,7 +12456,7 @@ struct AppContext {
                         drawPartyHeadPortrait(pBox, row.spriteId);
                         const float textX = pBox.x + pBox.w + 5.0f;
                         std::string mName = (row.leader ? "* " : "") + row.name;
-                        while (mName.size() > 3 && measureUiText(mName) > (rowR.x + rowR.w - 6.0f - textX)) mName.pop_back();
+                        while (mName.size() > 3 && measureUiText(mName) > (rowR.x + rowR.w - 6.0f - textX)) i18n::utf8::popBack(mName);
                         if (!row.here) SDL_SetRenderDrawColor(renderer, 150, 160, 180, 255);
                         else SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255); // the party colour of names over heads
                         drawScaledDebugText(renderer, textX, rowR.y + 3.0f, 1.0f, mName);
@@ -12242,13 +12477,13 @@ struct AppContext {
                     SDL_SetRenderDrawColor(renderer, 160, 215, 255, 255);
                     const bool shareXp = worldState.party.has_value() ? worldState.party->shareXp : true;
                     drawScaledDebugText(renderer, pHudR.x + 10.0f, pHudR.y + 7.0f, 1.0f,
-                                        std::string("Party ") + (worldState.party.has_value() ? (shareXp ? "(XP Share)" : "(Solo XP)") : ""));
+                                        std::string(tr("Party ")) + (worldState.party.has_value() ? (shareXp ? tr("(XP Share)") : tr("(Solo XP)")) : ""));
                     for (int i = 0; i < mCount; ++i) {
                         const auto& row = partyRowsNow[static_cast<std::size_t>(i)];
                         const float ry = pHudR.y + 24.0f + static_cast<float>(i) * 26.0f;
                         const SDL_FRect pBox{pHudR.x + 8.0f, ry, 20.0f, 20.0f};
                         drawPartyHeadPortrait(pBox, row.spriteId);
-                        std::string mName = row.name.substr(0, 11);
+                        std::string mName = clipChars(row.name, 11);
                         if (row.leader) mName = "(L) " + mName;
                         SDL_SetRenderDrawColor(renderer, row.here ? 103 : 150, row.here ? 232 : 160, row.here ? 249 : 180, 255);
                         drawScaledDebugText(renderer, pBox.x + pBox.w + 6.0f, ry + 4.0f, 1.0f, mName);
@@ -12271,16 +12506,16 @@ struct AppContext {
                 }
                 const int liveHumans = worldState.party.has_value() ? std::max(1, static_cast<int>(worldState.party->memberCharacterIds.size())) : 1;
                 const int totalSlots = std::min(3, liveHumans + liveComps);
-                std::string socTitle = "Party & Social [L]";
-                if (liveHumans > 1 || liveComps > 0) socTitle += "  (Slots " + std::to_string(totalSlots) + "/3)";
+                std::string socTitle = tr("Party & Social [L]");
+                if (liveHumans > 1 || liveComps > 0) socTitle += trf("  (Slots {totalSlots}/3)", {{"totalSlots", std::to_string(totalSlots)}});
                 drawModalHeader(renderer, socialRect, socTitle, socialCloseRect);
 
                 int unreadMail = 0;
                 for (const auto& mm : worldState.mailInbox) {
                     if (!mm.read) ++unreadMail;
                 }
-                const std::string mailTabLabel = unreadMail > 0 ? ("Mail (" + std::to_string(unreadMail) + ")") : "Mail";
-                const std::string tabLabels[4] = {"Party", "Guild", "Friends", mailTabLabel};
+                const std::string mailTabLabel = unreadMail > 0 ? (trf("Mail ({unreadMail})", {{"unreadMail", std::to_string(unreadMail)}})) : tr("Mail");
+                const std::string tabLabels[4] = {tr("Party"), tr("Guild"), tr("Friends"), mailTabLabel};
                 const float tabW = (socialRect.w - 32.0f - 18.0f) / 4.0f;
                 for (int t = 0; t < 4; ++t) {
                     const SDL_FRect tabR{socialRect.x + 16.0f + static_cast<float>(t) * (tabW + 6.0f), socialRect.y + 40.0f, tabW, 26.0f};
@@ -12296,24 +12531,24 @@ struct AppContext {
                 if (socialTab == 0) {
                     if (!worldState.party.has_value()) {
                         SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, "Not in a party.");
+                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, tr("Not in a party."));
                         if (!targetName.empty()) {
                             SDL_SetRenderDrawColor(renderer, 150, 225, 180, 255);
-                            drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 108.0f, 1.0f, "Selected target: " + targetName);
+                            drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 108.0f, 1.0f, trf("Selected target: {targetName}", {{"targetName", targetName}}));
                         }
                     } else {
                         const auto& pty = *worldState.party;
                         SDL_SetRenderDrawColor(renderer, 215, 232, 255, 255);
                         drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 80.0f, 1.0f,
-                                            std::string("Members (") + std::to_string(pty.memberCharacterIds.size()) + ") | XP Share: " + (pty.shareXp ? "ON" : "OFF"));
+                                            trf("Members ({memberCharacterIds}) | XP Share: {pty}", {{"memberCharacterIds", std::to_string(pty.memberCharacterIds.size())}, {"pty", (pty.shareXp ? "ON" : "OFF")}}));
                         const int mCount = std::min(6, static_cast<int>(pty.memberCharacterIds.size()));
                         for (int i = 0; i < mCount; ++i) {
                             const std::string& cid = pty.memberCharacterIds[static_cast<std::size_t>(i)];
                             std::string mLine = cid;
                             if (auto pit = worldState.players.find(cid); pit != worldState.players.end()) {
-                                mLine = pit->second.name + " (Lv." + std::to_string(pit->second.level) + " HP " + std::to_string(pit->second.hp) + "/" + std::to_string(pit->second.maxHp) + ")";
+                                mLine = trf("{second} (Lv.{second2} HP {hp}/{maxHp})", {{"second", pit->second.name}, {"second2", std::to_string(pit->second.level)}, {"hp", std::to_string(pit->second.hp)}, {"maxHp", std::to_string(pit->second.maxHp)}});
                             }
-                            if (cid == pty.leaderCharacterId) mLine += " [Leader]";
+                            if (cid == pty.leaderCharacterId) mLine += tr(" [Leader]");
                             SDL_SetRenderDrawColor(renderer, 228, 240, 255, 255);
                             drawScaledDebugText(renderer, socialRect.x + 20.0f, socialRect.y + 106.0f + static_cast<float>(i) * 24.0f, 1.0f, mLine);
                         }
@@ -12333,14 +12568,14 @@ struct AppContext {
                         SDL_RenderRect(renderer, pBtns[pf]);
                     }
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-                    drawScaledDebugText(renderer, xpBtn.x + 14.0f, xpBtn.y + 8.0f, 1.0f, "XP Share");
-                    drawScaledDebugText(renderer, invBtn.x + 12.0f, invBtn.y + 8.0f, 1.0f, "Invite Tgt");
-                    drawScaledDebugText(renderer, accBtn.x + 20.0f, accBtn.y + 8.0f, 1.0f, "Accept");
-                    drawScaledDebugText(renderer, lveBtn.x + 18.0f, lveBtn.y + 8.0f, 1.0f, "Leave");
+                    drawScaledDebugText(renderer, xpBtn.x + 14.0f, xpBtn.y + 8.0f, 1.0f, tr("XP Share"));
+                    drawScaledDebugText(renderer, invBtn.x + 12.0f, invBtn.y + 8.0f, 1.0f, tr("Invite Tgt"));
+                    drawScaledDebugText(renderer, accBtn.x + 20.0f, accBtn.y + 8.0f, 1.0f, tr("Accept"));
+                    drawScaledDebugText(renderer, lveBtn.x + 18.0f, lveBtn.y + 8.0f, 1.0f, tr("Leave"));
                 } else if (socialTab == 1) {
                     if (!worldState.guild.has_value()) {
                         SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, "Not in a guild.");
+                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, tr("Not in a guild."));
                     } else {
                         const auto& g = *worldState.guild;
                         SDL_SetRenderDrawColor(renderer, 250, 220, 115, 255);
@@ -12348,14 +12583,14 @@ struct AppContext {
                                             g.name + (g.tag.empty() ? "" : (" [" + g.tag + "]")));
                         if (!g.motd.empty()) {
                             SDL_SetRenderDrawColor(renderer, 185, 205, 232, 255);
-                            drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 102.0f, 1.0f, "MOTD: " + g.motd.substr(0, 48));
+                            drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 102.0f, 1.0f, trf("MOTD: {motd}", {{"motd", clipChars(g.motd, 48)}}));
                         }
                         const int rCount = std::min(6, static_cast<int>(worldState.guildRoster.size()));
                         for (int i = 0; i < rCount; ++i) {
                             const auto& gm = worldState.guildRoster[static_cast<std::size_t>(i)];
                             SDL_SetRenderDrawColor(renderer, gm.online ? 155 : 135, gm.online ? 235 : 145, gm.online ? 175 : 165, 255);
                             drawScaledDebugText(renderer, socialRect.x + 20.0f, socialRect.y + 128.0f + static_cast<float>(i) * 22.0f, 1.0f,
-                                                gm.name + " [" + gm.rank + "] Lv." + std::to_string(gm.level) + (gm.online ? " (On)" : ""));
+                                                trf("{gm} [{rank}] Lv.{gm2}{gm3}", {{"gm", gm.name}, {"rank", gm.rank}, {"gm2", std::to_string(gm.level)}, {"gm3", (gm.online ? tr(" (On)") : "")}}));
                         }
                     }
                     const SDL_FRect refBtn{socialRect.x + 16.0f, btnY, 102.0f, 28.0f};
@@ -12371,13 +12606,13 @@ struct AppContext {
                         SDL_RenderRect(renderer, gBtns[gf]);
                     }
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-                    drawScaledDebugText(renderer, refBtn.x + 20.0f, refBtn.y + 8.0f, 1.0f, "Refresh");
-                    drawScaledDebugText(renderer, accBtn.x + 24.0f, accBtn.y + 8.0f, 1.0f, "Accept");
-                    drawScaledDebugText(renderer, lveBtn.x + 20.0f, lveBtn.y + 8.0f, 1.0f, "Leave");
+                    drawScaledDebugText(renderer, refBtn.x + 20.0f, refBtn.y + 8.0f, 1.0f, tr("Refresh"));
+                    drawScaledDebugText(renderer, accBtn.x + 24.0f, accBtn.y + 8.0f, 1.0f, tr("Accept"));
+                    drawScaledDebugText(renderer, lveBtn.x + 20.0f, lveBtn.y + 8.0f, 1.0f, tr("Leave"));
                 } else if (socialTab == 2) {
                     if (worldState.friends.empty()) {
                         SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, "Friends list is empty.");
+                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, tr("Friends list is empty."));
                     } else {
                         const int fCount = std::min(6, static_cast<int>(worldState.friends.size()));
                         for (int i = 0; i < fCount; ++i) {
@@ -12385,7 +12620,7 @@ struct AppContext {
                             const float ry = socialRect.y + 78.0f + static_cast<float>(i) * 26.0f;
                             SDL_SetRenderDrawColor(renderer, fe.online ? 155 : 145, fe.online ? 235 : 155, fe.online ? 175 : 175, 255);
                             drawScaledDebugText(renderer, socialRect.x + 18.0f, ry + 4.0f, 1.0f,
-                                                fe.name + (fe.online ? (" Lv." + std::to_string(fe.level) + " (Online)") : " (Offline)"));
+                                                fe.name + (fe.online ? (trf(" Lv.{fe} (Online)", {{"fe", std::to_string(fe.level)}})) : tr(" (Offline)")));
                             const SDL_FRect remBtn{socialRect.x + socialRect.w - 46.0f, ry, 28.0f, 22.0f};
                             drawPanel(renderer, remBtn, 108, 44, 52, 235);
                             if (gamepadActive && focusedSocialItem == i) {
@@ -12398,7 +12633,7 @@ struct AppContext {
                     }
                     SDL_SetRenderDrawColor(renderer, 145, 165, 198, 255);
                     drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + socialRect.h - 68.0f, 1.0f,
-                                        "Ignored players: " + std::to_string(worldState.ignoredNames.size()));
+                                        trf("Ignored players: {ignoredNames}", {{"ignoredNames", std::to_string(worldState.ignoredNames.size())}}));
                     const SDL_FRect addBtn{socialRect.x + 16.0f, btnY, 120.0f, 28.0f};
                     const SDL_FRect ignBtn{socialRect.x + 142.0f, btnY, 128.0f, 28.0f};
                     const SDL_FRect refBtn{socialRect.x + socialRect.w - 102.0f, btnY, 86.0f, 28.0f};
@@ -12414,13 +12649,13 @@ struct AppContext {
                         }
                     }
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-                    drawScaledDebugText(renderer, addBtn.x + 14.0f, addBtn.y + 8.0f, 1.0f, "Add Target");
-                    drawScaledDebugText(renderer, ignBtn.x + 10.0f, ignBtn.y + 8.0f, 1.0f, "Ignore Tgt");
-                    drawScaledDebugText(renderer, refBtn.x + 14.0f, refBtn.y + 8.0f, 1.0f, "Refresh");
+                    drawScaledDebugText(renderer, addBtn.x + 14.0f, addBtn.y + 8.0f, 1.0f, tr("Add Target"));
+                    drawScaledDebugText(renderer, ignBtn.x + 10.0f, ignBtn.y + 8.0f, 1.0f, tr("Ignore Tgt"));
+                    drawScaledDebugText(renderer, refBtn.x + 14.0f, refBtn.y + 8.0f, 1.0f, tr("Refresh"));
                 } else if (socialTab == 3) {
                     if (worldState.mailInbox.empty()) {
                         SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, "Mailbox is empty.");
+                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, tr("Mailbox is empty."));
                     } else {
                         const int mCount = std::min(5, static_cast<int>(worldState.mailInbox.size()));
                         for (int i = 0; i < mCount; ++i) {
@@ -12433,9 +12668,9 @@ struct AppContext {
                                 SDL_RenderRect(renderer, &rowR);
                             }
                             SDL_SetRenderDrawColor(renderer, mm.read ? 185 : 255, mm.read ? 200 : 230, mm.read ? 225 : 140, 255);
-                            const std::string tag = mm.attachedItem.has_value() && !mm.claimed ? " [Item]" : "";
+                            const std::string tag = mm.attachedItem.has_value() && !mm.claimed ? tr(" [Item]") : "";
                             drawScaledDebugText(renderer, rowR.x + 8.0f, rowR.y + 6.0f, 1.0f,
-                                                (mm.read ? "" : "* ") + mm.senderName + ": " + mm.subject.substr(0, 24) + tag);
+                                                (mm.read ? "" : "* ") + mm.senderName + ": " + clipChars(mm.subject, 24) + tag);
                         }
                         if (selectedMailIdx >= 0 && selectedMailIdx < static_cast<int>(worldState.mailInbox.size())) {
                             const auto& mm = worldState.mailInbox[static_cast<std::size_t>(selectedMailIdx)];
@@ -12446,10 +12681,10 @@ struct AppContext {
                             }
                             if (mm.attachedItem.has_value()) {
                                 auto iit = itemCatalog.find(mm.attachedItem->itemId);
-                                const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(mm.attachedItem->itemId));
+                                const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(mm.attachedItem->itemId)}}));
                                 SDL_SetRenderDrawColor(renderer, 250, 220, 120, 255);
                                 drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 266.0f, 1.0f,
-                                                    "Attachment: " + iname + " x" + std::to_string(mm.attachedItem->amount) + (mm.claimed ? " (Claimed)" : ""));
+                                                    trf("Attachment: {iname} x{attachedItem}{mm}", {{"iname", iname}, {"attachedItem", std::to_string(mm.attachedItem->amount)}, {"mm", (mm.claimed ? tr(" (Claimed)") : "")}}));
                             }
                         }
                     }
@@ -12468,9 +12703,9 @@ struct AppContext {
                         }
                     }
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-                    drawScaledDebugText(renderer, refBtn.x + 14.0f, refBtn.y + 8.0f, 1.0f, "Refresh");
-                    drawScaledDebugText(renderer, clmBtn.x + 28.0f, clmBtn.y + 8.0f, 1.0f, "Claim");
-                    drawScaledDebugText(renderer, delBtn.x + 18.0f, delBtn.y + 8.0f, 1.0f, "Delete");
+                    drawScaledDebugText(renderer, refBtn.x + 14.0f, refBtn.y + 8.0f, 1.0f, tr("Refresh"));
+                    drawScaledDebugText(renderer, clmBtn.x + 28.0f, clmBtn.y + 8.0f, 1.0f, tr("Claim"));
+                    drawScaledDebugText(renderer, delBtn.x + 18.0f, delBtn.y + 8.0f, 1.0f, tr("Delete"));
                 }
             }
 
@@ -12487,7 +12722,7 @@ struct AppContext {
 
                 drawPanel(renderer, tradeRect, 14, 18, 30, 245);
                 SDL_SetRenderDrawColor(renderer, 240, 225, 140, 255);
-                drawScaledDebugText(renderer, tradeRect.x + 16.0f, tradeRect.y + 14.0f, 1.0f, "Player Trade");
+                drawScaledDebugText(renderer, tradeRect.x + 16.0f, tradeRect.y + 14.0f, 1.0f, tr("Player Trade"));
 
                 const float halfW = (tradeRect.w - 44.0f) * 0.5f;
                 const SDL_FRect myBox{tradeRect.x + 16.0f, tradeRect.y + 42.0f, halfW, 214.0f};
@@ -12495,19 +12730,19 @@ struct AppContext {
                 drawPanel(renderer, myBox, 20, 26, 42, 235);
                 drawPanel(renderer, thBox, 20, 26, 42, 235);
                 SDL_SetRenderDrawColor(renderer, 165, 235, 185, 255);
-                drawScaledDebugText(renderer, myBox.x + 8.0f, myBox.y + 8.0f, 1.0f, std::string("Your Offer") + (myConf ? " [OK]" : (myLocked ? " [Lock]" : "")));
+                drawScaledDebugText(renderer, myBox.x + 8.0f, myBox.y + 8.0f, 1.0f, std::string(tr("Your Offer")) + (myConf ? tr(" [OK]") : (myLocked ? tr(" [Lock]") : "")));
                 SDL_SetRenderDrawColor(renderer, 175, 215, 250, 255);
-                drawScaledDebugText(renderer, thBox.x + 8.0f, thBox.y + 8.0f, 1.0f, std::string("Partner") + (theirConf ? " [OK]" : (theirLocked ? " [Lock]" : "")));
+                drawScaledDebugText(renderer, thBox.x + 8.0f, thBox.y + 8.0f, 1.0f, std::string(tr("Partner")) + (theirConf ? tr(" [OK]") : (theirLocked ? tr(" [Lock]") : "")));
 
                 auto drawOfferList = [&](const SDL_FRect& box, const std::vector<protocol::InventorySlot>& items) {
                     const int cnt = std::min(6, static_cast<int>(items.size()));
                     for (int i = 0; i < cnt; ++i) {
                         const auto& st = items[static_cast<std::size_t>(i)];
                         auto iit = itemCatalog.find(st.itemId);
-                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(st.itemId));
+                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(st.itemId)}}));
                         SDL_SetRenderDrawColor(renderer, 232, 240, 255, 255);
                         drawScaledDebugText(renderer, box.x + 10.0f, box.y + 32.0f + static_cast<float>(i) * 28.0f, 1.0f,
-                                            iname.substr(0, 16) + " x" + std::to_string(st.amount));
+                                            clipChars(iname, 16) + " x" + std::to_string(st.amount));
                     }
                 };
                 drawOfferList(myBox, myOffer);
@@ -12529,28 +12764,28 @@ struct AppContext {
                     SDL_RenderRect(renderer, tBtns[tf]);
                 }
                 SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255);
-                drawScaledDebugText(renderer, addBtn.x + 14.0f, addBtn.y + 8.0f, 1.0f, "Add Slot");
-                drawScaledDebugText(renderer, lockBtn.x + 24.0f, lockBtn.y + 8.0f, 1.0f, "Lock");
-                drawScaledDebugText(renderer, confBtn.x + 18.0f, confBtn.y + 8.0f, 1.0f, "Confirm");
-                drawScaledDebugText(renderer, cancBtn.x + 14.0f, cancBtn.y + 8.0f, 1.0f, "Cancel");
+                drawScaledDebugText(renderer, addBtn.x + 14.0f, addBtn.y + 8.0f, 1.0f, tr("Add Slot"));
+                drawScaledDebugText(renderer, lockBtn.x + 24.0f, lockBtn.y + 8.0f, 1.0f, tr("Lock"));
+                drawScaledDebugText(renderer, confBtn.x + 18.0f, confBtn.y + 8.0f, 1.0f, tr("Confirm"));
+                drawScaledDebugText(renderer, cancBtn.x + 14.0f, cancBtn.y + 8.0f, 1.0f, tr("Cancel"));
             }
 
             // Player Stall Window
             if (worldState.activeStall.has_value()) {
                 const auto& st = *worldState.activeStall;
                 drawWindowPanel(renderer, stallRect, 248);
-                drawModalHeader(renderer, stallRect, (st.title.empty() ? (st.ownerName + "'s Stall") : st.title) + (st.open ? "" : " (Closed)"), stallCloseRect);
+                drawModalHeader(renderer, stallRect, (st.title.empty() ? (trf("{ownerName}'s Stall", {{"ownerName", st.ownerName}})) : st.title) + (st.open ? "" : tr(" (Closed)")), stallCloseRect);
 
                 const int gCount = std::min(6, static_cast<int>(st.goods.size()));
                 if (gCount == 0) {
                     SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                    drawScaledDebugText(renderer, stallRect.x + 16.0f, stallRect.y + 56.0f, 1.0f, "No goods listed.");
+                    drawScaledDebugText(renderer, stallRect.x + 16.0f, stallRect.y + 56.0f, 1.0f, tr("No goods listed."));
                 } else {
                     for (int i = 0; i < gCount; ++i) {
                         const auto& g = st.goods[static_cast<std::size_t>(i)];
                         const float ry = stallRect.y + 48.0f + static_cast<float>(i) * 36.0f;
                         auto iit = itemCatalog.find(g.itemId);
-                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(g.itemId));
+                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(g.itemId)}}));
                         if (iit != itemCatalog.end()) {
                             if (SDL_Texture* iconTex = assets->getIcon(iit->second.iconId)) {
                                 SDL_FRect dst{stallRect.x + 16.0f, ry + 2.0f, 28.0f, 28.0f};
@@ -12570,7 +12805,7 @@ struct AppContext {
                             SDL_RenderRect(renderer, &sr);
                         }
                         SDL_SetRenderDrawColor(renderer, 245, 255, 245, 255);
-                        drawScaledDebugText(renderer, actBtn.x + 16.0f, actBtn.y + 8.0f, 1.0f, st.own ? "Rem" : "Buy");
+                        drawScaledDebugText(renderer, actBtn.x + 16.0f, actBtn.y + 8.0f, 1.0f, st.own ? tr("Rem") : tr("Buy"));
                     }
                 }
                 if (st.own) {
@@ -12581,27 +12816,27 @@ struct AppContext {
                         SDL_RenderRect(renderer, &toggleBtn);
                     }
                     SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255);
-                    drawScaledDebugText(renderer, toggleBtn.x + 14.0f, toggleBtn.y + 8.0f, 1.0f, st.open ? "Close Stall" : "Open Stall");
+                    drawScaledDebugText(renderer, toggleBtn.x + 14.0f, toggleBtn.y + 8.0f, 1.0f, st.open ? tr("Close Stall") : tr("Open Stall"));
                 }
             }
 
             // Player Market Window [B]
             if (marketOpen) {
                 drawWindowPanel(renderer, marketRect, 248);
-                drawModalHeader(renderer, marketRect, "Player Market [B]", marketCloseRect);
+                drawModalHeader(renderer, marketRect, tr("Player Market [B]"), marketCloseRect);
                 drawPanel(renderer, marketRefreshRect, 36, 56, 86, 235);
                 if (gamepadActive && focusedMarketRow < 0) {
                     SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
                     SDL_RenderRect(renderer, &marketRefreshRect);
                 }
                 SDL_SetRenderDrawColor(renderer, 225, 240, 255, 255);
-                drawScaledDebugText(renderer, marketRefreshRect.x + 10.0f, marketRefreshRect.y + 8.0f, 1.0f, "Refresh");
+                drawScaledDebugText(renderer, marketRefreshRect.x + 10.0f, marketRefreshRect.y + 8.0f, 1.0f, tr("Refresh"));
 
                 const int total = static_cast<int>(worldState.marketListings.size());
                 const int pageSize = 6;
                 if (total == 0) {
                     SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                    drawScaledDebugText(renderer, marketRect.x + 16.0f, marketRect.y + 56.0f, 1.0f, "No active market listings.");
+                    drawScaledDebugText(renderer, marketRect.x + 16.0f, marketRect.y + 56.0f, 1.0f, tr("No active market listings."));
                 } else {
                     for (int row = 0; row < pageSize; ++row) {
                         const int idx = marketScrollOffset + row;
@@ -12614,7 +12849,7 @@ struct AppContext {
                             SDL_RenderRect(renderer, &mr);
                         }
                         auto iit = itemCatalog.find(ml.item.itemId);
-                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(ml.item.itemId));
+                        const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(ml.item.itemId)}}));
                         if (iit != itemCatalog.end()) {
                             if (SDL_Texture* iconTex = assets->getIcon(iit->second.iconId)) {
                                 SDL_FRect dst{marketRect.x + 16.0f, ry + 4.0f, 30.0f, 30.0f};
@@ -12632,17 +12867,17 @@ struct AppContext {
                         const SDL_FRect actBtn{marketRect.x + marketRect.w - 82.0f, ry + 6.0f, 66.0f, 28.0f};
                         drawPanel(renderer, actBtn, isMine ? 112 : 40, isMine ? 46 : 108, isMine ? 52 : 72, 245);
                         SDL_SetRenderDrawColor(renderer, 245, 255, 245, 255);
-                        drawScaledDebugText(renderer, actBtn.x + 14.0f, actBtn.y + 8.0f, 1.0f, isMine ? "Cancel" : "Buy");
+                        drawScaledDebugText(renderer, actBtn.x + 14.0f, actBtn.y + 8.0f, 1.0f, isMine ? tr("Cancel") : tr("Buy"));
                     }
                     if (marketScrollOffset > 0) {
                         drawPanel(renderer, marketPrevRect, 34, 48, 74, 235);
                         SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                        drawScaledDebugText(renderer, marketPrevRect.x + 18.0f, marketPrevRect.y + 9.0f, 1.0f, "Prev");
+                        drawScaledDebugText(renderer, marketPrevRect.x + 18.0f, marketPrevRect.y + 9.0f, 1.0f, tr("Prev"));
                     }
                     if (marketScrollOffset + pageSize < total) {
                         drawPanel(renderer, marketNextRect, 34, 48, 74, 235);
                         SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                        drawScaledDebugText(renderer, marketNextRect.x + 18.0f, marketNextRect.y + 9.0f, 1.0f, "Next");
+                        drawScaledDebugText(renderer, marketNextRect.x + 18.0f, marketNextRect.y + 9.0f, 1.0f, tr("Next"));
                     }
                 }
             }
@@ -12650,10 +12885,10 @@ struct AppContext {
             // Guild Bank Vault Window
             if (guildBankOpen) {
                 drawWindowPanel(renderer, bankRect, 248);
-                drawModalHeader(renderer, bankRect, "Guild Vault", bankCloseRect);
+                drawModalHeader(renderer, bankRect, tr("Guild Vault"), bankCloseRect);
                 drawPanel(renderer, bankBagRect, 36, 56, 86, 235);
                 SDL_SetRenderDrawColor(renderer, 225, 240, 255, 255);
-                drawScaledDebugText(renderer, bankBagRect.x + 12.0f, bankBagRect.y + 8.0f, 1.0f, "Bag");
+                drawScaledDebugText(renderer, bankBagRect.x + 12.0f, bankBagRect.y + 8.0f, 1.0f, tr("Bag"));
 
                 const float gridX = bankRect.x + 16.0f;
                 const float gridY = bankRect.y + 40.0f;
@@ -12687,12 +12922,12 @@ struct AppContext {
                     worldState.guild->bankSlots[static_cast<std::size_t>(selectedGuildBankSlot)].has_value()) {
                     drawPanel(renderer, bankWithdrawRect, 40, 108, 72, 245);
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                    drawScaledDebugText(renderer, bankWithdrawRect.x + 24.0f, bankWithdrawRect.y + 12.0f, 1.0f, "Withdraw");
+                    drawScaledDebugText(renderer, bankWithdrawRect.x + 24.0f, bankWithdrawRect.y + 12.0f, 1.0f, tr("Withdraw"));
                 }
                 const SDL_FRect upgBtn{bankRect.x + bankRect.w - 118.0f, bankRect.y + bankRect.h - 42.0f, 104.0f, 32.0f};
                 drawPanel(renderer, upgBtn, 48, 66, 112, 245);
                 SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-                drawScaledDebugText(renderer, upgBtn.x + 18.0f, upgBtn.y + 12.0f, 1.0f, "Upgrade");
+                drawScaledDebugText(renderer, upgBtn.x + 18.0f, upgBtn.y + 12.0f, 1.0f, tr("Upgrade"));
             }
 
             // Picture Overlay (s_show_picture)
@@ -12729,16 +12964,16 @@ struct AppContext {
                 const auto& rep = *worldState.offlineTrainingReport;
                 drawPanel(renderer, trainRepRect, 14, 18, 30, 245);
                 SDL_SetRenderDrawColor(renderer, 150, 235, 175, 255);
-                drawScaledDebugText(renderer, trainRepRect.x + 16.0f, trainRepRect.y + 16.0f, 1.0f, "Offline Training Report");
+                drawScaledDebugText(renderer, trainRepRect.x + 16.0f, trainRepRect.y + 16.0f, 1.0f, tr("Offline Training Report"));
                 SDL_SetRenderDrawColor(renderer, 235, 242, 255, 255);
                 drawScaledDebugText(renderer, trainRepRect.x + 16.0f, trainRepRect.y + 48.0f, 1.0f,
                                     rep.focusName + " (" + rep.focusKind + ")");
                 drawScaledDebugText(renderer, trainRepRect.x + 16.0f, trainRepRect.y + 72.0f, 1.0f,
-                                    "Level: " + std::to_string(rep.startLevel) + " -> " + std::to_string(rep.endLevel));
+                                    trf("Level: {startLevel} -> {endLevel}", {{"startLevel", std::to_string(rep.startLevel)}, {"endLevel", std::to_string(rep.endLevel)}}));
                 drawScaledDebugText(renderer, trainRepRect.x + 16.0f, trainRepRect.y + 96.0f, 1.0f,
-                                    "Trained: " + std::to_string(rep.minutesTrained) + "m | Hits: " + std::to_string(rep.hitsAwarded));
+                                    trf("Trained: {minutesTrained}m | Hits: {hitsAwarded}", {{"minutesTrained", std::to_string(rep.minutesTrained)}, {"hitsAwarded", std::to_string(rep.hitsAwarded)}}));
                 drawScaledDebugText(renderer, trainRepRect.x + 16.0f, trainRepRect.y + 120.0f, 1.0f,
-                                    "Fuel Left: " + std::to_string(rep.remainingFuelSeconds / 60) + "m");
+                                    trf("Fuel Left: {remainingFuelSeconds}m", {{"remainingFuelSeconds", std::to_string(rep.remainingFuelSeconds / 60)}}));
                 const SDL_FRect okBtn{trainRepRect.x + trainRepRect.w - 116.0f, trainRepRect.y + trainRepRect.h - 42.0f, 100.0f, 28.0f};
                 drawPanel(renderer, okBtn, 40, 108, 72, 245);
                 SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
@@ -12751,13 +12986,13 @@ struct AppContext {
                 const auto& G = gateLayout;
                 drawPanel(renderer, G.win, 6, 18, 36, 242);
                 SDL_SetRenderDrawColor(renderer, 56, 214, 248, 255);
-                drawScaledDebugText(renderer, G.win.x + 16.0f, G.win.y + 14.0f, 1.05f, "CHAOS GATE // " + pw.title);
+                drawScaledDebugText(renderer, G.win.x + 16.0f, G.win.y + 14.0f, 1.05f, trf("CHAOS GATE // {pw}", {{"pw", pw.title}}));
                 drawPanel(renderer, G.close, 56, 28, 38, 240);
                 SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
-                drawScaledDebugText(renderer, G.close.x + 16.0f, G.close.y + 11.0f, 1.0f, "Close");
+                drawScaledDebugText(renderer, G.close.x + 16.0f, G.close.y + 11.0f, 1.0f, tr("Close"));
 
                 // Top 3 Part A / Part B / Part C keyword slot tabs
-                const char* partTitles[3] = {"Part A", "Part B", "Part C"};
+                const std::string partTitles[3] = {tr("Part A"), tr("Part B"), tr("Part C")};
                 for (int p = 0; p < 3; ++p) {
                     const bool active = (gateActivePart == p);
                     const SDL_FRect& tab = G.partTabs[p];
@@ -12804,7 +13039,7 @@ struct AppContext {
                         SDL_RenderRect(renderer, &rr);
                     }
                     std::string txt = (picked ? "> " : "") + row.value;
-                    while (txt.size() > 3 && measureUiText(txt) > rr.w - 14.0f) txt.pop_back();
+                    while (txt.size() > 3 && measureUiText(txt) > rr.w - 14.0f) i18n::utf8::popBack(txt);
                     SDL_SetRenderDrawColor(renderer, picked ? 255 : 215, picked ? 255 : 235, 255, 255);
                     drawScaledDebugText(renderer, rr.x + 8.0f, rr.y + 13.0f, 1.0f, txt);
                 }
@@ -12815,8 +13050,8 @@ struct AppContext {
                     drawPanel(renderer, G.wordScrollUp, canUp ? 24 : 14, canUp ? 78 : 26, canUp ? 112 : 42, 240);
                     drawPanel(renderer, G.wordScrollDn, canDn ? 24 : 14, canDn ? 78 : 26, canDn ? 112 : 42, 240);
                     SDL_SetRenderDrawColor(renderer, 225, 248, 255, 255);
-                    drawScaledDebugText(renderer, G.wordScrollUp.x + 11.0f, G.wordScrollUp.y + 13.0f, 1.0f, "Up");
-                    drawScaledDebugText(renderer, G.wordScrollDn.x + 11.0f, G.wordScrollDn.y + 13.0f, 1.0f, "Dn");
+                    drawScaledDebugText(renderer, G.wordScrollUp.x + 11.0f, G.wordScrollUp.y + 13.0f, 1.0f, tr("Up"));
+                    drawScaledDebugText(renderer, G.wordScrollDn.x + 11.0f, G.wordScrollDn.y + 13.0f, 1.0f, tr("Dn"));
                     const float trackTop = G.wordScrollUp.y + G.wordScrollUp.h + 4.0f;
                     const float trackH = std::max(8.0f, G.wordScrollDn.y - 4.0f - trackTop);
                     const float thumbH = std::max(14.0f, trackH * 0.35f);
@@ -12859,7 +13094,7 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, er, eg, eb, 235);
                         SDL_RenderRect(renderer, &epill);
                         std::string etxt = G.text.element;
-                        while (etxt.size() > 2 && measureUiText(etxt) * 0.85f > pillW - 10.0f) etxt.pop_back();
+                        while (etxt.size() > 2 && measureUiText(etxt) * 0.85f > pillW - 10.0f) i18n::utf8::popBack(etxt);
                         SDL_SetRenderDrawColor(renderer, er, eg, eb, 255);
                         drawScaledDebugText(renderer, epill.x + 6.0f, epill.y + 3.0f, 0.85f, etxt);
                     }
@@ -12904,7 +13139,7 @@ struct AppContext {
                         drawScaledDebugText(renderer, matX, sy, kScale, narrow ? r.shortLabel : r.label);
                         std::string v = r.value.empty() ? "---" : r.value;
                         if (measureUiText(v) * kScale > valueW) {
-                            while (v.size() > 1 && measureUiText(v + "..") * kScale > valueW) v.pop_back();
+                            while (v.size() > 1 && measureUiText(v + "..") * kScale > valueW) i18n::utf8::popBack(v);
                             v += "..";
                         }
                         SDL_SetRenderDrawColor(renderer, r.value.empty() ? 110 : 235, r.value.empty() ? 130 : 248, r.value.empty() ? 155 : 255, 255);
@@ -12948,7 +13183,7 @@ struct AppContext {
                         std::string party = G.text.party;
                         const float maxPartyW = G.statusPanel.w - 20.0f;
                         if (measureUiText(party) * 0.85f > maxPartyW) {
-                            while (party.size() > 3 && measureUiText(party + "..") * 0.85f > maxPartyW) party.pop_back();
+                            while (party.size() > 3 && measureUiText(party + "..") * 0.85f > maxPartyW) i18n::utf8::popBack(party);
                             party += "..";
                         }
                         SDL_SetRenderDrawColor(renderer, 160, 220, 245, 255);
@@ -12965,8 +13200,8 @@ struct AppContext {
                     }
                     ++gateFocusIdx;
                     SDL_SetRenderDrawColor(renderer, 253, 224, 71, 255);
-                    std::string qt = "Quest: " + qr.value;
-                    while (qt.size() > 3 && measureUiText(qt) > G.questRow.w - 14.0f) qt.pop_back();
+                    std::string qt = trf("Quest: {qr}", {{"qr", qr.value}});
+                    while (qt.size() > 3 && measureUiText(qt) > G.questRow.w - 14.0f) i18n::utf8::popBack(qt);
                     drawScaledDebugText(renderer, G.questRow.x + 8.0f, G.questRow.y + 6.0f, 0.88f, qt);
                 }
                 if (G.bookmarkRowIdx >= 0) {
@@ -12979,7 +13214,7 @@ struct AppContext {
                     ++gateFocusIdx;
                     SDL_SetRenderDrawColor(renderer, 253, 224, 71, 255);
                     std::string bt = "* " + br.value;
-                    while (bt.size() > 3 && measureUiText(bt) > G.bookmarkRow.w - 14.0f) bt.pop_back();
+                    while (bt.size() > 3 && measureUiText(bt) > G.bookmarkRow.w - 14.0f) i18n::utf8::popBack(bt);
                     drawScaledDebugText(renderer, G.bookmarkRow.x + 8.0f, G.bookmarkRow.y + 6.0f, 0.88f, bt);
                 }
                 if (G.eventRowIdx >= 0) {
@@ -12991,8 +13226,8 @@ struct AppContext {
                     }
                     ++gateFocusIdx;
                     SDL_SetRenderDrawColor(renderer, 130, 245, 255, 255);
-                    std::string et = "Event: " + er.value;
-                    while (et.size() > 3 && measureUiText(et) > G.eventRow.w - 14.0f) et.pop_back();
+                    std::string et = trf("Event: {er}", {{"er", er.value}});
+                    while (et.size() > 3 && measureUiText(et) > G.eventRow.w - 14.0f) i18n::utf8::popBack(et);
                     drawScaledDebugText(renderer, G.eventRow.x + 8.0f, G.eventRow.y + 6.0f, 0.88f, et);
                 }
                 if (G.recentRowIdx >= 0) {
@@ -13004,15 +13239,15 @@ struct AppContext {
                     }
                     ++gateFocusIdx;
                     SDL_SetRenderDrawColor(renderer, 210, 230, 250, 255);
-                    std::string rt = "Recent: " + rr.value;
-                    while (rt.size() > 3 && measureUiText(rt) > G.recentRow.w - 14.0f) rt.pop_back();
+                    std::string rt = trf("Recent: {rr}", {{"rr", rr.value}});
+                    while (rt.size() > 3 && measureUiText(rt) > G.recentRow.w - 14.0f) i18n::utf8::popBack(rt);
                     drawScaledDebugText(renderer, G.recentRow.x + 8.0f, G.recentRow.y + 6.0f, 0.88f, rt);
                 }
 
                 // Bottom helper text & footer action buttons
                 const float helpY = G.wordPanel.y + G.wordPanel.h + 8.0f;
                 std::string help = G.helperText;
-                while (help.size() > 3 && measureUiText(help) > G.win.w - 32.0f) help.pop_back();
+                while (help.size() > 3 && measureUiText(help) > G.win.w - 32.0f) i18n::utf8::popBack(help);
                 SDL_SetRenderDrawColor(renderer, 195, 232, 250, 255);
                 drawScaledDebugText(renderer, G.win.x + 16.0f, helpY, 0.92f, help);
 
@@ -13025,7 +13260,7 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
                         SDL_RenderRect(renderer, &bR);
                     }
-                    std::string label = isOpen ? "Gate In" : btn.label;
+                    std::string label = isOpen ? tr("Gate In") : btn.label;
                     if (gamepadActive && gateFocusIdx == focusedPluginButton) {
                         SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
                         SDL_RenderRect(renderer, &bR);
@@ -13040,10 +13275,10 @@ struct AppContext {
                 const auto& F = forgeLayout;
                 drawPanel(renderer, F.win, 6, 18, 36, 242);
                 SDL_SetRenderDrawColor(renderer, 56, 214, 248, 255);
-                drawScaledDebugText(renderer, F.win.x + 16.0f, F.win.y + 14.0f, 1.05f, "FORGE // " + pw.title);
+                drawScaledDebugText(renderer, F.win.x + 16.0f, F.win.y + 14.0f, 1.05f, trf("FORGE // {pw}", {{"pw", pw.title}}));
                 drawPanel(renderer, F.close, 56, 28, 38, 240);
                 SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
-                drawScaledDebugText(renderer, F.close.x + 16.0f, F.close.y + 11.0f, 1.0f, "Close");
+                drawScaledDebugText(renderer, F.close.x + 16.0f, F.close.y + 11.0f, 1.0f, tr("Close"));
 
                 const SDL_FRect banner{F.win.x + 14.0f, F.win.y + 46.0f, F.win.w - 28.0f, 42.0f};
                 drawPanel(renderer, banner, 10, 28, 52, 236);
@@ -13066,7 +13301,7 @@ struct AppContext {
                 drawPanel(renderer, SDL_FRect{F.gearPanel.x + 6.0f, F.gearPanel.y + 4.0f, 134.0f, 18.0f},
                           (gamepadActive && forgeStep == 0) ? 102 : 18, (gamepadActive && forgeStep == 0) ? 78 : 72, (gamepadActive && forgeStep == 0) ? 24 : 108, 245);
                 SDL_SetRenderDrawColor(renderer, (gamepadActive && forgeStep == 0) ? 254 : 165, (gamepadActive && forgeStep == 0) ? 240 : 245, (gamepadActive && forgeStep == 0) ? 138 : 255, 255);
-                drawScaledDebugText(renderer, F.gearPanel.x + 12.0f, F.gearPanel.y + 7.0f, 0.85f, "1. EQUIPMENT");
+                drawScaledDebugText(renderer, F.gearPanel.x + 12.0f, F.gearPanel.y + 7.0f, 0.85f, tr("1. EQUIPMENT"));
                 const SDL_Rect gearClipI{static_cast<int>(F.gearClip.x), static_cast<int>(F.gearClip.y), static_cast<int>(F.gearClip.w), static_cast<int>(F.gearClip.h)};
                 SDL_SetRenderClipRect(renderer, &gearClipI);
                 for (std::size_t gi = 0; gi < F.gearRects.size(); ++gi) {
@@ -13101,7 +13336,7 @@ struct AppContext {
                 drawPanel(renderer, SDL_FRect{F.typePanel.x + 6.0f, F.typePanel.y + 4.0f, 134.0f, 18.0f},
                           (gamepadActive && forgeStep == 1) ? 102 : 18, (gamepadActive && forgeStep == 1) ? 78 : 72, (gamepadActive && forgeStep == 1) ? 24 : 108, 245);
                 SDL_SetRenderDrawColor(renderer, (gamepadActive && forgeStep == 1) ? 254 : 165, (gamepadActive && forgeStep == 1) ? 240 : 245, (gamepadActive && forgeStep == 1) ? 138 : 255, 255);
-                drawScaledDebugText(renderer, F.typePanel.x + 12.0f, F.typePanel.y + 7.0f, 0.85f, "2. UPGRADE TYPE");
+                drawScaledDebugText(renderer, F.typePanel.x + 12.0f, F.typePanel.y + 7.0f, 0.85f, tr("2. UPGRADE TYPE"));
                 for (std::size_t ti = 0; ti < F.typeRects.size(); ++ti) {
                     const auto& rr = F.typeRects[ti];
                     const auto& row = pw.rows[static_cast<std::size_t>(F.typeIndices[ti])];
@@ -13120,7 +13355,7 @@ struct AppContext {
                 drawPanel(renderer, F.matPanel, 8, 20, 38, 232);
                 drawPanel(renderer, SDL_FRect{F.matPanel.x + 6.0f, F.matPanel.y + 4.0f, 108.0f, 18.0f}, 18, 72, 108, 245);
                 SDL_SetRenderDrawColor(renderer, 165, 245, 255, 255);
-                drawScaledDebugText(renderer, F.matPanel.x + 12.0f, F.matPanel.y + 7.0f, 0.85f, "3. MATERIALS");
+                drawScaledDebugText(renderer, F.matPanel.x + 12.0f, F.matPanel.y + 7.0f, 0.85f, tr("3. MATERIALS"));
                 for (std::size_t mi = 0; mi < F.matRects.size(); ++mi) {
                     const auto& rr = F.matRects[mi];
                     const auto& row = pw.rows[static_cast<std::size_t>(F.matIndices[mi])];
@@ -13160,11 +13395,11 @@ struct AppContext {
                     const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
                     std::string stepHint;
                     if (forgeStep == 0) {
-                        stepHint = std::string("Step 1/3  ") + gl.south + ": Select Gear  " + gl.east + ": Close";
+                        stepHint = trf("Step 1/3  {south}: Select Gear  {east}: Close", {{"south", gl.south}, {"east", gl.east}});
                     } else if (forgeStep == 1) {
-                        stepHint = std::string("Step 2/3  ") + gl.south + ": Select Upgrade  " + gl.east + ": Back to Gear";
+                        stepHint = trf("Step 2/3  {south}: Select Upgrade  {east}: Back to Gear", {{"south", gl.south}, {"east", gl.east}});
                     } else {
-                        stepHint = std::string("Step 3/3  ") + gl.south + ": Enhance  " + gl.east + ": Back to Upgrade";
+                        stepHint = trf("Step 3/3  {south}: Enhance  {east}: Back to Upgrade", {{"south", gl.south}, {"east", gl.east}});
                     }
                     SDL_SetRenderDrawColor(renderer, 250, 212, 102, 240);
                     drawScaledDebugText(renderer, F.win.x + 16.0f, F.win.y + F.win.h - 12.0f, 0.78f, stepHint);
@@ -13188,7 +13423,7 @@ struct AppContext {
                         drawPanel(renderer, badge, br / 5, bg / 5, bb / 5, 242);
                         SDL_SetRenderDrawColor(renderer, br, bg, bb, 255);
                         SDL_RenderRect(renderer, &badge);
-                        const std::string btxt = "RANK " + rank;
+                        const std::string btxt = trf("RANK {rank}", {{"rank", rank}});
                         const float bw = measureUiText(btxt) * 0.9f;
                         drawScaledDebugText(renderer, badge.x + (badge.w - bw) * 0.5f, badge.y + 6.0f, 0.9f, btxt);
                     }
@@ -13248,8 +13483,8 @@ struct AppContext {
                         drawPanel(renderer, fr(L.scrollDown), canDown ? 40 : 24, canDown ? 92 : 30, canDown ? 132 : 42, 240);
                     }
                     SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255);
-                    drawScaledDebugText(renderer, L.scrollUp.x + 7.0f, L.scrollUp.y + 7.0f, 1.0f, "Up");
-                    drawScaledDebugText(renderer, L.scrollDown.x + 3.0f, L.scrollDown.y + 7.0f, 1.0f, "Dn");
+                    drawScaledDebugText(renderer, L.scrollUp.x + 7.0f, L.scrollUp.y + 7.0f, 1.0f, tr("Up"));
+                    drawScaledDebugText(renderer, L.scrollDown.x + 3.0f, L.scrollDown.y + 7.0f, 1.0f, tr("Dn"));
                     // The scroll bar between the arrows.
                     const float trackTop = L.scrollUp.y + L.scrollUp.h + 4.0f;
                     const float trackH = std::max(8.0f, L.scrollDown.y - 4.0f - trackTop);
@@ -13292,7 +13527,7 @@ struct AppContext {
                         SDL_RenderRect(renderer, &bR);
                     }
                     std::string label = btn.label;
-                    while (label.size() > 1 && measureUiText(label) > bR.w - 12.0f) label.pop_back();
+                    while (label.size() > 1 && measureUiText(label) > bR.w - 12.0f) i18n::utf8::popBack(label);
                     const float lw = measureUiText(label);
                     SDL_SetRenderDrawColor(renderer, btn.enabled ? 245 : 140, btn.enabled ? 250 : 150, 255, 255);
                     drawScaledDebugText(renderer, bR.x + std::max(6.0f, (bR.w - lw) * 0.5f), bR.y + 9.0f, 1.0f, label);
@@ -13302,21 +13537,21 @@ struct AppContext {
             // Skill Assignment Window [U]
             if (skillsOpen) {
                 drawWindowPanel(renderer, skillsRect, 248);
-                std::string skTitle = (hasUltimates || hasPassives) ? "Skills, Ultimates & Passives" : "Skills";
+                std::string skTitle = (hasUltimates || hasPassives) ? tr("Skills, Ultimates & Passives") : tr("Skills");
                 if (!touchControlsVisible) skTitle += " [U]";
                 drawModalHeader(renderer, skillsRect, skTitle, skillsCloseRect);
 
                 const auto* wset = activeWeaponSet();
                 const std::string eqWt = equippedWeaponType();
                 const int eqProfLv = weaponProficiencyLevel(eqWt);
-                std::string kitTitle = wset ? ("Weapon Kit: " + wset->name) : "Weapon Kit: Unarmed";
-                if (!eqWt.empty()) kitTitle += " (Prof Lv " + std::to_string(eqProfLv) + ")";
+                std::string kitTitle = wset ? (trf("Weapon Kit: {wset}", {{"wset", wset->name}})) : tr("Weapon Kit: Unarmed");
+                if (!eqWt.empty()) kitTitle += trf(" (Prof Lv {eqProfLv})", {{"eqProfLv", std::to_string(eqProfLv)}});
                 SDL_SetRenderDrawColor(renderer, 185, 215, 255, 255);
                 drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 42.0f, 1.0f, kitTitle);
 
                 if (!wset || wset->entries.empty()) {
                     SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                    drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 66.0f, 1.0f, "No weapon skills available.");
+                    drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 66.0f, 1.0f, tr("No weapon skills available."));
                 } else {
                     const int nEntries = std::min(6, static_cast<int>(wset->entries.size()));
                     const float bw = (skillsRect.w - 40.0f) * 0.5f;
@@ -13329,7 +13564,7 @@ struct AppContext {
                         drawPanel(renderer, eR, unlocked ? 26 : 18, unlocked ? 36 : 22, unlocked ? 56 : 32, 238);
                         int reqLv = 1;
                         int reqProf = 0;
-                        std::string sName = "Skill #" + std::to_string(entry.skillId);
+                        std::string sName = trf("Skill #{skillId}", {{"skillId", std::to_string(entry.skillId)}});
                         if (auto sit = actionSkillCatalog.find(entry.skillId); sit != actionSkillCatalog.end()) {
                             reqLv = sit->second.levelReq;
                             reqProf = sit->second.weaponProficiencyLevelReq;
@@ -13342,18 +13577,18 @@ struct AppContext {
                             }
                         }
                         SDL_SetRenderDrawColor(renderer, unlocked ? 236 : 145, unlocked ? 244 : 155, unlocked ? 255 : 175, 255);
-                        drawScaledDebugText(renderer, eR.x + 38.0f, eR.y + 6.0f, 1.0f, sName.substr(0, 18));
+                        drawScaledDebugText(renderer, eR.x + 38.0f, eR.y + 6.0f, 1.0f, clipChars(sName, 18));
                         if (unlocked) {
                             SDL_SetRenderDrawColor(renderer, 165, 190, 225, 255);
                             const std::string bindTxt = touchControlsVisible
-                                ? ("Touch: " + displayTouchActionLabel(entry.input))
-                                : ("Key: " + displayActionKey(entry.input, false));
+                                ? (trf("Touch: {input}", {{"input", displayTouchActionLabel(entry.input)}}))
+                                : (trf("Key: {input}", {{"input", displayActionKey(entry.input, false)}}));
                             drawScaledDebugText(renderer, eR.x + 38.0f, eR.y + 21.0f, 1.0f, bindTxt);
                         } else {
                             SDL_SetRenderDrawColor(renderer, 245, 190, 95, 255);
                             const std::string lockMsg = reqProf > 0
-                                ? ("Locked (Prof Lv " + std::to_string(reqProf) + ")")
-                                : ("Locked (Lv " + std::to_string(reqLv) + ")");
+                                ? (trf("Locked (Prof Lv {reqProf})", {{"reqProf", std::to_string(reqProf)}}))
+                                : (trf("Locked (Lv {reqLv})", {{"reqLv", std::to_string(reqLv)}}));
                             drawScaledDebugText(renderer, eR.x + 38.0f, eR.y + 21.0f, 1.0f, lockMsg);
                         }
                     }
@@ -13362,10 +13597,10 @@ struct AppContext {
                 // Learned Ultimates (Slot F)
                 if (hasUltimates) {
                     SDL_SetRenderDrawColor(renderer, 250, 215, 120, 255);
-                    drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 198.0f, 1.0f, touchControlsVisible ? "Ultimates (tap to equip 1):" : "Ultimates [4] (click to equip 1):");
+                    drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 198.0f, 1.0f, touchControlsVisible ? tr("Ultimates (tap to equip 1):") : tr("Ultimates [4] (click to equip 1):"));
                     if (worldState.learnedUltimateSkillIds.empty()) {
                         SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                        drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 218.0f, 1.0f, "None learned yet.");
+                        drawScaledDebugText(renderer, skillsRect.x + 16.0f, skillsRect.y + 218.0f, 1.0f, tr("None learned yet."));
                     } else {
                         const int nUlts = std::min(6, static_cast<int>(worldState.learnedUltimateSkillIds.size()));
                         const float uw = (skillsRect.w - 40.0f) * 0.5f;
@@ -13380,7 +13615,7 @@ struct AppContext {
                                 SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
                                 SDL_RenderRect(renderer, &uR);
                             }
-                            std::string uName = "Ultimate #" + std::to_string(sid);
+                            std::string uName = trf("Ultimate #{sid}", {{"sid", std::to_string(sid)}});
                             std::string uStyle;
                             if (auto sit = actionSkillCatalog.find(sid); sit != actionSkillCatalog.end()) {
                                 if (!sit->second.name.empty()) uName = sit->second.name;
@@ -13391,9 +13626,9 @@ struct AppContext {
                                 }
                             }
                             SDL_SetRenderDrawColor(renderer, eq ? 255 : 230, eq ? 245 : 240, eq ? 170 : 252, 255);
-                            drawScaledDebugText(renderer, uR.x + 38.0f, uR.y + 6.0f, 1.0f, uName.substr(0, 18));
+                            drawScaledDebugText(renderer, uR.x + 38.0f, uR.y + 6.0f, 1.0f, clipChars(uName, 18));
                             SDL_SetRenderDrawColor(renderer, eq ? 150 : 165, eq ? 245 : 190, eq ? 175 : 225, 255);
-                            std::string sub = eq ? "EQUIPPED" : (uStyle.empty() ? "Click to equip" : (uStyle + " - Click to equip"));
+                            std::string sub = eq ? "EQUIPPED" : (uStyle.empty() ? tr("Click to equip") : (trf("{uStyle} - Click to equip", {{"uStyle", uStyle}})));
                             drawScaledDebugText(renderer, uR.x + 38.0f, uR.y + 21.0f, 1.0f, sub);
                         }
                     }
@@ -13403,7 +13638,7 @@ struct AppContext {
                 if (hasPassives) {
                     const float passStartY = skillsRect.y + (hasUltimates ? 312.0f : 198.0f);
                     SDL_SetRenderDrawColor(renderer, 160, 235, 200, 255);
-                    drawScaledDebugText(renderer, skillsRect.x + 16.0f, passStartY, 1.0f, "Equipment Passives (Helm / Armor / Boots):");
+                    drawScaledDebugText(renderer, skillsRect.x + 16.0f, passStartY, 1.0f, tr("Equipment Passives (Helm / Armor / Boots):"));
                     const int nPass = std::min(3, static_cast<int>(game.equipmentPassives.size()));
                     for (int i = 0; i < nPass; ++i) {
                         const auto& cat = game.equipmentPassives[static_cast<std::size_t>(i)];
@@ -13413,13 +13648,13 @@ struct AppContext {
                         const SDL_FRect pR{skillsRect.x + 16.0f, py, skillsRect.w - 32.0f, 30.0f};
                         drawPanel(renderer, pR, unlocked ? 22 : 18, unlocked ? 44 : 22, unlocked ? 36 : 32, 235);
                         SDL_SetRenderDrawColor(renderer, unlocked ? 175 : 160, unlocked ? 250 : 170, unlocked ? 195 : 185, 255);
-                        std::string line = cat.name + " (Lv " + std::to_string(pLv) + "): " + cat.passiveName;
+                        std::string line = trf("{cat} (Lv {pLv}): {passiveName}", {{"cat", cat.name}, {"pLv", std::to_string(pLv)}, {"passiveName", cat.passiveName}});
                         if (!unlocked) {
-                            line += " [Unlocks Lv " + std::to_string(cat.unlockProficiencyLevel) + "]";
+                            line += trf(" [Unlocks Lv {unlockProficiencyLevel}]", {{"unlockProficiencyLevel", std::to_string(cat.unlockProficiencyLevel)}});
                         } else if (!cat.passiveDescription.empty()) {
                             line += " - " + cat.passiveDescription;
                         }
-                        drawScaledDebugText(renderer, pR.x + 8.0f, pR.y + 9.0f, 1.0f, line.substr(0, 56));
+                        drawScaledDebugText(renderer, pR.x + 8.0f, pR.y + 9.0f, 1.0f, clipChars(line, 56));
                     }
                 }
             }
@@ -13429,7 +13664,7 @@ struct AppContext {
                 const auto& ti = *worldState.activeTextInput;
                 drawPanel(renderer, textInRect, 14, 18, 30, 248);
                 SDL_SetRenderDrawColor(renderer, 250, 225, 130, 255);
-                drawScaledDebugText(renderer, textInRect.x + 16.0f, textInRect.y + 16.0f, 1.0f, ti.prompt.substr(0, 48));
+                drawScaledDebugText(renderer, textInRect.x + 16.0f, textInRect.y + 16.0f, 1.0f, clipChars(ti.prompt, 48));
                 const SDL_FRect boxR{textInRect.x + 16.0f, textInRect.y + 54.0f, textInRect.w - 32.0f, 34.0f};
                 drawPanel(renderer, boxR, 22, 30, 48, 245);
                 SDL_SetRenderDrawColor(renderer, 240, 248, 255, 255);
@@ -13439,8 +13674,8 @@ struct AppContext {
                 drawPanel(renderer, okBtn, 40, 108, 72, 245);
                 drawPanel(renderer, cancelBtn, 118, 46, 52, 245);
                 SDL_SetRenderDrawColor(renderer, 245, 255, 245, 255);
-                drawScaledDebugText(renderer, okBtn.x + 34.0f, okBtn.y + 8.0f, 1.0f, "Submit");
-                drawScaledDebugText(renderer, cancelBtn.x + 34.0f, cancelBtn.y + 8.0f, 1.0f, "Cancel");
+                drawScaledDebugText(renderer, okBtn.x + 34.0f, okBtn.y + 8.0f, 1.0f, tr("Submit"));
+                drawScaledDebugText(renderer, cancelBtn.x + 34.0f, cancelBtn.y + 8.0f, 1.0f, tr("Cancel"));
             }
 
             // Desktop combat dock: mirrors the touch cluster (see dockSlotRect)
@@ -13449,8 +13684,8 @@ struct AppContext {
                 struct DockStyle { Uint8 r, g, b; const char* name; const char* key; };
                 static const DockStyle kDockStyles[9] = {
                     {212, 72, 76, "ATK", "LMB"}, {150, 104, 220, "S1", "1"}, {150, 104, 220, "S2", "2"}, {150, 104, 220, "S3", "3"},
-                    {236, 186, 70, "ULT", "4"}, {88, 200, 222, "Dash", "SPC"}, {226, 120, 120, "Pot", "R"},
-                    {110, 214, 150, "Use", "E"}, {240, 182, 82, "Target", "Tab"},
+                    {236, 186, 70, "ULT", "4"}, {88, 200, 222, N_("Dash"), "SPC"}, {226, 120, 120, N_("Pot"), "R"},
+                    {110, 214, 150, N_("Use"), "E"}, {240, 182, 82, N_("Target"), "Tab"},
                 };
                 for (int i = 0; i < 9; ++i) {
                     const SDL_FRect sr = dockSlotRect(i);
@@ -13524,8 +13759,8 @@ struct AppContext {
                         SDL_SetRenderDrawColor(renderer, 8, 12, 20, 150);
                         SDL_RenderFillRect(renderer, &inner);
                         SDL_SetRenderDrawColor(renderer, 245, 190, 95, 255);
-                        const std::string lv = "Lv" + std::to_string(reqLv);
-                        drawScaledDebugText(renderer, sr.x + (sr.w - static_cast<float>(lv.size()) * 8.0f) * 0.5f, sr.y + sr.h * 0.5f - 4.0f, 1.0f, lv);
+                        const std::string lv = trf("Lv{reqLv}", {{"reqLv", std::to_string(reqLv)}});
+                        drawScaledDebugText(renderer, sr.x + (sr.w - measureUiText(lv)) * 0.5f, sr.y + sr.h * 0.5f - 4.0f, 1.0f, lv);
                     } else if (cdUntil > nowMs) {
                         const std::uint64_t remMs = cdUntil - nowMs;
                         const int cdTrack = (i == 6) ? -1 - worldState.hotbar[0].targetId : skillId;
@@ -13538,7 +13773,7 @@ struct AppContext {
                         SDL_RenderFillRect(renderer, &sweepR);
                         const std::string sec = std::to_string(static_cast<int>((remMs + 999) / 1000)) + "s";
                         SDL_SetRenderDrawColor(renderer, 255, 215, 130, 255);
-                        drawScaledDebugText(renderer, sr.x + (sr.w - static_cast<float>(sec.size()) * 8.0f) * 0.5f, sr.y + sr.h * 0.5f - 4.0f, 1.0f, sec);
+                        drawScaledDebugText(renderer, sr.x + (sr.w - measureUiText(sec)) * 0.5f, sr.y + sr.h * 0.5f - 4.0f, 1.0f, sec);
                     } else if (i <= 5 && skillId > 0) {
                         skillCooldownTotalMs.erase(skillId);
                     }
@@ -13551,11 +13786,11 @@ struct AppContext {
                     if (count >= 0) {
                         const std::string c = "x" + std::to_string(count);
                         SDL_SetRenderDrawColor(renderer, 255, 240, 170, 255);
-                        drawScaledDebugText(renderer, sr.x + sr.w - static_cast<float>(c.size()) * 8.0f - 3.0f, sr.y + sr.h - 10.0f, 1.0f, c);
+                        drawScaledDebugText(renderer, sr.x + sr.w - measureUiText(c) - 3.0f, sr.y + sr.h - 10.0f, 1.0f, c);
                     } else if (iconId == 0 && !locked) {
-                        const std::string nm = (i >= 1 && i <= 5 && skillId == 0) ? "-" : st.name;
+                        const std::string nm = (i >= 1 && i <= 5 && skillId == 0) ? std::string("-") : tr(st.name);
                         SDL_SetRenderDrawColor(renderer, st.r, st.g, st.b, 255);
-                        drawScaledDebugText(renderer, sr.x + (sr.w - static_cast<float>(nm.size()) * 8.0f) * 0.5f, sr.y + sr.h - 11.0f, 1.0f, nm);
+                        drawScaledDebugText(renderer, sr.x + (sr.w - measureUiText(nm)) * 0.5f, sr.y + sr.h - 11.0f, 1.0f, nm);
                     }
                     if (!touchControlsVisible && pointInRect(lastMouseX, lastMouseY, sr)) {
                         if (i <= 5 && skillId > 0) {
@@ -13569,15 +13804,15 @@ struct AppContext {
                                         sub += std::to_string(amt) + " " + vId;
                                     }
                                 }
-                                if (locked) sub = "Locked (Lv " + std::to_string(reqLv) + ")";
-                                else if (cdUntil > nowMs) sub = "Cooldown " + std::to_string((cdUntil - nowMs + 999) / 1000) + "s";
-                                else if (sub.empty()) sub = "Ready";
+                                if (locked) sub = trf("Locked (Lv {reqLv})", {{"reqLv", std::to_string(reqLv)}});
+                                else if (cdUntil > nowMs) sub = trf("Cooldown {nowMs}s", {{"nowMs", std::to_string((cdUntil - nowMs + 999) / 1000)}});
+                                else if (sub.empty()) sub = tr("Ready");
                                 hoverTip.subtitle = sub;
                                 hoverTip.lines.clear();
-                                if (i == 0) hoverTip.lines.push_back({"Primary attack chain.", 210, 224, 245});
-                                else if (i == 5) hoverTip.lines.push_back({"Evade dash with invulnerability frames.", 210, 224, 245});
-                                else if (sit->second.groundTarget) hoverTip.lines.push_back({"Ground-targeted skill (radius " + std::to_string(static_cast<int>(sit->second.radiusPixels)) + "px).", 210, 224, 245});
-                                else hoverTip.lines.push_back({"Action Skill (" + std::string(st.name) + ").", 210, 224, 245});
+                                if (i == 0) hoverTip.lines.push_back({tr("Primary attack chain."), 210, 224, 245});
+                                else if (i == 5) hoverTip.lines.push_back({tr("Evade dash with invulnerability frames."), 210, 224, 245});
+                                else if (sit->second.groundTarget) hoverTip.lines.push_back({trf("Ground-targeted skill (radius {radiusPixels}px).", {{"radiusPixels", std::to_string(static_cast<int>(sit->second.radiusPixels))}}), 210, 224, 245});
+                                else hoverTip.lines.push_back({trf("Action Skill ({st}).", {{"st", tr(st.name)}}), 210, 224, 245});
                             }
                         } else if (i == 6) {
                             if (!worldState.hotbar.empty() && worldState.hotbar[0].type == "ITEM" && worldState.hotbar[0].targetId > 0) {
@@ -13586,23 +13821,23 @@ struct AppContext {
                                 }
                             } else {
                                 hoverTip.active = true;
-                                hoverTip.title = "Quick Consumable [R]";
-                                hoverTip.subtitle = "Empty";
+                                hoverTip.title = tr("Quick Consumable [R]");
+                                hoverTip.subtitle = tr("Empty");
                                 hoverTip.lines.clear();
-                                wrapTipLines("Bind a consumable to Hotbar 1 from your Bag [I].", hoverTip.lines, 200, 215, 238);
+                                wrapTipLines(tr("Bind a consumable to Hotbar 1 from your Bag [I]."), hoverTip.lines, 200, 215, 238);
                             }
                         } else if (i == 7) {
                             hoverTip.active = true;
-                            hoverTip.title = "Interact [E]";
-                            hoverTip.subtitle = "Action";
+                            hoverTip.title = tr("Interact [E]");
+                            hoverTip.subtitle = tr("Action");
                             hoverTip.lines.clear();
-                            wrapTipLines("Talk to NPCs or activate Data Altars, Portals, and Caches.", hoverTip.lines, 210, 224, 245);
+                            wrapTipLines(tr("Talk to NPCs or activate Data Altars, Portals, and Caches."), hoverTip.lines, 210, 224, 245);
                         } else if (i == 8) {
                             hoverTip.active = true;
-                            hoverTip.title = "Target Lock [Tab]";
-                            hoverTip.subtitle = selectedTargetId.empty() ? "No Target" : "Locked";
+                            hoverTip.title = tr("Target Lock [Tab]");
+                            hoverTip.subtitle = selectedTargetId.empty() ? tr("No Target") : tr("Locked");
                             hoverTip.lines.clear();
-                            wrapTipLines("Cycle target lock onto nearby monsters.", hoverTip.lines, 210, 224, 245);
+                            wrapTipLines(tr("Cycle target lock onto nearby monsters."), hoverTip.lines, 210, 224, 245);
                         }
                     }
                 }
@@ -13661,9 +13896,9 @@ struct AppContext {
                             if (auto sit = spellCatalog.find(hs.targetId); sit != spellCatalog.end()) {
                                 hoverTip.active = true;
                                 hoverTip.title = sit->second.name + (keyLbl.empty() ? "" : (" [" + keyLbl + "]"));
-                                hoverTip.subtitle = sit->second.mpCost > 0 ? (std::to_string(sit->second.mpCost) + " MP") : "Spell";
+                                hoverTip.subtitle = sit->second.mpCost > 0 ? (trf("{mpCost} MP", {{"mpCost", std::to_string(sit->second.mpCost)}})) : tr("Spell");
                                 hoverTip.lines.clear();
-                                hoverTip.lines.push_back({"Hotbar spell.", 210, 224, 245});
+                                hoverTip.lines.push_back({tr("Hotbar spell."), 210, 224, 245});
                             }
                         }
                     }
@@ -13717,7 +13952,7 @@ struct AppContext {
                     const SDL_FRect contRect{dlgRect.x + dlgRect.w - 172.0f, dlgRect.y + dlgRect.h - 50.0f, 156.0f, 42.0f};
                     drawPanel(renderer, contRect, 42, 82, 138, 245);
                     SDL_SetRenderDrawColor(renderer, 245, 250, 255, 255);
-                    drawScaledDebugText(renderer, contRect.x + 14.0f, contRect.y + 17.0f, 1.0f, "Continue (Enter)");
+                    drawScaledDebugText(renderer, contRect.x + 14.0f, contRect.y + 17.0f, 1.0f, tr("Continue (Enter)"));
                 } else {
                     for (int i = 0; i < dlgChoiceCount; ++i) {
                         const SDL_FRect chRect = dlgChoiceRect(i);
@@ -13768,7 +14003,7 @@ struct AppContext {
                                     }
                                 }
                             }
-                            return "Skill " + std::to_string(slotIdx + 1);
+                            return trf("Skill {slotIdx}", {{"slotIdx", std::to_string(slotIdx + 1)}});
                         };
                         promptStr = std::string("[") + skModLbl + "]  " +
                             gl.west + ": " + skName(0) + "   " +
@@ -13792,17 +14027,10 @@ struct AppContext {
                                 promptStr = readyPrefix;
                             }
                         }
-                        promptStr += std::string(atkLbl) + ": Atk   " +
-                            useLbl + ": Use   " +
-                            dgLbl + ": Dodge   " +
-                            potLbl + ": Pot   " +
-                            skModLbl + ": Skills   " +
-                            tgtLbl + ": Target   " +
-                            startLbl + ": Menu   " +
-                            backLbl + ": Hide";
+                        promptStr += trf("{atkLbl}: Atk   {useLbl}: Use   {dgLbl}: Dodge   {potLbl}: Pot   {skModLbl}: Skills   {tgtLbl}: Target   {startLbl}: Menu   {backLbl}: Hide", {{"atkLbl", std::string(atkLbl)}, {"useLbl", useLbl}, {"dgLbl", dgLbl}, {"potLbl", potLbl}, {"skModLbl", skModLbl}, {"tgtLbl", tgtLbl}, {"startLbl", startLbl}, {"backLbl", backLbl}});
                     }
                     const float pw = std::min(static_cast<float>(sw) - 32.0f,
-                        (gUiFont && gUiFont->isLoaded() ? gUiFont->measureWidth(promptStr, 1.0f) : static_cast<float>(promptStr.size()) * 8.0f) + 28.0f);
+                        (gUiFont && gUiFont->isLoaded() ? gUiFont->measureWidth(promptStr, 1.0f) : measureUiText(promptStr)) + 28.0f);
                     const float px = (static_cast<float>(sw) - pw) * 0.5f;
                     const float py = static_cast<float>(sh) - (tvSafeArea ? 56.0f : 38.0f);
                     render::ui::drawFantasyPanel(renderer, SDL_FRect{px, py, pw, 24.0f}, hasReadyDpadAction ? 42 : 12, hasReadyDpadAction ? 34 : 16, hasReadyDpadAction ? 14 : 26, 228, false);
@@ -13813,11 +14041,11 @@ struct AppContext {
                     if (gamepadCheatSheetOpen && !worldState.activePluginWindow.has_value()) {
                         const auto hudBtns = visibleKeyboundHudButtons();
                         std::vector<std::pair<std::string, std::string>> rows = {
-                            {"L-Stick", "Move / Menus"},
-                            {"R-Stick / " + std::string(zmLbl), "Camera / Lock-On"},
-                            {std::string(atkLbl) + " / " + useLbl + " / " + dgLbl + " / " + potLbl, "Atk / Use / Dodge / Pot"},
-                            {std::string(skModLbl) + " + Face", "Skills 1-4"},
-                            {std::string(tgtLbl) + " / " + bagLbl, "Target / Bag"}
+                            {tr("L-Stick"), tr("Move / Menus")},
+                            {trf("R-Stick / {zmLbl}", {{"zmLbl", std::string(zmLbl)}}), tr("Camera / Lock-On")},
+                            {std::string(atkLbl) + " / " + useLbl + " / " + dgLbl + " / " + potLbl, tr("Atk / Use / Dodge / Pot")},
+                            {trf("{skModLbl} + Face", {{"skModLbl", std::string(skModLbl)}}), tr("Skills 1-4")},
+                            {std::string(tgtLbl) + " / " + bagLbl, tr("Target / Bag")}
                         };
                         if (!hudBtns.empty()) {
                             std::string dpadHudSummary;
@@ -13825,9 +14053,9 @@ struct AppContext {
                                 if (hi > 0) dpadHudSummary += "/";
                                 dpadHudSummary += game.hud.buttons[static_cast<std::size_t>(hudBtns[hi])].label;
                             }
-                            rows.push_back({"D-Pad", dpadHudSummary});
+                            rows.push_back({tr("D-Pad"), dpadHudSummary});
                         }
-                        rows.push_back({std::string(startLbl) + " / " + backLbl, "Game Menu / Guide"});
+                        rows.push_back({std::string(startLbl) + " / " + backLbl, tr("Game Menu / Guide")});
                         const float csW = 316.0f;
                         const float csH = 32.0f + static_cast<float>(rows.size()) * 19.0f;
                         const float csX = tvSafeArea ? 28.0f : 12.0f;
@@ -13836,13 +14064,13 @@ struct AppContext {
                         drawWindowPanel(renderer, csRect, 224);
                         SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
                         drawScaledDebugText(renderer, csRect.x + 12.0f, csRect.y + 8.0f, 0.92f,
-                                            std::string("Controls  [") + backLbl + ": Hide]");
+                                            trf("Controls  [{backLbl}: Hide]", {{"backLbl", backLbl}}));
                         for (std::size_t ri = 0; ri < rows.size(); ++ri) {
                             const float ry = csRect.y + 28.0f + static_cast<float>(ri) * 19.0f;
                             SDL_SetRenderDrawColor(renderer, 125, 211, 252, 255);
                             drawScaledDebugText(renderer, csRect.x + 12.0f, ry, 0.84f, rows[ri].first);
                             std::string desc = rows[ri].second;
-                            while (desc.size() > 3 && measureUiText(desc) * 0.84f > csW - 148.0f) desc.pop_back();
+                            while (desc.size() > 3 && measureUiText(desc) * 0.84f > csW - 148.0f) i18n::utf8::popBack(desc);
                             SDL_SetRenderDrawColor(renderer, 232, 244, 255, 255);
                             drawScaledDebugText(renderer, csRect.x + 136.0f, ry, 0.84f, desc);
                         }
@@ -13872,7 +14100,7 @@ struct AppContext {
                 const SDL_FRect dp{panelX, panelY, panelW, panelH};
                 drawWindowPanel(renderer, dp, 244);
                 SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
-                drawScaledDebugText(renderer, dp.x + 12.0f, dp.y + 10.0f, 1.0f, "GAME MENU");
+                drawScaledDebugText(renderer, dp.x + 12.0f, dp.y + 10.0f, 1.0f, tr("GAME MENU"));
                 for (int i = 0; i < totalRows; ++i) {
                     const auto& row = rows[static_cast<std::size_t>(i)];
                     const int col = twoCols ? (i / half) : 0;
@@ -13902,7 +14130,7 @@ struct AppContext {
                 const auto gl = core::glyphLabelsFor(fam);
                 SDL_SetRenderDrawColor(renderer, 175, 200, 230, 240);
                 drawScaledDebugText(renderer, dp.x + 12.0f, dp.y + dp.h - 18.0f, 0.82f,
-                                    std::string(gl.south) + ": Select   " + gl.east + ": Close");
+                                    trf("{south}: Select   {east}: Close", {{"south", std::string(gl.south)}, {"east", gl.east}}));
             }
 
             // Party Commands & Quick-Chat Panel (L3 or V)
@@ -13911,8 +14139,8 @@ struct AppContext {
                 const float qcH = 248.0f;
                 const SDL_FRect qcRect{(static_cast<float>(sw) - qcW) * 0.5f, (static_cast<float>(sh) - qcH) * 0.5f, qcW, qcH};
                 drawPanel(renderer, qcRect, 14, 18, 30, 244);
-                const std::string tab0 = (quickChatTab == 0) ? "[Party Cmds]" : " Party Cmds ";
-                const std::string tab1 = (quickChatTab == 1) ? "[Quick Chat]" : " Quick Chat ";
+                const std::string tab0 = (quickChatTab == 0) ? tr("[Party Cmds]") : tr(" Party Cmds ");
+                const std::string tab1 = (quickChatTab == 1) ? tr("[Quick Chat]") : tr(" Quick Chat ");
                 SDL_SetRenderDrawColor(renderer, quickChatTab == 0 ? 250 : 160, quickChatTab == 0 ? 218 : 180, quickChatTab == 0 ? 120 : 210, 255);
                 drawScaledDebugText(renderer, qcRect.x + 14.0f, qcRect.y + 12.0f, 0.92f, tab0);
                 SDL_SetRenderDrawColor(renderer, quickChatTab == 1 ? 250 : 160, quickChatTab == 1 ? 218 : 180, quickChatTab == 1 ? 120 : 210, 255);
@@ -13926,20 +14154,20 @@ struct AppContext {
                         SDL_RenderRect(renderer, &rowR);
                     }
                     SDL_SetRenderDrawColor(renderer, 236, 244, 255, 255);
-                    const char* lbl = (quickChatTab == 0) ? kPartyCmdLabels[qi] : kQuickChatPresets[qi];
+                    const std::string lbl = tr((quickChatTab == 0) ? kPartyCmdLabels[qi] : kQuickChatPresets[qi]);
                     drawScaledDebugText(renderer, rowR.x + 10.0f, rowR.y + 6.0f, 1.0f,
                                         std::to_string(qi + 1) + ". " + lbl);
                 }
                 {
                     const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
                     SDL_SetRenderDrawColor(renderer, 165, 195, 225, 235);
-                    drawScaledDebugText(renderer, qcRect.x + 14.0f, qcRect.y + qcH - 22.0f, 0.8f, std::string(gl.lb) + "/" + gl.rb + " or L/R: Switch Tab");
+                    drawScaledDebugText(renderer, qcRect.x + 14.0f, qcRect.y + qcH - 22.0f, 0.8f, trf("{lb}/{rb} or L/R: Switch Tab", {{"lb", std::string(gl.lb)}, {"rb", gl.rb}}));
                 }
             }
 
             // Controller Disconnected notice banner
             if (nowMs < gamepadDisconnectUntilMs && !gamepad) {
-                const std::string discMsg = "Controller Disconnected - Reconnect or press any key";
+                const std::string discMsg = tr("Controller Disconnected - Reconnect or press any key");
                 const float dw = std::min(static_cast<float>(sw) - 32.0f, 430.0f);
                 const float dx = (static_cast<float>(sw) - dw) * 0.5f;
                 const float dy = static_cast<float>(sh) * 0.25f;
@@ -14039,7 +14267,7 @@ struct AppContext {
                             SDL_FRect sweepR{c.cx - cr * 0.55f, c.cy + cr * 0.95f - sweepH, cr * 1.1f, sweepH};
                             SDL_RenderFillRect(renderer, &sweepR);
                         }
-                        const std::string ov = (cdSec > 0) ? (std::to_string(cdSec) + "s") : ("Lv" + std::to_string(reqLv));
+                        const std::string ov = (cdSec > 0) ? (std::to_string(cdSec) + "s") : (trf("Lv{reqLv}", {{"reqLv", std::to_string(reqLv)}}));
                         const float ow = measureUiText(ov) * 0.88f;
                         SDL_SetRenderDrawColor(renderer, 255, 216, 122, fgA);
                         drawScaledDebugText(renderer, c.cx - ow * 0.5f, c.cy - 5.0f, 0.88f, ov);
@@ -14065,7 +14293,7 @@ struct AppContext {
                     const auto& c = touchLayout.skills[static_cast<std::size_t>(s)];
                     if (!c.visible) continue;
                     const int sid = touchBarSlots[static_cast<std::size_t>(s)].skillId;
-                    std::string lbl = (sid <= 0) ? "LOCK" : ((s == 4) ? "Dash" : (s == 3 && !touchBarSlots[3].gear ? "ULT" : touchBarSlots[static_cast<std::size_t>(s)].token));
+                    std::string lbl = (sid <= 0) ? "LOCK" : ((s == 4) ? tr("Dash") : (s == 3 && !touchBarSlots[3].gear ? "ULT" : touchBarSlots[static_cast<std::size_t>(s)].token));
                     int iconId = 0, reqLv = 0, cdSec = 0;
                     float cdFrac = 0.0f;
                     bool lowCost = (sid <= 0);
@@ -14105,7 +14333,7 @@ struct AppContext {
                     const float sy = touchLayout.atk.cy - touchLayout.atk.r - 30.0f;
                     render::ui::drawToastPill(renderer, SDL_FRect{sx, sy, 116.0f, 20.0f}, 251, 191, 36, 0.92f);
                     SDL_SetRenderDrawColor(renderer, 253, 224, 71, 255);
-                    drawScaledDebugText(renderer, sx + 10.0f, sy + 5.0f, 0.85f, "SPARRING ZONE");
+                    drawScaledDebugText(renderer, sx + 10.0f, sy + 5.0f, 0.85f, tr("SPARRING ZONE"));
                 }
 
                 // Context button (TALK / SHOP / LOOT / USE / TGT)
@@ -14149,17 +14377,17 @@ struct AppContext {
                     if (touchState.cmdWheelOpen) {
                         struct CmdSliceStyle { const char* lbl; Uint8 fr, fg, fb, rr, rg, rb; };
                         static constexpr CmdSliceStyle kSlices[5] = {
-                            { "Heal!",  16,  58, 34,  74, 222, 128 },
-                            { "Atk!",   68,  20, 24, 248, 113, 113 },
-                            { "Rev!",   14,  48, 68,  56, 189, 248 },
-                            { "Hold!",  66,  48, 12, 250, 204,  21 },
-                            { "Esc!",   38,  44, 58, 148, 163, 184 },
+                            { N_("Heal!"),  16,  58, 34,  74, 222, 128 },
+                            { N_("Atk!"),   68,  20, 24, 248, 113, 113 },
+                            { N_("Rev!"),   14,  48, 68,  56, 189, 248 },
+                            { N_("Hold!"),  66,  48, 12, 250, 204,  21 },
+                            { N_("Esc!"),   38,  44, 58, 148, 163, 184 },
                         };
                         for (int i = 0; i < 5; ++i) {
                             const auto& sc = touchLayout.cmdSlices[static_cast<std::size_t>(i)];
                             if (!sc.visible) continue;
                             const auto& st = kSlices[i];
-                            drawTouchCircleBtn(sc, st.fr, st.fg, st.fb, st.rr, st.rg, st.rb, 0, st.lbl, 0, 0, false, -1, false, false);
+                            drawTouchCircleBtn(sc, st.fr, st.fg, st.fb, st.rr, st.rg, st.rb, 0, tr(st.lbl), 0, 0, false, -1, false, false);
                         }
                     }
                 }
@@ -14168,9 +14396,9 @@ struct AppContext {
                 {
                     const SDL_FRect mr{touchLayout.menuBtn.x, touchLayout.menuBtn.y, touchLayout.menuBtn.w, touchLayout.menuBtn.h};
                     render::ui::drawFantasyPanel(renderer, mr, isTerm ? 8 : 18, isTerm ? 18 : 24, isTerm ? 34 : 38, 225, false);
-                    const float mw = measureUiText("Menu");
+                    const float mw = measureUiText(tr("Menu"));
                     SDL_SetRenderDrawColor(renderer, isTerm ? 230 : 246, isTerm ? 246 : 231, isTerm ? 255 : 193, 255);
-                    drawScaledDebugText(renderer, mr.x + (mr.w - mw) * 0.5f, mr.y + (mr.h - 10.0f) * 0.5f, 1.0f, "Menu");
+                    drawScaledDebugText(renderer, mr.x + (mr.w - mw) * 0.5f, mr.y + (mr.h - 10.0f) * 0.5f, 1.0f, tr("Menu"));
                     if (worldState.unspentStatPoints > 0) {
                         const std::string badge = std::to_string(worldState.unspentStatPoints);
                         render::ui::drawDisc(renderer, mr.x + mr.w - 4.0f, mr.y + 4.0f, 8.0f, 220, 160, 28, 255);
@@ -14214,15 +14442,15 @@ struct AppContext {
                 const SDL_FRect gr{gx, gy, gw, gh};
                 drawWindowPanel(renderer, gr, 238);
                 SDL_SetRenderDrawColor(renderer, 255, 155, 140, 255);
-                const std::string gTitle = isTermSkin ? "SIGNAL LOST" : "FALLEN";
+                const std::string gTitle = isTermSkin ? tr("SIGNAL LOST") : "FALLEN";
                 drawScaledDebugText(renderer, gx + (gw - measureUiText(gTitle)) * 0.5f, gy + 10.0f, 1.0f, gTitle);
                 SDL_SetRenderDrawColor(renderer, 200, 224, 242, 255);
                 const std::string gSub = isTermSkin
-                    ? "Wait for ally Revive or return to safe zone."
-                    : "Wait for an ally to revive you, or open your bag.";
+                    ? tr("Wait for ally Revive or return to safe zone.")
+                    : tr("Wait for an ally to revive you, or open your bag.");
                 drawScaledDebugText(renderer, gx + (gw - measureUiText(gSub) * 0.9f) * 0.5f, gy + 28.0f, 0.9f, gSub);
                 const auto* escBtn = findEscapeHudButton();
-                std::string btnLbl = escBtn ? escBtn->label : "Open Bag";
+                std::string btnLbl = escBtn ? escBtn->label : tr("Open Bag");
                 if (gamepadActive) {
                     const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
                     btnLbl += std::string(" [") + gl.south + "]";
@@ -14263,7 +14491,7 @@ struct AppContext {
 
         if (screen != ClientScreen::IN_WORLD) {
             const std::string verTag = std::string("v") + MORGANA_CLIENT_VERSION + "-" + MORGANA_BUILD_SHA;
-            const float vw = (gUiFont && gUiFont->isLoaded()) ? gUiFont->measureWidth(verTag, 1.0f) : static_cast<float>(verTag.size()) * 8.0f;
+            const float vw = (gUiFont && gUiFont->isLoaded()) ? gUiFont->measureWidth(verTag, 1.0f) : measureUiText(verTag);
             SDL_SetRenderDrawColor(renderer, 145, 165, 198, 210);
             drawScaledDebugText(renderer, static_cast<float>(sw) - vw - 14.0f, static_cast<float>(sh) - 20.0f, 1.0f, verTag);
         }
@@ -14664,7 +14892,7 @@ EMSCRIPTEN_KEEPALIVE const char* morgana_desktop_state() {
         std::string att;
         if (mm.attachedItem.has_value()) {
             auto iit = gApp->itemCatalog.find(mm.attachedItem->itemId);
-            const std::string iname = (iit != gApp->itemCatalog.end()) ? iit->second.name : ("Item #" + std::to_string(mm.attachedItem->itemId));
+            const std::string iname = (iit != gApp->itemCatalog.end()) ? iit->second.name : (trf("Item #{itemId}", {{"itemId", std::to_string(mm.attachedItem->itemId)}}));
             att = iname + " x" + std::to_string(mm.attachedItem->amount);
         }
         mails.push_back({
@@ -14680,7 +14908,7 @@ EMSCRIPTEN_KEEPALIVE const char* morgana_desktop_state() {
     const int story = gApp->worldState.variables.count("story") ? static_cast<int>(gApp->worldState.variables.at("story")) : 0;
     const int gold = (gApp->currencyItemId > 0) ? gApp->worldState.countItem(gApp->currencyItemId) : 0;
     int virusCores = 0;
-    for (const auto& [iid, idef] : gApp->itemCatalog) {
+    for (const auto& [iid, idef] : gApp->contentCatalog.items) {
         if (idef.name == "Virus Core") {
             virusCores = gApp->worldState.countItem(iid);
             break;
@@ -14723,6 +14951,8 @@ EMSCRIPTEN_KEEPALIVE const char* morgana_desktop_state() {
         {"highContrast", gApp->highContrast ? 1 : 0},
         {"captions", gApp->soundCaptions ? 1 : 0},
         {"controlHints", gApp->gamepadCheatSheetOpen ? 1 : 0},
+        {"language", gApp->currentLanguageName()},
+        {"languageTag", i18n::localizer().language()},
         {"version", std::string(MORGANA_CLIENT_VERSION) + "-" + MORGANA_BUILD_SHA}
     };
     nlohmann::json j = {
@@ -14735,7 +14965,7 @@ EMSCRIPTEN_KEEPALIVE const char* morgana_desktop_state() {
         {"replied", replied},
         {"inTown", gApp->onCombatMap() ? 0 : 1},
         {"crt", gApp->crtOverlay ? 1 : 0},
-        {"gameName", gApp->game.name.empty() ? "World" : gApp->game.name},
+        {"gameName", gApp->game.name.empty() ? tr("World") : gApp->game.name},
         {"mails", mails},
         {"settings", settingsObj}
     };
@@ -14822,6 +15052,8 @@ EMSCRIPTEN_KEEPALIVE void morgana_setting_action(const char* key, int delta) {
         gApp->savePersistedSettings();
     } else if (k == "controlHints") {
         gApp->gamepadCheatSheetOpen = !gApp->gamepadCheatSheetOpen;
+    } else if (k == "language") {
+        gApp->cycleLanguage();
     }
 }
 
@@ -15058,6 +15290,7 @@ int main(int argc, char* argv[]) {
     std::string password = "password";
     std::string ticket;
     std::string preferredChar;
+    std::string langOverride;
     int exitAfterFrames = 0;
     std::string screenshotPath;
     std::string dumpStatePath;
@@ -15090,6 +15323,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--camera-x" && i + 1 < argc) cameraXOverride = std::atoi(argv[++i]);
         else if (arg == "--camera-y" && i + 1 < argc) cameraYOverride = std::atoi(argv[++i]);
         else if (arg == "--tilt" && i + 1 < argc) tiltOverride = static_cast<float>(std::atof(argv[++i]));
+        else if (arg == "--lang" && i + 1 < argc) langOverride = argv[++i];
         else if (arg == "--headless") headless = true;
     }
 
@@ -15172,7 +15406,7 @@ int main(int argc, char* argv[]) {
             ctx->connectPort = port;
             ctx->connectTls = useTls;
             ctx->screen = ClientScreen::CONNECTING;
-            ctx->statusBanner = ticket.empty() ? ("Authenticating as " + username + "...") : "Authenticating with ticket...";
+            ctx->statusBanner = ticket.empty() ? (trf("Authenticating as {username}...", {{"username", username}})) : tr("Authenticating with ticket...");
             std::cout << "[net] connected to " << host << ":" << port << "\n";
             if (!ticket.empty()) {
                 ctx->ws.sendText(protocol::encodeClientJson(protocol::ResumeSessionPacket{ticket}));
@@ -15182,7 +15416,7 @@ int main(int argc, char* argv[]) {
         } else {
             ctx->online = true;
             ctx->screen = ClientScreen::AUTH_FAILED;
-            ctx->statusBanner = "Failed to connect to " + connectSpec + ": " + ctx->ws.lastError();
+            ctx->statusBanner = trf("Failed to connect to {connectSpec}: {lastError}", {{"connectSpec", connectSpec}, {"lastError", ctx->ws.lastError()}});
             std::cerr << "[net] " << ctx->statusBanner << "\n";
         }
     }
@@ -15245,15 +15479,21 @@ int main(int argc, char* argv[]) {
              std::string("/engine_assets/ui_font.ttf"),
              std::string("ui_font.ttf"),
              std::string("assets/ui_font.ttf"),
-             std::string("../assets/ui_font.ttf")
+             std::string("../assets/ui_font.ttf"),
+             std::string("client-cpp/assets/ui_font.ttf")
          }) {
         if (ctx->uiFont->load(ctx->renderer, fp, 13.0f)) {
             gUiFont = ctx->uiFont.get();
+            ctx->engineFontPath = fp;
             break;
         }
     }
     ctx->audioEngine = std::make_unique<audio::AudioEngine>(resolveAsset);
     ctx->loadPersistedSettings();
+    if (!langOverride.empty()) ctx->languageSetting = langOverride;
+    ctx->loadEngineLanguages();
+    if (!ctx->online && !ctx->gameDir.empty()) ctx->reloadGameLanguages();
+    else ctx->applyLanguage(true);
     if (!ctx->map.bgmTrackId.empty()) {
         ctx->audioEngine->playMusic(ctx->map.bgmTrackId);
     }

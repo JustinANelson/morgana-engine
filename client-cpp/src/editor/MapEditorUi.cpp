@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 
 namespace morgana::editor {
 
@@ -57,7 +58,79 @@ bool MapEditorUi::init(SDL_Window* window, SDL_Renderer* renderer) {
         return false;
     }
     initialized_ = true;
+    if (!fontChain_.empty()) fontsDirty_ = true;
     return true;
+}
+
+void MapEditorUi::setFonts(std::vector<std::string> chain, std::vector<std::string> fallbacks, std::string language) {
+    fontChain_ = std::move(chain);
+    fontFallbacks_ = std::move(fallbacks);
+    fontLanguage_ = std::move(language);
+    fontsDirty_ = true;
+}
+
+namespace {
+
+/** "file.ttc#2" -> ("file.ttc", 2). */
+std::pair<std::string, int> splitFace(const std::string& spec) {
+    const auto hash = spec.rfind('#');
+    if (hash != std::string::npos && hash + 1 < spec.size() &&
+        std::all_of(spec.begin() + static_cast<long>(hash) + 1, spec.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+        return {spec.substr(0, hash), std::stoi(spec.substr(hash + 1))};
+    }
+    return {spec, 0};
+}
+
+bool fileExists(const std::string& path) {
+    std::error_code ec;
+    return !path.empty() && std::filesystem::is_regular_file(path, ec);
+}
+
+/** The glyph ranges ImGui needs for a language (it bakes them all up front). */
+const ImWchar* rangesFor(const std::string& lang, ImFontAtlas* atlas) {
+    const std::string p = lang.substr(0, lang.find('-'));
+    if (p == "ja") return atlas->GetGlyphRangesJapanese();
+    if (p == "ko") return atlas->GetGlyphRangesKorean();
+    if (p == "zh") return atlas->GetGlyphRangesChineseSimplifiedCommon();
+    if (p == "ru" || p == "uk" || p == "be" || p == "bg" || p == "sr" || p == "mk" || p == "kk") return atlas->GetGlyphRangesCyrillic();
+    if (p == "el") return atlas->GetGlyphRangesGreek();
+    if (p == "th") return atlas->GetGlyphRangesThai();
+    if (p == "vi") return atlas->GetGlyphRangesVietnamese();
+    return atlas->GetGlyphRangesDefault();
+}
+
+} // namespace
+
+void MapEditorUi::rebuildFonts() {
+    fontsDirty_ = false;
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui_ImplSDLRenderer3_DestroyFontsTexture();
+    io.Fonts->Clear();
+    const ImWchar* ranges = rangesFor(fontLanguage_, io.Fonts);
+    const bool extraScript = ranges != io.Fonts->GetGlyphRangesDefault();
+    ImFont* base = nullptr;
+    std::vector<std::string> sources = fontChain_;
+    for (const auto& f : fontFallbacks_) sources.push_back(f);
+    int merged = 0;
+    for (const auto& spec : sources) {
+        const auto [path, faceNo] = splitFace(spec);
+        if (!fileExists(path)) continue;
+        ImFontConfig cfg;
+        cfg.FontNo = faceNo;
+        cfg.OversampleH = 2;
+        if (!base) {
+            base = io.Fonts->AddFontFromFileTTF(path.c_str(), 15.0f, &cfg, ranges);
+            if (!extraScript) break;
+            continue;
+        }
+        // Glyphs the first font lacks come from the next fonts that exist (a CJK font for Japanese, say).
+        cfg.MergeMode = true;
+        io.Fonts->AddFontFromFileTTF(path.c_str(), 15.0f, &cfg, ranges);
+        if (++merged >= 2) break;
+    }
+    if (!base) io.Fonts->AddFontDefault();
+    io.Fonts->Build();
+    ImGui_ImplSDLRenderer3_CreateFontsTexture();
 }
 
 void MapEditorUi::shutdown() {
@@ -95,6 +168,7 @@ EditorActions MapEditorUi::renderPanels(
     EditorActions actions;
     if (!initialized_ || !renderer || !session.hasDraft()) return actions;
 
+    if (fontsDirty_) rebuildFonts();
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();

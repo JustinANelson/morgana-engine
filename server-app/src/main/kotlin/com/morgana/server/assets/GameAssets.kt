@@ -5,6 +5,10 @@ import com.morgana.domain.game.SpriteState
 import com.morgana.protocol.realms.AssetKind
 import com.morgana.protocol.realms.AssetManifest
 import com.morgana.protocol.realms.AssetManifestEntry
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -28,6 +32,8 @@ import javax.imageio.ImageIO
  * assets/projectiles/<id>.png        one square image
  * assets/animations/<id>.png         single square frame or horizontal strip of square frames (1..64) for spell/combat effects
  * assets/music/<trackId>.ogg         looping background music; <trackId> is what a map's bgmTrackId names (OGG Vorbis)
+ * assets/lang/<tag>.json             optional localization catalog (BCP 47 tag, e.g. fr.json or pt-BR.json; template.json is ignored)
+ * assets/fonts/<name>.{ttf,otf,ttc}  optional font file referenced by a language catalog's "fonts" list
  * ```
  * Anything missing falls back to the client's procedural art, so a game may ship only the pieces it wants to replace.
  *
@@ -83,10 +89,20 @@ class GameAssets private constructor(
         private val KINDS = listOf(
             "tilesets" to AssetKind.TILESET, "sprites" to AssetKind.SPRITE, "icons" to AssetKind.ICON,
             "paperdolls" to AssetKind.PAPERDOLL, "projectiles" to AssetKind.PROJECTILE, "animations" to AssetKind.ANIMATION,
-            "pictures" to AssetKind.MISC, "music" to AssetKind.MUSIC, "sounds" to AssetKind.SOUND
+            "pictures" to AssetKind.MISC, "music" to AssetKind.MUSIC, "sounds" to AssetKind.SOUND,
+            "lang" to AssetKind.MISC, "fonts" to AssetKind.FONT
         )
         private val MUSIC_NAME_PATTERN = Regex("[a-z0-9_]{1,48}")
         private val OGG_SIGNATURE = byteArrayOf(0x4F, 0x67, 0x67, 0x53) // "OggS"
+        private val LANG_NAME_PATTERN = Regex("[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*")
+        private val FONT_NAME_PATTERN = Regex("[a-zA-Z0-9._-]{1,64}")
+        private val FONT_EXTENSIONS = setOf("ttf", "otf", "ttc")
+        private val TTF_SIGNATURE = byteArrayOf(0x00, 0x01, 0x00, 0x00)
+        private val TTF_TRUE_SIGNATURE = byteArrayOf(0x74, 0x72, 0x75, 0x65) // "true"
+        private val OTF_SIGNATURE = byteArrayOf(0x4F, 0x54, 0x54, 0x4F) // "OTTO"
+        private val TTC_SIGNATURE = byteArrayOf(0x74, 0x74, 0x63, 0x66) // "ttcf"
+        /** Largest single font file accepted; larger than images to accommodate Unicode/CJK fonts. */
+        const val MAX_FONT_BYTES = 8L * 1024 * 1024
         /** Single images (not sliced into frames): they must be square and not tiny or huge. */
         const val MIN_SINGLE = 8
         const val MAX_SINGLE = 256
@@ -128,6 +144,48 @@ class GameAssets private constructor(
                     val rel = "$folder/$name"
                     val label = "$FOLDER/$rel"
                     if (!Files.isRegularFile(file)) { errors += "$label: not a file"; continue }
+                    if (folder == "lang") {
+                        if (name == "template.json") continue
+                        if (!name.endsWith(".json") || !LANG_NAME_PATTERN.matches(name.removeSuffix(".json"))) {
+                            errors += "$label: name must be <BCP 47 tag>.json, for example lang/fr.json or lang/pt-BR.json"; continue
+                        }
+                        val langSize = Files.size(file)
+                        if (langSize > MAX_FILE_BYTES) { errors += "$label: $langSize bytes exceeds the $MAX_FILE_BYTES byte limit"; continue }
+                        val langBytes = Files.readAllBytes(file)
+                        val langObj = try {
+                            Json.parseToJsonElement(String(langBytes, Charsets.UTF_8)) as? JsonObject
+                        } catch (ex: Exception) {
+                            errors += "$label: invalid JSON (${ex.message})"; continue
+                        }
+                        val langTag = (langObj?.get("language") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()
+                        if (langTag.isNullOrEmpty()) {
+                            errors += "$label: language catalog must be a JSON object with a non-empty \"language\" string"; continue
+                        }
+                        total += langSize
+                        entries[rel] = AssetManifestEntry(path = rel, sha256 = sha256Hex(langBytes), sizeBytes = langSize, kind = kind)
+                        files[rel] = file
+                        continue
+                    }
+                    if (folder == "fonts") {
+                        val dot = name.lastIndexOf('.')
+                        val stem = if (dot > 0) name.substring(0, dot) else ""
+                        val ext = if (dot > 0) name.substring(dot + 1).lowercase() else ""
+                        if (ext !in FONT_EXTENSIONS || !FONT_NAME_PATTERN.matches(stem)) {
+                            errors += "$label: name must be <name>.ttf, <name>.otf, or <name>.ttc"; continue
+                        }
+                        val fontSize = Files.size(file)
+                        if (fontSize <= 4) { errors += "$label: font file is empty or truncated"; continue }
+                        if (fontSize > MAX_FONT_BYTES) { errors += "$label: $fontSize bytes exceeds the $MAX_FONT_BYTES byte limit"; continue }
+                        val fontBytes = Files.readAllBytes(file)
+                        val magic = fontBytes.copyOfRange(0, 4)
+                        val validFont = magic.contentEquals(TTF_SIGNATURE) || magic.contentEquals(TTF_TRUE_SIGNATURE) ||
+                            magic.contentEquals(OTF_SIGNATURE) || magic.contentEquals(TTC_SIGNATURE)
+                        if (!validFont) { errors += "$label: not a valid TrueType/OpenType font file"; continue }
+                        total += fontSize
+                        entries[rel] = AssetManifestEntry(path = rel, sha256 = sha256Hex(fontBytes), sizeBytes = fontSize, kind = kind)
+                        files[rel] = file
+                        continue
+                    }
                     if (kind == AssetKind.MUSIC || kind == AssetKind.SOUND) {
                         if (!name.endsWith(".ogg") || !MUSIC_NAME_PATTERN.matches(name.removeSuffix(".ogg"))) {
                             errors += "$label: name must be <id>.ogg (lower-case letters, digits, '_'), for example $folder/swing.ogg"; continue
@@ -328,7 +386,7 @@ class GameAssets private constructor(
             sprites: SpriteProfile? = null,
             tileArtSize: Int = TILE_SIZE
         ): ImportOutcome {
-            val folder = KINDS.firstOrNull { it.second == kind && kind != AssetKind.MUSIC && kind != AssetKind.SOUND }?.first
+            val folder = KINDS.firstOrNull { it.second == kind && kind != AssetKind.MUSIC && kind != AssetKind.SOUND && kind != AssetKind.FONT }?.first
                 ?: return ImportOutcome.Rejected("Unsupported asset kind $kind")
             val trimmed = assetId.trim().removeSuffix(".png")
             val fileName = if (kind == AssetKind.MISC) {

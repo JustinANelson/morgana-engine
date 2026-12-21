@@ -93,6 +93,9 @@ add_library(morgana_core STATIC
     src/editor/ContentFormSession.cpp
     src/editor/EventEditSession.cpp
     src/editor/MapEditSession.cpp
+    src/i18n/Localization.cpp
+    src/i18n/TextLocalization.cpp
+    src/i18n/Utf8.cpp
     src/protocol/Packets.cpp
     src/render/Atmosphere.cpp
     src/render/WorldFx.cpp
@@ -216,9 +219,18 @@ elseif(NOT ANDROID AND NOT IOS)
     enable_testing()
     add_executable(morgana_core_tests
         tests/core_tests.cpp
+        tests/i18n_tests.cpp
     )
     target_link_libraries(morgana_core_tests PRIVATE morgana_core)
     add_test(NAME morgana_core_tests COMMAND morgana_core_tests)
+
+    # Ship the engine UI font and language catalogs alongside the desktop executable.
+    add_custom_command(TARGET morgana_client POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+            "$<TARGET_FILE_DIR:morgana_client>/assets"
+        COMMENT "Copying engine assets (fonts, lang) next to morgana_client"
+    )
 endif()
 
 if(MINGW)

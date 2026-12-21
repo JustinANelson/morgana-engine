@@ -10,6 +10,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <string>
+#include <vector>
+
 namespace morgana::editor {
 
 struct EditorActions {
@@ -47,11 +50,23 @@ public:
         bool online
     );
 
+    /**
+     * The fonts for the current language (the same chain the game UI uses, then system fonts for its script).
+     * Applied before the next frame; safe to call before init.
+     */
+    void setFonts(std::vector<std::string> chain, std::vector<std::string> fallbacks, std::string language);
+
     EventEditorUi& eventEditorUi() { return eventUi_; }
     ContentEditorUi& contentEditorUi() { return contentUi_; }
 
 private:
+    void rebuildFonts();
+
     bool initialized_ = false;
+    bool fontsDirty_ = false;
+    std::vector<std::string> fontChain_;
+    std::vector<std::string> fontFallbacks_;
+    std::string fontLanguage_;
     bool resetLayoutPending_ = false;
     float tilesetZoom_ = 1.0f;
     bool tsDragging_ = false;

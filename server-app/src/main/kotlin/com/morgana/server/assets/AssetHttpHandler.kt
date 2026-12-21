@@ -50,18 +50,28 @@ class AssetHttpHandler(private val assetsProvider: () -> GameAssets) : ChannelIn
         }
     }
 
+    private fun contentTypeFor(rel: String): String = when (rel.substringAfterLast('.', "").lowercase()) {
+        "json" -> "application/json; charset=utf-8"
+        "ogg" -> "audio/ogg"
+        "ttf" -> "font/ttf"
+        "otf" -> "font/otf"
+        "ttc" -> "font/collection"
+        else -> "image/png"
+    }
+
     private fun respond(ctx: ChannelHandlerContext, request: FullHttpRequest, rel: String, assets: GameAssets, file: java.nio.file.Path) {
         if (request.method() != HttpMethod.GET && request.method() != HttpMethod.HEAD) {
             return send(ctx, HttpResponseStatus.METHOD_NOT_ALLOWED, ByteArray(0), "text/plain")
         }
+        val contentType = contentTypeFor(rel)
         val etag = assets.manifest.assets[rel]?.sha256?.let { "\"$it\"" }
         if (etag != null && request.headers().get(HttpHeaderNames.IF_NONE_MATCH) == etag) {
-            return send(ctx, HttpResponseStatus.NOT_MODIFIED, ByteArray(0), "image/png", etag = etag)
+            return send(ctx, HttpResponseStatus.NOT_MODIFIED, ByteArray(0), contentType, etag = etag)
         }
         val bytes = try { Files.readAllBytes(file) } catch (_: Exception) {
             return send(ctx, HttpResponseStatus.NOT_FOUND, "Not found".toByteArray(), "text/plain")
         }
-        send(ctx, HttpResponseStatus.OK, if (request.method() == HttpMethod.HEAD) ByteArray(0) else bytes, "image/png", bytes.size, etag)
+        send(ctx, HttpResponseStatus.OK, if (request.method() == HttpMethod.HEAD) ByteArray(0) else bytes, contentType, bytes.size, etag)
     }
 
     /**

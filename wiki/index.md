@@ -115,6 +115,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [F1 Live Editor](/client/f1_editor.md) - The in-game editor panel: tabs, visual asset pickers, map tools, event/animation studios, and how saves reach the server.
 * [Input and HUD](/client/input_and_hud.md) - Keyboard/mouse bindings, HUD windows, hotbar, minimap, and touch controls.
 * [Local Worlds (Host Your Own Realm)](/client/local_worlds.md) - The desktop hub's Local Worlds tab: the worlds on this machine, what is being hosted, and play, share, stop, rename, delete and open-folder for each.
+* [Client Localization (i18n)](/client/localization.md) - How the C++ client translates UI, server messages, and game content using UTF-8, gettext-style catalogs, CLDR plurals, dynamic font fallback chains, and server-delivered language packs.
 * [Realm Browser (Server Select)](/client/realm_browser.md) - The server select screen: a two-pane realm browser with search, tag filters, favorites and recents pinned on top, a details pane, and what it still lacks.
 * [Reconnect and Session Resume](/client/reconnect.md) - How a client whose connection dropped (backgrounded app, locked phone, network loss) returns to its character: heartbeat, resume tokens, backoff, takeover.
 * [World Rendering](/client/rendering.md) - How MorganaWorldRenderer draws maps, neighbors, entities, lighting, and overlays.

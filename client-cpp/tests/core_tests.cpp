@@ -34,6 +34,8 @@
 
 using namespace morgana;
 
+void testLocalization(); // tests/i18n_tests.cpp
+
 static void testWorldZoom() {
     assert(core::WorldZoom::pinchDelta(100.0f, 130.0f) == 1);
     assert(core::WorldZoom::pinchDelta(100.0f, 75.0f) == -1);
@@ -3083,6 +3085,7 @@ static void testAudioCuesAndEditorCommands() {
 }
 
 int main() {
+    testLocalization();
     testWorldZoom();
     testTouchControlsLayout();
     testHudLabelsPartyAndLoot();
