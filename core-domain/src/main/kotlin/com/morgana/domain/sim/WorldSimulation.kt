@@ -1449,7 +1449,8 @@ class WorldSimulation(
                     "max_sockets" to maxSockets,
                     "next_tier_id" to nextId,
                     "next_tier_name" to nextName,
-                    "evolve_costs" to evolveCosts
+                    "evolve_costs" to evolveCosts,
+                    "evolve_gold" to (def?.upgradeCost?.gold ?: 0)
                 )
             }
             for ((idx, stack) in p.inventory.slots.withIndex()) {
@@ -1472,7 +1473,8 @@ class WorldSimulation(
                     "max_sockets" to maxSockets,
                     "next_tier_id" to nextId,
                     "next_tier_name" to nextName,
-                    "evolve_costs" to evolveCosts
+                    "evolve_costs" to evolveCosts,
+                    "evolve_gold" to (def.upgradeCost?.gold ?: 0)
                 )
             }
             return out

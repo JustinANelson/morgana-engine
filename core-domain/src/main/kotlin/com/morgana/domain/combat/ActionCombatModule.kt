@@ -143,6 +143,14 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
                 ))
             } else {
                 sim.players[charId] = current.copy(itemSkillUses = current.itemSkillUses + (skillId to uses))
+                if (uses == 1 || uses % 5 == 0 || uses == learnAt - 1) {
+                    val name = sim.actionSkills[skillId]?.name ?: "skill"
+                    out.add(sim.tellPlayer(current, "Skill mastery: $name ($uses/$learnAt uses).", "INFO"))
+                    out.add(WorldSimulationEvent.FloatingTextEmitted(
+                        mapId = current.position.mapId, tileX = current.position.tileX, tileY = current.position.tileY,
+                        text = "$name $uses/$learnAt", category = "SCRIPT", colorHex = "#67E8F9"
+                    ))
+                }
             }
         }
         return out

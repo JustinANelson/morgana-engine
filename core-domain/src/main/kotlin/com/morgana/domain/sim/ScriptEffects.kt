@@ -401,10 +401,22 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             out.add(WorldSimulationEvent.CharacterUpdated(updated))
         }
         is ScriptEffect.UpgradeGear -> {
+            val eqSlot = if (effect.slot.startsWith("BAG_", ignoreCase = true)) {
+                val bagIdx = effect.slot.substring(4).toIntOrNull() ?: return emptyList()
+                val player = players[effect.playerId] ?: return emptyList()
+                val bagStack = player.inventory.slots.getOrNull(bagIdx) ?: return emptyList()
+                val bagDef = items[bagStack.itemId] ?: return emptyList()
+                out.addAll(useInventorySlot(effect.playerId, bagIdx))
+                if (effect.kind.equals("EQUIP", ignoreCase = true)) return out
+                val targetSlot = bagDef.equipmentSlotOrNull() ?: return out
+                if (players[effect.playerId]?.equipment?.getEquipped(targetSlot)?.itemId != bagStack.itemId) return out
+                targetSlot
+            } else {
+                com.morgana.domain.item.EquipmentSlot(effect.slot.uppercase())
+            }
             val k = com.morgana.domain.event.GearUpgradeKind.values().firstOrNull {
                 it.name.equals(effect.kind, ignoreCase = true)
-            } ?: return emptyList()
-            val eqSlot = com.morgana.domain.item.EquipmentSlot(effect.slot.uppercase())
+            } ?: return out
             val matId = when (k) {
                 com.morgana.domain.event.GearUpgradeKind.ENHANCE -> 2
                 com.morgana.domain.event.GearUpgradeKind.ADD_SOCKET,

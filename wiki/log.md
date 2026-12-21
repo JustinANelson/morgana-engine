@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+* **Feature** - **Skill mastery progress callouts, `evolve_gold` script exposure, and bag-slot `UpgradeGear` support** (`core-domain`): `ActionCombatModule.itemSkill` now emits INFO + floating-text progress callouts at `1`, every `5`, and `learnAt - 1` uses toward `skillLearnUses`; `WorldSimulation.equippedGear` exposes `evolve_gold` for both worn and bag gear; `ScriptEffect.UpgradeGear` accepts `BAG_<idx>` slots (equipping the item first, returning early when `kind == "EQUIP"`, or continuing into the upgrade command on success).
+
 * **Feature** - **Gamepad D-Pad badges and ready-action callouts on custom HUD buttons** (`client-cpp`): when a gamepad is active (and touch controls are hidden), keybound custom HUD buttons mapped to D-Pad slots `0..3` show `D-U` / `D-R` / `D-D` / `D-L` badges instead of keyboard keys (highlighted gold when `enableWhen` holds), and the bottom controller prompt strip prepends ready gated D-Pad actions (e.g. `[D-Up: <label>!]`) with a gold accent so situational actions stand out without looking away from the combat bar.
 
 * **Docs** - **Published players-per-server figure** ([server capacity](/server/capacity.md)): 750 players at 20 TPS on one server with CBOR frames and `maxVisiblePlayers` 64 (about 40 KB/s each), 500 without the cap, measured with the wire-true `stressTest` on an 8-core laptop. CBOR transcoding now runs on the connection's event loop, not the tick thread (`MorganaNettyServer`), and the stress tool mirrors that. Network scaling plan item 5 and the roadmap line done.
