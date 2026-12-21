@@ -3,7 +3,7 @@ type: Simulation System
 title: "New-Player Tips (Onboarding)"
 description: "Short hints shown once per account as they become relevant: a welcome, equipping, stat points, skills, gear repair, ghosts, low health and level milestones; built in, rewritable per game in game.json."
 tags: [onboarding, tips, ui, accounts]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/onboarding/Onboarding.kt", "server-app/src/main/kotlin/com/morgana/server/TipService.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt", "core-domain/src/main/kotlin/com/morgana/domain/entity/EntityAndPlayerModels.kt"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/onboarding/Onboarding.kt", "server-app/src/main/kotlin/com/morgana/server/TipService.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/ProtocolDtos.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/ServerPackets.kt", "core-domain/src/main/kotlin/com/morgana/domain/entity/EntityAndPlayerModels.kt"]
 symbols: ["TipTrigger", "TipDefinition", "OnboardingConfig", "OnboardingDefaults", "OnboardingRules", "TipService", "ServerPacket.Tip", "ClientPacket.TipsControl", "TipsAction", "tipsSeen"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-17T18:00:00Z }
 stale_after: 2027-05-16T00:00:00Z

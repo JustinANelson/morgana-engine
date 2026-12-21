@@ -3,7 +3,7 @@ type: Playbook
 title: "AI-Assisted Mapping"
 description: "How a person or an LLM builds an organic, varied map: noise for the land, a picture and a text summary to read it, then placement of camps and landmarks on what the land made."
 tags: [playbook, maps, tooling, llm]
-code: ["map-builder/src/main/kotlin/com/morgana/mapbuilder/MapCompiler.kt", "map-builder/src/main/kotlin/com/morgana/mapbuilder/NoiseField.kt", "map-builder/src/main/kotlin/com/morgana/mapbuilder/MapRecipe.kt", "map-builder/src/main/kotlin/com/morgana/mapbuilder/MapAnalysis.kt"]
+code: ["map-builder/src/main/kotlin/com/morgana/mapbuilder/MapCompiler.kt", "map-builder/src/main/kotlin/com/morgana/mapbuilder/MapCompilerTerrain.kt", "map-builder/src/main/kotlin/com/morgana/mapbuilder/NoiseField.kt", "map-builder/src/main/kotlin/com/morgana/mapbuilder/MapRecipe.kt", "map-builder/src/main/kotlin/com/morgana/mapbuilder/MapAnalysis.kt"]
 symbols: ["NoiseOp", "TerraceOp", "PathOp", "MapAnalysis", "NoiseField"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-26T12:00:00Z }
 stale_after: 2027-05-25T00:00:00Z

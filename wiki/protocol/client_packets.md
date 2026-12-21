@@ -3,7 +3,7 @@ type: Protocol
 title: "Client Packets (c_*)"
 description: "Every client-to-server packet and its purpose."
 tags: [protocol, packets]
-code: ["shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt"]
+code: ["shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/ProtocolDtos.kt"]
 symbols: ["Authenticate", "MoveInput", "SaveItemDefinition", "RequestAdminCatalog", "AdminSlashCommand", "SelectDialogueChoice"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

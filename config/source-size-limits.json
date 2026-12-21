@@ -89,22 +89,6 @@
       "maxLines": 3291,
       "maxBytes": 169898
     },
-    "game-art/src/main/kotlin/com/morgana/gameart/export/LpcRpgArtExporter.kt": {
-      "maxLines": 936,
-      "maxBytes": 45259
-    },
-    "game-art/src/main/kotlin/com/morgana/gameart/sprite/MonsterArt.kt": {
-      "maxLines": 821,
-      "maxBytes": 43791
-    },
-    "game-art/src/main/kotlin/com/morgana/gameart/sprite/RpgSpriteGenerator.kt": {
-      "maxLines": 838,
-      "maxBytes": 41780
-    },
-    "map-builder/src/main/kotlin/com/morgana/mapbuilder/MapCompiler.kt": {
-      "maxLines": 1150,
-      "maxBytes": 62778
-    },
     "script-luak/src/main/kotlin/com/morgana/script/luak/LuakSandbox.kt": {
       "maxLines": 1433,
       "maxBytes": 74769
@@ -128,10 +112,6 @@
     "server-app/src/main/resources/admin/app.js": {
       "maxLines": 1683,
       "maxBytes": 70272
-    },
-    "shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt": {
-      "maxLines": 1351,
-      "maxBytes": 53852
     },
     "smoke-test/run.mjs": {
       "maxLines": 722,

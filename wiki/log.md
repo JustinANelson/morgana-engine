@@ -2,6 +2,8 @@
 
 ## 2026-12-21
 
+* **Refactor** - **Split `game-art`, `map-builder`, and `shared-protocol` files under Mandate #13 limits (baseline 35 -> 30)** (`game-art`, `map-builder`, `shared-protocol`, `dev-tools`, `config/`, `wiki/`): split `MonsterArt.kt` (+ `MonsterArtCreatures.kt`), `RpgSpriteGenerator.kt` (+ `RpgSpriteEnemyRenderer.kt`), `LpcRpgArtExporter.kt` (+ `LpcRpgArtCreatures.kt`), `MapCompiler.kt` (+ `MapCompilerTerrain.kt`), and `Packets.kt` (+ `ProtocolDtos.kt`, `ServerPackets.kt`); updated `ParityContractTest` to scan full `protocol/` and `script/luak/` packages; removed all 5 entries from `config/source-size-limits.json`.
+
 * **Refactor** - **Finished all `core-domain` splits under Mandate #13 limits (baseline 37 -> 35)** (`core-domain`, `config/`, `wiki/`): split `CombatSystem.kt` (+ `SpellCombatSystem.kt`, `CombatRewardsSystem.kt`, `CombatPvpAndDeath.kt`) and `WorldSimulation.kt` (+ `WorldSimulationLifecycle.kt`, `WorldSimulationWorldState.kt`, `WorldSimulationScriptView.kt`), keeping all `import com.morgana.domain.systems.*` imports inside `WorldSimulation.kt` (`RequirementGateTest` green) and removing both from `config/source-size-limits.json`. `core-domain` now has zero oversized files.
 
 * **Refactor** - **Split 4 more `core-domain` files within Mandate #13 limits (baseline 41 -> 37)** (`core-domain`, `config/`, `wiki/`): split `EventSystem.kt` (+ `EventQuestAndTriggers.kt`), `ActionCombatModule.kt` (+ `ActionCombatResolution.kt`), `GameDefinitionValidator.kt` (+ `GameDefinitionSystemChecks.kt`, `GameDefinitionContentChecks.kt`), and `ContentValidation.kt` (+ `ContentMapValidation.kt`, `ContentEntityValidation.kt`, `ContentEventValidation.kt`), removing all 4 entries from `config/source-size-limits.json` with zero behavior change.

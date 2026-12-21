@@ -24,7 +24,13 @@ class ParityContractTest {
 
     @Test
     fun `shared-protocol packets are mirrored in client-cpp`() {
-        val packetsKt = Files.readString(repoRoot.resolve("shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt"))
+        val protocolDir = repoRoot.resolve("shared-protocol/src/main/kotlin/com/morgana/protocol")
+        val packetsKt = Files.walk(protocolDir).use { stream ->
+            stream.filter { Files.isRegularFile(it) && it.toString().endsWith(".kt") }
+                .map { Files.readString(it) }
+                .toList()
+                .joinToString("\n")
+        }
         val serialRegex = Regex("""@SerialName\("([cs]_[a-z0-9_]+)"\)""")
         val protocolPackets = serialRegex.findAll(packetsKt)
             .map { it.groupValues[1] }
@@ -56,7 +62,13 @@ class ParityContractTest {
 
     @Test
     fun `Lua world bindings in LuakSandbox are documented in docs API_REFERENCE`() {
-        val sandboxKt = Files.readString(repoRoot.resolve("script-luak/src/main/kotlin/com/morgana/script/luak/LuakSandbox.kt"))
+        val luakDir = repoRoot.resolve("script-luak/src/main/kotlin/com/morgana/script/luak")
+        val sandboxKt = Files.walk(luakDir).use { stream ->
+            stream.filter { Files.isRegularFile(it) && it.toString().endsWith(".kt") }
+                .map { Files.readString(it) }
+                .toList()
+                .joinToString("\n")
+        }
         val bindingRegex = Regex("""world\.set\("([a-z0-9_]+)"""")
         val bindings = bindingRegex.findAll(sandboxKt)
             .map { it.groupValues[1] }
