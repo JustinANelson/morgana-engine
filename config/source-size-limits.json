@@ -93,21 +93,9 @@
       "maxLines": 971,
       "maxBytes": 62096
     },
-    "core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinition.kt": {
-      "maxLines": 790,
-      "maxBytes": 41323
-    },
     "core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinitionValidator.kt": {
       "maxLines": 1177,
       "maxBytes": 87342
-    },
-    "core-domain/src/main/kotlin/com/morgana/domain/item/ItemAndInventory.kt": {
-      "maxLines": 882,
-      "maxBytes": 41528
-    },
-    "core-domain/src/main/kotlin/com/morgana/domain/map/FloorGenerator.kt": {
-      "maxLines": 859,
-      "maxBytes": 46981
     },
     "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatSystem.kt": {
       "maxLines": 2069,
@@ -116,10 +104,6 @@
     "core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt": {
       "maxLines": 1045,
       "maxBytes": 49160
-    },
-    "core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiSystem.kt": {
-      "maxLines": 764,
-      "maxBytes": 44937
     },
     "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt": {
       "maxLines": 1753,

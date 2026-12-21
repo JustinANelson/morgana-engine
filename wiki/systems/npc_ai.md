@@ -3,7 +3,7 @@ type: Simulation System
 title: "NPC AI"
 description: "How NPCs respawn, acquire targets, attack, leash, and wander."
 tags: [npc, ai]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/content/WorldContentModels.kt"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiActions.kt", "core-domain/src/main/kotlin/com/morgana/domain/content/WorldContentModels.kt"]
 symbols: ["tickNpcs", "canNpcStepTo", "aggroRangeTiles", "leashRangeTiles", "FRIENDLY_ROAM"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
