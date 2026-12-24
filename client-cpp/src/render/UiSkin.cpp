@@ -134,47 +134,47 @@ void drawFantasyPanel(
     }
 
     if (g_skinMode == SkinMode::Cozy) {
-        // Warm sunlit-wood & parchment storybook card (keeps text legible with high contrast).
-        SDL_SetRenderDrawColor(renderer, 34, 20, 8, scaleAlpha(110, aScale));
+        // Warm chestnut-wood & honey-bevel storybook card (rich cozy warmth with crisp light-text contrast).
+        SDL_SetRenderDrawColor(renderer, 36, 20, 8, scaleAlpha(115, aScale));
         SDL_FRect shadow{r.x + 2.0f, r.y + 4.0f, r.w, r.h};
         SDL_RenderFillRect(renderer, &shadow);
 
-        const Uint8 fillR = g_highContrast ? 38 : static_cast<Uint8>(std::min(255, static_cast<int>(bgR) * 6 / 10 + 28));
-        const Uint8 fillG = g_highContrast ? 24 : static_cast<Uint8>(std::min(255, static_cast<int>(bgG) * 6 / 10 + 18));
-        const Uint8 fillB = g_highContrast ? 12 : static_cast<Uint8>(std::min(255, static_cast<int>(bgB) * 6 / 10 + 10));
-        SDL_SetRenderDrawColor(renderer, fillR, fillG, fillB, g_highContrast ? scaleAlpha(252, aScale) : scaleAlpha(bgA, 0.92f));
+        const Uint8 fillR = g_highContrast ? 54 : static_cast<Uint8>(std::clamp(static_cast<int>(bgR) / 3 + 78, 72, 118));
+        const Uint8 fillG = g_highContrast ? 34 : static_cast<Uint8>(std::clamp(static_cast<int>(bgG) / 3 + 50, 48, 82));
+        const Uint8 fillB = g_highContrast ? 18 : static_cast<Uint8>(std::clamp(static_cast<int>(bgB) / 3 + 28, 28, 50));
+        SDL_SetRenderDrawColor(renderer, fillR, fillG, fillB, g_highContrast ? scaleAlpha(252, aScale) : scaleAlpha(bgA, 0.94f));
         SDL_RenderFillRect(renderer, &r);
 
         if (r.h >= 12.0f) {
-            const float sheenH = std::min(16.0f, r.h * 0.30f);
-            SDL_SetRenderDrawColor(renderer, 255, 240, 196, scaleAlpha(28, aScale));
+            const float sheenH = std::min(18.0f, r.h * 0.34f);
+            SDL_SetRenderDrawColor(renderer, 255, 242, 206, scaleAlpha(34, aScale));
             SDL_FRect sheen{r.x + 2.0f, r.y + 2.0f, std::max(0.0f, r.w - 4.0f), sheenH};
             SDL_RenderFillRect(renderer, &sheen);
 
             const float shadeH = std::min(10.0f, r.h * 0.20f);
-            SDL_SetRenderDrawColor(renderer, 36, 20, 8, scaleAlpha(42, aScale));
+            SDL_SetRenderDrawColor(renderer, 42, 22, 8, scaleAlpha(48, aScale));
             SDL_FRect shade{r.x + 2.0f, r.y + r.h - shadeH - 2.0f, std::max(0.0f, r.w - 4.0f), shadeH};
             SDL_RenderFillRect(renderer, &shade);
         }
 
-        // Warm oak outer border + sunlit honey-gold bevel inner border.
-        SDL_SetRenderDrawColor(renderer, 74, 46, 22, scaleAlpha(250, aScale));
+        // Rich walnut outer border + warm cream-gold bevel inner border.
+        SDL_SetRenderDrawColor(renderer, 62, 36, 16, scaleAlpha(252, aScale));
         SDL_RenderRect(renderer, &r);
         if (r.w >= 6.0f && r.h >= 6.0f) {
             const float ix0 = r.x + 1.0f;
             const float iy0 = r.y + 1.0f;
             const float ix1 = r.x + r.w - 2.0f;
             const float iy1 = r.y + r.h - 2.0f;
-            SDL_SetRenderDrawColor(renderer, 238, 194, 108, scaleAlpha(235, aScale));
+            SDL_SetRenderDrawColor(renderer, 246, 214, 148, scaleAlpha(242, aScale));
             SDL_RenderLine(renderer, ix0, iy0, ix1, iy0);
             SDL_RenderLine(renderer, ix0, iy0, ix0, iy1);
-            SDL_SetRenderDrawColor(renderer, 146, 98, 46, scaleAlpha(225, aScale));
+            SDL_SetRenderDrawColor(renderer, 156, 108, 56, scaleAlpha(235, aScale));
             SDL_RenderLine(renderer, ix0, iy1, ix1, iy1);
             SDL_RenderLine(renderer, ix1, iy0, ix1, iy1);
         }
         if (ornate && r.w >= 36.0f && r.h >= 24.0f) {
-            const Uint8 pipA = scaleAlpha(230, aScale);
-            SDL_SetRenderDrawColor(renderer, 255, 228, 142, pipA);
+            const Uint8 pipA = scaleAlpha(238, aScale);
+            SDL_SetRenderDrawColor(renderer, 255, 234, 168, pipA);
             for (const SDL_FRect pip : {
                 SDL_FRect{r.x + 3.0f, r.y + 3.0f, 3.0f, 3.0f},
                 SDL_FRect{r.x + r.w - 6.0f, r.y + 3.0f, 3.0f, 3.0f},

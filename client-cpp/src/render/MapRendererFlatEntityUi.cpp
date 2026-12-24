@@ -203,7 +203,11 @@ void MapRenderer::renderFlatEntityUi(
                 const Uint8 na = static_cast<Uint8>(std::clamp(n.fade, 0.0f, 1.0f) * 255.0f);
                 const float nx = std::round(n.cx - n.w * 0.5f);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-                SDL_SetRenderDrawColor(renderer, 8, 18, 34, static_cast<Uint8>(std::clamp(n.fade, 0.0f, 1.0f) * 155.0f));
+                if (ui::skinMode() == ui::SkinMode::Cozy) {
+                    SDL_SetRenderDrawColor(renderer, 56, 34, 16, static_cast<Uint8>(std::clamp(n.fade, 0.0f, 1.0f) * 125.0f));
+                } else {
+                    SDL_SetRenderDrawColor(renderer, 8, 18, 34, static_cast<Uint8>(std::clamp(n.fade, 0.0f, 1.0f) * 155.0f));
+                }
                 SDL_FRect npPill{nx - 4.0f, ny - 1.0f, n.w + 8.0f, 13.0f};
                 SDL_RenderFillRect(renderer, &npPill);
                 drawOutlinedMapText(renderer, extras.font, nx, ny, n.e->name, r, g, b, na);
