@@ -256,6 +256,13 @@ class WorldSimulation(
     /** Systems that hear every world object placed, changed or removed ([WorldObjectObserver]). */
     val worldObjectObservers: MutableList<WorldObjectObserver> = mutableListOf()
 
+    /** Systems that tick world objects each simulation tick ([WorldObjectTickHandler]). */
+    val worldObjectTickHandlers: MutableList<WorldObjectTickHandler> = mutableListOf()
+
+    internal val mapNavVersion: MutableMap<Int, Long> = HashMap()
+    internal val flowFieldCache: LinkedHashMap<FlowFieldCacheKey, com.morgana.domain.spatial.FlowField> = LinkedHashMap()
+    internal val npcPathCache: MutableMap<String, CachedNpcPath> = HashMap()
+
     /** Systems that react to a character stepping onto another tile ([TileEntryObserver]). */
     val tileEntryObservers: MutableList<TileEntryObserver> = mutableListOf()
     val npcInteractions: MutableList<NpcInteraction> = mutableListOf()

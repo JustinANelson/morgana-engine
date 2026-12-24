@@ -228,6 +228,8 @@ internal fun LuakSandbox.objectToTableImpl(o: com.morgana.domain.script.ScriptOb
     t.set("map_id", LuaValue.valueOf(o.mapId))
     t.set("x", LuaValue.valueOf(o.x))
     t.set("y", LuaValue.valueOf(o.y))
+    t.set("width", LuaValue.valueOf(o.width))
+    t.set("height", LuaValue.valueOf(o.height))
     o.ownerId?.let { t.set("owner_id", LuaValue.valueOf(it)) }
     o.guildId?.let { t.set("guild_id", LuaValue.valueOf(it)) }
     t.set("hp", LuaValue.valueOf(o.hp))

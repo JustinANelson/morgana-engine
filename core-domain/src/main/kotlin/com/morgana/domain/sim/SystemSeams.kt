@@ -164,6 +164,11 @@ interface WorldObjectObserver {
     fun onWorldObject(sim: WorldSimulation, obj: com.morgana.domain.entity.WorldObject, change: WorldObjectChange, reason: String, out: MutableList<WorldSimulationEvent>)
 }
 
+/** A system that ticks world objects every simulation tick (Lua `register.object_tick` hooks use this seam). */
+interface WorldObjectTickHandler {
+    fun tickObjects(sim: WorldSimulation, out: MutableList<WorldSimulationEvent>)
+}
+
 /**
  * A system with a say in what happens when a character uses (faces and interacts with) a placed world object: a storage chest
  * opens, a crafting station starts work, a damaged structure refuses. Lua plugins use `register.object_use`.

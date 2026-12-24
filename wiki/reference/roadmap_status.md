@@ -20,7 +20,7 @@ The wiki itself is part of the project's tooling ([ADR 0008](/decisions/0008_okf
 ## Multi-Genre 2D/2.5D Support Roadmap (2026-12-24)
 Sequential high-leverage engine phases to broaden genre support while keeping the core deterministic and genre-neutral (excluding side-view 2D fixed-point physics, diamond-isometric projection/3D height/normal maps, and rigid-body physics):
 - [x] **Phase 1: Rich Declarative UI v2** (`PluginWindow` v2: `layout`, `closable`, `tabs`, `bars`, `cards`, `cardColumns`, rich `rows`/`buttons` + `ui.sceneMode: "world" | "ui_only"`). *(Done 2026-12-24.)*
-- [ ] **Phase 2: A* / Flow-Field Pathfinding + Multi-Tile `WorldObject`s + Object Tick Behaviors**.
+- [x] **Phase 2: A* / Flow-Field Pathfinding + Multi-Tile `WorldObject`s + Object Tick Behaviors**. *(Done 2026-12-24.)*
 - [ ] **Phase 3: 2D Raycast Line-of-Sight & Per-Viewer Visibility/Fog**.
 - [ ] **Phase 4: Decoupled Camera Modes (Free-Pan, Scripted Target/Rail, Zoom) + Screen Effects + Parallax**.
 - [ ] **Phase 5: Turn/Phase Engine + Tile Highlight Overlays + Multi-Unit Selection**.

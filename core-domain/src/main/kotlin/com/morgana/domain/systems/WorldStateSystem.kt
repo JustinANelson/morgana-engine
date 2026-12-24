@@ -8,6 +8,8 @@ import com.morgana.domain.sim.ChatCommandHandler
 import com.morgana.domain.sim.GameSystem
 import com.morgana.domain.sim.ItemUseHandler
 import com.morgana.domain.sim.OptionalModule
+import com.morgana.domain.sim.TickParticipant
+import com.morgana.domain.sim.TickStage
 import com.morgana.domain.sim.WorldObjectChange
 import com.morgana.domain.sim.isOn
 import com.morgana.domain.sim.WorldSimulation
@@ -36,8 +38,36 @@ sealed interface WorldObjectResult {
  * - **Persistent**: the server saves them per map (`<data dir>/world-objects/map_<id>.json`) and loads them at boot.
  * - Blocking objects stop characters and monsters walking onto their tile.
  */
-object WorldStateSystem : ItemUseHandler, ChatCommandHandler, GameSystem {
+object WorldStateSystem : ItemUseHandler, ChatCommandHandler, TickParticipant, GameSystem {
     override val key: String = OptionalModule.WORLD_STATE.configKey
+    override val stage: TickStage = TickStage.AFTER_NPCS
+
+    override fun onTick(sim: WorldSimulation, out: MutableList<WorldSimulationEvent>) {
+        if (!sim.systemOn(key)) return
+        val now = sim.effectiveWorldTick()
+        val kinds = sim.game.definition.worldObjects?.kinds.orEmpty()
+        if (kinds.isNotEmpty() && sim.worldObjects.isNotEmpty()) {
+            val mapIds = sim.worldObjects.keys.sorted()
+            for (kind in kinds) {
+                val interval = kind.tickIntervalTicks
+                val behavior = kind.behavior ?: continue
+                if (interval <= 0) continue
+                for (mapId in mapIds) {
+                    val snapshot = sim.worldObjectsOfKind(mapId, kind.id).toList()
+                    for (obj in snapshot) {
+                        val elapsed = now - obj.createdAtTick
+                        if (elapsed > 0L && elapsed % interval == 0L) {
+                            runObjectBehavior(sim, obj, kind, behavior, out)
+                        }
+                    }
+                }
+            }
+        }
+        for (handler in sim.worldObjectTickHandlers) {
+            if (!sim.isOn(handler)) continue
+            handler.tickObjects(sim, out)
+        }
+    }
 
     // ---- placing from an item ---------------------------------------------------------------------------------------------------
 
@@ -67,16 +97,18 @@ object WorldStateSystem : ItemUseHandler, ChatCommandHandler, GameSystem {
         val definition = sim.game.definition.worldObjects ?: return WorldObjectResult.Refused("Nothing can be built here.")
         val kind = definition.kind(kindId) ?: return WorldObjectResult.Refused("Nothing is known as '$kindId'.")
         val map = sim.maps[mapId] ?: return WorldObjectResult.Refused("There is no such place.")
-        val tile = TileCoord(tileX, tileY)
-        if (!map.isInBounds(tile)) return WorldObjectResult.Refused("That is outside the map.")
-        if (map.getCell(tile)?.attributes.orEmpty().any { it !is TileAttribute.LightSource }) {
-            return WorldObjectResult.Refused("You cannot build on that.")
-        }
-        if (sim.worldObjectAt(mapId, tileX, tileY) != null) return WorldObjectResult.Refused("Something is already built there.")
-        if (kind.blocksMovement) {
-            val occupied = sim.players.values.any { it.position.mapId == mapId && it.position.tileX == tileX && it.position.tileY == tileY } ||
-                sim.mapNpcs[mapId].orEmpty().any { it.isAlive && it.tileX == tileX && it.tileY == tileY }
-            if (occupied) return WorldObjectResult.Refused("Someone is standing there.")
+        val footprint = kind.footprintTiles(tileX, tileY)
+        for (tile in footprint) {
+            if (!map.isInBounds(tile)) return WorldObjectResult.Refused("That is outside the map.")
+            if (map.getCell(tile)?.attributes.orEmpty().any { it !is TileAttribute.LightSource }) {
+                return WorldObjectResult.Refused("You cannot build on that.")
+            }
+            if (sim.worldObjectAt(mapId, tile.x, tile.y) != null) return WorldObjectResult.Refused("Something is already built there.")
+            if (kind.blocksMovement) {
+                val occupied = sim.players.values.any { it.position.mapId == mapId && it.position.tileX == tile.x && it.position.tileY == tile.y } ||
+                    sim.mapNpcs[mapId].orEmpty().any { it.isAlive && it.tileX == tile.x && it.tileY == tile.y }
+                if (occupied) return WorldObjectResult.Refused("Someone is standing there.")
+            }
         }
         if ((sim.worldObjects[mapId]?.size ?: 0) >= definition.maxPerMap) return WorldObjectResult.Refused("This place cannot hold anything more.")
         for (gate in sim.worldObjectGates) {

@@ -202,6 +202,28 @@ interface ScriptWorldView {
      */
     fun findPath(mapId: Int, fromX: Int, fromY: Int, toX: Int, toY: Int, maxNodes: Int): List<com.morgana.domain.spatial.TileCoord>? = null
 
+    /**
+     * Deterministic A* path query supporting optional diagonal movement (no corner cutting), stop distance, and entity/object flags.
+     * Returns the steps after start, or null when the goal is unreachable. Lua: `world.find_path` (table options) / `world.next_step`.
+     */
+    fun findPathEx(
+        mapId: Int, fromX: Int, fromY: Int, toX: Int, toY: Int,
+        maxNodes: Int = com.morgana.domain.spatial.GridPathfinder.DEFAULT_MAX_NODES,
+        diagonal: Boolean = false,
+        ignoreEntities: Boolean = false,
+        ignoreObjects: Boolean = false,
+        stopDistance: Int = 0
+    ): List<com.morgana.domain.spatial.TileCoord>? = findPath(mapId, fromX, fromY, toX, toY, maxNodes)
+
+    /**
+     * Queries a cached multi-source BFS flow field toward [goals], returning `(direction, distance)` from `(fromX, fromY)`,
+     * or null when unreachable or out of range. Lua: `world.flow_step`.
+     */
+    fun flowStep(
+        mapId: Int, fromX: Int, fromY: Int, goals: List<com.morgana.domain.spatial.TileCoord>,
+        maxRange: Int = com.morgana.domain.spatial.GridPathfinder.DEFAULT_FLOW_MAX_RANGE
+    ): Pair<com.morgana.domain.spatial.Direction, Int>? = null
+
     /** True when no blocked tile or blocking world object stands between the two tiles. Lua: `world.line_of_sight`. */
     fun lineOfSight(mapId: Int, x0: Int, y0: Int, x1: Int, y1: Int): Boolean = false
 

@@ -128,6 +128,7 @@ internal fun WorldSimulation.resetMapRuntimeImpl(mapId: Int, out: MutableList<Wo
     mapProjectiles.remove(mapId)
     syncMapNpcSpawnsImpl(map)
     syncMapResourceNodesImpl(map)
+    clearMapNavCaches(mapId)
     out += WorldSimulationEvent.MapRuntimeReset(mapId)
     return true
 }
@@ -139,6 +140,7 @@ internal fun WorldSimulation.registerMapImpl(map: MapDefinition) {
     if (map.worldX != null && game.definition.worldLayout?.enabled == true) relinkWorldImpl()
     syncMapNpcSpawnsImpl(map)
     syncMapResourceNodesImpl(map)
+    clearMapNavCaches(map.id)
 }
 
 /**
@@ -161,6 +163,7 @@ internal fun WorldSimulation.setTileCellImpl(mapId: Int, x: Int, y: Int, cell: c
     maps[mapId] = map.withCell(x, y, cell, bumpRevision = false)
     // The seamless world keeps its own copies of the placed maps (border crossings read them).
     if (layout.isPlaced(mapId)) relinkWorldImpl()
+    bumpMapNavVersion(mapId)
     out += WorldSimulationEvent.TilesChanged(mapId, listOf(com.morgana.domain.map.TileChange(x, y, cell)))
     return true
 }
@@ -184,6 +187,7 @@ internal fun WorldSimulation.restoreAllTilesImpl(mapId: Int, out: MutableList<Wo
     }
     maps[mapId] = map.copy(cells = cells)
     if (layout.isPlaced(mapId)) relinkWorldImpl()
+    bumpMapNavVersion(mapId)
     out += WorldSimulationEvent.TilesChanged(mapId, changes)
 }
 

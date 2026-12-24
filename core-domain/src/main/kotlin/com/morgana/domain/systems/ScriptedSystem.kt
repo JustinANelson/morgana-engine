@@ -56,7 +56,7 @@ import com.morgana.domain.sim.tellPlayer
  */
 object ScriptedSystem :
     RequirementGate, MonsterBehavior, CombatArbiter, ActionGate, ActivityInterrupter, CombatObserver, KillObserver, ItemUseHandler,
-    ScheduleHandler, WorldObjectGate, com.morgana.domain.sim.WorldObjectInteraction, com.morgana.domain.sim.TileEntryObserver,
+    ScheduleHandler, WorldObjectGate, com.morgana.domain.sim.WorldObjectInteraction, com.morgana.domain.sim.WorldObjectTickHandler, com.morgana.domain.sim.TileEntryObserver,
     com.morgana.domain.sim.NpcInteraction, com.morgana.domain.sim.BossObserver, GameSystem {
     override val key: String = OptionalModule.LUA_PLUGINS.configKey
 
@@ -263,6 +263,32 @@ object ScriptedSystem :
         val whom = view.getNpc(npc.mapId, npc.instanceId) ?: return false
         for (hook in hooks) sim.apply(hook.talk(who, whom, view), out)
         return true
+    }
+
+    // --- WorldObjectTickHandler
+
+    override fun tickObjects(sim: WorldSimulation, out: MutableList<WorldSimulationEvent>) {
+        val all = sim.scripts.registry.objectTickHooks()
+        if (all.isEmpty() || sim.worldObjects.isEmpty()) return
+        val hooks = all.filter { sim.active(it.moduleId) }
+        if (hooks.isEmpty()) return
+        val now = sim.effectiveWorldTick()
+        val view = sim.asScriptWorldView()
+        val mapIds = sim.worldObjects.keys.sorted()
+        for (hook in hooks) {
+            val interval = hook.intervalTicks.coerceAtLeast(1)
+            for (mapId in mapIds) {
+                val objects = sim.worldObjects[mapId]?.values?.sortedBy { it.id }.orEmpty()
+                for (obj in objects) {
+                    if (!hook.covers(obj.kind)) continue
+                    val elapsed = now - obj.createdAtTick
+                    if (elapsed > 0L && elapsed % interval == 0L) {
+                        val snap = view.getWorldObject(obj.id) ?: continue
+                        sim.apply(hook.onTick(snap, view), out)
+                    }
+                }
+            }
+        }
     }
 
     // --- ScheduleHandler

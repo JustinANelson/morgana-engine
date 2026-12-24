@@ -888,6 +888,15 @@
                 },
                 "healThreatPercent": {
                     "type": "integer"
+                },
+                "pathfinding": {
+                    "type": "boolean"
+                },
+                "pathfindMaxNodes": {
+                    "type": "integer"
+                },
+                "pathfindRepathTicks": {
+                    "type": "integer"
                 }
             },
             "required": [],
@@ -3224,6 +3233,25 @@
                     "items": {
                         "$ref": "#/$defs/com.morgana.domain.game.WorldObjectKindLook"
                     }
+                },
+                "widthTiles": {
+                    "type": "integer"
+                },
+                "heightTiles": {
+                    "type": "integer"
+                },
+                "tickIntervalTicks": {
+                    "type": "integer"
+                },
+                "behavior": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.WorldObjectBehavior"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -3249,6 +3277,48 @@
             },
             "required": [
                 "id"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.WorldObjectBehavior": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string"
+                },
+                "rangeTiles": {
+                    "type": "integer"
+                },
+                "damage": {
+                    "type": "integer"
+                },
+                "amount": {
+                    "type": "integer"
+                },
+                "vitalId": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "animationId": {
+                    "type": "integer"
+                },
+                "outputKey": {
+                    "type": "string"
+                },
+                "outputAmount": {
+                    "type": "integer"
+                },
+                "outputCap": {
+                    "type": "integer"
+                },
+                "readyLook": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "kind"
             ],
             "additionalProperties": false
         },

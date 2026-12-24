@@ -37,6 +37,7 @@ std::optional<long long> longOf(const std::map<std::string, std::string>& data, 
 
 void WorldObjectSprites::load(const nlohmann::json& def) {
     kindSprites_.clear();
+    kindSizes_.clear();
     kindLooks_.clear();
     crops_.clear();
     soilKind_.clear();
@@ -46,11 +47,15 @@ void WorldObjectSprites::load(const nlohmann::json& def) {
         const auto& kinds = def["worldObjects"].value("kinds", nlohmann::json::array());
         for (const auto& k : kinds) {
             if (!k.is_object()) continue;
+            const std::string id = k.value("id", "");
+            const int w = std::clamp(k.value("widthTiles", 1), 1, 16);
+            const int h = std::clamp(k.value("heightTiles", 1), 1, 16);
+            if (!id.empty() && (w != 1 || h != 1)) kindSizes_[id] = {w, h};
             if (auto t = tileOf(intField(k, "spriteTilesetId"), intField(k, "spriteTileX"), intField(k, "spriteTileY"))) {
-                kindSprites_[k.value("id", "")] = *t;
+                kindSprites_[id] = *t;
             }
             if (k.contains("looks") && k["looks"].is_array()) {
-                auto& looks = kindLooks_[k.value("id", "")];
+                auto& looks = kindLooks_[id];
                 for (const auto& l : k["looks"]) {
                     if (!l.is_object() || !l.contains("id") || !l["id"].is_string()) continue;
                     looks[l["id"].get<std::string>()] = tileOf(intField(l, "spriteTilesetId"), intField(l, "spriteTileX"), intField(l, "spriteTileY"));
@@ -144,6 +149,10 @@ std::string WorldObjectSprites::lookIdAt(const std::map<std::string, std::string
 
 WorldObjectLook WorldObjectSprites::lookOf(const protocol::WorldObject& obj, long long tick) const {
     WorldObjectLook look;
+    if (const auto sz = kindSizes_.find(obj.kind); sz != kindSizes_.end()) {
+        look.widthTiles = sz->second.first;
+        look.heightTiles = sz->second.second;
+    }
     std::optional<TileRef> base;
     if (const auto k = kindSprites_.find(obj.kind); k != kindSprites_.end()) base = k->second;
     if (const auto kl = kindLooks_.find(obj.kind); kl != kindLooks_.end()) {

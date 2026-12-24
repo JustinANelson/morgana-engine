@@ -478,12 +478,31 @@ internal fun LuakSandbox.bindTiles(world: LuaTable, worldView: ScriptWorldView, 
         override fun call(a: LuaValue?, b: LuaValue?, c: LuaValue?): LuaValue? =
             LuaValue.valueOf(worldView.isWalkable(a?.checkint() ?: return LuaValue.FALSE, b?.checkint() ?: return LuaValue.FALSE, c?.checkint() ?: return LuaValue.FALSE))
     })
-    // world.find_path(map_id, from_x, from_y, to_x, to_y, [max_nodes]): { {x=, y=}, ... } without the start, or nil.
+    // world.find_path(map_id, from_x, from_y, to_x, to_y, [max_nodes | opts]): { {x=, y=}, ... } without the start, or nil.
     world.set("find_path", object : VarArgFunction() {
         override fun invoke(args: Varargs): Varargs {
-            val maxNodes = args.optint(6, com.morgana.domain.script.ScriptTileQueries.DEFAULT_PATH_NODES)
-            val path = worldView.findPath(args.checkint(1), args.checkint(2), args.checkint(3), args.checkint(4), args.checkint(5), maxNodes)
-                ?: return LuaValue.NIL
+            val mapId = args.checkint(1)
+            val fx = args.checkint(2)
+            val fy = args.checkint(3)
+            val tx = args.checkint(4)
+            val ty = args.checkint(5)
+            val arg6 = args.arg(6)
+            val path = if (arg6 != null && arg6.istable()) {
+                val opts = arg6
+                fun optInt(k: String, d: Int) = opts.get(k).let { if (it != null && it.isnumber()) it.toint() else d }
+                fun optBool(k: String) = opts.get(k).let { it != null && it.isboolean() && it.toboolean() }
+                worldView.findPathEx(
+                    mapId, fx, fy, tx, ty,
+                    maxNodes = optInt("max_nodes", com.morgana.domain.spatial.GridPathfinder.DEFAULT_MAX_NODES),
+                    diagonal = optBool("diagonal"),
+                    ignoreEntities = optBool("ignore_entities"),
+                    ignoreObjects = optBool("ignore_objects"),
+                    stopDistance = optInt("stop_distance", 0)
+                )
+            } else {
+                val maxNodes = args.optint(6, com.morgana.domain.script.ScriptTileQueries.DEFAULT_PATH_NODES)
+                worldView.findPath(mapId, fx, fy, tx, ty, maxNodes)
+            } ?: return LuaValue.NIL
             val out = LuaValue.tableOf(path.size, 0)
             path.forEachIndexed { i, step ->
                 val t = LuaValue.tableOf()
@@ -491,6 +510,69 @@ internal fun LuakSandbox.bindTiles(world: LuaTable, worldView: ScriptWorldView, 
                 t.set("y", LuaValue.valueOf(step.y))
                 out.set(i + 1, t)
             }
+            return out
+        }
+    })
+    // world.next_step(map_id, from_x, from_y, to_x, to_y, [opts]): { x, y, dir } or nil.
+    world.set("next_step", object : VarArgFunction() {
+        override fun invoke(args: Varargs): Varargs {
+            val mapId = args.checkint(1)
+            val fx = args.checkint(2)
+            val fy = args.checkint(3)
+            val tx = args.checkint(4)
+            val ty = args.checkint(5)
+            val arg6 = args.arg(6)
+            val path = if (arg6 != null && arg6.istable()) {
+                val opts = arg6
+                fun optInt(k: String, d: Int) = opts.get(k).let { if (it != null && it.isnumber()) it.toint() else d }
+                fun optBool(k: String) = opts.get(k).let { it != null && it.isboolean() && it.toboolean() }
+                worldView.findPathEx(
+                    mapId, fx, fy, tx, ty,
+                    maxNodes = optInt("max_nodes", com.morgana.domain.spatial.GridPathfinder.DEFAULT_MAX_NODES),
+                    diagonal = optBool("diagonal"),
+                    ignoreEntities = optBool("ignore_entities"),
+                    ignoreObjects = optBool("ignore_objects"),
+                    stopDistance = optInt("stop_distance", 0)
+                )
+            } else {
+                val maxNodes = args.optint(6, com.morgana.domain.spatial.GridPathfinder.DEFAULT_MAX_NODES)
+                worldView.findPathEx(mapId, fx, fy, tx, ty, maxNodes = maxNodes)
+            } ?: return LuaValue.NIL
+            val first = path.firstOrNull() ?: return LuaValue.NIL
+            val dir = Direction.fromDelta((first.x - fx).coerceIn(-1, 1), (first.y - fy).coerceIn(-1, 1)) ?: return LuaValue.NIL
+            val out = LuaValue.tableOf()
+            out.set("x", LuaValue.valueOf(first.x))
+            out.set("y", LuaValue.valueOf(first.y))
+            out.set("dir", LuaValue.valueOf(dir.name))
+            return out
+        }
+    })
+    // world.flow_step(map_id, from_x, from_y, goals, [max_range]): { x, y, dir, dist } or nil.
+    world.set("flow_step", object : VarArgFunction() {
+        override fun invoke(args: Varargs): Varargs {
+            val mapId = args.checkint(1)
+            val fx = args.checkint(2)
+            val fy = args.checkint(3)
+            val goalsVal = args.arg(4)
+            if (goalsVal == null || !goalsVal.istable()) return LuaValue.NIL
+            val goals = mutableListOf<com.morgana.domain.spatial.TileCoord>()
+            for (i in 1..goalsVal.length()) {
+                val g = goalsVal.get(i)
+                if (g != null && g.istable()) {
+                    val gx = g.get("x")
+                    val gy = g.get("y")
+                    if (gx != null && gx.isnumber() && gy != null && gy.isnumber()) {
+                        goals += com.morgana.domain.spatial.TileCoord(gx.toint(), gy.toint())
+                    }
+                }
+            }
+            val maxRange = args.optint(5, com.morgana.domain.spatial.GridPathfinder.DEFAULT_FLOW_MAX_RANGE)
+            val (dir, dist) = worldView.flowStep(mapId, fx, fy, goals, maxRange) ?: return LuaValue.NIL
+            val out = LuaValue.tableOf()
+            out.set("x", LuaValue.valueOf(fx + dir.dx))
+            out.set("y", LuaValue.valueOf(fy + dir.dy))
+            out.set("dir", LuaValue.valueOf(dir.name))
+            out.set("dist", LuaValue.valueOf(dist))
             return out
         }
     })

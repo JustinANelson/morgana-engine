@@ -31,6 +31,7 @@ stale_after: 2027-05-20T00:00:00Z
 | `WorldObjectDamageGate` | refuse a blow on a placed object (a protected claim) | `WorldStateSystem.strike`, from melee, action hitboxes and projectiles |
 | `WorldObjectInteraction` | refuse or carry out the use of a placed object (a damaged structure refuses storage; a chest opens) | the facing interaction (`InteractFacing`), before the tile's own interaction |
 | `WorldObjectObserver` | hear every world object placed, changed or removed | the world state system |
+| `WorldObjectTickHandler` | tick placed world objects every simulation tick (`register.object_tick`) | `WorldStateSystem` (`TickStage.AFTER_NPCS`) |
 | `TileWorkGate` | refuse a character working a tile without building on it: planting, harvesting (a claim keeps others' hands off its crops) | `tileWorkRefusal`, asked by farming |
 | `GroundInteraction` | use bare ground in front of a character (a hoe tills it) | the facing interaction (`InteractFacing`), when nothing is placed on the tile and no attribute has a use, before nearby people are talked to |
 | `TileEntryObserver` | react to a character stepping onto another tile of the same map (a trap, a pressure plate) | the end of `movePlayer`, after slides and touch events; not warps or map crossings |
@@ -88,6 +89,7 @@ Every seam is open to a game's Lua plugin. The plugin API is in `docs/API_REFERE
 | `ScheduleHandler` | `register.schedule` |
 | `WorldObjectGate` | `register.object_gate` |
 | `WorldObjectInteraction` | `register.object_use` |
+| `WorldObjectTickHandler` | `register.object_tick` |
 | `ActionGate` | `register.action_gate` |
 | `ActivityInterrupter` | `register.on_interrupt` |
 | `CombatObserver` | `register.combat_observer` |

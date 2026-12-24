@@ -475,7 +475,13 @@ data class NpcCombatDefinition(
     /** With threat on, a taunt lifts the taunter's threat to this percent of the highest threat on the monster. */
     val tauntThreatPercent: Int = 120,
     /** With threat on, healing an ally a monster is fighting adds this percent of the healing to the healer's threat on that monster. */
-    val healThreatPercent: Int = 50
+    val healThreatPercent: Int = 50,
+    /** Opt-in deterministic A* pathfinding for chasing monsters (false preserves legacy greedy steering/replays). */
+    val pathfinding: Boolean = false,
+    /** Node expansion budget per NPC A* search (16..4096). */
+    val pathfindMaxNodes: Int = 256,
+    /** Minimum ticks between cached NPC path recomputations (1..100). */
+    val pathfindRepathTicks: Int = 8
 )
 
 /**

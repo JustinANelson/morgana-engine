@@ -283,3 +283,8 @@ draws the ring.
 
 What a player changes (minimap, zoom, camera, chat fade, auto-loot, auto-gather, auto-potion) is saved on their device under
 the game's `id`. Sound, accessibility, language and controller settings apply to every game.
+
+## 14. NPC pathfinding (`combat.npcs`) and multi-tile / ticking world objects (`worldObjects`)
+
+- **`combat.npcs.pathfinding`** (default `false`): enables bounded deterministic A* routing for chasing monsters (`pathfindMaxNodes` 16–4096, default `256`; `pathfindRepathTicks` 1–100, default `8`).
+- **`worldObjects.kinds[]`**: optional `widthTiles` / `heightTiles` (1–16, default `1`, anchored top-left; `farming.soilKind` stays 1×1), `tickIntervalTicks` (0–72000, default `0`), and `behavior` (`kind`: `"turret"`, `"aura"`, `"producer"`, or `"decay"`, with `rangeTiles`, `damage`, `amount`, `vitalId`, `target`, `animationId`, `outputKey`, `outputAmount`, `outputCap`, `readyLook`).

@@ -343,6 +343,50 @@ class LuakSandboxTest {
     }
 
     @Test
+    fun `pathfinding extras and object_tick hook work through Luak`() {
+        val runtime = LuakScriptRuntime()
+        val baseWorld = MockWorldView()
+        val world = object : ScriptWorldView by baseWorld {
+            override fun findPathEx(
+                mapId: Int, fromX: Int, fromY: Int, toX: Int, toY: Int,
+                maxNodes: Int, diagonal: Boolean, ignoreEntities: Boolean, ignoreObjects: Boolean, stopDistance: Int
+            ): List<com.morgana.domain.spatial.TileCoord>? =
+                listOf(com.morgana.domain.spatial.TileCoord(fromX + 1, fromY), com.morgana.domain.spatial.TileCoord(toX, toY))
+
+            override fun flowStep(
+                mapId: Int, fromX: Int, fromY: Int, goals: List<com.morgana.domain.spatial.TileCoord>, maxRange: Int
+            ): Pair<com.morgana.domain.spatial.Direction, Int>? =
+                com.morgana.domain.spatial.Direction.RIGHT to 3
+        }
+        val script = """
+            register.event_command("nav", function(player, event_id, params, world)
+                local p = world.find_path(1, 0, 0, 2, 0, { diagonal = true, stop_distance = 1 })
+                local s = world.next_step(1, 0, 0, 2, 0, { diagonal = true })
+                local f = world.flow_step(1, 0, 0, { { x = 3, y = 0 } }, 32)
+                world.set_world_text("nav_out", tostring(#p) .. ":" .. s.dir .. ":" .. f.dir .. ":" .. tostring(f.dist))
+            end)
+            register.object_tick({
+                kinds = { "turret" },
+                interval = 10,
+                on_tick = function(obj, world)
+                    world.set_world_text("ticked", obj.id .. ":" .. tostring(obj.width) .. "x" .. tostring(obj.height))
+                end
+            })
+        """.trimIndent()
+        runtime.loadModule("nav_mod", script, world)
+        val navEffects = runtime.registry.executeEventCommand("nav", MockWorldView().player, 0, emptyMap(), world)!!
+        assertEquals(ScriptEffect.SetWorldText("nav_out", "2:RIGHT:RIGHT:3"), navEffects.single())
+
+        val tickHook = runtime.registry.objectTickHooks().single()
+        assertEquals(10, tickHook.intervalTicks)
+        assertTrue(tickHook.covers("turret"))
+        assertFalse(tickHook.covers("wall"))
+        val snap = com.morgana.domain.script.ScriptObjectSnapshot("obj-1", "turret", 1, 2, 3, null, null, 100, emptyMap(), 100, 2, 3)
+        val tickEffects = tickHook.onTick(snap, world)
+        assertEquals(ScriptEffect.SetWorldText("ticked", "obj-1:2x3"), tickEffects.single())
+    }
+
+    @Test
     fun `formula registration and evaluation works under budget`() {
         val runtime = LuakScriptRuntime()
         val world = MockWorldView()

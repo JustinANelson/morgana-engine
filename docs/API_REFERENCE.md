@@ -331,6 +331,9 @@ register.object_gate{ kinds = { "wall" }, check = function(info, world)
 end }
 ```
 
+#### `register.object_tick{ kinds, interval, on_tick }`
+Ticks placed world objects every `interval` ticks (1 to 72000, default 20; fires when `(currentTick - createdAtTick) % interval == 0`). `kinds` limits it to those kind ids (all kinds when omitted). `on_tick(obj, world)` receives the object snapshot (including `width` and `height`) and may emit effects (`world.set_object_data`, `world.damage_object`, `world.remove_object`...).
+
 #### `register.object_use{ kinds, gate, use }`
 Rules for using a placed object: what happens when a character faces it and interacts (needs `worldState`). `gate(player, obj, world)` is a pure query (formula budget): return `false, "Why."` to refuse (shown to the player; default "You cannot use that."). `use(player, obj, world)` may cause effects (`world.set_object_data`, `give_item`...) and, when present, settles the use so the tile's own interaction does not run. Give a gate, a use or both; `kinds` limits it to those kinds. `obj` is the same table as `world.get_object` returns.
 ```lua
@@ -383,6 +386,7 @@ It is asked on every step, so keep it cheap and narrow it with `maps` or `tags`.
 | schedule handlers | `register.schedule` |
 | world object gates | `register.object_gate` |
 | world object interaction | `register.object_use` |
+| world object ticks | `register.object_tick` |
 | warp routers | `register.warp` |
 | tile entry observers | `register.on_enter_tile` |
 | NPC interaction (talking to an NPC) | `register.npc_talk` |
@@ -494,7 +498,9 @@ Coordinates are tiles; layers are `ground`, `mask_1`, `mask_2`, `fringe_1`, `fri
 |---|---|---|
 | `world.get_tile` | `(mapId, x, y)` | The tile as `{ map_id, x, y, layers, attribute, attributes, tags, material, blocks, edited }`, or `nil` off the map. `layers.ground` is `{ tileset, x, y, frames, speed_ms, frame_step, roof_group, flip_x, flip_y, rotation }` (absent when the layer is empty). `attribute` is the main attribute, `{ type = "blocked" }`, `{ type = "warp", targetMapId, targetX, targetY }`... with the field names of a map file; `attributes` lists every attribute of the tile (main first, then its extras; empty for none). `tags` is a set (`tile.tags.door == true`) gathered from the tileset documents of every layer; `material` and `blocks` come from them too. `edited` is true when a script changed the tile. |
 | `world.is_walkable` | `(mapId, x, y)` | True when a character could stand there: on the map, not blocked by its attribute (a locked key door or a whole resource node blocks) and no blocking world object. Creatures are not counted. |
-| `world.find_path` | `(mapId, fromX, fromY, toX, toY, [maxNodes])` | A shortest four-way walking path as a list of `{ x, y }`: the tiles to step on, without the start, ending on the goal (empty when start and goal are the same). It obeys walls, one-way (`dir_block`) tiles, locked doors and blocking objects, but not creatures. `nil` when there is none within `maxNodes` tiles searched (default 4096, at most 65536). |
+| `world.find_path` | `(mapId, fromX, fromY, toX, toY, [maxNodes \| opts])` | A shortest walking path as a list of `{ x, y }` without the start, ending on the goal (empty when start and goal are the same; `nil` when unreachable). When argument 6 is a number (or omitted), runs four-way BFS up to `maxNodes` (default 4096, max 65536). When argument 6 is a table `{ max_nodes, diagonal, stop_distance, ignore_entities, ignore_objects }`, runs bounded deterministic A* (diagonal steps refuse corner cutting). |
+| `world.next_step` | `(mapId, fromX, fromY, toX, toY, [maxNodes \| opts])` | Returns the immediate next step `{ x, y, dir }` from A* toward `(toX, toY)`, or `nil` when already there or unreachable. |
+| `world.flow_step` | `(mapId, fromX, fromY, goals, [maxRange])` | Queries a cached multi-source BFS flow field toward `goals` (array of `{ x, y }`, default range 64), returning `{ x, y, dir, dist }` or `nil`. |
 | `world.line_of_sight` | `(mapId, x0, y0, x1, y1)` | True when no `blocked` tile or blocking world object stands on the straight line between the two tiles (the ends are not counted). The same answer both ways round. |
 | `world.set_tile` | `(mapId, x, y, layer, tile)` | Puts `tile` (`{ tileset, x, y, [frames], [speed_ms], [frame_step], [roof_group], [flip_x], [flip_y], [rotation] }`, `x`/`y` on the sheet; mirrored, then turned clockwise by 0, 90, 180 or 270) on that layer, or empties the layer when `tile` is `nil`. An unknown layer, a missing tileset or sheet position, or bad animation values are script errors. |
 | `world.set_tile_attribute` | `(mapId, x, y, attribute)` | Replaces the tile's attribute: a name (`"blocked"`, `"none"`, `"npc_avoid"`, `"bank"`) or a table such as `{ type = "warp", targetMapId = 2, targetX = 5, targetY = 9 }` or `{ type = "slide", direction = "left" }`. `item_spawn` and `resource_node` cannot be set (their spawns are laid out when a map loads). |

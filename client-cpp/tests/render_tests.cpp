@@ -511,4 +511,22 @@ void testAtmosphere() {
     assert(std::fabs(fogAlphaAt(day, day.fogFullTiles + 50.0f) - day.fogMaxAlpha) < 1e-5f);
     float last = 0.0f;
     for (float t = 0.0f; t < 30.0f; t += 0.5f) { const float a = fogAlphaAt(day, t); assert(a >= last); last = a; }
+
+    // Multi-tile WorldObjectSprites footprint parsing and clamping.
+    world::WorldObjectSprites wos;
+    wos.load(nlohmann::json::parse(R"({
+        "worldObjects": {
+            "kinds": [
+                {"id": "sign", "spriteTilesetId": 1, "spriteTileX": 0, "spriteTileY": 0},
+                {"id": "barn", "spriteTilesetId": 1, "spriteTileX": 1, "spriteTileY": 0, "widthTiles": 3, "heightTiles": 2},
+                {"id": "huge", "spriteTilesetId": 1, "spriteTileX": 0, "spriteTileY": 0, "widthTiles": 99, "heightTiles": 0}
+            ]
+        }
+    })"));
+    protocol::WorldObject sObj; sObj.kind = "sign";
+    protocol::WorldObject bObj; bObj.kind = "barn";
+    protocol::WorldObject hObj; hObj.kind = "huge";
+    assert(wos.lookOf(sObj, 0).widthTiles == 1 && wos.lookOf(sObj, 0).heightTiles == 1);
+    assert(wos.lookOf(bObj, 0).widthTiles == 3 && wos.lookOf(bObj, 0).heightTiles == 2);
+    assert(wos.lookOf(hObj, 0).widthTiles == 16 && wos.lookOf(hObj, 0).heightTiles == 1);
 }

@@ -604,6 +604,32 @@ internal fun LuakScriptRuntime.bindRegistrar(g: Globals, moduleId: String) {
         }
     })
 
+    // register.object_tick{ kinds = {"turret"}, interval = 20, on_tick = fn(obj, world) }
+    reg.set("object_tick", object : OneArgFunction() {
+        override fun call(arg: LuaValue?): LuaValue? {
+            val t = arg?.checktable() ?: throw LuaError("register.object_tick: give a table")
+            val onTick = t.get("on_tick").let { if (it != null && it.isfunction()) it as LuaFunction else null }
+                ?: throw LuaError("register.object_tick: give an on_tick function")
+            val interval = t.get("interval").let { if (it != null && it.isnumber()) it.toint() else 20 }.coerceIn(1, 72_000)
+            val kinds = LinkedHashSet<String>()
+            val list = t.get("kinds")
+            if (list != null && !list.isnil()) {
+                if (!list.istable()) throw LuaError("register.object_tick: kinds must be a list of kind ids")
+                for (i in 1..list.length()) kinds += (list.get(i)?.tojstring() ?: "")
+            }
+            registry.registerObjectTickHook(
+                com.morgana.domain.script.ScriptObjectTickHook(moduleId, kinds, interval) { obj, view ->
+                    val effects = mutableListOf<ScriptEffect>()
+                    runQuery(moduleId, budget.actionInstructions, emptyList(), view, effects) { w ->
+                        onTick.invoke(LuaValue.varargsOf(arrayOf(LuakSandbox.objectToTable(obj), w)))
+                        effects.toList()
+                    }
+                }
+            )
+            return LuaValue.NIL
+        }
+    })
+
     // register.npc_talk{ npcs = {2, 5}, talk = fn(player, npc, world) }
     // Runs when a character talks to one of those NPCs (every NPC when npcs is left out); the talk is then handled by the script.
     reg.set("npc_talk", object : OneArgFunction() {

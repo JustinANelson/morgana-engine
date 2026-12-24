@@ -205,7 +205,8 @@ inline void drawReadyBubbles(
         const auto look = extras.objectSprites->lookOf(wo, extras.worldTick);
         if (!look.ready) continue;
         float sx = 0.0f, sy = 0.0f, k = 1.0f;
-        toScreen((static_cast<float>(wo.tileX) + 0.5f) * ts, (static_cast<float>(wo.tileY) + 0.5f) * ts, sx, sy, k);
+        toScreen((static_cast<float>(wo.tileX) + static_cast<float>(std::max(1, look.widthTiles)) * 0.5f) * ts,
+                 (static_cast<float>(wo.tileY) + static_cast<float>(std::max(1, look.heightTiles)) * 0.5f) * ts, sx, sy, k);
         if (k <= 0.1f) continue;
         const float bob = std::sin(t + static_cast<float>(wo.tileX) * 0.7f + static_cast<float>(wo.tileY) * 1.1f) * 3.0f * std::min(k, 1.5f);
         const float radius = std::clamp(8.5f * k, 5.5f, 15.0f);

@@ -71,20 +71,34 @@ internal fun WorldSimulation.buildScriptWorldView(): ScriptWorldView = object : 
 
     override val wallClockMillis: Long get() = this@buildScriptWorldView.wallClockMillis
 
-    private fun snapshotOf(o: com.morgana.domain.entity.WorldObject) = com.morgana.domain.script.ScriptObjectSnapshot(
-        o.id, o.kind, o.mapId, o.tileX, o.tileY, o.ownerCharacterId, o.ownerGuildId, o.hp, o.data,
-        game.definition.worldObjects?.kind(o.kind)?.maxHp ?: 0
-    )
+    private fun snapshotOf(o: com.morgana.domain.entity.WorldObject): com.morgana.domain.script.ScriptObjectSnapshot {
+        val kind = game.definition.worldObjects?.kind(o.kind)
+        return com.morgana.domain.script.ScriptObjectSnapshot(
+            o.id, o.kind, o.mapId, o.tileX, o.tileY, o.ownerCharacterId, o.ownerGuildId, o.hp, o.data,
+            kind?.maxHp ?: 0,
+            kind?.widthTiles ?: 1,
+            kind?.heightTiles ?: 1
+        )
+    }
 
     override fun worldObjectsOnMap(mapId: Int) = this@buildScriptWorldView.worldObjectsOn(mapId).sortedBy { it.id }.map(::snapshotOf)
 
     override fun getWorldObject(id: String) = this@buildScriptWorldView.worldObject(id)?.let(::snapshotOf)
 
-    override fun worldObjectsNear(mapId: Int, x: Int, y: Int, radius: Int) =
-        this@buildScriptWorldView.worldObjectsOn(mapId)
-            .filter { maxOf(kotlin.math.abs(it.tileX - x), kotlin.math.abs(it.tileY - y)) <= radius }
-            .sortedWith(compareBy({ maxOf(kotlin.math.abs(it.tileX - x), kotlin.math.abs(it.tileY - y)) }, { it.id }))
+    override fun worldObjectsNear(mapId: Int, x: Int, y: Int, radius: Int): List<com.morgana.domain.script.ScriptObjectSnapshot> {
+        fun dist(o: com.morgana.domain.entity.WorldObject): Int {
+            val kind = game.definition.worldObjects?.kind(o.kind)
+            val maxX = o.tileX + (kind?.widthTiles ?: 1).coerceAtLeast(1) - 1
+            val maxY = o.tileY + (kind?.heightTiles ?: 1).coerceAtLeast(1) - 1
+            val dx = when { x < o.tileX -> o.tileX - x; x > maxX -> x - maxX; else -> 0 }
+            val dy = when { y < o.tileY -> o.tileY - y; y > maxY -> y - maxY; else -> 0 }
+            return maxOf(dx, dy)
+        }
+        return this@buildScriptWorldView.worldObjectsOn(mapId)
+            .filter { dist(it) <= radius }
+            .sortedWith(compareBy({ dist(it) }, { it.id }))
             .map(::snapshotOf)
+    }
 
     override fun random(min: Int, max: Int): Int {
         return rng.nextIntInclusive(min, max)
@@ -270,6 +284,32 @@ internal fun WorldSimulation.buildScriptWorldView(): ScriptWorldView = object : 
             map.canTraverse(from, to, direction, isNpc = false, unlockedDoors = unlocked, depletedResources = depleted) &&
                 !isTileBlockedByObject(mapId, to.x, to.y)
         }
+    }
+
+    override fun findPathEx(
+        mapId: Int, fromX: Int, fromY: Int, toX: Int, toY: Int,
+        maxNodes: Int, diagonal: Boolean, ignoreEntities: Boolean, ignoreObjects: Boolean, stopDistance: Int
+    ): List<com.morgana.domain.spatial.TileCoord>? {
+        val res = this@buildScriptWorldView.findTilePath(
+            mapId,
+            com.morgana.domain.spatial.TileCoord(fromX, fromY),
+            com.morgana.domain.spatial.TileCoord(toX, toY),
+            maxNodes = maxNodes,
+            allowDiagonal = diagonal,
+            stopDistance = stopDistance,
+            ignoreEntities = ignoreEntities,
+            ignoreObjects = ignoreObjects
+        )
+        return if (res.reachedGoal && res.path.isNotEmpty()) res.path.drop(1) else null
+    }
+
+    override fun flowStep(
+        mapId: Int, fromX: Int, fromY: Int, goals: List<com.morgana.domain.spatial.TileCoord>, maxRange: Int
+    ): Pair<com.morgana.domain.spatial.Direction, Int>? {
+        val field = this@buildScriptWorldView.flowFieldFor(mapId, goals, maxRange) ?: return null
+        val here = com.morgana.domain.spatial.TileCoord(fromX, fromY)
+        val dir = field.stepFrom(here) ?: return null
+        return dir to field.distanceFrom(here)
     }
 
     override fun lineOfSight(mapId: Int, x0: Int, y0: Int, x1: Int, y1: Int): Boolean {

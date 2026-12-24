@@ -267,27 +267,52 @@ internal fun WorldSimulation.isTileBlockedByObjectImpl(mapId: Int, tileX: Int, t
     return game.definition.worldObjects?.kind(obj.kind)?.blocksMovement ?: true
 }
 
+/** All tiles occupied by [obj], falling back to its anchor tile when its kind is missing. */
+internal fun WorldSimulation.objectFootprintImpl(obj: com.morgana.domain.entity.WorldObject): List<TileCoord> {
+    val kind = game.definition.worldObjects?.kind(obj.kind)
+    return kind?.footprintTiles(obj.tileX, obj.tileY) ?: listOf(TileCoord(obj.tileX, obj.tileY))
+}
+
 /** Adds or replaces [obj] in the world and marks its map to be saved. For the placing code and for loading; it makes no event. */
 internal fun WorldSimulation.storeWorldObjectImpl(obj: com.morgana.domain.entity.WorldObject) {
+    worldObjects[obj.mapId]?.get(obj.id)?.let { prev ->
+        val tileIndex = worldObjectTiles[obj.mapId]
+        if (tileIndex != null) {
+            for (t in objectFootprintImpl(prev)) {
+                val key = tileKey(t.x, t.y)
+                if (tileIndex[key] == obj.id) tileIndex.remove(key)
+            }
+        }
+    }
     worldObjects.getOrPut(obj.mapId) { linkedMapOf() }[obj.id] = obj
-    worldObjectTiles.getOrPut(obj.mapId) { linkedMapOf() }[tileKey(obj.tileX, obj.tileY)] = obj.id
+    val tileIndex = worldObjectTiles.getOrPut(obj.mapId) { linkedMapOf() }
+    for (t in objectFootprintImpl(obj)) tileIndex[tileKey(t.x, t.y)] = obj.id
     worldObjectsByKind.getOrPut(obj.mapId) { linkedMapOf() }.getOrPut(obj.kind) { linkedSetOf() } += obj.id
     dirtyWorldObjectMaps += obj.mapId
+    if (game.definition.worldObjects?.kind(obj.kind)?.blocksMovement != false) bumpMapNavVersion(obj.mapId)
 }
 
 internal fun WorldSimulation.eraseWorldObjectImpl(obj: com.morgana.domain.entity.WorldObject) {
     worldObjects[obj.mapId]?.remove(obj.id)
-    worldObjectTiles[obj.mapId]?.remove(tileKey(obj.tileX, obj.tileY))
+    val tileIndex = worldObjectTiles[obj.mapId]
+    if (tileIndex != null) {
+        for (t in objectFootprintImpl(obj)) {
+            val key = tileKey(t.x, t.y)
+            if (tileIndex[key] == obj.id) tileIndex.remove(key)
+        }
+    }
     worldObjectsByKind[obj.mapId]?.get(obj.kind)?.remove(obj.id)
     if (worldObjects[obj.mapId]?.isEmpty() == true) { worldObjects.remove(obj.mapId); worldObjectTiles.remove(obj.mapId); worldObjectsByKind.remove(obj.mapId) }
     dirtyWorldObjectMaps += obj.mapId
+    if (game.definition.worldObjects?.kind(obj.kind)?.blocksMovement != false) bumpMapNavVersion(obj.mapId)
 }
 
 /** Puts saved objects back (at boot, and when a replay starts). They are not marked to be saved again, and make no event. */
 internal fun WorldSimulation.loadWorldObjectsImpl(objects: Collection<com.morgana.domain.entity.WorldObject>) {
     for (obj in objects) {
         worldObjects.getOrPut(obj.mapId) { linkedMapOf() }[obj.id] = obj
-        worldObjectTiles.getOrPut(obj.mapId) { linkedMapOf() }[tileKey(obj.tileX, obj.tileY)] = obj.id
+        val tileIndex = worldObjectTiles.getOrPut(obj.mapId) { linkedMapOf() }
+        for (t in objectFootprintImpl(obj)) tileIndex[tileKey(t.x, t.y)] = obj.id
         worldObjectsByKind.getOrPut(obj.mapId) { linkedMapOf() }.getOrPut(obj.kind) { linkedSetOf() } += obj.id
         // Ids are `obj-<n>` from the shared entity counter: keep it ahead of every loaded id so a new object never reuses one.
         obj.id.substringAfterLast('-').toLongOrNull()?.let { if (it >= entitySeq) entitySeq = it + 1 }
@@ -329,6 +354,8 @@ internal fun WorldSimulation.restoreSnapshotImpl(snapshot: WorldSnapshot) {
     players.clear(); players.putAll(snapshot.players)
     worldObjects.clear(); worldObjectTiles.clear(); worldObjectsByKind.clear()
     loadWorldObjects(snapshot.worldObjects)
+    npcPathCache.clear()
+    flowFieldCache.clear()
     mapNpcs.clear(); snapshot.mapNpcs.forEach { (k, v) -> mapNpcs[k] = ArrayList(v) }
     mapGroundItems.clear(); snapshot.mapGroundItems.forEach { (k, v) -> mapGroundItems[k] = ArrayList(v) }
 }
@@ -441,6 +468,7 @@ internal fun WorldSimulation.installIntoSeams(system: Any) {
     if (system is WorldObjectDamageGate) worldObjectDamageGates += system
     if (system is WorldObjectInteraction) worldObjectInteractions += system
     if (system is WorldObjectObserver) worldObjectObservers += system
+    if (system is WorldObjectTickHandler) worldObjectTickHandlers += system
     if (system is TileWorkGate) tileWorkGates += system
     if (system is GroundInteraction) groundInteractions += system
     if (system is TileEntryObserver) tileEntryObservers += system

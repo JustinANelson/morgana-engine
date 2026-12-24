@@ -15,7 +15,10 @@ internal fun GameDefinitionValidator.checkFarming(definition: GameDefinition, er
     val f = definition.farming ?: return
     val soil = definition.worldObjects?.kind(f.soilKind)
     if (soil == null) error("/farming/soilKind", "'${f.soilKind}' is not one of worldObjects.kinds")
-    else if (soil.blocksMovement) error("/farming/soilKind", "'${f.soilKind}' blocks movement; soil must be walked over")
+    else {
+        if (soil.blocksMovement) error("/farming/soilKind", "'${f.soilKind}' blocks movement; soil must be walked over")
+        if (soil.widthTiles != 1 || soil.heightTiles != 1) error("/farming/soilKind", "'${f.soilKind}' must be 1x1 tiles for farming")
+    }
     if (definition.territory?.claimKind(f.soilKind) != null) error("/farming/soilKind", "'${f.soilKind}' is a claim kind")
     for ((field, ids) in listOf("tillToolItemIds" to f.tillToolItemIds, "waterToolItemIds" to f.waterToolItemIds)) {
         if (ids.size > FarmingDefinition.MAX_TOOL_ITEMS || ids.any { it <= 0 }) error("/farming/$field", "at most ${FarmingDefinition.MAX_TOOL_ITEMS} item ids of 1 or more")
@@ -129,6 +132,21 @@ internal fun GameDefinitionValidator.checkWorldObjects(definition: GameDefinitio
             if (!WorldObjectKind.ID_PATTERN.matches(look.id)) error("$lookAt/id", "must be 1 to 32 characters: lower-case letters, digits or _")
             if (k.looks.indexOfFirst { it.id == look.id } != j) error("$lookAt/id", "look id '${look.id}' is used twice in kind '${k.id}'")
             if (look.spriteTilesetId < 0 || look.spriteTileX < 0 || look.spriteTileY < 0) error(lookAt, "the tileset and tile must be 0 or more")
+        }
+        if (k.widthTiles !in 1..WorldObjectKind.MAX_FOOTPRINT_TILES) error("$at/widthTiles", "must be 1 to ${WorldObjectKind.MAX_FOOTPRINT_TILES} (got ${k.widthTiles})")
+        if (k.heightTiles !in 1..WorldObjectKind.MAX_FOOTPRINT_TILES) error("$at/heightTiles", "must be 1 to ${WorldObjectKind.MAX_FOOTPRINT_TILES} (got ${k.heightTiles})")
+        if (k.tickIntervalTicks !in 0..WorldObjectKind.MAX_TICK_INTERVAL) error("$at/tickIntervalTicks", "must be 0 to ${WorldObjectKind.MAX_TICK_INTERVAL} (got ${k.tickIntervalTicks})")
+        k.behavior?.let { b ->
+            val ba = "$at/behavior"
+            if (b.kind !in WorldObjectBehaviorKind.ALL) error("$ba/kind", "'${b.kind}' must be one of ${WorldObjectBehaviorKind.ALL.sorted().joinToString()}")
+            if (b.rangeTiles !in 1..32) error("$ba/rangeTiles", "must be 1 to 32 (got ${b.rangeTiles})")
+            if (b.damage !in 1..100_000) error("$ba/damage", "must be 1 to 100000 (got ${b.damage})")
+            if (b.amount !in -100_000..100_000) error("$ba/amount", "must be -100000 to 100000 (got ${b.amount})")
+            if (b.target !in WorldObjectBehaviorTarget.ALL) error("$ba/target", "'${b.target}' must be one of ${WorldObjectBehaviorTarget.ALL.sorted().joinToString()}")
+            if (b.animationId < 0) error("$ba/animationId", "must be 0 or more")
+            if (b.outputKey.isBlank() || b.outputKey.length > 32) error("$ba/outputKey", "must be 1 to 32 characters")
+            if (b.outputAmount !in 1..100_000) error("$ba/outputAmount", "must be 1 to 100000 (got ${b.outputAmount})")
+            if (b.outputCap !in 1..1_000_000) error("$ba/outputCap", "must be 1 to 1000000 (got ${b.outputCap})")
         }
     }
 }

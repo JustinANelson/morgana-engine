@@ -55,6 +55,7 @@ class ScriptRegistry {
     private val scheduleHooks = mutableListOf<ScriptScheduleHook>()
     private val objectGateHooks = mutableListOf<ScriptObjectGateHook>()
     private val objectUseHooks = mutableListOf<ScriptObjectUseHook>()
+    private val objectTickHooks = mutableListOf<ScriptObjectTickHook>()
     private val npcTalkHooks = mutableListOf<ScriptNpcTalkHook>()
     private val warpHooks = mutableListOf<ScriptWarpHook>()
     private val enterTileHooks = mutableListOf<ScriptEnterTileHook>()
@@ -205,6 +206,12 @@ class ScriptRegistry {
 
     fun objectUseHooks(): List<ScriptObjectUseHook> = objectUseHooks
 
+    fun registerObjectTickHook(hook: ScriptObjectTickHook) {
+        objectTickHooks += hook
+    }
+
+    fun objectTickHooks(): List<ScriptObjectTickHook> = objectTickHooks
+
     fun registerNpcTalkHook(hook: ScriptNpcTalkHook) {
         npcTalkHooks += hook
     }
@@ -247,6 +254,7 @@ class ScriptRegistry {
         scheduleHooks.clear()
         objectGateHooks.clear()
         objectUseHooks.clear()
+        objectTickHooks.clear()
         npcTalkHooks.clear()
         warpHooks.clear()
         enterTileHooks.clear()

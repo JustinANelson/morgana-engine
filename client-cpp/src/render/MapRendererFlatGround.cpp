@@ -295,19 +295,27 @@ void MapRenderer::renderFlatGround(const FlatRenderCtx& ctx) {
             }
         }
         for (const auto& [_, wo] : *extras.worldObjects) {
-            if (wo.tileX < x0 || wo.tileX > x1 || wo.tileY < y0 || wo.tileY > y1) continue;
+            const auto look = extras.objectSprites ? extras.objectSprites->lookOf(wo, extras.worldTick) : world::WorldObjectLook{};
+            const int wt = std::max(1, look.widthTiles);
+            const int ht = std::max(1, look.heightTiles);
+            if (wo.tileX + wt - 1 < x0 || wo.tileX > x1 || wo.tileY + ht - 1 < y0 || wo.tileY > y1) continue;
             const float wx = std::round((static_cast<float>(wo.tileX) * ts - camX) * scale);
             const float wy = std::round((static_cast<float>(wo.tileY) * ts - camY) * scale);
             const float wsz = ts * scale;
+            const float objW = wsz * static_cast<float>(wt);
+            const float objH = wsz * static_cast<float>(ht);
             // The kind's sprite and, on farm soil, the crop's current stage on top; the soil darkens while watered.
             bool drawn = false;
             if (extras.objectSprites) {
-                const auto look = extras.objectSprites->lookOf(wo, extras.worldTick);
-                const SDL_FRect baseDst{wx, wy, wsz, wsz};
+                const SDL_FRect baseDst{wx, wy, objW, objH};
                 for (size_t li = 0; li < look.layers.size(); ++li) {
                     SDL_FRect src{};
                     SDL_Texture* tex = tileSource(look.layers[li], ts, nowMs, src);
                     if (!tex) continue;
+                    if (wt > 1 || ht > 1) {
+                        src.w *= static_cast<float>(wt);
+                        src.h *= static_cast<float>(ht);
+                    }
                     SDL_FRect dst = baseDst;
                     if (li > 0 && !extras.reducedMotion) {
                         const float amp = (look.ready ? 1.5f : 1.15f) * scale;
@@ -323,7 +331,7 @@ void MapRenderer::renderFlatGround(const FlatRenderCtx& ctx) {
                 }
             }
             if (drawn) continue;
-            SDL_FRect box{wx + 3.0f, wy + 3.0f, wsz - 6.0f, wsz - 6.0f};
+            SDL_FRect box{wx + 3.0f, wy + 3.0f, objW - 6.0f, objH - 6.0f};
             SDL_SetRenderDrawColor(renderer, 74, 58, 42, 220);
             SDL_RenderFillRect(renderer, &box);
             SDL_SetRenderDrawColor(renderer, 188, 152, 102, 240);

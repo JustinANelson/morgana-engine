@@ -1,6 +1,45 @@
 package com.morgana.domain.game
 
+import com.morgana.domain.spatial.TileCoord
 import kotlinx.serialization.Serializable
+
+/** Supported declarative tick behaviors for [WorldObjectKind.behavior]. */
+object WorldObjectBehaviorKind {
+    const val TURRET = "turret"
+    const val AURA = "aura"
+    const val PRODUCER = "producer"
+    const val DECAY = "decay"
+    val ALL: Set<String> = setOf(TURRET, AURA, PRODUCER, DECAY)
+}
+
+/** Supported target filters for `aura` behaviors. */
+object WorldObjectBehaviorTarget {
+    const val OWNER = "owner"
+    const val ALLIES = "allies"
+    const val PLAYERS = "players"
+    const val ENEMIES = "enemies"
+    val ALL: Set<String> = setOf(OWNER, ALLIES, PLAYERS, ENEMIES)
+}
+
+/**
+ * Optional declarative behavior executed every [WorldObjectKind.tickIntervalTicks] ticks by `WorldStateSystem`.
+ * All fields stay data-driven so games can configure turrets, healing/damage auras, resource producers, and decaying
+ * structures without Kotlin code.
+ */
+@Serializable
+data class WorldObjectBehavior(
+    val kind: String,
+    val rangeTiles: Int = 5,
+    val damage: Int = 10,
+    val amount: Int = 5,
+    val vitalId: String = "hp",
+    val target: String = WorldObjectBehaviorTarget.ALLIES,
+    val animationId: Int = 0,
+    val outputKey: String = "stock",
+    val outputAmount: Int = 1,
+    val outputCap: Int = 10,
+    val readyLook: String = "ready"
+)
 
 /**
  * One kind of thing a game lets be placed in the world (`game.json` `worldObjects.kinds`): what it is called, whether it blocks
@@ -34,17 +73,41 @@ data class WorldObjectKind(
      * ready" once and clients switch the sprite on time without another packet. A blank or unknown id shows the kind's own
      * sprite. Clients draw them; the server only keeps the data.
      */
-    val looks: List<WorldObjectKindLook> = emptyList()
+    val looks: List<WorldObjectKindLook> = emptyList(),
+    /** Footprint width in tiles (1..[MAX_FOOTPRINT_TILES]); anchors at the object's top-left `(tileX, tileY)`. */
+    val widthTiles: Int = 1,
+    /** Footprint height in tiles (1..[MAX_FOOTPRINT_TILES]); anchors at the object's top-left `(tileX, tileY)`. */
+    val heightTiles: Int = 1,
+    /** Ticks between declarative [behavior] pulses (0 disables ticking). */
+    val tickIntervalTicks: Int = 0,
+    /** Optional declarative tick behavior (`turret`, `aura`, `producer`, `decay`). */
+    val behavior: WorldObjectBehavior? = null
 ) {
     val displayName: String get() = name.ifBlank { id }
 
     fun look(id: String): WorldObjectKindLook? = looks.firstOrNull { it.id == id }
+
+    /** All map tiles occupied by an instance anchored at ([anchorX], [anchorY]) in deterministic row-major order. */
+    fun footprintTiles(anchorX: Int, anchorY: Int): List<TileCoord> {
+        val w = widthTiles.coerceIn(1, MAX_FOOTPRINT_TILES)
+        val h = heightTiles.coerceIn(1, MAX_FOOTPRINT_TILES)
+        if (w == 1 && h == 1) return listOf(TileCoord(anchorX, anchorY))
+        val tiles = ArrayList<TileCoord>(w * h)
+        for (dy in 0 until h) {
+            for (dx in 0 until w) {
+                tiles.add(TileCoord(anchorX + dx, anchorY + dy))
+            }
+        }
+        return tiles
+    }
 
     companion object {
         const val DEFAULT_MAX_HP = 100
         const val MAX_HP = 10_000_000
         const val MAX_DAMAGE_PERCENT = 1000
         const val MAX_LOOKS = 16
+        const val MAX_FOOTPRINT_TILES = 16
+        const val MAX_TICK_INTERVAL = 72_000
         /** The object data key naming the look shown now. */
         const val LOOK_KEY = "look"
         /** The object data key listing looks that start at a world tick: `"<tick>:<look id>,..."`. */

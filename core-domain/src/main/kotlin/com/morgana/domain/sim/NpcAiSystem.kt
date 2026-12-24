@@ -489,11 +489,14 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
                             }
                         }
                     } else if (canMove && freeNpcMovement && !npc.statusEffects.any { it.preventsMovement }) {
-                        // Free pixel movement: fan out onto deterministic flanking slots when near the target.
+                        // Free pixel movement: optional A* detour around walls, else fan out onto deterministic flanking slots.
                         val ts = map.tileSize
-                        var goalX = targetPlayer.position.pixelX + ts / 2f
-                        var goalY = targetPlayer.position.pixelY + ts / 2f
-                        if (dist in 2..4) {
+                        val pathStep = if (npcRules.pathfinding && dist > 1) {
+                            nextNpcPathStep(npc, map, targetPlayer.position.tileCoord, npcRules.pathfindMaxNodes, npcRules.pathfindRepathTicks)
+                        } else null
+                        var goalX = if (pathStep != null) pathStep.x * ts + ts / 2f else targetPlayer.position.pixelX + ts / 2f
+                        var goalY = if (pathStep != null) pathStep.y * ts + ts / 2f else targetPlayer.position.pixelY + ts / 2f
+                        if (pathStep == null && dist in 2..4) {
                             val slotAngle = (npc.instanceId.hashCode() and 3) * (kotlin.math.PI / 2.0) + 0.35
                             val slotR = ts * 0.85f
                             goalX += kotlin.math.cos(slotAngle).toFloat() * slotR
@@ -509,12 +512,19 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
                             out.add(WorldSimulationEvent.NpcUpdated(npc))
                         }
                     } else if (canMove && !freeNpcMovement && currentTick - npc.lastMoveTick >= effectiveMoveSpeedTicks && !npc.statusEffects.any { it.preventsMovement }) {
-                        val dx = (targetPlayer.position.tileX - npc.tileX).coerceIn(-1, 1)
-                        val dy = (targetPlayer.position.tileY - npc.tileY).coerceIn(-1, 1)
-                        val stepDir = if (abs(targetPlayer.position.tileX - npc.tileX) >= abs(targetPlayer.position.tileY - npc.tileY)) {
-                            Direction.fromDelta(dx, 0)
+                        val pathStep = if (npcRules.pathfinding && dist > 1) {
+                            nextNpcPathStep(npc, map, targetPlayer.position.tileCoord, npcRules.pathfindMaxNodes, npcRules.pathfindRepathTicks)
+                        } else null
+                        val stepDir = if (pathStep != null) {
+                            Direction.fromDelta(pathStep.x - npc.tileX, pathStep.y - npc.tileY)
                         } else {
-                            Direction.fromDelta(0, dy)
+                            val dx = (targetPlayer.position.tileX - npc.tileX).coerceIn(-1, 1)
+                            val dy = (targetPlayer.position.tileY - npc.tileY).coerceIn(-1, 1)
+                            if (abs(targetPlayer.position.tileX - npc.tileX) >= abs(targetPlayer.position.tileY - npc.tileY)) {
+                                Direction.fromDelta(dx, 0)
+                            } else {
+                                Direction.fromDelta(0, dy)
+                            }
                         } ?: Direction.DOWN
                         val nextTile = npc.tileCoord.step(stepDir)
                         if (canNpcStepTo(map, npc.tileCoord, nextTile, stepDir)) {

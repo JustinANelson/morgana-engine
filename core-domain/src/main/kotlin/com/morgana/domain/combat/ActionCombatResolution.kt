@@ -96,15 +96,22 @@ internal fun ActionCombatModule.evalHitboxes(sim: WorldSimulation, player: Chara
             bestStop = maxOf(bestStop, hb.hit.hitStopTicks)
         }
         if (sim.game.definition.worldObjects != null) {
-            val structures = sim.worldObjectsOn(player.position.mapId).filter {
-                StrictMath.abs(it.tileX - originTileX) <= reach && StrictMath.abs(it.tileY - originTileY) <= reach &&
-                    sim.game.definition.worldObjects?.kind(it.kind)?.attackable == true
+            val structures = sim.worldObjectsOn(player.position.mapId).filter { obj ->
+                val kind = sim.game.definition.worldObjects?.kind(obj.kind) ?: return@filter false
+                if (!kind.attackable) return@filter false
+                kind.footprintTiles(obj.tileX, obj.tileY).any { t ->
+                    StrictMath.abs(t.x - originTileX) <= reach && StrictMath.abs(t.y - originTileY) <= reach
+                }
             }.sortedBy { it.id }
             for (obj in structures) {
+                val kind = sim.game.definition.worldObjects?.kind(obj.kind) ?: continue
                 val key = "${hb.hitGroup}:${obj.id}"
                 val count = st.groupCounts[hb.hitGroup] ?: 0
                 if (key in st.hits || (hb.maxTargets > 0 && count >= hb.maxTargets)) continue
-                if (!ActionCombatRules.inShape(shape, ox, oy, st.fx, st.fy, obj.tileX * ts + ts / 2.0, obj.tileY * ts + ts / 2.0, targetRadius)) continue
+                val hitTile = kind.footprintTiles(obj.tileX, obj.tileY).any { t ->
+                    ActionCombatRules.inShape(shape, ox, oy, st.fx, st.fy, t.x * ts + ts / 2.0, t.y * ts + ts / 2.0, targetRadius)
+                }
+                if (!hitTile) continue
                 st = st.copy(hits = st.hits + key, groupCounts = st.groupCounts + (hb.hitGroup to count + 1), hit = true)
                 val (damage, _) = damageOf(sim, sim.players[player.id] ?: player, null, hb.hit)
                 com.morgana.domain.systems.WorldStateSystem.strike(sim, sim.players[player.id] ?: player, obj, damage, out)

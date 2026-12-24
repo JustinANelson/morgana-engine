@@ -202,7 +202,10 @@ data class ScriptObjectSnapshot(
     val hp: Int,
     val data: Map<String, String>,
     /** The most hit points this kind of object has (0 when the kind is unknown). */
-    val maxHp: Int = 0
+    val maxHp: Int = 0,
+    /** Footprint width and height in tiles (1x1 for standard objects). */
+    val width: Int = 1,
+    val height: Int = 1
 )
 
 /** A placement a [ScriptObjectGateHook] is asked about: [kind] at ([x], [y]) on [mapId], by [ownerId] (null when the game places it). */
@@ -230,6 +233,19 @@ class ScriptObjectUseHook(
     val kinds: Set<String> = emptySet(),
     val gate: ((player: ScriptPlayerSnapshot, obj: ScriptObjectSnapshot, world: ScriptWorldView) -> String?)? = null,
     val use: ((player: ScriptPlayerSnapshot, obj: ScriptObjectSnapshot, world: ScriptWorldView) -> List<ScriptEffect>)? = null
+) {
+    fun covers(kind: String): Boolean = kinds.isEmpty() || kind in kinds
+}
+
+/**
+ * A plugin ticking placed world objects (`register.object_tick`): [kinds] limits it to those kind ids (empty means every kind).
+ * Fires when `(currentTick - obj.createdAtTick) % intervalTicks == 0`.
+ */
+class ScriptObjectTickHook(
+    val moduleId: String,
+    val kinds: Set<String> = emptySet(),
+    val intervalTicks: Int = 20,
+    val onTick: (obj: ScriptObjectSnapshot, world: ScriptWorldView) -> List<ScriptEffect>
 ) {
     fun covers(kind: String): Boolean = kinds.isEmpty() || kind in kinds
 }
