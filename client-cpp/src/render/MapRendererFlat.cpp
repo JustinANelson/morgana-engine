@@ -130,7 +130,10 @@ void MapRenderer::renderFlat(
             }
         }
     };
-    if (stages & kStageGround) renderFlatGround(ctx);
+    if (stages & kStageGround) {
+        if (!proj && standingMap_ == nullptr) drawParallaxLayers(renderer, map, camX, camY, screenWidth, screenHeight, nowMs, false);
+        renderFlatGround(ctx);
+    }
     if (stages & kStageEntities) {
         if (proj && standingMap_ == &map) {
             updatePropFades(map, *proj, x0, x1, y0, y1, camX, camY, scale, nowMs, extras);
@@ -149,6 +152,7 @@ void MapRenderer::renderFlat(
     }
     renderFlatOverlayFx(ctx);
     renderFlatLighting(ctx);
+    if (!proj && standingMap_ == nullptr) drawParallaxLayers(renderer, map, camX, camY, screenWidth, screenHeight, nowMs, true);
 }
 
 } // namespace morgana::render

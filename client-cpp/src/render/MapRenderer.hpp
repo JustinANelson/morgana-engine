@@ -197,6 +197,16 @@ private:
     );
     void renderFlatOverlayFx(const FlatRenderCtx& ctx);
     void renderFlatLighting(const FlatRenderCtx& ctx);
+    void drawParallaxLayers(
+        SDL_Renderer* renderer,
+        const world::MapDefinition& map,
+        float camX,
+        float camY,
+        int screenWidth,
+        int screenHeight,
+        std::uint64_t nowMs,
+        bool above
+    );
 
     /**
      * Draws [texture] (a flat picture [w] x [h]) on the screen through [proj], as a mesh of strips; ground [farDepth]

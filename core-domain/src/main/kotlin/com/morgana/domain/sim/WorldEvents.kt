@@ -122,6 +122,31 @@ sealed interface WorldSimulationEvent {
         val durationTicks: Int = 0
     ) : WorldSimulationEvent
 
+    /** A screen effect triggered for [characterId] (`screen_effect` command / Lua `world.screen_effect`). */
+    data class ScreenEffectTriggered(
+        val characterId: String,
+        val mapId: Int,
+        val kind: String,
+        val colorHex: String = "#ffffff",
+        val alpha: Float = 0.6f,
+        val durationTicks: Int = 20,
+        val intensity: Float = 0.5f,
+        val hold: Boolean = false
+    ) : WorldSimulationEvent
+
+    /** A camera directive issued for [characterId] (`camera_control` command / Lua `world.camera_control`). */
+    data class CameraCommandIssued(
+        val characterId: String,
+        val mapId: Int,
+        val mode: String,
+        val tileX: Float = 0f,
+        val tileY: Float = 0f,
+        val targetEntityId: String = "",
+        val zoom: Float = 0f,
+        val durationTicks: Int = 0,
+        val rail: List<com.morgana.domain.event.CameraWaypoint> = emptyList()
+    ) : WorldSimulationEvent
+
     data class TextInputRequested(
         val characterId: String,
         val eventId: Int,

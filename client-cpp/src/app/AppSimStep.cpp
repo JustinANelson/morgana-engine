@@ -207,6 +207,20 @@ void AppContext::tickSimStep(TickFrame& tf) {
                 dx += touchDx;
                 dy += touchDy;
             }
+            const bool freeCamActive = (worldState.cameraFx.mode == state::CameraMode::FREE) && !editorMode;
+            if (freeCamActive && (dx != 0.0f || dy != 0.0f)) {
+                const float len = std::max(0.001f, std::hypot(dx, dy));
+                if (!worldState.cameraFx.panInitialized) {
+                    worldState.cameraFx.panX = camTileX;
+                    worldState.cameraFx.panY = camTileY;
+                    worldState.cameraFx.panInitialized = true;
+                }
+                worldState.cameraFx.panBy((dx / len) * game.ui.freePanSpeedTilesPerSec * dt,
+                                          (dy / len) * game.ui.freePanSpeedTilesPerSec * dt,
+                                          static_cast<float>(map.width), static_cast<float>(map.height));
+                dx = 0.0f;
+                dy = 0.0f;
+            }
             const bool manualMove = (dx != 0.0f || dy != 0.0f);
             if (manualMove || modalOpen || editorMode || chatOpen || worldState.activeTextInput.has_value() ||
                 worldState.activePluginWindow.has_value() || (autoWalkActive && autoWalkMapId != worldState.activeMapId)) {
@@ -418,10 +432,31 @@ void AppContext::tickSimStep(TickFrame& tf) {
                     default: break;
                 }
             }
+            worldState.cameraFx.step(dt, static_cast<float>(map.width), static_cast<float>(map.height));
             float targetCamX = localTileX + lookAheadX;
             float targetCamY = localTileY + lookAheadY;
-            // Spectating (fallen, /spectate): follow the watched player while they are here and standing.
-            if (!worldState.spectateTargetId.empty()) {
+            // Scripted camera modes (point, entity, rail, free) take precedence over player follow / spectate.
+            if (worldState.cameraFx.mode == state::CameraMode::FREE) {
+                if (!worldState.cameraFx.panInitialized) {
+                    worldState.cameraFx.panX = localTileX;
+                    worldState.cameraFx.panY = localTileY;
+                    worldState.cameraFx.panInitialized = true;
+                }
+                targetCamX = worldState.cameraFx.panX;
+                targetCamY = worldState.cameraFx.panY;
+            } else if (worldState.cameraFx.mode == state::CameraMode::POINT || worldState.cameraFx.mode == state::CameraMode::RAIL) {
+                targetCamX = worldState.cameraFx.targetX;
+                targetCamY = worldState.cameraFx.targetY;
+            } else if (worldState.cameraFx.mode == state::CameraMode::ENTITY && !worldState.cameraFx.targetEntityId.empty()) {
+                if (const auto nit = worldState.npcs.find(worldState.cameraFx.targetEntityId); nit != worldState.npcs.end() && nit->second.alive) {
+                    targetCamX = nit->second.visX;
+                    targetCamY = nit->second.visY;
+                } else if (const auto pit = worldState.players.find(worldState.cameraFx.targetEntityId); pit != worldState.players.end()) {
+                    targetCamX = pit->second.visX;
+                    targetCamY = pit->second.visY;
+                }
+            } else if (!worldState.spectateTargetId.empty()) {
+                // Spectating (fallen, /spectate): follow the watched player while they are here and standing.
                 const auto watched = worldState.players.find(worldState.spectateTargetId);
                 if (watched != worldState.players.end() && watched->second.hp > 0) {
                     targetCamX = watched->second.visX;

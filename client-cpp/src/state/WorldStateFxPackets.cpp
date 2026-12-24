@@ -234,6 +234,15 @@ void WorldState::applyFxAndSocialPacket(const protocol::ServerPacket& pkt, std::
                 const float dur = msg.durationTicks > 0 ? static_cast<float>(msg.durationTicks) * 0.05f : 0.0f;
                 activePicture = ActivePictureOverlay{msg.pictureId, msg.title, 0.0f, dur};
             }
+        } else if constexpr (std::is_same_v<T, protocol::ScreenEffectPacket>) {
+            cameraFx.applyScreenEffect(msg, pendingShake, pendingFlashAlpha, pendingFlashR, pendingFlashG, pendingFlashB);
+        } else if constexpr (std::is_same_v<T, protocol::CameraCommandPacket>) {
+            float curX = cameraFx.targetX, curY = cameraFx.targetY;
+            if (const auto lit = players.find(localCharacterId); lit != players.end()) {
+                curX = lit->second.visX;
+                curY = lit->second.visY;
+            }
+            cameraFx.applyCameraCommand(msg, curX, curY);
         } else if constexpr (std::is_same_v<T, protocol::OfflineTrainingReportPacket>) {
             offlineTrainingReport = msg;
             const std::string tMsg = msg.focusName + " Lv." + std::to_string(msg.startLevel) + "->" + std::to_string(msg.endLevel) + " (" + std::to_string(msg.minutesTrained) + "m)";

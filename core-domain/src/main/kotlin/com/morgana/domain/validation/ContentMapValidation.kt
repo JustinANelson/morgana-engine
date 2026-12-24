@@ -114,6 +114,14 @@ internal fun ContentValidator.Collector.map(m: MapDefinition) {
     m.motes?.let { mo ->
         com.morgana.domain.map.MapMotes.problems(mo).forEach { (f, msg) -> error(col, m.id, "/motes/$f", "invalid_motes", msg) }
     }
+    if (m.parallax.size > com.morgana.domain.map.MapParallaxLayer.MAX_LAYERS) {
+        error(col, m.id, "/parallax", "out_of_range", "A map may define at most ${com.morgana.domain.map.MapParallaxLayer.MAX_LAYERS} parallax layers")
+    }
+    m.parallax.forEachIndexed { pi, layer ->
+        com.morgana.domain.map.MapParallaxLayer.problems(layer).forEach { (f, msg) ->
+            error(col, m.id, "/parallax/$pi/$f", "invalid_parallax", msg)
+        }
+    }
     m.walls?.let { w ->
         if (w.faceRows !in com.morgana.domain.map.MapWalls.FACE_ROWS) {
             error(col, m.id, "/walls/faceRows", "out_of_range", "faceRows must be 1 to 3")

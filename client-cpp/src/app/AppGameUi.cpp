@@ -94,6 +94,7 @@ void AppContext::applyGamePrefs() {
     zoomSetting = p.zoom.value_or(game.ui.defaultZoom);
     cameraTiltChosen = p.cameraTilt.has_value() && !game.cameraLock;
     cameraTilt = cameraTiltChosen ? *p.cameraTilt : game.defaultCameraTilt;
+    worldState.cameraFx.resetForMap(game.ui.cameraMode, localTileX, localTileY);
     ephemeralChat = p.ephemeralChat;
     autoLootEnabled = p.autoLootEnabled;
     autoGatherEnabled = p.autoGatherEnabled;
@@ -113,7 +114,7 @@ void AppContext::publishGameUi() const {
     nlohmann::json hidden = nlohmann::json::array();
     for (const char* piece : {"touch_buttons", "menu_button", "movement_stick"}) if (game.hud.hides(piece)) hidden.push_back(piece);
     const nlohmann::json j = {
-        {"id", game.id}, {"name", game.name}, {"skin", game.uiSkin}, {"sceneMode", game.ui.sceneMode}, {"hide", hidden},
+        {"id", game.id}, {"name", game.name}, {"skin", game.uiSkin}, {"sceneMode", game.ui.sceneMode}, {"cameraMode", game.ui.cameraMode}, {"hide", hidden},
         {"buttons", game.ui.buttonLabels}, {"menu", game.ui.menuLabels}, {"wheel", wheel}, {"desktop", game.ui.desktop},
         {"cameraLock", game.cameraLock}
     };

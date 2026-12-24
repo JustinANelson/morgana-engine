@@ -165,6 +165,19 @@ struct MapLight {
     bool operator==(const MapLight&) const = default;
 };
 
+struct MapParallaxLayer {
+    std::string asset;
+    float scrollX = 0.5f;
+    float scrollY = 0.5f;
+    float driftX = 0.0f;
+    float driftY = 0.0f;
+    float alpha = 1.0f;
+    bool above = false;
+    bool repeatX = true;
+    bool repeatY = true;
+    bool operator==(const MapParallaxLayer&) const = default;
+};
+
 struct MapRegion {
     std::string id;
     std::string name;
@@ -190,6 +203,7 @@ struct MapDefinition {
     std::string bgmTrackId;
     std::string ambientTrackId;
     std::vector<MapRegion> regions;
+    std::vector<MapParallaxLayer> parallax;
     std::string weather = "NONE";
     float weatherIntensity = 0.5f;
     std::string ambientLightHex = "#FFFFFF";
@@ -434,6 +448,7 @@ ContentCatalog parseContentCatalog(const nlohmann::json& catalog);
 nlohmann::json loadRawJsonFile(const std::string& jsonPath);
 GameMetadata loadGameMetadata(const std::string& gameJsonPath);
 MapDefinition loadMapDefinition(const std::string& mapJsonPath);
+void parseParallaxLayers(const nlohmann::json& j, std::vector<MapParallaxLayer>& out);
 int findFirstMapId(const std::string& gameDir);
 ContentCatalog loadContentCatalog(const std::string& gameDir);
 std::pair<int, std::string> resolveCurrencyItem(const std::unordered_map<int, ItemSummary>& items);

@@ -665,5 +665,32 @@ class LuakSandboxTest {
         assertNotNull(status.lastError)
         assertTrue(status.lastError!!.contains("bad_mod"))
     }
+
+    @Test
+    fun `screen_effect and camera_control shorthands work through Luak`() {
+        val runtime = LuakScriptRuntime()
+        val world = MockWorldView()
+        val script = """
+            register.command("cut", "", 0, function(player, args, world)
+                world.screen_effect(player.id, "letterbox", "#000000", 1.0, 10, 0.8, true)
+                world.camera_control(player.id, "rail", 0, 0, 0, 0, 0, {
+                    { tileX = 5, tileY = 6, durationTicks = 20, zoom = 1.5 }
+                })
+                return "ok"
+            end)
+        """.trimIndent()
+        assertTrue(runtime.loadModule("cam_fx_mod", script, world) is ScriptCompilationResult.Success)
+        val res = runtime.registry.getCommand("cut")!!.handler(world.player, emptyList(), world)
+        assertTrue(res.handled, "Expected command to succeed, got: ${res.feedbackMessage}")
+        val runs = res.effects.filterIsInstance<ScriptEffect.RunEventCommands>()
+        assertEquals(2, runs.size)
+        val fx = runs[0].commands.single() as com.morgana.domain.event.EventCommand.ScreenEffect
+        assertEquals("letterbox", fx.kind)
+        assertEquals(true, fx.hold)
+        val cam = runs[1].commands.single() as com.morgana.domain.event.EventCommand.CameraControl
+        assertEquals("rail", cam.mode)
+        assertEquals(1, cam.rail.size)
+        assertEquals(1.5f, cam.rail[0].zoom)
+    }
 }
 

@@ -563,6 +563,37 @@ bool decodeExtraServerPacket(const std::string& pkt, const nlohmann::json& j, Se
     if (pkt == "s_show_picture") {
         out = ShowPicturePacket{j.value("pictureId", ""), j.value("title", ""), j.value("durationTicks", 0)}; return true;
     }
+    if (pkt == "s_screen_effect") {
+        ScreenEffectPacket p;
+        p.kind = j.value("kind", "flash");
+        p.colorHex = j.value("colorHex", "#ffffff");
+        p.alpha = j.value("alpha", 0.6f);
+        p.durationTicks = j.value("durationTicks", 20);
+        p.intensity = j.value("intensity", 0.5f);
+        p.hold = j.value("hold", false);
+        out = p; return true;
+    }
+    if (pkt == "s_camera_cmd") {
+        CameraCommandPacket p;
+        p.mode = j.value("mode", "follow");
+        p.tileX = j.value("tileX", 0.0f);
+        p.tileY = j.value("tileY", 0.0f);
+        p.targetEntityId = j.value("targetEntityId", "");
+        p.zoom = j.value("zoom", 0.0f);
+        p.durationTicks = j.value("durationTicks", 0);
+        if (j.contains("rail") && j["rail"].is_array()) {
+            for (const auto& w : j["rail"]) {
+                if (!w.is_object()) continue;
+                p.rail.push_back(CameraWaypoint{
+                    w.value("tileX", 0.0f),
+                    w.value("tileY", 0.0f),
+                    w.value("durationTicks", 20),
+                    w.value("zoom", 0.0f)
+                });
+            }
+        }
+        out = p; return true;
+    }
     if (pkt == "s_offline_training_report") {
         OfflineTrainingReportPacket p;
         p.minutesTrained = j.value("minutesTrained", 0);

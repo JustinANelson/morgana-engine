@@ -44,6 +44,9 @@ struct UiRules {
     bool party = true;
     /** `world` (default) or `ui_only` (dark backdrop, map and world HUD hidden). */
     std::string sceneMode = "world";
+    /** `follow` (default) or `free_pan`. */
+    std::string cameraMode = "follow";
+    float freePanSpeedTilesPerSec = 12.0f;
     /** `ui.zoom` as a WorldZoom setting (0 automatic). */
     int defaultZoom = 0;
     std::string fightOn = "wilds";

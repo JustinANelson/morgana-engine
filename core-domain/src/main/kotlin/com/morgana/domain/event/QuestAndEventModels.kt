@@ -633,7 +633,41 @@ sealed interface EventCommand {
         val operation: VariableOperation = VariableOperation.SET,
         val value: Int = 0
     ) : EventCommand
+
+    /** Triggers a client screen effect (G2): `flash`, `fade_out`, `fade_in`, `tint`, `shake`, `letterbox`, or `clear`. */
+    @Serializable
+    @SerialName("screen_effect")
+    data class ScreenEffect(
+        val kind: String = "flash",
+        val colorHex: String = "#ffffff",
+        val alpha: Float = 0.6f,
+        val durationTicks: Int = 20,
+        val intensity: Float = 0.5f,
+        val hold: Boolean = false
+    ) : EventCommand
+
+    /** Controls the player's camera (G2/E3): `follow`, `point`, `npc`, `rail`, `free`, `zoom`, or `reset`. */
+    @Serializable
+    @SerialName("camera_control")
+    data class CameraControl(
+        val mode: String = "follow",
+        val tileX: Float = 0f,
+        val tileY: Float = 0f,
+        val targetNpcId: Int = 0,
+        val zoom: Float = 0f,
+        val durationTicks: Int = 0,
+        val rail: List<CameraWaypoint> = emptyList()
+    ) : EventCommand
 }
+
+/** One waypoint along a scripted camera rail (`EventCommand.CameraControl` with `mode = "rail"`). */
+@Serializable
+data class CameraWaypoint(
+    val tileX: Float,
+    val tileY: Float,
+    val durationTicks: Int = 20,
+    val zoom: Float = 0f
+)
 
 /**
  * Branching choice inside a [EventCommand.ShowDialogue].

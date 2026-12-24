@@ -81,6 +81,27 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
             SDL_RenderFillRect(renderer, &fRect);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         }
+        if (worldState.cameraFx.hasOverlay()) {
+            const auto& fx = worldState.cameraFx;
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            const SDL_FRect fullR{0.0f, 0.0f, static_cast<float>(sw), static_cast<float>(sh)};
+            if (fx.tintAlpha > 0.004f) {
+                SDL_SetRenderDrawColor(renderer, fx.tintR, fx.tintG, fx.tintB, static_cast<Uint8>(std::clamp(fx.tintAlpha, 0.0f, 1.0f) * 255.0f));
+                SDL_RenderFillRect(renderer, &fullR);
+            }
+            if (fx.fadeAlpha > 0.004f) {
+                SDL_SetRenderDrawColor(renderer, fx.fadeR, fx.fadeG, fx.fadeB, static_cast<Uint8>(std::clamp(fx.fadeAlpha, 0.0f, 1.0f) * 255.0f));
+                SDL_RenderFillRect(renderer, &fullR);
+            }
+            if (fx.letterboxFrac > 0.004f) {
+                const float bh = std::round(static_cast<float>(sh) * std::clamp(fx.letterboxFrac, 0.0f, 0.25f));
+                SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+                SDL_FRect topB{0.0f, 0.0f, static_cast<float>(sw), bh};
+                SDL_FRect botB{0.0f, static_cast<float>(sh) - bh, static_cast<float>(sw), bh};
+                SDL_RenderFillRect(renderer, &topB);
+                SDL_RenderFillRect(renderer, &botB);
+            }
+        }
         if (glitchBurstStartMs != 0) {
             const float elapsed = static_cast<float>(nowMs - glitchBurstStartMs);
             if (elapsed >= 440.0f) {

@@ -126,6 +126,34 @@ struct SpectateTargetPacket {
     std::string characterId;
 };
 
+struct CameraWaypoint {
+    float tileX = 0.0f;
+    float tileY = 0.0f;
+    int durationTicks = 20;
+    float zoom = 0.0f;
+};
+
+/** s_screen_effect: flash, fade_out, fade_in, tint, shake, letterbox, or clear. */
+struct ScreenEffectPacket {
+    std::string kind;
+    std::string colorHex = "#ffffff";
+    float alpha = 0.6f;
+    int durationTicks = 20;
+    float intensity = 0.5f;
+    bool hold = false;
+};
+
+/** s_camera_cmd: follow, point, npc, rail, free, zoom, or reset. */
+struct CameraCommandPacket {
+    std::string mode;
+    float tileX = 0.0f;
+    float tileY = 0.0f;
+    std::string targetEntityId;
+    float zoom = 0.0f;
+    int durationTicks = 0;
+    std::vector<CameraWaypoint> rail;
+};
+
 struct NpcUpdatedPacket {
     MapNpcInstance npc;
 };
@@ -403,6 +431,8 @@ using ServerPacket = std::variant<
     PlayerUpdatedPacket,
     PlayerLeftMapPacket,
     SpectateTargetPacket,
+    ScreenEffectPacket,
+    CameraCommandPacket,
     NpcUpdatedPacket,
     NpcMovedPacket,
     PlayerMovedPacket,

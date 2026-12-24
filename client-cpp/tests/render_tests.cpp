@@ -548,4 +548,39 @@ void testAtmosphere() {
         "exploration": {"lineOfSightFog": true, "visionRadiusTiles": 12, "hideEntitiesOutsideLos": true, "shroudMemory": false, "safeZonesFullVision": false}
     })"));
     assert(losMeta.losFogEnabled && losMeta.losVisionRadius == 12 && losMeta.losHideEntities && !losMeta.losShroudMemory && !losMeta.losSafeZonesFullVision);
+
+    // Phase 4: CameraFxState (rail, free-pan clamp, fade/tint/letterbox/clear), parallax & ui.cameraMode, packets.
+    const auto camUi = world::parseUiRules(nlohmann::json::parse(R"({"cameraMode":"free_pan","freePanSpeedTilesPerSec":18.5})"));
+    assert(camUi.cameraMode == "free_pan" && std::abs(camUi.freePanSpeedTilesPerSec - 18.5f) < 0.01f);
+
+    std::vector<world::MapParallaxLayer> px;
+    world::parseParallaxLayers(nlohmann::json::parse(R"({"parallax":[
+        {"asset":"sky.png","scrollX":0.2,"scrollY":0.1,"driftX":8.0,"alpha":0.7,"above":false,"repeatX":true,"repeatY":false},
+        {"asset":"","scrollX":0.5}
+    ]})"), px);
+    assert(px.size() == 1 && px[0].asset == "sky.png" && !px[0].repeatY && std::abs(px[0].alpha - 0.7f) < 0.01f);
+
+    state::CameraFxState cfx;
+    float pShake = 0.0f, pFlash = 0.0f; std::uint8_t fr = 0, fg = 0, fb = 0;
+    const auto decodedFx = protocol::decodeServerJson(R"({"pkt":"s_screen_effect","kind":"fade_out","colorHex":"#102030","alpha":0.8,"durationTicks":10,"intensity":0.5})");
+    assert(std::holds_alternative<protocol::ScreenEffectPacket>(decodedFx));
+    cfx.applyScreenEffect(std::get<protocol::ScreenEffectPacket>(decodedFx), pShake, pFlash, fr, fg, fb);
+    cfx.step(0.5f, 20.0f, 15.0f);
+    assert(cfx.fadeAlpha > 0.79f && cfx.fadeR == 0x10 && cfx.fadeG == 0x20 && cfx.fadeB == 0x30);
+    cfx.applyScreenEffect(protocol::ScreenEffectPacket{"letterbox", "#000000", 1.0f, 10, 1.0f, true}, pShake, pFlash, fr, fg, fb);
+    cfx.step(1.0f, 20.0f, 15.0f);
+    assert(cfx.letterboxFrac > 0.17f);
+    cfx.applyScreenEffect(protocol::ScreenEffectPacket{"clear"}, pShake, pFlash, fr, fg, fb);
+    assert(!cfx.hasOverlay());
+
+    const auto decodedCam = protocol::decodeServerJson(R"({"pkt":"s_camera_cmd","mode":"rail","rail":[{"tileX":10,"tileY":4,"durationTicks":20,"zoom":2.0}]})");
+    assert(std::holds_alternative<protocol::CameraCommandPacket>(decodedCam));
+    cfx.applyCameraCommand(std::get<protocol::CameraCommandPacket>(decodedCam), 2.0f, 4.0f);
+    cfx.step(0.5f, 20.0f, 15.0f);
+    assert(cfx.mode == state::CameraMode::RAIL && std::abs(cfx.targetX - 6.0f) < 0.1f);
+    cfx.step(0.6f, 20.0f, 15.0f);
+    assert(cfx.mode == state::CameraMode::POINT && std::abs(cfx.targetX - 10.0f) < 0.1f && std::abs(cfx.overrideZoom - 2.0f) < 0.01f);
+    cfx.applyCameraCommand(protocol::CameraCommandPacket{"free", 18.0f, 14.0f}, 0.0f, 0.0f);
+    cfx.panBy(10.0f, -20.0f, 20.0f, 15.0f);
+    assert(cfx.panX == 20.0f && cfx.panY == 0.0f);
 }

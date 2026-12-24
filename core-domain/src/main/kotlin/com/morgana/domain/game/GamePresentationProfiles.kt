@@ -90,8 +90,19 @@ data class UiProfile(
     /** Id of the `hud` button a fallen player's "return" button presses; empty opens the bag (for a return item). */
     val ghostReturnButton: String = "",
     /** Primary viewport mode: `world` (standard rendered map) or `ui_only` (dark backdrop, map/world HUD hidden for menu/card/VN games). */
-    val sceneMode: String = UiSceneMode.WORLD
+    val sceneMode: String = UiSceneMode.WORLD,
+    /** Default camera tracking mode: `follow` (tracks player) or `free_pan` (pans independently with WASD/arrows or drag). */
+    val cameraMode: String = UiCameraMode.FOLLOW,
+    /** Pan speed in tiles per second when camera is in free-pan mode (`1..64`). */
+    val freePanSpeedTilesPerSec: Float = 12.0f
 )
+
+/** The values of [UiProfile.cameraMode]. */
+object UiCameraMode {
+    const val FOLLOW = "follow"
+    const val FREE_PAN = "free_pan"
+    val ALL = listOf(FOLLOW, FREE_PAN)
+}
 
 /** The values of [UiProfile.sceneMode]. */
 object UiSceneMode {

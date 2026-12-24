@@ -194,6 +194,9 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
 
             density = SDL_GetWindowDisplayScale(window);
             zoomScale = core::WorldZoom::resolveScale(zoomSetting, sw, sh, density, map.width, map.height, map.tileSize);
+            if (worldState.cameraFx.overrideZoom > 0.0f) {
+                zoomScale = std::clamp(worldState.cameraFx.overrideZoom * density, 0.25f, 6.0f);
+            }
             localZLevel = 0;
             if (online) {
                 if (const auto pit = worldState.players.find(worldState.localCharacterId); pit != worldState.players.end()) {

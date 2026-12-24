@@ -184,6 +184,12 @@
                     "items": {
                         "$ref": "#/$defs/com.morgana.domain.map.MapRegion"
                     }
+                },
+                "parallax": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.map.MapParallaxLayer"
+                    }
                 }
             },
             "required": [
@@ -1463,6 +1469,42 @@
                 "y",
                 "width",
                 "height"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.map.MapParallaxLayer": {
+            "type": "object",
+            "properties": {
+                "asset": {
+                    "type": "string"
+                },
+                "scrollX": {
+                    "type": "number"
+                },
+                "scrollY": {
+                    "type": "number"
+                },
+                "driftX": {
+                    "type": "number"
+                },
+                "driftY": {
+                    "type": "number"
+                },
+                "alpha": {
+                    "type": "number"
+                },
+                "above": {
+                    "type": "boolean"
+                },
+                "repeatX": {
+                    "type": "boolean"
+                },
+                "repeatY": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "asset"
             ],
             "additionalProperties": false
         }

@@ -178,6 +178,28 @@ internal fun ContentValidator.Collector.commands(col: ContentCollection, id: Int
             is EventCommand.Loop ->
                 commands(col, id, "$p/commands", cmd.commands, depth + 1)
             EventCommand.BreakLoop -> {}
+            is EventCommand.ScreenEffect -> {
+                val allowed = setOf("flash", "fade_out", "fade_in", "tint", "shake", "letterbox", "clear")
+                if (cmd.kind !in allowed) error(col, id, "$p/kind", "invalid_value", "screen_effect kind '${cmd.kind}' must be one of ${allowed.joinToString()}")
+                if (!Regex("^#[0-9a-fA-F]{6}$").matches(cmd.colorHex)) error(col, id, "$p/colorHex", "invalid_format", "colorHex must be #RRGGBB (got '${cmd.colorHex}')")
+                if (!cmd.alpha.isFinite() || cmd.alpha !in 0f..1f) error(col, id, "$p/alpha", "out_of_range", "alpha must be between 0 and 1")
+                if (cmd.durationTicks !in 0..12000) error(col, id, "$p/durationTicks", "out_of_range", "durationTicks must be between 0 and 12000")
+                if (!cmd.intensity.isFinite() || cmd.intensity !in 0f..1f) error(col, id, "$p/intensity", "out_of_range", "intensity must be between 0 and 1")
+            }
+            is EventCommand.CameraControl -> {
+                val allowed = setOf("follow", "point", "npc", "rail", "free", "zoom", "reset")
+                if (cmd.mode !in allowed) error(col, id, "$p/mode", "invalid_value", "camera_control mode '${cmd.mode}' must be one of ${allowed.joinToString()}")
+                if (!cmd.tileX.isFinite() || !cmd.tileY.isFinite()) error(col, id, p, "invalid_value", "camera_control coordinates must be finite")
+                if (!cmd.zoom.isFinite() || cmd.zoom !in 0f..6f) error(col, id, "$p/zoom", "out_of_range", "zoom must be between 0 and 6 (0 = unchanged)")
+                if (cmd.durationTicks !in 0..12000) error(col, id, "$p/durationTicks", "out_of_range", "durationTicks must be between 0 and 12000")
+                if (cmd.rail.size > 16) error(col, id, "$p/rail", "out_of_range", "camera_control rail may have at most 16 waypoints")
+                if (cmd.mode == "rail" && cmd.rail.isEmpty()) error(col, id, "$p/rail", "missing_required", "camera_control rail mode needs at least one waypoint")
+                cmd.rail.forEachIndexed { wi, wp ->
+                    if (!wp.tileX.isFinite() || !wp.tileY.isFinite()) error(col, id, "$p/rail/$wi", "invalid_value", "waypoint coordinates must be finite")
+                    if (wp.durationTicks !in 1..12000) error(col, id, "$p/rail/$wi/durationTicks", "out_of_range", "waypoint durationTicks must be 1..12000")
+                    if (!wp.zoom.isFinite() || wp.zoom !in 0f..6f) error(col, id, "$p/rail/$wi/zoom", "out_of_range", "waypoint zoom must be 0..6")
+                }
+            }
             else -> {}
         }
     }

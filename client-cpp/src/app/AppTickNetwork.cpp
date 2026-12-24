@@ -209,6 +209,7 @@ void AppContext::tickNetwork(TickFrame& tf) {
                             localTileY = srvPy / ts;
                             camTileX = localTileX;
                             camTileY = localTileY;
+                            worldState.cameraFx.resetForMap(game.ui.cameraMode, localTileX, localTileY);
                         } else {
                             if (mapChanged && seamlessMove) {
                                 showActiveMap();

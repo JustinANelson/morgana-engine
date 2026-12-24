@@ -270,6 +270,42 @@
                     "type": "object",
                     "properties": {
                         "_type": {
+                            "const": "camera_control"
+                        },
+                        "mode": {
+                            "type": "string"
+                        },
+                        "tileX": {
+                            "type": "number"
+                        },
+                        "tileY": {
+                            "type": "number"
+                        },
+                        "targetNpcId": {
+                            "type": "integer"
+                        },
+                        "zoom": {
+                            "type": "number"
+                        },
+                        "durationTicks": {
+                            "type": "integer"
+                        },
+                        "rail": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/com.morgana.domain.event.CameraWaypoint"
+                            }
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
                             "const": "change_class"
                         },
                         "classId": {
@@ -728,6 +764,36 @@
                     "type": "object",
                     "properties": {
                         "_type": {
+                            "const": "screen_effect"
+                        },
+                        "kind": {
+                            "type": "string"
+                        },
+                        "colorHex": {
+                            "type": "string"
+                        },
+                        "alpha": {
+                            "type": "number"
+                        },
+                        "durationTicks": {
+                            "type": "integer"
+                        },
+                        "intensity": {
+                            "type": "number"
+                        },
+                        "hold": {
+                            "type": "boolean"
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
                             "const": "set_self_switch"
                         },
                         "key": {
@@ -1062,6 +1128,28 @@
                     "additionalProperties": false
                 }
             ]
+        },
+        "com.morgana.domain.event.CameraWaypoint": {
+            "type": "object",
+            "properties": {
+                "tileX": {
+                    "type": "number"
+                },
+                "tileY": {
+                    "type": "number"
+                },
+                "durationTicks": {
+                    "type": "integer"
+                },
+                "zoom": {
+                    "type": "number"
+                }
+            },
+            "required": [
+                "tileX",
+                "tileY"
+            ],
+            "additionalProperties": false
         },
         "com.morgana.domain.event.EventCondition": {
             "type": "object",

@@ -156,6 +156,10 @@ internal fun validateUiProfile(ui: UiProfile, hud: HudDefinition?, error: (Strin
     }
     oneOf("/ui/layout", ui.layout, UiLayout.ALL)
     oneOf("/ui/sceneMode", ui.sceneMode, UiSceneMode.ALL)
+    oneOf("/ui/cameraMode", ui.cameraMode, UiCameraMode.ALL)
+    if (!ui.freePanSpeedTilesPerSec.isFinite() || ui.freePanSpeedTilesPerSec !in 1.0f..64.0f) {
+        error("/ui/freePanSpeedTilesPerSec", "must be between 1 and 64 (got ${ui.freePanSpeedTilesPerSec})")
+    }
     oneOf("/ui/camera", ui.camera, UiCamera.ALL)
     if (!ui.cameraYawDeg.isFinite() || ui.cameraYawDeg < -180.0 || ui.cameraYawDeg > 180.0) {
         error("/ui/cameraYawDeg", "must be between -180 and 180 degrees (got ${ui.cameraYawDeg})")

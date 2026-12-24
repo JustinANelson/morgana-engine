@@ -168,6 +168,31 @@ sealed interface ServerPacket {
     @SerialName("s_spectate")
     data class SpectateTarget(val characterId: String? = null) : ServerPacket
 
+    /** Triggers a client-side screen effect (`flash`, `fade_out`, `fade_in`, `tint`, `shake`, `letterbox`, `clear`). */
+    @Serializable
+    @SerialName("s_screen_effect")
+    data class ScreenEffect(
+        val kind: String,
+        val colorHex: String = "#ffffff",
+        val alpha: Float = 0.6f,
+        val durationTicks: Int = 20,
+        val intensity: Float = 0.5f,
+        val hold: Boolean = false
+    ) : ServerPacket
+
+    /** Controls camera tracking mode, scripted target/rail, free-pan, or zoom (`follow`, `point`, `npc`, `rail`, `free`, `zoom`, `reset`). */
+    @Serializable
+    @SerialName("s_camera_cmd")
+    data class CameraCommand(
+        val mode: String,
+        val tileX: Float = 0f,
+        val tileY: Float = 0f,
+        val targetEntityId: String = "",
+        val zoom: Float = 0f,
+        val durationTicks: Int = 0,
+        val rail: List<com.morgana.domain.event.CameraWaypoint> = emptyList()
+    ) : ServerPacket
+
     @Serializable
     @SerialName("s_npc_sync")
     data class NpcUpdated(val npc: MapNpcInstance) : ServerPacket

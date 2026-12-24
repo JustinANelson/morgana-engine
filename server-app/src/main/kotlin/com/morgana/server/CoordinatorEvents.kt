@@ -451,6 +451,31 @@ internal fun MorganaWorldCoordinator.dispatchEvents(events: List<WorldSimulation
                 if (target == null) spectating.remove(ev.viewerId) else spectating[ev.viewerId] = target
                 sessionByCharacterId[ev.viewerId]?.send(ServerPacket.SpectateTarget(ev.targetId))
             }
+            is WorldSimulationEvent.ScreenEffectTriggered -> {
+                sessionByCharacterId[ev.characterId]?.send(
+                    ServerPacket.ScreenEffect(
+                        kind = ev.kind,
+                        colorHex = ev.colorHex,
+                        alpha = ev.alpha,
+                        durationTicks = ev.durationTicks,
+                        intensity = ev.intensity,
+                        hold = ev.hold
+                    )
+                )
+            }
+            is WorldSimulationEvent.CameraCommandIssued -> {
+                sessionByCharacterId[ev.characterId]?.send(
+                    ServerPacket.CameraCommand(
+                        mode = ev.mode,
+                        tileX = ev.tileX,
+                        tileY = ev.tileY,
+                        targetEntityId = ev.targetEntityId,
+                        zoom = ev.zoom,
+                        durationTicks = ev.durationTicks,
+                        rail = ev.rail
+                    )
+                )
+            }
             is WorldSimulationEvent.RunEnded -> {
                 // Summary notice was emitted via ChatEmitted; future leaderboard persistence hooks in here.
             }

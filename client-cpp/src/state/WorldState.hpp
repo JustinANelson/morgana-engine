@@ -1,6 +1,7 @@
 #pragma once
 
 #include "protocol/Packets.hpp"
+#include "state/CameraFxState.hpp"
 
 #include <cstdint>
 #include <deque>
@@ -229,6 +230,8 @@ public:
     bool localIsGhost = false;
     /** The player the camera follows while the local character has fallen (`/spectate`); empty for the local character. */
     std::string spectateTargetId;
+    /** Decoupled camera mode (free-pan, scripted target/rail, zoom override) and screen effects (fade, tint, letterbox). */
+    CameraFxState cameraFx;
     int localCastingSpellId = 0;
     int localCastTotalTicks = 0;
     long long localCastFinishTick = 0;

@@ -28,6 +28,7 @@ class EventLuaParityTest {
         "promote" to "promote", "repair_gear" to "repair_gear", "respec_attributes" to "respec_attributes", "change_class" to "change_class",
         "arena_queue" to "arena_queue", "teach_spell" to "teach_spell", "run_common_event" to "run_common_event", "wait" to "wait_ticks",
         "play_sound" to "play_sound", "play_music" to "play_music", "play_ambient" to "play_ambient", "show_picture" to "show_picture",
+        "screen_effect" to "screen_effect", "camera_control" to "camera_control",
         "move_npc" to "move_npc", "text_input" to "text_input"
     )
 

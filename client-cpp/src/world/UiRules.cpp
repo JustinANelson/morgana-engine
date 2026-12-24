@@ -73,6 +73,11 @@ UiRules parseUiRules(const nlohmann::json& ui) {
     out.party = flag(ui, "party", out.party);
     out.sceneMode = text(ui, "sceneMode", out.sceneMode);
     if (out.sceneMode != "ui_only") out.sceneMode = "world";
+    out.cameraMode = text(ui, "cameraMode", out.cameraMode);
+    if (out.cameraMode != "free_pan") out.cameraMode = "follow";
+    if (ui.contains("freePanSpeedTilesPerSec") && ui["freePanSpeedTilesPerSec"].is_number()) {
+        out.freePanSpeedTilesPerSec = std::clamp(ui["freePanSpeedTilesPerSec"].get<float>(), 1.0f, 64.0f);
+    }
     out.defaultZoom = zoomSetting(text(ui, "zoom", "auto"));
     out.fightOn = text(ui, "fightOn", out.fightOn);
     out.fightRangeTiles = std::clamp(whole(ui, "fightRangeTiles", out.fightRangeTiles), 1, 32);

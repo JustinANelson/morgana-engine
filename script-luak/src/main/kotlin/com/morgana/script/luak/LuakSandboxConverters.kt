@@ -144,6 +144,8 @@ val EVENT_COMMAND_SHORTHANDS: Map<String, Pair<String, List<String>>> = linkedMa
     "teach_spell" to ("teach_spell" to listOf("spellId")),
     "run_common_event" to ("run_common_event" to listOf("commonEventId")),
     "show_picture" to ("show_picture" to listOf("pictureId", "title", "durationTicks")),
+    "screen_effect" to ("screen_effect" to listOf("kind", "colorHex", "alpha", "durationTicks", "intensity", "hold")),
+    "camera_control" to ("camera_control" to listOf("mode", "tileX", "tileY", "targetNpcId", "zoom", "durationTicks", "rail")),
     "move_npc" to ("move_npc" to listOf("npcId", "direction", "steps", "faceOnly")),
     "text_input" to ("text_input" to listOf("prompt", "variableId", "scope", "isNumeric", "defaultValue", "maxLength")),
     "show_message" to ("message" to listOf("text")),

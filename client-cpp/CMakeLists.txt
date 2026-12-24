@@ -105,6 +105,7 @@ add_library(morgana_core STATIC
     src/render/PaperdollComposer.cpp
     src/render/StandingProps.cpp
     src/state/ClientWatchdog.cpp
+    src/state/CameraFxState.cpp
     src/state/WorldState.cpp
     src/state/WorldStateFxPackets.cpp
     src/state/WorldStateUpdate.cpp
@@ -116,6 +117,7 @@ add_library(morgana_core STATIC
     src/ui/TipText.cpp
     src/ui/UiTelemetry.cpp
     src/world/MapData.cpp
+    src/world/MapParallax.cpp
     src/world/UiRules.cpp
     src/world/MapSerialize.cpp
     src/world/ContentCatalog.cpp
@@ -165,6 +167,7 @@ set(MORGANA_CLIENT_SOURCES
     src/render/MapRendererFlatEntityUi.cpp
     src/render/MapRendererFlatFx.cpp
     src/render/MapRendererFlatLighting.cpp
+    src/render/MapRendererParallax.cpp
     src/render/WorldFxDraw.cpp
     src/render/UiSkin.cpp
     src/app/AppCharSelect.cpp

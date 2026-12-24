@@ -431,8 +431,16 @@ data class MapDefinition(
     /** A colour grade over the world (see [MapGrade]); null: no grade, the map looks as it always did. */
     val grade: MapGrade? = null,
     /** Named rectangular regions (see [MapRegion]) for events, spawns, audio, weather, and scripts. */
-    val regions: List<MapRegion> = emptyList()
+    val regions: List<MapRegion> = emptyList(),
+    /** Optional scrolling background/overlay image layers (see [MapParallaxLayer]). */
+    val parallax: List<MapParallaxLayer> = emptyList()
 ) {
+    /** Keeps the content fingerprint of maps without parallax layers identical to earlier builds (like [MapCell.toString]). */
+    override fun toString(): String {
+        val base = "MapDefinition(id=$id, name=$name, revision=$revision, width=$width, height=$height, tileSize=$tileSize, moral=$moral, bgmTrackId=$bgmTrackId, ambientTrackId=$ambientTrackId, weather=$weather, weatherIntensity=$weatherIntensity, ambientLightHex=$ambientLightHex, isIndoors=$isIndoors, zoneId=$zoneId, instanced=$instanced, instanceOwner=$instanceOwner, neighbors=$neighbors, cells=$cells, npcSpawns=$npcSpawns, eventIds=$eventIds, schemaVersion=$schemaVersion, generator=$generator, scaling=$scaling, worldX=$worldX, worldY=$worldY, walls=$walls, motes=$motes, island=$island, grade=$grade, regions=$regions"
+        return if (parallax.isEmpty()) "$base)" else "$base, parallax=$parallax)"
+    }
+
     init {
         require(width in 5..256) { "Map width must be between 5 and 256 (got $width)" }
         require(height in 5..256) { "Map height must be between 5 and 256 (got $height)" }
@@ -624,6 +632,41 @@ data class MapMotes(
             if (m.style !in STYLES) add("style" to "style must be one of ${STYLES.joinToString()}")
             if (!Regex("^#[0-9a-fA-F]{6}$").matches(m.colorHex)) add("colorHex" to "Expected #RRGGBB, got '${m.colorHex}'")
             if (m.density !in 0f..1f) add("density" to "density must be 0 to 1")
+        }
+    }
+}
+
+/**
+ * Scrolling parallax background or foreground overlay layer drawn from `assets/pictures/<asset>.png`.
+ * [scrollX]/[scrollY] scale camera movement (0 = locked to screen, 0.5 = half speed, 1 = world speed);
+ * [driftX]/[driftY] scroll automatically in pixels per second; [above] draws over fringe/lighting.
+ */
+@Serializable
+data class MapParallaxLayer(
+    val asset: String,
+    val scrollX: Float = 0.5f,
+    val scrollY: Float = 0.5f,
+    val driftX: Float = 0f,
+    val driftY: Float = 0f,
+    val alpha: Float = 1.0f,
+    val above: Boolean = false,
+    val repeatX: Boolean = true,
+    val repeatY: Boolean = true
+) {
+    companion object {
+        const val MAX_LAYERS = 8
+
+        fun problems(layer: MapParallaxLayer): List<Pair<String, String>> = buildList {
+            val a = layer.asset.trim()
+            if (a.isEmpty()) add("asset" to "asset must not be blank")
+            else if (a.startsWith('/') || a.startsWith('\\') || a.contains(':') || a.contains("..")) {
+                add("asset" to "asset must be a safe relative path under pictures/ (got '${layer.asset}')")
+            }
+            if (!layer.scrollX.isFinite() || layer.scrollX !in -4f..4f) add("scrollX" to "scrollX must be between -4 and 4")
+            if (!layer.scrollY.isFinite() || layer.scrollY !in -4f..4f) add("scrollY" to "scrollY must be between -4 and 4")
+            if (!layer.driftX.isFinite() || layer.driftX !in -512f..512f) add("driftX" to "driftX must be between -512 and 512")
+            if (!layer.driftY.isFinite() || layer.driftY !in -512f..512f) add("driftY" to "driftY must be between -512 and 512")
+            if (!layer.alpha.isFinite() || layer.alpha !in 0f..1f) add("alpha" to "alpha must be between 0 and 1")
         }
     }
 }

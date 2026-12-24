@@ -530,13 +530,14 @@ MapDefinition parseMapDefinition(const nlohmann::json& map) {
     for (const auto& [k, v] : j.items()) {
         if (k == "id" || k == "revision" || k == "name" || k == "width" || k == "height" || k == "tileSize" ||
             k == "bgmTrackId" || k == "ambientTrackId" || k == "regions" || k == "weather" || k == "weatherIntensity" || k == "ambientLightHex" ||
-            k == "moral" || k == "walls" || k == "island" || k == "grade" || k == "motes" ||
+            k == "moral" || k == "walls" || k == "island" || k == "grade" || k == "motes" || k == "parallax" ||
             k == "isIndoors" || k == "lights" || k == "palette" || k == "runs" || k == "cells" || k == "tiles") {
             continue;
         }
         out.extraFields[k] = v;
     }
     if (j.contains("walls") && j["walls"].is_object()) out.wallFaceRows = std::clamp(j["walls"].value("faceRows", 2), 1, 3);
+    parseParallaxLayers(j, out.parallax);
     if (j.contains("island") && j["island"].is_object()) {
         const auto& isl = j["island"];
         out.island = true;

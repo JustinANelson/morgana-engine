@@ -1123,6 +1123,12 @@
                 },
                 "sceneMode": {
                     "type": "string"
+                },
+                "cameraMode": {
+                    "type": "string"
+                },
+                "freePanSpeedTilesPerSec": {
+                    "type": "number"
                 }
             },
             "required": [],

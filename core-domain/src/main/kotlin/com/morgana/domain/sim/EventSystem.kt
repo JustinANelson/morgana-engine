@@ -515,6 +515,44 @@ internal fun WorldSimulation.runEventSteps(
             is EventCommand.ShowPicture -> {
                 if (!disconnectDrain) out.add(WorldSimulationEvent.PictureShown(characterId, cmd.pictureId, cmd.title, cmd.durationTicks))
             }
+            is EventCommand.ScreenEffect -> {
+                if (!disconnectDrain) out.add(
+                    WorldSimulationEvent.ScreenEffectTriggered(
+                        characterId = characterId,
+                        mapId = player.position.mapId,
+                        kind = cmd.kind,
+                        colorHex = cmd.colorHex,
+                        alpha = cmd.alpha.coerceIn(0f, 1f),
+                        durationTicks = cmd.durationTicks.coerceIn(0, 12000),
+                        intensity = cmd.intensity.coerceIn(0f, 1f),
+                        hold = cmd.hold
+                    )
+                )
+            }
+            is EventCommand.CameraControl -> {
+                if (!disconnectDrain) {
+                    val targetId = if (cmd.mode == "npc" && cmd.targetNpcId > 0) {
+                        mapNpcs[player.position.mapId]
+                            ?.filter { it.npcId == cmd.targetNpcId && it.isAlive }
+                            ?.minByOrNull { abs(it.tileX - player.position.tileX) + abs(it.tileY - player.position.tileY) }
+                            ?.instanceId
+                            .orEmpty()
+                    } else ""
+                    out.add(
+                        WorldSimulationEvent.CameraCommandIssued(
+                            characterId = characterId,
+                            mapId = player.position.mapId,
+                            mode = cmd.mode,
+                            tileX = cmd.tileX,
+                            tileY = cmd.tileY,
+                            targetEntityId = targetId,
+                            zoom = cmd.zoom.coerceIn(0f, 6f),
+                            durationTicks = cmd.durationTicks.coerceIn(0, 12000),
+                            rail = cmd.rail
+                        )
+                    )
+                }
+            }
             is EventCommand.MoveNpc -> moveNpcByEvent(player, cmd, out)
             is EventCommand.Stop -> return
             is EventCommand.SetVariable -> writeVariable(characterId, player, cmd.variableId, cmd.value, cmd.scope, out)
