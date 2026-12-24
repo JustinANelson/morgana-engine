@@ -5,9 +5,12 @@ import com.morgana.domain.script.ScriptEntitySnapshot
 import com.morgana.domain.script.ScriptNpcSnapshot
 import com.morgana.domain.script.ScriptPlayerSnapshot
 import com.morgana.domain.script.ScriptWindow
+import com.morgana.domain.script.ScriptWindowBar
 import com.morgana.domain.script.ScriptWindowButton
+import com.morgana.domain.script.ScriptWindowCard
 import com.morgana.domain.script.ScriptWindowInput
 import com.morgana.domain.script.ScriptWindowRow
+import com.morgana.domain.script.ScriptWindowTab
 import com.morgana.domain.script.ScriptWorldView
 import com.morgana.domain.spatial.Direction
 import net.blueva.luak.Globals
@@ -429,7 +432,7 @@ object LuakSandbox {
             }
         })
 
-        // world.open_window(player_id, { name, title, lines, rows, buttons, inputs, hook }): see docs/API_REFERENCE.md.
+        // world.open_window(player_id, { name, title, layout, closable, tabs, bars, cards, card_columns, lines, rows, buttons, inputs, hook }): see docs/API_REFERENCE.md.
         world.set("open_window", object : TwoArgFunction() {
             override fun call(arg1: LuaValue?, arg2: LuaValue?): LuaValue? {
                 val playerId = arg1?.checkjstring() ?: return LuaValue.NIL
@@ -438,6 +441,12 @@ object LuakSandbox {
                     val x = v.get(key) ?: return def
                     return if (x.isnil()) def else x.tojstring() ?: def
                 }
+                fun int(v: LuaValue, k1: String, k2: String = "", def: Int = 0): Int {
+                    val x = v.get(k1)?.takeUnless { it.isnil() } ?: if (k2.isNotEmpty()) v.get(k2) else null
+                    return if (x == null || x.isnil()) def else x.tojstring()?.toDoubleOrNull()?.toInt() ?: def
+                }
+                fun bool(v: LuaValue, key: String, def: Boolean): Boolean =
+                    v.get(key)?.let { e -> if (e.isnil()) def else e.toboolean() } ?: def
                 fun list(key: String): List<LuaValue> {
                     val arr = t.get(key) ?: return emptyList()
                     if (!arr.istable()) return emptyList()
@@ -447,14 +456,46 @@ object LuakSandbox {
                     name = str(t, "name", "window"),
                     title = str(t, "title"),
                     lines = list("lines").map { it.tojstring() ?: "" },
-                    rows = list("rows").filter { it.istable() }.map { ScriptWindowRow(str(it, "label"), str(it, "value"), str(it, "action")) },
+                    rows = list("rows").filter { it.istable() }.map {
+                        ScriptWindowRow(
+                            label = str(it, "label"), value = str(it, "value"), action = str(it, "action"),
+                            iconId = int(it, "icon_id", "iconId"), spriteId = int(it, "sprite_id", "spriteId"),
+                            barValue = int(it, "bar_value", "barValue", -1), barMax = int(it, "bar_max", "barMax"),
+                            barColor = str(it, "bar_color").ifEmpty { str(it, "barColor") },
+                            badge = str(it, "badge"), badgeColor = str(it, "badge_color").ifEmpty { str(it, "badgeColor") },
+                            color = str(it, "color")
+                        )
+                    },
                     buttons = list("buttons").filter { it.istable() }.map {
-                        ScriptWindowButton(str(it, "id"), str(it, "label"), it.get("enabled")?.let { e -> e.isnil() || e.toboolean() } ?: true)
+                        ScriptWindowButton(
+                            id = str(it, "id"), label = str(it, "label"), enabled = bool(it, "enabled", true),
+                            color = str(it, "color"), iconId = int(it, "icon_id", "iconId")
+                        )
                     },
                     inputs = list("inputs").filter { it.istable() }.map {
-                        ScriptWindowInput(str(it, "id"), str(it, "label"), str(it, "hint"), str(it, "initial"), str(it, "max", "100").toDoubleOrNull()?.toInt() ?: 100)
+                        ScriptWindowInput(str(it, "id"), str(it, "label"), str(it, "hint"), str(it, "initial"), int(it, "max", "maxLength", 100))
                     },
-                    hook = str(t, "hook")
+                    hook = str(t, "hook"),
+                    layout = str(t, "layout", "modal"),
+                    closable = bool(t, "closable", true),
+                    tabs = list("tabs").filter { it.istable() }.map {
+                        ScriptWindowTab(str(it, "id"), str(it, "label"), bool(it, "active", false))
+                    },
+                    bars = list("bars").filter { it.istable() }.map {
+                        ScriptWindowBar(str(it, "label"), int(it, "value"), int(it, "max", "", 100), str(it, "color"), str(it, "text"))
+                    },
+                    cards = list("cards").filter { it.istable() }.map {
+                        ScriptWindowCard(
+                            id = str(it, "id"), title = str(it, "title"), subtitle = str(it, "subtitle"),
+                            badge = str(it, "badge"), badgeColor = str(it, "badge_color").ifEmpty { str(it, "badgeColor") },
+                            iconId = int(it, "icon_id", "iconId"), spriteId = int(it, "sprite_id", "spriteId"),
+                            barValue = int(it, "bar_value", "barValue", -1), barMax = int(it, "bar_max", "barMax"),
+                            barColor = str(it, "bar_color").ifEmpty { str(it, "barColor") },
+                            color = str(it, "color"), action = str(it, "action"),
+                            selected = bool(it, "selected", false), enabled = bool(it, "enabled", true)
+                        )
+                    },
+                    cardColumns = int(t, "card_columns", "cardColumns")
                 )
                 effectsOut.add(ScriptEffect.OpenWindow(playerId, window))
                 return LuaValue.NIL

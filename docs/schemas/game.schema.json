@@ -1108,6 +1108,9 @@
                 },
                 "ghostReturnButton": {
                     "type": "string"
+                },
+                "sceneMode": {
+                    "type": "string"
                 }
             },
             "required": [],

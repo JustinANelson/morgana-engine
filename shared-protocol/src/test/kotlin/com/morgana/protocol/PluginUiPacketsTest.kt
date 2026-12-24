@@ -62,4 +62,28 @@ class PluginUiPacketsTest {
     fun `standard clients advertise plugin ui`() {
         assertTrue(ProtocolCapabilities.PLUGIN_UI in ProtocolCapabilities.DEFAULT_CLIENT_CAPABILITIES)
     }
+
+    @Test
+    fun `rich plugin window fields round-trip and are validated`() {
+        val rich = window.copy(
+            layout = "wide",
+            closable = false,
+            cardColumns = 3,
+            tabs = listOf(PluginWindowTab("overview", "Overview", active = true), PluginWindowTab("log", "Log")),
+            bars = listOf(PluginWindowBar("Hull", 40, 100, "#38bdf8", "40/100")),
+            cards = listOf(PluginWindowCard("c1", "Card", "Sub", badge = "NEW", badgeColor = "#22c55e", iconId = 4, barValue = 5, barMax = 10, barColor = "#f59e0b", color = "#6366f1", action = "pick:1", selected = true)),
+            rows = listOf(PluginWindowRow("Item", "x2", action = "use:1", iconId = 2, spriteId = 3, barValue = 1, barMax = 4, barColor = "#38bdf8", badge = "RARE", badgeColor = "#eab308", color = "#94a3b8")),
+            buttons = listOf(PluginWindowButton("ok", "OK", color = "#22c55e", iconId = 7))
+        )
+        assertNull(rich.problem())
+        val pkt: ServerPacket = ServerPacket.PluginWindow(rich)
+        assertEquals(pkt, PacketCodec.decodeServerJson(PacketCodec.encodeServerJson(pkt)))
+        assertEquals(pkt, PacketCodec.decodeServerCbor(PacketCodec.encodeServerCbor(pkt)))
+        assertNotNull(rich.copy(layout = "huge").problem())
+        assertNotNull(rich.copy(cardColumns = 7).problem())
+        assertTrue(rich.copy(tabs = listOf(PluginWindowTab("a", "A"), PluginWindowTab("a", "B"))).problem()!!.contains("unique"))
+        assertTrue(rich.copy(cards = listOf(PluginWindowCard("a", "A"), PluginWindowCard("a", "B"))).problem()!!.contains("unique"))
+        assertNotNull(rich.copy(bars = listOf(PluginWindowBar("HP", 1, -1))).problem())
+        assertNotNull(rich.copy(bars = listOf(PluginWindowBar("HP", 1, 10, color = "nothex"))).problem())
+    }
 }

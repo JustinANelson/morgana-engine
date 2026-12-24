@@ -237,4 +237,32 @@ class PluginUiTest {
         c.handleClientPacket(s, ClientPacket.PluginAction("stocks:board", ""))
         assertEquals(listOf("stocks:board" to "pick:aapl"), rec.actions)
     }
+
+    @Test
+    fun `tabs and enabled cards are pressable and closable false ignores client close`(@TempDir dir: Path) {
+        val c = coordinator(dir)
+        val rec = Recorder()
+        c.hookRegistry.register(rec)
+        val s = login(c, "Modern", ProtocolCapabilities.DEFAULT_CLIENT_CAPABILITIES)
+        val pid = c.simulation.players.values.single().id
+        c.openPluginWindow(
+            pid,
+            window.copy(
+                closable = false,
+                tabs = listOf(com.morgana.protocol.PluginWindowTab("tab1", "Tab 1", active = true)),
+                cards = listOf(
+                    com.morgana.protocol.PluginWindowCard("c1", "Go", action = "pick:c1", enabled = true),
+                    com.morgana.protocol.PluginWindowCard("c2", "Locked", action = "pick:c2", enabled = false)
+                )
+            )
+        )
+        c.handleClientPacket(s, ClientPacket.PluginAction("stocks:board", "tab1"))
+        c.handleClientPacket(s, ClientPacket.PluginAction("stocks:board", "pick:c1"))
+        c.handleClientPacket(s, ClientPacket.PluginAction("stocks:board", "pick:c2"))
+        assertEquals(listOf("stocks:board" to "tab1", "stocks:board" to "pick:c1"), rec.actions)
+
+        c.handleClientPacket(s, ClientPacket.PluginWindowClosed("stocks:board"))
+        assertEquals(setOf("stocks:board"), c.openPluginWindowIds(pid), "closable=false ignores client close")
+        assertTrue(rec.closed.isEmpty())
+    }
 }

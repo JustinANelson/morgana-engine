@@ -15,6 +15,7 @@ void AppContext::updateEnemyNear(std::uint64_t nowMs) {
 }
 
 bool AppContext::fightingAllowed() const {
+    if (game.ui.sceneMode == "ui_only") return false;
     return game.ui.combat && world::areaAllows(game.ui.fightOn, onCombatMap(), enemyNearUntilMs > 0);
 }
 
@@ -23,6 +24,7 @@ bool AppContext::chatAllowedHere() const {
 }
 
 bool AppContext::minimapShown() const {
+    if (game.ui.sceneMode == "ui_only") return false;
     return minimapVisible && game.ui.minimap && !game.hud.hides("minimap");
 }
 
@@ -111,7 +113,7 @@ void AppContext::publishGameUi() const {
     nlohmann::json hidden = nlohmann::json::array();
     for (const char* piece : {"touch_buttons", "menu_button", "movement_stick"}) if (game.hud.hides(piece)) hidden.push_back(piece);
     const nlohmann::json j = {
-        {"id", game.id}, {"name", game.name}, {"skin", game.uiSkin}, {"hide", hidden},
+        {"id", game.id}, {"name", game.name}, {"skin", game.uiSkin}, {"sceneMode", game.ui.sceneMode}, {"hide", hidden},
         {"buttons", game.ui.buttonLabels}, {"menu", game.ui.menuLabels}, {"wheel", wheel}, {"desktop", game.ui.desktop},
         {"cameraLock", game.cameraLock}
     };

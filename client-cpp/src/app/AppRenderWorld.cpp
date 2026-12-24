@@ -298,7 +298,12 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             }
             renderCamX = isFitOverview ? (map.width * 0.5f) : (camTileX + shakeOffX);
             renderCamY = isFitOverview ? (map.height * 0.5f) : (camTileY + shakeOffY);
-            mapRenderer->render(renderer, map, game.sprites, renderCamX, renderCamY, entities, sw, sh, zoomScale, nowMs, sceneDaylight(nowMs), extras);
+            if (game.ui.sceneMode == "ui_only") {
+                SDL_SetRenderDrawColor(renderer, 10, 14, 24, 255);
+                SDL_RenderClear(renderer);
+            } else {
+                mapRenderer->render(renderer, map, game.sprites, renderCamX, renderCamY, entities, sw, sh, zoomScale, nowMs, sceneDaylight(nowMs), extras);
+            }
             if (mapTransitionStartMs != 0) {
                 const int style = render::mapTransitionFrom(game.mapTransition);
                 const float elapsed = static_cast<float>(nowMs - mapTransitionStartMs);
@@ -489,7 +494,7 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             // stat points live in the Character window there (kPhoneStripW x kPhoneStripH, tapping it opens that window).
             phoneStrip = touchControlsVisible;
             // `hud.hide: ["status"]`: the game draws its own (no unit frame, no phone strip, and nothing makes room for one).
-            statusHidden = game.hud.hides("status");
+            statusHidden = game.hud.hides("status") || game.ui.sceneMode == "ui_only";
             unitFrameH = statusHidden ? 0.0f : (phoneStrip ? kPhoneStripH : (showFooter ? 104.0f : 87.0f));
 
             barX = 16.0f + 52.0f + 10.0f; // right of the 52 px portrait at x 16

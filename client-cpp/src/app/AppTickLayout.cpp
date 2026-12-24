@@ -396,8 +396,8 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         updateEnemyNear(nowMs);
         if (touchState.cmdWheelOpen && !commandWheelShown()) touchState.cmdWheelOpen = false;
         if (!game.ui.menuShows("commands")) quickChatTab = 1;
-        showHotbar = game.ui.hotbar && !game.hud.hides("hotbar") && !modalOpen && !touchControlsVisible && (sw >= static_cast<int>(hotbarW) + 20);
-        showActionBar = desktopDock && !modalOpen && fightingAllowed() && !game.hud.hides("action_ring") && (sw >= static_cast<int>(dockW) + 20);
+        showHotbar = game.ui.sceneMode != "ui_only" && game.ui.hotbar && !game.hud.hides("hotbar") && !modalOpen && !touchControlsVisible && (sw >= static_cast<int>(hotbarW) + 20);
+        showActionBar = game.ui.sceneMode != "ui_only" && desktopDock && !modalOpen && fightingAllowed() && !game.hud.hides("action_ring") && (sw >= static_cast<int>(dockW) + 20);
         anyTouchModalOpen = modalOpen || inventoryOpen || characterOpen || questsOpen;
         if (anyTouchModalOpen && (touchState.joyActive || touchState.camJoyPending || touchState.camJoyActive || touchState.atkHeld || touchState.menuOpen)) {
             touchState.resetAll();

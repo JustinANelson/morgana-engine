@@ -292,7 +292,7 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                     }
                 } else if (worldState.activePluginWindow.has_value()) {
                     const auto& pw = *worldState.activePluginWindow;
-                    if (ev.key.key == SDLK_ESCAPE) {
+                    if (ev.key.key == SDLK_ESCAPE && pw.closable) {
                         const std::string wid = pw.id;
                         worldState.activePluginWindow.reset();
                         worldState.pluginInputValues.clear();

@@ -71,6 +71,8 @@ UiRules parseUiRules(const nlohmann::json& ui) {
     out.minimap = flag(ui, "minimap", out.minimap);
     out.chat = flag(ui, "chat", out.chat);
     out.party = flag(ui, "party", out.party);
+    out.sceneMode = text(ui, "sceneMode", out.sceneMode);
+    if (out.sceneMode != "ui_only") out.sceneMode = "world";
     out.defaultZoom = zoomSetting(text(ui, "zoom", "auto"));
     out.fightOn = text(ui, "fightOn", out.fightOn);
     out.fightRangeTiles = std::clamp(whole(ui, "fightRangeTiles", out.fightRangeTiles), 1, 32);

@@ -302,7 +302,7 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
             }
 
             // Native SDL3 Top-Right Desktop/Console Menu Bar
-            if (!touchControlsVisible && !game.hud.hides("menu_dock")) {
+            if (!touchControlsVisible && game.ui.sceneMode != "ui_only" && !game.hud.hides("menu_dock")) {
                 const float safePadX = tvSafeArea ? static_cast<float>(sw) * 0.045f : 0.0f;
                 const float safePadY = tvSafeArea ? static_cast<float>(sh) * 0.045f : 0.0f;
                 constexpr float btnW = 54.0f;

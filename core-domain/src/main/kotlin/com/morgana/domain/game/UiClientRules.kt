@@ -155,6 +155,7 @@ internal fun validateUiProfile(ui: UiProfile, hud: HudDefinition?, error: (Strin
         if (text.isNotEmpty() && !UI_COLOUR.matches(text)) error(pointer, "'$text' must be a colour like #38bdf8")
     }
     oneOf("/ui/layout", ui.layout, UiLayout.ALL)
+    oneOf("/ui/sceneMode", ui.sceneMode, UiSceneMode.ALL)
     oneOf("/ui/camera", ui.camera, UiCamera.ALL)
     if (!ui.cameraYawDeg.isFinite() || ui.cameraYawDeg < -180.0 || ui.cameraYawDeg > 180.0) {
         error("/ui/cameraYawDeg", "must be between -180 and 180 degrees (got ${ui.cameraYawDeg})")

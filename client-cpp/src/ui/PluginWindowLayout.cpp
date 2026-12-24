@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace morgana::ui {
 
@@ -51,13 +52,37 @@ namespace {
 struct Item {
     float top = 0.0f;   // relative to the start of the text area, before scrolling
     float height = 0.0f;
+    float x = 0.0f;
+    float w = 0.0f;     // 0 means full content width
     std::vector<PwText> texts; // y relative to the item's top
     std::string action;        // non-empty: a tappable row box
+    std::optional<PwBarItem> bar;
+    std::optional<PwCardItem> card;
+    std::optional<PwRowItem> row;
 };
+
+bool isRichRow(const protocol::PluginWindowRow& row) {
+    return !row.action.empty() || row.iconId > 0 || row.spriteId > 0 || row.barValue >= 0 || !row.badge.empty() || !row.color.empty();
+}
 
 std::vector<Item> buildItems(const protocol::PluginWindowDto& w, float width, const TextMeasure& measure, float& total) {
     std::vector<Item> items;
     float y = 0.0f;
+
+    // 1. Bars
+    const int nBars = std::min(kPwMaxBars, static_cast<int>(w.bars.size()));
+    for (int i = 0; i < nBars; ++i) {
+        const auto& b = w.bars[static_cast<std::size_t>(i)];
+        Item it;
+        it.top = y;
+        it.height = 22.0f;
+        it.bar = PwBarItem{PwRect{0.0f, 0.0f, width, it.height}, b.label, b.text, b.value, b.max, b.color};
+        items.push_back(std::move(it));
+        y += 28.0f;
+    }
+    if (nBars > 0 && (!w.lines.empty() || !w.cards.empty() || !w.rows.empty())) y += 4.0f;
+
+    // 2. Lines
     for (const auto& raw : w.lines) {
         for (const auto& ln : wrapText(raw, width, measure)) {
             Item it;
@@ -68,32 +93,99 @@ std::vector<Item> buildItems(const protocol::PluginWindowDto& w, float width, co
             y += kPwLineHeight;
         }
     }
-    if (!w.lines.empty() && !w.rows.empty()) y += 6.0f;
-    for (const auto& row : w.rows) {
+    if (!w.lines.empty() && (!w.cards.empty() || !w.rows.empty())) y += 6.0f;
+
+    // 3. Cards grid
+    const int nCards = std::min(kPwMaxCards, static_cast<int>(w.cards.size()));
+    if (nCards > 0) {
+        constexpr float kGap = 8.0f;
+        int cols = 1;
+        if (w.cardColumns > 0) {
+            cols = std::clamp(w.cardColumns, 1, std::min(kPwMaxCardColumns, nCards));
+        } else {
+            const int fit = std::max(1, static_cast<int>(std::floor((width + kGap) / (140.0f + kGap))));
+            cols = std::clamp(std::min(nCards, fit), 1, 4);
+        }
+        const float cardW = std::max(72.0f, (width - static_cast<float>(cols - 1) * kGap) / static_cast<float>(cols));
+        bool anySub = false, anyBar = false;
+        for (int i = 0; i < nCards; ++i) {
+            const auto& c = w.cards[static_cast<std::size_t>(i)];
+            if (!c.subtitle.empty()) anySub = true;
+            if (c.barValue >= 0 && c.barMax > 0) anyBar = true;
+        }
+        const float cardH = (anySub && anyBar) ? 94.0f : (anySub || anyBar) ? 84.0f : 70.0f;
+        for (int i = 0; i < nCards; ++i) {
+            const auto& c = w.cards[static_cast<std::size_t>(i)];
+            const int r = i / cols;
+            const int col = i % cols;
+            Item it;
+            it.x = static_cast<float>(col) * (cardW + kGap);
+            it.w = cardW;
+            it.top = y + static_cast<float>(r) * (cardH + kGap);
+            it.height = cardH;
+            PwCardItem ci;
+            ci.rect = PwRect{it.x, 0.0f, cardW, cardH};
+            ci.index = i;
+            ci.id = c.id;
+            ci.title = c.title;
+            ci.subtitle = c.subtitle;
+            ci.badge = c.badge;
+            ci.badgeColor = c.badgeColor;
+            ci.iconId = c.iconId;
+            ci.spriteId = c.spriteId;
+            ci.barValue = c.barValue;
+            ci.barMax = c.barMax;
+            ci.barColor = c.barColor;
+            ci.color = c.color;
+            ci.action = c.action;
+            ci.selected = c.selected;
+            ci.enabled = c.enabled;
+            it.card = std::move(ci);
+            items.push_back(std::move(it));
+        }
+        const int cardRows = (nCards + cols - 1) / cols;
+        y += static_cast<float>(cardRows) * cardH + static_cast<float>(cardRows - 1) * kGap + 8.0f;
+    }
+
+    // 4. Rows
+    for (std::size_t ri = 0; ri < w.rows.size(); ++ri) {
+        const auto& row = w.rows[ri];
         Item it;
         it.top = y;
-        if (!row.action.empty()) {
-            auto label = wrapText(row.label, width - 16.0f, measure);
-            auto value = row.value.empty() ? std::vector<std::string>{} : wrapText(row.value, width - 16.0f, measure);
+        if (isRichRow(row)) {
+            const bool hasArt = row.iconId > 0 || row.spriteId > 0;
+            const float textPadLeft = hasArt ? 38.0f : 8.0f;
+            const float textWidth = std::max(40.0f, width - textPadLeft - 8.0f);
+            auto label = wrapText(row.label, textWidth, measure);
+            auto value = row.value.empty() ? std::vector<std::string>{} : wrapText(row.value, textWidth, measure);
             if (label.size() > 2) label.resize(2);
             if (value.size() > 2) value.resize(2);
             float ty = 5.0f;
+            const PwTextKind lk = !row.action.empty() ? PwTextKind::ACTION_LABEL : PwTextKind::ROW_LABEL;
+            const PwTextKind vk = !row.action.empty() ? PwTextKind::ACTION_VALUE : PwTextKind::ROW_VALUE;
             for (const auto& l : label) {
-                it.texts.push_back(PwText{8.0f, ty, l, PwTextKind::ACTION_LABEL});
+                it.texts.push_back(PwText{textPadLeft, ty, l, lk});
                 ty += kPwLineHeight;
             }
             for (const auto& v : value) {
-                it.texts.push_back(PwText{8.0f, ty, v, PwTextKind::ACTION_VALUE});
+                it.texts.push_back(PwText{textPadLeft, ty, v, vk});
                 ty += kPwLineHeight;
             }
+            if (row.barValue >= 0 && row.barMax > 0) ty += 10.0f;
             const float rawH = ty + 5.0f;
-            it.height = std::max(40.0f, rawH);
+            const float minH = !row.action.empty() ? 40.0f : (hasArt ? 34.0f : 26.0f);
+            it.height = std::max(minH, rawH);
             if (it.height > rawH) {
                 const float pad = (it.height - rawH) * 0.5f;
                 for (auto& txt : it.texts) txt.y += pad;
             }
             it.action = row.action;
-            y += it.height + 6.0f;
+            it.row = PwRowItem{
+                PwRect{0.0f, 0.0f, width, it.height}, static_cast<int>(ri),
+                row.label, row.value, row.action, row.iconId, row.spriteId,
+                row.barValue, row.barMax, row.barColor, row.badge, row.badgeColor, row.color
+            };
+            y += it.height + (!row.action.empty() ? 6.0f : 4.0f);
         } else if (measure(row.label) <= width * 0.45f && measure(row.value) <= width * 0.5f) {
             it.texts.push_back(PwText{0.0f, 0.0f, row.label, PwTextKind::ROW_LABEL});
             if (!row.value.empty()) it.texts.push_back(PwText{width * 0.48f, 0.0f, row.value, PwTextKind::ROW_VALUE});
@@ -124,10 +216,36 @@ std::vector<Item> buildItems(const protocol::PluginWindowDto& w, float width, co
 
 PluginWindowLayout layoutPluginWindow(const protocol::PluginWindowDto& w, float sw, float sh, float scroll, const TextMeasure& measure) {
     PluginWindowLayout L;
-    const float W = std::max(160.0f, std::min(560.0f, sw - 16.0f));
-    const float H = std::max(160.0f, std::min(560.0f, sh - 16.0f));
+    L.closable = w.closable;
+    float W = 560.0f, H = 560.0f;
+    if (w.layout == "fullscreen") {
+        W = std::max(160.0f, sw - 24.0f);
+        H = std::max(160.0f, sh - 24.0f);
+        L.fullscreen = true;
+    } else if (w.layout == "wide") {
+        W = std::max(160.0f, std::min(840.0f, sw - 16.0f));
+        H = std::max(160.0f, std::min(580.0f, sh - 16.0f));
+    } else {
+        W = std::max(160.0f, std::min(560.0f, sw - 16.0f));
+        H = std::max(160.0f, std::min(560.0f, sh - 16.0f));
+    }
     L.window = PwRect{(sw - W) * 0.5f, (sh - H) * 0.5f, W, H};
-    L.close = PwRect{L.window.x + W - 80.0f, L.window.y + 6.0f, 72.0f, 34.0f};
+    L.close = w.closable ? PwRect{L.window.x + W - 80.0f, L.window.y + 6.0f, 72.0f, 34.0f} : PwRect{0.0f, 0.0f, 0.0f, 0.0f};
+
+    // Optional top tab bar (stays pinned above the scrollable content area).
+    const int nt = std::min(kPwMaxTabs, static_cast<int>(w.tabs.size()));
+    if (nt > 0) {
+        const float inner = W - 32.0f;
+        const float gap = 4.0f;
+        const float tw = (inner - static_cast<float>(nt - 1) * gap) / static_cast<float>(nt);
+        for (int i = 0; i < nt; ++i) {
+            const auto& tab = w.tabs[static_cast<std::size_t>(i)];
+            L.tabs.push_back(PwTabItem{
+                PwRect{L.window.x + 16.0f + static_cast<float>(i) * (tw + gap), L.window.y + 44.0f, tw, 30.0f},
+                tab.id, tab.label, tab.active
+            });
+        }
+    }
 
     // Buttons: a grid at the bottom, as many columns as fit at 96 px or more each.
     const int nb = std::min(kPwMaxButtons, static_cast<int>(w.buttons.size()));
@@ -156,7 +274,7 @@ PluginWindowLayout layoutPluginWindow(const protocol::PluginWindowDto& w, float 
         }
         bottom = top - 8.0f;
     }
-    const float contentTop = L.window.y + 46.0f;
+    const float contentTop = L.window.y + (nt > 0 ? 80.0f : 46.0f);
     L.content = PwRect{L.window.x + 16.0f, contentTop, W - 32.0f, std::max(kPwLineHeight, bottom - contentTop)};
 
     float total = 0.0f;
@@ -178,10 +296,24 @@ PluginWindowLayout layoutPluginWindow(const protocol::PluginWindowDto& w, float 
     const float viewBottom = L.content.y + L.content.h;
     for (const auto& it : items) {
         const float top = L.content.y + it.top - L.scroll;
-        if (!it.action.empty()) {
-            if (top >= viewTop - 0.5f && top + it.height <= viewBottom + 0.5f) {
-                L.tapRows.push_back(PwTapRow{PwRect{L.content.x, top, L.content.w, it.height}, it.action});
-            }
+        const bool whollyVisible = (top >= viewTop - 0.5f && top + it.height <= viewBottom + 0.5f);
+        if (it.bar.has_value() && whollyVisible) {
+            PwBarItem bi = *it.bar;
+            bi.rect = PwRect{L.content.x + it.x, top, it.w > 0.0f ? it.w : L.content.w, it.height};
+            L.bars.push_back(std::move(bi));
+        }
+        if (it.card.has_value() && whollyVisible) {
+            PwCardItem ci = *it.card;
+            ci.rect = PwRect{L.content.x + it.x, top, it.w > 0.0f ? it.w : L.content.w, it.height};
+            L.cards.push_back(std::move(ci));
+        }
+        if (it.row.has_value() && whollyVisible) {
+            PwRowItem ri = *it.row;
+            ri.rect = PwRect{L.content.x + it.x, top, it.w > 0.0f ? it.w : L.content.w, it.height};
+            L.rows.push_back(std::move(ri));
+        }
+        if (!it.action.empty() && whollyVisible) {
+            L.tapRows.push_back(PwTapRow{PwRect{L.content.x, top, L.content.w, it.height}, it.action});
         }
         for (const auto& t : it.texts) {
             const float ty = top + t.y;

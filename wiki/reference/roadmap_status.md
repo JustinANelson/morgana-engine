@@ -17,6 +17,15 @@ Authoritative source: `docs/DESIGN.md` (update it when a phase completes).
 **Planned**: Android UI for invite codes. Completed (connection limits: [connection limits](/server/connection_limits.md); packet limits: [packet limits](/server/packet_limits.md); TLS: [TLS and invite codes](/server/tls.md)): the known-issue burn-down ([ADR 0011](/decisions/0011_security_baseline.md)).
 The wiki itself is part of the project's tooling ([ADR 0008](/decisions/0008_okf_wiki.md)).
 
+## Multi-Genre 2D/2.5D Support Roadmap (2026-12-24)
+Sequential high-leverage engine phases to broaden genre support while keeping the core deterministic and genre-neutral (excluding side-view 2D fixed-point physics, diamond-isometric projection/3D height/normal maps, and rigid-body physics):
+- [x] **Phase 1: Rich Declarative UI v2** (`PluginWindow` v2: `layout`, `closable`, `tabs`, `bars`, `cards`, `cardColumns`, rich `rows`/`buttons` + `ui.sceneMode: "world" | "ui_only"`). *(Done 2026-12-24.)*
+- [ ] **Phase 2: A* / Flow-Field Pathfinding + Multi-Tile `WorldObject`s + Object Tick Behaviors**.
+- [ ] **Phase 3: 2D Raycast Line-of-Sight & Per-Viewer Visibility/Fog**.
+- [ ] **Phase 4: Decoupled Camera Modes (Free-Pan, Scripted Target/Rail, Zoom) + Screen Effects + Parallax**.
+- [ ] **Phase 5: Turn/Phase Engine + Tile Highlight Overlays + Multi-Unit Selection**.
+- [ ] **Phase 6: Twin-Stick Gamepad Aim + Client-Side Action Prediction + Lightweight Swarm Entities**.
+
 ## Backlog (realm-toggle audit, 2026-11-08)
 Found by auditing whether new systems are per-realm options or hardcoded for every realm. Rule for new systems: an `OptionalModule` entry, a guard in the domain facade or coordinator, config in `server.json` or `game.json`, wizard exposure, and a test with it off ([optional modules](/server/optional_modules.md)).
 - [ ] Plots and crops (ADR 0015 step 2), then owned homes (step 3).

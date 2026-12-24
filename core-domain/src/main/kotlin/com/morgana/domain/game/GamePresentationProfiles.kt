@@ -88,8 +88,17 @@ data class UiProfile(
     /** The browser client's in-game desktop; null has none. */
     val desktop: UiDesktop? = null,
     /** Id of the `hud` button a fallen player's "return" button presses; empty opens the bag (for a return item). */
-    val ghostReturnButton: String = ""
+    val ghostReturnButton: String = "",
+    /** Primary viewport mode: `world` (standard rendered map) or `ui_only` (dark backdrop, map/world HUD hidden for menu/card/VN games). */
+    val sceneMode: String = UiSceneMode.WORLD
 )
+
+/** The values of [UiProfile.sceneMode]. */
+object UiSceneMode {
+    const val WORLD = "world"
+    const val UI_ONLY = "ui_only"
+    val ALL = listOf(WORLD, UI_ONLY)
+}
 
 /** The values of [UiProfile.skin]. */
 object UiSkinStyle {

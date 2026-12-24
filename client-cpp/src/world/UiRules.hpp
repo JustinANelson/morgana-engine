@@ -42,6 +42,8 @@ struct UiRules {
     bool minimap = true;
     bool chat = true;
     bool party = true;
+    /** `world` (default) or `ui_only` (dark backdrop, map and world HUD hidden). */
+    std::string sceneMode = "world";
     /** `ui.zoom` as a WorldZoom setting (0 automatic). */
     int defaultZoom = 0;
     std::string fightOn = "wilds";

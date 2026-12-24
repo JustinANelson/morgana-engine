@@ -272,6 +272,7 @@ new game never inherits another game's commands, words or screens.
 | `minimapSightTiles`, `minimapRevealVariable` | `0`, none | Away from town, hide what is farther than this (0 shows all) until the character variable holds the map's id |
 | `townLabel`, `wildsLabel`, `ghostTitle`, `ghostText` | client's words | Line under a map's name on arrival; heading and advice for a fallen player |
 | `ghostReturnButton` | none | Id of the `hud` button offered to a fallen player; none opens the bag |
+| `sceneMode` | `world` | Primary viewport mode: `world` (standard rendered map) or `ui_only` (dark backdrop, map and world HUD hidden for menu/card/VN games) |
 | `buttonLabels` | client's words | `attack`, `target`, `talk`, `open`, `shop`, `loot`, `use`, `dash`, `ultimate`, `locked`, `menu` |
 | `menu` | everything | `hide` (entry ids), `labels` (entries, headings, `settings`, `logout`, `desktop`), `marketOn`. `mute`, `fullscreen` and `touch` keep their on/off words |
 | `commandWheel` | none | A round button that opens up to 6 slash commands, with a key, a condition (`showWhen`) and a badge |

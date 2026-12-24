@@ -449,7 +449,10 @@ internal fun MorganaWorldCoordinator.handleAuthenticatedPacket(session: ClientSe
             // Only buttons of a window this server opened for this player, and only enabled ones.
             val window = pluginWindows[charId]?.get(packet.windowId)
             val pressable = window != null && packet.buttonId.isNotEmpty() &&
-                (window.buttons.any { it.id == packet.buttonId && it.enabled } || window.rows.any { it.action == packet.buttonId })
+                (window.buttons.any { it.id == packet.buttonId && it.enabled } ||
+                    window.rows.any { it.action == packet.buttonId } ||
+                    window.tabs.any { it.id == packet.buttonId } ||
+                    window.cards.any { it.enabled && it.action == packet.buttonId })
             if (window != null && pressable) {
                 // Keep only the window's own inputs, each cut to its limit.
                 val values = window.inputs.mapNotNull { input -> packet.values[input.id]?.let { input.id to it.take(input.maxLength) } }.toMap()
@@ -463,6 +466,8 @@ internal fun MorganaWorldCoordinator.handleAuthenticatedPacket(session: ClientSe
         }
         is ClientPacket.PluginWindowClosed -> {
             val me = simulation.players[charId] ?: return
+            val existing = pluginWindows[charId]?.get(packet.windowId)
+            if (existing != null && !existing.closable) return
             if (pluginWindows[charId]?.remove(packet.windowId) != null && scriptWindowHooks[charId]?.remove(packet.windowId) == null) {
                 hookRegistry.dispatchPluginWindowClosed(me, packet.windowId, simulation)
             }
@@ -479,9 +484,25 @@ internal fun MorganaWorldCoordinator.openScriptWindow(characterId: String, windo
         id = SCRIPT_WINDOW_PREFIX + window.name,
         title = window.title,
         lines = window.lines,
-        rows = window.rows.map { com.morgana.protocol.PluginWindowRow(it.label, it.value, it.action) },
-        buttons = window.buttons.map { com.morgana.protocol.PluginWindowButton(it.id, it.label, it.enabled) },
-        inputs = window.inputs.map { com.morgana.protocol.PluginWindowInput(it.id, it.label, it.hint, it.initial, it.maxLength) }
+        rows = window.rows.map {
+            com.morgana.protocol.PluginWindowRow(
+                it.label, it.value, it.action, it.iconId, it.spriteId,
+                it.barValue, it.barMax, it.barColor, it.badge, it.badgeColor, it.color
+            )
+        },
+        buttons = window.buttons.map { com.morgana.protocol.PluginWindowButton(it.id, it.label, it.enabled, it.color, it.iconId) },
+        inputs = window.inputs.map { com.morgana.protocol.PluginWindowInput(it.id, it.label, it.hint, it.initial, it.maxLength) },
+        layout = window.layout,
+        closable = window.closable,
+        tabs = window.tabs.map { com.morgana.protocol.PluginWindowTab(it.id, it.label, it.active) },
+        bars = window.bars.map { com.morgana.protocol.PluginWindowBar(it.label, it.value, it.max, it.color, it.text) },
+        cards = window.cards.map {
+            com.morgana.protocol.PluginWindowCard(
+                it.id, it.title, it.subtitle, it.badge, it.badgeColor, it.iconId, it.spriteId,
+                it.barValue, it.barMax, it.barColor, it.color, it.action, it.selected, it.enabled
+            )
+        },
+        cardColumns = window.cardColumns
     )
     val problem = dto.problem()
     if (problem != null) {

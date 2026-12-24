@@ -258,7 +258,16 @@ data class PluginWindowDto(
     val rows: List<PluginWindowRow> = emptyList(),
     val buttons: List<PluginWindowButton> = emptyList(),
     /** Text fields shown above the buttons; their current text travels with every [ClientPacket.PluginAction]. */
-    val inputs: List<PluginWindowInput> = emptyList()
+    val inputs: List<PluginWindowInput> = emptyList(),
+    /** Window size preset: `modal`, `wide`, or `fullscreen`. */
+    val layout: String = "modal",
+    /** When false, hides the close button and blocks Escape/gamepad cancel. */
+    val closable: Boolean = true,
+    val tabs: List<PluginWindowTab> = emptyList(),
+    val bars: List<PluginWindowBar> = emptyList(),
+    val cards: List<PluginWindowCard> = emptyList(),
+    /** Grid columns for [cards]; 0 lets the client choose responsively. */
+    val cardColumns: Int = 0
 ) {
     companion object {
         const val MAX_ID = 64
@@ -271,25 +280,90 @@ data class PluginWindowDto(
         const val MAX_LABEL = 40
         const val MAX_INPUTS = 6
         const val MAX_INPUT_TEXT = 500
+        const val MAX_TABS = 8
+        const val MAX_BARS = 6
+        const val MAX_CARDS = 24
+        const val MAX_SUBTITLE = 60
+        const val MAX_BADGE = 16
+        const val MAX_CARD_COLUMNS = 6
+        val LAYOUTS: Set<String> = setOf("modal", "wide", "fullscreen")
+        private val COLOR_RE = Regex("#[0-9a-fA-F]{6}")
+        fun validColor(raw: String): Boolean = raw.isEmpty() || COLOR_RE.matches(raw)
     }
 
     /** A plain-language reason this window is too big or malformed, or null when it is acceptable. */
     fun problem(): String? = when {
         id.isEmpty() || id.length > MAX_ID -> "window id must be 1-$MAX_ID characters"
         title.length > MAX_TITLE -> "title is longer than $MAX_TITLE characters"
+        layout !in LAYOUTS -> "layout must be one of modal, wide, fullscreen"
+        cardColumns !in 0..MAX_CARD_COLUMNS -> "cardColumns must be 0-$MAX_CARD_COLUMNS"
         lines.size > MAX_LINES || lines.any { it.length > MAX_LINE } -> "at most $MAX_LINES lines of $MAX_LINE characters"
-        rows.size > MAX_ROWS || rows.any { it.label.length > MAX_CELL || it.value.length > MAX_CELL || it.action.length > MAX_ID } -> "at most $MAX_ROWS rows with cells up to $MAX_CELL characters"
-        buttons.size > MAX_BUTTONS || buttons.any { it.id.isEmpty() || it.id.length > MAX_ID || it.label.length > MAX_LABEL } -> "at most $MAX_BUTTONS buttons with labels up to $MAX_LABEL characters"
+        rows.size > MAX_ROWS || rows.any {
+            it.label.length > MAX_CELL || it.value.length > MAX_CELL || it.action.length > MAX_ID ||
+                it.badge.length > MAX_BADGE || it.iconId < 0 || it.spriteId < 0 || it.barMax < 0 ||
+                !validColor(it.barColor) || !validColor(it.badgeColor) || !validColor(it.color)
+        } -> "at most $MAX_ROWS rows with cells up to $MAX_CELL characters and valid #rrggbb colours"
+        buttons.size > MAX_BUTTONS || buttons.any {
+            it.id.isEmpty() || it.id.length > MAX_ID || it.label.length > MAX_LABEL || it.iconId < 0 || !validColor(it.color)
+        } -> "at most $MAX_BUTTONS buttons with labels up to $MAX_LABEL characters and valid #rrggbb colours"
         buttons.map { it.id }.toSet().size != buttons.size -> "button ids must be unique"
         inputs.size > MAX_INPUTS || inputs.any { it.id.isEmpty() || it.id.length > MAX_ID || it.label.length > MAX_LABEL || it.hint.length > MAX_LABEL || it.initial.length > MAX_INPUT_TEXT || it.maxLength !in 1..MAX_INPUT_TEXT } -> "at most $MAX_INPUTS inputs, with a text limit between 1 and $MAX_INPUT_TEXT"
         inputs.map { it.id }.toSet().size != inputs.size -> "input ids must be unique"
+        tabs.size > MAX_TABS || tabs.any { it.id.isEmpty() || it.id.length > MAX_ID || it.label.length > MAX_LABEL } -> "at most $MAX_TABS tabs with labels up to $MAX_LABEL characters"
+        tabs.map { it.id }.toSet().size != tabs.size -> "tab ids must be unique"
+        bars.size > MAX_BARS || bars.any { it.label.length > MAX_LABEL || it.text.length > MAX_LABEL || it.max < 0 || !validColor(it.color) } -> "at most $MAX_BARS bars with max >= 0 and valid #rrggbb colours"
+        cards.size > MAX_CARDS || cards.any {
+            it.id.isEmpty() || it.id.length > MAX_ID || it.title.length > MAX_LABEL || it.subtitle.length > MAX_SUBTITLE ||
+                it.badge.length > MAX_BADGE || it.action.length > MAX_ID || it.iconId < 0 || it.spriteId < 0 || it.barMax < 0 ||
+                !validColor(it.badgeColor) || !validColor(it.barColor) || !validColor(it.color)
+        } -> "at most $MAX_CARDS cards with valid fields and #rrggbb colours"
+        cards.map { it.id }.toSet().size != cards.size -> "card ids must be unique"
         else -> null
     }
 }
 
+/** A selectable tab along the top of a plugin window. */
+@Serializable
+data class PluginWindowTab(val id: String, val label: String, val active: Boolean = false)
+
+/** A progress or resource bar displayed inside a plugin window. */
+@Serializable
+data class PluginWindowBar(val label: String, val value: Int, val max: Int = 100, val color: String = "", val text: String = "")
+
+/** A visual card inside a plugin window grid; when [action] is non-empty, tapping sends it as the button id. */
+@Serializable
+data class PluginWindowCard(
+    val id: String,
+    val title: String,
+    val subtitle: String = "",
+    val badge: String = "",
+    val badgeColor: String = "",
+    val iconId: Int = 0,
+    val spriteId: Int = 0,
+    val barValue: Int = -1,
+    val barMax: Int = 0,
+    val barColor: String = "",
+    val color: String = "",
+    val action: String = "",
+    val selected: Boolean = false,
+    val enabled: Boolean = true
+)
+
 /** A table row; a row with an [action] can be tapped, which sends a [ClientPacket.PluginAction] with that id as its button id. */
 @Serializable
-data class PluginWindowRow(val label: String, val value: String = "", val action: String = "")
+data class PluginWindowRow(
+    val label: String,
+    val value: String = "",
+    val action: String = "",
+    val iconId: Int = 0,
+    val spriteId: Int = 0,
+    val barValue: Int = -1,
+    val barMax: Int = 0,
+    val barColor: String = "",
+    val badge: String = "",
+    val badgeColor: String = "",
+    val color: String = ""
+)
 
 /** A text field in a plugin window. [hint] is the grey text shown while it is empty; the player can type at most [maxLength] characters. */
 @Serializable
@@ -302,7 +376,13 @@ data class PluginWindowInput(
 )
 
 @Serializable
-data class PluginWindowButton(val id: String, val label: String, val enabled: Boolean = true)
+data class PluginWindowButton(
+    val id: String,
+    val label: String,
+    val enabled: Boolean = true,
+    val color: String = "",
+    val iconId: Int = 0
+)
 
 /**
  * Public summary of another player visible on the map.

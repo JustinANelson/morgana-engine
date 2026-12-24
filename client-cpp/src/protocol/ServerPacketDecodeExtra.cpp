@@ -474,6 +474,9 @@ bool decodeExtraServerPacket(const std::string& pkt, const nlohmann::json& j, Se
             const auto& jw = j["window"];
             p.window.id = jw.value("id", "");
             p.window.title = jw.value("title", "");
+            p.window.layout = jw.value("layout", "modal");
+            p.window.closable = jw.value("closable", true);
+            p.window.cardColumns = jw.value("cardColumns", 0);
             if (jw.contains("lines") && jw["lines"].is_array()) {
                 for (const auto& jl : jw["lines"]) {
                     if (jl.is_string()) p.window.lines.push_back(jl.get<std::string>());
@@ -481,12 +484,30 @@ bool decodeExtraServerPacket(const std::string& pkt, const nlohmann::json& j, Se
             }
             if (jw.contains("rows") && jw["rows"].is_array()) {
                 for (const auto& jr : jw["rows"]) {
-                    p.window.rows.push_back(PluginWindowRow{jr.value("label", ""), jr.value("value", ""), jr.value("action", "")});
+                    PluginWindowRow row;
+                    row.label = jr.value("label", "");
+                    row.value = jr.value("value", "");
+                    row.action = jr.value("action", "");
+                    row.iconId = jr.value("iconId", 0);
+                    row.spriteId = jr.value("spriteId", 0);
+                    row.barValue = jr.value("barValue", -1);
+                    row.barMax = jr.value("barMax", 0);
+                    row.barColor = jr.value("barColor", "");
+                    row.badge = jr.value("badge", "");
+                    row.badgeColor = jr.value("badgeColor", "");
+                    row.color = jr.value("color", "");
+                    p.window.rows.push_back(std::move(row));
                 }
             }
             if (jw.contains("buttons") && jw["buttons"].is_array()) {
                 for (const auto& jb : jw["buttons"]) {
-                    p.window.buttons.push_back(PluginWindowButton{jb.value("id", ""), jb.value("label", ""), jb.value("enabled", true)});
+                    PluginWindowButton btn;
+                    btn.id = jb.value("id", "");
+                    btn.label = jb.value("label", "");
+                    btn.enabled = jb.value("enabled", true);
+                    btn.color = jb.value("color", "");
+                    btn.iconId = jb.value("iconId", 0);
+                    p.window.buttons.push_back(std::move(btn));
                 }
             }
             if (jw.contains("inputs") && jw["inputs"].is_array()) {
@@ -498,6 +519,39 @@ bool decodeExtraServerPacket(const std::string& pkt, const nlohmann::json& j, Se
                         ji.value("initial", ""),
                         ji.value("maxLength", 100)
                     });
+                }
+            }
+            if (jw.contains("tabs") && jw["tabs"].is_array()) {
+                for (const auto& jt : jw["tabs"]) {
+                    p.window.tabs.push_back(PluginWindowTab{jt.value("id", ""), jt.value("label", ""), jt.value("active", false)});
+                }
+            }
+            if (jw.contains("bars") && jw["bars"].is_array()) {
+                for (const auto& jbr : jw["bars"]) {
+                    p.window.bars.push_back(PluginWindowBar{
+                        jbr.value("label", ""), jbr.value("value", 0), jbr.value("max", 100),
+                        jbr.value("color", ""), jbr.value("text", "")
+                    });
+                }
+            }
+            if (jw.contains("cards") && jw["cards"].is_array()) {
+                for (const auto& jc : jw["cards"]) {
+                    PluginWindowCard card;
+                    card.id = jc.value("id", "");
+                    card.title = jc.value("title", "");
+                    card.subtitle = jc.value("subtitle", "");
+                    card.badge = jc.value("badge", "");
+                    card.badgeColor = jc.value("badgeColor", "");
+                    card.iconId = jc.value("iconId", 0);
+                    card.spriteId = jc.value("spriteId", 0);
+                    card.barValue = jc.value("barValue", -1);
+                    card.barMax = jc.value("barMax", 0);
+                    card.barColor = jc.value("barColor", "");
+                    card.color = jc.value("color", "");
+                    card.action = jc.value("action", "");
+                    card.selected = jc.value("selected", false);
+                    card.enabled = jc.value("enabled", true);
+                    p.window.cards.push_back(std::move(card));
                 }
             }
         }

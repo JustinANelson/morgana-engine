@@ -408,9 +408,11 @@ void AppContext::tickHandleWorldGamepadRest(TickFrame& tf, Uint8 btn) {
                 }
             } else if (worldState.activePluginWindow.has_value()) {
                 const auto& pw = *worldState.activePluginWindow;
+                const int tabCount = static_cast<int>(plugLayout.tabs.size());
+                const int cardCount = static_cast<int>(plugLayout.cards.size());
                 const int rowCount = static_cast<int>(plugLayout.tapRows.size());
-                const int btnCount = static_cast<int>(pw.buttons.size());
-                const int total = rowCount + btnCount;
+                const int btnCount = static_cast<int>(plugLayout.buttons.size());
+                const int total = tabCount + cardCount + rowCount + btnCount;
                 if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER && plugLayout.scrollable) {
                     pluginScroll = std::max(0.0f, pluginScroll - plugLayout.content.h * 0.75f);
                 } else if (btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER && plugLayout.scrollable) {
@@ -421,14 +423,19 @@ void AppContext::tickHandleWorldGamepadRest(TickFrame& tf, Uint8 btn) {
                     focusedPluginButton = (focusedPluginButton + 1) % total;
                 } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && total > 0) {
                     const int idx = std::clamp(focusedPluginButton, 0, total - 1);
-                    if (idx < rowCount) {
-                        const auto& tr = plugLayout.tapRows[static_cast<std::size_t>(idx)];
+                    if (idx < tabCount) {
+                        sendPluginAction(pw.id, plugLayout.tabs[static_cast<std::size_t>(idx)].id);
+                    } else if (idx < tabCount + cardCount) {
+                        const auto& c = plugLayout.cards[static_cast<std::size_t>(idx - tabCount)];
+                        if (c.enabled && !c.action.empty()) sendPluginAction(pw.id, c.action);
+                    } else if (idx < tabCount + cardCount + rowCount) {
+                        const auto& tr = plugLayout.tapRows[static_cast<std::size_t>(idx - tabCount - cardCount)];
                         if (!tr.action.empty()) sendPluginAction(pw.id, tr.action);
                     } else {
-                        const auto& b = pw.buttons[static_cast<std::size_t>(idx - rowCount)];
+                        const auto& b = pw.buttons[static_cast<std::size_t>(idx - tabCount - cardCount - rowCount)];
                         if (b.enabled) sendPluginAction(pw.id, b.id);
                     }
-                } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
+                } else if ((btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) && pw.closable) {
                     const std::string wid = pw.id;
                     worldState.activePluginWindow.reset();
                     worldState.pluginInputValues.clear();
@@ -439,12 +446,17 @@ void AppContext::tickHandleWorldGamepadRest(TickFrame& tf, Uint8 btn) {
                 }
                 if (total > 0 && plugLayout.scrollable) {
                     const int idx = std::clamp(focusedPluginButton, 0, total - 1);
-                    if (idx < rowCount) {
-                        const auto& tr = plugLayout.tapRows[static_cast<std::size_t>(idx)].rect;
-                        if (tr.y < plugLayout.content.y) {
-                            pluginScroll = std::max(0.0f, pluginScroll - (plugLayout.content.y - tr.y) - 6.0f);
-                        } else if (tr.y + tr.h > plugLayout.content.y + plugLayout.content.h) {
-                            pluginScroll = std::min(plugLayout.maxScroll, pluginScroll + (tr.y + tr.h - (plugLayout.content.y + plugLayout.content.h)) + 6.0f);
+                    const ui::PwRect* scrollTarget = nullptr;
+                    if (idx >= tabCount && idx < tabCount + cardCount) {
+                        scrollTarget = &plugLayout.cards[static_cast<std::size_t>(idx - tabCount)].rect;
+                    } else if (idx >= tabCount + cardCount && idx < tabCount + cardCount + rowCount) {
+                        scrollTarget = &plugLayout.tapRows[static_cast<std::size_t>(idx - tabCount - cardCount)].rect;
+                    }
+                    if (scrollTarget) {
+                        if (scrollTarget->y < plugLayout.content.y) {
+                            pluginScroll = std::max(0.0f, pluginScroll - (plugLayout.content.y - scrollTarget->y) - 6.0f);
+                        } else if (scrollTarget->y + scrollTarget->h > plugLayout.content.y + plugLayout.content.h) {
+                            pluginScroll = std::min(plugLayout.maxScroll, pluginScroll + (scrollTarget->y + scrollTarget->h - (plugLayout.content.y + plugLayout.content.h)) + 6.0f);
                         }
                     }
                 }

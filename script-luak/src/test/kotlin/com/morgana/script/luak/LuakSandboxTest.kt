@@ -306,6 +306,43 @@ class LuakSandboxTest {
     }
 
     @Test
+    fun `open_window parses rich declarative v2 fields`() {
+        val runtime = LuakScriptRuntime()
+        val world = MockWorldView()
+        val script = """
+            register.event_command("deck", function(player, event_id, params, world)
+                world.open_window(player.id, {
+                    name = "deck", title = "Deck", hook = "deck",
+                    layout = "wide", closable = false, card_columns = 3,
+                    tabs = { { id = "t1", label = "Cards", active = true }, { id = "t2", label = "Relics" } },
+                    bars = { { label = "Energy", value = 3, max = 5, color = "#38bdf8", text = "3/5" } },
+                    cards = { { id = "c1", title = "Strike", subtitle = "6 dmg", badge = "ATK", badge_color = "#ef4444", icon_id = 4, sprite_id = 2, bar_value = 6, bar_max = 10, bar_color = "#ef4444", color = "#ef4444", action = "play:c1", selected = true } },
+                    rows = { { label = "Buff", value = "+2", icon_id = 3, bar_value = 1, bar_max = 2, bar_color = "#22c55e", badge = "UP", badge_color = "#eab308", color = "#22c55e" } },
+                    buttons = { { id = "end", label = "End Turn", color = "#f59e0b", icon_id = 9 } }
+                })
+            end)
+        """.trimIndent()
+        runtime.loadModule("deck_mod", script, world)
+        val open = runtime.registry.executeEventCommand("deck", MockWorldView().player, 0, emptyMap(), world)!!.single() as ScriptEffect.OpenWindow
+        val w = open.window
+        assertEquals("wide", w.layout)
+        assertEquals(false, w.closable)
+        assertEquals(3, w.cardColumns)
+        assertEquals(2, w.tabs.size)
+        assertEquals(true, w.tabs[0].active)
+        assertEquals(1, w.bars.size)
+        assertEquals("#38bdf8", w.bars[0].color)
+        assertEquals(1, w.cards.size)
+        assertEquals("play:c1", w.cards[0].action)
+        assertEquals(4, w.cards[0].iconId)
+        assertEquals(true, w.cards[0].selected)
+        assertEquals(3, w.rows[0].iconId)
+        assertEquals("UP", w.rows[0].badge)
+        assertEquals("#f59e0b", w.buttons[0].color)
+        assertEquals(9, w.buttons[0].iconId)
+    }
+
+    @Test
     fun `formula registration and evaluation works under budget`() {
         val runtime = LuakScriptRuntime()
         val world = MockWorldView()

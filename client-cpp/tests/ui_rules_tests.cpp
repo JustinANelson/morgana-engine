@@ -20,8 +20,10 @@ void testPlainDefaults() {
     assert(ui.menuLabel("heading_world", "World") == "World");
     assert(ui.townLabel.empty() && ui.wildsLabel.empty() && ui.ghostTitle.empty() && ui.ghostText.empty());
     assert(ui.minimapSightTiles == 0 && ui.minimapRevealVariable.empty() && ui.ghostReturnButton.empty());
-    assert(ui.chatOn == "everywhere" && ui.defaultZoom == 0);
+    assert(ui.chatOn == "everywhere" && ui.defaultZoom == 0 && ui.sceneMode == "world");
     assert(meta.defaultCameraTilt == 0 && !meta.cameraLock && meta.uiSkin == "classic" && meta.mapTransition == "none");
+    assert(world::parseUiRules(nlohmann::json::parse(R"({"sceneMode": "ui_only"})")).sceneMode == "ui_only");
+    assert(world::parseUiRules(nlohmann::json::parse(R"({"sceneMode": "unknown"})")).sceneMode == "world");
 }
 
 void testAreas() {

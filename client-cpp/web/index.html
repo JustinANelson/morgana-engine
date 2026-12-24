@@ -1730,10 +1730,12 @@
       if (menuBtn) menuBtn.textContent = gameUi.buttons?.menu || 'Menu';
       const tgt = btnTgt?.querySelector('.skill-lbl');
       if (tgt) tgt.textContent = gameUi.buttons?.target || 'TGT';
+      const uiOnly = gameUi.sceneMode === 'ui_only';
       topBar.classList.toggle('game-hidden', hide.includes('menu_button'));
-      joyArea.classList.toggle('game-hidden', hide.includes('movement_stick'));
-      document.getElementById('touch-actions')?.classList.toggle('game-hidden', hide.includes('touch_buttons'));
-      btnCmd?.classList.toggle('game-hidden', hide.includes('touch_buttons'));
+      joyArea.classList.toggle('game-hidden', uiOnly || hide.includes('movement_stick'));
+      document.getElementById('cam-joy-area')?.classList.toggle('game-hidden', uiOnly);
+      document.getElementById('touch-actions')?.classList.toggle('game-hidden', uiOnly || hide.includes('touch_buttons'));
+      btnCmd?.classList.toggle('game-hidden', uiOnly || hide.includes('touch_buttons'));
       buildCmdWheel(gameUi.wheel);
       document.getElementById('desktop-btn').style.display = gameUi.desktop ? '' : 'none';
       if (otherGame) {

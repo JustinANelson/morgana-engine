@@ -85,4 +85,38 @@ class ScriptWindowTest {
         assertTrue(s.scriptWindowAction("p1", "unknown_hook", "board", "x", emptyMap()).isEmpty())
         assertTrue(s.scriptWindowAction("ghost", "forum", "board", "x", emptyMap()).isEmpty())
     }
+
+    @Test
+    fun `rich window fields are clipped and invalid colors and layouts fall back safely`() {
+        val w = ScriptWindow(
+            name = "cards",
+            title = "Deck",
+            layout = "bogus",
+            closable = false,
+            cardColumns = 99,
+            tabs = List(10) { com.morgana.domain.script.ScriptWindowTab("t$it", "Tab $it", it == 0) } + com.morgana.domain.script.ScriptWindowTab("t0", "Dup"),
+            bars = List(8) { com.morgana.domain.script.ScriptWindowBar("HP", -5, -1, "red", "ok") },
+            cards = List(30) { com.morgana.domain.script.ScriptWindowCard("c$it", "Card $it", badge = "x".repeat(25), badgeColor = "#38bdf8", color = "bad", action = "pick:$it") },
+            rows = listOf(com.morgana.domain.script.ScriptWindowRow("Row", "Val", iconId = -2, barColor = "#ff00aa", badge = "NEW", badgeColor = "nope")),
+            buttons = listOf(com.morgana.domain.script.ScriptWindowButton("go", "Go", color = "#22c55e", iconId = -1))
+        ).clipped()
+        assertEquals("modal", w.layout)
+        assertEquals(false, w.closable)
+        assertEquals(ScriptWindow.MAX_CARD_COLUMNS, w.cardColumns)
+        assertEquals(ScriptWindow.MAX_TABS, w.tabs.size)
+        assertEquals("Tab 0", w.tabs[0].label)
+        assertEquals(ScriptWindow.MAX_BARS, w.bars.size)
+        assertEquals(0, w.bars[0].value)
+        assertEquals(0, w.bars[0].max)
+        assertEquals("", w.bars[0].color)
+        assertEquals(ScriptWindow.MAX_CARDS, w.cards.size)
+        assertEquals(ScriptWindow.MAX_BADGE, w.cards[0].badge.length)
+        assertEquals("#38bdf8", w.cards[0].badgeColor)
+        assertEquals("", w.cards[0].color)
+        assertEquals(0, w.rows[0].iconId)
+        assertEquals("#ff00aa", w.rows[0].barColor)
+        assertEquals("", w.rows[0].badgeColor)
+        assertEquals("#22c55e", w.buttons[0].color)
+        assertEquals(0, w.buttons[0].iconId)
+    }
 }

@@ -120,6 +120,33 @@ void testPluginWindowLayout() {
     auto S = ui::layoutPluginWindow(small, 1280.0f, 720.0f, 50.0f, m);
     assert(!S.scrollable && S.scroll == 0.0f && S.content.w == 560.0f - 32.0f);
     assert(S.texts.size() == 3 && S.texts[1].text == "Gold" && S.texts[2].x > S.texts[1].x);
+
+    // Rich declarative UI v2: wide/fullscreen, closable=false, tabs, bars, cards grid, rich rows.
+    protocol::PluginWindowDto rich;
+    rich.id = "script:deck";
+    rich.title = "Deck";
+    rich.layout = "wide";
+    rich.closable = false;
+    rich.cardColumns = 2;
+    rich.tabs = {{"t1", "Cards", true}, {"t2", "Stats", false}};
+    rich.bars = {{"Energy", 3, 5, "#38bdf8", "3/5"}};
+    rich.cards = {
+        {"c1", "Strike", "6 dmg", "ATK", "#ef4444", 0, 0, 6, 10, "#ef4444", "#ef4444", "pick:1", true, true},
+        {"c2", "Guard", "5 block", "DEF", "#38bdf8", 0, 0, -1, 0, "", "", "pick:2", false, true}
+    };
+    rich.rows = {{"Bonus", "+2", "", 3, 0, 2, 4, "#22c55e", "NEW", "#eab308", "#22c55e"}};
+    auto R = ui::layoutPluginWindow(rich, 1280.0f, 720.0f, 0.0f, m);
+    assert(R.window.w == 840.0f && R.window.h == 580.0f);
+    assert(!R.closable && R.close.w == 0.0f && !R.fullscreen);
+    assert(R.tabs.size() == 2 && R.tabs[0].active && R.tabs[0].id == "t1");
+    assert(R.content.y == R.window.y + 80.0f);
+    assert(R.bars.size() == 1 && R.bars[0].label == "Energy");
+    assert(R.cards.size() == 2 && R.cards[0].rect.y == R.cards[1].rect.y && R.cards[1].rect.x > R.cards[0].rect.x);
+    assert(R.rows.size() == 1 && R.rows[0].iconId == 3 && R.rows[0].badge == "NEW");
+
+    rich.layout = "fullscreen";
+    auto F = ui::layoutPluginWindow(rich, 1000.0f, 600.0f, 0.0f, m);
+    assert(F.fullscreen && F.window.w == 976.0f && F.window.h == 576.0f);
 }
 
 void testHudMenuButtons() {

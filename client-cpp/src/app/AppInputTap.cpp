@@ -209,7 +209,7 @@ bool AppContext::tickHandleWorldTap(TickFrame& tf, float mx, float my, bool from
             }
             if (worldState.activePluginWindow.has_value()) {
                 const auto& pw = *worldState.activePluginWindow;
-                if (plugLayout.close.contains(mx, my)) {
+                if (pw.closable && plugLayout.close.w > 0.0f && plugLayout.close.contains(mx, my)) {
                     const std::string wid = pw.id;
                     worldState.activePluginWindow.reset();
                     worldState.pluginInputValues.clear();
@@ -233,6 +233,18 @@ bool AppContext::tickHandleWorldTap(TickFrame& tf, float mx, float my, bool from
                     }
                 }
                 if (online && ws.isConnected()) {
+                    for (const auto& tab : plugLayout.tabs) {
+                        if (tab.rect.contains(mx, my)) {
+                            sendPluginAction(pw.id, tab.id);
+                            return true;
+                        }
+                    }
+                    for (const auto& card : plugLayout.cards) {
+                        if (card.enabled && !card.action.empty() && card.rect.contains(mx, my)) {
+                            sendPluginAction(pw.id, card.action);
+                            return true;
+                        }
+                    }
                     for (std::size_t i = 0; i < plugLayout.buttons.size(); ++i) {
                         const auto& btn = pw.buttons[i];
                         if (btn.enabled && plugLayout.buttons[i].contains(mx, my)) {

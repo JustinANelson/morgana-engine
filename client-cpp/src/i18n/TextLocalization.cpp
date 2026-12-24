@@ -44,8 +44,11 @@ void localizeServerPacket(protocol::ServerPacket& packet, Localizer& loc) {
             server(p.prompt, loc);
         } else if constexpr (std::is_same_v<T, protocol::PluginWindowPacket>) {
             server(p.window.title, loc);
+            for (auto& t : p.window.tabs) server(t.label, loc);
+            for (auto& br : p.window.bars) { server(br.label, loc); server(br.text, loc); }
+            for (auto& c : p.window.cards) { server(c.title, loc); server(c.subtitle, loc); server(c.badge, loc); }
             for (auto& l : p.window.lines) server(l, loc);
-            for (auto& r : p.window.rows) { server(r.label, loc); content(r.value, loc); }
+            for (auto& r : p.window.rows) { server(r.label, loc); content(r.value, loc); server(r.badge, loc); }
             for (auto& b : p.window.buttons) server(b.label, loc);
             for (auto& in : p.window.inputs) { server(in.label, loc); server(in.hint, loc); }
         } else if constexpr (std::is_same_v<T, protocol::ShowPicturePacket>) {

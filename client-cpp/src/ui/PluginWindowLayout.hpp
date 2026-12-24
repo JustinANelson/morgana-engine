@@ -32,14 +32,71 @@ struct PwTapRow {
     std::string action;
 };
 
+struct PwTabItem {
+    PwRect rect;
+    std::string id;
+    std::string label;
+    bool active = false;
+};
+
+struct PwBarItem {
+    PwRect rect;
+    std::string label;
+    std::string text;
+    int value = 0;
+    int max = 100;
+    std::string color;
+};
+
+struct PwCardItem {
+    PwRect rect;
+    int index = 0;
+    std::string id;
+    std::string title;
+    std::string subtitle;
+    std::string badge;
+    std::string badgeColor;
+    int iconId = 0;
+    int spriteId = 0;
+    int barValue = -1;
+    int barMax = 0;
+    std::string barColor;
+    std::string color;
+    std::string action;
+    bool selected = false;
+    bool enabled = true;
+};
+
+struct PwRowItem {
+    PwRect rect;
+    int index = 0;
+    std::string label;
+    std::string value;
+    std::string action;
+    int iconId = 0;
+    int spriteId = 0;
+    int barValue = -1;
+    int barMax = 0;
+    std::string barColor;
+    std::string badge;
+    std::string badgeColor;
+    std::string color;
+};
+
 struct PluginWindowLayout {
     PwRect window, close, content, scrollUp, scrollDown;
+    bool closable = true;
+    bool fullscreen = false;
     bool scrollable = false;
     float scroll = 0.0f;      // the scroll asked for, clamped to [0, maxScroll]
     float maxScroll = 0.0f;
     float contentHeight = 0.0f;
-    std::vector<PwText> texts;     // visible text, in draw order
-    std::vector<PwTapRow> tapRows; // visible tappable rows
+    std::vector<PwTabItem> tabs;   // top tab bar (outside scrollable content)
+    std::vector<PwBarItem> bars;   // visible bars inside content
+    std::vector<PwCardItem> cards; // visible cards inside content
+    std::vector<PwRowItem> rows;   // visible rich/action rows inside content
+    std::vector<PwText> texts;     // visible plain text, in draw order
+    std::vector<PwTapRow> tapRows; // visible tappable rows (backward compat)
     std::vector<PwRect> inputs;    // one per input shown, by input index
     std::vector<PwRect> buttons;   // one per button shown, by button index
 };
@@ -51,6 +108,10 @@ constexpr float kPwLineHeight = 16.0f;
 constexpr float kPwScrollStep = 48.0f;
 constexpr int kPwMaxButtons = 12;
 constexpr int kPwMaxInputs = 6;
+constexpr int kPwMaxTabs = 8;
+constexpr int kPwMaxBars = 6;
+constexpr int kPwMaxCards = 24;
+constexpr int kPwMaxCardColumns = 6;
 
 /** Greedy word wrap to [maxWidth]; a word wider than the line is broken by characters. Empty text gives one empty line. */
 std::vector<std::string> wrapText(const std::string& text, float maxWidth, const TextMeasure& measure);

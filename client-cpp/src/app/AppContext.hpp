@@ -791,7 +791,7 @@ struct AppContext {
     void tickRenderModalsA(TickFrame& tf);
     void tickRenderModalsB(TickFrame& tf);
     void tickRenderTradeStall(TickFrame& tf);
-    void tickRenderPluginGate(TickFrame& tf);
+    void tickRenderPluginGate(TickFrame& tf); void tickRenderPluginRich(TickFrame& tf);
     void tickRenderBars(TickFrame& tf);
     void tickRenderTouchUi(TickFrame& tf);
     void tickRenderOverlays(TickFrame& tf);

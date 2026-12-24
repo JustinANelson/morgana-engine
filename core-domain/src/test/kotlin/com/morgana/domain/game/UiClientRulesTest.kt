@@ -76,4 +76,11 @@ class UiClientRulesTest {
             pointers(UiProfile(desktop = UiDesktop(wallpaper = "red", labels = mapOf("inbox" to "I"), replies = listOf(UiMailReply("A", "t", "Reply")))))
         )
     }
+
+    @Test
+    fun `sceneMode defaults to world and validates allowed values`() {
+        assertEquals(UiSceneMode.WORLD, UiProfile().sceneMode)
+        assertEquals(emptyList<String>(), pointers(UiProfile(sceneMode = UiSceneMode.UI_ONLY)))
+        assertEquals(listOf("/ui/sceneMode"), pointers(UiProfile(sceneMode = "invalid")))
+    }
 }

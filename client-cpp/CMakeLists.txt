@@ -189,6 +189,7 @@ set(MORGANA_CLIENT_SOURCES
     src/app/AppRenderModalsB.cpp
     src/app/AppRenderOverlays.cpp
     src/app/AppRenderPluginGate.cpp
+    src/app/AppRenderPluginRich.cpp
     src/app/AppRenderShop.cpp
     src/app/AppRenderShopBag.cpp
     src/app/AppRenderTouchUi.cpp

@@ -379,10 +379,49 @@ struct MailMessage {
     long long sentAtTick = 0;
 };
 
+struct PluginWindowTab {
+    std::string id;
+    std::string label;
+    bool active = false;
+};
+
+struct PluginWindowBar {
+    std::string label;
+    int value = 0;
+    int max = 100;
+    std::string color;
+    std::string text;
+};
+
+struct PluginWindowCard {
+    std::string id;
+    std::string title;
+    std::string subtitle;
+    std::string badge;
+    std::string badgeColor;
+    int iconId = 0;
+    int spriteId = 0;
+    int barValue = -1;
+    int barMax = 0;
+    std::string barColor;
+    std::string color;
+    std::string action;
+    bool selected = false;
+    bool enabled = true;
+};
+
 struct PluginWindowRow {
     std::string label;
     std::string value;
     std::string action; // non-empty: the row can be tapped, sending a PluginAction with this as its button id
+    int iconId = 0;
+    int spriteId = 0;
+    int barValue = -1;
+    int barMax = 0;
+    std::string barColor;
+    std::string badge;
+    std::string badgeColor;
+    std::string color;
 };
 
 struct PluginWindowInput {
@@ -397,6 +436,8 @@ struct PluginWindowButton {
     std::string id;
     std::string label;
     bool enabled = true;
+    std::string color;
+    int iconId = 0;
 };
 
 struct PluginWindowDto {
@@ -406,6 +447,12 @@ struct PluginWindowDto {
     std::vector<PluginWindowRow> rows;
     std::vector<PluginWindowButton> buttons;
     std::vector<PluginWindowInput> inputs;
+    std::string layout = "modal";
+    bool closable = true;
+    std::vector<PluginWindowTab> tabs;
+    std::vector<PluginWindowBar> bars;
+    std::vector<PluginWindowCard> cards;
+    int cardColumns = 0;
 };
 
 // The server may send binary CBOR frames (the same tree as the JSON, "cbor_frames") to a client that asks for them. Asked for

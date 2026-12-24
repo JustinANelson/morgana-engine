@@ -521,7 +521,20 @@ void testWorldStateAndGameplayPackets() {
     assert(ws.activePluginWindow.has_value() && ws.pluginInputValues.at("qty") == "5");
     assert(ws.activePluginWindow->rows.size() == 2 && ws.activePluginWindow->rows[0].action.empty() && ws.activePluginWindow->rows[1].action == "open:1");
     assert(ws.pluginWindowSerial == 1);
-    ws.apply(protocol::decodeServerJson(R"({"pkt": "s_plugin_window_close", "windowId": "demo:win"})"), 2315);
+    ws.apply(protocol::decodeServerJson(R"({
+        "pkt": "s_plugin_window",
+        "window": {
+            "id": "demo:rich", "title": "Rich", "layout": "wide", "closable": false, "cardColumns": 3,
+            "tabs": [{"id": "t1", "label": "One", "active": true}],
+            "bars": [{"label": "HP", "value": 4, "max": 10, "color": "#ef4444", "text": "4/10"}],
+            "cards": [{"id": "c1", "title": "Alpha", "subtitle": "Sub", "badge": "S", "badgeColor": "#facc15", "iconId": 5, "spriteId": 2, "barValue": 3, "barMax": 5, "barColor": "#22c55e", "color": "#38bdf8", "action": "pick:c1", "selected": true, "enabled": true}],
+            "buttons": [{"id": "go", "label": "Go", "enabled": true, "color": "#22c55e", "iconId": 9}]
+        }
+    })"), 2312);
+    assert(ws.activePluginWindow->layout == "wide" && !ws.activePluginWindow->closable && ws.activePluginWindow->cardColumns == 3);
+    assert(ws.activePluginWindow->tabs.size() == 1 && ws.activePluginWindow->bars.size() == 1 && ws.activePluginWindow->cards.size() == 1);
+    assert(ws.activePluginWindow->cards[0].action == "pick:c1" && ws.activePluginWindow->buttons[0].iconId == 9);
+    ws.apply(protocol::decodeServerJson(R"({"pkt": "s_plugin_window_close", "windowId": "demo:rich"})"), 2315);
     assert(!ws.activePluginWindow.has_value());
 
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_show_picture", "pictureId": "crest", "title": "Crest", "durationTicks": 20})"), 2320);
