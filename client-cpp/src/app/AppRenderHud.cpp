@@ -381,7 +381,18 @@ void AppContext::tickRenderHud(TickFrame& tf) {
 
             // Top-center RPG Toasts & New-Player Tips (with loot toasts anchored below top-left unit frame)
             if (!worldState.toasts.empty() && !game.hud.hides("toasts")) {
+                const bool portraitTouch = touchControlsVisible && portraitTouchLayout(sw, sh);
                 float ty = !worldState.partyRows().empty() ? std::max(72.0f, 18.0f + unitFrameH + 8.0f) : (touchControlsVisible ? 12.0f : 18.0f);
+                if (!touchControlsVisible) {
+                    ty = std::max(ty, 44.0f);
+                } else if (portraitTouch) {
+                    ty = std::max(ty, hudTop + 152.0f);
+                }
+                const float maxToastW = !touchControlsVisible
+                    ? std::clamp(static_cast<float>(sw) - 580.0f, 260.0f, 560.0f)
+                    : (portraitTouch
+                        ? std::max(140.0f, static_cast<float>(sw) - 24.0f)
+                        : std::clamp(static_cast<float>(sw) - 410.0f, 200.0f, 440.0f));
                 float lootY = std::max(96.0f, 18.0f + unitFrameH + 8.0f);
                 // Only push toasts down below panels that actually overlap the horizontal band where the toast draws.
                 for (const auto& pl : customHudLayout) {
@@ -402,7 +413,7 @@ void AppContext::tickRenderHud(TickFrame& tf) {
                     const float textW = (gUiFont && gUiFont->isLoaded())
                         ? gUiFont->measureWidth(msg, 1.0f)
                         : (measureUiText(msg));
-                    const float tw = std::clamp(textW + 26.0f, 120.0f, std::max(140.0f, static_cast<float>(sw) - 40.0f));
+                    const float tw = std::clamp(textW + 26.0f, 120.0f, maxToastW);
                     const float remSec = std::max(0.0f, t.durationSec - t.ageSec);
                     const float tAlpha = (remSec < 0.6f) ? std::clamp(remSec / 0.6f, 0.0f, 1.0f) : 1.0f;
                     if (t.kind == "loot") {

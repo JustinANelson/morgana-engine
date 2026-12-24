@@ -14,7 +14,7 @@ void AppContext::tickRenderPluginGate(TickFrame& tf) {
                 const auto& G = gateLayout;
                 drawPanel(renderer, G.win, 6, 18, 36, 242);
                 SDL_SetRenderDrawColor(renderer, 56, 214, 248, 255);
-                drawScaledDebugText(renderer, G.win.x + 16.0f, G.win.y + 14.0f, 1.05f, trf("CHAOS GATE // {pw}", {{"pw", pw.title}}));
+                drawScaledDebugText(renderer, G.win.x + 16.0f, G.win.y + 14.0f, 1.05f, pw.title);
                 drawPanel(renderer, G.close, 56, 28, 38, 240);
                 SDL_SetRenderDrawColor(renderer, 255, 215, 215, 255);
                 drawScaledDebugText(renderer, G.close.x + 16.0f, G.close.y + 11.0f, 1.0f, tr("Close"));
@@ -288,7 +288,7 @@ void AppContext::tickRenderPluginGate(TickFrame& tf) {
                         SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
                         SDL_RenderRect(renderer, &bR);
                     }
-                    std::string label = isOpen ? tr("Gate In") : btn.label;
+                    std::string label = btn.label.empty() ? tr("Open") : btn.label;
                     if (gamepadActive && gateFocusIdx == focusedPluginButton) {
                         SDL_SetRenderDrawColor(renderer, 250, 212, 102, 255);
                         SDL_RenderRect(renderer, &bR);

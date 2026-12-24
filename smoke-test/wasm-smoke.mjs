@@ -26,6 +26,7 @@ function resolveWebDir() {
   const candidates = explicit
     ? [path.resolve(root, explicit)]
     : [
+        path.join(root, 'client-cpp', 'dist', 'itch'),
         path.join(root, 'client-cpp', 'dist-itch'),
         path.join(root, 'client-cpp', 'build-web'),
       ];
@@ -146,8 +147,10 @@ async function main() {
 
   try {
     serverProc = spawn(
-      serverBin,
-      ['--game', path.resolve(root, gameArg), '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--dev-login'],
+      isWindows ? 'cmd.exe' : serverBin,
+      isWindows
+        ? ['/c', serverBin, '--game', path.resolve(root, gameArg), '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--dev-login']
+        : ['--game', path.resolve(root, gameArg), '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--dev-login'],
       { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: !isWindows }
     );
     await waitForPort(adminPort, 60_000, 'server-app admin');

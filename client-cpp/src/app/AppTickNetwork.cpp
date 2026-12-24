@@ -486,7 +486,7 @@ void AppContext::tickNetwork(TickFrame& tf) {
                 EM_ASM({ window.__morganaSetUiModalOpen?.($0 !== 0); }, uiFlag);
             }
         }
-        if (screen == ClientScreen::IN_WORLD && touchControlsVisible && nowMs - lastSkillSyncMs >= 150) {
+        if (screen == ClientScreen::IN_WORLD && nowMs - lastSkillSyncMs >= 150) {
             lastSkillSyncMs = nowMs;
             int atkIcon = 0, atkCd = 0;
             std::ostringstream skSs;

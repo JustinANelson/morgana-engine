@@ -55,6 +55,14 @@ EMSCRIPTEN_KEEPALIVE void morgana_hud_button(int index) {
     gApp->runHudButton(index);
 }
 
+/** The VFS path of an icon from the connected game (or empty if missing). */
+EMSCRIPTEN_KEEPALIVE const char* morgana_icon_path(int iconId) {
+    static std::string buf;
+    if (!gApp || iconId <= 0) { buf.clear(); return buf.c_str(); }
+    buf = gApp->library.resolve("icons/" + std::to_string(iconId) + ".png");
+    return buf.c_str();
+}
+
 /** The web shell's joystick area asks first: 1 when (x, y), in CSS pixels of the canvas, hit a game HUD button. */
 EMSCRIPTEN_KEEPALIVE int morgana_hud_tap(float x, float y) {
     if (!gApp) return 0;

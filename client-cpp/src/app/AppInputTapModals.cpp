@@ -461,23 +461,30 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                 constexpr float btnW = 54.0f;
                 constexpr float btnH = 26.0f;
                 constexpr float btnGap = 5.0f;
-                const float barStartX = static_cast<float>(sw) - 12.0f - safePadX - (7.0f * btnW + 6.0f * btnGap);
-                const float barY = 10.0f + safePadY;
+                int visIndices[7];
+                int visCount = 0;
                 for (int bi = 0; bi < 7; ++bi) {
-                    if (!menuEntryShown(kDockEntries[bi])) continue;
-                    const SDL_FRect bRect{barStartX + static_cast<float>(bi) * (btnW + btnGap), barY, btnW, btnH};
-                    if (pointInRect(mx, my, bRect)) {
-                        switch (bi) {
-                            case 0: toggleInventory(); break;
-                            case 1: toggleCharacter(); break;
-                            case 2: toggleQuests(); break;
-                            case 3: toggleSkills(); break;
-                            case 4: toggleWorldMap(); break;
-                            case 5: toggleSocial(); break;
-                            case 6: toggleSettings(); break;
-                            default: break;
+                    if (menuEntryShown(kDockEntries[bi])) visIndices[visCount++] = bi;
+                }
+                if (visCount > 0) {
+                    const float barStartX = static_cast<float>(sw) - 12.0f - safePadX - (static_cast<float>(visCount) * btnW + static_cast<float>(visCount - 1) * btnGap);
+                    const float barY = 10.0f + safePadY;
+                    for (int slot = 0; slot < visCount; ++slot) {
+                        const int bi = visIndices[slot];
+                        const SDL_FRect bRect{barStartX + static_cast<float>(slot) * (btnW + btnGap), barY, btnW, btnH};
+                        if (pointInRect(mx, my, bRect)) {
+                            switch (bi) {
+                                case 0: toggleInventory(); break;
+                                case 1: toggleCharacter(); break;
+                                case 2: toggleQuests(); break;
+                                case 3: toggleSkills(); break;
+                                case 4: toggleWorldMap(); break;
+                                case 5: toggleSocial(); break;
+                                case 6: toggleSettings(); break;
+                                default: break;
+                            }
+                            return true;
                         }
-                        return true;
                     }
                 }
             }

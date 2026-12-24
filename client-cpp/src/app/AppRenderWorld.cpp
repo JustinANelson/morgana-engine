@@ -7,6 +7,8 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
         if (tf.nowMs >= it->second.expiresMs) return {};
         return it->second.text;
     };
+    auto& lp = tf.lp; (void)lp;
+    auto& barW = tf.barW; (void)barW;
     auto& nowMs = tf.nowMs; (void)nowMs;
     auto& sw = tf.sw; (void)sw;
     auto& sh = tf.sh; (void)sh;
@@ -451,7 +453,7 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             }
 
             // Top-left RPG Unit Frame (Player Portrait, Name, Level, Vitals, XP, Currency, Stat Pts)
-            const auto* lp = worldState.localPlayer();
+            lp = worldState.localPlayer();
             if (lp && !lp->paperdollLayers.empty() && !worldState.localCharacterId.empty()) {
                 cachedCharLayers[worldState.localCharacterId] = lp->paperdollLayers;
 #ifdef __EMSCRIPTEN__
@@ -491,7 +493,7 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             unitFrameH = statusHidden ? 0.0f : (phoneStrip ? kPhoneStripH : (showFooter ? 104.0f : 87.0f));
 
             barX = 16.0f + 52.0f + 10.0f; // right of the 52 px portrait at x 16
-            const float barW = 10.0f + frameW - 8.0f - barX;
+            barW = 10.0f + frameW - 8.0f - barX;
             questCardRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
             targetFrameRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
             phoneStripHitRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
@@ -584,7 +586,6 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             }
             } // !phoneStrip
 
-            struct VitalView { int cur; int max; Uint8 r; Uint8 g; Uint8 b; float trail; std::string shortName; std::string name; };
             if (game.vitals.empty()) {
                 const Uint8 hpR = colorblindPalette ? 235 : 208;
                 const Uint8 hpG = colorblindPalette ? 138 : 48;

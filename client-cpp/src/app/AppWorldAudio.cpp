@@ -644,6 +644,8 @@ void AppContext::logout() {
     charSyncedOnce = false;
     worldState = state::WorldState{};
     resetSessionUi();
+    clearGameContent();
+    lastSkillSyncJson.clear();
     touchState.resetAll();
     touchDx = 0.0f;
     touchDy = 0.0f;

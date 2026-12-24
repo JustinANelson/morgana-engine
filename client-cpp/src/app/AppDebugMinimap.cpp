@@ -348,6 +348,14 @@ SDL_Texture* AppContext::ensureMinimapFor(const world::MapDefinition& m) {
 }
 
 void AppContext::syncWindowTitle() {
+    if (screen == ClientScreen::LOGIN || (screen == ClientScreen::AUTH_FAILED && !online)) {
+        const std::string title = tr("Morgana Realms");
+        if (title != lastWindowTitle) {
+            SDL_SetWindowTitle(window, title.c_str());
+            lastWindowTitle = title;
+        }
+        return;
+    }
     std::string tag;
     if (screen == ClientScreen::LOGIN) {
         tag = tr("[Connect]");

@@ -7,6 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Morgana Realms</title>
+  <link rel="icon" href="data:," />
   <style>
     :root {
       color-scheme: dark;
@@ -1042,8 +1043,8 @@
       border: 1px solid rgba(248, 113, 113, 0.70);
       color: #ffe4e6;
     }
-    body.skin-terminal #menu-drawer #mute-btn,
-    body.skin-terminal #menu-drawer #touch-toggle {
+    body.has-desktop #menu-drawer #mute-btn,
+    body.has-desktop #menu-drawer #touch-toggle {
       display: none;
     }
     body.skin-terminal #os-desktop .os-dock button.jack-in {
@@ -1355,7 +1356,7 @@
 
         <div class="hint">
           Desktop: WASD / Arrows walk, E use, Ctrl / LMB attack, 1-4 / RMB skills, Tab target, M map, Z zoom.<br />
-          Phone: joystick on the left, actions on the right. The USE button talks, opens, tills, plants and harvests.
+          Phone: joystick on the left, actions on the right. The USE button talks, opens, gathers and interacts.
         </div>
       </div>
     </div>
@@ -1407,6 +1408,8 @@
     const logoutBtn = document.getElementById('logout-btn');
     const skillBtns = [1, 2, 3, 4, 5].map((n) => document.getElementById(`btn-skl-${n}`));
     const iconUrlCache = new Map();
+    let iconRetryTimer = null;
+    let wheelAllowed = false;
     let atkHoldTimer = null;
     let contextAction = 'use';
     let gameMenuKey = '';
@@ -1443,14 +1446,38 @@
       if (!iconId || iconId <= 0 || !wasmMod?.FS) return '';
       if (iconUrlCache.has(iconId)) return iconUrlCache.get(iconId);
       try {
-        const bytes = wasmMod.FS.readFile(`/game/assets/icons/${iconId}.png`);
+        const resolved = wasmMod?.ccall?.('morgana_icon_path', 'string', ['number'], [iconId]) || '';
+        if (!resolved) return '';
+        const bytes = wasmMod.FS.readFile(resolved);
         const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
         iconUrlCache.set(iconId, url);
         return url;
       } catch {
-        iconUrlCache.set(iconId, '');
         return '';
       }
+    }
+
+    function scheduleIconRetry() {
+      if (iconRetryTimer) return;
+      iconRetryTimer = setInterval(() => {
+        const pending = document.querySelectorAll('[data-pending-icon]');
+        if (pending.length === 0) {
+          clearInterval(iconRetryTimer);
+          iconRetryTimer = null;
+          return;
+        }
+        pending.forEach((btn) => {
+          const iconId = Number(btn.dataset.pendingIcon);
+          const url = getIconUrl(iconId);
+          if (!url) return;
+          const img = btn.querySelector('.skill-icon');
+          if (img) {
+            img.src = url;
+            img.style.display = 'block';
+          }
+          delete btn.dataset.pendingIcon;
+        });
+      }, 500);
     }
 
     function applyButtonVisual(btn, iconId, labelText, cdSec, reqLv) {
@@ -1459,6 +1486,12 @@
       const lbl = btn.querySelector('.skill-lbl');
       const cd = btn.querySelector('.skill-cd');
       const url = getIconUrl(iconId);
+      if (iconId > 0 && !url) {
+        btn.dataset.pendingIcon = String(iconId);
+        scheduleIconRetry();
+      } else {
+        delete btn.dataset.pendingIcon;
+      }
       if (img) {
         if (url) {
           img.src = url;
@@ -1566,17 +1599,28 @@
       other.textContent = 'Other server...';
       serverPick.appendChild(other);
       const fromUrl = params.get('connect');
+      if (params.get('tls') === '1') tlsInput.checked = true;
+      if (params.get('tls') === '0') tlsInput.checked = false;
       if (fromUrl) {
         const i = servers.findIndex((s) => s.host === fromUrl);
         serverPick.value = i >= 0 ? String(i) : OTHER;
-        if (i >= 0) chooseServer(serverPick.value, false);
-        else { serverInput.value = fromUrl; launcherTitle.textContent = 'Morgana Realms'; probeServer(); }
+        if (i >= 0) {
+          chooseServer(serverPick.value, false);
+          if (params.get('tls') === '1') { tlsInput.checked = true; probeServer(); }
+          if (params.get('tls') === '0') { tlsInput.checked = false; probeServer(); }
+        } else {
+          serverInput.value = fromUrl;
+          launcherTitle.textContent = 'Morgana Realms';
+          probeServer();
+        }
         return;
       }
       const saved = localStorage.getItem('morgana_server');
       const i = servers.findIndex((s) => s.name === saved);
       serverPick.value = (saved === OTHER || servers.length === 0) ? OTHER : String(Math.max(0, i));
       chooseServer(serverPick.value, false);
+      if (params.get('tls') === '1') { tlsInput.checked = true; probeServer(); }
+      if (params.get('tls') === '0') { tlsInput.checked = false; probeServer(); }
     }
     serverPick.addEventListener('change', () => chooseServer(serverPick.value, true));
     serverInput.addEventListener('change', () => {
@@ -1677,6 +1721,7 @@
       gameUi = next || {};
       const hide = gameUi.hide || [];
       document.body.classList.toggle('skin-terminal', gameUi.skin === 'terminal');
+      document.body.classList.toggle('has-desktop', !!gameUi.desktop);
       if (gameUi.name) document.title = gameUi.name;
       for (const [id, [el, word]] of Object.entries(menuWords)) {
         const target = document.getElementById(el);
@@ -1693,7 +1738,17 @@
       document.getElementById('desktop-btn').style.display = gameUi.desktop ? '' : 'none';
       if (otherGame) {
         prevUnreadMail = -1;
+        wheelAllowed = false;
         if (mailToastEl) mailToastEl.style.display = 'none';
+        for (const u of iconUrlCache.values()) {
+          if (u) URL.revokeObjectURL(u);
+        }
+        iconUrlCache.clear();
+        if (iconRetryTimer) {
+          clearInterval(iconRetryTimer);
+          iconRetryTimer = null;
+        }
+        document.querySelectorAll('[data-pending-icon]').forEach((el) => delete el.dataset.pendingIcon);
       }
       window.__morganaDesktopChanged?.(otherGame);
     }
@@ -1815,6 +1870,7 @@
             btnPot2.style.display = 'none';
           }
         }
+        wheelAllowed = !!data.wheel;
         if (btnCmd) {
           btnCmd.style.display = data.wheel ? 'flex' : 'none';
           const kh = btnCmd.querySelector('.key-hint');
@@ -2122,7 +2178,7 @@
       const tag = (document.activeElement?.tagName || '').toUpperCase();
       if (tag === 'INPUT' || tag === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey || !gameUi.wheel || !inWorld || uiModalOpen) return;
       const pick = Number(e.key);
-      if (gameUi.wheel.key && e.code === 'Key' + gameUi.wheel.key && btnCmd?.style.display !== 'none') {
+      if (gameUi.wheel.key && e.code === 'Key' + gameUi.wheel.key && wheelAllowed) {
         toggleCmdWheel();
       } else if (cmdWheel?.classList.contains('open') && pick >= 1 && pick <= gameUi.wheel.commands.length) {
         runWheel(pick - 1);

@@ -308,45 +308,52 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                 constexpr float btnW = 54.0f;
                 constexpr float btnH = 26.0f;
                 constexpr float btnGap = 5.0f;
-                const float barStartX = static_cast<float>(sw) - 12.0f - safePadX - (7.0f * btnW + 6.0f * btnGap);
-                const float barY = 10.0f + safePadY;
-                const std::string labels[7] = {tr("Bag"), tr("Char"), tr("Quests"), tr("Skills"), tr("Map"), tr("Social"), tr("Opts")};
-                const bool activeFlags[7] = {inventoryOpen, characterOpen, questsOpen, skillsOpen, worldMapOpen, socialOpen, settingsOpen};
+                int visIndices[7];
+                int visCount = 0;
                 for (int bi = 0; bi < 7; ++bi) {
-                    if (!menuEntryShown(kDockEntries[bi])) continue;
-                    const SDL_FRect bRect{barStartX + static_cast<float>(bi) * (btnW + btnGap), barY, btnW, btnH};
-                    const bool isAct = activeFlags[bi];
-                    render::ui::drawFantasyPanel(
-                        renderer, bRect,
-                        isAct ? 44 : 18, isAct ? 72 : 24, isAct ? 118 : 38,
-                        isAct ? 240 : 215, false
-                    );
-                    SDL_SetRenderDrawColor(renderer, isAct ? 255 : 226, isAct ? 228 : 236, isAct ? 140 : 250, 255);
-                    const float lblW = (gUiFont && gUiFont->isLoaded())
-                        ? gUiFont->measureWidth(labels[bi], 1.0f)
-                        : static_cast<float>(std::string(labels[bi]).size()) * 8.0f;
-                    drawScaledDebugText(renderer, bRect.x + (btnW - lblW) * 0.5f, bRect.y + 7.0f, 1.0f, labels[bi]);
-                    if (bi == 1 && worldState.unspentStatPoints > 0) {
-                        SDL_SetRenderDrawColor(renderer, 110, 245, 145, 255);
-                        SDL_FRect pip{bRect.x + btnW - 7.0f, bRect.y + 3.0f, 4.0f, 4.0f};
-                        SDL_RenderFillRect(renderer, &pip);
-                    }
-                    if (pointInRect(lastMouseX, lastMouseY, bRect)) {
-                        static const char* kMenuTitles[7] = {N_("Bag [I]"), N_("Character [C]"), N_("Quests [J]"), N_("Skills [K]"), N_("World Map [M]"), N_("Social [O]"), N_("Settings [Esc]")};
-                        static const char* kMenuTips[7] = {
-                            N_("View items, consumables, mods, and equipment."),
-                            N_("Inspect attributes, allocate stat points, and view equipped gear."),
-                            N_("Track active contracts and objectives."),
-                            N_("Inspect class skills and weapon arts."),
-                            N_("View the world map overview."),
-                            N_("View party roster, friends, and guild."),
-                            N_("Camera, CRT scanlines, audio, and display options.")
-                        };
-                        hoverTip.active = true;
-                        hoverTip.title = tr(kMenuTitles[bi]);
-                        hoverTip.subtitle = isAct ? tr("Open") : tr("Click to open");
-                        hoverTip.lines.clear();
-                        tf_wrapTipLines(tf, tr(kMenuTips[bi]), hoverTip.lines, 210, 224, 245);
+                    if (menuEntryShown(kDockEntries[bi])) visIndices[visCount++] = bi;
+                }
+                if (visCount > 0) {
+                    const float barStartX = static_cast<float>(sw) - 12.0f - safePadX - (static_cast<float>(visCount) * btnW + static_cast<float>(visCount - 1) * btnGap);
+                    const float barY = 10.0f + safePadY;
+                    const std::string labels[7] = {tr("Bag"), tr("Char"), tr("Quests"), tr("Skills"), tr("Map"), tr("Social"), tr("Opts")};
+                    const bool activeFlags[7] = {inventoryOpen, characterOpen, questsOpen, skillsOpen, worldMapOpen, socialOpen, settingsOpen};
+                    for (int slot = 0; slot < visCount; ++slot) {
+                        const int bi = visIndices[slot];
+                        const SDL_FRect bRect{barStartX + static_cast<float>(slot) * (btnW + btnGap), barY, btnW, btnH};
+                        const bool isAct = activeFlags[bi];
+                        render::ui::drawFantasyPanel(
+                            renderer, bRect,
+                            isAct ? 44 : 18, isAct ? 72 : 24, isAct ? 118 : 38,
+                            isAct ? 240 : 215, false
+                        );
+                        SDL_SetRenderDrawColor(renderer, isAct ? 255 : 226, isAct ? 228 : 236, isAct ? 140 : 250, 255);
+                        const float lblW = (gUiFont && gUiFont->isLoaded())
+                            ? gUiFont->measureWidth(labels[bi], 1.0f)
+                            : static_cast<float>(std::string(labels[bi]).size()) * 8.0f;
+                        drawScaledDebugText(renderer, bRect.x + (btnW - lblW) * 0.5f, bRect.y + 7.0f, 1.0f, labels[bi]);
+                        if (bi == 1 && worldState.unspentStatPoints > 0) {
+                            SDL_SetRenderDrawColor(renderer, 110, 245, 145, 255);
+                            SDL_FRect pip{bRect.x + btnW - 7.0f, bRect.y + 3.0f, 4.0f, 4.0f};
+                            SDL_RenderFillRect(renderer, &pip);
+                        }
+                        if (pointInRect(lastMouseX, lastMouseY, bRect)) {
+                            static const char* kMenuTitles[7] = {N_("Bag [I]"), N_("Character [P]"), N_("Quests [J]"), N_("Skills [U]"), N_("World Map [M]"), N_("Social [L]"), N_("Settings [O]")};
+                            static const char* kMenuTips[7] = {
+                                N_("View items, consumables, and equipment."),
+                                N_("Inspect attributes, allocate stat points, and view equipped gear."),
+                                N_("Track active quests and objectives."),
+                                N_("Inspect class skills and weapon arts."),
+                                N_("View the world map overview."),
+                                N_("View party roster, friends, and guild."),
+                                N_("Camera, CRT scanlines, audio, and display options.")
+                            };
+                            hoverTip.active = true;
+                            hoverTip.title = tr(kMenuTitles[bi]);
+                            hoverTip.subtitle = isAct ? tr("Open") : tr("Click to open");
+                            hoverTip.lines.clear();
+                            tf_wrapTipLines(tf, tr(kMenuTips[bi]), hoverTip.lines, 210, 224, 245);
+                        }
                     }
                 }
             }
