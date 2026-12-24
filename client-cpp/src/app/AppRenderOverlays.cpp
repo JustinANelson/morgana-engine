@@ -123,8 +123,8 @@ void AppContext::tickRenderOverlays(TickFrame& tf) {
                             atkCd = static_cast<int>((cdIt->second - nowMs + 999) / 1000);
                         }
                     }
-                    if (isTerm) drawTouchCircleBtn(touchLayout.atk, 72, 20, 32, 245, 158, 11, atkIcon, "ATK", atkCd, 0, false, -1, false, touchState.atkHeld, combatOpacity, combatRadius);
-                    else drawTouchCircleBtn(touchLayout.atk, 168, 42, 48, 212, 166, 86, atkIcon, "ATK", atkCd, 0, false, -1, false, touchState.atkHeld, combatOpacity, combatRadius);
+                    if (isTerm) drawTouchCircleBtn(touchLayout.atk, 72, 20, 32, 245, 158, 11, atkIcon, game.ui.buttonLabel("attack", "ATK"), atkCd, 0, false, -1, false, touchState.atkHeld, combatOpacity, combatRadius);
+                    else drawTouchCircleBtn(touchLayout.atk, 168, 42, 48, 212, 166, 86, atkIcon, game.ui.buttonLabel("attack", "ATK"), atkCd, 0, false, -1, false, touchState.atkHeld, combatOpacity, combatRadius);
                 }
 
                 // Skill buttons 1..4 + Dash (5)
@@ -132,7 +132,7 @@ void AppContext::tickRenderOverlays(TickFrame& tf) {
                     const auto& c = touchLayout.skills[static_cast<std::size_t>(s)];
                     if (!c.visible) continue;
                     const int sid = touchBarSlots[static_cast<std::size_t>(s)].skillId;
-                    std::string lbl = (sid <= 0) ? "LOCK" : ((s == 4) ? tr("Dash") : (s == 3 && !touchBarSlots[3].gear ? "ULT" : touchBarSlots[static_cast<std::size_t>(s)].token));
+                    std::string lbl = (sid <= 0) ? game.ui.buttonLabel("locked", "LOCK") : ((s == 4) ? game.ui.buttonLabel("dash", tr("Dash")) : (s == 3 && !touchBarSlots[3].gear ? game.ui.buttonLabel("ultimate", "ULT") : touchBarSlots[static_cast<std::size_t>(s)].token));
                     int iconId = 0, reqLv = 0, cdSec = 0;
                     float cdFrac = 0.0f;
                     bool lowCost = (sid <= 0);
@@ -166,32 +166,23 @@ void AppContext::tickRenderOverlays(TickFrame& tf) {
                     }
                 }
 
-                // Sparring zone indicator when stepping inside a Safe Zone training yard
-                if (inSafeZoneSparring() && touchLayout.atk.visible) {
-                    const float sx = touchLayout.atk.cx - 58.0f;
-                    const float sy = touchLayout.atk.cy - touchLayout.atk.r - 30.0f;
-                    render::ui::drawToastPill(renderer, SDL_FRect{sx, sy, 116.0f, 20.0f}, 251, 191, 36, 0.92f);
-                    SDL_SetRenderDrawColor(renderer, 253, 224, 71, 255);
-                    drawScaledDebugText(renderer, sx + 10.0f, sy + 5.0f, 0.85f, tr("SPARRING ZONE"));
-                }
-
                 // Context button (TALK / SHOP / LOOT / USE / TGT)
                 if (touchLayout.context.visible) {
                     Uint8 fr = 32, fg = 98, fb = 64, rr = 138, rg = 230, rb = 176;
-                    std::string lbl = "USE";
+                    std::string lbl = game.ui.buttonLabel("use", "USE");
                     bool cross = false, glow = false;
                     if (touchCtx == "tgt") {
-                        lbl = "TGT"; cross = true; glow = !selectedTargetId.empty();
+                        lbl = game.ui.buttonLabel("target", "TGT"); cross = true; glow = !selectedTargetId.empty();
                         fr = 126; fg = 82; fb = 24;
                         rr = glow ? 255 : 240; rg = glow ? 106 : 192; rb = glow ? 90 : 96;
                     } else if (touchCtx == "talk") {
-                        lbl = "TALK"; fr = 14; fg = 92; fb = 114; rr = 103; rg = 232; rb = 249;
+                        lbl = game.ui.buttonLabel("talk", "TALK"); fr = 14; fg = 92; fb = 114; rr = 103; rg = 232; rb = 249;
                     } else if (touchCtx == "open") {
-                        lbl = "OPEN"; fr = 138; fg = 88; fb = 16; rr = 251; rg = 191; rb = 36;
+                        lbl = game.ui.buttonLabel("open", "OPEN"); fr = 138; fg = 88; fb = 16; rr = 251; rg = 191; rb = 36;
                     } else if (touchCtx == "shop") {
-                        lbl = "SHOP"; fr = 122; fg = 88; fb = 18; rr = 250; rg = 204; rb = 21;
+                        lbl = game.ui.buttonLabel("shop", "SHOP"); fr = 122; fg = 88; fb = 18; rr = 250; rg = 204; rb = 21;
                     } else if (touchCtx == "loot") {
-                        lbl = "LOOT"; fr = 24; fg = 110; fb = 64; rr = 74; rg = 222; rb = 128;
+                        lbl = game.ui.buttonLabel("loot", "LOOT"); fr = 24; fg = 110; fb = 64; rr = 74; rg = 222; rb = 128;
                     }
                     drawTouchCircleBtn(touchLayout.context, fr, fg, fb, rr, rg, rb, 0, lbl, 0, 0, false, -1, cross, glow);
                 }
@@ -212,32 +203,27 @@ void AppContext::tickRenderOverlays(TickFrame& tf) {
                     }
                 }
                 if (touchLayout.cmdToggle.visible) {
-                    drawTouchCircleBtn(touchLayout.cmdToggle, 24, 34, 62, 56, 189, 248, 0, "CMD", 0, 0, false, -1, false, touchState.cmdWheelOpen);
+                    drawTouchCircleBtn(touchLayout.cmdToggle, 24, 34, 62, 56, 189, 248, 0, game.ui.commandWheel.label, 0, 0, false, -1, false, touchState.cmdWheelOpen);
                     if (touchState.cmdWheelOpen) {
-                        struct CmdSliceStyle { const char* lbl; Uint8 fr, fg, fb, rr, rg, rb; };
-                        static constexpr CmdSliceStyle kSlices[5] = {
-                            { N_("Heal!"),  16,  58, 34,  74, 222, 128 },
-                            { N_("Atk!"),   68,  20, 24, 248, 113, 113 },
-                            { N_("Rev!"),   14,  48, 68,  56, 189, 248 },
-                            { N_("Hold!"),  66,  48, 12, 250, 204,  21 },
-                            { N_("Esc!"),   38,  44, 58, 148, 163, 184 },
-                        };
-                        for (int i = 0; i < 5; ++i) {
-                            const auto& sc = touchLayout.cmdSlices[static_cast<std::size_t>(i)];
+                        const auto& cmds = game.ui.commandWheel.commands;
+                        for (std::size_t i = 0; i < cmds.size() && i < touchLayout.cmdSlices.size(); ++i) {
+                            const auto& sc = touchLayout.cmdSlices[i];
                             if (!sc.visible) continue;
-                            const auto& st = kSlices[i];
-                            drawTouchCircleBtn(sc, st.fr, st.fg, st.fb, st.rr, st.rg, st.rb, 0, tr(st.lbl), 0, 0, false, -1, false, false);
+                            unsigned char r = 148, g = 163, b = 184, a = 255;
+                            ui::parseColor(cmds[i].color, r, g, b, a);
+                            drawTouchCircleBtn(sc, static_cast<Uint8>(r / 4), static_cast<Uint8>(g / 4), static_cast<Uint8>(b / 4), r, g, b, 0, cmds[i].shortLabel, 0, 0, false, -1, false, false);
                         }
                     }
                 }
 
                 // Top-right Menu button (clean bordered button, optional gold badge for unspent stat points)
-                {
+                if (touchLayout.menuBtn.w > 0.0f) {
+                    const std::string menuWord = game.ui.buttonLabel("menu", tr("Menu"));
                     const SDL_FRect mr{touchLayout.menuBtn.x, touchLayout.menuBtn.y, touchLayout.menuBtn.w, touchLayout.menuBtn.h};
                     render::ui::drawFantasyPanel(renderer, mr, isTerm ? 8 : 18, isTerm ? 18 : 24, isTerm ? 34 : 38, 225, false);
-                    const float mw = measureUiText(tr("Menu"));
+                    const float mw = measureUiText(menuWord);
                     SDL_SetRenderDrawColor(renderer, isTerm ? 230 : 246, isTerm ? 246 : 231, isTerm ? 255 : 193, 255);
-                    drawScaledDebugText(renderer, mr.x + (mr.w - mw) * 0.5f, mr.y + (mr.h - 10.0f) * 0.5f, 1.0f, tr("Menu"));
+                    drawScaledDebugText(renderer, mr.x + (mr.w - mw) * 0.5f, mr.y + (mr.h - 10.0f) * 0.5f, 1.0f, menuWord);
                     if (worldState.unspentStatPoints > 0) {
                         const std::string badge = std::to_string(worldState.unspentStatPoints);
                         render::ui::drawDisc(renderer, mr.x + mr.w - 4.0f, mr.y + 4.0f, 8.0f, 220, 160, 28, 255);
@@ -281,12 +267,11 @@ void AppContext::tickRenderOverlays(TickFrame& tf) {
                 const SDL_FRect gr{gx, gy, gw, gh};
                 drawWindowPanel(renderer, gr, 238);
                 SDL_SetRenderDrawColor(renderer, 255, 155, 140, 255);
-                const std::string gTitle = isTermSkin ? tr("SIGNAL LOST") : "FALLEN";
+                const std::string gTitle = game.ui.ghostTitle.empty() ? tr("FALLEN") : game.ui.ghostTitle;
                 drawScaledDebugText(renderer, gx + (gw - measureUiText(gTitle)) * 0.5f, gy + 10.0f, 1.0f, gTitle);
                 SDL_SetRenderDrawColor(renderer, 200, 224, 242, 255);
-                const std::string gSub = isTermSkin
-                    ? tr("Wait for ally Revive or return to safe zone.")
-                    : tr("Wait for an ally to revive you, or open your bag.");
+                const std::string gSub = game.ui.ghostText.empty()
+                    ? tr("Wait for an ally to revive you, or open your bag.") : game.ui.ghostText;
                 drawScaledDebugText(renderer, gx + (gw - measureUiText(gSub) * 0.9f) * 0.5f, gy + 28.0f, 0.9f, gSub);
                 const auto* escBtn = findEscapeHudButton();
                 std::string btnLbl = escBtn ? escBtn->label : tr("Open Bag");

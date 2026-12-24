@@ -115,7 +115,7 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
             SDL_SetRenderDrawColor(renderer, 212, 174, 96, 210);
             SDL_RenderLine(renderer, panelX + 24.0f, panelY + 46.0f, panelX + panelW - 24.0f, panelY + 46.0f);
             SDL_SetRenderDrawColor(renderer, 235, 240, 250, 255);
-            drawScaledDebugText(renderer, panelX + 24.0f, panelY + 18.0f, 2.0f, trf("{game} - Character Select", {{"game", game.name}}));
+            drawScaledDebugText(renderer, panelX + 24.0f, panelY + 18.0f, 2.0f, game.name.empty() ? tr("Character Select") : trf("{game} - Character Select", {{"game", game.name}}));
             SDL_SetRenderDrawColor(renderer, 155, 175, 205, 255);
             drawScaledDebugText(
                 renderer,

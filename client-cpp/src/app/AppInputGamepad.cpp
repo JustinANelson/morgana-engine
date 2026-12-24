@@ -361,9 +361,7 @@ void AppContext::tickHandleWorldGamepad(TickFrame& tf, Uint8 btn) {
                             break;
                         case 13: colorblindPalette = !colorblindPalette; savePersistedSettings(); break;
                         case 14:
-                            cameraTilt = (cameraTilt + 1) % 3;
-                            cameraTiltChosen = true;
-                            savePersistedSettings();
+                            cycleCameraTilt();
                             break;
                         case 15:
                             crtOverlay = !crtOverlay;

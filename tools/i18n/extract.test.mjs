@@ -56,6 +56,14 @@ test('extractGameStrings pulls metadata, content, maps, and events from temp dir
       name: 'Sample Quest',
       attributes: [{ name: 'Strength', shortName: 'STR' }],
       hud: { buttons: [{ label: 'Bag', tooltip: 'Open bag' }] },
+      ui: {
+        townLabel: 'Haven', buttonLabels: { attack: 'HIT' }, menu: { labels: { items: 'Satchel' } },
+        commandWheel: { label: 'ORD', badges: ['Calm'], commands: [{ label: 'Wait here', short: 'Wait', command: '/wait' }] },
+        desktop: {
+          objectives: ['Find the key'], news: [{ title: 'Headline', body: 'Story' }], replies: [{ sender: 'Bo', topic: 'bo_1', label: 'Answer' }],
+          threads: [{ id: 't1', title: 'Topic', category: 'TALK', posts: [{ author: 'Bo', text: 'Hello all' }] }],
+        },
+      },
     }));
     fs.writeFileSync(path.join(dir, 'data', 'items', '1.json'), JSON.stringify({
       name: 'Iron Sword',
@@ -76,9 +84,11 @@ test('extractGameStrings pulls metadata, content, maps, and events from temp dir
       'Sample Quest', 'Strength', 'STR', 'Bag', 'Open bag',
       'Iron Sword', 'Sturdy blade', 'First Steps', 'Visit the elder',
       'Talk to Elder', 'Town Square', 'Elder', 'Welcome!', 'Thanks',
+      'Haven', 'HIT', 'Satchel', 'ORD', 'Calm', 'Wait here', 'Wait', 'Find the key', 'Headline', 'Story', 'Answer', 'Topic', 'TALK', 'Hello all',
     ]) {
       assert.equal(tpl.strings[expected], '', `missing key: ${expected}`);
     }
+    for (const id of ['/wait', 'bo_1', 't1']) assert.equal(tpl.strings[id], undefined, `not text: ${id}`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

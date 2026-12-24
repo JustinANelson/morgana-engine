@@ -268,10 +268,10 @@ void AppContext::tickRenderHud(TickFrame& tf) {
                 if (game.clock.present && serverTickEstimate.known) {
                     const auto when = game.clock.at(serverTickEstimate.at(nowMs));
                     sub = when.seasonName + " " + std::to_string(when.dayOfSeason) + "  " + when.clockText();
-                } else if (render::ui::skinMode() == render::ui::SkinMode::Terminal) {
-                    sub = onCombatMap() ? tr("COMBAT SECTOR") : tr("SAFE ZONE");
+                } else if (onCombatMap()) {
+                    sub = game.ui.wildsLabel.empty() ? tr("Wilds") : game.ui.wildsLabel;
                 } else {
-                    sub = onCombatMap() ? tr("Wilds") : tr("Town");
+                    sub = game.ui.townLabel.empty() ? tr("Town") : game.ui.townLabel;
                 }
                 const float textW = (gUiFont && gUiFont->isLoaded())
                     ? gUiFont->measureWidth(zoneBannerName, 1.25f)
@@ -311,7 +311,7 @@ void AppContext::tickRenderHud(TickFrame& tf) {
             }
 
             // Target Unit Frame (aligned at top next to Player Unit Frame)
-            if (online && !selectedTargetId.empty()) {
+            if (online && !selectedTargetId.empty() && !game.hud.hides("target_frame")) {
                 std::string tName;
                 int tHp = 0, tMaxHp = 0, tLevel = 0;
                 Uint8 tnR = 255, tnG = 225, tnB = 145; // name colour: the same as over the target's head
@@ -337,7 +337,7 @@ void AppContext::tickRenderHud(TickFrame& tf) {
                     selectedTargetId.clear();
                 }
                 if (!selectedTargetId.empty()) {
-                    const float mmLeft = minimapVisible ? minimapBoxRect(sw, sh).x : static_cast<float>(sw);
+                    const float mmLeft = minimapShown() ? minimapBoxRect(sw, sh).x : static_cast<float>(sw);
                     const bool stackTargetBelow = phoneStrip && (portraitTouchLayout(sw, sh) || (hudLeft + kPhoneStripW + 8.0f + 184.0f > mmLeft - 8.0f));
                     const float tfW = stackTargetBelow ? kPhoneStripW : (phoneStrip ? 184.0f : 196.0f);
                     const float tfH = phoneStrip ? 40.0f : 42.0f;
@@ -380,7 +380,7 @@ void AppContext::tickRenderHud(TickFrame& tf) {
             }
 
             // Top-center RPG Toasts & New-Player Tips (with loot toasts anchored below top-left unit frame)
-            if (!worldState.toasts.empty()) {
+            if (!worldState.toasts.empty() && !game.hud.hides("toasts")) {
                 float ty = !worldState.partyRows().empty() ? std::max(72.0f, 18.0f + unitFrameH + 8.0f) : (touchControlsVisible ? 12.0f : 18.0f);
                 float lootY = std::max(96.0f, 18.0f + unitFrameH + 8.0f);
                 // Only push toasts down below panels that actually overlap the horizontal band where the toast draws.
@@ -394,7 +394,9 @@ void AppContext::tickRenderHud(TickFrame& tf) {
                         }
                     }
                 }
+                const bool tipsHidden = game.hud.hides("tips");
                 for (const auto& t : worldState.toasts) {
+                    if (tipsHidden && t.kind == "TIP") continue;
                     const std::string body = t.kind == "TIP" ? ui::fillTipText(t.text, touchControlsVisible) : t.text;
                     const std::string msg = t.title.empty() ? body : (t.title + ": " + body);
                     const float textW = (gUiFont && gUiFont->isLoaded())
@@ -439,7 +441,7 @@ void AppContext::tickRenderHud(TickFrame& tf) {
             chatDownBtnRect = {0.0f, 0.0f, 0.0f, 0.0f};
             chatCloseBtnRect = {0.0f, 0.0f, 0.0f, 0.0f};
             chatExpandBtnRect = {0.0f, 0.0f, 0.0f, 0.0f};
-            chatAllowed = !onCombatMap();
+            chatAllowed = chatAllowedHere();
             if (!chatAllowed) {
                 chatOpen = false;
                 chatExpanded = false;

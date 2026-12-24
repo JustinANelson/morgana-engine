@@ -116,6 +116,7 @@ add_library(morgana_core STATIC
     src/ui/TipText.cpp
     src/ui/UiTelemetry.cpp
     src/world/MapData.cpp
+    src/world/UiRules.cpp
     src/world/MapSerialize.cpp
     src/world/ContentCatalog.cpp
     src/world/WorldObjectSprites.cpp
@@ -199,6 +200,7 @@ set(MORGANA_CLIENT_SOURCES
     src/app/AppTickHelpersA.cpp
     src/app/AppTickHelpersB.cpp
     src/app/AppTickLayout.cpp
+    src/app/AppGameUi.cpp
     src/app/AppTickNetwork.cpp
     src/app/AppWorldAudio.cpp
     src/main.cpp
@@ -257,7 +259,7 @@ if(EMSCRIPTEN)
         -sINITIAL_MEMORY=67108864
         -sSTACK_SIZE=2097152
         -sFORCE_FILESYSTEM
-        -sEXPORTED_FUNCTIONS=_main,_morgana_set_touch_move,_morgana_set_touch_cam,_morgana_set_touch_visible,_morgana_trigger_attack,_morgana_trigger_interact,_morgana_cycle_target,_morgana_hud_tap,_morgana_hud_button,_morgana_toggle_inventory,_morgana_toggle_character,_morgana_toggle_quests,_morgana_toggle_mute,_morgana_toggle_settings,_morgana_toggle_world_map,_morgana_toggle_social,_morgana_toggle_market,_morgana_trigger_skill,_morgana_toggle_skills,_morgana_assign_skill_slot,_morgana_use_hotbar,_morgana_send_chat,_morgana_set_char_name,_morgana_submit_char_name,_morgana_name_box_closed,_morgana_cycle_zoom,_morgana_toggle_night,_morgana_logout,_morgana_connect,_morgana_play_offline,_morgana_run_command,_morgana_probe,_morgana_is_walkable,_morgana_choose_dialogue,_morgana_plugin_click,_morgana_close_modal,_morgana_desktop_state,_morgana_mail_action,_morgana_toggle_crt,_morgana_setting_action
+        -sEXPORTED_FUNCTIONS=_main,_morgana_set_touch_move,_morgana_set_touch_cam,_morgana_set_touch_visible,_morgana_trigger_attack,_morgana_trigger_interact,_morgana_cycle_target,_morgana_hud_tap,_morgana_hud_button,_morgana_toggle_inventory,_morgana_toggle_character,_morgana_toggle_quests,_morgana_toggle_mute,_morgana_toggle_settings,_morgana_toggle_world_map,_morgana_toggle_social,_morgana_toggle_market,_morgana_trigger_skill,_morgana_toggle_skills,_morgana_assign_skill_slot,_morgana_use_hotbar,_morgana_send_chat,_morgana_set_char_name,_morgana_submit_char_name,_morgana_name_box_closed,_morgana_cycle_zoom,_morgana_toggle_night,_morgana_logout,_morgana_connect,_morgana_play_offline,_morgana_run_command,_morgana_wheel_command,_morgana_probe,_morgana_is_walkable,_morgana_choose_dialogue,_morgana_plugin_click,_morgana_close_modal,_morgana_desktop_state,_morgana_mail_action,_morgana_toggle_crt,_morgana_setting_action
         -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS
         "SHELL:--preload-file \"${MORGANA_GAME_DIR}@/game\""
         "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/engine_assets\""
@@ -279,6 +281,7 @@ elseif(NOT ANDROID AND NOT IOS)
         tests/world_state_tests.cpp
         tests/editor_tests.cpp
         tests/client_misc_tests.cpp
+        tests/ui_rules_tests.cpp
         tests/i18n_tests.cpp
     )
     target_link_libraries(morgana_core_tests PRIVATE morgana_core)

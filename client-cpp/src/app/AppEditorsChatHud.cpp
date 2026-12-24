@@ -335,7 +335,7 @@ ui::HudSourceState AppContext::customHudState() const {
     s.points = worldState.unspentStatPoints;
     if (const auto* lp = worldState.localPlayer()) s.name = lp->name;
     s.map = map.name;
-    s.combat = onCombatMap();
+    s.combat = fightingAllowed();
     s.position = std::to_string(static_cast<int>(std::floor(localTileX + 0.5f))) + ", " +
         std::to_string(static_cast<int>(std::floor(localTileY + 0.5f)));
     for (const auto& [id, v] : worldState.vitals) s.vitals[id] = ui::HudSourceState::Vital{v.cur, v.max};
@@ -409,13 +409,13 @@ void AppContext::runHudAction(const std::string& action, std::uint64_t nowMs) {
         else if (arg == "market") toggleMarket();
         else if (arg == "party" || arg == "guild" || arg == "friends") toggleSocial();
         else if (arg == "spells" || arg == "mastery") toggleSkills();
-        else if (arg == "chat") { if (!onCombatMap()) { chatOpen = true; chatDraft.clear(); } }
+        else if (arg == "chat") { if (chatAllowedHere()) { chatOpen = true; chatDraft.clear(); } }
         else std::cerr << "[hud] action not supported yet: " << action << "\n";
     }
 }
 
 bool AppContext::handleChatTap(float mx, float my) {
-    if (onCombatMap()) return false;
+    if (!chatAllowedHere()) return false;
     if (lastChatBoxRect.w <= 0.0f || lastChatBoxRect.h <= 0.0f) return false;
     auto inR = [&](const SDL_FRect& r) {
         return r.w > 0.0f && r.h > 0.0f && mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;

@@ -203,19 +203,24 @@ EMSCRIPTEN_KEEPALIVE const char* morgana_desktop_state() {
             {"attachment", att}
         });
     }
-    const int story = gApp->worldState.variables.count("story") ? static_cast<int>(gApp->worldState.variables.at("story")) : 0;
+    // The game's desktop (`ui.desktop`) names the variables and items it shows.
+    const nlohmann::json& desk = gApp->game.ui.desktop;
+    auto deskText = [&](const char* key) { return desk.is_object() ? desk.value(key, std::string()) : std::string(); };
+    const auto stageIt = gApp->worldState.variables.find(deskText("stageVariable"));
+    const int stage = stageIt != gApp->worldState.variables.end() ? static_cast<int>(stageIt->second) : 0;
     const int gold = (gApp->currencyItemId > 0) ? gApp->worldState.countItem(gApp->currencyItemId) : 0;
-    int virusCores = 0;
-    for (const auto& [iid, idef] : gApp->contentCatalog.items) {
-        if (idef.name == "Virus Core") {
-            virusCores = gApp->worldState.countItem(iid);
-            break;
+    nlohmann::json counters = nlohmann::json::array();
+    if (desk.is_object() && desk.contains("counters") && desk["counters"].is_array()) {
+        for (const auto& c : desk["counters"]) {
+            const int n = gApp->worldState.countItem(c.value("itemId", 0));
+            if (n > 0) counters.push_back({{"label", c.value("label", "")}, {"count", n}});
         }
     }
+    const std::string replyPrefix = desk.is_object() ? desk.value("replyVariablePrefix", std::string("reply_")) : std::string();
     nlohmann::json replied = nlohmann::json::object();
     for (const auto& [vk, vv] : gApp->worldState.variables) {
-        if (vk.rfind("reply_", 0) == 0 && vv > 0) {
-            replied[vk.substr(6)] = 1;
+        if (!replyPrefix.empty() && vk.rfind(replyPrefix, 0) == 0 && vv > 0) {
+            replied[vk.substr(replyPrefix.size())] = 1;
         }
     }
     const int bgmPct = gApp->audioEngine ? static_cast<int>(std::round(gApp->audioEngine->bgmVolume() * 100.0f)) : 0;
@@ -255,11 +260,11 @@ EMSCRIPTEN_KEEPALIVE const char* morgana_desktop_state() {
     };
     nlohmann::json j = {
         {"unreadMail", unread},
-        {"story", story},
+        {"stage", stage},
         {"level", gApp->worldState.localLevel},
         {"name", lp ? lp->name : gApp->username},
         {"gold", gold},
-        {"virusCores", virusCores},
+        {"counters", counters},
         {"replied", replied},
         {"inTown", gApp->onCombatMap() ? 0 : 1},
         {"crt", gApp->crtOverlay ? 1 : 0},
@@ -325,9 +330,7 @@ EMSCRIPTEN_KEEPALIVE void morgana_setting_action(const char* key, int delta) {
         gApp->colorblindPalette = !gApp->colorblindPalette;
         gApp->savePersistedSettings();
     } else if (k == "cameraTilt") {
-        gApp->cameraTilt = (gApp->cameraTilt + 1) % 3;
-        gApp->cameraTiltChosen = true;
-        gApp->savePersistedSettings();
+        gApp->cycleCameraTilt();
     } else if (k == "crt") {
         gApp->crtOverlay = !gApp->crtOverlay;
         gApp->savePersistedSettings();
@@ -353,6 +356,10 @@ EMSCRIPTEN_KEEPALIVE void morgana_setting_action(const char* key, int delta) {
     } else if (k == "language") {
         gApp->cycleLanguage();
     }
+}
+
+EMSCRIPTEN_KEEPALIVE void morgana_wheel_command(int index) {
+    if (gApp) gApp->sendWheelCommand(index);
 }
 
 EMSCRIPTEN_KEEPALIVE void morgana_run_command(const char* cmd) {
@@ -503,6 +510,11 @@ EMSCRIPTEN_KEEPALIVE const char* morgana_probe() {
         {"mapWidth", gApp->map.width},
         {"mapHeight", gApp->map.height},
         {"inCombatMap", gApp->onCombatMap()},
+        {"game", gApp->game.id},
+        {"fighting", gApp->fightingAllowed()},
+        {"chat", gApp->chatAllowedHere()},
+        {"cameraTilt", gApp->cameraTilt},
+        {"zoom", gApp->zoomSetting},
         {"daylight", gApp->sceneDaylight(SDL_GetTicks())},
         {"clock", gApp->game.clock.present ? gApp->game.clock.at(gApp->serverTickEstimate.at(SDL_GetTicks())).clockText() : std::string()},
         {"player", playerObj},
@@ -545,7 +557,7 @@ EMSCRIPTEN_KEEPALIVE void morgana_close_modal() {
 
 } // extern "C"
 
-static void emscriptenTick(void* arg) {
+void emscriptenTick(void* arg) {
     auto* ctx = static_cast<AppContext*>(arg);
     if (!ctx) return;
     try {

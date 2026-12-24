@@ -302,7 +302,7 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
             }
 
             // Native SDL3 Top-Right Desktop/Console Menu Bar
-            if (!touchControlsVisible) {
+            if (!touchControlsVisible && !game.hud.hides("menu_dock")) {
                 const float safePadX = tvSafeArea ? static_cast<float>(sw) * 0.045f : 0.0f;
                 const float safePadY = tvSafeArea ? static_cast<float>(sh) * 0.045f : 0.0f;
                 constexpr float btnW = 54.0f;
@@ -313,7 +313,7 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                 const std::string labels[7] = {tr("Bag"), tr("Char"), tr("Quests"), tr("Skills"), tr("Map"), tr("Social"), tr("Opts")};
                 const bool activeFlags[7] = {inventoryOpen, characterOpen, questsOpen, skillsOpen, worldMapOpen, socialOpen, settingsOpen};
                 for (int bi = 0; bi < 7; ++bi) {
-                    if (bi == 4 && worldState.worldMapOverview.empty()) continue;
+                    if (!menuEntryShown(kDockEntries[bi])) continue;
                     const SDL_FRect bRect{barStartX + static_cast<float>(bi) * (btnW + btnGap), barY, btnW, btnH};
                     const bool isAct = activeFlags[bi];
                     render::ui::drawFantasyPanel(

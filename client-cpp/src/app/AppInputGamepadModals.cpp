@@ -211,16 +211,13 @@ void AppContext::tickHandleWorldGamepadRest(TickFrame& tf, Uint8 btn) {
             } else if (quickChatOpen) {
                 if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER ||
                     btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT || btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
-                    quickChatTab = 1 - quickChatTab;
+                    quickChatTab = game.ui.menuShows("commands") ? 1 - quickChatTab : 1;
                 } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP) {
                     quickChatIdx = (quickChatIdx + 5) % 6;
                 } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
                     quickChatIdx = (quickChatIdx + 1) % 6;
                 } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) {
-                    const int qi = std::clamp(quickChatIdx, 0, 5);
-                    if (quickChatTab == 0) sendChatMessage(kPartyCmdTexts[qi]);
-                    else sendChatMessage(tr(kQuickChatPresets[qi]));
-                    quickChatOpen = false;
+                    sendQuickChatRow(quickChatIdx);
                 } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
                     quickChatOpen = false;
                 }

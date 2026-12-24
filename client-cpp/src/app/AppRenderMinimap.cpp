@@ -13,7 +13,7 @@ void AppContext::tickRenderMinimap(TickFrame& tf) {
     auto& hudTop = tf.hudTop; (void)hudTop;
 
             // Top-right Seamless Player-Centered Minimap
-            if (minimapVisible && !inventoryOpen && map.width > 0 && map.height > 0) {
+            if (minimapShown() && !inventoryOpen && map.width > 0 && map.height > 0) {
                 if (SDL_Texture* activeMm = ensureMinimapFor(map)) {
                     const SDL_FRect mmBox = minimapBoxRect(sw, sh);
                     const float mmSize = mmBox.w - 8.0f;
@@ -71,12 +71,13 @@ void AppContext::tickRenderMinimap(TickFrame& tf) {
                         }
                     }
 
-                    const bool hideDistant = (!map.moral.empty() && map.moral != "SAFE_ZONE") && onCombatMap();
-                    auto rvit = worldState.variables.find("radar_map_id");
+                    // A game may keep what is far away off the minimap (`ui.minimapSightTiles`) until a variable names the map.
+                    const bool hideDistant = onCombatMap() && game.ui.minimapSightTiles > 0;
+                    auto rvit = worldState.variables.find(game.ui.minimapRevealVariable);
                     const bool mapRevealed = (rvit != worldState.variables.end() && rvit->second == map.id);
-                    constexpr float kDetectRadius = 9.0f;
+                    const float kDetectRadius = static_cast<float>(game.ui.minimapSightTiles);
 
-                    // Discovered stairs / warps on combat maps stay marked on the minimap once seen or revealed by Radar Pulse
+                    // Discovered stairs / warps on combat maps stay marked on the minimap once seen or revealed
                     if (hideDistant) {
                         auto& seen = discoveredWarps[map.id];
                         for (int wy = 0; wy < map.height; ++wy) {
@@ -340,7 +341,7 @@ void AppContext::tickRenderMinimap(TickFrame& tf) {
                         SDL_SetRenderDrawColor(renderer, 255, 145, 145, 255);
                         drawScaledDebugText(renderer, offX + 12.0f, offY + 5.0f, 1.0f, online ? tr("Reconnecting...") : tr("Offline Mode"));
                     questCardInfoBtnRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
-                    } else if (!modalOpen && !inventoryOpen && !characterOpen && !questsOpen && sh >= 300 && !worldState.quests.empty()) {
+                    } else if (!game.hud.hides("quest_tracker") && !modalOpen && !inventoryOpen && !characterOpen && !questsOpen && sh >= 300 && !worldState.quests.empty()) {
                         // Compact Pinned Quest Card directly under the minimap (with Info button for full Quest Log)
                         questCardInfoBtnRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
                         std::vector<const protocol::PlayerQuestState*> activeQs;
@@ -352,7 +353,7 @@ void AppContext::tickRenderMinimap(TickFrame& tf) {
                                 return a->questId < b->questId;
                             });
                             const SDL_FRect mmBox = minimapBoxRect(sw, sh);
-                            const bool mmShown = minimapVisible && !inventoryOpen && map.width > 0 && map.height > 0;
+                            const bool mmShown = minimapShown() && !inventoryOpen && map.width > 0 && map.height > 0;
                             float qtW = std::max(badgeW, 196.0f);
                             float qtX = mmBox.x + mmBox.w - qtW;
                             float qtY = mmShown ? (mmBox.y + mmBox.h + 6.0f) : (badgeY + 26.0f);

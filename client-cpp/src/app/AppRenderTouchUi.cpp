@@ -232,13 +232,16 @@ void AppContext::tickRenderTouchUi(TickFrame& tf) {
                 const float qcH = 248.0f;
                 const SDL_FRect qcRect{(static_cast<float>(sw) - qcW) * 0.5f, (static_cast<float>(sh) - qcH) * 0.5f, qcW, qcH};
                 drawPanel(renderer, qcRect, 14, 18, 30, 244);
-                const std::string tab0 = (quickChatTab == 0) ? tr("[Party Cmds]") : tr(" Party Cmds ");
+                const bool hasCommands = game.ui.menuShows("commands");
+                const std::string tab0 = !hasCommands ? "" : (quickChatTab == 0) ? tr("[Commands]") : tr(" Commands ");
                 const std::string tab1 = (quickChatTab == 1) ? tr("[Quick Chat]") : tr(" Quick Chat ");
                 SDL_SetRenderDrawColor(renderer, quickChatTab == 0 ? 250 : 160, quickChatTab == 0 ? 218 : 180, quickChatTab == 0 ? 120 : 210, 255);
                 drawScaledDebugText(renderer, qcRect.x + 14.0f, qcRect.y + 12.0f, 0.92f, tab0);
                 SDL_SetRenderDrawColor(renderer, quickChatTab == 1 ? 250 : 160, quickChatTab == 1 ? 218 : 180, quickChatTab == 1 ? 120 : 210, 255);
                 drawScaledDebugText(renderer, qcRect.x + 132.0f, qcRect.y + 12.0f, 0.92f, tab1);
-                for (int qi = 0; qi < 6; ++qi) {
+                const auto& wheelCmds = game.ui.commandWheel.commands;
+                const int qcRows = quickChatTab == 0 ? static_cast<int>(wheelCmds.size()) : 6;
+                for (int qi = 0; qi < qcRows; ++qi) {
                     const SDL_FRect rowR{qcRect.x + 12.0f, qcRect.y + 38.0f + static_cast<float>(qi) * 28.0f, qcW - 24.0f, 24.0f};
                     const bool sel = (qi == quickChatIdx);
                     drawPanel(renderer, rowR, sel ? 46 : 24, sel ? 68 : 34, sel ? 108 : 52, 235);
@@ -247,7 +250,7 @@ void AppContext::tickRenderTouchUi(TickFrame& tf) {
                         SDL_RenderRect(renderer, &rowR);
                     }
                     SDL_SetRenderDrawColor(renderer, 236, 244, 255, 255);
-                    const std::string lbl = tr((quickChatTab == 0) ? kPartyCmdLabels[qi] : kQuickChatPresets[qi]);
+                    const std::string lbl = quickChatTab == 0 ? wheelCmds[static_cast<std::size_t>(qi)].label : tr(kQuickChatPresets[qi]);
                     drawScaledDebugText(renderer, rowR.x + 10.0f, rowR.y + 6.0f, 1.0f,
                                         std::to_string(qi + 1) + ". " + lbl);
                 }

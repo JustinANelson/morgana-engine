@@ -54,7 +54,41 @@ data class UiProfile(
      */
     val nameRangeTiles: Int = 0,
     /** HUD panel/bar theme: `classic` (antique bronze/gold), `terminal` (translucent navy with cyan/amber lines), or `cozy` (warm sunlit wood and parchment). */
-    val skin: String = UiSkinStyle.CLASSIC
+    val skin: String = UiSkinStyle.CLASSIC,
+    /** How close the camera starts until the player picks another zoom ([UiZoom]). */
+    val zoom: String = UiZoom.AUTO,
+    /**
+     * Where the attack, skill and potion buttons (and the `combat` HUD condition) are on: `wilds` (every map but a safe
+     * zone), `near_enemies` (also on a safe map while a monster is within [fightRangeTiles]), `everywhere` or `never`.
+     */
+    val fightOn: String = UiMapArea.WILDS,
+    val fightRangeTiles: Int = 8,
+    /** Where the chat box works: `everywhere`, `town` (safe maps only), `wilds` or `never`. */
+    val chatOn: String = UiMapArea.EVERYWHERE,
+    /** Where a tap or click on the ground walks there: `everywhere`, `town`, `wilds` or `never`. */
+    val tapToWalkOn: String = UiMapArea.TOWN,
+    /** On maps that are not safe the minimap shows monsters, resources and exits only this near; 0 shows them all. */
+    val minimapSightTiles: Int = 0,
+    /** Character variable that holds a map id whose minimap is shown whole despite [minimapSightTiles]; empty has none. */
+    val minimapRevealVariable: String = "",
+    /**
+     * The line under a map's name on arrival, for a safe map and for any other; empty says "Town" and "Wilds". A game with
+     * a clock shows the date instead.
+     */
+    val townLabel: String = "",
+    val wildsLabel: String = "",
+    /** The heading and advice shown to a fallen player; empty uses the client's own words. */
+    val ghostTitle: String = "",
+    val ghostText: String = "",
+    /** Other words for the built-in action buttons ([UiButtonName]). */
+    val buttonLabels: Map<String, String> = emptyMap(),
+    val menu: UiMenu = UiMenu(),
+    /** Quick commands on one button; null has none. */
+    val commandWheel: UiCommandWheel? = null,
+    /** The browser client's in-game desktop; null has none. */
+    val desktop: UiDesktop? = null,
+    /** Id of the `hud` button a fallen player's "return" button presses; empty opens the bag (for a return item). */
+    val ghostReturnButton: String = ""
 )
 
 /** The values of [UiProfile.skin]. */

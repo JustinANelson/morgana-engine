@@ -20,7 +20,7 @@ void AppContext::tickRenderModalsB(TickFrame& tf) {
                     row.spriteId = resolveNpcSprite(row.spriteId, row.npcId);
                 }
             }
-            if (!partyRowsNow.empty() && !questsOpen && !characterOpen) {
+            if (!partyRowsNow.empty() && !game.hud.hides("party_frames") && !questsOpen && !characterOpen) {
                 auto hpColor = [&](float ratio) {
                     if (ratio <= 0.25f) SDL_SetRenderDrawColor(renderer, 230, 70, 70, 245);
                     else if (ratio <= 0.5f) SDL_SetRenderDrawColor(renderer, 236, 186, 70, 245);
@@ -65,7 +65,7 @@ void AppContext::tickRenderModalsB(TickFrame& tf) {
                     const float baseY = portraitParty
                         ? (mobileLeftBottomY + 6.0f)
                         : (!selectedTargetId.empty() ? ((phoneStrip ? hudTop : 10.0f) + 46.0f) : (phoneStrip ? hudTop : 10.0f));
-                    const float maxRight = minimapVisible ? (minimapBoxRect(sw, sh).x - 8.0f) : (static_cast<float>(sw) - 16.0f);
+                    const float maxRight = minimapShown() ? (minimapBoxRect(sw, sh).x - 8.0f) : (static_cast<float>(sw) - 16.0f);
                     float cx = startX;
                     float cy = baseY;
                     for (const auto& row : partyRowsNow) {
@@ -157,10 +157,7 @@ void AppContext::tickRenderModalsB(TickFrame& tf) {
             // Social & Mail Window [L]
             if (socialOpen) {
                 drawWindowPanel(renderer, socialRect, 248);
-                int liveComps = 0;
-                for (const auto& [nid, ne] : worldState.npcs) {
-                    if (ne.alive && nid.rfind("companion-", 0) == 0) ++liveComps;
-                }
+                const int liveComps = companionsNear();
                 const int liveHumans = worldState.party.has_value() ? std::max(1, static_cast<int>(worldState.party->memberCharacterIds.size())) : 1;
                 const int totalSlots = std::min(3, liveHumans + liveComps);
                 std::string socTitle = tr("Party & Social [L]");

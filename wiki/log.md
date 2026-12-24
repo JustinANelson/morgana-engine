@@ -1,5 +1,12 @@
 # Directory Update Log
 
+## 2026-12-24
+
+* **Refactor** - **The client has no game of its own: controls, menus and screens come from `game.json` `ui`** (`core-domain`, `client-cpp`, `tools/i18n`, `docs/`): new `ui` fields (`UiClientRules.kt`, checked by `validateUiProfile`) say where fighting, chat and tap-to-walk are on, minimap sight, zone and fallen texts, button and Menu words, `menu.hide`, the `commandWheel` and the browser client's `desktop`. `UiRules.cpp` reads them and `AppGameUi.cpp` applies them; the page gets them through `__morganaSetGameUi`. One game's commands, story texts and rules that were built into the client moved to that game's `game.json`. `ui.combat/spells/hotbar/minimap/chat/party` and every `hud.hide` piece now work in the C++ client, and `cameraLock` also holds for F7, the controller and the page. Minimap, zoom, camera, chat fade and the auto-loot, -gather and -potion switches are saved per game id (`ClientSettings.games`); older saved values for these are dropped, because nothing says which game they were for. Tests: `UiClientRulesTest`, `ui_rules_tests.cpp`, `extract.test.mjs`.
+
+* **Fix** - **Web build and upright phones** (`client-cpp`): `emscriptenTick` is declared where `main.cpp` uses it, and the character select fits a narrow upright screen (`narrowSelect`).
+
+
 ## 2026-12-21
 
 * **Refactor** - **Decoupled engine from AssetForge and removed internal asset tooling** (`settings.gradle.kts`, `map-builder`, `distribution`, `artgen/`, `game-art/`, `tools/pixel-studio/`, `tools/game-dev/`, `config/source-size-limits.json`, `dev-tools`, `wiki/`, `docs/`, `AGENTS.md`, `README.md`): copied `AutotileBitmask.kt` into `:map-builder` (breaking its only dependency on `:artgen`), removed `:artgen` from `:distribution` and `:artgen`/`:game-art` from `settings.gradle.kts`, removed all tracked files in `artgen/`, `game-art/`, `tools/pixel-studio/`, and the asset/audio generation & processing scripts in `tools/game-dev/` (leaving gitignored local directories untouched on disk), stripped removed commands/tools from `cli.mjs`, `cli-usage.mjs`, `mcp.mjs`, `watch.mjs`, and `README.md`, emptied `config/source-size-limits.json` baseline (0 exceptions remaining), updated `EngineBoundaryTest`, removed obsolete wiki pages (`artgen.md`, `game_art.md`, `pixel_studio.md`, `audio_studio.md`), and updated cross-links to point to the standalone **AssetForge** toolkit.

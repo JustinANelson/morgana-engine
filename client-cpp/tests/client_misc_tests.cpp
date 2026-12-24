@@ -99,12 +99,6 @@ void testClientSettingsRoundTrip() {
     s.bgmVolume = 0.72f;
     s.sfxVolume = 0.18f;
     s.muted = true;
-    s.minimapVisible = false;
-    s.zoomSetting = 2;
-    s.ephemeralChat = false;
-    s.autoLootEnabled = false;
-    s.autoGatherEnabled = false;
-    s.autoPotionThresholdPercent = 35;
     s.screenShakeEnabled = false;
     s.rumbleEnabled = false;
     s.tvSafeArea = true;
@@ -122,12 +116,6 @@ void testClientSettingsRoundTrip() {
     assert(std::abs(loaded.bgmVolume - 0.72f) < 0.001f);
     assert(std::abs(loaded.sfxVolume - 0.18f) < 0.001f);
     assert(loaded.muted == true);
-    assert(loaded.minimapVisible == false);
-    assert(loaded.zoomSetting == 2);
-    assert(loaded.ephemeralChat == false);
-    assert(loaded.autoLootEnabled == false);
-    assert(loaded.autoGatherEnabled == false);
-    assert(loaded.autoPotionThresholdPercent == 35);
     assert(loaded.screenShakeEnabled == false);
     assert(loaded.rumbleEnabled == false);
     assert(loaded.tvSafeArea == true);
@@ -141,8 +129,9 @@ void testClientSettingsRoundTrip() {
     assert(loaded.lastUsername == "HeroOne");
 
     // Clamping, omitted login fields, and malformed JSON fallback
-    const auto clamped = core::parseClientSettings(R"({"bgmVolume": 2.5, "sfxVolume": -1.0, "zoomSetting": 99, "uiScale": 3.0, "autoPotionThresholdPercent": 80})");
-    assert(clamped.bgmVolume == 1.0f && clamped.sfxVolume == 0.0f && clamped.zoomSetting == 3 && clamped.uiScale == 1.5f && clamped.autoPotionThresholdPercent == 50);
+    const auto clamped = core::parseClientSettings(R"({"bgmVolume": 2.5, "sfxVolume": -1.0, "uiScale": 3.0, "games": {"g": {"zoom": 99, "cameraTilt": 7, "autoPotionThresholdPercent": 80}}})");
+    assert(clamped.bgmVolume == 1.0f && clamped.sfxVolume == 0.0f && clamped.uiScale == 1.5f);
+    assert(clamped.games.at("g").zoom == 3 && clamped.games.at("g").cameraTilt == 2 && clamped.games.at("g").autoPotionThresholdPercent == 50);
     assert(clamped.lastServer.empty() && clamped.lastUseTls == false && clamped.lastUsername.empty());
 
     const auto fallback = core::parseClientSettings("{not valid json");

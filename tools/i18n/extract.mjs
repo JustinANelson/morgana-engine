@@ -360,6 +360,27 @@ export function extractGameStrings(gameDir) {
       addText(stringsMap, b?.label);
       addText(stringsMap, b?.tooltip);
     }
+    const ui = gameJson.ui ?? {};
+    for (const t of [ui.townLabel, ui.wildsLabel, ui.ghostTitle, ui.ghostText, ui.commandWheel?.label]) addText(stringsMap, t);
+    for (const words of [ui.buttonLabels, ui.menu?.labels, ui.commandWheel?.badges, ui.desktop?.labels, ui.desktop?.objectives]) {
+      for (const t of Object.values(words ?? {})) addText(stringsMap, t);
+    }
+    for (const c of ui.commandWheel?.commands ?? []) {
+      addText(stringsMap, c?.label);
+      addText(stringsMap, c?.short);
+    }
+    addText(stringsMap, ui.desktop?.watermark);
+    addText(stringsMap, ui.desktop?.enterLabel);
+    for (const n of ui.desktop?.news ?? []) {
+      addText(stringsMap, n?.title);
+      addText(stringsMap, n?.body);
+    }
+    for (const t of ui.desktop?.threads ?? []) {
+      addText(stringsMap, t?.title);
+      addText(stringsMap, t?.category);
+      for (const p of t?.posts ?? []) addText(stringsMap, p?.text);
+    }
+    for (const r of [...(ui.desktop?.replies ?? []), ...(ui.desktop?.counters ?? [])]) addText(stringsMap, r?.label);
     if (gameJson.appearance && typeof gameJson.appearance === 'object') {
       for (const listKey of ['skinTones', 'eyeColors', 'hairColors', 'shirtColors', 'pantsColors', 'hairStyles', 'shirtStyles', 'pantsStyles']) {
         for (const o of gameJson.appearance[listKey] ?? []) addText(stringsMap, o?.name);

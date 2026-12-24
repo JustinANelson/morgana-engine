@@ -14,7 +14,7 @@ struct TouchRect {
     float h = 0.0f;
 
     bool contains(float px, float py) const {
-        return px >= x && px <= x + w && py >= y && py <= y + h;
+        return w > 0.0f && h > 0.0f && px >= x && px <= x + w && py >= y && py <= y + h;
     }
 };
 
@@ -45,11 +45,8 @@ enum class TouchButtonId {
     Potion,
     Potion2,
     CmdToggle,
-    CmdHeal,
-    CmdAttack,
-    CmdRevive,
-    CmdHold,
-    CmdEscape
+    /** The first of the command wheel's slices; the rest follow it in order. */
+    CmdSlice
 };
 
 struct TouchLayoutInput {
@@ -66,6 +63,11 @@ struct TouchLayoutInput {
     bool hasPotion = false;
     bool hasPotion2 = false;
     bool cmdWheelOpen = false;
+    /** How many commands the game's wheel has now; 0 shows no wheel. */
+    int cmdCount = 0;
+    /** `hud.hide`: menu_button, movement_stick. */
+    bool showMenuButton = true;
+    bool showMoveStick = true;
 };
 
 struct TouchLayout {
@@ -85,7 +87,8 @@ struct TouchLayout {
     TouchCircle potion{};
     TouchCircle potion2{};
     TouchCircle cmdToggle{};
-    std::array<TouchCircle, 5> cmdSlices{};
+    static constexpr int kMaxCommands = 6;
+    std::array<TouchCircle, 6> cmdSlices{};
 };
 
 TouchLayout computeTouchLayout(const TouchLayoutInput& in);

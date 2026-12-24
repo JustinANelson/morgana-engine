@@ -76,11 +76,7 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                 const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 488.0f, 306.0f, 30.0f};
                 if (pointInRect(mx, my, languageBtnR)) { cycleLanguage(); return true; }
                 if (pointInRect(mx, my, camBtnR)) {
-                    if (!game.cameraLock) {
-                        cameraTilt = (cameraTilt + 1) % 3;
-                        cameraTiltChosen = true;
-                        savePersistedSettings();
-                    }
+                    cycleCameraTilt();
                     return true;
                 }
                 if (pointInRect(mx, my, crtBtnR)) { crtOverlay = !crtOverlay; savePersistedSettings(); return true; }
@@ -200,8 +196,7 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                 for (int qi = 0; qi < 6; ++qi) {
                     const SDL_FRect rowR{qcRect.x + 12.0f, qcRect.y + 38.0f + static_cast<float>(qi) * 28.0f, qcW - 24.0f, 24.0f};
                     if (pointInRect(mx, my, rowR)) {
-                        sendChatMessage(quickChatTab == 0 ? std::string(kPartyCmdTexts[qi]) : tr(kQuickChatPresets[qi]));
-                        quickChatOpen = false;
+                        sendQuickChatRow(qi);
                         return true;
                     }
                 }
@@ -460,7 +455,7 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                     return true;
                 }
             }
-            if (!touchControlsVisible) {
+            if (!touchControlsVisible && !game.hud.hides("menu_dock")) {
                 const float safePadX = tvSafeArea ? static_cast<float>(sw) * 0.045f : 0.0f;
                 const float safePadY = tvSafeArea ? static_cast<float>(sh) * 0.045f : 0.0f;
                 constexpr float btnW = 54.0f;
@@ -469,7 +464,7 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                 const float barStartX = static_cast<float>(sw) - 12.0f - safePadX - (7.0f * btnW + 6.0f * btnGap);
                 const float barY = 10.0f + safePadY;
                 for (int bi = 0; bi < 7; ++bi) {
-                    if (bi == 4 && worldState.worldMapOverview.empty()) continue;
+                    if (!menuEntryShown(kDockEntries[bi])) continue;
                     const SDL_FRect bRect{barStartX + static_cast<float>(bi) * (btnW + btnGap), barY, btnW, btnH};
                     if (pointInRect(mx, my, bRect)) {
                         switch (bi) {
@@ -514,7 +509,7 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                     }
                 }
             }
-            if (minimapVisible && !inventoryOpen && !modalOpen && map.width > 0 && map.height > 0) {
+            if (minimapShown() && !inventoryOpen && !modalOpen && map.width > 0 && map.height > 0) {
                 const SDL_FRect mmBox = minimapBoxRect(sw, sh);
                 if (pointInRect(mx, my, mmBox)) {
                     toggleWorldMap();
@@ -569,7 +564,10 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                 }
                 selectedTargetId = bestId;
                 if (!modalOpen && !editorMode) {
-                    if (!onCombatMap()) {
+                    // Where you can fight, a tap on a monster only targets it: an archer keeps their distance.
+                    const auto tapped = worldState.npcs.find(bestId);
+                    const bool aimed = fightingAllowed() && tapped != worldState.npcs.end() && isHostileNpc(tapped->second);
+                    if (!aimed && world::areaAllows(game.ui.tapToWalkOn, onCombatMap())) {
                         bool hitObj = false;
                         float targetX = tapTileX;
                         float targetY = tapTileY;

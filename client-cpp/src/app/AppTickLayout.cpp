@@ -254,13 +254,17 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
 
         panelW = std::min(780.0f, static_cast<float>(sw) - 24.0f);
         createForm = screen == ClientScreen::CHARACTER_SELECT && creatingChar;
-        panelH = std::min(createForm ? 520.0f : 440.0f, static_cast<float>(sh) - 24.0f);
+        // A phone held upright: too narrow for the list beside the options, but tall, so the buttons take two rows.
+        const bool narrowSelect = screen == ClientScreen::CHARACTER_SELECT && panelW < 560.0f && sh >= 560;
+        const float extraRowH = narrowSelect ? 52.0f : 0.0f;
+        panelH = std::min((createForm ? 520.0f : 440.0f) + extraRowH, static_cast<float>(sh) - 24.0f);
         panelX = std::max(12.0f, (static_cast<float>(sw) - panelW) * 0.5f);
         panelY = std::max(12.0f, (static_cast<float>(sh) - panelH) * 0.5f);
-        innerH = std::max(160.0f, panelH - 150.0f);
+        innerH = std::max(160.0f, panelH - 150.0f - extraRowH);
         // The creation form needs about 340 px of height for one column of options. On a short screen (a phone
-        // held sideways) it hides the character list and puts the options in two columns instead.
-        compactForm = createForm && innerH < 76.0f + kCreateRows * 30.0f + 24.0f;
+        // held sideways) it hides the character list and puts the options in two columns instead; on a narrow one
+        // (held upright) it hides the list and keeps one column.
+        compactForm = createForm && (narrowSelect || innerH < 76.0f + kCreateRows * 30.0f + 24.0f);
         leftW = compactForm ? 0.0f
                           : createForm ? std::clamp((panelW - 64.0f) * 0.3f, 150.0f, 220.0f)
                                        : std::clamp((panelW - 64.0f) * 0.46f, 150.0f, 340.0f);
@@ -275,21 +279,25 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         newBtnRect = createForm
             ? SDL_FRect{panelX + 24.0f, btnY, 110.0f, 44.0f}
             : SDL_FRect{panelX + 24.0f + halfBtnW + 12.0f, btnY, halfBtnW, 44.0f};
-        deleteBtnRect = SDL_FRect{rightRect.x + rightRect.w - 138.0f, btnY, 138.0f, 44.0f};
+        deleteBtnRect = SDL_FRect{rightRect.x + rightRect.w - 138.0f, btnY - extraRowH, 138.0f, 44.0f};
         createBtnX = createForm ? (showCancel ? newBtnRect.x + newBtnRect.w + 12.0f : panelX + 24.0f) : rightRect.x + 12.0f;
         createBtnRect = SDL_FRect{std::max(createBtnX, compactForm ? createBtnX : rightRect.x + 12.0f), btnY, 180.0f, 44.0f};
+        if (narrowSelect) createBtnRect.w = std::min(180.0f, panelX + panelW - 24.0f - createBtnRect.x);
         // The creation form (inside rightRect): a name box, then rows of "Label  <  value  >" (class, then the look).
         nameBoxRect = SDL_FRect{rightRect.x + 16.0f, rightRect.y + 34.0f, std::min(300.0f, rightW - 32.0f), 30.0f};
-        createRowsPerCol = compactForm ? (kCreateRows + 1) / 2 : kCreateRows;
+        if (createForm && narrowSelect) nameBoxRect.w = rightW - 32.0f - static_cast<float>(game.sprites.cellWidth); // the preview stands beside it
+        createRowsPerCol = compactForm && !narrowSelect ? (kCreateRows + 1) / 2 : kCreateRows;
         createRowH = compactForm
             ? std::clamp((innerH - 80.0f) / static_cast<float>(createRowsPerCol), 22.0f, 30.0f)
             : 30.0f;
         createBtnH = std::min(24.0f, createRowH - 2.0f);
         // The look preview sits to the right of the options, smaller in the compact form.
-        createOptionsRight = rightRect.x + 16.0f + (compactForm ? 2.0f : 1.0f) * kCreateColW;
+        createOptionsRight = rightRect.x + 16.0f + (compactForm && !narrowSelect ? 2.0f : 1.0f) * kCreateColW;
         // cellW/cellH: one sprite cell. Right of the options when there is room (2x, or 1.5x compact); on a
         // narrow screen 1x in the top-right corner beside the name box, above the options.
-        randomizeBtnRect = SDL_FRect{createBtnRect.x + createBtnRect.w + 12.0f, btnY, 140.0f, 44.0f};
+        randomizeBtnRect = narrowSelect
+            ? SDL_FRect{panelX + 24.0f, btnY - extraRowH, 140.0f, 44.0f}
+            : SDL_FRect{createBtnRect.x + createBtnRect.w + 12.0f, btnY, 140.0f, 44.0f};
 
         // Precompute In-World Dialogue, Inventory, Character, Shop & Hotbar rects for click/tap hit-testing
         closeW = touchControlsVisible ? 74.0f : 60.0f;
@@ -385,8 +393,11 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         prevModalOpen = modalOpen;
         modalT = modalOpen ? std::clamp(static_cast<float>(nowMs - modalOpenMs) / 140.0f, 0.0f, 1.0f) : 0.0f;
         modalEase = 1.0f - (1.0f - modalT) * (1.0f - modalT) * (1.0f - modalT);
-        showHotbar = !modalOpen && !touchControlsVisible && (sw >= static_cast<int>(hotbarW) + 20);
-        showActionBar = desktopDock && !modalOpen && onCombatMap() && (sw >= static_cast<int>(dockW) + 20);
+        updateEnemyNear(nowMs);
+        if (touchState.cmdWheelOpen && !commandWheelShown()) touchState.cmdWheelOpen = false;
+        if (!game.ui.menuShows("commands")) quickChatTab = 1;
+        showHotbar = game.ui.hotbar && !game.hud.hides("hotbar") && !modalOpen && !touchControlsVisible && (sw >= static_cast<int>(hotbarW) + 20);
+        showActionBar = desktopDock && !modalOpen && fightingAllowed() && !game.hud.hides("action_ring") && (sw >= static_cast<int>(dockW) + 20);
         anyTouchModalOpen = modalOpen || inventoryOpen || characterOpen || questsOpen;
         if (anyTouchModalOpen && (touchState.joyActive || touchState.camJoyPending || touchState.camJoyActive || touchState.atkHeld || touchState.menuOpen)) {
             touchState.resetAll();
@@ -400,7 +411,9 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
 #ifndef __EMSCRIPTEN__
         touchBarSlots = skillBarSlots();
         touchCtx = touchContextAction();
-        touchCombatMap = onCombatMap();
+        const bool touchButtonsHidden = game.hud.hides("touch_buttons");
+        if (touchButtonsHidden) touchCtx = "idle";
+        touchCombatMap = fightingAllowed() && !touchButtonsHidden;
         touchLayout = ui::TouchLayout{};
         if (screen == ClientScreen::IN_WORLD && touchControlsVisible) {
             float safeTop = 0.0f, safeRight = 0.0f, safeBottom = 0.0f, safeLeft = 0.0f;
@@ -430,46 +443,16 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
                     tIn.skillVisible[static_cast<std::size_t>(s)] = (s < 4) || (touchBarSlots[static_cast<std::size_t>(s)].skillId > 0);
                 }
             }
-            tIn.hasPotion = resolveQuickSlot(0, nowMs).iconId > 0;
-            tIn.hasPotion2 = resolveQuickSlot(1, nowMs).iconId > 0;
+            tIn.hasPotion = game.ui.hotbar && resolveQuickSlot(0, nowMs).iconId > 0;
+            tIn.hasPotion2 = game.ui.hotbar && resolveQuickSlot(1, nowMs).iconId > 0;
+            tIn.cmdCount = !touchButtonsHidden && commandWheelShown() ? static_cast<int>(game.ui.commandWheel.commands.size()) : 0;
+            tIn.showMenuButton = !game.hud.hides("menu_button");
+            tIn.showMoveStick = !game.hud.hides("movement_stick");
             tIn.cmdWheelOpen = touchState.cmdWheelOpen;
             touchLayout = ui::computeTouchLayout(tIn);
 
             if (touchState.menuOpen) {
-                const bool isTerm = (render::ui::skinMode() == render::ui::SkinMode::Terminal);
-                bool hasCustomTrade = false;
-                const auto hudSt = customHudState();
-                std::vector<int> menuHudIdx;
-                if (!game.hud.empty()) {
-                    menuHudIdx = ui::menuButtons(game.hud, hudSt);
-                    for (int bi : menuHudIdx) {
-                        const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
-                        if (b.id == "trades" || b.label == "Trade" || b.label == i18n::localizer().localizeContent("Trade")) hasCustomTrade = true;
-                    }
-                }
-                touchMenuRows.push_back({"hdr_menu", tr("// MENU"), false, true, false, -1});
-                touchMenuRows.push_back({"bag", tr("Items"), true, false, false, -1});
-                touchMenuRows.push_back({"skills", tr("Skills"), true, false, false, -1});
-                touchMenuRows.push_back({"quests", tr("Quests"), true, false, false, -1});
-                touchMenuRows.push_back({"char", tr("Status"), true, false, false, -1});
-                for (int bi : menuHudIdx) {
-                    const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
-                    touchMenuRows.push_back({"hud", b.label.empty() ? "?" : b.label, ui::conditionHolds(b.enableWhen, hudSt), false, false, bi});
-                }
-                touchMenuRows.push_back({"chat", tr("Chat"), true, false, false, -1});
-                if (!worldState.worldMapOverview.empty()) {
-                    touchMenuRows.push_back({"map", tr("Map"), true, false, false, -1});
-                }
-                touchMenuRows.push_back({"social", tr("Party & Social"), true, false, false, -1});
-                if (!hasCustomTrade) {
-                    touchMenuRows.push_back({"market", tr("Market"), true, false, false, -1});
-                }
-                touchMenuRows.push_back({"hdr_sys", tr("// SYSTEM"), false, true, false, -1});
-                touchMenuRows.push_back({"zoom", tr("Zoom"), true, false, false, -1});
-                touchMenuRows.push_back({"settings", tr("Settings"), true, false, false, -1});
-                touchMenuRows.push_back({"mute", (audioEngine && audioEngine->isMuted()) ? tr("Unmute") : tr("Mute"), true, false, false, -1});
-                touchMenuRows.push_back({"unstuck", tr("Unstuck"), true, false, false, -1});
-                touchMenuRows.push_back({"logout", tr("Log Out"), true, false, true, -1});
+                touchMenuRows = buildMenuRows(false);
             }
         }
 #endif

@@ -1,6 +1,10 @@
 #include "app/AppContext.hpp"
 #include <SDL3/SDL_main.h>
 
+#ifdef __EMSCRIPTEN__
+void emscriptenTick(void* arg); // app/AppEmscripten.cpp
+#endif
+
 void AppContext::shutdown() {
     editorUi.shutdown();
     clientLog.info("Client shutting down cleanly");

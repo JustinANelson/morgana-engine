@@ -141,3 +141,9 @@ The top-left **Player Unit Frame** (frameless) shows a framed character portrait
 **Repeat gating (2026-11-17)**: every cast entry point (hotkeys, spellbook Cast, touch buttons) goes through `ClientWorldState.castReady` (not on cooldown, costs payable, 400 ms since the last cast of that spell), and item use, interact and pickup through `actionReady`. A refused press does nothing: no sound, animation or packet.
 
 **Bestiary** (`bestiary` in `game.json`, `BestiaryDefinition`; `CharacterState.bestiary`; `BestiaryModel`, `BestiaryWindow`; `BestiaryModelTest`, `BestiaryTest`): the server counts every kill per monster kind for the killer. The Menu's **Bestiary** window lists the kinds killed; a kind shows its level and kill count from the first kill, its attributes from `statsAfterKills`, and its drops from `dropsAfterKills`, with a hint of how many more kills reveal the next part.
+
+## The C++ client takes its interface from the game
+
+The C++ client (desktop, phone, browser) has no game of its own. `UiRules` (`src/world/UiRules.*`) reads `game.json` `ui`, and `src/app/AppGameUi.cpp` answers the questions the rest of the client asks: `fightingAllowed()`, `chatAllowedHere()`, `minimapShown()`, `menuEntryShown(id)`, `commandWheelShown()`. The browser page (`web/index.html`) gets the same choices through `window.__morganaSetGameUi` and builds its Menu words, command wheel and optional desktop from them. To add something only one game wants, add a neutral `ui` field with a plain default and set it in that game's `game.json`; never test the skin or a game's name.
+
+What the player changes (minimap, zoom, camera, chat fade, auto-loot, auto-gather, auto-potion) is saved per game id in `ClientSettings.games`, so two games on one device do not affect each other. All fields: `docs/GAME_DEFINITION.md`, section 13.

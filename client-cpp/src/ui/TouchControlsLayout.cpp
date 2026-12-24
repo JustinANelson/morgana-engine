@@ -16,7 +16,7 @@ TouchLayout computeTouchLayout(const TouchLayoutInput& in) {
     const float leftInset = std::max(14.0f, in.safeLeft);
     const float cmdTop = std::max(108.0f, safeTop + 108.0f);
     const float cmdR = 24.0f;
-    out.cmdToggle = TouchCircle{leftInset + cmdR, cmdTop + cmdR, cmdR, in.combatMap};
+    out.cmdToggle = TouchCircle{leftInset + cmdR, cmdTop + cmdR, cmdR, in.cmdCount > 0};
 
     const float joyTop = std::max(164.0f, safeTop + 164.0f);
     out.joyArea = TouchRect{0.0f, joyTop, sw * 0.42f, std::max(0.0f, sh - joyTop)};
@@ -32,6 +32,9 @@ TouchLayout computeTouchLayout(const TouchLayoutInput& in) {
         menuW,
         menuH
     };
+
+    if (!in.showMenuButton) out.menuBtn = TouchRect{sw - rightInset, topInset, 0.0f, 0.0f};
+    if (!in.showMoveStick) out.joyArea = TouchRect{};
 
     const float anchorR = sw - std::max(10.0f, safeRight);
     const float anchorB = sh - std::max(14.0f, safeBottom);
@@ -56,11 +59,11 @@ TouchLayout computeTouchLayout(const TouchLayoutInput& in) {
     out.potion = circleFromRB(100.0f, 146.0f, 52.0f, in.combatMap && in.hasPotion);
     out.potion2 = circleFromRB(160.0f, 146.0f, 52.0f, in.combatMap && in.hasPotion2);
 
-    if (in.combatMap && in.cmdWheelOpen) {
-        static constexpr float kDx[5] = { 58.0f, 112.0f, 166.0f, 58.0f, 112.0f };
-        static constexpr float kDy[5] = {  0.0f,   0.0f,   0.0f, 54.0f,  54.0f };
+    if (in.cmdCount > 0 && in.cmdWheelOpen) {
+        static constexpr float kDx[6] = { 58.0f, 112.0f, 166.0f, 58.0f, 112.0f, 166.0f };
+        static constexpr float kDy[6] = {  0.0f,   0.0f,   0.0f, 54.0f,  54.0f,  54.0f };
         const float sliceR = 22.0f;
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < std::min(in.cmdCount, TouchLayout::kMaxCommands); ++i) {
             const float sx = std::clamp(out.cmdToggle.cx + kDx[i], sliceR + 8.0f, sw - sliceR - 8.0f);
             const float sy = std::clamp(out.cmdToggle.cy + kDy[i], sliceR + 8.0f, sh - sliceR - 8.0f);
             out.cmdSlices[static_cast<std::size_t>(i)] = TouchCircle{sx, sy, sliceR, true};
@@ -142,9 +145,9 @@ TouchButtonId TouchControlState::hitTestButton(const TouchLayout& layout, float 
     if (layout.context.contains(x, y)) return TouchButtonId::Context;
     if (layout.potion.contains(x, y)) return TouchButtonId::Potion;
     if (layout.potion2.contains(x, y)) return TouchButtonId::Potion2;
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < TouchLayout::kMaxCommands; ++i) {
         if (layout.cmdSlices[static_cast<std::size_t>(i)].contains(x, y)) {
-            return static_cast<TouchButtonId>(static_cast<int>(TouchButtonId::CmdHeal) + i);
+            return static_cast<TouchButtonId>(static_cast<int>(TouchButtonId::CmdSlice) + i);
         }
     }
     if (layout.cmdToggle.contains(x, y)) return TouchButtonId::CmdToggle;

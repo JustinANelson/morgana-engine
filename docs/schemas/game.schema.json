@@ -1043,9 +1043,327 @@
                 },
                 "skin": {
                     "type": "string"
+                },
+                "zoom": {
+                    "type": "string"
+                },
+                "fightOn": {
+                    "type": "string"
+                },
+                "fightRangeTiles": {
+                    "type": "integer"
+                },
+                "chatOn": {
+                    "type": "string"
+                },
+                "tapToWalkOn": {
+                    "type": "string"
+                },
+                "minimapSightTiles": {
+                    "type": "integer"
+                },
+                "minimapRevealVariable": {
+                    "type": "string"
+                },
+                "townLabel": {
+                    "type": "string"
+                },
+                "wildsLabel": {
+                    "type": "string"
+                },
+                "ghostTitle": {
+                    "type": "string"
+                },
+                "ghostText": {
+                    "type": "string"
+                },
+                "buttonLabels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "menu": {
+                    "$ref": "#/$defs/com.morgana.domain.game.UiMenu"
+                },
+                "commandWheel": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.UiCommandWheel"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "desktop": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.UiDesktop"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "ghostReturnButton": {
+                    "type": "string"
                 }
             },
             "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.UiMenu": {
+            "type": "object",
+            "properties": {
+                "hide": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "marketOn": {
+                    "type": "string"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.UiCommandWheel": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "showWhen": {
+                    "type": "string"
+                },
+                "needsCompanion": {
+                    "type": "boolean"
+                },
+                "badgeVariable": {
+                    "type": "string"
+                },
+                "badges": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "commands": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.UiCommand"
+                    }
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.UiCommand": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string"
+                },
+                "command": {
+                    "type": "string"
+                },
+                "short": {
+                    "type": "string"
+                },
+                "color": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "label",
+                "command"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.UiDesktop": {
+            "type": "object",
+            "properties": {
+                "watermark": {
+                    "type": "string"
+                },
+                "openOnEnter": {
+                    "type": "boolean"
+                },
+                "enterLabel": {
+                    "type": "string"
+                },
+                "wallpaper": {
+                    "type": "string"
+                },
+                "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "stageVariable": {
+                    "type": "string"
+                },
+                "objectives": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "news": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.UiDesktopNews"
+                    }
+                },
+                "threads": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.UiDesktopThread"
+                    }
+                },
+                "postCommand": {
+                    "type": "string"
+                },
+                "replies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.UiMailReply"
+                    }
+                },
+                "replyCommand": {
+                    "type": "string"
+                },
+                "replyVariablePrefix": {
+                    "type": "string"
+                },
+                "counters": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.UiDesktopCounter"
+                    }
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.UiDesktopNews": {
+            "type": "object",
+            "properties": {
+                "title": {
+                    "type": "string"
+                },
+                "body": {
+                    "type": "string"
+                },
+                "stage": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "title",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.UiDesktopThread": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "color": {
+                    "type": "string"
+                },
+                "stage": {
+                    "type": "integer"
+                },
+                "posts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.game.UiDesktopPost"
+                    }
+                }
+            },
+            "required": [
+                "id",
+                "title"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.UiDesktopPost": {
+            "type": "object",
+            "properties": {
+                "author": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "color": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "author",
+                "text"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.UiMailReply": {
+            "type": "object",
+            "properties": {
+                "sender": {
+                    "type": "string"
+                },
+                "topic": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "sender",
+                "topic",
+                "label"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.UiDesktopCounter": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string"
+                },
+                "itemId": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "label",
+                "itemId"
+            ],
             "additionalProperties": false
         },
         "com.morgana.domain.game.HudDefinition": {

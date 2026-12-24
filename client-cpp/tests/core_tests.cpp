@@ -251,6 +251,7 @@ int main() {
     testWorldObjectFarmParticles();
     testGamepadProfile();
     testClientSettingsRoundTrip();
+    testUiRules();
     testMapLightsParsing();
     testItemStatParsing();
     testClientLogRotation();

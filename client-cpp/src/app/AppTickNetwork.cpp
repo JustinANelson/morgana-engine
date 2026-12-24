@@ -463,6 +463,7 @@ void AppContext::tickNetwork(TickFrame& tf) {
                 touchDy = 0.0f;
             }
 #ifdef __EMSCRIPTEN__
+            if (screen == ClientScreen::IN_WORLD) publishGameUi();
             EM_ASM({ window.__morganaSetInWorld?.($0 !== 0); }, screen == ClientScreen::IN_WORLD ? 1 : 0);
             // The page's sign-in form is where you pick another world or try again, so a refused or lost sign-in goes back there.
             if (screen == ClientScreen::AUTH_FAILED && online) {
@@ -509,9 +510,9 @@ void AppContext::tickNetwork(TickFrame& tf) {
                     if (slot > 0) skSs << ",";
                     const auto& bs = bar[static_cast<std::size_t>(slot)];
                     const int sid = bs.skillId;
-                    std::string lbl = slot == 4 ? tr("Dash") : (slot == 3 && !bs.gear ? "ULT" : bs.token);
+                    std::string lbl = slot == 4 ? game.ui.buttonLabel("dash", tr("Dash")) : (slot == 3 && !bs.gear ? game.ui.buttonLabel("ultimate", "ULT") : bs.token);
                     if (sid <= 0) {
-                        if (slot < 4) skSs << "{\"l\":\"LOCK\",\"icon\":0,\"cd\":0,\"req\":0,\"locked\":1}";
+                        if (slot < 4) skSs << "{\"l\":" << nlohmann::json(game.ui.buttonLabel("locked", "LOCK")).dump() << ",\"icon\":0,\"cd\":0,\"req\":0,\"locked\":1}";
                         else skSs << "{\"l\":\"\",\"icon\":0,\"cd\":0,\"req\":0}";
                         continue;
                     }
@@ -536,52 +537,43 @@ void AppContext::tickNetwork(TickFrame& tf) {
                             if (localVitalCur(vital) < amount) low = 1;
                         }
                     }
-                    skSs << "{\"l\":\"" << lbl << "\",\"icon\":" << iconId << ",\"cd\":" << cdSec << ",\"req\":" << reqLv << ",\"low\":" << low << "}";
+                    skSs << "{\"l\":" << nlohmann::json(lbl).dump() << ",\"icon\":" << iconId << ",\"cd\":" << cdSec << ",\"req\":" << reqLv << ",\"low\":" << low << "}";
                 }
             }
             skSs << "]";
             const auto q0 = resolveQuickSlot(0, nowMs);
             const auto q1 = resolveQuickSlot(1, nowMs);
             std::ostringstream fullSs;
-            fullSs << "{\"atk\":{\"l\":\"ATK\",\"icon\":" << atkIcon << ",\"cd\":" << atkCd << "},"
+            // The game's HUD buttons marked `menu`: rows of the phone Menu, run by morgana_hud_button(i).
+            nlohmann::json menuRows = nlohmann::json::array();
+            if (!game.hud.empty()) {
+                const auto st = customHudState();
+                for (const int bi : ui::menuButtons(game.hud, st)) {
+                    const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
+                    menuRows.push_back({{"i", bi}, {"l", b.label}, {"on", ui::conditionHolds(b.enableWhen, st) ? 1 : 0}});
+                }
+            }
+            nlohmann::json hiddenEntries = nlohmann::json::array();
+            for (const char* id : {"items", "skills", "status", "quests", "social", "market", "map", "chat", "zoom", "mute", "fullscreen", "touch", "unstuck"}) {
+                if (!menuEntryShown(id)) hiddenEntries.push_back(id);
+            }
+            int unreadMail = 0;
+            for (const auto& mm : worldState.mailInbox) {
+                if (!mm.read) ++unreadMail;
+            }
+            fullSs << "{\"atk\":{\"l\":" << nlohmann::json(game.ui.buttonLabel("attack", "ATK")).dump() << ",\"icon\":" << atkIcon << ",\"cd\":" << atkCd << "},"
                    << "\"skills\":" << skSs.str() << ","
-                   << "\"pot\":{\"icon\":" << q0.iconId << ",\"cnt\":" << std::max(0, q0.count) << ",\"cd\":" << q0.cdSec << "},"
-                   << "\"pot2\":{\"icon\":" << q1.iconId << ",\"cnt\":" << std::max(0, q1.count) << ",\"cd\":" << q1.cdSec << "},"
+                   << "\"pot\":{\"icon\":" << (game.ui.hotbar ? q0.iconId : 0) << ",\"cnt\":" << std::max(0, q0.count) << ",\"cd\":" << q0.cdSec << "},"
+                   << "\"pot2\":{\"icon\":" << (game.ui.hotbar ? q1.iconId : 0) << ",\"cnt\":" << std::max(0, q1.count) << ",\"cd\":" << q1.cdSec << "},"
                    << "\"tgt\":" << (selectedTargetId.empty() ? 0 : 1) << ","
                    << "\"modal\":" << ((prevModalOpen || inventoryOpen || characterOpen || questsOpen) ? 1 : 0) << ","
-                   << "\"combat\":" << (onCombatMap() ? 1 : 0) << ","
-                   << "\"ctx\":\"" << touchContextAction() << "\",";
-            {
-                // The game's HUD buttons marked `menu`: rows of the phone Menu, run by morgana_hud_button(i).
-                nlohmann::json menuRows = nlohmann::json::array();
-                bool hasCustomTrade = false;
-                if (!game.hud.empty()) {
-                    const auto st = customHudState();
-                    for (const int bi : ui::menuButtons(game.hud, st)) {
-                        const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
-                        if (b.id == "trades" || b.label == "Trade" || b.label == i18n::localizer().localizeContent("Trade")) hasCustomTrade = true;
-                        menuRows.push_back({{"i", bi}, {"l", b.label}, {"on", ui::conditionHolds(b.enableWhen, st) ? 1 : 0}});
-                    }
-                }
-                int activeCompanions = 0;
-                for (const auto& [nid, ne] : worldState.npcs) {
-                    if (ne.alive && nid.rfind("companion-", 0) == 0) ++activeCompanions;
-                }
-                const int partyOrder = worldState.variables.count("party_order") ? static_cast<int>(worldState.variables.at("party_order")) : 0;
-                int unreadMail = 0;
-                for (const auto& mm : worldState.mailInbox) {
-                    if (!mm.read) ++unreadMail;
-                }
-                fullSs << "\"unreadMail\":" << unreadMail << ","
-                       << "\"activeCompanions\":" << activeCompanions << ","
-                       << "\"partyOrder\":" << partyOrder << ","
-                       << "\"hasWorldMap\":" << (worldState.worldMapOverview.empty() ? 0 : 1) << ","
-                       << "\"hasCustomTrade\":" << (hasCustomTrade ? 1 : 0) << ","
-                       << "\"inTown\":" << (onCombatMap() ? 0 : 1) << ","
-                       << "\"skin\":" << nlohmann::json(game.uiSkin).dump() << ","
-                       << "\"game\":" << nlohmann::json(game.name).dump() << ","
-                       << "\"menu\":" << menuRows.dump() << "}";
-            }
+                   << "\"combat\":" << (fightingAllowed() ? 1 : 0) << ","
+                   << "\"ctx\":\"" << touchContextAction() << "\","
+                   << "\"unreadMail\":" << unreadMail << ","
+                   << "\"wheel\":" << (commandWheelShown() ? 1 : 0) << ","
+                   << "\"wheelBadge\":" << nlohmann::json(commandWheelBadge()).dump() << ","
+                   << "\"hidden\":" << hiddenEntries.dump() << ","
+                   << "\"menu\":" << menuRows.dump() << "}";
             const std::string skJson = fullSs.str();
             if (skJson != lastSkillSyncJson) {
                 lastSkillSyncJson = skJson;

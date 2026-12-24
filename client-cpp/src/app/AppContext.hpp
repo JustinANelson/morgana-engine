@@ -196,6 +196,8 @@ struct AppContext {
     SDL_Texture* previewTex = nullptr;
     std::string previewKey;
     int zoomSetting = 0;
+    std::map<std::string, core::GamePrefs> gamePrefs; // by game id; the connected game's live values are the members
+    std::uint64_t enemyNearUntilMs = 0;
     int hairIdx = 0;
     float daylight = 1.0f;
     bool nightMode = false;
@@ -257,7 +259,7 @@ struct AppContext {
     float uiScale = 1.0f;
     bool quickChatOpen = false;
     int quickChatIdx = 0;
-    int quickChatTab = 0; // 0 = Party Commands, 1 = Quick Chat presets
+    int quickChatTab = 0; // 0 = the game's commands, 1 = Quick Chat presets
     bool controllerMenuOpen = false;
     int focusedMenuRow = 0;
     int focusedShopRow = 0;
@@ -561,14 +563,10 @@ struct AppContext {
     std::string ambientOverrideTrack;
     int lastAudioRegionTileX = -999;
     int lastAudioRegionTileY = -999;
+    /** The desktop button dock, by Menu entry. */
+    static constexpr const char* kDockEntries[7] = {"items", "status", "quests", "skills", "map", "social", "settings"};
     static constexpr const char* kQuickChatPresets[6] = {
         N_("Hello!"), N_("Thanks!"), N_("Follow me"), N_("Help!"), N_("Ready!"), N_("Wait a sec")
-    };
-    static constexpr const char* kPartyCmdLabels[6] = {
-        N_("Heal!"), N_("Attack!"), N_("Revive!"), N_("Hold!"), N_("Escape!"), N_("Cycle Tactics")
-    };
-    static constexpr const char* kPartyCmdTexts[6] = {
-        "/cmd heal", "/cmd attack", "/cmd revive", "/cmd hold", "/cmd escape", "/order next"
     };
     std::string languageSetting;
     world::GameMetadata rawGame;
@@ -622,8 +620,22 @@ struct AppContext {
     int npcLevel(const state::NpcEntity& ne) const;
     bool isHostileNpc(const state::NpcEntity& ne) const;
     bool isHostileKind(const state::NpcEntity& ne) const;
+    /** A map that is not a safe zone. What that means for the controls is the game's to say: see the next ones. */
     bool onCombatMap() const;
-    bool inSafeZoneSparring() const;
+    void updateEnemyNear(std::uint64_t nowMs);
+    bool fightingAllowed() const;
+    bool chatAllowedHere() const;
+    bool minimapShown() const;
+    bool menuEntryShown(const std::string& id) const;
+    int companionsNear() const;
+    bool commandWheelShown() const;
+    std::string commandWheelBadge() const;
+    void sendWheelCommand(int index);
+    void sendQuickChatRow(int index);
+    void cycleCameraTilt();
+    core::GamePrefs currentGamePrefs() const;
+    void applyGamePrefs();
+    void publishGameUi() const;
     static std::pair<int, int> facingStep(protocol::Direction dir);
     std::string touchContextAction() const;
     void runHudButton(int index);
@@ -697,6 +709,8 @@ struct AppContext {
     void cycleHostileTarget();
     void triggerUnstuck();
     bool closeActiveModal();
+    /** The Menu as this game wants it: the phone drawer, or with [controller] the longer controller list. */
+    std::vector<ui::TouchMenuRow> buildMenuRows(bool controller) const;
     std::vector<ui::TouchMenuRow> buildControllerMenuRows() const;
     void activateControllerMenuRow(const ui::TouchMenuRow& row);
     static std::string systemLanguage();

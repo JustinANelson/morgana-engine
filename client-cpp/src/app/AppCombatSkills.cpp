@@ -41,10 +41,6 @@ bool AppContext::onCombatMap() const {
     return !map.moral.empty() && map.moral != "SAFE_ZONE";
 }
 
-bool AppContext::inSafeZoneSparring() const {
-    return (map.moral.empty() || map.moral == "SAFE_ZONE") && onCombatMap();
-}
-
 std::pair<int, int> AppContext::facingStep(protocol::Direction dir) {
     switch (dir) {
         case protocol::Direction::UP: return {0, -1};
@@ -84,7 +80,7 @@ std::string AppContext::touchContextAction() const {
         }
     }
     bool monsterNear = false;
-    const bool combat = onCombatMap();
+    const bool combat = fightingAllowed();
     for (const auto& [_, ne] : worldState.npcs) {
         if (!ne.alive) continue;
         const float d = std::hypot(ne.visX - localTileX, ne.visY - localTileY);
@@ -138,7 +134,7 @@ const ui::HudButtonDef* AppContext::findEscapeHudButton() const {
     if (game.hud.buttons.empty()) return nullptr;
     const auto st = customHudState();
     for (const auto& b : game.hud.buttons) {
-        if (b.action == "command:/gateout" &&
+        if (b.id == game.ui.ghostReturnButton &&
             ui::conditionHolds(b.showWhen, st) &&
             ui::conditionHolds(b.enableWhen, st)) {
             return &b;
@@ -429,7 +425,7 @@ void AppContext::triggerActionSkillIndex(int idx, std::uint64_t nowMs) {
 }
 
 void AppContext::toggleSkills() {
-    if (screen != ClientScreen::IN_WORLD) return;
+    if (screen != ClientScreen::IN_WORLD || !game.ui.menuShows("skills")) return;
     skillsOpen = !skillsOpen;
     if (audioEngine) audioEngine->playUiClick();
 }

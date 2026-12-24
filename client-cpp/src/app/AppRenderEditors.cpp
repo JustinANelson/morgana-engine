@@ -108,8 +108,8 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
             const auto hudSt = customHudState();
             for (const auto& r : game.hud.readouts) {
                 if (r.warnEffect != "glitch_edges" || r.warnAt < 0) continue;
-                if (r.showWhen == "combat" && !onCombatMap()) continue;
-                if (r.showWhen == "town" && onCombatMap()) continue;
+                if (r.showWhen == "combat" && !fightingAllowed()) continue;
+                if (r.showWhen == "town" && fightingAllowed()) continue;
                 const long long val = ui::sourceValue(r.source, hudSt);
                 if (val < r.warnAt) continue;
                 const long long maxV = ui::readoutMax(r, hudSt);

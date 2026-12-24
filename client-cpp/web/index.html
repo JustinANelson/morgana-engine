@@ -327,7 +327,7 @@
       border-radius: 3px;
       border: 1px solid #a5f3fc;
     }
-    /* Altimit-style Terminal OS Desktop overlay (world-within-a-world) */
+    /* In-game desktop (`ui.desktop` in game.json); its words and wallpaper come from the game */
     #os-desktop {
       position: fixed;
       inset: 0;
@@ -342,7 +342,7 @@
     #os-desktop[data-wp="midnight"] { background: linear-gradient(125deg, #090d1a 0%, #17213d 48%, #263561 78%, #0c1224 100%); }
     #os-desktop[data-wp="violet"] { background: linear-gradient(125deg, #160926 0%, #3b1759 44%, #612687 76%, #1c0b2e 100%); }
     #os-desktop::before {
-      content: '[ TERMINAL OS v6.0 ]';
+      content: attr(data-watermark);
       position: absolute;
       right: 22px;
       bottom: 18px;
@@ -845,12 +845,14 @@
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
       touch-action: manipulation;
     }
-    #cmd-heal   { transform: translate( 58px,  0px); background: rgba(22, 101, 52, 0.94); border: 2px solid #4ade80; }
-    #cmd-attack { transform: translate(112px,  0px); background: rgba(127, 29, 29, 0.94); border: 2px solid #f87171; }
-    #cmd-revive { transform: translate(166px,  0px); background: rgba(14, 78, 110, 0.94); border: 2px solid #38bdf8; }
-    #cmd-hold   { transform: translate( 58px, 54px); background: rgba(113, 63, 18, 0.94); border: 2px solid #facc15; }
-    #cmd-escape { transform: translate(112px, 54px); background: rgba(51, 65, 85, 0.94); border: 2px solid #94a3b8; }
-    #cmd-tactic { transform: translate(166px, 54px); background: rgba(20, 83, 45, 0.94); border: 2px solid #86efac; }
+    .cmd-slice:nth-child(1) { transform: translate( 58px,  0px); }
+    .cmd-slice:nth-child(2) { transform: translate(112px,  0px); }
+    .cmd-slice:nth-child(3) { transform: translate(166px,  0px); }
+    .cmd-slice:nth-child(4) { transform: translate( 58px, 54px); }
+    .cmd-slice:nth-child(5) { transform: translate(112px, 54px); }
+    .cmd-slice:nth-child(6) { transform: translate(166px, 54px); }
+    /* What the connected game leaves out (`hud.hide`, `ui.menu.hide`). */
+    .game-hidden { display: none !important; }
     #btn-cmd .key-hint {
       display: block;
       font-size: 0.52rem;
@@ -880,9 +882,9 @@
         bottom: calc(250px + env(safe-area-inset-bottom, 0px));
         left: calc(34px + env(safe-area-inset-left, 0px));
       }
-      #cmd-hold   { transform: translate( 58px, -54px); }
-      #cmd-escape { transform: translate(112px, -54px); }
-      #cmd-tactic { transform: translate(166px, -54px); }
+      .cmd-slice:nth-child(4) { transform: translate( 58px, -54px); }
+      .cmd-slice:nth-child(5) { transform: translate(112px, -54px); }
+      .cmd-slice:nth-child(6) { transform: translate(166px, -54px); }
     }
     #btn-tgt {
       right: 164px;
@@ -969,7 +971,7 @@
       outline: none;
     }
 
-    /* Terminal HUD skin (.hack-inspired translucent deep-navy + cyan/amber glass) */
+    /* Terminal HUD skin (translucent deep-navy + cyan/amber glass) */
     body.skin-terminal #launcher {
       background: rgba(4, 10, 22, 0.90);
     }
@@ -1252,7 +1254,7 @@
       <button id="map-btn" type="button" aria-label="Toggle world map">Map</button>
       <button id="chat-btn" type="button" aria-label="Open chat">Chat</button>
       <div class="menu-head" id="menu-head-sys">System</div>
-      <button id="desktop-btn" type="button" aria-label="Open Terminal OS Desktop" style="display:none">Desktop <span class="menu-badge" id="desktop-mail-badge" style="display:none">NEW</span></button>
+      <button id="desktop-btn" type="button" aria-label="Open the in-game desktop" style="display:none"><span id="desktop-btn-label">Desktop</span> <span class="menu-badge" id="desktop-mail-badge" style="display:none">NEW</span></button>
       <button id="opts-btn" type="button" aria-label="Toggle settings">Settings</button>
       <button id="btn-zoom" type="button" aria-label="Cycle camera zoom">Zoom</button>
       <button id="mute-btn" type="button" aria-label="Toggle audio mute">Mute</button>
@@ -1264,21 +1266,21 @@
 
     <button id="mail-toast" type="button" aria-label="New mail notification"></button>
 
-    <div id="os-desktop" data-wp="amber" role="dialog" aria-label="Terminal OS Desktop">
+    <div id="os-desktop" data-wp="midnight" data-watermark="" role="dialog" aria-label="In-game desktop">
       <div class="os-shell">
         <div class="os-dock">
-          <button type="button" class="jack-in" id="os-jack-in">THE WORLD</button>
-          <button type="button" data-os-tab="mailer" class="active">MAILER <span class="os-badge" id="os-mail-badge" style="display:none">NEW</span></button>
-          <button type="button" data-os-tab="news">NEWS</button>
-          <button type="button" data-os-tab="board" id="os-board-btn">BOARD</button>
-          <button type="button" data-os-tab="accessory">ACCESSORY</button>
-          <button type="button" data-os-tab="settings">SETTINGS</button>
-          <button type="button" data-os-tab="data">DATA</button>
+          <button type="button" class="jack-in" id="os-jack-in"></button>
+          <button type="button" data-os-tab="mail" class="active"><span class="os-tab-label">MAIL</span> <span class="os-badge" id="os-mail-badge" style="display:none">NEW</span></button>
+          <button type="button" data-os-tab="news"><span class="os-tab-label">NEWS</span></button>
+          <button type="button" data-os-tab="board"><span class="os-tab-label">BOARD</span></button>
+          <button type="button" data-os-tab="wallpaper"><span class="os-tab-label">WALLPAPER</span></button>
+          <button type="button" data-os-tab="settings"><span class="os-tab-label">SETTINGS</span></button>
+          <button type="button" data-os-tab="data"><span class="os-tab-label">DATA</span></button>
         </div>
         <div class="os-main">
           <div class="os-window">
             <div class="os-titlebar">
-              <span id="os-win-title">VISUAL MAILER ver 6.0</span>
+              <span id="os-win-title"></span>
               <button type="button" id="os-close-btn" class="os-btn" style="min-height:30px;padding:4px 10px;">Back to Game</button>
             </div>
             <div class="os-body" id="os-body"></div>
@@ -1305,7 +1307,7 @@
       <div id="cam-joy-zone">
         <div id="cam-joy-knob"></div>
       </div>
-      <button id="btn-cmd" class="touch-btn" type="button" aria-label="Quick Action Wheel"><span class="skill-lbl">CMD</span><span class="key-hint">C</span></button>
+      <button id="btn-cmd" class="touch-btn" type="button" aria-label="Quick Action Wheel" style="display:none"><span class="skill-lbl"></span><span class="key-hint"></span></button>
       <div id="touch-actions">
         <button id="btn-pot" class="touch-btn" type="button" aria-label="Quick Slot 1"><img class="skill-icon" alt="" /><span class="skill-lbl">Pot</span><span class="pot-cnt"></span><span class="skill-cd"></span></button>
         <button id="btn-pot-2" class="touch-btn" type="button" aria-label="Quick Slot 2"><img class="skill-icon" alt="" /><span class="skill-lbl">Q2</span><span class="pot-cnt"></span><span class="skill-cd"></span></button>
@@ -1318,15 +1320,8 @@
         <button id="btn-skl-5" class="touch-btn" type="button" aria-label="Dash or Skill 5"><img class="skill-icon" alt="" /><span class="skill-lbl">Dash</span><span class="skill-cd"></span></button>
         <button id="btn-atk" class="touch-btn" type="button" aria-label="Attack"><img class="skill-icon" alt="" /><span class="skill-lbl">ATK</span><span class="skill-cd"></span></button>
       </div>
-      <div id="cmd-wheel" aria-label="Quick Action Wheel">
-        <button id="cmd-heal" class="cmd-slice" data-cmd="/cmd heal" type="button">Heal!</button>
-        <button id="cmd-attack" class="cmd-slice" data-cmd="/cmd attack" type="button">Atk!</button>
-        <button id="cmd-revive" class="cmd-slice" data-cmd="/cmd revive" type="button">Rev!</button>
-        <button id="cmd-hold" class="cmd-slice" data-cmd="/cmd hold" type="button">Hold!</button>
-        <button id="cmd-escape" class="cmd-slice" data-cmd="/cmd escape" type="button">Esc!</button>
-        <button id="cmd-tactic" class="cmd-slice" data-cmd="/order next" type="button">Tactic</button>
-      </div>
     </div>
+    <div id="cmd-wheel" aria-label="Quick Action Wheel"></div>
 
     <div id="launcher">
       <div class="card">
@@ -1514,7 +1509,16 @@
         if (connAdv) connAdv.open = true;
       }
       if (remember) localStorage.setItem('morgana_server', value !== OTHER && entry ? entry.name : OTHER);
+      prefillUser();
       probeServer();
+    }
+    // The name last used on this world; one typed by hand stays when you look at another world.
+    let prefilledUser = '';
+    const userKey = () => 'morgana_user:' + serverInput.value.trim();
+    function prefillUser() {
+      if (params.get('user') || (userInput.value && userInput.value !== prefilledUser)) return;
+      prefilledUser = localStorage.getItem(userKey()) || localStorage.getItem('morgana_user') || '';
+      userInput.value = prefilledUser;
     }
     // Opens a WebSocket to the chosen world and closes it again, to say whether it is up before you sign in.
     let probeSocket = null;
@@ -1582,7 +1586,7 @@
       probeServer();
     });
     tlsInput.addEventListener('change', probeServer);
-    userInput.value = params.get('user') || localStorage.getItem('morgana_user') || '';
+    userInput.value = params.get('user') || '';
     if (params.get('pass')) passInput.value = params.get('pass');
     const serversReady = loadServers().then(() => {
       if (params.get('tls') === '1') tlsInput.checked = true;
@@ -1648,17 +1652,55 @@
       inWorld = false;
       window.__morganaBootedDesktop = false;
       window.__morganaCloseDesktopSilent?.();
-      document.body.classList.remove('skin-terminal');
+      applyGameUi(null);
       document.title = 'Morgana Realms';
-      const mhChar = document.getElementById('menu-head-char');
-      const mhWorld = document.getElementById('menu-head-world');
-      const mhSys = document.getElementById('menu-head-sys');
-      if (mhChar) mhChar.textContent = 'Character';
-      if (mhWorld) mhWorld.textContent = 'World';
-      if (mhSys) mhSys.textContent = 'System';
       syncTouchVisibility();
       launcher.style.display = 'flex';
     };
+    // The connected game's own words, menu, command wheel and desktop (`ui` in its game.json, sent by its server). The page
+    // knows no game: with nothing sent it shows plain words and none of the extras.
+    let gameUi = {};
+    const menuEntries = {
+      items: 'btn-bag', skills: 'skills-btn', status: 'char-btn', quests: 'quests-btn', social: 'social-btn',
+      market: 'market-btn', map: 'map-btn', chat: 'chat-btn', zoom: 'btn-zoom', mute: 'mute-btn', fullscreen: 'fs-btn',
+      touch: 'touch-toggle', unstuck: 'unstuck-btn',
+    };
+    const menuWords = {
+      heading_character: ['menu-head-char', 'Character'], heading_world: ['menu-head-world', 'World'], heading_system: ['menu-head-sys', 'System'],
+      items: ['btn-bag', 'Items'], skills: ['skills-btn', 'Skills'], status: ['char-btn', 'Status'], quests: ['quests-btn', 'Quests'],
+      social: ['social-btn', 'Party & Social'], market: ['market-btn', 'Market'], map: ['map-btn', 'Map'], chat: ['chat-btn', 'Chat'],
+      zoom: ['btn-zoom', 'Zoom'], unstuck: ['unstuck-btn', 'Unstuck'], desktop: ['desktop-btn-label', 'Desktop'],
+      settings: ['opts-btn', 'Settings'], logout: ['logout-btn', 'Log Out'],
+    };
+    function applyGameUi(next) {
+      const otherGame = (next?.id || '') !== (gameUi.id || '');
+      gameUi = next || {};
+      const hide = gameUi.hide || [];
+      document.body.classList.toggle('skin-terminal', gameUi.skin === 'terminal');
+      if (gameUi.name) document.title = gameUi.name;
+      for (const [id, [el, word]] of Object.entries(menuWords)) {
+        const target = document.getElementById(el);
+        if (target) target.textContent = gameUi.menu?.[id] || word;
+      }
+      if (menuBtn) menuBtn.textContent = gameUi.buttons?.menu || 'Menu';
+      const tgt = btnTgt?.querySelector('.skill-lbl');
+      if (tgt) tgt.textContent = gameUi.buttons?.target || 'TGT';
+      topBar.classList.toggle('game-hidden', hide.includes('menu_button'));
+      joyArea.classList.toggle('game-hidden', hide.includes('movement_stick'));
+      document.getElementById('touch-actions')?.classList.toggle('game-hidden', hide.includes('touch_buttons'));
+      btnCmd?.classList.toggle('game-hidden', hide.includes('touch_buttons'));
+      buildCmdWheel(gameUi.wheel);
+      document.getElementById('desktop-btn').style.display = gameUi.desktop ? '' : 'none';
+      if (otherGame) {
+        prevUnreadMail = -1;
+        if (mailToastEl) mailToastEl.style.display = 'none';
+      }
+      window.__morganaDesktopChanged?.(otherGame);
+    }
+    window.__morganaSetGameUi = (jsonStr) => {
+      try { applyGameUi(JSON.parse(jsonStr)); } catch (e) { console.warn('[morgana] game ui', e); }
+    };
+
     let prevUnreadMail = -1;
     let mailToastTimer = null;
     const mailToastEl = document.getElementById('mail-toast');
@@ -1724,30 +1766,24 @@
         if (ctxIco) ctxIco.style.display = contextAction === 'tgt' ? '' : 'none';
         const ctxLbl = btnUse.querySelector('.skill-lbl');
         if (ctxLbl) {
-          const labels = { tgt: 'TGT', talk: 'TALK', open: 'OPEN', shop: 'SHOP', loot: 'LOOT', use: 'USE', idle: 'USE' };
-          ctxLbl.textContent = labels[contextAction] || 'USE';
+          const own = gameUi.buttons || {};
+          const labels = { tgt: own.target || 'TGT', talk: own.talk || 'TALK', open: own.open || 'OPEN', shop: own.shop || 'SHOP', loot: own.loot || 'LOOT' };
+          ctxLbl.textContent = labels[contextAction] || own.use || 'USE';
         }
         syncGameMenu(Array.isArray(data.menu) ? data.menu : []);
-        // The connected game decides the look (game.json ui.skin) and the page title, not the build.
-        document.body.classList.toggle('skin-terminal', data.skin === 'terminal');
-        if (data.game && document.title !== data.game) document.title = data.game;
-        const isTerm = document.body.classList.contains('skin-terminal');
-        const mhChar = document.getElementById('menu-head-char');
-        const mhWorld = document.getElementById('menu-head-world');
-        const mhSys = document.getElementById('menu-head-sys');
-        if (mhChar) mhChar.textContent = isTerm ? '// DIVER' : 'Character';
-        if (mhWorld) mhWorld.textContent = isTerm ? '// NETWORK' : 'World';
-        if (mhSys) mhSys.textContent = isTerm ? '// TERMINAL' : 'System';
-        const desktopBtn = document.getElementById('desktop-btn');
+        const hidden = Array.isArray(data.hidden) ? data.hidden : [];
+        for (const [id, el] of Object.entries(menuEntries)) {
+          document.getElementById(el)?.classList.toggle('game-hidden', hidden.includes(id));
+        }
+        const desk = gameUi.desktop;
         const desktopBadge = document.getElementById('desktop-mail-badge');
         const unread = data.unreadMail || 0;
-        if (desktopBtn) desktopBtn.style.display = isTerm ? '' : 'none';
         if (desktopBadge) {
           desktopBadge.textContent = String(unread);
-          desktopBadge.style.display = (isTerm && unread > 0) ? 'inline-block' : 'none';
+          desktopBadge.style.display = (desk && unread > 0) ? 'inline-block' : 'none';
         }
-        if (menuBtn) menuBtn.classList.toggle('has-new', isTerm && unread > 0);
-        if (isTerm && prevUnreadMail >= 0 && unread > prevUnreadMail && mailToastEl) {
+        if (menuBtn) menuBtn.classList.toggle('has-new', !!desk && unread > 0);
+        if (desk && prevUnreadMail >= 0 && unread > prevUnreadMail && mailToastEl) {
           const osElCheck = document.getElementById('os-desktop');
           if (!osElCheck || osElCheck.style.display !== 'flex') {
             mailToastEl.textContent = `[MAIL] ${unread} unread message(s) — Tap to open Desktop`;
@@ -1757,10 +1793,7 @@
           }
         }
         prevUnreadMail = unread;
-        if (mapBtn) mapBtn.style.display = data.hasWorldMap ? '' : 'none';
-        if (marketBtn) marketBtn.style.display = (data.hasCustomTrade || !data.inTown) ? 'none' : '';
-        if (socialBtn) socialBtn.textContent = 'Party & Social';
-        if (isTerm && !window.__morganaBootedDesktop) {
+        if (desk?.openOnEnter && !window.__morganaBootedDesktop) {
           window.__morganaBootedDesktop = true;
           window.__morganaOpenDesktop?.();
         }
@@ -1782,13 +1815,12 @@
             btnPot2.style.display = 'none';
           }
         }
-        const hasCompanions = (data.activeCompanions || 0) > 0;
         if (btnCmd) {
-          btnCmd.style.display = (combat && hasCompanions) ? 'flex' : 'none';
+          btnCmd.style.display = data.wheel ? 'flex' : 'none';
           const kh = btnCmd.querySelector('.key-hint');
-          if (kh) kh.textContent = ['BAL', 'AGG', 'DEF'][data.partyOrder || 0] || 'BAL';
+          if (kh) kh.textContent = data.wheelBadge || '';
         }
-        if (!combat || !hasCompanions) toggleCmdWheel(false);
+        if (!data.wheel || data.modal) toggleCmdWheel(false);
       } catch {}
     };
 
@@ -2062,25 +2094,44 @@
       e.preventDefault();
       toggleCmdWheel();
     });
-    document.querySelectorAll('#cmd-wheel .cmd-slice').forEach((el) => {
-      el.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        const cmd = el.getAttribute('data-cmd');
-        if (cmd) wasmMod?.ccall?.('morgana_run_command', null, ['string'], [cmd]);
-        toggleCmdWheel(false);
-      });
-    });
+    const runWheel = (i) => {
+      wasmMod?._morgana_wheel_command?.(i);
+      toggleCmdWheel(false);
+    };
+    function buildCmdWheel(wheel) {
+      toggleCmdWheel(false);
+      if (!cmdWheel || !btnCmd) return;
+      btnCmd.querySelector('.skill-lbl').textContent = wheel?.label || '';
+      if (!wheel) btnCmd.style.display = 'none';
+      cmdWheel.replaceChildren(...(wheel?.commands || []).map((c, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cmd-slice';
+        b.textContent = c.short || c.label;
+        b.setAttribute('aria-label', c.label);
+        const hex = /^#[0-9a-f]{6}$/i.test(c.color || '') ? c.color : '#94a3b8';
+        const rgb = [1, 3, 5].map((at) => Math.round(parseInt(hex.slice(at, at + 2), 16) * 0.42));
+        b.style.border = `2px solid ${hex}`;
+        b.style.background = `rgba(${rgb.join(', ')}, 0.94)`;
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); runWheel(i); });
+        return b;
+      }));
+    }
+    // Taken before the game sees the key, so a number picks from the open wheel and does nothing else.
     window.addEventListener('keydown', (e) => {
       const tag = (document.activeElement?.tagName || '').toUpperCase();
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey && btnCmd?.style.display !== 'none') {
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey || !gameUi.wheel || !inWorld || uiModalOpen) return;
+      const pick = Number(e.key);
+      if (gameUi.wheel.key && e.code === 'Key' + gameUi.wheel.key && btnCmd?.style.display !== 'none') {
         toggleCmdWheel();
-      } else if (cmdWheel?.classList.contains('open') && e.key >= '1' && e.key <= '5') {
-        const cmds = ['/cmd heal', '/cmd attack', '/cmd revive', '/cmd hold', '/cmd escape'];
-        wasmMod?.ccall?.('morgana_run_command', null, ['string'], [cmds[Number(e.key) - 1]]);
-        toggleCmdWheel(false);
+      } else if (cmdWheel?.classList.contains('open') && pick >= 1 && pick <= gameUi.wheel.commands.length) {
+        runWheel(pick - 1);
+      } else {
+        return;
       }
-    });
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
     btnUse.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (contextAction === 'tgt') wasmMod?._morgana_cycle_target?.();
@@ -2336,7 +2387,7 @@
       const pass = passInput.value || 'password';
       if (!host) { if (connAdv) connAdv.open = true; serverInput.focus(); return; }
       if (!user) { userInput.focus(); return; }
-      localStorage.setItem('morgana_user', user);
+      localStorage.setItem(userKey(), user);
       if (serverPick.value === OTHER) {
         localStorage.setItem('morgana_other_host', host);
         localStorage.setItem('morgana_other_tls', tlsInput.checked ? '1' : '0');
@@ -2353,7 +2404,7 @@
       launch(args);
     });
 
-    // .hack-style Web Audio synth cues (boot, jack-in, mail ping, gate lock/warp)
+    // Web Audio synth cues (boot, enter, mail ping, gate lock/warp)
     window.__morganaPlayTone = (kind) => {
       try {
         if (muteBtn && /unmute/i.test(muteBtn.textContent || '')) return;
@@ -2385,7 +2436,7 @@
       } catch {}
     };
 
-    // Altimit-style Terminal OS Desktop overlay
+    // The in-game desktop (`ui.desktop`): every word of its story, its stages and its commands come from the game.
     (() => {
       const osEl = document.getElementById('os-desktop');
       const osBody = document.getElementById('os-body');
@@ -2393,13 +2444,34 @@
       const osMailBadge = document.getElementById('os-mail-badge');
       const osJackIn = document.getElementById('os-jack-in');
       const osClose = document.getElementById('os-close-btn');
-      const osBoard = document.getElementById('os-board-btn');
       const desktopBtn = document.getElementById('desktop-btn');
-      let osTab = 'mailer';
+      let osTab = 'mail';
       let osSelMailId = null;
       let osPoll = null;
-      const savedWp = localStorage.getItem('morgana_os_wp') || 'amber';
-      if (osEl) osEl.dataset.wp = savedWp;
+      let boardSel = null;
+      const wpKey = () => 'morgana_os_wp:' + (gameUi.id || '');
+      const tabWords = { mail: 'MAIL', news: 'NEWS', board: 'BOARD', wallpaper: 'WALLPAPER', settings: 'SETTINGS', data: 'DATA' };
+      const desk = () => gameUi.desktop || {};
+      const tabWord = (tab) => desk().labels?.[tab] || tabWords[tab];
+      const tabTitle = (tab) => desk().labels?.[tab + '_title'] || tabWord(tab);
+      const tabShown = (tab) => (tab === 'news' ? (desk().news || []).length > 0
+        : tab === 'board' ? (desk().threads || []).length > 0 || !!desk().postCommand : true);
+      const runCommand = (text) => wasmMod?.ccall?.('morgana_run_command', null, ['string'], [text]);
+
+      window.__morganaDesktopChanged = (otherGame) => {
+        if (!osEl) return;
+        if (otherGame || !gameUi.desktop) {
+          closeDesktopSilent();
+          osTab = 'mail'; osSelMailId = null; boardSel = null;
+        }
+        osEl.dataset.watermark = desk().watermark || '';
+        osEl.dataset.wp = localStorage.getItem(wpKey()) || desk().wallpaper || 'midnight';
+        document.querySelectorAll('.os-dock button[data-os-tab]').forEach((b) => {
+          b.querySelector('.os-tab-label').textContent = tabWord(b.dataset.osTab);
+          b.style.display = tabShown(b.dataset.osTab) ? '' : 'none';
+        });
+        renderDesktop();
+      };
 
       function readDesktopState() {
         try {
@@ -2414,10 +2486,11 @@
       }
       function renderDesktop() {
         if (!osEl || osEl.style.display !== 'flex') return;
-        const st = readDesktopState() || { unreadMail: 0, story: 0, level: 1, name: '', gold: 0, crt: 0, gameName: 'World', mails: [] };
+        const st = readDesktopState() || { unreadMail: 0, stage: 0, level: 1, name: '', gold: 0, crt: 0, gameName: '', mails: [], counters: [] };
+        const stage = st.stage || 0;
         osJackIn.replaceChildren();
         const jackTitle = document.createElement('span');
-        jackTitle.textContent = 'JACK IN // ' + (st.gameName || 'THE WORLD').toUpperCase();
+        jackTitle.textContent = `${desk().enterLabel || ''} ${(st.gameName || 'World').toUpperCase()}`.trim();
         osJackIn.appendChild(jackTitle);
         if (st.name) {
           const jackSub = document.createElement('span');
@@ -2431,9 +2504,9 @@
           b.classList.toggle('active', b.dataset.osTab === osTab);
         });
         osBody.replaceChildren();
+        osTitle.textContent = tabTitle(osTab);
 
-        if (osTab === 'mailer') {
-          osTitle.textContent = 'VISUAL MAILER ver 6.0';
+        if (osTab === 'mail') {
           const hdr = document.createElement('div');
           hdr.textContent = st.unreadMail > 0 ? `You have ${st.unreadMail} new mail(s).` : `Inbox (${st.mails.length} message(s)).`;
           hdr.style.color = st.unreadMail > 0 ? '#86efac' : '#cbd5e1';
@@ -2476,17 +2549,11 @@
                 clmB.addEventListener('click', () => mailAction('CLAIM', sel.id));
                 act.appendChild(clmB);
               }
-              const replyMap = [
-                { sender: 'Yuki', subject: 'Registered yet?', topic: 'yuki_reg', label: 'Reply to Yuki' },
-                { sender: 'Yuki', subject: 'Did your screen flicker too?', topic: 'yuki_flicker', label: 'Reply to Yuki' },
-                { sender: 'juno.dat', subject: 'off-game: about the silent areas', topic: 'juno_silent', label: 'Reply to juno.dat' },
-                { sender: 'The Archivist', subject: '', topic: 'archivist_warn', label: 'Reply Anyway (Risky)' },
-              ];
-              const match = replyMap.find((r) => sel.sender === r.sender && (!r.subject || sel.subject === r.subject));
+              const match = (desk().replies || []).find((r) => sel.sender === r.sender && (!r.subject || sel.subject === r.subject));
               if (match && !(st.replied && st.replied[match.topic])) {
                 const repB = document.createElement('button'); repB.type = 'button'; repB.className = 'os-btn'; repB.textContent = match.label;
                 repB.addEventListener('click', () => {
-                  wasmMod?.ccall?.('morgana_run_command', null, ['string'], [`/mailreply ${match.topic}`]);
+                  runCommand(`${desk().replyCommand} ${match.topic}`);
                   setTimeout(() => mailAction('REFRESH', ''), 260);
                 });
                 act.appendChild(repB);
@@ -2498,17 +2565,7 @@
             }
           }
         } else if (osTab === 'news') {
-          osTitle.textContent = 'NET NEWS // HEADLINES';
-          const items = [
-            { min: 0, title: 'Patch 1.0.4 Live: Three-Word Chaos Gates', body: 'Operators confirm three-word gate addressing is now active at Nullgate Plaza. Some users report cyan enemy nameplates; Ops classifies this as a harmless UI glitch.' },
-            { min: 0, title: 'Tech Bulletin: Headset Firmware Advisory', body: 'Users experiencing brief visual static during extended sessions should take a break in a safe plaza zone.' },
-            { min: 1, title: 'Forum Rumor: Unregistered Mailer Sender', body: 'Players report receiving encrypted mail signed "The Archivist" with unknown gate keywords. Ops denies any official involvement.' },
-            { min: 2, title: 'Safety Notice: Unlisted "Silent" Addresses', body: 'Areas generated with unlisted words are outside standard support. Do not enter alone.' },
-            { min: 4, title: 'Grid Anomaly: Starter Sector Drift Reported', body: 'Several players report that the starter address "ashen expanse of the cradle" no longer resolves to standard field terrain.' },
-            { min: 5, title: 'Emergency Ops Memo: Unauthorized Core Extraction', body: 'Extracting Virus Cores from anomalous monsters violates TOS. Accounts carrying 3 or more cores are flagged for automated review.' },
-            { min: 6, title: 'Breaking: Zero Sector Stabilized', body: 'Network telemetry across Nullgate Plaza returned to normal parameters following a deep-sector Keyframe recovery.' },
-          ];
-          items.filter((x) => (st.story || 0) >= x.min).forEach((x) => {
+          (desk().news || []).filter((x) => stage >= (x.stage || 0)).forEach((x) => {
             const c = document.createElement('div'); c.className = 'os-news-card';
             const h = document.createElement('h4'); h.textContent = x.title;
             const p = document.createElement('p'); p.textContent = x.body;
@@ -2516,65 +2573,30 @@
             osBody.appendChild(c);
           });
         } else if (osTab === 'board') {
-          osTitle.textContent = 'THE BOARD // PLAYER BBS';
-          const threads = [
-            { id: 'arch', cat: 'RUMOR', min: 0, title: "mail from 'the Archivist'?", posts: [
-              ['kettle_', 'anyone else get mail from someone called the Archivist? no subject line, just weird gate words.'],
-              ['juno.dat', 'keeping a log. if they send you words, check them at the Gate Terminal.'],
-            ]},
-            { id: 'guard', cat: 'GUIDE', min: 0, title: 'Guardian board: post your kills', posts: [
-              ['HexBolt', 'cleared the Labyrinth guardian solo at lv 4. bring potions and watch the red ground telegraphs.'],
-              ['Kestrel_9', 'easy with a full party -- grab PellPell and juno.dat from the plaza.'],
-            ]},
-            { id: 'grotto', cat: 'GUIDE', min: 0, title: 'grotto layouts & Gott Statues', posts: [
-              ['Orrin_K', "The caverns of 'grotto' wind narrow, yet their Data Caches shine twice as bright when you bring allies."],
-              ['Tamsin', 'having a companion in your party triggers the Gott Statue bonus gold + Clean Fragment!'],
-            ]},
-            { id: 'mascot', cat: 'PLAZA', min: 0, title: 'raising the Plaza Mascot & /order', posts: [
-              ['Tamsin', 'you can open Menu -> Mascot in Nullgate Plaza and feed it Clean Fragments!'],
-              ['Mossgrave', 'also use Menu -> Party or /order <balanced|aggressive|defensive> to set companion tactics.'],
-            ]},
-            { id: 'rewrite', cat: 'RUMOR', min: 1, title: 'cyan monsters, Rewrite & Static', posts: [
-              ['juno.dat', 'if a monster flickers cyan, wear it down below 25% HP and hit Rewrite (G).'],
-              ['mossback', 'my Static bar is above 60 and my screen keeps glitching cyan/magenta! Use Menu -> Gate Out to extract.'],
-            ]},
-            { id: 'study', cat: 'RUMOR', min: 3, title: 'secret room at gilded labyrinth eclipse', posts: [
-              ['Kestrel_9', 'swear i found a hidden study behind those three words. left a note on the desk.'],
-              ['juno.dat', "don't post everything -- let people explore!"],
-            ]},
-            { id: 'anom', cat: 'ANOMALY', min: 4, title: 'ashen expanse of the cradle broke?!', posts: [
-              ['Mossgrave', 'went to farm starter mobs and ended up in a wrecked plaza. something big is happening.'],
-              ['Fragment Operations', 'NOTICE: Sector routing is nominal. Locking thread.'],
-            ]},
-            { id: 'zero', cat: 'ANOMALY', min: 5, title: 'Virus Cores & the Zero Sector', posts: [
-              ['sable', 'corrupted monsters in deep or volatile gates drop Virus Cores on Rewrite now.'],
-              ['juno.dat', "three of them unlock 'zero'. bring your best gear before diving in."],
-            ]},
-          ];
-          const vis = threads.filter((t) => (st.story || 0) >= t.min);
-          if (!window.__osBoardSel || !vis.some((t) => t.id === window.__osBoardSel)) window.__osBoardSel = vis[0]?.id;
+          const vis = (desk().threads || []).filter((t) => stage >= (t.stage || 0));
+          if (!vis.some((t) => t.id === boardSel)) boardSel = vis[0]?.id;
           vis.forEach((t) => {
             const row = document.createElement('div');
-            row.className = 'os-mail-row' + (t.id === window.__osBoardSel ? ' sel' : '');
-            const cEl = document.createElement('span'); cEl.textContent = `[${t.cat}]`; cEl.style.color = t.cat === 'ANOMALY' ? '#f87171' : '#67e8f9';
+            row.className = 'os-mail-row' + (t.id === boardSel ? ' sel' : '');
+            const cEl = document.createElement('span'); cEl.textContent = t.category ? `[${t.category}]` : ''; cEl.style.color = t.color || '#67e8f9';
             const tEl = document.createElement('span'); tEl.textContent = t.title;
-            const nEl = document.createElement('span'); nEl.textContent = `${t.posts.length} posts`;
+            const nEl = document.createElement('span'); nEl.textContent = `${(t.posts || []).length} posts`;
             row.append(cEl, tEl, nEl);
-            row.addEventListener('click', () => { window.__osBoardSel = t.id; window.__morganaPlayTone?.('gate_lock'); renderDesktop(); });
+            row.addEventListener('click', () => { boardSel = t.id; window.__morganaPlayTone?.('gate_lock'); renderDesktop(); });
             osBody.appendChild(row);
           });
-          const active = vis.find((t) => t.id === window.__osBoardSel);
+          const active = vis.find((t) => t.id === boardSel);
           if (active) {
             const pane = document.createElement('div');
             pane.className = 'os-mail-pane';
-            active.posts.forEach(([auth, msg]) => {
+            (active.posts || []).forEach((post) => {
               const line = document.createElement('div');
               line.style.marginBottom = '6px';
               const aSpan = document.createElement('strong');
-              aSpan.textContent = `${auth}: `;
-              aSpan.style.color = auth === 'Fragment Operations' ? '#fbbf24' : '#67e8f9';
+              aSpan.textContent = `${post.author}: `;
+              aSpan.style.color = post.color || '#67e8f9';
               const mSpan = document.createElement('span');
-              mSpan.textContent = msg;
+              mSpan.textContent = post.text;
               line.append(aSpan, mSpan);
               pane.appendChild(line);
             });
@@ -2592,29 +2614,28 @@
           postB.addEventListener('click', () => {
             const tt = tIn.value.trim(), bb = bIn.value.trim();
             if (!tt || !bb) return;
-            wasmMod?.ccall?.('morgana_run_command', null, ['string'], [`/post ${tt} | ${bb}`]);
+            runCommand(`${desk().postCommand} ${tt} | ${bb}`);
             tIn.value = ''; bIn.value = '';
           });
           act.append(postB);
           form.append(tIn, bIn, act);
-          osBody.appendChild(form);
-        } else if (osTab === 'accessory') {
-          osTitle.textContent = 'ACCESSORY // DESKTOP WALLPAPER';
+          if (desk().postCommand) osBody.appendChild(form);
+        } else if (osTab === 'wallpaper') {
           const wpLbl = document.createElement('div'); wpLbl.textContent = 'Desktop Wallpaper Theme:';
           osBody.appendChild(wpLbl);
           const row = document.createElement('div'); row.className = 'os-actions';
-          [['amber', 'Altimit Amber'], ['cyan', 'Terminal Cyan'], ['midnight', 'Midnight Blue'], ['violet', 'Neural Violet']].forEach(([id, lbl]) => {
+          [['amber', 'Amber'], ['cyan', 'Cyan'], ['midnight', 'Midnight'], ['violet', 'Violet']].forEach(([id, lbl]) => {
             const b = document.createElement('button'); b.type = 'button'; b.className = 'os-btn'; b.textContent = lbl;
             b.addEventListener('click', () => {
               osEl.dataset.wp = id;
-              localStorage.setItem('morgana_os_wp', id);
+              localStorage.setItem(wpKey(), id);
             });
             row.appendChild(b);
           });
           osBody.appendChild(row);
         } else if (osTab === 'settings') {
           const s = st.settings || {};
-          osTitle.textContent = `SETTINGS // CLIENT & SYSTEM${s.version ? ` (${s.version})` : ''}`;
+          osTitle.textContent = `${tabTitle('settings')}${s.version ? ` (${s.version})` : ''}`;
           const applySetting = (key, delta = 0) => {
             wasmMod?.ccall?.('morgana_setting_action', null, ['string', 'number'], [key, delta]);
             if (key === 'mute' && muteBtn) {
@@ -2655,7 +2676,7 @@
           addOpt(s.safeArea ? 'SafeArea: On' : 'SafeArea: Off', () => applySetting('safeArea'));
           addOpt(s.autoPot > 0 ? `AutoPot: ${s.autoPot}%` : 'AutoPot: Off', () => applySetting('autoPot'));
           addOpt(s.colorblind ? 'CB Mode: On' : 'CB Mode: Off', () => applySetting('colorblind'));
-          addOpt(s.cameraTilt === 0 ? 'Camera: Flat' : (s.cameraTilt === 1 ? 'Camera: Tilted' : 'Camera: Steep'), () => applySetting('cameraTilt'));
+          if (!gameUi.cameraLock) addOpt(s.cameraTilt === 0 ? 'Camera: Flat' : (s.cameraTilt === 1 ? 'Camera: Tilted' : 'Camera: Steep'), () => applySetting('cameraTilt'));
           addOpt(s.crt ? 'CRT: On' : 'CRT: Off', () => applySetting('crt'));
           addOpt(s.reducedMotion ? 'RedMotion: On' : 'RedMotion: Off', () => applySetting('reducedMotion'));
           addOpt(s.highContrast ? 'Contrast: High' : 'Contrast: Std', () => applySetting('highContrast'));
@@ -2673,21 +2694,12 @@
           loBtn.addEventListener('click', () => { closeDesktop(); logoutBtn?.click(); });
           osBody.appendChild(loBtn);
         } else if (osTab === 'data') {
-          osTitle.textContent = 'DATA // ACCOUNT & LOGOUT';
-          const objectives = [
-            'Visit the Gate Terminal in the plaza.',
-            'Rewrite 3 Corrupted monsters (Rewrite, key G).',
-            'Open a Data Cache in an area whose first word is "silent".',
-            'Reach the bottom of an "oblivion" dungeon and open its Data Cache.',
-            'Open the broken address "ashen expanse of the cradle".',
-            'Collect 3 Virus Cores by Rewriting Corrupted monsters.',
-            'Enter a dungeon with the "zero" danger word and open its bottom Data Cache.',
-            'Nullgate core stabilized. (Act 2 complete.)',
-          ];
+          const goals = desk().objectives || [];
+          const goal = goals[stage] || goals[goals.length - 1];
           const pane = document.createElement('div');
           pane.className = 'os-mail-pane';
-          const vcLine = (st.virusCores || 0) > 0 ? `\nVirus Cores: ${st.virusCores}` : '';
-          pane.textContent = `Character: ${st.name || '---'}\nLevel: ${st.level}\nGold: ${st.gold}g${vcLine}\nUnread Mail: ${st.unreadMail}\n\nCurrent Thread (${st.story || 0}):\n${objectives[st.story || 0] || objectives[7]}`;
+          const counts = (st.counters || []).map((c) => `\n${c.label}: ${c.count}`).join('');
+          pane.textContent = `Character: ${st.name || '---'}\nLevel: ${st.level}\nGold: ${st.gold}${counts}\nUnread Mail: ${st.unreadMail}` + (goal ? `\n\nCurrent Objective:\n${goal}` : '');
           const loBtn = document.createElement('button'); loBtn.type = 'button'; loBtn.className = 'os-btn danger';
           loBtn.textContent = 'Switch Character / Log Out';
           loBtn.addEventListener('click', () => { closeDesktop(); logoutBtn?.click(); });
@@ -2695,7 +2707,7 @@
         }
       }
       function openDesktop() {
-        if (!osEl) return;
+        if (!osEl || !gameUi.desktop) return;
         closeDrawer();
         osEl.style.display = 'flex';
         window.__morganaPlayTone?.('boot');

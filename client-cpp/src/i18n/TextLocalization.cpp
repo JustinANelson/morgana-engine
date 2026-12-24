@@ -115,6 +115,16 @@ void localizeGameMetadata(world::GameMetadata& g, Localizer& loc) {
     }
     for (auto& r : g.hud.readouts) { content(r.label, loc); content(r.tooltip, loc); }
     for (auto& b : g.hud.buttons) { content(b.label, loc); content(b.tooltip, loc); }
+    content(g.ui.townLabel, loc);
+    content(g.ui.wildsLabel, loc);
+    content(g.ui.ghostTitle, loc);
+    content(g.ui.ghostText, loc);
+    for (auto& [_, w] : g.ui.buttonLabels) content(w, loc);
+    for (auto& [_, w] : g.ui.menuLabels) content(w, loc);
+    content(g.ui.commandWheel.label, loc);
+    for (auto& w : g.ui.commandWheel.badges) content(w, loc);
+    for (auto& cmd : g.ui.commandWheel.commands) { content(cmd.label, loc); content(cmd.shortLabel, loc); }
+    if (g.ui.desktop.is_object()) world::forEachDesktopText(g.ui.desktop, [&](std::string& s) { content(s, loc); });
     if (g.appearance) localizeAppearance(*g.appearance, loc);
 }
 

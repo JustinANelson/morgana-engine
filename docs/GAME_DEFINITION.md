@@ -254,3 +254,31 @@ nothing (without falling through) while `enableWhen` does not.
 
 Not covered: the contents of the built-in windows (inventory, quests and so on), world-space markers (name plates, health
 bars over heads) and the lost-connection banner. There is no `F1` form for `hud`; it is edited as JSON.
+
+## 13. The client's controls and menus (`ui`)
+
+The client is the same program for every game and knows none of them. What it shows comes from `ui` (`UiProfile`,
+`UiClientRules.kt`), which the server validates at startup and sends at sign-in. A field left out keeps a plain default, so a
+new game never inherits another game's commands, words or screens.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `combat`, `spells`, `hotbar`, `minimap`, `chat`, `party` | `true` | `false` removes that part: attack and skill buttons, the Skills window, quick slots, minimap, chat, the Social window |
+| `skin` | `classic` | Look of the panels |
+| `camera`, `cameraYawDeg`, `cameraLock` | `flat`, `0`, `false` | Starting camera; locked, the player cannot tilt or turn it by any control |
+| `zoom` | `auto` | Starting zoom: `auto`, `fit`, `half`, `1x`, `2x`, `3x` |
+| `fightOn`, `fightRangeTiles` | `wilds`, `8` | Where combat controls show: `wilds` (maps that are not a safe zone), `near_enemies` (also within the range of a monster), `everywhere`, `never`. It only shows or hides controls; the map's `moral` still sets the rules |
+| `chatOn`, `tapToWalkOn` | `everywhere`, `town` | `everywhere`, `town`, `wilds` or `never` |
+| `minimapSightTiles`, `minimapRevealVariable` | `0`, none | Away from town, hide what is farther than this (0 shows all) until the character variable holds the map's id |
+| `townLabel`, `wildsLabel`, `ghostTitle`, `ghostText` | client's words | Line under a map's name on arrival; heading and advice for a fallen player |
+| `ghostReturnButton` | none | Id of the `hud` button offered to a fallen player; none opens the bag |
+| `buttonLabels` | client's words | `attack`, `target`, `talk`, `open`, `shop`, `loot`, `use`, `dash`, `ultimate`, `locked`, `menu` |
+| `menu` | everything | `hide` (entry ids), `labels` (entries, headings, `settings`, `logout`, `desktop`), `marketOn`. `mute`, `fullscreen` and `touch` keep their on/off words |
+| `commandWheel` | none | A round button that opens up to 6 slash commands, with a key, a condition (`showWhen`) and a badge |
+| `desktop` | none | Browser client only: a computer desktop over the game with mail, news, a board, objectives and settings |
+
+The hidden pieces of the HUD are listed in `hud.hide` (section 12). `layout: classic` is accepted but the C++ client always
+draws the ring.
+
+What a player changes (minimap, zoom, camera, chat fade, auto-loot, auto-gather, auto-potion) is saved on their device under
+the game's `id`. Sound, accessibility, language and controller settings apply to every game.

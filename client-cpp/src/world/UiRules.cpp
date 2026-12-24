@@ -1,0 +1,146 @@
+#include "world/UiRules.hpp"
+
+#include <algorithm>
+#include <functional>
+
+namespace morgana::world {
+
+namespace {
+
+std::string text(const nlohmann::json& j, const char* key, const std::string& fallback = "") {
+    return j.contains(key) && j[key].is_string() ? j[key].get<std::string>() : fallback;
+}
+
+bool flag(const nlohmann::json& j, const char* key, bool fallback) {
+    return j.contains(key) && j[key].is_boolean() ? j[key].get<bool>() : fallback;
+}
+
+int whole(const nlohmann::json& j, const char* key, int fallback) {
+    return j.contains(key) && j[key].is_number_integer() ? j[key].get<int>() : fallback;
+}
+
+void words(const nlohmann::json& j, const char* key, std::map<std::string, std::string>& into) {
+    if (!j.contains(key) || !j[key].is_object()) return;
+    for (const auto& [k, v] : j[key].items()) if (v.is_string()) into[k] = v.get<std::string>();
+}
+
+int zoomSetting(const std::string& name) {
+    if (name == "fit") return -2;
+    if (name == "half") return -1;
+    if (name == "1x") return 1;
+    if (name == "2x") return 2;
+    if (name == "3x") return 3;
+    return 0;
+}
+
+std::string lookup(const std::map<std::string, std::string>& from, const std::string& id, const std::string& fallback) {
+    const auto it = from.find(id);
+    return it != from.end() && !it->second.empty() ? it->second : fallback;
+}
+
+} // namespace
+
+std::string UiCommandWheelDef::badge(int value) const {
+    if (badgeVariable.empty() || value < 0 || value >= static_cast<int>(badges.size())) return key;
+    return badges[static_cast<std::size_t>(value)];
+}
+
+std::string UiRules::buttonLabel(const std::string& id, const std::string& fallback) const {
+    return lookup(buttonLabels, id, fallback);
+}
+
+std::string UiRules::menuLabel(const std::string& id, const std::string& fallback) const {
+    return lookup(menuLabels, id, fallback);
+}
+
+bool UiRules::menuShows(const std::string& id) const {
+    if (menuHide.count(id) > 0) return false;
+    if (id == "social") return party;
+    if (id == "skills") return combat && spells;
+    if (id == "chat") return chat;
+    if (id == "commands") return commandWheel.present();
+    return true;
+}
+
+UiRules parseUiRules(const nlohmann::json& ui) {
+    UiRules out;
+    if (!ui.is_object()) return out;
+    out.combat = flag(ui, "combat", out.combat);
+    out.spells = flag(ui, "spells", out.spells);
+    out.hotbar = flag(ui, "hotbar", out.hotbar);
+    out.minimap = flag(ui, "minimap", out.minimap);
+    out.chat = flag(ui, "chat", out.chat);
+    out.party = flag(ui, "party", out.party);
+    out.defaultZoom = zoomSetting(text(ui, "zoom", "auto"));
+    out.fightOn = text(ui, "fightOn", out.fightOn);
+    out.fightRangeTiles = std::clamp(whole(ui, "fightRangeTiles", out.fightRangeTiles), 1, 32);
+    out.chatOn = text(ui, "chatOn", out.chatOn);
+    out.tapToWalkOn = text(ui, "tapToWalkOn", out.tapToWalkOn);
+    out.minimapSightTiles = std::clamp(whole(ui, "minimapSightTiles", 0), 0, 64);
+    out.minimapRevealVariable = text(ui, "minimapRevealVariable");
+    out.townLabel = text(ui, "townLabel");
+    out.wildsLabel = text(ui, "wildsLabel");
+    out.ghostTitle = text(ui, "ghostTitle");
+    out.ghostText = text(ui, "ghostText");
+    out.ghostReturnButton = text(ui, "ghostReturnButton");
+    words(ui, "buttonLabels", out.buttonLabels);
+    if (ui.contains("menu") && ui["menu"].is_object()) {
+        const auto& m = ui["menu"];
+        if (m.contains("hide") && m["hide"].is_array()) {
+            for (const auto& h : m["hide"]) if (h.is_string()) out.menuHide.insert(h.get<std::string>());
+        }
+        words(m, "labels", out.menuLabels);
+        out.marketOn = text(m, "marketOn", out.marketOn);
+    }
+    if (ui.contains("commandWheel") && ui["commandWheel"].is_object()) {
+        const auto& w = ui["commandWheel"];
+        auto& wheel = out.commandWheel;
+        wheel.label = text(w, "label", wheel.label);
+        wheel.key = text(w, "key");
+        wheel.showWhen = text(w, "showWhen");
+        wheel.needsCompanion = flag(w, "needsCompanion", false);
+        wheel.badgeVariable = text(w, "badgeVariable");
+        if (w.contains("badges") && w["badges"].is_array()) {
+            for (const auto& b : w["badges"]) if (b.is_string()) wheel.badges.push_back(b.get<std::string>());
+        }
+        if (w.contains("commands") && w["commands"].is_array()) {
+            for (const auto& c : w["commands"]) {
+                if (!c.is_object() || wheel.commands.size() >= UiCommandWheelDef::kMax) continue;
+                UiCommandDef d{text(c, "label"), text(c, "command"), text(c, "short"), text(c, "color")};
+                if (d.shortLabel.empty()) d.shortLabel = d.label;
+                if (!d.command.empty()) wheel.commands.push_back(std::move(d));
+            }
+        }
+    }
+    if (ui.contains("desktop") && ui["desktop"].is_object()) out.desktop = ui["desktop"];
+    return out;
+}
+
+bool areaAllows(const std::string& area, bool wilds, bool enemyNear) {
+    if (area == "everywhere") return true;
+    if (area == "town") return !wilds;
+    if (area == "wilds") return wilds;
+    if (area == "near_enemies") return wilds || enemyNear;
+    return false;
+}
+
+void forEachDesktopText(nlohmann::json& desktop, const std::function<void(std::string&)>& visit) {
+    static const std::set<std::string> kRead = {
+        "watermark", "enterLabel", "objectives", "title", "body", "category", "text", "label", "labels"
+    };
+    std::function<void(nlohmann::json&, bool)> walk = [&](nlohmann::json& j, bool readable) {
+        if (j.is_string()) {
+            if (!readable) return;
+            auto s = j.get<std::string>();
+            visit(s);
+            j = s;
+        } else if (j.is_array()) {
+            for (auto& e : j) walk(e, readable);
+        } else if (j.is_object()) {
+            for (auto it = j.begin(); it != j.end(); ++it) walk(it.value(), readable || kRead.count(it.key()) > 0);
+        }
+    };
+    walk(desktop, false);
+}
+
+} // namespace morgana::world

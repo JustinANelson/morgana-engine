@@ -345,6 +345,8 @@ void testTouchControlsLayout() {
     in.contextAction = "tgt";
     in.skillVisible = {true, true, false, true, true};
     in.hasPotion = true;
+    in.cmdCount = 2;
+    in.cmdWheelOpen = true;
     const auto lay = ui::computeTouchLayout(in);
 
     assert(std::abs(lay.joyArea.x - 0.0f) < 0.01f);
@@ -367,6 +369,7 @@ void testTouchControlsLayout() {
     assert(lay.context.visible);
     assert(std::abs(lay.context.r - 26.0f) < 0.01f);
     assert(lay.potion.visible);
+    assert(lay.cmdToggle.visible && lay.cmdSlices[1].visible && !lay.cmdSlices[2].visible);
 
     // Menu button in landscape: top=10, right=10, w=58, h=28
     assert(std::abs(lay.menuBtn.x - 732.0f) < 0.01f);
@@ -374,6 +377,7 @@ void testTouchControlsLayout() {
 
     // 2. Non-combat town layout: hides ATK & skills, enlarges USE to 72px at (18, 18), hides when idle.
     in.combatMap = false;
+    in.cmdCount = 0;
     in.contextAction = "talk";
     const auto townLay = ui::computeTouchLayout(in);
     assert(!townLay.atk.visible);

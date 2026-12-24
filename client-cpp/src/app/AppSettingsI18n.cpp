@@ -130,53 +130,57 @@ bool AppContext::closeActiveModal() {
     return false;
 }
 
-std::vector<ui::TouchMenuRow> AppContext::buildControllerMenuRows() const {
+std::vector<ui::TouchMenuRow> AppContext::buildMenuRows(bool controller) const {
     std::vector<ui::TouchMenuRow> rows;
-    bool hasCustomTrade = false;
-    const auto hudSt = customHudState();
-    std::vector<int> menuHudIdx;
+    auto entry = [&](const char* rowId, const char* entryId, const std::string& word) {
+        if (menuEntryShown(entryId)) rows.push_back({rowId, game.ui.menuLabel(entryId, word), true, false, false, -1});
+    };
+    rows.push_back({"hdr_menu", game.ui.menuLabel("heading_character", tr("Menu")), false, true, false, -1});
+    entry("bag", "items", tr("Items"));
+    entry("skills", "skills", tr("Skills"));
+    entry("quests", "quests", tr("Quests"));
+    entry("char", "status", tr("Status"));
     if (!game.hud.empty()) {
-        menuHudIdx = ui::menuButtons(game.hud, hudSt);
-        for (int bi : menuHudIdx) {
+        const auto hudSt = customHudState();
+        for (int bi : ui::menuButtons(game.hud, hudSt)) {
             const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
-            if (b.id == "trades" || b.label == "Trade" || b.label == i18n::localizer().localizeContent("Trade")) hasCustomTrade = true;
+            rows.push_back({"hud", b.label.empty() ? "?" : b.label, ui::conditionHolds(b.enableWhen, hudSt), false, false, bi});
         }
     }
-    rows.push_back({"hdr_menu", tr("// MENU"), false, true, false, -1});
-    rows.push_back({"bag", tr("Items"), true, false, false, -1});
-    rows.push_back({"skills", tr("Skills"), true, false, false, -1});
-    rows.push_back({"quests", tr("Quests"), true, false, false, -1});
-    rows.push_back({"char", tr("Status"), true, false, false, -1});
-    for (int bi : menuHudIdx) {
-        const auto& b = game.hud.buttons[static_cast<std::size_t>(bi)];
-        rows.push_back({"hud", b.label.empty() ? "?" : b.label, ui::conditionHolds(b.enableWhen, hudSt), false, false, bi});
+    if (controller) {
+        entry("cmds", "commands", tr("Commands"));
+        entry("chat", "chat", tr("Quick Chat"));
+    } else {
+        entry("chat", "chat", tr("Chat"));
     }
-    rows.push_back({"cmds", tr("Party Commands"), true, false, false, -1});
-    rows.push_back({"chat", tr("Quick Chat"), true, false, false, -1});
-    if (!worldState.worldMapOverview.empty()) {
-        rows.push_back({"map", tr("Map"), true, false, false, -1});
+    entry("map", "map", tr("Map"));
+    entry("social", "social", tr("Party & Social"));
+    entry("market", "market", tr("Market"));
+    rows.push_back({"hdr_sys", game.ui.menuLabel("heading_system", tr("System")), false, true, false, -1});
+    entry("zoom", "zoom", tr("Zoom"));
+    if (controller) {
+        const std::string glyphName = gamepadMapping.glyphOverride == 1 ? tr("Xbox")
+            : gamepadMapping.glyphOverride == 2 ? "PS"
+            : gamepadMapping.glyphOverride == 3 ? tr("Switch") : tr("Auto");
+        rows.push_back({"glyphs", std::string(tr("Prompts: ")) + glyphName, true, false, false, -1});
+        rows.push_back({"hints", std::string(tr("Control Hints: ")) + (gamepadCheatSheetOpen ? tr("On") : tr("Off")), true, false, false, -1});
     }
-    rows.push_back({"social", tr("Party & Social"), true, false, false, -1});
-    if (!hasCustomTrade) {
-        rows.push_back({"market", tr("Market"), true, false, false, -1});
-    }
-    rows.push_back({"hdr_sys", tr("// SYSTEM"), false, true, false, -1});
-    rows.push_back({"zoom", tr("Zoom"), true, false, false, -1});
-    const std::string glyphName = gamepadMapping.glyphOverride == 1 ? tr("Xbox")
-        : gamepadMapping.glyphOverride == 2 ? "PS"
-        : gamepadMapping.glyphOverride == 3 ? tr("Switch") : tr("Auto");
-    rows.push_back({"glyphs", std::string(tr("Prompts: ")) + glyphName, true, false, false, -1});
-    rows.push_back({"hints", std::string(tr("Control Hints: ")) + (gamepadCheatSheetOpen ? tr("On") : tr("Off")), true, false, false, -1});
-    rows.push_back({"settings", tr("Settings"), true, false, false, -1});
-    rows.push_back({"controls", tr("Controller"), true, false, false, -1});
+    rows.push_back({"settings", game.ui.menuLabel("settings", tr("Settings")), true, false, false, -1});
+    if (controller) {
+        rows.push_back({"controls", tr("Controller"), true, false, false, -1});
 #ifdef __EMSCRIPTEN__
-    rows.push_back({"fullscreen", tr("Fullscreen"), true, false, false, -1});
+        entry("fullscreen", "fullscreen", tr("Fullscreen"));
 #endif
-    rows.push_back({"mute", (audioEngine && audioEngine->isMuted()) ? tr("Unmute") : tr("Mute"), true, false, false, -1});
-    rows.push_back({"unstuck", tr("Unstuck"), true, false, false, -1});
-    rows.push_back({"logout", tr("Log Out"), true, false, true, -1});
+    }
+    if (menuEntryShown("mute")) {
+        rows.push_back({"mute", (audioEngine && audioEngine->isMuted()) ? tr("Unmute") : tr("Mute"), true, false, false, -1});
+    }
+    entry("unstuck", "unstuck", tr("Unstuck"));
+    rows.push_back({"logout", game.ui.menuLabel("logout", tr("Log Out")), true, false, true, -1});
     return rows;
 }
+
+std::vector<ui::TouchMenuRow> AppContext::buildControllerMenuRows() const { return buildMenuRows(true); }
 
 void AppContext::activateControllerMenuRow(const ui::TouchMenuRow& row) {
     if (row.isHeader || !row.enabled) return;
@@ -383,6 +387,8 @@ void AppContext::applyLanguage(bool force) {
     game.equipmentSlots = g.equipmentSlots;
     game.equipmentPassives = g.equipmentPassives;
     game.hud = g.hud;
+    game.ui = g.ui;
+    publishGameUi();
     if (g.appearance) appearanceCatalog = g.appearance;
     world::ContentCatalog c = contentCatalog;
     setCatalog(std::move(c));
@@ -405,15 +411,9 @@ void AppContext::savePersistedSettings() const {
         s.sfxVolume = audioEngine->sfxVolume();
         s.muted = audioEngine->isMuted();
     }
-    s.minimapVisible = minimapVisible;
-    s.zoomSetting = zoomSetting;
-    s.ephemeralChat = ephemeralChat;
-    s.autoLootEnabled = autoLootEnabled;
-    s.autoGatherEnabled = autoGatherEnabled;
-    s.autoPotionThresholdPercent = autoPotionThresholdPercent;
+    s.games = gamePrefs;
+    if (!game.id.empty()) s.games[game.id] = currentGamePrefs();
     s.screenShakeEnabled = screenShakeEnabled;
-    s.cameraTilt = cameraTilt;
-    s.cameraTiltChosen = cameraTiltChosen;
     s.rumbleEnabled = rumbleEnabled;
     s.tvSafeArea = tvSafeArea;
     s.colorblindPalette = colorblindPalette;
@@ -469,15 +469,9 @@ void AppContext::loadPersistedSettings() {
         audioEngine->setSfxVolume(s.sfxVolume);
         audioEngine->setMuted(s.muted);
     }
-    minimapVisible = s.minimapVisible;
-    zoomSetting = s.zoomSetting;
-    ephemeralChat = s.ephemeralChat;
-    autoLootEnabled = s.autoLootEnabled;
-    autoGatherEnabled = s.autoGatherEnabled;
-    autoPotionThresholdPercent = s.autoPotionThresholdPercent;
+    gamePrefs = s.games;
+    if (!game.id.empty()) applyGamePrefs();
     screenShakeEnabled = s.screenShakeEnabled;
-    cameraTilt = s.cameraTilt;
-    cameraTiltChosen = s.cameraTiltChosen;
     rumbleEnabled = s.rumbleEnabled;
     tvSafeArea = s.tvSafeArea;
     colorblindPalette = s.colorblindPalette;

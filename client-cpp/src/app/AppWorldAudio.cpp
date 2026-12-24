@@ -155,7 +155,7 @@ void AppContext::toggleWorldMap() {
 }
 
 void AppContext::toggleSocial() {
-    if (screen != ClientScreen::IN_WORLD) return;
+    if (screen != ClientScreen::IN_WORLD || !game.ui.party) return;
     socialOpen = !socialOpen;
     if (audioEngine) audioEngine->playUiClick();
     if (socialOpen && online && ws.isConnected()) {
@@ -231,9 +231,12 @@ void AppContext::setCatalog(world::ContentCatalog catalog) {
 
 void AppContext::setGame(world::GameMetadata metadata) {
     const bool gameChanged = (game.id != metadata.id);
+    if (gameChanged && !game.id.empty()) gamePrefs[game.id] = currentGamePrefs();
     rawGame = metadata;
     i18n::localizeGameMetadata(metadata);
     game = std::move(metadata);
+    if (gameChanged) applyGamePrefs();
+    publishGameUi();
     if (game.cameraLock) {
         cameraTilt = game.defaultCameraTilt;
         cameraYawRad = game.defaultCameraYawRad;

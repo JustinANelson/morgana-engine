@@ -1,5 +1,6 @@
 #pragma once
 
+#include "world/UiRules.hpp"
 #include "protocol/Packets.hpp"
 #include "ui/CustomHud.hpp"
 
@@ -91,6 +92,8 @@ struct GameMetadata {
     std::string mapTransition = "none";
     /** `ui.skin`: HUD panel/bar theme (`classic`, `terminal`, or `cozy`). */
     std::string uiSkin = "classic";
+    /** The rest of `ui`: where controls work, the Menu, the command wheel, wording and the in-game desktop. */
+    UiRules ui;
     /** `ui.nameRangeTiles`: names of others shown within this many tiles (fading over two more); 0 = every name. */
     int nameRangeTiles = 0;
     /** `farming.tillableMapIds` (empty: every map) and `farming.tillToolItemIds`; no `farming` section leaves hasFarming false. */

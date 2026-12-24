@@ -12,6 +12,31 @@ static int normalizeAutoPotThreshold(int v) {
     return 0;
 }
 
+static nlohmann::json gamePrefsJson(const GamePrefs& g) {
+    nlohmann::json j{
+        {"minimapVisible", g.minimapVisible},
+        {"ephemeralChat", g.ephemeralChat},
+        {"autoLootEnabled", g.autoLootEnabled},
+        {"autoGatherEnabled", g.autoGatherEnabled},
+        {"autoPotionThresholdPercent", normalizeAutoPotThreshold(g.autoPotionThresholdPercent)}
+    };
+    if (g.zoom) j["zoom"] = std::clamp(*g.zoom, WorldZoom::SETTING_MIN, WorldZoom::MAX);
+    if (g.cameraTilt) j["cameraTilt"] = std::clamp(*g.cameraTilt, 0, 2);
+    return j;
+}
+
+static GamePrefs parseGamePrefs(const nlohmann::json& j) {
+    GamePrefs g;
+    g.minimapVisible = j.value("minimapVisible", g.minimapVisible);
+    g.ephemeralChat = j.value("ephemeralChat", g.ephemeralChat);
+    g.autoLootEnabled = j.value("autoLootEnabled", g.autoLootEnabled);
+    g.autoGatherEnabled = j.value("autoGatherEnabled", g.autoGatherEnabled);
+    g.autoPotionThresholdPercent = normalizeAutoPotThreshold(j.value("autoPotionThresholdPercent", 0));
+    if (j.contains("zoom")) g.zoom = std::clamp(j["zoom"].get<int>(), WorldZoom::SETTING_MIN, WorldZoom::MAX);
+    if (j.contains("cameraTilt")) g.cameraTilt = std::clamp(j["cameraTilt"].get<int>(), 0, 2);
+    return g;
+}
+
 std::string serializeClientSettings(const ClientSettings& s) {
     nlohmann::json bindingsJson = nlohmann::json::object();
     for (std::size_t i = 0; i < GamepadMapping::kActionCount; ++i) {
@@ -20,16 +45,13 @@ std::string serializeClientSettings(const ClientSettings& s) {
     }
     GamepadMapping gm = s.gamepadMapping;
     gm.clampThresholds();
+    nlohmann::json games = nlohmann::json::object();
+    for (const auto& [id, prefs] : s.games) games[id] = gamePrefsJson(prefs);
     nlohmann::json j{
+        {"games", games},
         {"bgmVolume", std::clamp(s.bgmVolume, 0.0f, 1.0f)},
         {"sfxVolume", std::clamp(s.sfxVolume, 0.0f, 1.0f)},
         {"muted", s.muted},
-        {"minimapVisible", s.minimapVisible},
-        {"zoomSetting", std::clamp(s.zoomSetting, WorldZoom::SETTING_MIN, WorldZoom::MAX)},
-        {"ephemeralChat", s.ephemeralChat},
-        {"autoLootEnabled", s.autoLootEnabled},
-        {"autoGatherEnabled", s.autoGatherEnabled},
-        {"autoPotionThresholdPercent", normalizeAutoPotThreshold(s.autoPotionThresholdPercent)},
         {"screenShakeEnabled", s.screenShakeEnabled},
         {"rumbleEnabled", s.rumbleEnabled},
         {"tvSafeArea", s.tvSafeArea},
@@ -39,8 +61,6 @@ std::string serializeClientSettings(const ClientSettings& s) {
         {"highContrast", s.highContrast},
         {"soundCaptions", s.soundCaptions},
         {"language", s.language},
-        {"cameraTilt", std::clamp(s.cameraTilt, 0, 2)},
-        {"cameraTiltChosen", s.cameraTiltChosen},
         {"uiScale", std::clamp(s.uiScale, 1.0f, 1.5f)},
         {"lastServer", s.lastServer},
         {"lastUseTls", s.lastUseTls},
@@ -64,18 +84,13 @@ ClientSettings parseClientSettings(const std::string& jsonText) {
         s.bgmVolume = std::clamp(j.value("bgmVolume", s.bgmVolume), 0.0f, 1.0f);
         s.sfxVolume = std::clamp(j.value("sfxVolume", s.sfxVolume), 0.0f, 1.0f);
         s.muted = j.value("muted", s.muted);
-        s.minimapVisible = j.value("minimapVisible", s.minimapVisible);
-        s.zoomSetting = std::clamp(j.value("zoomSetting", s.zoomSetting), WorldZoom::SETTING_MIN, WorldZoom::MAX);
-        s.ephemeralChat = j.value("ephemeralChat", s.ephemeralChat);
-        s.autoLootEnabled = j.value("autoLootEnabled", s.autoLootEnabled);
-        s.autoGatherEnabled = j.value("autoGatherEnabled", s.autoGatherEnabled);
-        s.autoPotionThresholdPercent = normalizeAutoPotThreshold(
-            j.value("autoPotionThresholdPercent", s.autoPotionThresholdPercent));
+        // Files from before per-game settings kept one set for every game; which game it was for is unknown, so it is dropped.
+        if (j.contains("games") && j["games"].is_object()) {
+            for (const auto& [id, g] : j["games"].items()) if (!id.empty() && g.is_object()) s.games[id] = parseGamePrefs(g);
+        }
         s.screenShakeEnabled = j.value("screenShakeEnabled", s.screenShakeEnabled);
         s.rumbleEnabled = j.value("rumbleEnabled", s.rumbleEnabled);
         s.tvSafeArea = j.value("tvSafeArea", s.tvSafeArea);
-        s.cameraTilt = std::clamp(j.value("cameraTilt", s.cameraTilt), 0, 2);
-        s.cameraTiltChosen = j.value("cameraTiltChosen", s.cameraTiltChosen);
         s.colorblindPalette = j.value("colorblindPalette", s.colorblindPalette);
         s.crtOverlay = j.value("crtOverlay", s.crtOverlay);
         s.reducedMotion = j.value("reducedMotion", s.reducedMotion);

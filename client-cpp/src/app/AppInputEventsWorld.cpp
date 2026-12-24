@@ -97,13 +97,8 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                         } else if (hit == ui::TouchButtonId::CmdToggle) {
                             touchState.cmdWheelOpen = !touchState.cmdWheelOpen;
                             consumedByTouchUi = true;
-                        } else if (hit >= ui::TouchButtonId::CmdHeal && hit <= ui::TouchButtonId::CmdEscape) {
-                            static constexpr const char* kCmdNames[5] = {
-                                "/cmd heal", "/cmd attack", "/cmd revive", "/cmd hold", "/cmd escape"
-                            };
-                            const int cIdx = static_cast<int>(hit) - static_cast<int>(ui::TouchButtonId::CmdHeal);
-                            sendChatMessage(kCmdNames[std::clamp(cIdx, 0, 4)]);
-                            touchState.cmdWheelOpen = false;
+                        } else if (hit >= ui::TouchButtonId::CmdSlice) {
+                            sendWheelCommand(static_cast<int>(hit) - static_cast<int>(ui::TouchButtonId::CmdSlice));
                             consumedByTouchUi = true;
                         } else if (!touchState.joyActive && touchState.inJoyArea(touchLayout, fx, fy)) {
                             if (!tapCustomHud(fx, fy)) {
@@ -206,9 +201,7 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                 }
             } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
                 if (ev.key.key == SDLK_F7 && !chatOpen && !worldState.activeTextInput.has_value()) {
-                    cameraTilt = (cameraTilt + 1) % 3;
-                    cameraTiltChosen = true;
-                    savePersistedSettings();
+                    cycleCameraTilt();
                 }
                 if (ev.key.key == SDLK_F8 && !chatOpen && !worldState.activeTextInput.has_value() && !modalOpen && !editorMode && cameraTilt != 0) {
                     actionCamEnabled = !actionCamEnabled;
@@ -399,31 +392,27 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                         else if (ev.key.key == SDLK_DOWN) quickChatIdx = (quickChatIdx + 1) % 6;
                         else if (ev.key.key == SDLK_V) quickChatOpen = false;
                         else if (ev.key.key >= SDLK_1 && ev.key.key <= SDLK_6) {
-                            sendChatMessage(tr(kQuickChatPresets[ev.key.key - SDLK_1]));
-                            quickChatOpen = false;
+                            sendQuickChatRow(static_cast<int>(ev.key.key - SDLK_1));
                         } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
-                            sendChatMessage(tr(kQuickChatPresets[std::clamp(quickChatIdx, 0, 5)]));
-                            quickChatOpen = false;
+                            sendQuickChatRow(quickChatIdx);
                         }
-                    } else if (touchState.cmdWheelOpen && ev.key.key >= SDLK_1 && ev.key.key <= SDLK_5) {
-                        static constexpr const char* kCmdNames[5] = {
-                            "/cmd heal", "/cmd attack", "/cmd revive", "/cmd hold", "/cmd escape"
-                        };
-                        sendChatMessage(kCmdNames[ev.key.key - SDLK_1]);
-                        touchState.cmdWheelOpen = false;
+                    } else if (touchState.cmdWheelOpen && ev.key.key >= SDLK_1 && ev.key.key <= SDLK_6) {
+                        sendWheelCommand(static_cast<int>(ev.key.key - SDLK_1));
                     } else if (runHudKey(ev.key.key, SDL_GetTicks())) {
                         // A key the game's own HUD binds (`hud.buttons[].key`) wins over the engine's binding.
                     } else if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
-                        if (!onCombatMap()) {
+                        if (chatAllowedHere()) {
                             chatOpen = true;
                             chatDraft.clear();
                         }
                     } else if (ev.key.key == SDLK_I) toggleInventory();
                     else if (ev.key.key == SDLK_V && !modalOpen) {
                         quickChatOpen = true;
+                        quickChatTab = 1;
                         quickChatIdx = 0;
                     }
-                    else if (ev.key.key == SDLK_C && !modalOpen && onCombatMap()) {
+                    else if (!modalOpen && !game.ui.commandWheel.key.empty() && commandWheelShown() &&
+                             ev.key.key == static_cast<SDL_Keycode>(std::tolower(static_cast<unsigned char>(game.ui.commandWheel.key[0])))) {
                         touchState.cmdWheelOpen = !touchState.cmdWheelOpen;
                     }
                     else if (ev.key.key == SDLK_P) toggleCharacter();

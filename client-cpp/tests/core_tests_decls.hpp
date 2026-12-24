@@ -63,6 +63,7 @@ void testCombatJuiceFeedback();
 void testWorldObjectFarmParticles();
 void testGamepadProfile();
 void testClientSettingsRoundTrip();
+void testUiRules();
 void testMapLightsParsing();
 void testItemStatParsing();
 void testClientLogRotation();
