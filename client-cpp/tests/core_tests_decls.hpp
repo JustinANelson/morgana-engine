@@ -13,6 +13,7 @@
 #include "render/TiltProjection.hpp"
 #include "render/StandingProps.hpp"
 #include "render/Atmosphere.hpp"
+#include "render/VisibilityFog.hpp"
 #include "render/WorldFx.hpp"
 #include "render/PaperdollComposer.hpp"
 #include "state/ClientWatchdog.hpp"

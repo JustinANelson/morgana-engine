@@ -319,6 +319,26 @@ internal fun WorldSimulation.buildScriptWorldView(): ScriptWorldView = object : 
         }
     }
 
+    override fun raycast(mapId: Int, x0: Int, y0: Int, x1: Int, y1: Int, maxSteps: Int): com.morgana.domain.spatial.RaycastHit? {
+        val map = maps[mapId] ?: return null
+        return com.morgana.domain.spatial.GridVisibility.raycast(map.width, map.height, x0, y0, x1, y1, maxSteps) { x, y ->
+            map.getCell(x, y)?.isBlocked == true || isTileBlockedByObject(mapId, x, y)
+        }
+    }
+
+    override fun visibleTiles(
+        mapId: Int, x: Int, y: Int, radius: Int,
+        facing: com.morgana.domain.spatial.Direction?, coneHalfAngleDeg: Int
+    ): List<com.morgana.domain.spatial.TileCoord> {
+        val map = maps[mapId] ?: return emptyList()
+        return com.morgana.domain.spatial.GridVisibility.visibleTiles(
+            map.width, map.height, x, y, radius,
+            isOpaque = { ox, oy -> map.getCell(ox, oy)?.isBlocked == true || isTileBlockedByObject(mapId, ox, oy) },
+            facing = facing,
+            coneHalfAngleDeg = coneHalfAngleDeg
+        )
+    }
+
     override fun stateKeys(prefix: String): List<String> =
         scriptState.tailMap(prefix, true).keys.takeWhile { it.startsWith(prefix) }.toList()
 

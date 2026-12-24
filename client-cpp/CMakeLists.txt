@@ -121,6 +121,7 @@ add_library(morgana_core STATIC
     src/world/ContentCatalog.cpp
     src/world/WorldObjectSprites.cpp
     src/world/GameClock.cpp
+    src/render/VisibilityFog.cpp
 )
 target_include_directories(morgana_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(morgana_core PUBLIC nlohmann_json::nlohmann_json)

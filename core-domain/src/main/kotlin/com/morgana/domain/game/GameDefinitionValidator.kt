@@ -65,6 +65,11 @@ object GameDefinitionValidator {
             if (c.npcs.pathfindMaxNodes !in 16..4096) error("/combat/npcs/pathfindMaxNodes", "must be 16 to 4096 (got ${c.npcs.pathfindMaxNodes})")
             if (c.npcs.pathfindRepathTicks !in 1..100) error("/combat/npcs/pathfindRepathTicks", "must be 1 to 100 (got ${c.npcs.pathfindRepathTicks})")
         }
+        definition.exploration?.let { e ->
+            if (e.visionRadiusTiles !in ExplorationDefinition.MIN_VISION_RADIUS..ExplorationDefinition.MAX_VISION_RADIUS) {
+                error("/exploration/visionRadiusTiles", "must be ${ExplorationDefinition.MIN_VISION_RADIUS} to ${ExplorationDefinition.MAX_VISION_RADIUS} (got ${e.visionRadiusTiles})")
+            }
+        }
         definition.capabilities?.let { caps ->
             caps.forEach { cap ->
                 if (cap !in ScriptCapability.ALL) {

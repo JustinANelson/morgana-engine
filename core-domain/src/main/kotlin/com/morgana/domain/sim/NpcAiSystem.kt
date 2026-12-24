@@ -193,7 +193,10 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
                                 p.isRoguePk ||
                                 p.pkPoints >= (game.definition.combat.pk?.redNameThreshold ?: Int.MAX_VALUE)
                             ) &&
-                        p.position.tileCoord.manhattanDistanceTo(npc.tileCoord) <= npcDef.aggroRangeTiles
+                        p.position.tileCoord.manhattanDistanceTo(npc.tileCoord) <= npcDef.aggroRangeTiles &&
+                        (!npcRules.requireLineOfSightAggro || com.morgana.domain.spatial.GridVisibility.hasLineOfSight(
+                            map.width, map.height, npc.tileX, npc.tileY, p.position.tileX, p.position.tileY
+                        ) { ox, oy -> map.getCell(ox, oy)?.isBlocked == true || isTileBlockedByObject(mapId, ox, oy) })
                 }
                 if (targetPlayer != null) {
                     npc = npc.copy(

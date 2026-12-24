@@ -387,6 +387,31 @@ class LuakSandboxTest {
     }
 
     @Test
+    fun `raycast and visible_tiles bindings work through Luak`() {
+        val runtime = LuakScriptRuntime()
+        val baseWorld = MockWorldView()
+        val world = object : ScriptWorldView by baseWorld {
+            override fun raycast(mapId: Int, x0: Int, y0: Int, x1: Int, y1: Int, maxSteps: Int): com.morgana.domain.spatial.RaycastHit =
+                com.morgana.domain.spatial.RaycastHit(hit = true, tileX = 4, tileY = 2, lastOpenX = 3, lastOpenY = 2, steps = 2)
+
+            override fun visibleTiles(
+                mapId: Int, x: Int, y: Int, radius: Int, facing: com.morgana.domain.spatial.Direction?, coneHalfAngleDeg: Int
+            ): List<com.morgana.domain.spatial.TileCoord> =
+                listOf(com.morgana.domain.spatial.TileCoord(x, y), com.morgana.domain.spatial.TileCoord(x + 1, y))
+        }
+        val script = """
+            register.event_command("vis", function(player, event_id, params, world)
+                local hit = world.raycast(1, 2, 2, 6, 2)
+                local tiles = world.visible_tiles(1, 2, 2, 5, "RIGHT", 45)
+                world.set_world_text("vis_out", tostring(hit.hit) .. ":" .. tostring(hit.last_open_x) .. ":" .. tostring(#tiles))
+            end)
+        """.trimIndent()
+        runtime.loadModule("vis_mod", script, world)
+        val effects = runtime.registry.executeEventCommand("vis", baseWorld.player, 0, emptyMap(), world)!!
+        assertEquals(ScriptEffect.SetWorldText("vis_out", "true:3:2"), effects.single())
+    }
+
+    @Test
     fun `formula registration and evaluation works under budget`() {
         val runtime = LuakScriptRuntime()
         val world = MockWorldView()

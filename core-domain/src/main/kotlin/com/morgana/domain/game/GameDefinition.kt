@@ -481,7 +481,9 @@ data class NpcCombatDefinition(
     /** Node expansion budget per NPC A* search (16..4096). */
     val pathfindMaxNodes: Int = 256,
     /** Minimum ticks between cached NPC path recomputations (1..100). */
-    val pathfindRepathTicks: Int = 8
+    val pathfindRepathTicks: Int = 8,
+    /** When true, aggressive monsters require clear line-of-sight before aggroing a player. */
+    val requireLineOfSightAggro: Boolean = false
 )
 
 /**

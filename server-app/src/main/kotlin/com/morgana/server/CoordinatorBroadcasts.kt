@@ -55,10 +55,10 @@ internal fun MorganaWorldCoordinator.sendFullMapSnapshotTo(session: ClientSessio
         }
     }
 
-    val playersOnMap = simulation.players.values
-        .filter { it.position.mapId == mapId }
-        .map { toPublicSnapshot(it) }
     val viewerChar = session.characterId?.let { simulation.players[it] }
+    val playersOnMap = simulation.players.values
+        .filter { it.position.mapId == mapId && (it.id == viewerChar?.id || viewerSeesTile(viewerChar, mapId, it.position.tileX, it.position.tileY)) }
+        .map { toPublicSnapshot(it) }
     val npcsOnMap = simulation.mapNpcs[mapId]?.filterNot { isHiddenForViewer(viewerChar, it) }.orEmpty()
     if (viewerChar != null) {
         val revealed = revealedConditionalNpcs.getOrPut(viewerChar.id) { HashSet() }
@@ -66,6 +66,12 @@ internal fun MorganaWorldCoordinator.sendFullMapSnapshotTo(session: ClientSessio
         for (npc in npcsOnMap) {
             val vis = simulation.npcs[npc.npcId]?.visibleVariable.orEmpty()
             if (vis.isNotEmpty()) revealed.add(npc.instanceId)
+        }
+        if (simulation.game.definition.exploration?.hideEntitiesOutsideLos == true) {
+            val visSet = losVisibleEntities.getOrPut(viewerChar.id) { HashSet() }
+            visSet.clear()
+            for (p in playersOnMap) if (p.characterId != viewerChar.id) visSet.add("p:${p.characterId}")
+            for (n in npcsOnMap) visSet.add("n:${n.instanceId}")
         }
     }
     val groundOnMap = simulation.mapGroundItems[mapId]?.toList().orEmpty()
@@ -242,7 +248,7 @@ internal fun MorganaWorldCoordinator.broadcastPlayerUpdate(character: CharacterS
         // Nothing others can see changed except perhaps where the player stands.
         if (prev.position == snapshot.position) return
         lastPlayerSent[character.id] = snapshot
-        broadcastNearDelta(character.position.mapId, x, y, before.first, before.second, pkt, ServerPacket.PlayerMoved(character.id, snapshot.position), alwaysTo = character.id, exclude = capExclude(character.id))
+        broadcastNearDelta(character.position.mapId, x, y, before.first, before.second, pkt, ServerPacket.PlayerMoved(character.id, snapshot.position), alwaysTo = character.id, exclude = viewerExcludeFor(character.id, character.position.mapId, x, y))
         val across = crossBorderViewers(character.position.mapId, x, y)
         if (across.isNotEmpty()) {
             val movedAcross = ServerPacket.PlayerMoved(character.id, snapshot.position, character.position.mapId)
@@ -250,9 +256,61 @@ internal fun MorganaWorldCoordinator.broadcastPlayerUpdate(character: CharacterS
         }
     } else {
         lastPlayerSent[character.id] = snapshot
-        broadcastNear(character.position.mapId, x, y, pkt, before.first, before.second, alwaysTo = character.id, exclude = capExclude(character.id))
+        broadcastNear(character.position.mapId, x, y, pkt, before.first, before.second, alwaysTo = character.id, exclude = viewerExcludeFor(character.id, character.position.mapId, x, y))
         for (viewer in crossBorderViewers(character.position.mapId, x, y)) if (viewer != character.id) sessionByCharacterId[viewer]?.send(pkt)
     }
+}
+
+internal fun MorganaWorldCoordinator.viewerExcludeFor(subjectId: String, mapId: Int, x: Int, y: Int): ((CharacterState) -> Boolean)? {
+    val base = capExclude(subjectId)
+    if (simulation.game.definition.exploration?.hideEntitiesOutsideLos != true) return base
+    return { viewer ->
+        (base?.invoke(viewer) == true) || (viewer.id != subjectId && !viewerSeesTile(viewer, mapId, x, y))
+    }
+}
+
+internal fun MorganaWorldCoordinator.viewerSeesTile(viewer: CharacterState?, mapId: Int, tx: Int, ty: Int): Boolean {
+    val exp = simulation.game.definition.exploration ?: return true
+    if (!exp.hideEntitiesOutsideLos || viewer == null || viewer.position.mapId != mapId) return true
+    val map = simulation.maps[mapId] ?: return true
+    if (exp.safeZonesFullVision && map.moral == com.morgana.domain.map.MapMoral.SAFE_ZONE) return true
+    val vx = viewer.position.tileX
+    val vy = viewer.position.tileY
+    val dx = tx - vx
+    val dy = ty - vy
+    val r = exp.visionRadiusTiles
+    if (dx * dx + dy * dy > r * r) return false
+    return com.morgana.domain.spatial.GridVisibility.hasLineOfSight(map.width, map.height, vx, vy, tx, ty) { ox, oy ->
+        map.getCell(ox, oy)?.isBlocked == true || simulation.isTileBlockedByObject(mapId, ox, oy)
+    }
+}
+
+internal fun MorganaWorldCoordinator.syncLosEntitiesForViewer(viewer: CharacterState) {
+    if (simulation.game.definition.exploration?.hideEntitiesOutsideLos != true) return
+    val session = sessionByCharacterId[viewer.id] ?: return
+    val mapId = viewer.position.mapId
+    val prev = losVisibleEntities.getOrPut(viewer.id) { HashSet() }
+    val next = HashSet<String>()
+    for (p in simulation.players.values) {
+        if (p.id == viewer.id || p.position.mapId != mapId) continue
+        if (!viewerSeesTile(viewer, mapId, p.position.tileX, p.position.tileY)) continue
+        val key = "p:${p.id}"
+        next.add(key)
+        if (key !in prev) session.send(ServerPacket.PlayerUpdated(toPublicSnapshot(p)))
+    }
+    for (key in prev) {
+        if (key.startsWith("p:") && key !in next) {
+            session.send(ServerPacket.PlayerLeftMap(key.removePrefix("p:"), mapId))
+        }
+    }
+    for (npc in simulation.mapNpcs[mapId].orEmpty()) {
+        if (isHiddenForViewer(viewer, npc)) continue
+        val key = "n:${npc.instanceId}"
+        next.add(key)
+        if (key !in prev) session.send(ServerPacket.NpcUpdated(npc))
+    }
+    prev.clear()
+    prev.addAll(next)
 }
 
 /** Leaves out the viewers the visible-player cap hides [characterId] from; null (no filter) when there is no cap in force. */
@@ -268,6 +326,7 @@ internal fun MorganaWorldCoordinator.isHiddenForViewer(viewer: CharacterState?, 
     if (npc.ownerId == null) {
         val visVar = simulation.npcs[npc.npcId]?.visibleVariable.orEmpty()
         if (visVar.isNotEmpty() && (viewer?.variables?.get(visVar) ?: 0) <= 0) return true
+        if (!viewerSeesTile(viewer, npc.mapId, npc.tileX, npc.tileY)) return true
     }
     return false
 }

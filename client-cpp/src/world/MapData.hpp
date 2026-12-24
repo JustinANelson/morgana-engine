@@ -88,6 +88,12 @@ struct GameMetadata {
     float defaultCameraYawRad = 0.0f;
     /** When true (`ui.cameraLock`), locks camera tilt and yaw to the game's defaults. */
     bool cameraLock = false;
+    /** Optional 2D shadowcast line-of-sight fog of war (`exploration` in game.json). */
+    bool losFogEnabled = false;
+    int losVisionRadius = 8;
+    bool losHideEntities = false;
+    bool losShroudMemory = true;
+    bool losSafeZonesFullVision = true;
     /** `ui.mapTransition`: what is shown on changing map (`none`, `fade`, `data`). */
     std::string mapTransition = "none";
     /** `ui.skin`: HUD panel/bar theme (`classic`, `terminal`, or `cozy`). */

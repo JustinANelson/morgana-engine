@@ -259,11 +259,12 @@ internal fun MorganaWorldCoordinator.updateExploration() {
         // What the player sees: their own map and, in a seamless world, the maps around it (their position in each one's coordinates).
         val seen = ArrayList<Triple<com.morgana.domain.map.MapDefinition, Int, Int>>()
         seen += Triple(map, player.position.tileX, player.position.tileY)
+        val radius = simulation.game.definition.exploration?.takeIf { it.lineOfSightFog }?.visionRadiusTiles ?: Exploration.VISION_RADIUS
         if (simulation.layout.isPlaced(mapId)) {
-            for ((other, offset) in simulation.layout.around(mapId, Exploration.VISION_RADIUS)) seen += Triple(other, player.position.tileX - offset.x, player.position.tileY - offset.y)
+            for ((other, offset) in simulation.layout.around(mapId, radius)) seen += Triple(other, player.position.tileX - offset.x, player.position.tileY - offset.y)
         }
         for ((m, tx, ty) in seen) {
-            val revealed = Exploration.reveal(doc.maps[m.id], m.width, m.height, tx, ty) ?: continue
+            val revealed = Exploration.reveal(doc.maps[m.id], m.width, m.height, tx, ty, radius = radius) ?: continue
             doc = doc.copy(maps = doc.maps + (m.id to revealed))
             exploration[player.id] = doc
             persistenceWriter.enqueueExploration(doc)

@@ -64,6 +64,27 @@ void MapRenderer::renderFlatLighting(const FlatRenderCtx& ctx) {
         }
     }
 
+    // 2D shadowcast fog-of-war shroud overlay
+    if (extras.losFogEnabled && standingMap_ == nullptr) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        const float wsz = ts * scale;
+        for (int ty = y0; ty <= y1; ++ty) {
+            for (int tx = x0; tx <= x1; ++tx) {
+                const std::uint8_t st = visibilityFog_.tileState(tx, ty);
+                if (st == VisibilityFog::kVisible) continue;
+                const float sx = std::round((static_cast<float>(tx) * ts - camX) * scale);
+                const float sy = std::round((static_cast<float>(ty) * ts - camY) * scale);
+                if (st == VisibilityFog::kRemembered && extras.losShroudMemory) {
+                    SDL_SetRenderDrawColor(renderer, 8, 12, 22, 148);
+                } else {
+                    SDL_SetRenderDrawColor(renderer, 6, 8, 14, 240);
+                }
+                const SDL_FRect r{sx, sy, std::ceil(wsz) + 1.0f, std::ceil(wsz) + 1.0f};
+                SDL_RenderFillRect(renderer, &r);
+            }
+        }
+    }
+
     // Ambient map light + day/night tint
     Uint8 ambR = 255, ambG = 255, ambB = 255;
     parseHexRgb(map.ambientLightHex, ambR, ambG, ambB);

@@ -309,7 +309,7 @@ class MorganaWorldCoordinator(
         viewerAreas.remove(charId)
         visiblePlayers.remove(charId)
         spectating.remove(charId)
-        revealedConditionalNpcs.remove(charId)
+        revealedConditionalNpcs.remove(charId); losVisibleEntities.remove(charId)
         lastEntityTile.remove("p:$charId")
         lastPlayerSent.remove(charId)
         tips.forget(charId)
@@ -589,6 +589,7 @@ class MorganaWorldCoordinator(
     /** Each online player's map and tile when their area of interest was last brought up to date. */
     internal val viewerAreas = HashMap<String, Triple<Int, Int, Int>>()
     internal val revealedConditionalNpcs = HashMap<String, MutableSet<String>>()
+    internal val losVisibleEntities = HashMap<String, MutableSet<String>>()
     /** What each online character's quest guides were last worked out from (map and quest progress), so they are re-sent only on a change. */
     internal val questGuideKeys = HashMap<String, Int>()
 

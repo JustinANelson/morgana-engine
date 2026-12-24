@@ -190,6 +190,14 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
             {"AMULET", "AML"}, {"TOOL", "TOL"}, {"AMMO", "AMO"}
         };
     }
+    if (j.contains("exploration") && j["exploration"].is_object()) {
+        const auto& ex = j["exploration"];
+        out.losFogEnabled = ex.value("lineOfSightFog", false);
+        out.losVisionRadius = std::clamp(ex.value("visionRadiusTiles", 8), 2, 32);
+        out.losHideEntities = ex.value("hideEntitiesOutsideLos", false);
+        out.losShroudMemory = ex.value("shroudMemory", true);
+        out.losSafeZonesFullVision = ex.value("safeZonesFullVision", true);
+    }
     return out;
 }
 

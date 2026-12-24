@@ -51,6 +51,11 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
     std::vector<SortedEnt> sorted;
     sorted.reserve(entities.size());
     for (const auto& e : entities) {
+        if (extras.losFogEnabled && extras.losHideEntities && e.nameKind != NameKind::SELF) {
+            const int tx = static_cast<int>(std::floor(e.tileX + 0.5f));
+            const int ty = static_cast<int>(std::floor(e.tileY + 0.5f));
+            if (!visibilityFog_.isVisible(tx, ty)) continue;
+        }
         const int ez = effectiveZ(e);
         if (ez >= minZ && ez <= maxZ) sorted.push_back(SortedEnt{&e, ez});
     }

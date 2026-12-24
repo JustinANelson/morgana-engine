@@ -177,6 +177,7 @@ internal fun MorganaWorldCoordinator.dispatchEvents(events: List<WorldSimulation
                 sendQuestGuides(ev.character, force = changedMap)
                 if (index !in superseded) broadcastPlayerUpdate(ev.character)
                 syncViewerArea(ev.character)
+                syncLosEntitiesForViewer(ev.character)
             }
             // For the server and systems only: players hear a schedule through the chat announcement it also emitted.
             is WorldSimulationEvent.ScheduleTriggered -> Unit

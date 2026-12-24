@@ -282,6 +282,10 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
                     extras.cursorTone = tone;
                 }
             }
+            extras.losFogEnabled = game.losFogEnabled && !(game.losSafeZonesFullVision && map.moral == "SAFE_ZONE");
+            extras.losVisionRadius = game.losVisionRadius;
+            extras.losHideEntities = game.losHideEntities;
+            extras.losShroudMemory = game.losShroudMemory;
             for (const auto& hb : game.hud.buttons) {
                 if (hb.action == "command:/rewrite") {
                     std::string lbl = hb.label;

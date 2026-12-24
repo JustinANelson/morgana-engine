@@ -8,8 +8,23 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ExplorationDefinition(
     /** Places that are revealed whole the moment a character steps into them (a town, a camp, a dungeon floor). */
-    val revealAreas: List<RevealAreaDefinition> = emptyList()
-)
+    val revealAreas: List<RevealAreaDefinition> = emptyList(),
+    /** Enables 2D shadowcast line-of-sight fog of war on the client (false preserves classic full-screen visibility). */
+    val lineOfSightFog: Boolean = false,
+    /** Sight radius in tiles for LOS fog and server-side LOS visibility filtering (2..32). */
+    val visionRadiusTiles: Int = 8,
+    /** When true, the server withholds other players and NPCs outside a viewer's radius and LOS. */
+    val hideEntitiesOutsideLos: Boolean = false,
+    /** When true, previously seen tiles remain dimly visible under shroud memory; false hides them again. */
+    val shroudMemory: Boolean = true,
+    /** When true, `SAFE_ZONE` maps keep full visibility even if [lineOfSightFog] or [hideEntitiesOutsideLos] are enabled. */
+    val safeZonesFullVision: Boolean = true
+) {
+    companion object {
+        const val MIN_VISION_RADIUS = 2
+        const val MAX_VISION_RADIUS = 32
+    }
+}
 
 /**
  * A rectangle of one map ([x], [y] top left, [width] x [height] tiles) that is added to a character's map in full when they

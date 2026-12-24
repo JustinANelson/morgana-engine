@@ -580,6 +580,39 @@ internal fun LuakSandbox.bindTiles(world: LuaTable, worldView: ScriptWorldView, 
         override fun invoke(args: Varargs): Varargs =
             LuaValue.valueOf(worldView.lineOfSight(args.checkint(1), args.checkint(2), args.checkint(3), args.checkint(4), args.checkint(5))) ?: LuaValue.FALSE
     })
+    // world.raycast(map_id, x0, y0, x1, y1, [max_steps]): { hit, x, y, last_open_x, last_open_y, steps } or nil.
+    world.set("raycast", object : VarArgFunction() {
+        override fun invoke(args: Varargs): Varargs {
+            val maxSteps = args.optint(6, com.morgana.domain.spatial.GridVisibility.DEFAULT_MAX_RAY_STEPS)
+            val res = worldView.raycast(args.checkint(1), args.checkint(2), args.checkint(3), args.checkint(4), args.checkint(5), maxSteps)
+                ?: return LuaValue.NIL
+            val out = LuaValue.tableOf()
+            out.set("hit", LuaValue.valueOf(res.hit))
+            out.set("x", LuaValue.valueOf(res.tileX))
+            out.set("y", LuaValue.valueOf(res.tileY))
+            out.set("last_open_x", LuaValue.valueOf(res.lastOpenX))
+            out.set("last_open_y", LuaValue.valueOf(res.lastOpenY))
+            out.set("steps", LuaValue.valueOf(res.steps))
+            return out
+        }
+    })
+    // world.visible_tiles(map_id, x, y, radius, [facing], [cone_deg]): { { x =, y = }, ... }
+    world.set("visible_tiles", object : VarArgFunction() {
+        override fun invoke(args: Varargs): Varargs {
+            val facingStr = args.optjstring(5, null)
+            val facing = if (facingStr.isNullOrBlank()) null else Direction.entries.firstOrNull { it.name.equals(facingStr, ignoreCase = true) }
+            val coneDeg = args.optint(6, 180)
+            val tiles = worldView.visibleTiles(args.checkint(1), args.checkint(2), args.checkint(3), args.checkint(4), facing, coneDeg)
+            val out = LuaValue.tableOf(tiles.size, 0)
+            tiles.forEachIndexed { i, tc ->
+                val t = LuaValue.tableOf()
+                t.set("x", LuaValue.valueOf(tc.x))
+                t.set("y", LuaValue.valueOf(tc.y))
+                out.set(i + 1, t)
+            }
+            return out
+        }
+    })
     // world.set_tile(map_id, x, y, layer, { tileset =, x =, y =, frames =, speed_ms =, frame_step =, roof_group =, flip_x =, flip_y =, rotation = }) or nil to clear the layer.
     world.set("set_tile", object : VarArgFunction() {
         override fun invoke(args: Varargs): Varargs {

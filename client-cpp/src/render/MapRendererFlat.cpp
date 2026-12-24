@@ -79,6 +79,31 @@ void MapRenderer::renderFlat(
     if (stages & kStageEntities) {
         updateTallGrassRustle(map, entities, nowMs);
     }
+    if (extras.losFogEnabled && extras.hasFocusEntity && standingMap_ == nullptr) {
+        const int ox = static_cast<int>(std::floor(extras.focusTileX + 0.5f));
+        const int oy = static_cast<int>(std::floor(extras.focusTileY + 0.5f));
+        std::size_t objCount = extras.worldObjects ? extras.worldObjects->size() : 0;
+        visibilityFog_.update(map.id, map.width, map.height, map.revision, objCount, ox, oy, extras.losVisionRadius,
+                              [&](int tx, int ty) {
+                                  const auto* cell = map.cellAt(tx, ty);
+                                  if (cell && cell->isBlockedAtZ(0)) return true;
+                                  if (extras.worldObjects && !extras.worldObjects->empty()) {
+                                      for (const auto& [_, wo] : *extras.worldObjects) {
+                                          int wt = 1, ht = 1;
+                                          if (extras.objectSprites) {
+                                              const auto lk = extras.objectSprites->lookOf(wo, extras.worldTick);
+                                              if (!lk.blocksMovement) continue;
+                                              wt = std::max(1, lk.widthTiles);
+                                              ht = std::max(1, lk.heightTiles);
+                                          }
+                                          if (tx >= wo.tileX && tx < wo.tileX + wt && ty >= wo.tileY && ty < wo.tileY + ht) {
+                                              return true;
+                                          }
+                                      }
+                                  }
+                                  return false;
+                              });
+    }
 
     FlatRenderCtx ctx{renderer, map, spriteProfile, entities, screenWidth, screenHeight, nowMs, daylight, extras, proj,
                       scale, ts, viewWorldW, viewWorldH, camX, camY, x0, y0, x1, y1};

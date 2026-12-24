@@ -287,4 +287,6 @@ the game's `id`. Sound, accessibility, language and controller settings apply to
 ## 14. NPC pathfinding (`combat.npcs`) and multi-tile / ticking world objects (`worldObjects`)
 
 - **`combat.npcs.pathfinding`** (default `false`): enables bounded deterministic A* routing for chasing monsters (`pathfindMaxNodes` 16–4096, default `256`; `pathfindRepathTicks` 1–100, default `8`).
+- **`combat.npcs.requireLineOfSightAggro`** (default `false`): requires clear line-of-sight before aggressive monsters acquire a player.
+- **`exploration`**: optional `lineOfSightFog` (default `false`), `visionRadiusTiles` (2–32, default `8`), `hideEntitiesOutsideLos` (default `false`, server withholds players/NPCs outside radius and LOS), `shroudMemory` (default `true`, dim remembered tiles), and `safeZonesFullVision` (default `true`).
 - **`worldObjects.kinds[]`**: optional `widthTiles` / `heightTiles` (1–16, default `1`, anchored top-left; `farming.soilKind` stays 1×1), `tickIntervalTicks` (0–72000, default `0`), and `behavior` (`kind`: `"turret"`, `"aura"`, `"producer"`, or `"decay"`, with `rangeTiles`, `damage`, `amount`, `vitalId`, `target`, `animationId`, `outputKey`, `outputAmount`, `outputCap`, `readyLook`).

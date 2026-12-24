@@ -529,4 +529,23 @@ void testAtmosphere() {
     assert(wos.lookOf(sObj, 0).widthTiles == 1 && wos.lookOf(sObj, 0).heightTiles == 1);
     assert(wos.lookOf(bObj, 0).widthTiles == 3 && wos.lookOf(bObj, 0).heightTiles == 2);
     assert(wos.lookOf(hObj, 0).widthTiles == 16 && wos.lookOf(hObj, 0).heightTiles == 1);
+
+    // 2D shadowcast VisibilityFog & exploration LOS metadata parsing.
+    render::VisibilityFog fog;
+    auto isWall = [](int x, int y) { return x == 5 && y >= 2 && y <= 6; };
+    fog.update(1, 10, 10, 1, 0, 3, 4, 6, isWall);
+    assert(fog.isVisible(3, 4));
+    assert(fog.isVisible(5, 4));
+    assert(!fog.isVisible(7, 4));
+    fog.update(1, 10, 10, 1, 0, 1, 1, 2, isWall);
+    assert(fog.tileState(5, 4) == render::VisibilityFog::kRemembered);
+    assert(fog.isVisible(1, 1));
+    fog.update(2, 10, 10, 1, 0, 1, 1, 2, isWall);
+    assert(fog.tileState(5, 4) == render::VisibilityFog::kUnseen);
+
+    const auto losMeta = world::parseGameMetadata(nlohmann::json::parse(R"({
+        "id": "tactics", "name": "Tactics",
+        "exploration": {"lineOfSightFog": true, "visionRadiusTiles": 12, "hideEntitiesOutsideLos": true, "shroudMemory": false, "safeZonesFullVision": false}
+    })"));
+    assert(losMeta.losFogEnabled && losMeta.losVisionRadius == 12 && losMeta.losHideEntities && !losMeta.losShroudMemory && !losMeta.losSafeZonesFullVision);
 }

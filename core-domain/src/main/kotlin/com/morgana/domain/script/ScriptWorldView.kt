@@ -227,6 +227,19 @@ interface ScriptWorldView {
     /** True when no blocked tile or blocking world object stands between the two tiles. Lua: `world.line_of_sight`. */
     fun lineOfSight(mapId: Int, x0: Int, y0: Int, x1: Int, y1: Int): Boolean = false
 
+    /** Integer Bresenham raycast from `(x0, y0)` toward `(x1, y1)`. Lua: `world.raycast`. */
+    fun raycast(
+        mapId: Int, x0: Int, y0: Int, x1: Int, y1: Int,
+        maxSteps: Int = com.morgana.domain.spatial.GridVisibility.DEFAULT_MAX_RAY_STEPS
+    ): com.morgana.domain.spatial.RaycastHit? = null
+
+    /** Deterministic 8-octant shadowcasting visible tiles around `(x, y)`, optionally clipped to a vision cone. Lua: `world.visible_tiles`. */
+    fun visibleTiles(
+        mapId: Int, x: Int, y: Int, radius: Int,
+        facing: com.morgana.domain.spatial.Direction? = null,
+        coneHalfAngleDeg: Int = 180
+    ): List<com.morgana.domain.spatial.TileCoord> = emptyList()
+
     /** The persisted home summary for [ownerId], or null when none exists. Lua: `world.get_home`. */
     fun homeOf(ownerId: String): ScriptHomeSnapshot? = null
 

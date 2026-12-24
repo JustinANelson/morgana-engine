@@ -897,6 +897,9 @@
                 },
                 "pathfindRepathTicks": {
                     "type": "integer"
+                },
+                "requireLineOfSightAggro": {
+                    "type": "boolean"
                 }
             },
             "required": [],
@@ -2710,6 +2713,21 @@
                     "items": {
                         "$ref": "#/$defs/com.morgana.domain.game.RevealAreaDefinition"
                     }
+                },
+                "lineOfSightFog": {
+                    "type": "boolean"
+                },
+                "visionRadiusTiles": {
+                    "type": "integer"
+                },
+                "hideEntitiesOutsideLos": {
+                    "type": "boolean"
+                },
+                "shroudMemory": {
+                    "type": "boolean"
+                },
+                "safeZonesFullVision": {
+                    "type": "boolean"
                 }
             },
             "required": [],

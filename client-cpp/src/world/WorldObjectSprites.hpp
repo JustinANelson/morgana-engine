@@ -43,6 +43,7 @@ struct WorldObjectLook {
     bool ready = false;
     int widthTiles = 1;
     int heightTiles = 1;
+    bool blocksMovement = true;
 };
 
 /**
@@ -79,6 +80,8 @@ private:
     std::unordered_map<std::string, TileRef> kindSprites_;
     /** Footprint sizes (widthTiles, heightTiles) per kind; defaults to (1, 1). */
     std::unordered_map<std::string, std::pair<int, int>> kindSizes_;
+    /** Whether each kind blocks movement (and line-of-sight). Defaults to true when unknown. */
+    std::unordered_map<std::string, bool> kindBlocks_;
     /** Per kind, its `looks` by id; an empty optional is a look with no sprite (the placeholder box). */
     std::unordered_map<std::string, std::unordered_map<std::string, std::optional<TileRef>>> kindLooks_;
     std::string soilKind_;

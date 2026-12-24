@@ -10,6 +10,7 @@
 #include "render/PaperdollComposer.hpp"
 #include "render/StandingProps.hpp"
 #include "render/TiltProjection.hpp"
+#include "render/VisibilityFog.hpp"
 #include "state/WorldState.hpp"
 #include "world/MapData.hpp"
 #include "world/WorldObjectSprites.hpp"
@@ -112,6 +113,11 @@ struct RenderWorldExtras {
     int cursorTileY = 0;
     /** 0 = tillable/plantable (green), 1 = needs water (blue), 2 = ready/interactable (gold), 3 = blocked (red). */
     int cursorTone = 0;
+    /** 2D shadowcast fog-of-war settings (computed from `game.json` `exploration` section). */
+    bool losFogEnabled = false;
+    int losVisionRadius = 8;
+    bool losHideEntities = false;
+    bool losShroudMemory = true;
 };
 
 
@@ -356,6 +362,7 @@ private:
     std::unordered_map<std::string, std::pair<int, int>> entityLastTile_;
     std::unordered_map<std::uint64_t, std::uint64_t> grassRustleMs_;
     std::unordered_map<std::uint64_t, std::uint64_t> waterRippleMs_;
+    VisibilityFog visibilityFog_;
 };
 
 } // namespace morgana::render
