@@ -118,6 +118,9 @@ struct RenderWorldExtras {
     int losVisionRadius = 8;
     bool losHideEntities = false;
     bool losShroudMemory = true;
+    /** Tactical tile highlights and multi-unit selection rings. */
+    const std::vector<state::TileHighlightEntry>* tileHighlights = nullptr;
+    const std::unordered_set<std::string>* selectedEntityIds = nullptr;
 };
 
 

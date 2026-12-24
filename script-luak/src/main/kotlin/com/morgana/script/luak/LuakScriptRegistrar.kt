@@ -719,5 +719,23 @@ internal fun LuakScriptRuntime.bindRegistrar(g: Globals, moduleId: String) {
         }
     })
 
+    reg.set("unit_order", object : OneArgFunction() {
+        override fun call(arg: LuaValue?): LuaValue? {
+            val fn = arg?.checkfunction() ?: return LuaValue.NIL
+            registry.registerUnitOrderHook(
+                com.morgana.domain.script.ScriptUnitOrderHook(moduleId) { player, ids, action, tx, ty, targetId, view ->
+                    val effects = mutableListOf<ScriptEffect>()
+                    runQuery(moduleId, budget.actionInstructions, emptyList(), view, effects) { w ->
+                        val idTbl = LuaValue.tableOf(ids.size, 0)
+                        ids.forEachIndexed { i, id -> idTbl.set(i + 1, LuaValue.valueOf(id)) }
+                        fn.invoke(LuaValue.varargsOf(arrayOf(LuakSandbox.playerToTable(player), idTbl, LuaValue.valueOf(action), LuaValue.valueOf(tx), LuaValue.valueOf(ty), LuaValue.valueOf(targetId), w)))
+                        effects.toList()
+                    }
+                }
+            )
+            return LuaValue.NIL
+        }
+    })
+
     g.set("register", reg)
 }

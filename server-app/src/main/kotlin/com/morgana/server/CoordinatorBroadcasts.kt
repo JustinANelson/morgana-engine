@@ -107,6 +107,19 @@ internal fun MorganaWorldCoordinator.sendFullMapSnapshotTo(session: ClientSessio
             serverTick = simulation.effectiveWorldTick()
         )
     )
+    // Send active turn state for the map if a turn sequence is running.
+    simulation.turnStates[mapId]?.let { st ->
+        session.send(
+            ServerPacket.TurnStateUpdate(
+                mapId = mapId,
+                active = true,
+                round = st.round,
+                phase = st.phase,
+                activeParticipantId = st.activeParticipantId,
+                ticksRemaining = st.ticksRemaining
+            )
+        )
+    }
     // The client starts from nothing on a new snapshot, so resend the view across the borders straight away.
     if (simulation.modules.isEnabled(OptionalModule.SOFT_SEAMS)) {
         val caps = clientCapabilitiesBySession[session.sessionId]

@@ -342,6 +342,22 @@ void MapRenderer::renderFlatGround(const FlatRenderCtx& ctx) {
         }
     }
 
+    // Tactical tile highlight overlays (ranges, AoE previews, valid placement tiles).
+    if (extras.tileHighlights && !extras.tileHighlights->empty()) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        for (const auto& th : *extras.tileHighlights) {
+            if (th.x < x0 || th.x > x1 || th.y < y0 || th.y > y1) continue;
+            const float hx = std::round((static_cast<float>(th.x) * ts - camX) * scale);
+            const float hy = std::round((static_cast<float>(th.y) * ts - camY) * scale);
+            const float hsz = ts * scale;
+            SDL_FRect hRect{hx + 1.0f, hy + 1.0f, std::max(1.0f, hsz - 2.0f), std::max(1.0f, hsz - 2.0f)};
+            SDL_SetRenderDrawColor(renderer, th.r, th.g, th.b, th.a);
+            SDL_RenderFillRect(renderer, &hRect);
+            SDL_SetRenderDrawColor(renderer, th.r, th.g, th.b, static_cast<Uint8>(std::min(255, th.a + 90)));
+            SDL_RenderRect(renderer, &hRect);
+        }
+    }
+
     // Ground target tile highlight (warps cleanly with the ground plane under flat and tilted+yawed cameras).
     if (extras.showTileCursor && extras.cursorTileX >= x0 && extras.cursorTileX <= x1 &&
         extras.cursorTileY >= y0 && extras.cursorTileY <= y1) {

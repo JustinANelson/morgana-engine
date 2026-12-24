@@ -476,6 +476,25 @@ internal fun MorganaWorldCoordinator.dispatchEvents(events: List<WorldSimulation
                     )
                 )
             }
+            is WorldSimulationEvent.TurnStateChanged -> {
+                val st = ev.state
+                broadcastToMap(
+                    ev.mapId,
+                    ServerPacket.TurnStateUpdate(
+                        mapId = ev.mapId,
+                        active = st != null,
+                        round = st?.round ?: 1,
+                        phase = st?.phase.orEmpty(),
+                        activeParticipantId = st?.activeParticipantId.orEmpty(),
+                        ticksRemaining = st?.ticksRemaining ?: 0
+                    )
+                )
+            }
+            is WorldSimulationEvent.TileHighlightsChanged -> {
+                sessionByCharacterId[ev.characterId]?.send(
+                    ServerPacket.TileHighlights(ev.mapId, ev.group, ev.tiles)
+                )
+            }
             is WorldSimulationEvent.RunEnded -> {
                 // Summary notice was emitted via ChatEmitted; future leaderboard persistence hooks in here.
             }

@@ -23,7 +23,7 @@ Sequential high-leverage engine phases to broaden genre support while keeping th
 - [x] **Phase 2: A* / Flow-Field Pathfinding + Multi-Tile `WorldObject`s + Object Tick Behaviors**. *(Done 2026-12-24.)*
 - [x] **Phase 3: 2D Raycast Line-of-Sight & Per-Viewer Visibility/Fog**. *(Done 2026-12-24.)*
 - [x] **Phase 4: Decoupled Camera Modes (Free-Pan, Scripted Target/Rail, Zoom) + Screen Effects + Parallax**. *(Done 2026-12-24.)*
-- [ ] **Phase 5: Turn/Phase Engine + Tile Highlight Overlays + Multi-Unit Selection**.
+- [x] **Phase 5: Turn/Phase Engine + Tile Highlight Overlays + Multi-Unit Selection**. *(Done 2026-12-24; see [turn engine](/systems/turn_engine.md).)*
 - [ ] **Phase 6: Twin-Stick Gamepad Aim + Client-Side Action Prediction + Lightweight Swarm Entities**.
 
 ## Backlog (realm-toggle audit, 2026-11-08)

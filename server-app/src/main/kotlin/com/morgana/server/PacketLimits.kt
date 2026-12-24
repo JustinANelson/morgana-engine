@@ -157,7 +157,7 @@ class PacketLimiter(
             is ClientPacket.MoveInput, is ClientPacket.FaceDirection, is ClientPacket.JumpTo -> PacketClass.MOVE
             is ClientPacket.SendChat -> PacketClass.CHAT
             is ClientPacket.AdminSlashCommand -> PacketClass.COMMAND
-            is ClientPacket.Attack, is ClientPacket.CastSpell, is ClientPacket.CustomAction, is ClientPacket.InteractFacing,
+            is ClientPacket.Attack, is ClientPacket.CastSpell, is ClientPacket.CustomAction, is ClientPacket.UnitOrder, is ClientPacket.InteractFacing,
             is ClientPacket.PickupGroundItem, is ClientPacket.UseInventorySlot, is ClientPacket.DropInventorySlot,
             is ClientPacket.SwapInventorySlots, is ClientPacket.MergeGear, is ClientPacket.SortInventory, is ClientPacket.UnequipSlot, is ClientPacket.AllocateStatPoint,
             is ClientPacket.SetPkMode, is ClientPacket.SetHotbarSlot, is ClientPacket.SelectDialogueChoice, is ClientPacket.SubmitTextInput,
@@ -214,6 +214,7 @@ object InputLimits {
             else -> null
         }
         is ClientPacket.CustomAction -> if (packet.actionId.length > 64 || packet.params.size > 32) "Action payload too large." else null
+        is ClientPacket.UnitOrder -> if (packet.entityIds.size > 64 || packet.action.length > 32 || packet.targetEntityId.length > 64 || packet.entityIds.any { it.length > 64 }) "Unit order too large." else null
         is ClientPacket.PluginMessage -> if (
             packet.channel.length > 64 || packet.payload.size > 32 ||
             packet.payload.any { (k, v) -> k.length > 64 || v.length > 1000 }

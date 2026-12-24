@@ -594,6 +594,34 @@ bool decodeExtraServerPacket(const std::string& pkt, const nlohmann::json& j, Se
         }
         out = p; return true;
     }
+    if (pkt == "s_turn_state") {
+        TurnStateUpdatePacket p;
+        p.mapId = j.value("mapId", 0);
+        p.active = j.value("active", false);
+        p.round = j.value("round", 1);
+        p.phase = j.value("phase", "");
+        p.activeParticipantId = j.value("activeParticipantId", "");
+        p.ticksRemaining = j.value("ticksRemaining", 0);
+        out = p; return true;
+    }
+    if (pkt == "s_tile_highlights") {
+        TileHighlightsPacket p;
+        p.mapId = j.value("mapId", 0);
+        p.group = j.value("group", std::string("default"));
+        if (j.contains("tiles") && j["tiles"].is_array()) {
+            for (const auto& t : j["tiles"]) {
+                if (!t.is_object()) continue;
+                p.tiles.push_back(TileHighlightDto{
+                    t.value("x", 0),
+                    t.value("y", 0),
+                    t.value("colorHex", std::string("#38bdf8")),
+                    t.value("alpha", 0.35f),
+                    t.value("label", std::string(""))
+                });
+            }
+        }
+        out = p; return true;
+    }
     if (pkt == "s_offline_training_report") {
         OfflineTrainingReportPacket p;
         p.minutesTrained = j.value("minutesTrained", 0);

@@ -227,6 +227,13 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
             SDL_RenderTexture(renderer, shadowTexture_, nullptr, &shDst);
         }
 
+        if (extras.selectedEntityIds && extras.selectedEntityIds->count(e->id) > 0) {
+            const float srw = 36.0f * scale, srh = 16.0f * scale;
+            SDL_FRect sr{std::round(footX * scale - srw * 0.5f), std::round((footY - 2.0f) * scale - srh * 0.5f), srw, srh};
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 56, 224, 160, 210);
+            SDL_RenderRect(renderer, &sr);
+        }
         if (!extras.selectedTargetId.empty() && e->id == extras.selectedTargetId) {
             const float pulse = 1.0f + 0.06f * std::sin(static_cast<float>(nowMs) * 0.007f);
             const Uint8 retAlpha = static_cast<Uint8>(215.0f + 30.0f * std::sin(static_cast<float>(nowMs) * 0.007f));

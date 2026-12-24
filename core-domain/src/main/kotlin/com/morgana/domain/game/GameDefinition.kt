@@ -142,7 +142,9 @@ data class GameDefinition(
     /** Optional character creation & in-game styling catalog (skin, hair, basic shirt & pants); null disables customization. */
     val appearance: CharacterAppearanceCatalog? = null,
     /** Equipment-category proficiency & passive bonuses (Helm, Armor, Boots); null disables them. */
-    val equipmentPassives: EquipmentPassivesConfig? = null
+    val equipmentPassives: EquipmentPassivesConfig? = null,
+    /** Optional deterministic turn/phase engine rules (`turns`). Null keeps real-time play unchanged. */
+    val turns: TurnRulesDefinition? = null
 ) {
     /** The passive of class [classId], or none. */
     fun passiveOf(classId: Int): ClassPassive = classPassives[classId] ?: ClassPassive.NONE

@@ -343,6 +343,17 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             val (ok, reason) = com.morgana.domain.systems.HousingSystem.upgradeHome(this, effect.ownerId, effect.newTier, out)
             if (!ok && reason != null) players[effect.ownerId]?.let { out.add(tellPlayer(it, reason, "WARNING")) }
         }
+        is ScriptEffect.StartTurns -> com.morgana.domain.systems.TurnSystem.startTurns(this, effect.mapId, effect.participants, effect.phase, out)
+        is ScriptEffect.AdvanceTurn -> com.morgana.domain.systems.TurnSystem.advanceTurn(this, effect.mapId, out)
+        is ScriptEffect.EndTurns -> com.morgana.domain.systems.TurnSystem.endTurns(this, effect.mapId, out)
+        is ScriptEffect.SetTileHighlights -> {
+            val mapId = if (effect.mapId > 0) effect.mapId else (players[effect.characterId]?.position?.mapId ?: 0)
+            out.add(WorldSimulationEvent.TileHighlightsChanged(effect.characterId, mapId, effect.group.ifBlank { "default" }, effect.tiles.take(256)))
+        }
+        is ScriptEffect.ClearTileHighlights -> {
+            val mapId = players[effect.characterId]?.position?.mapId ?: 0
+            out.add(WorldSimulationEvent.TileHighlightsChanged(effect.characterId, mapId, effect.group, emptyList()))
+        }
         is ScriptEffect.SetTileLayer -> {
             val cell = maps[effect.mapId]?.getCell(effect.x, effect.y) ?: return emptyList()
             val layers = if (effect.placement == null) cell.layers - effect.layer else cell.layers + (effect.layer to effect.placement)

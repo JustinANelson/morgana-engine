@@ -645,4 +645,71 @@ internal fun LuakSandbox.bindTiles(world: LuaTable, worldView: ScriptWorldView, 
             return LuaValue.NIL
         }
     })
+    world.set("turn_state", object : OneArgFunction() {
+        override fun call(arg: LuaValue?): LuaValue {
+            val st = worldView.turnState(arg?.checkint() ?: return LuaValue.NIL) ?: return LuaValue.NIL
+            val t = LuaValue.tableOf()
+            t.set("round", LuaValue.valueOf(st.round))
+            t.set("phase_index", LuaValue.valueOf(st.phaseIndex))
+            t.set("phase", LuaValue.valueOf(st.phase))
+            t.set("active_id", LuaValue.valueOf(st.activeParticipantId))
+            t.set("ticks_remaining", LuaValue.valueOf(st.ticksRemaining))
+            val ps = LuaValue.tableOf(st.participants.size, 0)
+            st.participants.forEachIndexed { i, id -> ps.set(i + 1, LuaValue.valueOf(id)) }
+            t.set("participants", ps)
+            return t
+        }
+    })
+    world.set("start_turns", object : VarArgFunction() {
+        override fun invoke(args: Varargs): Varargs {
+            val mapId = args.checkint(1)
+            val ids = mutableListOf<String>()
+            val tbl = args.arg(2)
+            if (tbl != null && tbl.istable()) for (i in 1..tbl.length()) ids += tbl.get(i)?.tojstring().orEmpty()
+            effectsOut.add(ScriptEffect.StartTurns(mapId, ids, args.optjstring(3, "") ?: ""))
+            return LuaValue.NIL
+        }
+    })
+    world.set("advance_turn", object : OneArgFunction() {
+        override fun call(arg: LuaValue?): LuaValue {
+            effectsOut.add(ScriptEffect.AdvanceTurn(arg?.checkint() ?: return LuaValue.NIL))
+            return LuaValue.NIL
+        }
+    })
+    world.set("end_turns", object : OneArgFunction() {
+        override fun call(arg: LuaValue?): LuaValue {
+            effectsOut.add(ScriptEffect.EndTurns(arg?.checkint() ?: return LuaValue.NIL))
+            return LuaValue.NIL
+        }
+    })
+    world.set("set_tile_highlights", object : VarArgFunction() {
+        override fun invoke(args: Varargs): Varargs {
+            val charId = args.checkjstring(1)
+            val mapId = args.checkint(2)
+            val group = args.optjstring(3, "default") ?: "default"
+            val tbl = args.arg(4)
+            val tiles = mutableListOf<com.morgana.domain.game.TileHighlight>()
+            if (tbl != null && tbl.istable()) {
+                for (i in 1..minOf(tbl.length(), 256)) {
+                    val e = tbl.get(i) ?: continue
+                    if (!e.istable()) continue
+                    tiles += com.morgana.domain.game.TileHighlight(
+                        x = e.get("x")?.checkint() ?: 0,
+                        y = e.get("y")?.checkint() ?: 0,
+                        colorHex = e.get("color").let { if (it != null && it.isstring()) it.tojstring() else "#38bdf8" },
+                        alpha = e.get("alpha").let { if (it != null && it.isnumber()) it.todouble().toFloat().coerceIn(0f, 1f) else 0.35f },
+                        label = e.get("label").let { if (it != null && it.isstring()) it.tojstring() else "" }
+                    )
+                }
+            }
+            effectsOut.add(ScriptEffect.SetTileHighlights(charId, mapId, group, tiles))
+            return LuaValue.NIL
+        }
+    })
+    world.set("clear_tile_highlights", object : TwoArgFunction() {
+        override fun call(a: LuaValue?, b: LuaValue?): LuaValue {
+            effectsOut.add(ScriptEffect.ClearTileHighlights(a?.checkjstring() ?: return LuaValue.NIL, b?.optjstring("") ?: ""))
+            return LuaValue.NIL
+        }
+    })
 }

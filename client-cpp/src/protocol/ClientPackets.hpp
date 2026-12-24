@@ -263,6 +263,13 @@ struct RequestRealmInfoPacket {};
 struct RequestMapResyncPacket {};
 struct SetPkModePacket { std::string mode = "PEACE"; };
 struct JumpToPacket { int targetX = 0; int targetY = 0; };
+struct UnitOrderPacket {
+    std::vector<std::string> entityIds;
+    std::string action = "move";
+    int tileX = 0;
+    int tileY = 0;
+    std::string targetEntityId;
+};
 struct TipsControlPacket { std::string action = "TOGGLE"; };
 struct ClientPluginMessagePacket {
     std::string channel;
@@ -354,6 +361,7 @@ using ClientPacket = std::variant<
     RequestMapResyncPacket,
     SetPkModePacket,
     JumpToPacket,
+    UnitOrderPacket,
     TipsControlPacket,
     ClientPluginMessagePacket,
     AdminSlashCommandPacket,

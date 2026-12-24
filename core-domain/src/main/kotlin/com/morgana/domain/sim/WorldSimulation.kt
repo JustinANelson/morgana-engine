@@ -129,6 +129,9 @@ class WorldSimulation(
     /** Active player bounties (`characterId -> currency amount`), claimed on PvP kills. */
     val bounties: MutableMap<String, Long> = linkedMapOf()
 
+    /** Active turn/phase state per map (`TurnSystem`). Empty by default so existing replay hashes stay identical. */
+    val turnStates: MutableMap<Int, com.morgana.domain.game.TurnState> = linkedMapOf()
+
     /** Active dungeon runs keyed by instance owner key (`party:<id>` or `solo:<charId>`). Not saved; hashed when non-empty. */
     val activeRuns: MutableMap<String, com.morgana.domain.game.DungeonRunState> = linkedMapOf()
 
@@ -323,7 +326,7 @@ class WorldSimulation(
         listOf(
             RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem,
             StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
-            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, HousingSystem, NpcScheduleSystem, RelationshipSystem, WorldFlagSystem, CombatStanceSystem, GrappleSystem, BountySystem,
+            ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, HousingSystem, NpcScheduleSystem, RelationshipSystem, WorldFlagSystem, CombatStanceSystem, GrappleSystem, BountySystem, TurnSystem,
             ScriptedWarps, // before instancing: a plugin sees a warp as it was made, and its redirect is routed again
             InstancingSystem,
             ScriptedSystem, // last: the engine's own systems give their opinion before a game's Lua plugins
@@ -606,6 +609,28 @@ class WorldSimulation(
 
     /** The calendar at the current tick, or null when the game has no clock. */
     fun clockNow(): com.morgana.domain.game.ClockTime? = clock?.at(effectiveWorldTick())
+
+    /** Dispatches a multi-unit selection order (`c_unit_order`) to registered Lua `register.unit_order` hooks. */
+    fun issueUnitOrder(
+        characterId: String, entityIds: List<String>, action: String, tileX: Int, tileY: Int, targetEntityId: String = ""
+    ): List<WorldSimulationEvent> {
+        val player = players[characterId] ?: return emptyList()
+        val hooks = scripts.registry.unitOrderHooks()
+        if (hooks.isEmpty() || !modules.isEnabled(OptionalModule.LUA_PLUGINS)) return emptyList()
+        val capped = entityIds.filter { it.isNotBlank() }.distinct().take(64)
+        if (capped.isEmpty()) return emptyList()
+        val view = asScriptWorldView()
+        val snap = view.getPlayer(characterId) ?: return emptyList()
+        val out = mutableListOf<WorldSimulationEvent>()
+        for (hook in hooks) {
+            val active = scripts.registry.pluginOf(hook.moduleId)?.requires?.all { modules.isEnabled(it) } ?: true
+            if (!active) continue
+            for (effect in hook.onOrder(snap, capped, action, tileX, tileY, targetEntityId, view)) {
+                out.addAll(applyScriptEffect(effect))
+            }
+        }
+        return out
+    }
 
     fun asScriptWorldView(): ScriptWorldView = buildScriptWorldView()
     fun recordEventTrace(entry: EventTraceEntry) { if (eventTraceBuffer.size >= 128) eventTraceBuffer.removeFirst(); eventTraceBuffer.addLast(entry) }

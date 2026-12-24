@@ -583,4 +583,25 @@ void testAtmosphere() {
     cfx.applyCameraCommand(protocol::CameraCommandPacket{"free", 18.0f, 14.0f}, 0.0f, 0.0f);
     cfx.panBy(10.0f, -20.0f, 20.0f, 15.0f);
     assert(cfx.panX == 20.0f && cfx.panY == 0.0f);
+
+    // Phase 5: TacticsState, ui.multiSelect, s_turn_state, s_tile_highlights, c_unit_order.
+    const auto tacUi = world::parseUiRules(nlohmann::json::parse(R"({"multiSelect":true})"));
+    assert(tacUi.multiSelect);
+    const auto decodedTurn = protocol::decodeServerJson(R"({"pkt":"s_turn_state","mapId":1,"active":true,"round":2,"phase":"enemy","activeParticipantId":"p2","ticksRemaining":40})");
+    assert(std::holds_alternative<protocol::TurnStateUpdatePacket>(decodedTurn));
+    const auto decodedHl = protocol::decodeServerJson(R"({"pkt":"s_tile_highlights","mapId":1,"group":"move","tiles":[{"x":3,"y":4,"colorHex":"#22c55e","alpha":0.5,"label":"Go"}]})");
+    assert(std::holds_alternative<protocol::TileHighlightsPacket>(decodedHl));
+    state::TacticsState ts;
+    ts.applyTurnState(std::get<protocol::TurnStateUpdatePacket>(decodedTurn));
+    assert(ts.turn.active && ts.turn.round == 2 && ts.turn.phase == "enemy" && ts.turn.activeParticipantId == "p2");
+    const auto& hlPkt = std::get<protocol::TileHighlightsPacket>(decodedHl);
+    ts.applyTileHighlights(hlPkt.group, hlPkt.tiles);
+    assert(ts.flatHighlights.size() == 1 && ts.flatHighlights[0].x == 3 && ts.flatHighlights[0].g == 0xc5);
+    ts.toggleSelected("u1", false);
+    ts.toggleSelected("u2", true);
+    assert(ts.isSelected("u1") && ts.isSelected("u2"));
+    ts.toggleSelected("u1", true);
+    assert(!ts.isSelected("u1") && ts.isSelected("u2"));
+    const std::string encodedOrder = protocol::encodeClientJson(protocol::UnitOrderPacket{{"u2"}, "move", 6, 7, ""});
+    assert(encodedOrder.find("\"c_unit_order\"") != std::string::npos);
 }

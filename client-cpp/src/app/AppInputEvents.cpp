@@ -1,4 +1,5 @@
 #include "app/TickFrame.hpp"
+#include "app/AppTacticsUi.hpp"
 
 void AppContext::tickPollEvents(TickFrame& tf) {
     auto& gateLayout = tf.gateLayout; (void)gateLayout;
@@ -21,6 +22,9 @@ void AppContext::tickPollEvents(TickFrame& tf) {
     while (SDL_PollEvent(&ev)) {
             if (editorMode && screen == ClientScreen::IN_WORLD) {
                 editorUi.processEvent(ev);
+            }
+            if (morgana::app::handleTacticsEvent(*this, ev, sw, sh, mouseToLogicalX, mouseToLogicalY, modalOpen)) {
+                continue;
             }
             if (ev.type == SDL_EVENT_KEY_DOWN ||
                 (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.which != SDL_TOUCH_MOUSEID)) {

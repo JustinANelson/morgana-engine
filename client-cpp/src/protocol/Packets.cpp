@@ -400,6 +400,8 @@ std::string encodeClientJson(const ClientPacket& packet) {
             return {{"pkt", "c_set_pk_mode"}, {"mode", p.mode}};
         } else if constexpr (std::is_same_v<T, JumpToPacket>) {
             return {{"pkt", "c_jump_to"}, {"targetX", p.targetX}, {"targetY", p.targetY}};
+        } else if constexpr (std::is_same_v<T, UnitOrderPacket>) {
+            return {{"pkt", "c_unit_order"}, {"entityIds", p.entityIds}, {"action", p.action}, {"tileX", p.tileX}, {"tileY", p.tileY}, {"targetEntityId", p.targetEntityId}};
         } else if constexpr (std::is_same_v<T, TipsControlPacket>) {
             return {{"pkt", "c_tips"}, {"action", p.action}};
         } else if constexpr (std::is_same_v<T, ClientPluginMessagePacket>) {

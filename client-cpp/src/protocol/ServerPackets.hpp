@@ -154,6 +154,31 @@ struct CameraCommandPacket {
     std::vector<CameraWaypoint> rail;
 };
 
+struct TileHighlightDto {
+    int x = 0;
+    int y = 0;
+    std::string colorHex = "#38bdf8";
+    float alpha = 0.35f;
+    std::string label;
+};
+
+/** s_turn_state: turn/phase state for a map. */
+struct TurnStateUpdatePacket {
+    int mapId = 0;
+    bool active = false;
+    int round = 1;
+    std::string phase;
+    std::string activeParticipantId;
+    int ticksRemaining = 0;
+};
+
+/** s_tile_highlights: colored tactical overlay tiles for a map/group. */
+struct TileHighlightsPacket {
+    int mapId = 0;
+    std::string group = "default";
+    std::vector<TileHighlightDto> tiles;
+};
+
 struct NpcUpdatedPacket {
     MapNpcInstance npc;
 };
@@ -433,6 +458,8 @@ using ServerPacket = std::variant<
     SpectateTargetPacket,
     ScreenEffectPacket,
     CameraCommandPacket,
+    TurnStateUpdatePacket,
+    TileHighlightsPacket,
     NpcUpdatedPacket,
     NpcMovedPacket,
     PlayerMovedPacket,

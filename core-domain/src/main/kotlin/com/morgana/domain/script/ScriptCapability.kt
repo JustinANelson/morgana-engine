@@ -54,14 +54,16 @@ object ScriptCapability {
         is ScriptEffect.BroadcastMessage, is ScriptEffect.SendPlayerMessage, is ScriptEffect.SendMail, is ScriptEffect.NpcSay,
         is ScriptEffect.OpenWindow, is ScriptEffect.CloseWindow, is ScriptEffect.OpenShop,
         is ScriptEffect.PlaySound, is ScriptEffect.PlayMusic, is ScriptEffect.PlayAmbient -> MESSAGE
-        is ScriptEffect.EmitFloatingText, is ScriptEffect.TriggerAnimation, is ScriptEffect.EmitSkillEffect -> VISUAL
+        is ScriptEffect.EmitFloatingText, is ScriptEffect.TriggerAnimation, is ScriptEffect.EmitSkillEffect,
+        is ScriptEffect.SetTileHighlights, is ScriptEffect.ClearTileHighlights -> VISUAL
         is ScriptEffect.SpawnProjectile -> PROJECTILE
         is ScriptEffect.AwardExperience, is ScriptEffect.SetPlayerVariable, is ScriptEffect.SetRunSeed, is ScriptEffect.AddFriendship -> PROGRESSION
         is ScriptEffect.ConsumeVital -> VITAL
         is ScriptEffect.SetState, is ScriptEffect.SetWorldText, is ScriptEffect.SetWorldFlag, is ScriptEffect.ScheduleOnce, is ScriptEffect.CancelSchedule,
         is ScriptEffect.PlaceObject, is ScriptEffect.RemoveObject, is ScriptEffect.DamageObject, is ScriptEffect.HealObject, is ScriptEffect.SetObjectData,
         is ScriptEffect.WaterSoil, is ScriptEffect.DespawnNpcs, is ScriptEffect.ResetMap, is ScriptEffect.SetCompanions, is ScriptEffect.SpawnNpc, is ScriptEffect.RemoveNpc,
-        is ScriptEffect.EnsureHome, is ScriptEffect.SetHomeAccess, is ScriptEffect.InviteToHome, is ScriptEffect.UninviteFromHome, is ScriptEffect.UpgradeHome -> STATE
+        is ScriptEffect.EnsureHome, is ScriptEffect.SetHomeAccess, is ScriptEffect.InviteToHome, is ScriptEffect.UninviteFromHome, is ScriptEffect.UpgradeHome,
+        is ScriptEffect.StartTurns, is ScriptEffect.AdvanceTurn, is ScriptEffect.EndTurns -> STATE
         is ScriptEffect.SetTileLayer, is ScriptEffect.SetTileAttribute, is ScriptEffect.RestoreTile -> TILES
         is ScriptEffect.RunEventCommands -> EVENTS
     }

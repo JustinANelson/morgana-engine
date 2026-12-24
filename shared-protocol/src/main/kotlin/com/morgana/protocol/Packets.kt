@@ -189,6 +189,17 @@ sealed interface ClientPacket {
     @SerialName("c_jump_to")
     data class JumpTo(val targetX: Int, val targetY: Int) : ClientPacket
 
+    /** Issues an RTS/tactics order for up to 64 selected entities (`move`, `attack`, `stop`, or script-defined). */
+    @Serializable
+    @SerialName("c_unit_order")
+    data class UnitOrder(
+        val entityIds: List<String>,
+        val action: String = "move",
+        val tileX: Int = 0,
+        val tileY: Int = 0,
+        val targetEntityId: String = ""
+    ) : ClientPacket
+
     @Serializable
     @SerialName("c_hotbar")
     data class SetHotbarSlot(

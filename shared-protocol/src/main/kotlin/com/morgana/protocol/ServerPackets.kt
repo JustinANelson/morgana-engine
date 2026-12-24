@@ -193,6 +193,27 @@ sealed interface ServerPacket {
         val rail: List<com.morgana.domain.event.CameraWaypoint> = emptyList()
     ) : ServerPacket
 
+    /** Current turn/phase engine state for [mapId]. */
+    @Serializable
+    @SerialName("s_turn_state")
+    data class TurnStateUpdate(
+        val mapId: Int,
+        val active: Boolean = false,
+        val round: Int = 1,
+        val phase: String = "",
+        val activeParticipantId: String = "",
+        val ticksRemaining: Int = 0
+    ) : ServerPacket
+
+    /** Tactical tile highlight overlay group for [mapId]. Empty [tiles] clears [group] (or all groups when blank). */
+    @Serializable
+    @SerialName("s_tile_highlights")
+    data class TileHighlights(
+        val mapId: Int,
+        val group: String = "default",
+        val tiles: List<com.morgana.domain.game.TileHighlight> = emptyList()
+    ) : ServerPacket
+
     @Serializable
     @SerialName("s_npc_sync")
     data class NpcUpdated(val npc: MapNpcInstance) : ServerPacket

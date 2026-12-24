@@ -1,4 +1,5 @@
 #include "app/TickFrame.hpp"
+#include "app/AppTacticsUi.hpp"
 
 void AppContext::tickRenderEditors(TickFrame& tf) {
     auto& nowMs = tf.nowMs; (void)nowMs;
@@ -201,6 +202,7 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
             render::drawCrtOverlay(renderer, static_cast<float>(sw), static_cast<float>(sh), nowMs);
         }
         drawDebugBoundsOverlay(sw, sh);
+        morgana::app::renderTacticsOverlay(*this, renderer, sw, sh);
         drawDebugOverlayPanel(sw, sh);
         frameCount++;
         if (exitAfterFrames > 0 && frameCount >= exitAfterFrames && !captureWritten) {

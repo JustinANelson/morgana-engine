@@ -47,6 +47,8 @@ struct UiRules {
     /** `follow` (default) or `free_pan`. */
     std::string cameraMode = "follow";
     float freePanSpeedTilesPerSec = 12.0f;
+    /** Enables RTS/tactics marquee box selection and multi-unit `c_unit_order`. */
+    bool multiSelect = false;
     /** `ui.zoom` as a WorldZoom setting (0 automatic). */
     int defaultZoom = 0;
     std::string fightOn = "wilds";

@@ -243,6 +243,10 @@ void WorldState::applyFxAndSocialPacket(const protocol::ServerPacket& pkt, std::
                 curY = lit->second.visY;
             }
             cameraFx.applyCameraCommand(msg, curX, curY);
+        } else if constexpr (std::is_same_v<T, protocol::TurnStateUpdatePacket>) {
+            tactics.applyTurnState(msg);
+        } else if constexpr (std::is_same_v<T, protocol::TileHighlightsPacket>) {
+            tactics.applyTileHighlights(msg.group, msg.tiles);
         } else if constexpr (std::is_same_v<T, protocol::OfflineTrainingReportPacket>) {
             offlineTrainingReport = msg;
             const std::string tMsg = msg.focusName + " Lv." + std::to_string(msg.startLevel) + "->" + std::to_string(msg.endLevel) + " (" + std::to_string(msg.minutesTrained) + "m)";

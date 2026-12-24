@@ -573,6 +573,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "turns": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.TurnRulesDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -1129,6 +1139,9 @@
                 },
                 "freePanSpeedTilesPerSec": {
                     "type": "number"
+                },
+                "multiSelect": {
+                    "type": "boolean"
                 }
             },
             "required": [],
@@ -4421,6 +4434,31 @@
                 "name",
                 "passiveName"
             ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.TurnRulesDefinition": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "turnDurationTicks": {
+                    "type": "integer"
+                },
+                "phases": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "blockActionsOffTurn": {
+                    "type": "boolean"
+                },
+                "autoAdvance": {
+                    "type": "boolean"
+                }
+            },
+            "required": [],
             "additionalProperties": false
         }
     }

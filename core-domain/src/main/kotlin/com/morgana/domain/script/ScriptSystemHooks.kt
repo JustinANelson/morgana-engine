@@ -300,3 +300,9 @@ class ScriptWarpHook(
     val check: (player: ScriptPlayerSnapshot, warp: ScriptWarpRequest, world: ScriptWorldView) -> ScriptWarpRuling?
 )
 
+/** A plugin handling multi-unit orders (`register.unit_order` / `c_unit_order`). */
+class ScriptUnitOrderHook(
+    val moduleId: String,
+    val onOrder: (player: ScriptPlayerSnapshot, entityIds: List<String>, action: String, tileX: Int, tileY: Int, targetEntityId: String, world: ScriptWorldView) -> List<ScriptEffect>
+)
+

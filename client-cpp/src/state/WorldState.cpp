@@ -25,6 +25,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 mapChanged = true;
                 floatingTexts.clear();
                 spectateTargetId.clear(); // a new map: the camera is yours again
+                tactics.clearForMap();
                 particles.clear();
                 bossTelegraphs.clear();
                 skillEffects.clear();

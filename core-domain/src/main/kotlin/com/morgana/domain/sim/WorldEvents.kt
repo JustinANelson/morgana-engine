@@ -147,6 +147,20 @@ sealed interface WorldSimulationEvent {
         val rail: List<com.morgana.domain.event.CameraWaypoint> = emptyList()
     ) : WorldSimulationEvent
 
+    /** Turn/phase state changed for [mapId]; null means turns ended. */
+    data class TurnStateChanged(
+        val mapId: Int,
+        val state: com.morgana.domain.game.TurnState?
+    ) : WorldSimulationEvent
+
+    /** Tile highlight group updated for [characterId] on [mapId]; empty [tiles] clears that group. */
+    data class TileHighlightsChanged(
+        val characterId: String,
+        val mapId: Int,
+        val group: String,
+        val tiles: List<com.morgana.domain.game.TileHighlight>
+    ) : WorldSimulationEvent
+
     data class TextInputRequested(
         val characterId: String,
         val eventId: Int,

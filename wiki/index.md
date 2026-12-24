@@ -75,6 +75,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Territory (claims)](/systems/territory.md) - Claiming land: only owners build inside a claim, claims keep apart and hold limited pieces, claims can be safe zones opened to attack by timed windows. Built on world state and the scheduler.
 * [Tick Loop and System Layout](/systems/tick_loop.md) - The exact order of work in one simulation tick and how WorldSimulation delegates to system files.
 * [Player Trading](/systems/trading.md) - The two-stage lock-and-confirm trade protocol and its safeguards.
+* [Turn and Phase Engine](/systems/turn_engine.md) - Deterministic per-map turn order, named phases, off-turn action gating, tile highlight overlays, and multi-unit order hooks (OptionalModule.TURN_ENGINE).
 * [Villagers (schedules and relationships)](/systems/villagers.md) - Townsfolk who keep a daily routine on the clock and walk between maps, and friendship with them earned by a daily talk and gifts they love or hate.
 * [Whispers](/systems/whispers.md) - Private chat between online characters: /w, /whisper and /tell to send, /r to answer the last whisperer; scripts may take over names nobody online has.
 * [World Flags](/systems/world_flags.md) - Server-wide flags (world switches declared in game.json) and the map areas that stay hidden, covered or blocked until one is set, so a goal the whole server reaches can open a place for everyone at once.

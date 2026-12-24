@@ -2,6 +2,7 @@
 
 #include "protocol/Packets.hpp"
 #include "state/CameraFxState.hpp"
+#include "state/TacticsState.hpp"
 
 #include <cstdint>
 #include <deque>
@@ -232,6 +233,8 @@ public:
     std::string spectateTargetId;
     /** Decoupled camera mode (free-pan, scripted target/rail, zoom override) and screen effects (fade, tint, letterbox). */
     CameraFxState cameraFx;
+    /** Turn/phase engine view, tactical tile highlights, and multi-unit selection. */
+    TacticsState tactics;
     int localCastingSpellId = 0;
     int localCastTotalTicks = 0;
     long long localCastFinishTick = 0;

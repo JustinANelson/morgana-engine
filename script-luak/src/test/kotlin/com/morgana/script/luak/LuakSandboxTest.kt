@@ -692,5 +692,30 @@ class LuakSandboxTest {
         assertEquals(1, cam.rail.size)
         assertEquals(1.5f, cam.rail[0].zoom)
     }
+
+    @Test
+    fun `turn engine, tile highlights, and unit_order hook work through Luak`() {
+        val runtime = LuakScriptRuntime()
+        val world = MockWorldView()
+        val script = """
+            register.unit_order(function(player, ids, action, tx, ty, target_id, world)
+                world.start_turns(1, ids, "player")
+                world.set_tile_highlights(player.id, 1, "range", { { x = tx, y = ty, color = "#22c55e", alpha = 0.5 } })
+                world.advance_turn(1)
+                world.clear_tile_highlights(player.id, "range")
+                world.end_turns(1)
+            end)
+        """.trimIndent()
+        assertTrue(runtime.loadModule("tactics_mod", script, world) is ScriptCompilationResult.Success)
+        val hooks = runtime.registry.unitOrderHooks()
+        assertEquals(1, hooks.size)
+        val effects = hooks[0].onOrder(world.player, listOf("u1", "u2"), "move", 4, 5, "", world)
+        assertEquals(5, effects.size)
+        assertTrue(effects[0] is ScriptEffect.StartTurns)
+        assertTrue(effects[1] is ScriptEffect.SetTileHighlights)
+        assertTrue(effects[2] is ScriptEffect.AdvanceTurn)
+        assertTrue(effects[3] is ScriptEffect.ClearTileHighlights)
+        assertTrue(effects[4] is ScriptEffect.EndTurns)
+    }
 }
 

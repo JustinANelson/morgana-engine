@@ -106,6 +106,7 @@ add_library(morgana_core STATIC
     src/render/StandingProps.cpp
     src/state/ClientWatchdog.cpp
     src/state/CameraFxState.cpp
+    src/state/TacticsState.cpp
     src/state/WorldState.cpp
     src/state/WorldStateFxPackets.cpp
     src/state/WorldStateUpdate.cpp
@@ -206,6 +207,7 @@ set(MORGANA_CLIENT_SOURCES
     src/app/AppTickHelpersB.cpp
     src/app/AppTickLayout.cpp
     src/app/AppGameUi.cpp
+    src/app/AppTacticsUi.cpp
     src/app/AppTickNetwork.cpp
     src/app/AppWorldAudio.cpp
     src/main.cpp

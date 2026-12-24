@@ -156,6 +156,9 @@ internal fun MorganaWorldCoordinator.handleAuthenticatedPacket(session: ClientSe
         is ClientPacket.CustomAction -> dispatchEvents(
             runInput(SimInput.CustomAction(charId, packet.actionId, packet.params))
         )
+        is ClientPacket.UnitOrder -> dispatchEvents(
+            runInput(SimInput.UnitOrder(charId, packet.entityIds.take(64), packet.action, packet.tileX, packet.tileY, packet.targetEntityId))
+        )
         is ClientPacket.InteractFacing -> dispatchEvents(runInput(SimInput.InteractFacing(charId)))
         is ClientPacket.PickupGroundItem -> dispatchEvents(runInput(SimInput.PickupGroundItem(charId)))
         is ClientPacket.UseInventorySlot -> dispatchEvents(runInput(SimInput.UseInventorySlot(charId, packet.slotIndex)))

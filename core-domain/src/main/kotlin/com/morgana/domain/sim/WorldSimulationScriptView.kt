@@ -413,6 +413,8 @@ internal fun WorldSimulation.buildScriptWorldView(): ScriptWorldView = object : 
             val r = maps[p.position.mapId]?.regionById(regionId) ?: return false
             return r.contains(p.position.tileX, p.position.tileY)
         }
+
+        override fun turnState(mapId: Int): com.morgana.domain.game.TurnState? = turnStates[mapId]
     }
 
 data class EventTraceEntry(

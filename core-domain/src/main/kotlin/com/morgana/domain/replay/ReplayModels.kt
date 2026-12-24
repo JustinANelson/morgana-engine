@@ -179,6 +179,16 @@ sealed interface SimInput {
     ) : SimInput {
         override fun applyTo(sim: WorldSimulation) = sim.handleAction(characterId, actionId, params)
     }
+    @Serializable data class UnitOrder(
+        val characterId: String,
+        val entityIds: List<String>,
+        val action: String = "move",
+        val tileX: Int = 0,
+        val tileY: Int = 0,
+        val targetEntityId: String = ""
+    ) : SimInput {
+        override fun applyTo(sim: WorldSimulation) = sim.issueUnitOrder(characterId, entityIds, action, tileX, tileY, targetEntityId)
+    }
 }
 
 /** State fingerprint taken after a given tick. */

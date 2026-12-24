@@ -70,6 +70,16 @@ object GameDefinitionValidator {
                 error("/exploration/visionRadiusTiles", "must be ${ExplorationDefinition.MIN_VISION_RADIUS} to ${ExplorationDefinition.MAX_VISION_RADIUS} (got ${e.visionRadiusTiles})")
             }
         }
+        definition.turns?.let { t ->
+            if (t.turnDurationTicks !in 10..72_000) {
+                error("/turns/turnDurationTicks", "must be 10 to 72000 (got ${t.turnDurationTicks})")
+            }
+            if (t.phases.isEmpty() || t.phases.size > 16) {
+                error("/turns/phases", "must contain 1 to 16 phase names (got ${t.phases.size})")
+            } else if (t.phases.any { it.isBlank() || it.length > 32 } || t.phases.toSet().size != t.phases.size) {
+                error("/turns/phases", "phase names must be unique non-blank strings up to 32 characters")
+            }
+        }
         definition.capabilities?.let { caps ->
             caps.forEach { cap ->
                 if (cap !in ScriptCapability.ALL) {

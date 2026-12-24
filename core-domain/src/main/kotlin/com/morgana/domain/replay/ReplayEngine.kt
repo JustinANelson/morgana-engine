@@ -28,6 +28,7 @@ object StateHasher {
         if (sim.tileOriginals.isNotEmpty()) append("tileEdits=").append(sim.tileEditsSnapshot()).append('\n')
         if (sim.worldObjects.isNotEmpty()) append("worldObjects=").append(sim.worldObjects.toSortedMap().mapValues { it.value.toSortedMap() }).append('\n')
         if (sim.homes.isNotEmpty()) append("homes=").append(sim.homes.toSortedMap()).append('\n')
+        if (sim.turnStates.isNotEmpty()) append("turnStates=").append(sim.turnStates.toSortedMap()).append('\n')
         if (sim.pendingEventWaits.isNotEmpty()) append("waits=").append(sim.pendingEventWaits).append('\n')
         if (sim.pendingTextInputs.isNotEmpty()) append("textInputs=").append(sim.pendingTextInputs).append('\n')
         append("entitySeq=").append(sim.entitySeqSnapshot()).append('\n')

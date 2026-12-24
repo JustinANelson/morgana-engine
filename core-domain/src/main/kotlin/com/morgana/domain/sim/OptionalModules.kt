@@ -12,6 +12,7 @@ object SystemTags {
     const val ROLEPLAY = "roleplay"
     const val ACTION = "action"
     const val SURVIVAL = "survival"
+    const val STRATEGY = "strategy"
 
     /** Every tag, with the name shown to people. */
     val TITLES: Map<String, String> = linkedMapOf(
@@ -20,7 +21,8 @@ object SystemTags {
         FARMING to "Farming and life sim",
         ROLEPLAY to "Role-play",
         ACTION to "Action",
-        SURVIVAL to "Survival and crafting"
+        SURVIVAL to "Survival and crafting",
+        STRATEGY to "Strategy and tactics"
     )
 }
 
@@ -86,7 +88,8 @@ enum class OptionalModule(
     Z_LEVELS("zLevels", "Z-levels and bridges", "Walkable height layers so characters can cross both over and under bridges.", setOf(SystemTags.RPG, SystemTags.ROGUELIKE, SystemTags.ROLEPLAY)),
     GRAPPLE("grapple", "Grapple and hookshot", "Pulls characters across gaps of blocked tiles to grapple anchor tiles.", setOf(SystemTags.RPG, SystemTags.ROGUELIKE)),
     BOUNTIES("bounties", "Player bounties", "Place and claim currency bounties on players in PvP (/bounty).", setOf(SystemTags.RPG, SystemTags.SURVIVAL)),
-    HOUSING("housing", "Housing", "Per-owner persisted interior instances with access policies, upgrades and furniture.", setOf(SystemTags.FARMING, SystemTags.RPG, SystemTags.ROLEPLAY), setOf("worldState", "instancing"));
+    HOUSING("housing", "Housing", "Per-owner persisted interior instances with access policies, upgrades and furniture.", setOf(SystemTags.FARMING, SystemTags.RPG, SystemTags.ROLEPLAY), setOf("worldState", "instancing")),
+    TURN_ENGINE("turnEngine", "Turn & phase engine", "Deterministic turn order, named phases, and action gating per map (needs turns in game rules).", setOf(SystemTags.STRATEGY, SystemTags.RPG, SystemTags.ROGUELIKE));
 
     companion object {
         fun fromConfigKey(key: String): OptionalModule? = entries.firstOrNull { it.configKey == key }

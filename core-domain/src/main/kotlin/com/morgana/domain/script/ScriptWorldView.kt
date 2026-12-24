@@ -249,6 +249,9 @@ interface ScriptWorldView {
     /** True when [targetId] is [ownerId] or is listed in `/claim allow` on any claim owned by [ownerId]. Lua: `world.claim_allows`. */
     fun claimAllows(ownerId: String, targetId: String): Boolean = ownerId == targetId
 
+    /** Current turn/phase state for [mapId], or null when none is active. Lua: `world.turn_state`. */
+    fun turnState(mapId: Int): com.morgana.domain.game.TurnState? = null
+
     /** The effective weather `(type, intensity)` on [mapId] right now. Lua: `world.weather`. */
     fun weatherAt(mapId: Int): Pair<String, Float> = "NONE" to 0f
 

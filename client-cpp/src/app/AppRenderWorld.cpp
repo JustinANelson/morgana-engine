@@ -289,6 +289,8 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             extras.losVisionRadius = game.losVisionRadius;
             extras.losHideEntities = game.losHideEntities;
             extras.losShroudMemory = game.losShroudMemory;
+            extras.tileHighlights = &worldState.tactics.flatHighlights;
+            extras.selectedEntityIds = &worldState.tactics.selectedIds;
             for (const auto& hb : game.hud.buttons) {
                 if (hb.action == "command:/rewrite") {
                     std::string lbl = hb.label;
