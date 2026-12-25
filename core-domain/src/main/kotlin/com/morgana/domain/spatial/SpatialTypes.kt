@@ -92,8 +92,14 @@ data class WorldPosition(
     val pixelX: Float = tileX * DEFAULT_TILE_SIZE.toFloat(),
     val pixelY: Float = tileY * DEFAULT_TILE_SIZE.toFloat(),
     val direction: Direction = Direction.DOWN,
-    val zLevel: Int = 0
+    val zLevel: Int = 0,
+    val altitudePx: Float = 0f
 ) {
+    /** Keeps golden-master replay hashes unchanged when [altitudePx] holds its default `0f`. */
+    override fun toString(): String {
+        val base = "WorldPosition(mapId=$mapId, tileX=$tileX, tileY=$tileY, pixelX=$pixelX, pixelY=$pixelY, direction=$direction, zLevel=$zLevel"
+        return if (altitudePx == 0f) "$base)" else "$base, altitudePx=$altitudePx)"
+    }
     val tileCoord: TileCoord
         get() = TileCoord(tileX, tileY)
 

@@ -369,6 +369,7 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             out = out
         )
         is ScriptEffect.ClearSwarm -> clearSwarm(effect.mapId, effect.kind.ifBlank { null }, out)
+        is ScriptEffect.PhysicsImpulse -> applyKinematicImpulse(effect.entityId, effect.vx, effect.vy)
         is ScriptEffect.SetTileLayer -> {
             val cell = maps[effect.mapId]?.getCell(effect.x, effect.y) ?: return emptyList()
             val layers = if (effect.placement == null) cell.layers - effect.layer else cell.layers + (effect.layer to effect.placement)

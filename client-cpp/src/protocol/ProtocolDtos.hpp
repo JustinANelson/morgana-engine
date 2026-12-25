@@ -106,6 +106,7 @@ struct WorldPosition {
     float pixelX = 0.0f;
     float pixelY = 0.0f;
     int zLevel = 0;
+    float altitudePx = 0.0f;
 };
 
 struct PublicPlayerSnapshot {
@@ -137,6 +138,7 @@ struct MapNpcInstance {
     bool subPixel = false;
     float pixelX = 0.0f;
     float pixelY = 0.0f;
+    float altitudePx = 0.0f;
     int levelBonus = 0;    // how many levels an instanced map's scaling added (`scale.levelBonus`)
     std::string ownerId;   // the character a pet or companion belongs to; empty for everyone else
 };
@@ -149,6 +151,7 @@ struct NpcMoved {
     bool subPixel = false;
     float pixelX = 0.0f;
     float pixelY = 0.0f;
+    float altitudePx = 0.0f;
     int mapId = 0;
 };
 

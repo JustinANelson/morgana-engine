@@ -58,6 +58,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Ignore List](/systems/ignore.md) - A per-character ignore list that hides chat, whispers, mail and invitations from chosen players: IgnoreRules, the ignore module, commands and the window.
 * [Instanced Maps](/systems/instancing.md) - How maps marked instanced become private per-party copies: entering, sharing, rejoining, closing, limits, and what counts as content.
 * [Interaction, Inventory, and Equipment](/systems/inventory_interaction.md) - Interact-facing, harvesting, pickup, item use, equipment, dropping, and stat allocation.
+* [2D Kinematic Physics](/systems/kinematic_physics.md) - Deterministic SIDE_VIEW platformer and BELT_Z altitude/juggle physics (PhysicsSystem, OptionalModule.KINEMATIC_PHYSICS).
 * [Loot Rarities and Affixes](/systems/loot_and_affixes.md) - Diablo-style random item properties: the loot section of game.json, how dropped gear rolls a rarity and affixes, how rolls travel with the item, count while worn, change names, colours and prices.
 * [Mail](/systems/mail.md) - Player-to-player letters with an optional item attachment: the MailRules domain rules, the mail module, packets, storage and the Mail window.
 * [Player Market](/systems/market.md) - Fixed-price player listings for the world currency: MarketRules, escrow, the sale tax, payment by mail, expiry and the Market window.

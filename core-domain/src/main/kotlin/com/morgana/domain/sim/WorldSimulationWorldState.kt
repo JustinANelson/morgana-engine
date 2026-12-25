@@ -150,6 +150,13 @@ internal fun WorldSimulation.stepTickImpl(deltaMs: Int = 50): List<WorldSimulati
 }
 
 internal fun WorldSimulation.jumpToImpl(characterId: String, targetX: Int, targetY: Int): List<WorldSimulationEvent> {
+    if (activePhysics() != null) {
+        val player = players[characterId] ?: return emptyList()
+        if (!player.isAlive(game.lifeVitalId)) return emptyList()
+        if (player.isCasting || player.statusEffects.any { it.preventsActions || it.preventsMovement }) return emptyList()
+        requestKinematicJump(characterId, dropThrough = targetY > 0)
+        return emptyList()
+    }
     val jumpDef = game.definition.jump?.takeIf { it.enabled } ?: return emptyList()
     val player = players[characterId] ?: return emptyList()
     if (!player.isAlive(game.lifeVitalId)) return emptyList()

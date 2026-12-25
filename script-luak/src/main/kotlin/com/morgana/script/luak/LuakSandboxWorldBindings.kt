@@ -713,4 +713,5 @@ internal fun LuakSandbox.bindTiles(world: LuaTable, worldView: ScriptWorldView, 
         }
     })
     registerSwarmWorldBindings(world, worldView, effectsOut)
+    registerPhysicsWorldBindings(world, worldView, effectsOut)
 }

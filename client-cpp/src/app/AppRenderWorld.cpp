@@ -75,6 +75,7 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
                     entities.back().hitRecoilX = pe.hitRecoilX;
                     entities.back().hitRecoilY = pe.hitRecoilY;
                     entities.back().zLevel = pe.zLevel;
+                    entities.back().altitudePx = pe.visAltitudePx;
                 }
                 const ui::HudButtonDef* rewriteBtn = nullptr;
                 for (const auto& hb : game.hud.buttons) {
@@ -116,6 +117,7 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
                     entities.back().corrupted = isCorr;
                     entities.back().hitRecoilX = ne.hitRecoilX;
                     entities.back().hitRecoilY = ne.hitRecoilY;
+                    entities.back().altitudePx = ne.visAltitudePx;
                     if (auto nit = npcCatalog.find(ne.npcId); nit != npcCatalog.end()) {
                         entities.back().footprintWidth = std::clamp(nit->second.footprintWidth, 1, 8);
                         entities.back().footprintHeight = std::clamp(nit->second.footprintHeight, 1, 8);

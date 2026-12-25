@@ -48,6 +48,28 @@ internal fun WorldSimulation.movePlayerImpl(
     }
 
     val currentMap = maps[player.position.mapId] ?: return out
+    if (activePhysics()?.mode == com.morgana.domain.game.PhysicsMode.SIDE_VIEW) {
+        val ix = when {
+            deltaPixelsX != 0f -> deltaPixelsX.coerceIn(-1f, 1f)
+            else -> direction.dx.toFloat()
+        }
+        val iy = when {
+            deltaPixelsY != 0f -> deltaPixelsY.coerceIn(-1f, 1f)
+            else -> direction.dy.toFloat()
+        }
+        setKinematicInput(characterId, ix, iy)
+        val facing = when {
+            ix < -0.1f -> Direction.LEFT
+            ix > 0.1f -> Direction.RIGHT
+            else -> player.position.direction
+        }
+        val updated = player.copy(position = player.position.copy(direction = facing), lastMoveTick = currentTick)
+        players[characterId] = updated
+        if (facing != player.position.direction) {
+            out.add(WorldSimulationEvent.CharacterUpdated(updated))
+        }
+        return out
+    }
     // Authoritative rate limit: a too-fast move is dropped and the client is resynced to its true position.
     if (MovementRules.isTooSoon(player.lastMoveTick, currentTick, mode, game.definition.tickRateHz)) {
         return if (out.isNotEmpty()) out else listOf(WorldSimulationEvent.CharacterUpdated(player))

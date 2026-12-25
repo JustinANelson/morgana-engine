@@ -362,21 +362,35 @@ void AppContext::tickSimStep(TickFrame& tf) {
                         const float dLen = std::max(0.001f, std::hypot(dx, dy));
                         while (moveAccumSec >= stepSec) {
                             moveAccumSec -= stepSec;
-                            const float dxPx = (dx / dLen) * stepPx;
-                            const float dyPx = (dy / dLen) * stepPx;
-                            protocol::MoveInputPacket pkt{
-                                localDir, protocol::MovementMode::SUB_TILE, dxPx, dyPx, ++moveSeq
-                            };
-                            ws.sendText(protocol::encodeClientJson(pkt));
-                            predictSubTileStep(predPx, predPy, predZ, pkt, map, &worldState.neighborOffsets, &mapCache);
-                            unackedMoves.push_back(pkt);
-                            if (unackedMoves.size() > 64) unackedMoves.pop_front();
+                            if (game.physics.mode == "SIDE_VIEW") {
+                                protocol::MoveInputPacket pkt{
+                                    localDir, protocol::MovementMode::SUB_TILE, static_cast<float>(ix), static_cast<float>(iy), ++moveSeq
+                                };
+                                ws.sendText(protocol::encodeClientJson(pkt));
+                            } else {
+                                const float dxPx = (dx / dLen) * stepPx;
+                                const float dyPx = (dy / dLen) * stepPx;
+                                protocol::MoveInputPacket pkt{
+                                    localDir, protocol::MovementMode::SUB_TILE, dxPx, dyPx, ++moveSeq
+                                };
+                                ws.sendText(protocol::encodeClientJson(pkt));
+                                predictSubTileStep(predPx, predPy, predZ, pkt, map, &worldState.neighborOffsets, &mapCache);
+                                unackedMoves.push_back(pkt);
+                                if (unackedMoves.size() > 64) unackedMoves.pop_front();
+                            }
                         }
                     } else {
                         moveAccumSec = 0.0f;
                     }
                 } else {
                     moveAccumSec = 0.0f;
+                }
+                if (game.physics.mode == "SIDE_VIEW") {
+                    if (const auto pit = worldState.players.find(worldState.localCharacterId); pit != worldState.players.end()) {
+                        const float tsSide = static_cast<float>(std::max(1, map.tileSize));
+                        predPx = pit->second.targetX * tsSide;
+                        predPy = pit->second.targetY * tsSide;
+                    }
                 }
                 const float ts = static_cast<float>(std::max(1, map.tileSize));
                 const float targetX = predPx / ts;

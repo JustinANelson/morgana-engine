@@ -475,7 +475,11 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                     else if (ev.key.key == SDLK_F && game.actionCombat && !modalOpen) triggerActionToken("F", nowMs);
                     else if (ev.key.key == SDLK_LSHIFT && game.actionCombat && !modalOpen) triggerActionToken("SPACE", nowMs);
                     else if (ev.key.key == SDLK_SPACE && !modalOpen) {
-                        if (game.actionCombat) triggerActionToken("SPACE", nowMs);
+                        if (game.physics.mode != "TOP_DOWN" && online && ws.isConnected() && !ev.key.repeat) {
+                            const bool* ks = SDL_GetKeyboardState(nullptr);
+                            const bool holdDown = ks && (ks[SDL_SCANCODE_S] || ks[SDL_SCANCODE_DOWN]);
+                            ws.sendText(protocol::encodeClientJson(protocol::JumpToPacket{0, holdDown ? 1 : 0}));
+                        } else if (game.actionCombat) triggerActionToken("SPACE", nowMs);
                         else triggerAttack(nowMs);
                     }
                     else if ((ev.key.key == SDLK_LCTRL || ev.key.key == SDLK_RCTRL) &&

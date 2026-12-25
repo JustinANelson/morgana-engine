@@ -416,6 +416,7 @@ internal fun WorldSimulation.buildScriptWorldView(): ScriptWorldView = object : 
 
         override fun turnState(mapId: Int): com.morgana.domain.game.TurnState? = turnStates[mapId]
         override fun swarmCount(mapId: Int, kind: String?): Int = this@buildScriptWorldView.swarmCount(mapId, kind)
+        override fun physicsState(entityId: String): KinematicBody? = kinematicBodyOf(entityId)
     }
 
 data class EventTraceEntry(

@@ -228,8 +228,9 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
         }
         if (shadowTexture_ && !isPortalGate) {
             const bool hasAura = (e->aura.kind != AuraStyle::NONE);
-            const float shW = (hasAura ? 36.0f : 30.0f) * entFootW * scale;
-            const float shH = (hasAura ? 15.0f : 12.5f) * std::max(1.0f, entFootH * 0.65f) * scale;
+            const float altK = 1.0f / (1.0f + std::max(0.0f, e->altitudePx) * 0.008f);
+            const float shW = (hasAura ? 36.0f : 30.0f) * entFootW * altK * scale;
+            const float shH = (hasAura ? 15.0f : 12.5f) * std::max(1.0f, entFootH * 0.65f) * altK * scale;
             SDL_FRect shDst{
                 std::round(footX * scale - shW * 0.5f),
                 std::round(footY * scale - shH * 0.58f),
@@ -322,7 +323,7 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
             if (e->isGhost) SDL_SetTextureAlphaMod(tex, 125);
             SDL_FRect dst{
                 std::round((footX - cw * 0.5f + e->hitRecoilX) * scale),
-                std::round((footY - ch + e->hitRecoilY) * scale),
+                std::round((footY - e->altitudePx - ch + e->hitRecoilY) * scale),
                 cw * scale,
                 ch * scale
             };

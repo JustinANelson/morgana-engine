@@ -26,6 +26,8 @@ struct PlayerEntity {
     float visX = 0.0f;
     float visY = 0.0f;
     int zLevel = 0;
+    float targetAltitudePx = 0.0f;
+    float visAltitudePx = 0.0f;
     int hp = 100;
     int maxHp = 100;
     std::vector<protocol::PaperdollLayer> paperdollLayers;
@@ -52,6 +54,8 @@ struct NpcEntity {
     float visX = 0.0f;
     float visY = 0.0f;
     int zLevel = 0;
+    float targetAltitudePx = 0.0f;
+    float visAltitudePx = 0.0f;
     int hp = 100;
     int maxHp = 100;
     bool alive = true;

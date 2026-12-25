@@ -95,11 +95,14 @@ object ScriptTileAttributes {
         TileAttribute.GrappleAnchor -> "grapple_anchor"
         is TileAttribute.TallGrass -> "tall_grass"
         is TileAttribute.ShallowWater -> "shallow_water"
+        TileAttribute.OneWayPlatform -> "one_way_platform"
+        TileAttribute.Ladder -> "ladder"
     }
 
     fun toTree(attribute: TileAttribute): Map<String, Any?> {
         val fields: Map<String, Any?> = when (attribute) {
-            TileAttribute.None, TileAttribute.Blocked, TileAttribute.NpcAvoid, TileAttribute.BankTile, TileAttribute.GrappleAnchor -> emptyMap()
+            TileAttribute.None, TileAttribute.Blocked, TileAttribute.NpcAvoid, TileAttribute.BankTile, TileAttribute.GrappleAnchor,
+            TileAttribute.OneWayPlatform, TileAttribute.Ladder -> emptyMap()
             is TileAttribute.DirectionalBlock -> mapOf(
                 "blockUp" to attribute.blockUp, "blockDown" to attribute.blockDown,
                 "blockLeft" to attribute.blockLeft, "blockRight" to attribute.blockRight
@@ -208,6 +211,8 @@ object ScriptTileAttributes {
             "z_gateway" -> TileAttribute.ZGateway(int("targetZ", 1), direction("direction", required = false))
             "z_block" -> TileAttribute.ZBlock(int("zLevel", 0))
             "grapple_anchor" -> TileAttribute.GrappleAnchor
+            "one_way_platform" -> TileAttribute.OneWayPlatform
+            "ladder" -> TileAttribute.Ladder
             "tall_grass" -> TileAttribute.TallGrass(
                 colorHex = str("colorHex", "#3E8E41"),
                 tipColorHex = str("tipColorHex", "#74C365"),

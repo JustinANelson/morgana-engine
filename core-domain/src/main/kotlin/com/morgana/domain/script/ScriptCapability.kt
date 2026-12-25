@@ -64,7 +64,7 @@ object ScriptCapability {
         is ScriptEffect.WaterSoil, is ScriptEffect.DespawnNpcs, is ScriptEffect.ResetMap, is ScriptEffect.SetCompanions, is ScriptEffect.SpawnNpc, is ScriptEffect.RemoveNpc,
         is ScriptEffect.EnsureHome, is ScriptEffect.SetHomeAccess, is ScriptEffect.InviteToHome, is ScriptEffect.UninviteFromHome, is ScriptEffect.UpgradeHome,
         is ScriptEffect.StartTurns, is ScriptEffect.AdvanceTurn, is ScriptEffect.EndTurns,
-        is ScriptEffect.SpawnSwarm, is ScriptEffect.ClearSwarm -> STATE
+        is ScriptEffect.SpawnSwarm, is ScriptEffect.ClearSwarm, is ScriptEffect.PhysicsImpulse -> STATE
         is ScriptEffect.SetTileLayer, is ScriptEffect.SetTileAttribute, is ScriptEffect.RestoreTile -> TILES
         is ScriptEffect.RunEventCommands -> EVENTS
     }

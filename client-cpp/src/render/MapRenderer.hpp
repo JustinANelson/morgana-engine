@@ -59,6 +59,7 @@ struct RenderEntity {
     float hitRecoilX = 0.0f;
     float hitRecoilY = 0.0f;
     int zLevel = 0;
+    float altitudePx = 0.0f;
     int footprintWidth = 1;
     int footprintHeight = 1;
 };

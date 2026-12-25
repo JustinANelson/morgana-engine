@@ -428,10 +428,11 @@ internal fun MorganaWorldCoordinator.broadcastNpcUpdate(npc: com.morgana.domain.
     val onlyMoved = prev != null && prev.mapId == npc.mapId && npcLook(prev) == npcLook(npc)
     if (onlyMoved) {
         if (prev!!.tileX == npc.tileX && prev.tileY == npc.tileY && prev.direction == npc.direction && prev.subPixel == npc.subPixel &&
-            prev.pixelX == npc.pixelX && prev.pixelY == npc.pixelY && prev.wanderX == npc.wanderX && prev.wanderY == npc.wanderY
+            prev.pixelX == npc.pixelX && prev.pixelY == npc.pixelY && prev.wanderX == npc.wanderX && prev.wanderY == npc.wanderY &&
+            prev.altitudePx == npc.altitudePx
         ) return // only cooldown clocks and threat changed: no client reads them
         lastNpcSent[npc.instanceId] = npc
-        val moved = ServerPacket.NpcMoved(npc.instanceId, npc.tileX, npc.tileY, npc.direction, 0L, npc.subPixel, npc.pixelX, npc.pixelY, npc.wanderX, npc.wanderY)
+        val moved = ServerPacket.NpcMoved(npc.instanceId, npc.tileX, npc.tileY, npc.direction, 0L, npc.subPixel, npc.pixelX, npc.pixelY, npc.wanderX, npc.wanderY, altitudePx = npc.altitudePx)
         broadcastNearDelta(npc.mapId, npc.tileX, npc.tileY, before.first, before.second, full, moved, exclude = hideShadowed)
         val across = crossBorderViewers(npc.mapId, npc.tileX, npc.tileY)
         if (across.isNotEmpty()) {

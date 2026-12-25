@@ -12,6 +12,7 @@ inline WorldPosition parsePos(const nlohmann::json& jp) {
     pos.tileY = jp.value("tileY", 0);
     pos.direction = directionFromString(jp.value("direction", "DOWN"));
     pos.zLevel = jp.value("zLevel", 0);
+    pos.altitudePx = jp.value("altitudePx", 0.0f);
     if (jp.contains("pixelX") && jp.contains("pixelY")) {
         pos.subPixel = true;
         pos.pixelX = jp.value("pixelX", 0.0f);
@@ -98,6 +99,7 @@ inline MapNpcInstance parseNpc(const nlohmann::json& jn) {
     n.subPixel = jn.value("subPixel", false);
     n.pixelX = jn.value("pixelX", 0.0f);
     n.pixelY = jn.value("pixelY", 0.0f);
+    n.altitudePx = jn.value("altitudePx", 0.0f);
     if (jn.contains("scale") && jn["scale"].is_object()) n.levelBonus = jn["scale"].value("levelBonus", 0);
     if (jn.contains("ownerId") && jn["ownerId"].is_string()) n.ownerId = jn["ownerId"].get<std::string>();
     return n;
@@ -112,6 +114,7 @@ inline NpcMoved parseNpcMoved(const nlohmann::json& jn) {
     m.subPixel = jn.value("s", false);
     m.pixelX = jn.value("px", 0.0f);
     m.pixelY = jn.value("py", 0.0f);
+    m.altitudePx = jn.value("az", 0.0f);
     m.mapId = jn.value("m", 0);
     return m;
 }

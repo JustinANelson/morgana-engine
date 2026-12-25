@@ -603,6 +603,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "physics": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.PhysicsDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -4513,6 +4523,57 @@
             "type": "object",
             "properties": {
                 "tickRateHz": {
+                    "type": "integer"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.PhysicsDefinition": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "TOP_DOWN",
+                        "SIDE_VIEW",
+                        "BELT_Z"
+                    ]
+                },
+                "gravityPxPerSec2": {
+                    "type": "number"
+                },
+                "maxFallSpeedPxPerSec": {
+                    "type": "number"
+                },
+                "jumpVelocityPxPerSec": {
+                    "type": "number"
+                },
+                "maxRunSpeedPxPerSec": {
+                    "type": "number"
+                },
+                "groundAccelPxPerSec2": {
+                    "type": "number"
+                },
+                "airAccelPxPerSec2": {
+                    "type": "number"
+                },
+                "groundFrictionPxPerSec2": {
+                    "type": "number"
+                },
+                "coyoteTicks": {
+                    "type": "integer"
+                },
+                "jumpBufferTicks": {
+                    "type": "integer"
+                },
+                "maxAirJumps": {
+                    "type": "integer"
+                },
+                "ladderSpeedPxPerSec": {
+                    "type": "number"
+                },
+                "bouncePercent": {
                     "type": "integer"
                 }
             },

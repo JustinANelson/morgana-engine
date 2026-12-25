@@ -107,6 +107,7 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
         const int hz = j["simulation"].value("tickRateHz", 20);
         if (hz == 20 || hz == 30 || hz == 60) out.tickRateHz = hz;
     }
+    if (j.contains("physics")) out.physics = parsePhysicsMetadata(j["physics"]);
     if (j.contains("hud")) out.hud = ui::parseHud(j["hud"]);
     if (j.contains("ui") && j["ui"].is_object()) {
         const std::string cam = j["ui"].value("camera", "flat");
@@ -240,6 +241,8 @@ static void recomputeCellFlags(MapCell& cell) {
     cell.tallGrassSway = 1.0f;
     cell.tallGrassSoundId.clear();
     cell.isShallowWater = false;
+    cell.isOneWayPlatform = false;
+    cell.isLadder = false;
     cell.shallowWaterColorHex = "#3A8EC2";
     cell.shallowWaterFoamColorHex = "#BCE8FF";
     cell.shallowWaterRipple = 1.0f;
@@ -248,6 +251,8 @@ static void recomputeCellFlags(MapCell& cell) {
         const std::string t = attributeTypeOf(a);
         if (t == "blocked" || t == "resource_node") cell.blocked = true;
         if (t == "warp") cell.isWarp = true;
+        if (t == "one_way_platform") cell.isOneWayPlatform = true;
+        if (t == "ladder") cell.isLadder = true;
         if (t == "z_gateway") {
             cell.isZGateway = true;
             cell.zGatewayTarget = a.value("targetZ", 1);

@@ -255,6 +255,9 @@ interface ScriptWorldView {
     /** Live count of lightweight swarm entities on [mapId] (optionally filtered by [kind]). Lua: `world.swarm_count`. */
     fun swarmCount(mapId: Int, kind: String? = null): Int = 0
 
+    /** Current kinematic physics state for [entityId], or null when inactive. Lua: `world.physics_state`. */
+    fun physicsState(entityId: String): com.morgana.domain.sim.KinematicBody? = null
+
     /** The effective weather `(type, intensity)` on [mapId] right now. Lua: `world.weather`. */
     fun weatherAt(mapId: Int): Pair<String, Float> = "NONE" to 0f
 

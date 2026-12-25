@@ -41,6 +41,10 @@ void WorldState::stepInterpolation(float dt) {
         } else {
             pe.dustTimerSec = 0.18f;
         }
+        {
+            const float ad = pe.targetAltitudePx - pe.visAltitudePx;
+            pe.visAltitudePx = (std::abs(ad) > 96.0f) ? pe.targetAltitudePx : (pe.visAltitudePx + ad * std::min(1.0f, dt * 24.0f));
+        }
         if (id == localCharacterId) continue;
         advanceLinear(pe.visX, pe.visY, pe.targetX, pe.targetY, pe.moving);
     }
@@ -54,6 +58,8 @@ void WorldState::stepInterpolation(float dt) {
             ne.hitRecoilX = 0.0f;
             ne.hitRecoilY = 0.0f;
         }
+        const float ad = ne.targetAltitudePx - ne.visAltitudePx;
+        ne.visAltitudePx = (std::abs(ad) > 96.0f) ? ne.targetAltitudePx : (ne.visAltitudePx + ad * std::min(1.0f, dt * 24.0f));
         ne.sinceStepSec = std::min(ne.sinceStepSec + dt, 2.0f);
         const float dx = ne.targetX - ne.visX;
         const float dy = ne.targetY - ne.visY;

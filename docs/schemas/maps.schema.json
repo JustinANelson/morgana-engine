@@ -440,6 +440,18 @@
                     "type": "object",
                     "properties": {
                         "_type": {
+                            "const": "ladder"
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
                             "const": "light_source"
                         },
                         "radiusPixels": {
@@ -477,6 +489,18 @@
                     "properties": {
                         "_type": {
                             "const": "npc_avoid"
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "one_way_platform"
                         }
                     },
                     "required": [

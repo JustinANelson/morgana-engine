@@ -404,7 +404,9 @@ data class MapNpcInstance(
     /** The tick a telegraphed strike lands (0 when the monster is not winding one up) and the point it is aimed at / ends at, in map pixels. */
     val windUpUntil: Long = 0L,
     val windUpX: Float = 0f,
-    val windUpY: Float = 0f
+    val windUpY: Float = 0f,
+    /** Vertical altitude above the ground plane in pixels (`BELT_Z` / jump arcs; 0 on ground). */
+    val altitudePx: Float = 0f
 ) {
     val isAlive: Boolean
         get() = (vitals["hp"]?.cur ?: (vitals.values.firstOrNull()?.cur ?: 0)) > 0 && respawnAtTick == 0L

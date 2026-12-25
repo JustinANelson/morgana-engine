@@ -102,6 +102,23 @@ object GameDefinitionValidator {
                 )
             }
         }
+        definition.physics?.let { p ->
+            fun floatRange(field: String, v: Float, min: Float, max: Float) {
+                if (!v.isFinite() || v !in min..max) error("/physics/$field", "must be $min to $max (got $v)")
+            }
+            floatRange("gravityPxPerSec2", p.gravityPxPerSec2, 100f, 4000f)
+            floatRange("maxFallSpeedPxPerSec", p.maxFallSpeedPxPerSec, 60f, 2400f)
+            floatRange("jumpVelocityPxPerSec", p.jumpVelocityPxPerSec, 60f, 2400f)
+            floatRange("maxRunSpeedPxPerSec", p.maxRunSpeedPxPerSec, 32f, 1600f)
+            floatRange("groundAccelPxPerSec2", p.groundAccelPxPerSec2, 100f, 8000f)
+            floatRange("airAccelPxPerSec2", p.airAccelPxPerSec2, 50f, 8000f)
+            floatRange("groundFrictionPxPerSec2", p.groundFrictionPxPerSec2, 100f, 8000f)
+            floatRange("ladderSpeedPxPerSec", p.ladderSpeedPxPerSec, 32f, 800f)
+            if (p.coyoteTicks !in 0..30) error("/physics/coyoteTicks", "must be 0 to 30 (got ${p.coyoteTicks})")
+            if (p.jumpBufferTicks !in 0..30) error("/physics/jumpBufferTicks", "must be 0 to 30 (got ${p.jumpBufferTicks})")
+            if (p.maxAirJumps !in 0..5) error("/physics/maxAirJumps", "must be 0 to 5 (got ${p.maxAirJumps})")
+            if (p.bouncePercent !in 0..100) error("/physics/bouncePercent", "must be 0 to 100 (got ${p.bouncePercent})")
+        }
         definition.capabilities?.let { caps ->
             caps.forEach { cap ->
                 if (cap !in ScriptCapability.ALL) {

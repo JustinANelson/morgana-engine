@@ -76,6 +76,13 @@ struct EquipmentPassiveCategorySummary {
     std::string passiveDescription;
 };
 
+struct PhysicsConfig {
+    std::string mode = "TOP_DOWN";
+    float gravityPxPerSec2 = 980.0f;
+    float jumpVelocityPxPerSec = 340.0f;
+    float maxRunSpeedPxPerSec = 180.0f;
+};
+
 struct GameMetadata {
     std::string id;
     std::string name;
@@ -112,6 +119,8 @@ struct GameMetadata {
     bool hasFarming = false;
     /** Authoritative simulation tick rate (`simulation.tickRateHz`: 20, 30 or 60; default 20). */
     int tickRateHz = 20;
+    /** Optional kinematic physics configuration (`physics` in `game.json`). */
+    PhysicsConfig physics;
     /** `clock`: the calendar; `present` false when the game has none. */
     GameClock clock;
     std::vector<int> tillableMapIds;
@@ -151,6 +160,8 @@ struct MapCell {
     float tallGrassSway = 1.0f;
     std::string tallGrassSoundId;
     bool isShallowWater = false;
+    bool isOneWayPlatform = false;
+    bool isLadder = false;
     std::string shallowWaterColorHex = "#3A8EC2";
     std::string shallowWaterFoamColorHex = "#BCE8FF";
     float shallowWaterRipple = 1.0f;

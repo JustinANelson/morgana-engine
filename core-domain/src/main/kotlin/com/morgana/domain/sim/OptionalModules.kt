@@ -89,7 +89,8 @@ enum class OptionalModule(
     GRAPPLE("grapple", "Grapple and hookshot", "Pulls characters across gaps of blocked tiles to grapple anchor tiles.", setOf(SystemTags.RPG, SystemTags.ROGUELIKE)),
     BOUNTIES("bounties", "Player bounties", "Place and claim currency bounties on players in PvP (/bounty).", setOf(SystemTags.RPG, SystemTags.SURVIVAL)),
     HOUSING("housing", "Housing", "Per-owner persisted interior instances with access policies, upgrades and furniture.", setOf(SystemTags.FARMING, SystemTags.RPG, SystemTags.ROLEPLAY), setOf("worldState", "instancing")),
-    TURN_ENGINE("turnEngine", "Turn & phase engine", "Deterministic turn order, named phases, and action gating per map (needs turns in game rules).", setOf(SystemTags.STRATEGY, SystemTags.RPG, SystemTags.ROGUELIKE));
+    TURN_ENGINE("turnEngine", "Turn & phase engine", "Deterministic turn order, named phases, and action gating per map (needs turns in game rules).", setOf(SystemTags.STRATEGY, SystemTags.RPG, SystemTags.ROGUELIKE)),
+    KINEMATIC_PHYSICS("kinematicPhysics", "2D Kinematic Physics", "Deterministic side-view platformer (gravity, coyote time, jump buffer, one-way platforms, ladders) and belt-scroller Z-altitude/juggle physics (needs physics in game rules).", setOf(SystemTags.ACTION));
 
     companion object {
         fun fromConfigKey(key: String): OptionalModule? = entries.firstOrNull { it.configKey == key }

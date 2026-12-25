@@ -240,6 +240,16 @@ sealed interface TileAttribute {
         val rippleStrength: Float = 1.0f,
         val splashSoundId: String = ""
     ) : TileAttribute
+
+    /** Side-view platform solid from above only; players can jump through from below or drop through. */
+    @Serializable
+    @SerialName("one_way_platform")
+    data object OneWayPlatform : TileAttribute
+
+    /** Climbable tile for `SIDE_VIEW` kinematic physics (disables gravity while overlapping). */
+    @Serializable
+    @SerialName("ladder")
+    data object Ladder : TileAttribute
 }
 
 /** Who shares one copy of an instanced map. */
@@ -335,6 +345,14 @@ data class MapCell(
     /** True when any attribute of the tile is `blocked`. */
     val isBlocked: Boolean
         get() = attribute == TileAttribute.Blocked || (extraAttributes.isNotEmpty() && extraAttributes.any { it == TileAttribute.Blocked })
+
+    /** True when any attribute of the tile is `one_way_platform`. */
+    val isOneWayPlatform: Boolean
+        get() = attribute == TileAttribute.OneWayPlatform || (extraAttributes.isNotEmpty() && extraAttributes.any { it == TileAttribute.OneWayPlatform })
+
+    /** True when any attribute of the tile is `ladder`. */
+    val isLadder: Boolean
+        get() = attribute == TileAttribute.Ladder || (extraAttributes.isNotEmpty() && extraAttributes.any { it == TileAttribute.Ladder })
 
     /** The first attribute of type [T] (the main attribute first), or null. */
     inline fun <reified T : TileAttribute> find(): T? =

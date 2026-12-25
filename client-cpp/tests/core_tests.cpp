@@ -277,6 +277,7 @@ int main() {
     testRetainedCanvas();
     testMultiTileAndEightDir();
     testTickRateSupport();
+    testKinematicPhysics();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

@@ -119,6 +119,8 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 pe.spriteId = sp.spriteId;
                 pe.direction = sp.position.direction;
                 pe.zLevel = sp.position.zLevel;
+                pe.targetAltitudePx = sp.position.altitudePx;
+                pe.visAltitudePx = pe.targetAltitudePx;
                 pe.targetX = posToTileX(sp.position);
                 pe.targetY = posToTileY(sp.position);
                 if (seamlessTransition) {
@@ -153,6 +155,8 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 ne.direction = sn.direction;
                 ne.targetX = sn.subPixel ? (sn.pixelX / 32.0f) : static_cast<float>(sn.tileX);
                 ne.targetY = sn.subPixel ? (sn.pixelY / 32.0f) : static_cast<float>(sn.tileY);
+                ne.targetAltitudePx = sn.altitudePx;
+                ne.visAltitudePx = sn.altitudePx;
                 if (seamlessTransition) {
                     if (auto mit = seamMotion.find("n:" + sn.instanceId); mit != seamMotion.end()) {
                         ne.visX = mit->second.visX;
@@ -228,6 +232,8 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             pe.spriteId = msg.spriteId;
             pe.direction = msg.position.direction;
             pe.zLevel = msg.position.zLevel;
+            pe.targetAltitudePx = msg.position.altitudePx;
+            pe.visAltitudePx = pe.targetAltitudePx;
             pe.targetX = posToTileX(msg.position);
             pe.targetY = posToTileY(msg.position);
             pe.visX = pe.targetX;
@@ -264,6 +270,8 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             pe.spriteId = sp.spriteId;
             pe.direction = sp.position.direction;
             pe.zLevel = sp.position.zLevel;
+            pe.targetAltitudePx = sp.position.altitudePx;
+            if (isNew || std::abs(pe.targetAltitudePx - pe.visAltitudePx) > 96.0f) pe.visAltitudePx = pe.targetAltitudePx;
             pe.targetX = posToTileX(sp.position);
             pe.targetY = posToTileY(sp.position);
             if (isNew || std::hypot(pe.targetX - pe.visX, pe.targetY - pe.visY) > 3.0f) {
@@ -317,6 +325,8 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             }
             ne.targetX = newTx;
             ne.targetY = newTy;
+            ne.targetAltitudePx = sn.altitudePx;
+            if (isNew || !sn.alive || std::abs(ne.targetAltitudePx - ne.visAltitudePx) > 96.0f) ne.visAltitudePx = ne.targetAltitudePx;
             if (isNew || (wasDead && sn.alive) || !sn.alive || std::hypot(ne.targetX - ne.visX, ne.targetY - ne.visY) > 3.0f) {
                 ne.visX = ne.targetX;
                 ne.visY = ne.targetY;
@@ -367,6 +377,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 }
                 it->second.targetX = newTx;
                 it->second.targetY = newTy;
+                it->second.targetAltitudePx = msg.move.altitudePx;
                 if (!it->second.alive) {
                     it->second.visX = it->second.targetX;
                     it->second.visY = it->second.targetY;
@@ -378,6 +389,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
             if (auto it = players.find(msg.move.characterId); it != players.end()) {
                 it->second.direction = msg.move.position.direction;
                 it->second.zLevel = msg.move.position.zLevel;
+                it->second.targetAltitudePx = msg.move.position.altitudePx;
                 it->second.targetX = posToTileX(msg.move.position);
                 it->second.targetY = posToTileY(msg.move.position);
             }
@@ -396,6 +408,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                     }
                     it->second.targetX = newTx;
                     it->second.targetY = newTy;
+                    it->second.targetAltitudePx = nm.altitudePx;
                     if (!it->second.alive) {
                         it->second.visX = it->second.targetX;
                         it->second.visY = it->second.targetY;
@@ -408,6 +421,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 if (auto it = players.find(pm.characterId); it != players.end()) {
                     it->second.direction = pm.position.direction;
                     it->second.zLevel = pm.position.zLevel;
+                    it->second.targetAltitudePx = pm.position.altitudePx;
                     it->second.targetX = posToTileX(pm.position);
                     it->second.targetY = posToTileY(pm.position);
                 }

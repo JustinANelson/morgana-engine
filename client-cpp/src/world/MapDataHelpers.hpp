@@ -49,4 +49,15 @@ inline nlohmann::json normalizeAttribute(const nlohmann::json& attr, const char*
     return out;
 }
 
+inline PhysicsConfig parsePhysicsMetadata(const nlohmann::json& jp) {
+    PhysicsConfig cfg;
+    if (!jp.is_object()) return cfg;
+    const std::string m = jp.value("mode", std::string("TOP_DOWN"));
+    if (m == "SIDE_VIEW" || m == "BELT_Z") cfg.mode = m;
+    cfg.gravityPxPerSec2 = jp.value("gravityPxPerSec2", cfg.gravityPxPerSec2);
+    cfg.jumpVelocityPxPerSec = jp.value("jumpVelocityPxPerSec", cfg.jumpVelocityPxPerSec);
+    cfg.maxRunSpeedPxPerSec = jp.value("maxRunSpeedPxPerSec", cfg.maxRunSpeedPxPerSec);
+    return cfg;
+}
+
 } // namespace morgana::world::detail

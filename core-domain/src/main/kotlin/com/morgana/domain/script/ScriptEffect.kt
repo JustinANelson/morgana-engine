@@ -404,4 +404,5 @@ sealed interface ScriptEffect {
         val radiusTiles: Float = 0.35f
     ) : ScriptEffect
     @Serializable data class ClearSwarm(val mapId: Int, val kind: String = "") : ScriptEffect
+    @Serializable data class PhysicsImpulse(val entityId: String, val vx: Float = 0f, val vy: Float = 0f) : ScriptEffect
 }
