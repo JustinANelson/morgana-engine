@@ -13,6 +13,10 @@
 #include <unordered_set>
 #include <vector>
 
+namespace morgana::world {
+struct MapDefinition;
+}
+
 namespace morgana::state {
 
 struct PlayerEntity {
@@ -322,6 +326,8 @@ public:
 
     /** Smoothly interpolates remote entities toward their server coordinates. */
     void stepInterpolation(float dt);
+    /** Removes extrapolated free-flight projectiles that have entered out-of-bounds or blocked tiles. */
+    void pruneBlockedProjectiles(const world::MapDefinition& map);
 
     void spawnBurst(
         float tx,

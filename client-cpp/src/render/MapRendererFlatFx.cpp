@@ -367,7 +367,7 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
     }
 
     // Projectiles (real rotated projectile sprites, with orb fallback)
-    if (extras.projectiles) {
+    if (extras.projectiles && standingMap_ == nullptr) {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         for (const auto& [_, pr] : *extras.projectiles) {
             const float worldPx = pr.free ? pr.px : (pr.tileX + 0.5f) * ts;
@@ -542,6 +542,97 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
         });
     }
 
+}
+
+void MapRenderer::prepareTiltedProjectiles(
+    const world::MapDefinition& map, const TiltProjection& proj,
+    float camX, float camY, float scale, const RenderWorldExtras& extras
+) {
+    tiltedProjectiles_.clear();
+    nextTiltedProjectile_ = 0;
+    if (!extras.projectiles || extras.projectiles->empty()) return;
+    const float ts = static_cast<float>(std::max(1, map.tileSize));
+    tiltedProjectiles_.reserve(extras.projectiles->size());
+    for (const auto& [_, pr] : *extras.projectiles) {
+        const float worldPx = pr.free ? pr.px : (pr.tileX + 0.5f) * ts;
+        const float worldPy = pr.free ? pr.py : (pr.tileY + 0.5f) * ts;
+        const float fx = (worldPx - camX) * scale;
+        const float fy = (worldPy - camY) * scale;
+        float sx = 0.0f, sy = 0.0f;
+        proj.project(fx, fy, sx, sy);
+        const float depthK = proj.scaleAt(fx, fy) * scale;
+        if (depthK <= 0.05f) continue;
+
+        float dirX = 1.0f, dirY = 0.0f;
+        if (pr.free) {
+            const float spd = std::hypot(pr.vx, pr.vy);
+            if (spd > 0.001f) { dirX = pr.vx / spd; dirY = pr.vy / spd; }
+        } else {
+            switch (protocol::primaryCardinal(pr.direction)) {
+                case protocol::Direction::RIGHT: dirX = 1.0f; dirY = 0.0f; break;
+                case protocol::Direction::DOWN:  dirX = 0.0f; dirY = 1.0f; break;
+                case protocol::Direction::LEFT:  dirX = -1.0f; dirY = 0.0f; break;
+                case protocol::Direction::UP:    dirX = 0.0f; dirY = -1.0f; break;
+                default: break;
+            }
+        }
+        const float tailFx = (worldPx - dirX * 18.0f - camX) * scale;
+        const float tailFy = (worldPy - dirY * 18.0f - camY) * scale;
+        float tailSx = sx, tailSy = sy;
+        proj.project(tailFx, tailFy, tailSx, tailSy);
+        const float tailK = proj.scaleAt(tailFx, tailFy) * scale;
+        const float lift = 11.0f;
+        sy -= lift * depthK;
+        tailSy -= lift * tailK;
+        const double angleDeg = std::atan2(static_cast<double>(sy - tailSy), static_cast<double>(sx - tailSx)) * (180.0 / 3.14159265358979323846);
+        tiltedProjectiles_.push_back(TiltedProjectileDraw{
+            proj.cameraYAt(fx, fy), sx, sy, tailSx, tailSy, depthK, angleDeg, pr.spriteId, pr.isFromPlayer
+        });
+    }
+    std::sort(tiltedProjectiles_.begin(), tiltedProjectiles_.end(), [](const TiltedProjectileDraw& a, const TiltedProjectileDraw& b) {
+        return a.camY < b.camY;
+    });
+}
+
+void MapRenderer::drawTiltedProjectilesUntil(SDL_Renderer* renderer, float ts, float untilCamY) {
+    if (nextTiltedProjectile_ >= tiltedProjectiles_.size()) return;
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    while (nextTiltedProjectile_ < tiltedProjectiles_.size() && tiltedProjectiles_[nextTiltedProjectile_].camY <= untilCamY) {
+        const auto& tp = tiltedProjectiles_[nextTiltedProjectile_++];
+        const float tdx = tp.sx - tp.tailSx;
+        const float tdy = tp.sy - tp.tailSy;
+        const float tlen = std::hypot(tdx, tdy);
+        if (tlen > 0.5f) {
+            const float nx = (-tdy / tlen) * (3.2f * tp.depthScale);
+            const float ny = (tdx / tlen) * (3.2f * tp.depthScale);
+            const SDL_FColor headC = tp.isFromPlayer ? SDL_FColor{1.0f, 0.90f, 0.62f, 0.55f} : SDL_FColor{1.0f, 0.35f, 0.45f, 0.65f};
+            const SDL_FColor tailC = tp.isFromPlayer ? SDL_FColor{0.45f, 0.88f, 1.0f, 0.0f} : SDL_FColor{0.95f, 0.15f, 0.55f, 0.0f};
+            SDL_Vertex tv[4] = {
+                {{tp.sx + nx, tp.sy + ny}, headC, {0, 0}},
+                {{tp.sx - nx, tp.sy - ny}, headC, {0, 0}},
+                {{tp.tailSx - nx * 0.25f, tp.tailSy - ny * 0.25f}, tailC, {0, 0}},
+                {{tp.tailSx + nx * 0.25f, tp.tailSy + ny * 0.25f}, tailC, {0, 0}}
+            };
+            const int tidx[6] = {0, 1, 2, 0, 2, 3};
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+            SDL_RenderGeometry(renderer, nullptr, tv, 4, tidx, 6);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        }
+        if (SDL_Texture* ptex = assets_.getProjectile(tp.spriteId)) {
+            const float drawSz = ts * tp.depthScale;
+            SDL_FRect dst{tp.sx - drawSz * 0.5f, tp.sy - drawSz * 0.5f, drawSz, drawSz};
+            SDL_RenderTextureRotated(renderer, ptex, nullptr, &dst, tp.angleDeg, nullptr, SDL_FLIP_NONE);
+        } else {
+            const float halo = 12.0f * tp.depthScale;
+            const float core = 6.0f * tp.depthScale;
+            SDL_SetRenderDrawColor(renderer, 255, 160, 60, 120);
+            SDL_FRect hRect{tp.sx - halo * 0.5f, tp.sy - halo * 0.5f, halo, halo};
+            SDL_RenderFillRect(renderer, &hRect);
+            SDL_SetRenderDrawColor(renderer, 255, 245, 180, 255);
+            SDL_FRect cRect{tp.sx - core * 0.5f, tp.sy - core * 0.5f, core, core};
+            SDL_RenderFillRect(renderer, &cRect);
+        }
+    }
 }
 
 } // namespace morgana::render

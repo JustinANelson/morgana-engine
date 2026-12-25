@@ -1,6 +1,7 @@
 #include "state/WorldState.hpp"
 #include "state/WorldStateHelpers.hpp"
 #include "state/ProjectileKinematics.hpp"
+#include "world/MapData.hpp"
 
 namespace morgana::state {
 
@@ -155,6 +156,27 @@ void WorldState::stepInterpolation(float dt) {
         if (activePicture->ageSec >= activePicture->durationSec) {
             activePicture.reset();
         }
+    }
+}
+
+void WorldState::pruneBlockedProjectiles(const world::MapDefinition& map) {
+    if (map.width <= 0 || map.height <= 0 || projectiles.empty()) return;
+    const float ts = static_cast<float>(std::max(1, map.tileSize));
+    for (auto it = projectiles.begin(); it != projectiles.end();) {
+        const auto& pr = it->second;
+        if (pr.free) {
+            const int tx = static_cast<int>(std::floor(pr.px / ts));
+            const int ty = static_cast<int>(std::floor(pr.py / ts));
+            if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) {
+                it = projectiles.erase(it);
+                continue;
+            }
+            if (const auto* cell = map.cellAt(tx, ty); cell && cell->blocked) {
+                it = projectiles.erase(it);
+                continue;
+            }
+        }
+        ++it;
     }
 }
 

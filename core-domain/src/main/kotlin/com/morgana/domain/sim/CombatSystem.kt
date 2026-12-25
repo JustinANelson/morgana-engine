@@ -199,12 +199,17 @@ private fun WorldSimulation.stepFreeProjectile(proj: MapProjectile, mapId: Int, 
     val ny = step.ny
     val seamless = layout.isPlaced(mapId)
     if (!seamless && (nx < 0f || ny < 0f)) return null
+    fun tileBlocked(tx: Int, ty: Int): Boolean {
+        if (map.isInBounds(TileCoord(tx, ty))) return map.getCell(TileCoord(tx, ty))?.isBlocked == true
+        if (!seamless) return true
+        val across = layout.crossing(map, tx, ty)
+        return across == null || across.map.getCell(across.tileX, across.tileY)?.isBlocked == true
+    }
+    val prevTile = TileCoord(kotlin.math.floor(proj.px / ts).toInt(), kotlin.math.floor(proj.py / ts).toInt())
+    val midTile = TileCoord(kotlin.math.floor(((proj.px + nx) * 0.5f) / ts).toInt(), kotlin.math.floor(((proj.py + ny) * 0.5f) / ts).toInt())
     val tile = TileCoord(kotlin.math.floor(nx / ts).toInt(), kotlin.math.floor(ny / ts).toInt())
-    if (!map.isInBounds(tile)) {
-        // In a seamless world the shot flies on over the border (its position stays in this map's coordinates) until the world ends or a wall stops it.
-        val across = if (seamless) layout.crossing(map, tile.x, tile.y) else null
-        if (across == null || across.map.getCell(across.tileX, across.tileY)?.isBlocked == true) return null
-    } else if (map.getCell(tile)?.isBlocked == true) return null
+    if (tileBlocked(midTile.x, midTile.y) || tileBlocked(tile.x, tile.y)) return null
+    if (tile.x != prevTile.x && tile.y != prevTile.y && tileBlocked(tile.x, prevTile.y) && tileBlocked(prevTile.x, tile.y)) return null
 
     val reach = if (proj.hitRadiusPx > 0f) proj.hitRadiusPx else (game.definition.gameplayTuning.actionTargetRadiusPixels + 6).toFloat()
     val reach2 = reach * reach

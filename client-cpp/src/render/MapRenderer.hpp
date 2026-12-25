@@ -302,6 +302,9 @@ private:
     void drawStandingCards(SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
                            const std::vector<StandingCard>& cards, std::size_t& next, float untilWorldY,
                            float camX, float camY, float scale, std::uint64_t nowMs, const RenderWorldExtras& extras);
+    void prepareTiltedProjectiles(const world::MapDefinition& map, const TiltProjection& proj,
+                                  float camX, float camY, float scale, const RenderWorldExtras& extras);
+    void drawTiltedProjectilesUntil(SDL_Renderer* renderer, float ts, float untilCamY);
     void drawElevatedCanopy(SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
                             int x0, int x1, int y0, int y1, float camX, float camY, float scale,
                             std::uint64_t nowMs, const RenderWorldExtras& extras);
@@ -405,6 +408,19 @@ private:
     std::unordered_map<std::string, std::pair<int, int>> entityLastTile_;
     std::unordered_map<std::uint64_t, std::uint64_t> grassRustleMs_;
     std::unordered_map<std::uint64_t, std::uint64_t> waterRippleMs_;
+    struct TiltedProjectileDraw {
+        float camY = 0.0f;
+        float sx = 0.0f;
+        float sy = 0.0f;
+        float tailSx = 0.0f;
+        float tailSy = 0.0f;
+        float depthScale = 1.0f;
+        double angleDeg = 0.0;
+        int spriteId = 0;
+        bool isFromPlayer = true;
+    };
+    std::vector<TiltedProjectileDraw> tiltedProjectiles_;
+    std::size_t nextTiltedProjectile_ = 0;
     VisibilityFog visibilityFog_;
     std::unique_ptr<GpuShaderPass> gpuPass_;
 };

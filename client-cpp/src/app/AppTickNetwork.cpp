@@ -307,6 +307,7 @@ void AppContext::tickNetwork(TickFrame& tf) {
             }
             shakeIntensity = std::max(0.0f, shakeIntensity - dt * 18.0f);
             worldState.stepInterpolation(visualDt);
+            if (map.width > 0 && map.height > 0) worldState.pruneBlockedProjectiles(map);
             if (screen == ClientScreen::IN_WORLD) {
                 if (ws.isConnected()) {
                     emitWatchdogAlerts(watchdog.tick(nowMs), nowMs);

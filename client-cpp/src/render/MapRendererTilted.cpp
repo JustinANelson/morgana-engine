@@ -327,8 +327,11 @@ void MapRenderer::render(
 
     drawCastShadows(renderer, map, proj, camX, camY, scale, fw, fh, nowMs);
 
+    prepareTiltedProjectiles(map, proj, camX, camY, scale, extras);
     renderFlat(renderer, map, spriteProfile, ccx, ccy, entities, fw, fh, zoomScale, nowMs, daylight, extras,
                kStageEntities, &proj, false, nullptr, nullptr);
+    tiltedProjectiles_.clear();
+    nextTiltedProjectile_ = 0;
 
     if (ensureTarget(renderer, tiltOverlay_, fw, fh)) {
         SDL_SetRenderTarget(renderer, tiltOverlay_);

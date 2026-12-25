@@ -55,6 +55,7 @@ void MapRenderer::drawStandingCards(
         const bool isElevatedDeck = !isElevatedProp && (c.flags & StandingProps::kElevatedDeck) != 0;
         const float cardCamY = standingCardSortCamY(map, proj, c.x, c.y, c.anchor, c.flags, camX, camY, scale);
         if (cardCamY > untilCamY) break;
+        drawTiltedProjectilesUntil(renderer, ts, cardCamY);
         if (c.flags & (StandingProps::kWallTop | StandingProps::kWallFace)) {
             // Every dungeon wall cell (c.x, c.y) is extruded at its own physical tile footprint to full height F,
             // with exposed vertical masonry faces on all 4 cardinal sides and a lifted roof lid on top.
@@ -614,6 +615,7 @@ void MapRenderer::drawStandingCards(
             drawLayers(both, n);
         }
     }
+    drawTiltedProjectilesUntil(renderer, ts, untilCamY);
 }
 
 

@@ -137,7 +137,7 @@ internal fun WorldSimulation.playerInteractFacingImpl(characterId: String): List
             (it.mapId == contentMapId(mapId) && it.tileX == px && it.tileY == py)
     }
     val facingNpc = mapNpcs[fMapId]?.firstOrNull {
-        it.isAlive && npcOccupiesTile(it, fTile.x, fTile.y)
+        it.isAlive && npcOccupiesTile(it, fTile.x, fTile.y) && npcs[it.npcId]?.let { def -> isInteractiveNpc(def) } == true
     } ?: if (exactEvent) null else mapNpcs[mapId]?.filter {
         if (!it.isAlive) return@filter false
         val dx = kotlin.math.abs(it.tileX - px)

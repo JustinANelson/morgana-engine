@@ -4,7 +4,9 @@ import com.morgana.domain.entity.CharacterState
 import com.morgana.domain.entity.MapProjectile
 import com.morgana.domain.game.CompiledGame
 import com.morgana.domain.game.MorganaClassic
+import com.morgana.domain.map.MapCell
 import com.morgana.domain.map.MapDefinition
+import com.morgana.domain.map.TileAttribute
 import com.morgana.domain.script.ScriptEffect
 import com.morgana.domain.sim.MAX_MAP_PROJECTILES
 import com.morgana.domain.sim.SeededRandomSource
@@ -154,5 +156,68 @@ class BulletPatternTest {
             sim.spawnBulletPattern(ScriptEffect.SpawnBulletPattern(mapId = 1, tileX = 10, tileY = 10, pattern = "radial", count = 64), out)
         }
         assertEquals(MAX_MAP_PROJECTILES, sim.mapProjectiles.getValue(1).size)
+    }
+
+    @Test
+    fun `free-flight projectiles stop at walls and cannot squeeze through diagonal wall corners`() {
+        val w = 16
+        val h = 16
+        val cells = MutableList(w * h) { MapCell() }
+        // Solid wall at (11, 10)
+        cells[10 * w + 11] = MapCell(attribute = TileAttribute.Blocked)
+        // Diagonal pinch corners at (6, 5) and (5, 6)
+        cells[5 * w + 6] = MapCell(attribute = TileAttribute.Blocked)
+        cells[6 * w + 5] = MapCell(attribute = TileAttribute.Blocked)
+        val sim = WorldSimulation(SeededRandomSource(7L), game = CompiledGame.compile(MorganaClassic.definition))
+        sim.registerMap(MapDefinition(id = 1, name = "Walls", width = w, height = h, tileSize = 32, cells = cells))
+        val out = mutableListOf<WorldSimulationEvent>()
+
+        // Fast shot crossing straight across blocked tile (11, 10) into (12, 10) in one step must stop!
+        sim.mapProjectiles[1] = mutableListOf(
+            MapProjectile(
+                projectileId = "wall-fast",
+                sourceEntityId = "turret",
+                isFromPlayer = false,
+                mapId = 1,
+                currentTileX = 10,
+                currentTileY = 10,
+                direction = Direction.RIGHT,
+                remainingTiles = 10,
+                spriteId = 1,
+                damage = 5,
+                free = true,
+                px = 10.5f * 32f,
+                py = 10.5f * 32f,
+                vx = 64f,
+                vy = 0f,
+                remainingPixels = 320f
+            )
+        )
+        sim.tickProjectiles(out)
+        assertTrue(sim.mapProjectiles[1].isNullOrEmpty(), "fast projectile must stop on midpoint blocked wall tile")
+
+        // Diagonal shot from (5, 5) to (6, 6) must not squeeze between blocked (6, 5) and (5, 6)!
+        sim.mapProjectiles[1] = mutableListOf(
+            MapProjectile(
+                projectileId = "corner-pinch",
+                sourceEntityId = "turret",
+                isFromPlayer = false,
+                mapId = 1,
+                currentTileX = 5,
+                currentTileY = 5,
+                direction = Direction.DOWN_RIGHT,
+                remainingTiles = 10,
+                spriteId = 1,
+                damage = 5,
+                free = true,
+                px = 5.9f * 32f,
+                py = 5.9f * 32f,
+                vx = 6f,
+                vy = 6f,
+                remainingPixels = 200f
+            )
+        )
+        sim.tickProjectiles(out)
+        assertTrue(sim.mapProjectiles[1].isNullOrEmpty(), "projectile must not pass diagonally between two touching wall corners")
     }
 }
