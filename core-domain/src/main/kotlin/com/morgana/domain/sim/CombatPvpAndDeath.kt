@@ -61,7 +61,9 @@ internal fun WorldSimulation.applyPvpDamage(
     isCrit: Boolean,
     out: MutableList<WorldSimulationEvent>
 ) {
-    val damage = withClassDamage(attacker, rawDamage)
+    val classDamage = withClassDamage(attacker, rawDamage)
+    val pvpPercent = game.definition.combat.pvpDamagePercent
+    val damage = if (pvpPercent == 100 || classDamage <= 0) classDamage else (classDamage.toLong() * pvpPercent / 100).toInt().coerceAtLeast(1)
     val map = maps[defender.position.mapId] ?: return
     if (!map.moral.pvpEnabled) return
     if (!canAttackPlayer(attacker, defender)) return

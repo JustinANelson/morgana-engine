@@ -121,6 +121,25 @@ class RunLifecycleSystemTest {
     }
 
     @Test
+    fun `floors that lead round in a circle get deeper only when repeats count`() {
+        fun depthsWalked(countRepeats: Boolean): List<Pair<Int, Int>> {
+            val sim = world(runs = RunRulesDefinition(countRepeatFloors = countRepeats))
+            val scaling = com.morgana.domain.map.InstanceScaling(hpPercentPerMember = 0, attackPercentPerMember = 0, percentPerDepth = 50)
+            val first = sim.maps.getValue(2)
+            sim.registerMap(first.copy(scaling = scaling))
+            sim.registerMap(first.copy(id = 3, name = "Crypt (floor 2)", scaling = scaling))
+            return listOf(2, 3, 2, 3).map { floor ->
+                sim.applyScriptEffect(ScriptEffect.WarpPlayer("h1", floor, 0, 0))
+                sim.stepTick()
+                val slime = sim.mapNpcs.getValue(sim.players.getValue("h1").position.mapId).first { it.npcId == 10 }
+                sim.activeRuns.values.single().depth to slime.scale!!.hpPercent
+            }
+        }
+        assertEquals(listOf(1 to 100, 2 to 150, 3 to 200, 4 to 250), depthsWalked(countRepeats = true))
+        assertEquals(listOf(1 to 100, 2 to 150, 2 to 150, 2 to 150), depthsWalked(countRepeats = false))
+    }
+
+    @Test
     fun `extraction mode restores pre-run state on timeout or abandon but keeps loot on safe exit`() {
         val sim = world(runs = RunRulesDefinition(enabled = true, stateMode = RunStateMode.EXTRACTION, timeLimitTicks = 5))
         sim.enterDungeon()

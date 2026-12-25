@@ -92,12 +92,12 @@ object RunLifecycleSystem : GameSystem, CombatArbiter, TickParticipant, KillObse
                     startTick = sim.currentTick,
                     timeLimitTicks = cfg.timeLimitTicks,
                     depth = 1,
-                    floorsVisited = setOf(inst.templateMapId),
+                    floorsVisited = setOf(cfg.floorKey(inst.mapId, inst.templateMapId)),
                     memberIds = setOf(player.id),
                     memberSnapshots = snapshots
                 )
                 sim.activeRuns[inst.ownerKey] = run
-                val timerNote = if (cfg.timeLimitTicks > 0) " Time limit: ${cfg.timeLimitTicks / 20}s." else ""
+                val timerNote = if (cfg.timeLimitTicks > 0) " Time limit: ${cfg.timeLimitTicks / sim.game.definition.tickRateHz}s." else ""
                 out.add(sim.tellPlayer(player, "Run started (seed ${run.seed}).$timerNote", "INFO"))
             } else {
                 var updated = existing
@@ -107,8 +107,9 @@ object RunLifecycleSystem : GameSystem, CombatArbiter, TickParticipant, KillObse
                 if (cfg.stateMode != RunStateMode.PERSISTENT && player.id !in updated.memberSnapshots) {
                     updated = updated.copy(memberSnapshots = updated.memberSnapshots + (player.id to snapshotOf(player)))
                 }
-                if (inst.templateMapId !in updated.floorsVisited) {
-                    val floors = updated.floorsVisited + inst.templateMapId
+                val floor = cfg.floorKey(inst.mapId, inst.templateMapId)
+                if (floor !in updated.floorsVisited) {
+                    val floors = updated.floorsVisited + floor
                     updated = updated.copy(floorsVisited = floors, depth = maxOf(updated.depth, floors.size))
                 }
                 if (updated != existing) sim.activeRuns[inst.ownerKey] = updated
@@ -168,9 +169,9 @@ object RunLifecycleSystem : GameSystem, CombatArbiter, TickParticipant, KillObse
                     val seedHint = sim.customRunSeeds[player.id]?.let { " Next run seed: $it." }.orEmpty()
                     out.add(sim.tellPlayer(player, "No active dungeon run.$seedHint", "INFO"))
                 } else {
-                    val elapsedSec = (sim.currentTick - run.startTick) / 20L
+                    val elapsedSec = (sim.currentTick - run.startTick) / sim.game.definition.tickRateHz
                     val timerPart = if (run.timeLimitTicks > 0) {
-                        val left = ((run.timeLimitTicks - (sim.currentTick - run.startTick)).coerceAtLeast(0L)) / 20L
+                        val left = ((run.timeLimitTicks - (sim.currentTick - run.startTick)).coerceAtLeast(0L)) / sim.game.definition.tickRateHz
                         " | Time left: ${left}s"
                     } else " | Elapsed: ${elapsedSec}s"
                     out.add(sim.tellPlayer(player, "Run ${run.runId} | Depth ${run.depth} | Kills ${run.kills} | Seed ${run.seed}$timerPart", "INFO"))
@@ -346,7 +347,7 @@ object RunLifecycleSystem : GameSystem, CombatArbiter, TickParticipant, KillObse
             }
         }
 
-        val summaryLine = "Run $outcome (Depth ${run.depth}, Kills ${run.kills}, Time ${durationTicks / 20}s, Seed ${run.seed})."
+        val summaryLine = "Run $outcome (Depth ${run.depth}, Kills ${run.kills}, Time ${durationTicks / sim.game.definition.tickRateHz}s, Seed ${run.seed})."
         for (memberId in run.memberIds.sorted()) {
             BoonSystem.clearRunOnlyBoons(sim, memberId, out)
             sim.players[memberId]?.let { p ->

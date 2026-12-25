@@ -61,6 +61,7 @@ object GameDefinitionValidator {
             if (c.defaultNpcRespawnTicks !in 0..1_000_000) error("/combat/defaultNpcRespawnTicks", "must be 0 to 1000000 (got ${c.defaultNpcRespawnTicks})")
             if (c.lootOwnerProtectionTicks !in 0..1_000_000) error("/combat/lootOwnerProtectionTicks", "must be 0 to 1000000 (got ${c.lootOwnerProtectionTicks})")
             if (c.groundItemDespawnTicks !in 1..1_000_000) error("/combat/groundItemDespawnTicks", "must be 1 to 1000000 (got ${c.groundItemDespawnTicks})")
+            if (c.pvpDamagePercent !in 1..1_000) error("/combat/pvpDamagePercent", "must be 1 to 1000 (got ${c.pvpDamagePercent})")
             if (c.partyXpBonusPercent !in 0..1_000) error("/combat/partyXpBonusPercent", "must be 0 to 1000 (got ${c.partyXpBonusPercent})")
             if (c.npcs.pathfindMaxNodes !in 16..4096) error("/combat/npcs/pathfindMaxNodes", "must be 16 to 4096 (got ${c.npcs.pathfindMaxNodes})")
             if (c.npcs.pathfindRepathTicks !in 1..100) error("/combat/npcs/pathfindRepathTicks", "must be 1 to 100 (got ${c.npcs.pathfindRepathTicks})")

@@ -89,7 +89,8 @@ internal fun WorldSimulation.scaleInstanceMonsters(instanceMapId: Int, entering:
     val depth = instances[instanceMapId]?.let { inst ->
         val run = activeRuns[inst.ownerKey]
         val visited = run?.floorsVisited.orEmpty()
-        (visited.size + if (inst.templateMapId in visited) 0 else 1).coerceAtLeast(run?.depth ?: 1)
+        val floor = game.definition.runs?.floorKey(inst.mapId, inst.templateMapId) ?: inst.templateMapId
+        (visited.size + if (floor in visited) 0 else 1).coerceAtLeast(run?.depth ?: 1)
     } ?: 1
     val list = mapNpcs[instanceMapId] ?: return
     if (scaling.tiers.isNotEmpty() && players[entering.id]?.position?.mapId != instanceMapId) {

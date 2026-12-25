@@ -54,8 +54,16 @@ data class RunRulesDefinition(
      * back in and carry on; 0 (the default) ends it at once, as before. Keep it within `instances.emptyTicks`, or the floor
      * closes first and the returning player lands outside.
      */
-    val disconnectGraceTicks: Int = 0
-)
+    val disconnectGraceTicks: Int = 0,
+    /**
+     * When true, every floor a run opens is one deeper, even when its map was used earlier in the run, so floors whose stairs lead
+     * round in a circle make an endless descent. When false (the default) depth counts the different floor maps visited.
+     */
+    val countRepeatFloors: Boolean = false
+) {
+    /** What identifies a floor in [DungeonRunState.floorsVisited]: its own copy when repeats count, else its map. */
+    fun floorKey(instanceMapId: Int, templateMapId: Int): Int = if (countRepeatFloors) instanceMapId else templateMapId
+}
 
 /** Snapshot of a character's progression before entering a dungeon run (used by `EXTRACTION` and `EPHEMERAL` modes). */
 @Serializable
@@ -77,6 +85,7 @@ data class DungeonRunState(
     val startTick: Long,
     val timeLimitTicks: Int = 0,
     val depth: Int = 1,
+    /** The floors counted so far, by [RunRulesDefinition.floorKey]. */
     val floorsVisited: Set<Int> = emptySet(),
     val kills: Int = 0,
     val deaths: Int = 0,

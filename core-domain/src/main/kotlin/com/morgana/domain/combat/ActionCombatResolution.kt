@@ -99,6 +99,10 @@ internal fun ActionCombatModule.evalHitboxes(sim: WorldSimulation, player: Chara
             }
             bestStop = maxOf(bestStop, hb.hit.hitStopTicks)
         }
+        if (sim.game.definition.combat.areaSkillsHitPlayers && map.moral.pvpEnabled) {
+            val struck = hitPlayersInArea(sim, player, st, hb, shape, ox, oy, ts, out)
+            if (struck !== st) { st = struck; bestStop = maxOf(bestStop, hb.hit.hitStopTicks) }
+        }
         if (sim.game.definition.worldObjects != null) {
             val structures = sim.worldObjectsOn(player.position.mapId).filter { obj ->
                 val kind = sim.game.definition.worldObjects?.kind(obj.kind) ?: return@filter false
@@ -132,7 +136,11 @@ internal fun ActionCombatModule.weaponDamage(sim: WorldSimulation, player: Chara
     return (player.equipment.weaponBaseDamage(weapon, sim.items, broken) + player.equipment.rolledAttackDamage(sim.items, broken) + com.morgana.domain.game.BuildBonuses.attackDamageBonus(player, sim.game.definition)).toLong()
 }
 
-internal fun ActionCombatModule.damageOf(sim: WorldSimulation, player: CharacterState, npc: MapNpcInstance?, hit: SkillHit, skillId: Int = 0): Pair<Int, Boolean> {
+internal fun ActionCombatModule.damageOf(sim: WorldSimulation, player: CharacterState, npc: MapNpcInstance?, hit: SkillHit, skillId: Int = 0): Pair<Int, Boolean> =
+    damageOf(sim, player, defenderAttributes(sim, npc), hit, skillId)
+
+/** Rolls [hit]'s critical chance and works out its damage on a target with [defender]'s attributes. */
+internal fun ActionCombatModule.damageOf(sim: WorldSimulation, player: CharacterState, defender: Map<String, Int>, hit: SkillHit, skillId: Int): Pair<Int, Boolean> {
     if (hit.damagePercent <= 0) return 0 to false
     val attrs = player.effectiveAttributes(sim.game, sim.items)
     val eqPassives = com.morgana.domain.game.EquipmentPassiveBonuses.resolve(player, sim.game.definition, sim.items)
@@ -140,7 +148,7 @@ internal fun ActionCombatModule.damageOf(sim: WorldSimulation, player: Character
     val critBp = (sim.game.critChanceBp(attrs).toInt() * hit.critScalePercent / 100 + player.equipment.totalCritBonusBp(sim.items, sim.game.definition.gearRules) +
         com.morgana.domain.game.BuildBonuses.critChanceBpBonus(player, sim.game.definition) + eqPassives.critChanceBpBonus + hit.critBonusBp).coerceIn(0, 10_000)
     val crit = sim.rng.rollBasisPoints(critBp)
-    return skillHitDamage(sim, player, defenderAttributes(sim, npc), hit, skillId, crit) to crit
+    return skillHitDamage(sim, player, defender, hit, skillId, crit) to crit
 }
 
 /** What [hit] does to a target with [defender]'s attributes, once its critical roll is known. */

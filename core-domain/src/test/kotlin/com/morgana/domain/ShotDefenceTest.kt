@@ -116,6 +116,44 @@ class ShotDefenceTest {
         assertTrue(events.filterIsInstance<WorldSimulationEvent.FloatingTextEmitted>().any { it.category == "CRIT_DAMAGE" })
     }
 
+    private fun areaDamage(hitsPlayers: Boolean, percent: Int = 100, targetX: Int = 8, moral: MapMoral = MapMoral.ARENA): Int {
+        val base = world(onLanding = false, moral = moral, npc = false)
+        val definition = base.game.definition
+        val sim = WorldSimulation(
+            SeededRandomSource(5L),
+            game = CompiledGame.compile(definition.copy(combat = definition.combat.copy(areaSkillsHitPlayers = hitsPlayers, pvpDamagePercent = percent)))
+        )
+        sim.modules = ModuleFlags.ALL_ENABLED
+        sim.combat = ActionCombatModule()
+        sim.actionSkills[8] = ActionSkillDefinition(
+            id = 8, name = "Blast", startupTicks = 1, activeTicks = 2, recoveryTicks = 2,
+            hitboxes = listOf(SkillHitbox(1, 2, HitboxShape.CIRCLE, radiusPixels = 40, hit = SkillHit(damageKind = SkillDamageKind.RANGED), groundTarget = true, maxRangePixels = 300))
+        )
+        sim.weaponSets[1] = WeaponSetDefinition(id = 1, name = "Set", skillIds = listOf(8), entries = listOf(ComboEntry("RMB", 8)))
+        sim.registerMap(base.maps.getValue(1))
+        sim.hero("ann", 4)
+        sim.hero("bob", targetX)
+        val annFull = sim.players.getValue("ann").vitals.getValue("hp").cur
+        val full = sim.players.getValue("bob").vitals.getValue("hp").cur
+        sim.fire()
+        assertEquals(annFull, sim.players.getValue("ann").vitals.getValue("hp").cur, "never its own user")
+        return full - sim.players.getValue("bob").vitals.getValue("hp").cur
+    }
+
+    @Test
+    fun `an area skill strikes players only when the game asks, and only where PvP is on`() {
+        assertEquals(0, areaDamage(hitsPlayers = false))
+        assertTrue(areaDamage(hitsPlayers = true) > 0)
+        assertEquals(0, areaDamage(hitsPlayers = true, targetX = 16), "outside the blast")
+        assertEquals(0, areaDamage(hitsPlayers = true, moral = MapMoral.SAFE_ZONE))
+    }
+
+    @Test
+    fun `pvpDamagePercent scales what players do to each other`() {
+        val full = areaDamage(hitsPlayers = true)
+        assertEquals(full / 4, areaDamage(hitsPlayers = true, percent = 25))
+    }
+
     @Test
     fun `a pattern scales with the monster firing it only when asked`() {
         val sim = world(onLanding = false)

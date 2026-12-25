@@ -815,6 +815,12 @@
                 "projectilesUseTargetDefence": {
                     "type": "boolean"
                 },
+                "areaSkillsHitPlayers": {
+                    "type": "boolean"
+                },
+                "pvpDamagePercent": {
+                    "type": "integer"
+                },
                 "enemyVariants": {
                     "type": "array",
                     "items": {
@@ -2985,6 +2991,9 @@
                 },
                 "disconnectGraceTicks": {
                     "type": "integer"
+                },
+                "countRepeatFloors": {
+                    "type": "boolean"
                 }
             },
             "required": [],

@@ -15,6 +15,8 @@ A **run** is one party's trip through [generated floors](/systems/procedural_flo
 
 **The run document** (`DungeonRunState` on `WorldSimulation.activeRuns`, keyed by the instance owner, hashed for [replay](/systems/deterministic_replay.md)): the floor seed, start tick, time limit, depth (distinct generated floors visited), kills, deaths, members and, for the extraction and roguelite modes, each member's `PreRunSnapshot`. It starts on the first tick a player stands on a generated floor and gains members and floors as they arrive. `/run` reports it; `/seed <n>` (with `allowCustomSeed`) or the Lua `world.set_run_seed` fixes the next floor's seed, so a seed is shareable.
 
+**Endless descents** (`runs.countRepeatFloors`, default false): depth counts the different floor maps a run has visited, so two floors whose stairs lead to each other stop at depth 2. With the flag on, every floor the run opens counts, and `scaling.percentPerDepth` ([instancing](/systems/instancing.md)) keeps growing up to `InstanceScaling.MAX_DEPTH`.
+
 **How a run ends** (outcome on `RunEnded`, with a summary notice):
 
 | Outcome | When |

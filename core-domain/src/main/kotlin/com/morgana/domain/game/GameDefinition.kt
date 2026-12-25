@@ -465,6 +465,10 @@ data class CombatDefinition(
      * melee skill's is. When false it is fixed when fired, against a target with every attribute at its base.
      */
     val projectilesUseTargetDefence: Boolean = false,
+    /** When true, an action skill's area hitboxes also strike the players its user may fight where PvP is on; when false only monsters and structures. */
+    val areaSkillsHitPlayers: Boolean = false,
+    /** Every blow and shot one player lands on another, in percent of what the formulas give (1..1000). Below 100 makes duels last longer. */
+    val pvpDamagePercent: Int = 100,
     /** Optional spawn-time monster variants (e.g. Feral/aggro, Elite, Swift, Golden) rolled for non-boss monsters. */
     val enemyVariants: List<EnemyVariantDefinition> = emptyList(),
     /** Optional PK points, Red/Black name thresholds, equipped-gear drop risk, decay, and PK Jail rules. */
