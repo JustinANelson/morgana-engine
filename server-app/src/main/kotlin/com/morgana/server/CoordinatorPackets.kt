@@ -44,8 +44,10 @@ internal fun MorganaWorldCoordinator.handleClientPacketOffLockImpl(session: Clie
     handleClientPacketImpl(session, packet, check)
 }
 
-internal fun MorganaWorldCoordinator.lookupPasswordHash(username: String): String? =
+/** Reads the stored hash under the coordinator lock: account data is also changed by the tick and by other sessions. */
+internal fun MorganaWorldCoordinator.lookupPasswordHash(username: String): String? = synchronized(this) {
     if (username.length in 2..20) dataStore.accounts.findByUsername(username)?.passwordHash else null
+}
 
 /** Entry point for tests and in-process callers; network threads use [handleClientPacketOffLock]. */
 internal fun MorganaWorldCoordinator.handleClientPacketImpl(session: ClientSession, packet: ClientPacket) {
@@ -67,7 +69,15 @@ internal fun MorganaWorldCoordinator.admit(session: ClientSession, packet: Clien
     return false
 }
 
-internal fun MorganaWorldCoordinator.handleClientPacketImpl(session: ClientSession, packet: ClientPacket, check: MorganaWorldCoordinator.CredentialCheck?) {
+/**
+ * Applies [packet] under the coordinator lock. Netty calls this from several I/O threads while the tick thread steps the same
+ * simulation, so without the lock its plain collections (the arena queue, players, parties) get corrupted.
+ */
+internal fun MorganaWorldCoordinator.handleClientPacketImpl(session: ClientSession, packet: ClientPacket, check: MorganaWorldCoordinator.CredentialCheck?) =
+    synchronized(this) { applyClientPacket(session, packet, check) }
+
+/** The packet dispatch itself; call it only while holding the coordinator lock. */
+private fun MorganaWorldCoordinator.applyClientPacket(session: ClientSession, packet: ClientPacket, check: MorganaWorldCoordinator.CredentialCheck?) {
     when (packet) {
         is ClientPacket.Authenticate -> handleAuthentication(session, packet, check)
         is ClientPacket.ResumeSession -> handleResume(session, packet)
