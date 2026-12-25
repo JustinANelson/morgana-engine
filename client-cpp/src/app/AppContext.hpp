@@ -103,6 +103,9 @@ struct AppContext {
     std::uint64_t touchHoldStartMs = 0;
     float touchHoldX = 0.0f;
     float touchHoldY = 0.0f;
+    bool rightStickAimActive = false;
+    float rightStickAimWx = 0.0f;
+    float rightStickAimWy = 0.0f;
     struct PartyCardHit { SDL_FRect rect; std::string entityId; };
     std::vector<PartyCardHit> partyCardHits;
     std::string lastAutoLootSig;
@@ -361,6 +364,10 @@ struct AppContext {
             aimX = *explicitAimX;
             aimY = *explicitAimY;
             aimed = true;
+        } else if (rightStickAimActive) {
+            aimX = rightStickAimWx;
+            aimY = rightStickAimWy;
+            aimed = true;
         }
 
         struct AimCand {
@@ -388,7 +395,7 @@ struct AppContext {
             }
         }
 
-        if (skillDef && skillDef->groundTarget && !cands.empty()) {
+        if (!aimed && skillDef && skillDef->groundTarget && !cands.empty()) {
             const float reach = std::max(96.0f, skillDef->maxRangePixels);
             const float rad = std::max(32.0f, skillDef->radiusPixels);
             float bestScore = -1e9f;

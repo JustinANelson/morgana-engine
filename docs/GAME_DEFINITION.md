@@ -276,6 +276,7 @@ new game never inherits another game's commands, words or screens.
 | `cameraMode`, `freePanSpeedTilesPerSec` | `follow`, `12` | Default camera mode: `follow` (tracks player) or `free_pan` (WASD/arrows pan independently at 1–64 tiles/sec) |
 | `multiSelect` | `false` | Enables marquee box selection, Shift-click toggle, and right-click `c_unit_order` packets |
 | `twinStickAim` | `false` | Enables right-stick gamepad aiming and auto-fire on right-stick deflection |
+| `cameraYawFollow`, `cameraYawFollowSpeed` | `none`, `1.8` | Automatic camera yaw following in tilted/steep views: `none`, `move`, `aim`, or `hybrid` (aim while firing, else move), at 0.2–10.0 rad/sec |
 | `buttonLabels` | client's words | `attack`, `target`, `talk`, `open`, `shop`, `loot`, `use`, `dash`, `ultimate`, `locked`, `menu` |
 | `menu` | everything | `hide` (entry ids), `labels` (entries, headings, `settings`, `logout`, `desktop`), `marketOn`. `mute`, `fullscreen` and `touch` keep their on/off words |
 | `commandWheel` | none | A round button that opens up to 6 slash commands, with a key, a condition (`showWhen`) and a badge |

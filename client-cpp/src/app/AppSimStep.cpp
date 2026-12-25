@@ -1,4 +1,5 @@
 #include "app/TickFrame.hpp"
+#include "core/CameraYawFollow.hpp"
 
 void AppContext::tickSimStep(TickFrame& tf) {
     auto& gateLayout = tf.gateLayout; (void)gateLayout;
@@ -166,6 +167,11 @@ void AppContext::tickSimStep(TickFrame& tf) {
                 }
             }
 
+            bool hasAutoYawAimStick = false;
+            float autoYawAimStickX = 0.0f, autoYawAimStickY = 0.0f;
+            bool hasAutoYawAimWorld = false;
+            float autoYawAimWorldDx = 0.0f, autoYawAimWorldDy = 0.0f;
+            rightStickAimActive = false;
             if (gamepad && !modalOpen && !chatOpen && !worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value()) {
                 const bool rtHeld = isCoreButtonHeld(gamepad, gamepadMapping.buttonFor(core::GamepadAction::SKILL_MOD), gamepadMapping.triggerThreshold);
                 const float lx = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX)) / 32767.0f;
@@ -186,9 +192,16 @@ void AppContext::tickSimStep(TickFrame& tf) {
                     }
                 } else if (rstick.magnitude > 0.0f && (game.ui.twinStickAim || game.actionCombat)) {
                     const float ts = static_cast<float>(std::max(1, map.tileSize));
-                    const float aimWx = (localTileX + 0.5f) * ts + rstick.x * ts * 3.0f;
-                    const float aimWy = (localTileY + 0.5f) * ts + rstick.y * ts * 3.0f;
-                    faceToward(localTileX + rstick.x, localTileY + rstick.y);
+                    const auto aimDir = core::rotateStickByCameraYaw(rstick.x, rstick.y, cameraTilt != 0 ? cameraYawRad : 0.0f);
+                    const float aimWx = (localTileX + 0.5f) * ts + aimDir.x * ts * 3.0f;
+                    const float aimWy = (localTileY + 0.5f) * ts + aimDir.y * ts * 3.0f;
+                    rightStickAimActive = true;
+                    rightStickAimWx = aimWx;
+                    rightStickAimWy = aimWy;
+                    hasAutoYawAimStick = true;
+                    autoYawAimStickX = rstick.x;
+                    autoYawAimStickY = rstick.y;
+                    faceToward(localTileX + aimDir.x, localTileY + aimDir.y);
                     if ((game.ui.twinStickAim || atkHeld) && nowMs >= attackUntilMs) {
                         triggerAttack(nowMs, &aimWx, &aimWy);
                         firedWithStick = true;
@@ -207,9 +220,25 @@ void AppContext::tickSimStep(TickFrame& tf) {
             } else if ((lmbAttackHeld || ctrlAttackHeld) && nowMs >= attackUntilMs) {
                 float wx = 0.0f, wy = 0.0f;
                 if (lmbAttackHeld && hasMousePos && screenToWorldPx(lastMouseX, lastMouseY, sw, sh, wx, wy)) {
+                    const float ts = static_cast<float>(std::max(1, map.tileSize));
+                    hasAutoYawAimWorld = true;
+                    autoYawAimWorldDx = wx - (localTileX + 0.5f) * ts;
+                    autoYawAimWorldDy = wy - (localTileY + 0.5f) * ts;
+                    if (game.ui.twinStickAim) {
+                        faceToward(wx / ts - 0.5f, wy / ts - 0.5f);
+                    }
                     triggerAttack(nowMs, &wx, &wy);
                 } else {
                     triggerAttack(nowMs);
+                }
+            } else if (lmbAttackHeld && hasMousePos && game.ui.twinStickAim) {
+                float wx = 0.0f, wy = 0.0f;
+                if (screenToWorldPx(lastMouseX, lastMouseY, sw, sh, wx, wy)) {
+                    const float ts = static_cast<float>(std::max(1, map.tileSize));
+                    hasAutoYawAimWorld = true;
+                    autoYawAimWorldDx = wx - (localTileX + 0.5f) * ts;
+                    autoYawAimWorldDy = wy - (localTileY + 0.5f) * ts;
+                    faceToward(wx / ts - 0.5f, wy / ts - 0.5f);
                 }
             }
 
@@ -237,6 +266,26 @@ void AppContext::tickSimStep(TickFrame& tf) {
                 cancelAutoWalk();
             }
             const float rawInputDx = dx, rawInputDy = dy;
+            if (cameraTilt != 0 && !game.cameraLock && !lockOnCamEnabled && !rmbCamDragging && !mmbCamDragging &&
+                !touchCamActive && !actionCamEnabled && !modalOpen && !chatOpen && !editorMode &&
+                !worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value() &&
+                game.ui.cameraYawFollow != "none") {
+                core::AutoYawInput yawIn;
+                yawIn.mode = game.ui.cameraYawFollow;
+                yawIn.cameraYawRad = cameraYawRad;
+                yawIn.followSpeedRadPerSec = game.ui.cameraYawFollowSpeed;
+                yawIn.dt = dt;
+                yawIn.hasAimStick = hasAutoYawAimStick;
+                yawIn.aimStickX = autoYawAimStickX;
+                yawIn.aimStickY = autoYawAimStickY;
+                yawIn.hasAimWorld = hasAutoYawAimWorld;
+                yawIn.aimWorldDx = autoYawAimWorldDx;
+                yawIn.aimWorldDy = autoYawAimWorldDy;
+                yawIn.hasMoveInput = manualMove;
+                yawIn.moveInputX = rawInputDx;
+                yawIn.moveInputY = rawInputDy;
+                cameraYawTargetRad += core::computeAutoYawDelta(yawIn);
+            }
             bool usedAutoWalkWorldDir = false;
             if (!manualMove && autoWalkActive && online && !worldState.localCharacterId.empty()) {
                 const float vx = autoWalkTileX - localTileX;

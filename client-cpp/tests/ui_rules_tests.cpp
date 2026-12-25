@@ -1,9 +1,11 @@
 #include "core_tests_decls.hpp"
 
+#include "core/CameraYawFollow.hpp"
 #include "world/MapData.hpp"
 #include "world/UiRules.hpp"
 
 #include <cassert>
+#include <cmath>
 
 using namespace morgana;
 
@@ -74,6 +76,65 @@ void testSettingsStayWithTheirGame() {
     assert(old.games.empty() && old.bgmVolume == 0.5f);
 }
 
+void testCameraYawFollow() {
+    const auto def = world::parseUiRules(nlohmann::json::parse(R"({})"));
+    assert(def.cameraYawFollow == "none");
+    assert(std::abs(def.cameraYawFollowSpeed - 1.8f) < 0.001f);
+    assert(world::parseUiRules(nlohmann::json::parse(R"({"cameraYawFollow":"move","cameraYawFollowSpeed":3.2})")).cameraYawFollow == "move");
+    assert(world::parseUiRules(nlohmann::json::parse(R"({"cameraYawFollow":"aim"})")).cameraYawFollow == "aim");
+    assert(world::parseUiRules(nlohmann::json::parse(R"({"cameraYawFollow":"hybrid","cameraYawFollowSpeed":50.0})")).cameraYawFollowSpeed == 10.0f);
+    assert(world::parseUiRules(nlohmann::json::parse(R"({"cameraYawFollow":"bogus","cameraYawFollowSpeed":0.01})")).cameraYawFollow == "none");
+    assert(world::parseUiRules(nlohmann::json::parse(R"({"cameraYawFollowSpeed":0.01})")).cameraYawFollowSpeed == 0.2f);
+
+    constexpr float kHalfPi = 1.57079632679f;
+    auto approx = [](float a, float b) { return std::abs(a - b) < 0.001f; };
+    const auto r0 = core::rotateStickByCameraYaw(0.0f, -1.0f, 0.0f);
+    assert(approx(r0.x, 0.0f) && approx(r0.y, -1.0f));
+    const auto rPos = core::rotateStickByCameraYaw(0.0f, -1.0f, kHalfPi);
+    assert(approx(rPos.x, 1.0f) && approx(rPos.y, 0.0f));
+    const auto rNeg = core::rotateStickByCameraYaw(0.0f, -1.0f, -kHalfPi);
+    assert(approx(rNeg.x, -1.0f) && approx(rNeg.y, 0.0f));
+    const auto rPi = core::rotateStickByCameraYaw(0.0f, -1.0f, 3.14159265f);
+    assert(approx(rPi.x, 0.0f) && approx(rPi.y, 1.0f));
+
+    core::AutoYawInput in;
+    in.dt = 0.1f;
+    in.followSpeedRadPerSec = 2.0f;
+    in.mode = "none";
+    in.hasMoveInput = true; in.moveInputX = 1.0f; in.moveInputY = 0.0f;
+    assert(approx(core::computeAutoYawDelta(in), 0.0f));
+
+    in.mode = "move";
+    assert(core::computeAutoYawDelta(in) > 0.0f);
+    in.moveInputX = -1.0f;
+    assert(core::computeAutoYawDelta(in) < 0.0f);
+    // Deadzone forward & straight-back damping
+    in.moveInputX = 0.0f; in.moveInputY = -1.0f;
+    assert(approx(core::computeAutoYawDelta(in), 0.0f));
+    in.moveInputX = 0.0f; in.moveInputY = 1.0f;
+    assert(approx(core::computeAutoYawDelta(in), 0.0f));
+
+    // Aim mode ignores move and follows right stick (with forward deadzone & straight-back damping)
+    in.mode = "aim";
+    in.moveInputX = 1.0f; in.moveInputY = 0.0f;
+    in.hasAimStick = false;
+    assert(approx(core::computeAutoYawDelta(in), 0.0f));
+    in.hasAimStick = true; in.aimStickX = -1.0f; in.aimStickY = 0.0f;
+    assert(core::computeAutoYawDelta(in) < 0.0f);
+    in.aimStickX = 0.0f; in.aimStickY = -1.0f;
+    assert(approx(core::computeAutoYawDelta(in), 0.0f));
+    in.aimStickX = 0.0f; in.aimStickY = 1.0f;
+    assert(approx(core::computeAutoYawDelta(in), 0.0f));
+
+    // Hybrid prioritizes aim over move, and falls back to move when not aiming
+    in.mode = "hybrid";
+    in.moveInputX = 1.0f; in.moveInputY = 0.0f;
+    in.hasAimStick = true; in.aimStickX = -1.0f; in.aimStickY = 0.0f;
+    assert(core::computeAutoYawDelta(in) < 0.0f);
+    in.hasAimStick = false;
+    assert(core::computeAutoYawDelta(in) > 0.0f);
+}
+
 } // namespace
 
 void testUiRules() {
@@ -81,4 +142,5 @@ void testUiRules() {
     testAreas();
     testGameWording();
     testSettingsStayWithTheirGame();
+    testCameraYawFollow();
 }

@@ -83,4 +83,20 @@ class UiClientRulesTest {
         assertEquals(emptyList<String>(), pointers(UiProfile(sceneMode = UiSceneMode.UI_ONLY)))
         assertEquals(listOf("/ui/sceneMode"), pointers(UiProfile(sceneMode = "invalid")))
     }
+
+    @Test
+    fun `cameraYawFollow and cameraYawFollowSpeed validate allowed values and bounds`() {
+        assertEquals(UiCameraYawFollow.NONE, UiProfile().cameraYawFollow)
+        assertEquals(1.8f, UiProfile().cameraYawFollowSpeed)
+        for (mode in listOf(UiCameraYawFollow.NONE, UiCameraYawFollow.MOVE, UiCameraYawFollow.AIM, UiCameraYawFollow.HYBRID)) {
+            assertEquals(emptyList<String>(), pointers(UiProfile(cameraYawFollow = mode, cameraYawFollowSpeed = 2.5f)))
+        }
+        assertEquals(listOf("/ui/cameraYawFollow"), pointers(UiProfile(cameraYawFollow = "spin")))
+        assertEquals(listOf("/ui/cameraYawFollowSpeed"), pointers(UiProfile(cameraYawFollowSpeed = 0f)))
+        assertEquals(listOf("/ui/cameraYawFollowSpeed"), pointers(UiProfile(cameraYawFollowSpeed = -1f)))
+        assertEquals(listOf("/ui/cameraYawFollowSpeed"), pointers(UiProfile(cameraYawFollowSpeed = 15f)))
+        assertEquals(listOf("/ui/cameraYawFollowSpeed"), pointers(UiProfile(cameraYawFollowSpeed = Float.NaN)))
+        assertEquals(emptyList<String>(), pointers(UiProfile(cameraYawFollowSpeed = 0.2f)))
+        assertEquals(emptyList<String>(), pointers(UiProfile(cameraYawFollowSpeed = 10.0f)))
+    }
 }

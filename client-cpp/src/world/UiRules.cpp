@@ -80,6 +80,13 @@ UiRules parseUiRules(const nlohmann::json& ui) {
     }
     out.multiSelect = flag(ui, "multiSelect", out.multiSelect);
     out.twinStickAim = flag(ui, "twinStickAim", out.twinStickAim);
+    out.cameraYawFollow = text(ui, "cameraYawFollow", out.cameraYawFollow);
+    if (out.cameraYawFollow != "move" && out.cameraYawFollow != "aim" && out.cameraYawFollow != "hybrid") {
+        out.cameraYawFollow = "none";
+    }
+    if (ui.contains("cameraYawFollowSpeed") && ui["cameraYawFollowSpeed"].is_number()) {
+        out.cameraYawFollowSpeed = std::clamp(ui["cameraYawFollowSpeed"].get<float>(), 0.2f, 10.0f);
+    }
     out.defaultZoom = zoomSetting(text(ui, "zoom", "auto"));
     out.fightOn = text(ui, "fightOn", out.fightOn);
     out.fightRangeTiles = std::clamp(whole(ui, "fightRangeTiles", out.fightRangeTiles), 1, 32);

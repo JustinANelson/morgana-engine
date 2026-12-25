@@ -1185,6 +1185,12 @@
                 },
                 "twinStickAim": {
                     "type": "boolean"
+                },
+                "cameraYawFollow": {
+                    "type": "string"
+                },
+                "cameraYawFollowSpeed": {
+                    "type": "number"
                 }
             },
             "required": [],

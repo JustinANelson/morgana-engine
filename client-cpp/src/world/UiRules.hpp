@@ -51,6 +51,10 @@ struct UiRules {
     bool multiSelect = false;
     /** Enables twin-stick gamepad right-stick aiming and auto-fire on right-stick deflection. */
     bool twinStickAim = false;
+    /** Automatic camera yaw following in tilted/steep views: `none`, `move`, `aim`, or `hybrid`. */
+    std::string cameraYawFollow = "none";
+    /** Maximum automatic camera yaw turn speed in radians per second (`0.2..10.0`). */
+    float cameraYawFollowSpeed = 1.8f;
     /** `ui.zoom` as a WorldZoom setting (0 automatic). */
     int defaultZoom = 0;
     std::string fightOn = "wilds";

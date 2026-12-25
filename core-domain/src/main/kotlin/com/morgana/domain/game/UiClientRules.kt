@@ -164,6 +164,10 @@ internal fun validateUiProfile(ui: UiProfile, hud: HudDefinition?, error: (Strin
     if (!ui.cameraYawDeg.isFinite() || ui.cameraYawDeg < -180.0 || ui.cameraYawDeg > 180.0) {
         error("/ui/cameraYawDeg", "must be between -180 and 180 degrees (got ${ui.cameraYawDeg})")
     }
+    oneOf("/ui/cameraYawFollow", ui.cameraYawFollow, UiCameraYawFollow.ALL)
+    if (!ui.cameraYawFollowSpeed.isFinite() || ui.cameraYawFollowSpeed !in 0.2f..10.0f) {
+        error("/ui/cameraYawFollowSpeed", "must be between 0.2 and 10.0 (got ${ui.cameraYawFollowSpeed})")
+    }
     oneOf("/ui/mapTransition", ui.mapTransition, UiMapTransition.ALL)
     if (ui.nameRangeTiles !in 0..64) error("/ui/nameRangeTiles", "must be 0 (every name) to 64 (got ${ui.nameRangeTiles})")
     oneOf("/ui/skin", ui.skin, UiSkinStyle.ALL)

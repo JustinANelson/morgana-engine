@@ -98,8 +98,21 @@ data class UiProfile(
     /** Enables RTS/tactics marquee box selection and multi-unit `c_unit_order` issuing on the client. */
     val multiSelect: Boolean = false,
     /** Enables twin-stick gamepad right-stick aiming and auto-fire on right-stick deflection. */
-    val twinStickAim: Boolean = false
+    val twinStickAim: Boolean = false,
+    /** Automatic camera yaw following in tilted/steep views: `none` (default), `move`, `aim`, or `hybrid` (aim while firing, else move). */
+    val cameraYawFollow: String = UiCameraYawFollow.NONE,
+    /** Maximum automatic camera yaw turn speed in radians per second (`0.2..10.0`). */
+    val cameraYawFollowSpeed: Float = 1.8f
 )
+
+/** The values of [UiProfile.cameraYawFollow]. */
+object UiCameraYawFollow {
+    const val NONE = "none"
+    const val MOVE = "move"
+    const val AIM = "aim"
+    const val HYBRID = "hybrid"
+    val ALL = listOf(NONE, MOVE, AIM, HYBRID)
+}
 
 /** The values of [UiProfile.cameraMode]. */
 object UiCameraMode {
