@@ -432,6 +432,8 @@ sealed interface ScriptEffect {
         val homingTargetId: String = "",
         val homingTurnDegPerTick: Float = 0f,
         val hitRadiusPx: Float = 0f,
-        val targetId: String = ""
+        val targetId: String = "",
+        /** Multiplies [damage] by what toughens the monster [sourceEntityId] right now: party size, tier, depth, variant, boss phase and enrage. */
+        val scaleWithSource: Boolean = false
     ) : ScriptEffect
 }

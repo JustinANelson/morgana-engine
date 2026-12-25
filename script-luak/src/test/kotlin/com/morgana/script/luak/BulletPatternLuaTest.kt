@@ -34,7 +34,8 @@ class BulletPatternLuaTest {
                 wave_freq = 0.5,
                 damage = 10,
                 hit_radius_px = 14,
-                pierce = true
+                pierce = true,
+                scale_with_source = true
             })
             """.trimIndent(),
             "bullet_pattern_test"
@@ -55,6 +56,7 @@ class BulletPatternLuaTest {
         assertEquals(10, eff.damage)
         assertEquals(14f, eff.hitRadiusPx)
         assertTrue(eff.pierce)
+        assertTrue(eff.scaleWithSource)
         assertEquals(ScriptCapability.PROJECTILE, ScriptCapability.requiredCapability(eff))
     }
 }

@@ -812,6 +812,9 @@
                 "levelGapDamageScaling": {
                     "type": "boolean"
                 },
+                "projectilesUseTargetDefence": {
+                    "type": "boolean"
+                },
                 "enemyVariants": {
                     "type": "array",
                     "items": {

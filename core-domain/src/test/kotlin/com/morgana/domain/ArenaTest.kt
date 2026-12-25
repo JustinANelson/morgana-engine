@@ -58,6 +58,22 @@ class ArenaTest {
     }
 
     @Test
+    fun `the match notice counts the countdown in the game's own seconds`() {
+        for ((rate, seconds) in listOf(20 to 6, 30 to 4, 60 to 2)) {
+            val definition = MorganaClassic.definition.copy(
+                arena = def.copy(countdownTicks = 120), simulation = com.morgana.domain.game.SimulationDefinition(tickRateHz = rate)
+            )
+            val sim = WorldSimulation(SeededRandomSource(4L), game = CompiledGame.compile(definition))
+            sim.registerMap(MapDefinition(id = town, name = "Town", width = 20, height = 20))
+            sim.registerMap(MapDefinition(id = arena, name = "Pit", width = 20, height = 12, moral = MapMoral.ARENA, instanced = true))
+            sim.hero("ann"); sim.hero("bob")
+            sim.say("ann", "/arena join 1"); sim.say("bob", "/arena join 1")
+            val events = (1..25).flatMap { sim.stepTick() }
+            assertTrue(sim.told(events, "starts in $seconds seconds"), "at $rate ticks a second")
+        }
+    }
+
+    @Test
     fun `two queued players are paired into a match on their own copy of the arena`() {
         val sim = world()
         sim.startOneVsOne()

@@ -124,7 +124,8 @@ internal fun registerPhysicsWorldBindings(
                     homingTargetId = optStr("homing_target_id", ""),
                     homingTurnDegPerTick = optFloat("homing_turn_deg", 0f),
                     hitRadiusPx = optFloat("hit_radius_px", 0f),
-                    targetId = optStr("target_id", "")
+                    targetId = optStr("target_id", ""),
+                    scaleWithSource = optBool("scale_with_source", false)
                 )
             )
             return LuaValue.NIL

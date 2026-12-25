@@ -62,6 +62,15 @@ private fun WorldSimulation.resolveAutoAimTargetCenter(
     return bestPos
 }
 
+/** The damage of each shot of [effect], toughened with the monster firing it when the effect asks for that. */
+private fun WorldSimulation.scaledPatternDamage(effect: ScriptEffect.SpawnBulletPattern): Int {
+    val base = effect.damage.coerceAtLeast(1)
+    if (!effect.scaleWithSource) return base
+    val source = mapNpcs[effect.mapId]?.firstOrNull { it.instanceId == effect.sourceEntityId } ?: return base
+    val percent = adjustedVariant(source, npcVariant(source))?.attackPercent ?: 100
+    return (base.toLong() * percent / 100).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+}
+
 /**
  * Deterministically emits a bullet-hell / shmup volley (`radial`, `ring`, `spread`, `fan`, `spiral`, `aimed`, `line`, `burst`)
  * as free-flight [MapProjectile] entries capped at [MAX_MAP_PROJECTILES] per map.
@@ -84,7 +93,7 @@ internal fun WorldSimulation.spawnBulletPattern(
     val count = effect.count.coerceIn(1, 64).coerceAtMost(room)
     val baseSpeed = effect.speedPxPerTick.coerceIn(0.5f, 32f)
     val rangePx = effect.rangePx.coerceIn(16f, 4096f)
-    val damage = effect.damage.coerceAtLeast(1)
+    val damage = scaledPatternDamage(effect)
     val spriteId = effect.spriteId.coerceAtLeast(1)
     val arms = effect.arms.coerceIn(1, 16)
     val homingTurnRad = Math.toRadians(effect.homingTurnDegPerTick.toDouble().coerceIn(0.0, 45.0)).toFloat()

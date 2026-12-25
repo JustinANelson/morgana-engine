@@ -1,5 +1,6 @@
 package com.morgana.domain.sim
 
+import com.morgana.domain.combat.landedShotDamage
 import com.morgana.domain.combat.actionCrit
 import com.morgana.domain.combat.actionDefence
 import com.morgana.domain.content.NpcBehavior
@@ -161,7 +162,7 @@ internal fun WorldSimulation.applyEnemyProjectileHitToPlayer(
             mapId = mapId,
             tileX = updated.position.tileX,
             tileY = updated.position.tileY,
-            text = "-${proj.damage}",
+            text = "-$projDamage",
             category = "DAMAGE",
             colorHex = "#EF4444"
         )
@@ -224,14 +225,15 @@ private fun WorldSimulation.stepFreeProjectile(proj: MapProjectile, mapId: Int, 
                 val (ncx, ncy) = npcBodyCenterPixels(npc, ts)
                 val npcReach = reach + npcHitRadiusBonus(npc, ts)
                 if (segmentDistance2(proj.px, proj.py, nx, ny, ncx + reachNpc.shiftTilesX * ts, ncy + reachNpc.shiftTilesY * ts) > npcReach * npcReach) continue
-                applyDamageToNpc(attacker, npc, proj.damage, isCrit = proj.crit, out = out)
+                val dealt = landedShotDamage(attacker, proj, npc)
+                applyDamageToNpc(attacker, npc, dealt, isCrit = proj.crit, out = out)
                 if (proj.crit) actionCrit(attacker, out)
                 if (proj.actionSkillId > 0) {
                     onActionCombatHitLanded(attacker.id, proj.actionSkillId, out, target = npc)
                     val after = mapNpcs[npc.mapId]?.firstOrNull { it.instanceId == npc.instanceId }
                     afterSkillHit(attacker.id, com.morgana.domain.script.ScriptSkillHit(
                         proj.actionSkillId, "NONE", npc.mapId, npc.instanceId, npc.npcId, after?.tileX ?: npc.tileX, after?.tileY ?: npc.tileY,
-                        proj.damage, proj.crit, killed = after?.isAlive != true
+                        dealt, proj.crit, killed = after?.isAlive != true
                     ), out)
                 }
                 hitSomething = true
@@ -247,7 +249,8 @@ private fun WorldSimulation.stepFreeProjectile(proj: MapProjectile, mapId: Int, 
                 for (target in players.values.toList()) {
                     if (target.id == proj.sourceEntityId || target.id in hitIds || !target.isAlive(game.lifeVitalId) || target.position.mapId != mapId || !canAttackPlayer(attacker, target)) continue
                     if (segmentDistance2(proj.px, proj.py, nx, ny, target.position.pixelX + ts / 2f, target.position.pixelY + ts / 2f) > reach2) continue
-                    applyPvpDamage(attacker, target, projectileDamageOn(target, proj.damage), isCrit = false, out = out)
+                    val dealt = landedShotDamage(attacker, proj, target.effectiveAttributes(game, items))
+                    applyPvpDamage(attacker, target, projectileDamageOn(target, dealt), isCrit = proj.crit, out = out)
                     hitSomething = true
                     hitIds = hitIds + target.id
                     if (!proj.pierce) break

@@ -179,7 +179,7 @@ private fun WorldSimulation.startMatch(def: ArenaDefinition, size: Int, a: List<
             players[p.id] = moved
             out.add(WorldSimulationEvent.PlayerMoved(moved, p.position.mapId, id))
             out.add(WorldSimulationEvent.CharacterUpdated(moved))
-            out.add(tellPlayer(moved, "Arena match found: ${size}v$size. The fight starts in ${def.countdownTicks / 20} seconds.", "INFO"))
+            out.add(tellPlayer(moved, "Arena match found: ${size}v$size. The fight starts in ${def.countdownTicks / game.definition.tickRateHz} seconds.", "INFO"))
         }
     }
     place(a, def.teamASpawns, Direction.RIGHT)

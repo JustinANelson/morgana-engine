@@ -1,5 +1,6 @@
 package com.morgana.domain.entity
 
+import com.morgana.domain.content.SkillHit
 import com.morgana.domain.access.AccessLevel
 import com.morgana.domain.access.PermissionFlag
 import com.morgana.domain.event.PlayerQuestState
@@ -499,7 +500,9 @@ data class MapProjectile(
     /** Maximum homing turn rate in radians per tick (clamped `0f..0.7854f`). */
     val homingTurnRad: Float = 0f,
     /** Optional collision radius override in pixels (`0f` uses default tuning radius). */
-    val hitRadiusPx: Float = 0f
+    val hitRadiusPx: Float = 0f,
+    /** The skill hit this shot carries when its damage is worked out on landing (`combat.projectilesUseTargetDefence`); null uses [damage]. */
+    val hit: SkillHit? = null
 ) {
     /**
      * Omits default-valued motion fields so golden replay state hashes produced before
@@ -538,6 +541,7 @@ data class MapProjectile(
         if (homingTargetId.isNotEmpty()) append(", homingTargetId=").append(homingTargetId)
         if (homingTurnRad != 0f) append(", homingTurnRad=").append(homingTurnRad)
         if (hitRadiusPx != 0f) append(", hitRadiusPx=").append(hitRadiusPx)
+        if (hit != null) append(", hit=").append(hit)
         append(')')
     }
 }

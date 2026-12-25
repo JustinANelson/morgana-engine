@@ -1,0 +1,135 @@
+package com.morgana.domain
+
+import com.morgana.domain.combat.ActionCombatModule
+import com.morgana.domain.content.ActionSkillDefinition
+import com.morgana.domain.content.BossEncounter
+import com.morgana.domain.content.BossPhase
+import com.morgana.domain.content.ComboEntry
+import com.morgana.domain.content.HitboxShape
+import com.morgana.domain.content.NpcBehavior
+import com.morgana.domain.content.NpcDefinition
+import com.morgana.domain.content.SkillDamageKind
+import com.morgana.domain.content.SkillHit
+import com.morgana.domain.content.SkillHitbox
+import com.morgana.domain.content.SkillProjectile
+import com.morgana.domain.content.WeaponSetDefinition
+import com.morgana.domain.entity.CharacterState
+import com.morgana.domain.entity.NpcScale
+import com.morgana.domain.game.CompiledGame
+import com.morgana.domain.game.MorganaClassic
+import com.morgana.domain.map.MapDefinition
+import com.morgana.domain.map.MapMoral
+import com.morgana.domain.map.MapNpcSpawnSlot
+import com.morgana.domain.script.ScriptEffect
+import com.morgana.domain.sim.ModuleFlags
+import com.morgana.domain.sim.SeededRandomSource
+import com.morgana.domain.sim.WorldSimulation
+import com.morgana.domain.sim.WorldSimulationEvent
+import com.morgana.domain.sim.spawnBulletPattern
+import com.morgana.domain.spatial.Direction
+import com.morgana.domain.spatial.WorldPosition
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/** `combat.projectilesUseTargetDefence` (a shot meets the target's own defence) and bullet patterns that scale with the monster firing them. */
+class ShotDefenceTest {
+    private val shot = ActionSkillDefinition(
+        id = 7, name = "Shot", startupTicks = 1, activeTicks = 2, recoveryTicks = 2,
+        hitboxes = listOf(
+            SkillHitbox(
+                1, 1, HitboxShape.CIRCLE, radiusPixels = 8, hit = SkillHit(damageKind = SkillDamageKind.RANGED, damagePercent = 100),
+                projectile = SkillProjectile(speedPixelsPerTick = 10, rangePixels = 320, freeAngle = true)
+            )
+        )
+    )
+
+    private fun world(onLanding: Boolean, crit: String = "0", npcDefence: Int = 10, moral: MapMoral = MapMoral.SAFE_ZONE, npc: Boolean = true): WorldSimulation {
+        val base = MorganaClassic.definition
+        val definition = base.copy(
+            combat = base.combat.copy(ranged = "crit ? 200 - d.def : 100 - d.def", critChanceBp = crit, projectilesUseTargetDefence = onLanding)
+        )
+        val sim = WorldSimulation(SeededRandomSource(5L), game = CompiledGame.compile(definition))
+        sim.modules = ModuleFlags.ALL_ENABLED
+        sim.combat = ActionCombatModule()
+        sim.npcs[9] = NpcDefinition(
+            id = 9, name = "Dummy", behavior = NpcBehavior.PASSIVE, level = 1, attributes = mapOf("def" to npcDefence),
+            vitals = mapOf("hp" to 100_000), attackDamage = 0, aggroRangeTiles = 0
+        )
+        sim.actionSkills[7] = shot
+        sim.weaponSets[1] = WeaponSetDefinition(id = 1, name = "Set", skillIds = listOf(7), entries = listOf(ComboEntry("RMB", 7)))
+        sim.registerMap(
+            MapDefinition(
+                id = 1, name = "Range", width = 24, height = 16, moral = moral,
+                npcSpawns = if (npc) listOf(MapNpcSpawnSlot(0, 9, 8, 5)) else emptyList()
+            )
+        )
+        sim.hero("ann", 4)
+        return sim
+    }
+
+    private fun WorldSimulation.hero(id: String, x: Int, defence: Int = 10) = spawnOrUpdatePlayer(
+        CharacterState(
+            id = id, accountId = "a-$id", name = id, level = 10, attributes = mapOf("str" to 10, "def" to defence, "agi" to 10, "vit" to 200),
+            position = WorldPosition.fromTile(1, x, 5, Direction.RIGHT)
+        ).recalculateVitals(game, items, refill = true)
+    )
+
+    private fun WorldSimulation.fire(): List<WorldSimulationEvent> {
+        handleAction("ann", "input", mapOf("token" to "RMB", "aimX" to "272", "aimY" to "176"))
+        return (1..30).flatMap { stepTick() }
+    }
+
+    private fun WorldSimulation.npcDamage(): Int { fire(); return 100_000 - mapNpcs.getValue(1).single().vitals.getValue("hp").cur }
+
+    @Test
+    fun `a shot meets the monster's own defence when the game asks for it`() {
+        val soft = world(onLanding = true, npcDefence = 0).npcDamage()
+        val hard = world(onLanding = true, npcDefence = 60).npcDamage()
+        assertTrue(soft > hard * 2, "100 against 40 before class bonuses, got $soft and $hard")
+    }
+
+    @Test
+    fun `by default a shot's damage is fixed when fired`() {
+        assertEquals(world(onLanding = false, npcDefence = 0).npcDamage(), world(onLanding = false, npcDefence = 60).npcDamage())
+    }
+
+    @Test
+    fun `a critical shot keeps its critical damage on landing`() {
+        val plain = world(onLanding = true, crit = "0", npcDefence = 0).npcDamage()
+        val crit = world(onLanding = true, crit = "10000", npcDefence = 0).npcDamage()
+        assertEquals(plain * 2, crit)
+    }
+
+    @Test
+    fun `a shot meets another player's defence and shows a critical hit`() {
+        fun damageOn(defence: Int): Pair<Int, List<WorldSimulationEvent>> {
+            val sim = world(onLanding = true, crit = "10000", moral = MapMoral.ARENA, npc = false)
+            sim.hero("bob", 8, defence)
+            val full = sim.players.getValue("bob").vitals.getValue("hp").cur
+            val events = sim.fire()
+            return full - sim.players.getValue("bob").vitals.getValue("hp").cur to events
+        }
+        val (soft, events) = damageOn(0)
+        val (hard, _) = damageOn(60)
+        assertTrue(soft > hard && hard > 0, "got $soft and $hard")
+        assertTrue(events.filterIsInstance<WorldSimulationEvent.FloatingTextEmitted>().any { it.category == "CRIT_DAMAGE" })
+    }
+
+    @Test
+    fun `a pattern scales with the monster firing it only when asked`() {
+        val sim = world(onLanding = false)
+        sim.npcs[9] = sim.npcs.getValue(9).copy(encounter = BossEncounter(phases = listOf(BossPhase(attackPercent = 200))))
+        val list = sim.mapNpcs.getValue(1)
+        list[0] = list[0].copy(scale = NpcScale(attackPercent = 150))
+        fun damage(source: String, scaled: Boolean): Int {
+            sim.mapProjectiles.clear()
+            sim.spawnBulletPattern(ScriptEffect.SpawnBulletPattern(mapId = 1, sourceEntityId = source, tileX = 8, tileY = 5, count = 1, damage = 10, scaleWithSource = scaled), mutableListOf())
+            return sim.mapProjectiles.getValue(1).single().damage
+        }
+        val boss = list[0].instanceId
+        assertEquals(10, damage(boss, scaled = false))
+        assertEquals(30, damage(boss, scaled = true), "tier scaling 150% times the phase's 200%")
+        assertEquals(10, damage("nobody", scaled = true), "an unknown source changes nothing")
+    }
+}

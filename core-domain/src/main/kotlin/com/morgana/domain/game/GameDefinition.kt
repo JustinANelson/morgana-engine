@@ -460,6 +460,11 @@ data class CombatDefinition(
     val levelOffsetXpScaling: Boolean = false,
     /** When true, monsters 4+ levels above the player deal amplified damage (up to 300%) and take reduced damage (down to 15%). */
     val levelGapDamageScaling: Boolean = false,
+    /**
+     * When true, an action-combat shot's damage is worked out against whoever it hits (their attributes in the formula's `d.`), as a
+     * melee skill's is. When false it is fixed when fired, against a target with every attribute at its base.
+     */
+    val projectilesUseTargetDefence: Boolean = false,
     /** Optional spawn-time monster variants (e.g. Feral/aggro, Elite, Swift, Golden) rolled for non-boss monsters. */
     val enemyVariants: List<EnemyVariantDefinition> = emptyList(),
     /** Optional PK points, Red/Black name thresholds, equipped-gear drop risk, decay, and PK Jail rules. */

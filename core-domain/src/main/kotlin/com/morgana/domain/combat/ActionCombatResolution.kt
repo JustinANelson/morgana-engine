@@ -135,12 +135,20 @@ internal fun ActionCombatModule.weaponDamage(sim: WorldSimulation, player: Chara
 internal fun ActionCombatModule.damageOf(sim: WorldSimulation, player: CharacterState, npc: MapNpcInstance?, hit: SkillHit, skillId: Int = 0): Pair<Int, Boolean> {
     if (hit.damagePercent <= 0) return 0 to false
     val attrs = player.effectiveAttributes(sim.game, sim.items)
-    val defender = defenderAttributes(sim, npc)
     val eqPassives = com.morgana.domain.game.EquipmentPassiveBonuses.resolve(player, sim.game.definition, sim.items)
     // Each skill has its own chance: the agility-based one scaled by the skill, plus its flat bonus, plus gear and build.
     val critBp = (sim.game.critChanceBp(attrs).toInt() * hit.critScalePercent / 100 + player.equipment.totalCritBonusBp(sim.items, sim.game.definition.gearRules) +
         com.morgana.domain.game.BuildBonuses.critChanceBpBonus(player, sim.game.definition) + eqPassives.critChanceBpBonus + hit.critBonusBp).coerceIn(0, 10_000)
     val crit = sim.rng.rollBasisPoints(critBp)
+    return skillHitDamage(sim, player, defenderAttributes(sim, npc), hit, skillId, crit) to crit
+}
+
+/** What [hit] does to a target with [defender]'s attributes, once its critical roll is known. */
+internal fun ActionCombatModule.skillHitDamage(
+    sim: WorldSimulation, player: CharacterState, defender: Map<String, Int>, hit: SkillHit, skillId: Int, crit: Boolean
+): Int {
+    if (hit.damagePercent <= 0) return 0
+    val attrs = player.effectiveAttributes(sim.game, sim.items)
     val weapon = weaponDamage(sim, player)
     val raw = when (hit.damageKind) {
         SkillDamageKind.MELEE -> sim.game.meleeDamage(attrs, defender, weapon, 0L, crit)
@@ -150,8 +158,18 @@ internal fun ActionCombatModule.damageOf(sim: WorldSimulation, player: Character
     val weaponType = player.equipment.getActive(EquipmentSlot.WEAPON, sim.game.definition.gearRules)?.let { sim.items[it.itemId]?.weaponType }.orEmpty()
     val profMult = sim.weaponProficiencyDamageMultiplierPercent(player, weaponType)
     val skillMult = sim.skillMasteryDamageMultiplierPercent(player, skillId)
-    return (raw * hit.damagePercent / 100L * profMult / 100L * skillMult / 100L).toInt().coerceAtLeast(1) to crit
+    return (raw * hit.damagePercent / 100L * profMult / 100L * skillMult / 100L).toInt().coerceAtLeast(1)
 }
+
+/** The damage [proj] does to a target with [defender]'s attributes: worked out now if the shot carries its hit, else fixed when it was fired. */
+internal fun WorldSimulation.landedShotDamage(attacker: CharacterState, proj: MapProjectile, defender: Map<String, Int>): Int {
+    val hit = proj.hit ?: return proj.damage
+    return (combat as? ActionCombatModule)?.skillHitDamage(this, attacker, defender, hit, proj.actionSkillId, proj.crit)?.coerceAtLeast(1) ?: proj.damage
+}
+
+/** [landedShotDamage] on a monster. */
+internal fun WorldSimulation.landedShotDamage(attacker: CharacterState, proj: MapProjectile, npc: MapNpcInstance): Int =
+    (combat as? ActionCombatModule)?.let { landedShotDamage(attacker, proj, it.defenderAttributes(this, npc)) } ?: proj.damage
 
 internal fun ActionCombatModule.defenderAttributes(sim: WorldSimulation, npc: MapNpcInstance?): Map<String, Int> {
     val def = npc?.let { sim.npcs[it.npcId] }
@@ -366,7 +384,8 @@ internal fun ActionCombatModule.spawnProjectile(sim: WorldSimulation, player: Ch
             nextStepTick = sim.currentTick + 1L, pierce = p.pierce,
             free = true, px = startX.toFloat(), py = startY.toFloat(),
             vx = (dirX * speed).toFloat(), vy = (dirY * speed).toFloat(), remainingPixels = p.rangePixels.toFloat(), crit = projectileCrit,
-            actionSkillId = st.skillId
+            actionSkillId = st.skillId,
+            hit = hb.hit.takeIf { sim.game.definition.combat.projectilesUseTargetDefence && it.damagePercent > 0 }
         )
         val freeList = sim.mapProjectiles.getOrPut(player.position.mapId) { mutableListOf() }
         freeList.add(free)
