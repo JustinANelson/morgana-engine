@@ -9,6 +9,13 @@ EMSCRIPTEN_KEEPALIVE void morgana_set_touch_move(float dx, float dy) {
     gApp->touchDy = std::clamp(dy, -1.0f, 1.0f);
 }
 
+EMSCRIPTEN_KEEPALIVE void morgana_set_touch_aim(float dx, float dy, int active) {
+    if (!gApp) return;
+    gApp->touchAimDx = std::clamp(dx, -1.0f, 1.0f);
+    gApp->touchAimDy = std::clamp(dy, -1.0f, 1.0f);
+    gApp->touchAimActive = (active != 0);
+}
+
 EMSCRIPTEN_KEEPALIVE void morgana_set_touch_cam(float dxPx, float dyPx, int active) {
     if (!gApp) return;
     if (active != 0) {

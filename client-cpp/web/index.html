@@ -1587,6 +1587,18 @@
       if (isLocalHost && location.protocol !== 'https:' && !servers.some((s) => s.local)) {
         servers.push({ name: 'This computer (port 7002)', host: 'localhost:7002', tls: false, local: true });
       }
+      const isHostedStatic = location.protocol === 'file:' || /\.(itch\.zone|hwcdn\.net|github\.io)$/i.test(location.hostname);
+      let currentPageIdx = -1;
+      if ((location.protocol === 'http:' || location.protocol === 'https:') && !isHostedStatic) {
+        const pagePort = location.port || (location.protocol === 'https:' ? '443' : '80');
+        const pageHost = `${location.hostname}:${pagePort}`;
+        const pageTls = location.protocol === 'https:';
+        currentPageIdx = servers.findIndex((s) => s.host.toLowerCase() === pageHost.toLowerCase());
+        if (currentPageIdx < 0) {
+          servers.unshift({ name: `This server (${location.host})`, host: pageHost, tls: pageTls, currentPage: true });
+          currentPageIdx = 0;
+        }
+      }
       serverPick.replaceChildren();
       servers.forEach((s, i) => {
         const o = document.createElement('option');
@@ -1615,9 +1627,13 @@
         }
         return;
       }
-      const saved = localStorage.getItem('morgana_server');
-      const i = servers.findIndex((s) => s.name === saved);
-      serverPick.value = (saved === OTHER || servers.length === 0) ? OTHER : String(Math.max(0, i));
+      if (currentPageIdx >= 0) {
+        serverPick.value = String(currentPageIdx);
+      } else {
+        const saved = localStorage.getItem('morgana_server');
+        const i = servers.findIndex((s) => s.name === saved);
+        serverPick.value = (saved === OTHER || servers.length === 0) ? OTHER : String(Math.max(0, i));
+      }
       chooseServer(serverPick.value, false);
       if (params.get('tls') === '1') { tlsInput.checked = true; probeServer(); }
       if (params.get('tls') === '0') { tlsInput.checked = false; probeServer(); }
@@ -2075,6 +2091,24 @@
     const camJoyEngageDist = 10;
 
     function updateCamJoystick(clientX, clientY) {
+      if (gameUi.twinStickAim) {
+        let dx = clientX - camJoyOriginX;
+        let dy = clientY - camJoyOriginY;
+        const dist = Math.hypot(dx, dy);
+        if (dist > joyMaxRadius) {
+          dx = (dx / dist) * joyMaxRadius;
+          dy = (dy / dist) * joyMaxRadius;
+        }
+        camJoyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        let nx = dx / joyMaxRadius;
+        let ny = dy / joyMaxRadius;
+        if (Math.hypot(nx, ny) < 0.18) {
+          nx = 0;
+          ny = 0;
+        }
+        wasmMod?._morgana_set_touch_aim?.(nx, ny, 1);
+        return;
+      }
       if (!camJoyEngaged) {
         if (Math.hypot(clientX - camJoyOriginX, clientY - camJoyOriginY) < camJoyEngageDist) return;
         camJoyEngaged = true;
@@ -2098,6 +2132,7 @@
       camJoyZone.style.opacity = '0';
       camJoyKnob.style.transform = 'translate(0px, 0px)';
       wasmMod?._morgana_set_touch_cam?.(0, 0, 0);
+      wasmMod?._morgana_set_touch_aim?.(0, 0, 0);
     }
 
     camJoyArea.addEventListener('pointerdown', (e) => {
@@ -2108,7 +2143,13 @@
       camJoyEngaged = false;
       camJoyOriginX = camLastX = e.clientX;
       camJoyOriginY = camLastY = e.clientY;
+      if (gameUi.twinStickAim) {
+        camJoyZone.style.left = `${e.clientX - 64}px`;
+        camJoyZone.style.top = `${e.clientY - 64}px`;
+        camJoyZone.style.opacity = '1';
+      }
       camJoyArea.setPointerCapture?.(e.pointerId);
+      if (gameUi.twinStickAim) updateCamJoystick(e.clientX, e.clientY);
     });
     camJoyArea.addEventListener('pointermove', (e) => {
       if (e.pointerId !== camJoyPointerId) return;

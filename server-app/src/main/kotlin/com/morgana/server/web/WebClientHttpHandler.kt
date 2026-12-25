@@ -120,7 +120,14 @@ class WebClientHttpHandler(root: Path?, private val wiki: (() -> Map<String, Byt
          * repository's release build, else its development build. Null when none is built.
          */
         fun findBuilt(workingDir: Path = Path.of("")): Path? =
-            listOf("web", "client-web/build/dist/js/release/webapp", "client-web/build/dist/js/webapp", "../client-web/build/dist/js/release/webapp")
+            listOf(
+                "web",
+                "client-cpp/dist/itch",
+                "../client-cpp/dist/itch",
+                "client-web/build/dist/js/release/webapp",
+                "client-web/build/dist/js/webapp",
+                "../client-web/build/dist/js/release/webapp"
+            )
                 .map { workingDir.resolve(it) }
                 .firstOrNull { Files.isRegularFile(it.resolve("index.html")) }
     }

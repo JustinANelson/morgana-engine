@@ -65,6 +65,9 @@ struct AppContext {
     int predZ = 0;
     float touchDx = 0.0f;
     float touchDy = 0.0f;
+    float touchAimDx = 0.0f;
+    float touchAimDy = 0.0f;
+    bool touchAimActive = false;
     bool touchCamActive = false;
     std::deque<protocol::MoveInputPacket> unackedMoves;
     protocol::Direction localDir = protocol::Direction::DOWN;

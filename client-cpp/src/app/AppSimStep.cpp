@@ -211,6 +211,23 @@ void AppContext::tickSimStep(TickFrame& tf) {
                     triggerAttack(nowMs);
                 }
             }
+            if (!hasAutoYawAimStick && touchAimActive && std::hypot(touchAimDx, touchAimDy) > 0.15f &&
+                !modalOpen && !chatOpen && !worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value()) {
+                const float ts = static_cast<float>(std::max(1, map.tileSize));
+                const auto aimDir = core::rotateStickByCameraYaw(touchAimDx, touchAimDy, cameraTilt != 0 ? cameraYawRad : 0.0f);
+                const float aimWx = (localTileX + 0.5f) * ts + aimDir.x * ts * 3.0f;
+                const float aimWy = (localTileY + 0.5f) * ts + aimDir.y * ts * 3.0f;
+                rightStickAimActive = true;
+                rightStickAimWx = aimWx;
+                rightStickAimWy = aimWy;
+                hasAutoYawAimStick = true;
+                autoYawAimStickX = touchAimDx;
+                autoYawAimStickY = touchAimDy;
+                faceToward(localTileX + aimDir.x, localTileY + aimDir.y);
+                if (game.ui.twinStickAim && nowMs >= attackUntilMs) {
+                    triggerAttack(nowMs, &aimWx, &aimWy);
+                }
+            }
             worldState.actionPrediction.prune(nowMs);
 
             const bool ctrlAttackHeld = (keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL]);

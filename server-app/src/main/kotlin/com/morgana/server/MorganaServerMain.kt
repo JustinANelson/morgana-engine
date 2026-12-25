@@ -143,7 +143,7 @@ fun main(args: Array<String>) {
     if (opts.web && (webClientDir == null || !java.nio.file.Files.isRegularFile(webClientDir.resolve("index.html")))) {
         System.err.println(
             if (opts.webDir != null) "--web: no index.html in ${opts.webDir}"
-            else "--web: no built browser client found (web/ in the SDK, or build one with gradlew :client-web:gdx_teavm_web_js_release_build)"
+            else "--web: no built browser client found (web/ in the SDK, or build client-cpp/dist/itch with client-cpp/scripts/build-itch.ps1)"
         )
         kotlin.system.exitProcess(2)
     }
