@@ -274,6 +274,7 @@ int main() {
     testTallGrass();
     testShallowWater();
     testLocalWorldCatalog();
+    testRetainedCanvas();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

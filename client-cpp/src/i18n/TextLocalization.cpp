@@ -47,6 +47,7 @@ void localizeServerPacket(protocol::ServerPacket& packet, Localizer& loc) {
             for (auto& t : p.window.tabs) server(t.label, loc);
             for (auto& br : p.window.bars) { server(br.label, loc); server(br.text, loc); }
             for (auto& c : p.window.cards) { server(c.title, loc); server(c.subtitle, loc); server(c.badge, loc); }
+            for (auto& n : p.window.canvasNodes) { server(n.text, loc); server(n.subtitle, loc); server(n.badge, loc); }
             for (auto& l : p.window.lines) server(l, loc);
             for (auto& r : p.window.rows) { server(r.label, loc); content(r.value, loc); server(r.badge, loc); }
             for (auto& b : p.window.buttons) server(b.label, loc);

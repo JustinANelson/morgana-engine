@@ -449,16 +449,37 @@ internal fun MorganaWorldCoordinator.handleAuthenticatedPacket(session: ClientSe
         }
         is ClientPacket.PluginAction -> {
             val me = simulation.players[charId] ?: return
-            // Only buttons of a window this server opened for this player, and only enabled ones.
+            // Only buttons/actions of a window this server opened for this player, and only enabled ones.
             val window = pluginWindows[charId]?.get(packet.windowId)
+            val matchesDropAction = window != null && packet.buttonId.isNotEmpty() &&
+                window.canvasNodes.any { it.enabled && it.dropTarget && it.dropAction == packet.buttonId }
+            val matchesCanvasAction = window != null && packet.buttonId.isNotEmpty() &&
+                window.canvasNodes.any { it.enabled && it.action == packet.buttonId }
             val pressable = window != null && packet.buttonId.isNotEmpty() &&
                 (window.buttons.any { it.id == packet.buttonId && it.enabled } ||
                     window.rows.any { it.action == packet.buttonId } ||
                     window.tabs.any { it.id == packet.buttonId } ||
-                    window.cards.any { it.enabled && it.action == packet.buttonId })
+                    window.cards.any { it.enabled && it.action == packet.buttonId } ||
+                    matchesCanvasAction ||
+                    matchesDropAction)
             if (window != null && pressable) {
                 // Keep only the window's own inputs, each cut to its limit.
-                val values = window.inputs.mapNotNull { input -> packet.values[input.id]?.let { input.id to it.take(input.maxLength) } }.toMap()
+                val values = window.inputs.mapNotNull { input -> packet.values[input.id]?.let { input.id to it.take(input.maxLength) } }.toMap().toMutableMap()
+                if (matchesDropAction) {
+                    val dragId = packet.values["drag_id"] ?: return
+                    val dropId = packet.values["drop_id"] ?: return
+                    val dragged = window.canvasNodes.firstOrNull { it.id == dragId && it.enabled && it.draggable } ?: return
+                    val target = window.canvasNodes.firstOrNull { it.id == dropId && it.enabled && it.dropTarget && it.dropAction == packet.buttonId } ?: return
+                    if (target.acceptGroup.isNotEmpty() && target.acceptGroup != dragged.dragGroup) return
+                    values["drag_id"] = dragged.id
+                    values["drop_id"] = target.id
+                    values["drag_group"] = dragged.dragGroup
+                } else if (matchesCanvasAction) {
+                    val nodeId = packet.values["node_id"]
+                    if (nodeId != null && window.canvasNodes.any { it.id == nodeId && it.enabled && it.action == packet.buttonId }) {
+                        values["node_id"] = nodeId
+                    }
+                }
                 val scriptHook = scriptWindowHooks[charId]?.get(packet.windowId)
                 if (scriptHook != null) {
                     dispatchEvents(runInput(SimInput.ScriptWindowAction(charId, scriptHook, packet.windowId.removePrefix(SCRIPT_WINDOW_PREFIX), packet.buttonId, values)))
@@ -505,7 +526,23 @@ internal fun MorganaWorldCoordinator.openScriptWindow(characterId: String, windo
                 it.barValue, it.barMax, it.barColor, it.color, it.action, it.selected, it.enabled
             )
         },
-        cardColumns = window.cardColumns
+        cardColumns = window.cardColumns,
+        canvasNodes = window.canvasNodes.map {
+            com.morgana.protocol.PluginWindowCanvasNode(
+                id = it.id, kind = it.kind, x = it.x, y = it.y, w = it.w, h = it.h,
+                zIndex = it.zIndex, alpha = it.alpha, rotationDeg = it.rotationDeg,
+                text = it.text, subtitle = it.subtitle, color = it.color, bgColor = it.bgColor,
+                picture = it.picture, iconId = it.iconId, spriteId = it.spriteId,
+                barValue = it.barValue, barMax = it.barMax, badge = it.badge, badgeColor = it.badgeColor,
+                action = it.action, draggable = it.draggable, dragGroup = it.dragGroup,
+                dropTarget = it.dropTarget, acceptGroup = it.acceptGroup, dropAction = it.dropAction,
+                tweenMs = it.tweenMs, easing = it.easing, hoverScale = it.hoverScale,
+                enabled = it.enabled, selected = it.selected
+            )
+        },
+        canvasWidth = window.canvasWidth,
+        canvasHeight = window.canvasHeight,
+        backdrop = window.backdrop
     )
     val problem = dto.problem()
     if (problem != null) {

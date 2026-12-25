@@ -33,6 +33,7 @@
 #include "ui/CustomHud.hpp"
 #include "ui/GateWindowText.hpp"
 #include "ui/PluginWindowLayout.hpp"
+#include "ui/RetainedCanvas.hpp"
 #include "ui/TipText.hpp"
 #include "ui/TouchControlsLayout.hpp"
 #include "ui/UiTelemetry.hpp"

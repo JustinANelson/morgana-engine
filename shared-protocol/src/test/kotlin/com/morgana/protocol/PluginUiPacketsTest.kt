@@ -86,4 +86,59 @@ class PluginUiPacketsTest {
         assertNotNull(rich.copy(bars = listOf(PluginWindowBar("HP", 1, -1))).problem())
         assertNotNull(rich.copy(bars = listOf(PluginWindowBar("HP", 1, 10, color = "nothex"))).problem())
     }
+
+    @Test
+    fun `retained canvas fields round-trip and are validated`() {
+        val node = PluginWindowCanvasNode(
+            id = "card_1",
+            kind = "card",
+            x = 120f,
+            y = 420f,
+            w = 140f,
+            h = 180f,
+            zIndex = 2,
+            alpha = 0.9f,
+            rotationDeg = -5f,
+            text = "Fireball",
+            subtitle = "Deal 8",
+            color = "#ef4444",
+            bgColor = "#1e293b",
+            picture = "pictures/fire.png",
+            draggable = true,
+            dragGroup = "spell",
+            tweenMs = 250,
+            easing = "ease_in_out",
+            hoverScale = 1.15f
+        )
+        val zone = PluginWindowCanvasNode(
+            id = "enemy_slot",
+            kind = "drop_zone",
+            x = 400f,
+            y = 120f,
+            w = 180f,
+            h = 200f,
+            dropTarget = true,
+            acceptGroup = "spell",
+            dropAction = "play_card"
+        )
+        val canvasWin = window.copy(
+            layout = "fullscreen",
+            backdrop = "transparent",
+            canvasWidth = 1280,
+            canvasHeight = 720,
+            canvasNodes = listOf(node, zone)
+        )
+        assertNull(canvasWin.problem())
+        val pkt: ServerPacket = ServerPacket.PluginWindow(canvasWin)
+        assertEquals(pkt, PacketCodec.decodeServerJson(PacketCodec.encodeServerJson(pkt)))
+        assertEquals(pkt, PacketCodec.decodeServerCbor(PacketCodec.encodeServerCbor(pkt)))
+
+        assertNotNull(canvasWin.copy(backdrop = "blur").problem())
+        assertNotNull(canvasWin.copy(canvasWidth = 50).problem())
+        assertNotNull(canvasWin.copy(canvasNodes = listOf(node.copy(kind = "unknown"))).problem())
+        assertNotNull(canvasWin.copy(canvasNodes = listOf(node.copy(picture = "../escape.png"))).problem())
+        assertNotNull(canvasWin.copy(canvasNodes = listOf(node.copy(easing = "spring"))).problem())
+        assertNotNull(canvasWin.copy(canvasNodes = listOf(node.copy(alpha = 1.5f))).problem())
+        assertTrue(canvasWin.copy(canvasNodes = listOf(node, node)).problem()!!.contains("unique"))
+    }
 }

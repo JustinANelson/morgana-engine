@@ -148,6 +148,7 @@ struct AppContext {
     int marketScrollOffset = 0;
     int selectedGuildBankSlot = -1;
     int activePluginInputIdx = 0;
+    ui::RetainedCanvasState retainedCanvas;
     float pluginScroll = 0.0f;              // how far the plugin window's text area is scrolled
     std::uint64_t pluginWindowSeen = 0;     // the WorldState::pluginWindowSerial the scroll belongs to
     std::string pluginViewKey;              // id + title of that window: a refresh of the same view keeps the scroll
@@ -747,6 +748,8 @@ struct AppContext {
     void tickRenderModalsB(TickFrame& tf);
     void tickRenderTradeStall(TickFrame& tf);
     void tickRenderPluginGate(TickFrame& tf); void tickRenderPluginRich(TickFrame& tf);
+    void renderPluginCanvas(TickFrame& tf);
+    bool handlePluginCanvasPointer(TickFrame& tf, int phase, float mx, float my);
     void tickRenderBars(TickFrame& tf);
     void tickRenderTouchUi(TickFrame& tf);
     void tickRenderOverlays(TickFrame& tf);

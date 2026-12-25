@@ -440,6 +440,40 @@ struct PluginWindowButton {
     int iconId = 0;
 };
 
+struct PluginWindowCanvasNode {
+    std::string id;
+    std::string kind = "panel";
+    float x = 0.0f;
+    float y = 0.0f;
+    float w = 120.0f;
+    float h = 80.0f;
+    int zIndex = 0;
+    float alpha = 1.0f;
+    float rotationDeg = 0.0f;
+    std::string text;
+    std::string subtitle;
+    std::string color;
+    std::string bgColor;
+    std::string picture;
+    int iconId = 0;
+    int spriteId = 0;
+    int barValue = -1;
+    int barMax = 0;
+    std::string badge;
+    std::string badgeColor;
+    std::string action;
+    bool draggable = false;
+    std::string dragGroup;
+    bool dropTarget = false;
+    std::string acceptGroup;
+    std::string dropAction;
+    int tweenMs = 0;
+    std::string easing = "ease_out";
+    float hoverScale = 1.0f;
+    bool enabled = true;
+    bool selected = false;
+};
+
 struct PluginWindowDto {
     std::string id;
     std::string title;
@@ -453,6 +487,10 @@ struct PluginWindowDto {
     std::vector<PluginWindowBar> bars;
     std::vector<PluginWindowCard> cards;
     int cardColumns = 0;
+    std::vector<PluginWindowCanvasNode> canvasNodes;
+    int canvasWidth = 1000;
+    int canvasHeight = 600;
+    std::string backdrop = "window";
 };
 
 // The server may send binary CBOR frames (the same tree as the JSON, "cbor_frames") to a client that asks for them. Asked for

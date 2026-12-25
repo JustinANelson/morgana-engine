@@ -90,3 +90,4 @@ void testAudioCuesAndEditorCommands();
 void testTallGrass();
 void testShallowWater();
 void testLocalWorldCatalog();
+void testRetainedCanvas();

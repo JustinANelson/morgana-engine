@@ -495,7 +495,11 @@ object LuakSandbox {
                             selected = bool(it, "selected", false), enabled = bool(it, "enabled", true)
                         )
                     },
-                    cardColumns = int(t, "card_columns", "cardColumns")
+                    cardColumns = int(t, "card_columns", "cardColumns"),
+                    canvasNodes = LuakSandboxWindowParser.parseCanvasNodes(t),
+                    canvasWidth = LuakSandboxWindowParser.canvasWidth(t),
+                    canvasHeight = LuakSandboxWindowParser.canvasHeight(t),
+                    backdrop = LuakSandboxWindowParser.backdrop(t)
                 )
                 effectsOut.add(ScriptEffect.OpenWindow(playerId, window))
                 return LuaValue.NIL

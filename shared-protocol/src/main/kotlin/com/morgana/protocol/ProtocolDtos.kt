@@ -267,7 +267,14 @@ data class PluginWindowDto(
     val bars: List<PluginWindowBar> = emptyList(),
     val cards: List<PluginWindowCard> = emptyList(),
     /** Grid columns for [cards]; 0 lets the client choose responsively. */
-    val cardColumns: Int = 0
+    val cardColumns: Int = 0,
+    /** Retained 2D canvas nodes with optional tweens, hover scaling, and drag-and-drop. */
+    val canvasNodes: List<PluginWindowCanvasNode> = emptyList(),
+    /** Virtual canvas dimensions for aspect-preserving fit. */
+    val canvasWidth: Int = 1000,
+    val canvasHeight: Int = 600,
+    /** `window` (draws modal frame) or `transparent` (direct overlay for VN/card stages). */
+    val backdrop: String = "window"
 ) {
     companion object {
         const val MAX_ID = 64
@@ -286,9 +293,20 @@ data class PluginWindowDto(
         const val MAX_SUBTITLE = 60
         const val MAX_BADGE = 16
         const val MAX_CARD_COLUMNS = 6
+        const val MAX_CANVAS_NODES = 64
+        const val MIN_CANVAS_DIM = 100
+        const val MAX_CANVAS_DIM = 4096
+        const val MAX_TWEEN_MS = 5000
+        const val MAX_PICTURE_PATH = 120
         val LAYOUTS: Set<String> = setOf("modal", "wide", "fullscreen")
+        val BACKDROPS: Set<String> = setOf("window", "transparent")
+        val CANVAS_KINDS: Set<String> = setOf("panel", "rect", "text", "picture", "icon", "sprite", "card", "bar", "drop_zone")
+        val EASINGS: Set<String> = setOf("linear", "ease_out", "ease_in_out")
         private val COLOR_RE = Regex("#[0-9a-fA-F]{6}")
+        private val PICTURE_PATH_RE = Regex("[a-zA-Z0-9_./-]+")
         fun validColor(raw: String): Boolean = raw.isEmpty() || COLOR_RE.matches(raw)
+        fun validPicture(raw: String): Boolean =
+            raw.isEmpty() || (raw.length <= MAX_PICTURE_PATH && !raw.startsWith("/") && ".." !in raw && '\\' !in raw && PICTURE_PATH_RE.matches(raw))
     }
 
     /** A plain-language reason this window is too big or malformed, or null when it is acceptable. */
@@ -318,9 +336,58 @@ data class PluginWindowDto(
                 !validColor(it.badgeColor) || !validColor(it.barColor) || !validColor(it.color)
         } -> "at most $MAX_CARDS cards with valid fields and #rrggbb colours"
         cards.map { it.id }.toSet().size != cards.size -> "card ids must be unique"
+        canvasWidth !in MIN_CANVAS_DIM..MAX_CANVAS_DIM || canvasHeight !in MIN_CANVAS_DIM..MAX_CANVAS_DIM -> "canvas dimensions must be $MIN_CANVAS_DIM-$MAX_CANVAS_DIM"
+        backdrop !in BACKDROPS -> "backdrop must be one of window, transparent"
+        canvasNodes.size > MAX_CANVAS_NODES || canvasNodes.any {
+            it.id.isEmpty() || it.id.length > MAX_ID || it.kind !in CANVAS_KINDS || it.easing !in EASINGS ||
+                !it.x.isFinite() || !it.y.isFinite() || !it.w.isFinite() || !it.h.isFinite() || it.w < 1f || it.h < 1f ||
+                !it.alpha.isFinite() || it.alpha !in 0f..1f || !it.rotationDeg.isFinite() || it.rotationDeg !in -360f..360f ||
+                it.tweenMs !in 0..MAX_TWEEN_MS || !it.hoverScale.isFinite() || it.hoverScale !in 0.5f..2.0f ||
+                it.text.length > MAX_LINE || it.subtitle.length > MAX_SUBTITLE || it.badge.length > MAX_BADGE ||
+                it.action.length > MAX_ID || it.dragGroup.length > MAX_ID || it.acceptGroup.length > MAX_ID || it.dropAction.length > MAX_ID ||
+                it.iconId < 0 || it.spriteId < 0 || it.barMax < 0 ||
+                !validColor(it.color) || !validColor(it.bgColor) || !validColor(it.badgeColor) || !validPicture(it.picture)
+        } -> "at most $MAX_CANVAS_NODES valid canvasNodes with allowed kinds, easings, ranges, picture paths and #rrggbb colours"
+        canvasNodes.map { it.id }.toSet().size != canvasNodes.size -> "canvasNode ids must be unique"
         else -> null
     }
 }
+
+/** A positioned, tweenable, optionally draggable/drop-target node on a plugin window's retained 2D canvas. */
+@Serializable
+data class PluginWindowCanvasNode(
+    val id: String,
+    val kind: String = "panel",
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val w: Float = 120f,
+    val h: Float = 80f,
+    val zIndex: Int = 0,
+    val alpha: Float = 1f,
+    val rotationDeg: Float = 0f,
+    val text: String = "",
+    val subtitle: String = "",
+    val color: String = "",
+    val bgColor: String = "",
+    val picture: String = "",
+    val iconId: Int = 0,
+    val spriteId: Int = 0,
+    val barValue: Int = -1,
+    val barMax: Int = 0,
+    val badge: String = "",
+    val badgeColor: String = "",
+    val action: String = "",
+    val draggable: Boolean = false,
+    val dragGroup: String = "",
+    val dropTarget: Boolean = false,
+    val acceptGroup: String = "",
+    val dropAction: String = "",
+    val tweenMs: Int = 0,
+    val easing: String = "ease_out",
+    val hoverScale: Float = 1f,
+    val enabled: Boolean = true,
+    val selected: Boolean = false
+)
 
 /** A selectable tab along the top of a plugin window. */
 @Serializable

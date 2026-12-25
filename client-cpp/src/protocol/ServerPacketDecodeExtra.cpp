@@ -554,6 +554,46 @@ bool decodeExtraServerPacket(const std::string& pkt, const nlohmann::json& j, Se
                     p.window.cards.push_back(std::move(card));
                 }
             }
+            p.window.canvasWidth = jw.value("canvasWidth", 1000);
+            p.window.canvasHeight = jw.value("canvasHeight", 600);
+            p.window.backdrop = jw.value("backdrop", "window");
+            if (jw.contains("canvasNodes") && jw["canvasNodes"].is_array()) {
+                for (const auto& jn : jw["canvasNodes"]) {
+                    PluginWindowCanvasNode node;
+                    node.id = jn.value("id", "");
+                    node.kind = jn.value("kind", "panel");
+                    node.x = jn.value("x", 0.0f);
+                    node.y = jn.value("y", 0.0f);
+                    node.w = jn.value("w", 120.0f);
+                    node.h = jn.value("h", 80.0f);
+                    node.zIndex = jn.value("zIndex", 0);
+                    node.alpha = jn.value("alpha", 1.0f);
+                    node.rotationDeg = jn.value("rotationDeg", 0.0f);
+                    node.text = jn.value("text", "");
+                    node.subtitle = jn.value("subtitle", "");
+                    node.color = jn.value("color", "");
+                    node.bgColor = jn.value("bgColor", "");
+                    node.picture = jn.value("picture", "");
+                    node.iconId = jn.value("iconId", 0);
+                    node.spriteId = jn.value("spriteId", 0);
+                    node.barValue = jn.value("barValue", -1);
+                    node.barMax = jn.value("barMax", 0);
+                    node.badge = jn.value("badge", "");
+                    node.badgeColor = jn.value("badgeColor", "");
+                    node.action = jn.value("action", "");
+                    node.draggable = jn.value("draggable", false);
+                    node.dragGroup = jn.value("dragGroup", "");
+                    node.dropTarget = jn.value("dropTarget", false);
+                    node.acceptGroup = jn.value("acceptGroup", "");
+                    node.dropAction = jn.value("dropAction", "");
+                    node.tweenMs = jn.value("tweenMs", 0);
+                    node.easing = jn.value("easing", "ease_out");
+                    node.hoverScale = jn.value("hoverScale", 1.0f);
+                    node.enabled = jn.value("enabled", true);
+                    node.selected = jn.value("selected", false);
+                    p.window.canvasNodes.push_back(std::move(node));
+                }
+            }
         }
         out = p; return true;
     }

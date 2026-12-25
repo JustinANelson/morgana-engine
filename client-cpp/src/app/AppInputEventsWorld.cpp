@@ -24,6 +24,12 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                 }
                 const float fx = ev.tfinger.x * static_cast<float>(sw);
                 const float fy = ev.tfinger.y * static_cast<float>(sh);
+                hasMousePos = true;
+                lastMouseX = fx;
+                lastMouseY = fy;
+                if (handlePluginCanvasPointer(tf, 0, fx, fy)) {
+                    return;
+                }
                 touchHoldActive = true;
                 touchHoldStartMs = nowMs;
                 touchHoldX = fx;
@@ -135,6 +141,11 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
             } else if (ev.type == SDL_EVENT_FINGER_MOTION) {
                 const float fx = ev.tfinger.x * static_cast<float>(sw);
                 const float fy = ev.tfinger.y * static_cast<float>(sh);
+                lastMouseX = fx;
+                lastMouseY = fy;
+                if (handlePluginCanvasPointer(tf, 1, fx, fy)) {
+                    return;
+                }
                 const std::int64_t fid = static_cast<std::int64_t>(ev.tfinger.fingerID);
                 if (touchState.joyActive && fid == touchState.joyFingerId) {
                     touchState.updateJoystick(fx, fy);
@@ -171,6 +182,9 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                     }
                 }
             } else if (ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED) {
+                const float upFx = ev.tfinger.x * static_cast<float>(sw);
+                const float upFy = ev.tfinger.y * static_cast<float>(sh);
+                handlePluginCanvasPointer(tf, 2, upFx, upFy);
                 touchHoldActive = false;
                 const std::int64_t fid = static_cast<std::int64_t>(ev.tfinger.fingerID);
                 if (touchState.joyActive && fid == touchState.joyFingerId) {

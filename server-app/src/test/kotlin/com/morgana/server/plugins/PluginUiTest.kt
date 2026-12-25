@@ -265,4 +265,45 @@ class PluginUiTest {
         assertEquals(setOf("stocks:board"), c.openPluginWindowIds(pid), "closable=false ignores client close")
         assertTrue(rec.closed.isEmpty())
     }
+
+    @Test
+    fun `canvas node clicks and validated drag-and-drop actions forward safely`(@TempDir dir: Path) {
+        val c = coordinator(dir)
+        val received = mutableListOf<Triple<String, String, Map<String, String>>>()
+        c.hookRegistry.register(object : com.morgana.server.MorganaServerHook {
+            override val pluginId: String = "stocks"
+            override fun onPluginAction(player: com.morgana.domain.entity.CharacterState, windowId: String, buttonId: String, values: Map<String, String>, sim: com.morgana.domain.sim.WorldSimulation) {
+                received += Triple(windowId, buttonId, values)
+            }
+        })
+        val s = login(c, "Modern", ProtocolCapabilities.DEFAULT_CLIENT_CAPABILITIES)
+        val pid = c.simulation.players.values.single().id
+        c.openPluginWindow(
+            pid,
+            window.copy(
+                canvasNodes = listOf(
+                    com.morgana.protocol.PluginWindowCanvasNode(id = "c1", kind = "card", action = "inspect:c1", draggable = true, dragGroup = "spell"),
+                    com.morgana.protocol.PluginWindowCanvasNode(id = "c2", kind = "card", draggable = true, dragGroup = "item"),
+                    com.morgana.protocol.PluginWindowCanvasNode(id = "z1", kind = "drop_zone", dropTarget = true, acceptGroup = "spell", dropAction = "cast_on_z1")
+                )
+            )
+        )
+        // Valid click action
+        c.handleClientPacket(s, ClientPacket.PluginAction("stocks:board", "inspect:c1", mapOf("node_id" to "c1")))
+        // Valid drop matching acceptGroup
+        c.handleClientPacket(s, ClientPacket.PluginAction("stocks:board", "cast_on_z1", mapOf("drag_id" to "c1", "drop_id" to "z1")))
+        // Rejected: mismatched dragGroup ("item" vs "spell")
+        c.handleClientPacket(s, ClientPacket.PluginAction("stocks:board", "cast_on_z1", mapOf("drag_id" to "c2", "drop_id" to "z1")))
+        // Rejected: missing drag_id / invented drop_id
+        c.handleClientPacket(s, ClientPacket.PluginAction("stocks:board", "cast_on_z1", mapOf("drop_id" to "z1")))
+        c.handleClientPacket(s, ClientPacket.PluginAction("stocks:board", "cast_on_z1", mapOf("drag_id" to "c1", "drop_id" to "nope")))
+
+        assertEquals(
+            listOf(
+                Triple("stocks:board", "inspect:c1", mapOf("node_id" to "c1")),
+                Triple("stocks:board", "cast_on_z1", mapOf("drag_id" to "c1", "drop_id" to "z1", "drag_group" to "spell"))
+            ),
+            received
+        )
+    }
 }

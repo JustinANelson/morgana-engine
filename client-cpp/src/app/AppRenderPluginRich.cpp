@@ -1,12 +1,19 @@
 #include "app/TickFrame.hpp"
 
 void AppContext::tickRenderPluginRich(TickFrame& tf) {
-    if (!worldState.activePluginWindow.has_value()) return;
+    if (!worldState.activePluginWindow.has_value()) {
+        retainedCanvas.clear();
+        return;
+    }
     auto& sw = tf.sw; (void)sw;
     auto& sh = tf.sh; (void)sh;
     auto& plugLayout = tf.plugLayout;
     auto& plugRect = tf.plugRect;
     const auto& pw = *worldState.activePluginWindow;
+    if (!pw.canvasNodes.empty() && pw.backdrop == "transparent") {
+        renderPluginCanvas(tf);
+        return;
+    }
     const auto& L = plugLayout;
     const bool isTerm = (render::ui::skinMode() == render::ui::SkinMode::Terminal);
     auto fr = [](const ui::PwRect& r) { return SDL_FRect{r.x, r.y, r.w, r.h}; };
@@ -336,5 +343,9 @@ void AppContext::tickRenderPluginRich(TickFrame& tf) {
         const float lw = measureUiText(label);
         SDL_SetRenderDrawColor(renderer, btn.enabled ? 245 : 140, btn.enabled ? 250 : 150, 255, 255);
         drawScaledDebugText(renderer, contentX + std::max(0.0f, (bR.w - 12.0f - iconSpace - lw) * 0.5f), bR.y + 12.0f, 1.0f, label);
+    }
+
+    if (!pw.canvasNodes.empty()) {
+        renderPluginCanvas(tf);
     }
 }

@@ -119,4 +119,52 @@ class ScriptWindowTest {
         assertEquals("#22c55e", w.buttons[0].color)
         assertEquals(0, w.buttons[0].iconId)
     }
+
+    @Test
+    fun `canvas nodes are clipped and invalid kinds, easings, backdrops and picture paths fall back`() {
+        val w = ScriptWindow(
+            name = "stage",
+            title = "Battle",
+            canvasWidth = 50,
+            canvasHeight = 9999,
+            backdrop = "invalid",
+            canvasNodes = listOf(
+                com.morgana.domain.script.ScriptWindowCanvasNode(
+                    id = "n1",
+                    kind = "bogus_kind",
+                    x = Float.NaN,
+                    w = 0f,
+                    alpha = 2f,
+                    rotationDeg = 999f,
+                    tweenMs = 9999,
+                    easing = "bounce",
+                    hoverScale = 5f,
+                    picture = "../secrets/evil.png",
+                    color = "blue",
+                    bgColor = "#112233",
+                    draggable = true,
+                    dragGroup = "hand"
+                ),
+                com.morgana.domain.script.ScriptWindowCanvasNode(id = "n1", kind = "text", text = "dup"),
+                com.morgana.domain.script.ScriptWindowCanvasNode(id = "", kind = "text")
+            ) + List(70) { com.morgana.domain.script.ScriptWindowCanvasNode(id = "c$it", kind = "card") }
+        ).clipped()
+        assertEquals(ScriptWindow.MIN_CANVAS_DIM, w.canvasWidth)
+        assertEquals(ScriptWindow.MAX_CANVAS_DIM, w.canvasHeight)
+        assertEquals("window", w.backdrop)
+        assertEquals(ScriptWindow.MAX_CANVAS_NODES, w.canvasNodes.size)
+        val n1 = w.canvasNodes[0]
+        assertEquals("n1", n1.id)
+        assertEquals("panel", n1.kind)
+        assertEquals(0f, n1.x)
+        assertEquals(1f, n1.w)
+        assertEquals(1f, n1.alpha)
+        assertEquals(360f, n1.rotationDeg)
+        assertEquals(ScriptWindow.MAX_TWEEN_MS, n1.tweenMs)
+        assertEquals("ease_out", n1.easing)
+        assertEquals(2.0f, n1.hoverScale)
+        assertEquals("", n1.picture)
+        assertEquals("", n1.color)
+        assertEquals("#112233", n1.bgColor)
+    }
 }

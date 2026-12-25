@@ -116,6 +116,7 @@ add_library(morgana_core STATIC
     src/ui/NameLabels.cpp
     src/ui/GateWindowText.cpp
     src/ui/PluginWindowLayout.cpp
+    src/ui/RetainedCanvas.cpp
     src/ui/TouchControlsLayout.cpp
     src/ui/TipText.cpp
     src/ui/UiTelemetry.cpp
@@ -198,6 +199,7 @@ set(MORGANA_CLIENT_SOURCES
     src/app/AppRenderModalsA.cpp
     src/app/AppRenderModalsB.cpp
     src/app/AppRenderOverlays.cpp
+    src/app/AppRenderPluginCanvas.cpp
     src/app/AppRenderPluginGate.cpp
     src/app/AppRenderPluginRich.cpp
     src/app/AppRenderShop.cpp
@@ -296,6 +298,7 @@ elseif(NOT ANDROID AND NOT IOS)
         tests/ui_rules_tests.cpp
         tests/i18n_tests.cpp
         tests/local_host_tests.cpp
+        tests/retained_canvas_tests.cpp
     )
     target_link_libraries(morgana_core_tests PRIVATE morgana_core)
     add_test(NAME morgana_core_tests COMMAND morgana_core_tests)

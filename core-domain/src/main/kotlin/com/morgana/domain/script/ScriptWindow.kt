@@ -23,7 +23,11 @@ data class ScriptWindow(
     val tabs: List<ScriptWindowTab> = emptyList(),
     val bars: List<ScriptWindowBar> = emptyList(),
     val cards: List<ScriptWindowCard> = emptyList(),
-    val cardColumns: Int = 0
+    val cardColumns: Int = 0,
+    val canvasNodes: List<ScriptWindowCanvasNode> = emptyList(),
+    val canvasWidth: Int = DEFAULT_CANVAS_WIDTH,
+    val canvasHeight: Int = DEFAULT_CANVAS_HEIGHT,
+    val backdrop: String = "window"
 ) {
     /** This window cut to the limits: a safe [name], valid layout/colors, at most [MAX_LINES] lines, etc.; duplicate ids dropped. */
     fun clipped(): ScriptWindow = ScriptWindow(
@@ -78,7 +82,45 @@ data class ScriptWindow(
                 enabled = it.enabled
             )
         },
-        cardColumns = cardColumns.coerceIn(0, MAX_CARD_COLUMNS)
+        cardColumns = cardColumns.coerceIn(0, MAX_CARD_COLUMNS),
+        canvasNodes = canvasNodes.filter { it.id.isNotBlank() }.distinctBy { it.id.take(MAX_ID) }.take(MAX_CANVAS_NODES).map {
+            ScriptWindowCanvasNode(
+                id = it.id.take(MAX_ID),
+                kind = if (it.kind in CANVAS_KINDS) it.kind else "panel",
+                x = if (it.x.isFinite()) it.x.coerceIn(-4096f, 8192f) else 0f,
+                y = if (it.y.isFinite()) it.y.coerceIn(-4096f, 8192f) else 0f,
+                w = if (it.w.isFinite()) it.w.coerceIn(1f, 4096f) else 120f,
+                h = if (it.h.isFinite()) it.h.coerceIn(1f, 4096f) else 80f,
+                zIndex = it.zIndex.coerceIn(-100, 1000),
+                alpha = if (it.alpha.isFinite()) it.alpha.coerceIn(0f, 1f) else 1f,
+                rotationDeg = if (it.rotationDeg.isFinite()) it.rotationDeg.coerceIn(-360f, 360f) else 0f,
+                text = it.text.take(MAX_LINE),
+                subtitle = it.subtitle.take(MAX_SUBTITLE),
+                color = safeColor(it.color),
+                bgColor = safeColor(it.bgColor),
+                picture = safePicturePath(it.picture),
+                iconId = it.iconId.coerceAtLeast(0),
+                spriteId = it.spriteId.coerceAtLeast(0),
+                barValue = it.barValue.coerceAtLeast(-1),
+                barMax = it.barMax.coerceAtLeast(0),
+                badge = it.badge.take(MAX_BADGE),
+                badgeColor = safeColor(it.badgeColor),
+                action = it.action.take(MAX_ID),
+                draggable = it.draggable,
+                dragGroup = it.dragGroup.take(MAX_ID),
+                dropTarget = it.dropTarget,
+                acceptGroup = it.acceptGroup.take(MAX_ID),
+                dropAction = it.dropAction.take(MAX_ID),
+                tweenMs = it.tweenMs.coerceIn(0, MAX_TWEEN_MS),
+                easing = if (it.easing in EASINGS) it.easing else "ease_out",
+                hoverScale = if (it.hoverScale.isFinite()) it.hoverScale.coerceIn(0.5f, 2.0f) else 1f,
+                enabled = it.enabled,
+                selected = it.selected
+            )
+        },
+        canvasWidth = canvasWidth.coerceIn(MIN_CANVAS_DIM, MAX_CANVAS_DIM),
+        canvasHeight = canvasHeight.coerceIn(MIN_CANVAS_DIM, MAX_CANVAS_DIM),
+        backdrop = if (backdrop in BACKDROPS) backdrop else "window"
     )
 
     companion object {
@@ -99,8 +141,19 @@ data class ScriptWindow(
         const val MAX_SUBTITLE = 60
         const val MAX_BADGE = 16
         const val MAX_CARD_COLUMNS = 6
+        const val MAX_CANVAS_NODES = 64
+        const val DEFAULT_CANVAS_WIDTH = 1000
+        const val DEFAULT_CANVAS_HEIGHT = 600
+        const val MIN_CANVAS_DIM = 100
+        const val MAX_CANVAS_DIM = 4096
+        const val MAX_TWEEN_MS = 5000
+        const val MAX_PICTURE_PATH = 120
         val LAYOUTS: Set<String> = setOf("modal", "wide", "fullscreen")
+        val BACKDROPS: Set<String> = setOf("window", "transparent")
+        val CANVAS_KINDS: Set<String> = setOf("panel", "rect", "text", "picture", "icon", "sprite", "card", "bar", "drop_zone")
+        val EASINGS: Set<String> = setOf("linear", "ease_out", "ease_in_out")
         private val COLOR_RE = Regex("#[0-9a-fA-F]{6}")
+        private val PICTURE_PATH_RE = Regex("[a-zA-Z0-9_./-]+")
 
         /** Letters, digits, `_` and `-` only, at most [MAX_NAME]; anything else becomes `_` ("" becomes "window"). */
         fun safeName(raw: String): String =
@@ -108,8 +161,48 @@ data class ScriptWindow(
 
         /** Returns [raw] when it is a `#rrggbb` hex colour, otherwise `""`. */
         fun safeColor(raw: String): String = if (COLOR_RE.matches(raw)) raw else ""
+
+        /** Returns [raw] when it is a safe relative picture path (no `..`, leading `/` or backslash), otherwise `""`. */
+        fun safePicturePath(raw: String): String =
+            if (raw.isNotEmpty() && raw.length <= MAX_PICTURE_PATH && !raw.startsWith("/") && ".." !in raw && '\\' !in raw && PICTURE_PATH_RE.matches(raw)) raw else ""
     }
 }
+
+/** A positioned, tweenable, optionally draggable/drop-target node on a script window's retained 2D canvas. */
+@Serializable
+data class ScriptWindowCanvasNode(
+    val id: String,
+    val kind: String = "panel",
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val w: Float = 120f,
+    val h: Float = 80f,
+    val zIndex: Int = 0,
+    val alpha: Float = 1f,
+    val rotationDeg: Float = 0f,
+    val text: String = "",
+    val subtitle: String = "",
+    val color: String = "",
+    val bgColor: String = "",
+    val picture: String = "",
+    val iconId: Int = 0,
+    val spriteId: Int = 0,
+    val barValue: Int = -1,
+    val barMax: Int = 0,
+    val badge: String = "",
+    val badgeColor: String = "",
+    val action: String = "",
+    val draggable: Boolean = false,
+    val dragGroup: String = "",
+    val dropTarget: Boolean = false,
+    val acceptGroup: String = "",
+    val dropAction: String = "",
+    val tweenMs: Int = 0,
+    val easing: String = "ease_out",
+    val hoverScale: Float = 1f,
+    val enabled: Boolean = true,
+    val selected: Boolean = false
+)
 
 /** A selectable tab along the top of a script window; tapping sends its [id] as the button id. */
 @Serializable

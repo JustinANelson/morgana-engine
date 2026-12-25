@@ -291,7 +291,9 @@ void AppContext::tickPollEvents(TickFrame& tf) {
                 hasMousePos = true;
                 lastMouseX = lx;
                 lastMouseY = ly;
-                if (!editorMode && cameraTilt != 0 && !game.cameraLock) {
+                if (handlePluginCanvasPointer(tf, 1, lx, ly)) {
+                    // Dragging a retained canvas node consumes pointer motion.
+                } else if (!editorMode && cameraTilt != 0 && !game.cameraLock) {
                     if (actionCamEnabled && !modalOpen) {
                         cameraYawTargetRad += ev.motion.xrel * 0.0045f;
                         if (std::abs(ev.motion.xrel) > 2.0f) lockOnCamEnabled = false;
@@ -426,14 +428,23 @@ void AppContext::tickPollEvents(TickFrame& tf) {
                     savePersistedSettings();
                 }
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
-                tickHandleWorldTap(tf, ev.button.x * mouseToLogicalX, ev.button.y * mouseToLogicalY, true);
-                if (touchControlsVisible) {
-                    touchHoldActive = true;
-                    touchHoldStartMs = nowMs;
-                    touchHoldX = ev.button.x * mouseToLogicalX;
-                    touchHoldY = ev.button.y * mouseToLogicalY;
+                const float lx = ev.button.x * mouseToLogicalX;
+                const float ly = ev.button.y * mouseToLogicalY;
+                if (handlePluginCanvasPointer(tf, 0, lx, ly)) {
+                    // Retained canvas node captured pointer down.
+                } else {
+                    tickHandleWorldTap(tf, lx, ly, true);
+                    if (touchControlsVisible) {
+                        touchHoldActive = true;
+                        touchHoldStartMs = nowMs;
+                        touchHoldX = lx;
+                        touchHoldY = ly;
+                    }
                 }
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
+                const float lx = ev.button.x * mouseToLogicalX;
+                const float ly = ev.button.y * mouseToLogicalY;
+                handlePluginCanvasPointer(tf, 2, lx, ly);
                 touchHoldActive = false;
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_RIGHT && ev.button.which != SDL_TOUCH_MOUSEID) {
                 const float lx = ev.button.x * mouseToLogicalX;
