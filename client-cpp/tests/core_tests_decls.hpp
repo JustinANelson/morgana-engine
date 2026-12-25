@@ -92,3 +92,4 @@ void testShallowWater();
 void testLocalWorldCatalog();
 void testRetainedCanvas();
 void testMultiTileAndEightDir();
+void testTickRateSupport();

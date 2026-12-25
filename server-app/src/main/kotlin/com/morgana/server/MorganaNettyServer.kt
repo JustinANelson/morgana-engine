@@ -105,24 +105,27 @@ class MorganaNettyServer(
             boundWebSocketPort = (wsChannel.localAddress() as? java.net.InetSocketAddress)?.port ?: wsPort
         }
 
+        val tickRateHz = coordinator.simulation.game.definition.tickRateHz
+        val tickDeltaMs = coordinator.simulation.game.definition.tickDeltaMs
+        val tickPeriodNanos = coordinator.simulation.game.definition.tickPeriodNanos
         val exec = Executors.newSingleThreadScheduledExecutor { r ->
-            Thread(r, "morgana-20tps-sim-loop").apply { isDaemon = true }
+            Thread(r, "morgana-${tickRateHz}tps-sim-loop").apply { isDaemon = true }
         }
         tickExecutor = exec
         exec.scheduleAtFixedRate(
             {
                 try {
-                    coordinator.stepServerTick(50)
+                    coordinator.stepServerTick(tickDeltaMs)
                 } catch (t: Throwable) {
-                    logger.error("Error in 20 TPS simulation tick", t)
+                    logger.error("Error in {} TPS simulation tick", tickRateHz, t)
                 }
             },
-            50L,
-            50L,
-            TimeUnit.MILLISECONDS
+            tickPeriodNanos,
+            tickPeriodNanos,
+            TimeUnit.NANOSECONDS
         )
 
-        logger.info("Morgana ORPG Authoritative Server listening on port {} (WebSocket: {}, 20 TPS, TLS: {})", boundPort, boundWebSocketPort ?: "off", tls?.mode?.configKey ?: "off")
+        logger.info("Morgana ORPG Authoritative Server listening on port {} (WebSocket: {}, {} TPS, TLS: {})", boundPort, boundWebSocketPort ?: "off", tickRateHz, tls?.mode?.configKey ?: "off")
         val wsPort = boundWebSocketPort
         if (webClientDir != null && wsPort != null) {
             val scheme = if (tls != null && tls.mode != TlsMode.OFF) "https" else "http"

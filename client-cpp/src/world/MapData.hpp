@@ -110,6 +110,8 @@ struct GameMetadata {
     int nameRangeTiles = 0;
     /** `farming.tillableMapIds` (empty: every map) and `farming.tillToolItemIds`; no `farming` section leaves hasFarming false. */
     bool hasFarming = false;
+    /** Authoritative simulation tick rate (`simulation.tickRateHz`: 20, 30 or 60; default 20). */
+    int tickRateHz = 20;
     /** `clock`: the calendar; `present` false when the game has none. */
     GameClock clock;
     std::vector<int> tillableMapIds;

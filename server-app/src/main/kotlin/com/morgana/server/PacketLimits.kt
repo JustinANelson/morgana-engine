@@ -57,10 +57,12 @@ data class LimitDecision(val verdict: LimitVerdict, val packetClass: PacketClass
  */
 class PacketLimiter(
     settings: PacketLimitSettings = PacketLimitSettings(),
+    moveRateMultiplier: Double = 1.0,
     private val timeMillis: () -> Long
 ) {
     private val enabled = settings.enabled
     private val scale = settings.scale.coerceIn(0.1, 100.0)
+    private val moveScale = moveRateMultiplier.coerceIn(1.0, 10.0)
 
     private class Bucket(var tokens: Double, var lastMillis: Long)
 
@@ -131,8 +133,10 @@ class PacketLimiter(
     @Synchronized
     fun kickCount(): Long = kicks
 
-    private fun capacity(cls: PacketClass): Double = maxOf(1.0, cls.burst * scale)
-    private fun refillPerMs(cls: PacketClass): Double = cls.perMinute * scale / 60_000.0
+    private fun capacity(cls: PacketClass): Double =
+        maxOf(1.0, cls.burst * scale * if (cls == PacketClass.MOVE) moveScale else 1.0)
+    private fun refillPerMs(cls: PacketClass): Double =
+        cls.perMinute * scale * (if (cls == PacketClass.MOVE) moveScale else 1.0) / 60_000.0
 
     companion object {
         const val WINDOW_MS = 10_000L

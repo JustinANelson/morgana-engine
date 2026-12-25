@@ -377,7 +377,7 @@ class WorldSimulation(
         }
     }
 
-    fun stepTick(deltaMs: Int = 50): List<WorldSimulationEvent> = stepTickImpl(deltaMs)
+    fun stepTick(deltaMs: Int = game.definition.tickDeltaMs): List<WorldSimulationEvent> = stepTickImpl(deltaMs)
 
     /**
      * True when [movePlayer] would accept a step from [characterId] in [mode] this tick as far as the rate limit goes

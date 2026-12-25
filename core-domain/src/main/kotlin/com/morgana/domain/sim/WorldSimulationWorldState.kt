@@ -396,7 +396,7 @@ internal fun WorldSimulation.inPvpCombatImpl(characterId: String, withinTicks: L
 internal fun WorldSimulation.moveAllowedNowImpl(characterId: String, mode: MovementMode): Boolean {
     val player = players[characterId] ?: return false
     val effective = if (modules.isEnabled(OptionalModule.SUB_TILE_MOVEMENT)) mode else MovementMode.GRID_LOCKED
-    return !MovementRules.isTooSoon(player.lastMoveTick, currentTick, effective)
+    return !MovementRules.isTooSoon(player.lastMoveTick, currentTick, effective, game.definition.tickRateHz)
 }
 
 internal fun WorldSimulation.movePlayerDelegated(

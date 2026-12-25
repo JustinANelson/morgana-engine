@@ -22,18 +22,34 @@ object MovementRules {
     /** A step longer than a normal one by more than this factor counts as a sprint step. */
     const val SPRINT_DETECT_FACTOR: Float = 1.05f
 
+    /** Pixels a normal free-movement step covers at [tickRateHz] (8 px per tick at 20 TPS). */
+    fun normalStepPixels(tickRateHz: Int = 20): Float =
+        NORMAL_STEP_PIXELS * 20f / tickRateHz.coerceAtLeast(1)
+
+    /** Maximum pixels moved per accepted sub-tile step on each axis at [tickRateHz] (16 px at 20 TPS). */
+    fun maxStepPixels(tickRateHz: Int = 20): Float =
+        SUB_TILE_MAX_STEP_PIXELS * 20f / tickRateHz.coerceAtLeast(1)
+
     /**
      * The step to accept for a requested step of [dx], [dy] pixels. Without sprint rules the old per-axis cap applies. With
      * them, a normal-length step passes, and a longer one is a sprint step: kept (up to the sprint length) while
      * [hasStamina], otherwise cut back to a normal step. [baseStepPercent] is the length of a normal step in percent (a worn mount raises it). Returns the step and whether it was a sprint step.
      */
-    fun limitStep(dx: Float, dy: Float, sprintSpeedPercent: Int?, hasStamina: Boolean, baseStepPercent: Int = 100): Triple<Float, Float, Boolean> {
+    fun limitStep(
+        dx: Float,
+        dy: Float,
+        sprintSpeedPercent: Int?,
+        hasStamina: Boolean,
+        baseStepPercent: Int = 100,
+        tickRateHz: Int = 20
+    ): Triple<Float, Float, Boolean> {
+        val maxStep = maxStepPixels(tickRateHz)
         if (sprintSpeedPercent == null) {
-            return Triple(dx.coerceIn(-SUB_TILE_MAX_STEP_PIXELS, SUB_TILE_MAX_STEP_PIXELS), dy.coerceIn(-SUB_TILE_MAX_STEP_PIXELS, SUB_TILE_MAX_STEP_PIXELS), false)
+            return Triple(dx.coerceIn(-maxStep, maxStep), dy.coerceIn(-maxStep, maxStep), false)
         }
         val magnitude = kotlin.math.hypot(dx, dy)
         if (magnitude <= 0f) return Triple(dx, dy, false)
-        val normal = NORMAL_STEP_PIXELS * baseStepPercent / 100f
+        val normal = normalStepPixels(tickRateHz) * baseStepPercent / 100f
         val wantsSprint = magnitude > normal * SPRINT_DETECT_FACTOR
         val sprinting = wantsSprint && hasStamina
         val allowed = if (sprinting) normal * sprintSpeedPercent / 100f else normal
@@ -44,11 +60,15 @@ object MovementRules {
     /** Maximum pixels moved per accepted sub-tile step on each axis. */
     const val SUB_TILE_MAX_STEP_PIXELS: Float = 16f
 
-    /** Minimum ticks between accepted steps in [mode]. */
-    fun minStepTicks(mode: MovementMode): Int =
-        if (mode == MovementMode.SUB_TILE) SUB_TILE_MIN_STEP_TICKS else GRID_MIN_STEP_TICKS
+    /** Minimum ticks between accepted steps in [mode] at [tickRateHz]. */
+    fun minStepTicks(mode: MovementMode, tickRateHz: Int = 20): Int =
+        if (mode == MovementMode.SUB_TILE) {
+            SUB_TILE_MIN_STEP_TICKS
+        } else {
+            maxOf(GRID_MIN_STEP_TICKS, (GRID_MIN_STEP_TICKS * tickRateHz.coerceAtLeast(1) + 19) / 20)
+        }
 
     /** True when a step at [currentTick] would come too soon after the last accepted one ([lastMoveTick], 0 = never). */
-    fun isTooSoon(lastMoveTick: Long, currentTick: Long, mode: MovementMode): Boolean =
-        lastMoveTick > 0L && currentTick - lastMoveTick < minStepTicks(mode)
+    fun isTooSoon(lastMoveTick: Long, currentTick: Long, mode: MovementMode, tickRateHz: Int = 20): Boolean =
+        lastMoveTick > 0L && currentTick - lastMoveTick < minStepTicks(mode, tickRateHz)
 }

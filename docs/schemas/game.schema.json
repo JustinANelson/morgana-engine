@@ -593,6 +593,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "simulation": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.SimulationDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -4494,6 +4504,16 @@
                 },
                 "defaultSpeedTilesPerSec": {
                     "type": "number"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.SimulationDefinition": {
+            "type": "object",
+            "properties": {
+                "tickRateHz": {
+                    "type": "integer"
                 }
             },
             "required": [],

@@ -276,6 +276,7 @@ int main() {
     testLocalWorldCatalog();
     testRetainedCanvas();
     testMultiTileAndEightDir();
+    testTickRateSupport();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

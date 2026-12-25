@@ -94,6 +94,14 @@ object GameDefinitionValidator {
                 error("/swarm/defaultSpeedTilesPerSec", "must be 0.1 to 30.0 (got ${s.defaultSpeedTilesPerSec})")
             }
         }
+        definition.simulation?.let { s ->
+            if (s.tickRateHz !in SimulationDefinition.VALID_TICK_RATES) {
+                error(
+                    "/simulation/tickRateHz",
+                    "must be one of ${SimulationDefinition.VALID_TICK_RATES.sorted().joinToString()} (got ${s.tickRateHz})"
+                )
+            }
+        }
         definition.capabilities?.let { caps ->
             caps.forEach { cap ->
                 if (cap !in ScriptCapability.ALL) {

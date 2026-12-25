@@ -355,12 +355,15 @@ void AppContext::tickSimStep(TickFrame& tf) {
                         else if (iy < 0) localDir = protocol::Direction::UP;
                         else localDir = protocol::Direction::DOWN;
 
-                        moveAccumSec = std::min(moveAccumSec + dt, 0.12f);
+                        const int hz = std::max(1, game.tickRateHz);
+                        const float stepSec = 1.0f / static_cast<float>(hz);
+                        const float stepPx = 8.0f * (20.0f / static_cast<float>(hz));
+                        moveAccumSec = std::min(moveAccumSec + dt, std::max(0.12f, stepSec * 3.0f));
                         const float dLen = std::max(0.001f, std::hypot(dx, dy));
-                        while (moveAccumSec >= 0.05f) {
-                            moveAccumSec -= 0.05f;
-                            const float dxPx = (dx / dLen) * 8.0f;
-                            const float dyPx = (dy / dLen) * 8.0f;
+                        while (moveAccumSec >= stepSec) {
+                            moveAccumSec -= stepSec;
+                            const float dxPx = (dx / dLen) * stepPx;
+                            const float dyPx = (dy / dLen) * stepPx;
                             protocol::MoveInputPacket pkt{
                                 localDir, protocol::MovementMode::SUB_TILE, dxPx, dyPx, ++moveSeq
                             };

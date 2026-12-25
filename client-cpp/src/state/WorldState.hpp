@@ -240,6 +240,8 @@ public:
     ActionPredictionState actionPrediction;
     /** Lightweight swarm entities synced via `s_swarm`. */
     std::vector<protocol::SwarmEntityDto> swarmEntities;
+    /** Active game simulation tick rate (20, 30 or 60 TPS), synced from `game.tickRateHz`. */
+    int tickRateHz = 20;
     int localCastingSpellId = 0;
     int localCastTotalTicks = 0;
     long long localCastFinishTick = 0;

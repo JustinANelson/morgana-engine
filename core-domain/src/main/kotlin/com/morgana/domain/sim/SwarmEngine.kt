@@ -29,7 +29,6 @@ data class SwarmEntity(
     val nextContactTick: Long = 0L
 )
 
-private const val SWARM_TICK_DT_SEC = 0.05f
 private const val SWARM_PLAYER_HIT_RADIUS = 0.45f
 private const val SWARM_PROJ_HIT_PAD = 0.55f
 
@@ -134,6 +133,7 @@ internal fun WorldSimulation.tickSwarms(out: MutableList<WorldSimulationEvent>) 
     val sepRadius = rules.separationRadiusTiles.coerceIn(0.1f, 4.0f)
     val sepSq = sepRadius * sepRadius
     val contactCooldown = rules.contactDamageCooldownTicks.coerceAtLeast(1).toLong()
+    val tickDtSec = 1.0f / game.definition.tickRateHz.coerceAtLeast(1)
 
     val mapIds = mapSwarms.keys.sorted()
     for (mapId in mapIds) {
@@ -187,7 +187,7 @@ internal fun WorldSimulation.tickSwarms(out: MutableList<WorldSimulationEvent>) 
                     }
                 }
                 if (bestDist > 0.05f) {
-                    val step = min(bestDist, e.speedTilesPerSec * SWARM_TICK_DT_SEC)
+                    val step = min(bestDist, e.speedTilesPerSec * tickDtSec)
                     vx += (bestDx / bestDist) * step
                     vy += (bestDy / bestDist) * step
                 }

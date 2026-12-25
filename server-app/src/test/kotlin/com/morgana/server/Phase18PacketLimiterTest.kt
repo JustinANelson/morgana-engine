@@ -199,4 +199,18 @@ class Phase18PacketLimiterTest {
         assertEquals(RawFloodGuard.MAX_PER_SECOND, allowed)
         assertTrue(storm.allow(second * 3), "a quiet period resets the count")
     }
+
+    @Test
+    fun `60 Hz moveRateMultiplier sustains 60 MOVE per second while keeping CHAT limits unchanged`() {
+        val l = PacketLimiter(PacketLimitSettings(), moveRateMultiplier = 3.0) { now }
+        var droppedMoves = 0
+        for (tick in 0 until 120) {
+            now = (tick * 1000L) / 60L
+            if (!l.admit("p60", true, move).ok()) droppedMoves++
+        }
+        assertEquals(0, droppedMoves, "60 MOVE packets/s must pass at 60 Hz")
+
+        val chatAllowed = (1..10).count { l.admit("p60", true, chat).ok() }
+        assertEquals(6, chatAllowed, "CHAT burst must remain 6 regardless of moveRateMultiplier")
+    }
 }

@@ -146,8 +146,22 @@ data class GameDefinition(
     /** Optional deterministic turn/phase engine rules (`turns`). Null keeps real-time play unchanged. */
     val turns: TurnRulesDefinition? = null,
     /** Optional lightweight swarm/horde entity rules (`swarm`). Null keeps default behavior unchanged. */
-    val swarm: SwarmRulesDefinition? = null
+    val swarm: SwarmRulesDefinition? = null,
+    /** Optional simulation loop cadence (`simulation.tickRateHz`: 20, 30 or 60). Null defaults to 20 TPS. */
+    val simulation: SimulationDefinition? = null
 ) {
+    /** Authoritative simulation ticks per second (`20`, `30` or `60`; default `20`). */
+    val tickRateHz: Int
+        get() = simulation?.tickRateHz ?: SimulationDefinition.DEFAULT_TICK_RATE_HZ
+
+    /** Nominal tick duration in milliseconds (`50`, `33` or `16`). */
+    val tickDeltaMs: Int
+        get() = 1000 / tickRateHz
+
+    /** Nominal tick period in nanoseconds for fixed-rate scheduling. */
+    val tickPeriodNanos: Long
+        get() = 1_000_000_000L / tickRateHz
+
     /** The passive of class [classId], or none. */
     fun passiveOf(classId: Int): ClassPassive = classPassives[classId] ?: ClassPassive.NONE
 
@@ -543,4 +557,16 @@ data class EnemyVariantDefinition(
 ) {
     /** Effective level of a monster spawned with this variant (`baseLevel + levelBonus`, always at least `baseLevel + 1`). */
     fun effectiveLevel(baseLevel: Int): Int = baseLevel + levelBonus.coerceAtLeast(1)
+}
+
+/** Optional simulation loop settings (`simulation` in `game.json`). */
+@Serializable
+data class SimulationDefinition(
+    /** Authoritative server ticks per second; allowed values are `20`, `30` and `60`. */
+    val tickRateHz: Int = DEFAULT_TICK_RATE_HZ
+) {
+    companion object {
+        const val DEFAULT_TICK_RATE_HZ = 20
+        val VALID_TICK_RATES: Set<Int> = setOf(20, 30, 60)
+    }
 }

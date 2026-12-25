@@ -49,7 +49,7 @@ internal fun WorldSimulation.movePlayerImpl(
 
     val currentMap = maps[player.position.mapId] ?: return out
     // Authoritative rate limit: a too-fast move is dropped and the client is resynced to its true position.
-    if (MovementRules.isTooSoon(player.lastMoveTick, currentTick, mode)) {
+    if (MovementRules.isTooSoon(player.lastMoveTick, currentTick, mode, game.definition.tickRateHz)) {
         return if (out.isNotEmpty()) out else listOf(WorldSimulationEvent.CharacterUpdated(player))
     }
 
@@ -63,7 +63,7 @@ internal fun WorldSimulation.movePlayerImpl(
         val sprintRules = game.definition.sprint?.takeIf { it.enabled }
         val hasStamina = sprintRules == null || (player.vitals[sprintRules.staminaVitalId]?.cur ?: 0) > 0
         val eqMovePct = com.morgana.domain.game.EquipmentPassiveBonuses.resolve(player, game.definition, items).moveSpeedPercent
-        val (clampedDx, clampedDy, sprinting) = MovementRules.limitStep(deltaPixelsX, deltaPixelsY, sprintRules?.speedPercent, hasStamina, player.equipment.mountSpeedPercent(items).let { mount -> com.morgana.domain.game.ClassPassive.scale(mount, game.definition.passiveOf(player.classId).moveSpeedPercent + eqMovePct) })
+        val (clampedDx, clampedDy, sprinting) = MovementRules.limitStep(deltaPixelsX, deltaPixelsY, sprintRules?.speedPercent, hasStamina, player.equipment.mountSpeedPercent(items).let { mount -> com.morgana.domain.game.ClassPassive.scale(mount, game.definition.passiveOf(player.classId).moveSpeedPercent + eqMovePct) }, game.definition.tickRateHz)
         clampedDxVal = clampedDx
         clampedDyVal = clampedDy
         if (sprinting && sprintRules != null && currentTick % sprintRules.stepsPerStamina == 0L) sprintDrainVitalId = sprintRules.staminaVitalId

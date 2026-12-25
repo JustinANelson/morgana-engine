@@ -235,6 +235,7 @@ void AppContext::setGame(world::GameMetadata metadata) {
     rawGame = metadata;
     i18n::localizeGameMetadata(metadata);
     game = std::move(metadata);
+    worldState.tickRateHz = game.tickRateHz;
     if (gameChanged) applyGamePrefs();
     publishGameUi();
     if (game.cameraLock) {

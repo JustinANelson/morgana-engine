@@ -115,7 +115,7 @@ void WorldState::stepInterpolation(float dt) {
     for (auto it = projectiles.begin(); it != projectiles.end();) {
         auto& pr = it->second;
         if (pr.free) {
-            const float ticks = dt * 20.0f;
+            const float ticks = dt * static_cast<float>(std::max(1, tickRateHz));
             pr.px += pr.vx * ticks;
             pr.py += pr.vy * ticks;
             if (pr.remainingPixels > 0.0f) {

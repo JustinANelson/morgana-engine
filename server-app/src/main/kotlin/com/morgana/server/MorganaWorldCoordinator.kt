@@ -55,13 +55,19 @@ class MorganaWorldCoordinator(
     /** The real-world clock the simulation is told about (see [SimInput.WallClock]); tests pass a fixed or stepped one. */
     internal val wallClock: java.time.Clock = java.time.Clock.systemUTC()
 ) : AutoCloseable {
+    /** Authoritative simulation ticks per second from `game.json` (`20`, `30` or `60`). */
+    val tickRateHz: Int get() = simulation.game.definition.tickRateHz
+    /** Nominal simulation tick duration in milliseconds (`50`, `33` or `16`). */
+    val tickDeltaMs: Int get() = simulation.game.definition.tickDeltaMs
+
     /**
-     * Per-connection flood protection. Time is measured in game ticks (20 per second), so limits are deterministic
+     * Per-connection flood protection. Time is measured in game ticks, so limits are deterministic
      * and tests need no wall clock.
      */
     val limiter: PacketLimiter = PacketLimiter(
-        packetLimits ?: ServerConfig.load(dataStore.rootDir).limits?.let { PacketLimitSettings(it.enabled, it.scale) } ?: PacketLimitSettings()
-    ) { simulation.currentTick * 50L }
+        settings = packetLimits ?: ServerConfig.load(dataStore.rootDir).limits?.let { PacketLimitSettings(it.enabled, it.scale) } ?: PacketLimitSettings(),
+        moveRateMultiplier = maxOf(1.0, tickRateHz / 20.0)
+    ) { simulation.currentTick * tickDeltaMs.toLong() }
 
     @Volatile
     var lastScriptHealth: com.morgana.domain.script.ScriptHealthStatus = com.morgana.domain.script.ScriptHealthStatus(healthy = true)
@@ -192,7 +198,7 @@ class MorganaWorldCoordinator(
         simulation.loadHomes(dataStore.homes.loadAll { org.slf4j.LoggerFactory.getLogger("Housing").warn(it) })
         dataStore.social.guilds.findAll().forEach { simulation.guilds[it.id] = it }
         simulation.modules = modules ?: ServerConfig.load(dataStore.rootDir).moduleFlags()
-        simulation.instanceSettings = (ServerConfig.load(dataStore.rootDir).instances ?: InstancesConfig()).toSettings(TICKS_PER_SECOND)
+        simulation.instanceSettings = (ServerConfig.load(dataStore.rootDir).instances ?: InstancesConfig()).toSettings(tickRateHz)
         simulation.tickProfiler = { section, block -> tickProfiler.measure(section, block) }
         (simulation.scripts as? LuakScriptRuntime)?.hookProfiler = { hook, block -> tickProfiler.measure(hook, block) }
         loadScripts()
@@ -318,7 +324,7 @@ class MorganaWorldCoordinator(
         val player = simulation.players[charId]
         if (player != null) {
             persistenceWriter.saveCharacterNow(player)
-            val combatTicks = sessionConfig.combatLogSeconds * TICKS_PER_SECOND.toLong()
+            val combatTicks = sessionConfig.combatLogSeconds * tickRateHz.toLong()
             if (combatTicks > 0 && simulation.inPvpCombat(charId, combatTicks)) {
                 // Left a PvP fight: stay in the world as a ghost (no session) so the other side can finish it.
                 ghostRemoveAtTick[charId] = simulation.currentTick + combatTicks
@@ -363,7 +369,7 @@ class MorganaWorldCoordinator(
     }
 
     @Synchronized
-    fun stepServerTick(deltaMs: Int = 50) {
+    fun stepServerTick(deltaMs: Int = simulation.game.definition.tickDeltaMs) {
         val startedNanos = System.nanoTime()
         val events = runInput(SimInput.Tick(deltaMs))
         dispatchEvents(events)
