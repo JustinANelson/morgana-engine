@@ -283,6 +283,7 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             list.add(proj)
             out.add(WorldSimulationEvent.ProjectilesChanged(effect.mapId, list.toList()))
         }
+        is ScriptEffect.SpawnBulletPattern -> spawnBulletPattern(effect, out)
         is ScriptEffect.AwardExperience -> {
             awardPartyOrSoloExperience(players[effect.playerId] ?: return emptyList(), effect.amount, out)
         }

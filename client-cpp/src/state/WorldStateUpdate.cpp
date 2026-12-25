@@ -1,5 +1,6 @@
 #include "state/WorldState.hpp"
 #include "state/WorldStateHelpers.hpp"
+#include "state/ProjectileKinematics.hpp"
 
 namespace morgana::state {
 
@@ -120,18 +121,9 @@ void WorldState::stepInterpolation(float dt) {
     );
     for (auto it = projectiles.begin(); it != projectiles.end();) {
         auto& pr = it->second;
-        if (pr.free) {
-            const float ticks = dt * static_cast<float>(std::max(1, tickRateHz));
-            pr.px += pr.vx * ticks;
-            pr.py += pr.vy * ticks;
-            if (pr.remainingPixels > 0.0f) {
-                const float speed = std::hypot(pr.vx, pr.vy);
-                pr.remainingPixels -= speed * ticks;
-                if (pr.remainingPixels <= 0.0f) {
-                    it = projectiles.erase(it);
-                    continue;
-                }
-            }
+        if (pr.free && !stepFreeProjectileLocal(pr, dt, tickRateHz)) {
+            it = projectiles.erase(it);
+            continue;
         }
         ++it;
     }

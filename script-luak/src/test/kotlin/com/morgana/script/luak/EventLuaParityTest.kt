@@ -48,7 +48,7 @@ class EventLuaParityTest {
         "despawn_npcs", "end_turns", "ensure_home", "enter_home", "floating_text", "give_gift", "grapple", "heal_npc", "heal_object", "invite_to_home",
         "leave_home", "npc_say", "open_window", "place_object", "remove_npc", "remove_object", "reset_map", "restore_tile", "schedule_once",
         "send_mail", "send_message", "set_companions", "set_flag", "set_home_access", "set_object_data", "set_run_seed", "set_state", "set_tile",
-        "physics_impulse", "set_tile_attribute", "set_tile_highlights", "set_world_text", "skill_effect", "spawn_npc", "spawn_projectile", "spawn_swarm", "start_turns", "stun_npc", "uninvite_from_home", "upgrade_home",
+        "physics_impulse", "set_tile_attribute", "set_tile_highlights", "set_world_text", "skill_effect", "spawn_bullet_pattern", "spawn_npc", "spawn_projectile", "spawn_swarm", "start_turns", "stun_npc", "uninvite_from_home", "upgrade_home",
         "water_soil", "run_command"
     )
 

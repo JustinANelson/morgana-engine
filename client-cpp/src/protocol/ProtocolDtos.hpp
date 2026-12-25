@@ -181,6 +181,13 @@ struct MapProjectile {
     float vx = 0.0f;
     float vy = 0.0f;
     float remainingPixels = 0.0f;
+    bool isFromPlayer = true;
+    float accel = 0.0f;
+    float turnRateRad = 0.0f;
+    float waveAmp = 0.0f;
+    float waveFreq = 0.0f;
+    float ageTicks = 0.0f;
+    float hitRadiusPx = 0.0f;
 };
 
 struct RolledAffix {

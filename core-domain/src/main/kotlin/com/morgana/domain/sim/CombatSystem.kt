@@ -115,29 +115,7 @@ internal fun WorldSimulation.tickProjectiles(out: MutableList<WorldSimulationEve
                 }
                 val playersToHit = if (proj.pierce) matchingPlayers else matchingPlayers.take(1)
                 for (targetPlayer in playersToHit) {
-                    val lifeId = game.lifeVitalId
-                    val curLife = targetPlayer.vitals[lifeId]?.cur ?: 0
-                    val projDamage = actionDefence(targetPlayer, proj.currentTileX, proj.currentTileY, proj.damage, out)
-                    val newLife = (curLife - projDamage).coerceAtLeast(0)
-                    var updated = targetPlayer.copy(
-                        vitals = targetPlayer.vitals + (lifeId to (targetPlayer.vitals[lifeId]?.copy(cur = newLife) ?: VitalState(newLife, newLife)))
-                    )
-                    out.add(
-                        WorldSimulationEvent.FloatingTextEmitted(
-                            mapId = mapId,
-                            tileX = updated.position.tileX,
-                            tileY = updated.position.tileY,
-                            text = "-${proj.damage}",
-                            category = "DAMAGE",
-                            colorHex = "#EF4444"
-                        )
-                    )
-                    updated = afterStruck(updated, out)
-                    if (!updated.isAlive(lifeId)) {
-                        updated = handlePlayerDeath(updated, map, out, if (proj.isFromPlayer) proj.sourceEntityId else null)
-                    }
-                    players[updated.id] = updated
-                    out.add(WorldSimulationEvent.CharacterUpdated(updated))
+                    applyEnemyProjectileHitToPlayer(proj, mapId, map, targetPlayer, out)
                     if (proj.pierce) hitIds = hitIds + targetPlayer.id
                     hitSomething = true
                 }
@@ -164,6 +142,38 @@ internal fun WorldSimulation.tickProjectiles(out: MutableList<WorldSimulationEve
     }
 }
 
+internal fun WorldSimulation.applyEnemyProjectileHitToPlayer(
+    proj: MapProjectile,
+    mapId: Int,
+    map: MapDefinition,
+    targetPlayer: CharacterState,
+    out: MutableList<WorldSimulationEvent>
+) {
+    val lifeId = game.lifeVitalId
+    val curLife = targetPlayer.vitals[lifeId]?.cur ?: 0
+    val projDamage = actionDefence(targetPlayer, proj.currentTileX, proj.currentTileY, proj.damage, out)
+    val newLife = (curLife - projDamage).coerceAtLeast(0)
+    var updated = targetPlayer.copy(
+        vitals = targetPlayer.vitals + (lifeId to (targetPlayer.vitals[lifeId]?.copy(cur = newLife) ?: VitalState(newLife, newLife)))
+    )
+    out.add(
+        WorldSimulationEvent.FloatingTextEmitted(
+            mapId = mapId,
+            tileX = updated.position.tileX,
+            tileY = updated.position.tileY,
+            text = "-${proj.damage}",
+            category = "DAMAGE",
+            colorHex = "#EF4444"
+        )
+    )
+    updated = afterStruck(updated, out)
+    if (!updated.isAlive(lifeId)) {
+        updated = handlePlayerDeath(updated, map, out, if (proj.isFromPlayer) proj.sourceEntityId else null)
+    }
+    players[updated.id] = updated
+    out.add(WorldSimulationEvent.CharacterUpdated(updated))
+}
+
 /** The squared distance from the point ([qx], [qy]) to the segment ([ax], [ay])-([bx], [by]). */
 internal fun segmentDistance2(ax: Float, ay: Float, bx: Float, by: Float, qx: Float, qy: Float): Float {
     val dx = bx - ax
@@ -176,14 +186,17 @@ internal fun segmentDistance2(ax: Float, ay: Float, bx: Float, by: Float, qx: Fl
 }
 
 /**
- * Moves one free-flight projectile a tick: it stops at a wall or the map's edge, hits the hostile monsters (and, where PvP is on,
- * players) its body passes within reach of on the way (the whole step is swept, so a fast shot cannot skip a target), and ends when its
- * range runs out. Returns the projectile still in flight, or null when it has ended.
+ * Moves one free-flight projectile a tick: advances linear or curved/wave/homing kinematics, stops at a wall or the map's edge,
+ * hits hostile monsters (and, where PvP is on, players) when fired by a player, or hits alive players when fired by an NPC/pattern
+ * (the whole step is swept, so a fast shot cannot skip a target), and ends when its range runs out. Returns the projectile still
+ * in flight, or null when it has ended.
  */
 private fun WorldSimulation.stepFreeProjectile(proj: MapProjectile, mapId: Int, map: MapDefinition, out: MutableList<WorldSimulationEvent>): MapProjectile? {
     val ts = map.tileSize
-    val nx = proj.px + proj.vx
-    val ny = proj.py + proj.vy
+    val targetCenter = resolveProjectileTargetCenter(mapId, proj.homingTargetId, ts)
+    val step = advanceFreeProjectileKinematics(proj, targetCenter)
+    val nx = step.nx
+    val ny = step.ny
     val seamless = layout.isPlaced(mapId)
     if (!seamless && (nx < 0f || ny < 0f)) return null
     val tile = TileCoord(kotlin.math.floor(nx / ts).toInt(), kotlin.math.floor(ny / ts).toInt())
@@ -193,53 +206,65 @@ private fun WorldSimulation.stepFreeProjectile(proj: MapProjectile, mapId: Int, 
         if (across == null || across.map.getCell(across.tileX, across.tileY)?.isBlocked == true) return null
     } else if (map.getCell(tile)?.isBlocked == true) return null
 
-    val reach = (game.definition.gameplayTuning.actionTargetRadiusPixels + 6).toFloat()
+    val reach = if (proj.hitRadiusPx > 0f) proj.hitRadiusPx else (game.definition.gameplayTuning.actionTargetRadiusPixels + 6).toFloat()
     val reach2 = reach * reach
     var hitIds = proj.hitEntityIds
     var hitSomething = false
-    val attacker = players[proj.sourceEntityId]
-    if (attacker != null) {
-        for (reachNpc in hostileNpcsInReach(mapId, tile.x, tile.y, 3)) {
-            val npc = reachNpc.npc
-            if (npc.instanceId in hitIds) continue
-            val (ncx, ncy) = npcBodyCenterPixels(npc, ts)
-            val npcReach = reach + npcHitRadiusBonus(npc, ts)
-            if (segmentDistance2(proj.px, proj.py, nx, ny, ncx + reachNpc.shiftTilesX * ts, ncy + reachNpc.shiftTilesY * ts) > npcReach * npcReach) continue
-            applyDamageToNpc(attacker, npc, proj.damage, isCrit = proj.crit, out = out)
-            if (proj.crit) actionCrit(attacker, out)
-            if (proj.actionSkillId > 0) {
-                onActionCombatHitLanded(attacker.id, proj.actionSkillId, out, target = npc)
-                val after = mapNpcs[npc.mapId]?.firstOrNull { it.instanceId == npc.instanceId }
-                afterSkillHit(attacker.id, com.morgana.domain.script.ScriptSkillHit(
-                    proj.actionSkillId, "NONE", npc.mapId, npc.instanceId, npc.npcId, after?.tileX ?: npc.tileX, after?.tileY ?: npc.tileY,
-                    proj.damage, proj.crit, killed = after?.isAlive != true
-                ), out)
-            }
-            hitSomething = true
-            hitIds = hitIds + npc.instanceId
-            if (!proj.pierce) break
-        }
-        if (!hitSomething && map.isInBounds(tile)) {
-            worldObjectAt(mapId, tile.x, tile.y)?.let { obj ->
-                if (com.morgana.domain.systems.WorldStateSystem.strike(this, attacker, obj, proj.damage, out)) hitSomething = true
-            }
-        }
-        if ((!hitSomething || proj.pierce) && map.moral.pvpEnabled) {
-            for (target in players.values.toList()) {
-                if (target.id == proj.sourceEntityId || target.id in hitIds || !target.isAlive(game.lifeVitalId) || target.position.mapId != mapId || !canAttackPlayer(attacker, target)) continue
-                if (segmentDistance2(proj.px, proj.py, nx, ny, target.position.pixelX + ts / 2f, target.position.pixelY + ts / 2f) > reach2) continue
-                applyPvpDamage(attacker, target, projectileDamageOn(target, proj.damage), isCrit = false, out = out)
+    if (proj.isFromPlayer) {
+        val attacker = players[proj.sourceEntityId]
+        if (attacker != null) {
+            for (reachNpc in hostileNpcsInReach(mapId, tile.x, tile.y, 3)) {
+                val npc = reachNpc.npc
+                if (npc.instanceId in hitIds) continue
+                val (ncx, ncy) = npcBodyCenterPixels(npc, ts)
+                val npcReach = reach + npcHitRadiusBonus(npc, ts)
+                if (segmentDistance2(proj.px, proj.py, nx, ny, ncx + reachNpc.shiftTilesX * ts, ncy + reachNpc.shiftTilesY * ts) > npcReach * npcReach) continue
+                applyDamageToNpc(attacker, npc, proj.damage, isCrit = proj.crit, out = out)
+                if (proj.crit) actionCrit(attacker, out)
+                if (proj.actionSkillId > 0) {
+                    onActionCombatHitLanded(attacker.id, proj.actionSkillId, out, target = npc)
+                    val after = mapNpcs[npc.mapId]?.firstOrNull { it.instanceId == npc.instanceId }
+                    afterSkillHit(attacker.id, com.morgana.domain.script.ScriptSkillHit(
+                        proj.actionSkillId, "NONE", npc.mapId, npc.instanceId, npc.npcId, after?.tileX ?: npc.tileX, after?.tileY ?: npc.tileY,
+                        proj.damage, proj.crit, killed = after?.isAlive != true
+                    ), out)
+                }
                 hitSomething = true
-                hitIds = hitIds + target.id
+                hitIds = hitIds + npc.instanceId
                 if (!proj.pierce) break
             }
+            if (!hitSomething && map.isInBounds(tile)) {
+                worldObjectAt(mapId, tile.x, tile.y)?.let { obj ->
+                    if (com.morgana.domain.systems.WorldStateSystem.strike(this, attacker, obj, proj.damage, out)) hitSomething = true
+                }
+            }
+            if ((!hitSomething || proj.pierce) && map.moral.pvpEnabled) {
+                for (target in players.values.toList()) {
+                    if (target.id == proj.sourceEntityId || target.id in hitIds || !target.isAlive(game.lifeVitalId) || target.position.mapId != mapId || !canAttackPlayer(attacker, target)) continue
+                    if (segmentDistance2(proj.px, proj.py, nx, ny, target.position.pixelX + ts / 2f, target.position.pixelY + ts / 2f) > reach2) continue
+                    applyPvpDamage(attacker, target, projectileDamageOn(target, proj.damage), isCrit = false, out = out)
+                    hitSomething = true
+                    hitIds = hitIds + target.id
+                    if (!proj.pierce) break
+                }
+            }
+        }
+    } else {
+        for (target in players.values.toList()) {
+            if (target.id == proj.sourceEntityId || target.id in hitIds || !target.isAlive(game.lifeVitalId) || target.position.mapId != mapId) continue
+            if (segmentDistance2(proj.px, proj.py, nx, ny, target.position.pixelX + ts / 2f, target.position.pixelY + ts / 2f) > reach2) continue
+            applyEnemyProjectileHitToPlayer(proj, mapId, map, target, out)
+            hitSomething = true
+            hitIds = hitIds + target.id
+            if (!proj.pierce) break
         }
     }
     if (hitSomething && !proj.pierce) return null
-    val left = proj.remainingPixels - kotlin.math.sqrt(proj.vx * proj.vx + proj.vy * proj.vy)
+    val left = proj.remainingPixels - step.stepDist
     if (left <= 0f) return null
     return proj.copy(
-        px = nx, py = ny, currentTileX = tile.x, currentTileY = tile.y, remainingPixels = left,
+        px = nx, py = ny, vx = step.nvx, vy = step.nvy, ageTicks = step.nextAgeTicks,
+        currentTileX = tile.x, currentTileY = tile.y, remainingPixels = left,
         nextStepTick = currentTick + 1L, hitEntityIds = hitIds
     )
 }

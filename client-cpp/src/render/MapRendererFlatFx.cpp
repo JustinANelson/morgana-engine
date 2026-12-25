@@ -383,8 +383,8 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                 const float halfW = 3.2f * scale;
                 const float nx = -dirY * halfW, ny = dirX * halfW;
                 const float tx = px - dirX * trailLen, ty = py - dirY * trailLen;
-                const SDL_FColor headC{1.0f, 0.90f, 0.62f, 0.55f};
-                const SDL_FColor tailC{0.45f, 0.88f, 1.0f, 0.0f};
+                const SDL_FColor headC = pr.isFromPlayer ? SDL_FColor{1.0f, 0.90f, 0.62f, 0.55f} : SDL_FColor{1.0f, 0.35f, 0.45f, 0.65f};
+                const SDL_FColor tailC = pr.isFromPlayer ? SDL_FColor{0.45f, 0.88f, 1.0f, 0.0f} : SDL_FColor{0.95f, 0.15f, 0.55f, 0.0f};
                 SDL_Vertex tv[4] = {
                     {{px + nx, py + ny}, headC, {0, 0}},
                     {{px - nx, py - ny}, headC, {0, 0}},

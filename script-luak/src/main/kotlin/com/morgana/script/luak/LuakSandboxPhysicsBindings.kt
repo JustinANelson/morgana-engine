@@ -69,4 +69,47 @@ internal fun registerPhysicsWorldBindings(
             return out
         }
     })
+    // world.spawn_bullet_pattern(mapId, opts)
+    world.set("spawn_bullet_pattern", object : net.blueva.luak.lib.TwoArgFunction() {
+        override fun call(arg1: LuaValue?, arg2: LuaValue?): LuaValue {
+            val mapId = arg1?.checkint() ?: return LuaValue.NIL
+            val opts = arg2?.takeIf { it.istable() } ?: return LuaValue.NIL
+            fun optStr(k: String, d: String) = opts.get(k)?.let { if (it.isstring()) it.tojstring() else d } ?: d
+            fun optBool(k: String, d: Boolean) = opts.get(k)?.let { if (it.isboolean()) it.toboolean() else d } ?: d
+            fun optInt(k: String, d: Int) = opts.get(k)?.let { if (it.isnumber()) it.toint() else d } ?: d
+            fun optFloat(k: String, d: Float) = opts.get(k)?.let { if (it.isnumber()) it.todouble().toFloat() else d } ?: d
+            effectsOut.add(
+                ScriptEffect.SpawnBulletPattern(
+                    mapId = mapId,
+                    sourceEntityId = optStr("source_id", "world"),
+                    isFromPlayer = optBool("is_player", false),
+                    tileX = optInt("x", 0),
+                    tileY = optInt("y", 0),
+                    originPx = optFloat("px", -1f),
+                    originPy = optFloat("py", -1f),
+                    pattern = optStr("pattern", "radial"),
+                    count = optInt("count", 8),
+                    angleDeg = optFloat("angle_deg", 0f),
+                    spreadDeg = optFloat("spread_deg", 60f),
+                    arms = optInt("arms", 1),
+                    spiralStepDeg = optFloat("spiral_step_deg", 15f),
+                    speedPxPerTick = optFloat("speed", 6f),
+                    speedStep = optFloat("speed_step", 0f),
+                    rangePx = optFloat("range_px", 320f),
+                    spriteId = optInt("sprite_id", 1),
+                    damage = optInt("damage", 1),
+                    pierce = optBool("pierce", false),
+                    accel = optFloat("accel", 0f),
+                    turnRateDegPerTick = optFloat("turn_rate_deg", 0f),
+                    waveAmp = optFloat("wave_amp", 0f),
+                    waveFreqRad = optFloat("wave_freq", 0f),
+                    homingTargetId = optStr("homing_target_id", ""),
+                    homingTurnDegPerTick = optFloat("homing_turn_deg", 0f),
+                    hitRadiusPx = optFloat("hit_radius_px", 0f),
+                    targetId = optStr("target_id", "")
+                )
+            )
+            return LuaValue.NIL
+        }
+    })
 }

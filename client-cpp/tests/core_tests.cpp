@@ -280,6 +280,7 @@ int main() {
     testKinematicPhysics();
     testGridProjection();
     testLightingAndShadows();
+    testBulletPatterns();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

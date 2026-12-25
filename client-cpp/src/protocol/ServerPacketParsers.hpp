@@ -155,6 +155,13 @@ inline MapProjectile parseProjectile(const nlohmann::json& jp) {
     pr.vx = jp.value("vx", 0.0f);
     pr.vy = jp.value("vy", 0.0f);
     pr.remainingPixels = jp.value("remainingPixels", 0.0f);
+    pr.isFromPlayer = jp.value("isFromPlayer", true);
+    pr.accel = jp.value("accel", 0.0f);
+    pr.turnRateRad = jp.value("turnRateRad", 0.0f);
+    pr.waveAmp = jp.value("waveAmp", 0.0f);
+    pr.waveFreq = jp.value("waveFreq", 0.0f);
+    pr.ageTicks = static_cast<float>(jp.value("ageTicks", 0.0));
+    pr.hitRadiusPx = jp.value("hitRadiusPx", 0.0f);
     return pr;
 }
 

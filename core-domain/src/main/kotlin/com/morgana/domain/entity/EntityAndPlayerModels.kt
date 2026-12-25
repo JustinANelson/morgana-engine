@@ -483,8 +483,64 @@ data class MapProjectile(
     /** Whether the shot was rolled as a critical hit when it was fired. */
     val crit: Boolean = false,
     /** Non-zero when fired by an action-combat skill, so landing a hit advances weapon & skill mastery. */
-    val actionSkillId: Int = 0
-)
+    val actionSkillId: Int = 0,
+    /** Speed acceleration along heading in pixels per tick squared (free-flight only). */
+    val accel: Float = 0f,
+    /** Constant angular turn rate in radians per tick (free-flight only). */
+    val turnRateRad: Float = 0f,
+    /** Perpendicular sine-wave lateral velocity amplitude in pixels per tick (free-flight only). */
+    val waveAmp: Float = 0f,
+    /** Sine-wave angular frequency in radians per tick (free-flight only). */
+    val waveFreq: Float = 0f,
+    /** Ticks elapsed since spawn (advanced only for non-linear free-flight shots). */
+    val ageTicks: Int = 0,
+    /** Optional player id or NPC instanceId to home toward (free-flight only). */
+    val homingTargetId: String = "",
+    /** Maximum homing turn rate in radians per tick (clamped `0f..0.7854f`). */
+    val homingTurnRad: Float = 0f,
+    /** Optional collision radius override in pixels (`0f` uses default tuning radius). */
+    val hitRadiusPx: Float = 0f
+) {
+    /**
+     * Omits default-valued motion fields so golden replay state hashes produced before
+     * curved/homing projectiles existed remain identical.
+     */
+    override fun toString(): String = buildString {
+        append("MapProjectile(projectileId=").append(projectileId)
+        append(", sourceEntityId=").append(sourceEntityId)
+        append(", isFromPlayer=").append(isFromPlayer)
+        append(", mapId=").append(mapId)
+        append(", currentTileX=").append(currentTileX)
+        append(", currentTileY=").append(currentTileY)
+        append(", direction=").append(direction)
+        append(", remainingTiles=").append(remainingTiles)
+        append(", spriteId=").append(spriteId)
+        append(", damage=").append(damage)
+        append(", spellId=").append(spellId)
+        append(", weaponType=").append(weaponType)
+        append(", ticksPerTile=").append(ticksPerTile)
+        append(", nextStepTick=").append(nextStepTick)
+        append(", pierce=").append(pierce)
+        append(", hitEntityIds=").append(hitEntityIds)
+        append(", free=").append(free)
+        append(", px=").append(px)
+        append(", py=").append(py)
+        append(", vx=").append(vx)
+        append(", vy=").append(vy)
+        append(", remainingPixels=").append(remainingPixels)
+        append(", crit=").append(crit)
+        append(", actionSkillId=").append(actionSkillId)
+        if (accel != 0f) append(", accel=").append(accel)
+        if (turnRateRad != 0f) append(", turnRateRad=").append(turnRateRad)
+        if (waveAmp != 0f) append(", waveAmp=").append(waveAmp)
+        if (waveFreq != 0f) append(", waveFreq=").append(waveFreq)
+        if (ageTicks != 0) append(", ageTicks=").append(ageTicks)
+        if (homingTargetId.isNotEmpty()) append(", homingTargetId=").append(homingTargetId)
+        if (homingTurnRad != 0f) append(", homingTurnRad=").append(homingTurnRad)
+        if (hitRadiusPx != 0f) append(", hitRadiusPx=").append(hitRadiusPx)
+        append(')')
+    }
+}
 
 /**
  * Resource node runtime state on a map tile.

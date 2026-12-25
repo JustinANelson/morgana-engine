@@ -405,4 +405,33 @@ sealed interface ScriptEffect {
     ) : ScriptEffect
     @Serializable data class ClearSwarm(val mapId: Int, val kind: String = "") : ScriptEffect
     @Serializable data class PhysicsImpulse(val entityId: String, val vx: Float = 0f, val vy: Float = 0f) : ScriptEffect
+    @Serializable data class SpawnBulletPattern(
+        val mapId: Int,
+        val sourceEntityId: String = "world",
+        val isFromPlayer: Boolean = false,
+        val tileX: Int = 0,
+        val tileY: Int = 0,
+        val originPx: Float = -1f,
+        val originPy: Float = -1f,
+        val pattern: String = "radial",
+        val count: Int = 8,
+        val angleDeg: Float = 0f,
+        val spreadDeg: Float = 60f,
+        val arms: Int = 1,
+        val spiralStepDeg: Float = 15f,
+        val speedPxPerTick: Float = 6f,
+        val speedStep: Float = 0f,
+        val rangePx: Float = 320f,
+        val spriteId: Int = 1,
+        val damage: Int = 1,
+        val pierce: Boolean = false,
+        val accel: Float = 0f,
+        val turnRateDegPerTick: Float = 0f,
+        val waveAmp: Float = 0f,
+        val waveFreqRad: Float = 0f,
+        val homingTargetId: String = "",
+        val homingTurnDegPerTick: Float = 0f,
+        val hitRadiusPx: Float = 0f,
+        val targetId: String = ""
+    ) : ScriptEffect
 }

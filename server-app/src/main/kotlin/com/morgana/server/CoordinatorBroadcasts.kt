@@ -506,12 +506,16 @@ internal fun MorganaWorldCoordinator.broadcastNearDelta(
     }
 }
 
-/** True when free-flight shot [b] is [a] a little further along its path (nothing else about it changed), so clients can fly it on themselves. */
-internal fun MorganaWorldCoordinator.freeFlightAdvanced(a: com.morgana.domain.entity.MapProjectile, b: com.morgana.domain.entity.MapProjectile): Boolean =
-    b.free && a.copy(
-        px = b.px, py = b.py, remainingPixels = b.remainingPixels, currentTileX = b.currentTileX, currentTileY = b.currentTileY,
+/** True when free-flight shot [b] is [a] a little further along its deterministic path (nothing else changed), so clients can fly it on themselves. */
+internal fun MorganaWorldCoordinator.freeFlightAdvanced(a: com.morgana.domain.entity.MapProjectile, b: com.morgana.domain.entity.MapProjectile): Boolean {
+    if (!b.free) return false
+    if (b.homingTargetId.isNotEmpty() && (a.vx != b.vx || a.vy != b.vy)) return false
+    return a.copy(
+        px = b.px, py = b.py, vx = b.vx, vy = b.vy, ageTicks = b.ageTicks,
+        remainingPixels = b.remainingPixels, currentTileX = b.currentTileX, currentTileY = b.currentTileY,
         remainingTiles = b.remainingTiles, nextStepTick = b.nextStepTick, hitEntityIds = b.hitEntityIds
     ) == b
+}
 
 /**
  * When a player's area of interest moves to new cells, tells them the current state of everything in the cells it now

@@ -56,7 +56,7 @@ object ScriptCapability {
         is ScriptEffect.PlaySound, is ScriptEffect.PlayMusic, is ScriptEffect.PlayAmbient -> MESSAGE
         is ScriptEffect.EmitFloatingText, is ScriptEffect.TriggerAnimation, is ScriptEffect.EmitSkillEffect,
         is ScriptEffect.SetTileHighlights, is ScriptEffect.ClearTileHighlights -> VISUAL
-        is ScriptEffect.SpawnProjectile -> PROJECTILE
+        is ScriptEffect.SpawnProjectile, is ScriptEffect.SpawnBulletPattern -> PROJECTILE
         is ScriptEffect.AwardExperience, is ScriptEffect.SetPlayerVariable, is ScriptEffect.SetRunSeed, is ScriptEffect.AddFriendship -> PROGRESSION
         is ScriptEffect.ConsumeVital -> VITAL
         is ScriptEffect.SetState, is ScriptEffect.SetWorldText, is ScriptEffect.SetWorldFlag, is ScriptEffect.ScheduleOnce, is ScriptEffect.CancelSchedule,

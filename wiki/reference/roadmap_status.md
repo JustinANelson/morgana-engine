@@ -33,6 +33,7 @@ Sequential high-leverage engine phases to broaden genre support while keeping th
 - [x] **Milestone 6: 2:1 Diamond Isometric & Hex Grid Projections** (`MapProjection`, `GridProjection`, `PackedMap`, `MapRendererProjected`, projected picking). *(Done 2026-12-24.)*
 - [x] **Milestone 7: Progressive `SDL_GPU` Backend & 2D Raycast Shadow Lighting** (`LightingProfile`, `LightShadow2D`, `GpuShaderPass`, `--gpu`, bloom, water reflections; see [GPU lighting and shaders](/client/gpu_lighting_and_shaders.md)). *(Done 2026-12-25.)*
 - [x] **Milestone 8: Isometric/Hex Terrain Elevation + Hex/Elevation A\* & Tactics Reachable-Tiles BFS** (`MapCell.elevation`, `GridPathfinder.reachableTiles`, `world.reachable_tiles`, cliff-face extrusion in `MapRendererProjected`). *(Done 2026-12-25.)*
+- [x] **Milestone 9: Bullet-Hell / Shmup Pattern Emitter & Non-Linear Projectile Trajectories** (`MapProjectile` motion fields, `ProjectileMotion`, `BulletPatterns`, hostile free-flight hit detection, `world.spawn_bullet_pattern`, C++ `ProjectileKinematics` mirror & crimson hostile trails). *(Done 2026-12-25.)*
 
 ## Backlog (realm-toggle audit, 2026-11-08)
 Found by auditing whether new systems are per-realm options or hardcoded for every realm. Rule for new systems: an `OptionalModule` entry, a guard in the domain facade or coordinator, config in `server.json` or `game.json`, wizard exposure, and a test with it off ([optional modules](/server/optional_modules.md)).
