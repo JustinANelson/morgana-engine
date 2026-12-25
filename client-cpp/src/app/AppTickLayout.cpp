@@ -234,19 +234,29 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         mouseToLogicalX = static_cast<float>(sw) / static_cast<float>(std::max(1, rawSw));
         mouseToLogicalY = static_cast<float>(sh) / static_cast<float>(std::max(1, rawSh));
 
-        loginW = std::min(460.0f, static_cast<float>(sw) - 24.0f);
-        loginH = std::min(308.0f, static_cast<float>(sh) - 24.0f);
+        const bool showLocalTab = host::LocalServerHost::isSupported() && !touchControlsVisible;
+        loginW = std::min(showLocalTab ? 620.0f : 460.0f, static_cast<float>(sw) - 24.0f);
+        loginH = std::min(showLocalTab ? 430.0f : 308.0f, static_cast<float>(sh) - 24.0f);
         loginX = std::max(12.0f, (static_cast<float>(sw) - loginW) * 0.5f);
         loginY = (touchControlsVisible || sh < 460)
             ? 12.0f
             : std::max(12.0f, (static_cast<float>(sh) - loginH) * 0.5f);
         loginInnerW = loginW - 36.0f;
         tlsW = 112.0f;
-        serverBoxRect = SDL_FRect{loginX + 18.0f, loginY + 70.0f, std::max(120.0f, loginInnerW - tlsW - 8.0f), 32.0f};
+        const float loginFieldsOffset = showLocalTab ? 38.0f : 0.0f;
+        if (showLocalTab) {
+            const float tabW = std::max(110.0f, (loginW - 44.0f) * 0.5f);
+            tf.loginTabConnectRect = SDL_FRect{loginX + 18.0f, loginY + 46.0f, tabW, 24.0f};
+            tf.loginTabLocalRect = SDL_FRect{loginX + 26.0f + tabW, loginY + 46.0f, tabW, 24.0f};
+        } else {
+            tf.loginTabConnectRect = SDL_FRect{};
+            tf.loginTabLocalRect = SDL_FRect{};
+        }
+        serverBoxRect = SDL_FRect{loginX + 18.0f, loginY + 70.0f + loginFieldsOffset, std::max(120.0f, loginInnerW - tlsW - 8.0f), 32.0f};
         tlsBtnRect = SDL_FRect{serverBoxRect.x + serverBoxRect.w + 8.0f, serverBoxRect.y, tlsW, 32.0f};
-        userBoxRect = SDL_FRect{loginX + 18.0f, loginY + 128.0f, loginInnerW, 32.0f};
-        passBoxRect = SDL_FRect{loginX + 18.0f, loginY + 186.0f, loginInnerW, 32.0f};
-        connectBtnRect = SDL_FRect{loginX + 18.0f, loginY + 234.0f, loginInnerW, 38.0f};
+        userBoxRect = SDL_FRect{loginX + 18.0f, loginY + 128.0f + loginFieldsOffset, loginInnerW, 32.0f};
+        passBoxRect = SDL_FRect{loginX + 18.0f, loginY + 186.0f + loginFieldsOffset, loginInnerW, 32.0f};
+        connectBtnRect = SDL_FRect{loginX + 18.0f, loginY + 234.0f + loginFieldsOffset, loginInnerW, 38.0f};
         statusBoxW = std::min(640.0f, static_cast<float>(sw) - 24.0f);
         statusBoxH = 192.0f;
         statusBoxRect = SDL_FRect{(static_cast<float>(sw) - statusBoxW) * 0.5f, (static_cast<float>(sh) - statusBoxH) * 0.5f, statusBoxW, statusBoxH};

@@ -6,6 +6,23 @@ void AppContext::tickHandleLoginTap(TickFrame& tf, float mx, float my) {
     auto& userBoxRect = tf.userBoxRect; (void)userBoxRect;
     auto& passBoxRect = tf.passBoxRect; (void)passBoxRect;
     auto& connectBtnRect = tf.connectBtnRect; (void)connectBtnRect;
+            if (tf.loginTabConnectRect.w > 0.0f) {
+                if (pointInRect(mx, my, tf.loginTabConnectRect)) {
+                    localHostUi.loginTab = 0;
+                    localHostUi.nameFocused = false;
+                    return;
+                }
+                if (pointInRect(mx, my, tf.loginTabLocalRect)) {
+                    localHostUi.loginTab = 1;
+                    loginFocus = -1;
+                    refreshLocalWorlds();
+                    return;
+                }
+                if (localHostUi.loginTab == 1) {
+                    handleLocalWorldsTap(tf, mx, my);
+                    return;
+                }
+            }
             if (pointInRect(mx, my, serverBoxRect)) {
                 loginFocus = 0;
             } else if (pointInRect(mx, my, userBoxRect)) {

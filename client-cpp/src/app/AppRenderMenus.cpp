@@ -42,6 +42,22 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
             SDL_SetRenderDrawColor(renderer, 235, 240, 250, 255);
             drawScaledDebugText(renderer, loginX + 18.0f, loginY + 14.0f, 1.8f, tr("Morgana Realms - Connect"));
 
+            if (tf.loginTabConnectRect.w > 0.0f) {
+                const bool onLocal = (localHostUi.loginTab == 1);
+                drawPanel(renderer, tf.loginTabConnectRect, !onLocal ? 48 : 26, !onLocal ? 74 : 32, !onLocal ? 112 : 48, 245);
+                drawPanel(renderer, tf.loginTabLocalRect, onLocal ? 48 : 26, onLocal ? 74 : 32, onLocal ? 112 : 48, 245);
+                SDL_SetRenderDrawColor(renderer, !onLocal ? 255 : 175, !onLocal ? 250 : 192, !onLocal ? 235 : 220, 255);
+                const std::string tConn = tr("Connect");
+                drawScaledDebugText(renderer, tf.loginTabConnectRect.x + (tf.loginTabConnectRect.w - measureUiText(tConn)) * 0.5f, tf.loginTabConnectRect.y + 6.0f, 1.0f, tConn);
+                SDL_SetRenderDrawColor(renderer, onLocal ? 255 : 175, onLocal ? 250 : 192, onLocal ? 235 : 220, 255);
+                const std::string tLocal = tr("Local Worlds");
+                drawScaledDebugText(renderer, tf.loginTabLocalRect.x + (tf.loginTabLocalRect.w - measureUiText(tLocal)) * 0.5f, tf.loginTabLocalRect.y + 6.0f, 1.0f, tLocal);
+                if (onLocal) {
+                    renderLocalWorldsTab(tf);
+                    return;
+                }
+            }
+
             const bool caretOn = ((SDL_GetTicks() / 500) % 2 == 0);
             auto drawLoginField = [&](int idx, const SDL_FRect& r, const std::string& label, const std::string& val, const std::string& placeholder, bool masked) {
                 SDL_SetRenderDrawColor(renderer, 175, 195, 225, 255);

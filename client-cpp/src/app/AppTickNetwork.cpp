@@ -16,6 +16,7 @@ void AppContext::tickNetwork(TickFrame& tf) {
         dt = std::min(0.05f, rawMs / 1000.0f);
         lastMs = nowMs;
 
+        tickLocalHost(nowMs);
         if (online) pumpAssets();
         if (online && ws.isActive()) {
             if (ws.isConnected() && nowMs - lastPingSentMs >= 5000) {
@@ -443,7 +444,7 @@ void AppContext::tickNetwork(TickFrame& tf) {
 #else
         nameTyping = nameFocused;
 #endif
-        wantTextInput = (screen == ClientScreen::LOGIN && loginFocus >= 0) ||
+        wantTextInput = (screen == ClientScreen::LOGIN && (loginFocus >= 0 || (localHostUi.loginTab == 1 && localHostUi.creatingWorld && localHostUi.nameFocused))) ||
             (screen == ClientScreen::CHARACTER_SELECT && creatingChar && nameTyping) ||
             (screen == ClientScreen::IN_WORLD && (chatOpen || worldState.activeTextInput.has_value() ||
              (worldState.activePluginWindow.has_value() && !worldState.activePluginWindow->inputs.empty())));

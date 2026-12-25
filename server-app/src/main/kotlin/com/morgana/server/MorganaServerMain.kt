@@ -27,7 +27,8 @@ internal data class ServerCliOptions(
     val wsPort: Int?,
     val devLogin: Boolean,
     val adminPort: Int?,
-    val gui: Boolean
+    val gui: Boolean,
+    val exitOnStdinEof: Boolean = false
 )
 
 internal fun parseServerArgs(
@@ -44,6 +45,7 @@ internal fun parseServerArgs(
     var devLogin = envDevLogin
     var adminPort: Int? = null
     var gui = false
+    var exitOnStdinEof = false
 
     var i = 0
     while (i < args.size) {
@@ -86,6 +88,10 @@ internal fun parseServerArgs(
                 gui = true
                 i++
             }
+            "--exit-on-stdin-eof" -> {
+                exitOnStdinEof = true
+                i++
+            }
             else -> {
                 arg.toIntOrNull()?.let { port = it }
                 i++
@@ -102,7 +108,8 @@ internal fun parseServerArgs(
         wsPort = wsPort,
         devLogin = devLogin,
         adminPort = adminPort,
-        gui = gui
+        gui = gui,
+        exitOnStdinEof = exitOnStdinEof
     )
 }
 
@@ -122,6 +129,7 @@ internal fun parseServerArgs(
  *   --dev-login            Accept one-time login tickets from the `dev-ticket` tool (automation; also MORGANA_DEV_LOGIN=1). Off by default.
  *   --gui                  Open a slim native Swing operator window (Console, live Status, Start/Stop/Restart, and Open Workbench).
  *                          Starts the local Admin Workbench on loopback port 7003 (or a free loopback port if busy) when unset.
+ *   --exit-on-stdin-eof    Gracefully save and stop when stdin closes (used when hosted by a parent desktop client).
  *
  * Plugin jars in `<data dir>/plugins/` are loaded at start (trusted code; see `PluginManager`).
  * Content files under the active game's data directory are hot-reloaded when edited on disk
@@ -251,6 +259,9 @@ fun main(args: Array<String>) {
             guiWindow = ServerGuiWindow.launch(lifecycle, logBuffer)
         }
         Runtime.getRuntime().addShutdownHook(Thread { lifecycle.exitApplication() })
+        if (opts.exitOnStdinEof) {
+            startStdinEofWatcher { lifecycle.exitApplication() }
+        }
     } else {
         val shutdown = {
             if (exited.compareAndSet(false, true)) {
@@ -259,9 +270,30 @@ fun main(args: Array<String>) {
             }
         }
         Runtime.getRuntime().addShutdownHook(Thread { shutdown() })
+        if (opts.exitOnStdinEof) {
+            startStdinEofWatcher(shutdown)
+        }
     }
 
     shutdownLatch.await()
+}
+
+private fun startStdinEofWatcher(onEof: () -> Unit) {
+    Thread({
+        try {
+            val buf = ByteArray(64)
+            while (System.`in`.read(buf) >= 0) {
+                // Keep reading until the parent process closes our stdin pipe.
+            }
+        } catch (_: java.io.IOException) {
+            // Pipe closed or broken — trigger graceful shutdown.
+        } finally {
+            onEof()
+        }
+    }, "morgana-stdin-eof-watcher").apply {
+        isDaemon = true
+        start()
+    }
 }
 
 private fun Throwable.isBindFailure(): Boolean {

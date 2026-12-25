@@ -18,8 +18,7 @@ were not updated (found while updating the docs the same day):
 - ~~**`release.ps1`**~~ *Fixed 2026-12-15*: release notes updated to drop retired APK/TeaVM client assets.
 - **SDK packaging** (`distribution/build.gradle.kts`, `bin/morgana-client` launchers) was built around the JVM client; check what the SDK zip
   contains now and whether it should bundle a `client-cpp` build.
-- The local-world flow (**Local Worlds**, **New Realm Wizard**, embedded server) existed only in the libGDX desktop client; the C++ client
-  connects to a running server. `docs/GETTING_STARTED.md` and `docs/BUILD_A_ROGUELIKE_IN_F1.md` still walk through that flow.
+- ~~**The local-world flow** (Local Worlds, embedded server) existed only in the libGDX desktop client~~ *Fixed 2026-12-24*: desktop `client-cpp/` now has a **Local Worlds** tab and `--host-local` CLI spawning the authoritative server with `--exit-on-stdin-eof` (creating, deleting, hosting, and auto-joining saved worlds and game templates). `docs/GETTING_STARTED.md` and `docs/BUILD_A_ROGUELIKE_IN_F1.md` still need rewriting for the C++ client's `F1` editor.
 - The browser smoke test (`:client-web:smokeTest`) and `docs/ITCH_DEPLOYMENT.md` targeted the TeaVM client; the C++ web build uses
   `client-cpp/scripts/build-itch.ps1`.
 

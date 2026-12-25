@@ -81,6 +81,8 @@ struct TickFrame {
     SDL_FRect userBoxRect{};
     SDL_FRect passBoxRect{};
     SDL_FRect connectBtnRect{};
+    SDL_FRect loginTabConnectRect{};
+    SDL_FRect loginTabLocalRect{};
     float statusBoxW = 0.0f;
     float statusBoxH = 0.0f;
     SDL_FRect statusBoxRect{};

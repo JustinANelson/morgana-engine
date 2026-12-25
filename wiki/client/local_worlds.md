@@ -9,7 +9,7 @@ generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-13T09:00:00Z }
 stale_after: 2027-05-12T00:00:00Z
 ---
 
-> **Note (2026-12-06):** the libGDX client this page describes was retired; the native [C++ client](/architecture/client_cpp.md) is the engine's client now. Server-side behaviour and packets described here still apply; libGDX class names are history.
+> **Updated (2026-12-24):** Native desktop local hosting is now implemented in `client-cpp/` (`host/LocalWorldCatalog.{hpp,cpp}`, `host/LocalServerHost.{hpp,cpp}`, `app/AppLocalHostUi.cpp`) as a **Local Worlds** tab on the desktop Login screen and via `--host-local <id-or-path> [--workspace <dir>] [--host-port <wsPort>]`. It spawns either a packaged server launcher or `gradlew :server-app:run` with `--exit-on-stdin-eof` so closing the client or clicking **Stop Server** gracefully saves and shuts down the child server. The libGDX notes below are kept as history.
 
 
 # Local Worlds (Host Your Own Realm)

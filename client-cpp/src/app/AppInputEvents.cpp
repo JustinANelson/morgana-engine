@@ -110,7 +110,9 @@ void AppContext::tickPollEvents(TickFrame& tf) {
                     return 64;
                 };
                 if (ev.type == SDL_EVENT_TEXT_INPUT) {
-                    if (std::string* dst = activeLoginField()) {
+                    if (localHostUi.loginTab == 1 && host::LocalServerHost::isSupported()) {
+                        handleLocalWorldsText(ev.text.text ? ev.text.text : "");
+                    } else if (std::string* dst = activeLoginField()) {
                         const std::string added = ev.text.text ? ev.text.text : "";
                         const std::size_t cap = maxLoginFieldLen();
                         for (char ch : added) {
@@ -125,7 +127,9 @@ void AppContext::tickPollEvents(TickFrame& tf) {
                     touchSeen = true;
                     tickHandleLoginTap(tf, ev.tfinger.x * static_cast<float>(sw), ev.tfinger.y * static_cast<float>(sh));
                 } else if (ev.type == SDL_EVENT_KEY_DOWN) {
-                    if (ev.key.key == SDLK_BACKSPACE) {
+                    if (localHostUi.loginTab == 1 && host::LocalServerHost::isSupported()) {
+                        handleLocalWorldsKey(ev.key.key, ev.key.repeat != 0);
+                    } else if (ev.key.key == SDLK_BACKSPACE) {
                         if (std::string* dst = activeLoginField(); dst && !dst->empty()) {
                             i18n::utf8::popBack(*dst);
                         }

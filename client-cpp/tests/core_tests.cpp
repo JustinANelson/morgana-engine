@@ -273,6 +273,7 @@ int main() {
     testAudioCuesAndEditorCommands();
     testTallGrass();
     testShallowWater();
+    testLocalWorldCatalog();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

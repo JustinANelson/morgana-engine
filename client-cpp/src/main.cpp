@@ -10,6 +10,7 @@ void AppContext::shutdown() {
     clientLog.info("Client shutting down cleanly");
     clientLog.close();
     gUiFont = nullptr;
+    localHost.stop();
     clearPreview();
     clearMinimap();
     uiFont.reset();
@@ -48,6 +49,9 @@ int main(int argc, char* argv[]) {
     std::string cacheDir;
 #endif
     std::string connectSpec;
+    std::string hostLocalSpec;
+    std::string workspaceOverride;
+    int hostPort = 7002;
     bool useTls = false;
     std::string username = "Admin";
     std::string password = "password";
@@ -70,6 +74,9 @@ int main(int argc, char* argv[]) {
         if (arg == "--game" && i + 1 < argc) { gameDir = argv[++i]; explicitGameDir = true; }
         else if (arg == "--map" && i + 1 < argc) mapId = std::atoi(argv[++i]);
         else if (arg == "--connect" && i + 1 < argc) connectSpec = argv[++i];
+        else if (arg == "--host-local" && i + 1 < argc) hostLocalSpec = argv[++i];
+        else if (arg == "--workspace" && i + 1 < argc) workspaceOverride = argv[++i];
+        else if (arg == "--host-port" && i + 1 < argc) hostPort = std::atoi(argv[++i]);
         else if (arg == "--tls") useTls = true;
         else if (arg == "--user" && i + 1 < argc) username = argv[++i];
         else if (arg == "--pass" && i + 1 < argc) password = argv[++i];
@@ -253,6 +260,20 @@ int main(int argc, char* argv[]) {
     }
     ctx->audioEngine = std::make_unique<audio::AudioEngine>(resolveAsset);
     ctx->loadPersistedSettings();
+    if (!workspaceOverride.empty()) {
+        ctx->localHostUi.workspaceRoot = std::filesystem::path(workspaceOverride);
+    }
+    if (hostPort > 0 && hostPort <= 65535) {
+        ctx->localHostUi.wsPort = hostPort;
+    }
+    if (host::LocalServerHost::isSupported()) {
+        ctx->refreshLocalWorlds();
+        if (!hostLocalSpec.empty() && connectSpec.empty()) {
+            ctx->clearGameContent();
+            ctx->screen = ClientScreen::LOGIN;
+            ctx->hostAndPlaySpec(hostLocalSpec);
+        }
+    }
     if (!langOverride.empty()) ctx->languageSetting = langOverride;
     ctx->loadEngineLanguages();
     if (!ctx->online && !ctx->gameDir.empty()) ctx->reloadGameLanguages();

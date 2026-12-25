@@ -51,6 +51,9 @@ window opens) and by the attack code (swing, bow or spell by the equipped weapon
 `ClientSettings` persists volume, zoom, auto-loot, auto-gather, the auto-potion threshold, screen shake, rumble, TV safe area,
 colorblind palette and UI scale. `GamepadProfile` maps controllers to buttons and glyphs. `ClientLog` writes a rotating diagnostics log.
 
+## Local hosting (desktop)
+Desktop builds (Windows, Linux, macOS) include a **Local Worlds** tab on the Login screen (`src/host/LocalWorldCatalog.{hpp,cpp}`, `src/host/LocalServerHost.{hpp,cpp}`, `src/app/AppLocalHostUi.cpp`) and CLI flags `--host-local <id-or-path>`, `--workspace <dir>`, and `--host-port <wsPort>`. Saved worlds under `worlds/` and game templates under `games/` (with isolated `worlds/local-<folder>` save directories) can be created, deleted, hosted, and joined in one click. The host prefers packaged `server-app` launchers and falls back to `gradlew :server-app:run`, passing `--exit-on-stdin-eof` for graceful save-on-exit shutdown (backed by a Windows Job Object kill-on-close guard). Android, iOS, and WebAssembly stub `LocalServerHost::isSupported()` to `false`.
+
 ## Tests
 `client-cpp/tests/core_tests.cpp` (run with `ctest --test-dir client-cpp/build`): packet decoding, `WorldState` (including seam motion
 and audio feedback), map data, settings, zoom, gamepad profiles and the editor sessions. It is not part of `.\gradlew.bat check`.

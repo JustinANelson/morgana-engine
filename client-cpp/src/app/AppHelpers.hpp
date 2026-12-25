@@ -11,6 +11,7 @@
 #include "core/WorldZoom.hpp"
 #include "editor/MapEditSession.hpp"
 #include "editor/MapEditorUi.hpp"
+#include "host/LocalServerHost.hpp"
 #include "i18n/Localization.hpp"
 #include "i18n/TextLocalization.hpp"
 #include "i18n/Utf8.hpp"

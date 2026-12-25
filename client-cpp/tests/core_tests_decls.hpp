@@ -89,3 +89,4 @@ void testUiTelemetry();
 void testAudioCuesAndEditorCommands();
 void testTallGrass();
 void testShallowWater();
+void testLocalWorldCatalog();

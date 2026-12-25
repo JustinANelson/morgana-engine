@@ -236,6 +236,7 @@ class ServerGuiLogicTest {
 
         val defaultOpts = parseServerArgs(emptyArray(), envWsPort = null, envDevLogin = false)
         assertFalse(defaultOpts.gui)
+        assertFalse(defaultOpts.exitOnStdinEof)
         assertEquals(7001, defaultOpts.port)
         assertNull(defaultOpts.wsPort)
 
@@ -246,9 +247,18 @@ class ServerGuiLogicTest {
         )
         assertTrue(guiOpts.gui)
         assertTrue(guiOpts.devLogin)
+        assertFalse(guiOpts.exitOnStdinEof)
         assertEquals(7002, guiOpts.wsPort)
         assertEquals(Paths.get("games/demo"), guiOpts.gameDir)
         assertEquals(Paths.get("custom-data"), guiOpts.dataDir)
+
+        val hostOpts = parseServerArgs(
+            arrayOf("--ws-port", "7002", "--exit-on-stdin-eof"),
+            envWsPort = null,
+            envDevLogin = false
+        )
+        assertEquals(7002, hostOpts.wsPort)
+        assertTrue(hostOpts.exitOnStdinEof)
     }
 
     @Test

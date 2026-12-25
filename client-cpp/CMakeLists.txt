@@ -85,6 +85,7 @@ target_link_libraries(imgui_sdl3 PUBLIC SDL3::SDL3-static)
 # Pure headless C++20 domain, protocol, paperdoll, world state, and map-loading library (zero SDL dependency).
 add_library(morgana_core STATIC
     src/assets/AssetSync.cpp
+    src/host/LocalWorldCatalog.cpp
     src/core/ClientLog.cpp
     src/core/ClientSettings.cpp
     src/core/GamepadProfile.cpp
@@ -154,6 +155,7 @@ set(MORGANA_CLIENT_SOURCES
     src/editor/EventEditorUi.cpp
     src/editor/EventEditorUiInspector.cpp
     src/editor/MapEditorUi.cpp
+    src/host/LocalServerHost.cpp
     src/net/HttpFetcher.cpp
     src/net/WebSocketClient.cpp
     src/render/FontRenderer.cpp
@@ -185,6 +187,7 @@ set(MORGANA_CLIENT_SOURCES
     src/app/AppInputMenus.cpp
     src/app/AppInputTap.cpp
     src/app/AppInputTapModals.cpp
+    src/app/AppLocalHostUi.cpp
     src/app/AppRenderBars.cpp
     src/app/AppRenderChatCustom.cpp
     src/app/AppRenderEditors.cpp
@@ -246,7 +249,7 @@ target_link_libraries(morgana_client PRIVATE morgana_core imgui_sdl3 SDL3::SDL3-
 set(MORGANA_GAME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../Trevena/game" CACHE PATH "Path to game assets directory")
 
 if(WIN32 AND NOT EMSCRIPTEN)
-    target_link_libraries(morgana_client PRIVATE winhttp)
+    target_link_libraries(morgana_client PRIVATE winhttp ws2_32)
 elseif(ANDROID)
     target_link_libraries(morgana_client PRIVATE log android)
 elseif(APPLE)
@@ -292,6 +295,7 @@ elseif(NOT ANDROID AND NOT IOS)
         tests/client_misc_tests.cpp
         tests/ui_rules_tests.cpp
         tests/i18n_tests.cpp
+        tests/local_host_tests.cpp
     )
     target_link_libraries(morgana_core_tests PRIVATE morgana_core)
     add_test(NAME morgana_core_tests COMMAND morgana_core_tests)

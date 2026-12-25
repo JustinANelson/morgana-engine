@@ -296,6 +296,8 @@ struct AppContext {
     std::string loginUser = tr("Admin");
     std::string loginPass;
     int loginFocus = 0; // -1 none, 0 server, 1 username, 2 password
+    host::LocalServerHost localHost;
+    host::LocalHostUiState localHostUi;
     core::ClientLog clientLog;
     bool editorMode = false;
     bool editorStrokeActive = false;
@@ -672,6 +674,14 @@ struct AppContext {
     void loadPersistedSettings();
     static std::string trimCopy(const std::string& v);
     void submitLogin();
+    void refreshLocalWorlds();
+    void hostAndPlayEntry(const host::LocalWorldEntry& entry);
+    void hostAndPlaySpec(const std::string& spec);
+    void tickLocalHost(std::uint64_t nowMs);
+    void renderLocalWorldsTab(TickFrame& tf);
+    void handleLocalWorldsTap(TickFrame& tf, float mx, float my);
+    void handleLocalWorldsKey(SDL_Keycode key, bool repeat);
+    void handleLocalWorldsText(const std::string& text);
     void saveEditedMapToServer();
     void saveEditedMapLocal();
     void openOrCreateEventAtTile(int targetMapId, int tx, int ty);
