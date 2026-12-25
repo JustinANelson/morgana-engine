@@ -173,6 +173,7 @@ set(MORGANA_CLIENT_SOURCES
     src/render/MapRendererFlatFx.cpp
     src/render/MapRendererFlatLighting.cpp
     src/render/MapRendererParallax.cpp
+    src/render/MapRendererProjected.cpp
     src/render/MapRendererSwarm.cpp
     src/render/WorldFxDraw.cpp
     src/render/UiSkin.cpp
@@ -301,6 +302,7 @@ elseif(NOT ANDROID AND NOT IOS)
         tests/retained_canvas_tests.cpp
         tests/tick_rate_tests.cpp
         tests/kinematic_physics_tests.cpp
+        tests/grid_projection_tests.cpp
     )
     target_link_libraries(morgana_core_tests PRIVATE morgana_core)
     add_test(NAME morgana_core_tests COMMAND morgana_core_tests)

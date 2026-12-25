@@ -232,6 +232,7 @@ std::vector<world::WeaponSetEntry> AppContext::unlockedActionEntries(const world
 
 bool AppContext::screenToWorldPx(float mx, float my, int sw, int sh, float& outWorldX, float& outWorldY) const {
     if (map.width <= 0 || map.height <= 0) return false;
+    if (mapRenderer && mapRenderer->lastFrameProjected()) return mapRenderer->projectedScreenToWorld(mx, my, outWorldX, outWorldY);
     if (mapRenderer && mapRenderer->lastFrameTilted()) return mapRenderer->tiltedScreenToWorld(mx, my, outWorldX, outWorldY);
     const float density = SDL_GetWindowDisplayScale(window);
     const float scale = core::WorldZoom::resolveScale(zoomSetting, sw, sh, density, map.width, map.height, map.tileSize);

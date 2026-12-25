@@ -52,6 +52,7 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map, const char* attr
         j["motes"] = {{"style", map.motesStyle}, {"colorHex", map.motesColorHex}, {"density", map.motesDensity}};
     }
     if (map.indoors) j["isIndoors"] = true;
+    if (!map.projection.empty() && map.projection != "orthogonal") j["projection"] = map.projection;
 
     if (!map.lights.empty()) {
         nlohmann::json jLights = nlohmann::json::array();

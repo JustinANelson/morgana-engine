@@ -94,3 +94,4 @@ void testRetainedCanvas();
 void testMultiTileAndEightDir();
 void testTickRateSupport();
 void testKinematicPhysics();
+void testGridProjection();

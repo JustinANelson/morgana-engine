@@ -190,6 +190,14 @@
                     "items": {
                         "$ref": "#/$defs/com.morgana.domain.map.MapParallaxLayer"
                     }
+                },
+                "projection": {
+                    "type": "string",
+                    "enum": [
+                        "orthogonal",
+                        "isometric",
+                        "hex"
+                    ]
                 }
             },
             "required": [

@@ -7,6 +7,7 @@
 #include "assets/AssetStore.hpp"
 #include "protocol/Packets.hpp"
 #include "render/FontRenderer.hpp"
+#include "render/GridProjection.hpp"
 #include "render/PaperdollComposer.hpp"
 #include "render/StandingProps.hpp"
 #include "render/TiltProjection.hpp"
@@ -166,6 +167,8 @@ public:
     /** Projects a world-pixel point from the last rendered frame into screen pixels and local scale (flat or tilted). */
     bool worldToScreen(float worldX, float worldY, float& outSx, float& outSy, float& outScale) const;
     bool lastFrameTilted() const { return lastTilted_; }
+    bool lastFrameProjected() const { return lastProjection_ != MapProjection::ORTHOGONAL; }
+    bool projectedScreenToWorld(float sx, float sy, float& worldX, float& worldY) const;
 
 private:
     static constexpr unsigned kStageGround = 1u;   // tile layers under entities, ground items, objects
@@ -195,6 +198,21 @@ private:
         float* outCamY
     );
     void renderFlatGround(const FlatRenderCtx& ctx);
+    void renderProjected(
+        SDL_Renderer* renderer,
+        const world::MapDefinition& map,
+        const world::SpriteProfile& spriteProfile,
+        MapProjection mode,
+        float camCenterTileX,
+        float camCenterTileY,
+        const std::vector<RenderEntity>& entities,
+        int screenWidth,
+        int screenHeight,
+        float zoomScale,
+        std::uint64_t nowMs,
+        float daylight,
+        const RenderWorldExtras& extras
+    );
     void renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int maxZ, bool includeCards);
     void renderSwarmEntities(const FlatRenderCtx& ctx);
     void renderFlatEntityUi(
@@ -345,6 +363,8 @@ private:
     /** Glowing tiles get a halo (four more draws) unless the client is on a touch device (extras.lowQuality). */
     bool tileGlowHalo_ = true;
     bool lastTilted_ = false;
+    MapProjection lastProjection_ = MapProjection::ORTHOGONAL;
+    float lastProjCamX_ = 0.0f, lastProjCamY_ = 0.0f, lastProjScale_ = 1.0f, lastProjTileSize_ = 32.0f;
     TiltProjection lastProj_;
     float lastCamX_ = 0.0f, lastCamY_ = 0.0f, lastScale_ = 1.0f;
     float lastFlatCamX_ = 0.0f, lastFlatCamY_ = 0.0f, lastFlatScale_ = 1.0f;

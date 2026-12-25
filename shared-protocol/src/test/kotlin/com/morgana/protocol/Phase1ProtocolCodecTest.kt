@@ -169,4 +169,14 @@ class Phase1ProtocolCodecTest {
         val catalog = PacketCodec.encodeServerJson(ServerPacket.ContentCatalogUpdated(WorldContentCatalogDto()))
         assertEquals(true, catalog.contains("summaryMessage"))
     }
+
+    @Test
+    fun `PackedMapSerializer preserves non-orthogonal map projection`() {
+        for (proj in listOf(com.morgana.domain.map.MapProjection.ISOMETRIC, com.morgana.domain.map.MapProjection.HEX)) {
+            val map = com.morgana.domain.map.MapDefinition(id = 7, name = "Proj", width = 6, height = 6, projection = proj)
+            val pkt = ServerPacket.MapDefinitionUpdated(map)
+            val decoded = PacketCodec.decodeServerJson(PacketCodec.encodeServerJson(pkt)) as ServerPacket.MapDefinitionUpdated
+            assertEquals(proj, decoded.map.projection)
+        }
+    }
 }

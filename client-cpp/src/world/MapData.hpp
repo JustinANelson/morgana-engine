@@ -223,6 +223,7 @@ struct MapDefinition {
     std::string ambientTrackId;
     std::vector<MapRegion> regions;
     std::vector<MapParallaxLayer> parallax;
+    std::string projection = "orthogonal";
     std::string weather = "NONE";
     float weatherIntensity = 0.5f;
     std::string ambientLightHex = "#FFFFFF";

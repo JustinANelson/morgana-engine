@@ -374,6 +374,14 @@ data class MapCell(
  * Named rectangular region on a map (M1) that events, spawns, audio, weather, quests, and scripts can reference
  * by id or tag instead of raw coordinates.
  */
+/** How a map's tile grid is projected on screen and queried for neighbors/distances. */
+@Serializable
+enum class MapProjection {
+    @SerialName("orthogonal") ORTHOGONAL,
+    @SerialName("isometric") ISOMETRIC,
+    @SerialName("hex") HEX
+}
+
 @Serializable
 data class MapRegion(
     val id: String,
@@ -451,12 +459,15 @@ data class MapDefinition(
     /** Named rectangular regions (see [MapRegion]) for events, spawns, audio, weather, and scripts. */
     val regions: List<MapRegion> = emptyList(),
     /** Optional scrolling background/overlay image layers (see [MapParallaxLayer]). */
-    val parallax: List<MapParallaxLayer> = emptyList()
+    val parallax: List<MapParallaxLayer> = emptyList(),
+    /** Grid projection: `orthogonal` (default), `isometric` (2:1 diamond), or `hex` (pointy-top odd-r). */
+    val projection: MapProjection = MapProjection.ORTHOGONAL
 ) {
-    /** Keeps the content fingerprint of maps without parallax layers identical to earlier builds (like [MapCell.toString]). */
+    /** Keeps the content fingerprint of orthogonal maps without parallax layers identical to earlier builds (like [MapCell.toString]). */
     override fun toString(): String {
         val base = "MapDefinition(id=$id, name=$name, revision=$revision, width=$width, height=$height, tileSize=$tileSize, moral=$moral, bgmTrackId=$bgmTrackId, ambientTrackId=$ambientTrackId, weather=$weather, weatherIntensity=$weatherIntensity, ambientLightHex=$ambientLightHex, isIndoors=$isIndoors, zoneId=$zoneId, instanced=$instanced, instanceOwner=$instanceOwner, neighbors=$neighbors, cells=$cells, npcSpawns=$npcSpawns, eventIds=$eventIds, schemaVersion=$schemaVersion, generator=$generator, scaling=$scaling, worldX=$worldX, worldY=$worldY, walls=$walls, motes=$motes, island=$island, grade=$grade, regions=$regions"
-        return if (parallax.isEmpty()) "$base)" else "$base, parallax=$parallax)"
+        val withParallax = if (parallax.isEmpty()) base else "$base, parallax=$parallax"
+        return if (projection == MapProjection.ORTHOGONAL) "$withParallax)" else "$withParallax, projection=$projection)"
     }
 
     init {

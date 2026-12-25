@@ -65,7 +65,9 @@ private class PackedMapSurrogate(
     /** Colour grade (older peers ignore it). */
     val grade: com.morgana.domain.map.MapGrade? = null,
     /** Scrolling parallax image layers (older peers ignore it). */
-    val parallax: List<com.morgana.domain.map.MapParallaxLayer> = emptyList()
+    val parallax: List<com.morgana.domain.map.MapParallaxLayer> = emptyList(),
+    /** Grid projection (older peers ignore it). */
+    val projection: com.morgana.domain.map.MapProjection = com.morgana.domain.map.MapProjection.ORTHOGONAL
 )
 
 /**
@@ -114,7 +116,8 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
             motes = map.motes,
             island = map.island,
             grade = map.grade,
-            parallax = map.parallax
+            parallax = map.parallax,
+            projection = map.projection
         )
     }
 
@@ -155,7 +158,8 @@ object PackedMapSerializer : KSerializer<MapDefinition> {
                 motes = p.motes,
                 island = p.island,
                 grade = p.grade,
-                parallax = p.parallax
+                parallax = p.parallax,
+                projection = p.projection
             )
         } catch (e: IllegalArgumentException) {
             bad(e.message ?: "rejected by map rules")
