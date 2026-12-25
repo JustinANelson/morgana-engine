@@ -45,9 +45,13 @@ internal fun WorldSimulation.canTraverseForPath(
     ignoreEntities: Boolean = false,
     ignoreObjects: Boolean = false,
     ignoreNpcInstanceId: String? = null,
-    targetTile: TileCoord? = null
+    targetTile: TileCoord? = null,
+    maxClimb: Int = 8,
+    maxDrop: Int = 8
 ): Boolean {
     if (!map.isInBounds(to)) return false
+    val diff = (map.getCell(to)?.elevation ?: 0) - (map.getCell(from)?.elevation ?: 0)
+    if (diff > maxClimb || -diff > maxDrop) return false
     val unlocked = unlockedDoors[map.id]?.keys ?: emptySet()
     val depleted = mapResources[map.id]?.filterValues { it.depleted }?.keys ?: emptySet()
     if (!map.canTraverse(from, to, dir, isNpc = isNpc, unlockedDoors = unlocked, depletedResources = depleted)) {
@@ -75,7 +79,9 @@ internal fun WorldSimulation.findTilePath(
     allowDiagonal: Boolean = false,
     stopDistance: Int = 0,
     ignoreEntities: Boolean = false,
-    ignoreObjects: Boolean = false
+    ignoreObjects: Boolean = false,
+    maxClimb: Int = 8,
+    maxDrop: Int = 8
 ): PathResult {
     val map = maps[mapId] ?: return PathResult(emptyList(), reachedGoal = false, expandedNodes = 0)
     return GridPathfinder.findPath(
@@ -87,7 +93,47 @@ internal fun WorldSimulation.findTilePath(
         allowDiagonal = allowDiagonal,
         stopDistance = stopDistance,
         canStep = { a, b, dir ->
-            canTraverseForPath(map, a, b, dir, isNpc = false, ignoreEntities = ignoreEntities, ignoreObjects = ignoreObjects, targetTile = to)
+            canTraverseForPath(
+                map, a, b, dir,
+                isNpc = false,
+                ignoreEntities = ignoreEntities,
+                ignoreObjects = ignoreObjects,
+                targetTile = to,
+                maxClimb = maxClimb,
+                maxDrop = maxDrop
+            )
+        },
+        projection = map.projection
+    )
+}
+
+internal fun WorldSimulation.reachableTilesFor(
+    mapId: Int,
+    from: TileCoord,
+    maxSteps: Int,
+    allowDiagonal: Boolean = false,
+    ignoreEntities: Boolean = false,
+    ignoreObjects: Boolean = false,
+    maxClimb: Int = 8,
+    maxDrop: Int = 8
+): Map<TileCoord, Int> {
+    val map = maps[mapId] ?: return emptyMap()
+    return GridPathfinder.reachableTiles(
+        width = map.width,
+        height = map.height,
+        start = from,
+        maxSteps = maxSteps.coerceIn(0, 64),
+        projection = map.projection,
+        allowDiagonal = allowDiagonal,
+        canStep = { a, b, dir ->
+            canTraverseForPath(
+                map, a, b, dir,
+                isNpc = false,
+                ignoreEntities = ignoreEntities,
+                ignoreObjects = ignoreObjects,
+                maxClimb = maxClimb,
+                maxDrop = maxDrop
+            )
         }
     )
 }

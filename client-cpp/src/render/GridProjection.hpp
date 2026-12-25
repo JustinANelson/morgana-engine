@@ -113,4 +113,11 @@ inline std::array<ProjectedPt, 6> hexVertices(float cx, float cy, float tileSize
     return out;
 }
 
+inline constexpr float kElevationStepRatio = 0.25f;
+
+/** Screen-pixel vertical lift for a cell at terrain [elevation] (`0..8`). */
+inline float elevationLiftPx(int elevation, float tileSize, float scale) {
+    return static_cast<float>(std::clamp(elevation, 0, 8)) * std::max(1.0f, tileSize) * kElevationStepRatio * scale;
+}
+
 } // namespace morgana::render

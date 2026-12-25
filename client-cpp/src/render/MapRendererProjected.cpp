@@ -90,6 +90,32 @@ void drawHexFill(SDL_Renderer* renderer, float cx, float cy, float ts, float sca
     SDL_RenderGeometry(renderer, nullptr, v, 7, idx, 18);
 }
 
+void drawSideQuad(SDL_Renderer* renderer, ProjectedPt a, ProjectedPt b, float elevPx, SDL_FColor col) {
+    SDL_Vertex v[4]{
+        {{a.x, a.y}, col, {0.0f, 0.0f}},
+        {{b.x, b.y}, col, {0.0f, 0.0f}},
+        {{b.x, b.y + elevPx}, col, {0.0f, 0.0f}},
+        {{a.x, a.y + elevPx}, col, {0.0f, 0.0f}}
+    };
+    static constexpr int idx[6] = {0, 1, 2, 0, 2, 3};
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_RenderGeometry(renderer, nullptr, v, 4, idx, 6);
+}
+
+void drawElevationSides(SDL_Renderer* renderer, MapProjection mode, float sx, float topY, float ts, float scale, float elevPx) {
+    if (elevPx <= 0.5f) return;
+    if (mode == MapProjection::ISOMETRIC) {
+        const auto pts = isoDiamondVertices(sx, topY, ts, scale);
+        drawSideQuad(renderer, pts[3], pts[2], elevPx, {0.26f, 0.24f, 0.22f, 1.0f});
+        drawSideQuad(renderer, pts[2], pts[1], elevPx, {0.18f, 0.17f, 0.16f, 1.0f});
+    } else {
+        const auto pts = hexVertices(sx, topY, ts, scale);
+        drawSideQuad(renderer, pts[2], pts[1], elevPx, {0.28f, 0.25f, 0.23f, 1.0f});
+        drawSideQuad(renderer, pts[1], pts[0], elevPx, {0.22f, 0.20f, 0.18f, 1.0f});
+        drawSideQuad(renderer, pts[0], pts[5], elevPx, {0.16f, 0.15f, 0.14f, 1.0f});
+    }
+}
+
 } // namespace
 
 void MapRenderer::renderProjected(
@@ -137,10 +163,14 @@ void MapRenderer::renderProjected(
         SDL_GetTextureSize(tex, &tw, &th);
         if (tw <= 0.0f || th <= 0.0f) return;
         const ProjectedPt pt = tileToProjected(static_cast<float>(tx), static_cast<float>(ty), ts, mode);
+        const float elevPx = elevationLiftPx(cell->elevation, ts, scale);
         const float sx = (pt.x - camX) * scale;
-        const float sy = (pt.y - camY) * scale;
+        const float sy = (pt.y - camY) * scale - elevPx;
         if (sx < -ts * 2.5f * scale || sx > screenWidth + ts * 2.5f * scale ||
-            sy < -ts * 2.5f * scale || sy > screenHeight + ts * 2.5f * scale) return;
+            sy < -ts * 2.5f * scale || sy > screenHeight + ts * 2.5f * scale + elevPx) return;
+        if (layer == world::MapLayer::GROUND && elevPx > 0.5f) {
+            drawElevationSides(renderer, mode, sx, sy, ts, scale, elevPx);
+        }
         if (mode == MapProjection::ISOMETRIC) {
             drawTileQuadIso(renderer, tex, src, tw, th, sx, sy, ts, scale);
         } else {
@@ -179,11 +209,15 @@ void MapRenderer::renderProjected(
     drawGroundPasses(false);
 
     // Tactical tile highlights & cursor overlay
+    auto cellLiftAt = [&](int tx, int ty) -> float {
+        const auto* c = map.cellAt(tx, ty);
+        return c ? elevationLiftPx(c->elevation, ts, scale) : 0.0f;
+    };
     if (extras.tileHighlights) {
         for (const auto& h : *extras.tileHighlights) {
             const ProjectedPt pt = tileToProjected(static_cast<float>(h.x), static_cast<float>(h.y), ts, mode);
             const float sx = (pt.x - camX) * scale;
-            const float sy = (pt.y - camY) * scale;
+            const float sy = (pt.y - camY) * scale - cellLiftAt(h.x, h.y);
             const SDL_FColor col{h.r / 255.0f, h.g / 255.0f, h.b / 255.0f, h.a / 255.0f};
             if (mode == MapProjection::ISOMETRIC) drawIsoFill(renderer, sx, sy, ts, scale, col);
             else drawHexFill(renderer, sx, sy, ts, scale, col);
@@ -192,7 +226,7 @@ void MapRenderer::renderProjected(
     if (extras.showTileCursor) {
         const ProjectedPt pt = tileToProjected(static_cast<float>(extras.cursorTileX), static_cast<float>(extras.cursorTileY), ts, mode);
         const float sx = (pt.x - camX) * scale;
-        const float sy = (pt.y - camY) * scale;
+        const float sy = (pt.y - camY) * scale - cellLiftAt(extras.cursorTileX, extras.cursorTileY);
         const SDL_FColor col = (extras.cursorTone == 3)
             ? SDL_FColor{0.95f, 0.35f, 0.30f, 0.35f}
             : SDL_FColor{0.95f, 0.85f, 0.35f, 0.30f};
@@ -208,7 +242,8 @@ void MapRenderer::renderProjected(
         const float fw = static_cast<float>(std::max(1, e.footprintWidth));
         const float fh = static_cast<float>(std::max(1, e.footprintHeight));
         const ProjectedPt pt = tileToProjected(e.tileX + (fw - 1.0f) * 0.5f, e.tileY + (fh - 1.0f) * 0.5f, ts, mode);
-        sorted.push_back({&e, (pt.x - camX) * scale, (pt.y - camY) * scale});
+        const float lift = cellLiftAt(static_cast<int>(std::floor(e.tileX + 0.5f)), static_cast<int>(std::floor(e.tileY + 0.5f)));
+        sorted.push_back({&e, (pt.x - camX) * scale, (pt.y - camY) * scale - lift});
     }
     std::stable_sort(sorted.begin(), sorted.end(), [](const ProjEnt& a, const ProjEnt& b) {
         return a.sy < b.sy;

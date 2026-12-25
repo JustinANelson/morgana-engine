@@ -349,7 +349,8 @@ class LuakSandboxTest {
         val world = object : ScriptWorldView by baseWorld {
             override fun findPathEx(
                 mapId: Int, fromX: Int, fromY: Int, toX: Int, toY: Int,
-                maxNodes: Int, diagonal: Boolean, ignoreEntities: Boolean, ignoreObjects: Boolean, stopDistance: Int
+                maxNodes: Int, diagonal: Boolean, ignoreEntities: Boolean, ignoreObjects: Boolean, stopDistance: Int,
+                maxClimb: Int, maxDrop: Int
             ): List<com.morgana.domain.spatial.TileCoord>? =
                 listOf(com.morgana.domain.spatial.TileCoord(fromX + 1, fromY), com.morgana.domain.spatial.TileCoord(toX, toY))
 

@@ -483,6 +483,7 @@ static MapCell parseCell(const nlohmann::json& cj) {
         }
     }
     recomputeCellFlags(cell);
+    cell.elevation = std::clamp(cj.value("elevation", 0), 0, 8);
     return cell;
 }
 

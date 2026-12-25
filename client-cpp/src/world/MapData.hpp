@@ -172,6 +172,7 @@ struct MapCell {
     bool isShallowWater = false;
     bool isOneWayPlatform = false;
     bool isLadder = false;
+    int elevation = 0;
     std::string shallowWaterColorHex = "#3A8EC2";
     std::string shallowWaterFoamColorHex = "#BCE8FF";
     float shallowWaterRipple = 1.0f;

@@ -757,6 +757,9 @@
                     "items": {
                         "$ref": "#/$defs/com.morgana.domain.map.TileAttribute"
                     }
+                },
+                "elevation": {
+                    "type": "integer"
                 }
             },
             "required": [],

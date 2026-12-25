@@ -150,6 +150,11 @@ internal fun ContentValidator.Collector.map(m: MapDefinition) {
     if (m.instanced && links.any { it.second != 0 }) {
         error(col, m.id, "/instanced", "instanced_with_neighbors", "An instanced map cannot have neighbouring maps (instances are always entered through a warp)")
     }
+    m.cells.forEachIndexed { idx, cell ->
+        if (cell.elevation !in 0..8) {
+            error(col, m.id, "/cells/$idx/elevation", "invalid_elevation", "Cell elevation must be 0 to 8 (got ${cell.elevation})")
+        }
+    }
     val slots = mutableSetOf<Int>()
     m.npcSpawns.forEachIndexed { i, s ->
         val p = "/npcSpawns/$i"

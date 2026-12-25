@@ -120,6 +120,7 @@ nlohmann::json serializeMapDefinition(const MapDefinition& map, const char* attr
         if (!jLayers.empty()) {
             jc["layers"] = std::move(jLayers);
         }
+        if (c.elevation > 0) jc["elevation"] = c.elevation;
         return jc;
     };
 

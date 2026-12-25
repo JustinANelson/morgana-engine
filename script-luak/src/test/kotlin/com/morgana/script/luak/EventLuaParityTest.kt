@@ -39,7 +39,7 @@ class EventLuaParityTest {
         "bag", "claim_allows", "equipped_gear", "find_path", "flag", "flow_step", "friendship", "get_action_skill", "get_entities_in_range", "get_home",
         "get_item", "get_map", "get_npc", "get_object", "get_player", "get_state", "get_tile", "get_weapon_set", "get_world_text", "gift_preview",
         "home_owner", "in_region", "is_walkable", "item_count", "line_of_sight", "next_step", "npc_schedule", "npcs_on_map", "objects_near",
-        "objects_on_map", "physics_state", "players", "players_on_map", "population_percent", "random", "raycast", "regions_at", "state_keys", "swarm_count", "turn_state", "visible_tiles", "weather", "world_text_keys"
+        "objects_on_map", "physics_state", "players", "players_on_map", "population_percent", "random", "raycast", "reachable_tiles", "regions_at", "state_keys", "swarm_count", "turn_state", "visible_tiles", "weather", "world_text_keys"
     )
 
     /** Lua effects with no event command of their own: an event runs them through `kotlin_hook` and `register.event_command`. */

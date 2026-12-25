@@ -2,6 +2,8 @@
 
 ## 2026-12-25
 
+* **Feature** - **Isometric/hex terrain elevation, hex/elevation-aware A\*, and tactics reachable-tiles BFS** (`core-domain`, `script-luak`, `client-cpp`, `docs/`, `wiki/`): added fingerprint-safe `MapCell.elevation` (`0..8`) with `ContentMapValidation` checks, hex 6-neighbor `GridPathfinder.findPath` and bounded Dijkstra/BFS `GridPathfinder.reachableTiles`, `maxClimb`/`maxDrop` elevation filtering in `WorldSimulationPathfinding`, Lua `world.reachable_tiles` (`API_REFERENCE.md` + `EventLuaParityTest`), C++ `elevation` parse/serialize and cliff-extrusion rendering with lifted tiles/highlights/entities in `MapRendererProjected.cpp`, regenerated `docs/schemas/maps.schema.json`, and added `ElevationAndHexPathTest` + `grid_projection_tests.cpp` elevation checks.
+
 * **Feature** - **Progressive `SDL_GPU` backend selection, 2D raycast shadow lightmap, bloom, and water reflections** (`core-domain`, `client-cpp`, `docs/schemas/`, `wiki/`): added optional `LightingProfile` (`lighting` in `game.json`: `dynamicShadows`, `shadowSoftness`, `bloomIntensity`, `waterReflections`, `gpuPreferred`) with validation in `GameDefinitionValidator`. Added pure headless 2D grid raycaster `LightShadow2D` (`morgana_core`), `GpuCapabilities` / `GpuShaderPass` (SDL3 GPU device + shader format query, half-res multiplicative shadow-clipped lightmap, dual-radius additive bloom, vertically-flipped water reflections), `--gpu` CLI flag with automatic graceful fallback to default `SDL_Renderer`, regenerated `docs/schemas/game.schema.json`, added `LightingProfileTest` + `tests/lighting_shadow_tests.cpp`, and documented [GPU Lighting, Shadows, and Shaders](/client/gpu_lighting_and_shaders.md).
 
 ## 2026-12-24

@@ -1,5 +1,6 @@
 package com.morgana.domain.spatial
 
+import com.morgana.domain.map.MapProjection
 import kotlin.math.abs
 
 /** Result of a bounded deterministic A* search. [path] starts at `start` (`path.drop(1)` are the steps to take). */
@@ -140,13 +141,22 @@ object GridPathfinder {
         allowDiagonal: Boolean = false,
         stopDistance: Int = 0,
         canStep: (from: TileCoord, to: TileCoord, dir: Direction) -> Boolean,
-        tileCost: (TileCoord) -> Int = { 1 }
+        tileCost: (TileCoord) -> Int = { 1 },
+        projection: MapProjection = MapProjection.ORTHOGONAL
     ): PathResult {
         if (width <= 0 || height <= 0 || start.x !in 0 until width || start.y !in 0 until height) {
             return PathResult(emptyList(), reachedGoal = false, expandedNodes = 0)
         }
+        val isHex = (projection == MapProjection.HEX)
+        fun distGoal(x: Int, y: Int): Int =
+            if (isHex) GridProjection.hexDistance(TileCoord(x, y), goal)
+            else distanceToGoal(x, y, goal.x, goal.y, allowDiagonal)
+        fun hGoal(x: Int, y: Int): Int =
+            if (isHex) GridProjection.hexDistance(TileCoord(x, y), goal) * CARDINAL_COST
+            else heuristic(x, y, goal.x, goal.y, allowDiagonal)
+
         val stop = stopDistance.coerceAtLeast(0)
-        if (distanceToGoal(start.x, start.y, goal.x, goal.y, allowDiagonal) <= stop) {
+        if (distGoal(start.x, start.y) <= stop) {
             return PathResult(listOf(start), reachedGoal = true, expandedNodes = 0)
         }
         if (goal.x !in 0 until width || goal.y !in 0 until height) {
@@ -160,7 +170,7 @@ object GridPathfinder {
         val closed = BooleanArray(total)
 
         val startIdx = start.y * width + start.x
-        val startH = heuristic(start.x, start.y, goal.x, goal.y, allowDiagonal)
+        val startH = hGoal(start.x, start.y)
         gScore[startIdx] = 0
         parent[startIdx] = startIdx
 
@@ -184,37 +194,53 @@ object GridPathfinder {
                 bestH = cur.h
                 bestIdx = cur.idx
             }
-            if (distanceToGoal(cur.x, cur.y, goal.x, goal.y, allowDiagonal) <= stop) {
+            if (distGoal(cur.x, cur.y) <= stop) {
                 bestGoalIdx = cur.idx
                 break
             }
 
             val from = TileCoord(cur.x, cur.y)
-            for (dir in neighbors) {
-                val nx = cur.x + dir.dx
-                val ny = cur.y + dir.dy
-                if (nx !in 0 until width || ny !in 0 until height) continue
-                val nIdx = ny * width + nx
-                if (closed[nIdx]) continue
-                val to = TileCoord(nx, ny)
-                val isDiag = dir.dx != 0 && dir.dy != 0
-                if (isDiag) {
-                    val cornerX = TileCoord(nx, cur.y)
-                    val cornerY = TileCoord(cur.x, ny)
-                    val dirX = Direction.fromDelta(dir.dx, 0) ?: continue
-                    val dirY = Direction.fromDelta(0, dir.dy) ?: continue
-                    if (!canStep(from, cornerX, dirX) || !canStep(from, cornerY, dirY)) continue
+            if (isHex) {
+                for (to in GridProjection.hexNeighbors(from)) {
+                    if (to.x !in 0 until width || to.y !in 0 until height) continue
+                    val nIdx = to.y * width + to.x
+                    if (closed[nIdx]) continue
+                    val dir = Direction.fromDelta((to.x - cur.x).coerceIn(-1, 1), (to.y - cur.y).coerceIn(-1, 1)) ?: Direction.RIGHT
+                    if (!canStep(from, to, dir)) continue
+                    val weight = tileCost(to).coerceAtLeast(1)
+                    val tentativeG = cur.g + CARDINAL_COST * weight
+                    if (tentativeG < gScore[nIdx]) {
+                        gScore[nIdx] = tentativeG
+                        parent[nIdx] = cur.idx
+                        open.add(OpenNode(nIdx, tentativeG, hGoal(to.x, to.y), to.x, to.y))
+                    }
                 }
-                if (!canStep(from, to, dir)) continue
+            } else {
+                for (dir in neighbors) {
+                    val nx = cur.x + dir.dx
+                    val ny = cur.y + dir.dy
+                    if (nx !in 0 until width || ny !in 0 until height) continue
+                    val nIdx = ny * width + nx
+                    if (closed[nIdx]) continue
+                    val to = TileCoord(nx, ny)
+                    val isDiag = dir.dx != 0 && dir.dy != 0
+                    if (isDiag) {
+                        val cornerX = TileCoord(nx, cur.y)
+                        val cornerY = TileCoord(cur.x, ny)
+                        val dirX = Direction.fromDelta(dir.dx, 0) ?: continue
+                        val dirY = Direction.fromDelta(0, dir.dy) ?: continue
+                        if (!canStep(from, cornerX, dirX) || !canStep(from, cornerY, dirY)) continue
+                    }
+                    if (!canStep(from, to, dir)) continue
 
-                val stepBase = if (isDiag) DIAGONAL_COST else CARDINAL_COST
-                val weight = tileCost(to).coerceAtLeast(1)
-                val tentativeG = cur.g + stepBase * weight
-                if (tentativeG < gScore[nIdx]) {
-                    gScore[nIdx] = tentativeG
-                    parent[nIdx] = cur.idx
-                    val nh = heuristic(nx, ny, goal.x, goal.y, allowDiagonal)
-                    open.add(OpenNode(nIdx, tentativeG, nh, nx, ny))
+                    val stepBase = if (isDiag) DIAGONAL_COST else CARDINAL_COST
+                    val weight = tileCost(to).coerceAtLeast(1)
+                    val tentativeG = cur.g + stepBase * weight
+                    if (tentativeG < gScore[nIdx]) {
+                        gScore[nIdx] = tentativeG
+                        parent[nIdx] = cur.idx
+                        open.add(OpenNode(nIdx, tentativeG, hGoal(nx, ny), nx, ny))
+                    }
                 }
             }
         }
@@ -229,6 +255,71 @@ object GridPathfinder {
         }
         path.reverse()
         return PathResult(path, reachedGoal = (bestGoalIdx != -1), expandedNodes = expanded)
+    }
+
+    /**
+     * Bounded deterministic Dijkstra/BFS returning every tile reachable from [start] within [maxSteps] movement cost
+     * (supporting `ORTHOGONAL`, `ISOMETRIC`, and `HEX` projections), ordered deterministically by `(cost, y, x)`.
+     */
+    fun reachableTiles(
+        width: Int,
+        height: Int,
+        start: TileCoord,
+        maxSteps: Int,
+        projection: MapProjection = MapProjection.ORTHOGONAL,
+        allowDiagonal: Boolean = false,
+        canStep: (from: TileCoord, to: TileCoord, dir: Direction) -> Boolean,
+        tileCost: (TileCoord) -> Int = { 1 }
+    ): Map<TileCoord, Int> {
+        if (width <= 0 || height <= 0 || maxSteps < 0 || start.x !in 0 until width || start.y !in 0 until height) {
+            return emptyMap()
+        }
+        val total = width * height
+        val dist = IntArray(total) { Int.MAX_VALUE }
+        val startIdx = start.y * width + start.x
+        dist[startIdx] = 0
+        val open = OpenHeap()
+        open.add(OpenNode(startIdx, 0, 0, start.x, start.y))
+        val isHex = (projection == MapProjection.HEX)
+        val dirs = if (allowDiagonal || projection == MapProjection.ISOMETRIC) Direction.CARDINALS + DIAGONALS else Direction.CARDINALS
+
+        while (open.isNotEmpty()) {
+            val cur = open.poll()
+            if (cur.g > dist[cur.idx]) continue
+            if (cur.g >= maxSteps) continue
+            val from = TileCoord(cur.x, cur.y)
+            val steps: List<Pair<TileCoord, Direction>> = if (isHex) {
+                GridProjection.hexNeighbors(from).map { to ->
+                    val d = Direction.fromDelta((to.x - cur.x).coerceIn(-1, 1), (to.y - cur.y).coerceIn(-1, 1)) ?: Direction.RIGHT
+                    to to d
+                }
+            } else {
+                dirs.map { d -> TileCoord(cur.x + d.dx, cur.y + d.dy) to d }
+            }
+            for ((to, dir) in steps) {
+                if (to.x !in 0 until width || to.y !in 0 until height) continue
+                if (!canStep(from, to, dir)) continue
+                val nextCost = cur.g + tileCost(to).coerceAtLeast(1)
+                if (nextCost > maxSteps) continue
+                val nIdx = to.y * width + to.x
+                if (nextCost < dist[nIdx]) {
+                    dist[nIdx] = nextCost
+                    open.add(OpenNode(nIdx, nextCost, 0, to.x, to.y))
+                }
+            }
+        }
+
+        val entries = ArrayList<Pair<TileCoord, Int>>()
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val c = dist[y * width + x]
+                if (c <= maxSteps) entries.add(TileCoord(x, y) to c)
+            }
+        }
+        entries.sortWith(compareBy({ it.second }, { it.first.y }, { it.first.x }))
+        val out = LinkedHashMap<TileCoord, Int>(entries.size)
+        for ((coord, cost) in entries) out[coord] = cost
+        return out
     }
 
     /**

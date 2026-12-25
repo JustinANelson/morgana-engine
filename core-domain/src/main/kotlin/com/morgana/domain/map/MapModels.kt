@@ -332,7 +332,9 @@ data class MapCell(
     val layers: Map<MapLayer, TilePlacement> = emptyMap(),
     val attribute: TileAttribute = TileAttribute.None,
     /** More attributes on the same tile, after [attribute]; never `none`, and at most one of each type (validated). */
-    val extraAttributes: List<TileAttribute> = emptyList()
+    val extraAttributes: List<TileAttribute> = emptyList(),
+    /** Terrain elevation step (`0..8`) for isometric/hex cliff extrusion and tactics height checks. */
+    val elevation: Int = 0
 ) {
     /** Every attribute of the tile, the main one first, without `none`. */
     val attributes: List<TileAttribute>
@@ -361,10 +363,12 @@ data class MapCell(
     /** True when the tile has an attribute of type [T]. */
     inline fun <reified T : TileAttribute> has(): Boolean = find<T>() != null
 
-    /** The generated text without [extraAttributes] while there are none, so replay content fingerprints of older maps do not change. */
-    override fun toString(): String =
-        if (extraAttributes.isEmpty()) "MapCell(layers=$layers, attribute=$attribute)"
-        else "MapCell(layers=$layers, attribute=$attribute, extraAttributes=$extraAttributes)"
+    /** The generated text without default [extraAttributes] / [elevation], so replay content fingerprints of older maps do not change. */
+    override fun toString(): String {
+        val base = if (extraAttributes.isEmpty()) "MapCell(layers=$layers, attribute=$attribute"
+        else "MapCell(layers=$layers, attribute=$attribute, extraAttributes=$extraAttributes"
+        return if (elevation == 0) "$base)" else "$base, elevation=$elevation)"
+    }
 }
 
 /**

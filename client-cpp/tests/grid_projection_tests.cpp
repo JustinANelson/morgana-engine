@@ -52,4 +52,15 @@ void testGridProjection() {
         const float dist = std::hypot(v.x - 100.0f, v.y - 100.0f);
         assert(std::abs(dist - expectedR) < 0.02f);
     }
+
+    // Terrain elevation round-trip & lift calculation.
+    base["cells"][7]["elevation"] = 3;
+    const auto elevMap = world::parseMapDefinition(base);
+    assert(elevMap.cells[7].elevation == 3);
+    assert(elevMap.cells[0].elevation == 0);
+    const auto serElev = world::serializeMapDefinition(elevMap);
+    const auto rtElev = world::parseMapDefinition(serElev);
+    assert(rtElev.cells[7].elevation == 3);
+    assert(rtElev.cells[0].elevation == 0);
+    assert(std::abs(render::elevationLiftPx(2, 32.0f, 1.5f) - 24.0f) < 0.01f);
 }

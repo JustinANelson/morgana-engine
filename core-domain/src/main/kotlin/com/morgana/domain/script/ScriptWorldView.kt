@@ -212,8 +212,20 @@ interface ScriptWorldView {
         diagonal: Boolean = false,
         ignoreEntities: Boolean = false,
         ignoreObjects: Boolean = false,
-        stopDistance: Int = 0
+        stopDistance: Int = 0,
+        maxClimb: Int = 8,
+        maxDrop: Int = 8
     ): List<com.morgana.domain.spatial.TileCoord>? = findPath(mapId, fromX, fromY, toX, toY, maxNodes)
+
+    /** Returns every reachable tile and its movement cost within [maxSteps] (supports hex and elevation). Lua: `world.reachable_tiles`. */
+    fun reachableTiles(
+        mapId: Int, fromX: Int, fromY: Int, maxSteps: Int,
+        allowDiagonal: Boolean = false,
+        ignoreEntities: Boolean = false,
+        ignoreObjects: Boolean = false,
+        maxClimb: Int = 8,
+        maxDrop: Int = 8
+    ): Map<com.morgana.domain.spatial.TileCoord, Int> = emptyMap()
 
     /**
      * Queries a cached multi-source BFS flow field toward [goals], returning `(direction, distance)` from `(fromX, fromY)`,

@@ -39,4 +39,34 @@ internal fun registerPhysicsWorldBindings(
             return t
         }
     })
+    // world.reachable_tiles(mapId, x, y, range, [opts]) -> { { x, y, cost }, ... }
+    world.set("reachable_tiles", object : net.blueva.luak.lib.VarArgFunction() {
+        override fun invoke(args: net.blueva.luak.Varargs): net.blueva.luak.Varargs {
+            val mapId = args.checkint(1)
+            val fx = args.checkint(2)
+            val fy = args.checkint(3)
+            val range = args.checkint(4).coerceIn(0, 64)
+            val opts = args.arg(5)?.takeIf { it.istable() }
+            fun optBool(k: String) = opts?.get(k)?.let { it.isboolean() && it.toboolean() } ?: false
+            fun optInt(k: String, d: Int) = opts?.get(k)?.let { if (it.isnumber()) it.toint() else d } ?: d
+            val reached = worldView.reachableTiles(
+                mapId, fx, fy, range,
+                allowDiagonal = optBool("diagonal"),
+                ignoreEntities = optBool("ignore_entities"),
+                ignoreObjects = optBool("ignore_objects"),
+                maxClimb = optInt("max_climb", 8),
+                maxDrop = optInt("max_drop", 8)
+            )
+            val out = LuaTable()
+            var idx = 1
+            for ((coord, cost) in reached) {
+                val entry = LuaTable()
+                entry.set("x", LuaValue.valueOf(coord.x))
+                entry.set("y", LuaValue.valueOf(coord.y))
+                entry.set("cost", LuaValue.valueOf(cost))
+                out.set(idx++, entry)
+            }
+            return out
+        }
+    })
 }
