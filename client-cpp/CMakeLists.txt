@@ -218,6 +218,7 @@ set(MORGANA_CLIENT_SOURCES
     src/app/AppTickLayout.cpp
     src/app/AppGameUi.cpp
     src/app/AppTacticsUi.cpp
+    src/app/AppTwinStickHud.cpp
     src/app/AppTickNetwork.cpp
     src/app/AppWorldAudio.cpp
     src/main.cpp

@@ -514,7 +514,7 @@ void AppContext::tickNetwork(TickFrame& tf) {
                     const int sid = bs.skillId;
                     std::string lbl = slot == 4 ? game.ui.buttonLabel("dash", tr("Dash")) : (slot == 3 && !bs.gear ? game.ui.buttonLabel("ultimate", "ULT") : bs.token);
                     if (sid <= 0) {
-                        if (slot < 4) skSs << "{\"l\":" << nlohmann::json(game.ui.buttonLabel("locked", "LOCK")).dump() << ",\"icon\":0,\"cd\":0,\"req\":0,\"locked\":1}";
+                        if (slot < 4 && !game.ui.twinStickAim) skSs << "{\"l\":" << nlohmann::json(game.ui.buttonLabel("locked", "LOCK")).dump() << ",\"icon\":0,\"cd\":0,\"req\":0,\"locked\":1}";
                         else skSs << "{\"l\":\"\",\"icon\":0,\"cd\":0,\"req\":0}";
                         continue;
                     }

@@ -320,6 +320,7 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
                 SDL_RenderClear(renderer);
             } else {
                 mapRenderer->render(renderer, map, game.sprites, renderCamX, renderCamY, entities, sw, sh, zoomScale, nowMs, sceneDaylight(nowMs), extras);
+                renderTwinStickReticle(tf);
             }
             if (mapTransitionStartMs != 0) {
                 const int style = render::mapTransitionFrom(game.mapTransition);
@@ -512,7 +513,7 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             phoneStrip = touchControlsVisible;
             // `hud.hide: ["status"]`: the game draws its own (no unit frame, no phone strip, and nothing makes room for one).
             statusHidden = game.hud.hides("status") || game.ui.sceneMode == "ui_only";
-            unitFrameH = statusHidden ? 0.0f : (phoneStrip ? kPhoneStripH : (showFooter ? 104.0f : 87.0f));
+            unitFrameH = statusHidden ? 0.0f : (game.ui.twinStickAim ? 58.0f : (phoneStrip ? kPhoneStripH : (showFooter ? 104.0f : 87.0f)));
 
             barX = 16.0f + 52.0f + 10.0f; // right of the 52 px portrait at x 16
             barW = 10.0f + frameW - 8.0f - barX;
@@ -521,7 +522,7 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             phoneStripHitRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
             ghostReturnBtnRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
             partyCardHits.clear();
-            if (statusHidden) {
+            if (statusHidden || game.ui.twinStickAim) {
                 // Nothing: the game's own HUD shows what it wants.
             } else if (!phoneStrip) {
             const SDL_FRect unitRect{10.0f, 10.0f, frameW, unitFrameH};

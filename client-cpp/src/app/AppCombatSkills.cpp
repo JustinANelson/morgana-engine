@@ -409,18 +409,28 @@ void AppContext::triggerAttack(
     if (primarySkillId > 0 && worldState.actionPrediction.predictedCooldownUntil(primarySkillId, nowMs) > nowMs) {
         return;
     }
-    const bool newSwing = (nowMs >= attackUntilMs || nowMs >= attackStartMs + 260ULL);
+    int cancelTicks = 0;
+    if (primarySkillId > 0) {
+        if (auto sit = actionSkillCatalog.find(primarySkillId); sit != actionSkillCatalog.end()) {
+            cancelTicks = sit->second.cancelTicks;
+        }
+    }
+    const std::uint64_t fireCadenceMs = core::TwinStickState::fireIntervalMs(cancelTicks, game.tickRateHz, game.ui.twinStickAim);
+    const std::uint64_t predWindowMs = std::min(state::ActionPredictionState::kDefaultWindowMs,
+                                                fireCadenceMs > 20ULL ? fireCadenceMs - 20ULL : fireCadenceMs);
+    const bool newSwing = (nowMs >= attackUntilMs || nowMs >= attackStartMs + (game.ui.twinStickAim ? fireCadenceMs : 260ULL));
     if (newSwing) {
         attackStartMs = nowMs;
         if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
     }
-    attackUntilMs = std::max(attackUntilMs, nowMs + 390);
+    twinStick.nextPrimaryFireMs = nowMs + fireCadenceMs;
+    attackUntilMs = std::max(attackUntilMs, nowMs + (game.ui.twinStickAim ? std::max<std::uint64_t>(fireCadenceMs, 200ULL) : 390ULL));
     const auto [fdx, fdy] = facingStep(localDir);
     worldState.actionPrediction.recordTrigger(
         primarySkillId,
         wset != nullptr && !wset->entries.empty() ? wset->entries[0].input : "ATK",
         nowMs,
-        state::ActionPredictionState::kDefaultWindowMs,
+        predWindowMs,
         static_cast<float>(fdx) * 0.08f,
         static_cast<float>(fdy) * 0.08f
     );

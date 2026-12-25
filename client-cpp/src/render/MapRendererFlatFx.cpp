@@ -29,6 +29,14 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
     (void)screenWidth; (void)screenHeight; (void)daylight; (void)entities;
     (void)spriteProfile; (void)viewWorldW; (void)viewWorldH; (void)x0; (void)y0; (void)x1; (void)y1;
     // Skill FX (effect-specific animations matching MorganaWorldRenderer)
+    // In tilted 2.5D mode, tiltOverlay_ is cleared to alpha=0 and composited onto the main target with
+    // SDL_BLENDMODE_BLEND, so standard SDL_BLENDMODE_ADD (dst alpha = ONE) leaves alpha=0 and vanishes.
+    // Compose an additive blend that also accumulates source alpha into the overlay texture.
+    const SDL_BlendMode addMode = (standingMap_ != nullptr)
+        ? SDL_ComposeCustomBlendMode(
+              SDL_BLENDFACTOR_SRC_ALPHA, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD,
+              SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD)
+        : SDL_BLENDMODE_ADD;
     if (extras.skillEffects && !extras.skillEffects->empty()) {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         auto drawCircleRing = [&](float cx, float cy, float r, int segs, Uint8 cr, Uint8 cg, Uint8 cb, Uint8 ca) {
@@ -131,7 +139,7 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                     }
                 }
             } else if (ef == "FROST_NOVA") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p * 0.85f;
                 const float r = baseR * (0.25f + 0.75f * p);
                 drawAdditiveRing(fx2, fy2, r, 2.2f * scale, 20, 0.49f, 0.88f, 1.0f, 0.85f * fade);
@@ -151,13 +159,13 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                     drawDot(mx, my, 8.0f * scale, 255, 235, 140, 255);
                 } else {
                     const float boom = (p - 0.55f) / 0.45f;
-                    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                    SDL_SetRenderDrawBlendMode(renderer, addMode);
                     drawAdditiveRing(fx2, fy2, baseR * (0.3f + 0.9f * boom), 3.0f * scale, 20, 1.0f, 0.7f, 0.27f, 0.85f * (1.0f - boom));
                     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
                     drawDot(fx2, fy2, 22.0f * scale * (1.0f - boom), 255, 140, 40, alpha);
                 }
             } else if (ef == "BOLT" || ef == "SHOCK" || ef == "ELECTRIFY") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p * 0.85f;
                 const float dx = fx2 - fx1;
                 const float dy = fy2 - fy1;
@@ -176,27 +184,30 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                 }
                 drawAdditiveRing(fx2, fy2, baseR * (0.4f + 0.6f * p), 1.8f * scale, 14, 0.63f, 0.92f, 1.0f, 0.82f * fade);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            } else if (ef == "BLINK" || ef == "BASH" || ef == "DASH" || ef == "DUST") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+            } else if (ef == "BLINK" || ef == "BASH" || ef == "DASH" || ef == "DODGE" || ef == "DUST") {
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p * 0.85f;
                 const bool violet = (ef == "BLINK");
-                const float cr = violet ? 0.75f : 0.88f, cg = violet ? 0.47f : 0.80f, cb = violet ? 1.0f : 0.65f;
-                drawAdditiveQuadSeg(fx1, fy1, fx2, fy2, 2.5f * scale * (1.0f - p * 0.5f), cr, cg, cb, 0.65f * fade);
-                drawAdditiveRing(fx2, fy2, baseR * (0.35f + 0.65f * p), 1.8f * scale, 14, cr, cg, cb, 0.8f * fade);
+                const bool cyan = (ef == "DASH" || ef == "DODGE");
+                const float cr = violet ? 0.75f : (cyan ? 0.22f : 0.88f);
+                const float cg = violet ? 0.47f : (cyan ? 0.86f : 0.80f);
+                const float cb = violet ? 1.00f : (cyan ? 1.00f : 0.65f);
+                drawAdditiveQuadSeg(fx1, fy1, fx2, fy2, 3.2f * scale * (1.0f - p * 0.45f), cr, cg, cb, 0.82f * fade);
+                drawAdditiveRing(fx2, fy2, baseR * (0.35f + 0.65f * p), 2.2f * scale, 16, cr, cg, cb, 0.88f * fade);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "PULL") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p * 0.85f;
                 const float r = baseR * (1.0f - 0.75f * p);
                 drawAdditiveRing(fx2, fy2, r, 2.0f * scale, 16, 0.43f, 0.92f, 1.0f, 0.85f * fade);
                 drawAdditiveRing(fx2, fy2, r * 0.6f, 1.4f * scale, 12, 0.86f, 0.98f, 1.0f, 0.75f * fade);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "SPIN" || ef == "SHOCKWAVE" || ef == "EMPOWER_BURST" || ef == "EMPOWER_PULSE") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p * 0.85f;
-                const float r = baseR * (0.3f + 0.8f * p);
-                drawAdditiveRing(fx2, fy2, r, 2.4f * scale, 18, 1.0f, 0.86f, 0.39f, 0.85f * fade);
-                drawAdditiveRing(fx2, fy2, r * 0.65f, 1.6f * scale, 14, 1.0f, 0.97f, 0.78f, 0.75f * fade);
+                const float r = baseR * (0.28f + 0.88f * p);
+                drawAdditiveRing(fx2, fy2, r, 3.4f * scale, 22, 1.0f, 0.86f, 0.39f, 0.94f * fade);
+                drawAdditiveRing(fx2, fy2, r * 0.65f, 2.2f * scale, 16, 1.0f, 0.97f, 0.78f, 0.86f * fade);
                 for (int i = 0; i < 6; ++i) {
                     const float a = p * 8.0f + static_cast<float>(i) * 1.0472f;
                     drawDot(fx2 + std::cos(a) * r, fy2 + std::sin(a) * r, 4.5f * scale, 255, 240, 150, alpha);
@@ -206,7 +217,7 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                 drawCircleRing(fx2, fy2, baseR, 20, 255, 70, 60, alpha);
                 drawCircleRing(fx2, fy2, baseR * p, 16, 255, 130, 110, alpha);
             } else if (ef == "TETHER") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p;
                 const float dx = fx2 - fx1, dy = fy2 - fy1;
                 const float len = std::max(1.0f, std::hypot(dx, dy));
@@ -228,14 +239,14 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                 drawAdditiveRing(fx2, fy2, baseR * (1.1f - 0.85f * p), 2.2f * scale, 18, 0.13f, 0.83f, 0.93f, 0.9f * fade);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "PULSE_RING") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p;
-                const float r = baseR * (0.4f + 0.85f * p);
-                drawAdditiveRing(fx2, fy2, r, 2.5f * scale * (1.0f - 0.5f * p), 20, 0.91f, 0.47f, 0.97f, 0.9f * fade);
-                drawAdditiveRing(fx2, fy2, r * 0.65f, 1.8f * scale, 16, 1.0f, 0.85f, 1.0f, 0.75f * fade);
+                const float r = baseR * (0.32f + 0.92f * p);
+                drawAdditiveRing(fx2, fy2, r, 3.4f * scale * (1.0f - 0.45f * p), 22, 0.91f, 0.47f, 0.97f, 0.96f * fade);
+                drawAdditiveRing(fx2, fy2, r * 0.65f, 2.2f * scale, 18, 0.55f, 0.94f, 1.0f, 0.86f * fade);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "LINK_RING") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p;
                 const float rOuter = baseR * (1.25f - 0.70f * p);
                 const float rInner = baseR * (0.72f + 0.08f * std::sin(p * 12.566f));
@@ -250,7 +261,7 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                 }
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "FINISHER_BURST") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p;
                 const float r = baseR * (0.18f + 1.02f * p);
                 if (p < 0.45f) {
@@ -268,7 +279,7 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                 }
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "HEAL_PULSE") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p;
                 const float r = baseR * (0.30f + 0.82f * p);
                 drawAdditiveRing(fx2, fy2, r, 2.4f * scale * (1.0f - 0.35f * p), 22, 0.29f, 0.87f, 0.50f, 0.88f * fade);
@@ -285,7 +296,7 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                 const float fade = 1.0f - p;
                 const float r = baseR * (0.35f + 0.70f * p);
                 drawCircleRing(fx2, fy2, r, 16, 251, 191, 36, static_cast<Uint8>(190.0f * fade));
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 drawAdditiveRing(fx2, fy2, r * 0.85f, 2.0f * scale * fade, 16, 0.98f, 0.75f, 0.14f, 0.82f * fade);
                 const float sag = p * p * 18.0f * scale;
                 for (int i = 0; i < 10; ++i) {
@@ -298,7 +309,7 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                 }
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "SCAN_WAVE") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p;
                 const float r = baseR * (0.15f + 1.00f * p);
                 drawAdditiveRing(fx2, fy2, r, 1.8f * scale, 28, 0.13f, 0.83f, 0.93f, 0.92f * fade);
@@ -312,15 +323,16 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                 }
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "TRAP_BLAST") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p;
-                const float r = baseR * (0.22f + 0.98f * p);
-                if (p < 0.40f) {
-                    const float cf = 1.0f - (p / 0.40f);
-                    drawAdditiveRing(fx2, fy2, baseR * 0.28f * (1.0f - p), 5.5f * scale * cf, 16, 1.0f, 0.58f, 0.22f, 0.95f * cf);
+                const float r = baseR * (0.24f + 1.02f * p);
+                if (p < 0.45f) {
+                    const float cf = 1.0f - (p / 0.45f);
+                    drawDot(fx2, fy2, baseR * 0.65f * cf, 255, 232, 165, static_cast<Uint8>(220.0f * cf));
+                    drawAdditiveRing(fx2, fy2, baseR * 0.30f * (1.0f - p), 6.2f * scale * cf, 18, 1.0f, 0.62f, 0.25f, 0.98f * cf);
                 }
-                drawAdditiveRing(fx2, fy2, r, 4.2f * scale * (1.0f - 0.35f * p), 24, 1.0f, 0.26f, 0.20f, 0.92f * fade);
-                drawAdditiveRing(fx2, fy2, r * 0.68f, 2.6f * scale, 20, 1.0f, 0.72f, 0.24f, 0.86f * fade);
+                drawAdditiveRing(fx2, fy2, r, 5.2f * scale * (1.0f - 0.32f * p), 26, 1.0f, 0.28f, 0.18f, 0.96f * fade);
+                drawAdditiveRing(fx2, fy2, r * 0.68f, 3.4f * scale, 20, 1.0f, 0.78f, 0.26f, 0.92f * fade);
                 for (int i = 0; i < 10; ++i) {
                     const float a = static_cast<float>(i) * 0.6283185f + ((i % 2 == 0) ? 0.14f : -0.14f);
                     const float inner = r * 0.22f;
@@ -331,7 +343,7 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                 }
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             } else if (ef == "RADIAL_BURST") {
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 const float fade = 1.0f - p;
                 const float r = baseR * (0.2f + 1.05f * p);
                 drawAdditiveRing(fx2, fy2, r, 4.0f * scale * (1.0f - 0.4f * p), 28, 0.91f, 0.47f, 0.97f, 0.92f * fade);
@@ -392,7 +404,7 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                     {{tx + nx * 0.25f, ty + ny * 0.25f}, tailC, {0, 0}}
                 };
                 const int tidx[6] = {0, 1, 2, 0, 2, 3};
-                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+                SDL_SetRenderDrawBlendMode(renderer, addMode);
                 SDL_RenderGeometry(renderer, nullptr, tv, 4, tidx, 6);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             }
@@ -456,7 +468,7 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
                 const float glowW = drawW * 1.06f;
                 const float glowH = drawH * 1.06f;
                 SDL_FRect gDst{ax - (glowW - drawW) * 0.5f, ay - (glowH - drawH) * 0.5f, glowW, glowH};
-                SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
+                SDL_SetTextureBlendMode(tex, addMode);
                 SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(155.0f * endFade));
                 SDL_RenderTextureRotated(renderer, tex, &src, &gDst, static_cast<double>(aa.angleDeg), nullptr, SDL_FLIP_NONE);
                 SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
@@ -488,7 +500,7 @@ void MapRenderer::renderFlatOverlayFx(const FlatRenderCtx& ctx) {
             const float sz = std::max(1.5f, pt.size * (1.0f - 0.35f * progress) * (0.65f + 0.35f * scale));
             const float cx = (pt.tileX * ts - camX) * scale;
             const float cy = (pt.tileY * ts - camY) * scale;
-            SDL_SetRenderDrawBlendMode(renderer, pt.additive ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawBlendMode(renderer, pt.additive ? addMode : SDL_BLENDMODE_BLEND);
             const float spd = std::hypot(pt.vx, pt.vy);
             if (pt.streak && spd > 0.35f) {
                 const float dirX = pt.vx / spd, dirY = pt.vy / spd;

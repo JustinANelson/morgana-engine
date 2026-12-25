@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/AppHelpers.hpp"
+#include "core/TwinStickState.hpp"
 
 struct TickFrame;
 struct ShopSellEntry;
@@ -109,6 +110,7 @@ struct AppContext {
     bool rightStickAimActive = false;
     float rightStickAimWx = 0.0f;
     float rightStickAimWy = 0.0f;
+    core::TwinStickState twinStick;
     struct PartyCardHit { SDL_FRect rect; std::string entityId; };
     std::vector<PartyCardHit> partyCardHits;
     std::string lastAutoLootSig;
@@ -428,6 +430,12 @@ struct AppContext {
             }
         }
 
+        if (!aimed && game.ui.twinStickAim && twinStick.hasRecentAim(SDL_GetTicks())) {
+            const float dist = (skillDef && skillDef->groundTarget) ? std::max(96.0f, skillDef->maxRangePixels * 0.65f) : 180.0f;
+            aimX = px + twinStick.lastAimDirX * dist;
+            aimY = py + twinStick.lastAimDirY * dist;
+            aimed = true;
+        }
         if (!aimed && !cands.empty()) {
             constexpr float AUTO_RANGE = 224.0f;
             constexpr float LOCK_KEEP = 1.15f;
@@ -748,6 +756,8 @@ struct AppContext {
     void tickSimStep(TickFrame& tf);
     void tickRenderMenus(TickFrame& tf);
     void tickRenderWorld(TickFrame& tf);
+    void renderTwinStickReticle(TickFrame& tf);
+    void renderTwinStickStatusHud(TickFrame& tf);
     void tickRenderHud(TickFrame& tf);
     void tickRenderChatCustom(TickFrame& tf);
     void tickRenderInvChar(TickFrame& tf);

@@ -220,7 +220,7 @@ GameMetadata loadGameMetadata(const std::string& gameJsonPath) {
 static std::optional<TileRef> parseTileRef(const nlohmann::json& j) {
     if (!j.is_object()) return std::nullopt;
     TileRef t;
-    t.tilesetId = j.value("tilesetId", 0);
+    t.tilesetId = j.value("tilesetId", 1);
     if (t.tilesetId <= 0) return std::nullopt;
     t.srcTileX = j.value("srcTileX", 0);
     t.srcTileY = j.value("srcTileY", 0);

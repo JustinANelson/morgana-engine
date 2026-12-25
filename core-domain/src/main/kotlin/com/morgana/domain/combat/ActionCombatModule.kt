@@ -303,7 +303,22 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
             sim.players[player.id] = updated
             out.add(WorldSimulationEvent.CharacterUpdated(updated))
         }
-        if (skill.animationId > 0) out.add(WorldSimulationEvent.AnimationTriggered(updated.position.mapId, updated.position.tileX, updated.position.tileY, skill.animationId))
+        if (skill.animationId > 0) {
+            val ground = skill.hitboxes.firstOrNull { it.groundTarget }
+            val (animTileX, animTileY) = if (ground != null) {
+                var gx = (aim?.first ?: (cx + vector.first * ground.maxRangePixels * 0.6)) - cx
+                var gy = (aim?.second ?: (cy + vector.second * ground.maxRangePixels * 0.6)) - cy
+                val dist = StrictMath.sqrt(gx * gx + gy * gy)
+                if (ground.maxRangePixels > 0 && dist > ground.maxRangePixels && dist > 1e-6) {
+                    gx = gx / dist * ground.maxRangePixels
+                    gy = gy / dist * ground.maxRangePixels
+                }
+                ((cx + gx) / tileSize).toInt() to ((cy + gy) / tileSize).toInt()
+            } else {
+                updated.position.tileX to updated.position.tileY
+            }
+            out.add(WorldSimulationEvent.AnimationTriggered(updated.position.mapId, animTileX, animTileY, skill.animationId))
+        }
         for (name in skill.effect.split(',').map { it.trim() }.filter { it.isNotEmpty() }) out.add(skillEffect(sim, updated, skill, name, cx, cy, vector, aim, tileSize))
         val guard = skill.guard
         // A leap lands on the aimed point, held within the move's range of where the skill began.

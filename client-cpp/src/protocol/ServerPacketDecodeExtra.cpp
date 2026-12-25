@@ -161,7 +161,7 @@ bool decodeExtraServerPacket(const std::string& pkt, const nlohmann::json& j, Se
                         for (int li = 0; li < 5; ++li) {
                             if (ls.contains(kLayerKeys[li]) && ls[kLayerKeys[li]].is_object()) {
                                 const auto& jt = ls[kLayerKeys[li]];
-                                const int tid = jt.value("tilesetId", 0);
+                                const int tid = jt.value("tilesetId", 1);
                                 if (tid > 0) {
                                     tc.layers[static_cast<std::size_t>(li)] = TileLayerRef{
                                         tid, jt.value("srcTileX", 0), jt.value("srcTileY", 0)

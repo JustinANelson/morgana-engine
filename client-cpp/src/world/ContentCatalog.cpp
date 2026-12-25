@@ -175,6 +175,8 @@ static void addActionSkill(std::unordered_map<int, ActionSkillSummary>& catalog,
     s.levelReq = j.value("levelReq", 1);
     s.weaponProficiencyLevelReq = j.value("weaponProficiencyLevelReq", 0);
     s.ultimateStyle = j.value("ultimateStyle", "");
+    const int fallbackEnd = j.value("startupTicks", 0) + j.value("activeTicks", 1) + j.value("recoveryTicks", 1);
+    s.cancelTicks = j.value("cancelFromTick", fallbackEnd);
     if (j.contains("costs") && j["costs"].is_object()) {
         for (const auto& [vital, amount] : j["costs"].items()) {
             if (amount.is_number_integer() && amount.get<int>() > 0) s.costs.emplace_back(vital, amount.get<int>());

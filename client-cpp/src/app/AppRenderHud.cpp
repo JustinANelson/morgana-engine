@@ -47,6 +47,8 @@ void AppContext::tickRenderHud(TickFrame& tf) {
             mobileLeftBottomY = hudTop + unitFrameH + (phoneStrip ? hudUnitFrameExtra : 0.0f);
             if (statusHidden) {
                 // No strip and no desktop bars: see `statusHidden` above.
+            } else if (game.ui.twinStickAim) {
+                renderTwinStickStatusHud(tf);
             } else if (phoneStrip) {
                 const SDL_FRect stripR{hudLeft, hudTop, kPhoneStripW, unitFrameH};
                 phoneStripHitRect = stripR;
@@ -409,7 +411,8 @@ void AppContext::tickRenderHud(TickFrame& tf) {
                 for (const auto& t : worldState.toasts) {
                     if (tipsHidden && t.kind == "TIP") continue;
                     const std::string body = t.kind == "TIP" ? ui::fillTipText(t.text, touchControlsVisible) : t.text;
-                    const std::string msg = t.title.empty() ? body : (t.title + ": " + body);
+                    const std::string title = t.kind == "TIP" ? ui::fillTipText(t.title, touchControlsVisible) : t.title;
+                    const std::string msg = title.empty() ? body : (title + ": " + body);
                     const float textW = (gUiFont && gUiFont->isLoaded())
                         ? gUiFont->measureWidth(msg, 1.0f)
                         : (measureUiText(msg));

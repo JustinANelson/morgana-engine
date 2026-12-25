@@ -373,6 +373,7 @@ struct ActionSkillSummary {
     int weaponProficiencyLevelReq = 0;
     std::string ultimateStyle;
     bool groundTarget = false;
+    int cancelTicks = 0;
     float radiusPixels = 96.0f;
     float maxRangePixels = 280.0f;
     /** What one use spends, by vital id (`costs` in the skill's file), e.g. {"stamina", 6}. */

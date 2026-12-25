@@ -172,6 +172,9 @@ void AppContext::tickSimStep(TickFrame& tf) {
             bool hasAutoYawAimWorld = false;
             float autoYawAimWorldDx = 0.0f, autoYawAimWorldDy = 0.0f;
             rightStickAimActive = false;
+            twinStick.firing = false;
+            const bool twinStickMode = game.ui.twinStickAim;
+            const bool canFireNow = twinStickMode ? (nowMs >= twinStick.nextPrimaryFireMs) : (nowMs >= attackUntilMs);
             if (gamepad && !modalOpen && !chatOpen && !worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value()) {
                 const bool rtHeld = isCoreButtonHeld(gamepad, gamepadMapping.buttonFor(core::GamepadAction::SKILL_MOD), gamepadMapping.triggerThreshold);
                 const float lx = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX)) / 32767.0f;
@@ -186,45 +189,50 @@ void AppContext::tickSimStep(TickFrame& tf) {
                 const auto rstick = core::applyRadialDeadzone(rx, ry, gamepadMapping.stickDeadzone);
                 const bool atkHeld = isCoreButtonHeld(gamepad, gamepadMapping.buttonFor(core::GamepadAction::ATTACK), gamepadMapping.triggerThreshold) && !rtHeld;
                 bool firedWithStick = false;
-                if (cameraTilt != 0 && !game.ui.twinStickAim) {
+                if (cameraTilt != 0 && !twinStickMode) {
                     if (rstick.magnitude > 0.0f) {
                         cameraYawTargetRad += rstick.x * 2.4f * dt;
                     }
-                } else if (rstick.magnitude > 0.0f && (game.ui.twinStickAim || game.actionCombat)) {
+                } else if (rstick.magnitude > 0.0f && (twinStickMode || game.actionCombat)) {
                     const float ts = static_cast<float>(std::max(1, map.tileSize));
                     const auto aimDir = core::rotateStickByCameraYaw(rstick.x, rstick.y, cameraTilt != 0 ? cameraYawRad : 0.0f);
-                    const float aimWx = (localTileX + 0.5f) * ts + aimDir.x * ts * 3.0f;
-                    const float aimWy = (localTileY + 0.5f) * ts + aimDir.y * ts * 3.0f;
+                    const float aimWx = (localTileX + 0.5f) * ts + aimDir.x * ts * 4.5f;
+                    const float aimWy = (localTileY + 0.5f) * ts + aimDir.y * ts * 4.5f;
                     rightStickAimActive = true;
                     rightStickAimWx = aimWx;
                     rightStickAimWy = aimWy;
+                    twinStick.recordAimDirection(aimDir.x, aimDir.y, aimWx, aimWy, nowMs);
                     hasAutoYawAimStick = true;
                     autoYawAimStickX = rstick.x;
                     autoYawAimStickY = rstick.y;
                     faceToward(localTileX + aimDir.x, localTileY + aimDir.y);
-                    if ((game.ui.twinStickAim || atkHeld) && nowMs >= attackUntilMs) {
+                    if (twinStickMode || atkHeld) twinStick.firing = true;
+                    if ((twinStickMode || atkHeld) && canFireNow) {
                         triggerAttack(nowMs, &aimWx, &aimWy);
                         firedWithStick = true;
                     }
                 }
-                if (!firedWithStick && atkHeld && nowMs >= attackUntilMs) {
+                if (!firedWithStick && atkHeld && canFireNow) {
+                    twinStick.firing = true;
                     triggerAttack(nowMs);
                 }
             }
-            if (!hasAutoYawAimStick && touchAimActive && std::hypot(touchAimDx, touchAimDy) > 0.15f &&
+            if (!hasAutoYawAimStick && touchAimActive && std::hypot(touchAimDy, touchAimDx) > 0.12f &&
                 !modalOpen && !chatOpen && !worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value()) {
                 const float ts = static_cast<float>(std::max(1, map.tileSize));
                 const auto aimDir = core::rotateStickByCameraYaw(touchAimDx, touchAimDy, cameraTilt != 0 ? cameraYawRad : 0.0f);
-                const float aimWx = (localTileX + 0.5f) * ts + aimDir.x * ts * 3.0f;
-                const float aimWy = (localTileY + 0.5f) * ts + aimDir.y * ts * 3.0f;
+                const float aimWx = (localTileX + 0.5f) * ts + aimDir.x * ts * 4.5f;
+                const float aimWy = (localTileY + 0.5f) * ts + aimDir.y * ts * 4.5f;
                 rightStickAimActive = true;
                 rightStickAimWx = aimWx;
                 rightStickAimWy = aimWy;
+                twinStick.recordAimDirection(aimDir.x, aimDir.y, aimWx, aimWy, nowMs);
                 hasAutoYawAimStick = true;
                 autoYawAimStickX = touchAimDx;
                 autoYawAimStickY = touchAimDy;
                 faceToward(localTileX + aimDir.x, localTileY + aimDir.y);
-                if (game.ui.twinStickAim && nowMs >= attackUntilMs) {
+                if (twinStickMode) twinStick.firing = true;
+                if (twinStickMode && canFireNow) {
                     triggerAttack(nowMs, &aimWx, &aimWy);
                 }
             }
@@ -234,28 +242,37 @@ void AppContext::tickSimStep(TickFrame& tf) {
             if (modalOpen || editorMode || chatOpen || worldState.activeTextInput.has_value() ||
                 worldState.activePluginWindow.has_value()) {
                 lmbAttackHeld = false;
-            } else if ((lmbAttackHeld || ctrlAttackHeld) && nowMs >= attackUntilMs) {
-                float wx = 0.0f, wy = 0.0f;
-                if (lmbAttackHeld && hasMousePos && screenToWorldPx(lastMouseX, lastMouseY, sw, sh, wx, wy)) {
+            } else {
+                float mouseWx = 0.0f, mouseWy = 0.0f;
+                const bool haveMouseAim = twinStickMode && !touchControlsVisible && hasMousePos &&
+                    screenToWorldPx(lastMouseX, lastMouseY, sw, sh, mouseWx, mouseWy);
+                if (haveMouseAim && !hasAutoYawAimStick) {
                     const float ts = static_cast<float>(std::max(1, map.tileSize));
-                    hasAutoYawAimWorld = true;
-                    autoYawAimWorldDx = wx - (localTileX + 0.5f) * ts;
-                    autoYawAimWorldDy = wy - (localTileY + 0.5f) * ts;
-                    if (game.ui.twinStickAim) {
-                        faceToward(wx / ts - 0.5f, wy / ts - 0.5f);
-                    }
-                    triggerAttack(nowMs, &wx, &wy);
-                } else {
-                    triggerAttack(nowMs);
+                    twinStick.recordAimDirection(mouseWx - (localTileX + 0.5f) * ts, mouseWy - (localTileY + 0.5f) * ts, mouseWx, mouseWy, nowMs);
                 }
-            } else if (lmbAttackHeld && hasMousePos && game.ui.twinStickAim) {
-                float wx = 0.0f, wy = 0.0f;
-                if (screenToWorldPx(lastMouseX, lastMouseY, sw, sh, wx, wy)) {
-                    const float ts = static_cast<float>(std::max(1, map.tileSize));
-                    hasAutoYawAimWorld = true;
-                    autoYawAimWorldDx = wx - (localTileX + 0.5f) * ts;
-                    autoYawAimWorldDy = wy - (localTileY + 0.5f) * ts;
-                    faceToward(wx / ts - 0.5f, wy / ts - 0.5f);
+                if ((lmbAttackHeld || ctrlAttackHeld)) {
+                    if (twinStickMode) twinStick.firing = true;
+                    if (canFireNow) {
+                        if (lmbAttackHeld && hasMousePos && screenToWorldPx(lastMouseX, lastMouseY, sw, sh, mouseWx, mouseWy)) {
+                            const float ts = static_cast<float>(std::max(1, map.tileSize));
+                            hasAutoYawAimWorld = true;
+                            autoYawAimWorldDx = mouseWx - (localTileX + 0.5f) * ts;
+                            autoYawAimWorldDy = mouseWy - (localTileY + 0.5f) * ts;
+                            if (twinStickMode) {
+                                twinStick.recordAimDirection(autoYawAimWorldDx, autoYawAimWorldDy, mouseWx, mouseWy, nowMs);
+                                faceToward(mouseWx / ts - 0.5f, mouseWy / ts - 0.5f);
+                            }
+                            triggerAttack(nowMs, &mouseWx, &mouseWy);
+                        } else {
+                            triggerAttack(nowMs);
+                        }
+                    } else if (lmbAttackHeld && haveMouseAim) {
+                        const float ts = static_cast<float>(std::max(1, map.tileSize));
+                        hasAutoYawAimWorld = true;
+                        autoYawAimWorldDx = mouseWx - (localTileX + 0.5f) * ts;
+                        autoYawAimWorldDy = mouseWy - (localTileY + 0.5f) * ts;
+                        faceToward(mouseWx / ts - 0.5f, mouseWy / ts - 0.5f);
+                    }
                 }
             }
 

@@ -395,4 +395,24 @@ class ActionCombatModuleTest {
         assertEquals(2, sim.actionStates.getValue("ann").setId)
         assertEquals(2, sim.skill())
     }
+
+    @Test
+    fun `ground-targeted skill spawns its animation at the clamped target tile`() {
+        val sim = world(dummyAt = 12 to 5)
+        val frag = ActionSkillDefinition(
+            id = 16, name = "Frag", startupTicks = 2, activeTicks = 2, recoveryTicks = 4, animationId = 2,
+            hitboxes = listOf(SkillHitbox(2, 2, HitboxShape.CIRCLE, radiusPixels = 72, groundTarget = true, maxRangePixels = 160, hit = SkillHit(damagePercent = 100)))
+        )
+        sim.actionSkills[16] = frag
+        sim.weaponSets[1] = blades.copy(
+            skillIds = blades.skillIds + 16,
+            entries = blades.entries + ComboEntry("F", 16)
+        )
+        // Player at tile (6, 5) -> pixel (208, 176). Aim far right at (800, 176), clamped to maxRangePixels = 160 -> (368, 176) -> tile (11, 5).
+        val events = sim.handleAction("ann", "input", mapOf("token" to "F", "aimX" to "800", "aimY" to "176"))
+        val anim = events.filterIsInstance<com.morgana.domain.sim.WorldSimulationEvent.AnimationTriggered>().single()
+        assertEquals(2, anim.animationId)
+        assertEquals(11, anim.tileX, "animation spawns at clamped ground-target X tile, not caster tile 6")
+        assertEquals(5, anim.tileY)
+    }
 }

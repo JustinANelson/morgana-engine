@@ -201,6 +201,20 @@ void testMapLightsParsing() {
     assert(packed.lights[0].tileX == 1.0f && packed.lights[0].tileY == 1.0f && std::abs(packed.lights[0].radiusTiles - 3.0f) < 0.01f);
     assert(packed.lights[0].colorHex == "#9DFFEA" && !packed.lights[0].flicker && packed.cells[4].blocked);
     assert(packed.lights[1].tileX == 2.0f && std::abs(packed.lights[1].radiusTiles - 4.0f) < 0.01f && packed.lights[1].colorHex == "#FFAA44");
+
+    // Wire tiles on tileset 1 omit "tilesetId" (defaulting to 1 in TilePlacement); explicit 0 still yields empty.
+    const auto omittedTs = world::parseMapDefinition(nlohmann::json::parse(R"({
+        "id": 97, "name": "WireTiles", "width": 3, "height": 1, "tileSize": 32,
+        "palette": [
+            {"layers": {"GROUND": {}}},
+            {"layers": {"GROUND": {"srcTileX": 3}}},
+            {"layers": {"GROUND": {"tilesetId": 0, "srcTileX": 1}}}
+        ],
+        "runs": [1, 0, 1, 1, 1, 2]
+    })"));
+    assert(omittedTs.cells[0].layers[0].has_value() && omittedTs.cells[0].layers[0]->tilesetId == 1 && omittedTs.cells[0].layers[0]->srcTileX == 0);
+    assert(omittedTs.cells[1].layers[0].has_value() && omittedTs.cells[1].layers[0]->tilesetId == 1 && omittedTs.cells[1].layers[0]->srcTileX == 3);
+    assert(!omittedTs.cells[2].layers[0].has_value());
 }
 
 void testItemStatParsing() {
