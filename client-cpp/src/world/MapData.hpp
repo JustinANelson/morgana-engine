@@ -30,7 +30,13 @@ struct SpriteProfile {
     int hurtFrames = 2;
     int pickupFrames = 4;
     bool paperdollingV2 = false;
+    int directions = 4; // 4 (cardinal) or 8 (cardinal + diagonal in protocol::Direction order)
     std::unordered_map<int, int> uiHeights;
+
+    int rowForDirection(protocol::Direction dir) const {
+        if (directions == 8) return std::clamp(static_cast<int>(dir), 0, 7);
+        return static_cast<int>(protocol::primaryCardinal(dir));
+    }
 
     float uiHeightFor(int spriteId) const {
         if (auto it = uiHeights.find(spriteId); it != uiHeights.end() && it->second > 0) {
@@ -379,6 +385,8 @@ struct NpcSummary {
     std::string behavior;
     int level = 1;
     NpcAuraDef aura;
+    int footprintWidth = 1;
+    int footprintHeight = 1;
 };
 
 /** Every content definition the client looks things up in, from the server's catalog or a local game folder. */

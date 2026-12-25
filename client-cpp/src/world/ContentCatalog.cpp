@@ -222,6 +222,8 @@ static void addNpc(std::unordered_map<int, NpcSummary>& catalog, const nlohmann:
     ns.spriteId = j.value("spriteId", 1);
     ns.behavior = j.value("behavior", "");
     ns.level = j.value("level", 1);
+    ns.footprintWidth = std::clamp(j.value("footprintWidth", 1), 1, 8);
+    ns.footprintHeight = std::clamp(j.value("footprintHeight", 1), 1, 8);
     if (j.contains("aura") && j["aura"].is_object()) {
         const auto& a = j["aura"];
         ns.aura.style = a.value("style", std::string("glyph_rings"));

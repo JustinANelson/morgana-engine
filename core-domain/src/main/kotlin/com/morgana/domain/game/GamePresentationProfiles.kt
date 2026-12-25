@@ -239,7 +239,9 @@ data class SpriteProfile(
      * blades). Worn gear is not drawn over them as paperdoll layers, since layers made for another body would not line
      * up; the gear still counts. Default: none, so every sprite gets its gear layers.
      */
-    val bakedGear: Set<Int> = emptySet()
+    val bakedGear: Set<Int> = emptySet(),
+    /** Number of direction rows in each sprite sheet: `4` (cardinal, default) or `8` (cardinal + diagonal in [com.morgana.domain.spatial.Direction] order). */
+    val directions: Int = DIRECTIONS
 ) {
     /** True when [spriteId]'s art includes its gear, so no equipment paperdoll layers are drawn on it. */
     fun hasBakedGear(spriteId: Int): Boolean = spriteId in bakedGear
@@ -257,8 +259,13 @@ data class SpriteProfile(
     /** Expected PNG width in pixels: `cellWidth * totalFrames`. */
     val sheetWidth: Int get() = cellWidth * totalFrames
 
-    /** Expected PNG height in pixels: `cellHeight * DIRECTIONS`. */
-    val sheetHeight: Int get() = cellHeight * DIRECTIONS
+    /** Expected PNG height in pixels: `cellHeight * directions`. */
+    val sheetHeight: Int get() = cellHeight * directions
+
+    /** Sheet row index (0-based) for [direction], falling back to cardinal row order for 4-direction sheets. */
+    fun rowFor(direction: com.morgana.domain.spatial.Direction): Int =
+        if (directions == DIRECTIONS_8) direction.ordinal
+        else direction.primaryCardinal().ordinal
 
     /**
      * Sheet column range `[start..endInclusive]` for [state].
@@ -287,6 +294,8 @@ data class SpriteProfile(
         const val CLASSIC_CELL_SIZE = 32
         const val CLASSIC_WALK_FRAMES = 3
         const val DIRECTIONS = 4
+        const val DIRECTIONS_8 = 8
+        val VALID_DIRECTIONS: Set<Int> = setOf(DIRECTIONS, DIRECTIONS_8)
         const val MIN_CELL = 8
         const val MAX_CELL = 256
         const val MAX_FRAMES_PER_STATE = 16

@@ -71,6 +71,8 @@ SpriteProfile parseSpriteProfile(const nlohmann::json& sprites) {
         profile.cellWidth = s.value("cellWidth", 32);
         profile.cellHeight = s.value("cellHeight", 32);
         profile.paperdollingV2 = s.value("paperdollingV2", false);
+        const int dirs = s.value("directions", 4);
+        profile.directions = (dirs == 8) ? 8 : 4;
         if (s.contains("stateFrames") && s["stateFrames"].is_object()) {
             const auto& sf = s["stateFrames"];
             profile.idleFrames = sf.value("idle", 2);

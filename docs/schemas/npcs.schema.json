@@ -152,6 +152,12 @@
                         }
                     ]
                 },
+                "footprintWidth": {
+                    "type": "integer"
+                },
+                "footprintHeight": {
+                    "type": "integer"
+                },
                 "schemaVersion": {
                     "type": "integer"
                 }

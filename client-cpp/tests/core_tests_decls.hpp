@@ -91,3 +91,4 @@ void testTallGrass();
 void testShallowWater();
 void testLocalWorldCatalog();
 void testRetainedCanvas();
+void testMultiTileAndEightDir();

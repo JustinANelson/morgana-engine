@@ -27,6 +27,7 @@ Sequential high-leverage engine phases to broaden genre support while keeping th
 - [x] **Phase 6: Twin-Stick Gamepad Aim + Client-Side Action Prediction + Lightweight Swarm Entities**. *(Done 2026-12-24.)*
 - [x] **Milestone 1: Native Desktop Local Worlds & One-Click Local Server Host** (`client-cpp/src/host/`, `--exit-on-stdin-eof`). *(Done 2026-12-24.)*
 - [x] **Milestone 2: Retained UI Canvas with Drag-and-Drop & Tweens** (`PluginWindow` v3 `canvasNodes`, `RetainedCanvas`, `backdrop: "transparent"`). *(Done 2026-12-24.)*
+- [x] **Milestone 3: Multi-Tile NPC Footprints & 8-Direction Sprite Profiles** (`footprintWidth`/`footprintHeight`, `SpriteProfile.directions`). *(Done 2026-12-24.)*
 
 ## Backlog (realm-toggle audit, 2026-11-08)
 Found by auditing whether new systems are per-realm options or hardcoded for every realm. Rule for new systems: an `OptionalModule` entry, a guard in the domain facade or coordinator, config in `server.json` or `game.json`, wizard exposure, and a test with it off ([optional modules](/server/optional_modules.md)).

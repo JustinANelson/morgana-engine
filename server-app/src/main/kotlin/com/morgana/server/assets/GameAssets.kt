@@ -266,7 +266,7 @@ class GameAssets private constructor(
                     if (width % tileArtSize != 0 || height % tileArtSize != 0) "tileset sides must be multiples of $tileArtSize (the game's tileArtSize)" else null
                 AssetKind.SPRITE -> when {
                     sprites != null && (width != sprites.sheetWidth || height != sprites.sheetHeight) ->
-                        "sprite sheet must be ${sprites.cellWidth}x${sprites.cellHeight} x ${sprites.totalFrames} frames x ${SpriteProfile.DIRECTIONS} directions (${sprites.sheetWidth}x${sprites.sheetHeight})"
+                        "sprite sheet must be ${sprites.cellWidth}x${sprites.cellHeight} x ${sprites.totalFrames} frames x ${sprites.directions} directions (${sprites.sheetWidth}x${sprites.sheetHeight})"
                     sprites == null && (width % 3 != 0 || height % 4 != 0) ->
                         "sprite sheet must be 3 frame columns x 4 direction rows (width divisible by 3, height by 4)"
                     else -> null

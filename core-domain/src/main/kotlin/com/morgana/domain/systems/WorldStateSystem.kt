@@ -15,6 +15,7 @@ import com.morgana.domain.sim.isOn
 import com.morgana.domain.sim.WorldSimulation
 import com.morgana.domain.sim.WorldSimulationEvent
 import com.morgana.domain.sim.notifyWorldObject
+import com.morgana.domain.sim.npcOccupiesTile
 import com.morgana.domain.sim.systemOn
 import com.morgana.domain.sim.tellPlayer
 import com.morgana.domain.spatial.TileCoord
@@ -106,7 +107,7 @@ object WorldStateSystem : ItemUseHandler, ChatCommandHandler, TickParticipant, G
             if (sim.worldObjectAt(mapId, tile.x, tile.y) != null) return WorldObjectResult.Refused("Something is already built there.")
             if (kind.blocksMovement) {
                 val occupied = sim.players.values.any { it.position.mapId == mapId && it.position.tileX == tile.x && it.position.tileY == tile.y } ||
-                    sim.mapNpcs[mapId].orEmpty().any { it.isAlive && it.tileX == tile.x && it.tileY == tile.y }
+                    sim.mapNpcs[mapId].orEmpty().any { it.isAlive && sim.npcOccupiesTile(it, tile.x, tile.y) }
                 if (occupied) return WorldObjectResult.Refused("Someone is standing there.")
             }
         }

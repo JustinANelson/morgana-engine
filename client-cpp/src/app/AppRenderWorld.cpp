@@ -116,6 +116,10 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
                     entities.back().corrupted = isCorr;
                     entities.back().hitRecoilX = ne.hitRecoilX;
                     entities.back().hitRecoilY = ne.hitRecoilY;
+                    if (auto nit = npcCatalog.find(ne.npcId); nit != npcCatalog.end()) {
+                        entities.back().footprintWidth = std::clamp(nit->second.footprintWidth, 1, 8);
+                        entities.back().footprintHeight = std::clamp(nit->second.footprintHeight, 1, 8);
+                    }
                 }
                 liveCorruptedIds = std::move(nextLiveCorrupted);
                 for (const auto& sm : worldState.seamMaps) {

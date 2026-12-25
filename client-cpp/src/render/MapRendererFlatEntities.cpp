@@ -63,12 +63,20 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
     if (sorted.empty() && !withCards && minZ != 0) return;
     std::stable_sort(sorted.begin(), sorted.end(), [&](const SortedEnt& a, const SortedEnt& b) {
         if (a.z != b.z) return a.z < b.z;
+        const float afw = static_cast<float>(std::max(1, a.e->footprintWidth));
+        const float afh = static_cast<float>(std::max(1, a.e->footprintHeight));
+        const float bfw = static_cast<float>(std::max(1, b.e->footprintWidth));
+        const float bfh = static_cast<float>(std::max(1, b.e->footprintHeight));
+        const float aCx = a.e->tileX + afw * 0.5f;
+        const float aBy = a.e->tileY + afh - 0.5f;
+        const float bCx = b.e->tileX + bfw * 0.5f;
+        const float bBy = b.e->tileY + bfh - 0.5f;
         if (proj) {
-            const float ay = proj->cameraYAt(((a.e->tileX + 0.5f) * ts - camX) * scale, ((a.e->tileY + 0.5f) * ts - camY) * scale);
-            const float by = proj->cameraYAt(((b.e->tileX + 0.5f) * ts - camX) * scale, ((b.e->tileY + 0.5f) * ts - camY) * scale);
+            const float ay = proj->cameraYAt((aCx * ts - camX) * scale, (aBy * ts - camY) * scale);
+            const float by = proj->cameraYAt((bCx * ts - camX) * scale, (bBy * ts - camY) * scale);
             return ay < by;
         }
-        return a.e->tileY < b.e->tileY;
+        return aBy < bBy;
     });
 
     const float cw = static_cast<float>(spriteProfile.cellWidth);
@@ -162,17 +170,21 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
     }
     for (const SortedEnt& se : sorted) {
         const RenderEntity* e = se.e;
+        const float entFootW = static_cast<float>(std::max(1, e->footprintWidth));
+        const float entFootH = static_cast<float>(std::max(1, e->footprintHeight));
+        const float centerTileX = e->tileX + entFootW * 0.5f;
+        const float bottomTileY = e->tileY + entFootH - 0.5f;
         if (withCards) {
             SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
-            const float entCamY = proj->cameraYAt(((e->tileX + 0.5f) * ts - camX) * scale, ((e->tileY + 0.5f) * ts - camY) * scale);
+            const float entCamY = proj->cameraYAt((centerTileX * ts - camX) * scale, (bottomTileY * ts - camY) * scale);
             drawStandingCards(renderer, map, *proj, cards, nextCard, entCamY, camX, camY, scale, nowMs, extras);
             if (minZ == 0) flushTiltedGrassUntil(entCamY);
         } else if (minZ == 0) {
             SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
-            flushFlatGrassUntil(static_cast<int>(std::floor(e->tileY + 0.5f)));
+            flushFlatGrassUntil(static_cast<int>(std::floor(bottomTileY)));
         }
-        float footX = (e->tileX + 0.5f) * ts - camX;
-        float footY = (e->tileY + 0.5f) * ts - camY;
+        float footX = centerTileX * ts - camX;
+        float footY = bottomTileY * ts - camY;
         float depthK = 1.0f; // the tilted camera's scale at this entity (1 when flat)
         if (proj) {
             // Upright on the tilted ground: place the feet where the plane puts them and scale by depth. With the
@@ -194,7 +206,7 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
         if (!isPortalGate) {
             // Directional grounded cast shadow slanted away from map light direction
             const float lightSign = (map.gradeLightFrom.find("east") != std::string::npos || map.gradeLightFrom == "right") ? -1.0f : 1.0f;
-            const float baseHalfW = 11.0f * scale;
+            const float baseHalfW = 11.0f * entFootW * scale;
             const float tipShiftX = lightSign * 13.0f * scale;
             const float tipShiftY = 7.5f * scale;
             const float fy = footY * scale;
@@ -216,8 +228,8 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
         }
         if (shadowTexture_ && !isPortalGate) {
             const bool hasAura = (e->aura.kind != AuraStyle::NONE);
-            const float shW = (hasAura ? 36.0f : 30.0f) * scale;
-            const float shH = (hasAura ? 15.0f : 12.5f) * scale;
+            const float shW = (hasAura ? 36.0f : 30.0f) * entFootW * scale;
+            const float shH = (hasAura ? 15.0f : 12.5f) * std::max(1.0f, entFootH * 0.65f) * scale;
             SDL_FRect shDst{
                 std::round(footX * scale - shW * 0.5f),
                 std::round(footY * scale - shH * 0.58f),
@@ -296,7 +308,7 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
             col = 0;
         }
 
-        const protocol::Direction visDir = cameraRelativeCardinal(e->direction, proj);
+        const protocol::Direction visDir = cameraRelativeDirection(e->direction, proj, spriteProfile.directions);
         if (isPortalGate) {
             drawPortalGateVortex(
                 renderer, e->aura,
@@ -364,7 +376,11 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
                 SDL_RenderTexture(renderer, tex, srcRect, &dstRect);
             };
             if (e->paperdollLayers.empty()) {
-                const int dirRow = static_cast<int>(visDir);
+                int dirRow = spriteProfile.rowForDirection(visDir);
+                if (const auto* baseSheet = assets_.getSpriteSheet(e->spriteId);
+                    baseSheet && (dirRow + 1) * spriteProfile.cellHeight > baseSheet->height) {
+                    dirRow = static_cast<int>(protocol::primaryCardinal(visDir));
+                }
                 SDL_FRect src{col * cw, dirRow * ch, cw, ch};
                 drawEntityFrame(&src, dst);
                 if (e->hitFlash > 0.01f) {

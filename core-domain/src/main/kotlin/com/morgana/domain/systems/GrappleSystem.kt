@@ -10,6 +10,7 @@ import com.morgana.domain.sim.WorldSimulation
 import com.morgana.domain.sim.WorldSimulationEvent
 import com.morgana.domain.sim.actionBlocked
 import com.morgana.domain.sim.isOn
+import com.morgana.domain.sim.npcOccupiesTile
 import com.morgana.domain.sim.tellPlayer
 import com.morgana.domain.spatial.TileCoord
 import com.morgana.domain.spatial.WorldPosition
@@ -53,7 +54,7 @@ object GrappleSystem : ChatCommandHandler, GameSystem {
                     return listOf(sim.tellPlayer(player, "Grapple landing is blocked.", "WARNING"))
                 }
                 val occupiedByNpc = sim.mapNpcs[map.id]?.any {
-                    it.isAlive && it.tileX == landing.x && it.tileY == landing.y &&
+                    it.isAlive && sim.npcOccupiesTile(it, landing.x, landing.y) &&
                         (!zLevelsOn || player.position.zLevel == 0)
                 } == true
                 if (occupiedByNpc || sim.isTileBlockedByObject(map.id, landing.x, landing.y)) {

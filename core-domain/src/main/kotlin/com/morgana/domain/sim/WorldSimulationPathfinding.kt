@@ -60,7 +60,7 @@ internal fun WorldSimulation.canTraverseForPath(
         }
         if (playerHere) return false
         val npcHere = mapNpcs[map.id]?.any {
-            it.isAlive && it.instanceId != ignoreNpcInstanceId && it.tileX == to.x && it.tileY == to.y
+            it.isAlive && it.instanceId != ignoreNpcInstanceId && npcOccupiesTile(it, to.x, to.y)
         } ?: false
         if (npcHere) return false
     }

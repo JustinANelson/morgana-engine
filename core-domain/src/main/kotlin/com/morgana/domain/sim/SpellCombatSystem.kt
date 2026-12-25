@@ -222,10 +222,10 @@ internal fun WorldSimulation.resolveSpellEffect(
                 val list = mapNpcs[mapId].orEmpty()
                 list.firstOrNull {
                     it.isAlive && (spell.isHealing || isHostileNpc(it)) &&
-                        (it.instanceId == targetEntityId || (targetTileX > 0 && targetTileY > 0 && it.tileX == targetTileX && it.tileY == targetTileY))
+                        (it.instanceId == targetEntityId || (targetTileX > 0 && targetTileY > 0 && npcOccupiesTile(it, targetTileX, targetTileY)))
                 } ?: list.firstOrNull {
                     val facing = activeCaster.position.tileCoord.step(activeCaster.position.direction)
-                    it.isAlive && (spell.isHealing || isHostileNpc(it)) && it.tileX == facing.x && it.tileY == facing.y
+                    it.isAlive && (spell.isHealing || isHostileNpc(it)) && npcOccupiesTile(it, facing.x, facing.y)
                 } ?: if (!spell.isHealing) {
                     list.filter { isHostileNpc(it) && it.tileCoord.chebyshevDistanceTo(activeCaster.position.tileCoord) <= reach }
                         .minWithOrNull(compareBy<MapNpcInstance> { it.tileCoord.chebyshevDistanceTo(activeCaster.position.tileCoord) }.thenBy { it.instanceId })

@@ -278,7 +278,7 @@ internal fun WorldSimulation.movePlayerImpl(
                 }
                 val nudgeNpcBlocked = nudgedCoord != from && (
                     (mapNpcs[currentMap.id]?.any {
-                        it.isAlive && it.ownerId == null && it.tileX == nudgedCoord.x && it.tileY == nudgedCoord.y &&
+                        it.isAlive && it.ownerId == null && npcOccupiesTile(it, nudgedCoord.x, nudgedCoord.y) &&
                             (!zLevelsOn || zLv == 0)
                     } ?: false) || isTileBlockedByObject(currentMap.id, nudgedCoord.x, nudgedCoord.y)
                 )
@@ -315,7 +315,7 @@ internal fun WorldSimulation.movePlayerImpl(
     }
     if (targetCoord != player.position.tileCoord) {
         val npcAtTarget = (mapNpcs[currentMap.id]?.any {
-            it.isAlive && it.ownerId == null && it.tileX == targetCoord.x && it.tileY == targetCoord.y &&
+            it.isAlive && it.ownerId == null && npcOccupiesTile(it, targetCoord.x, targetCoord.y) &&
                 (!zLevelsOn || player.position.zLevel == 0)
         } ?: false) || isTileBlockedByObject(currentMap.id, targetCoord.x, targetCoord.y)
         val isDiagonalStep = targetCoord.x != player.position.tileCoord.x && targetCoord.y != player.position.tileCoord.y

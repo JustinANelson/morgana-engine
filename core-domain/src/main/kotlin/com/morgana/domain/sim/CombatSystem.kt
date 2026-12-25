@@ -66,7 +66,7 @@ internal fun WorldSimulation.tickProjectiles(out: MutableList<WorldSimulationEve
             if (proj.isFromPlayer) {
                 val attacker = players[proj.sourceEntityId]
                 val matchingNpcs = mapNpcs[mapId].orEmpty().filter {
-                    it.isAlive && it.tileX == nextCoord.x && it.tileY == nextCoord.y && it.instanceId !in hitIds && isHostileNpc(it)
+                    it.isAlive && npcOccupiesTile(it, nextCoord.x, nextCoord.y) && it.instanceId !in hitIds && isHostileNpc(it)
                 }
                 val npcsToHit = if (proj.pierce) matchingNpcs else matchingNpcs.take(1)
                 for (targetNpc in npcsToHit) {
@@ -202,7 +202,9 @@ private fun WorldSimulation.stepFreeProjectile(proj: MapProjectile, mapId: Int, 
         for (reachNpc in hostileNpcsInReach(mapId, tile.x, tile.y, 3)) {
             val npc = reachNpc.npc
             if (npc.instanceId in hitIds) continue
-            if (segmentDistance2(proj.px, proj.py, nx, ny, npc.bodyX(ts) + reachNpc.shiftTilesX * ts + ts / 2f, npc.bodyY(ts) + reachNpc.shiftTilesY * ts + ts / 2f) > reach2) continue
+            val (ncx, ncy) = npcBodyCenterPixels(npc, ts)
+            val npcReach = reach + npcHitRadiusBonus(npc, ts)
+            if (segmentDistance2(proj.px, proj.py, nx, ny, ncx + reachNpc.shiftTilesX * ts, ncy + reachNpc.shiftTilesY * ts) > npcReach * npcReach) continue
             applyDamageToNpc(attacker, npc, proj.damage, isCrit = proj.crit, out = out)
             if (proj.crit) actionCrit(attacker, out)
             if (proj.actionSkillId > 0) {
@@ -540,7 +542,7 @@ internal fun WorldSimulation.playerAttackImpl(characterId: String): List<WorldSi
     for (step in 1..reach) {
         val targetTile = player.position.tileCoord.step(player.position.direction, step)
         val targetNpc = mapNpcs[mapId]?.firstOrNull {
-            it.isAlive && it.tileX == targetTile.x && it.tileY == targetTile.y
+            it.isAlive && npcOccupiesTile(it, targetTile.x, targetTile.y)
         }
         if (targetNpc != null) {
             val npcDef = npcs[targetNpc.npcId]

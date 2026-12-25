@@ -59,6 +59,8 @@ struct RenderEntity {
     float hitRecoilX = 0.0f;
     float hitRecoilY = 0.0f;
     int zLevel = 0;
+    int footprintWidth = 1;
+    int footprintHeight = 1;
 };
 
 struct NeighborMapDraw {

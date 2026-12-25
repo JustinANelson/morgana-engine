@@ -380,7 +380,10 @@ internal fun GameDefinitionValidator.checkSprites(definition: GameDefinition, er
     for (id in sprites.bakedGear) {
         if (id <= 0) error("/sprites/bakedGear", "sprite ids start at 1 (found $id)")
     }
-    if (sprites.cellHeight.toLong() * SpriteProfile.DIRECTIONS > SpriteProfile.MAX_SHEET_EDGE) {
+    if (sprites.directions !in SpriteProfile.VALID_DIRECTIONS) {
+        error("/sprites/directions", "directions must be 4 or 8 (got ${sprites.directions})")
+    }
+    if (sprites.cellHeight.toLong() * sprites.directions > SpriteProfile.MAX_SHEET_EDGE) {
         error(
             "/sprites/cellHeight",
             "total sheet height (${sprites.sheetHeight}px) exceeds ${SpriteProfile.MAX_SHEET_EDGE}px limit"

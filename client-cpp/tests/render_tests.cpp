@@ -626,3 +626,30 @@ void testAtmosphere() {
     const auto& swPkt = std::get<protocol::SwarmSnapshotPacket>(decodedSwarm);
     assert(swPkt.mapId == 1 && swPkt.entities.size() == 1 && swPkt.entities[0].id == 42 && swPkt.entities[0].kind == "bat" && swPkt.entities[0].hp == 8);
 }
+
+void testMultiTileAndEightDir() {
+    // 8-direction SpriteProfile parsing and row mapping
+    const auto p8 = world::parseSpriteProfile(nlohmann::json::parse(R"({"cellWidth":32,"cellHeight":48,"directions":8})"));
+    assert(p8.directions == 8);
+    assert(p8.rowForDirection(protocol::Direction::DOWN) == 0);
+    assert(p8.rowForDirection(protocol::Direction::UP_LEFT) == 4);
+    assert(p8.rowForDirection(protocol::Direction::DOWN_RIGHT) == 7);
+
+    // Invalid direction count falls back cleanly to 4 cardinal rows
+    const auto pBad = world::parseSpriteProfile(nlohmann::json::parse(R"({"directions":6})"));
+    assert(pBad.directions == 4);
+    assert(pBad.rowForDirection(protocol::Direction::UP_LEFT) == static_cast<int>(protocol::Direction::UP));
+    assert(pBad.rowForDirection(protocol::Direction::DOWN_RIGHT) == static_cast<int>(protocol::Direction::DOWN));
+
+    // Multi-tile NpcSummary footprint parsing and clamping (1..8)
+    const auto cat = world::parseContentCatalog(nlohmann::json::parse(R"({
+        "npcs": [
+            {"id": 10, "name": "Hydra", "footprintWidth": 3, "footprintHeight": 2},
+            {"id": 11, "name": "Giant", "footprintWidth": 99, "footprintHeight": 0},
+            {"id": 12, "name": "Slime"}
+        ]
+    })"));
+    assert(cat.npcs.at(10).footprintWidth == 3 && cat.npcs.at(10).footprintHeight == 2);
+    assert(cat.npcs.at(11).footprintWidth == 8 && cat.npcs.at(11).footprintHeight == 1);
+    assert(cat.npcs.at(12).footprintWidth == 1 && cat.npcs.at(12).footprintHeight == 1);
+}

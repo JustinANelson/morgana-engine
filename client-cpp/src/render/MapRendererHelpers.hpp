@@ -251,6 +251,39 @@ inline protocol::Direction cameraRelativeCardinal(protocol::Direction dir, const
     return (ry < 0.0f) ? protocol::Direction::UP : protocol::Direction::DOWN;
 }
 
+inline protocol::Direction cameraRelativeDirection(protocol::Direction dir, const TiltProjection* proj, int directions) {
+    if (directions != 8) return cameraRelativeCardinal(dir, proj);
+    if (!proj || (std::abs(proj->sinY) <= 0.0001f && proj->cosY > 0.9999f)) {
+        return dir;
+    }
+    float vx = 0.0f, vy = 0.0f;
+    switch (dir) {
+        case protocol::Direction::UP:         vx =  0.0f; vy = -1.0f; break;
+        case protocol::Direction::DOWN:       vx =  0.0f; vy =  1.0f; break;
+        case protocol::Direction::LEFT:       vx = -1.0f; vy =  0.0f; break;
+        case protocol::Direction::RIGHT:      vx =  1.0f; vy =  0.0f; break;
+        case protocol::Direction::UP_LEFT:    vx = -0.7071f; vy = -0.7071f; break;
+        case protocol::Direction::UP_RIGHT:   vx =  0.7071f; vy = -0.7071f; break;
+        case protocol::Direction::DOWN_LEFT:  vx = -0.7071f; vy =  0.7071f; break;
+        case protocol::Direction::DOWN_RIGHT: vx =  0.7071f; vy =  0.7071f; break;
+    }
+    const float rx = vx * proj->cosY + vy * proj->sinY;
+    const float ry = -vx * proj->sinY + vy * proj->cosY;
+    const float angle = std::atan2(ry, rx); // -pi..pi, 0=+X (RIGHT), +pi/2=+Y (DOWN)
+    const int sector = (static_cast<int>(std::floor((angle + 3.14159265f / 8.0f) / (3.14159265f / 4.0f))) % 8 + 8) % 8;
+    static constexpr protocol::Direction kOrder[8] = {
+        protocol::Direction::RIGHT,
+        protocol::Direction::DOWN_RIGHT,
+        protocol::Direction::DOWN,
+        protocol::Direction::DOWN_LEFT,
+        protocol::Direction::LEFT,
+        protocol::Direction::UP_LEFT,
+        protocol::Direction::UP,
+        protocol::Direction::UP_RIGHT
+    };
+    return kOrder[sector];
+}
+
 inline std::string makeEntityCacheKey(const RenderEntity& e, int column, protocol::Direction cardinalDir) {
     std::ostringstream ss;
     ss << e.id << '|' << e.spriteId << '|' << static_cast<int>(cardinalDir) << '|' << column << '|';

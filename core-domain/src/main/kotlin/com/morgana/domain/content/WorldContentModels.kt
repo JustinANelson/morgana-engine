@@ -142,9 +142,47 @@ data class NpcDefinition(
     val telegraphDamagePercent: Int = 100,
     /** A light drawn on the ground under it (glyph rings or a halo), for landmark NPCs; null for none. See [NpcAura]. */
     val aura: NpcAura? = null,
+    /** Tile footprint width (`1..8`, default `1`). Anchor tile `(tileX, tileY)` is the top-left tile. */
+    val footprintWidth: Int = 1,
+    /** Tile footprint height (`1..8`, default `1`). Anchor tile `(tileX, tileY)` is the top-left tile. */
+    val footprintHeight: Int = 1,
     /** On-disk document schema version; see [ContentSchema]. */
     val schemaVersion: Int = ContentSchema.CURRENT_VERSION
-)
+) {
+    /** Every tile occupied when anchored at ([anchorX], [anchorY]). */
+    fun footprintTiles(anchorX: Int, anchorY: Int): List<com.morgana.domain.spatial.TileCoord> {
+        val w = footprintWidth.coerceIn(1, 8)
+        val h = footprintHeight.coerceIn(1, 8)
+        if (w == 1 && h == 1) return listOf(com.morgana.domain.spatial.TileCoord(anchorX, anchorY))
+        return buildList(w * h) {
+            for (dy in 0 until h) for (dx in 0 until w) add(com.morgana.domain.spatial.TileCoord(anchorX + dx, anchorY + dy))
+        }
+    }
+
+    /** True when ([x], [y]) falls inside this NPC's footprint anchored at ([anchorX], [anchorY]). */
+    fun occupies(anchorX: Int, anchorY: Int, x: Int, y: Int): Boolean =
+        x in anchorX until (anchorX + footprintWidth.coerceIn(1, 8)) &&
+            y in anchorY until (anchorY + footprintHeight.coerceIn(1, 8))
+
+    /** Center of the footprint in map pixels given top-left pixel coordinates ([anchorPx], [anchorPy]). */
+    fun footprintCenterPixels(anchorPx: Float, anchorPy: Float, tileSize: Int): Pair<Float, Float> {
+        val w = footprintWidth.coerceIn(1, 8)
+        val h = footprintHeight.coerceIn(1, 8)
+        return (anchorPx + w * tileSize * 0.5f) to (anchorPy + h * tileSize * 0.5f)
+    }
+
+    /** Additional hit radius (in pixels) beyond the standard `1 x 1` body disc. */
+    fun extraRadiusPixels(tileSize: Int): Float {
+        val maxDim = maxOf(footprintWidth.coerceIn(1, 8), footprintHeight.coerceIn(1, 8))
+        return (maxDim - 1) * tileSize * 0.5f
+    }
+
+    /** Keeps content fingerprints identical for `1 x 1` NPCs (matching [MapCell.toString]). */
+    override fun toString(): String {
+        val base = "NpcDefinition(id=$id, name=$name, title=$title, spriteId=$spriteId, behavior=$behavior, level=$level, attributes=$attributes, vitals=$vitals, attackDamage=$attackDamage, attackSpeedTicks=$attackSpeedTicks, moveSpeedTicks=$moveSpeedTicks, aggroRangeTiles=$aggroRangeTiles, leashRangeTiles=$leashRangeTiles, xpReward=$xpReward, drops=$drops, spellIds=$spellIds, shopId=$shopId, eventId=$eventId, chatGreeting=$chatGreeting, animationId=$animationId, guildWarRole=$guildWarRole, encounter=$encounter, pet=$pet, companion=$companion, visibleVariable=$visibleVariable, telegraphTicks=$telegraphTicks, telegraphKind=$telegraphKind, telegraphRadiusPixels=$telegraphRadiusPixels, telegraphLengthPixels=$telegraphLengthPixels, telegraphRangeTiles=$telegraphRangeTiles, telegraphDamagePercent=$telegraphDamagePercent, aura=$aura, schemaVersion=$schemaVersion"
+        return if (footprintWidth == 1 && footprintHeight == 1) "$base)" else "$base, footprintWidth=$footprintWidth, footprintHeight=$footprintHeight)"
+    }
+}
 
 /**
  * Targeting geometry for spells and skills.

@@ -187,7 +187,7 @@ internal fun WorldSimulation.canNpcStepTo(map: MapDefinition, from: TileCoord, t
     }
     if (occupiedByPlayer) return false
     val occupiedByNpc = mapNpcs[map.id]?.any {
-        it.isAlive && it.tileX == to.x && it.tileY == to.y
+        it.isAlive && npcOccupiesTile(it, to.x, to.y)
     } ?: false
     return !occupiedByNpc
 }

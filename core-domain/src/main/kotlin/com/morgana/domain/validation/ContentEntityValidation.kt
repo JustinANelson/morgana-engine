@@ -147,6 +147,8 @@ internal fun ContentValidator.Collector.npc(n: NpcDefinition) {
     val lifeHp = lifeVital?.let { n.vitals[it.id] } ?: 0
     if (lifeHp < 1) error(col, n.id, "/vitals/${lifeVital?.id ?: "hp"}", "out_of_range", "Life vital must be >= 1")
     if (n.level < 1) error(col, n.id, "/level", "out_of_range", "level must be >= 1")
+    if (n.footprintWidth !in 1..8) error(col, n.id, "/footprintWidth", "out_of_range", "footprintWidth must be 1 to 8")
+    if (n.footprintHeight !in 1..8) error(col, n.id, "/footprintHeight", "out_of_range", "footprintHeight must be 1 to 8")
     ref(col, n.id, "/shopId", ContentCollection.SHOPS, n.shopId, n.shopId in cat.shops)
     ref(col, n.id, "/eventId", ContentCollection.EVENTS, n.eventId, n.eventId in cat.events)
     ref(col, n.id, "/animationId", ContentCollection.ANIMATIONS, n.animationId, n.animationId in cat.animations)

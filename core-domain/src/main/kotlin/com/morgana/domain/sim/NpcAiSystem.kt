@@ -530,7 +530,13 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
                             }
                         } ?: Direction.DOWN
                         val nextTile = npc.tileCoord.step(stepDir)
-                        if (canNpcStepTo(map, npc.tileCoord, nextTile, stepDir)) {
+                        val (fw, fh) = npcFootprint(npc)
+                        val canStep = if (fw == 1 && fh == 1) {
+                            canNpcStepTo(map, npc.tileCoord, nextTile, stepDir)
+                        } else {
+                            canNpcOccupyFootprint(map, npc.tileCoord, nextTile.x, nextTile.y, fw, fh, stepDir, npc.instanceId)
+                        }
+                        if (canStep) {
                             npc = npc.copy(
                                 tileX = nextTile.x,
                                 tileY = nextTile.y,
@@ -572,9 +578,15 @@ private fun WorldSimulation.tickNpcsInner(out: MutableList<WorldSimulationEvent>
             ) {
                 val dir = Direction.CARDINALS[rng.nextInt(Direction.CARDINALS.size)]
                 val nextTile = npc.tileCoord.step(dir)
+                val (fw, fh) = npcFootprint(npc)
+                val canStep = if (fw == 1 && fh == 1) {
+                    canNpcStepTo(map, npc.tileCoord, nextTile, dir)
+                } else {
+                    canNpcOccupyFootprint(map, npc.tileCoord, nextTile.x, nextTile.y, fw, fh, dir, npc.instanceId)
+                }
                 if (
                     nextTile.manhattanDistanceTo(TileCoord(npc.homeX, npc.homeY)) <= 4 &&
-                    canNpcStepTo(map, npc.tileCoord, nextTile, dir)
+                    canStep
                 ) {
                     npc = npc.copy(
                         tileX = nextTile.x,

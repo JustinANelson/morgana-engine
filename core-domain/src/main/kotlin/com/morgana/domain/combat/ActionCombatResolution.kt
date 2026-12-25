@@ -21,6 +21,8 @@ import com.morgana.domain.sim.WorldSimulation
 import com.morgana.domain.sim.WorldSimulationEvent
 import com.morgana.domain.sim.afterSkillHit
 import com.morgana.domain.sim.applyDamageToNpc
+import com.morgana.domain.sim.npcBodyCenterPixels
+import com.morgana.domain.sim.npcHitRadiusBonus
 import com.morgana.domain.sim.tellPlayer
 import com.morgana.domain.sim.isHostileNpc
 import com.morgana.domain.sim.onActionCombatHitLanded
@@ -80,7 +82,9 @@ internal fun ActionCombatModule.evalHitboxes(sim: WorldSimulation, player: Chara
             val key = "${hb.hitGroup}:${npc.instanceId}"
             val count = st.groupCounts[hb.hitGroup] ?: 0
             if (key in st.hits || (hb.maxTargets > 0 && count >= hb.maxTargets)) continue
-            if (!ActionCombatRules.inShape(shape, ox, oy, st.fx, st.fy, npc.bodyX(ts) + reachNpc.shiftTilesX * ts + ts / 2.0, npc.bodyY(ts) + reachNpc.shiftTilesY * ts + ts / 2.0, targetRadius)) continue
+            val (ncx, ncy) = sim.npcBodyCenterPixels(npc, ts)
+            val npcRadius = targetRadius + sim.npcHitRadiusBonus(npc, ts).toInt()
+            if (!ActionCombatRules.inShape(shape, ox, oy, st.fx, st.fy, (ncx + reachNpc.shiftTilesX * ts).toDouble(), (ncy + reachNpc.shiftTilesY * ts).toDouble(), npcRadius)) continue
             st = st.copy(hits = st.hits + key, groupCounts = st.groupCounts + (hb.hitGroup to count + 1), hit = true)
             val attacker = sim.players[player.id] ?: player
             // Pulls and pushes work in the monster's own map, so the attacker is shown to them where they would stand on it.
