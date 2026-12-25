@@ -1,6 +1,7 @@
 #pragma once
 
 #include "protocol/Packets.hpp"
+#include "state/ActionPrediction.hpp"
 #include "state/CameraFxState.hpp"
 #include "state/TacticsState.hpp"
 
@@ -235,6 +236,10 @@ public:
     CameraFxState cameraFx;
     /** Turn/phase engine view, tactical tile highlights, and multi-unit selection. */
     TacticsState tactics;
+    /** Optimistic local action prediction (swing/lunge impulse and cooldown preview). */
+    ActionPredictionState actionPrediction;
+    /** Lightweight swarm entities synced via `s_swarm`. */
+    std::vector<protocol::SwarmEntityDto> swarmEntities;
     int localCastingSpellId = 0;
     int localCastTotalTicks = 0;
     long long localCastFinishTick = 0;

@@ -489,69 +489,14 @@ struct AppContext {
         std::uint64_t nowMs,
         const float* explicitAimX = nullptr,
         const float* explicitAimY = nullptr
-    ) {
-        if (screen != ClientScreen::IN_WORLD) return;
-        const bool newSwing = (nowMs >= attackUntilMs || nowMs >= attackStartMs + 260ULL);
-        if (newSwing) {
-            attackStartMs = nowMs;
-            if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
-        }
-        attackUntilMs = std::max(attackUntilMs, nowMs + 390);
-        if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
-            if (game.actionCombat) {
-                if (const auto* wset = activeWeaponSet(); wset != nullptr && !wset->entries.empty()) {
-                    ws.sendText(protocol::encodeClientJson(protocol::CustomActionPacket{
-                        "input", computeAimParams(wset->entries[0].input, wset->entries[0].skillId, explicitAimX, explicitAimY)
-                    }));
-                    return;
-                }
-            }
-            ws.sendText(protocol::encodeClientJson(protocol::AttackPacket{}));
-        }
-    }
+    );
     void triggerActionToken(
         const std::string& token,
         std::uint64_t nowMs,
         int skillId = 0,
         const float* explicitAimX = nullptr,
         const float* explicitAimY = nullptr
-    ) {
-        if (screen != ClientScreen::IN_WORLD || token.empty()) return;
-        int resolvedSkillId = skillId;
-        if (resolvedSkillId == 0) {
-            if (const auto* wset = activeWeaponSet(); wset != nullptr) {
-                for (const auto& entry : wset->entries) {
-                    if (entry.input == token) {
-                        resolvedSkillId = entry.skillId;
-                        break;
-                    }
-                }
-            }
-            if (resolvedSkillId == 0 && (token == "F" || token == "ULT") && worldState.equippedUltimateSkillId > 0) {
-                resolvedSkillId = worldState.equippedUltimateSkillId;
-            }
-        }
-        if (resolvedSkillId > 0 && !isActionSkillUnlocked(resolvedSkillId)) {
-            return;
-        }
-        const bool isDodge = (token == "SPACE");
-        if (isDodge && resolvedSkillId == 0) {
-            return;
-        }
-        if (!isDodge) {
-            const bool newSwing = (nowMs >= attackUntilMs || nowMs >= attackStartMs + 260ULL);
-            if (newSwing) {
-                attackStartMs = nowMs;
-                if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
-            }
-            attackUntilMs = std::max(attackUntilMs, nowMs + 390);
-        }
-        if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
-            ws.sendText(protocol::encodeClientJson(protocol::CustomActionPacket{
-                "input", computeAimParams(token, resolvedSkillId, explicitAimX, explicitAimY)
-            }));
-        }
-    }
+    );
     struct SkillBarSlot {
         int skillId = 0;
         std::string token;

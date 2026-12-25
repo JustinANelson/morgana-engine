@@ -107,6 +107,8 @@ class WorldSimulation(
     val mapNpcs: MutableMap<Int, MutableList<MapNpcInstance>> = linkedMapOf()
     val mapGroundItems: MutableMap<Int, MutableList<MapGroundItem>> = linkedMapOf()
     val mapProjectiles: MutableMap<Int, MutableList<MapProjectile>> = linkedMapOf()
+    val mapSwarms: MutableMap<Int, MutableList<SwarmEntity>> = linkedMapOf()
+    internal var nextSwarmId: Int = 1
     val mapResources: MutableMap<Int, MutableMap<TileCoord, MapResourceState>> = linkedMapOf()
     val unlockedDoors: MutableMap<Int, MutableMap<TileCoord, Long>> = linkedMapOf()
 
@@ -613,24 +615,7 @@ class WorldSimulation(
     /** Dispatches a multi-unit selection order (`c_unit_order`) to registered Lua `register.unit_order` hooks. */
     fun issueUnitOrder(
         characterId: String, entityIds: List<String>, action: String, tileX: Int, tileY: Int, targetEntityId: String = ""
-    ): List<WorldSimulationEvent> {
-        val player = players[characterId] ?: return emptyList()
-        val hooks = scripts.registry.unitOrderHooks()
-        if (hooks.isEmpty() || !modules.isEnabled(OptionalModule.LUA_PLUGINS)) return emptyList()
-        val capped = entityIds.filter { it.isNotBlank() }.distinct().take(64)
-        if (capped.isEmpty()) return emptyList()
-        val view = asScriptWorldView()
-        val snap = view.getPlayer(characterId) ?: return emptyList()
-        val out = mutableListOf<WorldSimulationEvent>()
-        for (hook in hooks) {
-            val active = scripts.registry.pluginOf(hook.moduleId)?.requires?.all { modules.isEnabled(it) } ?: true
-            if (!active) continue
-            for (effect in hook.onOrder(snap, capped, action, tileX, tileY, targetEntityId, view)) {
-                out.addAll(applyScriptEffect(effect))
-            }
-        }
-        return out
-    }
+    ): List<WorldSimulationEvent> = issueUnitOrderImpl(characterId, entityIds, action, tileX, tileY, targetEntityId)
 
     fun asScriptWorldView(): ScriptWorldView = buildScriptWorldView()
     fun recordEventTrace(entry: EventTraceEntry) { if (eventTraceBuffer.size >= 128) eventTraceBuffer.removeFirst(); eventTraceBuffer.addLast(entry) }

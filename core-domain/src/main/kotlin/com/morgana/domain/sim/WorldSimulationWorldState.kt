@@ -125,6 +125,7 @@ internal fun WorldSimulation.stepTickImpl(deltaMs: Int = 50): List<WorldSimulati
         tickNpcs(out)
         tickHealthOrbs(out)
     }
+    profile("swarms") { tickSwarms(out) }
 
     // 6b. Systems that run after the monsters (the Guild War starts and ends on schedule)
     tickSystems(TickStage.AFTER_NPCS, out)

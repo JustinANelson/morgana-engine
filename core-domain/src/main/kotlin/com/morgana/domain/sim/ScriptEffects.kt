@@ -354,6 +354,21 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
             val mapId = players[effect.characterId]?.position?.mapId ?: 0
             out.add(WorldSimulationEvent.TileHighlightsChanged(effect.characterId, mapId, effect.group, emptyList()))
         }
+        is ScriptEffect.SpawnSwarm -> spawnSwarm(
+            mapId = effect.mapId,
+            kind = effect.kind,
+            spriteId = effect.spriteId,
+            x = effect.x,
+            y = effect.y,
+            count = effect.count,
+            spreadTiles = effect.spreadTiles,
+            hp = effect.hp,
+            speed = effect.speed,
+            damage = effect.damage,
+            radiusTiles = effect.radiusTiles,
+            out = out
+        )
+        is ScriptEffect.ClearSwarm -> clearSwarm(effect.mapId, effect.kind.ifBlank { null }, out)
         is ScriptEffect.SetTileLayer -> {
             val cell = maps[effect.mapId]?.getCell(effect.x, effect.y) ?: return emptyList()
             val layers = if (effect.placement == null) cell.layers - effect.layer else cell.layers + (effect.layer to effect.placement)

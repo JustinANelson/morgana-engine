@@ -291,6 +291,7 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             extras.losShroudMemory = game.losShroudMemory;
             extras.tileHighlights = &worldState.tactics.flatHighlights;
             extras.selectedEntityIds = &worldState.tactics.selectedIds;
+            extras.swarmEntities = &worldState.swarmEntities;
             for (const auto& hb : game.hud.buttons) {
                 if (hb.action == "command:/rewrite") {
                     std::string lbl = hb.label;

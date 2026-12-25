@@ -275,6 +275,7 @@ new game never inherits another game's commands, words or screens.
 | `sceneMode` | `world` | Primary viewport mode: `world` (standard rendered map) or `ui_only` (dark backdrop, map and world HUD hidden for menu/card/VN games) |
 | `cameraMode`, `freePanSpeedTilesPerSec` | `follow`, `12` | Default camera mode: `follow` (tracks player) or `free_pan` (WASD/arrows pan independently at 1–64 tiles/sec) |
 | `multiSelect` | `false` | Enables marquee box selection, Shift-click toggle, and right-click `c_unit_order` packets |
+| `twinStickAim` | `false` | Enables right-stick gamepad aiming and auto-fire on right-stick deflection |
 | `buttonLabels` | client's words | `attack`, `target`, `talk`, `open`, `shop`, `loot`, `use`, `dash`, `ultimate`, `locked`, `menu` |
 | `menu` | everything | `hide` (entry ids), `labels` (entries, headings, `settings`, `logout`, `desktop`), `marketOn`. `mute`, `fullscreen` and `touch` keep their on/off words |
 | `commandWheel` | none | A round button that opens up to 6 slash commands, with a key, a condition (`showWhen`) and a badge |
@@ -295,3 +296,4 @@ the game's `id`. Sound, accessibility, language and controller settings apply to
 - **Map `parallax[]`**: up to 8 scrolling background/overlay layers drawn from `assets/pictures/<asset>.png` with `scrollX`/`scrollY` (-4..4), `driftX`/`driftY` (-512..512 px/sec), `alpha` (0..1), `above` (draw over fringe/lighting), and `repeatX`/`repeatY`.
 - **Event commands `screen_effect` & `camera_control`**: trigger `flash`/`fade_out`/`fade_in`/`tint`/`shake`/`letterbox`/`clear` and switch camera between `follow`/`point`/`npc`/`rail`/`free`/`zoom`/`reset` (`s_screen_effect`, `s_camera_cmd`).
 - **`turns`**: optional deterministic turn/phase engine (`enabled`, `turnDurationTicks` 10–72000, `phases` 1–16 unique names, `blockActionsOffTurn`, `autoAdvance`) paired with `s_turn_state`, `s_tile_highlights`, and `c_unit_order`.
+- **`swarm`**: optional lightweight horde/swarm entity engine (`enabled`, `maxEntitiesPerMap` 1–4096, `contactDamageCooldownTicks` 1–200, `separationRadiusTiles` 0.1–4.0, `defaultSpeedTilesPerSec` 0.1–30.0) synced via `s_swarm` and driven by `world.spawn_swarm`, `world.clear_swarm`, and `world.swarm_count`.

@@ -510,6 +510,9 @@ Coordinates are tiles; layers are `ground`, `mask_1`, `mask_2`, `fringe_1`, `fri
 | `world.end_turns` | `(mapId)` | Ends a map's active turn sequence and restores free action (`TurnSystem`). Needs the `state` capability. |
 | `world.set_tile_highlights` | `(playerId, mapId, group, tiles)` | Sends tactical tile highlight overlays (`s_tile_highlights`). Needs the `visual` capability. |
 | `world.clear_tile_highlights` | `(playerId, group?)` | Clears tactical tile highlight overlays (`s_tile_highlights`). Needs the `visual` capability. |
+| `world.spawn_swarm` | `(mapId, opts)` | Spawns lightweight horde/swarm entities (`{ kind, sprite_id, x, y, count, spread, hp, speed, damage, radius }`). Needs the `state` capability. |
+| `world.clear_swarm` | `(mapId, [kind])` | Clears lightweight swarm entities on `mapId` (optionally filtered by `kind`). Needs the `state` capability. |
+| `world.swarm_count` | `(mapId, [kind])` | Returns the active count of lightweight swarm entities on `mapId` (optionally filtered by `kind`). |
 | `world.set_tile` | `(mapId, x, y, layer, tile)` | Puts `tile` (`{ tileset, x, y, [frames], [speed_ms], [frame_step], [roof_group], [flip_x], [flip_y], [rotation] }`, `x`/`y` on the sheet; mirrored, then turned clockwise by 0, 90, 180 or 270) on that layer, or empties the layer when `tile` is `nil`. An unknown layer, a missing tileset or sheet position, or bad animation values are script errors. |
 | `world.set_tile_attribute` | `(mapId, x, y, attribute)` | Replaces the tile's attribute: a name (`"blocked"`, `"none"`, `"npc_avoid"`, `"bank"`) or a table such as `{ type = "warp", targetMapId = 2, targetX = 5, targetY = 9 }` or `{ type = "slide", direction = "left" }`. `item_spawn` and `resource_node` cannot be set (their spawns are laid out when a map loads). |
 | `world.restore_tile` | `(mapId, x, y)` | Puts the tile back as the map file has it. |

@@ -143,6 +143,7 @@ void MapRenderer::renderFlat(
         } else {
             renderFlatEntities(ctx, 0, (standingMap_ == nullptr && (stages & kStageOverlay)) ? 0 : 99, false);
         }
+        renderSwarmEntities(ctx);
     }
     if (!(stages & kStageOverlay)) return;
     if (standingMap_ == nullptr) {

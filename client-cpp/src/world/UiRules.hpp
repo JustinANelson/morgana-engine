@@ -49,6 +49,8 @@ struct UiRules {
     float freePanSpeedTilesPerSec = 12.0f;
     /** Enables RTS/tactics marquee box selection and multi-unit `c_unit_order`. */
     bool multiSelect = false;
+    /** Enables twin-stick gamepad right-stick aiming and auto-fire on right-stick deflection. */
+    bool twinStickAim = false;
     /** `ui.zoom` as a WorldZoom setting (0 automatic). */
     int defaultZoom = 0;
     std::string fightOn = "wilds";

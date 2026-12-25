@@ -604,4 +604,25 @@ void testAtmosphere() {
     assert(!ts.isSelected("u1") && ts.isSelected("u2"));
     const std::string encodedOrder = protocol::encodeClientJson(protocol::UnitOrderPacket{{"u2"}, "move", 6, 7, ""});
     assert(encodedOrder.find("\"c_unit_order\"") != std::string::npos);
+
+    // Phase 6: ui.twinStickAim, ActionPredictionState, s_swarm packet decode.
+    const auto twinUi = world::parseUiRules(nlohmann::json::parse(R"({"twinStickAim":true})"));
+    assert(twinUi.twinStickAim);
+    state::ActionPredictionState pred;
+    pred.recordTrigger(7, "LMB", 1000ULL, 250ULL, 0.08f, 0.0f);
+    assert(pred.predictedCooldownUntil(7, 1100ULL) == 1250ULL);
+    float impX = 0.0f, impY = 0.0f;
+    pred.activeImpulse(1050ULL, impX, impY);
+    assert(impX > 0.04f && impY == 0.0f);
+    pred.reconcileServerCooldown(7, 1900ULL, 1120ULL);
+    assert(pred.predictedCooldownUntil(7, 1120ULL) == 0ULL);
+    pred.recordTrigger(9, "Q", 2000ULL, 250ULL, 0.0f, 0.08f);
+    pred.reconcileServerEffect(2050ULL);
+    assert(pred.predictedCooldownUntil(9, 2050ULL) == 0ULL);
+    pred.prune(2300ULL);
+    assert(pred.pendingCount() == 0);
+    const auto decodedSwarm = protocol::decodeServerJson(R"({"pkt":"s_swarm","mapId":1,"entities":[{"id":42,"kind":"bat","spriteId":3,"x":4.5,"y":6.25,"hp":8,"maxHp":10,"radiusTiles":0.4}]})");
+    assert(std::holds_alternative<protocol::SwarmSnapshotPacket>(decodedSwarm));
+    const auto& swPkt = std::get<protocol::SwarmSnapshotPacket>(decodedSwarm);
+    assert(swPkt.mapId == 1 && swPkt.entities.size() == 1 && swPkt.entities[0].id == 42 && swPkt.entities[0].kind == "bat" && swPkt.entities[0].hp == 8);
 }

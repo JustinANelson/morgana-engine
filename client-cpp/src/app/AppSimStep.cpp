@@ -175,20 +175,30 @@ void AppContext::tickSimStep(TickFrame& tf) {
                     dx += stick.x;
                     dy += stick.y;
                 }
-                if (cameraTilt != 0) {
-                    const float rx = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTX)) / 32767.0f;
-                    const float ry = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTY)) / 32767.0f;
-                    const auto rstick = core::applyRadialDeadzone(rx, ry, gamepadMapping.stickDeadzone);
+                const float rx = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTX)) / 32767.0f;
+                const float ry = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTY)) / 32767.0f;
+                const auto rstick = core::applyRadialDeadzone(rx, ry, gamepadMapping.stickDeadzone);
+                const bool atkHeld = isCoreButtonHeld(gamepad, gamepadMapping.buttonFor(core::GamepadAction::ATTACK), gamepadMapping.triggerThreshold) && !rtHeld;
+                bool firedWithStick = false;
+                if (cameraTilt != 0 && !game.ui.twinStickAim) {
                     if (rstick.magnitude > 0.0f) {
                         cameraYawTargetRad += rstick.x * 2.4f * dt;
                     }
+                } else if (rstick.magnitude > 0.0f && (game.ui.twinStickAim || game.actionCombat)) {
+                    const float ts = static_cast<float>(std::max(1, map.tileSize));
+                    const float aimWx = (localTileX + 0.5f) * ts + rstick.x * ts * 3.0f;
+                    const float aimWy = (localTileY + 0.5f) * ts + rstick.y * ts * 3.0f;
+                    faceToward(localTileX + rstick.x, localTileY + rstick.y);
+                    if ((game.ui.twinStickAim || atkHeld) && nowMs >= attackUntilMs) {
+                        triggerAttack(nowMs, &aimWx, &aimWy);
+                        firedWithStick = true;
+                    }
                 }
-                if (isCoreButtonHeld(gamepad, gamepadMapping.buttonFor(core::GamepadAction::ATTACK), gamepadMapping.triggerThreshold) &&
-                    !rtHeld &&
-                    nowMs >= attackUntilMs) {
+                if (!firedWithStick && atkHeld && nowMs >= attackUntilMs) {
                     triggerAttack(nowMs);
                 }
             }
+            worldState.actionPrediction.prune(nowMs);
 
             const bool ctrlAttackHeld = (keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL]);
             if (modalOpen || editorMode || chatOpen || worldState.activeTextInput.has_value() ||

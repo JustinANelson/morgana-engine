@@ -583,6 +583,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "swarm": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.SwarmRulesDefinition"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -1141,6 +1151,9 @@
                     "type": "number"
                 },
                 "multiSelect": {
+                    "type": "boolean"
+                },
+                "twinStickAim": {
                     "type": "boolean"
                 }
             },
@@ -4456,6 +4469,28 @@
                 },
                 "autoAdvance": {
                     "type": "boolean"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.SwarmRulesDefinition": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "maxEntitiesPerMap": {
+                    "type": "integer"
+                },
+                "contactDamageCooldownTicks": {
+                    "type": "integer"
+                },
+                "separationRadiusTiles": {
+                    "type": "number"
+                },
+                "defaultSpeedTilesPerSec": {
+                    "type": "number"
                 }
             },
             "required": [],

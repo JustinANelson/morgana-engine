@@ -80,6 +80,20 @@ object GameDefinitionValidator {
                 error("/turns/phases", "phase names must be unique non-blank strings up to 32 characters")
             }
         }
+        definition.swarm?.let { s ->
+            if (s.maxEntitiesPerMap !in 1..4096) {
+                error("/swarm/maxEntitiesPerMap", "must be 1 to 4096 (got ${s.maxEntitiesPerMap})")
+            }
+            if (s.contactDamageCooldownTicks !in 1..200) {
+                error("/swarm/contactDamageCooldownTicks", "must be 1 to 200 (got ${s.contactDamageCooldownTicks})")
+            }
+            if (!s.separationRadiusTiles.isFinite() || s.separationRadiusTiles !in 0.1f..4.0f) {
+                error("/swarm/separationRadiusTiles", "must be 0.1 to 4.0 (got ${s.separationRadiusTiles})")
+            }
+            if (!s.defaultSpeedTilesPerSec.isFinite() || s.defaultSpeedTilesPerSec !in 0.1f..30.0f) {
+                error("/swarm/defaultSpeedTilesPerSec", "must be 0.1 to 30.0 (got ${s.defaultSpeedTilesPerSec})")
+            }
+        }
         definition.capabilities?.let { caps ->
             caps.forEach { cap ->
                 if (cap !in ScriptCapability.ALL) {

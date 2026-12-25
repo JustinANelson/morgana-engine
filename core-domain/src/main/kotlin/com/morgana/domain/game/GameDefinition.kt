@@ -144,7 +144,9 @@ data class GameDefinition(
     /** Equipment-category proficiency & passive bonuses (Helm, Armor, Boots); null disables them. */
     val equipmentPassives: EquipmentPassivesConfig? = null,
     /** Optional deterministic turn/phase engine rules (`turns`). Null keeps real-time play unchanged. */
-    val turns: TurnRulesDefinition? = null
+    val turns: TurnRulesDefinition? = null,
+    /** Optional lightweight swarm/horde entity rules (`swarm`). Null keeps default behavior unchanged. */
+    val swarm: SwarmRulesDefinition? = null
 ) {
     /** The passive of class [classId], or none. */
     fun passiveOf(classId: Int): ClassPassive = classPassives[classId] ?: ClassPassive.NONE

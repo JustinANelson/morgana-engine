@@ -161,6 +161,12 @@ sealed interface WorldSimulationEvent {
         val tiles: List<com.morgana.domain.game.TileHighlight>
     ) : WorldSimulationEvent
 
+    /** Lightweight swarm entity snapshot updated for [mapId]. */
+    data class SwarmSnapshotChanged(
+        val mapId: Int,
+        val entities: List<SwarmEntity>
+    ) : WorldSimulationEvent
+
     data class TextInputRequested(
         val characterId: String,
         val eventId: Int,

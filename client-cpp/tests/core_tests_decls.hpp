@@ -16,6 +16,7 @@
 #include "render/VisibilityFog.hpp"
 #include "render/WorldFx.hpp"
 #include "render/PaperdollComposer.hpp"
+#include "state/ActionPrediction.hpp"
 #include "state/ClientWatchdog.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"

@@ -121,6 +121,8 @@ struct RenderWorldExtras {
     /** Tactical tile highlights and multi-unit selection rings. */
     const std::vector<state::TileHighlightEntry>* tileHighlights = nullptr;
     const std::unordered_set<std::string>* selectedEntityIds = nullptr;
+    /** Lightweight swarm entities (`s_swarm`). */
+    const std::vector<protocol::SwarmEntityDto>* swarmEntities = nullptr;
 };
 
 
@@ -191,6 +193,7 @@ private:
     );
     void renderFlatGround(const FlatRenderCtx& ctx);
     void renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int maxZ, bool includeCards);
+    void renderSwarmEntities(const FlatRenderCtx& ctx);
     void renderFlatEntityUi(
         const FlatRenderCtx& ctx,
         const std::vector<FlatPendingName>& names,

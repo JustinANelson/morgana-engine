@@ -96,7 +96,9 @@ data class UiProfile(
     /** Pan speed in tiles per second when camera is in free-pan mode (`1..64`). */
     val freePanSpeedTilesPerSec: Float = 12.0f,
     /** Enables RTS/tactics marquee box selection and multi-unit `c_unit_order` issuing on the client. */
-    val multiSelect: Boolean = false
+    val multiSelect: Boolean = false,
+    /** Enables twin-stick gamepad right-stick aiming and auto-fire on right-stick deflection. */
+    val twinStickAim: Boolean = false
 )
 
 /** The values of [UiProfile.cameraMode]. */

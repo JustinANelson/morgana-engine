@@ -393,14 +393,117 @@ std::array<AppContext::SkillBarSlot, 5> AppContext::skillBarSlots() const {
     return bar;
 }
 
+void AppContext::triggerAttack(
+    std::uint64_t nowMs,
+    const float* explicitAimX,
+    const float* explicitAimY
+) {
+    if (screen != ClientScreen::IN_WORLD) return;
+    int primarySkillId = 0;
+    const world::WeaponSetSummary* wset = nullptr;
+    if (game.actionCombat) {
+        wset = activeWeaponSet();
+        if (wset != nullptr && !wset->entries.empty()) primarySkillId = wset->entries[0].skillId;
+    }
+    if (primarySkillId > 0 && worldState.actionPrediction.predictedCooldownUntil(primarySkillId, nowMs) > nowMs) {
+        return;
+    }
+    const bool newSwing = (nowMs >= attackUntilMs || nowMs >= attackStartMs + 260ULL);
+    if (newSwing) {
+        attackStartMs = nowMs;
+        if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
+    }
+    attackUntilMs = std::max(attackUntilMs, nowMs + 390);
+    const auto [fdx, fdy] = facingStep(localDir);
+    worldState.actionPrediction.recordTrigger(
+        primarySkillId,
+        wset != nullptr && !wset->entries.empty() ? wset->entries[0].input : "ATK",
+        nowMs,
+        state::ActionPredictionState::kDefaultWindowMs,
+        static_cast<float>(fdx) * 0.08f,
+        static_cast<float>(fdy) * 0.08f
+    );
+    if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
+        if (wset != nullptr && !wset->entries.empty()) {
+            ws.sendText(protocol::encodeClientJson(protocol::CustomActionPacket{
+                "input", computeAimParams(wset->entries[0].input, primarySkillId, explicitAimX, explicitAimY)
+            }));
+            return;
+        }
+        ws.sendText(protocol::encodeClientJson(protocol::AttackPacket{}));
+    }
+}
+
+void AppContext::triggerActionToken(
+    const std::string& token,
+    std::uint64_t nowMs,
+    int skillId,
+    const float* explicitAimX,
+    const float* explicitAimY
+) {
+    if (screen != ClientScreen::IN_WORLD || token.empty()) return;
+    int resolvedSkillId = skillId;
+    if (resolvedSkillId == 0) {
+        if (const auto* wset = activeWeaponSet(); wset != nullptr) {
+            for (const auto& entry : wset->entries) {
+                if (entry.input == token) {
+                    resolvedSkillId = entry.skillId;
+                    break;
+                }
+            }
+        }
+        if (resolvedSkillId == 0 && (token == "F" || token == "ULT") && worldState.equippedUltimateSkillId > 0) {
+            resolvedSkillId = worldState.equippedUltimateSkillId;
+        }
+    }
+    if (resolvedSkillId > 0 && !isActionSkillUnlocked(resolvedSkillId)) {
+        return;
+    }
+    if (resolvedSkillId > 0 && worldState.actionPrediction.predictedCooldownUntil(resolvedSkillId, nowMs) > nowMs) {
+        return;
+    }
+    const bool isDodge = (token == "SPACE");
+    if (isDodge && resolvedSkillId == 0) {
+        return;
+    }
+    if (!isDodge) {
+        const bool newSwing = (nowMs >= attackUntilMs || nowMs >= attackStartMs + 260ULL);
+        if (newSwing) {
+            attackStartMs = nowMs;
+            if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
+        }
+        attackUntilMs = std::max(attackUntilMs, nowMs + 390);
+    }
+    const auto [fdx, fdy] = facingStep(localDir);
+    worldState.actionPrediction.recordTrigger(
+        resolvedSkillId,
+        token,
+        nowMs,
+        state::ActionPredictionState::kDefaultWindowMs,
+        static_cast<float>(fdx) * (isDodge ? 0.14f : 0.08f),
+        static_cast<float>(fdy) * (isDodge ? 0.14f : 0.08f)
+    );
+    if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
+        ws.sendText(protocol::encodeClientJson(protocol::CustomActionPacket{
+            "input", computeAimParams(token, resolvedSkillId, explicitAimX, explicitAimY)
+        }));
+    }
+}
+
 void AppContext::triggerGearSkill(int skillId, std::uint64_t nowMs) {
     if (screen != ClientScreen::IN_WORLD || skillId <= 0 || !isActionSkillUnlocked(skillId)) return;
     if (auto cdIt = worldState.skillCooldownUntilMs.find(skillId); cdIt != worldState.skillCooldownUntilMs.end() && cdIt->second > nowMs) return;
+    if (worldState.actionPrediction.predictedCooldownUntil(skillId, nowMs) > nowMs) return;
     if (nowMs >= attackUntilMs || nowMs >= attackStartMs + 260ULL) {
         attackStartMs = nowMs;
         if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
     }
     attackUntilMs = std::max(attackUntilMs, nowMs + 390);
+    const auto [fdx, fdy] = facingStep(localDir);
+    worldState.actionPrediction.recordTrigger(
+        skillId, "SKILL", nowMs, state::ActionPredictionState::kDefaultWindowMs,
+        static_cast<float>(fdx) * 0.08f, static_cast<float>(fdy) * 0.08f
+    );
     if (online && ws.isConnected() && !worldState.localCharacterId.empty()) {
         auto params = computeAimParams("SKILL", skillId);
         params.erase("token");

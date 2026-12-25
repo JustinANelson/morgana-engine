@@ -24,7 +24,7 @@ Sequential high-leverage engine phases to broaden genre support while keeping th
 - [x] **Phase 3: 2D Raycast Line-of-Sight & Per-Viewer Visibility/Fog**. *(Done 2026-12-24.)*
 - [x] **Phase 4: Decoupled Camera Modes (Free-Pan, Scripted Target/Rail, Zoom) + Screen Effects + Parallax**. *(Done 2026-12-24.)*
 - [x] **Phase 5: Turn/Phase Engine + Tile Highlight Overlays + Multi-Unit Selection**. *(Done 2026-12-24; see [turn engine](/systems/turn_engine.md).)*
-- [ ] **Phase 6: Twin-Stick Gamepad Aim + Client-Side Action Prediction + Lightweight Swarm Entities**.
+- [x] **Phase 6: Twin-Stick Gamepad Aim + Client-Side Action Prediction + Lightweight Swarm Entities**. *(Done 2026-12-24.)*
 
 ## Backlog (realm-toggle audit, 2026-11-08)
 Found by auditing whether new systems are per-realm options or hardcoded for every realm. Rule for new systems: an `OptionalModule` entry, a guard in the domain facade or coordinator, config in `server.json` or `game.json`, wizard exposure, and a test with it off ([optional modules](/server/optional_modules.md)).

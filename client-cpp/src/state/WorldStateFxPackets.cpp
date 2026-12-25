@@ -116,6 +116,7 @@ void WorldState::applyFxAndSocialPacket(const protocol::ServerPacket& pkt, std::
                 });
             }
         } else if constexpr (std::is_same_v<T, protocol::SkillEffectPacket>) {
+            actionPrediction.reconcileServerEffect(nowMs);
             if (msg.mapId == 0 || msg.mapId == activeMapId) {
                 std::string ef = msg.effect;
                 for (char& ch : ef) {
@@ -247,6 +248,10 @@ void WorldState::applyFxAndSocialPacket(const protocol::ServerPacket& pkt, std::
             tactics.applyTurnState(msg);
         } else if constexpr (std::is_same_v<T, protocol::TileHighlightsPacket>) {
             tactics.applyTileHighlights(msg.group, msg.tiles);
+        } else if constexpr (std::is_same_v<T, protocol::SwarmSnapshotPacket>) {
+            if (msg.mapId == 0 || msg.mapId == activeMapId) {
+                swarmEntities = msg.entities;
+            }
         } else if constexpr (std::is_same_v<T, protocol::OfflineTrainingReportPacket>) {
             offlineTrainingReport = msg;
             const std::string tMsg = msg.focusName + " Lv." + std::to_string(msg.startLevel) + "->" + std::to_string(msg.endLevel) + " (" + std::to_string(msg.minutesTrained) + "m)";

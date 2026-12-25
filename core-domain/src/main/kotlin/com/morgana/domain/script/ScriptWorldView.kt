@@ -252,6 +252,9 @@ interface ScriptWorldView {
     /** Current turn/phase state for [mapId], or null when none is active. Lua: `world.turn_state`. */
     fun turnState(mapId: Int): com.morgana.domain.game.TurnState? = null
 
+    /** Live count of lightweight swarm entities on [mapId] (optionally filtered by [kind]). Lua: `world.swarm_count`. */
+    fun swarmCount(mapId: Int, kind: String? = null): Int = 0
+
     /** The effective weather `(type, intensity)` on [mapId] right now. Lua: `world.weather`. */
     fun weatherAt(mapId: Int): Pair<String, Float> = "NONE" to 0f
 

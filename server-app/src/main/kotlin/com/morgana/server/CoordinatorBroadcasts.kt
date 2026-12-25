@@ -120,6 +120,19 @@ internal fun MorganaWorldCoordinator.sendFullMapSnapshotTo(session: ClientSessio
             )
         )
     }
+    simulation.mapSwarms[mapId]?.takeIf { it.isNotEmpty() }?.let { swarm ->
+        session.send(
+            ServerPacket.SwarmSnapshotPacket(
+                mapId = mapId,
+                entities = swarm.map {
+                    ServerPacket.SwarmEntityDto(
+                        id = it.id, kind = it.kind, spriteId = it.spriteId,
+                        x = it.x, y = it.y, hp = it.hp, maxHp = it.maxHp, radiusTiles = it.radiusTiles
+                    )
+                }
+            )
+        )
+    }
     // The client starts from nothing on a new snapshot, so resend the view across the borders straight away.
     if (simulation.modules.isEnabled(OptionalModule.SOFT_SEAMS)) {
         val caps = clientCapabilitiesBySession[session.sessionId]

@@ -39,16 +39,16 @@ class EventLuaParityTest {
         "bag", "claim_allows", "equipped_gear", "find_path", "flag", "flow_step", "friendship", "get_action_skill", "get_entities_in_range", "get_home",
         "get_item", "get_map", "get_npc", "get_object", "get_player", "get_state", "get_tile", "get_weapon_set", "get_world_text", "gift_preview",
         "home_owner", "in_region", "is_walkable", "item_count", "line_of_sight", "next_step", "npc_schedule", "npcs_on_map", "objects_near",
-        "objects_on_map", "players", "players_on_map", "population_percent", "random", "raycast", "regions_at", "state_keys", "turn_state", "visible_tiles", "weather", "world_text_keys"
+        "objects_on_map", "players", "players_on_map", "population_percent", "random", "raycast", "regions_at", "state_keys", "swarm_count", "turn_state", "visible_tiles", "weather", "world_text_keys"
     )
 
     /** Lua effects with no event command of their own: an event runs them through `kotlin_hook` and `register.event_command`. */
     private val luaOnlyEffects = setOf(
-        "add_friendship", "advance_turn", "broadcast", "cancel_schedule", "clear_tile_highlights", "close_window", "consume_vital", "damage_npc", "damage_object", "damage_player",
+        "add_friendship", "advance_turn", "broadcast", "cancel_schedule", "clear_swarm", "clear_tile_highlights", "close_window", "consume_vital", "damage_npc", "damage_object", "damage_player",
         "despawn_npcs", "end_turns", "ensure_home", "enter_home", "floating_text", "give_gift", "grapple", "heal_npc", "heal_object", "invite_to_home",
         "leave_home", "npc_say", "open_window", "place_object", "remove_npc", "remove_object", "reset_map", "restore_tile", "schedule_once",
         "send_mail", "send_message", "set_companions", "set_flag", "set_home_access", "set_object_data", "set_run_seed", "set_state", "set_tile",
-        "set_tile_attribute", "set_tile_highlights", "set_world_text", "skill_effect", "spawn_npc", "spawn_projectile", "start_turns", "stun_npc", "uninvite_from_home", "upgrade_home",
+        "set_tile_attribute", "set_tile_highlights", "set_world_text", "skill_effect", "spawn_npc", "spawn_projectile", "spawn_swarm", "start_turns", "stun_npc", "uninvite_from_home", "upgrade_home",
         "water_soil", "run_command"
     )
 

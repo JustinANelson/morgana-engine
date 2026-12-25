@@ -717,5 +717,31 @@ class LuakSandboxTest {
         assertTrue(effects[3] is ScriptEffect.ClearTileHighlights)
         assertTrue(effects[4] is ScriptEffect.EndTurns)
     }
+
+    @Test
+    fun `swarm world bindings spawn count and clear swarm entities`() {
+        val runtime = LuakScriptRuntime()
+        val world = MockWorldView()
+        val script = """
+            register.command("swarmtest", "test swarm", 0, function(player, args, world)
+                world.spawn_swarm(1, { kind = "bat", sprite_id = 3, x = 5, y = 6, count = 10, spread = 2.0, hp = 12, speed = 3.5, damage = 4 })
+                local c = world.swarm_count(1, "bat")
+                world.clear_swarm(1, "bat")
+                return tostring(c)
+            end)
+        """.trimIndent()
+        assertTrue(runtime.loadModule("swarm_mod", script, world) is ScriptCompilationResult.Success)
+        val res = runtime.registry.getCommand("swarmtest")!!.handler(world.player, emptyList(), world)
+        assertTrue(res.handled)
+        assertEquals("0", res.feedbackMessage)
+        assertEquals(2, res.effects.size)
+        val spawn = res.effects[0] as ScriptEffect.SpawnSwarm
+        assertEquals("bat", spawn.kind)
+        assertEquals(10, spawn.count)
+        assertEquals(12, spawn.hp)
+        val clear = res.effects[1] as ScriptEffect.ClearSwarm
+        assertEquals(1, clear.mapId)
+        assertEquals("bat", clear.kind)
+    }
 }
 

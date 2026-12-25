@@ -26,6 +26,8 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
                 floatingTexts.clear();
                 spectateTargetId.clear(); // a new map: the camera is yours again
                 tactics.clearForMap();
+                actionPrediction.clear();
+                swarmEntities.clear();
                 particles.clear();
                 bossTelegraphs.clear();
                 skillEffects.clear();
@@ -586,7 +588,9 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
         } else if constexpr (std::is_same_v<T, protocol::ExplorationUpdatePacket>) {
             if (msg.mapId > 0) exploredMapIds.insert(msg.mapId);
         } else if constexpr (std::is_same_v<T, protocol::ActionSkillCooldownPacket>) {
-            skillCooldownUntilMs[msg.skillId] = nowMs + static_cast<std::uint64_t>(std::max(0, msg.durationTicks)) * 50ULL;
+            const std::uint64_t untilMs = nowMs + static_cast<std::uint64_t>(std::max(0, msg.durationTicks)) * 50ULL;
+            skillCooldownUntilMs[msg.skillId] = untilMs;
+            actionPrediction.reconcileServerCooldown(msg.skillId, untilMs, nowMs);
         } else if constexpr (std::is_same_v<T, protocol::SeamViewPacket>) {
             seamMaps = msg.maps;
             std::unordered_set<std::string> seen;

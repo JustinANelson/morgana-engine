@@ -104,6 +104,7 @@ add_library(morgana_core STATIC
     src/render/WorldFx.cpp
     src/render/PaperdollComposer.cpp
     src/render/StandingProps.cpp
+    src/state/ActionPrediction.cpp
     src/state/ClientWatchdog.cpp
     src/state/CameraFxState.cpp
     src/state/TacticsState.cpp
@@ -169,6 +170,7 @@ set(MORGANA_CLIENT_SOURCES
     src/render/MapRendererFlatFx.cpp
     src/render/MapRendererFlatLighting.cpp
     src/render/MapRendererParallax.cpp
+    src/render/MapRendererSwarm.cpp
     src/render/WorldFxDraw.cpp
     src/render/UiSkin.cpp
     src/app/AppCharSelect.cpp

@@ -495,6 +495,15 @@ internal fun MorganaWorldCoordinator.dispatchEvents(events: List<WorldSimulation
                     ServerPacket.TileHighlights(ev.mapId, ev.group, ev.tiles)
                 )
             }
+            is WorldSimulationEvent.SwarmSnapshotChanged -> {
+                val dto = ev.entities.map {
+                    ServerPacket.SwarmEntityDto(
+                        id = it.id, kind = it.kind, spriteId = it.spriteId,
+                        x = it.x, y = it.y, hp = it.hp, maxHp = it.maxHp, radiusTiles = it.radiusTiles
+                    )
+                }
+                broadcastToMap(ev.mapId, ServerPacket.SwarmSnapshotPacket(ev.mapId, dto))
+            }
             is WorldSimulationEvent.RunEnded -> {
                 // Summary notice was emitted via ChatEmitted; future leaderboard persistence hooks in here.
             }

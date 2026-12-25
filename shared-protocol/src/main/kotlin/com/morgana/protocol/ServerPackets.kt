@@ -589,4 +589,25 @@ sealed interface ServerPacket {
         val manifest: com.morgana.protocol.realms.AssetManifest,
         val pngBase64: String = ""
     ) : ServerPacket
+
+    /** Compact DTO for a single lightweight swarm entity. */
+    @Serializable
+    data class SwarmEntityDto(
+        val id: Int,
+        val kind: String,
+        val spriteId: Int,
+        val x: Float,
+        val y: Float,
+        val hp: Int,
+        val maxHp: Int,
+        val radiusTiles: Float = 0.35f
+    )
+
+    /** Authoritative snapshot of lightweight swarm entities on [mapId]. */
+    @Serializable
+    @SerialName("s_swarm")
+    data class SwarmSnapshotPacket(
+        val mapId: Int,
+        val entities: List<SwarmEntityDto>
+    ) : ServerPacket
 }

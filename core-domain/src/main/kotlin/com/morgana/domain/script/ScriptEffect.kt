@@ -390,4 +390,18 @@ sealed interface ScriptEffect {
     @Serializable data class EndTurns(val mapId: Int) : ScriptEffect
     @Serializable data class SetTileHighlights(val characterId: String, val mapId: Int, val group: String = "default", val tiles: List<com.morgana.domain.game.TileHighlight> = emptyList()) : ScriptEffect
     @Serializable data class ClearTileHighlights(val characterId: String, val group: String = "") : ScriptEffect
+    @Serializable data class SpawnSwarm(
+        val mapId: Int,
+        val kind: String = "swarm",
+        val spriteId: Int = 0,
+        val x: Float = 0f,
+        val y: Float = 0f,
+        val count: Int = 1,
+        val spreadTiles: Float = 0f,
+        val hp: Int = 10,
+        val speed: Float = 0f,
+        val damage: Int = 5,
+        val radiusTiles: Float = 0.35f
+    ) : ScriptEffect
+    @Serializable data class ClearSwarm(val mapId: Int, val kind: String = "") : ScriptEffect
 }

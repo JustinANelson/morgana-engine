@@ -79,6 +79,7 @@ UiRules parseUiRules(const nlohmann::json& ui) {
         out.freePanSpeedTilesPerSec = std::clamp(ui["freePanSpeedTilesPerSec"].get<float>(), 1.0f, 64.0f);
     }
     out.multiSelect = flag(ui, "multiSelect", out.multiSelect);
+    out.twinStickAim = flag(ui, "twinStickAim", out.twinStickAim);
     out.defaultZoom = zoomSetting(text(ui, "zoom", "auto"));
     out.fightOn = text(ui, "fightOn", out.fightOn);
     out.fightRangeTiles = std::clamp(whole(ui, "fightRangeTiles", out.fightRangeTiles), 1, 32);

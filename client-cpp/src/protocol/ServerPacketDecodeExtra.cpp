@@ -660,6 +660,26 @@ bool decodeExtraServerPacket(const std::string& pkt, const nlohmann::json& j, Se
         }
         out = p; return true;
     }
+    if (pkt == "s_swarm") {
+        SwarmSnapshotPacket p;
+        p.mapId = j.value("mapId", 0);
+        if (j.contains("entities") && j["entities"].is_array()) {
+            p.entities.reserve(j["entities"].size());
+            for (const auto& e : j["entities"]) {
+                p.entities.push_back(SwarmEntityDto{
+                    e.value("id", 0),
+                    e.value("kind", std::string("")),
+                    e.value("spriteId", 0),
+                    e.value("x", 0.0f),
+                    e.value("y", 0.0f),
+                    e.value("hp", 1),
+                    e.value("maxHp", 1),
+                    e.value("radiusTiles", 0.35f)
+                });
+            }
+        }
+        out = p; return true;
+    }
     return false;
 }
 

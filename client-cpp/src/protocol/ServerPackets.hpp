@@ -437,6 +437,22 @@ struct ServerPluginMessagePacket {
     std::unordered_map<std::string, std::string> payload;
 };
 
+struct SwarmEntityDto {
+    int id = 0;
+    std::string kind;
+    int spriteId = 0;
+    float x = 0.0f;
+    float y = 0.0f;
+    int hp = 1;
+    int maxHp = 1;
+    float radiusTiles = 0.35f;
+};
+
+struct SwarmSnapshotPacket {
+    int mapId = 0;
+    std::vector<SwarmEntityDto> entities;
+};
+
 struct UnknownServerPacket {
     std::string rawType;
     std::string rawPayload;
@@ -505,6 +521,7 @@ using ServerPacket = std::variant<
     OfflineTrainingReportPacket,
     RealmInfoPacket,
     ServerPluginMessagePacket,
+    SwarmSnapshotPacket,
     UnknownServerPacket
 >;
 
