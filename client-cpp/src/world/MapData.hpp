@@ -83,6 +83,14 @@ struct PhysicsConfig {
     float maxRunSpeedPxPerSec = 180.0f;
 };
 
+struct LightingProfile {
+    bool dynamicShadows = false;
+    float shadowSoftness = 0.35f;
+    float bloomIntensity = 0.0f;
+    bool waterReflections = false;
+    bool gpuPreferred = false;
+};
+
 struct GameMetadata {
     std::string id;
     std::string name;
@@ -121,6 +129,8 @@ struct GameMetadata {
     int tickRateHz = 20;
     /** Optional kinematic physics configuration (`physics` in `game.json`). */
     PhysicsConfig physics;
+    /** Optional progressive GPU lighting and post-processing profile (`lighting` in `game.json`). */
+    LightingProfile lighting;
     /** `clock`: the calendar; `present` false when the game has none. */
     GameClock clock;
     std::vector<int> tillableMapIds;

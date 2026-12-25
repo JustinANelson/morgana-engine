@@ -230,6 +230,36 @@ void MapRenderer::renderFlatLighting(const FlatRenderCtx& ctx) {
         SDL_SetTextureColorMod(glowTexture_, 255, 255, 255);
         SDL_SetTextureAlphaMod(glowTexture_, 255);
     }
+
+    // Progressive GPU/shader lighting passes (2D raycast shadows, bloom, water reflections)
+    if (extras.lighting && standingMap_ == nullptr) {
+        if (!gpuPass_) {
+            gpuPass_ = std::make_unique<GpuShaderPass>();
+            gpuPass_->init(renderer);
+        }
+        if (extras.lighting->waterReflections) {
+            gpuPass_->renderWaterReflections(
+                renderer, map, entities,
+                [&](const RenderEntity& e) -> SDL_Texture* {
+                    return getOrComposeEntityFrame(spriteProfile, e, 0, e.direction);
+                },
+                spriteProfile.cellWidth, spriteProfile.cellHeight,
+                camX, camY, scale, nowMs
+            );
+        }
+        if (extras.lighting->dynamicShadows) {
+            gpuPass_->renderShadowLightmap(
+                renderer, map, *extras.lighting, entities, extras,
+                screenWidth, screenHeight, camX, camY, scale, daylight, nowMs
+            );
+        }
+        if (extras.lighting->bloomIntensity > 0.01f && glowTexture_) {
+            gpuPass_->renderBloomPass(
+                renderer, glowTexture_, map, *extras.lighting, extras,
+                screenWidth, screenHeight, camX, camY, scale, nowMs
+            );
+        }
+    }
 }
 
 } // namespace morgana::render

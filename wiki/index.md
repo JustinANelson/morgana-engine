@@ -111,6 +111,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Assets, Audio, and Realm Asset Pipeline](/client/assets_and_audio.md) - Procedural art, retro audio, content-addressed asset caching, and remote realm asset synchronization.
 * [Client State and Prediction](/client/client_state_and_prediction.md) - How ClientWorldState consumes packets, smooths motion, and predicts local movement.
 * [F1 Live Editor](/client/f1_editor.md) - The in-game editor panel: tabs, visual asset pickers, map tools, event/animation studios, and how saves reach the server.
+* [GPU Lighting, Shadows, and Shaders](/client/gpu_lighting_and_shaders.md) - Progressive SDL_GPU backend selection with graceful fallback, 2D raycast shadow-casting lightmap, bloom, and water reflections.
 * [Input and HUD](/client/input_and_hud.md) - Keyboard/mouse bindings, HUD windows, hotbar, minimap, and touch controls.
 * [Local Worlds (Host Your Own Realm)](/client/local_worlds.md) - The desktop hub's Local Worlds tab: the worlds on this machine, what is being hosted, and play, share, stop, rename, delete and open-folder for each.
 * [Client Localization (i18n)](/client/localization.md) - How the C++ client translates UI, server messages, and game content using UTF-8, gettext-style catalogs, CLDR plurals, dynamic font fallback chains, and server-delivered language packs.

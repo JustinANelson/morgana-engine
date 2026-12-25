@@ -102,6 +102,7 @@ add_library(morgana_core STATIC
     src/protocol/ServerPacketDecode.cpp
     src/protocol/ServerPacketDecodeExtra.cpp
     src/render/Atmosphere.cpp
+    src/render/LightShadow2D.cpp
     src/render/WorldFx.cpp
     src/render/PaperdollComposer.cpp
     src/render/StandingProps.cpp
@@ -160,6 +161,7 @@ set(MORGANA_CLIENT_SOURCES
     src/net/HttpFetcher.cpp
     src/net/WebSocketClient.cpp
     src/render/FontRenderer.cpp
+    src/render/GpuShaderPass.cpp
     src/render/MapRenderer.cpp
     src/render/MapRendererProps.cpp
     src/render/MapRendererTerrainFx.cpp
@@ -303,6 +305,7 @@ elseif(NOT ANDROID AND NOT IOS)
         tests/tick_rate_tests.cpp
         tests/kinematic_physics_tests.cpp
         tests/grid_projection_tests.cpp
+        tests/lighting_shadow_tests.cpp
     )
     target_link_libraries(morgana_core_tests PRIVATE morgana_core)
     add_test(NAME morgana_core_tests COMMAND morgana_core_tests)

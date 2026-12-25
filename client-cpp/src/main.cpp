@@ -68,6 +68,7 @@ int main(int argc, char* argv[]) {
     int cameraYOverride = -1;
     float tiltOverride = -1.0f;
     bool headless = false;
+    bool preferGpu = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -95,6 +96,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--tilt" && i + 1 < argc) tiltOverride = static_cast<float>(std::atof(argv[++i]));
         else if (arg == "--lang" && i + 1 < argc) langOverride = argv[++i];
         else if (arg == "--headless") headless = true;
+        else if (arg == "--gpu") preferGpu = true;
     }
 
     if (smoke) return runSmokeCheck(gameDir, mapId);
@@ -218,7 +220,15 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    ctx->renderer = SDL_CreateRenderer(ctx->window, nullptr);
+#ifndef __EMSCRIPTEN__
+    if ((preferGpu || ctx->game.lighting.gpuPreferred) && !headless) {
+        ctx->renderer = SDL_CreateRenderer(ctx->window, "gpu");
+        if (!ctx->renderer) {
+            std::cerr << "SDL_CreateRenderer(\"gpu\") unavailable, falling back: " << SDL_GetError() << "\n";
+        }
+    }
+#endif
+    if (!ctx->renderer) ctx->renderer = SDL_CreateRenderer(ctx->window, nullptr);
     if (!ctx->renderer) {
         std::cerr << "SDL_CreateRenderer failed: " << SDL_GetError() << "\n";
         SDL_DestroyWindow(ctx->window);
@@ -233,10 +243,12 @@ int main(int argc, char* argv[]) {
         SDL_free(pref);
         const char* plat = SDL_GetPlatform();
         const char* rname = SDL_GetRendererName(ctx->renderer);
+        const auto gpuCaps = render::GpuCapabilities::query(ctx->renderer);
         ctx->clientLog.info(
             std::string("Startup v") + MORGANA_CLIENT_VERSION + "-" + MORGANA_BUILD_SHA +
             " platform=" + (plat ? plat : "unknown") +
-            " renderer=" + (rname ? rname : "unknown")
+            " renderer=" + (rname ? rname : "unknown") +
+            " gpu=" + (gpuCaps.active ? ("active(" + gpuCaps.driverName + ")") : "fallback")
         );
     }
 #endif

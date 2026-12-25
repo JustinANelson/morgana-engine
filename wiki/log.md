@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-25
+
+* **Feature** - **Progressive `SDL_GPU` backend selection, 2D raycast shadow lightmap, bloom, and water reflections** (`core-domain`, `client-cpp`, `docs/schemas/`, `wiki/`): added optional `LightingProfile` (`lighting` in `game.json`: `dynamicShadows`, `shadowSoftness`, `bloomIntensity`, `waterReflections`, `gpuPreferred`) with validation in `GameDefinitionValidator`. Added pure headless 2D grid raycaster `LightShadow2D` (`morgana_core`), `GpuCapabilities` / `GpuShaderPass` (SDL3 GPU device + shader format query, half-res multiplicative shadow-clipped lightmap, dual-radius additive bloom, vertically-flipped water reflections), `--gpu` CLI flag with automatic graceful fallback to default `SDL_Renderer`, regenerated `docs/schemas/game.schema.json`, added `LightingProfileTest` + `tests/lighting_shadow_tests.cpp`, and documented [GPU Lighting, Shadows, and Shaders](/client/gpu_lighting_and_shaders.md).
+
 ## 2026-12-24
 
 * **Feature** - **2:1 diamond isometric and pointy-top hex grid map projections** (`core-domain`, `shared-protocol`, `client-cpp`, `docs/schemas/`, `wiki/`): added `MapProjection` (`orthogonal`, `isometric`, `hex`) and fingerprint-safe `MapDefinition.projection`, pure deterministic `GridProjection.kt` (`tileToProjected`, `projectedToTile`, `hexNeighbors`, `hexDistance`, `neighborsFor`, `distanceFor`), and `PackedMap.kt` wire propagation. Mirrored math in `client-cpp/src/render/GridProjection.hpp`, parsed/serialized `projection` in `MapData`/`MapSerialize`, added `MapRendererProjected.cpp` (painter's-order 2:1 diamond quads and 6-triangle hex fans via `SDL_RenderGeometry`, tile highlights, cursor, Y-sorted entities, altitude-scaled shadows, and `projectedScreenToWorld` / `worldToScreen`), updated `AppCombatSkills.cpp` picking, regenerated `docs/schemas/maps.schema.json`, and added `MapProjectionTest` + `tests/grid_projection_tests.cpp`.

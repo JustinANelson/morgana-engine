@@ -279,6 +279,7 @@ int main() {
     testTickRateSupport();
     testKinematicPhysics();
     testGridProjection();
+    testLightingAndShadows();
     std::cout << "All morgana_core_tests passed.\n";
     return 0;
 }

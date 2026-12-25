@@ -325,3 +325,18 @@ const val DEFAULT_TILE_ART_SIZE = 32
 /** Smallest and largest tile art sizes a game may declare ([GameDefinition.tileArtSize]). */
 const val TILE_ART_MIN = 8
 const val TILE_ART_MAX = 128
+
+/** Optional progressive GPU lighting & post-processing profile (`lighting` in `game.json`). */
+@Serializable
+data class LightingProfile(
+    /** Enables 2D raycast shadow-casting polygons composited through an offscreen multiplicative lightmap. */
+    val dynamicShadows: Boolean = false,
+    /** Ambient floor brightness inside shadow areas (`0..1`). */
+    val shadowSoftness: Float = 0.35f,
+    /** Soft multi-scale additive bloom intensity around emissive lights and FX (`0..1`). */
+    val bloomIntensity: Float = 0.0f,
+    /** Enables translucent vertically-flipped entity reflections over adjacent water tiles. */
+    val waterReflections: Boolean = false,
+    /** Requests SDL3's `"gpu"` renderer backend on desktop with automatic graceful fallback. */
+    val gpuPreferred: Boolean = false
+)

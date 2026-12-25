@@ -60,4 +60,15 @@ inline PhysicsConfig parsePhysicsMetadata(const nlohmann::json& jp) {
     return cfg;
 }
 
+inline LightingProfile parseLightingProfile(const nlohmann::json& jl) {
+    LightingProfile lp;
+    if (!jl.is_object()) return lp;
+    lp.dynamicShadows = jl.value("dynamicShadows", false);
+    lp.shadowSoftness = std::clamp(jl.value("shadowSoftness", 0.35f), 0.0f, 1.0f);
+    lp.bloomIntensity = std::clamp(jl.value("bloomIntensity", 0.0f), 0.0f, 1.0f);
+    lp.waterReflections = jl.value("waterReflections", false);
+    lp.gpuPreferred = jl.value("gpuPreferred", false);
+    return lp;
+}
+
 } // namespace morgana::world::detail

@@ -150,7 +150,9 @@ data class GameDefinition(
     /** Optional simulation loop cadence (`simulation.tickRateHz`: 20, 30 or 60). Null defaults to 20 TPS. */
     val simulation: SimulationDefinition? = null,
     /** Optional deterministic side-view or belt-scroller kinematic physics rules (`physics`). Null keeps top-down movement. */
-    val physics: PhysicsDefinition? = null
+    val physics: PhysicsDefinition? = null,
+    /** Optional progressive GPU lighting, 2D raycast shadow lightmap, bloom, and water reflections (`lighting`). */
+    val lighting: LightingProfile? = null
 ) {
     /** Authoritative simulation ticks per second (`20`, `30` or `60`; default `20`). */
     val tickRateHz: Int

@@ -119,6 +119,14 @@ object GameDefinitionValidator {
             if (p.maxAirJumps !in 0..5) error("/physics/maxAirJumps", "must be 0 to 5 (got ${p.maxAirJumps})")
             if (p.bouncePercent !in 0..100) error("/physics/bouncePercent", "must be 0 to 100 (got ${p.bouncePercent})")
         }
+        definition.lighting?.let { l ->
+            if (!l.shadowSoftness.isFinite() || l.shadowSoftness !in 0f..1f) {
+                error("/lighting/shadowSoftness", "must be 0.0 to 1.0 (got ${l.shadowSoftness})")
+            }
+            if (!l.bloomIntensity.isFinite() || l.bloomIntensity !in 0f..1f) {
+                error("/lighting/bloomIntensity", "must be 0.0 to 1.0 (got ${l.bloomIntensity})")
+            }
+        }
         definition.capabilities?.let { caps ->
             caps.forEach { cap ->
                 if (cap !in ScriptCapability.ALL) {

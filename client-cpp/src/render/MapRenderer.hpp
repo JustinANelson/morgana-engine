@@ -7,6 +7,7 @@
 #include "assets/AssetStore.hpp"
 #include "protocol/Packets.hpp"
 #include "render/FontRenderer.hpp"
+#include "render/GpuShaderPass.hpp"
 #include "render/GridProjection.hpp"
 #include "render/PaperdollComposer.hpp"
 #include "render/StandingProps.hpp"
@@ -19,6 +20,7 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -127,6 +129,8 @@ struct RenderWorldExtras {
     const std::unordered_set<std::string>* selectedEntityIds = nullptr;
     /** Lightweight swarm entities (`s_swarm`). */
     const std::vector<protocol::SwarmEntityDto>* swarmEntities = nullptr;
+    /** Optional progressive GPU lighting, 2D raycast shadows, bloom, and water reflections. */
+    const world::LightingProfile* lighting = nullptr;
 };
 
 
@@ -402,6 +406,7 @@ private:
     std::unordered_map<std::uint64_t, std::uint64_t> grassRustleMs_;
     std::unordered_map<std::uint64_t, std::uint64_t> waterRippleMs_;
     VisibilityFog visibilityFog_;
+    std::unique_ptr<GpuShaderPass> gpuPass_;
 };
 
 } // namespace morgana::render

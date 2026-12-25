@@ -613,6 +613,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "lighting": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/com.morgana.domain.game.LightingProfile"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -4575,6 +4585,28 @@
                 },
                 "bouncePercent": {
                     "type": "integer"
+                }
+            },
+            "required": [],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.game.LightingProfile": {
+            "type": "object",
+            "properties": {
+                "dynamicShadows": {
+                    "type": "boolean"
+                },
+                "shadowSoftness": {
+                    "type": "number"
+                },
+                "bloomIntensity": {
+                    "type": "number"
+                },
+                "waterReflections": {
+                    "type": "boolean"
+                },
+                "gpuPreferred": {
+                    "type": "boolean"
                 }
             },
             "required": [],
