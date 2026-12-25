@@ -219,7 +219,8 @@ internal fun MorganaWorldCoordinator.offerCharacters(session: ClientSession, acc
             sprites = simulation.game.definition.sprites,
             assetManifest = art,
             assetBaseUrl = assetBaseUrl.takeIf { art != null },
-            assetBatch = art != null && assetBaseUrl?.contains("{host}") == true
+            assetBatch = art != null && assetBaseUrl?.contains("{host}") == true,
+            uiSkin = simulation.game.definition.ui?.skin.orEmpty()
         )
     )
 }

@@ -49,6 +49,7 @@ ServerPacket decodeServerJson(const std::string& payload) {
         p.maxCharacters = j.value("maxCharacters", 3);
         p.message = j.value("message", "");
         p.gameName = j.value("gameName", "");
+        p.uiSkin = j.value("uiSkin", "");
         if (j.contains("sprites") && j["sprites"].is_object()) p.sprites = j["sprites"];
         if (j.contains("assetManifest") && j["assetManifest"].is_object()) p.assetManifest = j["assetManifest"];
         if (j.contains("assetBaseUrl") && j["assetBaseUrl"].is_string()) p.assetBaseUrl = j["assetBaseUrl"].get<std::string>();

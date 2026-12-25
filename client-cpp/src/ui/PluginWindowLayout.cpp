@@ -106,6 +106,10 @@ std::vector<Item> buildItems(const protocol::PluginWindowDto& w, float width, co
             const int fit = std::max(1, static_cast<int>(std::floor((width + kGap) / (140.0f + kGap))));
             cols = std::clamp(std::min(nCards, fit), 1, 4);
         }
+        const bool compact = w.layout == "compact";
+        // Upright cards need room for a word or two per line; on a narrow phone they become a list instead.
+        const bool tall = compact && (width - static_cast<float>(cols - 1) * kGap) / static_cast<float>(cols) >= 118.0f;
+        if (compact && !tall) cols = 1;
         const float cardW = std::max(72.0f, (width - static_cast<float>(cols - 1) * kGap) / static_cast<float>(cols));
         bool anySub = false, anyBar = false;
         for (int i = 0; i < nCards; ++i) {
@@ -113,7 +117,22 @@ std::vector<Item> buildItems(const protocol::PluginWindowDto& w, float width, co
             if (!c.subtitle.empty()) anySub = true;
             if (c.barValue >= 0 && c.barMax > 0) anyBar = true;
         }
-        const float cardH = (anySub && anyBar) ? 94.0f : (anySub || anyBar) ? 84.0f : 70.0f;
+        float cardH = (anySub && anyBar) ? 94.0f : (anySub || anyBar) ? 84.0f : 70.0f;
+        if (compact && !tall) cardH = 48.0f + (anyBar ? 12.0f : 0.0f);
+        std::vector<std::vector<std::string>> titles, subs;
+        if (tall) {
+            std::size_t mostT = 1, mostS = 0;
+            for (int i = 0; i < nCards; ++i) {
+                const auto& c = w.cards[static_cast<std::size_t>(i)];
+                titles.push_back(wrapText(c.title, cardW - 20.0f, measure));
+                subs.push_back(c.subtitle.empty() ? std::vector<std::string>{} : wrapText(c.subtitle, cardW - 20.0f, measure));
+                if (titles.back().size() > 2) titles.back().resize(2);
+                if (subs.back().size() > 3) subs.back().resize(3);
+                mostT = std::max(mostT, titles.back().size());
+                mostS = std::max(mostS, subs.back().size());
+            }
+            cardH = kPwTallCardText + static_cast<float>(mostT + mostS) * kPwLineHeight + 16.0f + (anyBar ? 12.0f : 0.0f);
+        }
         for (int i = 0; i < nCards; ++i) {
             const auto& c = w.cards[static_cast<std::size_t>(i)];
             const int r = i / cols;
@@ -140,6 +159,11 @@ std::vector<Item> buildItems(const protocol::PluginWindowDto& w, float width, co
             ci.action = c.action;
             ci.selected = c.selected;
             ci.enabled = c.enabled;
+            ci.tall = tall;
+            if (tall) {
+                ci.titleLines = titles[static_cast<std::size_t>(i)];
+                ci.subtitleLines = subs[static_cast<std::size_t>(i)];
+            }
             it.card = std::move(ci);
             items.push_back(std::move(it));
         }
@@ -225,6 +249,17 @@ PluginWindowLayout layoutPluginWindow(const protocol::PluginWindowDto& w, float 
     } else if (w.layout == "wide") {
         W = std::max(160.0f, std::min(840.0f, sw - 16.0f));
         H = std::max(160.0f, std::min(580.0f, sh - 16.0f));
+    } else if (w.layout == "compact") {
+        // As tall as what it holds, so a short choice is not a big empty box.
+        W = std::max(160.0f, std::min(600.0f, sw - 16.0f));
+        float total = 0.0f;
+        buildItems(w, W - 32.0f, measure, total);
+        const int nb = std::min(kPwMaxButtons, static_cast<int>(w.buttons.size()));
+        const int ni = std::min(kPwMaxInputs, static_cast<int>(w.inputs.size()));
+        const int perRow = std::max(1, static_cast<int>(std::floor((W - 32.0f + 8.0f) / (96.0f + 8.0f))));
+        const int btnRows = nb > 0 ? (nb + std::min(nb, perRow) - 1) / std::min(nb, perRow) : 0;
+        const float need = (w.tabs.empty() ? 46.0f : 80.0f) + total + 14.0f + static_cast<float>(btnRows) * 48.0f + static_cast<float>(ni) * 42.0f + (ni > 0 ? 2.0f : 0.0f);
+        H = std::max(110.0f, std::min(need, sh - 16.0f));
     } else {
         W = std::max(160.0f, std::min(560.0f, sw - 16.0f));
         H = std::max(160.0f, std::min(560.0f, sh - 16.0f));

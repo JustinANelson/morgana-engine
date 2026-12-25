@@ -9,11 +9,14 @@ void AppContext::cancelAutoWalk() {
 }
 
 void AppContext::faceToward(float targetTileX, float targetTileY) {
-    const float vx = targetTileX - localTileX;
-    const float vy = targetTileY - localTileY;
-    if (std::hypot(vx, vy) < 0.05f) return;
-    const int ix = (vx < -0.35f) ? -1 : (vx > 0.35f ? 1 : 0);
-    const int iy = (vy < -0.35f) ? -1 : (vy > 0.35f ? 1 : 0);
+    const float dist = std::hypot(targetTileX - localTileX, targetTileY - localTileY);
+    if (dist < 0.05f) return;
+    // By angle, not by distance: each of the eight directions covers 45 degrees however far the target is.
+    const float vx = (targetTileX - localTileX) / dist;
+    const float vy = (targetTileY - localTileY) / dist;
+    constexpr float kEighth = 0.38268f; // sin 22.5 degrees
+    const int ix = (vx < -kEighth) ? -1 : (vx > kEighth ? 1 : 0);
+    const int iy = (vy < -kEighth) ? -1 : (vy > kEighth ? 1 : 0);
     if (ix < 0 && iy < 0) localDir = protocol::Direction::UP_LEFT;
     else if (ix > 0 && iy < 0) localDir = protocol::Direction::UP_RIGHT;
     else if (ix < 0 && iy > 0) localDir = protocol::Direction::DOWN_LEFT;

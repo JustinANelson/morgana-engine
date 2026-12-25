@@ -16,6 +16,7 @@ void AppContext::tickRenderPluginRich(TickFrame& tf) {
     }
     const auto& L = plugLayout;
     const bool isTerm = (render::ui::skinMode() == render::ui::SkinMode::Terminal);
+    const bool isTac = (render::ui::skinMode() == render::ui::SkinMode::Tactical);
     auto fr = [](const ui::PwRect& r) { return SDL_FRect{r.x, r.y, r.w, r.h}; };
     auto clipTo = [&](std::string s, float maxW) {
         while (s.size() > 1 && measureUiText(s) > maxW) i18n::utf8::popBack(s);
@@ -127,7 +128,8 @@ void AppContext::tickRenderPluginRich(TickFrame& tf) {
         const bool gpFocused = gamepadActive && (focusedPluginButton == tabBase + i);
         if (tab.active) {
             drawPanel(renderer, trR, isTerm ? 20 : 42, isTerm ? 76 : 64, isTerm ? 112 : 98, 246);
-            SDL_SetRenderDrawColor(renderer, isTerm ? 86 : 230, isTerm ? 228 : 190, isTerm ? 255 : 108, 255);
+            if (isTac) SDL_SetRenderDrawColor(renderer, 255, 94, 26, 255);
+            else SDL_SetRenderDrawColor(renderer, isTerm ? 86 : 230, isTerm ? 228 : 190, isTerm ? 255 : 108, 255);
             const SDL_FRect line{trR.x + 2.0f, trR.y + trR.h - 2.0f, std::max(0.0f, trR.w - 4.0f), 2.0f};
             SDL_RenderFillRect(renderer, &line);
         } else {
@@ -170,8 +172,16 @@ void AppContext::tickRenderPluginRich(TickFrame& tf) {
             const SDL_FRect stripe{cr.x, cr.y, 4.0f, cr.h};
             SDL_RenderFillRect(renderer, &stripe);
         }
+        const bool hovered = !card.action.empty() && card.enabled && !touchControlsVisible && pointInRect(lastMouseX, lastMouseY, cr);
+        if (hovered) {
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, br, bg, bb, 34);
+            const SDL_FRect wash{cr.x + 1.0f, cr.y + 1.0f, cr.w - 2.0f, cr.h - 2.0f};
+            SDL_RenderFillRect(renderer, &wash);
+        }
         float textX = cr.x + 8.0f;
-        const SDL_FRect artBox{cr.x + 8.0f, cr.y + 8.0f, 32.0f, 32.0f};
+        const SDL_FRect artBox = card.tall ? SDL_FRect{cr.x + (cr.w - 44.0f) * 0.5f, cr.y + 14.0f, 44.0f, 44.0f}
+                                           : SDL_FRect{cr.x + 8.0f, cr.y + 8.0f, 32.0f, 32.0f};
         bool drewArt = false;
         if (card.iconId > 0 && assets) {
             if (SDL_Texture* ico = assets->getIcon(card.iconId)) {
@@ -185,6 +195,25 @@ void AppContext::tickRenderPluginRich(TickFrame& tf) {
         if (drewArt) textX = cr.x + 46.0f;
         if (!card.badge.empty()) {
             drawBadge(card.badge, card.badgeColor, cr.x + cr.w - 6.0f, cr.y + 6.0f);
+        }
+        if (card.tall) {
+            float ly = cr.y + ui::kPwTallCardText;
+            for (const auto& ln : card.titleLines) {
+                SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(248 * dim), static_cast<Uint8>(250 * dim), static_cast<Uint8>(255 * dim), 255);
+                drawScaledDebugText(renderer, cr.x + (cr.w - measureUiText(ln)) * 0.5f, ly, 1.0f, ln);
+                ly += ui::kPwLineHeight;
+            }
+            ly = cr.y + ui::kPwTallCardText + static_cast<float>(card.titleLines.size()) * ui::kPwLineHeight + 4.0f;
+            for (const auto& ln : card.subtitleLines) {
+                SDL_SetRenderDrawColor(renderer, static_cast<Uint8>((hasColor ? (br + 255) / 2 : 190) * dim), static_cast<Uint8>((hasColor ? (bg + 255) / 2 : 204) * dim),
+                                       static_cast<Uint8>((hasColor ? (bb + 255) / 2 : 222) * dim), 255);
+                drawScaledDebugText(renderer, cr.x + (cr.w - measureUiText(ln) * 0.9f) * 0.5f, ly, 0.9f, ln);
+                ly += ui::kPwLineHeight;
+            }
+            if (card.barValue >= 0 && card.barMax > 0) {
+                drawMiniBar(SDL_FRect{cr.x + 8.0f, cr.y + cr.h - 14.0f, std::max(16.0f, cr.w - 16.0f), 8.0f}, card.barValue, card.barMax, card.barColor, "");
+            }
+            continue;
         }
         const float maxTitleW = std::max(24.0f, (cr.x + cr.w - 8.0f) - textX);
         SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(245 * dim), static_cast<Uint8>(250 * dim), static_cast<Uint8>(255 * dim), 255);

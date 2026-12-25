@@ -63,6 +63,28 @@ inline void drawChamferedPoly(
     SDL_RenderLine(renderer, x0, y0 + c, x0 + c, y0);
 }
 
+struct TacticalTone {
+    Uint8 r, g, b;    // fill
+    Uint8 er, eg, eb; // edge
+    float tint;       // 0: a neutral plate, 1: a coloured control
+};
+
+// The tactical skin is carbon, but a control must still look like one: the colour a caller asks for shows as a tint of
+// the plate and of its edge once it is clearly a colour (a green Play button, a red Delete, a blue selected row), and a
+// lighter neutral shows as a slightly raised plate.
+inline TacticalTone tacticalTone(Uint8 r, Uint8 g, Uint8 b) {
+    const float hi = static_cast<float>(std::max({r, g, b})), lo = static_cast<float>(std::min({r, g, b}));
+    const float t = std::clamp((hi - lo - 28.0f) / 42.0f, 0.0f, 1.0f);
+    const float lift = std::clamp((hi - 28.0f) * 0.30f, 0.0f, 16.0f);
+    const auto mix = [](float a, float c, float k) { return static_cast<Uint8>(std::clamp(a + (c - a) * k, 0.0f, 255.0f)); };
+    const float bright = 205.0f / std::max(1.0f, hi);
+    return TacticalTone{
+        mix(13.0f + lift, static_cast<float>(r) * 0.72f, t * 0.85f), mix(15.0f + lift, static_cast<float>(g) * 0.72f, t * 0.85f),
+        mix(20.0f + lift, static_cast<float>(b) * 0.72f, t * 0.85f),
+        mix(92.0f, static_cast<float>(r) * bright, t * 0.8f), mix(104.0f, static_cast<float>(g) * bright, t * 0.8f),
+        mix(122.0f, static_cast<float>(b) * bright, t * 0.8f), t};
+}
+
 inline void drawTerminalBrackets(SDL_Renderer* renderer, const SDL_FRect& r, float aScale) {
     const float len = std::min(8.0f, std::min(r.w, r.h) * 0.25f);
     if (len < 3.0f) return;
@@ -129,11 +151,22 @@ void drawFantasyPanel(
         const Uint8 fillA = g_highContrast ? scaleAlpha(252, aScale) : scaleAlpha(bgA, 0.90f);
         SDL_FRect shadow{r.x + 2.0f, r.y + 3.0f, r.w, r.h};
         drawChamferedPoly(renderer, shadow, cut, 4, 5, 8, scaleAlpha(128, aScale), 4, 5, 8, 0);
-        const Uint8 bR = g_highContrast ? 226 : 112;
-        const Uint8 bG = g_highContrast ? 232 : 126;
-        const Uint8 bB = g_highContrast ? 240 : 146;
-        drawChamferedPoly(renderer, r, cut, 13, 15, 20, fillA, bR, bG, bB, scaleAlpha(220, aScale));
-        if (ornate && r.h >= 22.0f) {
+        const TacticalTone tone = tacticalTone(bgR, bgG, bgB);
+        const Uint8 bR = g_highContrast ? 226 : tone.er;
+        const Uint8 bG = g_highContrast ? 232 : tone.eg;
+        const Uint8 bB = g_highContrast ? 240 : tone.eb;
+        drawChamferedPoly(renderer, r, cut, tone.r, tone.g, tone.b, fillA, bR, bG, bB, scaleAlpha(220, aScale));
+        if (r.h >= 18.0f && r.w >= 24.0f) {
+            // Light from above: the top third fades from a faint sheen.
+            const float sh = std::min(r.h * 0.45f, 26.0f);
+            const SDL_FColor on = makeFColor(226, 232, 240, scaleAlpha(tone.tint > 0.3f ? 34 : 18, aScale)), off = makeFColor(226, 232, 240, 0);
+            const SDL_Vertex v[4] = {{{r.x + cut, r.y + 1.0f}, on, {0, 0}}, {{r.x + r.w - 1.0f, r.y + 1.0f}, on, {0, 0}},
+                                     {{r.x + r.w - 1.0f, r.y + sh}, off, {0, 0}}, {{r.x + 1.0f, r.y + sh}, off, {0, 0}}};
+            const int idx[6] = {0, 1, 2, 0, 2, 3};
+            SDL_RenderGeometry(renderer, nullptr, v, 4, idx, 6);
+        }
+        // The orange rail marks windows and HUD plates only; on every button and row it said nothing.
+        if (ornate && r.h >= 64.0f && r.w >= 150.0f && tone.tint < 0.3f) {
             const float c = std::clamp(cut, 0.0f, std::min(r.w, r.h) * 0.42f);
             SDL_SetRenderDrawColor(renderer, 255, 94, 26, scaleAlpha(245, aScale));
             SDL_FRect rail{r.x + 1.0f, r.y + c + 1.0f, 3.0f, std::max(0.0f, r.h - c - 3.0f)};
@@ -372,8 +405,19 @@ void drawStyledBar(
         }
     }
 
+    if (g_skinMode == SkinMode::Tactical && r.w >= 60.0f && r.h >= 7.0f) {
+        // Power cells: thin gaps, evenly spread, so a glance tells how much is left.
+        const int cells = std::clamp(static_cast<int>(r.w / 13.0f), 5, 40);
+        SDL_SetRenderDrawColor(renderer, 13, 15, 20, scaleAlpha(170, aScale));
+        for (int i = 1; i < cells; ++i) {
+            const float tx = std::round(r.x + r.w * static_cast<float>(i) / static_cast<float>(cells));
+            const SDL_FRect gap{tx, r.y + 1.0f, 1.0f, r.h - 2.0f};
+            SDL_RenderFillRect(renderer, &gap);
+        }
+    }
+
     // Subtle 25% / 50% / 75% divider ticks
-    if (r.w >= 110.0f && r.h >= 6.0f) {
+    if (g_skinMode != SkinMode::Tactical && r.w >= 110.0f && r.h >= 6.0f) {
         SDL_SetRenderDrawColor(renderer, 10, 12, 18, scaleAlpha(95, aScale));
         for (float frac : {0.25f, 0.50f, 0.75f}) {
             const float tx = r.x + r.w * frac;
@@ -500,7 +544,7 @@ void drawToastPill(
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         drawChamferedPoly(renderer, r, cut, 13, 15, 20, bgA, 120, 134, 154, static_cast<Uint8>(220.0f * clampedAlpha));
         if (r.w >= 10.0f && r.h >= 8.0f) {
-            SDL_SetRenderDrawColor(renderer, 255, 94, 26, static_cast<Uint8>(250.0f * clampedAlpha));
+            SDL_SetRenderDrawColor(renderer, accentR, accentG, accentB, static_cast<Uint8>(250.0f * clampedAlpha));
             SDL_FRect stripe{r.x + 1.0f, r.y + cut + 1.0f, 3.0f, std::max(0.0f, r.h - cut - 3.0f)};
             SDL_RenderFillRect(renderer, &stripe);
         }

@@ -65,6 +65,10 @@ struct PwCardItem {
     std::string action;
     bool selected = false;
     bool enabled = true;
+    /** A "compact" window's cards stand upright: art on top, then the wrapped title and text, all centred. */
+    bool tall = false;
+    std::vector<std::string> titleLines;
+    std::vector<std::string> subtitleLines;
 };
 
 struct PwRowItem {
@@ -106,6 +110,7 @@ using TextMeasure = std::function<float(const std::string&)>;
 
 constexpr float kPwLineHeight = 16.0f;
 constexpr float kPwScrollStep = 48.0f;
+constexpr float kPwTallCardText = 66.0f; // where an upright card's text starts: 44 px of art and its margins
 constexpr int kPwMaxButtons = 12;
 constexpr int kPwMaxInputs = 6;
 constexpr int kPwMaxTabs = 8;

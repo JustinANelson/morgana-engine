@@ -116,7 +116,7 @@ void AppContext::tickRenderModalsA(TickFrame& tf) {
             // Crafting Panel
             if (craftOpen) {
                 drawWindowPanel(renderer, craftRect, 248);
-                drawModalHeader(renderer, craftRect, trf("Crafting: {activeCraftingStation}", {{"activeCraftingStation", worldState.activeCraftingStation}}), craftCloseRect);
+                drawModalHeader(renderer, craftRect, (worldState.activeCraftingStation.empty() || worldState.activeCraftingStation == "ANYWHERE") ? tr("Crafting") : trf("Crafting: {activeCraftingStation}", {{"activeCraftingStation", worldState.activeCraftingStation}}), craftCloseRect);
 
                 const auto recipes = filteredRecipes();
                 const int total = static_cast<int>(recipes.size());

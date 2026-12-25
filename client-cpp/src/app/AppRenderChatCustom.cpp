@@ -337,7 +337,7 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                             SDL_FRect pip{bRect.x + btnW - 7.0f, bRect.y + 3.0f, 4.0f, 4.0f};
                             SDL_RenderFillRect(renderer, &pip);
                         }
-                        if (pointInRect(lastMouseX, lastMouseY, bRect)) {
+                        if (!modalOpen && pointInRect(lastMouseX, lastMouseY, bRect)) {
                             static const char* kMenuTitles[7] = {N_("Bag [I]"), N_("Character [P]"), N_("Quests [J]"), N_("Skills [U]"), N_("World Map [M]"), N_("Social [L]"), N_("Settings [O]")};
                             static const char* kMenuTips[7] = {
                                 N_("View items, consumables, and equipment."),

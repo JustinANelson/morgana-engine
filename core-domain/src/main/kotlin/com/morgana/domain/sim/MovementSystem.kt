@@ -191,7 +191,8 @@ internal fun WorldSimulation.movePlayerImpl(
     val zLevelsOn = modules.isEnabled(OptionalModule.Z_LEVELS)
     val unlocked = unlockedDoors[currentMap.id]?.keys ?: emptySet()
     val depleted = mapResources[currentMap.id]?.filterValues { it.depleted }?.keys ?: emptySet()
-    var moveStepDirection = direction
+    // A free-moving character may face elsewhere than it walks (twin-stick aim): what it can step through depends on the walk.
+    var moveStepDirection = (if (mode == MovementMode.SUB_TILE) stepDirection(clampedDxVal, clampedDyVal) else null) ?: direction
     if (mode == MovementMode.SUB_TILE && !(player.isFlying && mayFlyOver(currentMap))) {
         val ts = currentMap.tileSize.toFloat()
         val px = newPosCandidate.pixelX
@@ -536,4 +537,12 @@ internal fun WorldSimulation.movePlayerImpl(
     }
 
     return out
+}
+
+/** The direction of a sub-tile step, with the client's own threshold for calling it diagonal; null when it does not move. */
+internal fun stepDirection(dx: Float, dy: Float): Direction? {
+    val len = kotlin.math.hypot(dx, dy)
+    if (len < 1e-4f) return null
+    fun axis(v: Float): Int = if (v / len > 0.25f) 1 else if (v / len < -0.25f) -1 else 0
+    return Direction.fromDelta(axis(dx), axis(dy))
 }

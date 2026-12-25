@@ -33,6 +33,7 @@ struct CharacterListPacket {
     std::string message;
     std::optional<CharacterAppearanceCatalog> appearance;
     std::string gameName;
+    std::string uiSkin;
     nlohmann::json sprites;
     nlohmann::json assetManifest;
     std::string assetBaseUrl;

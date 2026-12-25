@@ -16,6 +16,7 @@ void AppContext::triggerInteract() {
                 break;
             }
         }
+        faceStepForInteract();
         ws.sendText(protocol::encodeClientJson(protocol::PickupPacket{}));
         ws.sendText(protocol::encodeClientJson(protocol::InteractPacket{}));
         if (ctx == "talk" || ctx == "shop" || ctx == "open" || ctx == "use") {
@@ -512,7 +513,9 @@ void AppContext::drawAssetProgress() {
     }
     const float barW = std::min(360.0f, static_cast<float>(w) - 32.0f);
     const float x = (static_cast<float>(w) - barW) * 0.5f;
-    const float y = cover ? static_cast<float>(h) * 0.5f : static_cast<float>(h) - 28.0f;
+    // Short screens (phones): the menu panel reaches the bottom, so a thin bar on the edge and the text in its header.
+    const bool edge = !cover && static_cast<float>(h) / std::max(0.5f, SDL_GetWindowPixelDensity(window)) < 480.0f;
+    const float y = cover ? static_cast<float>(h) * 0.5f : static_cast<float>(h) - (edge ? 6.0f : 28.0f);
     const float part = assetSync.totalFiles() > 0
         ? static_cast<float>(assetSync.doneFiles() + assetSync.failedFiles()) / static_cast<float>(assetSync.totalFiles())
         : 0.0f;
@@ -520,8 +523,10 @@ void AppContext::drawAssetProgress() {
     const SDL_FRect fill{x, y, barW * std::clamp(part, 0.0f, 1.0f), 8.0f};
     SDL_SetRenderDrawColor(renderer, 40, 52, 78, 255);
     SDL_RenderFillRect(renderer, &track);
-    SDL_SetRenderDrawColor(renderer, 90, 170, 110, 255);
+    if (render::ui::skinMode() == render::ui::SkinMode::Tactical) SDL_SetRenderDrawColor(renderer, 255, 94, 26, 255);
+    else SDL_SetRenderDrawColor(renderer, 90, 170, 110, 255);
     SDL_RenderFillRect(renderer, &fill);
+    if (edge) return;
     SDL_SetRenderDrawColor(renderer, 230, 238, 252, 255);
     drawScaledDebugText(renderer, x, y - 16.0f, 1.0f,
         trf("Downloading game art {doneFiles} / {totalFiles}", {{"doneFiles", std::to_string(assetSync.doneFiles())}, {"totalFiles", std::to_string(assetSync.totalFiles())}}));
@@ -536,7 +541,8 @@ void AppContext::applyContent(const protocol::ServerPacket& pkt) {
         }
     };
     if (const auto* list = std::get_if<protocol::CharacterListPacket>(&pkt)) {
-        if (!list->gameName.empty()) game.name = list->gameName;
+        if (!list->gameName.empty()) game.name = rawGame.name = list->gameName; // rawGame: a language change reads it again
+        if (!list->uiSkin.empty()) game.uiSkin = list->uiSkin;
         if (list->sprites.is_object()) game.sprites = world::parseSpriteProfile(list->sprites);
         useServerArt(list->assetManifest, list->assetBaseUrl, list->assetBatch);
     } else if (const auto* auth = std::get_if<protocol::AuthResultPacket>(&pkt)) {

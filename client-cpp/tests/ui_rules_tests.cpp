@@ -1,6 +1,7 @@
 #include "core_tests_decls.hpp"
 
 #include "core/CameraYawFollow.hpp"
+#include "core/TwinStickState.hpp"
 #include "world/MapData.hpp"
 #include "world/UiRules.hpp"
 
@@ -135,9 +136,17 @@ void testCameraYawFollow() {
     assert(core::computeAutoYawDelta(in) > 0.0f);
 }
 
+void testAimHoldsFacing() {
+    core::TwinStickState s;
+    assert(!s.holdsFacing(1000)); // no aim yet: walking decides
+    s.recordAimDirection(3.0f, 0.0f, 100.0f, 0.0f, 1000);
+    assert(s.holdsFacing(1000) && s.holdsFacing(1300) && !s.holdsFacing(1400));
+}
+
 } // namespace
 
 void testUiRules() {
+    testAimHoldsFacing();
     testPlainDefaults();
     testAreas();
     testGameWording();

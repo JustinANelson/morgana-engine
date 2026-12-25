@@ -219,6 +219,8 @@ set(MORGANA_CLIENT_SOURCES
     src/app/AppGameUi.cpp
     src/app/AppTacticsUi.cpp
     src/app/AppTwinStickHud.cpp
+    src/app/AppTacticalHud.cpp
+    src/app/AppTwinStickFacing.cpp
     src/app/AppTickNetwork.cpp
     src/app/AppWorldAudio.cpp
     src/main.cpp
@@ -244,7 +246,7 @@ else()
 endif()
 
 target_compile_definitions(morgana_client PRIVATE
-    MORGANA_CLIENT_VERSION="0.55.0"
+    MORGANA_CLIENT_VERSION="0.56.0"
     MORGANA_BUILD_SHA="${MORGANA_GIT_SHA}"
 )
 target_include_directories(morgana_client PRIVATE

@@ -235,6 +235,17 @@ static void addNpc(std::unordered_map<int, NpcSummary>& catalog, const nlohmann:
         ns.aura.glyphsPerRing = a.value("glyphsPerRing", ns.aura.glyphsPerRing);
         ns.aura.turnMillis = a.value("turnMillis", ns.aura.turnMillis);
     }
+    if (j.contains("encounter") && j["encounter"].is_object()) {
+        ns.boss = true;
+        const auto& enc = j["encounter"];
+        if (enc.contains("phases") && enc["phases"].is_array()) {
+            for (const auto& ph : enc["phases"]) {
+                if (!ph.is_object()) continue;
+                const int at = ph.value("fromLifePercent", 100);
+                if (at > 0 && at < 100) ns.bossPhases.push_back(at);
+            }
+        }
+    }
     if (ns.id > 0) catalog[ns.id] = std::move(ns);
 }
 

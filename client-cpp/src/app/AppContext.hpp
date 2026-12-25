@@ -2,6 +2,7 @@
 
 #include "app/AppHelpers.hpp"
 #include "core/TwinStickState.hpp"
+#include "app/TwinStickHudState.hpp"
 
 struct TickFrame;
 struct ShopSellEntry;
@@ -10,7 +11,7 @@ struct ForgeUiLayout;
 struct HoverTipLine;
 struct DeferredHoverTip;
 
-struct AppContext {
+struct AppContext : morgana::app::TwinStickHudState {
     std::string gameDir;
     std::string username;
     std::string preferredChar;
@@ -480,7 +481,9 @@ struct AppContext {
         if (aimed) {
             const float adx = aimX - px;
             const float ady = aimY - py;
-            if (std::abs(adx) > std::abs(ady)) {
+            if (game.ui.twinStickAim) {
+                faceToward(aimX / ts - 0.5f, aimY / ts - 0.5f);
+            } else if (std::abs(adx) > std::abs(ady)) {
                 localDir = (adx < 0.0f) ? protocol::Direction::LEFT : protocol::Direction::RIGHT;
             } else if (std::abs(ady) > 1.0f) {
                 localDir = (ady < 0.0f) ? protocol::Direction::UP : protocol::Direction::DOWN;
@@ -552,6 +555,10 @@ struct AppContext {
     // --- Member method declarations ---
     void cancelAutoWalk();
     void faceToward(float targetTileX, float targetTileY);
+    void faceMouseAim(float mouseWx, float mouseWy);
+    void faceStep(protocol::Direction step, std::uint64_t nowMs);
+    void sendIdleFacing(std::uint64_t nowMs);
+    void faceStepForInteract();
     void beginCameraTiltDrag();
     void endCameraTiltDrag();
     static std::string captionForSoundId(const std::string& snd);
@@ -758,6 +765,10 @@ struct AppContext {
     void tickRenderWorld(TickFrame& tf);
     void renderTwinStickReticle(TickFrame& tf);
     void renderTwinStickStatusHud(TickFrame& tf);
+    void applyUiSkin();
+    void renderTacticalBackdrop(TickFrame& tf);
+    void renderBossBar(TickFrame& tf);
+    void renderTwinStickTip(TickFrame& tf, float top);
     void renderTacticalRadar(TickFrame& tf, const SDL_FRect& mmBox, SDL_Texture* activeMm);
     void renderTacticalQuestTicker(
         TickFrame& tf,

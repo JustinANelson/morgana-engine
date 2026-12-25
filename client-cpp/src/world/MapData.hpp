@@ -413,6 +413,9 @@ struct NpcSummary {
     NpcAuraDef aura;
     int footprintWidth = 1;
     int footprintHeight = 1;
+    /** It has a scripted `encounter`: the HUD may give it a boss bar, marked at [bossPhases] (life percents, high to low). */
+    bool boss = false;
+    std::vector<int> bossPhases;
 };
 
 /** Every content definition the client looks things up in, from the server's catalog or a local game folder. */

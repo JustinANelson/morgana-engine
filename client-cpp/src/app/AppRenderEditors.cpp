@@ -14,7 +14,7 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
             const std::string verTag = std::string("v") + MORGANA_CLIENT_VERSION + "-" + MORGANA_BUILD_SHA;
             const float vw = (gUiFont && gUiFont->isLoaded()) ? gUiFont->measureWidth(verTag, 1.0f) : measureUiText(verTag);
             SDL_SetRenderDrawColor(renderer, 145, 165, 198, 210);
-            drawScaledDebugText(renderer, static_cast<float>(sw) - vw - 14.0f, static_cast<float>(sh) - 20.0f, 1.0f, verTag);
+            drawScaledDebugText(renderer, static_cast<float>(sw) - vw - 14.0f, sh < 480 ? 1.0f : static_cast<float>(sh) - 20.0f, 1.0f, verTag);
         }
 
         if (audioEngine) audioEngine->update();
@@ -205,6 +205,23 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
         morgana::app::renderTacticsOverlay(*this, renderer, sw, sh);
         drawDebugOverlayPanel(sw, sh);
         frameCount++;
+        if (scriptedMouseX >= 0.0f) {
+            hasMousePos = true;
+            lastMouseX = scriptedMouseX;
+            lastMouseY = scriptedMouseY;
+        }
+        for (const auto& [atFrame, key] : scriptedKeys) {
+            if (frameCount != atFrame) continue;
+            for (const bool down : {true, false}) {
+                SDL_Event press{};
+                press.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+                press.key.windowID = SDL_GetWindowID(window);
+                press.key.key = key;
+                press.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+                press.key.down = down;
+                SDL_PushEvent(&press);
+            }
+        }
         if (exitAfterFrames > 0 && frameCount >= exitAfterFrames && !captureWritten) {
             writeScreenshot();
             writeStateDump();

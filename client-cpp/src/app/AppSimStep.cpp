@@ -244,11 +244,12 @@ void AppContext::tickSimStep(TickFrame& tf) {
                 lmbAttackHeld = false;
             } else {
                 float mouseWx = 0.0f, mouseWy = 0.0f;
-                const bool haveMouseAim = twinStickMode && !touchControlsVisible && hasMousePos &&
+                const bool haveMouseAim = twinStickMode && !touchControlsVisible && !gamepadActive && hasMousePos &&
                     screenToWorldPx(lastMouseX, lastMouseY, sw, sh, mouseWx, mouseWy);
                 if (haveMouseAim && !hasAutoYawAimStick) {
                     const float ts = static_cast<float>(std::max(1, map.tileSize));
                     twinStick.recordAimDirection(mouseWx - (localTileX + 0.5f) * ts, mouseWy - (localTileY + 0.5f) * ts, mouseWx, mouseWy, nowMs);
+                    faceMouseAim(mouseWx, mouseWy);
                 }
                 if ((lmbAttackHeld || ctrlAttackHeld)) {
                     if (twinStickMode) twinStick.firing = true;
@@ -429,14 +430,9 @@ void AppContext::tickSimStep(TickFrame& tf) {
                     const int ix = (dx < -0.25f) ? -1 : (dx > 0.25f ? 1 : 0);
                     const int iy = (dy < -0.25f) ? -1 : (dy > 0.25f ? 1 : 0);
                     if (ix != 0 || iy != 0) {
-                        if (ix < 0 && iy < 0) localDir = protocol::Direction::UP_LEFT;
-                        else if (ix > 0 && iy < 0) localDir = protocol::Direction::UP_RIGHT;
-                        else if (ix < 0 && iy > 0) localDir = protocol::Direction::DOWN_LEFT;
-                        else if (ix > 0 && iy > 0) localDir = protocol::Direction::DOWN_RIGHT;
-                        else if (ix < 0) localDir = protocol::Direction::LEFT;
-                        else if (ix > 0) localDir = protocol::Direction::RIGHT;
-                        else if (iy < 0) localDir = protocol::Direction::UP;
-                        else localDir = protocol::Direction::DOWN;
+                        using enum protocol::Direction;
+                        faceStep(ix < 0 ? (iy < 0 ? UP_LEFT : iy > 0 ? DOWN_LEFT : LEFT)
+                                 : ix > 0 ? (iy < 0 ? UP_RIGHT : iy > 0 ? DOWN_RIGHT : RIGHT) : (iy < 0 ? UP : DOWN), nowMs);
 
                         const int hz = std::max(1, game.tickRateHz);
                         const float stepSec = 1.0f / static_cast<float>(hz);
@@ -468,6 +464,7 @@ void AppContext::tickSimStep(TickFrame& tf) {
                 } else {
                     moveAccumSec = 0.0f;
                 }
+                sendIdleFacing(nowMs);
                 if (game.physics.mode == "SIDE_VIEW") {
                     if (const auto pit = worldState.players.find(worldState.localCharacterId); pit != worldState.players.end()) {
                         const float tsSide = static_cast<float>(std::max(1, map.tileSize));
@@ -647,6 +644,7 @@ void AppContext::tickSimStep(TickFrame& tf) {
         dpiScaleX = (sw > 0) ? (static_cast<float>(pw) / static_cast<float>(sw)) : 1.0f;
         dpiScaleY = (sh > 0) ? (static_cast<float>(ph) / static_cast<float>(sh)) : 1.0f;
         SDL_SetRenderScale(renderer, dpiScaleX, dpiScaleY);
+        applyUiSkin();
         if (screen == ClientScreen::IN_WORLD && !onCombatMap() && map.moral == "SAFE_ZONE" && !map.indoors) {
             SDL_SetRenderDrawColor(renderer, 58, 96, 46, 255);
         } else {
@@ -667,6 +665,7 @@ void AppContext::tickSimStep(TickFrame& tf) {
             SDL_FRect veil{0.0f, 0.0f, static_cast<float>(sw), static_cast<float>(sh)};
             SDL_RenderFillRect(renderer, &veil);
         }
+        if (screen != ClientScreen::IN_WORLD) renderTacticalBackdrop(tf);
         if (!(screen == ClientScreen::CHARACTER_SELECT && creatingChar)) {
             // The creation form is gone (character made, cancelled, signed out): close its name box.
             nameFocused = false;

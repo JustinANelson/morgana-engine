@@ -402,7 +402,9 @@ sealed interface ServerPacket {
         val assetManifest: com.morgana.protocol.realms.AssetManifest? = null,
         val assetBaseUrl: String? = null,
         /** True when [assetBaseUrl] answers batch requests ([ProtocolCapabilities.ASSET_BATCH]). */
-        val assetBatch: Boolean = false
+        val assetBatch: Boolean = false,
+        /** The game's `ui.skin`, so the character screen looks like the game before [AuthResult] brings the rest. */
+        val uiSkin: String = ""
     ) : ServerPacket
 
     /**

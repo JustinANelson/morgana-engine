@@ -264,7 +264,7 @@ new game never inherits another game's commands, words or screens.
 | Field | Default | Meaning |
 |---|---|---|
 | `combat`, `spells`, `hotbar`, `minimap`, `chat`, `party` | `true` | `false` removes that part: attack and skill buttons, the Skills window, quick slots, minimap, chat, the Social window |
-| `skin` | `classic` | Look of the panels: `classic`, `terminal`, `cozy`, or `tactical` |
+| `skin` | `classic` | Look of the panels: `classic`, `terminal`, `cozy`, or `tactical`. The character screen uses it too |
 | `camera`, `cameraYawDeg`, `cameraLock` | `flat`, `0`, `false` | Starting camera; locked, the player cannot tilt or turn it by any control |
 | `zoom` | `auto` | Starting zoom: `auto`, `fit`, `half`, `1x`, `2x`, `3x` |
 | `fightOn`, `fightRangeTiles` | `wilds`, `8` | Where combat controls show: `wilds` (maps that are not a safe zone), `near_enemies` (also within the range of a monster), `everywhere`, `never`. It only shows or hides controls; the map's `moral` still sets the rules |
@@ -275,7 +275,7 @@ new game never inherits another game's commands, words or screens.
 | `sceneMode` | `world` | Primary viewport mode: `world` (standard rendered map) or `ui_only` (dark backdrop, map and world HUD hidden for menu/card/VN games) |
 | `cameraMode`, `freePanSpeedTilesPerSec` | `follow`, `12` | Default camera mode: `follow` (tracks player) or `free_pan` (WASD/arrows pan independently at 1–64 tiles/sec) |
 | `multiSelect` | `false` | Enables marquee box selection, Shift-click toggle, and right-click `c_unit_order` packets |
-| `twinStickAim` | `false` | Enables right-stick gamepad aiming and auto-fire on right-stick deflection |
+| `twinStickAim` | `false` | Enables right-stick gamepad aiming and auto-fire on right-stick deflection. The character faces its aim (stick, touch or mouse pointer) while it walks another way, so give it art for `sprites.directions: 8`. The HUD keeps the middle of the screen clear: tips under the status box, no empty quick slots, and a bar at the top for an NPC with an `encounter`, marked at its phases |
 | `cameraYawFollow`, `cameraYawFollowSpeed` | `none`, `1.8` | Automatic camera yaw following in tilted/steep views: `none`, `move`, `aim`, or `hybrid` (aim while firing, else move), at 0.2–10.0 rad/sec |
 | `buttonLabels` | client's words | `attack`, `target`, `talk`, `open`, `shop`, `loot`, `use`, `dash`, `ultimate`, `locked`, `menu` |
 | `menu` | everything | `hide` (entry ids), `labels` (entries, headings, `settings`, `logout`, `desktop`), `marketOn`. `mute`, `fullscreen` and `touch` keep their on/off words |

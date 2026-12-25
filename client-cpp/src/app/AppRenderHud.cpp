@@ -257,6 +257,8 @@ void AppContext::tickRenderHud(TickFrame& tf) {
                 }
             }
 
+            renderBossBar(tf);
+
             // Octopath-style Fading Zone Entry Banner
             if (nowMs < zoneBannerUntilMs && !zoneBannerName.empty()) {
                 const std::uint64_t elapsed = (nowMs >= zoneBannerStartMs) ? (nowMs - zoneBannerStartMs) : 0ULL;
@@ -287,28 +289,39 @@ void AppContext::tickRenderHud(TickFrame& tf) {
                 const float bx = touchControlsVisible
                     ? ((static_cast<float>(sw) - bw) * 0.5f)
                     : std::max(286.0f, (static_cast<float>(sw) - bw) * 0.5f);
-                const float by = touchControlsVisible
+                const float byRest = touchControlsVisible
                     ? (portraitTouchLayout(sw, sh) ? (hudTop + std::max(unitFrameH, minimapBoxRect(sw, sh).h) + 52.0f) : (hudTop + 4.0f))
                     : 14.0f;
+                float by = centreHudBottom > 0.0f ? std::max(byRest, centreHudBottom + 8.0f) : byRest;
+                if (game.ui.twinStickAim && touchControlsVisible && portraitTouchLayout(sw, sh) && questCardBottom < static_cast<float>(sh) * 0.5f) {
+                    by = std::max(by, questCardBottom + 8.0f);
+                }
+                const bool tacBanner = render::ui::skinMode() == render::ui::SkinMode::Tactical;
                 const float bh = 48.0f;
+                if (game.ui.twinStickAim) centreHudBottom = by + bh;
                 render::ui::drawFantasyPanel(renderer, SDL_FRect{bx, by, bw, bh}, 10, 15, 26, static_cast<Uint8>(222.0f * bAlpha), true);
                 // Flanking gold + cyan rule lines & diamond centerpiece
                 const float ruleY = by + 17.0f;
                 const float cx = bx + bw * 0.5f;
                 const float textHalf = textW * 0.5f + 12.0f;
-                SDL_SetRenderDrawColor(renderer, 212, 174, 96, static_cast<Uint8>(205.0f * bAlpha));
+                if (tacBanner) SDL_SetRenderDrawColor(renderer, 255, 94, 26, static_cast<Uint8>(215.0f * bAlpha));
+                else SDL_SetRenderDrawColor(renderer, 212, 174, 96, static_cast<Uint8>(205.0f * bAlpha));
                 if (cx - textHalf > bx + 16.0f) {
                     SDL_RenderLine(renderer, bx + 14.0f, ruleY, cx - textHalf, ruleY);
                     SDL_RenderLine(renderer, cx + textHalf, ruleY, bx + bw - 14.0f, ruleY);
                 }
-                SDL_SetRenderDrawColor(renderer, 88, 236, 255, static_cast<Uint8>(205.0f * bAlpha));
+                if (tacBanner) SDL_SetRenderDrawColor(renderer, 120, 134, 154, static_cast<Uint8>(150.0f * bAlpha));
+                else SDL_SetRenderDrawColor(renderer, 88, 236, 255, static_cast<Uint8>(205.0f * bAlpha));
                 SDL_RenderLine(renderer, bx + 28.0f, by + 31.0f, bx + bw - 28.0f, by + 31.0f);
                 SDL_FRect pip{cx - 2.0f, by + 29.5f, 4.0f, 4.0f};
-                SDL_SetRenderDrawColor(renderer, 250, 224, 148, static_cast<Uint8>(240.0f * bAlpha));
+                if (tacBanner) SDL_SetRenderDrawColor(renderer, 255, 94, 26, static_cast<Uint8>(240.0f * bAlpha));
+                else SDL_SetRenderDrawColor(renderer, 250, 224, 148, static_cast<Uint8>(240.0f * bAlpha));
                 SDL_RenderFillRect(renderer, &pip);
-                SDL_SetRenderDrawColor(renderer, 250, 224, 148, static_cast<Uint8>(255.0f * bAlpha));
+                if (tacBanner) SDL_SetRenderDrawColor(renderer, 246, 249, 252, static_cast<Uint8>(255.0f * bAlpha));
+                else SDL_SetRenderDrawColor(renderer, 250, 224, 148, static_cast<Uint8>(255.0f * bAlpha));
                 drawScaledDebugText(renderer, cx - textW * 0.5f, by + 8.0f, 1.25f, zoneBannerName);
-                SDL_SetRenderDrawColor(renderer, 165, 232, 248, static_cast<Uint8>(225.0f * bAlpha));
+                if (tacBanner) SDL_SetRenderDrawColor(renderer, 255, 160, 110, static_cast<Uint8>(230.0f * bAlpha));
+                else SDL_SetRenderDrawColor(renderer, 165, 232, 248, static_cast<Uint8>(225.0f * bAlpha));
                 drawScaledDebugText(renderer, cx - subW * 0.5f, by + 34.0f, 0.85f, sub);
             }
 
@@ -407,9 +420,16 @@ void AppContext::tickRenderHud(TickFrame& tf) {
                         }
                     }
                 }
+                if (centreHudBottom > 0.0f) ty = std::max(ty, centreHudBottom + 8.0f);
                 const bool tipsHidden = game.hud.hides("tips");
+                // Twin-stick games aim across the middle of the screen: tips go to the left column, one at a time, and
+                // only the two newest messages stay in the centre.
+                const bool clearCentre = game.ui.twinStickAim;
+                int centreLeft = 0;
+                for (const auto& t : worldState.toasts) centreLeft += (t.kind != "TIP" && t.kind != "loot") ? 1 : 0;
                 for (const auto& t : worldState.toasts) {
-                    if (tipsHidden && t.kind == "TIP") continue;
+                    if ((tipsHidden || clearCentre) && t.kind == "TIP") continue;
+                    if (clearCentre && t.kind != "loot" && centreLeft-- > 2) continue;
                     const std::string body = t.kind == "TIP" ? ui::fillTipText(t.text, touchControlsVisible) : t.text;
                     const std::string title = t.kind == "TIP" ? ui::fillTipText(t.title, touchControlsVisible) : t.title;
                     const std::string msg = title.empty() ? body : (title + ": " + body);
@@ -446,6 +466,7 @@ void AppContext::tickRenderHud(TickFrame& tf) {
                         ty += th + 3.0f;
                     }
                 }
+                if (clearCentre && !tipsHidden) renderTwinStickTip(tf, lootY);
             }
 
             // Bottom-left chat log & input bar

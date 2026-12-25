@@ -444,7 +444,9 @@ void AppContext::tickRenderMinimap(TickFrame& tf) {
                                     objLine = qit->second.objectives[pickOi].description + " " + std::to_string(cur) + "/" + std::to_string(req);
                                 }
                                 const float tW = touchControlsVisible ? 156.0f : std::max(180.0f, qtW);
-                                const float tY = mmShown ? (mmBox.y + mmBox.h + 22.0f) : qtY;
+                                float tY = mmShown ? (mmBox.y + mmBox.h + 22.0f) : qtY;
+                                const auto& menu = tf.touchLayout.menuBtn; // under the radar on an upright phone
+                                if (touchControlsVisible && mmShown && menu.y + menu.h > mmBox.y + mmBox.h) tY = std::max(tY, menu.y + menu.h + 23.0f);
                                 const SDL_FRect qcR{mmBox.x + mmBox.w - tW, tY, tW, objLine.empty() ? 22.0f : 33.0f};
                                 renderTacticalQuestTicker(tf, qcR, label, objLine, allDone);
                             } else if (touchControlsVisible && render::ui::skinMode() == render::ui::SkinMode::Terminal && !activeQs.empty()) {

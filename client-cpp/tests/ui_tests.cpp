@@ -147,6 +147,25 @@ void testPluginWindowLayout() {
     rich.layout = "fullscreen";
     auto F = ui::layoutPluginWindow(rich, 1000.0f, 600.0f, 0.0f, m);
     assert(F.fullscreen && F.window.w == 976.0f && F.window.h == 576.0f);
+
+    // A compact window is as tall as what it holds; its cards stand upright, or become a list where they would be too thin.
+    protocol::PluginWindowDto pick;
+    pick.layout = "compact";
+    pick.cardColumns = 3;
+    pick.lines = {"Pick one."};
+    for (const char* id : {"a", "b", "c"}) {
+        protocol::PluginWindowCard c;
+        c.id = id; c.title = "Overcharged Coils"; c.subtitle = "+5 weapon damage"; c.action = id;
+        pick.cards.push_back(c);
+    }
+    auto P = ui::layoutPluginWindow(pick, 1280.0f, 720.0f, 0.0f, m);
+    assert(P.window.w == 600.0f && P.window.h < 260.0f && !P.scrollable);
+    assert(P.cards.size() == 3 && P.cards[0].tall && !P.cards[0].titleLines.empty() && P.cards[2].rect.y == P.cards[0].rect.y);
+    auto N = ui::layoutPluginWindow(pick, 340.0f, 700.0f, 0.0f, m);
+    assert(N.cards.size() == 3 && !N.cards[0].tall && N.cards[1].rect.y > N.cards[0].rect.y && !N.scrollable);
+    pick.buttons = {{"later", "Later"}};
+    auto B = ui::layoutPluginWindow(pick, 1280.0f, 720.0f, 0.0f, m);
+    assert(B.window.h == P.window.h + 48.0f && !B.scrollable && B.cards.size() == 3);
 }
 
 void testHudMenuButtons() {

@@ -59,6 +59,10 @@ int main(int argc, char* argv[]) {
     std::string preferredChar;
     std::string langOverride;
     int exitAfterFrames = 0;
+    int windowW = 1280, windowH = 720;
+    bool touchUi = false;
+    float mouseX = -1.0f, mouseY = -1.0f;
+    std::vector<std::pair<int, SDL_Keycode>> scriptedKeys;
     std::string screenshotPath;
     std::string dumpStatePath;
     std::string dumpUiTelemetryPath;
@@ -87,6 +91,34 @@ int main(int argc, char* argv[]) {
         else if (arg == "--cache" && i + 1 < argc) cacheDir = argv[++i];
         else if (arg == "--exit-after-frames" && i + 1 < argc) exitAfterFrames = std::atoi(argv[++i]);
         else if (arg == "--screenshot" && i + 1 < argc) screenshotPath = argv[++i];
+        else if (arg == "--size" && i + 1 < argc) {
+            const std::string v = argv[++i];
+            const auto x = v.find('x');
+            if (x != std::string::npos) {
+                windowW = std::clamp(std::atoi(v.substr(0, x).c_str()), 320, 7680);
+                windowH = std::clamp(std::atoi(v.substr(x + 1).c_str()), 240, 4320);
+            }
+        }
+        else if (arg == "--touch") touchUi = true;
+        else if (arg == "--mouse" && i + 1 < argc) {
+            const std::string v = argv[++i];
+            const auto x = v.find('x');
+            if (x != std::string::npos) {
+                mouseX = static_cast<float>(std::atof(v.substr(0, x).c_str()));
+                mouseY = static_cast<float>(std::atof(v.substr(x + 1).c_str()));
+            }
+        }
+        else if (arg == "--keys" && i + 1 < argc) {
+            // "200:I,300:Escape": press that key at that frame (SDL key names).
+            std::stringstream list(argv[++i]);
+            std::string item;
+            while (std::getline(list, item, ',')) {
+                const auto c = item.find(':');
+                if (c == std::string::npos) continue;
+                const SDL_Keycode key = SDL_GetKeyFromName(item.substr(c + 1).c_str());
+                if (key != SDLK_UNKNOWN) scriptedKeys.emplace_back(std::atoi(item.substr(0, c).c_str()), key);
+            }
+        }
         else if (arg == "--dump-state" && i + 1 < argc) dumpStatePath = argv[++i];
         else if (arg == "--dump-ui-telemetry" && i + 1 < argc) dumpUiTelemetryPath = argv[++i];
         else if (arg == "--weather" && i + 1 < argc) weatherOverride = argv[++i];
@@ -132,6 +164,13 @@ int main(int argc, char* argv[]) {
     ctx->preferredChar = preferredChar;
     ctx->newCharName = preferredChar.empty() ? username : preferredChar;
     ctx->exitAfterFrames = exitAfterFrames;
+    ctx->scriptedKeys = std::move(scriptedKeys);
+    ctx->scriptedMouseX = mouseX;
+    ctx->scriptedMouseY = mouseY;
+    if (touchUi) {
+        ctx->touchControlsVisible = true;
+        ctx->touchSeen = true;
+    }
     ctx->screenshotPath = screenshotPath;
     ctx->dumpStatePath = dumpStatePath;
     ctx->dumpUiTelemetryPath = dumpUiTelemetryPath;
@@ -211,7 +250,7 @@ int main(int argc, char* argv[]) {
 
     ctx->window = SDL_CreateWindow(
         ("Morgana Realms C++ (SDL3) - " + ctx->game.name).c_str(),
-        1280, 720,
+        windowW, windowH,
         (headless ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE) | SDL_WINDOW_HIGH_PIXEL_DENSITY
     );
     if (!ctx->window) {

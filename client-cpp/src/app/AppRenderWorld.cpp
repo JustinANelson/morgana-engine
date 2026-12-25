@@ -465,18 +465,6 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
                 }
             }
 
-            {
-                const auto desiredSkin = game.uiSkin == "tactical"
-                    ? render::ui::SkinMode::Tactical
-                    : (game.uiSkin == "terminal"
-                        ? render::ui::SkinMode::Terminal
-                        : (game.uiSkin == "cozy" ? render::ui::SkinMode::Cozy : render::ui::SkinMode::Classic));
-                if (render::ui::skinMode() != desiredSkin) {
-                    render::ui::setSkinMode(desiredSkin);
-                    clearMinimap();
-                }
-            }
-
             // Top-left RPG Unit Frame (Player Portrait, Name, Level, Vitals, XP, Currency, Stat Pts)
             lp = worldState.localPlayer();
             if (lp && !lp->paperdollLayers.empty() && !worldState.localCharacterId.empty()) {
@@ -515,10 +503,11 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             phoneStrip = touchControlsVisible;
             // `hud.hide: ["status"]`: the game draws its own (no unit frame, no phone strip, and nothing makes room for one).
             statusHidden = game.hud.hides("status") || game.ui.sceneMode == "ui_only";
-            unitFrameH = statusHidden ? 0.0f : (game.ui.twinStickAim ? 58.0f : (phoneStrip ? kPhoneStripH : (showFooter ? 104.0f : 87.0f)));
+            unitFrameH = statusHidden ? 0.0f : (game.ui.twinStickAim ? 62.0f : (phoneStrip ? kPhoneStripH : (showFooter ? 104.0f : 87.0f)));
 
             barX = 16.0f + 52.0f + 10.0f; // right of the 52 px portrait at x 16
             barW = 10.0f + frameW - 8.0f - barX;
+            questCardBottom = questCardRect.y + questCardRect.h; // where it was: this frame draws it after the boss bar
             questCardRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
             targetFrameRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};
             phoneStripHitRect = SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f};

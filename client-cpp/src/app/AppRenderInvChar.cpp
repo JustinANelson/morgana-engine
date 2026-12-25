@@ -41,7 +41,7 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                     const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
                     drawScaledDebugText(renderer, invSortRect.x + 5.0f, invSortRect.y + 8.0f, 0.85f, trf("{north}:Srt", {{"north", std::string(gl.north)}}));
                 } else {
-                    drawScaledDebugText(renderer, invSortRect.x + 9.0f, invSortRect.y + 8.0f, 1.0f, tr("Sort"));
+                    drawScaledDebugText(renderer, invSortRect.x + (invSortRect.w - measureUiText(tr("Sort"))) * 0.5f, invSortRect.y + 8.0f, 1.0f, tr("Sort"));
                 }
 
                 const float gridX = invRect.x + 16.0f;
@@ -182,7 +182,7 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                         const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
                         drawScaledDebugText(renderer, invUseRect.x + 6.0f, invUseRect.y + 12.0f, 0.88f, trf("{south}:Use", {{"south", std::string(gl.south)}}));
                     } else {
-                        drawScaledDebugText(renderer, invUseRect.x + 12.0f, invUseRect.y + 12.0f, 1.0f, "Use/Eq");
+                        drawScaledDebugText(renderer, invUseRect.x + (invUseRect.w - measureUiText(tr("Use/Eq"))) * 0.5f, invUseRect.y + 12.0f, 1.0f, tr("Use/Eq"));
                     }
                     if (shopOpen || bankOpen || guildBankOpen) {
                         const bool dep = (bankOpen || guildBankOpen);
@@ -198,7 +198,7 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                         const bool picking = (composeTargetSlot == selectedInvSlot);
                         drawPanel(renderer, invComposeRect, picking ? 148 : 56, picking ? 106 : 78, picking ? 34 : 134, 245);
                         SDL_SetRenderDrawColor(renderer, 255, 248, 220, 255);
-                        drawScaledDebugText(renderer, invComposeRect.x + 12.0f, invComposeRect.y + 12.0f, 1.0f, picking ? tr("Pick +1") : tr("Compose"));
+                        drawScaledDebugText(renderer, invComposeRect.x + (invComposeRect.w - measureUiText(picking ? tr("Pick +1") : tr("Compose"))) * 0.5f, invComposeRect.y + 12.0f, 1.0f, picking ? tr("Pick +1") : tr("Compose"));
                     }
                     drawPanel(renderer, invDropRect, 118, 46, 52, 245);
                     SDL_SetRenderDrawColor(renderer, 255, 235, 235, 255);
@@ -206,7 +206,7 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                         const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
                         drawScaledDebugText(renderer, invDropRect.x + 6.0f, invDropRect.y + 12.0f, 0.86f, trf("{west}:Drop", {{"west", std::string(gl.west)}}));
                     } else {
-                        drawScaledDebugText(renderer, invDropRect.x + 18.0f, invDropRect.y + 12.0f, 1.0f, tr("Drop"));
+                        drawScaledDebugText(renderer, invDropRect.x + (invDropRect.w - measureUiText(tr("Drop"))) * 0.5f, invDropRect.y + 12.0f, 1.0f, tr("Drop"));
                     }
                 }
                 if (gamepadActive) {

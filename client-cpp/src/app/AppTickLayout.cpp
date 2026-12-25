@@ -337,7 +337,7 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         totalInvPages = std::max(1, (static_cast<int>(worldState.inventorySlots.size()) + 19) / 20);
         invPage = std::clamp(invPage, 0, totalInvPages - 1);
         pageBtnW = touchControlsVisible ? 32.0f : 22.0f;
-        invPrevPageRect = SDL_FRect{invSortRect.x - pageBtnW * 2.0f - 18.0f, invRect.y + 6.0f, pageBtnW, closeH};
+        invPrevPageRect = SDL_FRect{invSortRect.x - pageBtnW * 2.0f - 34.0f, invRect.y + 6.0f, pageBtnW, closeH};
         invNextPageRect = SDL_FRect{invSortRect.x - pageBtnW - 6.0f, invRect.y + 6.0f, pageBtnW, closeH};
         shopOpen = (worldState.activeShopId > 0);
         bankOpen = worldState.bankOpen;
@@ -407,6 +407,14 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         if (touchState.cmdWheelOpen && !commandWheelShown()) touchState.cmdWheelOpen = false;
         if (!game.ui.menuShows("commands")) quickChatTab = 1;
         showHotbar = game.ui.sceneMode != "ui_only" && game.ui.hotbar && !game.hud.hides("hotbar") && !modalOpen && !touchControlsVisible && (sw >= static_cast<int>(hotbarW) + 20);
+        if (showHotbar && game.ui.twinStickAim && !inventoryOpen) {
+            // Twin-stick games fight in the middle of the screen: no row of empty slots there. It returns with the bag
+            // open, which is when something is put on it.
+            const bool bound = std::any_of(
+                worldState.hotbar.begin() + std::min<std::ptrdiff_t>(hotbarFirst, std::ssize(worldState.hotbar)), worldState.hotbar.end(),
+                [](const auto& hs) { return hs.targetId > 0; });
+            if (!bound) showHotbar = false;
+        }
         showActionBar = game.ui.sceneMode != "ui_only" && desktopDock && !modalOpen && fightingAllowed() && !game.hud.hides("action_ring") && (sw >= static_cast<int>(dockW) + 20);
         anyTouchModalOpen = modalOpen || inventoryOpen || characterOpen || questsOpen;
         if (anyTouchModalOpen && (touchState.joyActive || touchState.camJoyPending || touchState.camJoyActive || touchState.atkHeld || touchState.menuOpen)) {

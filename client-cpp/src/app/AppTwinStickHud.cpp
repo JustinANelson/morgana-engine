@@ -118,17 +118,21 @@ void AppContext::renderTwinStickStatusHud(TickFrame& tf) {
     const float x = tf.hudLeft;
     const float y = tf.hudTop;
     const float w = touchControlsVisible ? 216.0f : 244.0f;
-    const float h = 58.0f;
+    const bool isTactical = (render::ui::skinMode() == render::ui::SkinMode::Tactical);
+    const float h = isTactical ? 62.0f : 58.0f;
     const SDL_FRect box{x, y, w, h};
     phoneStripHitRect = box;
     tf.unitFrameH = h;
     tf.mobileLeftBottomY = y + h + hudUnitFrameExtra;
 
-    const bool isTactical = (render::ui::skinMode() == render::ui::SkinMode::Tactical);
     // Tactical skin: chamfered carbon-obsidian plate with bold Signal-Orange rail.
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
     if (isTactical) {
-        render::ui::drawChamferedRect(renderer, box, 8.0f, 13, 15, 20, 224, 120, 134, 154, 225, true, 255, 94, 26);
+        // Under 30% health the plate's edge and rail beat red.
+        const bool critical = !tf.vitalViews.empty() && tf.vitalViews[0].cur > 0 && vitalRatio(tf.vitalViews[0]) < 0.30f;
+        const float beat = critical ? (reducedMotion ? 1.0f : 0.5f + 0.5f * std::sin(static_cast<float>(tf.nowMs) * 0.010f)) : 0.0f;
+        const auto toRed = [&](int from, int to) { return static_cast<Uint8>(static_cast<float>(from) + static_cast<float>(to - from) * beat); };
+        render::ui::drawChamferedRect(renderer, box, 8.0f, toRed(13, 58), 15, 20, 224, toRed(120, 239), toRed(134, 68), toRed(154, 68), 225, true, 255, toRed(94, 40), 26);
         // Header row: solid Signal-Orange LV chip + tungsten callsign + credits
         const std::string lvTxt = trf("Lv {lvl}", {{"lvl", std::to_string(tf.lvl)}});
         const float lvW = measureUiText(lvTxt) + 10.0f;
@@ -139,9 +143,14 @@ void AppContext::renderTwinStickStatusHud(TickFrame& tf) {
         drawScaledDebugText(renderer, lvBg.x + 5.0f, lvBg.y + 2.0f, 0.90f, lvTxt);
 
         std::string rightTxt = (online && currencyItemId > 0) ? std::to_string(tf.curMoney) : "";
-        const float rightW = rightTxt.empty() ? 0.0f : (measureUiText(rightTxt) + 8.0f);
-        const std::string ptsTxt = worldState.unspentStatPoints > 0 ? ("+" + std::to_string(worldState.unspentStatPoints)) : "";
-        const float ptsW = ptsTxt.empty() ? 0.0f : (measureUiText(ptsTxt) + 8.0f);
+        SDL_Texture* coin = nullptr;
+        if (!rightTxt.empty() && assets) {
+            if (auto cit = itemCatalog.find(currencyItemId); cit != itemCatalog.end()) coin = assets->getIcon(cit->second.iconId);
+        }
+        const float rightW = rightTxt.empty() ? 0.0f : (measureUiText(rightTxt) + 8.0f + (coin ? 15.0f : 0.0f));
+        const std::string ptsTxt = worldState.unspentStatPoints > 0
+            ? trf("+{points} pts", {{"points", std::to_string(worldState.unspentStatPoints)}}) : "";
+        const float ptsW = ptsTxt.empty() ? 0.0f : (measureUiText(ptsTxt) * 0.85f + 14.0f);
         const float nameX = lvBg.x + lvBg.w + 7.0f;
         const float nameMaxW = w - (nameX - x) - rightW - ptsW - 8.0f;
         std::string head = tf.heroName + (worldState.localIsGhost ? tr(" [GHOST]") : "");
@@ -150,12 +159,20 @@ void AppContext::renderTwinStickStatusHud(TickFrame& tf) {
         drawScaledDebugText(renderer, nameX, y + 6.0f, 0.95f, head);
 
         if (!ptsTxt.empty()) {
-            SDL_SetRenderDrawColor(renderer, 132, 204, 22, 255);
-            drawScaledDebugText(renderer, x + w - rightW - ptsW - 4.0f, y + 6.0f, 0.90f, ptsTxt);
+            // Unspent stat points: a chip, so it reads as something to act on (the box opens the Character window).
+            const SDL_FRect chip{x + w - rightW - ptsW - 2.0f, y + 5.0f, ptsW - 5.0f, 14.0f};
+            SDL_SetRenderDrawColor(renderer, 132, 204, 22, 235);
+            SDL_RenderFillRect(renderer, &chip);
+            SDL_SetRenderDrawColor(renderer, 13, 20, 8, 255);
+            drawScaledDebugText(renderer, chip.x + 4.0f, chip.y + 2.0f, 0.85f, ptsTxt);
         }
         if (!rightTxt.empty()) {
+            if (coin) {
+                const SDL_FRect cr{x + w - rightW - 2.0f, y + 5.0f, 13.0f, 13.0f};
+                SDL_RenderTexture(renderer, coin, nullptr, &cr);
+            }
             SDL_SetRenderDrawColor(renderer, 251, 191, 36, 250);
-            drawScaledDebugText(renderer, x + w - rightW - 4.0f, y + 6.0f, 0.90f, rightTxt);
+            drawScaledDebugText(renderer, x + w - rightW - 4.0f + (coin ? 16.0f : 0.0f), y + 6.0f, 0.90f, rightTxt);
         }
 
         const float innerX = x + 9.0f;
@@ -168,11 +185,6 @@ void AppContext::renderTwinStickStatusHud(TickFrame& tf) {
             const Uint8 hb = ratio < 0.30f ? 68 : (ratio < 0.60f ? 11 : 22);
             const SDL_FRect hpR{innerX, y + 23.0f, innerW, 14.0f};
             render::ui::drawStyledBar(renderer, hpR, ratio, hp.trail, hr, hg, hb, 245);
-            SDL_SetRenderDrawColor(renderer, 10, 12, 16, 150);
-            for (int s = 1; s < 4; ++s) {
-                const float sx = hpR.x + hpR.w * (static_cast<float>(s) * 0.25f);
-                SDL_RenderLine(renderer, sx, hpR.y + 1.0f, sx, hpR.y + hpR.h - 1.0f);
-            }
             SDL_SetRenderDrawColor(renderer, 250, 252, 255, 255);
             drawScaledDebugText(renderer, hpR.x + 5.0f, hpR.y + 2.0f, 0.92f,
                                 hp.shortName + " " + std::to_string(hp.cur) + "/" + std::to_string(hp.max));
@@ -192,6 +204,16 @@ void AppContext::renderTwinStickStatusHud(TickFrame& tf) {
                 drawScaledDebugText(renderer, sr.x + 4.0f, sr.y + 1.0f, 0.78f,
                                     v.shortName + " " + std::to_string(v.cur));
             }
+        }
+        // Experience through this level, along the bottom edge.
+        if (online && worldState.localXpToNext > 0) {
+            const float xr = std::clamp(static_cast<float>(static_cast<double>(tf.xp) / static_cast<double>(worldState.localXpToNext)), 0.0f, 1.0f);
+            const SDL_FRect track{innerX, y + 55.0f, innerW, 3.0f};
+            SDL_SetRenderDrawColor(renderer, 32, 36, 46, 240);
+            SDL_RenderFillRect(renderer, &track);
+            const SDL_FRect fill{track.x, track.y, track.w * xr, track.h};
+            SDL_SetRenderDrawColor(renderer, 168, 122, 246, 255);
+            SDL_RenderFillRect(renderer, &fill);
         }
         return;
     }
@@ -527,12 +549,11 @@ void AppContext::renderTacticalRadar(TickFrame& tf, const SDL_FRect& mmBox, SDL_
     // Player chevron (Tungsten-White core + dark outline + Signal-Orange apex).
     if (inCircle(meCx, meCy, 1.0f)) {
         float dirX = 0.0f, dirY = 1.0f;
-        switch (protocol::primaryCardinal(localDir)) {
-            case protocol::Direction::LEFT: dirX = -1.0f; dirY = 0.0f; break;
-            case protocol::Direction::RIGHT: dirX = 1.0f; dirY = 0.0f; break;
-            case protocol::Direction::UP: dirX = 0.0f; dirY = -1.0f; break;
-            case protocol::Direction::DOWN: dirX = 0.0f; dirY = 1.0f; break;
-            default: break;
+        const auto [fdx, fdy] = facingStep(localDir);
+        if (fdx != 0 || fdy != 0) {
+            const float len = std::hypot(static_cast<float>(fdx), static_cast<float>(fdy));
+            dirX = static_cast<float>(fdx) / len;
+            dirY = static_cast<float>(fdy) / len;
         }
         const float perpX = -dirY, perpY = dirX;
         const float tip = 6.0f, back = 4.0f, wing = 4.2f;
@@ -565,14 +586,20 @@ void AppContext::renderTacticalRadar(TickFrame& tf, const SDL_FRect& mmBox, SDL_
     const std::string zoneName = map.name.empty() ? (trf("Map {map}", {{"map", std::to_string(map.id)}})) : map.name;
     constexpr float kLblScale = 0.76f;
     std::string shown = zoneName;
-    const float pillW = std::max(mmBox.w + 18.0f, 96.0f);
     const auto txtW = [&](const std::string& t) { return measureUiText(t) * kLblScale; };
+    // As wide as the name needs, within reason: a cut-off zone name helps nobody.
+    const float pillW = std::clamp(txtW(zoneName) + 18.0f, std::max(mmBox.w + 18.0f, 96.0f), 190.0f);
     while (shown.size() > 3 && txtW(shown) > pillW - 14.0f) i18n::utf8::popBack(shown);
     if (shown.size() < zoneName.size()) {
         while (shown.size() > 3 && txtW(shown + "..") > pillW - 14.0f) i18n::utf8::popBack(shown);
         shown += "..";
     }
-    const SDL_FRect pill{mmBox.x + mmBox.w - pillW, mmBox.y + mmBox.h + 3.0f, pillW, 15.0f};
+    SDL_FRect pill{mmBox.x + mmBox.w - pillW, mmBox.y + mmBox.h + 3.0f, pillW, 15.0f};
+    // Upright phones have the Menu and Chat buttons right under the radar: the name goes below them.
+    const auto& menu = tf.touchLayout.menuBtn;
+    if (touchControlsVisible && menu.w > 0.0f && pill.y < menu.y + menu.h && pill.y + pill.h > menu.y) {
+        pill.y = menu.y + menu.h + 4.0f;
+    }
     render::ui::drawChamferedRect(renderer, pill, 4.0f, 13, 15, 20, 224, 112, 126, 146, 210, true, 255, 94, 26);
     SDL_SetRenderDrawColor(renderer, 226, 232, 240, 255);
     drawScaledDebugText(renderer, pill.x + 8.0f, pill.y + 3.0f, kLblScale, shown);
@@ -602,9 +629,16 @@ void AppContext::renderTacticalQuestTicker(
     if (!objLine.empty()) {
         std::string shownObj = objLine;
         constexpr float kObjScale = 0.76f;
-        while (shownObj.size() > 3 && measureUiText(shownObj) * kObjScale > qcR.w - 16.0f) {
+        // The count at the end ("0/2") is what the player looks for: shorten the words before it, never the count.
+        std::string count;
+        if (const auto sp = shownObj.rfind(' '); sp != std::string::npos && shownObj.find('/', sp) != std::string::npos) {
+            count = shownObj.substr(sp);
+            shownObj.resize(sp);
+        }
+        while (shownObj.size() > 3 && measureUiText(shownObj + count) * kObjScale > qcR.w - 16.0f) {
             i18n::utf8::popBack(shownObj);
         }
+        shownObj += count;
         SDL_SetRenderDrawColor(renderer, allDone ? 163 : 186, allDone ? 230 : 196, allDone ? 53 : 210, 245);
         drawScaledDebugText(renderer, qcR.x + 8.0f, qcR.y + 18.0f, kObjScale, shownObj);
     }

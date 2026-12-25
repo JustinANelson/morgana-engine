@@ -33,6 +33,9 @@ struct TwinStickState {
                std::hypot(lastAimDirX, lastAimDirY) > 0.1f;
     }
 
+    /** An aim this fresh decides the facing; shortly after it ends (a stick let go) walking does again. */
+    bool holdsFacing(std::uint64_t nowMs) const { return hasRecentAim(nowMs, 350ULL); }
+
     static std::uint64_t fireIntervalMs(int cancelTicks, int tickRateHz, bool twinStick) {
         if (!twinStick) return 390ULL;
         const int raw = (cancelTicks > 0) ? (cancelTicks * 1000 / std::max(1, tickRateHz)) : 160;

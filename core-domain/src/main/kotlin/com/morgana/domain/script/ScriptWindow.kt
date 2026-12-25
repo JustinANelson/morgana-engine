@@ -148,7 +148,7 @@ data class ScriptWindow(
         const val MAX_CANVAS_DIM = 4096
         const val MAX_TWEEN_MS = 5000
         const val MAX_PICTURE_PATH = 120
-        val LAYOUTS: Set<String> = setOf("modal", "wide", "fullscreen")
+        val LAYOUTS: Set<String> = setOf("modal", "wide", "compact", "fullscreen")
         val BACKDROPS: Set<String> = setOf("window", "transparent")
         val CANVAS_KINDS: Set<String> = setOf("panel", "rect", "text", "picture", "icon", "sprite", "card", "bar", "drop_zone")
         val EASINGS: Set<String> = setOf("linear", "ease_out", "ease_in_out")

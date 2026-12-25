@@ -34,10 +34,18 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
     auto createPrevRect = [&](int row) -> SDL_FRect { return tf_createPrevRect(tf, row); };
     auto createNextRect = [&](int row) -> SDL_FRect { return tf_createNextRect(tf, row); };
     auto createPreviewRect = [&](float cellW, float cellH) -> SDL_FRect { return tf_createPreviewRect(tf, cellW, cellH); };
+    auto centred = [&](const SDL_FRect& r, const std::string& text) {
+        drawScaledDebugText(renderer, r.x + (r.w - measureUiText(text)) * 0.5f, r.y + (r.h - 10.0f) * 0.5f, 1.0f, text);
+    };
+    const bool tactical = render::ui::skinMode() == render::ui::SkinMode::Tactical;
+    auto rule = [&]() { // the line under a title
+        if (tactical) SDL_SetRenderDrawColor(renderer, 255, 94, 26, 235);
+        else SDL_SetRenderDrawColor(renderer, 212, 174, 96, 210);
+    };
 
         if (screen == ClientScreen::LOGIN) {
             drawPanel(renderer, SDL_FRect{loginX, loginY, loginW, loginH}, 22, 27, 39, 245);
-            SDL_SetRenderDrawColor(renderer, 212, 174, 96, 210);
+            rule();
             SDL_RenderLine(renderer, loginX + 18.0f, loginY + 42.0f, loginX + loginW - 18.0f, loginY + 42.0f);
             SDL_SetRenderDrawColor(renderer, 235, 240, 250, 255);
             drawScaledDebugText(renderer, loginX + 18.0f, loginY + 14.0f, 1.8f, tr("Morgana Realms - Connect"));
@@ -128,7 +136,7 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
 #endif
         } else if (screen == ClientScreen::CHARACTER_SELECT) {
             drawPanel(renderer, SDL_FRect{panelX, panelY, panelW, panelH}, 22, 27, 39, 245);
-            SDL_SetRenderDrawColor(renderer, 212, 174, 96, 210);
+            rule();
             SDL_RenderLine(renderer, panelX + 24.0f, panelY + 46.0f, panelX + panelW - 24.0f, panelY + 46.0f);
             SDL_SetRenderDrawColor(renderer, 235, 240, 250, 255);
             drawScaledDebugText(renderer, panelX + 24.0f, panelY + 18.0f, 2.0f, game.name.empty() ? tr("Character Select") : trf("{game} - Character Select", {{"game", game.name}}));
@@ -153,6 +161,11 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
                     const bool sel = (i == selectedCharIdx && !creatingChar);
                     SDL_FRect rowRect{leftRect.x + 8.0f, leftRect.y + 8.0f + i * 52.0f, leftRect.w - 16.0f, 44.0f};
                     drawPanel(renderer, rowRect, sel ? 48 : 26, sel ? 68 : 32, sel ? 105 : 46, 240);
+                    if (sel && tactical) {
+                        const SDL_FRect mark{rowRect.x + 1.0f, rowRect.y + 8.0f, 3.0f, rowRect.h - 10.0f};
+                        SDL_SetRenderDrawColor(renderer, 255, 94, 26, 255);
+                        SDL_RenderFillRect(renderer, &mark);
+                    }
                     SDL_SetRenderDrawColor(renderer, 240, 245, 255, 255);
                     drawScaledDebugText(renderer, rowRect.x + 12.0f, rowRect.y + 10.0f, 1.0f, c.name);
                     SDL_SetRenderDrawColor(renderer, 175, 195, 225, 255);
@@ -169,19 +182,18 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
             if (!charList.characters.empty() && !creatingChar) {
                 drawPanel(renderer, playBtnRect, 40, 110, 72, 245);
                 SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                drawScaledDebugText(renderer, playBtnRect.x + 18.0f, playBtnRect.y + 17.0f, 1.0f, tr("Play (Enter)"));
+                centred(playBtnRect, touchControlsVisible ? tr("Play") : tr("Play (Enter)"));
 
                 const int idx = std::clamp(selectedCharIdx, 0, static_cast<int>(charList.characters.size()) - 1);
                 const bool confirmingDel = (confirmDeleteCharId == charList.characters[static_cast<std::size_t>(idx)].id);
                 drawPanel(renderer, deleteBtnRect, confirmingDel ? 178 : 96, confirmingDel ? 36 : 34, confirmingDel ? 46 : 42, 245);
                 SDL_SetRenderDrawColor(renderer, 255, 228, 228, 255);
-                drawScaledDebugText(renderer, deleteBtnRect.x + (confirmingDel ? 16.0f : 38.0f), deleteBtnRect.y + 17.0f, 1.0f,
-                                    confirmingDel ? tr("Confirm Del?") : tr("Delete"));
+                centred(deleteBtnRect, confirmingDel ? tr("Confirm Del?") : tr("Delete"));
             }
             if (!creatingChar || !charList.characters.empty()) {
                 drawPanel(renderer, newBtnRect, 45, 64, 96, 245);
                 SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                drawScaledDebugText(renderer, newBtnRect.x + 16.0f, newBtnRect.y + 17.0f, 1.0f, creatingChar ? tr("Cancel") : tr("+ New (N)"));
+                centred(newBtnRect, creatingChar ? tr("Cancel") : (touchControlsVisible ? tr("+ New") : tr("+ New (N)")));
             }
 
             drawPanel(renderer, rightRect, 16, 20, 30, 230);
@@ -255,25 +267,48 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
 
                 drawPanel(renderer, createBtnRect, 48, 120, 80, 245);
                 SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                drawScaledDebugText(renderer, createBtnRect.x + 20.0f, createBtnRect.y + 17.0f, 1.0f, tr("Create Character"));
+                centred(createBtnRect, tr("Create Character"));
                 if (appearanceCatalog.has_value()) {
                     drawPanel(renderer, randomizeBtnRect, 45, 64, 96, 245);
                     SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
-                    drawScaledDebugText(renderer, randomizeBtnRect.x + 34.0f, randomizeBtnRect.y + 17.0f, 1.0f, tr("Randomize"));
+                    centred(randomizeBtnRect, tr("Randomize"));
                 }
-            } else {
-                SDL_SetRenderDrawColor(renderer, 200, 215, 235, 255);
+            } else if (!touchControlsVisible) {
+                SDL_SetRenderDrawColor(renderer, 150, 166, 190, 255);
                 drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 16.0f, 1.0f, tr("Up/Down: Select   Enter: Play"));
                 drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 36.0f, 1.0f, tr("N: Create Character   Esc: Quit"));
             }
 
             // The selected character stands at the bottom of the info panel, under its class blurb: as large as fits
             // (half steps from 1.5x to 3x so pixels stay even).
+            // Where there is no room under the text (a phone held sideways) it stands beside it instead, and the text
+            // keeps to the left of it.
+            const float textTop = touchControlsVisible ? 16.0f : 68.0f;
+            const float previewRoom = rightRect.h - textTop - 104.0f;
+            const float spriteH = static_cast<float>(std::max(16, game.sprites.cellHeight));
+            const bool previewBeside = previewRoom < spriteH * 1.5f;
+            const float besideW = previewBeside ? static_cast<float>(game.sprites.cellWidth) * 1.5f + 12.0f : 0.0f;
             auto selectPreviewRect = [&](float cellW, float cellH) {
-                const float room = rightRect.h - 172.0f;
-                const float scale = std::clamp(std::floor(room / cellH * 2.0f) * 0.5f, 1.5f, 3.0f);
+                if (previewBeside) {
+                    const float scale = 1.5f;
+                    return SDL_FRect{rightRect.x + rightRect.w - cellW * scale - 10.0f, rightRect.y + rightRect.h - cellH * scale - 14.0f, cellW * scale, cellH * scale};
+                }
+                const float scale = std::clamp(std::floor(previewRoom / cellH * 2.0f) * 0.5f, 1.5f, 3.0f);
                 const float w = cellW * scale, h = cellH * scale;
                 return SDL_FRect{rightRect.x + (rightRect.w - w) * 0.5f, rightRect.y + rightRect.h - h - 10.0f, w, h};
+            };
+            auto stage = [&](const SDL_FRect& body) { // the lit pad the character stands on
+                if (!tactical || creatingChar) return;
+                const float cx = body.x + body.w * 0.5f, cy = body.y + body.h - 5.0f;
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                for (int ring = 0; ring < 3; ++ring) {
+                    const float rx = body.w * (0.40f + 0.10f * static_cast<float>(ring)), ry = rx * 0.30f;
+                    SDL_SetRenderDrawColor(renderer, ring == 1 ? 255 : 120, ring == 1 ? 94 : 134, ring == 1 ? 26 : 154, ring == 1 ? 210 : 90);
+                    for (int i = 0; i < 40; ++i) {
+                        const float a0 = static_cast<float>(i) * 0.1570796f, a1 = static_cast<float>(i + 1) * 0.1570796f;
+                        SDL_RenderLine(renderer, cx + std::cos(a0) * rx, cy + std::sin(a0) * ry, cx + std::cos(a1) * rx, cy + std::sin(a1) * ry);
+                    }
+                }
             };
             const std::vector<protocol::PaperdollLayer>* previewLayers = &localBaseLayers;
             int previewSpriteFallback = 0;
@@ -283,9 +318,9 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
                 const int sIdx = std::clamp(selectedCharIdx, 0, static_cast<int>(charList.characters.size()) - 1);
                 const auto& selSlot = charList.characters[static_cast<std::size_t>(sIdx)];
                 SDL_SetRenderDrawColor(renderer, 235, 240, 255, 255);
-                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 68.0f, 1.0f, selSlot.name);
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + textTop, 1.0f, selSlot.name);
                 SDL_SetRenderDrawColor(renderer, 175, 195, 225, 255);
-                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 88.0f, 1.0f, trf("Lv.{selSlot} {className}", {{"selSlot", std::to_string(selSlot.level)}, {"className", selSlot.className}}));
+                drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + textTop + 20.0f, 1.0f, trf("Lv.{selSlot} {className}", {{"selSlot", std::to_string(selSlot.level)}, {"className", selSlot.className}}));
                 if (auto cit = cachedCharLayers.find(selSlot.id); cit != cachedCharLayers.end() && !cit->second.empty()) {
                     previewLayers = &cit->second;
                     previewBodySprite = selSlot.spriteId;
@@ -298,12 +333,13 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
                 for (const auto& cs : charList.classes) {
                     if (cs.id != selSlot.classId || cs.description.empty()) continue;
                     SDL_SetRenderDrawColor(renderer, 150, 170, 200, 255);
-                    const float wrapW = rightRect.w - 32.0f;
+                    const float wrapW = std::max(90.0f, rightRect.w - 32.0f - besideW);
+                    const int maxLines = previewBeside ? std::max(3, static_cast<int>((rightRect.h - textTop - 52.0f) / 16.0f)) : 3;
                     std::istringstream words(cs.description);
                     std::string word, line;
-                    float ly = rightRect.y + 110.0f;
+                    float ly = rightRect.y + textTop + 42.0f;
                     int lines = 0;
-                    while (words >> word && lines < 3) {
+                    while (lines < maxLines && words >> word) {
                         if (!line.empty() && measureUiText(line + " " + word) > wrapW) {
                             drawScaledDebugText(renderer, rightRect.x + 16.0f, ly, 1.0f, line);
                             ly += 16.0f;
@@ -312,7 +348,7 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
                         }
                         line += (line.empty() ? "" : " ") + word;
                     }
-                    if (!line.empty() && lines < 3) drawScaledDebugText(renderer, rightRect.x + 16.0f, ly, 1.0f, line);
+                    if (!line.empty() && lines < maxLines) drawScaledDebugText(renderer, rightRect.x + 16.0f, ly, 1.0f, line);
                     break;
                 }
             } else if (creatingChar && localBaseLayers.empty() && !charList.classes.empty()) {
@@ -340,6 +376,7 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
                     const float pw = static_cast<float>(game.sprites.cellWidth) * 2.0f;
                     const float ph = static_cast<float>(game.sprites.cellHeight) * 2.0f;
                     SDL_FRect dst = creatingChar ? createPreviewRect(pw * 0.5f, ph * 0.5f) : selectPreviewRect(pw * 0.5f, ph * 0.5f);
+                    stage(dst);
                     SDL_RenderTexture(renderer, previewTex, nullptr, &dst);
                 }
             } else if (!previewLayers->empty()) {
@@ -365,6 +402,7 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
                     const float pw = static_cast<float>(game.sprites.cellWidth) * 2.0f;
                     const float ph = static_cast<float>(game.sprites.cellHeight) * 2.0f;
                     SDL_FRect dst = creatingChar ? createPreviewRect(pw * 0.5f, ph * 0.5f) : selectPreviewRect(pw * 0.5f, ph * 0.5f);
+                    stage(dst);
                     SDL_RenderTexture(renderer, previewTex, nullptr, &dst);
                 }
             }
