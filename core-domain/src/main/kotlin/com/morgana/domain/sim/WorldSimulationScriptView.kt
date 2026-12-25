@@ -289,7 +289,7 @@ internal fun WorldSimulation.buildScriptWorldView(): ScriptWorldView = object : 
     override fun findPathEx(
         mapId: Int, fromX: Int, fromY: Int, toX: Int, toY: Int,
         maxNodes: Int, diagonal: Boolean, ignoreEntities: Boolean, ignoreObjects: Boolean, stopDistance: Int,
-        maxClimb: Int, maxDrop: Int
+        maxClimb: Int, maxDrop: Int, useTerrainCost: Boolean, terrainCosts: Map<String, Int>
     ): List<com.morgana.domain.spatial.TileCoord>? {
         val res = this@buildScriptWorldView.findTilePath(
             mapId,
@@ -301,7 +301,9 @@ internal fun WorldSimulation.buildScriptWorldView(): ScriptWorldView = object : 
             ignoreEntities = ignoreEntities,
             ignoreObjects = ignoreObjects,
             maxClimb = maxClimb,
-            maxDrop = maxDrop
+            maxDrop = maxDrop,
+            useTerrainCost = useTerrainCost,
+            terrainCosts = terrainCosts
         )
         return if (res.reachedGoal && res.path.isNotEmpty()) res.path.drop(1) else null
     }
@@ -309,11 +311,11 @@ internal fun WorldSimulation.buildScriptWorldView(): ScriptWorldView = object : 
     override fun reachableTiles(
         mapId: Int, fromX: Int, fromY: Int, maxSteps: Int,
         allowDiagonal: Boolean, ignoreEntities: Boolean, ignoreObjects: Boolean,
-        maxClimb: Int, maxDrop: Int
+        maxClimb: Int, maxDrop: Int, useTerrainCost: Boolean, terrainCosts: Map<String, Int>
     ): Map<com.morgana.domain.spatial.TileCoord, Int> =
         this@buildScriptWorldView.reachableTilesFor(
             mapId, com.morgana.domain.spatial.TileCoord(fromX, fromY), maxSteps,
-            allowDiagonal, ignoreEntities, ignoreObjects, maxClimb, maxDrop
+            allowDiagonal, ignoreEntities, ignoreObjects, maxClimb, maxDrop, useTerrainCost, terrainCosts
         )
 
     override fun flowStep(

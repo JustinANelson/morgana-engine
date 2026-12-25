@@ -71,6 +71,19 @@ internal fun WorldSimulation.canTraverseForPath(
     return true
 }
 
+private fun WorldSimulation.tileCostFn(
+    map: MapDefinition,
+    useTerrainCost: Boolean,
+    terrainCosts: Map<String, Int>
+): (TileCoord) -> Int {
+    if (!useTerrainCost && terrainCosts.isEmpty()) return { 1 }
+    val catalog = com.morgana.domain.map.TilesetCatalog(tilesets.values)
+    return { coord ->
+        val cell = map.getCell(coord)
+        if (cell == null) 1 else catalog.moveCost(cell, terrainCosts)
+    }
+}
+
 internal fun WorldSimulation.findTilePath(
     mapId: Int,
     from: TileCoord,
@@ -81,7 +94,9 @@ internal fun WorldSimulation.findTilePath(
     ignoreEntities: Boolean = false,
     ignoreObjects: Boolean = false,
     maxClimb: Int = 8,
-    maxDrop: Int = 8
+    maxDrop: Int = 8,
+    useTerrainCost: Boolean = false,
+    terrainCosts: Map<String, Int> = emptyMap()
 ): PathResult {
     val map = maps[mapId] ?: return PathResult(emptyList(), reachedGoal = false, expandedNodes = 0)
     return GridPathfinder.findPath(
@@ -103,6 +118,7 @@ internal fun WorldSimulation.findTilePath(
                 maxDrop = maxDrop
             )
         },
+        tileCost = tileCostFn(map, useTerrainCost, terrainCosts),
         projection = map.projection
     )
 }
@@ -115,7 +131,9 @@ internal fun WorldSimulation.reachableTilesFor(
     ignoreEntities: Boolean = false,
     ignoreObjects: Boolean = false,
     maxClimb: Int = 8,
-    maxDrop: Int = 8
+    maxDrop: Int = 8,
+    useTerrainCost: Boolean = false,
+    terrainCosts: Map<String, Int> = emptyMap()
 ): Map<TileCoord, Int> {
     val map = maps[mapId] ?: return emptyMap()
     return GridPathfinder.reachableTiles(
@@ -134,7 +152,8 @@ internal fun WorldSimulation.reachableTilesFor(
                 maxClimb = maxClimb,
                 maxDrop = maxDrop
             )
-        }
+        },
+        tileCost = tileCostFn(map, useTerrainCost, terrainCosts)
     )
 }
 

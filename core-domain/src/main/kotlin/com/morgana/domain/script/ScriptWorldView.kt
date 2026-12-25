@@ -214,17 +214,21 @@ interface ScriptWorldView {
         ignoreObjects: Boolean = false,
         stopDistance: Int = 0,
         maxClimb: Int = 8,
-        maxDrop: Int = 8
+        maxDrop: Int = 8,
+        useTerrainCost: Boolean = false,
+        terrainCosts: Map<String, Int> = emptyMap()
     ): List<com.morgana.domain.spatial.TileCoord>? = findPath(mapId, fromX, fromY, toX, toY, maxNodes)
 
-    /** Returns every reachable tile and its movement cost within [maxSteps] (supports hex and elevation). Lua: `world.reachable_tiles`. */
+    /** Returns every reachable tile and its movement cost within [maxSteps] (supports hex, elevation, and terrain costs). Lua: `world.reachable_tiles`. */
     fun reachableTiles(
         mapId: Int, fromX: Int, fromY: Int, maxSteps: Int,
         allowDiagonal: Boolean = false,
         ignoreEntities: Boolean = false,
         ignoreObjects: Boolean = false,
         maxClimb: Int = 8,
-        maxDrop: Int = 8
+        maxDrop: Int = 8,
+        useTerrainCost: Boolean = false,
+        terrainCosts: Map<String, Int> = emptyMap()
     ): Map<com.morgana.domain.spatial.TileCoord, Int> = emptyMap()
 
     /**

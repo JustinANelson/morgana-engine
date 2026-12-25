@@ -7,6 +7,22 @@ import net.blueva.luak.LuaValue
 import net.blueva.luak.lib.OneArgFunction
 import net.blueva.luak.lib.ThreeArgFunction
 
+internal fun parseTerrainCosts(opts: LuaValue?): Map<String, Int> {
+    val tbl = opts?.takeIf { it.istable() }?.get("terrain_costs")?.takeIf { it.istable() } ?: return emptyMap()
+    val out = LinkedHashMap<String, Int>()
+    var k: LuaValue = LuaValue.NIL
+    while (true) {
+        val n = tbl.next(k) ?: break
+        k = n.arg1() ?: break
+        if (k.isnil()) break
+        val v = n.arg(2)
+        if (k.isstring() && v != null && v.isnumber()) {
+            out[k.tojstring()] = v.toint().coerceIn(1, 16)
+        }
+    }
+    return out
+}
+
 /**
  * Registers deterministic kinematic physics bindings (`world.physics_impulse`, `world.physics_state`).
  */
@@ -55,7 +71,9 @@ internal fun registerPhysicsWorldBindings(
                 ignoreEntities = optBool("ignore_entities"),
                 ignoreObjects = optBool("ignore_objects"),
                 maxClimb = optInt("max_climb", 8),
-                maxDrop = optInt("max_drop", 8)
+                maxDrop = optInt("max_drop", 8),
+                useTerrainCost = optBool("use_terrain_cost"),
+                terrainCosts = parseTerrainCosts(opts)
             )
             val out = LuaTable()
             var idx = 1

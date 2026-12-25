@@ -351,7 +351,8 @@ internal fun ContentValidator.Collector.tileset(t: com.morgana.domain.map.Tilese
         p.animationFrames?.let { if (it !in 1..com.morgana.domain.map.TileAnimation.MAX_FRAMES) error(col, t.id, "$at/animationFrames", "out_of_range", "animationFrames must be 1..${com.morgana.domain.map.TileAnimation.MAX_FRAMES} (got $it)") }
         p.animationSpeedMs?.let { if (it !in com.morgana.domain.map.TileAnimation.MIN_SPEED_MS..com.morgana.domain.map.TileAnimation.MAX_SPEED_MS) error(col, t.id, "$at/animationSpeedMs", "out_of_range", "animationSpeedMs must be ${com.morgana.domain.map.TileAnimation.MIN_SPEED_MS}..${com.morgana.domain.map.TileAnimation.MAX_SPEED_MS} (got $it)") }
         p.animationFrameStep?.let { if (it !in 1..com.morgana.domain.map.TileAnimation.MAX_FRAME_STEP) error(col, t.id, "$at/animationFrameStep", "out_of_range", "animationFrameStep must be 1..${com.morgana.domain.map.TileAnimation.MAX_FRAME_STEP} (got $it)") }
-        if (p.blocks == null && p.material == null && p.flat == null && p.animationFrames == null && p.animationSpeedMs == null && p.animationFrameStep == null && p.tags.isEmpty()) {
+        p.moveCost?.let { if (it !in 1..16) error(col, t.id, "$at/moveCost", "out_of_range", "moveCost must be 1..16 (got $it)") }
+        if (p.blocks == null && p.material == null && p.flat == null && p.animationFrames == null && p.animationSpeedMs == null && p.animationFrameStep == null && p.tags.isEmpty() && p.moveCost == null) {
             warn(col, t.id, at, "empty_entry", "This entry sets no property")
         }
     }

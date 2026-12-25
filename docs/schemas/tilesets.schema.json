@@ -117,6 +117,16 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "moveCost": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [

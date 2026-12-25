@@ -350,7 +350,7 @@ class LuakSandboxTest {
             override fun findPathEx(
                 mapId: Int, fromX: Int, fromY: Int, toX: Int, toY: Int,
                 maxNodes: Int, diagonal: Boolean, ignoreEntities: Boolean, ignoreObjects: Boolean, stopDistance: Int,
-                maxClimb: Int, maxDrop: Int
+                maxClimb: Int, maxDrop: Int, useTerrainCost: Boolean, terrainCosts: Map<String, Int>
             ): List<com.morgana.domain.spatial.TileCoord>? =
                 listOf(com.morgana.domain.spatial.TileCoord(fromX + 1, fromY), com.morgana.domain.spatial.TileCoord(toX, toY))
 

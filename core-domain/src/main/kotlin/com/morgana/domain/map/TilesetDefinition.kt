@@ -79,8 +79,16 @@ data class TileProperties(
     val animationSpeedMs: Int? = null,
     val animationFrameStep: Int? = null,
     /** Free labels for scripts and tools (`door`, `tree`, `farmable`, ...). */
-    val tags: List<String> = emptyList()
-)
+    val tags: List<String> = emptyList(),
+    /** Optional pathfinding movement cost (`1..16`; `null` leaves it unset / default `1`). */
+    val moveCost: Int? = null
+) {
+    /** Leaves [moveCost] out while it is null so content fingerprints from before it existed do not change. */
+    override fun toString(): String =
+        "TileProperties(x=$x, y=$y, width=$width, height=$height, blocks=$blocks, material=$material, flat=$flat, " +
+            "animationFrames=$animationFrames, animationSpeedMs=$animationSpeedMs, animationFrameStep=$animationFrameStep, tags=$tags" +
+            (if (moveCost == null) "" else ", moveCost=$moveCost") + ")"
+}
 
 /** The merged properties of one tile. */
 data class ResolvedTileProperties(
@@ -91,7 +99,8 @@ data class ResolvedTileProperties(
     val animationFrames: Int = 1,
     val animationSpeedMs: Int = 250,
     val animationFrameStep: Int = 1,
-    val tags: Set<String> = emptySet()
+    val tags: Set<String> = emptySet(),
+    val moveCost: Int = 1
 ) {
     fun merge(t: TileProperties) = ResolvedTileProperties(
         blocks = t.blocks ?: blocks,
@@ -100,7 +109,8 @@ data class ResolvedTileProperties(
         animationFrames = t.animationFrames ?: animationFrames,
         animationSpeedMs = t.animationSpeedMs ?: animationSpeedMs,
         animationFrameStep = t.animationFrameStep ?: animationFrameStep,
-        tags = tags + t.tags
+        tags = tags + t.tags,
+        moveCost = t.moveCost ?: moveCost
     )
 
     /** [placement] with this tile's default animation, unless the placement already animates. */
@@ -131,6 +141,33 @@ class TilesetCatalog(definitions: Collection<TilesetDefinition>) {
 
     /** True when any tile of [cell] is marked as blocking. */
     fun blocks(cell: MapCell): Boolean = cell.layers.values.any { propertiesOf(it)?.blocks == true }
+
+    /**
+     * Resolves the movement cost (`1..16`) for stepping onto [cell]. Uses the highest layer `moveCost` (default `1`);
+     * when [tagOverrides] matches any tag on any resolved layer of [cell], returns the highest matching override.
+     */
+    fun moveCost(cell: MapCell, tagOverrides: Map<String, Int> = emptyMap()): Int {
+        if (byId.isEmpty()) return 1
+        var base = 1
+        var hasOverride = false
+        var overrideMax = 1
+        for (placement in cell.layers.values) {
+            val props = propertiesOf(placement) ?: continue
+            val c = props.moveCost.coerceIn(1, 16)
+            if (c > base) base = c
+            if (tagOverrides.isNotEmpty()) {
+                for (tag in props.tags) {
+                    val ov = tagOverrides[tag] ?: continue
+                    val clamped = ov.coerceIn(1, 16)
+                    if (!hasOverride || clamped > overrideMax) {
+                        overrideMax = clamped
+                        hasOverride = true
+                    }
+                }
+            }
+        }
+        return if (hasOverride) overrideMax else base
+    }
 
     /**
      * [map] with every cell whose tiles block and whose attribute is still `none` set to blocked. Used for maps drawn

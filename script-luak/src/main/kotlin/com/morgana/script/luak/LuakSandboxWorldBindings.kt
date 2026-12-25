@@ -499,7 +499,9 @@ internal fun LuakSandbox.bindTiles(world: LuaTable, worldView: ScriptWorldView, 
                     ignoreObjects = optBool("ignore_objects"),
                     stopDistance = optInt("stop_distance", 0),
                     maxClimb = optInt("max_climb", 8),
-                    maxDrop = optInt("max_drop", 8)
+                    maxDrop = optInt("max_drop", 8),
+                    useTerrainCost = optBool("use_terrain_cost"),
+                    terrainCosts = parseTerrainCosts(opts)
                 )
             } else {
                 val maxNodes = args.optint(6, com.morgana.domain.script.ScriptTileQueries.DEFAULT_PATH_NODES)
@@ -536,7 +538,9 @@ internal fun LuakSandbox.bindTiles(world: LuaTable, worldView: ScriptWorldView, 
                     ignoreObjects = optBool("ignore_objects"),
                     stopDistance = optInt("stop_distance", 0),
                     maxClimb = optInt("max_climb", 8),
-                    maxDrop = optInt("max_drop", 8)
+                    maxDrop = optInt("max_drop", 8),
+                    useTerrainCost = optBool("use_terrain_cost"),
+                    terrainCosts = parseTerrainCosts(opts)
                 )
             } else {
                 val maxNodes = args.optint(6, com.morgana.domain.spatial.GridPathfinder.DEFAULT_MAX_NODES)
