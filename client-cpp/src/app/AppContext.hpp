@@ -758,6 +758,14 @@ struct AppContext {
     void tickRenderWorld(TickFrame& tf);
     void renderTwinStickReticle(TickFrame& tf);
     void renderTwinStickStatusHud(TickFrame& tf);
+    void renderTacticalRadar(TickFrame& tf, const SDL_FRect& mmBox, SDL_Texture* activeMm);
+    void renderTacticalQuestTicker(
+        TickFrame& tf,
+        const SDL_FRect& qcR,
+        const std::string& title,
+        const std::string& objLine,
+        bool allDone
+    );
     void tickRenderHud(TickFrame& tf);
     void tickRenderChatCustom(TickFrame& tf);
     void tickRenderInvChar(TickFrame& tf);

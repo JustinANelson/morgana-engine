@@ -140,10 +140,10 @@ void MapRenderer::drawStandingCards(
                     float ftw = 1.0f, fth = 1.0f;
                     if (fTex) SDL_GetTextureSize(fTex, &ftw, &fth);
                     SDL_Vertex sv[4]{};
-                    sv[0].position = {std::round(bx0), std::round(by0 - topH * sc0)};
-                    sv[1].position = {std::round(bx1), std::round(by1 - topH * sc1)};
-                    sv[2].position = {std::round(bx1), std::round(by1 - botH * sc1)};
-                    sv[3].position = {std::round(bx0), std::round(by0 - botH * sc0)};
+                    sv[0].position = {bx0, by0 - topH * sc0};
+                    sv[1].position = {bx1, by1 - topH * sc1};
+                    sv[2].position = {bx1, by1 - botH * sc1};
+                    sv[3].position = {bx0, by0 - botH * sc0};
                     const SDL_FColor fCol = fTex
                         ? SDL_FColor{s.sr, s.sg, s.sb, a}
                         : SDL_FColor{0.16f * s.sr, 0.13f * s.sg, 0.12f * s.sb, a};
@@ -208,8 +208,8 @@ void MapRenderer::drawStandingCards(
             const float lu[4] = {lidSrc.x, lidSrc.x + lidSrc.w, lidSrc.x + lidSrc.w, lidSrc.x};
             const float lw[4] = {lidSrc.y, lidSrc.y, lidSrc.y + lidSrc.h, lidSrc.y + lidSrc.h};
             for (int k = 0; k < 4; ++k) {
-                lv[k].position.x = std::round(rpx[k]);
-                lv[k].position.y = std::round(rpy[k]);
+                lv[k].position.x = rpx[k];
+                lv[k].position.y = rpy[k];
                 lv[k].color = lidTex
                     ? SDL_FColor{1.0f, 1.0f, 1.0f, a}
                     : SDL_FColor{0.21f, 0.17f, 0.15f, a};

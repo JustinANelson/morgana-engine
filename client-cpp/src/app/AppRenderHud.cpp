@@ -203,7 +203,7 @@ void AppContext::tickRenderHud(TickFrame& tf) {
                 }
             }
             } // phoneStrip else
-            if (phoneStrip && online && worldState.party.has_value() && !isTermSkin) {
+            if (phoneStrip && online && worldState.party.has_value() && !isTermSkin && render::ui::skinMode() != render::ui::SkinMode::Tactical) {
                 // The party rows sit under the strip on phones; what follows (momentum, status pills) goes below them.
                 int others = 0;
                 for (const auto& cid : worldState.party->memberCharacterIds) {

@@ -264,7 +264,7 @@ new game never inherits another game's commands, words or screens.
 | Field | Default | Meaning |
 |---|---|---|
 | `combat`, `spells`, `hotbar`, `minimap`, `chat`, `party` | `true` | `false` removes that part: attack and skill buttons, the Skills window, quick slots, minimap, chat, the Social window |
-| `skin` | `classic` | Look of the panels |
+| `skin` | `classic` | Look of the panels: `classic`, `terminal`, `cozy`, or `tactical` |
 | `camera`, `cameraYawDeg`, `cameraLock` | `flat`, `0`, `false` | Starting camera; locked, the player cannot tilt or turn it by any control |
 | `zoom` | `auto` | Starting zoom: `auto`, `fit`, `half`, `1x`, `2x`, `3x` |
 | `fightOn`, `fightRangeTiles` | `wilds`, `8` | Where combat controls show: `wilds` (maps that are not a safe zone), `near_enemies` (also within the range of a monster), `everywhere`, `never`. It only shows or hides controls; the map's `moral` still sets the rules |

@@ -53,7 +53,7 @@ data class UiProfile(
      * 0 (default): every name in view.
      */
     val nameRangeTiles: Int = 0,
-    /** HUD panel/bar theme: `classic` (antique bronze/gold), `terminal` (translucent navy with cyan/amber lines), or `cozy` (warm sunlit wood and parchment). */
+    /** HUD panel/bar theme: `classic` (antique bronze/gold), `terminal` (translucent navy with cyan/amber lines), `cozy` (warm sunlit wood and parchment), or `tactical` (matte carbon-obsidian with chamfered corners and signal-orange rails). */
     val skin: String = UiSkinStyle.CLASSIC,
     /** How close the camera starts until the player picks another zoom ([UiZoom]). */
     val zoom: String = UiZoom.AUTO,
@@ -133,7 +133,8 @@ object UiSkinStyle {
     const val CLASSIC = "classic"
     const val TERMINAL = "terminal"
     const val COZY = "cozy"
-    val ALL = listOf(CLASSIC, TERMINAL, COZY)
+    const val TACTICAL = "tactical"
+    val ALL = listOf(CLASSIC, TERMINAL, COZY, TACTICAL)
 }
 
 /** The values of [UiProfile.mapTransition]. */

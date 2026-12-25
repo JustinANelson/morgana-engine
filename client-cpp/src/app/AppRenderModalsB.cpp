@@ -56,7 +56,8 @@ void AppContext::tickRenderModalsB(TickFrame& tf) {
                         SDL_RenderTexture(renderer, spTex, &src, &dst);
                     }
                 };
-                if (isTermSkin) {
+                if (isTermSkin || render::ui::skinMode() == render::ui::SkinMode::Tactical) {
+                    const bool isTacParty = (render::ui::skinMode() == render::ui::SkinMode::Tactical);
                     // Terminal skin: horizontal party cards beside the Player unit frame (or stacked left on portrait phones).
                     const bool portraitParty = phoneStrip && portraitTouchLayout(sw, sh);
                     const float cardW = portraitParty ? 168.0f : (phoneStrip ? 148.0f : 164.0f);
@@ -86,11 +87,12 @@ void AppContext::tickRenderModalsB(TickFrame& tf) {
                         std::string mName = (row.leader ? "* " : "") + row.name;
                         while (mName.size() > 3 && measureUiText(mName) > innerW) i18n::utf8::popBack(mName);
                         if (!row.here) SDL_SetRenderDrawColor(renderer, 150, 160, 180, 255);
+                        else if (isTacParty) SDL_SetRenderDrawColor(renderer, 241, 245, 249, 255);
                         else SDL_SetRenderDrawColor(renderer, 103, 232, 249, 255);
                         drawScaledDebugText(renderer, textX, cardR.y + 6.0f, 1.0f, mName);
                         const float ratio = row.maxHp > 0 ? std::clamp(static_cast<float>(row.hp) / static_cast<float>(row.maxHp), 0.0f, 1.0f) : 1.0f;
                         const SDL_FRect barR{textX, cardR.y + (portraitParty ? 21.0f : 22.0f), innerW, 11.0f};
-                        render::ui::drawStyledBar(renderer, barR, row.here ? ratio : 0.0f, 0.0f, 64, 212, 126, 235);
+                        render::ui::drawStyledBar(renderer, barR, row.here ? ratio : 0.0f, 0.0f, isTacParty ? 132 : 64, isTacParty ? 204 : 212, isTacParty ? 22 : 126, 235);
                         if (row.maxHp > 0 && row.here) {
                             const std::string hpTxt = std::to_string(row.hp) + "/" + std::to_string(row.maxHp);
                             SDL_SetRenderDrawColor(renderer, 236, 248, 255, 255);

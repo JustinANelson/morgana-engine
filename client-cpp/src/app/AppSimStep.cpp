@@ -647,7 +647,7 @@ void AppContext::tickSimStep(TickFrame& tf) {
         dpiScaleX = (sw > 0) ? (static_cast<float>(pw) / static_cast<float>(sw)) : 1.0f;
         dpiScaleY = (sh > 0) ? (static_cast<float>(ph) / static_cast<float>(sh)) : 1.0f;
         SDL_SetRenderScale(renderer, dpiScaleX, dpiScaleY);
-        if (screen == ClientScreen::IN_WORLD && !onCombatMap() && map.moral == "SAFE_ZONE") {
+        if (screen == ClientScreen::IN_WORLD && !onCombatMap() && map.moral == "SAFE_ZONE" && !map.indoors) {
             SDL_SetRenderDrawColor(renderer, 58, 96, 46, 255);
         } else {
             SDL_SetRenderDrawColor(renderer, 16, 20, 28, 255);

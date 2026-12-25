@@ -300,6 +300,7 @@ SDL_Texture* AppContext::ensureMinimapFor(const world::MapDefinition& m) {
         return it->second;
     }
     const bool terminalMm = render::ui::skinMode() == render::ui::SkinMode::Terminal;
+    const bool tacticalMm = render::ui::skinMode() == render::ui::SkinMode::Tactical;
     render::RgbaBuffer buf(m.width, m.height);
     auto isWalkableAt = [&](int x, int y) {
         const auto* c = m.cellAt(x, y);
@@ -315,14 +316,14 @@ SDL_Texture* AppContext::ensureMinimapFor(const world::MapDefinition& m) {
     for (int y = 0; y < m.height; ++y) {
         for (int x = 0; x < m.width; ++x) {
             const auto* cell = m.cellAt(x, y);
-            std::uint32_t col = terminalMm ? 0x050C17FFu : 0x101624FFu;
+            std::uint32_t col = tacticalMm ? 0x0C0E13FFu : (terminalMm ? 0x050C17FFu : 0x101624FFu);
             if (cell) {
                 const auto& gTile = cell->layers[static_cast<int>(world::MapLayer::GROUND)];
                 const bool isWater = gTile.has_value() && gTile->animationFrames > 1;
                 if (isWater) {
-                    col = terminalMm ? 0x1D658AFFu : 0x265A7AFFu;
+                    col = tacticalMm ? 0x3A506BFFu : (terminalMm ? 0x1D658AFFu : 0x265A7AFFu);
                 } else if (cell->blocked) {
-                    if (terminalMm) {
+                    if (terminalMm || tacticalMm) {
                         const int adjStruct =
                             (isBlockedStructureAt(x - 1, y) ? 1 : 0) +
                             (isBlockedStructureAt(x + 1, y) ? 1 : 0) +
@@ -331,12 +332,16 @@ SDL_Texture* AppContext::ensureMinimapFor(const world::MapDefinition& m) {
                         const bool border = adjStruct >= 2 && (
                             isWalkableAt(x - 1, y) || isWalkableAt(x + 1, y) ||
                             isWalkableAt(x, y - 1) || isWalkableAt(x, y + 1));
-                        col = border ? 0x38BDF8C8u : 0x08111EFFu;
+                        if (tacticalMm) {
+                            col = border ? 0xE87A3EE0u : 0x11141BFFu;
+                        } else {
+                            col = border ? 0x38BDF8C8u : 0x08111EFFu;
+                        }
                     } else {
                         col = 0x3A4254FFu;
                     }
                 } else if (gTile.has_value()) {
-                    col = terminalMm ? 0x1F4668FFu : 0x3E6B48FFu;
+                    col = tacticalMm ? 0x252B36FFu : (terminalMm ? 0x1F4668FFu : 0x3E6B48FFu);
                 }
             }
             buf.pixels[static_cast<std::size_t>(y * m.width + x)] = col;

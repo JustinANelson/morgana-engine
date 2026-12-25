@@ -466,9 +466,11 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             }
 
             {
-                const auto desiredSkin = game.uiSkin == "terminal"
-                    ? render::ui::SkinMode::Terminal
-                    : (game.uiSkin == "cozy" ? render::ui::SkinMode::Cozy : render::ui::SkinMode::Classic);
+                const auto desiredSkin = game.uiSkin == "tactical"
+                    ? render::ui::SkinMode::Tactical
+                    : (game.uiSkin == "terminal"
+                        ? render::ui::SkinMode::Terminal
+                        : (game.uiSkin == "cozy" ? render::ui::SkinMode::Cozy : render::ui::SkinMode::Classic));
                 if (render::ui::skinMode() != desiredSkin) {
                     render::ui::setSkinMode(desiredSkin);
                     clearMinimap();

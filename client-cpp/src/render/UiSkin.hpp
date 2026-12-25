@@ -4,7 +4,7 @@
 
 namespace morgana::render::ui {
 
-enum class SkinMode { Classic, Terminal, Cozy };
+enum class SkinMode { Classic, Terminal, Cozy, Tactical };
 void setSkinMode(SkinMode mode);
 SkinMode skinMode();
 
@@ -55,6 +55,25 @@ void drawToastPill(
     Uint8 accentG,
     Uint8 accentB,
     float alpha
+);
+
+/** A chamfered carbon-obsidian tactical box (top-left & bottom-right 45-degree cuts) with optional signal-orange left rail. */
+void drawChamferedRect(
+    SDL_Renderer* renderer,
+    const SDL_FRect& r,
+    float cut,
+    Uint8 bgR,
+    Uint8 bgG,
+    Uint8 bgB,
+    Uint8 bgA,
+    Uint8 borderR,
+    Uint8 borderG,
+    Uint8 borderB,
+    Uint8 borderA,
+    bool accentRail = false,
+    Uint8 railR = 255,
+    Uint8 railG = 94,
+    Uint8 railB = 26
 );
 
 /** A filled disc (a round button's face) with a lighter top half, like the touch buttons. */

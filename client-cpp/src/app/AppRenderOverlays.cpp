@@ -18,11 +18,17 @@ void AppContext::tickRenderOverlays(TickFrame& tf) {
 #ifndef __EMSCRIPTEN__
             if (touchControlsVisible && !anyTouchModalOpen) {
                 const bool isTerm = (render::ui::skinMode() == render::ui::SkinMode::Terminal);
+                const bool isTactical = (render::ui::skinMode() == render::ui::SkinMode::Tactical);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 
                 // Virtual analog joystick (appears where the left thumb touches)
                 if (touchState.joyActive) {
-                    if (isTerm) {
+                    if (isTactical) {
+                        render::ui::drawDisc(renderer, touchState.joyOriginX, touchState.joyOriginY, ui::TouchLayout::kJoyBaseRadius, 13, 15, 20, 145);
+                        render::ui::drawRing(renderer, touchState.joyOriginX, touchState.joyOriginY, ui::TouchLayout::kJoyBaseRadius, 2.0f, 148, 163, 184, 190);
+                        render::ui::drawDisc(renderer, touchState.joyOriginX + touchState.knobOffsetX, touchState.joyOriginY + touchState.knobOffsetY, ui::TouchLayout::kJoyKnobRadius, 255, 94, 26, 200);
+                        render::ui::drawRing(renderer, touchState.joyOriginX + touchState.knobOffsetX, touchState.joyOriginY + touchState.knobOffsetY, ui::TouchLayout::kJoyKnobRadius, 2.0f, 248, 250, 252, 235);
+                    } else if (isTerm) {
                         render::ui::drawDisc(renderer, touchState.joyOriginX, touchState.joyOriginY, ui::TouchLayout::kJoyBaseRadius, 8, 22, 42, 125);
                         render::ui::drawRing(renderer, touchState.joyOriginX, touchState.joyOriginY, ui::TouchLayout::kJoyBaseRadius, 2.0f, 56, 232, 255, 170);
                         render::ui::drawDisc(renderer, touchState.joyOriginX + touchState.knobOffsetX, touchState.joyOriginY + touchState.knobOffsetY, ui::TouchLayout::kJoyKnobRadius, 56, 232, 255, 185);

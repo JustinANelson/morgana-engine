@@ -249,7 +249,8 @@ inline void drawPanel(SDL_Renderer* renderer, const SDL_FRect& r, Uint8 bgR, Uin
 
 inline void drawWindowPanel(SDL_Renderer* renderer, const SDL_FRect& r, Uint8 bgA = 248) {
     drawPanel(renderer, r, 12, 16, 26, bgA);
-    if (r.w >= 24.0f && render::ui::skinMode() != render::ui::SkinMode::Terminal) {
+    const auto sm = render::ui::skinMode();
+    if (r.w >= 24.0f && sm != render::ui::SkinMode::Terminal && sm != render::ui::SkinMode::Tactical) {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer, 92, 214, 236, 220);
         SDL_RenderLine(renderer, r.x + 6.0f, r.y + 1.0f, r.x + r.w - 6.0f, r.y + 1.0f);
@@ -257,8 +258,23 @@ inline void drawWindowPanel(SDL_Renderer* renderer, const SDL_FRect& r, Uint8 bg
 }
 
 inline void drawModalHeader(SDL_Renderer* renderer, const SDL_FRect& winR, const std::string& title, const SDL_FRect& closeR) {
-    const bool isTerm = (render::ui::skinMode() == render::ui::SkinMode::Terminal);
-    if (isTerm) {
+    const auto sm = render::ui::skinMode();
+    if (sm == render::ui::SkinMode::Tactical) {
+        const SDL_FRect hdr{winR.x + 2.0f, winR.y + 2.0f, std::max(0.0f, winR.w - 4.0f), 34.0f};
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 22, 26, 34, 244);
+        SDL_RenderFillRect(renderer, &hdr);
+        SDL_SetRenderDrawColor(renderer, 255, 94, 26, 250);
+        SDL_FRect tab{hdr.x, hdr.y, 4.0f, hdr.h};
+        SDL_RenderFillRect(renderer, &tab);
+        SDL_RenderLine(renderer, hdr.x, hdr.y + hdr.h, hdr.x + hdr.w, hdr.y + hdr.h);
+        SDL_SetRenderDrawColor(renderer, 241, 245, 249, 255);
+        drawScaledDebugText(renderer, winR.x + 14.0f, winR.y + 13.0f, 1.0f, title);
+        render::ui::drawChamferedRect(renderer, closeR, 5.0f, 52, 20, 24, 240, 239, 68, 68, 225, false);
+        SDL_SetRenderDrawColor(renderer, 254, 226, 226, 255);
+        const float cw = measureUiText(tr("Close"));
+        drawScaledDebugText(renderer, closeR.x + (closeR.w - cw) * 0.5f, closeR.y + (closeR.h - 10.0f) * 0.5f, 1.0f, tr("Close"));
+    } else if (sm == render::ui::SkinMode::Terminal) {
         const SDL_FRect hdr{winR.x + 2.0f, winR.y + 2.0f, std::max(0.0f, winR.w - 4.0f), 34.0f};
         drawPanel(renderer, hdr, 12, 34, 56, 240);
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);

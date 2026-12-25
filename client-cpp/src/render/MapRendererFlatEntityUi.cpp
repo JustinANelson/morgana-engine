@@ -247,7 +247,19 @@ void MapRenderer::renderFlatEntityUi(
         const char* sym = isAvail ? "!" : "?";
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         SDL_FRect badge{qmx - 9.0f, qmy - 10.0f, 18.0f, 19.0f};
-        if (ui::skinMode() == ui::SkinMode::Terminal) {
+        if (ui::skinMode() == ui::SkinMode::Tactical) {
+            SDL_SetRenderDrawColor(renderer, 13, 15, 20, 240);
+            SDL_RenderFillRect(renderer, &badge);
+            SDL_SetRenderDrawColor(renderer, isGold ? 255 : 148, isGold ? 94 : 163, isGold ? 26 : 184, 245);
+            SDL_RenderRect(renderer, &badge);
+            SDL_FRect topBar{badge.x, badge.y, badge.w, 3.0f};
+            SDL_RenderFillRect(renderer, &topBar);
+            const Uint8 fgR = isGold ? 255 : 226;
+            const Uint8 fgG = isGold ? 196 : 232;
+            const Uint8 fgB = isGold ? 140 : 240;
+            drawMapText(renderer, extras.font, qmx - 2.5f, qmy - 5.5f, sym, 6, 8, 12, 220);
+            drawMapText(renderer, extras.font, qmx - 3.5f, qmy - 6.5f, sym, fgR, fgG, fgB, 255);
+        } else if (ui::skinMode() == ui::SkinMode::Terminal) {
             SDL_SetRenderDrawColor(renderer, 10, 22, 38, 232);
             SDL_RenderFillRect(renderer, &badge);
             if (isGold) {
@@ -289,7 +301,15 @@ void MapRenderer::renderFlatEntityUi(
         const float by = std::round(ov.bubbleY);
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         SDL_FRect bubble{bx - 6.0f, by - 4.0f, textW + 12.0f, 19.0f};
-        if (ui::skinMode() == ui::SkinMode::Terminal) {
+        if (ui::skinMode() == ui::SkinMode::Tactical) {
+            SDL_SetRenderDrawColor(renderer, 13, 15, 20, 232);
+            SDL_RenderFillRect(renderer, &bubble);
+            SDL_SetRenderDrawColor(renderer, 118, 132, 152, 220);
+            SDL_RenderRect(renderer, &bubble);
+            SDL_SetRenderDrawColor(renderer, 255, 94, 26, 250);
+            SDL_FRect sideBar{bubble.x, bubble.y, 3.0f, bubble.h};
+            SDL_RenderFillRect(renderer, &sideBar);
+        } else if (ui::skinMode() == ui::SkinMode::Terminal) {
             SDL_SetRenderDrawColor(renderer, 8, 20, 38, 218);
             SDL_RenderFillRect(renderer, &bubble);
             SDL_SetRenderDrawColor(renderer, 24, 148, 178, 210);

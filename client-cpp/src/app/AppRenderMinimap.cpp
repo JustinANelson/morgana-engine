@@ -16,9 +16,13 @@ void AppContext::tickRenderMinimap(TickFrame& tf) {
             if (minimapShown() && !inventoryOpen && map.width > 0 && map.height > 0) {
                 if (SDL_Texture* activeMm = ensureMinimapFor(map)) {
                     const SDL_FRect mmBox = minimapBoxRect(sw, sh);
-                    const float mmSize = mmBox.w - 8.0f;
-                    drawPanel(renderer, mmBox, 8, 18, 34, isTermSkin ? 205 : 200);
+                    const bool isTacticalMm = (render::ui::skinMode() == render::ui::SkinMode::Tactical);
+                    float mmSize = mmBox.w - 8.0f;
                     const SDL_FRect mmDst{mmBox.x + 4.0f, mmBox.y + 4.0f, mmSize, mmSize};
+                    if (isTacticalMm) {
+                        renderTacticalRadar(tf, mmBox, activeMm);
+                    } else {
+                    drawPanel(renderer, mmBox, 8, 18, 34, isTermSkin ? 205 : 200);
                     const SDL_Rect mmClip{
                         static_cast<int>(std::floor(mmDst.x)),
                         static_cast<int>(std::floor(mmDst.y)),
@@ -288,6 +292,7 @@ void AppContext::tickRenderMinimap(TickFrame& tf) {
                         SDL_RenderGeometry(renderer, nullptr, av, 6, aIdx, 6);
                     }
                     SDL_SetRenderClipRect(renderer, nullptr);
+                    }
 
                     // Compact zone + coordinate badge tucked beneath minimap
                     const std::string zoneName = map.name.empty() ? (trf("Map {map}", {{"map", std::to_string(map.id)}})) : map.name;
@@ -308,7 +313,11 @@ void AppContext::tickRenderMinimap(TickFrame& tf) {
                     const bool portraitHud = portraitTouchLayout(sw, sh);
                     float badgeX = mmBox.x + mmBox.w - badgeW;
                     float badgeY = mmBox.y + mmBox.h + 4.0f;
-                    if (touchControlsVisible) {
+                    if (isTacticalMm) {
+                        badgeW = mmBox.w;
+                        badgeX = mmBox.x;
+                        badgeY = mmBox.y + mmBox.h + 22.0f;
+                    } else if (touchControlsVisible) {
                         // Phones: the place name sits in a band inside the minimap (top-left in Terminal skin, bottom otherwise).
                         constexpr float kBandScale = 0.78f;
                         std::string inName = zoneName;
@@ -414,7 +423,31 @@ void AppContext::tickRenderMinimap(TickFrame& tf) {
                                     }
                                 }
                             }
-                            if (touchControlsVisible && render::ui::skinMode() == render::ui::SkinMode::Terminal && !activeQs.empty()) {
+                            if (isTacticalMm && !activeQs.empty()) {
+                                const auto* qs = activeQs[0];
+                                const auto qit = questCatalog.find(qs->questId);
+                                const std::string label = (qit != questCatalog.end()) ? qit->second.name : (trf("Quest #{questId}", {{"questId", std::to_string(qs->questId)}}));
+                                std::string objLine;
+                                bool allDone = false;
+                                if (qit != questCatalog.end() && !qit->second.objectives.empty()) {
+                                    allDone = true;
+                                    std::size_t pickOi = 0;
+                                    for (std::size_t oi = 0; oi < qit->second.objectives.size(); ++oi) {
+                                        const int c = (oi < qs->objectiveCounts.size()) ? qs->objectiveCounts[oi] : 0;
+                                        if (c < qit->second.objectives[oi].requiredCount) {
+                                            if (allDone) pickOi = oi;
+                                            allDone = false;
+                                        }
+                                    }
+                                    const int cur = (pickOi < qs->objectiveCounts.size()) ? qs->objectiveCounts[pickOi] : 0;
+                                    const int req = qit->second.objectives[pickOi].requiredCount;
+                                    objLine = qit->second.objectives[pickOi].description + " " + std::to_string(cur) + "/" + std::to_string(req);
+                                }
+                                const float tW = touchControlsVisible ? 156.0f : std::max(180.0f, qtW);
+                                const float tY = mmShown ? (mmBox.y + mmBox.h + 22.0f) : qtY;
+                                const SDL_FRect qcR{mmBox.x + mmBox.w - tW, tY, tW, objLine.empty() ? 22.0f : 33.0f};
+                                renderTacticalQuestTicker(tf, qcR, label, objLine, allDone);
+                            } else if (touchControlsVisible && render::ui::skinMode() == render::ui::SkinMode::Terminal && !activeQs.empty()) {
                                 const auto* qs = activeQs[0];
                                 const auto qit = questCatalog.find(qs->questId);
                                 std::string label = (qit != questCatalog.end()) ? qit->second.name : (trf("Quest #{questId}", {{"questId", std::to_string(qs->questId)}}));

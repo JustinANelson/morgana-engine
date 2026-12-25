@@ -174,8 +174,8 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
         const float entFootH = static_cast<float>(std::max(1, e->footprintHeight));
         const float centerTileX = e->tileX + entFootW * 0.5f;
         const float bottomTileY = e->tileY + entFootH - 0.5f;
+        SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
         if (withCards) {
-            SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
             const float entCamY = proj->cameraYAt((centerTileX * ts - camX) * scale, (bottomTileY * ts - camY) * scale);
             drawStandingCards(renderer, map, *proj, cards, nextCard, entCamY, camX, camY, scale, nowMs, extras);
             if (minZ == 0) flushTiltedGrassUntil(entCamY);
@@ -685,6 +685,7 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
             });
         }
     }
+    SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
     if (withCards) {
         drawStandingCards(renderer, map, *proj, cards, nextCard, std::numeric_limits<float>::max(), camX, camY, scale, nowMs, extras);
         if (minZ == 0) flushTiltedGrassUntil(std::numeric_limits<float>::max());

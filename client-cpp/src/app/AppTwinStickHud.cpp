@@ -49,9 +49,10 @@ void AppContext::renderTwinStickReticle(TickFrame& tf) {
     const float dist = std::hypot(dx, dy);
     if (dist < 10.0f) return;
 
-    const Uint8 lr = twinStick.firing ? 255 : 56;
-    const Uint8 lg = twinStick.firing ? 196 : 228;
-    const Uint8 lb = twinStick.firing ? 72 : 255;
+    const bool isTactical = (render::ui::skinMode() == render::ui::SkinMode::Tactical);
+    const Uint8 lr = isTactical ? (twinStick.firing ? 255 : 226) : (twinStick.firing ? 255 : 56);
+    const Uint8 lg = isTactical ? (twinStick.firing ? 94 : 232) : (twinStick.firing ? 196 : 228);
+    const Uint8 lb = isTactical ? (twinStick.firing ? 26 : 240) : (twinStick.firing ? 72 : 255);
 
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 
@@ -123,8 +124,79 @@ void AppContext::renderTwinStickStatusHud(TickFrame& tf) {
     tf.unitFrameH = h;
     tf.mobileLeftBottomY = y + h + hudUnitFrameExtra;
 
-    // Dark translucent tactical glass panel with crisp cyan edge accents (no RPG portrait frame).
+    const bool isTactical = (render::ui::skinMode() == render::ui::SkinMode::Tactical);
+    // Tactical skin: chamfered carbon-obsidian plate with bold Signal-Orange rail.
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    if (isTactical) {
+        render::ui::drawChamferedRect(renderer, box, 8.0f, 13, 15, 20, 224, 120, 134, 154, 225, true, 255, 94, 26);
+        // Header row: solid Signal-Orange LV chip + tungsten callsign + credits
+        const std::string lvTxt = trf("Lv {lvl}", {{"lvl", std::to_string(tf.lvl)}});
+        const float lvW = measureUiText(lvTxt) + 10.0f;
+        const SDL_FRect lvBg{x + 9.0f, y + 5.0f, lvW, 14.0f};
+        SDL_SetRenderDrawColor(renderer, 255, 94, 26, 250);
+        SDL_RenderFillRect(renderer, &lvBg);
+        SDL_SetRenderDrawColor(renderer, 13, 15, 20, 255);
+        drawScaledDebugText(renderer, lvBg.x + 5.0f, lvBg.y + 2.0f, 0.90f, lvTxt);
+
+        std::string rightTxt = (online && currencyItemId > 0) ? std::to_string(tf.curMoney) : "";
+        const float rightW = rightTxt.empty() ? 0.0f : (measureUiText(rightTxt) + 8.0f);
+        const std::string ptsTxt = worldState.unspentStatPoints > 0 ? ("+" + std::to_string(worldState.unspentStatPoints)) : "";
+        const float ptsW = ptsTxt.empty() ? 0.0f : (measureUiText(ptsTxt) + 8.0f);
+        const float nameX = lvBg.x + lvBg.w + 7.0f;
+        const float nameMaxW = w - (nameX - x) - rightW - ptsW - 8.0f;
+        std::string head = tf.heroName + (worldState.localIsGhost ? tr(" [GHOST]") : "");
+        while (head.size() > 3 && measureUiText(head) > nameMaxW) i18n::utf8::popBack(head);
+        SDL_SetRenderDrawColor(renderer, worldState.localIsGhost ? 175 : 241, worldState.localIsGhost ? 185 : 245, worldState.localIsGhost ? 198 : 249, 255);
+        drawScaledDebugText(renderer, nameX, y + 6.0f, 0.95f, head);
+
+        if (!ptsTxt.empty()) {
+            SDL_SetRenderDrawColor(renderer, 132, 204, 22, 255);
+            drawScaledDebugText(renderer, x + w - rightW - ptsW - 4.0f, y + 6.0f, 0.90f, ptsTxt);
+        }
+        if (!rightTxt.empty()) {
+            SDL_SetRenderDrawColor(renderer, 251, 191, 36, 250);
+            drawScaledDebugText(renderer, x + w - rightW - 4.0f, y + 6.0f, 0.90f, rightTxt);
+        }
+
+        const float innerX = x + 9.0f;
+        const float innerW = w - 16.0f;
+        if (!tf.vitalViews.empty()) {
+            const auto& hp = tf.vitalViews[0];
+            const float ratio = vitalRatio(hp);
+            const Uint8 hr = ratio < 0.30f ? 239 : (ratio < 0.60f ? 245 : 132);
+            const Uint8 hg = ratio < 0.30f ? 68 : (ratio < 0.60f ? 158 : 204);
+            const Uint8 hb = ratio < 0.30f ? 68 : (ratio < 0.60f ? 11 : 22);
+            const SDL_FRect hpR{innerX, y + 23.0f, innerW, 14.0f};
+            render::ui::drawStyledBar(renderer, hpR, ratio, hp.trail, hr, hg, hb, 245);
+            SDL_SetRenderDrawColor(renderer, 10, 12, 16, 150);
+            for (int s = 1; s < 4; ++s) {
+                const float sx = hpR.x + hpR.w * (static_cast<float>(s) * 0.25f);
+                SDL_RenderLine(renderer, sx, hpR.y + 1.0f, sx, hpR.y + hpR.h - 1.0f);
+            }
+            SDL_SetRenderDrawColor(renderer, 250, 252, 255, 255);
+            drawScaledDebugText(renderer, hpR.x + 5.0f, hpR.y + 2.0f, 0.92f,
+                                hp.shortName + " " + std::to_string(hp.cur) + "/" + std::to_string(hp.max));
+        }
+        const int subCount = static_cast<int>(std::min<std::size_t>(2, tf.vitalViews.size() > 1 ? tf.vitalViews.size() - 1 : 0));
+        if (subCount > 0) {
+            const float gap = 5.0f;
+            const float subW = (innerW - gap * static_cast<float>(subCount - 1)) / static_cast<float>(subCount);
+            for (int i = 0; i < subCount; ++i) {
+                const auto& v = tf.vitalViews[static_cast<std::size_t>(1 + i)];
+                const Uint8 srCol = (i == 0) ? 59 : 245;
+                const Uint8 sgCol = (i == 0) ? 130 : 158;
+                const Uint8 sbCol = (i == 0) ? 246 : 11;
+                const SDL_FRect sr{innerX + static_cast<float>(i) * (subW + gap), y + 41.0f, subW, 11.0f};
+                render::ui::drawStyledBar(renderer, sr, vitalRatio(v), v.trail, srCol, sgCol, sbCol, 240);
+                SDL_SetRenderDrawColor(renderer, 248, 250, 252, 255);
+                drawScaledDebugText(renderer, sr.x + 4.0f, sr.y + 1.0f, 0.78f,
+                                    v.shortName + " " + std::to_string(v.cur));
+            }
+        }
+        return;
+    }
+
+    // Dark translucent tactical glass panel with crisp cyan edge accents (no RPG portrait frame).
     SDL_SetRenderDrawColor(renderer, 7, 13, 24, 212);
     SDL_RenderFillRect(renderer, &box);
     SDL_SetRenderDrawColor(renderer, 56, 189, 248, 120);
@@ -207,5 +279,333 @@ void AppContext::renderTwinStickStatusHud(TickFrame& tf) {
             drawScaledDebugText(renderer, sr.x + 4.0f, sr.y + 1.0f, 0.78f,
                                 v.shortName + " " + std::to_string(v.cur));
         }
+    }
+}
+
+namespace {
+
+// Clips a textured convex polygon against an inward half-plane (p - m) . (nx, ny) >= 0.
+std::vector<SDL_Vertex> clipPolyHalfPlane(
+    const std::vector<SDL_Vertex>& in,
+    float mx, float my, float nx, float ny
+) {
+    std::vector<SDL_Vertex> out;
+    if (in.empty()) return out;
+    out.reserve(in.size() + 1);
+    auto dist = [&](const SDL_Vertex& v) {
+        return (v.position.x - mx) * nx + (v.position.y - my) * ny;
+    };
+    SDL_Vertex prev = in.back();
+    float prevD = dist(prev);
+    for (const auto& cur : in) {
+        const float curD = dist(cur);
+        const bool prevIn = prevD >= 0.0f;
+        const bool curIn = curD >= 0.0f;
+        if (prevIn != curIn) {
+            const float denom = prevD - curD;
+            const float t = (std::fabs(denom) > 1e-6f) ? std::clamp(prevD / denom, 0.0f, 1.0f) : 0.0f;
+            SDL_Vertex mid{};
+            mid.position = {
+                prev.position.x + (cur.position.x - prev.position.x) * t,
+                prev.position.y + (cur.position.y - prev.position.y) * t
+            };
+            mid.tex_coord = {
+                prev.tex_coord.x + (cur.tex_coord.x - prev.tex_coord.x) * t,
+                prev.tex_coord.y + (cur.tex_coord.y - prev.tex_coord.y) * t
+            };
+            mid.color = cur.color;
+            out.push_back(mid);
+        }
+        if (curIn) out.push_back(cur);
+        prev = cur;
+        prevD = curD;
+    }
+    return out;
+}
+
+void drawCircleClippedTexture(
+    SDL_Renderer* renderer,
+    SDL_Texture* tex,
+    const SDL_FRect& dst,
+    float cx, float cy, float radius
+) {
+    if (!tex || dst.w <= 0.0f || dst.h <= 0.0f || radius <= 1.0f) return;
+    const SDL_FColor white{1.0f, 1.0f, 1.0f, 1.0f};
+    std::vector<SDL_Vertex> poly = {
+        {{dst.x, dst.y}, white, {0.0f, 0.0f}},
+        {{dst.x + dst.w, dst.y}, white, {1.0f, 0.0f}},
+        {{dst.x + dst.w, dst.y + dst.h}, white, {1.0f, 1.0f}},
+        {{dst.x, dst.y + dst.h}, white, {0.0f, 1.0f}}
+    };
+    constexpr int kSides = 20;
+    constexpr float kTwoPi = 6.28318530718f;
+    for (int i = 0; i < kSides && !poly.empty(); ++i) {
+        const float midA = (static_cast<float>(i) + 0.5f) * (kTwoPi / static_cast<float>(kSides));
+        const float apothem = radius * std::cos(kTwoPi / (2.0f * static_cast<float>(kSides)));
+        const float ox = std::cos(midA);
+        const float oy = std::sin(midA);
+        poly = clipPolyHalfPlane(poly, cx + ox * apothem, cy + oy * apothem, -ox, -oy);
+    }
+    if (poly.size() < 3) return;
+    std::vector<int> indices;
+    indices.reserve((poly.size() - 2) * 3);
+    for (std::size_t i = 1; i + 1 < poly.size(); ++i) {
+        indices.push_back(0);
+        indices.push_back(static_cast<int>(i));
+        indices.push_back(static_cast<int>(i + 1));
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_RenderGeometry(renderer, tex, poly.data(), static_cast<int>(poly.size()), indices.data(), static_cast<int>(indices.size()));
+}
+
+} // namespace
+
+void AppContext::renderTacticalRadar(TickFrame& tf, const SDL_FRect& mmBox, SDL_Texture* activeMm) {
+    const float boxCx = mmBox.x + mmBox.w * 0.5f;
+    const float boxCy = mmBox.y + mmBox.h * 0.5f;
+    const float R = mmBox.w * 0.5f - 3.0f;
+    const float innerR = R - 2.5f;
+    const float mmSize = innerR * 2.0f;
+
+    // Carbon-obsidian circular radar disc backdrop.
+    render::ui::drawDisc(renderer, boxCx, boxCy, R, 13, 15, 20, 232);
+
+    float radarRadius = 26.0f;
+    float viewCx = localTileX + 0.5f, viewCy = localTileY + 0.5f;
+    if (tf.nbDraws.empty()) {
+        const float w = static_cast<float>(map.width), h = static_cast<float>(map.height);
+        radarRadius = std::clamp(std::max(w, h) * 0.5f, 6.0f, 26.0f);
+        auto fitAxis = [&](float c, float size) {
+            return size <= radarRadius * 2.0f ? size * 0.5f : std::clamp(c, radarRadius, size - radarRadius);
+        };
+        viewCx = fitAxis(viewCx, w);
+        viewCy = fitAxis(viewCy, h);
+    }
+    const float pxPerTile = mmSize / (radarRadius * 2.0f);
+    auto toMm = [&](float tx, float ty) -> std::pair<float, float> {
+        return {boxCx + (tx - viewCx) * pxPerTile, boxCy + (ty - viewCy) * pxPerTile};
+    };
+    auto inCircle = [&](float px, float py, float margin) {
+        return std::hypot(px - boxCx, py - boxCy) <= std::max(0.0f, innerR - margin);
+    };
+
+    for (const auto& nb : tf.nbDraws) {
+        if (!nb.map || nb.map->width <= 0 || nb.map->height <= 0) continue;
+        if (SDL_Texture* nbTex = ensureMinimapFor(*nb.map)) {
+            auto [nx, ny] = toMm(static_cast<float>(nb.dx), static_cast<float>(nb.dy));
+            SDL_FRect nbRect{nx, ny, static_cast<float>(nb.map->width) * pxPerTile, static_cast<float>(nb.map->height) * pxPerTile};
+            drawCircleClippedTexture(renderer, nbTex, nbRect, boxCx, boxCy, innerR);
+        }
+    }
+    auto [mx0, my0] = toMm(0.0f, 0.0f);
+    SDL_FRect curRect{mx0, my0, static_cast<float>(map.width) * pxPerTile, static_cast<float>(map.height) * pxPerTile};
+    drawCircleClippedTexture(renderer, activeMm, curRect, boxCx, boxCy, innerR);
+
+    // Subtle concentric range rings + crosshairs.
+    render::ui::drawRing(renderer, boxCx, boxCy, innerR * 0.36f, 1.0f, 148, 163, 184, 52);
+    render::ui::drawRing(renderer, boxCx, boxCy, innerR * 0.68f, 1.0f, 148, 163, 184, 48);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, 148, 163, 184, 40);
+    SDL_RenderLine(renderer, boxCx - innerR + 4.0f, boxCy, boxCx + innerR - 4.0f, boxCy);
+    SDL_RenderLine(renderer, boxCx, boxCy - innerR + 4.0f, boxCx, boxCy + innerR - 4.0f);
+
+    const bool hideDistant = onCombatMap() && game.ui.minimapSightTiles > 0;
+    auto rvit = worldState.variables.find(game.ui.minimapRevealVariable);
+    const bool mapRevealed = (rvit != worldState.variables.end() && rvit->second == map.id);
+    const float kDetectRadius = static_cast<float>(game.ui.minimapSightTiles);
+
+    if (hideDistant) {
+        auto& seen = discoveredWarps[map.id];
+        for (int wy = 0; wy < map.height; ++wy) {
+            for (int wx = 0; wx < map.width; ++wx) {
+                const auto* cell = map.cellAt(wx, wy);
+                if (!cell || !cell->isWarp) continue;
+                if (mapRevealed || std::hypot(static_cast<float>(wx) - localTileX, static_cast<float>(wy) - localTileY) <= kDetectRadius) {
+                    seen.insert(wy * map.width + wx);
+                }
+            }
+        }
+        for (int idx : seen) {
+            const int wx = idx % map.width;
+            const int wy = idx / map.width;
+            auto [sx, sy] = toMm(static_cast<float>(wx) + 0.5f, static_cast<float>(wy) + 0.5f);
+            if (!inCircle(sx, sy, 3.5f)) continue;
+            const auto* wcell = map.cellAt(wx, wy);
+            const bool isExit = (wcell != nullptr) && world::isReturnExitWarp(*wcell, map.id, &tf.safeZoneMapIds);
+            SDL_SetRenderDrawColor(renderer, isExit ? 132 : 255, isExit ? 204 : 94, isExit ? 22 : 26, 255);
+            SDL_FRect outer{sx - 3.0f, sy - 3.0f, 6.0f, 6.0f};
+            SDL_RenderFillRect(renderer, &outer);
+            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+            SDL_FRect inner{sx - 1.0f, sy - 1.0f, 2.0f, 2.0f};
+            SDL_RenderFillRect(renderer, &inner);
+        }
+    }
+
+    for (const auto& [_, res] : tf.renderResources) {
+        if (res.depleted) continue;
+        if (hideDistant && !mapRevealed &&
+            std::hypot(static_cast<float>(res.tileX) - localTileX, static_cast<float>(res.tileY) - localTileY) > kDetectRadius) continue;
+        auto [rx, ry] = toMm(static_cast<float>(res.tileX) + 0.5f, static_cast<float>(res.tileY) + 0.5f);
+        if (!inCircle(rx, ry, 2.5f)) continue;
+        SDL_SetRenderDrawColor(renderer, 132, 204, 22, 225);
+        SDL_FRect rDot{rx - 1.0f, ry - 1.0f, 2.0f, 2.0f};
+        SDL_RenderFillRect(renderer, &rDot);
+    }
+
+    auto drawBlip = [&](float vx, float vy, const state::NpcEntity& ne) {
+        auto [nx, ny] = toMm(vx + 0.5f, vy + 0.5f);
+        if (!inCircle(nx, ny, 3.5f)) return;
+        auto qit = worldState.npcQuestMarkers.find(ne.npcId);
+        const bool hasQuest = (qit != worldState.npcQuestMarkers.end() &&
+            (qit->second == "AVAILABLE" || qit->second == "TURN_IN"));
+        if (hasQuest) {
+            SDL_SetRenderDrawColor(renderer, 13, 15, 20, 240);
+            SDL_FRect bg{nx - 3.5f, ny - 3.5f, 7.0f, 7.0f};
+            SDL_RenderFillRect(renderer, &bg);
+            SDL_SetRenderDrawColor(renderer, 255, 94, 26, 255);
+            SDL_FRect d{nx - 2.25f, ny - 2.25f, 4.5f, 4.5f};
+            SDL_RenderFillRect(renderer, &d);
+        } else if (isHostileNpc(ne)) {
+            SDL_SetRenderDrawColor(renderer, 239, 68, 68, 255);
+            SDL_FRect d{nx - 1.75f, ny - 1.75f, 3.5f, 3.5f};
+            SDL_RenderFillRect(renderer, &d);
+        } else {
+            SDL_SetRenderDrawColor(renderer, 226, 232, 240, 245);
+            SDL_FRect d{nx - 1.75f, ny - 1.75f, 3.5f, 3.5f};
+            SDL_RenderFillRect(renderer, &d);
+        }
+    };
+    for (const auto& [_, ne] : worldState.npcs) {
+        if (!ne.alive) continue;
+        const bool isCompanion = ne.instanceId.rfind("companion-", 0) == 0;
+        if (hideDistant && !mapRevealed && !isCompanion &&
+            std::hypot(ne.visX - localTileX, ne.visY - localTileY) > kDetectRadius) continue;
+        drawBlip(ne.visX, ne.visY, ne);
+    }
+    for (const auto& [pid, pe] : worldState.players) {
+        if (pid == worldState.localCharacterId) continue;
+        auto [px, py] = toMm(pe.visX + 0.5f, pe.visY + 0.5f);
+        if (!inCircle(px, py, 3.5f)) continue;
+        SDL_SetRenderDrawColor(renderer, 132, 204, 22, 255);
+        SDL_FRect d{px - 2.0f, py - 2.0f, 4.0f, 4.0f};
+        SDL_RenderFillRect(renderer, &d);
+    }
+
+    const Uint8 qPulse = static_cast<Uint8>(190.0f + 65.0f * std::sin(static_cast<float>(tf.nowMs) * 0.008f));
+    for (const auto& qg : worldState.questGuides) {
+        float qx = static_cast<float>(qg.tileX);
+        float qy = static_cast<float>(qg.tileY);
+        if (qg.mapId != 0 && qg.mapId != map.id) {
+            auto oit = worldState.neighborOffsets.find(qg.mapId);
+            if (oit == worldState.neighborOffsets.end()) continue;
+            qx += static_cast<float>(oit->second.dx);
+            qy += static_cast<float>(oit->second.dy);
+        }
+        auto [gx, gy] = toMm(qx + 0.5f, qy + 0.5f);
+        if (!inCircle(gx, gy, 3.5f)) continue;
+        SDL_SetRenderDrawColor(renderer, 255, 94, 26, qPulse);
+        SDL_FRect qDot{gx - 2.5f, gy - 2.5f, 5.0f, 5.0f};
+        SDL_RenderFillRect(renderer, &qDot);
+    }
+
+    const auto [meCx, meCy] = toMm(localTileX + 0.5f, localTileY + 0.5f);
+    if (cameraTilt != 0) {
+        const float fovHalf = 0.52f;
+        const float coneR = std::min(22.0f, innerR * 0.62f);
+        const SDL_FColor cApex{1.0f, 0.37f, 0.10f, 0.36f};
+        const SDL_FColor cEdge{1.0f, 0.37f, 0.10f, 0.02f};
+        SDL_Vertex cv[5]{};
+        cv[0] = {{meCx, meCy}, cApex, {0.0f, 0.0f}};
+        for (int s = 0; s < 4; ++s) {
+            const float ang = cameraYawRad - fovHalf + (2.0f * fovHalf) * (static_cast<float>(s) / 3.0f);
+            cv[s + 1] = {{meCx + std::sin(ang) * coneR, meCy - std::cos(ang) * coneR}, cEdge, {0.0f, 0.0f}};
+        }
+        const int cIdx[9] = {0, 1, 2, 0, 2, 3, 0, 3, 4};
+        SDL_RenderGeometry(renderer, nullptr, cv, 5, cIdx, 9);
+    }
+
+    // Player chevron (Tungsten-White core + dark outline + Signal-Orange apex).
+    if (inCircle(meCx, meCy, 1.0f)) {
+        float dirX = 0.0f, dirY = 1.0f;
+        switch (protocol::primaryCardinal(localDir)) {
+            case protocol::Direction::LEFT: dirX = -1.0f; dirY = 0.0f; break;
+            case protocol::Direction::RIGHT: dirX = 1.0f; dirY = 0.0f; break;
+            case protocol::Direction::UP: dirX = 0.0f; dirY = -1.0f; break;
+            case protocol::Direction::DOWN: dirX = 0.0f; dirY = 1.0f; break;
+            default: break;
+        }
+        const float perpX = -dirY, perpY = dirX;
+        const float tip = 6.0f, back = 4.0f, wing = 4.2f;
+        const SDL_FColor arrowCol{1.0f, 0.37f, 0.10f, 1.0f};
+        const SDL_FColor outCol{0.05f, 0.06f, 0.08f, 0.96f};
+        SDL_Vertex av[6] = {
+            {{meCx + dirX * (tip + 1.5f), meCy + dirY * (tip + 1.5f)}, outCol, {0, 0}},
+            {{meCx - dirX * (back + 1.0f) + perpX * (wing + 1.5f), meCy - dirY * (back + 1.0f) + perpY * (wing + 1.5f)}, outCol, {0, 0}},
+            {{meCx - dirX * (back + 1.0f) - perpX * (wing + 1.5f), meCy - dirY * (back + 1.0f) - perpY * (wing + 1.5f)}, outCol, {0, 0}},
+            {{meCx + dirX * tip, meCy + dirY * tip}, arrowCol, {0, 0}},
+            {{meCx - dirX * back + perpX * wing, meCy - dirY * back + perpY * wing}, arrowCol, {0, 0}},
+            {{meCx - dirX * back - perpX * wing, meCy - dirY * back - perpY * wing}, arrowCol, {0, 0}}
+        };
+        const int aIdx[6] = {0, 1, 2, 3, 4, 5};
+        SDL_RenderGeometry(renderer, nullptr, av, 6, aIdx, 6);
+    }
+
+    // Outer double bezel rings + cardinal ticks.
+    render::ui::drawRing(renderer, boxCx, boxCy, R, 2.0f, 120, 134, 154, 225);
+    render::ui::drawRing(renderer, boxCx, boxCy, R + 2.0f, 1.5f, 255, 94, 26, 215);
+    SDL_SetRenderDrawColor(renderer, 255, 94, 26, 235);
+    SDL_RenderLine(renderer, boxCx, boxCy - R - 4.0f, boxCx, boxCy - R + 2.0f);
+    SDL_RenderLine(renderer, boxCx, boxCy + R - 2.0f, boxCx, boxCy + R + 4.0f);
+    SDL_RenderLine(renderer, boxCx - R - 4.0f, boxCy, boxCx - R + 2.0f, boxCy);
+    SDL_RenderLine(renderer, boxCx + R - 2.0f, boxCy, boxCx + R + 4.0f, boxCy);
+    SDL_SetRenderDrawColor(renderer, 248, 250, 252, 230);
+    drawScaledDebugText(renderer, boxCx - 2.5f, boxCy - innerR + 2.0f, 0.72f, "N"); // i18n-ignore
+
+    // Compact chamfered zone label tucked beneath the circular bezel.
+    const std::string zoneName = map.name.empty() ? (trf("Map {map}", {{"map", std::to_string(map.id)}})) : map.name;
+    constexpr float kLblScale = 0.76f;
+    std::string shown = zoneName;
+    const float pillW = std::max(mmBox.w + 18.0f, 96.0f);
+    const auto txtW = [&](const std::string& t) { return measureUiText(t) * kLblScale; };
+    while (shown.size() > 3 && txtW(shown) > pillW - 14.0f) i18n::utf8::popBack(shown);
+    if (shown.size() < zoneName.size()) {
+        while (shown.size() > 3 && txtW(shown + "..") > pillW - 14.0f) i18n::utf8::popBack(shown);
+        shown += "..";
+    }
+    const SDL_FRect pill{mmBox.x + mmBox.w - pillW, mmBox.y + mmBox.h + 3.0f, pillW, 15.0f};
+    render::ui::drawChamferedRect(renderer, pill, 4.0f, 13, 15, 20, 224, 112, 126, 146, 210, true, 255, 94, 26);
+    SDL_SetRenderDrawColor(renderer, 226, 232, 240, 255);
+    drawScaledDebugText(renderer, pill.x + 8.0f, pill.y + 3.0f, kLblScale, shown);
+}
+
+void AppContext::renderTacticalQuestTicker(
+    TickFrame& tf,
+    const SDL_FRect& qcR,
+    const std::string& title,
+    const std::string& objLine,
+    bool allDone
+) {
+    (void)tf;
+    questCardRect = qcR;
+    questCardInfoBtnRect = qcR;
+    const Uint8 railR = allDone ? 132 : 255;
+    const Uint8 railG = allDone ? 204 : 94;
+    const Uint8 railB = allDone ? 22 : 26;
+    render::ui::drawChamferedRect(renderer, qcR, 6.0f, 13, 15, 20, 216, 112, 126, 146, 205, true, railR, railG, railB);
+    std::string shownTitle = title;
+    constexpr float kTitleScale = 0.84f;
+    while (shownTitle.size() > 3 && measureUiText(shownTitle) * kTitleScale > qcR.w - 16.0f) {
+        i18n::utf8::popBack(shownTitle);
+    }
+    SDL_SetRenderDrawColor(renderer, 248, 250, 252, 255);
+    drawScaledDebugText(renderer, qcR.x + 8.0f, qcR.y + 4.0f, kTitleScale, shownTitle);
+    if (!objLine.empty()) {
+        std::string shownObj = objLine;
+        constexpr float kObjScale = 0.76f;
+        while (shownObj.size() > 3 && measureUiText(shownObj) * kObjScale > qcR.w - 16.0f) {
+            i18n::utf8::popBack(shownObj);
+        }
+        SDL_SetRenderDrawColor(renderer, allDone ? 163 : 186, allDone ? 230 : 196, allDone ? 53 : 210, 245);
+        drawScaledDebugText(renderer, qcR.x + 8.0f, qcR.y + 18.0f, kObjScale, shownObj);
     }
 }

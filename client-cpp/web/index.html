@@ -1247,9 +1247,26 @@
       background: radial-gradient(circle at 35% 30%, rgba(103, 232, 249, 0.80), rgba(14, 116, 144, 0.72));
       border: 1.5px solid rgba(224, 248, 255, 0.85);
     }
+    body.mode-twinstick #joy-area {
+      width: 34%;
+      top: auto;
+      height: 56%;
+      bottom: 0;
+    }
     body.mode-twinstick #cam-joy-area {
-      width: 50%;
-      top: calc(116px + env(safe-area-inset-top, 0px));
+      width: 36%;
+      top: auto;
+      height: 56%;
+      bottom: 0;
+    }
+    body.mode-twinstick.non-combat #cam-joy-zone {
+      display: none !important;
+    }
+    body.mode-twinstick.non-combat #cam-joy-area {
+      pointer-events: none !important;
+    }
+    body.mode-twinstick #touch-actions {
+      z-index: 6;
     }
     body.mode-twinstick #cam-joy-zone {
       left: auto;
@@ -1350,14 +1367,200 @@
       width: 24px;
       height: 24px;
     }
-    body.mode-twinstick #touch-actions.non-combat #cam-joy-zone {
-      opacity: 0.25;
-    }
     body.mode-twinstick #btn-skl-1 .skill-lbl,
     body.mode-twinstick #btn-skl-2 .skill-lbl,
     body.mode-twinstick #btn-skl-5 .skill-lbl {
       font-size: 0.56rem;
       letter-spacing: 0.03em;
+    }
+
+    /* Tactical HUD skin (matte carbon-obsidian + chamfered steel + signal orange) */
+    body.skin-tactical {
+      --accent: #ff5e1a;
+      --accent-hover: #ff7a3d;
+      --border: #475569;
+    }
+    body.skin-tactical #launcher {
+      background: rgba(9, 11, 15, 0.92);
+    }
+    body.skin-tactical .card {
+      background: #0d0f14;
+      border: 1px solid #64748b;
+      border-left: 4px solid #ff5e1a;
+      border-radius: 0;
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
+    }
+    body.skin-tactical .card h1 {
+      color: #f8fafc;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-weight: 800;
+    }
+    body.skin-tactical #launcher button {
+      background: #ff5e1a;
+      border: 1px solid #ff8c57;
+      border-radius: 0;
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+      color: #0d0f14;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    body.skin-tactical #launcher button.secondary {
+      background: #181c24;
+      border-color: #64748b;
+      color: #e2e8f0;
+    }
+    body.skin-tactical #top-bar button,
+    body.skin-tactical #top-bar #menu-btn {
+      border-radius: 0;
+      border: 1px solid #64748b;
+      border-left: 3px solid #ff5e1a;
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+      background: rgba(13, 15, 20, 0.92);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      color: #f1f5f9;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 6px 11px;
+    }
+    body.skin-tactical #menu-drawer {
+      background: rgba(13, 15, 20, 0.96);
+      border: 1px solid #64748b;
+      border-top: 3px solid #ff5e1a;
+      border-radius: 0;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      padding: 7px;
+      gap: 4px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+    }
+    body.skin-tactical #menu-drawer .menu-head {
+      color: #ff7a3d;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    body.skin-tactical #menu-drawer button {
+      border-radius: 0;
+      background: #171b23;
+      border-color: #334155;
+      color: #e2e8f0;
+    }
+    body.skin-tactical #menu-drawer #logout-btn {
+      background: #3b1218;
+      border-color: #ef4444;
+      color: #fee2e2;
+    }
+    body.skin-tactical #joy-zone {
+      opacity: 0.52;
+      background: radial-gradient(circle, rgba(13, 15, 20, 0.30) 0%, rgba(13, 15, 20, 0.68) 100%);
+      border: 1.5px solid rgba(203, 213, 225, 0.58);
+      box-shadow: inset 0 0 12px rgba(15, 23, 42, 0.55);
+    }
+    body.skin-tactical #joy-knob {
+      background: rgba(226, 232, 240, 0.72);
+      border: 1.5px solid #f8fafc;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    }
+    body.skin-tactical #cam-joy-zone {
+      opacity: 0.86;
+      background:
+        linear-gradient(rgba(255, 94, 26, 0.55), rgba(255, 94, 26, 0.55)) center/1px 36px no-repeat,
+        linear-gradient(rgba(255, 94, 26, 0.55), rgba(255, 94, 26, 0.55)) center/36px 1px no-repeat,
+        radial-gradient(circle, rgba(20, 14, 12, 0.28) 0%, rgba(13, 15, 20, 0.72) 100%);
+      border: 2px solid rgba(255, 94, 26, 0.84);
+      box-shadow: 0 0 16px rgba(255, 94, 26, 0.20), inset 0 0 14px rgba(255, 94, 26, 0.12);
+    }
+    body.skin-tactical #cam-joy-zone::after {
+      color: rgba(255, 196, 166, 0.92);
+    }
+    body.skin-tactical #cam-joy-zone.firing {
+      border-color: #ff9a52;
+      box-shadow: 0 0 24px rgba(255, 94, 26, 0.55), inset 0 0 18px rgba(255, 94, 26, 0.30);
+    }
+    body.skin-tactical #cam-joy-knob {
+      background: radial-gradient(circle at 35% 30%, #ff8c52, #d9410a);
+      border: 2px solid #fff7ed;
+      box-shadow: 0 0 12px rgba(255, 94, 26, 0.55);
+    }
+    body.skin-tactical .touch-btn {
+      border-radius: 10px;
+      background: linear-gradient(160deg, #1b202b, #0d0f14);
+      border: 1.5px solid #94a3b8;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+      color: #f1f5f9;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+    body.skin-tactical #btn-skl-5 {
+      background: linear-gradient(160deg, #1e2430, #0d0f14);
+      border: 2px solid #e2e8f0;
+    }
+    body.skin-tactical #btn-skl-1 {
+      background: linear-gradient(160deg, #2b2113, #110e0a);
+      border: 2px solid #f59e0b;
+    }
+    body.skin-tactical #btn-skl-2 {
+      background: linear-gradient(160deg, #331912, #120b09);
+      border: 2px solid #ff5e1a;
+    }
+    body.skin-tactical #btn-pot {
+      background: linear-gradient(160deg, #1c2814, #0d120a);
+      border: 1.5px solid #84cc16;
+    }
+    body.skin-tactical #btn-pot-2 {
+      background: linear-gradient(160deg, #121f33, #0a0f18);
+      border: 1.5px solid #3b82f6;
+    }
+    body.skin-tactical #btn-use {
+      border-radius: 8px;
+      background: #171b23;
+      border: 2px solid #94a3b8;
+      color: #f8fafc;
+    }
+    body.skin-tactical #btn-use.ctx-talk,
+    body.skin-tactical #btn-use.ctx-shop,
+    body.skin-tactical #btn-use.ctx-open,
+    body.skin-tactical #btn-use.ctx-loot {
+      background: linear-gradient(160deg, #ff7033, #cc3f0a);
+      border: 2px solid #ffedd5;
+      color: #ffffff;
+      box-shadow: 0 0 18px rgba(255, 94, 26, 0.50), 0 4px 14px rgba(0, 0, 0, 0.65);
+    }
+    body.skin-tactical #mobile-chat {
+      background: rgba(13, 15, 20, 0.96);
+      border: 1px solid #64748b;
+      border-top: 2px solid #ff5e1a;
+      border-radius: 0;
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+    }
+    body.skin-tactical #mobile-chat input {
+      background: #0a0c10;
+      border-color: #475569;
+      border-radius: 0;
+      color: #f1f5f9;
+    }
+    body.skin-tactical #mobile-chat button {
+      border-radius: 0;
+      border: 1px solid #ff8c57;
+      background: #ff5e1a;
+      color: #0d0f14;
+      font-weight: 800;
+    }
+    body.skin-tactical #mobile-chat button.secondary {
+      background: #1e2430;
+      border-color: #64748b;
+      color: #e2e8f0;
+    }
+    body.skin-tactical #name-editor {
+      border: 1px solid #ff5e1a;
+      border-radius: 0;
+      background: #0d0f14;
+    }
+    body.skin-tactical .skill-cd {
+      background: rgba(10, 12, 16, 0.86);
+      color: #ff9a52;
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -1870,6 +2073,7 @@
       gameUi = next || {};
       const hide = gameUi.hide || [];
       document.body.classList.toggle('skin-terminal', gameUi.skin === 'terminal');
+      document.body.classList.toggle('skin-tactical', gameUi.skin === 'tactical');
       document.body.classList.toggle('mode-twinstick', !!gameUi.twinStickAim);
       document.body.classList.toggle('has-desktop', !!gameUi.desktop);
       if (gameUi.name) document.title = gameUi.name;
@@ -1919,11 +2123,14 @@
     window.__morganaSyncSkills = (jsonStr) => {
       try {
         const data = JSON.parse(jsonStr);
+        const combat = data.combat !== 0;
+        document.body.classList.toggle('non-combat', !combat);
         // While a dialogue or window is open the joystick layer steps aside, so taps on its left side reach it.
         joyArea.style.pointerEvents = data.modal ? 'none' : 'auto';
         if (data.modal && joyPointerId !== null) resetJoystick();
-        camJoyArea.style.pointerEvents = data.modal ? 'none' : 'auto';
-        if (data.modal && camJoyPointerId !== null) resetCamJoystick();
+        const disableAimPad = data.modal || (document.body.classList.contains('mode-twinstick') && !combat);
+        camJoyArea.style.pointerEvents = disableAimPad ? 'none' : 'auto';
+        if (disableAimPad && camJoyPointerId !== null) resetCamJoystick();
         // The top buttons sit over the native window's title bar (and its Close): hide them while a window is open.
         const topBarEl = document.getElementById('top-bar');
         if (topBarEl) topBarEl.style.visibility = data.modal ? 'hidden' : '';
@@ -1932,7 +2139,6 @@
           applyButtonVisual(btnAtk, data.atk.icon, data.atk.l || 'ATK', data.atk.cd || 0);
         }
         // Towns (maps for no fighting) put away the combat buttons; USE and the quick slot stay.
-        const combat = data.combat !== 0;
         document.getElementById('touch-actions')?.classList.toggle('non-combat', !combat);
         btnAtk.style.display = combat ? '' : 'none';
         btnTgt.style.display = combat ? '' : 'none';

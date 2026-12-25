@@ -99,4 +99,10 @@ class UiClientRulesTest {
         assertEquals(emptyList<String>(), pointers(UiProfile(cameraYawFollowSpeed = 0.2f)))
         assertEquals(emptyList<String>(), pointers(UiProfile(cameraYawFollowSpeed = 10.0f)))
     }
+
+    @Test
+    fun `ui skin accepts tactical style`() {
+        assertEquals(emptyList<String>(), pointers(UiProfile(skin = UiSkinStyle.TACTICAL)))
+        assertEquals(listOf("/ui/skin"), pointers(UiProfile(skin = "neon_fake")))
+    }
 }
