@@ -416,15 +416,16 @@ void AppContext::triggerAttack(
         }
     }
     const std::uint64_t fireCadenceMs = core::TwinStickState::fireIntervalMs(cancelTicks, game.tickRateHz, game.ui.twinStickAim);
-    const std::uint64_t predWindowMs = std::min(state::ActionPredictionState::kDefaultWindowMs,
-                                                fireCadenceMs > 20ULL ? fireCadenceMs - 20ULL : fireCadenceMs);
-    const bool newSwing = (nowMs >= attackUntilMs || nowMs >= attackStartMs + (game.ui.twinStickAim ? fireCadenceMs : 260ULL));
+    const std::uint64_t predWindowMs = std::min<std::uint64_t>(
+        state::ActionPredictionState::kDefaultWindowMs,
+        fireCadenceMs > std::uint64_t{20} ? fireCadenceMs - std::uint64_t{20} : fireCadenceMs);
+    const bool newSwing = (nowMs >= attackUntilMs || nowMs >= attackStartMs + (game.ui.twinStickAim ? fireCadenceMs : std::uint64_t{260}));
     if (newSwing) {
         attackStartMs = nowMs;
         if (audioEngine) audioEngine->playSfx(attackSoundForEquippedWeapon(), 0.08f);
     }
     twinStick.nextPrimaryFireMs = nowMs + fireCadenceMs;
-    attackUntilMs = std::max(attackUntilMs, nowMs + (game.ui.twinStickAim ? std::max<std::uint64_t>(fireCadenceMs, 200ULL) : 390ULL));
+    attackUntilMs = std::max<std::uint64_t>(attackUntilMs, nowMs + (game.ui.twinStickAim ? std::max<std::uint64_t>(fireCadenceMs, std::uint64_t{200}) : std::uint64_t{390}));
     const auto [fdx, fdy] = facingStep(localDir);
     worldState.actionPrediction.recordTrigger(
         primarySkillId,

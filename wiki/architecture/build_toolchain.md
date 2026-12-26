@@ -28,7 +28,8 @@ stale_after: 2027-05-06T00:00:00Z
 | JUnit | 5.11.3 | `gradle.properties` |
 
 `org.gradle.caching=true` and `org.gradle.parallel=true` are on: a cached `test` task can look "up to date"; see [testing strategy](/reference/testing_strategy.md).
-Project group is `com.morgana`; version `0.1.0-SNAPSHOT`.
+Gradle runs with `org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g` and `kotlin.daemon.jvmargs=-Xmx4g` (defined in `gradle.properties`) so clean builds of `:core-domain` succeed on CI runners without hitting Kotlin daemon OOMs.
+Project group is `com.morgana`; version `0.2.0`.
 
 ## Vendored third-party code
 Luak is checked in under `third-party/` (jar, metadata, sources, license, `checksums.sha256`, provenance in `third-party/README.md`) and resolved from there

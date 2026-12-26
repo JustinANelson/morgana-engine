@@ -1,10 +1,10 @@
 # Morgana C++ Client (`client-cpp`)
 
-The native C++20 + SDL3 client for **Morgana Engine** games (including **Trevena**). Since v0.29 it is the engine's only client: the libGDX
+The native C++20 + SDL3 client for **Morgana Engine** games. Since v0.29 it is the engine's only client: the libGDX
 modules (`:client-core`, `:client-desktop`, `:client-android`, `:client-web`, `:client-net-netty`) were retired in favour of it.
 One code base builds for Windows, Linux, Android, iOS and the browser (WebAssembly via Emscripten).
 
-Current version: **0.32.0** (`MORGANA_CLIENT_VERSION` in `CMakeLists.txt`, shown in the title bar and the diagnostics log).
+Current version: **0.57.0** (`MORGANA_CLIENT_VERSION` in `CMakeLists.txt`, shown in the title bar and the diagnostics log).
 
 ## Prerequisites
 - CMake 3.24+
@@ -43,17 +43,21 @@ Without `--connect` it views a local game folder.
 | `--game <dir>` | Local game folder to view offline |
 | `--map <id>` | Starting map when offline |
 | `--cache <dir>` | Asset cache folder |
+| `--host-local` | Open directly on the desktop Local Worlds tab / host a local server |
+| `--lang <tag>` | Override UI language (`en`, `es`, `fr`, `qps`, etc.) |
+| `--gpu` | Prefer progressive `SDL_GPU` rendering backend (falls back gracefully to `SDL_Renderer`) |
 | `--smoke` | Render a few frames and exit (used by CI) |
 
 ```powershell
 .\build\morgana_client.exe --connect 127.0.0.1:7002 --user Alice --pass secret
-.\build\morgana_client.exe --game ..\..\Trevena\game --map 27
+.\build\morgana_client.exe --game ..\games\roguelike --map 1
 ```
 
 ## Features
-- **Presentation**: skinned UI (`render/UiSkin`), outlined nameplates, target reticle, decluttered HUD and a native desktop HUD bar, modal
+- **Presentation**: multi-skin UI (`default`, `cozy`, `tactical` in `render/UiSkin`), outlined nameplates, target reticle, decluttered HUD and a native desktop HUD bar, modal
   dimming, animated live-world backdrop on the title screen, canopy translucency, ground shadows, particles, camera shake and look-ahead,
-  2D additive lighting with map-authored point lights, storm lightning, ambient motes, color-coded minimap, integer zoom (`Auto`/1x/2x/3x).
+  2D additive lighting with map-authored point lights, optional `SDL_GPU` shadow-casting lightmap / bloom / water reflections, 2:1 diamond isometric & hex projections, 2.5D tilted standing walls/props, tall grass & shallow water, parallax layers, storm lightning, ambient motes, color-coded minimap, zoom steps (`Auto`/0.75x/1x/1.5x/2x/2.5x/3x).
+- **Local Worlds & Localization**: desktop **Local Worlds** tab to create, delete, host, and join saved realms with one click; full UTF-8 localization (`i18n/`) with CLDR plurals, pseudo-localization (`qps`), dynamic script font fallback, and server-delivered language packs.
 - **Seamless world**: entities on neighbouring maps (the server's `s_seam_view`) are interpolated like local ones (`WorldState::seamMotion`),
   so monsters and players walk smoothly across map borders.
 - **Combat and items**: action-combat tokens (LMB/RMB/F and combos), weapon-type skill kits, per-weapon attack sounds, hit/crit sounds,

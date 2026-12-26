@@ -519,7 +519,7 @@ const std::string& Localizer::trc(std::string_view context, std::string_view sou
 }
 
 std::string Localizer::trf(std::string_view source, Args args) {
-    return format(tr(source), args);
+    return morgana::i18n::format(tr(source), args);
 }
 
 std::string Localizer::trn(std::string_view singular, std::string_view plural, long long n, Args args) {
@@ -532,7 +532,7 @@ std::string Localizer::trn(std::string_view singular, std::string_view plural, l
     std::vector<std::pair<std::string, std::string>> all;
     all.emplace_back("n", std::to_string(n));
     for (const auto& a : args) all.emplace_back(std::string(a.key), a.value);
-    return format(pattern, all);
+    return morgana::i18n::format(pattern, all);
 }
 
 namespace {
@@ -581,7 +581,7 @@ std::string Localizer::localizeServerText(std::string_view text) {
             const auto* inner = lookup(captures[i]);
             args.emplace_back(p.names[i], inner ? inner->front() : captures[i]);
         }
-        return format(forms->front(), args);
+        return morgana::i18n::format(forms->front(), args);
     }
     return std::string(text);
 }

@@ -40,6 +40,20 @@ jobs:
       - name: Run unit tests
         working-directory: client-cpp
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package Windows zip
+        working-directory: client-cpp
+        shell: pwsh
+        run: |
+          $stage = "dist/morgana-client-windows-x86_64"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "build/Release/morgana_client.exe" "$stage/morgana_client.exe"
+          if (Test-Path "build/Release/assets") { Copy-Item -Recurse "build/Release/assets" "$stage/assets" }
+          Compress-Archive -Path $stage -DestinationPath "dist/morgana-client-windows-x86_64.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: morgana-client-windows-x86_64
+          path: client-cpp/dist/morgana-client-windows-x86_64.zip
 
   wasm-emscripten:
     runs-on: ubuntu-latest

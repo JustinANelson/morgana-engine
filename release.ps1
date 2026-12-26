@@ -42,8 +42,10 @@ $notes = @"
 ## Morgana Engine $Tag
 
 ### Downloads
-- **``morgana-sdk-*.zip``** — Standalone cross-platform server & content SDK (Windows, macOS, Linux). Java 17 is downloaded automatically if not installed.
-- Native C++20 + SDL3 clients (Windows, Linux, Android, WebAssembly) are built via `client-cpp/` CI workflows.
+- **``morgana-sdk-*.zip``** — Standalone cross-platform server & content SDK (Windows, macOS, Linux). Requires Java 17+.
+- **``morgana-client-windows-x86_64.zip``** — Native C++20 + SDL3 desktop client for Windows (x86_64).
+- **``morgana-client-linux-x86_64.tar.gz``** — Native C++20 + SDL3 desktop client for Linux (x86_64).
+- **``morgana-client-android-debug.apk``** — Native C++20 + SDL3 Android client APK (debug build).
 "@
 
 $exists = $false

@@ -1,7 +1,8 @@
 # Morgana ORPG SDK @VERSION@
 
-Everything you need to run a Morgana server, play and build in the desktop client, and make your own game, without the
-engine's source code or a build tool.
+Everything you need to run a Morgana dedicated server, manage realms and content from the CLI, and build your own game without the
+engine's source code or a build tool. Download the native C++20 + SDL3 client (`morgana-client-*`) for Windows, Linux, or Android
+from the same GitHub Release to connect and play.
 
 ## What you need
 
@@ -13,43 +14,31 @@ engine's source code or a build tool.
 All launchers switch to this folder before they start, so relative paths such as `games/my-game` or `worlds/my-realm`
 always mean folders next to `bin/`, wherever you run them from.
 
-**New here?** [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) walks you through making a small game in about
-15 minutes, using only the in-game editors.
+**New here?** [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) walks you through making a game using the in-game `F1` editors.
 
 ## What is inside
 
 | Path | What it is |
 | :--- | :--- |
-| `bin/morgana-client` | The desktop client: the realm browser, Local Worlds (host a world with one click) and the in-game `F1` editors |
-| `bin/morgana-server` | A dedicated server (default port 7001) |
+| `bin/morgana-server` | A dedicated authoritative server (default TCP 7001; `--web` enables WebSocket port 7002) |
 | `bin/morgana` | Command-line tools: create games and realms, validate content, owners, modules, TLS, world packs |
-| `bin/morgana-art`, `bin/morgana-tileset` | Export the built-in art as editable PNGs; generate tilesets |
 | `games/blank/` | A minimal game (one map, one class, one item, one NPC, one Lua script) to copy or edit |
-| `web/` | The browser client, served by `morgana-server --web` (see *Play in a browser or on your phone*) |
 | `games/roguelike/` | **Ashen Keep**, the reference co-op dungeon crawler & roguelike: a multiplayer fortress hub and instanced procedural Sunken Crypt floor with action combat, paperdoll gear, and boss encounter |
 | `games/tutorial-village/` | The finished game from the getting-started guide: a village, a gardener, a quest and its reward |
-| `docs/` | The getting-started guide, the creator guide, the Lua API reference, the `game.json` reference, and JSON Schemas for every content file |
-| `lib/` | The engine and its libraries |
+| `games/white-river/` | **White River Online**, an original sandbox ORPG with open map seams, classes, life skills, and action combat |
+| `docs/` | The getting-started guide, creator guide, Lua API reference, `game.json` reference, plugin docs, and JSON Schemas for every content file |
+| `lib/` | The server engine and its libraries |
 | `licenses/` | Licenses of bundled third-party code |
-
-## Quick start: play and build in one window
-
-```
-bin\morgana-client.bat          (macOS / Linux: bin/morgana-client)
-```
-
-Open **Local Worlds**, press **New Realm Wizard...**, pick **Blank Game**, choose which features to switch off, and
-create it. Press **Play**: the client starts a server for that world in the background and logs you in. The first
-account made on this machine becomes the realm's **Owner**, so `F1` opens the editors straight away.
 
 ## Run a dedicated server
 
 ```
-bin\morgana-server.bat
+bin\morgana-server.bat --web          (macOS / Linux: bin/morgana-server --web)
 ```
 
-This serves `games/blank` on port 7001 and keeps accounts and characters in `server-data/`. Connect from the client
-with **Direct Join** to `127.0.0.1:7001`. Options: `--port <n>`, `--game <game folder>`, `--data <data folder>`.
+This serves `games/blank` on TCP port 7001 and WebSocket port 7002, keeping accounts and characters in `server-data/`.
+Connect from the native C++ client (`morgana_client`) with `--connect 127.0.0.1:7002` (or via the client's **Direct Join** /
+**Local Worlds** tab). Options: `--port <n>`, `--ws-port <n>`, `--game <game folder>`, `--data <data folder>`, `--web`.
 Press `Ctrl+C` to stop; everything is saved.
 
 ## Create a new server (realm)
@@ -58,13 +47,13 @@ A realm is a folder holding its own copy of a game plus its players. Create one,
 
 ```
 bin\morgana.bat world-new --name "My Realm"
-bin\morgana-server.bat --data worlds/my-realm
+bin\morgana-server.bat --data worlds/my-realm --web
 ```
 
 - `--template <id>` picks the starting point: `blank` (default) or the id of any game folder under `games/`.
 - `--disable trading,guilds` switches optional systems off (written to the realm's `server.json`); see the list with
   `bin\morgana modules --dir worlds/my-realm`.
-- `bin\morgana worlds` lists the realms; the client's Local Worlds tab shows the same ones.
+- `bin\morgana worlds` lists the realms.
 
 On a machine others connect to, name the owner first, since the "first local account" rule only applies to accounts
 made on the server's own machine:
@@ -77,26 +66,6 @@ To let friends join over the internet, forward the port on your router and share
 connections set `"tls": { "mode": "required" }` in the realm's `server.json` and share the invite code from
 `bin\morgana tls --host <your address> --dir worlds/my-realm`.
 
-## Play in a browser or on your phone (for example over Tailscale)
-
-Add `--web` and the server also hands out the browser version of the game:
-
-```
-bin\morgana-server.bat --data worlds/my-realm --web
-```
-
-The console lists the addresses to open, such as `http://100.101.102.103:7002/` (marked *Tailscale*). With
-[Tailscale](https://tailscale.com) on both this computer and your phone, open that address (or
-`http://<this computer's Tailscale name>:7002/`) in the phone's browser, tap **Enter Realm**, and play with the
-on-screen controls. Tapping a text box (name, password, chat) opens a typing bar at the top of the screen with your
-phone's keyboard; on an iPhone, tap the bar's box if the keyboard does not come up by itself. Landscape fits the menus
-best.
-
-- The browser uses port 7002 (change it with `--ws-port <n>`); the desktop client keeps using 7001.
-- Plain `http://` is accepted for Tailscale addresses and names, home networks and this computer, because the traffic
-  is private (Tailscale encrypts it). For anything else use TLS.
-- The first time, Windows may ask whether Java may use the network: allow it on private networks.
-
 ## Make your own game
 
 ```
@@ -104,17 +73,16 @@ bin\morgana.bat new-game --name "Shadows of Eldoria" --dir games/eldoria
 ```
 
 Edit the JSON files in `games/eldoria/data/` (the schemas in `docs/schemas/` describe every field) or log in as Owner
-and use the `F1` editors; both go through the same validation. Lua scripts live in `games/eldoria/scripts/`. Check your
-work and play it:
+in the native C++ client and use the `F1` editors; both go through the same validation. Lua scripts live in `games/eldoria/scripts/`.
+Check your work and play it:
 
 ```
 bin\morgana.bat validate --game games/eldoria
 bin\morgana.bat validate-scripts --game games/eldoria
-bin\morgana-server.bat --game games/eldoria --data server-data/eldoria
+bin\morgana-server.bat --game games/eldoria --data server-data/eldoria --web
 ```
 
-Games in `games/` also appear as templates in the New Realm Wizard and in `world-new --template`. Edits to content files
-are hot-reloaded while the server runs.
+Edits to content files are hot-reloaded while the server runs.
 
 ## All tool commands
 
@@ -134,6 +102,5 @@ Run `bin\morgana` with no arguments for the full list. The most used:
 
 ## Troubleshooting
 
-- **"Address already in use"**: another server is on that port; pass `--port 7002`.
-- **Nothing happens on macOS**: run `bin/morgana-client` from a terminal to see the log.
+- **"Address already in use"**: another server is on that port; pass `--port 7003 --ws-port 7004`.
 - **Logs**: the server logs to the console. Set `MORGANA_JAVA_OPTS` for JVM options such as `-Xmx2g`.

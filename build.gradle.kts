@@ -5,7 +5,7 @@ plugins {
 
 allprojects {
     group = "com.morgana"
-    version = "0.1.0-SNAPSHOT"
+    version = "0.2.0"
 
     repositories {
         // Vendored, checksum-pinned third-party libraries (see third-party/README.md). Exclusive: the net.blueva group is
