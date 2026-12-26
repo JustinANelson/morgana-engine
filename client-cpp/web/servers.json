@@ -1,6 +1,6 @@
 [
-  { "name": "Project Fragment", "host": "legion-5-laptop.tail4e16.ts.net:443", "tls": true },
-  { "name": "Morgana Farms", "host": "legion-5-laptop.tail4e16.ts.net:10000", "tls": true },
-  { "name": "Project Fragment (this computer)", "host": "localhost:7002", "tls": false, "local": true },
-  { "name": "Morgana Farms (this computer)", "host": "localhost:7102", "tls": false, "local": true }
+  { "name": "Morgana Farms", "host": "morgana-farms-production.up.railway.app:443", "tls": true },
+  { "name": "Morgana Scrimmage", "host": "morgana-scrimmage-production.up.railway.app:443", "tls": true },
+  { "name": "Project Fragment", "host": "project-fragment-production.up.railway.app:443", "tls": true },
+  { "name": "Local Server (this computer)", "host": "localhost:7002", "tls": false, "local": true }
 ]

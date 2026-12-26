@@ -1,11 +1,10 @@
 name: Deploy project site
 
-# Publishes the static showcase in site/ to GitHub Pages.
-# One-time setup: repo Settings -> Pages -> Source: "GitHub Actions".
+# Publishes site/ and the WebAssembly browser client (under /play/) to GitHub Pages.
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "client-cpp/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -18,16 +17,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '3.1.73'
+      - name: Configure Emscripten Release
+        working-directory: client-cpp
+        run: emcmake cmake -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DMORGANA_GAME_DIR="$GITHUB_WORKSPACE/games/blank"
+      - name: Build WebAssembly client
+        working-directory: client-cpp
+        run: cmake --build build-web --config Release --target morgana_client
+      - name: Stage Pages artifact
+        run: |
+          rm -rf _site
+          mkdir -p _site/play
+          cp -r site/* _site/
+          cp client-cpp/web/index.html _site/play/index.html
+          cp client-cpp/web/servers.json _site/play/servers.json
+          cp client-cpp/build-web/morgana_client.js _site/play/morgana_client.js
+          cp client-cpp/build-web/morgana_client.wasm _site/play/morgana_client.wasm
+          cp client-cpp/build-web/morgana_client.data _site/play/morgana_client.data
+          python3 -m json.tool _site/play/servers.json > /dev/null
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
       - id: deployment
         uses: actions/deploy-pages@v4
