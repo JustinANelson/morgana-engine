@@ -6,7 +6,7 @@ import { handleUnifiedMcp } from '../mcp.mjs';
 
 test('renderView dry-run builds exact headless client-cpp command', () => {
   const res = renderView({
-    gameDir: 'games/morgana-scrimmage',
+    gameDir: 'games/blank',
     mapId: 2,
     outPath: 'build/view.png',
     weather: 'rain',

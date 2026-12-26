@@ -119,13 +119,13 @@ class GameWikiTest {
         assertFalse(text(pages, "search-index.js").contains("<script>"), "the search index escapes angle brackets too")
     }
 
-    private val referenceGame: Path? = listOf(Path.of("games/project-fragment"), Path.of("../games/project-fragment")).firstOrNull { it.exists() }
+    private val referenceGame: Path? = listOf(Path.of("games/blank"), Path.of("../games/blank")).firstOrNull { it.exists() }
 
     @Test
     fun `the wiki of a real game links only to pages that exist`() {
         val dir = referenceGame ?: return
         val pages = GameWiki(GameDefinitionLoader.load(dir).game, ContentLoader.load(dir.resolve("data")).catalog).pages()
-        assertTrue(pages.size > 50, "pages: ${pages.size}")
+        assertTrue(pages.size >= 10, "pages: ${pages.size}")
         for (name in listOf("index.html", "items.html", "monsters.html", "balance.html", "wiki.css", "wiki.js", "search-index.js")) assertNotNull(pages[name], name)
         val href = Regex("(?:href|src)=\"([^\"#]+)\"")
         val broken = mutableListOf<String>()

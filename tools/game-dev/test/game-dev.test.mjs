@@ -12,7 +12,7 @@ import { validateGameEdit } from '../lib/validate-edit.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const MORGANA_FARMS = path.join(REPO_ROOT, 'games', 'morgana-farms');
+const BLANK_GAME = path.join(REPO_ROOT, 'games', 'blank');
 
 function makeTempGame() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-gamedev-test-'));
@@ -48,16 +48,16 @@ function makeTempGame() {
 }
 
 describe('game-dev', () => {
-  test('generateGameIndex produces Next Free IDs and entity tables for games/morgana-farms', () => {
-    const md = generateGameIndex(MORGANA_FARMS);
-    assert.ok(md.includes('# GAME_INDEX — Morgana Farms'));
+  test('generateGameIndex produces Next Free IDs and entity tables for games/blank', () => {
+    const md = generateGameIndex(BLANK_GAME);
+    assert.ok(md.includes('# GAME_INDEX — Blank Game'));
     assert.ok(md.includes('## Next Free IDs'));
     assert.ok(md.includes('## Maps & Connectivity'));
     assert.ok(md.includes('## Lua Scripts'));
   });
 
-  test('checkGame passes on games/morgana-farms with zero errors', () => {
-    const res = checkGame(MORGANA_FARMS);
+  test('checkGame passes on games/blank with zero errors', () => {
+    const res = checkGame(BLANK_GAME);
     assert.equal(res.ok, true, `Expected zero errors, got: ${JSON.stringify(res.errors)}`);
     assert.ok(res.stats.maps > 0);
     assert.ok(res.stats.items > 0);

@@ -14,6 +14,7 @@ import com.morgana.server.OwnerPolicy
 import com.morgana.server.PacketLimitSettings
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -21,16 +22,21 @@ import java.nio.file.Path
 import kotlin.io.path.exists
 
 /**
- * Smoke and invariant tests for every shipped public game under `games/` (`blank`, `morgana-farms`,
- * `morgana-scrimmage`, `project-fragment`). Always operates on a temporary copy so `games/` is never modified.
+ * Smoke and invariant tests for the shipped `games/blank` starter template, plus the external showcase games
+ * from `JustinANelson/morgana-games` when checked out as a sibling folder (`../morgana-games/<id>`).
+ * Always operates on a temporary copy so source game folders are never modified.
  */
 class ShippedDemosTest {
 
-    private fun gamePath(id: String): Path =
-        listOf(Path.of("games/$id"), Path.of("../games/$id")).first { it.exists() }
+    private fun gamePath(id: String): Path? =
+        listOf(
+            Path.of("games/$id"),
+            Path.of("../games/$id"),
+            Path.of("../morgana-games/$id"),
+            Path.of("../../morgana-games/$id")
+        ).firstOrNull { it.exists() }
 
-    private fun copyGame(id: String, to: Path): Path {
-        val srcRoot = gamePath(id)
+    private fun copyGame(srcRoot: Path, to: Path): Path {
         Files.walk(srcRoot).use { paths ->
             paths.forEach { src ->
                 val rel = srcRoot.relativize(src).toString()
@@ -41,8 +47,8 @@ class ShippedDemosTest {
         return to
     }
 
-    private fun verifyBootAndScripts(id: String, tmp: Path): MorganaWorldCoordinator {
-        val dir = copyGame(id, tmp.resolve(id))
+    private fun verifyBootAndScripts(id: String, srcRoot: Path, tmp: Path): MorganaWorldCoordinator {
+        val dir = copyGame(srcRoot, tmp.resolve(id))
         val game = GameDefinitionLoader.load(dir)
         val loaded = ContentLoader.load(dir.resolve("data"))
         val report = ContentValidator.validate(loaded.catalog, game.game.definition)
@@ -93,13 +99,16 @@ class ShippedDemosTest {
 
     @Test
     fun `blank starter template validates and ticks cleanly`(@TempDir tmp: Path) {
-        val coord = verifyBootAndScripts("blank", tmp)
+        val dir = requireNotNull(gamePath("blank")) { "games/blank must exist in morgana-engine" }
+        val coord = verifyBootAndScripts("blank", dir, tmp)
         assertTrue(coord.simulation.maps.isNotEmpty())
     }
 
     @Test
     fun `morgana-farms validates, ticks, and has farming, clock, and villagers`(@TempDir tmp: Path) {
-        val coord = verifyBootAndScripts("morgana-farms", tmp)
+        val dir = gamePath("morgana-farms")
+        assumeTrue(dir != null, "Skipping: sibling morgana-games checkout not present")
+        val coord = verifyBootAndScripts("morgana-farms", dir!!, tmp)
         val sim = coord.simulation
         val def = sim.game.definition
         assertTrue(def.farming != null, "morgana-farms should configure farming rules")
@@ -110,7 +119,9 @@ class ShippedDemosTest {
 
     @Test
     fun `morgana-scrimmage validates, ticks at 30 TPS, and uses twin-stick action combat`(@TempDir tmp: Path) {
-        val coord = verifyBootAndScripts("morgana-scrimmage", tmp)
+        val dir = gamePath("morgana-scrimmage")
+        assumeTrue(dir != null, "Skipping: sibling morgana-games checkout not present")
+        val coord = verifyBootAndScripts("morgana-scrimmage", dir!!, tmp)
         val sim = coord.simulation
         val def = sim.game.definition
         assertEquals(30, def.simulation?.tickRateHz, "morgana-scrimmage should run at 30 TPS")
@@ -121,7 +132,9 @@ class ShippedDemosTest {
 
     @Test
     fun `project-fragment validates, ticks, and has action combat and instanced dungeon maps`(@TempDir tmp: Path) {
-        val coord = verifyBootAndScripts("project-fragment", tmp)
+        val dir = gamePath("project-fragment")
+        assumeTrue(dir != null, "Skipping: sibling morgana-games checkout not present")
+        val coord = verifyBootAndScripts("project-fragment", dir!!, tmp)
         val sim = coord.simulation
         val def = sim.game.definition
         assertEquals("action", def.combat.module, "project-fragment should use action combat")

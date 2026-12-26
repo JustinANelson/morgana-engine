@@ -31,7 +31,7 @@ Morgana ORPG — A cross-platform 2D game engine: the server, simulation and too
 - **Full Verification Gate**: `.\gradlew.bat check`
 - **Run Unit Tests**: `.\gradlew.bat test`
 - **Validate Content Files**: `.\gradlew.bat :server-app:validateContent` (schemas: `:server-app:exportContentSchemas`; starter data: `:server-app:seedWorld`)
-- **Game Wiki** (browsable, cross-linked wiki and balance report built from a game's data; also served at `/wiki/` on the web port): `.\gradlew.bat :server-app:gameWiki "-PcontentArgs=--game games/project-fragment"` -> `build/game-wiki/<id>/`
+- **Game Wiki** (browsable, cross-linked wiki and balance report built from a game's data; also served at `/wiki/` on the web port): `.\gradlew.bat :server-app:gameWiki "-PcontentArgs=--game games/blank"` -> `build/game-wiki/<id>/`
 - **Wiki**: `.\gradlew.bat :dev-tools:wikiImpact -PwikiArgs="--git HEAD~1"` (pages affected), `:dev-tools:wikiIndex` (regenerate index), `:dev-tools:wikiLint` (lint; also in `check`)
 - **Run Dedicated Server** (`--web` turns on the WebSocket port 7002 the client uses): `.\gradlew.bat :server-app:run --args="--game games/blank --web"`
 - **Build and Test the C++ Client**: `cmake -B client-cpp/build -S client-cpp -G Ninja`, `cmake --build client-cpp/build`, `ctest --test-dir client-cpp/build --output-on-failure` (not part of `check`; run it when `client-cpp/` or the protocol changes)

@@ -77,7 +77,7 @@ slots the weapon set leaves empty, then an empty ultimate slot) and sends `skill
 out of the state hash while empty, so golden replays are unchanged.
 
 ## Showcase demos
-`games/morgana-scrimmage` and `games/project-fragment` both ship on `combat.module: "action"` (replacing the earlier Lanternfall/Ashen Keep `games/roguelike` demo on 2026-12-26). See [showcase games](/content/showcase_games.md).
+`morgana-scrimmage` and `project-fragment` (in the separate `JustinANelson/morgana-games` repository) both run on `combat.module: "action"`. See [showcase games](/content/showcase_games.md).
 
 ## Not built
 Prediction on the client (the server answers over the normal link, so on a slow link a click lands late), skill animations beyond the optional `animationId` effect at the player's tile, player-versus-player hitboxes, the enhancement ladder and durability of White River's later phases, and a weapon set tied to one specific item (sets follow the equipped weapon's type, not its id).

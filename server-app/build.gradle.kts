@@ -98,7 +98,7 @@ registerContentTool("listPlugins", "Check the plugin jars in server-data/plugins
 registerContentTool("storage", "Show or migrate the player-data backend: -PcontentArgs=\"--migrate sqlite\"", "storage")
 registerContentTool("gameDefinition", "Validate game.json (or show the built-in Morgana Classic): -PcontentArgs=\"--write\" creates game.json from the built-in one", "game")
 registerContentTool("newGame", "Generate a new custom game project template: -PcontentArgs=\"--name 'My Game' [--dir games/my-game]\"", "new-game")
-registerContentTool("gameWiki", "Build the browsable game wiki: -PcontentArgs=\"--game games/project-fragment [--out build/game-wiki/project-fragment]\"", "game-wiki")
+registerContentTool("gameWiki", "Build the browsable game wiki: -PcontentArgs=\"--game games/blank [--out build/game-wiki/blank]\"", "game-wiki")
 registerContentTool("tiledExport", "Write maps as Tiled .tmj files: -PcontentArgs=\"--game games/my-game [--map 1,2] [--out <dir>]\"", "tiled-export")
 registerContentTool("tiledImport", "Validate a Tiled map and save it: -PcontentArgs=\"--game games/my-game --file games/my-game/tiled/map_001.tmj [--force]\"", "tiled-import")
 registerContentTool("mapPatch", "Preview or apply a map patch file: -PcontentArgs=\"--game games/my-game --file patch.json [--apply] [--undo-out undo.json]\"", "map-patch")

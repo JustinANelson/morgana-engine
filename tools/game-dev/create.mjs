@@ -26,14 +26,14 @@ export const GENRE_PRESETS = {
     description: 'Minimal starter scaffold ready for seamless multi-zone maps, classes, life skills, and shops.',
   },
   roguelike: {
-    template: 'project-fragment',
+    template: 'blank',
     title: 'Action Roguelike',
-    description: 'Co-op action roguelike showcase with keyword-gated generated dungeon floors and action combat.',
+    description: 'Minimal starter scaffold ready for generated dungeon floors, boons, run seeds, and action combat.',
   },
   shooter: {
-    template: 'morgana-scrimmage',
+    template: 'blank',
     title: 'Twin-Stick Shooter',
-    description: '30 TPS neon sci-fi twin-stick shooter with RPG classes, procedural sectors, and PvP arena.',
+    description: 'Minimal starter scaffold ready for twin-stick aiming, bullet patterns, and fast tick rates.',
   },
   farming: {
     template: 'blank',

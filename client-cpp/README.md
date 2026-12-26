@@ -50,7 +50,7 @@ Without `--connect` it views a local game folder.
 
 ```powershell
 .\build\morgana_client.exe --connect 127.0.0.1:7002 --user Alice --pass secret
-.\build\morgana_client.exe --game ..\games\morgana-farms --map 1
+.\build\morgana_client.exe --game ..\games\blank --map 1
 ```
 
 ## Features

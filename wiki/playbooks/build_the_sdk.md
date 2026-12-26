@@ -23,10 +23,7 @@ The `:distribution` module packages the engine for developers who do not build i
 | :--- | :--- |
 | `bin/morgana-client`, `morgana-server`, `morgana` (tools, `ContentToolKt`), `morgana-art`, `morgana-tileset` | `distribution/src/bin/launcher.{bat,sh}`, one copy per entry point with `@MAIN@` and friends filled in; `.bat` with CRLF, the shell scripts with LF and mode 755 |
 | `lib/` | The runtime classpath of `:client-desktop` (it depends on the server, persistence, scripting and tools, so it is every jar) |
-| `games/blank/` | The repository's [blank game](/content/blank_game.md) |
-| `games/morgana-farms/` | Morgana Farms ([showcase games](/content/showcase_games.md)) |
-| `games/morgana-scrimmage/` | Morgana Scrimmage ([showcase games](/content/showcase_games.md)) |
-| `games/project-fragment/` | Project Fragment ([showcase games](/content/showcase_games.md)) |
+| `games/blank/` | The repository's [blank game](/content/blank_game.md) (showcase demos live in `JustinANelson/morgana-games`, see [showcase games](/content/showcase_games.md)) |
 | `docs/` | `GETTING_STARTED.md`, `CREATOR_GUIDE.md`, `API_REFERENCE.md`, `GAME_DEFINITION.md`, `GENRES_AND_MODULES.md`, `PLUGIN_ARCHITECTURE.md` (the guide links to the last two) and `schemas/` |
 | `licenses/` | `third-party/licenses` |
 | `README.md` | `distribution/src/root/README.md`: requirements, quick start, creating a realm and a game, the tool commands |

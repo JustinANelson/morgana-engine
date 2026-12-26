@@ -24,7 +24,7 @@ val launchers = listOf(
 
 val sdk by tasks.registering(Sync::class) {
     group = "distribution"
-    description = "Assemble the Morgana SDK folder (launchers, jars, blank and showcase demo games, docs) in distribution/build/sdk/."
+    description = "Assemble the Morgana SDK folder (launchers, jars, blank starter game, docs) in distribution/build/sdk/."
     into(sdkDir)
 
     into("lib") {

@@ -129,13 +129,13 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 
 ## Content & Data Pipeline
 
-* [Blank Game and the Seeded World](/content/blank_game.md) - The games/blank scaffold, which is also what an empty server data directory is seeded with (the repository also ships three showcase demo games).
+* [Blank Game and the Seeded World](/content/blank_game.md) - The games/blank scaffold, which is the only game shipped in morgana-engine and what an empty server data directory is seeded with.
 * [Content Collections](/content/content_collections.md) - All fifteen content types: directory, file name, model class, JSON Schema, and reference rules.
 * [Content Pipeline](/content/content_pipeline.md) - The single validate, persist, hot-reload, broadcast path that GUI edits, file edits, and agents all share.
 * [Hot Reload](/content/hot_reload.md) - How file edits and /reload update a running server, and what is deliberately not applied.
 * [Map Patches](/content/map_patches.md) - Small, reviewable map edits (roadmap M7): a MapPatch of steps previewed, applied and undone through the content validator and the playability lint, live or on files.
 * [Playability Lint](/content/playability_lint.md) - Static pass/fail check (roadmap M5) that a whole game can be played: reachability, warp landings, dead ends, quest targets, seams, spawns and choke points.
-* [Shipped Showcase Games](/content/showcase_games.md) - The three public showcase demos shipped under games/ and in the SDK: Morgana Farms, Morgana Scrimmage, and Project Fragment.
+* [Showcase Games (morgana-games)](/content/showcase_games.md) - The three public showcase demos live in the separate JustinANelson/morgana-games repo: Morgana Farms, Morgana Scrimmage, and Project Fragment.
 * [Tiled Map Conversion](/content/tiled_conversion.md) - Round-tripping maps through Tiled .tmj with every tileset, tile animation and attribute kept, and the tiledExport / tiledImport commands that run it.
 * [Tileset Documents](/content/tilesets.md) - Optional data/tilesets/tileset_<id>.json files that say what a sheet's tiles are: blocking, material (footsteps), flat, default animation and tags.
 * [Validation Rules and Issue Codes](/content/validation_rules.md) - Every check the content validator performs and the issue codes it emits.

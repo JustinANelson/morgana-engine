@@ -1,8 +1,8 @@
 val coroutinesVersion: String by project
 val junitVersion: String by project
 
-// Tests of the bundled showcase games' content (blank, morgana-farms, morgana-scrimmage, project-fragment).
-// They load a game folder under games/ (on a temp copy) and check its data, scripts, balance and rules against the engine.
+// Tests of the shipped games/blank starter (and optional sibling ../morgana-games/ showcase games when checked out).
+// They load a game folder on a temp copy and check its data, scripts, balance and rules against the engine.
 // Kept apart from the engine modules so engine tests never depend on one particular game.
 dependencies {
     testImplementation(project(":core-domain"))
