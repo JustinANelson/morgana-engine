@@ -77,6 +77,7 @@ Gameplay numbers a game sets without engine code (mandate 12 in `AGENTS.md`). Ev
 | `plusPercentPerLevel` (0..100) | Percent of a weapon's own damage or armour's own defence each `+` level adds on top of the flat amounts (`3` is +3% per level; `0` is off). Integer maths, rounded down. Set the flat values to 0 for a purely percentage system. |
 | `plusMinPerLevel` (0..100) | The least each `+` level adds to a stat the piece has, when the percent rounds to less |
 | `plusAllStats` | When true, `+` levels also raise a piece's attribute and vital bonuses |
+| `shieldStatusBlocksPercent` (default false) | When true, a `SHIELD` status effect cuts every enemy hit by its magnitude in percent (the strongest counts, at most 90, never below 1 damage). Off, the status only shows. |
 | `maxGuildMembers` (1..1000) | Guild size. |
 | `maxPartySize` (0..1000) | Party size; **0 means no limit** (the engine used to have none). Enforced when inviting and when accepting, so a stale invitation cannot overfill a party. |
 | `actionTargetRadiusPixels` (0..200) | How big a body counts for action-combat hitboxes. |
@@ -117,7 +118,7 @@ Variables by slot: vital `max` has `level`, every attribute and `bonus`; regener
 Pure and deterministic; reports every problem with a JSON pointer. Besides structure, names and limits, each formula is **trial-evaluated across the extremes of its inputs**
 (attribute floor and cap, level 1 to `maxLevel`, item values up to 100,000), so an overflow or a division by zero stops the load instead of surfacing in a fight.
 `CompiledGame.compile` validates and parses once and offers typed calls (`vitalMax`, `regenAmount`, `xpToNext`, `meleeDamage`, `rangedDamage`, `spellOutput`,
-`critChanceBp`, `dodgeChanceBp`).
+`critChanceBp`, `dodgeChanceBp`, `damageTaken`).
 
 ## The Morgana Classic fixture and the oracle
 `MorganaClassic.definition` (a `:core-domain` test fixture, `testFixtures`; no shipped code may use it) reproduces the original rules exactly, using integers: the XP curve is a 99-entry table generated from `round(100 * level^1.65)`, and critical

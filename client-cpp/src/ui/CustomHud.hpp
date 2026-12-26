@@ -42,6 +42,8 @@ struct HudReadoutDef {
     int warnAt = -1;
     std::string warnEffect;
     std::string tooltip;
+    /** Words a `text` readout shows for the numbers 0, 1, 2... */
+    std::vector<std::string> valueNames;
 };
 
 struct HudButtonDef {
@@ -110,6 +112,9 @@ std::string sourceText(const std::string& source, const HudSourceState& s);
  * `source<op>number` (op one of >= <= == != > <, as in `var:link>=100`) holds while the comparison does.
  */
 bool conditionHolds(const std::string& condition, const HudSourceState& s);
+/** What a `text` readout shows after its label: the word for its number when the game gives one, else the source's own text. */
+std::string readoutText(const HudReadoutDef& r, const HudSourceState& s);
+
 /** The full value of a bar or pips: `max`, else `maxSource`, else the source's own maximum (a vital, `xp`); 0 = none. */
 long long readoutMax(const HudReadoutDef& r, const HudSourceState& s);
 

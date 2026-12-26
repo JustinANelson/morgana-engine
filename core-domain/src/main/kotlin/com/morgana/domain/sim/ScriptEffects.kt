@@ -131,7 +131,10 @@ internal fun WorldSimulation.applyScriptEffectImpl(effect: ScriptEffect): List<W
         }
         is ScriptEffect.RemoveItem -> {
             val player = players[effect.playerId] ?: return emptyList()
-            val after = player.inventory.removeByItemId(effect.itemId, effect.amount) ?: return emptyList()
+            val after = when (val slot = effect.slot) {
+                null -> player.inventory.removeByItemId(effect.itemId, effect.amount)
+                else -> player.inventory.removeFromSlot(slot, effect.itemId, effect.amount)
+            } ?: return emptyList()
             val updated = player.copy(inventory = after)
             players[player.id] = updated
             out.add(WorldSimulationEvent.CharacterUpdated(updated))

@@ -71,7 +71,12 @@ data class HudReadout(
     /** Optional screen warning effect when value >= [warnAt] (e.g. `"glitch_edges"`). */
     val warnEffect: String = "",
     /** Optional hover tooltip text for desktop mouseovers. */
-    val tooltip: String = ""
+    val tooltip: String = "",
+    /**
+     * Words for a `text` readout to show in place of its number: the first for 0, the next for 1 and so on
+     * (`["Normal", "Hard"]`). A value with no word shows as the number.
+     */
+    val valueNames: List<String> = emptyList()
 )
 
 /** One thing the player can press, by touch, mouse or [key]. */

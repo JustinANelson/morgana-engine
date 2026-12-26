@@ -314,9 +314,18 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                     std::string info;
                     if (const auto eqIt = worldState.equipped.find(selectedEquipSlot); !selectedEquipSlot.empty() && eqIt != worldState.equipped.end()) {
                         if (const auto itemIt = itemCatalog.find(eqIt->second.itemId); itemIt != itemCatalog.end()) {
-                            info = itemtext::shortFact(*this, itemIt->second);
-                            for (const auto& [ak, av] : itemIt->second.attributeBonuses) if (av != 0) info += ", " + std::string(av > 0 ? "+" : "") + std::to_string(av) + " " + itemtext::attributeName(*this, ak);
-                            for (const auto& [vk, vv] : itemIt->second.vitalMaxBonuses) if (vv != 0) info += ", " + std::string(vv > 0 ? "+" : "") + std::to_string(vv) + " " + itemtext::vitalName(*this, vk);
+                            const auto& worn = eqIt->second;
+                            info = itemtext::shortFact(*this, itemIt->second, &worn);
+                            std::map<std::string, int> attrs, vitals;
+                            for (const auto& [ak, base] : itemIt->second.attributeBonuses) attrs[ak] += world::gearBonus(game, base, worn);
+                            for (const auto& [vk, base] : itemIt->second.vitalMaxBonuses) vitals[vk] += world::gearBonus(game, base, worn);
+                            for (const auto& ra : worn.affixes) {
+                                if (ra.stat == "ATTRIBUTE") attrs[ra.statId] += ra.value;
+                                else if (ra.stat == "VITAL_MAX") vitals[ra.statId] += ra.value;
+                            }
+                            for (const auto& [ak, av] : attrs) if (av != 0) info += ", " + std::string(av > 0 ? "+" : "") + std::to_string(av) + " " + itemtext::attributeName(*this, ak);
+                            for (const auto& [vk, vv] : vitals) if (vv != 0) info += ", " + std::string(vv > 0 ? "+" : "") + std::to_string(vv) + " " + itemtext::vitalName(*this, vk);
+                            if (const std::string up = itemtext::plusLine(world::gearTotals(game, itemIt->second, worn), worn.plus); !up.empty()) info += ". " + up;
                             info += ". " + itemIt->second.description;
                         }
                     } else {

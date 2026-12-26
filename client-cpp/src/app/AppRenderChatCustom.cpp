@@ -150,12 +150,12 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                             if (!tinted) { cr = 120; cg = 180; cb = 255; }
                             if (r.style == "text") {
                                 SDL_SetRenderDrawColor(renderer, tinted ? cr : 235, tinted ? cg : 240, tinted ? cb : 255, 255);
-                                const std::string text = (r.label.empty() ? "" : r.label + " ") + ui::sourceText(r.source, hudState);
+                                const std::string text = (r.label.empty() ? "" : r.label + " ") + ui::readoutText(r, hudState);
                                 drawScaledDebugText(renderer, w.x, w.y + std::max(0.0f, (w.h - 12.0f) * 0.5f), 1.0f, text);
                                 if ((!touchControlsVisible || longPressTipReady) && !r.tooltip.empty() && pointInRect(tipAnchorX, tipAnchorY, SDL_FRect{w.x, w.y, w.w, w.h})) {
                                     hoverTip.active = true;
                                     hoverTip.title = r.label.empty() ? r.id : r.label;
-                                    hoverTip.subtitle = ui::sourceText(r.source, hudState);
+                                    hoverTip.subtitle = ui::readoutText(r, hudState);
                                     hoverTip.lines.clear();
                                     tf_wrapTipLines(tf, r.tooltip, hoverTip.lines, 210, 224, 245);
                                 }

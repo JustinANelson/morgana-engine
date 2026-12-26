@@ -135,7 +135,7 @@ internal fun WorldSimulation.buildScriptWorldView(): ScriptWorldView = object : 
     override fun itemCount(playerId: String, itemId: Int): Int = players[playerId]?.inventory?.totalCountOf(itemId) ?: 0
     override fun bag(playerId: String): List<com.morgana.domain.script.ScriptBagSlot> =
         players[playerId]?.inventory?.slots.orEmpty().mapIndexedNotNull { i, stack ->
-            stack?.let { com.morgana.domain.script.ScriptBagSlot(i, it.itemId, it.amount) }
+            stack?.let { com.morgana.domain.script.ScriptBagSlot(i, it.itemId, it.amount, it.plus, it.rolls?.rarity.orEmpty()) }
         }
 
     override fun equippedGear(playerId: String): Map<String, Map<String, Any>> {
@@ -230,6 +230,7 @@ internal fun WorldSimulation.buildScriptWorldView(): ScriptWorldView = object : 
         return ScriptMapSnapshot(
             templateId = inst?.templateMapId ?: 0,
             instanceTick = inst?.createdTick ?: 0L,
+            tier = inst?.tier ?: 0,
             id = m.id,
             name = m.name,
             width = m.width,

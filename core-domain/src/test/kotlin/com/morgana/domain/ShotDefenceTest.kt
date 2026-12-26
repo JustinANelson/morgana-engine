@@ -1,6 +1,7 @@
 package com.morgana.domain
 
 import com.morgana.domain.combat.ActionCombatModule
+import com.morgana.domain.combat.actionDefence
 import com.morgana.domain.content.ActionSkillDefinition
 import com.morgana.domain.content.BossEncounter
 import com.morgana.domain.content.BossPhase
@@ -17,6 +18,11 @@ import com.morgana.domain.entity.CharacterState
 import com.morgana.domain.entity.NpcScale
 import com.morgana.domain.game.CompiledGame
 import com.morgana.domain.game.MorganaClassic
+import com.morgana.domain.item.EquipmentLoadout
+import com.morgana.domain.item.EquipmentSlot
+import com.morgana.domain.item.ItemDefinition
+import com.morgana.domain.item.ItemStack
+import com.morgana.domain.item.ItemType
 import com.morgana.domain.map.MapDefinition
 import com.morgana.domain.map.MapMoral
 import com.morgana.domain.map.MapNpcSpawnSlot
@@ -28,6 +34,8 @@ import com.morgana.domain.sim.WorldSimulationEvent
 import com.morgana.domain.sim.spawnBulletPattern
 import com.morgana.domain.spatial.Direction
 import com.morgana.domain.spatial.WorldPosition
+import com.morgana.domain.stats.ActiveStatusEffect
+import com.morgana.domain.stats.StatusEffectType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -169,5 +177,52 @@ class ShotDefenceTest {
         assertEquals(10, damage(boss, scaled = false))
         assertEquals(30, damage(boss, scaled = true), "tier scaling 150% times the phase's 200%")
         assertEquals(10, damage("nobody", scaled = true), "an unknown source changes nothing")
+    }
+
+    @Test
+    fun `a shield takes its strength in percent off enemy hits when the game says so`() {
+        fun hit(on: Boolean, vararg strengths: Int): Int {
+            val base = MorganaClassic.definition
+            val sim = WorldSimulation(SeededRandomSource(5L), game = CompiledGame.compile(base.copy(tuning = base.gameplayTuning.copy(shieldStatusBlocksPercent = on))))
+            sim.combat = ActionCombatModule()
+            sim.registerMap(MapDefinition(id = 1, name = "Range", width = 24, height = 16))
+            sim.hero("ann", 4)
+            val ann = sim.players.getValue("ann").let { p ->
+                p.copy(statusEffects = strengths.map { ActiveStatusEffect("s$it", StatusEffectType.SHIELD, "ann", magnitude = it, remainingTicks = 100) })
+            }
+            return sim.actionDefence(ann, 5, 5, 50, mutableListOf())
+        }
+        assertEquals(50, hit(false, 40), "off by default: the effect has no rule of its own")
+        assertEquals(50, hit(true))
+        assertEquals(30, hit(true, 40))
+        assertEquals(30, hit(true, 40, 20), "the strongest counts, they do not add up")
+        assertEquals(5, hit(true, 100), "never more than 90 percent")
+    }
+
+    /** What a monster's bullet of 20 takes from a player in a vest of 10 defence and [plus] levels. */
+    private fun bulletHit(formula: String?, plus: Int, vest: Boolean = true): Int {
+        val base = MorganaClassic.definition
+        val combat = if (formula == null) base.combat else base.combat.copy(damageTaken = formula)
+        val sim = WorldSimulation(SeededRandomSource(5L), game = CompiledGame.compile(base.copy(combat = combat)))
+        sim.combat = ActionCombatModule()
+        sim.items[70] = ItemDefinition(id = 70, name = "Vest", type = ItemType.ARMOR, armorDefense = 10)
+        sim.registerMap(MapDefinition(id = 1, name = "Range", width = 24, height = 16))
+        sim.hero("ann", 6)
+        val worn = if (vest) mapOf(EquipmentSlot.ARMOR to ItemStack(70, 1, plus = plus)) else emptyMap()
+        sim.players["ann"] = sim.players.getValue("ann").copy(equipment = EquipmentLoadout(worn))
+        val full = sim.players.getValue("ann").vitals.getValue("hp").cur
+        sim.spawnBulletPattern(ScriptEffect.SpawnBulletPattern(mapId = 1, sourceEntityId = "monster", tileX = 3, tileY = 5, count = 1, damage = 20), mutableListOf())
+        // The lowest point, before the player heals again.
+        return full - (1..40).minOf { sim.stepTick(); sim.players.getValue("ann").vitals.getValue("hp").cur }
+    }
+
+    @Test
+    fun `worn armour and its plus levels lower a monster's bullet when the game gives a formula`() {
+        val formula = "damage * 100 / (100 + armor * 10)"
+        assertEquals(20, bulletHit(null, plus = 5), "off by default: a bullet hits for its own damage")
+        assertEquals(20, bulletHit(formula, plus = 0, vest = false))
+        assertEquals(10, bulletHit(formula, plus = 0))
+        assertTrue(bulletHit(formula, plus = 5) < 10, "every + level counts")
+        assertEquals(1, bulletHit("0", plus = 0), "a hit never does less than 1")
     }
 }

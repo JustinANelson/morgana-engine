@@ -401,7 +401,7 @@ Other registrations that already took part in the engine before plugins: `regist
 
 - `world.get_player(characterId)`: Returns snapshot table `{ id, name, map_id, x, y, vitals, stats, level, variables }` (`x`/`y` are tiles) or `nil`.
 - `world.get_npc(mapId, instanceId)`: Returns snapshot table `{ instance_id, npc_id, name, map_id, x, y, direction, is_alive, vitals }` (`x`/`y` are tiles) or `nil`.
-- `world.get_map(mapId)`: Returns snapshot table `{ id, name, width, height, moral, template_id, instance_tick }` or `nil`. For a copy of an instanced map (a dungeon, a generated floor) `template_id` is the map it was copied from and `instance_tick` the tick the copy was made, so a new copy on the same map id (a new run, a fresh layout) can be told apart; both are 0 for other maps.
+- `world.get_map(mapId)`: Returns snapshot table `{ id, name, width, height, moral, template_id, instance_tick, tier }` or `nil`. For a copy of an instanced map (a dungeon, a generated floor) `template_id` is the map it was copied from and `instance_tick` the tick the copy was made, so a new copy on the same map id (a new run, a fresh layout) can be told apart; both are 0 for other maps. `tier` is the difficulty tier the copy was opened at (an index into the game's tiers, 0 for the first and for other maps).
 - `world.get_entities_in_range(mapId, x, y, [radius])`: Returns an array of nearby player/NPC entity tables within `radius` tiles (default `5`).
 - `world.equipped_gear(playerId)`: Returns a table of equipped gear slots and upgrade levels for `playerId`, or `nil`.
 - `world.random(min, max)`: Returns a deterministic pseudo-random integer between `min` and `max` (inclusive) using the simulation's tick seed.
@@ -420,7 +420,7 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.heal_npc` | `(mapId, npcInstanceId, amount, [vitalId])` | Restores vital points to an NPC. |
 | `world.stun_npc` | `(mapId, npcInstanceId, durationTicks)` | Stuns a live NPC for `durationTicks` (clamped `1..600`). |
 | `world.give_item` | `(playerId, itemId, [amount])` | Adds item(s) to a player's inventory. |
-| `world.remove_item` | `(playerId, itemId, [amount])` | Removes item(s) from a player's inventory. |
+| `world.remove_item` | `(playerId, itemId, [amount], [slot])` | Removes item(s) from a player's inventory. With `slot` (from 1, as `world.bag` gives it) only that bag slot is touched, and nothing is taken when it holds another item, so a script can take one exact piece of gear. |
 | `world.warp_player` | `(playerId, mapId, x, y)` | Teleports player to destination coordinate. |
 | `world.broadcast` | `(message, [mapId], [colorHex])` | Broadcasts chat message (to entire game or map). |
 | `world.send_message` | `(playerId, message, [colorHex])` | Sends private chat message to a player. |
@@ -446,7 +446,7 @@ These functions emit declarative `ScriptEffect` mutations that are validated aga
 | `world.players_on_map` | `(mapId)` | Every player on the map, each as `world.get_player` returns, by id. A query (works in any hook). |
 | `world.item_count` | `(playerId, itemId)` | How many of the item the player carries in the bag (equipped items are not counted); 0 for an unknown player. A query: lets a plugin check a player can pay before it calls `world.remove_item` (which is skipped when the player has too few, with no signal back to Lua). |
 | `world.get_item` | `(itemId)` | The item's definition as `{ id, name, description, type, price, stackable, max_stack, level_req, icon_id, seed_of, harvest_of }` (`type` is the item type name, such as `MATERIAL`; `seed_of` / `harvest_of` are the `farming.crops` id the item plants / is harvested from, absent otherwise), or `nil` for an unknown id. A query: lets a plugin price, name or describe items (a shipping bin, a custom shop window). |
-| `world.bag` | `(playerId)` | The player's filled bag slots in slot order, each `{ slot, item_id, amount }` with `slot` counting from 1 (equipped items are not in the bag); empty for an unknown player. A query. |
+| `world.bag` | `(playerId)` | The player's filled bag slots in slot order, each `{ slot, item_id, amount, plus, rarity }` with `slot` counting from 1, `plus` the upgrade level and `rarity` the rarity id (`""` for a plain piece) (equipped items are not in the bag); empty for an unknown player. A query. |
 | `world.npcs_on_map` | `(mapId)` | Every monster instance on the map (dead ones too: check `is_alive`), each as `world.get_npc` returns, by instance id. A query. |
 | `world.despawn_npcs` | `(mapId, [npcId])` | Removes the monsters of that kind (all when omitted) from the map, with no loot or experience; nothing respawns them until `world.reset_map` or the map is swapped. Clients get a fresh snapshot. Needs the `state` capability. |
 | `world.spawn_npc` | `(mapId, npcId, x, y, [{ id, variant }])` | Places one NPC at the tile, or the nearest free tile within 3, and returns its instance id `spawn-<mapId>-<id>` (`id` defaults to a fresh one; a second spawn with an id already on the map is dropped). It never respawns. A monster takes the scale of its kind already on the map (else of any scaled monster) and rolls an enemy variant as usual; `variant = "none"` keeps it plain, another variant id forces it. Needs the `state` capability. |

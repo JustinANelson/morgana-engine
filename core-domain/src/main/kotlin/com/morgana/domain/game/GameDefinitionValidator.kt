@@ -465,6 +465,7 @@ object GameDefinitionValidator {
         formula("/combat/spell", c.spell, attacker + defender + mapOf("basePower" to itemValue, "scales" to boolean, "heals" to boolean), error)
         formula("/combat/critChanceBp", c.critChanceBp, attacker, error)
         formula("/combat/dodgeChanceBp", c.dodgeChanceBp, attacker + defender, error)
+        formula("/combat/damageTaken", c.damageTaken, defender + mapOf("damage" to itemValue, "armor" to itemValue), error)
     }
 
     /**

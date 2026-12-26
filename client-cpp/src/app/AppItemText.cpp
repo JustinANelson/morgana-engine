@@ -103,10 +103,22 @@ std::vector<std::string> useHints(const AppContext& ctx, const world::ItemSummar
     return out;
 }
 
-std::string shortFact(const AppContext& ctx, const world::ItemSummary& def) {
+std::string plusLine(const world::GearTotals& t, int plus) {
+    if (plus <= 0) return "";
+    std::vector<std::string> gains;
+    if (t.plusAttack > 0) gains.push_back(trf("ATK +{attackDamage}", {{"attackDamage", std::to_string(t.plusAttack)}}));
+    if (t.plusDefense > 0) gains.push_back(trf("DEF +{armorDefense}", {{"armorDefense", std::to_string(t.plusDefense)}}));
+    if (t.plusHp > 0) gains.push_back("+" + std::to_string(t.plusHp) + " HP");
+    if (gains.empty()) return "";
+    return trf("Upgrade +{plus} gives {gains}", {{"plus", std::to_string(plus)}, {"gains", joined(gains, 3)}});
+}
+
+std::string shortFact(const AppContext& ctx, const world::ItemSummary& def, const protocol::InventorySlot* stack) {
     std::string s;
-    if (def.attackDamage > 0) s = trf("ATK +{attackDamage}", {{"attackDamage", std::to_string(def.attackDamage)}});
-    if (def.armorDefense > 0) s += (s.empty() ? "" : " ") + trf("DEF +{armorDefense}", {{"armorDefense", std::to_string(def.armorDefense)}});
+    const protocol::InventorySlot plain;
+    const auto totals = world::gearTotals(ctx.game, def, stack ? *stack : plain);
+    if (totals.attack > 0) s = trf("ATK +{attackDamage}", {{"attackDamage", std::to_string(totals.attack)}});
+    if (totals.defense > 0) s += (s.empty() ? "" : " ") + trf("DEF +{armorDefense}", {{"armorDefense", std::to_string(totals.defense)}});
     if (!s.empty()) return s;
     if (!def.restores.empty()) {
         std::vector<std::string> parts;

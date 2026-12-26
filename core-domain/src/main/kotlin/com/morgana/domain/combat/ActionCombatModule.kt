@@ -19,6 +19,7 @@ import com.morgana.domain.item.EquipmentSlot
 import com.morgana.domain.sim.OptionalModule
 import com.morgana.domain.sim.WorldSimulation
 import com.morgana.domain.sim.WorldSimulationEvent
+import com.morgana.domain.sim.armorOf
 import com.morgana.domain.sim.afterSkillHit
 import com.morgana.domain.sim.applyDamageToNpc
 import com.morgana.domain.sim.tellPlayer
@@ -195,7 +196,12 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
                 val edge = ActionCombatRules.findEdge(set, state.skillId, token, state.hit)
                 if (edge != null && t >= cancel && t <= cancel + edge.windowTicks) return startSkill(sim, player, state, edge.toSkillId, aim, out)
                 val any = ActionCombatRules.findEdge(set, state.skillId, token, null)
+                // Holding the attack button sends its follow-up over and over: that must not push out another skill already queued.
+                val queued = state.bufferedToken?.let { ActionCombatRules.findEntry(set, it)?.skillId }
+                val keepsQueued = queued != null && queued != ActionCombatRules.findEntry(set, token)?.skillId &&
+                    now - state.bufferedAt <= set.inputBufferTicks
                 if (any != null && t < cancel && cancel - t <= set.inputBufferTicks && !fromBuffer) {
+                    if (keepsQueued && token.equals(set.entries.firstOrNull()?.input, ignoreCase = true)) return if (state != st) state else null
                     return state.copy(
                         bufferedToken = token, bufferedAt = now,
                         bufferedAimX = aim?.first ?: 0.0, bufferedAimY = aim?.second ?: 0.0, bufferedAimSet = aim != null
@@ -519,5 +525,20 @@ internal fun WorldSimulation.actionCrit(player: CharacterState, out: MutableList
     (combat as? ActionCombatModule)?.projectileCrit(this, player, out)
 }
 
-internal fun WorldSimulation.actionDefence(player: CharacterState, sourceTileX: Int, sourceTileY: Int, damage: Int, out: MutableList<WorldSimulationEvent>): Int =
-    (combat as? ActionCombatModule)?.incomingDamage(this, player, sourceTileX, sourceTileY, damage, out) ?: damage
+internal fun WorldSimulation.actionDefence(player: CharacterState, sourceTileX: Int, sourceTileY: Int, damage: Int, out: MutableList<WorldSimulationEvent>, fromMonster: Boolean = true): Int {
+    val met = if (fromMonster) armoured(player, damage) else damage
+    return shielded(player, (combat as? ActionCombatModule)?.incomingDamage(this, player, sourceTileX, sourceTileY, met, out) ?: met)
+}
+
+/** A monster's hit of [damage] after the game's `combat.damageTaken` formula: the player's gear and attributes against it. */
+private fun WorldSimulation.armoured(player: CharacterState, damage: Int): Int {
+    if (damage <= 0 || !game.hasDamageTaken) return damage
+    return game.damageTaken(player.effectiveAttributes(game, items), damage.toLong(), armorOf(player).toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+}
+
+/** [damage] after the character's `SHIELD` status effect, in a game whose `tuning.shieldStatusBlocksPercent` is on. */
+internal fun WorldSimulation.shielded(player: CharacterState, damage: Int): Int {
+    if (damage <= 0 || !game.definition.gameplayTuning.shieldStatusBlocksPercent) return damage
+    val percent = player.statusEffects.filter { it.type == com.morgana.domain.stats.StatusEffectType.SHIELD }.maxOfOrNull { it.magnitude }?.coerceIn(0, 90) ?: 0
+    return (damage.toLong() * (100 - percent) / 100).toInt().coerceAtLeast(1)
+}

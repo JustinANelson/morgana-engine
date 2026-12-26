@@ -791,6 +791,9 @@
                 "dodgeChanceBp": {
                     "type": "string"
                 },
+                "damageTaken": {
+                    "type": "string"
+                },
                 "module": {
                     "type": "string"
                 },
@@ -1586,6 +1589,12 @@
                 },
                 "tooltip": {
                     "type": "string"
+                },
+                "valueNames": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             },
             "required": [
@@ -3213,6 +3222,9 @@
                     "type": "integer"
                 },
                 "plusAllStats": {
+                    "type": "boolean"
+                },
+                "shieldStatusBlocksPercent": {
                     "type": "boolean"
                 },
                 "maxGuildMembers": {

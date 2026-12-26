@@ -172,12 +172,59 @@ void parseGearDisplay(const nlohmann::json& j, GameMetadata& out) {
             r.name = jr.value("name", r.id);
             r.colorHex = jr.value("color", "");
             r.plain = jr.value("unlabeled", false) || out.rarities.empty();
+            r.statPercent = whole(jr, "statPercent", 0);
             if (!r.id.empty()) out.rarities.push_back(std::move(r));
         }
+    }
+    if (j.contains("tuning") && j["tuning"].is_object()) {
+        const auto& t = j["tuning"];
+        auto& g = out.gearRules;
+        g.plusWeaponDamage = whole(t, "plusWeaponDamage", g.plusWeaponDamage);
+        g.plusArmorDefense = whole(t, "plusArmorDefense", g.plusArmorDefense);
+        g.plusRingHp = whole(t, "plusRingHp", g.plusRingHp);
+        g.plusPercentPerLevel = whole(t, "plusPercentPerLevel", g.plusPercentPerLevel);
+        g.plusMinPerLevel = whole(t, "plusMinPerLevel", g.plusMinPerLevel);
+        g.plusAllStats = flag(t, "plusAllStats", g.plusAllStats);
     }
     if (j.contains("gearUpgrade") && j["gearUpgrade"].is_object()) {
         const auto& gu = j["gearUpgrade"];
         out.gearComposition = gu.value("enabled", true) && gu.contains("composition") && gu["composition"].is_object();
     }
 }
+
+namespace {
+
+int scaledPlus(const GearRules& g, int base, int plus) {
+    return std::max(base * plus * g.plusPercentPerLevel / 100, base > 0 ? plus * g.plusMinPerLevel : 0);
+}
+
+int qualityBonus(const GameMetadata& game, int base, const std::string& rarity) {
+    for (const auto& r : game.rarities) if (r.id == rarity) return base * r.statPercent / 100;
+    return 0;
+}
+
+} // namespace
+
+GearTotals gearTotals(const GameMetadata& game, const ItemSummary& def, const protocol::InventorySlot& stack) {
+    const auto& g = game.gearRules;
+    GearTotals t;
+    const bool armour = def.type == "ARMOR" || def.type == "SHIELD" || def.type == "HELMET" || def.type == "BOOTS";
+    if (def.type == "WEAPON" || def.attackDamage > 0) t.plusAttack = stack.plus * g.plusWeaponDamage + scaledPlus(g, def.attackDamage, stack.plus);
+    if (armour || def.armorDefense > 0) t.plusDefense = stack.plus * g.plusArmorDefense + scaledPlus(g, def.armorDefense, stack.plus);
+    if (def.type == "RING" || def.type == "AMULET") t.plusHp = stack.plus * g.plusRingHp;
+    t.attack = def.attackDamage + qualityBonus(game, def.attackDamage, stack.rarity) + t.plusAttack;
+    t.defense = def.armorDefense + qualityBonus(game, def.armorDefense, stack.rarity) + t.plusDefense;
+    const auto roll = [&t](const std::string& stat, int value) {
+        if (stat == "ATTACK_DAMAGE") t.attack += value;
+        else if (stat == "ARMOR_DEFENSE") t.defense += value;
+    };
+    for (const auto& a : def.fixedAffixes) roll(a.stat, a.value);
+    for (const auto& a : stack.affixes) roll(a.stat, a.value);
+    return t;
+}
+
+int gearBonus(const GameMetadata& game, int base, const protocol::InventorySlot& stack) {
+    return base + qualityBonus(game, base, stack.rarity) + (game.gearRules.plusAllStats ? scaledPlus(game.gearRules, base, stack.plus) : 0);
+}
+
 } // namespace morgana::world

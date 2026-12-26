@@ -443,6 +443,14 @@ data class Inventory(
         return copy(slots = mutableSlots)
     }
 
+    /** Takes [amount] of [itemId] out of slot [index]; null when that slot does not hold that many of it. */
+    fun removeFromSlot(index: Int, itemId: Int, amount: Int = 1): Inventory? {
+        if (amount <= 0) return this
+        val stack = slots.getOrNull(index)?.takeIf { it.itemId == itemId && it.amount >= amount } ?: return null
+        val left = stack.amount - amount
+        return copy(slots = slots.toMutableList().also { it[index] = if (left > 0) stack.copy(amount = left) else null })
+    }
+
     fun swapSlots(fromIndex: Int, toIndex: Int): Inventory {
         if (fromIndex !in slots.indices || toIndex !in slots.indices || fromIndex == toIndex) return this
         val mutableSlots = slots.toMutableList()

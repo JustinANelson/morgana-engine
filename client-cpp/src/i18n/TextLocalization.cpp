@@ -119,7 +119,7 @@ void localizeGameMetadata(world::GameMetadata& g, Localizer& loc) {
         content(p.passiveName, loc);
         content(p.passiveDescription, loc);
     }
-    for (auto& r : g.hud.readouts) { content(r.label, loc); content(r.tooltip, loc); }
+    for (auto& r : g.hud.readouts) { content(r.label, loc); content(r.tooltip, loc); for (auto& n : r.valueNames) content(n, loc); }
     for (auto& b : g.hud.buttons) { content(b.label, loc); content(b.tooltip, loc); }
     content(g.ui.townLabel, loc);
     content(g.ui.wildsLabel, loc);

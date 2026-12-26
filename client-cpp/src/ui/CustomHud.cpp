@@ -88,6 +88,9 @@ HudDef parseHud(const nlohmann::json& hud) {
             d.warnAt = integer(r, "warnAt", -1);
             d.warnEffect = str(r, "warnEffect");
             d.tooltip = str(r, "tooltip");
+            if (r.contains("valueNames") && r["valueNames"].is_array()) {
+                for (const auto& n : r["valueNames"]) d.valueNames.push_back(n.is_string() ? n.get<std::string>() : std::string{});
+            }
             def.readouts.push_back(std::move(d));
         }
     }
@@ -205,6 +208,16 @@ bool conditionHolds(const std::string& condition, const HudSourceState& s) {
     const auto kind = splitSource(condition).first;
     if (isTextSource(kind)) return !sourceText(condition, s).empty();
     return sourceValue(condition, s) > 0;
+}
+
+std::string readoutText(const HudReadoutDef& r, const HudSourceState& s) {
+    if (!r.valueNames.empty()) {
+        const long long v = sourceValue(r.source, s);
+        if (v >= 0 && v < static_cast<long long>(r.valueNames.size()) && !r.valueNames[static_cast<std::size_t>(v)].empty()) {
+            return r.valueNames[static_cast<std::size_t>(v)];
+        }
+    }
+    return sourceText(r.source, s);
 }
 
 long long readoutMax(const HudReadoutDef& r, const HudSourceState& s) {

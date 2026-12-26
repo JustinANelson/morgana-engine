@@ -2,6 +2,7 @@ package com.morgana.domain
 
 import com.morgana.domain.combat.ActionCombatModule
 import com.morgana.domain.content.ActionSkillDefinition
+import com.morgana.domain.content.ComboEdge
 import com.morgana.domain.content.ComboEntry
 import com.morgana.domain.content.HitboxShape
 import com.morgana.domain.content.NpcBehavior
@@ -89,6 +90,26 @@ class FreeAimCombatTest {
         val sim = world(shot(free = false), 11 to 8)
         sim.fire(11, 8)
         assertEquals(100_000, sim.dummyHp())
+    }
+
+    @Test
+    fun `holding the attack button does not push out a skill that is waiting its turn`() {
+        val jab = shot(free = true).copy(id = 5, name = "Jab", startupTicks = 1, activeTicks = 5, recoveryTicks = 2)
+        val sim = world(burst(maxRange = 300), 12 to 5)
+        sim.actionSkills[5] = jab
+        sim.actionSkills[6] = jab.copy(id = 6, name = "Follow-up")
+        sim.weaponSets[1] = WeaponSetDefinition(
+            id = 1, name = "Set", skillIds = listOf(5, 6, 8), entries = listOf(ComboEntry("LMB", 5), ComboEntry("RMB", 8)),
+            edges = listOf(ComboEdge(5, "LMB", 6))
+        )
+        fun press(token: String) = sim.handleAction("ann", "input", mapOf("token" to token, "aimX" to "400", "aimY" to "176"))
+        press("LMB")
+        repeat(3) { sim.stepTick() }
+        press("RMB")
+        sim.stepTick()
+        press("LMB")
+        repeat(3) { sim.stepTick() }
+        assertEquals(8, sim.actionStates.getValue("ann").skillId, "the queued skill goes off, not the follow-up")
     }
 
     @Test

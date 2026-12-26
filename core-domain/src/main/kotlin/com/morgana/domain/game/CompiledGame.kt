@@ -21,7 +21,8 @@ class CompiledGame private constructor(
     private val ranged: Formula,
     private val spell: Formula,
     private val critChance: Formula,
-    private val dodgeChance: Formula
+    private val dodgeChance: Formula,
+    private val damageTaken: Formula?
 ) {
     /** Id of the vital whose reaching zero kills (exactly one exists). */
     val lifeVitalId: String = definition.vitals.single { it.role == VitalRole.LIFE }.id
@@ -95,6 +96,13 @@ class CompiledGame private constructor(
     /** Chance for the defender to dodge, in basis points. */
     fun dodgeChanceBp(attacker: Map<String, Int>, defender: Map<String, Int>): Long = dodgeChance.evaluate(combatEnv(attacker, defender))
 
+    /** Whether the game changes what a monster's hit does to a player (`combat.damageTaken`). */
+    val hasDamageTaken: Boolean get() = damageTaken != null
+
+    /** What a player with the [defender] attributes and [armor] takes from a monster's hit of [damage], at least 1. */
+    fun damageTaken(defender: Map<String, Int>, damage: Long, armor: Long): Long =
+        damageTaken?.evaluate(combatEnv(emptyMap(), defender, "damage" to damage, "armor" to armor))?.coerceAtLeast(1L) ?: damage
+
     private fun flag(value: Boolean): Long = if (value) 1L else 0L
 
     private fun combatEnv(attacker: Map<String, Int>, defender: Map<String, Int>?, vararg extras: Pair<String, Long>): (String) -> Long? {
@@ -122,7 +130,8 @@ class CompiledGame private constructor(
                 ranged = Formula.parse(definition.combat.ranged),
                 spell = Formula.parse(definition.combat.spell),
                 critChance = Formula.parse(definition.combat.critChanceBp),
-                dodgeChance = Formula.parse(definition.combat.dodgeChanceBp)
+                dodgeChance = Formula.parse(definition.combat.dodgeChanceBp),
+                damageTaken = definition.combat.damageTaken.takeIf { it.trim() != "damage" }?.let { Formula.parse(it) }
             )
         }
     }

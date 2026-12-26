@@ -30,6 +30,11 @@ data class GameplayTuning(
     val plusMinPerLevel: Int = 0,
     /** When true, `+` levels also raise attribute and vital bonuses (by [plusPercentPerLevel] and [plusMinPerLevel]). */
     val plusAllStats: Boolean = false,
+    /**
+     * When true, a `SHIELD` status effect takes its magnitude in percent (at most 90) off every enemy hit while it lasts; the
+     * strongest one counts. False leaves the effect without a rule of its own, as before this setting.
+     */
+    val shieldStatusBlocksPercent: Boolean = false,
     /** Most members a guild may have. */
     val maxGuildMembers: Int = DEFAULT_MAX_GUILD_MEMBERS,
     /** Most members a party may have; 0 means no limit. */

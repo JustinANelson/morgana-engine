@@ -322,7 +322,7 @@ object LuakSandbox {
             }
         })
 
-        // world.bag(player_id): the filled bag slots in order, each { slot (from 1), item_id, amount }; empty for an unknown player.
+        // world.bag(player_id): the filled bag slots in order, each { slot (from 1), item_id, amount, plus, rarity }; empty for an unknown player.
         world.set("bag", object : OneArgFunction() {
             override fun call(arg: LuaValue?): LuaValue? {
                 val slots = worldView.bag(arg?.checkjstring() ?: return LuaValue.NIL)
@@ -332,6 +332,8 @@ object LuakSandbox {
                     t.set("slot", LuaValue.valueOf(s.slot + 1))
                     t.set("item_id", LuaValue.valueOf(s.itemId))
                     t.set("amount", LuaValue.valueOf(s.amount))
+                    t.set("plus", LuaValue.valueOf(s.plus))
+                    t.set("rarity", LuaValue.valueOf(s.rarity))
                     arr.set(i + 1, t)
                 }
                 return arr
@@ -354,6 +356,7 @@ object LuakSandbox {
                 table.set("height", LuaValue.valueOf(m.height))
                 table.set("moral", LuaValue.valueOf(m.moral))
                 table.set("template_id", LuaValue.valueOf(m.templateId))
+                table.set("tier", LuaValue.valueOf(m.tier))
                 table.set("instance_tick", if (m.instanceTick in 0..Int.MAX_VALUE.toLong()) LuaValue.valueOf(m.instanceTick.toInt()) else LuaValue.valueOf(m.instanceTick.toDouble()))
                 return table
             }
@@ -608,7 +611,9 @@ object LuakSandbox {
                 val playerId = args.checkjstring(1)
                 val itemId = args.checkint(2)
                 val amount = args.optint(3, 1)
-                effectsOut.add(ScriptEffect.RemoveItem(playerId, itemId, amount))
+                // Bag slots count from 1 in Lua, as world.bag gives them.
+                val slot = if (args.isnoneornil(4)) null else args.checkint(4) - 1
+                effectsOut.add(ScriptEffect.RemoveItem(playerId, itemId, amount, slot))
                 return LuaValue.NIL
             }
         })

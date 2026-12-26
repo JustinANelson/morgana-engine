@@ -446,6 +446,11 @@ data class CombatDefinition(
     val spell: String = "1",
     val critChanceBp: String = "0",
     val dodgeChanceBp: String = "0",
+    /**
+     * What a player takes from any hit a monster lands (blow, shot, spell or boss zone), worked out from the hit's `damage`, the
+     * `armor` of the gear worn and the player's `d.` attributes. A result below 1 counts as 1. The default takes the hit as it is.
+     */
+    val damageTaken: String = "damage",
     /** Which combat module runs (`realtime`, `noop` / `none`, or `lua_combat` / `lua`). */
     val module: String = CombatModule.DEFAULT_ID,
     /** Ticks between attacks when the equipped weapon (or none) does not set its own `attackSpeedTicks`. */

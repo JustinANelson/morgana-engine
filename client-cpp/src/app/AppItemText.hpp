@@ -33,7 +33,10 @@ std::string kindLabel(const morgana::world::ItemSummary& def);
 std::vector<std::string> useHints(const AppContext& ctx, const morgana::world::ItemSummary& def);
 
 /** The shortest useful fact for a list row: "ATK +12", "Restores 75 HP", or the kind. */
-std::string shortFact(const AppContext& ctx, const morgana::world::ItemSummary& def);
+std::string shortFact(const AppContext& ctx, const morgana::world::ItemSummary& def, const morgana::protocol::InventorySlot* stack = nullptr);
+
+/** What a piece's `+` levels add, already counted in its totals ("Upgrade +4 gives DEF +4"); empty when it has none. */
+std::string plusLine(const morgana::world::GearTotals& totals, int plus);
 
 /** "Equip" or "Use"; empty when pressing the button would do nothing. */
 std::string actionLabel(const morgana::world::ItemSummary& def);

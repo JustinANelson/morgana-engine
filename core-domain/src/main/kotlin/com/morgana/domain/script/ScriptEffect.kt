@@ -64,7 +64,9 @@ sealed interface ScriptEffect {
     data class RemoveItem(
         val playerId: String,
         val itemId: Int,
-        val amount: Int = 1
+        val amount: Int = 1,
+        /** Take it from this bag slot only (counting from 0), and only if the slot holds [itemId]; null takes from any slot. */
+        val slot: Int? = null
     ) : ScriptEffect
 
     @Serializable

@@ -183,6 +183,7 @@ set(MORGANA_CLIENT_SOURCES
     src/app/AppCharSelect.cpp
     src/app/AppCombatSkills.cpp
     src/app/AppDebugMinimap.cpp
+    src/app/AppSkillAim.cpp
     src/app/AppEditorsChatHud.cpp
     src/app/AppEmscripten.cpp
     src/app/AppInputEvents.cpp

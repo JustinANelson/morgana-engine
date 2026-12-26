@@ -256,18 +256,10 @@ void AppContext::tf_populateItemTip(TickFrame& tf, const world::ItemSummary& def
                     }
                     hoverTip.lines.push_back({trf("Sockets: {sNames}", {{"sNames", sNames}}), 192, 132, 252});
                 }
-                int atk = def.attackDamage;
-                int arm = def.armorDefense;
-                for (const auto& fa : def.fixedAffixes) {
-                    if (fa.stat == "ATTACK_DAMAGE") atk += fa.value;
-                    else if (fa.stat == "ARMOR_DEFENSE") arm += fa.value;
-                }
-                if (inst) {
-                    for (const auto& ra : inst->affixes) {
-                        if (ra.stat == "ATTACK_DAMAGE") atk += ra.value;
-                        else if (ra.stat == "ARMOR_DEFENSE") arm += ra.value;
-                    }
-                }
+                const protocol::InventorySlot plain;
+                const auto& stack = inst ? *inst : plain;
+                const auto totals = world::gearTotals(game, def, stack);
+                const int atk = totals.attack, arm = totals.defense;
                 int eqAtk = 0, eqArm = 0;
                 bool hasEqMatch = false;
                 bool slotIsEquip = false;
@@ -283,16 +275,9 @@ void AppContext::tf_populateItemTip(TickFrame& tf, const world::ItemSummary& def
                         if (eqIt != worldState.equipped.end() && eqIt->second.itemId > 0) {
                             if (auto eqDefIt = itemCatalog.find(eqIt->second.itemId); eqDefIt != itemCatalog.end()) {
                                 hasEqMatch = true;
-                                eqAtk = eqDefIt->second.attackDamage;
-                                eqArm = eqDefIt->second.armorDefense;
-                                for (const auto& fa : eqDefIt->second.fixedAffixes) {
-                                    if (fa.stat == "ATTACK_DAMAGE") eqAtk += fa.value;
-                                    else if (fa.stat == "ARMOR_DEFENSE") eqArm += fa.value;
-                                }
-                                for (const auto& ra : eqIt->second.affixes) {
-                                    if (ra.stat == "ATTACK_DAMAGE") eqAtk += ra.value;
-                                    else if (ra.stat == "ARMOR_DEFENSE") eqArm += ra.value;
-                                }
+                                const auto worn = world::gearTotals(game, eqDefIt->second, eqIt->second);
+                                eqAtk = worn.attack;
+                                eqArm = worn.defense;
                             }
                         }
                     }
@@ -331,10 +316,13 @@ void AppContext::tf_populateItemTip(TickFrame& tf, const world::ItemSummary& def
                     }
                     hoverTip.lines.push_back({s, sr, sg, sb});
                 }
-                for (const auto& [ak, av] : def.attributeBonuses) {
+                if (const std::string up = itemtext::plusLine(totals, stack.plus); !up.empty()) hoverTip.lines.push_back({up, 250, 215, 130});
+                for (const auto& [ak, base] : def.attributeBonuses) {
+                    const int av = world::gearBonus(game, base, stack);
                     if (av != 0) hoverTip.lines.push_back({(av > 0 ? "+" : "") + std::to_string(av) + " " + itemtext::attributeName(*this, ak), 150, 220, 255});
                 }
-                for (const auto& [vk, vv] : def.vitalMaxBonuses) {
+                for (const auto& [vk, base] : def.vitalMaxBonuses) {
+                    const int vv = world::gearBonus(game, base, stack);
                     if (vv != 0) hoverTip.lines.push_back({trf("{vv}{vv2} Max {vk}", {{"vv", (vv > 0 ? "+" : "")}, {"vv2", std::to_string(vv)}, {"vk", itemtext::vitalName(*this, vk)}}), 150, 240, 195});
                 }
                 auto fmtAffix = [&](const std::string& stat, const std::string& statId, int value) -> std::string {

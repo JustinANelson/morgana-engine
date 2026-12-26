@@ -88,7 +88,9 @@ data class ScriptMapSnapshot(
     /** For a copy of an instanced map (a dungeon, a generated floor), the map it was copied from; 0 for any other map. */
     val templateId: Int = 0,
     /** For such a copy, the tick it was made: a new copy (a new run, a fresh layout) on the same map id has a new value. 0 otherwise. */
-    val instanceTick: Long = 0L
+    val instanceTick: Long = 0L,
+    /** For such a copy, the difficulty tier it was opened at (an index into the map's `scaling.tiers`). 0 otherwise. */
+    val tier: Int = 0
 )
 
 /**
@@ -285,7 +287,15 @@ interface ScriptWorldView {
 }
 
 /** One filled bag slot as a script sees it: [slot] counts from 0 (Lua adds 1), [amount] is the stack size. */
-data class ScriptBagSlot(val slot: Int, val itemId: Int, val amount: Int)
+data class ScriptBagSlot(
+    val slot: Int,
+    val itemId: Int,
+    val amount: Int,
+    /** The stack's `+` level. */
+    val plus: Int = 0,
+    /** The rarity it rolled or was raised to; empty for a plain item. */
+    val rarity: String = ""
+)
 
 /** What an item is to the farming crops: the crop it plants ([seedOf]) and the crop it is harvested from ([harvestOf]). */
 data class ItemCropRoles(val seedOf: String? = null, val harvestOf: String? = null)

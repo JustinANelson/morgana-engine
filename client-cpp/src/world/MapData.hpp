@@ -63,6 +63,27 @@ struct RarityDef {
     std::string colorHex;
     /** The plain level (`unlabeled`, or the first of the list): shown without a colour. */
     bool plain = false;
+    /** Percent of a piece's own stats this quality adds (`statPercent`). */
+    int statPercent = 0;
+};
+
+/** What `+` levels add to worn gear (`tuning` in game.json); the same rules as `GearRules` in core-domain. */
+struct GearRules {
+    int plusWeaponDamage = 3;
+    int plusArmorDefense = 2;
+    int plusRingHp = 15;
+    int plusPercentPerLevel = 0;
+    int plusMinPerLevel = 0;
+    bool plusAllStats = false;
+};
+
+/** A piece's damage and defence with everything counted, and how much of each its `+` levels give. */
+struct GearTotals {
+    int attack = 0;
+    int defense = 0;
+    int plusAttack = 0;
+    int plusDefense = 0;
+    int plusHp = 0;
 };
 
 struct VitalDef {
@@ -112,6 +133,7 @@ struct GameMetadata {
     std::vector<VitalDef> vitals;
     /** `loot.rarities`, lowest first; empty for a game without loot rules. */
     std::vector<RarityDef> rarities;
+    GearRules gearRules;
     /** Gear can be fed to gear (`gearUpgrade.composition`): the bag then offers Compose. */
     bool gearComposition = false;
     std::vector<EquipmentSlotDef> equipmentSlots;
@@ -481,6 +503,10 @@ nlohmann::json rewriteCommandDiscriminator(const nlohmann::json& j, const std::s
 GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition);
 /** The game's own quality levels and whether its gear can be composed (in UiRules.cpp). */
 void parseGearDisplay(const nlohmann::json& gameDefinition, GameMetadata& out);
+/** What [stack] of [def] gives when worn (gems aside), as the server counts it (in UiRules.cpp). */
+GearTotals gearTotals(const GameMetadata& game, const ItemSummary& def, const protocol::InventorySlot& stack);
+/** An attribute or vital bonus [base] of a piece, with what its quality and `+` levels add to it. */
+int gearBonus(const GameMetadata& game, int base, const protocol::InventorySlot& stack);
 SpriteProfile parseSpriteProfile(const nlohmann::json& sprites);
 /** Reads a map in its wire form (palette and runs) or either file form. Throws on a malformed map. */
 MapDefinition parseMapDefinition(const nlohmann::json& map);

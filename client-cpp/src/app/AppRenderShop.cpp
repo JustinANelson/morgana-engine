@@ -40,22 +40,11 @@ void AppContext::tickRenderShop(TickFrame& tf) {
                             if (eqIt == worldState.equipped.end() && cmpSlot == "MAIN_HAND") {
                                 eqIt = worldState.equipped.find("WEAPON");
                             }
-                            auto totalAtk = [](const world::ItemSummary& d, const protocol::InventorySlot& sl) {
-                                int v = d.attackDamage;
-                                for (const auto& fa : d.fixedAffixes) if (fa.stat == "ATTACK_DAMAGE") v += fa.value;
-                                for (const auto& ra : sl.affixes) if (ra.stat == "ATTACK_DAMAGE") v += ra.value;
-                                return v;
-                            };
-                            auto totalDef = [](const world::ItemSummary& d, const protocol::InventorySlot& sl) {
-                                int v = d.armorDefense;
-                                for (const auto& fa : d.fixedAffixes) if (fa.stat == "ARMOR_DEFENSE") v += fa.value;
-                                for (const auto& ra : sl.affixes) if (ra.stat == "ARMOR_DEFENSE") v += ra.value;
-                                return v;
-                            };
                             if (eqIt != worldState.equipped.end() && eqIt->second.itemId > 0) {
                                 if (auto eqDefIt = itemCatalog.find(eqIt->second.itemId); eqDefIt != itemCatalog.end()) {
-                                    eqAtk = totalAtk(eqDefIt->second, eqIt->second);
-                                    eqDef = totalDef(eqDefIt->second, eqIt->second);
+                                    const auto worn = world::gearTotals(game, eqDefIt->second, eqIt->second);
+                                    eqAtk = worn.attack;
+                                    eqDef = worn.defense;
                                     hasEquippedMatch = true;
                                 }
                             }
@@ -92,16 +81,8 @@ void AppContext::tickRenderShop(TickFrame& tf) {
                         if (isEquippableItem(def) && !classReqSatisfied(def)) {
                             statLines.push_back({tr("Cannot equip (Class)"), 255, 115, 115});
                         }
-                        int itemAtk = def.attackDamage;
-                        int itemDef = def.armorDefense;
-                        for (const auto& fa : def.fixedAffixes) {
-                            if (fa.stat == "ATTACK_DAMAGE") itemAtk += fa.value;
-                            else if (fa.stat == "ARMOR_DEFENSE") itemDef += fa.value;
-                        }
-                        for (const auto& ra : tipSlot.affixes) {
-                            if (ra.stat == "ATTACK_DAMAGE") itemAtk += ra.value;
-                            else if (ra.stat == "ARMOR_DEFENSE") itemDef += ra.value;
-                        }
+                        const auto totals = world::gearTotals(game, def, tipSlot);
+                        const int itemAtk = totals.attack, itemDef = totals.defense;
                         if (itemAtk > 0 || (hasEquippedMatch && eqAtk > 0)) {
                             std::string s = trf("ATK {itemAtk}", {{"itemAtk", std::to_string(itemAtk)}});
                             Uint8 sr = 235, sg = 240, sb = 250;
@@ -126,11 +107,14 @@ void AppContext::tickRenderShop(TickFrame& tf) {
                             }
                             statLines.push_back({s, sr, sg, sb});
                         }
-                        for (const auto& [ak, av] : def.attributeBonuses) {
+                        if (const std::string up = itemtext::plusLine(totals, tipSlot.plus); !up.empty()) statLines.push_back({up, 250, 215, 130});
+                        for (const auto& [ak, base] : def.attributeBonuses) {
+                            const int av = world::gearBonus(game, base, tipSlot);
                             if (av == 0) continue;
                             statLines.push_back({(av > 0 ? "+" : "") + std::to_string(av) + " " + itemtext::attributeName(*this, ak), 150, 220, 255});
                         }
-                        for (const auto& [vk, vv] : def.vitalMaxBonuses) {
+                        for (const auto& [vk, base] : def.vitalMaxBonuses) {
+                            const int vv = world::gearBonus(game, base, tipSlot);
                             if (vv == 0) continue;
                             statLines.push_back({trf("{vv}{vv2} Max {vk}", {{"vv", (vv > 0 ? "+" : "")}, {"vv2", std::to_string(vv)}, {"vk", itemtext::vitalName(*this, vk)}}), 150, 240, 195});
                         }

@@ -3,6 +3,7 @@ package com.morgana.domain.sim
 import com.morgana.domain.combat.landedShotDamage
 import com.morgana.domain.combat.actionCrit
 import com.morgana.domain.combat.actionDefence
+import com.morgana.domain.combat.shielded
 import com.morgana.domain.content.NpcBehavior
 import com.morgana.domain.content.NpcDefinition
 import com.morgana.domain.content.SpellDefinition
@@ -97,7 +98,7 @@ internal fun WorldSimulation.tickProjectiles(out: MutableList<WorldSimulationEve
                     }
                     val playersToHit = if (proj.pierce) matchingPlayers else matchingPlayers.take(1)
                     for (targetPlayer in playersToHit) {
-                        applyPvpDamage(attacker, targetPlayer, projectileDamageOn(targetPlayer, proj.damage), isCrit = false, out = out)
+                        applyPvpDamage(attacker, targetPlayer, shielded(targetPlayer, projectileDamageOn(targetPlayer, proj.damage)), isCrit = false, out = out)
                         if (proj.weaponType.isNotBlank()) {
                             registerWeaponHit(proj.sourceEntityId, proj.weaponType, out)
                         }
@@ -152,7 +153,7 @@ internal fun WorldSimulation.applyEnemyProjectileHitToPlayer(
 ) {
     val lifeId = game.lifeVitalId
     val curLife = targetPlayer.vitals[lifeId]?.cur ?: 0
-    val projDamage = actionDefence(targetPlayer, proj.currentTileX, proj.currentTileY, proj.damage, out)
+    val projDamage = actionDefence(targetPlayer, proj.currentTileX, proj.currentTileY, proj.damage, out, fromMonster = !proj.isFromPlayer)
     val newLife = (curLife - projDamage).coerceAtLeast(0)
     var updated = targetPlayer.copy(
         vitals = targetPlayer.vitals + (lifeId to (targetPlayer.vitals[lifeId]?.copy(cur = newLife) ?: VitalState(newLife, newLife)))
@@ -250,7 +251,7 @@ private fun WorldSimulation.stepFreeProjectile(proj: MapProjectile, mapId: Int, 
                     if (target.id == proj.sourceEntityId || target.id in hitIds || !target.isAlive(game.lifeVitalId) || target.position.mapId != mapId || !canAttackPlayer(attacker, target)) continue
                     if (segmentDistance2(proj.px, proj.py, nx, ny, target.position.pixelX + ts / 2f, target.position.pixelY + ts / 2f) > reach2) continue
                     val dealt = landedShotDamage(attacker, proj, target.effectiveAttributes(game, items))
-                    applyPvpDamage(attacker, target, projectileDamageOn(target, dealt), isCrit = proj.crit, out = out)
+                    applyPvpDamage(attacker, target, shielded(target, projectileDamageOn(target, dealt)), isCrit = proj.crit, out = out)
                     hitSomething = true
                     hitIds = hitIds + target.id
                     if (!proj.pierce) break

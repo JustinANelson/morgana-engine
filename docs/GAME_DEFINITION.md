@@ -99,6 +99,8 @@ Each entry is one formula string. A multi-step formula writes `name = expression
 Variables: `a.<id>` and `d.<id>` (effective attributes of attacker and defender), `weapon` (attack damage), `armor` (defender armor), `ammo`
 (ranged), `crit` (0 or 1), `basePower`, `scales` (0 or 1, the spell's "uses the scaling term" flag; replaces `scalesWithInt`), `heals` (0 or 1).
 Results of damage formulas are clamped by the engine to `1..1,000,000` and chance formulas to `0..10,000` basis points, as today.
+`damageTaken` (optional, default `damage`) is what a player takes from any hit a monster lands: `damage` (the hit), `armor` (of the gear worn, with
++ levels) and `d.<id>` (the player's attributes), at least 1. Example: `damage * 100 / (100 + armor * 3 + d.arm)`. A monster's bullet meets no armour without it.
 
 ### Loot (optional)
 `"loot": { "rarities": [ ... ], "affixes": [ ... ] }` turns on Diablo-style random item properties: gear that drops from monsters or lies on
@@ -218,7 +220,8 @@ frames and quest tracker move down to make room); `x`, `y` offsets; `direction` 
 `background`; `showOn` (`all`, `desktop`, `touch`). A panel lists its readouts first, then its buttons, each in file order.
 
 **Readouts**: `id`, `panel`, `source`, `label`, `style` (`text`, `bar`, `gauge`, `pips`), `max` or `maxSource` (needed by
-`bar`, `gauge` and `pips` unless the source is `xp` or a vital), `color`, `width`, `height`, `showWhen`. A `bar` writes its
+`bar`, `gauge` and `pips` unless the source is `xp` or a vital), `color`, `width`, `height`, `showWhen`, `valueNames` (on a `text`
+readout: the words to show for the values 0, 1, 2, ...; a value outside the list shows as a number). A `bar` writes its
 label on a line above it; a `gauge` is a slim bar with "Label value/max" written inside it (no extra line; its rim glows
 while it is full). Pips draw at most 60.
 

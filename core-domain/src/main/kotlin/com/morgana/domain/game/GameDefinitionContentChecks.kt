@@ -309,6 +309,9 @@ internal fun GameDefinitionValidator.checkHud(definition: GameDefinition, error:
         color("$at/color", r.color)
         size("$at/width", r.width, 8..2000)
         size("$at/height", r.height, 4..400)
+        if (r.valueNames.isNotEmpty() && r.style != HudStyleName.TEXT) error("$at/valueNames", "only a text readout can show words for its value")
+        if (r.valueNames.size > 50) error("$at/valueNames", "must have at most 50 entries")
+        r.valueNames.forEachIndexed { n, name -> if (name.length > 40) error("$at/valueNames/$n", "must be at most 40 characters") }
     }
     val keys = HashSet<String>()
     hud.buttons.forEachIndexed { i, b ->

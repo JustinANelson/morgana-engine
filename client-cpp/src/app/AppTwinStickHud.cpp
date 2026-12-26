@@ -599,6 +599,9 @@ void AppContext::renderTacticalRadar(TickFrame& tf, const SDL_FRect& mmBox, SDL_
     const auto& menu = tf.touchLayout.menuBtn;
     if (touchControlsVisible && menu.w > 0.0f && pill.y < menu.y + menu.h && pill.y + pill.h > menu.y) {
         pill.y = menu.y + menu.h + 4.0f;
+    } else if (touchControlsVisible && portraitTouchLayout(sw, sh)) {
+        // On the web page the Menu button is part of the page, but the row it shares with Chat (28 high) is in the same place.
+        pill.y = mmBox.y + mmBox.h + 6.0f + 28.0f + 4.0f;
     }
     render::ui::drawChamferedRect(renderer, pill, 4.0f, 13, 15, 20, 224, 112, 126, 146, 210, true, 255, 94, 26);
     SDL_SetRenderDrawColor(renderer, 226, 232, 240, 255);

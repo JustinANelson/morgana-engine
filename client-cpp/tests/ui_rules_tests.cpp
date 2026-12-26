@@ -1,6 +1,7 @@
 #include "core_tests_decls.hpp"
 
 #include "core/CameraYawFollow.hpp"
+#include "core/SkillAim.hpp"
 #include "core/TwinStickState.hpp"
 #include "world/MapData.hpp"
 #include "world/UiRules.hpp"
@@ -11,6 +12,8 @@
 using namespace morgana;
 
 namespace {
+
+bool approx(float a, float b) { return std::abs(a - b) < 0.001f; }
 
 void testPlainDefaults() {
     // A game that says nothing about its interface gets none of another game's extras.
@@ -88,7 +91,6 @@ void testCameraYawFollow() {
     assert(world::parseUiRules(nlohmann::json::parse(R"({"cameraYawFollowSpeed":0.01})")).cameraYawFollowSpeed == 0.2f);
 
     constexpr float kHalfPi = 1.57079632679f;
-    auto approx = [](float a, float b) { return std::abs(a - b) < 0.001f; };
     const auto r0 = core::rotateStickByCameraYaw(0.0f, -1.0f, 0.0f);
     assert(approx(r0.x, 0.0f) && approx(r0.y, -1.0f));
     const auto rPos = core::rotateStickByCameraYaw(0.0f, -1.0f, kHalfPi);
@@ -143,9 +145,63 @@ void testAimHoldsFacing() {
     assert(s.holdsFacing(1000) && s.holdsFacing(1300) && !s.holdsFacing(1400));
 }
 
+void testSkillAimAssist() {
+    const core::AimPoint me{0.0f, 0.0f};
+    // Pointed right: the enemy that way is hit at its own distance, not one behind or out of reach.
+    auto at = core::aimAssist(me, 1.0f, 0.0f, 300.0f, 35.0f, 0.0f, {{-60.0f, 0.0f}, {220.0f, 40.0f}, {900.0f, 0.0f}});
+    assert(at && approx(at->x, 220.0f) && approx(at->y, 40.0f));
+    // A blast goes to the middle of the group, even when a lone enemy is closer.
+    at = core::aimAssist(me, 1.0f, 0.0f, 300.0f, 35.0f, 96.0f, {{70.0f, 0.0f}, {240.0f, 10.0f}, {260.0f, -10.0f}});
+    assert(at && approx(at->x, 250.0f) && approx(at->y, 0.0f));
+    // Nobody that way, or no direction: the caller keeps the pointed direction.
+    assert(!core::aimAssist(me, 0.0f, 1.0f, 300.0f, 35.0f, 0.0f, {{200.0f, 0.0f}}));
+    assert(!core::aimAssist(me, 0.0f, 0.0f, 300.0f, 35.0f, 0.0f, {{200.0f, 0.0f}}));
+}
+
+void testGearTotals() {
+    const auto game = world::parseGameMetadata(nlohmann::json::parse(R"({"id":"g","name":"G",
+        "tuning":{"plusWeaponDamage":2,"plusArmorDefense":1},
+        "loot":{"rarities":[{"id":"std","name":"Std"},{"id":"fine","name":"Fine","statPercent":50}]}})"));
+    world::ItemSummary visor;
+    visor.type = "HELMET";
+    visor.armorDefense = 3;
+    protocol::InventorySlot stack;
+    assert(world::gearTotals(game, visor, stack).defense == 3);
+    stack.plus = 4;
+    auto t = world::gearTotals(game, visor, stack);
+    assert(t.defense == 7 && t.plusDefense == 4 && t.attack == 0);
+    world::ItemSummary gun;
+    gun.type = "WEAPON";
+    gun.attackDamage = 10;
+    stack.rarity = "fine";
+    stack.affixes.push_back({"a", "ATTACK_DAMAGE", "", 3});
+    t = world::gearTotals(game, gun, stack);
+    assert(t.attack == 10 + 5 + 8 + 3 && t.plusAttack == 8 && t.defense == 0);
+    assert(world::gearBonus(game, 4, stack) == 6); // quality counts, `+` levels do not unless plusAllStats
+    // A game that sets nothing has the engine's own values (GearRules in core-domain).
+    const auto plain = world::parseGameMetadata(nlohmann::json::parse(R"({"id":"p","name":"P"})"));
+    stack = {};
+    stack.plus = 2;
+    assert(world::gearTotals(plain, gun, stack).attack == 16 && world::gearTotals(plain, visor, stack).defense == 7);
+}
+
+void testReadoutNames() {
+    const auto hud = ui::parseHud(nlohmann::json::parse(R"({"panels":[{"id":"p"}],
+        "readouts":[{"id":"t","panel":"p","source":"var:threat","valueNames":["Normal","Hard"]}]})"));
+    ui::HudSourceState s;
+    assert(ui::readoutText(hud.readouts.at(0), s) == "Normal"); // a variable never set reads 0
+    s.variables["threat"] = 1;
+    assert(ui::readoutText(hud.readouts.at(0), s) == "Hard");
+    s.variables["threat"] = 7;
+    assert(ui::readoutText(hud.readouts.at(0), s) == "7");
+}
+
 } // namespace
 
 void testUiRules() {
+    testSkillAimAssist();
+    testGearTotals();
+    testReadoutNames();
     testAimHoldsFacing();
     testPlainDefaults();
     testAreas();

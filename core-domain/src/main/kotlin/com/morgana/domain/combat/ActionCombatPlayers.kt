@@ -31,7 +31,7 @@ internal fun ActionCombatModule.hitPlayersInArea(
         st = st.copy(hits = st.hits + key, groupCounts = st.groupCounts + (hb.hitGroup to count + 1), hit = true)
         val (damage, crit) = damageOf(sim, attacker, target.effectiveAttributes(sim.game, sim.items), hb.hit, st.skillId)
         // A dodge or a guard counts against players as it does against monsters.
-        val dealt = sim.actionDefence(target, attacker.position.tileX, attacker.position.tileY, sim.projectileDamageOn(target, damage), out)
+        val dealt = sim.actionDefence(target, attacker.position.tileX, attacker.position.tileY, sim.projectileDamageOn(target, damage), out, fromMonster = false)
         if (damage > 0 && dealt > 0) sim.applyPvpDamage(attacker, sim.players[target.id] ?: target, dealt, crit, out)
     }
     return st

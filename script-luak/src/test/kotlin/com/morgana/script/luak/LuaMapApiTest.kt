@@ -86,6 +86,35 @@ class LuaMapApiTest {
     }
 
     @Test
+    fun `a plugin can see each piece's quality and take one certain piece`() {
+        val sim = world()
+        val armor = com.morgana.domain.item.ItemStack(7, 1)
+        val slots = List(20) { i ->
+            when (i) {
+                2 -> armor.copy(plus = 3, rolls = com.morgana.domain.item.ItemRolls("rare"))
+                4 -> armor
+                else -> null
+            }
+        }
+        sim.players["a"] = sim.players.getValue("a").copy(inventory = Inventory(maxSlots = slots.size, slots = slots))
+        assertTrue(sim.load("salvage.lua", """
+            register.tick{ every = 1, run = function(world)
+              if world.get_state("done") then return end
+              local out = {}
+              for _, s in ipairs(world.bag("a")) do out["s" .. s.slot] = s.plus .. s.rarity end
+              world.set_state("done", out)
+              world.remove_item("a", 7, 1, 5)
+              world.remove_item("a", 7, 1, 1)
+              world.remove_item("a", 8, 1, 3)
+            end }""") is ScriptCompilationResult.Success)
+        sim.stepTick()
+        assertEquals(mapOf("s3" to "3rare", "s5" to "0"), sim.scriptState.getValue("done").toMap())
+        val left = sim.players.getValue("a").inventory.slots
+        assertEquals(3, left[2]?.plus, "the better piece stays; an empty slot or another item takes nothing")
+        assertEquals(null, left[4])
+    }
+
+    @Test
     fun `a plugin can count what a player carries before it charges for it`() {
         val sim = world()
         val plank = ItemDefinition(id = 7, name = "Plank", type = ItemType.MATERIAL, stackable = true, maxStack = 99)
