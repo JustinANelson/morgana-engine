@@ -25,6 +25,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Module: server-app](/architecture/server_app.md) - The dedicated authoritative server: Netty transport, coordinator, tick loop, owner policy, hot reload, and CLI tools.
 * [Module: server-persistence](/architecture/server_persistence.md) - JSON document collections, repositories, content loader, schema exporter, Tiled converter, and the game scaffolder.
 * [Module: shared-protocol](/architecture/shared_protocol.md) - Client/server packet definitions and the JSON/CBOR codec.
+* [Standalone Offline and Single-Player Packaging Evaluation](/architecture/standalone_offline.md) - Architectural evaluation of shipping a standalone offline/single-player Morgana game across desktop, Android, iOS, and WebAssembly while preserving the separate server and client workflow.
 
 ## Domain Concepts
 
