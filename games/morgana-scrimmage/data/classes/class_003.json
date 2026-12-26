@@ -1,0 +1,52 @@
+{
+  "id": 3,
+  "name": "Arc-Tech",
+  "description": "Squad support that also hits hard. Lightning that jumps between enemies and orbital strikes. Abilities: Mend, Shield and Revive for squadmates.",
+  "spriteIds": [
+    3
+  ],
+  "baseAttributes": {
+    "pwr": 9,
+    "dex": 11,
+    "tec": 15,
+    "arm": 9
+  },
+  "statPointsPerLevel": 3,
+  "startMapId": 1,
+  "startX": 17,
+  "startY": 16,
+  "startingItems": [
+    {
+      "itemId": 7,
+      "amount": 1
+    },
+    {
+      "itemId": 13,
+      "amount": 1
+    },
+    {
+      "itemId": 14,
+      "amount": 1
+    },
+    {
+      "itemId": 3,
+      "amount": 3
+    },
+    {
+      "itemId": 4,
+      "amount": 3
+    },
+    {
+      "itemId": 1,
+      "amount": 50
+    }
+  ],
+  "autoEquipStartingItems": true,
+  "startingSpellIds": [
+    1,
+    2,
+    3
+  ],
+  "abilityTerminology": "SKILLS",
+  "schemaVersion": 1
+}

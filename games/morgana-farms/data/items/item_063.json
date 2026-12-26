@@ -1,0 +1,12 @@
+{
+    "id": 63,
+    "name": "Scarecrow",
+    "description": "A friendly straw-hat scarecrow that watches over your crops and reports nearby tilled plots.",
+    "type": "CONSUMABLE",
+    "iconId": 63,
+    "price": 100,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99,
+    "placesObject": "scarecrow"
+}

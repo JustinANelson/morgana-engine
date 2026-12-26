@@ -1,0 +1,17 @@
+{
+    "id": 23,
+    "name": "Bastion Circuit",
+    "description": "Customization Mod: +6 DEF and +2 VIT when socketed.",
+    "type": "MATERIAL",
+    "iconId": 48,
+    "price": 380,
+    "stackable": true,
+    "maxStack": 20,
+    "gem": {
+        "armorDefense": 6,
+        "attributeBonuses": {
+            "vit": 2
+        }
+    },
+    "schemaVersion": 1
+}

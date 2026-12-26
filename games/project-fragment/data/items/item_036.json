@@ -1,0 +1,36 @@
+{
+    "id": 36,
+    "name": "Tempered Greatsword",
+    "description": "Balanced warblade. Teaches Quake Slam (25 uses).",
+    "type": "WEAPON",
+    "equipSlot": "WEAPON",
+    "iconId": 7,
+    "price": 130,
+    "levelReq": 1,
+    "attackDamage": 18,
+    "attackSpeedTicks": 17,
+    "rangeTiles": 1,
+    "weaponStyle": "MELEE",
+    "weaponType": "greatsword",
+    "twoHanded": true,
+    "classReqIds": [
+        2
+    ],
+    "attributeBonuses": {
+        "str": 2
+    },
+    "grantedActionSkillIds": [
+        33
+    ],
+    "skillLearnUses": 25,
+    "schemaVersion": 1,
+    "nextTierItemId": 37,
+    "upgradeCost": {
+        "materials": {
+            "2": 8,
+            "4": 4,
+            "5": 1
+        },
+        "gold": 250
+    }
+}

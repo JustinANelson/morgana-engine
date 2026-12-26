@@ -1,0 +1,36 @@
+{
+    "id": 8,
+    "name": "First Partner",
+    "summary": "Check in with Tamsin near Nullgate Plaza's fountain to sync your party roster.",
+    "levelReq": 1,
+    "startText": "Sounds like Tamsin pulled you out of that fractured entry sector. Go check in with her near the plaza fountain to sync your party roster, then report back to me.",
+    "inProgressText": "Talk to Tamsin near the fountain in Nullgate Plaza to sync your party roster.",
+    "completionText": "Good -- you've got Tamsin's Member Address now. Open Menu -> Party (or /party) to invite her before opening a Gate. Ready for your first real address?",
+    "objectives": [
+        {
+            "type": "TALK_TO_NPC",
+            "targetId": 74,
+            "requiredCount": 1,
+            "description": "Meet Tamsin in Nullgate Plaza"
+        }
+    ],
+    "reward": {
+        "xp": 30,
+        "currencyAmount": 40,
+        "items": [
+            {
+                "itemId": 10,
+                "amount": 1
+            },
+            {
+                "itemId": 81,
+                "amount": 1
+            },
+            {
+                "itemId": 83,
+                "amount": 1
+            }
+        ]
+    },
+    "schemaVersion": 1
+}

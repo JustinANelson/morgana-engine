@@ -1,0 +1,20 @@
+{
+    "id": 8,
+    "name": "Reboot Sigil",
+    "stationType": "ANYWHERE",
+    "levelReq": 1,
+    "ingredients": [
+        {
+            "itemId": 2,
+            "amount": 3
+        },
+        {
+            "itemId": 3,
+            "amount": 1
+        }
+    ],
+    "outputItemId": 15,
+    "outputAmount": 2,
+    "xpReward": 45,
+    "schemaVersion": 1
+}

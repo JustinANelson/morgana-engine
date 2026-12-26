@@ -1,0 +1,15 @@
+{
+    "id": 131,
+    "name": "Farm Omelette",
+    "description": "Fluffy eggs with milk. Restores 95 HP and 35 MP.",
+    "type": "CONSUMABLE",
+    "iconId": 131,
+    "price": 230,
+    "stackable": true,
+    "maxStack": 99,
+    "schemaVersion": 2,
+    "restore": {
+        "hp": 95,
+        "mp": 35
+    }
+}

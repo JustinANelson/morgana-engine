@@ -1,0 +1,20 @@
+{
+  "id": 2,
+  "name": "Shield Overcharge",
+  "description": "You and squadmates within 6 tiles take 40% less damage for 10 seconds.",
+  "iconId": 20,
+  "targetType": "SELF",
+  "costs": {
+    "en": 16
+  },
+  "cooldownTicks": 450,
+  "basePower": 0,
+  "scales": true,
+  "groupTarget": true,
+  "rangeTiles": 6,
+  "statusEffectType": "SHIELD",
+  "statusDurationTicks": 300,
+  "statusMagnitude": 40,
+  "animationId": 3,
+  "schemaVersion": 1
+}

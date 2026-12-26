@@ -1,0 +1,54 @@
+{
+  "id": 2,
+  "name": "Recon Arsenal",
+  "description": "Twin sidearms, Piercing Railshot (crit-transforms to Hyper Rail Lance), Arc Flare, Phase Blink.",
+  "slot": "MAIN",
+  "classIds": [
+    2
+  ],
+  "weaponTypes": [
+    "sidearm"
+  ],
+  "inputBufferTicks": 6,
+  "skillIds": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+  ],
+  "entries": [
+    {
+      "input": "LMB",
+      "skillId": 11
+    },
+    {
+      "input": "RMB",
+      "skillId": 13
+    },
+    {
+      "input": "Q",
+      "skillId": 15
+    },
+    {
+      "input": "SPACE",
+      "skillId": 16
+    }
+  ],
+  "edges": [
+    {
+      "fromSkillId": 11,
+      "input": "LMB",
+      "toSkillId": 12,
+      "windowTicks": 12
+    }
+  ],
+  "empowerOnCrit": true,
+  "empowerSkillId": 13,
+  "empoweredSkillId": 14,
+  "empowerTicks": 180,
+  "empowerChancePercent": 100,
+  "empowerCooldownTicks": 120,
+  "schemaVersion": 2
+}

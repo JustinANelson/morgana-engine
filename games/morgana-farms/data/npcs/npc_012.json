@@ -1,0 +1,56 @@
+{
+    "id": 12,
+    "name": "Stone Beetle",
+    "title": "Deep Crawler",
+    "spriteId": 13,
+    "behavior": "ATTACK_ON_SIGHT",
+    "level": 5,
+    "attributes": {
+        "str": 16,
+        "agi": 11,
+        "int": 9,
+        "vit": 16
+    },
+    "vitals": {
+        "hp": 110,
+        "mp": 20
+    },
+    "attackDamage": 14,
+    "attackSpeedTicks": 20,
+    "moveSpeedTicks": 10,
+    "aggroRangeTiles": 5,
+    "leashRangeTiles": 10,
+    "xpReward": 80,
+    "drops": [
+        {
+            "itemId": 139,
+            "minAmount": 1,
+            "maxAmount": 2,
+            "chanceBasisPoints": 5500
+        },
+        {
+            "itemId": 141,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 3500
+        }
+    ],
+    "spellIds": [],
+    "shopId": 0,
+    "eventId": 0,
+    "chatGreeting": "",
+    "animationId": 0,
+    "guildWarRole": "",
+    "encounter": null,
+    "pet": null,
+    "companion": null,
+    "visibleVariable": "",
+    "telegraphTicks": 0,
+    "telegraphKind": "slam",
+    "telegraphRadiusPixels": 48,
+    "telegraphLengthPixels": 0,
+    "telegraphRangeTiles": 1,
+    "telegraphDamagePercent": 100,
+    "aura": null,
+    "schemaVersion": 2
+}

@@ -1,0 +1,11 @@
+{
+    "id": 51,
+    "name": "Eggplant",
+    "description": "A fresh eggplant from the fields of Thistledown.",
+    "type": "MATERIAL",
+    "iconId": 51,
+    "price": 58,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

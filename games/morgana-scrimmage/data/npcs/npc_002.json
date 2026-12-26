@@ -1,0 +1,14 @@
+{
+  "id": 2,
+  "name": "Commander Kira",
+  "title": "Sector Ops",
+  "spriteId": 10,
+  "behavior": "QUEST_GIVER",
+  "level": 20,
+  "eventId": 1,
+  "chatGreeting": "Sectors 1 and 2 are crawling with rogue mechs.",
+  "schemaVersion": 1,
+  "vitals": {
+    "hp": 100
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "id": 11,
+  "name": "Rapid Sidearm",
+  "shortName": "Shot",
+  "description": "Crisp high-velocity shot.",
+  "iconId": 6,
+  "startupTicks": 1,
+  "activeTicks": 1,
+  "recoveryTicks": 3,
+  "cancelFromTick": 3,
+  "soundId": "laser_1",
+  "hitboxes": [
+    {
+      "fromTick": 1,
+      "toTick": 1,
+      "shape": "CIRCLE",
+      "forwardPixels": 16,
+      "radiusPixels": 16,
+      "hit": {
+        "damageKind": "RANGED",
+        "damagePercent": 108,
+        "critBonusBp": 400
+      },
+      "projectile": {
+        "spriteId": 1,
+        "speedPixelsPerTick": 22,
+        "rangePixels": 300,
+        "pierce": false,
+        "freeAngle": true,
+        "angleOffsetDegrees": 0
+      }
+    }
+  ],
+  "schemaVersion": 2
+}

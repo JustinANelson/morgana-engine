@@ -1,0 +1,11 @@
+{
+    "id": 4,
+    "name": "Hollow Shard",
+    "description": "Dense pale shard dropped by tough foes. Used for +3 Alchemy.",
+    "type": "MATERIAL",
+    "iconId": 40,
+    "price": 35,
+    "stackable": true,
+    "maxStack": 99,
+    "schemaVersion": 1
+}

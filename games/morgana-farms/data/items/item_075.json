@@ -1,0 +1,11 @@
+{
+    "id": 75,
+    "name": "Willow Perch",
+    "description": "A striped green-and-gold perch common near reedy banks.",
+    "type": "MATERIAL",
+    "iconId": 75,
+    "price": 55,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

@@ -1,0 +1,37 @@
+{
+    "id": 16,
+    "name": "Ember Calibration",
+    "summary": "Collect 5 Ember Shards and 2 Clean Fragments to tune your combat resonance.",
+    "levelReq": 5,
+    "prerequisiteQuestIds": [
+        2
+    ],
+    "startText": "The outer sectors are heating up. Bring me 5 Ember Shards and 2 Clean Fragments so we can tune your gear before you push further.",
+    "inProgressText": "Collect 5 Ember Shards and 2 Clean Fragments.",
+    "completionText": "Clean readings. That should hold up when the bigger packs corner you.",
+    "objectives": [
+        {
+            "type": "COLLECT_ITEM",
+            "targetId": 3,
+            "requiredCount": 5,
+            "description": "Collect Ember Shards"
+        },
+        {
+            "type": "COLLECT_ITEM",
+            "targetId": 5,
+            "requiredCount": 2,
+            "description": "Collect Clean Fragments"
+        }
+    ],
+    "reward": {
+        "xp": 220,
+        "currencyAmount": 350,
+        "items": [
+            {
+                "itemId": 10,
+                "amount": 2
+            }
+        ]
+    },
+    "schemaVersion": 1
+}

@@ -1,0 +1,11 @@
+{
+    "id": 156,
+    "name": "Homestead Puppy Collar",
+    "description": "Use on Homestead Row to adopt a playful farm puppy that digs up daily gifts when petted!",
+    "type": "CONSUMABLE",
+    "iconId": 156,
+    "price": 600,
+    "stackable": false,
+    "maxStack": 1,
+    "schemaVersion": 2
+}

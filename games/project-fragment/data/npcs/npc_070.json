@@ -1,0 +1,14 @@
+{
+    "id": 70,
+    "name": "Kestrel_9",
+    "title": "Duelist",
+    "spriteId": 102,
+    "behavior": "FRIENDLY_ROAM",
+    "level": 1,
+    "eventId": 10,
+    "vitals": {
+        "hp": 100
+    },
+    "visibleVariable": "unlocked_70",
+    "schemaVersion": 1
+}

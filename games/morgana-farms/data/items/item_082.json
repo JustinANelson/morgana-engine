@@ -1,0 +1,11 @@
+{
+    "id": 82,
+    "name": "Chick",
+    "description": "Use it beside your Chicken Coop. Lays an egg a day once grown (3 days).",
+    "type": "CONSUMABLE",
+    "iconId": 82,
+    "price": 400,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

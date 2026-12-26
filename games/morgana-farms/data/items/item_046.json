@@ -1,0 +1,11 @@
+{
+    "id": 46,
+    "name": "Melon",
+    "description": "A fresh melon from the fields of Thistledown.",
+    "type": "MATERIAL",
+    "iconId": 46,
+    "price": 260,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

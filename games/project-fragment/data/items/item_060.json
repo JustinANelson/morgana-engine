@@ -1,0 +1,30 @@
+{
+    "id": 60,
+    "name": "Ironclad Harness",
+    "description": "Thick leather and iron plating for frontline fighters.",
+    "type": "ARMOR",
+    "equipSlot": "ARMOR",
+    "iconId": 21,
+    "price": 40,
+    "levelReq": 1,
+    "armorDefense": 5,
+    "classReqIds": [
+        2,
+        4
+    ],
+    "attributeBonuses": {
+        "vit": 1
+    },
+    "vitalMaxBonuses": {
+        "hp": 25
+    },
+    "schemaVersion": 1,
+    "nextTierItemId": 61,
+    "upgradeCost": {
+        "materials": {
+            "2": 6,
+            "3": 2
+        },
+        "gold": 100
+    }
+}

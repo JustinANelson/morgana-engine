@@ -1,0 +1,12 @@
+{
+    "id": 116,
+    "name": "Wooden Chair",
+    "description": "A hand-turned wooden chair. Place inside your house.",
+    "type": "CONSUMABLE",
+    "iconId": 116,
+    "price": 75,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 20,
+    "placesObject": "furn_chair"
+}

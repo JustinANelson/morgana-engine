@@ -1,0 +1,12 @@
+{
+    "id": 117,
+    "name": "Woven Rug",
+    "description": "A warm red-and-gold woven rug you can walk across. Place inside your house.",
+    "type": "CONSUMABLE",
+    "iconId": 117,
+    "price": 120,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 20,
+    "placesObject": "furn_rug"
+}

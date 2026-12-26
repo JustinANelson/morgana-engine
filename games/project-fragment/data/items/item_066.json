@@ -1,0 +1,15 @@
+{
+    "id": 66,
+    "name": "Signal Band",
+    "description": "A resonant band that widens MP reserves.",
+    "type": "AMULET",
+    "equipSlot": "ACCESSORY",
+    "iconId": 28,
+    "price": 45,
+    "levelReq": 1,
+    "armorDefense": 1,
+    "vitalMaxBonuses": {
+        "mp": 15
+    },
+    "schemaVersion": 1
+}

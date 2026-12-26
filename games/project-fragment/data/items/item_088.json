@@ -1,0 +1,11 @@
+{
+    "id": 88,
+    "name": "Revive Shard",
+    "description": "Reconstructs fallen party companions beside you at full HP, or heals injured companions for 60% HP if none are down.",
+    "type": "CONSUMABLE",
+    "iconId": 52,
+    "price": 120,
+    "stackable": true,
+    "maxStack": 99,
+    "schemaVersion": 1
+}

@@ -1,0 +1,14 @@
+{
+    "id": 20,
+    "name": "Keen Circuit",
+    "description": "Customization Mod: +3 ATK when socketed.",
+    "type": "MATERIAL",
+    "iconId": 47,
+    "price": 140,
+    "stackable": true,
+    "maxStack": 20,
+    "gem": {
+        "attackDamage": 3
+    },
+    "schemaVersion": 1
+}

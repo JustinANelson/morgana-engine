@@ -1,0 +1,161 @@
+{
+  "id": 14,
+  "name": "Hangar Warden Mech",
+  "title": "Sector 1 Boss",
+  "spriteId": 104,
+  "behavior": "ATTACK_ON_SIGHT",
+  "level": 5,
+  "attributes": {
+    "pwr": 16,
+    "dex": 10,
+    "tec": 12,
+    "arm": 14
+  },
+  "vitals": {
+    "hp": 24000
+  },
+  "attackDamage": 16,
+  "attackSpeedTicks": 26,
+  "moveSpeedTicks": 12,
+  "aggroRangeTiles": 14,
+  "leashRangeTiles": 22,
+  "xpReward": 260,
+  "telegraphTicks": 28,
+  "telegraphKind": "slam",
+  "telegraphRadiusPixels": 84,
+  "telegraphRangeTiles": 4,
+  "telegraphDamagePercent": 160,
+  "aura": {
+    "style": "glyph_rings",
+    "colorHex": "#F43F5E",
+    "radiusPixels": 46,
+    "rings": 2,
+    "glyphsPerRing": 10,
+    "turnMillis": 6000
+  },
+  "drops": [
+    {
+      "itemId": 1,
+      "minAmount": 60,
+      "maxAmount": 110,
+      "chanceBasisPoints": 10000
+    },
+    {
+      "itemId": 2,
+      "minAmount": 2,
+      "maxAmount": 4,
+      "chanceBasisPoints": 10000
+    },
+    {
+      "itemId": 8,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 3500
+    },
+    {
+      "itemId": 10,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 3500
+    },
+    {
+      "itemId": 9,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 3500
+    },
+    {
+      "itemId": 11,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 1800
+    },
+    {
+      "itemId": 14,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 1800
+    }
+  ],
+  "schemaVersion": 1,
+  "encounter": {
+    "phases": [
+      {
+        "fromLifePercent": 100,
+        "announce": "",
+        "attackPercent": 100,
+        "moveSpeedPercent": 100,
+        "summonNpcIds": [],
+        "abilities": [
+          {
+            "spellId": 10,
+            "shape": "AROUND_TARGET",
+            "radiusTiles": 1,
+            "windUpTicks": 36,
+            "cooldownTicks": 210,
+            "warning": "MORTAR LOCK"
+          }
+        ]
+      },
+      {
+        "fromLifePercent": 65,
+        "announce": "Warden: hull breach. Launching drones!",
+        "attackPercent": 110,
+        "moveSpeedPercent": 95,
+        "summonNpcIds": [
+          10,
+          10
+        ],
+        "abilities": [
+          {
+            "spellId": 11,
+            "shape": "AROUND_SELF",
+            "radiusTiles": 3,
+            "windUpTicks": 45,
+            "cooldownTicks": 300,
+            "warning": "REACTOR VENT"
+          },
+          {
+            "spellId": 10,
+            "shape": "AROUND_TARGET",
+            "radiusTiles": 1,
+            "windUpTicks": 36,
+            "cooldownTicks": 180,
+            "warning": "MORTAR LOCK"
+          }
+        ]
+      },
+      {
+        "fromLifePercent": 30,
+        "announce": "Warden: safeties off. Full burn!",
+        "attackPercent": 125,
+        "moveSpeedPercent": 80,
+        "summonNpcIds": [
+          11
+        ],
+        "abilities": [
+          {
+            "spellId": 11,
+            "shape": "AROUND_SELF",
+            "radiusTiles": 3,
+            "windUpTicks": 45,
+            "cooldownTicks": 240,
+            "warning": "REACTOR VENT"
+          },
+          {
+            "spellId": 10,
+            "shape": "AROUND_TARGET",
+            "radiusTiles": 1,
+            "windUpTicks": 36,
+            "cooldownTicks": 120,
+            "warning": "MORTAR LOCK"
+          }
+        ]
+      }
+    ],
+    "enrageAfterTicks": 5400,
+    "enrageAttackPercent": 160,
+    "enrageMoveSpeedPercent": 75,
+    "enrageAnnounce": "Warden: reactor critical!"
+  }
+}

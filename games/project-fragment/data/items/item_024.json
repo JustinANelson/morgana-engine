@@ -1,0 +1,16 @@
+{
+    "id": 24,
+    "name": "Stride Module",
+    "description": "Customization Mod: +3 AGI when socketed.",
+    "type": "MATERIAL",
+    "iconId": 49,
+    "price": 180,
+    "stackable": true,
+    "maxStack": 20,
+    "gem": {
+        "attributeBonuses": {
+            "agi": 3
+        }
+    },
+    "schemaVersion": 1
+}

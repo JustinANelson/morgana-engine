@@ -1,0 +1,27 @@
+{
+    "id": 3,
+    "name": "Whisperwood Oak",
+    "category": "TREE",
+    "intactSpriteId": 1,
+    "depletedSpriteId": 2,
+    "requiredTool": "HATCHET",
+    "rewardItemId": 72,
+    "minYield": 2,
+    "maxYield": 4,
+    "maxHealth": 4,
+    "respawnTicks": 320,
+    "xpReward": 14,
+    "emptyMessage": "Only a fresh stump remains; new saplings will grow.",
+    "successMessage": "You fell the Whisperwood oak for timber.",
+    "swingText": "Chop!",
+    "bonusDrops": [
+        {
+            "itemId": 73,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 1200
+        }
+    ],
+    "animationId": 0,
+    "schemaVersion": 2
+}

@@ -1,0 +1,67 @@
+{
+    "id": 44,
+    "name": "Whirl",
+    "shortName": "Whirl",
+    "description": "Spin twice with the axe held out. The second turn opens wounds that bleed.",
+    "iconId": 35,
+    "startupTicks": 3,
+    "activeTicks": 9,
+    "recoveryTicks": 8,
+    "costs": {
+        "stamina": 16
+    },
+    "cooldownTicks": 32,
+    "animationId": 12,
+    "effect": "spin",
+    "soundId": "combat_swing",
+    "armor": [
+        {
+            "fromTick": 2,
+            "toTick": 11,
+            "type": "SUPER_ARMOR"
+        }
+    ],
+    "moves": [
+        {
+            "fromTick": 3,
+            "toTick": 11,
+            "forwardPixels": 20
+        }
+    ],
+    "hitboxes": [
+        {
+            "fromTick": 3,
+            "toTick": 5,
+            "hitGroup": 1,
+            "shape": "CIRCLE",
+            "radiusPixels": 58,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 135,
+                "reaction": "STAGGER",
+                "reactionTicks": 6,
+                "hitStopTicks": 1
+            }
+        },
+        {
+            "fromTick": 9,
+            "toTick": 11,
+            "hitGroup": 2,
+            "shape": "CIRCLE",
+            "radiusPixels": 60,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 135,
+                "reaction": "KNOCKDOWN",
+                "reactionTicks": 8,
+                "knockbackPixels": 24,
+                "knockbackRadial": true,
+                "hitStopTicks": 2,
+                "statusEffectType": "DOT_BLEED",
+                "statusMagnitude": 4,
+                "statusDurationTicks": 80
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

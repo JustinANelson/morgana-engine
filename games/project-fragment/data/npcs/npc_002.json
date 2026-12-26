@@ -1,0 +1,21 @@
+{
+    "id": 2,
+    "name": "Gate Attendant Orin",
+    "title": "Gate Terminal",
+    "spriteId": 11,
+    "behavior": "QUEST_GIVER",
+    "level": 20,
+    "eventId": 2,
+    "aura": {
+        "style": "glyph_rings",
+        "colorHex": "#6FE3FF",
+        "radiusPixels": 46,
+        "rings": 3,
+        "glyphsPerRing": 14,
+        "turnMillis": 14000
+    },
+    "vitals": {
+        "hp": 500
+    },
+    "schemaVersion": 1
+}

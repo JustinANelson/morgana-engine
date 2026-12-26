@@ -1,0 +1,27 @@
+{
+    "id": 73,
+    "name": "Sentinel's Circlet",
+    "description": "Recovered from a Guardian's helm.",
+    "type": "AMULET",
+    "equipSlot": "ACCESSORY",
+    "iconId": 19,
+    "price": 1200,
+    "levelReq": 1,
+    "armorDefense": 8,
+    "attributeBonuses": {
+        "str": 5,
+        "vit": 5
+    },
+    "vitalMaxBonuses": {
+        "hp": 110
+    },
+    "fixedAffixes": [
+        {
+            "id": "crit_5",
+            "stat": "CRIT_CHANCE_BP",
+            "value": 500
+        }
+    ],
+    "unique": true,
+    "schemaVersion": 1
+}

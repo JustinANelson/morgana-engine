@@ -1,0 +1,77 @@
+{
+    "id": 1,
+    "name": "Duelist",
+    "description": "Twin daggers: rapid combos, a lunging thrust, and airborne Link launchers. Fragile, but relentless up close.",
+    "spriteIds": [
+        104,
+        1,
+        101,
+        102,
+        103,
+        105,
+        106,
+        107,
+        108,
+        109
+    ],
+    "baseAttributes": {
+        "str": 11,
+        "agi": 15,
+        "int": 8,
+        "vit": 10
+    },
+    "statPointsPerLevel": 0,
+    "autoStatGrowthPerLevel": {
+        "str": 2,
+        "agi": 3,
+        "int": 1,
+        "vit": 2
+    },
+    "startMapId": 14,
+    "startX": 3,
+    "startY": 7,
+    "startingItems": [
+        {
+            "itemId": 30,
+            "amount": 1
+        },
+        {
+            "itemId": 55,
+            "amount": 1
+        },
+        {
+            "itemId": 65,
+            "amount": 1
+        },
+        {
+            "itemId": 10,
+            "amount": 1
+        },
+        {
+            "itemId": 13,
+            "amount": 1
+        },
+        {
+            "itemId": 81,
+            "amount": 2
+        },
+        {
+            "itemId": 82,
+            "amount": 1
+        },
+        {
+            "itemId": 83,
+            "amount": 2
+        },
+        {
+            "itemId": 88,
+            "amount": 2
+        }
+    ],
+    "autoEquipStartingItems": true,
+    "startingSpellIds": [
+        4
+    ],
+    "abilityTerminology": "SKILLS",
+    "schemaVersion": 1
+}

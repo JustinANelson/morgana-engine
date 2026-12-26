@@ -1,0 +1,11 @@
+{
+    "id": 47,
+    "name": "Corn",
+    "description": "A fresh corn from the fields of Thistledown.",
+    "type": "MATERIAL",
+    "iconId": 47,
+    "price": 52,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

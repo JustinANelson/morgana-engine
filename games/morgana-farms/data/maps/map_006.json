@@ -1,0 +1,87 @@
+{
+    "id": 6,
+    "name": "Expanded Farmhouse",
+    "revision": 1,
+    "width": 14,
+    "height": 10,
+    "tileSize": 32,
+    "moral": "SAFE_ZONE",
+    "bgmTrackId": "indoors",
+    "weather": "NONE",
+    "weatherIntensity": 0.5,
+    "ambientLightHex": "#FFFFFF",
+    "isIndoors": true,
+    "zoneId": 0,
+    "instanced": true,
+    "instanceOwner": "PARTY",
+    "neighbors": {
+        "northMapId": 0,
+        "southMapId": 0,
+        "eastMapId": 0,
+        "westMapId": 0
+    },
+    "tiles": {
+        "palette": [
+            {
+                "tilesetId": 104,
+                "srcTileX": 1,
+                "srcTileY": 0
+            },
+            {
+                "tilesetId": 114,
+                "srcTileX": 0,
+                "srcTileY": 0
+            }
+        ],
+        "layers": {
+            "GROUND": [
+                "1,1,1,1,1,1,1,1,1,1,1,1,1,1",
+                "1,1,1,1,1,1,1,1,1,1,1,1,1,1",
+                "1,2,2,2,2,2,2,2,2,2,2,2,2,1",
+                "1,2,2,2,2,2,2,2,2,2,2,2,2,1",
+                "1,2,2,2,2,2,2,2,2,2,2,2,2,1",
+                "1,2,2,2,2,2,2,2,2,2,2,2,2,1",
+                "1,2,2,2,2,2,2,2,2,2,2,2,2,1",
+                "1,2,2,2,2,2,2,2,2,2,2,2,2,1",
+                "1,2,2,2,2,2,2,2,2,2,2,2,2,1",
+                "1,1,1,1,1,2,1,1,1,1,1,1,1,1"
+            ]
+        },
+        "attributes": [
+            {
+                "_type": "blocked"
+            },
+            {
+                "_type": "warp",
+                "targetMapId": 2,
+                "targetX": 24,
+                "targetY": 18,
+                "targetDirection": null
+            }
+        ],
+        "attributeRows": [
+            "1,1,1,1,1,1,1,1,1,1,1,1,1,1",
+            "1,1,1,1,1,1,1,1,1,1,1,1,1,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,1,1,1,1,2,1,1,1,1,1,1,1,1"
+        ]
+    },
+    "npcSpawns": [],
+    "eventIds": [],
+    "schemaVersion": 2,
+    "generator": null,
+    "scaling": null,
+    "worldX": null,
+    "worldY": null,
+    "walls": null,
+    "motes": null,
+    "island": null,
+    "grade": null,
+    "ambientTrackId": "hearth"
+}

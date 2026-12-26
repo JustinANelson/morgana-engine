@@ -1,0 +1,11 @@
+{
+    "id": 146,
+    "name": "Copper Watering Can",
+    "description": "Waters a 1x3 row of soil ahead of you in a single pour.",
+    "type": "TOOL",
+    "iconId": 146,
+    "price": 300,
+    "stackable": false,
+    "maxStack": 1,
+    "schemaVersion": 2
+}

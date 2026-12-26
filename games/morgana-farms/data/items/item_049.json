@@ -1,0 +1,11 @@
+{
+    "id": 49,
+    "name": "Cranberry",
+    "description": "A fresh cranberry from the fields of Thistledown.",
+    "type": "MATERIAL",
+    "iconId": 49,
+    "price": 70,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

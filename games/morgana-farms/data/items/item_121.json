@@ -1,0 +1,12 @@
+{
+    "id": 121,
+    "name": "Hearth Rug",
+    "description": "A cool blue woven rug for beside a bed or table. Place inside your house.",
+    "type": "CONSUMABLE",
+    "iconId": 121,
+    "price": 160,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 20,
+    "placesObject": "furn_hearth_rug"
+}

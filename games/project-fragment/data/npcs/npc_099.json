@@ -1,0 +1,20 @@
+{
+    "id": 99,
+    "name": "Glitched Portal",
+    "title": "Rogue intrusion",
+    "spriteId": 18,
+    "behavior": "QUEST_GIVER",
+    "level": 1,
+    "eventId": 5,
+    "aura": {
+        "style": "halo",
+        "colorHex": "#F43F5E",
+        "radiusPixels": 24,
+        "rings": 2,
+        "turnMillis": 900
+    },
+    "vitals": {
+        "hp": 1
+    },
+    "schemaVersion": 1
+}

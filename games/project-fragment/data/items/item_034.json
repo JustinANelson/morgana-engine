@@ -1,0 +1,28 @@
+{
+    "id": 34,
+    "name": "Eclipse Twins",
+    "description": "Relic twin blades forged from guardian data. Teaches Tempest Cross (25 uses).",
+    "type": "WEAPON",
+    "equipSlot": "WEAPON",
+    "iconId": 4,
+    "price": 1100,
+    "levelReq": 1,
+    "attackDamage": 36,
+    "attackSpeedTicks": 7,
+    "rangeTiles": 1,
+    "weaponStyle": "MELEE",
+    "weaponType": "daggers",
+    "twoHanded": false,
+    "classReqIds": [
+        1
+    ],
+    "attributeBonuses": {
+        "agi": 5,
+        "str": 3
+    },
+    "grantedActionSkillIds": [
+        52
+    ],
+    "skillLearnUses": 25,
+    "schemaVersion": 1
+}

@@ -1,0 +1,33 @@
+{
+    "id": 6,
+    "name": "Deep Pond Dock",
+    "category": "FISHING_SPOT",
+    "intactSpriteId": 1,
+    "depletedSpriteId": 2,
+    "requiredTool": "FISHING_ROD",
+    "rewardItemId": 76,
+    "minYield": 1,
+    "maxYield": 1,
+    "maxHealth": 4,
+    "respawnTicks": 300,
+    "xpReward": 18,
+    "emptyMessage": "The deep water is quiet for now.",
+    "successMessage": "You land a prize fish from the dock!",
+    "swingText": "Reel!",
+    "bonusDrops": [
+        {
+            "itemId": 77,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 2500
+        },
+        {
+            "itemId": 78,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 600
+        }
+    ],
+    "animationId": 0,
+    "schemaVersion": 2
+}

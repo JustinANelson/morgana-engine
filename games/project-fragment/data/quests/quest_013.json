@@ -1,0 +1,35 @@
+{
+    "id": 13,
+    "name": "Ashen Bastion",
+    "summary": "Breach the Nightmare-tier 'Ashen Bastion of the Maelstrom' and recover the Fractured Seal.",
+    "levelReq": 12,
+    "prerequisiteQuestIds": [
+        6
+    ],
+    "startText": "Those 3 Virus Cores unlocked a high-static Nightmare address: 'Ashen Bastion of the Maelstrom'. Select its [QUEST] banner at the Gate Terminal (or type /gate volcanic citadel maelstrom), fight through the Depths, defeat the Guardian, and claim the Fractured Seal.",
+    "inProgressText": "Open 'Ashen Bastion of the Maelstrom' at the Gate Terminal ([QUEST] banner or /gate volcanic citadel maelstrom), clear the Depths, and recover the Fractured Seal from the Archive Monument.",
+    "completionText": "The Fractured Seal is still burning with Zero Sector telemetry. Only one sealed lock remains between us and the Origin breach.",
+    "objectives": [
+        {
+            "type": "COLLECT_ITEM",
+            "targetId": 90,
+            "requiredCount": 1,
+            "description": "Recover Fractured Seal in Ashen Bastion of the Maelstrom"
+        }
+    ],
+    "reward": {
+        "xp": 700,
+        "currencyAmount": 850,
+        "items": [
+            {
+                "itemId": 27,
+                "amount": 1
+            },
+            {
+                "itemId": 88,
+                "amount": 3
+            }
+        ]
+    },
+    "schemaVersion": 1
+}

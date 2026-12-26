@@ -1,0 +1,28 @@
+{
+    "id": 30,
+    "name": "Twin Fangs",
+    "description": "Light twin blades tuned for rapid combos.",
+    "type": "WEAPON",
+    "equipSlot": "WEAPON",
+    "iconId": 2,
+    "price": 25,
+    "levelReq": 1,
+    "attackDamage": 6,
+    "attackSpeedTicks": 9,
+    "rangeTiles": 1,
+    "weaponStyle": "MELEE",
+    "weaponType": "daggers",
+    "twoHanded": false,
+    "classReqIds": [
+        1
+    ],
+    "schemaVersion": 1,
+    "nextTierItemId": 31,
+    "upgradeCost": {
+        "materials": {
+            "2": 6,
+            "3": 2
+        },
+        "gold": 100
+    }
+}

@@ -1,0 +1,11 @@
+{
+    "id": 151,
+    "name": "Gold Strawberry",
+    "description": "A jewel-bright gold-star strawberry \u2014 a Blossom Fair favourite!",
+    "type": "MATERIAL",
+    "iconId": 151,
+    "price": 95,
+    "stackable": true,
+    "maxStack": 999,
+    "schemaVersion": 2
+}

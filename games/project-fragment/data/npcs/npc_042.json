@@ -1,0 +1,85 @@
+{
+    "id": 42,
+    "name": "Mossfur",
+    "spriteId": 242,
+    "behavior": "ATTACK_ON_SIGHT",
+    "level": 3,
+    "attributes": {
+        "str": 14,
+        "agi": 6,
+        "int": 5,
+        "vit": 14
+    },
+    "vitals": {
+        "hp": 110
+    },
+    "attackDamage": 14,
+    "attackSpeedTicks": 22,
+    "moveSpeedTicks": 12,
+    "aggroRangeTiles": 6,
+    "leashRangeTiles": 12,
+    "xpReward": 85,
+    "drops": [
+        {
+            "itemId": 1,
+            "minAmount": 3,
+            "maxAmount": 6,
+            "chanceBasisPoints": 9000
+        },
+        {
+            "itemId": 2,
+            "minAmount": 1,
+            "maxAmount": 2,
+            "chanceBasisPoints": 3000
+        },
+        {
+            "itemId": 4,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 1200
+        },
+        {
+            "itemId": 68,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 250
+        },
+        {
+            "itemId": 12,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 350
+        },
+        {
+            "itemId": 110,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 80
+        },
+        {
+            "itemId": 111,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 80
+        },
+        {
+            "itemId": 112,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 80
+        },
+        {
+            "itemId": 113,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 80
+        },
+        {
+            "itemId": 114,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 80
+        }
+    ],
+    "schemaVersion": 1
+}

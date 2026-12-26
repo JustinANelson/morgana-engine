@@ -1,0 +1,13 @@
+{
+    "id": 4,
+    "name": "Forgemaster Torin",
+    "title": "Forge & Alchemy",
+    "spriteId": 13,
+    "behavior": "QUEST_GIVER",
+    "level": 10,
+    "eventId": 6,
+    "vitals": {
+        "hp": 300
+    },
+    "schemaVersion": 1
+}

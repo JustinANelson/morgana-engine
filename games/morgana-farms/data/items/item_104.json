@@ -1,0 +1,11 @@
+{
+    "id": 104,
+    "name": "Pickled Tomato",
+    "description": "Tomato pickles from a Preserves Jar.",
+    "type": "MATERIAL",
+    "iconId": 104,
+    "price": 125,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

@@ -1,0 +1,12 @@
+{
+    "id": 114,
+    "name": "Oak Bed",
+    "description": "A sturdy oak bed with a warm quilt. Place inside your house.",
+    "type": "CONSUMABLE",
+    "iconId": 114,
+    "price": 250,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 20,
+    "placesObject": "furn_bed"
+}

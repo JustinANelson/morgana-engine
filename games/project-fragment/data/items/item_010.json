@@ -1,0 +1,14 @@
+{
+    "id": 10,
+    "name": "Patch Vial",
+    "description": "Restores 60 HP instantly.",
+    "type": "CONSUMABLE",
+    "iconId": 32,
+    "price": 45,
+    "stackable": true,
+    "maxStack": 20,
+    "restore": {
+        "hp": 60
+    },
+    "schemaVersion": 1
+}

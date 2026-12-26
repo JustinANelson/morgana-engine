@@ -1,0 +1,15 @@
+{
+    "id": 132,
+    "name": "Grilled Trout",
+    "description": "Crisp river trout over wood coals. Restores 110 HP and 40 MP.",
+    "type": "CONSUMABLE",
+    "iconId": 132,
+    "price": 190,
+    "stackable": true,
+    "maxStack": 99,
+    "schemaVersion": 2,
+    "restore": {
+        "hp": 110,
+        "mp": 40
+    }
+}

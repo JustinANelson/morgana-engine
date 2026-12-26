@@ -1,0 +1,15 @@
+{
+    "id": 133,
+    "name": "Pumpkin Pie",
+    "description": "Spiced autumn favorite. Restores 140 HP and 60 MP.",
+    "type": "CONSUMABLE",
+    "iconId": 133,
+    "price": 420,
+    "stackable": true,
+    "maxStack": 99,
+    "schemaVersion": 2,
+    "restore": {
+        "hp": 140,
+        "mp": 60
+    }
+}

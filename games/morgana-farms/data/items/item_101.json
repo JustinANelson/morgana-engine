@@ -1,0 +1,11 @@
+{
+    "id": 101,
+    "name": "Pickled Potato",
+    "description": "Potato pickles from a Preserves Jar.",
+    "type": "MATERIAL",
+    "iconId": 101,
+    "price": 150,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

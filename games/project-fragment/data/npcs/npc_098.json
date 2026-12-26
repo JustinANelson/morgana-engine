@@ -1,0 +1,20 @@
+{
+    "id": 98,
+    "name": "Volatile Portal",
+    "title": "High-threat surge",
+    "spriteId": 18,
+    "behavior": "QUEST_GIVER",
+    "level": 1,
+    "eventId": 5,
+    "aura": {
+        "style": "halo",
+        "colorHex": "#F59E0B",
+        "radiusPixels": 22,
+        "rings": 2,
+        "turnMillis": 1200
+    },
+    "vitals": {
+        "hp": 1
+    },
+    "schemaVersion": 1
+}

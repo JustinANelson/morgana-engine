@@ -1,0 +1,18 @@
+{
+    "id": 68,
+    "name": "Ward Seal",
+    "description": "Carved protective ward against heavy hits.",
+    "type": "AMULET",
+    "equipSlot": "ACCESSORY",
+    "iconId": 30,
+    "price": 150,
+    "levelReq": 1,
+    "armorDefense": 4,
+    "attributeBonuses": {
+        "vit": 2
+    },
+    "vitalMaxBonuses": {
+        "hp": 35
+    },
+    "schemaVersion": 1
+}

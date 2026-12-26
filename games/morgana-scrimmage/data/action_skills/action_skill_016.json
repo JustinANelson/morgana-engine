@@ -1,0 +1,31 @@
+{
+  "id": 16,
+  "name": "Phase Blink",
+  "shortName": "Blink",
+  "description": "Quick evasive thruster blink.",
+  "iconId": 16,
+  "startupTicks": 0,
+  "activeTicks": 5,
+  "recoveryTicks": 2,
+  "cooldownTicks": 22,
+  "costs": {
+    "thr": 20
+  },
+  "soundId": "jump_1",
+  "effect": "blink",
+  "armor": [
+    {
+      "fromTick": 0,
+      "toTick": 6,
+      "type": "INVULNERABLE"
+    }
+  ],
+  "moves": [
+    {
+      "fromTick": 0,
+      "toTick": 4,
+      "forwardPixels": 112
+    }
+  ],
+  "schemaVersion": 2
+}

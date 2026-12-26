@@ -1,0 +1,55 @@
+{
+  "id": 25,
+  "name": "Forked Arc",
+  "shortName": "Fork",
+  "description": "Follow-up twin arc.",
+  "iconId": 7,
+  "startupTicks": 1,
+  "activeTicks": 2,
+  "recoveryTicks": 4,
+  "cancelFromTick": 4,
+  "soundId": "plasma_1",
+  "hitboxes": [
+    {
+      "fromTick": 1,
+      "toTick": 1,
+      "shape": "CIRCLE",
+      "forwardPixels": 16,
+      "radiusPixels": 16,
+      "hit": {
+        "damageKind": "SPELL",
+        "damagePercent": 80,
+        "critBonusBp": 0
+      },
+      "projectile": {
+        "spriteId": 3,
+        "speedPixelsPerTick": 19,
+        "rangePixels": 320,
+        "pierce": false,
+        "freeAngle": true,
+        "angleOffsetDegrees": -5
+      }
+    },
+    {
+      "fromTick": 1,
+      "toTick": 1,
+      "shape": "CIRCLE",
+      "forwardPixels": 16,
+      "radiusPixels": 16,
+      "hit": {
+        "damageKind": "SPELL",
+        "damagePercent": 80,
+        "critBonusBp": 0
+      },
+      "projectile": {
+        "spriteId": 3,
+        "speedPixelsPerTick": 19,
+        "rangePixels": 320,
+        "pierce": false,
+        "freeAngle": true,
+        "angleOffsetDegrees": 5
+      }
+    }
+  ],
+  "schemaVersion": 2
+}

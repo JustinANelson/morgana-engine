@@ -1,0 +1,12 @@
+{
+    "id": 79,
+    "name": "Chicken Coop",
+    "description": "Place on your Homestead Row lot. Houses up to 4 chickens or ducks.",
+    "type": "CONSUMABLE",
+    "iconId": 79,
+    "price": 800,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99,
+    "placesObject": "coop"
+}

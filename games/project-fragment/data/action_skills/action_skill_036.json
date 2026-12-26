@@ -1,0 +1,32 @@
+{
+    "id": 36,
+    "name": "Glyph Storm",
+    "shortName": "Glyph",
+    "description": "Old archive glyphs flare around you and slam foes to the ground. Taught by the Archive Scepter. Opens a Link.",
+    "iconId": 11,
+    "startupTicks": 7,
+    "activeTicks": 3,
+    "recoveryTicks": 10,
+    "costs": {
+        "mp": 20
+    },
+    "cooldownTicks": 60,
+    "animationId": 16,
+    "soundId": "spell_fire",
+    "hitboxes": [
+        {
+            "fromTick": 7,
+            "toTick": 9,
+            "shape": "CIRCLE",
+            "radiusPixels": 84,
+            "hit": {
+                "damageKind": "SPELL",
+                "damagePercent": 215,
+                "reaction": "KNOCKDOWN",
+                "reactionTicks": 22,
+                "electric": true
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

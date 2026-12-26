@@ -1,0 +1,14 @@
+{
+  "id": 3,
+  "name": "Arena Marshal Rex",
+  "title": "PvP Crucible",
+  "spriteId": 11,
+  "behavior": "QUEST_GIVER",
+  "level": 20,
+  "eventId": 2,
+  "chatGreeting": "Step into the Crucible: 1v1 or 2v2, no gear loss.",
+  "schemaVersion": 1,
+  "vitals": {
+    "hp": 100
+  }
+}

@@ -1,0 +1,11 @@
+{
+    "id": 90,
+    "name": "Fractured Seal",
+    "description": "Superheated access seal recovered from the Ashen Bastion of the Maelstrom.",
+    "type": "QUEST",
+    "iconId": 41,
+    "price": 0,
+    "stackable": true,
+    "maxStack": 10,
+    "schemaVersion": 1
+}

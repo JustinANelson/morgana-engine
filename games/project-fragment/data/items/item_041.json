@@ -1,0 +1,36 @@
+{
+    "id": 41,
+    "name": "Lattice Staff",
+    "description": "Resonant crystal staff. Teaches Cinder Lance (25 uses).",
+    "type": "WEAPON",
+    "equipSlot": "WEAPON",
+    "iconId": 10,
+    "price": 130,
+    "levelReq": 1,
+    "attackDamage": 11,
+    "attackSpeedTicks": 15,
+    "rangeTiles": 4,
+    "weaponStyle": "MAGIC_STAFF",
+    "weaponType": "staff",
+    "twoHanded": false,
+    "classReqIds": [
+        3
+    ],
+    "attributeBonuses": {
+        "int": 3
+    },
+    "grantedActionSkillIds": [
+        35
+    ],
+    "skillLearnUses": 25,
+    "schemaVersion": 1,
+    "nextTierItemId": 42,
+    "upgradeCost": {
+        "materials": {
+            "2": 8,
+            "4": 4,
+            "5": 1
+        },
+        "gold": 250
+    }
+}

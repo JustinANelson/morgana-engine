@@ -60,9 +60,9 @@ An optional, deterministic alternative to the chancy `+` ladder: with `gearUpgra
 Unidentified items, named uniques and sets with fixed affixes, rare random names, magic find, affixes on spells or status effects, rolled bonuses visible to Lua, rerolling or crafting with affixes, and an F1 editor for the `loot` section (it is authored in `game.json`, like weather zones).
 
 ## Tests
-`ItemRollsTest` (core-domain: eligibility, determinism, rarity, level, slot and range rules, naming and price, worn totals, `addStack`, monster drops with and without loot rules, rolls kept through pickup, equip, unequip, bank and trade, sell price, floor loot at the floor's item level, validator issues), `ItemRollsPacketTest` (shared-protocol: wire round trip, old payloads), `BagModelsTest` (client tooltip and sell value), and `RoguelikeReferenceGameTest` (Lanternfall's rules validate, item level rises with depth, uniques stay fixed).
+`ItemRollsTest` (core-domain: eligibility, determinism, rarity, level, slot and range rules, naming and price, worn totals, `addStack`, monster drops with and without loot rules, rolls kept through pickup, equip, unequip, bank and trade, sell price, floor loot at the floor's item level, validator issues), `ItemRollsPacketTest` (shared-protocol: wire round trip, old payloads), `BagModelsTest` (client tooltip and sell value), and `ShippedDemosTest`.
 
-Related: [combat and loot](/systems/combat.md), [shops, bank and crafting](/systems/economy.md), [Lanternfall](/content/roguelike_game.md), [game definition](/domain/game_definition.md).
+Related: [combat and loot](/systems/combat.md), [shops, bank and crafting](/systems/economy.md), [showcase games](/content/showcase_games.md), [game definition](/domain/game_definition.md).
 
 **Sockets on drops**: `RarityDefinition.socketChanceBasisPoints` is the chance (10000 = always) that a dropped piece of that rarity carries one empty socket, rolled by `ItemRoller.rollDropSockets` after the rarity at monster drops (`CombatSystem`) and generated dungeon floors (`InstanceSystem`), and only when `gearUpgrade.maxSockets` is at least 1. It spends no random number when the chance is 0. Quality raises (`gearUpgrade.quality`) can add another socket. Test: `ItemRollsTest`.
 

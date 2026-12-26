@@ -1,0 +1,14 @@
+{
+    "id": 12,
+    "name": "Sovereign Ampoule",
+    "description": "Restores 320 HP instantly. Rare dungeon stock.",
+    "type": "CONSUMABLE",
+    "iconId": 34,
+    "price": 320,
+    "stackable": true,
+    "maxStack": 20,
+    "restore": {
+        "hp": 320
+    },
+    "schemaVersion": 1
+}

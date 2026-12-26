@@ -1,0 +1,11 @@
+{
+    "id": 102,
+    "name": "Pickled Cauliflower",
+    "description": "Cauliflower pickles from a Preserves Jar.",
+    "type": "MATERIAL",
+    "iconId": 102,
+    "price": 360,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

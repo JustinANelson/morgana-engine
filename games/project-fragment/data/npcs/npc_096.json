@@ -1,0 +1,55 @@
+{
+  "id": 96,
+  "name": "Supply Crate",
+  "title": "Breakable",
+  "spriteId": 21,
+  "behavior": "PASSIVE",
+  "level": 1,
+  "vitals": {
+    "hp": 15
+  },
+  "attackDamage": 0,
+  "attackSpeedTicks": 9999,
+  "moveSpeedTicks": 0,
+  "aggroRangeTiles": 0,
+  "xpReward": 0,
+  "drops": [
+    {
+      "itemId": 1,
+      "minAmount": 1,
+      "maxAmount": 4,
+      "chanceBasisPoints": 8500
+    },
+    {
+      "itemId": 2,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 2500
+    },
+    {
+      "itemId": 10,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 1000
+    },
+    {
+      "itemId": 13,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 1200
+    },
+    {
+      "itemId": 81,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 1400
+    },
+    {
+      "itemId": 83,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 800
+    }
+  ],
+  "schemaVersion": 1
+}

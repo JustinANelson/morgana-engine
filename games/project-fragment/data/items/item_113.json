@@ -1,0 +1,11 @@
+{
+    "id": 113,
+    "name": "Chip: Static Purge",
+    "description": "Directive Chip. Unlocks the [High Static -> Purge] condition for all party companions.",
+    "type": "CONSUMABLE",
+    "iconId": 50,
+    "price": 260,
+    "stackable": true,
+    "maxStack": 99,
+    "schemaVersion": 1
+}

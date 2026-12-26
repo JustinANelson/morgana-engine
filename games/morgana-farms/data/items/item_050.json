@@ -1,0 +1,11 @@
+{
+    "id": 50,
+    "name": "Yam",
+    "description": "A fresh yam from the fields of Thistledown.",
+    "type": "MATERIAL",
+    "iconId": 50,
+    "price": 165,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

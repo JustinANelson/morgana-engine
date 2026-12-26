@@ -1,0 +1,11 @@
+{
+    "id": 127,
+    "name": "Stone-Ground Flour",
+    "description": "Fine flour milled at Millbrook Green's Old Mill.",
+    "type": "MATERIAL",
+    "iconId": 127,
+    "price": 120,
+    "stackable": true,
+    "maxStack": 999,
+    "schemaVersion": 2
+}

@@ -1,0 +1,35 @@
+{
+  "id": 15,
+  "name": "Arc Flare",
+  "shortName": "Flare",
+  "description": "A shock burst that hits everything within 3 tiles of where it lands and stuns it for 2 seconds.",
+  "iconId": 18,
+  "startupTicks": 2,
+  "activeTicks": 1,
+  "recoveryTicks": 6,
+  "cooldownTicks": 150,
+  "costs": {
+    "en": 12
+  },
+  "animationId": 3,
+  "soundId": "shield_1",
+  "effect": "scan_wave",
+  "hitboxes": [
+    {
+      "fromTick": 2,
+      "toTick": 2,
+      "shape": "CIRCLE",
+      "radiusPixels": 90,
+      "groundTarget": true,
+      "maxRangePixels": 280,
+      "hit": {
+        "damageKind": "RANGED",
+        "damagePercent": 560,
+        "electric": true,
+        "stunTicks": 60
+      }
+    }
+  ],
+  "schemaVersion": 2,
+  "cancelFromTick": 3
+}

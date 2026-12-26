@@ -1,0 +1,12 @@
+{
+    "id": 67,
+    "name": "Willow Fishing Rod",
+    "description": "A supple willow rod for casting into Whisperwood's pond. Time your reel for a sweet spot!",
+    "type": "TOOL",
+    "toolType": "FISHING_ROD",
+    "iconId": 67,
+    "price": 100,
+    "schemaVersion": 2,
+    "stackable": false,
+    "maxStack": 1
+}

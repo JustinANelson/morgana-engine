@@ -1,0 +1,14 @@
+{
+    "id": 17,
+    "name": "Overclock Stim",
+    "description": "Boosts attack speed for 20 seconds.",
+    "type": "CONSUMABLE",
+    "iconId": 35,
+    "price": 75,
+    "stackable": true,
+    "maxStack": 10,
+    "statusEffectToApply": "HASTE",
+    "statusEffectMagnitude": 25,
+    "statusEffectDurationTicks": 400,
+    "schemaVersion": 1
+}

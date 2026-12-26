@@ -1,0 +1,11 @@
+{
+    "id": 89,
+    "name": "Sunken Ledger",
+    "description": "Waterlogged pre-wipe manifest recovered from the Sunken Archive of the Wraith.",
+    "type": "QUEST",
+    "iconId": 56,
+    "price": 0,
+    "stackable": true,
+    "maxStack": 10,
+    "schemaVersion": 1
+}

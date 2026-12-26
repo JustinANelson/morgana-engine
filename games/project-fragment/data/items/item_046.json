@@ -1,0 +1,36 @@
+{
+    "id": 46,
+    "name": "Jagged Halberd",
+    "description": "Long-hafted war axe. Teaches Earthsplitter (25 uses).",
+    "type": "WEAPON",
+    "equipSlot": "WEAPON",
+    "iconId": 44,
+    "price": 130,
+    "levelReq": 1,
+    "attackDamage": 17,
+    "attackSpeedTicks": 16,
+    "rangeTiles": 1,
+    "weaponStyle": "MELEE",
+    "weaponType": "axe",
+    "twoHanded": true,
+    "classReqIds": [
+        4
+    ],
+    "attributeBonuses": {
+        "str": 2
+    },
+    "grantedActionSkillIds": [
+        47
+    ],
+    "skillLearnUses": 25,
+    "schemaVersion": 1,
+    "nextTierItemId": 47,
+    "upgradeCost": {
+        "materials": {
+            "2": 8,
+            "4": 4,
+            "5": 1
+        },
+        "gold": 250
+    }
+}

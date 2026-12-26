@@ -1,0 +1,58 @@
+{
+  "id": 49,
+  "name": "Mute Imp",
+  "spriteId": 249,
+  "behavior": "ATTACK_ON_SIGHT",
+  "level": 2,
+  "attributes": {
+    "str": 5,
+    "agi": 9,
+    "int": 11,
+    "vit": 6
+  },
+  "vitals": {
+    "hp": 50
+  },
+  "attackDamage": 7,
+  "attackSpeedTicks": 22,
+  "moveSpeedTicks": 11,
+  "aggroRangeTiles": 7,
+  "leashRangeTiles": 13,
+  "xpReward": 42,
+  "spellIds": [
+    5
+  ],
+  "drops": [
+    {
+      "itemId": 1,
+      "minAmount": 2,
+      "maxAmount": 4,
+      "chanceBasisPoints": 8800
+    },
+    {
+      "itemId": 2,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 2500
+    },
+    {
+      "itemId": 3,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 1000
+    },
+    {
+      "itemId": 71,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 250
+    },
+    {
+      "itemId": 27,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 220
+    }
+  ],
+  "schemaVersion": 1
+}

@@ -1,0 +1,24 @@
+{
+    "id": 2,
+    "name": "Faultline Blade",
+    "stationType": "ANYWHERE",
+    "levelReq": 12,
+    "ingredients": [
+        {
+            "itemId": 2,
+            "amount": 10
+        },
+        {
+            "itemId": 4,
+            "amount": 8
+        },
+        {
+            "itemId": 5,
+            "amount": 4
+        }
+    ],
+    "outputItemId": 38,
+    "outputAmount": 1,
+    "xpReward": 140,
+    "schemaVersion": 1
+}

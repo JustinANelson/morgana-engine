@@ -1,0 +1,14 @@
+{
+    "id": 76,
+    "name": "Orrin_K",
+    "title": "Reaver",
+    "spriteId": 131,
+    "behavior": "FRIENDLY_ROAM",
+    "level": 1,
+    "eventId": 16,
+    "vitals": {
+        "hp": 100
+    },
+    "visibleVariable": "unlocked_76",
+    "schemaVersion": 1
+}

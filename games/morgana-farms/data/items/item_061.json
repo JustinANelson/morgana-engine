@@ -1,0 +1,12 @@
+{
+    "id": 61,
+    "name": "Wooden Fence",
+    "description": "A rustic wood fence segment to border your homestead lot on Homestead Row.",
+    "type": "CONSUMABLE",
+    "iconId": 61,
+    "price": 15,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99,
+    "placesObject": "wood_fence"
+}

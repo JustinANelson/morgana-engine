@@ -1,0 +1,13 @@
+{
+  "id": 4,
+  "name": "Energy Cell",
+  "description": "Restores 55 Energy at once. Energy powers your heavy weapon skills and suit abilities.",
+  "type": "CONSUMABLE",
+  "iconId": 4,
+  "price": 25,
+  "maxStack": 20,
+  "schemaVersion": 1,
+  "restore": {
+    "en": 55
+  }
+}

@@ -1,0 +1,20 @@
+{
+    "id": 12,
+    "name": "Radar Pulse",
+    "stationType": "ANYWHERE",
+    "levelReq": 2,
+    "ingredients": [
+        {
+            "itemId": 2,
+            "amount": 3
+        },
+        {
+            "itemId": 4,
+            "amount": 1
+        }
+    ],
+    "outputItemId": 82,
+    "outputAmount": 2,
+    "xpReward": 45,
+    "schemaVersion": 1
+}

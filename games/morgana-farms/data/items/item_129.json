@@ -1,0 +1,15 @@
+{
+    "id": 129,
+    "name": "Parsnip Soup",
+    "description": "Warm and earthy. Restores 60 HP and 25 MP.",
+    "type": "CONSUMABLE",
+    "iconId": 129,
+    "price": 110,
+    "stackable": true,
+    "maxStack": 99,
+    "schemaVersion": 2,
+    "restore": {
+        "hp": 60,
+        "mp": 25
+    }
+}

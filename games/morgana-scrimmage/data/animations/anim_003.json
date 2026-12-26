@@ -1,0 +1,10 @@
+{
+  "id": 3,
+  "name": "EMP Shockwave",
+  "spriteSheetId": 3,
+  "frameCount": 6,
+  "frameDurationMs": 60,
+  "soundId": "shield_1",
+  "renderAboveEntities": true,
+  "schemaVersion": 1
+}

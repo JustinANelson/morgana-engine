@@ -1,0 +1,24 @@
+{
+    "id": 9,
+    "name": "Valkyrie Circuit",
+    "stationType": "ANYWHERE",
+    "levelReq": 10,
+    "ingredients": [
+        {
+            "itemId": 3,
+            "amount": 4
+        },
+        {
+            "itemId": 4,
+            "amount": 3
+        },
+        {
+            "itemId": 5,
+            "amount": 2
+        }
+    ],
+    "outputItemId": 75,
+    "outputAmount": 1,
+    "xpReward": 120,
+    "schemaVersion": 1
+}

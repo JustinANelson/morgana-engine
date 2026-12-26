@@ -1,0 +1,11 @@
+{
+    "id": 87,
+    "name": "Origin Keyframe",
+    "description": "Original pre-wipe Keyframe recovered from the deepest Archive Monument inside 'Nullified Abyss of the Origin'.",
+    "type": "QUEST",
+    "iconId": 42,
+    "price": 0,
+    "stackable": true,
+    "maxStack": 10,
+    "schemaVersion": 1
+}

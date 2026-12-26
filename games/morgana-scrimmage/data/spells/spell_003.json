@@ -1,0 +1,16 @@
+{
+  "id": 3,
+  "name": "Rekindle Protocol",
+  "description": "Stand near a fallen squadmate to bring them back with 60% Hull.",
+  "iconId": 20,
+  "targetType": "SELF",
+  "costs": {
+    "en": 24
+  },
+  "cooldownTicks": 300,
+  "rangeTiles": 5,
+  "allyTargetable": true,
+  "revivePercent": 60,
+  "animationId": 3,
+  "schemaVersion": 1
+}

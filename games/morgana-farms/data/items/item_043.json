@@ -1,0 +1,11 @@
+{
+    "id": 43,
+    "name": "Strawberry",
+    "description": "A fresh strawberry from the fields of Thistledown.",
+    "type": "MATERIAL",
+    "iconId": 43,
+    "price": 60,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

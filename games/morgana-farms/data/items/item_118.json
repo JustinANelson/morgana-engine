@@ -1,0 +1,12 @@
+{
+    "id": 118,
+    "name": "Brass Lamp",
+    "description": "A standing brass lamp that casts a gentle evening glow. Place inside your house.",
+    "type": "CONSUMABLE",
+    "iconId": 118,
+    "price": 140,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 20,
+    "placesObject": "furn_lamp"
+}

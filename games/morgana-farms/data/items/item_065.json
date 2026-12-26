@@ -1,0 +1,12 @@
+{
+    "id": 65,
+    "name": "Roadside Farmstand",
+    "description": "Place on Homestead Row to sell crops and goods directly to passing neighbours while you are away.",
+    "type": "CONSUMABLE",
+    "iconId": 65,
+    "price": 150,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99,
+    "placesObject": "farm_stand"
+}

@@ -1,0 +1,11 @@
+{
+    "id": 145,
+    "name": "Iron Hoe",
+    "description": "Tills a generous 3x2 patch of soil ahead of you on Homestead Row or inside the Valley Greenhouse.",
+    "type": "TOOL",
+    "iconId": 145,
+    "price": 650,
+    "stackable": false,
+    "maxStack": 1,
+    "schemaVersion": 2
+}

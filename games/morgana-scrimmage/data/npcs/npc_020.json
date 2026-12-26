@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": 20,
+  "name": "Upgrade Bench",
+  "title": "Improve gear",
+  "spriteId": 12,
+  "behavior": "FRIENDLY_ROAM",
+  "level": 1,
+  "moveSpeedTicks": 0,
+  "vitals": {
+    "hp": 100
+  },
+  "aura": {
+    "style": "glyph_rings",
+    "colorHex": "#FBBF24",
+    "radiusPixels": 30,
+    "rings": 1,
+    "glyphsPerRing": 8,
+    "turnMillis": 5000
+  }
+}

@@ -1,0 +1,11 @@
+{
+    "id": 150,
+    "name": "Silver Strawberry",
+    "description": "A glossy, silver-star strawberry from Thistledown's sunlit beds.",
+    "type": "MATERIAL",
+    "iconId": 150,
+    "price": 75,
+    "stackable": true,
+    "maxStack": 999,
+    "schemaVersion": 2
+}

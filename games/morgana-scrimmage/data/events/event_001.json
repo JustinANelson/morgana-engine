@@ -1,0 +1,305 @@
+{
+  "schemaVersion": 1,
+  "id": 1,
+  "name": "Commander Kira",
+  "mapId": 1,
+  "tileX": 13,
+  "tileY": 10,
+  "pages": [
+    {
+      "pageIndex": 0,
+      "condition": {},
+      "trigger": "ACTION_INTERACT",
+      "spriteId": 0,
+      "commands": [
+        {
+          "_type": "dialogue",
+          "speakerName": "Commander Kira",
+          "text": "The Drop-Pod up north starts a run: clear the sector, beat its boss, go deeper or extract. A contract pays extra. Threat makes runs harder and loot better.",
+          "portraitId": 0,
+          "choices": [
+            {
+              "label": "Contracts (get or hand in)",
+              "commands": [
+                {
+                  "_type": "if",
+                  "condition": {
+                    "type": "QUEST",
+                    "targetId": 1,
+                    "quest": "READY_TO_COMPLETE"
+                  },
+                  "then": [
+                    {
+                      "_type": "complete_quest",
+                      "questId": 1
+                    },
+                    {
+                      "_type": "message",
+                      "text": "Contract complete: Sector Sweep!"
+                    },
+                    {
+                      "_type": "stop"
+                    }
+                  ],
+                  "otherwise": []
+                },
+                {
+                  "_type": "if",
+                  "condition": {
+                    "type": "QUEST",
+                    "targetId": 2,
+                    "quest": "READY_TO_COMPLETE"
+                  },
+                  "then": [
+                    {
+                      "_type": "complete_quest",
+                      "questId": 2
+                    },
+                    {
+                      "_type": "message",
+                      "text": "Contract complete: Mech Takedown!"
+                    },
+                    {
+                      "_type": "stop"
+                    }
+                  ],
+                  "otherwise": []
+                },
+                {
+                  "_type": "if",
+                  "condition": {
+                    "type": "QUEST",
+                    "targetId": 3,
+                    "quest": "READY_TO_COMPLETE"
+                  },
+                  "then": [
+                    {
+                      "_type": "complete_quest",
+                      "questId": 3
+                    },
+                    {
+                      "_type": "message",
+                      "text": "Contract complete: Core Liberation!"
+                    },
+                    {
+                      "_type": "stop"
+                    }
+                  ],
+                  "otherwise": []
+                },
+                {
+                  "_type": "dialogue",
+                  "speakerName": "Commander Kira",
+                  "portraitId": 0,
+                  "text": "Finish a contract, then come back to me for the pay. Each can be repeated a minute later.",
+                  "choices": [
+                    {
+                      "label": "Sector Sweep: 6 Recon Drones, 80 Credits",
+                      "commands": [
+                        {
+                          "_type": "if",
+                          "condition": {
+                            "type": "QUEST",
+                            "targetId": 1,
+                            "quest": "NOT_STARTED"
+                          },
+                          "then": [
+                            {
+                              "_type": "start_quest",
+                              "questId": 1
+                            },
+                            {
+                              "_type": "message",
+                              "text": "Accepted: Sector Sweep (6 Recon Drones)."
+                            }
+                          ],
+                          "otherwise": [
+                            {
+                              "_type": "message",
+                              "text": "That contract is active, or reopens within a minute of handing it in."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "label": "Mech Takedown (Lv 2): 2 Sentry Mechs, 140 Credits, 2 Cores",
+                      "commands": [
+                        {
+                          "_type": "if",
+                          "condition": {
+                            "type": "LEVEL",
+                            "value": 2
+                          },
+                          "then": [
+                            {
+                              "_type": "if",
+                              "condition": {
+                                "type": "QUEST",
+                                "targetId": 2,
+                                "quest": "NOT_STARTED"
+                              },
+                              "then": [
+                                {
+                                  "_type": "start_quest",
+                                  "questId": 2
+                                },
+                                {
+                                  "_type": "message",
+                                  "text": "Accepted: Mech Takedown (2 Sentry Mechs)."
+                                }
+                              ],
+                              "otherwise": [
+                                {
+                                  "_type": "message",
+                                  "text": "That contract is active, or reopens within a minute of handing it in."
+                                }
+                              ]
+                            }
+                          ],
+                          "otherwise": [
+                            {
+                              "_type": "message",
+                              "text": "You need level 2 for that contract."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "label": "Core Liberation (Lv 3): the Overlord, 300 Credits, 4 Cores",
+                      "commands": [
+                        {
+                          "_type": "if",
+                          "condition": {
+                            "type": "LEVEL",
+                            "value": 3
+                          },
+                          "then": [
+                            {
+                              "_type": "if",
+                              "condition": {
+                                "type": "QUEST",
+                                "targetId": 3,
+                                "quest": "NOT_STARTED"
+                              },
+                              "then": [
+                                {
+                                  "_type": "start_quest",
+                                  "questId": 3
+                                },
+                                {
+                                  "_type": "message",
+                                  "text": "Accepted: Core Liberation (Overlord Mech Prime)."
+                                }
+                              ],
+                              "otherwise": [
+                                {
+                                  "_type": "message",
+                                  "text": "That contract is active, or reopens within a minute of handing it in."
+                                }
+                              ]
+                            }
+                          ],
+                          "otherwise": [
+                            {
+                              "_type": "message",
+                              "text": "You need level 3 for that contract."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "label": "Back",
+                      "commands": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "Threat: Normal",
+              "commands": [
+                {
+                  "_type": "set_variable",
+                  "variableId": "dungeon_tier",
+                  "scope": "PLAYER",
+                  "value": 0
+                },
+                {
+                  "_type": "message",
+                  "text": "Threat set to Normal. It applies to the next sector you enter."
+                }
+              ]
+            },
+            {
+              "label": "Threat: Hard (Lv 2)",
+              "commands": [
+                {
+                  "_type": "if",
+                  "condition": {
+                    "type": "LEVEL",
+                    "value": 2
+                  },
+                  "then": [
+                    {
+                      "_type": "set_variable",
+                      "variableId": "dungeon_tier",
+                      "scope": "PLAYER",
+                      "value": 1
+                    },
+                    {
+                      "_type": "message",
+                      "text": "Threat set to Hard: +50% enemy HP, +25% damage, +50% XP and drops. It applies to the next sector you enter."
+                    }
+                  ],
+                  "otherwise": [
+                    {
+                      "_type": "message",
+                      "text": "You need level 2 for that threat."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "Threat: Nightmare (Lv 4)",
+              "commands": [
+                {
+                  "_type": "if",
+                  "condition": {
+                    "type": "LEVEL",
+                    "value": 4
+                  },
+                  "then": [
+                    {
+                      "_type": "set_variable",
+                      "variableId": "dungeon_tier",
+                      "scope": "PLAYER",
+                      "value": 2
+                    },
+                    {
+                      "_type": "message",
+                      "text": "Threat set to Nightmare: +120% enemy HP, +60% damage, double XP and the best drops. It applies to the next sector you enter."
+                    }
+                  ],
+                  "otherwise": [
+                    {
+                      "_type": "message",
+                      "text": "You need level 4 for that threat."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "Close",
+              "commands": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

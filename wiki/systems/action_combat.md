@@ -3,7 +3,7 @@ type: Simulation System
 title: "Action Combat Module"
 description: "The Kotlin action combat module (combat.module action): combo graphs of timed skills, aimed hitboxes, dodge frames and guards, with client input tokens."
 tags: [combat, action-combat, roguelike, input]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatModule.kt", "core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatResolution.kt", "core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatRules.kt", "core-domain/src/main/kotlin/com/morgana/domain/combat/CombatModule.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiActions.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/BossEncounterSystem.kt", "core-domain/src/test/kotlin/com/morgana/domain/ActionCombatModuleTest.kt", "core-domain/src/test/kotlin/com/morgana/domain/ItemGrantedSkillsTest.kt", "game-tests/src/test/kotlin/com/morgana/gametests/RoguelikeReferenceGameTest.kt"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatModule.kt", "core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatResolution.kt", "core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatRules.kt", "core-domain/src/main/kotlin/com/morgana/domain/combat/CombatModule.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiActions.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/BossEncounterSystem.kt", "core-domain/src/test/kotlin/com/morgana/domain/ActionCombatModuleTest.kt", "core-domain/src/test/kotlin/com/morgana/domain/ItemGrantedSkillsTest.kt", "game-tests/src/test/kotlin/com/morgana/gametests/ShippedDemosTest.kt"]
 symbols: ["ActionCombatModule", "itemsGrantingSkill", "grantedActionSkillIds", "learnedItemSkillIds", "ActionState", "ActionCombatRules", "actionDefence", "actionStates", "incomingDamage"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-21T18:00:00Z }
 stale_after: 2027-05-20T00:00:00Z
@@ -76,8 +76,8 @@ wearable gear may grant skills. The C++ client (v0.39.0) puts gear skills, then 
 slots the weapon set leaves empty, then an empty ultimate slot) and sends `skill` when one is pressed. Both new character fields are left
 out of the state hash while empty, so golden replays are unchanged.
 
-## Lanternfall
-`games/roguelike` ships on it: **Delver** (Slash, Backslash and Lantern Slam on left click; Shield Bash on right click with super armour; Roll on Space; hold Q to Guard and left click for a Riposte), **Ranger** (Quick Shot into Twin Shot; Piercing Arrow; Backstep; Knife Flick) and **Pyromancer** (Flame Lash into Ember Burst; Fire Wave; Blink). Hotbar spells (Fireball, Mending Light, Frost Nova, Rekindle) still work. See [Lanternfall](/content/roguelike_game.md).
+## Showcase demos
+`games/morgana-scrimmage` and `games/project-fragment` both ship on `combat.module: "action"` (replacing the earlier Lanternfall/Ashen Keep `games/roguelike` demo on 2026-12-26). See [showcase games](/content/showcase_games.md).
 
 ## Not built
 Prediction on the client (the server answers over the normal link, so on a slow link a click lands late), skill animations beyond the optional `animationId` effect at the player's tile, player-versus-player hitboxes, the enhancement ladder and durability of White River's later phases, and a weapon set tied to one specific item (sets follow the equipped weapon's type, not its id).
@@ -87,4 +87,4 @@ Prediction on the client (the server answers over the normal link, so on a slow 
 - **Piercing projectiles**: `SkillProjectile.pierce` (and `SpellDefinition.pierce`) now flow onto `MapProjectile.pierce`; piercing projectiles track `hitEntityIds` so they pass through lined-up targets, hitting each once until they hit a wall or run out of range.
 
 ## Tests
-`ActionCombatModuleTest` (core-domain): combos, buffering, `requiresHit`, costs and cooldowns, hit-stop, knockdown and knockback, dashes with walls, dodge frames, guard arcs and costs, super armour, a replay that hashes the same twice, geometry. `ActionCombatInputTest` (client-core): relative directions and that every token built is valid. `RoguelikeReferenceGameTest`: a Delver chains a combo into a monster, rolls, and a Ranger's arrow hits.
+`ActionCombatModuleTest` (core-domain): combos, buffering, `requiresHit`, costs and cooldowns, hit-stop, knockdown and knockback, dashes with walls, dodge frames, guard arcs and costs, super armour, a replay that hashes the same twice, geometry. `ShippedDemosTest`: validates and ticks `morgana-scrimmage` and `project-fragment`.

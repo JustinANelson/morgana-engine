@@ -1,0 +1,11 @@
+{
+    "id": 2,
+    "name": "Coin",
+    "description": "Thistledown coin, good at every stall in the valley.",
+    "type": "CURRENCY",
+    "iconId": 2,
+    "price": 1,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999999
+}

@@ -1,0 +1,11 @@
+{
+    "id": 115,
+    "name": "Chip: Auto-Revive",
+    "description": "Directive Chip. Unlocks the [Leader Fallen -> Emergency Revive] condition for all party companions.",
+    "type": "CONSUMABLE",
+    "iconId": 50,
+    "price": 320,
+    "stackable": true,
+    "maxStack": 99,
+    "schemaVersion": 1
+}

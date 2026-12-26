@@ -1,0 +1,23 @@
+{
+    "id": 18,
+    "name": "Signal Node",
+    "mapId": 0,
+    "tileX": 0,
+    "tileY": 0,
+    "pages": [
+        {
+            "pageIndex": 0,
+            "condition": {},
+            "trigger": "ACTION_INTERACT",
+            "spriteId": 0,
+            "commands": [
+                {
+                    "_type": "kotlin_hook",
+                    "hookId": "harvest_signal_node",
+                    "payload": {}
+                }
+            ]
+        }
+    ],
+    "schemaVersion": 1
+}

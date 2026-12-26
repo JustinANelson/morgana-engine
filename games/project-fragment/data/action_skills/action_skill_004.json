@@ -1,0 +1,42 @@
+{
+    "id": 4,
+    "name": "Lunge",
+    "shortName": "Lunge",
+    "description": "Dash at the target and drive both blades in.",
+    "iconId": 13,
+    "startupTicks": 2,
+    "activeTicks": 4,
+    "recoveryTicks": 6,
+    "costs": {
+        "stamina": 12
+    },
+    "cooldownTicks": 24,
+    "animationId": 10,
+    "soundId": "combat_hit",
+    "moves": [
+        {
+            "fromTick": 1,
+            "toTick": 4,
+            "forwardPixels": 60
+        }
+    ],
+    "hitboxes": [
+        {
+            "fromTick": 2,
+            "toTick": 5,
+            "shape": "RECT",
+            "forwardPixels": 20,
+            "lengthPixels": 44,
+            "widthPixels": 26,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 185,
+                "reaction": "STAGGER",
+                "reactionTicks": 8,
+                "hitStopTicks": 2,
+                "critBonusBp": 1500
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

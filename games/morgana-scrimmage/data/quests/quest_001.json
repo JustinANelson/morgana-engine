@@ -1,0 +1,30 @@
+{
+  "id": 1,
+  "name": "Sector Sweep",
+  "summary": "Destroy 6 Recon Drones in Sector 1: Breached Hangar.",
+  "levelReq": 1,
+  "startText": "Rogue Recon Drones have breached Hangar Sector 1. Drop north and clear 6 of them.",
+  "inProgressText": "Eliminate 6 Recon Drones inside Sector 1.",
+  "completionText": "Hangar air traffic cleared. Good shooting, marine.",
+  "objectives": [
+    {
+      "type": "KILL_NPC",
+      "targetId": 10,
+      "requiredCount": 6,
+      "description": "Destroy Recon Drones"
+    }
+  ],
+  "reward": {
+    "xp": 140,
+    "currencyAmount": 80,
+    "items": [
+      {
+        "itemId": 3,
+        "amount": 2
+      }
+    ]
+  },
+  "schemaVersion": 1,
+  "repeatable": true,
+  "cooldownTicks": 1800
+}

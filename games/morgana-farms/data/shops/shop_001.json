@@ -1,0 +1,110 @@
+{
+    "id": 1,
+    "name": "Pell's Seeds & Sundries",
+    "buyRatePercent": 100,
+    "sellRatePercent": 100,
+    "currencyItemId": 2,
+    "entries": [
+        {
+            "itemId": 20,
+            "amount": 1
+        },
+        {
+            "itemId": 21,
+            "amount": 1
+        },
+        {
+            "itemId": 22,
+            "amount": 1
+        },
+        {
+            "itemId": 23,
+            "amount": 1
+        },
+        {
+            "itemId": 24,
+            "amount": 1
+        },
+        {
+            "itemId": 25,
+            "amount": 1
+        },
+        {
+            "itemId": 26,
+            "amount": 1
+        },
+        {
+            "itemId": 27,
+            "amount": 1
+        },
+        {
+            "itemId": 28,
+            "amount": 1
+        },
+        {
+            "itemId": 29,
+            "amount": 1
+        },
+        {
+            "itemId": 30,
+            "amount": 1
+        },
+        {
+            "itemId": 31,
+            "amount": 1
+        },
+        {
+            "itemId": 10,
+            "amount": 1
+        },
+        {
+            "itemId": 11,
+            "amount": 1
+        },
+        {
+            "itemId": 60,
+            "amount": 1
+        },
+        {
+            "itemId": 61,
+            "amount": 1
+        },
+        {
+            "itemId": 62,
+            "amount": 1
+        },
+        {
+            "itemId": 63,
+            "amount": 1
+        },
+        {
+            "itemId": 64,
+            "amount": 1
+        },
+        {
+            "itemId": 65,
+            "amount": 1
+        },
+        {
+            "itemId": 66,
+            "amount": 1
+        },
+        {
+            "itemId": 67,
+            "amount": 1
+        },
+        {
+            "itemId": 125,
+            "amount": 1
+        },
+        {
+            "itemId": 126,
+            "amount": 1
+        },
+        {
+            "itemId": 128,
+            "amount": 1
+        }
+    ],
+    "schemaVersion": 1
+}

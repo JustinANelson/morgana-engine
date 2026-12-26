@@ -1,0 +1,11 @@
+{
+    "id": 105,
+    "name": "Blueberry Jam",
+    "description": "Blueberry jam from a Preserves Jar.",
+    "type": "MATERIAL",
+    "iconId": 105,
+    "price": 105,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

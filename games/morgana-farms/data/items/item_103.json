@@ -1,0 +1,11 @@
+{
+    "id": 103,
+    "name": "Strawberry Jam",
+    "description": "Strawberry jam from a Preserves Jar.",
+    "type": "MATERIAL",
+    "iconId": 103,
+    "price": 130,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

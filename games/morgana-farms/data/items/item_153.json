@@ -1,0 +1,11 @@
+{
+    "id": 153,
+    "name": "Gold Melon",
+    "description": "A magnificent gold-star melon heavy with sweet summer nectar.",
+    "type": "MATERIAL",
+    "iconId": 153,
+    "price": 390,
+    "stackable": true,
+    "maxStack": 999,
+    "schemaVersion": 2
+}

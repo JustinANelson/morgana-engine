@@ -1,0 +1,23 @@
+{
+    "id": 64,
+    "name": "Sentinel Dreadplate",
+    "description": "Relic heavy armor modeled on the Hall Sentinel.",
+    "type": "ARMOR",
+    "equipSlot": "ARMOR",
+    "iconId": 24,
+    "price": 1120,
+    "levelReq": 1,
+    "armorDefense": 36,
+    "classReqIds": [
+        2,
+        4
+    ],
+    "attributeBonuses": {
+        "vit": 8,
+        "str": 5
+    },
+    "vitalMaxBonuses": {
+        "hp": 190
+    },
+    "schemaVersion": 1
+}

@@ -1,0 +1,35 @@
+{
+    "id": 2,
+    "name": "Harder Things",
+    "summary": "Enter the sealed address 'Shattered Vault of the Echo' and recover an Echo Shard from its Archive Monument.",
+    "levelReq": 3,
+    "prerequisiteQuestIds": [
+        10
+    ],
+    "startText": "Dispatch picked up a locked story address that only answers to this contract: 'Shattered Vault of the Echo'. Select the [QUEST] row at the Gate Terminal (or type /gate shattered vault echo), defeat the Guardian, and claim the Echo Shard from the Archive Monument.",
+    "inProgressText": "Open 'Shattered Vault of the Echo' at the Gate Terminal ([QUEST] row or /gate shattered vault echo), defeat the Guardian, and open the Archive Monument for the Echo Shard.",
+    "completionText": "An Echo Shard. Hollow data is starting to crystallize inside sealed sectors. Take this Keen Circuit for your gear.",
+    "objectives": [
+        {
+            "type": "COLLECT_ITEM",
+            "targetId": 84,
+            "requiredCount": 1,
+            "description": "Recover Echo Shard in Shattered Vault of the Echo"
+        }
+    ],
+    "reward": {
+        "xp": 130,
+        "currencyAmount": 160,
+        "items": [
+            {
+                "itemId": 11,
+                "amount": 2
+            },
+            {
+                "itemId": 20,
+                "amount": 1
+            }
+        ]
+    },
+    "schemaVersion": 1
+}

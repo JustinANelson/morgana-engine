@@ -1,0 +1,28 @@
+{
+    "id": 39,
+    "name": "Sovereign Ruin",
+    "description": "Colossal relic greatsword. Teaches Zero Divider (25 uses).",
+    "type": "WEAPON",
+    "equipSlot": "WEAPON",
+    "iconId": 5,
+    "price": 1200,
+    "levelReq": 1,
+    "attackDamage": 48,
+    "attackSpeedTicks": 16,
+    "rangeTiles": 1,
+    "weaponStyle": "MELEE",
+    "weaponType": "greatsword",
+    "twoHanded": true,
+    "classReqIds": [
+        2
+    ],
+    "attributeBonuses": {
+        "str": 6,
+        "vit": 4
+    },
+    "grantedActionSkillIds": [
+        54
+    ],
+    "skillLearnUses": 25,
+    "schemaVersion": 1
+}

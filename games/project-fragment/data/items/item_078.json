@@ -1,0 +1,16 @@
+{
+    "id": 78,
+    "name": "Catalyst Node",
+    "description": "Customization Mod: +3 ATK, +3 DEF, and +12% XP when socketed.",
+    "type": "MATERIAL",
+    "iconId": 49,
+    "price": 550,
+    "stackable": true,
+    "maxStack": 20,
+    "gem": {
+        "attackDamage": 3,
+        "armorDefense": 3,
+        "xpPercent": 12
+    },
+    "schemaVersion": 1
+}

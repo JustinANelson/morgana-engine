@@ -1,0 +1,56 @@
+{
+    "id": 11,
+    "name": "Cavern Bat",
+    "title": "Mine Flutterer",
+    "spriteId": 12,
+    "behavior": "ATTACK_ON_SIGHT",
+    "level": 3,
+    "attributes": {
+        "str": 12,
+        "agi": 9,
+        "int": 7,
+        "vit": 12
+    },
+    "vitals": {
+        "hp": 60,
+        "mp": 20
+    },
+    "attackDamage": 10,
+    "attackSpeedTicks": 20,
+    "moveSpeedTicks": 10,
+    "aggroRangeTiles": 5,
+    "leashRangeTiles": 10,
+    "xpReward": 45,
+    "drops": [
+        {
+            "itemId": 138,
+            "minAmount": 1,
+            "maxAmount": 2,
+            "chanceBasisPoints": 6000
+        },
+        {
+            "itemId": 141,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 1500
+        }
+    ],
+    "spellIds": [],
+    "shopId": 0,
+    "eventId": 0,
+    "chatGreeting": "",
+    "animationId": 0,
+    "guildWarRole": "",
+    "encounter": null,
+    "pet": null,
+    "companion": null,
+    "visibleVariable": "",
+    "telegraphTicks": 0,
+    "telegraphKind": "slam",
+    "telegraphRadiusPixels": 48,
+    "telegraphLengthPixels": 0,
+    "telegraphRangeTiles": 1,
+    "telegraphDamagePercent": 100,
+    "aura": null,
+    "schemaVersion": 2
+}

@@ -1,0 +1,11 @@
+{
+    "id": 23,
+    "name": "Strawberry Seeds",
+    "description": "[Spring] Sow on tilled soil in Spring. Ripe in about 8 days, sooner if watered. Keeps producing every 4 days after the first harvest.",
+    "type": "MATERIAL",
+    "iconId": 23,
+    "price": 110,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

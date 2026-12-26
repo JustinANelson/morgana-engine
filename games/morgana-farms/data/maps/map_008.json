@@ -1,0 +1,158 @@
+{
+    "id": 8,
+    "name": "The Old Mine",
+    "revision": 1,
+    "width": 5,
+    "height": 5,
+    "tileSize": 32,
+    "moral": "INSTANCED_DUNGEON",
+    "bgmTrackId": "dungeon",
+    "weather": "NONE",
+    "weatherIntensity": 0.5,
+    "ambientLightHex": "#98a4be",
+    "isIndoors": true,
+    "zoneId": 0,
+    "instanced": true,
+    "instanceOwner": "PARTY",
+    "neighbors": {
+        "northMapId": 0,
+        "southMapId": 0,
+        "eastMapId": 0,
+        "westMapId": 0
+    },
+    "tiles": {
+        "palette": [
+            {
+                "tilesetId": 101,
+                "srcTileX": 7,
+                "srcTileY": 0
+            }
+        ],
+        "layers": {
+            "GROUND": [
+                "1,1,1,1,1",
+                "1,1,1,1,1",
+                "1,1,1,1,1",
+                "1,1,1,1,1",
+                "1,1,1,1,1"
+            ]
+        }
+    },
+    "npcSpawns": [],
+    "eventIds": [],
+    "schemaVersion": 1,
+    "generator": {
+        "width": 36,
+        "height": 28,
+        "algorithm": "BSP_DUNGEON",
+        "corridorWidth": 2,
+        "caveFillPercent": 45,
+        "roomsMin": 5,
+        "roomsMax": 8,
+        "roomSizeMin": 5,
+        "roomSizeMax": 8,
+        "floorTile": {
+            "tilesetId": 101,
+            "srcTileX": 7,
+            "srcTileY": 0,
+            "autotileMode": "NONE",
+            "animationFrames": 1,
+            "animationSpeedMs": 250,
+            "roofGroupId": 0,
+            "animationFrameStep": 1
+        },
+        "wallTile": {
+            "tilesetId": 104,
+            "srcTileX": 1,
+            "srcTileY": 0,
+            "autotileMode": "NONE",
+            "animationFrames": 1,
+            "animationSpeedMs": 250,
+            "roofGroupId": 0,
+            "animationFrameStep": 1
+        },
+        "wallFaceTile": {
+            "tilesetId": 104,
+            "srcTileX": 1,
+            "srcTileY": 0,
+            "autotileMode": "NONE",
+            "animationFrames": 1,
+            "animationSpeedMs": 250,
+            "roofGroupId": 0,
+            "animationFrameStep": 1
+        },
+        "decorations": [],
+        "monsters": [
+            {
+                "npcId": 10,
+                "weight": 50
+            },
+            {
+                "npcId": 11,
+                "weight": 35
+            },
+            {
+                "npcId": 12,
+                "weight": 15
+            }
+        ],
+        "monstersPerRoomMin": 1,
+        "monstersPerRoomMax": 3,
+        "loot": [
+            {
+                "itemId": 137,
+                "minAmount": 1,
+                "maxAmount": 3,
+                "weight": 40
+            },
+            {
+                "itemId": 138,
+                "minAmount": 1,
+                "maxAmount": 2,
+                "weight": 25
+            },
+            {
+                "itemId": 139,
+                "minAmount": 1,
+                "maxAmount": 1,
+                "weight": 10
+            },
+            {
+                "itemId": 140,
+                "minAmount": 1,
+                "maxAmount": 2,
+                "weight": 15
+            },
+            {
+                "itemId": 141,
+                "minAmount": 1,
+                "maxAmount": 1,
+                "weight": 10
+            }
+        ],
+        "lootMin": 5,
+        "lootMax": 9,
+        "itemLevel": 1,
+        "features": [],
+        "featuresMin": 0,
+        "featuresMax": 0,
+        "bossNpcId": 0,
+        "nextMapId": 0,
+        "exitMapId": 3,
+        "exitX": 34,
+        "exitY": 7,
+        "fixedSeed": 0
+    },
+    "scaling": {
+        "hpPercentPerMember": 35,
+        "attackPercentPerMember": 10,
+        "xpPercentPerMember": 15,
+        "maxMembers": 4,
+        "levelFollowsMembers": true,
+        "percentPerLevel": 12,
+        "maxLevelShift": 6,
+        "tiers": [],
+        "tierVariable": ""
+    },
+    "ambientTrackId": "dungeon_drip"
+}

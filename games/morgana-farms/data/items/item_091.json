@@ -1,0 +1,12 @@
+{
+    "id": 91,
+    "name": "Cheese Press",
+    "description": "Place on your lot. Presses milk into a wheel of cheese in a day.",
+    "type": "CONSUMABLE",
+    "iconId": 91,
+    "price": 900,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99,
+    "placesObject": "cheese_press"
+}

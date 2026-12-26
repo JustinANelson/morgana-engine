@@ -3,15 +3,15 @@ type: Decision
 title: "ADR 0017: White River Online and Its Action-Combat Path"
 description: "White River Online is an original sandbox ORPG built as a game folder; action combat arrives as a new CombatModule, prototyped in Lua, and the tick rate stays at 20 TPS."
 tags: [adr, white-river, combat, roadmap, content]
-code: ["games/white-river/game.json", "games/white-river/ROADMAP.md", "core-domain/src/main/kotlin/com/morgana/domain/combat/CombatModule.kt", "game-tests/src/test/kotlin/com/morgana/gametests/WhiteRiverGameTest.kt"]
-symbols: ["CombatModule", "LuaCombatModule", "WhiteRiverGameTest"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/combat/CombatModule.kt"]
+symbols: ["CombatModule", "LuaCombatModule"]
 generated: { by: claude-code/claude-fable-5-2, at: 2026-11-15T20:00:00Z }
 stale_after: 2027-05-14T00:00:00Z
 ---
 
 # ADR 0017: White River Online and Its Action-Combat Path
 
-**Status**: Accepted 2026-11-15 (owner request: "start building out the Black Desert Online inspired game called White River Online", built off the ORPG game rather than the Emberdeep dungeon crawler). Phase A0 is implemented: see [White River Online](/content/white_river_game.md). Phase A1 (skills and combo graphs as validated content) followed the same day: see [action-combat content](/domain/action_combat_content.md). Phase A2 (the Lua prototype that steps them) followed: see [action-combat content](/domain/action_combat_content.md). Phases A3 to A10 are in `games/white-river/ROADMAP.md`.
+**Status**: Accepted 2026-11-15 (owner request: "start building out the Black Desert Online inspired game called White River Online", built off the ORPG game rather than the Emberdeep dungeon crawler). White River Online was retired from `games/` on 2026-12-26 and replaced by the newer [showcase games](/content/showcase_games.md), though the action-combat architecture it pioneered remains part of the engine.
 
 **Context**: the owner's plan asks for a 2D online action RPG with the *structure* of Black Desert Online (skill-chain combat, deep life skills, risky gear enhancement, a player economy, territory wars) on Morgana's deterministic, data-driven core. Morgana already has the MMO shell (the ORPG module set, markets, mail, guilds, gathering, crafting, loot rarities, seamless map borders); the gap is action combat. The plan left three questions open: where the game lives, the tick rate, and which classes come first.
 

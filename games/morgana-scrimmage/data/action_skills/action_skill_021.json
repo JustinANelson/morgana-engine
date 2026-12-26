@@ -1,0 +1,35 @@
+{
+  "id": 21,
+  "name": "Arc Bolt",
+  "shortName": "Arc",
+  "description": "Ionized bolt toward your aim.",
+  "iconId": 7,
+  "startupTicks": 1,
+  "activeTicks": 2,
+  "recoveryTicks": 4,
+  "cancelFromTick": 3,
+  "soundId": "plasma_1",
+  "hitboxes": [
+    {
+      "fromTick": 1,
+      "toTick": 1,
+      "shape": "CIRCLE",
+      "forwardPixels": 16,
+      "radiusPixels": 16,
+      "hit": {
+        "damageKind": "SPELL",
+        "damagePercent": 95,
+        "critBonusBp": 0
+      },
+      "projectile": {
+        "spriteId": 3,
+        "speedPixelsPerTick": 19,
+        "rangePixels": 320,
+        "pierce": false,
+        "freeAngle": true,
+        "angleOffsetDegrees": 0
+      }
+    }
+  ],
+  "schemaVersion": 2
+}

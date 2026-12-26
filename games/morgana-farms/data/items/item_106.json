@@ -1,0 +1,11 @@
+{
+    "id": 106,
+    "name": "Melon Jam",
+    "description": "Melon jam from a Preserves Jar.",
+    "type": "MATERIAL",
+    "iconId": 106,
+    "price": 480,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

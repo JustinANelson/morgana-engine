@@ -1,0 +1,11 @@
+{
+    "id": 148,
+    "name": "Silver Parsnip",
+    "description": "A crisp, silver-star parsnip grown with attentive care.",
+    "type": "MATERIAL",
+    "iconId": 148,
+    "price": 48,
+    "stackable": true,
+    "maxStack": 999,
+    "schemaVersion": 2
+}

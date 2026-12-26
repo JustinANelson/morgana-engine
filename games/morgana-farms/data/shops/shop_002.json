@@ -1,0 +1,78 @@
+{
+    "id": 2,
+    "name": "Bram's Workshop",
+    "buyRatePercent": 100,
+    "sellRatePercent": 100,
+    "currencyItemId": 2,
+    "entries": [
+        {
+            "itemId": 79,
+            "amount": 1
+        },
+        {
+            "itemId": 80,
+            "amount": 1
+        },
+        {
+            "itemId": 90,
+            "amount": 1
+        },
+        {
+            "itemId": 91,
+            "amount": 1
+        },
+        {
+            "itemId": 92,
+            "amount": 1
+        },
+        {
+            "itemId": 114,
+            "amount": 1
+        },
+        {
+            "itemId": 115,
+            "amount": 1
+        },
+        {
+            "itemId": 116,
+            "amount": 1
+        },
+        {
+            "itemId": 117,
+            "amount": 1
+        },
+        {
+            "itemId": 118,
+            "amount": 1
+        },
+        {
+            "itemId": 119,
+            "amount": 1
+        },
+        {
+            "itemId": 120,
+            "amount": 1
+        },
+        {
+            "itemId": 121,
+            "amount": 1
+        },
+        {
+            "itemId": 122,
+            "amount": 1
+        },
+        {
+            "itemId": 123,
+            "amount": 1
+        },
+        {
+            "itemId": 124,
+            "amount": 1
+        },
+        {
+            "itemId": 135,
+            "amount": 1
+        }
+    ],
+    "schemaVersion": 2
+}

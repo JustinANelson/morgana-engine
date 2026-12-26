@@ -1,0 +1,11 @@
+{
+    "id": 27,
+    "name": "Corn Seeds",
+    "description": "[Summer & Fall] Sow on tilled soil in Summer and Fall. Ripe in about 14 days, sooner if watered. Keeps producing every 4 days after the first harvest.",
+    "type": "MATERIAL",
+    "iconId": 27,
+    "price": 140,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

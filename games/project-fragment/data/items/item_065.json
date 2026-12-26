@@ -1,0 +1,15 @@
+{
+    "id": 65,
+    "name": "Pulse Bangle",
+    "description": "A simple wrist band that steadies vitals.",
+    "type": "AMULET",
+    "equipSlot": "ACCESSORY",
+    "iconId": 27,
+    "price": 45,
+    "levelReq": 1,
+    "armorDefense": 1,
+    "vitalMaxBonuses": {
+        "hp": 20
+    },
+    "schemaVersion": 1
+}

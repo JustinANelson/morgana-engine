@@ -1,0 +1,11 @@
+{
+    "id": 68,
+    "name": "Wild Blackberry",
+    "description": "Sweet dark berries gathered from the thorny bushes of Whisperwood.",
+    "type": "MATERIAL",
+    "iconId": 68,
+    "price": 28,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

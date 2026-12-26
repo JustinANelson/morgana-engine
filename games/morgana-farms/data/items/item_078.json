@@ -1,0 +1,11 @@
+{
+    "id": 78,
+    "name": "Golden Koi",
+    "description": "A rare, shimmering koi said to bring good fortune to Thistledown.",
+    "type": "MATERIAL",
+    "iconId": 78,
+    "price": 260,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

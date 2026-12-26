@@ -1,0 +1,30 @@
+{
+  "id": 2,
+  "name": "Mech Takedown",
+  "summary": "Eliminate 2 Crimson Sentry Mechs.",
+  "levelReq": 2,
+  "startText": "Heavy Crimson Sentry Mechs are patrolling the deeper halls. Take down 2 of them.",
+  "inProgressText": "Destroy 2 Crimson Sentry Mechs.",
+  "completionText": "Clean kills. Take this salvage for armory upgrades.",
+  "objectives": [
+    {
+      "type": "KILL_NPC",
+      "targetId": 13,
+      "requiredCount": 2,
+      "description": "Destroy Crimson Sentry Mechs"
+    }
+  ],
+  "reward": {
+    "xp": 260,
+    "currencyAmount": 140,
+    "items": [
+      {
+        "itemId": 2,
+        "amount": 2
+      }
+    ]
+  },
+  "schemaVersion": 1,
+  "repeatable": true,
+  "cooldownTicks": 1800
+}

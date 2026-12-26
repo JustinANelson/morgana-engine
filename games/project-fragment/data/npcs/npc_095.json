@@ -1,0 +1,16 @@
+{
+    "id": 95,
+    "name": "Data Chest",
+    "title": "Locked Cache",
+    "spriteId": 23,
+    "behavior": "QUEST_GIVER",
+    "level": 1,
+    "attackDamage": 0,
+    "moveSpeedTicks": 0,
+    "aggroRangeTiles": 0,
+    "eventId": 8,
+    "vitals": {
+        "hp": 200
+    },
+    "schemaVersion": 1
+}

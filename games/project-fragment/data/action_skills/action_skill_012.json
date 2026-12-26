@@ -1,0 +1,46 @@
+{
+    "id": 12,
+    "name": "Return Swing",
+    "shortName": "Return",
+    "description": "The blade comes back the other way and knocks foes down. Opens a Link.",
+    "iconId": 3,
+    "startupTicks": 5,
+    "activeTicks": 3,
+    "recoveryTicks": 11,
+    "costs": {
+        "stamina": 8
+    },
+    "soundId": "combat_hit",
+    "armor": [
+        {
+            "fromTick": 2,
+            "toTick": 7,
+            "type": "SUPER_ARMOR"
+        }
+    ],
+    "moves": [
+        {
+            "fromTick": 2,
+            "toTick": 5,
+            "forwardPixels": 14
+        }
+    ],
+    "hitboxes": [
+        {
+            "fromTick": 5,
+            "toTick": 7,
+            "shape": "ARC",
+            "radiusPixels": 62,
+            "arcDegrees": 170,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 125,
+                "reaction": "STAGGER",
+                "reactionTicks": 14,
+                "knockbackPixels": 24,
+                "hitStopTicks": 3
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

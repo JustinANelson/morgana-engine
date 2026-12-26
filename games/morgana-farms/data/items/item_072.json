@@ -1,0 +1,11 @@
+{
+    "id": 72,
+    "name": "Timber Log",
+    "description": "Sturdy split timber from Whisperwood, useful for building and shipping.",
+    "type": "MATERIAL",
+    "iconId": 72,
+    "price": 22,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

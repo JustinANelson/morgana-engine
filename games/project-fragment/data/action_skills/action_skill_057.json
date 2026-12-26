@@ -1,0 +1,41 @@
+{
+    "id": 57,
+    "name": "Sunder Cyclone",
+    "shortName": "Cyclone",
+    "description": "Spin with a heavy waraxe, cleaving and bleeding all around. Taught by Cinder Waraxe.",
+    "iconId": 44,
+    "startupTicks": 3,
+    "activeTicks": 6,
+    "recoveryTicks": 7,
+    "costs": {
+        "stamina": 22
+    },
+    "cooldownTicks": 48,
+    "animationId": 14,
+    "soundId": "combat_hit",
+    "armor": [
+        {
+            "fromTick": 2,
+            "toTick": 7,
+            "type": "SUPER_ARMOR"
+        }
+    ],
+    "hitboxes": [
+        {
+            "fromTick": 3,
+            "toTick": 8,
+            "shape": "CIRCLE",
+            "radiusPixels": 72,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 245,
+                "reaction": "STAGGER",
+                "reactionTicks": 12,
+                "statusEffectType": "DOT_BLEED",
+                "statusMagnitude": 6,
+                "statusDurationTicks": 100
+            }
+        }
+    ],
+    "schemaVersion": 1
+}

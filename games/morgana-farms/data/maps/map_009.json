@@ -1,0 +1,108 @@
+{
+    "id": 9,
+    "name": "Valley Greenhouse",
+    "revision": 1,
+    "width": 16,
+    "height": 12,
+    "tileSize": 32,
+    "moral": "SAFE_ZONE",
+    "bgmTrackId": "indoors",
+    "ambientTrackId": "birdsong",
+    "weather": "NONE",
+    "weatherIntensity": 0.0,
+    "ambientLightHex": "#FFF9E6",
+    "isIndoors": true,
+    "zoneId": 0,
+    "instanced": false,
+    "instanceOwner": "PARTY",
+    "neighbors": {
+        "northMapId": 0,
+        "southMapId": 0,
+        "eastMapId": 0,
+        "westMapId": 0
+    },
+    "tiles": {
+        "palette": [
+            {
+                "tilesetId": 114,
+                "srcTileX": 0,
+                "srcTileY": 0
+            },
+            {
+                "tilesetId": 114,
+                "srcTileX": 0,
+                "srcTileY": 0
+            },
+            {
+                "tilesetId": 101,
+                "srcTileX": 1,
+                "srcTileY": 0
+            }
+        ],
+        "layers": {
+            "GROUND": [
+                "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1",
+                "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1",
+                "1,3,3,3,3,3,3,2,2,3,3,3,3,3,3,1",
+                "1,3,3,3,3,3,3,2,2,3,3,3,3,3,3,1",
+                "1,3,3,3,3,3,3,2,2,3,3,3,3,3,3,1",
+                "1,3,3,3,3,3,3,2,2,3,3,3,3,3,3,1",
+                "1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1",
+                "1,3,3,3,3,3,3,2,2,3,3,3,3,3,3,1",
+                "1,3,3,3,3,3,3,2,2,3,3,3,3,3,3,1",
+                "1,3,3,3,3,3,3,2,2,3,3,3,3,3,3,1",
+                "1,3,3,3,3,3,3,2,2,3,3,3,3,3,3,1",
+                "1,1,1,1,1,1,1,2,2,1,1,1,1,1,1,1"
+            ]
+        },
+        "attributes": [
+            {
+                "_type": "blocked"
+            },
+            {
+                "_type": "warp",
+                "targetMapId": 2,
+                "targetX": 14,
+                "targetY": 14,
+                "targetDirection": null
+            }
+        ],
+        "attributeRows": [
+            "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1",
+            "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1",
+            "1,1,1,1,1,1,1,2,2,1,1,1,1,1,1,1"
+        ]
+    },
+    "npcSpawns": [],
+    "eventIds": [],
+    "schemaVersion": 2,
+    "generator": null,
+    "scaling": null,
+    "worldX": null,
+    "worldY": null,
+    "walls": null,
+    "motes": {
+        "style": "fireflies",
+        "colorHex": "#FEF08A",
+        "density": 0.35
+    },
+    "island": null,
+    "grade": {
+        "keyHex": "#FFF7DB",
+        "shadowHex": "#5C4024",
+        "strength": 0.2,
+        "lightFrom": "north_west",
+        "vignette": 0.1,
+        "shadows": 0.22,
+        "shadowLength": 0.45
+    }
+}

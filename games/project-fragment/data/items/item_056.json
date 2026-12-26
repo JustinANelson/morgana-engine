@@ -1,0 +1,32 @@
+{
+    "id": 56,
+    "name": "Striker Harness",
+    "description": "Balanced brigandine built for mobile skirmishers.",
+    "type": "ARMOR",
+    "equipSlot": "ARMOR",
+    "iconId": 20,
+    "price": 125,
+    "levelReq": 1,
+    "armorDefense": 9,
+    "classReqIds": [
+        1,
+        4
+    ],
+    "attributeBonuses": {
+        "agi": 2,
+        "str": 1
+    },
+    "vitalMaxBonuses": {
+        "hp": 30
+    },
+    "schemaVersion": 1,
+    "nextTierItemId": 57,
+    "upgradeCost": {
+        "materials": {
+            "2": 8,
+            "4": 4,
+            "5": 1
+        },
+        "gold": 250
+    }
+}

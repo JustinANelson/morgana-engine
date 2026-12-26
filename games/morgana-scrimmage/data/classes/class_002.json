@@ -1,0 +1,47 @@
+{
+  "id": 2,
+  "name": "Recon",
+  "description": "Fast and fragile: stay at range and keep moving. Quick sidearms, high critical chance and a charged rail shot. Abilities: Mend and EMP stun.",
+  "spriteIds": [
+    2
+  ],
+  "baseAttributes": {
+    "pwr": 11,
+    "dex": 15,
+    "tec": 9,
+    "arm": 9
+  },
+  "statPointsPerLevel": 3,
+  "startMapId": 1,
+  "startX": 17,
+  "startY": 16,
+  "startingItems": [
+    {
+      "itemId": 6,
+      "amount": 1
+    },
+    {
+      "itemId": 12,
+      "amount": 1
+    },
+    {
+      "itemId": 14,
+      "amount": 1
+    },
+    {
+      "itemId": 3,
+      "amount": 4
+    },
+    {
+      "itemId": 1,
+      "amount": 50
+    }
+  ],
+  "autoEquipStartingItems": true,
+  "startingSpellIds": [
+    1,
+    4
+  ],
+  "abilityTerminology": "SKILLS",
+  "schemaVersion": 1
+}

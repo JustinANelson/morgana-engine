@@ -1,0 +1,11 @@
+{
+    "id": 87,
+    "name": "Duck Egg",
+    "description": "A big blue-green egg with a rich yolk.",
+    "type": "MATERIAL",
+    "iconId": 87,
+    "price": 75,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

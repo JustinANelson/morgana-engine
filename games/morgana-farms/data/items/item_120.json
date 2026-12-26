@@ -1,0 +1,12 @@
+{
+    "id": 120,
+    "name": "Oak Bookshelf",
+    "description": "A tall shelf lined with almanacs and field guides. Place inside your house.",
+    "type": "CONSUMABLE",
+    "iconId": 120,
+    "price": 220,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 20,
+    "placesObject": "furn_bookshelf"
+}

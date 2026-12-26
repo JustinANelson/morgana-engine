@@ -1,0 +1,41 @@
+{
+    "id": 10,
+    "name": "Steel and Circuits",
+    "summary": "Gather Ember Shards and Clean Fragments (via Rewrite [G]) so Torin can calibrate your first Mod socket.",
+    "levelReq": 2,
+    "prerequisiteQuestIds": [
+        1
+    ],
+    "startText": "Torin says your starter gear won't hold up in deeper sectors. Dive into an Ashen Gate, break Supply Crates or defeat foes for 3 Ember Shards, and use Rewrite [G] on weakened cyan Corrupted monsters (<=35% HP) for 2 Clean Fragments. Check /wiki or /forge anytime to see exact upgrade costs.",
+    "inProgressText": "Collect 3 Ember Shards and 2 Clean Fragments (by using Rewrite [G] on weakened cyan Corrupted foes), then bring them to Dispatcher Halle.",
+    "completionText": "Clean Fragments and Ember Shards — good haul. Take this Keen Circuit to Forgemaster Torin (/forge) to open a Mod socket or enhance your weapon.",
+    "objectives": [
+        {
+            "type": "COLLECT_ITEM",
+            "targetId": 3,
+            "requiredCount": 3,
+            "description": "Collect Ember Shards"
+        },
+        {
+            "type": "COLLECT_ITEM",
+            "targetId": 5,
+            "requiredCount": 2,
+            "description": "Extract Clean Fragments via Rewrite [G]"
+        }
+    ],
+    "reward": {
+        "xp": 90,
+        "currencyAmount": 120,
+        "items": [
+            {
+                "itemId": 20,
+                "amount": 1
+            },
+            {
+                "itemId": 81,
+                "amount": 2
+            }
+        ]
+    },
+    "schemaVersion": 1
+}

@@ -1,0 +1,11 @@
+{
+    "id": 88,
+    "name": "Milk",
+    "description": "Creamy and still warm. A Cheese Press turns it into cheese.",
+    "type": "MATERIAL",
+    "iconId": 88,
+    "price": 90,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

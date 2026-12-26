@@ -1,0 +1,15 @@
+{
+  "id": 13,
+  "name": "Core Meltdown",
+  "description": "Boss: a blast around the mech. Get clear.",
+  "iconId": 19,
+  "targetType": "AOE_TARGET_CENTERED",
+  "costs": {},
+  "cooldownTicks": 60,
+  "rangeTiles": 12,
+  "basePower": 50,
+  "scales": true,
+  "animationId": 2,
+  "schemaVersion": 1,
+  "aoeRadiusTiles": 4
+}

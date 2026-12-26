@@ -26,7 +26,9 @@ class EngineBoundaryTest {
     private val gameNames = listOf(
         "Lanternfall", "Hearthvale", "MorganaClassic", "morgana-classic", "Conquer", "Emberdeep", "White River", "WhiteRiver", "white-river",
         "Trevana", "Trevena", "trevena", "tail4e16", "morgana-realms", "tutorial-village", "Tutorial Village",
-        "ProjectFragment", "project_fragment", "Nullgate", "NULLGATE", "dothack", ".hack"
+        "ProjectFragment", "project_fragment", "project-fragment", "Nullgate", "NULLGATE", "dothack", ".hack",
+        "MorganaFarms", "Morgana Farms", "morgana-farms",
+        "MorganaScrimmage", "Morgana Scrimmage", "morgana-scrimmage"
     )
 
     /** Files that may name a game today. Empty means the engine is clean. */

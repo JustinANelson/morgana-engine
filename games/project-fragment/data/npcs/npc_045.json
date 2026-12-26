@@ -1,0 +1,58 @@
+{
+  "id": 45,
+  "name": "Rime Lantern",
+  "spriteId": 245,
+  "behavior": "ATTACK_ON_SIGHT",
+  "level": 2,
+  "attributes": {
+    "str": 5,
+    "agi": 9,
+    "int": 11,
+    "vit": 6
+  },
+  "vitals": {
+    "hp": 50
+  },
+  "attackDamage": 7,
+  "attackSpeedTicks": 22,
+  "moveSpeedTicks": 11,
+  "aggroRangeTiles": 7,
+  "leashRangeTiles": 13,
+  "xpReward": 42,
+  "spellIds": [
+    5
+  ],
+  "drops": [
+    {
+      "itemId": 1,
+      "minAmount": 2,
+      "maxAmount": 4,
+      "chanceBasisPoints": 8800
+    },
+    {
+      "itemId": 2,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 2500
+    },
+    {
+      "itemId": 3,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 1000
+    },
+    {
+      "itemId": 77,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 220
+    },
+    {
+      "itemId": 62,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 200
+    }
+  ],
+  "schemaVersion": 1
+}

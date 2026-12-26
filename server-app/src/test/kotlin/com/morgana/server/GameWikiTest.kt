@@ -119,7 +119,7 @@ class GameWikiTest {
         assertFalse(text(pages, "search-index.js").contains("<script>"), "the search index escapes angle brackets too")
     }
 
-    private val referenceGame: Path? = listOf(Path.of("games/roguelike"), Path.of("../games/roguelike")).firstOrNull { it.exists() }
+    private val referenceGame: Path? = listOf(Path.of("games/project-fragment"), Path.of("../games/project-fragment")).firstOrNull { it.exists() }
 
     @Test
     fun `the wiki of a real game links only to pages that exist`() {

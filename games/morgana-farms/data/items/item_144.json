@@ -1,0 +1,11 @@
+{
+    "id": 144,
+    "name": "Copper Hoe",
+    "description": "Tills a 1x3 row of soil ahead of you on Homestead Row or inside the Valley Greenhouse.",
+    "type": "TOOL",
+    "iconId": 144,
+    "price": 300,
+    "stackable": false,
+    "maxStack": 1,
+    "schemaVersion": 2
+}

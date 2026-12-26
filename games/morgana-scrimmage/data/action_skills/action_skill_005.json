@@ -1,0 +1,31 @@
+{
+  "id": 5,
+  "name": "Thruster Dash",
+  "shortName": "Dash",
+  "description": "Invulnerable thruster burst.",
+  "iconId": 16,
+  "startupTicks": 0,
+  "activeTicks": 6,
+  "recoveryTicks": 3,
+  "cooldownTicks": 18,
+  "costs": {
+    "thr": 18
+  },
+  "soundId": "jump_1",
+  "effect": "dash",
+  "armor": [
+    {
+      "fromTick": 0,
+      "toTick": 7,
+      "type": "INVULNERABLE"
+    }
+  ],
+  "moves": [
+    {
+      "fromTick": 0,
+      "toTick": 5,
+      "forwardPixels": 128
+    }
+  ],
+  "schemaVersion": 2
+}

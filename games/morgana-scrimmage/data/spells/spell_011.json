@@ -1,0 +1,15 @@
+{
+  "id": 11,
+  "name": "Reactor Vent",
+  "description": "Boss: scorches everything around the mech.",
+  "iconId": 19,
+  "targetType": "AOE_TARGET_CENTERED",
+  "costs": {},
+  "cooldownTicks": 60,
+  "rangeTiles": 12,
+  "basePower": 34,
+  "scales": true,
+  "animationId": 2,
+  "schemaVersion": 1,
+  "aoeRadiusTiles": 3
+}

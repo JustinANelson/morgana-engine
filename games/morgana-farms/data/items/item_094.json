@@ -1,0 +1,11 @@
+{
+    "id": 94,
+    "name": "Cheese",
+    "description": "A small wheel of Millbrook-style cheese.",
+    "type": "MATERIAL",
+    "iconId": 94,
+    "price": 200,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

@@ -1,0 +1,10 @@
+{
+  "id": 1,
+  "name": "Credits",
+  "description": "Money. Spend it at Quartermaster Vance's shop, on crafting and at the Upgrade Bench in Aegis Hub.",
+  "type": "CURRENCY",
+  "iconId": 1,
+  "price": 1,
+  "maxStack": 999999,
+  "schemaVersion": 1
+}

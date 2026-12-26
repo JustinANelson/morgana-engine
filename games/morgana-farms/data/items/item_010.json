@@ -1,0 +1,11 @@
+{
+    "id": 10,
+    "name": "Hoe",
+    "description": "Turns plain ground into soil ready for seeds. Face the ground and interact.",
+    "type": "TOOL",
+    "iconId": 10,
+    "price": 50,
+    "schemaVersion": 2,
+    "stackable": false,
+    "maxStack": 1
+}

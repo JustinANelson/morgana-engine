@@ -1,0 +1,15 @@
+{
+  "id": 10,
+  "name": "Mortar Lock",
+  "description": "Boss: shells the marked ground.",
+  "iconId": 19,
+  "targetType": "AOE_TARGET_CENTERED",
+  "costs": {},
+  "cooldownTicks": 60,
+  "rangeTiles": 12,
+  "basePower": 26,
+  "scales": true,
+  "animationId": 2,
+  "schemaVersion": 1,
+  "aoeRadiusTiles": 1
+}

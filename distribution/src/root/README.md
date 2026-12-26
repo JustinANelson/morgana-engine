@@ -23,9 +23,9 @@ always mean folders next to `bin/`, wherever you run them from.
 | `bin/morgana-server` | A dedicated authoritative server (default TCP 7001; `--web` enables WebSocket port 7002) |
 | `bin/morgana` | Command-line tools: create games and realms, validate content, owners, modules, TLS, world packs |
 | `games/blank/` | A minimal game (one map, one class, one item, one NPC, one Lua script) to copy or edit |
-| `games/roguelike/` | **Ashen Keep**, the reference co-op dungeon crawler & roguelike: a multiplayer fortress hub and instanced procedural Sunken Crypt floor with action combat, paperdoll gear, and boss encounter |
-| `games/tutorial-village/` | The finished game from the getting-started guide: a village, a gardener, a quest and its reward |
-| `games/white-river/` | **White River Online**, an original sandbox ORPG with open map seams, classes, life skills, and action combat |
+| `games/morgana-farms/` | **Morgana Farms**, a cozy multiplayer farming & life-sim showcase with seasonal crops, homesteads, and villagers |
+| `games/morgana-scrimmage/` | **Morgana Scrimmage**, a 30 TPS neon sci-fi twin-stick shooter with RPG classes, procedural sectors, bullet-hell bosses, and a PvP arena |
+| `games/project-fragment/` | **Project Fragment**, a co-op action roguelike with keyword-gated generated dungeon floors and action combat |
 | `docs/` | The getting-started guide, creator guide, Lua API reference, `game.json` reference, plugin docs, and JSON Schemas for every content file |
 | `lib/` | The server engine and its libraries |
 | `licenses/` | Licenses of bundled third-party code |

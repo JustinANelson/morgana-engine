@@ -1,0 +1,37 @@
+{
+    "id": 33,
+    "name": "Null Razors",
+    "description": "Monomolecular blades hum with static. Teaches Phantom Flurry (25 uses).",
+    "type": "WEAPON",
+    "equipSlot": "WEAPON",
+    "iconId": 3,
+    "price": 520,
+    "levelReq": 1,
+    "attackDamage": 27,
+    "attackSpeedTicks": 8,
+    "rangeTiles": 1,
+    "weaponStyle": "MELEE",
+    "weaponType": "daggers",
+    "twoHanded": false,
+    "classReqIds": [
+        1
+    ],
+    "attributeBonuses": {
+        "agi": 3,
+        "str": 2
+    },
+    "grantedActionSkillIds": [
+        51
+    ],
+    "skillLearnUses": 25,
+    "schemaVersion": 1,
+    "nextTierItemId": 34,
+    "upgradeCost": {
+        "materials": {
+            "5": 4,
+            "6": 2,
+            "7": 1
+        },
+        "gold": 1000
+    }
+}

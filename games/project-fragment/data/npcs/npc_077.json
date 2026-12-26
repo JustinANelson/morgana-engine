@@ -1,0 +1,14 @@
+{
+    "id": 77,
+    "name": "sable",
+    "title": "Duelist",
+    "spriteId": 103,
+    "behavior": "FRIENDLY_ROAM",
+    "level": 1,
+    "eventId": 17,
+    "vitals": {
+        "hp": 100
+    },
+    "visibleVariable": "unlocked_77",
+    "schemaVersion": 1
+}

@@ -1,0 +1,51 @@
+{
+    "id": 4,
+    "name": "Axe",
+    "slot": "MAIN",
+    "description": "Hew combo into Skullsplitter, Whirl, Rockfall Leap and Bloodletter.",
+    "classIds": [
+        4
+    ],
+    "inputBufferTicks": 6,
+    "skillIds": [
+        41,
+        42,
+        43,
+        44,
+        45,
+        46
+    ],
+    "entries": [
+        {
+            "input": "LMB",
+            "skillId": 41
+        },
+        {
+            "input": "RMB",
+            "skillId": 44
+        },
+        {
+            "input": "Q",
+            "skillId": 46
+        },
+        {
+            "input": "SPACE",
+            "skillId": 45
+        }
+    ],
+    "edges": [
+        {
+            "fromSkillId": 41,
+            "input": "LMB",
+            "toSkillId": 42,
+            "windowTicks": 12
+        },
+        {
+            "fromSkillId": 42,
+            "input": "LMB",
+            "toSkillId": 43,
+            "windowTicks": 12
+        }
+    ],
+    "schemaVersion": 2
+}

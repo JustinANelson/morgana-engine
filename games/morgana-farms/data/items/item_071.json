@@ -1,0 +1,11 @@
+{
+    "id": 71,
+    "name": "Forest Truffle",
+    "description": "A rare, earthy truffle unearthed beneath Whisperwood's oldest oaks.",
+    "type": "MATERIAL",
+    "iconId": 71,
+    "price": 140,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

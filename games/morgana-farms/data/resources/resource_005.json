@@ -1,0 +1,33 @@
+{
+    "id": 5,
+    "name": "Pond Shallows",
+    "category": "FISHING_SPOT",
+    "intactSpriteId": 1,
+    "depletedSpriteId": 2,
+    "requiredTool": "FISHING_ROD",
+    "rewardItemId": 74,
+    "minYield": 1,
+    "maxYield": 2,
+    "maxHealth": 3,
+    "respawnTicks": 200,
+    "xpReward": 12,
+    "emptyMessage": "The ripples have stilled; give the fish a moment to return.",
+    "successMessage": "You reel in a catch from the shallows!",
+    "swingText": "Reel!",
+    "bonusDrops": [
+        {
+            "itemId": 75,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 3500
+        },
+        {
+            "itemId": 76,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 1500
+        }
+    ],
+    "animationId": 0,
+    "schemaVersion": 2
+}

@@ -1,0 +1,36 @@
+{
+    "id": 31,
+    "name": "Paired Stilettos",
+    "description": "Needle-thin twin blades. Teaches Viper Rush (25 uses).",
+    "type": "WEAPON",
+    "equipSlot": "WEAPON",
+    "iconId": 3,
+    "price": 120,
+    "levelReq": 1,
+    "attackDamage": 12,
+    "attackSpeedTicks": 9,
+    "rangeTiles": 1,
+    "weaponStyle": "MELEE",
+    "weaponType": "daggers",
+    "twoHanded": false,
+    "classReqIds": [
+        1
+    ],
+    "attributeBonuses": {
+        "agi": 1
+    },
+    "grantedActionSkillIds": [
+        31
+    ],
+    "skillLearnUses": 25,
+    "schemaVersion": 1,
+    "nextTierItemId": 32,
+    "upgradeCost": {
+        "materials": {
+            "2": 8,
+            "4": 4,
+            "5": 1
+        },
+        "gold": 250
+    }
+}

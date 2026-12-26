@@ -1,0 +1,69 @@
+{
+    "id": 3,
+    "name": "Fang Flurry",
+    "shortName": "Flurry",
+    "description": "Three cuts in a step forward; the last launches and opens a bleeding wound. Opens a Link.",
+    "iconId": 4,
+    "startupTicks": 2,
+    "activeTicks": 6,
+    "recoveryTicks": 6,
+    "costs": {
+        "stamina": 8
+    },
+    "soundId": "combat_hit",
+    "moves": [
+        {
+            "fromTick": 1,
+            "toTick": 6,
+            "forwardPixels": 20
+        }
+    ],
+    "hitboxes": [
+        {
+            "fromTick": 2,
+            "toTick": 2,
+            "hitGroup": 1,
+            "shape": "ARC",
+            "radiusPixels": 44,
+            "arcDegrees": 120,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 35,
+                "hitStopTicks": 1
+            }
+        },
+        {
+            "fromTick": 4,
+            "toTick": 4,
+            "hitGroup": 2,
+            "shape": "ARC",
+            "radiusPixels": 44,
+            "arcDegrees": 120,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 35,
+                "hitStopTicks": 1
+            }
+        },
+        {
+            "fromTick": 6,
+            "toTick": 6,
+            "hitGroup": 3,
+            "shape": "ARC",
+            "radiusPixels": 46,
+            "arcDegrees": 130,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 50,
+                "reaction": "STAGGER",
+                "reactionTicks": 16,
+                "knockbackPixels": 28,
+                "hitStopTicks": 2,
+                "statusEffectType": "DOT_BLEED",
+                "statusMagnitude": 3,
+                "statusDurationTicks": 60
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

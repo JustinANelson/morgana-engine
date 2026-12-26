@@ -1,0 +1,20 @@
+{
+    "id": 20,
+    "name": "Fracture Signal",
+    "summary": "Gather 2 Sentinel Seals and 6 Hollow Shards to trace deep Fracture anomalies.",
+    "levelReq": 13,
+    "prerequisiteQuestIds": [13],
+    "startText": "Long-range pings beneath the Fragment Gate point to deeper Fracture anomalies. Bring 2 Sentinel Seals and 6 Hollow Shards so Dispatch can lock their coordinates.",
+    "inProgressText": "Collect 2 Sentinel Seals and 6 Hollow Shards.",
+    "completionText": "Coordinates locked. Keep your gear sharp — we'll open deeper sectors as soon as the signal stabilizes.",
+    "objectives": [
+        { "type": "COLLECT_ITEM", "targetId": 7, "requiredCount": 2, "description": "Collect Sentinel Seals" },
+        { "type": "COLLECT_ITEM", "targetId": 4, "requiredCount": 6, "description": "Collect Hollow Shards" }
+    ],
+    "reward": {
+        "xp": 900,
+        "currencyAmount": 1800,
+        "items": [ { "itemId": 11, "amount": 1 } ]
+    },
+    "schemaVersion": 1
+}

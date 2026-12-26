@@ -1,0 +1,14 @@
+{
+    "id": 72,
+    "name": "juno.dat",
+    "title": "Invoker",
+    "spriteId": 121,
+    "behavior": "FRIENDLY_ROAM",
+    "level": 1,
+    "eventId": 12,
+    "vitals": {
+        "hp": 100
+    },
+    "visibleVariable": "unlocked_72",
+    "schemaVersion": 1
+}

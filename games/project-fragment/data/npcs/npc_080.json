@@ -1,0 +1,25 @@
+{
+    "id": 80,
+    "name": "Kestrel_9",
+    "title": "Duelist (party)",
+    "spriteId": 102,
+    "behavior": "FRIENDLY_ROAM",
+    "level": 1,
+    "vitals": {
+        "hp": 100
+    },
+    "attackDamage": 7,
+    "attackSpeedTicks": 8,
+    "moveSpeedTicks": 4,
+    "xpReward": 0,
+    "companion": {
+        "followDistance": 2,
+        "engageRangeTiles": 7,
+        "attackRangeTiles": 1,
+        "damagePerOwnerLevelPercent": 14,
+        "attackAnimationId": 7,
+        "regroupTiles": 14,
+        "followInSafeZone": false
+    },
+    "schemaVersion": 1
+}

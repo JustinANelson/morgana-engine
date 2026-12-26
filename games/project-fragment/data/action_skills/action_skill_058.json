@@ -1,0 +1,40 @@
+{
+    "id": 58,
+    "name": "Crimson Verdict",
+    "shortName": "Verdict",
+    "description": "Overhead execution slam that flattens foes. Taught by Oblivion Reaver.",
+    "iconId": 44,
+    "startupTicks": 5,
+    "activeTicks": 4,
+    "recoveryTicks": 9,
+    "costs": {
+        "stamina": 26
+    },
+    "cooldownTicks": 65,
+    "animationId": 14,
+    "soundId": "combat_hit",
+    "armor": [
+        {
+            "fromTick": 1,
+            "toTick": 8,
+            "type": "SUPER_ARMOR"
+        }
+    ],
+    "hitboxes": [
+        {
+            "fromTick": 5,
+            "toTick": 8,
+            "shape": "ARC",
+            "radiusPixels": 76,
+            "arcDegrees": 150,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 320,
+                "reaction": "KNOCKDOWN",
+                "reactionTicks": 26,
+                "knockbackPixels": 28
+            }
+        }
+    ],
+    "schemaVersion": 1
+}

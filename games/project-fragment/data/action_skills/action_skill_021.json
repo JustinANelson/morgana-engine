@@ -1,0 +1,33 @@
+{
+    "id": 21,
+    "name": "Spark Bolt",
+    "shortName": "Spark",
+    "description": "A quick bolt toward the cursor. Chains into Ember Bolt.",
+    "iconId": 9,
+    "startupTicks": 2,
+    "activeTicks": 2,
+    "recoveryTicks": 5,
+    "cancelFromTick": 4,
+    "soundId": "spell_fire",
+    "hitboxes": [
+        {
+            "fromTick": 2,
+            "toTick": 2,
+            "shape": "CIRCLE",
+            "forwardPixels": 16,
+            "radiusPixels": 18,
+            "hit": {
+                "damageKind": "SPELL",
+                "damagePercent": 58
+            },
+            "projectile": {
+                "spriteId": 2,
+                "speedPixelsPerTick": 18,
+                "rangePixels": 230,
+                "pierce": false,
+                "freeAngle": true
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

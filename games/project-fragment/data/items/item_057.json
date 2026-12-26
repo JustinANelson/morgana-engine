@@ -1,0 +1,31 @@
+{
+    "id": 57,
+    "name": "Hollow Brigandine",
+    "description": "Layered scale armor from Hollow sectors.",
+    "type": "ARMOR",
+    "equipSlot": "ARMOR",
+    "iconId": 20,
+    "price": 260,
+    "levelReq": 1,
+    "armorDefense": 15,
+    "classReqIds": [
+        1,
+        4
+    ],
+    "attributeBonuses": {
+        "agi": 3,
+        "str": 2
+    },
+    "vitalMaxBonuses": {
+        "hp": 55
+    },
+    "schemaVersion": 1,
+    "nextTierItemId": 58,
+    "upgradeCost": {
+        "materials": {
+            "4": 6,
+            "5": 3
+        },
+        "gold": 500
+    }
+}

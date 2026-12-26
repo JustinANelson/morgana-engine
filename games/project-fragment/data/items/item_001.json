@@ -1,0 +1,11 @@
+{
+    "id": 1,
+    "name": "Gold",
+    "description": "Standard plaza trade currency.",
+    "type": "CURRENCY",
+    "iconId": 1,
+    "price": 1,
+    "stackable": true,
+    "maxStack": 999999,
+    "schemaVersion": 1
+}

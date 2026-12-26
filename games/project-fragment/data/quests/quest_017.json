@@ -1,0 +1,19 @@
+{
+    "id": 17,
+    "name": "Deep Sector Clearance",
+    "summary": "Gather 4 Hollow Shards to clear high-tier Fragment Gate locks.",
+    "levelReq": 8,
+    "prerequisiteQuestIds": [5],
+    "startText": "High-tier Fragment Gate locks are destabilizing around Nullgate Plaza. Bring 4 Hollow Shards so Dispatch can clear your veteran dive authorization.",
+    "inProgressText": "Collect 4 Hollow Shards from Hard or Nightmare Fragment Gates.",
+    "completionText": "Clearance stamped. Nightmare Fragment Gate signatures are now prioritized on your dispatch board.",
+    "objectives": [
+        { "type": "COLLECT_ITEM", "targetId": 4, "requiredCount": 4, "description": "Collect Hollow Shards" }
+    ],
+    "reward": {
+        "xp": 420,
+        "currencyAmount": 650,
+        "items": [ { "itemId": 11, "amount": 1 } ]
+    },
+    "schemaVersion": 1
+}

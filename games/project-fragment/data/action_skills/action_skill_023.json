@@ -1,0 +1,37 @@
+{
+    "id": 23,
+    "name": "Frost Ring",
+    "shortName": "Frost",
+    "description": "A ring of cold bursts around you, knocking foes down and slowing them. Opens a Link.",
+    "iconId": 35,
+    "startupTicks": 4,
+    "activeTicks": 3,
+    "recoveryTicks": 8,
+    "costs": {
+        "mp": 10
+    },
+    "cooldownTicks": 32,
+    "animationId": 3,
+    "effect": "frost_nova",
+    "soundId": "spell_ice",
+    "hitboxes": [
+        {
+            "fromTick": 4,
+            "toTick": 6,
+            "shape": "CIRCLE",
+            "radiusPixels": 70,
+            "hit": {
+                "damageKind": "SPELL",
+                "damagePercent": 165,
+                "reaction": "KNOCKDOWN",
+                "reactionTicks": 14,
+                "knockbackPixels": 38,
+                "knockbackRadial": true,
+                "statusEffectType": "SLOW",
+                "statusMagnitude": 40,
+                "statusDurationTicks": 80
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

@@ -1,0 +1,11 @@
+{
+    "id": 45,
+    "name": "Blueberry",
+    "description": "A fresh blueberry from the fields of Thistledown.",
+    "type": "MATERIAL",
+    "iconId": 45,
+    "price": 45,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

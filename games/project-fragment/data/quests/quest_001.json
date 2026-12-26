@@ -1,0 +1,39 @@
+{
+    "id": 1,
+    "name": "First Address",
+    "summary": "Open a gate at the terminal and bring back 4 Data Scraps.",
+    "levelReq": 1,
+    "prerequisiteQuestIds": [
+        9
+    ],
+    "startText": "New here? Every area out there is built from three words. Open one at the Gate Terminal, clear a Portal or two, and bring me four Data Scraps. They prove you went.",
+    "inProgressText": "Four Data Scraps. Anything in an area drops them. The terminal is the glowing thing up north.",
+    "completionText": "Four scraps. Good: you can find your way out and back. Restock at Lyra's before the next one.",
+    "objectives": [
+        {
+            "type": "COLLECT_ITEM",
+            "targetId": 2,
+            "requiredCount": 4,
+            "description": "Collect Data Scraps"
+        }
+    ],
+    "reward": {
+        "xp": 60,
+        "currencyAmount": 80,
+        "items": [
+            {
+                "itemId": 10,
+                "amount": 2
+            },
+            {
+                "itemId": 81,
+                "amount": 1
+            },
+            {
+                "itemId": 83,
+                "amount": 1
+            }
+        ]
+    },
+    "schemaVersion": 1
+}

@@ -12,7 +12,7 @@ import { validateGameEdit } from '../lib/validate-edit.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const WHITE_RIVER = path.join(REPO_ROOT, 'games', 'white-river');
+const MORGANA_FARMS = path.join(REPO_ROOT, 'games', 'morgana-farms');
 
 function makeTempGame() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-gamedev-test-'));
@@ -48,17 +48,16 @@ function makeTempGame() {
 }
 
 describe('game-dev', () => {
-  test('generateGameIndex produces Next Free IDs and entity tables for games/white-river', () => {
-    const md = generateGameIndex(WHITE_RIVER);
-    assert.ok(md.includes('# GAME_INDEX — White River Online'));
+  test('generateGameIndex produces Next Free IDs and entity tables for games/morgana-farms', () => {
+    const md = generateGameIndex(MORGANA_FARMS);
+    assert.ok(md.includes('# GAME_INDEX — Morgana Farms'));
     assert.ok(md.includes('## Next Free IDs'));
     assert.ok(md.includes('## Maps & Connectivity'));
-    assert.ok(md.includes('Calder\'s Ford'));
     assert.ok(md.includes('## Lua Scripts'));
   });
 
-  test('checkGame passes on games/white-river with zero errors', () => {
-    const res = checkGame(WHITE_RIVER);
+  test('checkGame passes on games/morgana-farms with zero errors', () => {
+    const res = checkGame(MORGANA_FARMS);
     assert.equal(res.ok, true, `Expected zero errors, got: ${JSON.stringify(res.errors)}`);
     assert.ok(res.stats.maps > 0);
     assert.ok(res.stats.items > 0);

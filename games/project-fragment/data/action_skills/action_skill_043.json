@@ -1,0 +1,49 @@
+{
+    "id": 43,
+    "name": "Skullsplitter",
+    "shortName": "Split",
+    "description": "Both hands, straight down. Nothing stops it once it starts. Opens a Link.",
+    "iconId": 15,
+    "startupTicks": 7,
+    "activeTicks": 3,
+    "recoveryTicks": 12,
+    "costs": {
+        "stamina": 10
+    },
+    "effect": "shockwave",
+    "soundId": "combat_hit",
+    "armor": [
+        {
+            "fromTick": 2,
+            "toTick": 9,
+            "type": "SUPER_ARMOR"
+        }
+    ],
+    "moves": [
+        {
+            "fromTick": 3,
+            "toTick": 7,
+            "forwardPixels": 14
+        }
+    ],
+    "hitboxes": [
+        {
+            "fromTick": 7,
+            "toTick": 9,
+            "shape": "RECT",
+            "forwardPixels": 24,
+            "lengthPixels": 48,
+            "widthPixels": 30,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 155,
+                "reaction": "STAGGER",
+                "reactionTicks": 16,
+                "knockbackPixels": 36,
+                "knockbackRadial": true,
+                "hitStopTicks": 5
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

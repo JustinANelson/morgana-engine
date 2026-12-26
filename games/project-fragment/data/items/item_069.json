@@ -1,0 +1,22 @@
+{
+    "id": 69,
+    "name": "Strider Crest",
+    "description": "Featherlight crest that sharpens reflexes.",
+    "type": "AMULET",
+    "equipSlot": "ACCESSORY",
+    "iconId": 27,
+    "price": 320,
+    "levelReq": 1,
+    "armorDefense": 3,
+    "attributeBonuses": {
+        "agi": 4
+    },
+    "fixedAffixes": [
+        {
+            "id": "dodge_3",
+            "stat": "DODGE_CHANCE_BP",
+            "value": 300
+        }
+    ],
+    "schemaVersion": 1
+}

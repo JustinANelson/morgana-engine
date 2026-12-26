@@ -1,0 +1,11 @@
+{
+    "id": 85,
+    "name": "Lamb",
+    "description": "Use it beside your Barn. Grows a fleece every third day once grown (5 days).",
+    "type": "CONSUMABLE",
+    "iconId": 85,
+    "price": 1300,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99
+}

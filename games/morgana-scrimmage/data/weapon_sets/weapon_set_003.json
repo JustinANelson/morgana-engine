@@ -1,0 +1,47 @@
+{
+  "id": 3,
+  "name": "Arc-Tech Arsenal",
+  "description": "Arc Bolt, chain-lightning Tesla Surge, Orbital Strike, Repulsor Leap.",
+  "slot": "MAIN",
+  "classIds": [
+    3
+  ],
+  "weaponTypes": [
+    "arcgun"
+  ],
+  "inputBufferTicks": 6,
+  "skillIds": [
+    21,
+    22,
+    23,
+    24,
+    25
+  ],
+  "entries": [
+    {
+      "input": "LMB",
+      "skillId": 21
+    },
+    {
+      "input": "RMB",
+      "skillId": 22
+    },
+    {
+      "input": "Q",
+      "skillId": 23
+    },
+    {
+      "input": "SPACE",
+      "skillId": 24
+    }
+  ],
+  "edges": [
+    {
+      "fromSkillId": 21,
+      "input": "LMB",
+      "toSkillId": 25,
+      "windowTicks": 12
+    }
+  ],
+  "schemaVersion": 2
+}

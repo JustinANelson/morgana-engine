@@ -1,0 +1,11 @@
+{
+    "id": 29,
+    "name": "Cranberry Seeds",
+    "description": "[Fall] Sow on tilled soil in Fall. Ripe in about 7 days, sooner if watered. Keeps producing every 5 days after the first harvest.",
+    "type": "MATERIAL",
+    "iconId": 29,
+    "price": 230,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

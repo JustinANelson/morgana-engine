@@ -1,0 +1,10 @@
+{
+  "id": 2,
+  "name": "Salvage Core",
+  "description": "Upgrade material. Craft better weapons (Menu > Crafting) and improve worn gear at the Upgrade Bench in Aegis Hub. Dropped by machines, most by bosses, and gained by salvaging spare gear.",
+  "type": "MATERIAL",
+  "iconId": 2,
+  "price": 45,
+  "maxStack": 99,
+  "schemaVersion": 1
+}

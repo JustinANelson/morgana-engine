@@ -1,0 +1,11 @@
+{
+    "id": 7,
+    "name": "Sentinel Seal",
+    "description": "An uncorrupted key token dropped by a floor Guardian. Used for Tier 4 to Tier 5 gear evolution at Forgemaster Torin, Revive Shard crafting, and Dispatch contracts.",
+    "type": "MATERIAL",
+    "iconId": 41,
+    "price": 120,
+    "stackable": true,
+    "maxStack": 99,
+    "schemaVersion": 1
+}

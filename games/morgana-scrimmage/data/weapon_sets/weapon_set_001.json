@@ -1,0 +1,47 @@
+{
+  "id": 1,
+  "name": "Vanguard Arsenal",
+  "description": "Pulse carbine combo, Scatter Blast, Frag Grenade, Thruster Dash.",
+  "slot": "MAIN",
+  "classIds": [
+    1
+  ],
+  "weaponTypes": [
+    "carbine"
+  ],
+  "inputBufferTicks": 6,
+  "skillIds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "entries": [
+    {
+      "input": "LMB",
+      "skillId": 1
+    },
+    {
+      "input": "RMB",
+      "skillId": 3
+    },
+    {
+      "input": "Q",
+      "skillId": 4
+    },
+    {
+      "input": "SPACE",
+      "skillId": 5
+    }
+  ],
+  "edges": [
+    {
+      "fromSkillId": 1,
+      "input": "LMB",
+      "toSkillId": 2,
+      "windowTicks": 12
+    }
+  ],
+  "schemaVersion": 2
+}

@@ -1,0 +1,11 @@
+{
+    "id": 48,
+    "name": "Pumpkin",
+    "description": "A fresh pumpkin from the fields of Thistledown.",
+    "type": "MATERIAL",
+    "iconId": 48,
+    "price": 330,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

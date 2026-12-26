@@ -1,0 +1,11 @@
+{
+    "id": 128,
+    "name": "Rich Compost",
+    "description": "Use while facing tilled soil to keep it watered and enriched for 2 full days.",
+    "type": "CONSUMABLE",
+    "iconId": 128,
+    "price": 40,
+    "stackable": true,
+    "maxStack": 999,
+    "schemaVersion": 2
+}

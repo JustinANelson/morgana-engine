@@ -1,0 +1,77 @@
+{
+    "id": 3,
+    "name": "Invoker",
+    "description": "Staff: bolts at range, a frost ring to keep foes off, static that jumps between them.",
+    "spriteIds": [
+        121,
+        3,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129
+    ],
+    "baseAttributes": {
+        "str": 7,
+        "agi": 10,
+        "int": 16,
+        "vit": 9
+    },
+    "statPointsPerLevel": 0,
+    "autoStatGrowthPerLevel": {
+        "str": 1,
+        "agi": 1,
+        "int": 4,
+        "vit": 2
+    },
+    "startMapId": 14,
+    "startX": 3,
+    "startY": 7,
+    "startingItems": [
+        {
+            "itemId": 40,
+            "amount": 1
+        },
+        {
+            "itemId": 50,
+            "amount": 1
+        },
+        {
+            "itemId": 66,
+            "amount": 1
+        },
+        {
+            "itemId": 10,
+            "amount": 1
+        },
+        {
+            "itemId": 13,
+            "amount": 1
+        },
+        {
+            "itemId": 81,
+            "amount": 2
+        },
+        {
+            "itemId": 82,
+            "amount": 1
+        },
+        {
+            "itemId": 83,
+            "amount": 2
+        },
+        {
+            "itemId": 88,
+            "amount": 2
+        }
+    ],
+    "autoEquipStartingItems": true,
+    "startingSpellIds": [
+        4
+    ],
+    "abilityTerminology": "SPELLS",
+    "schemaVersion": 1
+}

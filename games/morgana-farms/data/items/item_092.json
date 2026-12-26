@@ -1,0 +1,12 @@
+{
+    "id": 92,
+    "name": "Loom",
+    "description": "Place on your lot. Weaves wool into a bolt of cloth over two days.",
+    "type": "CONSUMABLE",
+    "iconId": 92,
+    "price": 1400,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 99,
+    "placesObject": "loom"
+}

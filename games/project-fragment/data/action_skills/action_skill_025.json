@@ -1,0 +1,43 @@
+{
+    "id": 25,
+    "name": "Static Chain",
+    "shortName": "Chain",
+    "description": "A bolt of static that jumps to two more foes nearby.",
+    "iconId": 11,
+    "startupTicks": 3,
+    "activeTicks": 2,
+    "recoveryTicks": 7,
+    "costs": {
+        "mp": 10
+    },
+    "cooldownTicks": 24,
+    "animationId": 16,
+    "soundId": "spell_fire",
+    "hitboxes": [
+        {
+            "fromTick": 3,
+            "toTick": 3,
+            "shape": "CIRCLE",
+            "forwardPixels": 18,
+            "radiusPixels": 20,
+            "hit": {
+                "damageKind": "SPELL",
+                "damagePercent": 175,
+                "reaction": "STAGGER",
+                "reactionTicks": 6,
+                "chainTargets": 2,
+                "chainRadiusPixels": 90,
+                "chainDamagePercent": 70,
+                "electric": true
+            },
+            "projectile": {
+                "spriteId": 3,
+                "speedPixelsPerTick": 22,
+                "rangePixels": 260,
+                "pierce": false,
+                "freeAngle": true
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

@@ -1,0 +1,28 @@
+{
+    "id": 45,
+    "name": "Rift Cleaver",
+    "description": "Heavy iron axe built for momentum.",
+    "type": "WEAPON",
+    "equipSlot": "WEAPON",
+    "iconId": 43,
+    "price": 30,
+    "levelReq": 1,
+    "attackDamage": 10,
+    "attackSpeedTicks": 16,
+    "rangeTiles": 1,
+    "weaponStyle": "MELEE",
+    "weaponType": "axe",
+    "twoHanded": true,
+    "classReqIds": [
+        4
+    ],
+    "schemaVersion": 1,
+    "nextTierItemId": 46,
+    "upgradeCost": {
+        "materials": {
+            "2": 6,
+            "3": 2
+        },
+        "gold": 100
+    }
+}

@@ -1,0 +1,11 @@
+{
+    "id": 41,
+    "name": "Potato",
+    "description": "A fresh potato from the fields of Thistledown.",
+    "type": "MATERIAL",
+    "iconId": 41,
+    "price": 72,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

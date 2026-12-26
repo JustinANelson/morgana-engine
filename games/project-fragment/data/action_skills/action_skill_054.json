@@ -1,0 +1,41 @@
+{
+    "id": 54,
+    "name": "Zero Divider",
+    "shortName": "Divider",
+    "description": "A devastating greatsword cleave that splits the sector. Taught by Sovereign Ruin.",
+    "iconId": 4,
+    "startupTicks": 5,
+    "activeTicks": 4,
+    "recoveryTicks": 9,
+    "costs": {
+        "stamina": 26
+    },
+    "cooldownTicks": 65,
+    "animationId": 6,
+    "soundId": "combat_hit",
+    "armor": [
+        {
+            "fromTick": 1,
+            "toTick": 8,
+            "type": "SUPER_ARMOR"
+        }
+    ],
+    "hitboxes": [
+        {
+            "fromTick": 5,
+            "toTick": 8,
+            "shape": "RECT",
+            "forwardPixels": 18,
+            "lengthPixels": 92,
+            "widthPixels": 46,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 320,
+                "reaction": "KNOCKDOWN",
+                "reactionTicks": 26,
+                "knockbackPixels": 30
+            }
+        }
+    ],
+    "schemaVersion": 1
+}

@@ -1,0 +1,125 @@
+{
+  "id": 3,
+  "name": "Scatter Blast",
+  "shortName": "Scatter",
+  "description": "Close range: five heavy pellets that knock machines back. The nearer you are, the more of them hit.",
+  "iconId": 15,
+  "startupTicks": 2,
+  "activeTicks": 1,
+  "recoveryTicks": 6,
+  "cooldownTicks": 54,
+  "costs": {
+    "en": 6
+  },
+  "soundId": "plasma_1",
+  "effect": "pulse_ring",
+  "hitboxes": [
+    {
+      "fromTick": 2,
+      "toTick": 2,
+      "shape": "CIRCLE",
+      "forwardPixels": 16,
+      "radiusPixels": 16,
+      "hit": {
+        "damageKind": "RANGED",
+        "damagePercent": 105,
+        "critBonusBp": 0,
+        "knockbackPixels": 16
+      },
+      "projectile": {
+        "spriteId": 2,
+        "speedPixelsPerTick": 16,
+        "rangePixels": 240,
+        "pierce": false,
+        "freeAngle": true,
+        "angleOffsetDegrees": -18
+      }
+    },
+    {
+      "fromTick": 2,
+      "toTick": 2,
+      "shape": "CIRCLE",
+      "forwardPixels": 16,
+      "radiusPixels": 16,
+      "hit": {
+        "damageKind": "RANGED",
+        "damagePercent": 105,
+        "critBonusBp": 0,
+        "knockbackPixels": 16
+      },
+      "projectile": {
+        "spriteId": 2,
+        "speedPixelsPerTick": 16,
+        "rangePixels": 240,
+        "pierce": false,
+        "freeAngle": true,
+        "angleOffsetDegrees": -9
+      }
+    },
+    {
+      "fromTick": 2,
+      "toTick": 2,
+      "shape": "CIRCLE",
+      "forwardPixels": 16,
+      "radiusPixels": 16,
+      "hit": {
+        "damageKind": "RANGED",
+        "damagePercent": 105,
+        "critBonusBp": 0,
+        "knockbackPixels": 16
+      },
+      "projectile": {
+        "spriteId": 2,
+        "speedPixelsPerTick": 16,
+        "rangePixels": 240,
+        "pierce": false,
+        "freeAngle": true,
+        "angleOffsetDegrees": 0
+      }
+    },
+    {
+      "fromTick": 2,
+      "toTick": 2,
+      "shape": "CIRCLE",
+      "forwardPixels": 16,
+      "radiusPixels": 16,
+      "hit": {
+        "damageKind": "RANGED",
+        "damagePercent": 105,
+        "critBonusBp": 0,
+        "knockbackPixels": 16
+      },
+      "projectile": {
+        "spriteId": 2,
+        "speedPixelsPerTick": 16,
+        "rangePixels": 240,
+        "pierce": false,
+        "freeAngle": true,
+        "angleOffsetDegrees": 9
+      }
+    },
+    {
+      "fromTick": 2,
+      "toTick": 2,
+      "shape": "CIRCLE",
+      "forwardPixels": 16,
+      "radiusPixels": 16,
+      "hit": {
+        "damageKind": "RANGED",
+        "damagePercent": 105,
+        "critBonusBp": 0,
+        "knockbackPixels": 16
+      },
+      "projectile": {
+        "spriteId": 2,
+        "speedPixelsPerTick": 16,
+        "rangePixels": 240,
+        "pierce": false,
+        "freeAngle": true,
+        "angleOffsetDegrees": 18
+      }
+    }
+  ],
+  "schemaVersion": 2,
+  "cancelFromTick": 3
+}

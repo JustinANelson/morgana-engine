@@ -1,0 +1,48 @@
+{
+    "id": 14,
+    "name": "Shoulder Charge",
+    "shortName": "Charge",
+    "description": "Barge forward through attacks, shoving foes aside.",
+    "iconId": 39,
+    "startupTicks": 2,
+    "activeTicks": 6,
+    "recoveryTicks": 6,
+    "costs": {
+        "stamina": 12
+    },
+    "cooldownTicks": 22,
+    "soundId": "combat_hit",
+    "armor": [
+        {
+            "fromTick": 1,
+            "toTick": 7,
+            "type": "SUPER_ARMOR"
+        }
+    ],
+    "moves": [
+        {
+            "fromTick": 1,
+            "toTick": 6,
+            "forwardPixels": 50
+        }
+    ],
+    "hitboxes": [
+        {
+            "fromTick": 2,
+            "toTick": 7,
+            "shape": "RECT",
+            "forwardPixels": 18,
+            "lengthPixels": 30,
+            "widthPixels": 34,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 130,
+                "reaction": "STAGGER",
+                "reactionTicks": 10,
+                "knockbackPixels": 30
+            }
+        }
+    ],
+    "schemaVersion": 2,
+    "animationId": 15
+}

@@ -1,0 +1,11 @@
+{
+    "id": 152,
+    "name": "Silver Melon",
+    "description": "A fragrant, silver-star melon ripened to perfection.",
+    "type": "MATERIAL",
+    "iconId": 152,
+    "price": 325,
+    "stackable": true,
+    "maxStack": 999,
+    "schemaVersion": 2
+}

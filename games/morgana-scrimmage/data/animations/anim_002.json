@@ -1,0 +1,10 @@
+{
+  "id": 2,
+  "name": "Frag Explosion",
+  "spriteSheetId": 2,
+  "frameCount": 6,
+  "frameDurationMs": 65,
+  "soundId": "explosion_1",
+  "renderAboveEntities": true,
+  "schemaVersion": 1
+}

@@ -1,0 +1,23 @@
+{
+    "id": 7,
+    "name": "Signal Watcher Lyre",
+    "mapId": 1,
+    "tileX": 37,
+    "tileY": 14,
+    "pages": [
+        {
+            "pageIndex": 0,
+            "condition": {},
+            "trigger": "ACTION_INTERACT",
+            "spriteId": 20,
+            "commands": [
+                {
+                    "_type": "kotlin_hook",
+                    "hookId": "bounty_open",
+                    "payload": {}
+                }
+            ]
+        }
+    ],
+    "schemaVersion": 1
+}

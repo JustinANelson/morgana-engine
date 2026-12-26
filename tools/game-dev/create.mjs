@@ -16,19 +16,24 @@ export const GENRE_PRESETS = {
     description: 'Minimal 20x20 town map, 1 class, 1 item, 1 NPC, 1 Lua script.',
   },
   rpg: {
-    template: 'tutorial-village',
+    template: 'blank',
     title: 'Classic RPG',
-    description: 'Town, quest chain, shopkeeper, combat, and starter dungeon.',
+    description: 'Minimal starter scaffold ready for towns, quests, shopkeepers, combat, and dungeons.',
   },
   mmorpg: {
-    template: 'white-river',
+    template: 'blank',
     title: 'Open-World MMORPG',
-    description: 'Multi-zone valley, 3 classes, life skills (fishing/cooking/smithing), shops, recipes.',
+    description: 'Minimal starter scaffold ready for seamless multi-zone maps, classes, life skills, and shops.',
   },
   roguelike: {
-    template: 'roguelike',
+    template: 'project-fragment',
     title: 'Action Roguelike',
-    description: 'Generated dungeon floors, boons/relics, run seeds, and fast combat.',
+    description: 'Co-op action roguelike showcase with keyword-gated generated dungeon floors and action combat.',
+  },
+  shooter: {
+    template: 'morgana-scrimmage',
+    title: 'Twin-Stick Shooter',
+    description: '30 TPS neon sci-fi twin-stick shooter with RPG classes, procedural sectors, and PvP arena.',
   },
   farming: {
     template: 'blank',

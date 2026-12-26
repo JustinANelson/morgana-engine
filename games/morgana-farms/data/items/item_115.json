@@ -1,0 +1,12 @@
+{
+    "id": 115,
+    "name": "Farmhouse Table",
+    "description": "A broad timber table for meals and letters. Place inside your house.",
+    "type": "CONSUMABLE",
+    "iconId": 115,
+    "price": 180,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 20,
+    "placesObject": "furn_table"
+}

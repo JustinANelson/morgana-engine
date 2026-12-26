@@ -1,0 +1,35 @@
+{
+    "id": 3,
+    "name": "The Guardians",
+    "summary": "Enter 'Crowned Sanctum of the Warden', defeat its Floor 2 Guardian, and claim the Warden's Core Key.",
+    "levelReq": 5,
+    "prerequisiteQuestIds": [
+        2
+    ],
+    "startText": "A deeper sealed address just surfaced: 'Crowned Sanctum of the Warden'. Open it from the [QUEST] row at the Gate Terminal (or /gate crowned sanctum warden), descend to Floor 2, defeat the Guardian, and claim the Warden's Core Key at the Archive Monument.",
+    "inProgressText": "Open 'Crowned Sanctum of the Warden' ([QUEST] row or /gate crowned sanctum warden), defeat the Floor 2 Guardian, and claim the Warden's Core Key.",
+    "completionText": "The Warden's Core Key. That is a true Guardian sector cleared. Dispatch owes you, and Dispatch pays.",
+    "objectives": [
+        {
+            "type": "COLLECT_ITEM",
+            "targetId": 85,
+            "requiredCount": 1,
+            "description": "Claim Warden's Core Key in Crowned Sanctum of the Warden"
+        }
+    ],
+    "reward": {
+        "xp": 240,
+        "currencyAmount": 300,
+        "items": [
+            {
+                "itemId": 22,
+                "amount": 1
+            },
+            {
+                "itemId": 83,
+                "amount": 2
+            }
+        ]
+    },
+    "schemaVersion": 1
+}

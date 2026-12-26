@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": 2,
+  "name": "Arena Marshal Rex",
+  "mapId": 1,
+  "tileX": 24,
+  "tileY": 13,
+  "pages": [
+    {
+      "pageIndex": 0,
+      "condition": {},
+      "trigger": "ACTION_INTERACT",
+      "spriteId": 0,
+      "commands": [
+        {
+          "_type": "dialogue",
+          "speakerName": "Arena Marshal Rex",
+          "text": "The Crucible is player against player, 1v1 or 2v2. You lose nothing by dying. The winner gets 120 Credits and 2 Cores, the loser 40 Credits. Queue here and you are moved in when a match is found.",
+          "portraitId": 0,
+          "choices": [
+            {
+              "label": "Queue 1v1 Skirmish",
+              "commands": [
+                {
+                  "_type": "arena_queue",
+                  "action": "JOIN",
+                  "size": 1
+                }
+              ]
+            },
+            {
+              "label": "Queue 2v2 Skirmish",
+              "commands": [
+                {
+                  "_type": "arena_queue",
+                  "action": "JOIN",
+                  "size": 2
+                }
+              ]
+            },
+            {
+              "label": "Leave Queue",
+              "commands": [
+                {
+                  "_type": "arena_queue",
+                  "action": "LEAVE"
+                }
+              ]
+            },
+            {
+              "label": "My Rating",
+              "commands": [
+                {
+                  "_type": "arena_queue",
+                  "action": "RATING"
+                }
+              ]
+            },
+            {
+              "label": "Standings",
+              "commands": [
+                {
+                  "_type": "arena_queue",
+                  "action": "STANDINGS"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

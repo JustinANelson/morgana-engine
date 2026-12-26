@@ -1,0 +1,49 @@
+{
+  "id": 12,
+  "name": "Defense Turret",
+  "spriteId": 103,
+  "behavior": "ATTACK_ON_SIGHT",
+  "level": 3,
+  "attributes": {
+    "pwr": 10,
+    "dex": 8,
+    "tec": 10,
+    "arm": 10
+  },
+  "vitals": {
+    "hp": 95
+  },
+  "attackDamage": 10,
+  "attackSpeedTicks": 24,
+  "moveSpeedTicks": 0,
+  "aggroRangeTiles": 11,
+  "leashRangeTiles": 12,
+  "xpReward": 68,
+  "drops": [
+    {
+      "itemId": 1,
+      "minAmount": 14,
+      "maxAmount": 28,
+      "chanceBasisPoints": 9000
+    },
+    {
+      "itemId": 2,
+      "minAmount": 1,
+      "maxAmount": 2,
+      "chanceBasisPoints": 3500
+    },
+    {
+      "itemId": 8,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 600
+    },
+    {
+      "itemId": 14,
+      "minAmount": 1,
+      "maxAmount": 1,
+      "chanceBasisPoints": 400
+    }
+  ],
+  "schemaVersion": 1
+}

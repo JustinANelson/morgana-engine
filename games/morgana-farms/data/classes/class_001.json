@@ -1,0 +1,70 @@
+{
+    "id": 1,
+    "name": "Homesteader",
+    "description": "A newcomer to Thistledown with a hoe, a watering can and a pocket of parsnip seeds.",
+    "spriteIds": [
+        1
+    ],
+    "baseAttributes": {
+        "str": 10,
+        "agi": 10,
+        "int": 10,
+        "vit": 10
+    },
+    "statPointsPerLevel": 0,
+    "autoStatGrowthPerLevel": {},
+    "startMapId": 1,
+    "startX": 20,
+    "startY": 16,
+    "startingItems": [
+        {
+            "itemId": 10,
+            "amount": 1,
+            "durability": 100,
+            "rolls": null,
+            "plus": 0,
+            "compositionPoints": 0,
+            "sockets": []
+        },
+        {
+            "itemId": 11,
+            "amount": 1,
+            "durability": 100,
+            "rolls": null,
+            "plus": 0,
+            "compositionPoints": 0,
+            "sockets": []
+        },
+        {
+            "itemId": 20,
+            "amount": 15,
+            "durability": 100,
+            "rolls": null,
+            "plus": 0,
+            "compositionPoints": 0,
+            "sockets": []
+        },
+        {
+            "itemId": 2,
+            "amount": 500,
+            "durability": 100,
+            "rolls": null,
+            "plus": 0,
+            "compositionPoints": 0,
+            "sockets": []
+        },
+        {
+            "itemId": 60,
+            "amount": 1,
+            "durability": 100,
+            "rolls": null,
+            "plus": 0,
+            "compositionPoints": 0,
+            "sockets": []
+        }
+    ],
+    "autoEquipStartingItems": false,
+    "startingSpellIds": [],
+    "abilityTerminology": "SPELLS",
+    "schemaVersion": 2
+}

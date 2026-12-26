@@ -1,0 +1,11 @@
+{
+    "id": 6,
+    "name": "Virus Core",
+    "description": "Condensed anomaly core from corrupted monsters. Used for +5 Alchemy and Relic refinement.",
+    "type": "MATERIAL",
+    "iconId": 42,
+    "price": 250,
+    "stackable": true,
+    "maxStack": 99,
+    "schemaVersion": 1
+}

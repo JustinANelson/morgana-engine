@@ -1,0 +1,30 @@
+{
+    "id": 44,
+    "name": "Keyframe Grimoire",
+    "description": "Prime archive staff. Teaches Data Collapse (25 uses).",
+    "type": "WEAPON",
+    "equipSlot": "WEAPON",
+    "iconId": 57,
+    "price": 1180,
+    "levelReq": 1,
+    "attackDamage": 32,
+    "attackSpeedTicks": 13,
+    "rangeTiles": 4,
+    "weaponStyle": "MAGIC_STAFF",
+    "weaponType": "staff",
+    "twoHanded": false,
+    "classReqIds": [
+        3
+    ],
+    "attributeBonuses": {
+        "int": 10
+    },
+    "vitalMaxBonuses": {
+        "mp": 40
+    },
+    "grantedActionSkillIds": [
+        56
+    ],
+    "skillLearnUses": 25,
+    "schemaVersion": 1
+}

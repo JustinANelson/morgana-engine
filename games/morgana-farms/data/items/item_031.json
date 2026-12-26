@@ -1,0 +1,11 @@
+{
+    "id": 31,
+    "name": "Eggplant Seeds",
+    "description": "[Fall] Sow on tilled soil in Fall. Ripe in about 5 days, sooner if watered. Keeps producing every 5 days after the first harvest.",
+    "type": "MATERIAL",
+    "iconId": 31,
+    "price": 25,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

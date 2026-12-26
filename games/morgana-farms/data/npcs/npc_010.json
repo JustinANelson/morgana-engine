@@ -1,0 +1,56 @@
+{
+    "id": 10,
+    "name": "Cave Slime",
+    "title": "Mine Critter",
+    "spriteId": 11,
+    "behavior": "ATTACK_ON_SIGHT",
+    "level": 2,
+    "attributes": {
+        "str": 10,
+        "agi": 8,
+        "int": 6,
+        "vit": 10
+    },
+    "vitals": {
+        "hp": 45,
+        "mp": 20
+    },
+    "attackDamage": 7,
+    "attackSpeedTicks": 20,
+    "moveSpeedTicks": 10,
+    "aggroRangeTiles": 5,
+    "leashRangeTiles": 10,
+    "xpReward": 30,
+    "drops": [
+        {
+            "itemId": 137,
+            "minAmount": 1,
+            "maxAmount": 2,
+            "chanceBasisPoints": 7000
+        },
+        {
+            "itemId": 140,
+            "minAmount": 1,
+            "maxAmount": 1,
+            "chanceBasisPoints": 2000
+        }
+    ],
+    "spellIds": [],
+    "shopId": 0,
+    "eventId": 0,
+    "chatGreeting": "",
+    "animationId": 0,
+    "guildWarRole": "",
+    "encounter": null,
+    "pet": null,
+    "companion": null,
+    "visibleVariable": "",
+    "telegraphTicks": 0,
+    "telegraphKind": "slam",
+    "telegraphRadiusPixels": 48,
+    "telegraphLengthPixels": 0,
+    "telegraphRangeTiles": 1,
+    "telegraphDamagePercent": 100,
+    "aura": null,
+    "schemaVersion": 2
+}

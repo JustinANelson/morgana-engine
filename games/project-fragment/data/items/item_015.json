@@ -1,0 +1,15 @@
+{
+    "id": 15,
+    "name": "Reboot Sigil",
+    "description": "Restores 100 HP and 60 MP at once.",
+    "type": "CONSUMABLE",
+    "iconId": 37,
+    "price": 200,
+    "stackable": true,
+    "maxStack": 20,
+    "restore": {
+        "hp": 100,
+        "mp": 60
+    },
+    "schemaVersion": 1
+}

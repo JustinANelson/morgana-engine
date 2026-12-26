@@ -1,0 +1,2864 @@
+{
+    "schemaVersion": 1,
+    "engineApi": "1",
+    "id": "morgana_farms",
+    "name": "Morgana Farms",
+    "description": "A cozy multiplayer farming game: grow crops through the seasons, raise a homestead beside your neighbours, befriend the villagers of Thistledown and restore the valley together.",
+    "tags": [
+        "farming",
+        "cozy",
+        "multiplayer",
+        "life-sim"
+    ],
+    "capabilities": [
+        "damage",
+        "heal",
+        "inventory",
+        "teleport",
+        "status",
+        "message",
+        "visual",
+        "projectile",
+        "progression",
+        "vital",
+        "state",
+        "tiles"
+    ],
+    "attributes": [
+        {
+            "id": "str",
+            "name": "Strength",
+            "short": "STR",
+            "base": 10,
+            "floor": 1,
+            "cap": null,
+            "allocatable": false
+        },
+        {
+            "id": "agi",
+            "name": "Agility",
+            "short": "AGI",
+            "base": 10,
+            "floor": 1,
+            "cap": null,
+            "allocatable": false
+        },
+        {
+            "id": "int",
+            "name": "Intelligence",
+            "short": "INT",
+            "base": 10,
+            "floor": 1,
+            "cap": null,
+            "allocatable": false
+        },
+        {
+            "id": "vit",
+            "name": "Vitality",
+            "short": "VIT",
+            "base": 10,
+            "floor": 1,
+            "cap": null,
+            "allocatable": false
+        }
+    ],
+    "vitals": [
+        {
+            "id": "hp",
+            "name": "Health",
+            "short": "HP",
+            "color": "#dc2626",
+            "role": "life",
+            "max": "max(10, 80 + level * 15 + vit * 10 + str * 2 + bonus)",
+            "regen": {
+                "everyTicks": 40,
+                "amount": "max(1, vit / 4)"
+            }
+        },
+        {
+            "id": "mp",
+            "name": "Mana",
+            "short": "MP",
+            "color": "#2563eb",
+            "role": null,
+            "max": "max(0, 20 + level * 8 + int * 8 + bonus)",
+            "regen": {
+                "everyTicks": 40,
+                "amount": "max(1, int / 4)"
+            }
+        }
+    ],
+    "progression": {
+        "maxLevel": 50,
+        "xpTable": null,
+        "xpExpr": "100 * level * level"
+    },
+    "combat": {
+        "melee": "max(1, a.str * 2 + weapon - d.vit)",
+        "ranged": "max(1, a.agi * 2 + weapon + ammo - d.agi)",
+        "spell": "raw = max(1, basePower + (scales ? a.int * 2 : 0)); heals ? raw : max(1, raw - d.int / 2)",
+        "critChanceBp": "clamp(a.agi * 50, 500, 5000)",
+        "dodgeChanceBp": "clamp(d.agi * 50, 0, 4000)",
+        "module": "realtime",
+        "defaultAttackSpeedTicks": 12,
+        "defaultNpcRespawnTicks": 100,
+        "lootOwnerProtectionTicks": 600,
+        "groundItemDespawnTicks": 2400,
+        "partyXpBonusPercent": 20,
+        "levelOffsetXpScaling": false,
+        "levelGapDamageScaling": false,
+        "enemyVariants": [],
+        "pk": null,
+        "npcs": {
+            "maxAttackersPerTarget": 0,
+            "firstStrikeDelayTicks": 0,
+            "spellWindUpTicks": 0,
+            "casterKeepsDistance": false,
+            "threatSwitchPercent": 0,
+            "tauntThreatPercent": 120,
+            "healThreatPercent": 50
+        }
+    },
+    "clock": {
+        "dayLengthTicks": 72000,
+        "daysPerSeason": 28,
+        "seasons": [
+            "Spring",
+            "Summer",
+            "Fall",
+            "Winter"
+        ],
+        "startTimePermille": 250,
+        "dayNight": true,
+        "dawnStartPermille": 230,
+        "dayStartPermille": 280,
+        "duskStartPermille": 770,
+        "nightStartPermille": 830,
+        "nightLight": 260
+    },
+    "weather": {
+        "zones": [
+            {
+                "id": 0,
+                "name": "Thistledown Valley",
+                "periodTicks": 7200,
+                "seed": 7101,
+                "states": [
+                    {
+                        "type": "NONE",
+                        "intensity": 0.0,
+                        "weight": 65
+                    },
+                    {
+                        "type": "RAIN",
+                        "intensity": 0.6,
+                        "weight": 25
+                    },
+                    {
+                        "type": "FOG",
+                        "intensity": 0.35,
+                        "weight": 10
+                    }
+                ]
+            }
+        ]
+    },
+    "ui": {
+        "combat": true,
+        "spells": false,
+        "hotbar": false,
+        "minimap": true,
+        "chat": true,
+        "party": true,
+        "xpOrbs": true,
+        "layout": "classic",
+        "camera": "flat",
+        "cameraYawDeg": 0,
+        "cameraLock": false,
+        "mapTransition": "fade",
+        "nameRangeTiles": 4,
+        "skin": "cozy",
+        "fightOn": "wilds",
+        "chatOn": "town",
+        "tapToWalkOn": "town",
+        "minimapSightTiles": 9,
+        "menu": {
+            "marketOn": "town",
+            "hide": [
+                "skills",
+                "quests",
+                "social"
+            ]
+        },
+        "zoom": "2x"
+    },
+    "hud": {
+        "panels": [
+            {
+                "id": "almanac",
+                "anchor": "top_left",
+                "x": 8,
+                "y": 8,
+                "direction": "column",
+                "wrap": 0,
+                "spacing": 2,
+                "background": true,
+                "showOn": "all"
+            },
+            {
+                "id": "seeds",
+                "anchor": "right",
+                "x": 8,
+                "y": 0,
+                "direction": "column",
+                "wrap": 4,
+                "spacing": 6,
+                "background": false,
+                "showOn": "touch"
+            },
+            {
+                "id": "build",
+                "anchor": "bottom_left",
+                "x": 132,
+                "y": 12,
+                "direction": "row",
+                "wrap": 0,
+                "spacing": 6,
+                "background": false,
+                "showOn": "touch"
+            }
+        ],
+        "buttons": [
+            {
+                "id": "sow_20",
+                "panel": "seeds",
+                "label": "Parsnip",
+                "action": "item:20",
+                "icon": 20,
+                "badge": "item:20",
+                "showWhen": "item:20",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Parsnip seeds in the soil in front of you"
+            },
+            {
+                "id": "sow_21",
+                "panel": "seeds",
+                "label": "Potato",
+                "action": "item:21",
+                "icon": 21,
+                "badge": "item:21",
+                "showWhen": "item:21",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Potato seeds in the soil in front of you"
+            },
+            {
+                "id": "sow_22",
+                "panel": "seeds",
+                "label": "Cauliflower",
+                "action": "item:22",
+                "icon": 22,
+                "badge": "item:22",
+                "showWhen": "item:22",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Cauliflower seeds in the soil in front of you"
+            },
+            {
+                "id": "sow_23",
+                "panel": "seeds",
+                "label": "Strawberry",
+                "action": "item:23",
+                "icon": 23,
+                "badge": "item:23",
+                "showWhen": "item:23",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Strawberry seeds in the soil in front of you"
+            },
+            {
+                "id": "sow_24",
+                "panel": "seeds",
+                "label": "Tomato",
+                "action": "item:24",
+                "icon": 24,
+                "badge": "item:24",
+                "showWhen": "item:24",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Tomato seeds in the soil in front of you"
+            },
+            {
+                "id": "sow_25",
+                "panel": "seeds",
+                "label": "Blueberry",
+                "action": "item:25",
+                "icon": 25,
+                "badge": "item:25",
+                "showWhen": "item:25",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Blueberry seeds in the soil in front of you"
+            },
+            {
+                "id": "sow_26",
+                "panel": "seeds",
+                "label": "Melon",
+                "action": "item:26",
+                "icon": 26,
+                "badge": "item:26",
+                "showWhen": "item:26",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Melon seeds in the soil in front of you"
+            },
+            {
+                "id": "sow_27",
+                "panel": "seeds",
+                "label": "Corn",
+                "action": "item:27",
+                "icon": 27,
+                "badge": "item:27",
+                "showWhen": "item:27",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Corn seeds in the soil in front of you"
+            },
+            {
+                "id": "sow_28",
+                "panel": "seeds",
+                "label": "Pumpkin",
+                "action": "item:28",
+                "icon": 28,
+                "badge": "item:28",
+                "showWhen": "item:28",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Pumpkin seeds in the soil in front of you"
+            },
+            {
+                "id": "sow_29",
+                "panel": "seeds",
+                "label": "Cranberry",
+                "action": "item:29",
+                "icon": 29,
+                "badge": "item:29",
+                "showWhen": "item:29",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Cranberry seeds in the soil in front of you"
+            },
+            {
+                "id": "sow_30",
+                "panel": "seeds",
+                "label": "Yam",
+                "action": "item:30",
+                "icon": 30,
+                "badge": "item:30",
+                "showWhen": "item:30",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Yam seeds in the soil in front of you"
+            },
+            {
+                "id": "sow_31",
+                "panel": "seeds",
+                "label": "Eggplant",
+                "action": "item:31",
+                "icon": 31,
+                "badge": "item:31",
+                "showWhen": "item:31",
+                "width": 52,
+                "height": 52,
+                "shape": "round",
+                "tooltip": "Sow Eggplant seeds in the soil in front of you"
+            },
+            {
+                "id": "place_60",
+                "panel": "build",
+                "label": "Deed",
+                "action": "item:60",
+                "icon": 60,
+                "badge": "item:60",
+                "showWhen": "item:60",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place Homestead Deed on Homestead Row to claim a lot"
+            },
+            {
+                "id": "place_61",
+                "panel": "build",
+                "label": "Fence",
+                "action": "item:61",
+                "icon": 61,
+                "badge": "item:61",
+                "showWhen": "item:61",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place a Wooden Fence in front of you"
+            },
+            {
+                "id": "place_62",
+                "panel": "build",
+                "label": "Chest",
+                "action": "item:62",
+                "icon": 62,
+                "badge": "item:62",
+                "showWhen": "item:62",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place a Farm Chest in front of you"
+            },
+            {
+                "id": "place_63",
+                "panel": "build",
+                "label": "Crow",
+                "action": "item:63",
+                "icon": 63,
+                "badge": "item:63",
+                "showWhen": "item:63",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place a Scarecrow in front of you"
+            },
+            {
+                "id": "place_64",
+                "panel": "build",
+                "label": "Sprink",
+                "action": "item:64",
+                "icon": 64,
+                "badge": "item:64",
+                "showWhen": "item:64",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place a Sprinkler (waters 8 adjacent tiles each dawn)"
+            },
+            {
+                "id": "place_65",
+                "panel": "build",
+                "label": "Stand",
+                "action": "item:65",
+                "icon": 65,
+                "badge": "item:65",
+                "showWhen": "item:65",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place a Roadside Farmstand to sell goods to passing neighbours"
+            },
+            {
+                "id": "journal_btn",
+                "panel": "almanac",
+                "label": "Journal",
+                "action": "command:/journal",
+                "width": 110,
+                "height": 28,
+                "shape": "rect",
+                "color": "#ca8a04",
+                "tooltip": "Open Thistledown Journal (Gazette, Requests, Villagers, Ranch, Festivals, Farmhand)"
+            },
+            {
+                "id": "neighbours_btn",
+                "panel": "almanac",
+                "label": "Neighbours",
+                "action": "command:/neighbours",
+                "width": 110,
+                "height": 26,
+                "shape": "rect",
+                "color": "#16a34a",
+                "tooltip": "Visit neighbours' farms, help water crops, send daily gifts & emotes (/neighbours)"
+            },
+            {
+                "id": "place_79",
+                "panel": "build",
+                "label": "Coop",
+                "action": "item:79",
+                "icon": 79,
+                "badge": "item:79",
+                "showWhen": "item:79",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place Coop in front of you"
+            },
+            {
+                "id": "place_80",
+                "panel": "build",
+                "label": "Barn",
+                "action": "item:80",
+                "icon": 80,
+                "badge": "item:80",
+                "showWhen": "item:80",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place Barn in front of you"
+            },
+            {
+                "id": "place_90",
+                "panel": "build",
+                "label": "Jar",
+                "action": "item:90",
+                "icon": 90,
+                "badge": "item:90",
+                "showWhen": "item:90",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place Jar in front of you"
+            },
+            {
+                "id": "place_91",
+                "panel": "build",
+                "label": "Press",
+                "action": "item:91",
+                "icon": 91,
+                "badge": "item:91",
+                "showWhen": "item:91",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place Press in front of you"
+            },
+            {
+                "id": "place_92",
+                "panel": "build",
+                "label": "Loom",
+                "action": "item:92",
+                "icon": 92,
+                "badge": "item:92",
+                "showWhen": "item:92",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place Loom in front of you"
+            },
+            {
+                "id": "place_113",
+                "panel": "build",
+                "label": "House",
+                "action": "item:113",
+                "icon": 113,
+                "badge": "item:113",
+                "showWhen": "item:113",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place House in front of you"
+            },
+            {
+                "id": "place_124",
+                "panel": "build",
+                "label": "Stove",
+                "action": "item:124",
+                "icon": 124,
+                "badge": "item:124",
+                "showWhen": "item:124",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place Stove in front of you"
+            },
+            {
+                "id": "place_136",
+                "panel": "build",
+                "label": "QSprk",
+                "action": "item:136",
+                "icon": 136,
+                "badge": "item:136",
+                "showWhen": "item:136",
+                "width": 48,
+                "height": 48,
+                "shape": "round",
+                "tooltip": "Place QSprk in front of you"
+            },
+            {
+                "id": "guide_btn",
+                "panel": "almanac",
+                "label": "Guide",
+                "action": "command:/guide",
+                "width": 150,
+                "height": 24,
+                "tooltip": "Open the First Week Starter Checklist (/guide)."
+            }
+        ],
+        "hide": [
+            "status"
+        ],
+        "readouts": [
+            {
+                "id": "farmer",
+                "panel": "almanac",
+                "source": "name",
+                "style": "text",
+                "width": 150,
+                "height": 18
+            },
+            {
+                "id": "date",
+                "panel": "almanac",
+                "source": "clock:date",
+                "style": "text",
+                "width": 150,
+                "height": 18,
+                "color": "#A3E635",
+                "tooltip": "Season and day. Each season has 28 days; a day lasts one real hour."
+            },
+            {
+                "id": "time",
+                "panel": "almanac",
+                "source": "clock:time",
+                "label": "Time ",
+                "style": "text",
+                "width": 150,
+                "height": 18
+            },
+            {
+                "id": "coins",
+                "panel": "almanac",
+                "source": "item:2",
+                "label": "Coins ",
+                "style": "text",
+                "width": 150,
+                "height": 18,
+                "color": "#FACC15"
+            },
+            {
+                "id": "collection",
+                "panel": "almanac",
+                "source": "var:collection_count",
+                "label": "Found ",
+                "style": "text",
+                "width": 150,
+                "height": 18,
+                "color": "#FDE047",
+                "tooltip": "Valley Collection discoveries (/collection or Journal)."
+            }
+        ]
+    },
+    "sprites": {
+        "cellWidth": 64,
+        "cellHeight": 64,
+        "stateFrames": {
+            "idle": 2,
+            "walk": 4,
+            "attack": 6,
+            "cast": 4,
+            "harvest": 4,
+            "jump": 3,
+            "hurt": 2,
+            "pickup": 4,
+            "ride": 4
+        },
+        "anchor": "bottom_center",
+        "paperdollingV2": true,
+        "scales": {},
+        "uiHeights": {
+            "1": 52,
+            "2": 52,
+            "3": 52,
+            "4": 52,
+            "5": 52,
+            "6": 52,
+            "7": 26,
+            "8": 24,
+            "9": 44,
+            "10": 42,
+            "15": 44,
+            "16": 40
+        }
+    },
+    "tileArtSize": 32,
+    "inventorySlots": 24,
+    "loot": null,
+    "jump": null,
+    "sprint": null,
+    "townGate": null,
+    "weaponProficiency": null,
+    "skillMastery": null,
+    "training": null,
+    "nobility": null,
+    "battlePower": null,
+    "durability": null,
+    "rebirth": null,
+    "paragon": null,
+    "rested": null,
+    "gearUpgrade": null,
+    "xpGauge": null,
+    "promotion": null,
+    "equipmentSlots": null,
+    "dualWield": null,
+    "ghost": null,
+    "onboarding": {
+        "defaults": false,
+        "tips": [
+            {
+                "id": "welcome",
+                "trigger": "WELCOME",
+                "title": "Welcome Home to Thistledown!",
+                "text": "Say hi to Barnaby & Elder Maud in the Square, then head east to Homestead Row! Follow the glowing tile highlight to till with your hoe, plant your seeds, water them, and harvest whenever a golden ! bubble pops up. Type /welcome anytime for your starter guide."
+            },
+            {
+                "id": "ship",
+                "trigger": "LEVEL",
+                "level": 2,
+                "title": "Selling your harvest",
+                "text": "The shipping bin by the lane on Homestead Row takes produce. Put it in any time; you are paid at dawn, by mail if you are away."
+            },
+            {
+                "id": "villagers",
+                "trigger": "LEVEL",
+                "level": 2,
+                "title": "Your neighbours",
+                "text": "Thistledown's folk keep their own hours: Pell at his shop, Hazel at the bakery stall, Bram on Homestead Row, Wren by the ponds and Elder Maud by the chapel. Talk to them each day and bring gifts they love to become friends. Type /villagers to see where everyone is."
+            },
+            {
+                "id": "request_board",
+                "trigger": "LEVEL",
+                "level": 2,
+                "title": "The Request Board",
+                "text": "Every morning the villagers pin three requests on the board by the inn in Thistledown Square. Fill each once a day for coins and friendship; every request filled also helps reopen the Millbrook Road. The board also holds the Gazette (/gazette)."
+            },
+            {
+                "id": "ranch",
+                "trigger": "LEVEL",
+                "level": 6,
+                "title": "Animals and Artisan Goods",
+                "text": "Bram builds coops, barns, preserves jars, cheese presses and looms (talk to him). Once the Millbrook road is open, buy chicks, ducklings, calves and lambs at the livestock pen beside the market and use them next to your coop or barn. Pet your animals each day for better yields, and keep hay in their house for winter."
+            },
+            {
+                "id": "homestead_lot",
+                "trigger": "LEVEL",
+                "level": 3,
+                "title": "Claiming a Homestead Lot",
+                "text": "Use your Homestead Deed on Homestead Row to stake an 11x11 plot. Invite friends to farm with you using /claim allow <name>, and buy fences, chests, or sprinklers at Pell's shop."
+            },
+            {
+                "id": "bridge_fund",
+                "trigger": "LEVEL",
+                "level": 4,
+                "title": "The Whisperwood Bridge",
+                "text": "Willow Creek washed out the bridge east of Homestead Row. Everyone in the valley can give coins and crops at the Bridge Fund crate by the creek; when it is full the bridge is rebuilt and Whisperwood opens for all."
+            },
+            {
+                "id": "whisperwood_skills",
+                "trigger": "LEVEL",
+                "level": 5,
+                "title": "Foraging & Fishing in Whisperwood",
+                "text": "Cross the rebuilt bridge into Whisperwood to forage berries and mushrooms, chop timber with a Woodsman's Hatchet, and cast a Willow Fishing Rod at the pond. Time your swings in the sweet spot for bonus progress!"
+            },
+            {
+                "id": "farmhouse_decorating",
+                "trigger": "LEVEL",
+                "level": 7,
+                "title": "Your Own Farmhouse",
+                "text": "Bram's Workshop now builds Starter Cabins for Homestead Row and sells furniture to decorate inside. Upgrade your house with Bram for more room, and use /house access or the front door to invite neighbours."
+            }
+        ]
+    },
+    "guildBank": null,
+    "guildDonations": null,
+    "guildWar": null,
+    "bestiary": null,
+    "exploration": null,
+    "arena": null,
+    "stall": null,
+    "runs": null,
+    "boons": [],
+    "skillTree": null,
+    "schedules": [],
+    "tuning": {
+        "harvestCooldownTicks": 10,
+        "gatherSweetSpotTicks": 6,
+        "gatherSweetSpotPowerBonus": 1,
+        "gatherSweetSpotXpPercent": 150
+    },
+    "classPassives": {},
+    "worldObjects": {
+        "maxPerMap": 20000,
+        "kinds": [
+            {
+                "id": "soil",
+                "name": "Tilled Soil",
+                "blocksMovement": false,
+                "maxHp": 100,
+                "tags": [
+                    "soil"
+                ],
+                "spriteTilesetId": 95,
+                "spriteTileX": 6,
+                "spriteTileY": 0
+            },
+            {
+                "id": "shipping_bin",
+                "name": "Shipping Bin",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "shipping"
+                ],
+                "spriteTilesetId": 107,
+                "spriteTileX": 1,
+                "spriteTileY": 0
+            },
+            {
+                "id": "homestead_post",
+                "name": "Homestead Deed Post",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "claim",
+                    "homestead"
+                ],
+                "spriteTilesetId": 91,
+                "spriteTileX": 0,
+                "spriteTileY": 0
+            },
+            {
+                "id": "wood_fence",
+                "name": "Wooden Fence",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "fence",
+                    "homestead"
+                ],
+                "spriteTilesetId": 91,
+                "spriteTileX": 1,
+                "spriteTileY": 0
+            },
+            {
+                "id": "farm_chest",
+                "name": "Farm Chest",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "chest",
+                    "homestead"
+                ],
+                "spriteTilesetId": 91,
+                "spriteTileX": 2,
+                "spriteTileY": 0
+            },
+            {
+                "id": "scarecrow",
+                "name": "Scarecrow",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "scarecrow",
+                    "homestead"
+                ],
+                "spriteTilesetId": 91,
+                "spriteTileX": 3,
+                "spriteTileY": 0
+            },
+            {
+                "id": "sprinkler",
+                "name": "Garden Sprinkler",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "sprinkler",
+                    "homestead"
+                ],
+                "spriteTilesetId": 91,
+                "spriteTileX": 4,
+                "spriteTileY": 0
+            },
+            {
+                "id": "farm_stand",
+                "name": "Roadside Farmstand",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "stand",
+                    "homestead"
+                ],
+                "spriteTilesetId": 91,
+                "spriteTileX": 5,
+                "spriteTileY": 0
+            },
+            {
+                "id": "bridge_fund",
+                "name": "Bridge Fund",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "fund"
+                ],
+                "spriteTilesetId": 107,
+                "spriteTileX": 1,
+                "spriteTileY": 0
+            },
+            {
+                "id": "request_board",
+                "name": "Request Board",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "board"
+                ],
+                "spriteTilesetId": 92,
+                "spriteTileX": 0,
+                "spriteTileY": 0
+            },
+            {
+                "id": "road_fund",
+                "name": "Millbrook Road Fund",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "fund"
+                ],
+                "spriteTilesetId": 107,
+                "spriteTileX": 1,
+                "spriteTileY": 0
+            },
+            {
+                "id": "market_counter",
+                "name": "Millbrook Market",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "market"
+                ],
+                "spriteTilesetId": 92,
+                "spriteTileX": 1,
+                "spriteTileY": 0
+            },
+            {
+                "id": "coop",
+                "name": "Chicken Coop",
+                "blocksMovement": true,
+                "maxHp": 500,
+                "spriteTilesetId": 93,
+                "spriteTileX": 0,
+                "spriteTileY": 0,
+                "tags": [
+                    "animal_home"
+                ]
+            },
+            {
+                "id": "barn",
+                "name": "Barn",
+                "blocksMovement": true,
+                "maxHp": 800,
+                "spriteTilesetId": 93,
+                "spriteTileX": 1,
+                "spriteTileY": 0,
+                "tags": [
+                    "animal_home"
+                ]
+            },
+            {
+                "id": "preserves_jar",
+                "name": "Preserves Jar",
+                "blocksMovement": true,
+                "maxHp": 300,
+                "spriteTilesetId": 93,
+                "spriteTileX": 2,
+                "spriteTileY": 0,
+                "tags": [
+                    "machine"
+                ],
+                "looks": [
+                    {
+                        "id": "working",
+                        "spriteTilesetId": 93,
+                        "spriteTileX": 3,
+                        "spriteTileY": 0
+                    },
+                    {
+                        "id": "ready",
+                        "spriteTilesetId": 93,
+                        "spriteTileX": 4,
+                        "spriteTileY": 0
+                    }
+                ]
+            },
+            {
+                "id": "cheese_press",
+                "name": "Cheese Press",
+                "blocksMovement": true,
+                "maxHp": 300,
+                "spriteTilesetId": 93,
+                "spriteTileX": 5,
+                "spriteTileY": 0,
+                "tags": [
+                    "machine"
+                ],
+                "looks": [
+                    {
+                        "id": "working",
+                        "spriteTilesetId": 93,
+                        "spriteTileX": 6,
+                        "spriteTileY": 0
+                    },
+                    {
+                        "id": "ready",
+                        "spriteTilesetId": 93,
+                        "spriteTileX": 7,
+                        "spriteTileY": 0
+                    }
+                ]
+            },
+            {
+                "id": "loom",
+                "name": "Loom",
+                "blocksMovement": true,
+                "maxHp": 300,
+                "spriteTilesetId": 93,
+                "spriteTileX": 8,
+                "spriteTileY": 0,
+                "tags": [
+                    "machine"
+                ],
+                "looks": [
+                    {
+                        "id": "working",
+                        "spriteTilesetId": 93,
+                        "spriteTileX": 9,
+                        "spriteTileY": 0
+                    },
+                    {
+                        "id": "ready",
+                        "spriteTilesetId": 93,
+                        "spriteTileX": 10,
+                        "spriteTileY": 0
+                    }
+                ]
+            },
+            {
+                "id": "livestock_pen",
+                "name": "Millbrook Livestock",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "spriteTilesetId": 93,
+                "spriteTileX": 11,
+                "spriteTileY": 0
+            },
+            {
+                "id": "farmhouse",
+                "name": "Farmhouse",
+                "blocksMovement": true,
+                "maxHp": 200,
+                "spriteTilesetId": 94,
+                "spriteTileX": 0,
+                "spriteTileY": 0,
+                "looks": [
+                    {
+                        "id": "tier2",
+                        "spriteTilesetId": 94,
+                        "spriteTileX": 1,
+                        "spriteTileY": 0
+                    },
+                    {
+                        "id": "tier3",
+                        "spriteTilesetId": 94,
+                        "spriteTileX": 2,
+                        "spriteTileY": 0
+                    }
+                ]
+            },
+            {
+                "id": "home_exit",
+                "name": "Welcome Doormat",
+                "blocksMovement": false,
+                "maxHp": 100,
+                "spriteTilesetId": 94,
+                "spriteTileX": 3,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_bed",
+                "name": "Oak Bed",
+                "blocksMovement": true,
+                "maxHp": 50,
+                "spriteTilesetId": 94,
+                "spriteTileX": 4,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_table",
+                "name": "Farmhouse Table",
+                "blocksMovement": true,
+                "maxHp": 50,
+                "spriteTilesetId": 94,
+                "spriteTileX": 5,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_chair",
+                "name": "Wooden Chair",
+                "blocksMovement": true,
+                "maxHp": 50,
+                "spriteTilesetId": 94,
+                "spriteTileX": 6,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_rug",
+                "name": "Woven Rug",
+                "blocksMovement": false,
+                "maxHp": 50,
+                "spriteTilesetId": 94,
+                "spriteTileX": 7,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_lamp",
+                "name": "Brass Lamp",
+                "blocksMovement": true,
+                "maxHp": 50,
+                "spriteTilesetId": 94,
+                "spriteTileX": 8,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_plant",
+                "name": "Potted Fern",
+                "blocksMovement": true,
+                "maxHp": 50,
+                "spriteTilesetId": 94,
+                "spriteTileX": 9,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_bookshelf",
+                "name": "Oak Bookshelf",
+                "blocksMovement": true,
+                "maxHp": 50,
+                "spriteTilesetId": 94,
+                "spriteTileX": 10,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_hearth_rug",
+                "name": "Hearth Rug",
+                "blocksMovement": false,
+                "maxHp": 50,
+                "spriteTilesetId": 94,
+                "spriteTileX": 11,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_clock",
+                "name": "Wall Clock",
+                "blocksMovement": true,
+                "maxHp": 50,
+                "spriteTilesetId": 94,
+                "spriteTileX": 12,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_vase",
+                "name": "Flower Vase",
+                "blocksMovement": true,
+                "maxHp": 50,
+                "spriteTilesetId": 94,
+                "spriteTileX": 13,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_stove",
+                "name": "Kitchen Stove",
+                "blocksMovement": true,
+                "maxHp": 50,
+                "spriteTilesetId": 95,
+                "spriteTileX": 0,
+                "spriteTileY": 0
+            },
+            {
+                "id": "furn_trophy",
+                "name": "Festival Trophy",
+                "blocksMovement": true,
+                "maxHp": 50,
+                "spriteTilesetId": 95,
+                "spriteTileX": 1,
+                "spriteTileY": 0
+            },
+            {
+                "id": "quality_sprinkler",
+                "name": "Quality Sprinkler",
+                "blocksMovement": true,
+                "maxHp": 50,
+                "spriteTilesetId": 95,
+                "spriteTileX": 2,
+                "spriteTileY": 0
+            },
+            {
+                "id": "old_mill",
+                "name": "The Old Mill",
+                "blocksMovement": true,
+                "maxHp": 200,
+                "spriteTilesetId": 95,
+                "spriteTileX": 3,
+                "spriteTileY": 0
+            },
+            {
+                "id": "festival_booth",
+                "name": "Festival Booth",
+                "blocksMovement": true,
+                "maxHp": 200,
+                "spriteTilesetId": 95,
+                "spriteTileX": 4,
+                "spriteTileY": 0
+            },
+            {
+                "id": "mine_gate",
+                "name": "Old Mine Entrance",
+                "blocksMovement": true,
+                "maxHp": 200,
+                "spriteTilesetId": 95,
+                "spriteTileX": 5,
+                "spriteTileY": 0
+            },
+            {
+                "id": "signpost",
+                "name": "Wooden Signpost",
+                "blocksMovement": true,
+                "maxHp": 100,
+                "tags": [
+                    "signpost"
+                ],
+                "spriteTilesetId": 95,
+                "spriteTileX": 7,
+                "spriteTileY": 0
+            },
+            {
+                "id": "greenhouse_door",
+                "name": "Valley Greenhouse",
+                "blocksMovement": true,
+                "maxHp": 200,
+                "tags": [
+                    "greenhouse"
+                ],
+                "spriteTilesetId": 95,
+                "spriteTileX": 8,
+                "spriteTileY": 0
+            }
+        ]
+    },
+    "territory": {
+        "noBuildRadiusTiles": 2,
+        "minClaimSpacingTiles": 2,
+        "claimKinds": [
+            {
+                "kind": "homestead_post",
+                "levels": [
+                    {
+                        "radiusTiles": 5,
+                        "maxPieces": 120
+                    },
+                    {
+                        "radiusTiles": 7,
+                        "maxPieces": 220
+                    }
+                ],
+                "maxPerOwner": 1,
+                "safeZone": true
+            }
+        ]
+    },
+    "combatStance": null,
+    "populationScaling": null,
+    "worldLayout": null,
+    "lifeskillMastery": {
+        "enabled": true,
+        "apprenticeMaxLevel": 5,
+        "journeymanMaxLevel": 12,
+        "grandmasterMaxLevel": 20,
+        "maxJourneymanBranches": 3,
+        "maxGrandmasterBranches": 1,
+        "actionsPerLevel": 8,
+        "apprenticeBonusPercentPerLevel": 2,
+        "lifeskills": [
+            {
+                "id": "farming",
+                "name": "Farming",
+                "kind": "GATHERING",
+                "branches": [
+                    {
+                        "id": "green_thumb",
+                        "name": "Green Thumb",
+                        "description": "Higher chance of bonus produce on every harvest.",
+                        "bonusPercentPerLevel": 4
+                    },
+                    {
+                        "id": "seed_saver",
+                        "name": "Seed Saver",
+                        "description": "Steady extra harvest yield across all seasonal crops.",
+                        "bonusPercentPerLevel": 3
+                    }
+                ]
+            },
+            {
+                "id": "foraging",
+                "name": "Foraging",
+                "kind": "GATHERING",
+                "resourceCategories": [
+                    "HERB_PATCH"
+                ],
+                "branches": [
+                    {
+                        "id": "botanist",
+                        "name": "Botanist",
+                        "description": "Increased bonus yield from berry bushes and mushroom patches.",
+                        "bonusPercentPerLevel": 4
+                    },
+                    {
+                        "id": "trailblazer",
+                        "name": "Trailblazer",
+                        "description": "Faster foraging with +1 harvest power at Journeyman.",
+                        "bonusPercentPerLevel": 2,
+                        "extraHarvestHitAtLevel": 6
+                    }
+                ]
+            },
+            {
+                "id": "woodcutting",
+                "name": "Woodcutting",
+                "kind": "GATHERING",
+                "resourceCategories": [
+                    "TREE"
+                ],
+                "branches": [
+                    {
+                        "id": "lumberjack",
+                        "name": "Lumberjack",
+                        "description": "Heavy felling swings with +1 harvest power at Journeyman.",
+                        "bonusPercentPerLevel": 2,
+                        "extraHarvestHitAtLevel": 6
+                    },
+                    {
+                        "id": "forester",
+                        "name": "Forester",
+                        "description": "Higher bonus timber yield from Whisperwood trees.",
+                        "bonusPercentPerLevel": 4
+                    }
+                ]
+            },
+            {
+                "id": "fishing",
+                "name": "Fishing",
+                "kind": "GATHERING",
+                "resourceCategories": [
+                    "FISHING_SPOT"
+                ],
+                "branches": [
+                    {
+                        "id": "angler",
+                        "name": "Angler",
+                        "description": "Higher chance of reeling in a bonus catch.",
+                        "bonusPercentPerLevel": 4
+                    },
+                    {
+                        "id": "master_caster",
+                        "name": "Master Caster",
+                        "description": "Stronger line tension with +1 reel power at Journeyman.",
+                        "bonusPercentPerLevel": 2,
+                        "extraHarvestHitAtLevel": 6
+                    }
+                ]
+            }
+        ]
+    },
+    "maxInventorySlots": 48,
+    "maxCompanions": 2,
+    "maxBankSlots": 96,
+    "appearance": {
+        "bodySpriteId": 100,
+        "skinTones": [
+            {
+                "id": "porcelain",
+                "name": "Porcelain",
+                "hex": "#F5D6C1"
+            },
+            {
+                "id": "peach",
+                "name": "Peach",
+                "hex": "#E8B896"
+            },
+            {
+                "id": "honey",
+                "name": "Honey",
+                "hex": "#D49B6A"
+            },
+            {
+                "id": "caramel",
+                "name": "Caramel",
+                "hex": "#B5784A"
+            },
+            {
+                "id": "espresso",
+                "name": "Espresso",
+                "hex": "#7B4B2E"
+            }
+        ],
+        "eyeSpriteId": 101,
+        "eyeColors": [
+            {
+                "id": "hazel",
+                "name": "Hazel",
+                "hex": "#7A5A32"
+            },
+            {
+                "id": "sky",
+                "name": "Sky Blue",
+                "hex": "#4A80B8"
+            },
+            {
+                "id": "meadow",
+                "name": "Meadow Green",
+                "hex": "#4B8A56"
+            },
+            {
+                "id": "amber",
+                "name": "Amber",
+                "hex": "#C88A32"
+            },
+            {
+                "id": "plum",
+                "name": "Plum",
+                "hex": "#6C4C7E"
+            }
+        ],
+        "hairStyles": [
+            {
+                "id": "short",
+                "name": "Short",
+                "spriteId": 102
+            },
+            {
+                "id": "bob",
+                "name": "Bob",
+                "spriteId": 103
+            },
+            {
+                "id": "ponytail",
+                "name": "Ponytail",
+                "spriteId": 104
+            },
+            {
+                "id": "bun",
+                "name": "Bun",
+                "spriteId": 105
+            },
+            {
+                "id": "braids",
+                "name": "Braids",
+                "spriteId": 106
+            },
+            {
+                "id": "curly",
+                "name": "Curly",
+                "spriteId": 107
+            },
+            {
+                "id": "pigtails",
+                "name": "Pigtails",
+                "spriteId": 108
+            },
+            {
+                "id": "long",
+                "name": "Long",
+                "spriteId": 109
+            }
+        ],
+        "hairColors": [
+            {
+                "id": "chestnut",
+                "name": "Chestnut",
+                "hex": "#6B4228"
+            },
+            {
+                "id": "golden",
+                "name": "Golden Wheat",
+                "hex": "#D8AC5C"
+            },
+            {
+                "id": "auburn",
+                "name": "Auburn",
+                "hex": "#9C462C"
+            },
+            {
+                "id": "charcoal",
+                "name": "Charcoal",
+                "hex": "#323036"
+            },
+            {
+                "id": "sage",
+                "name": "Sage Mist",
+                "hex": "#6A8C78"
+            },
+            {
+                "id": "rose",
+                "name": "Berry Rose",
+                "hex": "#B45B70"
+            }
+        ],
+        "shirtStyles": [
+            {
+                "id": "shirt",
+                "name": "Shirt",
+                "spriteId": 110
+            },
+            {
+                "id": "sweater",
+                "name": "Cozy Sweater",
+                "spriteId": 111
+            },
+            {
+                "id": "overalls",
+                "name": "Overalls",
+                "spriteId": 112
+            },
+            {
+                "id": "sundress",
+                "name": "Sundress",
+                "spriteId": 113
+            },
+            {
+                "id": "vest",
+                "name": "Vest",
+                "spriteId": 114
+            },
+            {
+                "id": "tunic",
+                "name": "Tunic",
+                "spriteId": 115
+            }
+        ],
+        "shirtColors": [
+            {
+                "id": "cream",
+                "name": "Cream",
+                "hex": "#F0E6D2"
+            },
+            {
+                "id": "sage",
+                "name": "Sage",
+                "hex": "#7AA07A"
+            },
+            {
+                "id": "sky",
+                "name": "Sky",
+                "hex": "#729DC4"
+            },
+            {
+                "id": "coral",
+                "name": "Coral",
+                "hex": "#D87A68"
+            },
+            {
+                "id": "butter",
+                "name": "Butter",
+                "hex": "#E6C868"
+            },
+            {
+                "id": "lavender",
+                "name": "Lavender",
+                "hex": "#9A84B8"
+            }
+        ],
+        "pantsStyles": [
+            {
+                "id": "trousers",
+                "name": "Trousers",
+                "spriteId": 116
+            },
+            {
+                "id": "shorts",
+                "name": "Shorts",
+                "spriteId": 117
+            },
+            {
+                "id": "skirt",
+                "name": "Skirt",
+                "spriteId": 118
+            }
+        ],
+        "pantsColors": [
+            {
+                "id": "denim",
+                "name": "Denim",
+                "hex": "#567094"
+            },
+            {
+                "id": "walnut",
+                "name": "Walnut",
+                "hex": "#684B36"
+            },
+            {
+                "id": "moss",
+                "name": "Moss",
+                "hex": "#52684A"
+            },
+            {
+                "id": "slate",
+                "name": "Slate",
+                "hex": "#545C68"
+            },
+            {
+                "id": "berry",
+                "name": "Berry",
+                "hex": "#864C5C"
+            }
+        ]
+    },
+    "equipmentPassives": null,
+    "farming": {
+        "soilKind": "soil",
+        "tillToolItemIds": [
+            10,
+            144,
+            145
+        ],
+        "waterToolItemIds": [
+            11,
+            146,
+            147
+        ],
+        "tillableMapIds": [
+            2,
+            9
+        ],
+        "tillableTileTags": [],
+        "wateredForTicks": 0,
+        "anyoneMayWater": true,
+        "lifeskillId": "farming",
+        "crops": [
+            {
+                "id": "parsnip",
+                "name": "Parsnip",
+                "seedItemId": 20,
+                "produceItemId": 40,
+                "minYield": 1,
+                "maxYield": 1,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 72000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 0
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 72000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 0
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 144000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 0
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 0
+                    }
+                ],
+                "seasons": [
+                    "Spring",
+                    "Summer",
+                    "Fall"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": -1,
+                "xpReward": 6,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 0
+                },
+                "silverProduceItemId": 148,
+                "goldProduceItemId": 149,
+                "silverChancePercent": 18,
+                "goldChancePercent": 6
+            },
+            {
+                "id": "potato",
+                "name": "Potato",
+                "seedItemId": 21,
+                "produceItemId": 41,
+                "minYield": 1,
+                "maxYield": 2,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 144000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 1
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 144000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 1
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 144000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 1
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 1
+                    }
+                ],
+                "seasons": [
+                    "Spring"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": -1,
+                "xpReward": 9,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 1
+                }
+            },
+            {
+                "id": "cauliflower",
+                "name": "Cauliflower",
+                "seedItemId": 22,
+                "produceItemId": 42,
+                "minYield": 1,
+                "maxYield": 1,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 216000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 2
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 288000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 2
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 288000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 2
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 2
+                    }
+                ],
+                "seasons": [
+                    "Spring"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": -1,
+                "xpReward": 18,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 2
+                }
+            },
+            {
+                "id": "strawberry",
+                "name": "Strawberry",
+                "seedItemId": 23,
+                "produceItemId": 43,
+                "minYield": 1,
+                "maxYield": 2,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 144000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 3
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 144000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 3
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 288000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 3
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 3
+                    }
+                ],
+                "seasons": [
+                    "Spring"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": 2,
+                "xpReward": 12,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 3
+                },
+                "silverProduceItemId": 150,
+                "goldProduceItemId": 151,
+                "silverChancePercent": 18,
+                "goldChancePercent": 6
+            },
+            {
+                "id": "tomato",
+                "name": "Tomato",
+                "seedItemId": 24,
+                "produceItemId": 44,
+                "minYield": 1,
+                "maxYield": 2,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 216000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 4
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 216000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 4
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 288000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 4
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 4
+                    }
+                ],
+                "seasons": [
+                    "Summer"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": 2,
+                "xpReward": 10,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 4
+                }
+            },
+            {
+                "id": "blueberry",
+                "name": "Blueberry",
+                "seedItemId": 25,
+                "produceItemId": 45,
+                "minYield": 2,
+                "maxYield": 3,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 216000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 5
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 360000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 5
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 288000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 5
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 5
+                    }
+                ],
+                "seasons": [
+                    "Summer"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": 2,
+                "xpReward": 14,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 5
+                }
+            },
+            {
+                "id": "melon",
+                "name": "Melon",
+                "seedItemId": 26,
+                "produceItemId": 46,
+                "minYield": 1,
+                "maxYield": 1,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 216000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 6
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 288000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 6
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 360000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 6
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 6
+                    }
+                ],
+                "seasons": [
+                    "Summer"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": -1,
+                "xpReward": 22,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 6
+                },
+                "silverProduceItemId": 152,
+                "goldProduceItemId": 153,
+                "silverChancePercent": 18,
+                "goldChancePercent": 6
+            },
+            {
+                "id": "corn",
+                "name": "Corn",
+                "seedItemId": 27,
+                "produceItemId": 47,
+                "minYield": 1,
+                "maxYield": 1,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 288000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 7
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 432000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 7
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 288000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 7
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 7
+                    }
+                ],
+                "seasons": [
+                    "Summer",
+                    "Fall"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": 2,
+                "xpReward": 14,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 7
+                }
+            },
+            {
+                "id": "pumpkin",
+                "name": "Pumpkin",
+                "seedItemId": 28,
+                "produceItemId": 48,
+                "minYield": 1,
+                "maxYield": 1,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 216000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 8
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 288000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 8
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 432000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 8
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 8
+                    }
+                ],
+                "seasons": [
+                    "Fall"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": -1,
+                "xpReward": 26,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 8
+                },
+                "silverProduceItemId": 154,
+                "goldProduceItemId": 155,
+                "silverChancePercent": 18,
+                "goldChancePercent": 6
+            },
+            {
+                "id": "cranberry",
+                "name": "Cranberry",
+                "seedItemId": 29,
+                "produceItemId": 49,
+                "minYield": 2,
+                "maxYield": 2,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 144000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 9
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 144000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 9
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 360000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 9
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 9
+                    }
+                ],
+                "seasons": [
+                    "Fall"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": 2,
+                "xpReward": 12,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 9
+                }
+            },
+            {
+                "id": "yam",
+                "name": "Yam",
+                "seedItemId": 30,
+                "produceItemId": 50,
+                "minYield": 1,
+                "maxYield": 1,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 216000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 10
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 216000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 10
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 288000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 10
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 10
+                    }
+                ],
+                "seasons": [
+                    "Fall"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": -1,
+                "xpReward": 15,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 10
+                }
+            },
+            {
+                "id": "eggplant",
+                "name": "Eggplant",
+                "seedItemId": 31,
+                "produceItemId": 51,
+                "minYield": 1,
+                "maxYield": 1,
+                "stages": [
+                    {
+                        "name": "Seed",
+                        "durationTicks": 72000,
+                        "tilesetId": 90,
+                        "tileX": 0,
+                        "tileY": 11
+                    },
+                    {
+                        "name": "Sprout",
+                        "durationTicks": 144000,
+                        "tilesetId": 90,
+                        "tileX": 1,
+                        "tileY": 11
+                    },
+                    {
+                        "name": "Growing",
+                        "durationTicks": 360000,
+                        "tilesetId": 90,
+                        "tileX": 2,
+                        "tileY": 11
+                    },
+                    {
+                        "name": "Ripe",
+                        "durationTicks": 0,
+                        "tilesetId": 90,
+                        "tileX": 3,
+                        "tileY": 11
+                    }
+                ],
+                "seasons": [
+                    "Fall"
+                ],
+                "outOfSeason": "wither",
+                "waterGrowthPercent": 150,
+                "needsWater": false,
+                "witherAfterTicks": 0,
+                "regrowToStage": 2,
+                "xpReward": 8,
+                "witheredSprite": {
+                    "tilesetId": 90,
+                    "tileX": 4,
+                    "tileY": 11
+                }
+            }
+        ],
+        "greenhouseMapIds": [
+            9
+        ],
+        "rainWatersSoil": true,
+        "fertilizers": [
+            {
+                "id": "rich_compost",
+                "name": "Rich Compost",
+                "itemId": 128,
+                "speedBonusPercent": 25,
+                "qualityBonusPercent": 20,
+                "yieldBonus": 0
+            }
+        ]
+    },
+    "npcSchedules": {
+        "stuckTicks": 60,
+        "routines": [
+            {
+                "npcId": 3,
+                "requiresFlag": "millbrook_road",
+                "stops": [
+                    {
+                        "at": "07:00",
+                        "mapId": 1,
+                        "x": 19,
+                        "y": 15,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "09:00",
+                        "mapId": 4,
+                        "x": 20,
+                        "y": 15,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "13:00",
+                        "mapId": 4,
+                        "x": 14,
+                        "y": 14,
+                        "facing": "UP"
+                    },
+                    {
+                        "at": "17:00",
+                        "mapId": 1,
+                        "x": 18,
+                        "y": 12,
+                        "facing": "DOWN"
+                    }
+                ]
+            },
+            {
+                "npcId": 4,
+                "requiresFlag": "whisperwood_bridge",
+                "stops": [
+                    {
+                        "at": "07:00",
+                        "mapId": 2,
+                        "x": 38,
+                        "y": 17,
+                        "facing": "RIGHT"
+                    },
+                    {
+                        "at": "09:00",
+                        "mapId": 3,
+                        "x": 26,
+                        "y": 21,
+                        "facing": "RIGHT"
+                    },
+                    {
+                        "at": "14:00",
+                        "mapId": 3,
+                        "x": 18,
+                        "y": 15,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "18:00",
+                        "mapId": 1,
+                        "x": 22,
+                        "y": 15,
+                        "facing": "LEFT"
+                    }
+                ]
+            },
+            {
+                "npcId": 5,
+                "requiresFlag": "millbrook_road",
+                "stops": [
+                    {
+                        "at": "06:30",
+                        "mapId": 1,
+                        "x": 14,
+                        "y": 12,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "10:00",
+                        "mapId": 4,
+                        "x": 16,
+                        "y": 14,
+                        "facing": "UP"
+                    },
+                    {
+                        "at": "14:30",
+                        "mapId": 4,
+                        "x": 22,
+                        "y": 20,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "17:30",
+                        "mapId": 1,
+                        "x": 16,
+                        "y": 15,
+                        "facing": "DOWN"
+                    }
+                ]
+            },
+            {
+                "npcId": 1,
+                "weekdays": [
+                    7
+                ],
+                "stops": [
+                    {
+                        "at": "06:00",
+                        "mapId": 1,
+                        "x": 32,
+                        "y": 9,
+                        "facing": "UP"
+                    },
+                    {
+                        "at": "19:00",
+                        "mapId": 1,
+                        "x": 20,
+                        "y": 13,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "21:00",
+                        "mapId": 1,
+                        "x": 25,
+                        "y": 23,
+                        "facing": "UP"
+                    }
+                ]
+            },
+            {
+                "npcId": 1,
+                "stops": [
+                    {
+                        "at": "06:00",
+                        "mapId": 1,
+                        "x": 32,
+                        "y": 9,
+                        "facing": "UP"
+                    },
+                    {
+                        "at": "10:00",
+                        "mapId": 1,
+                        "x": 20,
+                        "y": 13,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "14:00",
+                        "mapId": 1,
+                        "x": 23,
+                        "y": 17,
+                        "facing": "RIGHT"
+                    },
+                    {
+                        "at": "17:00",
+                        "mapId": 2,
+                        "x": 12,
+                        "y": 18,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "20:00",
+                        "mapId": 1,
+                        "x": 25,
+                        "y": 23,
+                        "facing": "UP"
+                    }
+                ]
+            },
+            {
+                "npcId": 2,
+                "stops": [
+                    {
+                        "at": "06:00",
+                        "mapId": 1,
+                        "x": 13,
+                        "y": 10,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "12:00",
+                        "mapId": 1,
+                        "x": 25,
+                        "y": 10,
+                        "facing": "UP"
+                    },
+                    {
+                        "at": "13:00",
+                        "mapId": 1,
+                        "x": 13,
+                        "y": 10,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "19:00",
+                        "mapId": 1,
+                        "x": 19,
+                        "y": 13,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "21:00",
+                        "mapId": 1,
+                        "x": 12,
+                        "y": 9,
+                        "facing": "UP"
+                    }
+                ]
+            },
+            {
+                "npcId": 3,
+                "stops": [
+                    {
+                        "at": "06:00",
+                        "mapId": 2,
+                        "x": 18,
+                        "y": 4,
+                        "facing": "UP"
+                    },
+                    {
+                        "at": "11:00",
+                        "mapId": 2,
+                        "x": 39,
+                        "y": 18,
+                        "facing": "RIGHT"
+                    },
+                    {
+                        "at": "14:00",
+                        "mapId": 1,
+                        "x": 16,
+                        "y": 13,
+                        "facing": "UP"
+                    },
+                    {
+                        "at": "18:00",
+                        "mapId": 1,
+                        "x": 24,
+                        "y": 10,
+                        "facing": "UP"
+                    },
+                    {
+                        "at": "22:00",
+                        "mapId": 2,
+                        "x": 5,
+                        "y": 7,
+                        "facing": "UP"
+                    }
+                ]
+            },
+            {
+                "npcId": 4,
+                "stops": [
+                    {
+                        "at": "05:00",
+                        "mapId": 1,
+                        "x": 31,
+                        "y": 22,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "11:00",
+                        "mapId": 2,
+                        "x": 37,
+                        "y": 28,
+                        "facing": "RIGHT"
+                    },
+                    {
+                        "at": "16:00",
+                        "mapId": 1,
+                        "x": 26,
+                        "y": 9,
+                        "facing": "UP"
+                    },
+                    {
+                        "at": "21:00",
+                        "mapId": 2,
+                        "x": 5,
+                        "y": 12,
+                        "facing": "UP"
+                    }
+                ]
+            },
+            {
+                "npcId": 5,
+                "stops": [
+                    {
+                        "at": "05:00",
+                        "mapId": 1,
+                        "x": 23,
+                        "y": 13,
+                        "facing": "UP"
+                    },
+                    {
+                        "at": "13:00",
+                        "mapId": 2,
+                        "x": 20,
+                        "y": 18,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "15:00",
+                        "mapId": 1,
+                        "x": 18,
+                        "y": 14,
+                        "facing": "DOWN"
+                    },
+                    {
+                        "at": "18:00",
+                        "mapId": 1,
+                        "x": 23,
+                        "y": 10,
+                        "facing": "UP"
+                    },
+                    {
+                        "at": "21:00",
+                        "mapId": 1,
+                        "x": 10,
+                        "y": 22,
+                        "facing": "UP"
+                    }
+                ]
+            }
+        ]
+    },
+    "relationships": {
+        "pointsPerHeart": 250,
+        "maxHearts": 10,
+        "talkPoints": 20,
+        "giftsPerDay": 1,
+        "giftsPerWeek": 2,
+        "tastePoints": {
+            "loved": 80,
+            "liked": 45,
+            "neutral": 20,
+            "disliked": -20,
+            "hated": -40
+        },
+        "birthdayPercent": 800,
+        "villagers": [
+            {
+                "npcId": 1,
+                "loved": [
+                    70,
+                    49,
+                    94
+                ],
+                "liked": [
+                    43,
+                    45,
+                    68,
+                    40,
+                    95
+                ],
+                "disliked": [
+                    51
+                ],
+                "hated": [
+                    72
+                ],
+                "birthdaySeason": "Winter",
+                "birthdayDay": 3
+            },
+            {
+                "npcId": 2,
+                "loved": [
+                    42,
+                    46
+                ],
+                "liked": [
+                    40,
+                    41,
+                    47,
+                    44,
+                    103
+                ],
+                "disliked": [
+                    72
+                ],
+                "hated": [
+                    74
+                ],
+                "birthdaySeason": "Spring",
+                "birthdayDay": 12
+            },
+            {
+                "npcId": 3,
+                "loved": [
+                    73,
+                    48
+                ],
+                "liked": [
+                    72,
+                    47,
+                    50,
+                    41,
+                    88,
+                    95
+                ],
+                "disliked": [
+                    70
+                ],
+                "hated": [
+                    43
+                ],
+                "birthdaySeason": "Summer",
+                "birthdayDay": 20
+            },
+            {
+                "npcId": 4,
+                "loved": [
+                    78,
+                    76,
+                    87
+                ],
+                "liked": [
+                    74,
+                    75,
+                    77,
+                    69
+                ],
+                "disliked": [
+                    46
+                ],
+                "hated": [
+                    51
+                ],
+                "birthdaySeason": "Fall",
+                "birthdayDay": 8
+            },
+            {
+                "npcId": 5,
+                "loved": [
+                    43,
+                    45,
+                    71,
+                    86,
+                    88
+                ],
+                "liked": [
+                    41,
+                    47,
+                    68,
+                    49
+                ],
+                "disliked": [
+                    74
+                ],
+                "hated": [
+                    72
+                ],
+                "birthdaySeason": "Spring",
+                "birthdayDay": 25
+            }
+        ]
+    },
+    "worldFlags": {
+        "flags": [
+            {
+                "id": "whisperwood_bridge",
+                "name": "Whisperwood Bridge",
+                "description": "The bridge over Willow Creek, rebuilt by the Bridge Fund (scripts/40_bridge.lua)."
+            },
+            {
+                "id": "millbrook_road",
+                "name": "Millbrook Road",
+                "description": "The south road from Thistledown Square to Millbrook Green, reopened by the Road Fund (scripts/70_millbrook.lua)."
+            }
+        ],
+        "areas": [
+            {
+                "flag": "whisperwood_bridge",
+                "mapId": 2,
+                "x": 42,
+                "y": 16,
+                "width": 3,
+                "height": 2,
+                "hideTilesets": [
+                    106
+                ],
+                "blocked": true
+            },
+            {
+                "flag": "millbrook_road",
+                "mapId": 1,
+                "x": 18,
+                "y": 27,
+                "width": 3,
+                "height": 1,
+                "cover": {
+                    "layer": "MASK_2",
+                    "tilesetId": 107,
+                    "srcTileX": 1,
+                    "srcTileY": 1
+                },
+                "blocked": true
+            },
+            {
+                "flag": "millbrook_road",
+                "mapId": 1,
+                "x": 18,
+                "y": 28,
+                "width": 3,
+                "height": 2,
+                "blocked": true
+            }
+        ]
+    },
+    "housing": {
+        "enabled": true,
+        "defaultAccess": "FRIENDS",
+        "furnitureKinds": [
+            "furn_bed",
+            "furn_table",
+            "furn_chair",
+            "furn_rug",
+            "furn_lamp",
+            "furn_plant",
+            "furn_bookshelf",
+            "furn_hearth_rug",
+            "furn_clock",
+            "furn_vase",
+            "furn_stove",
+            "furn_trophy"
+        ],
+        "tiers": [
+            {
+                "tier": 1,
+                "name": "Starter Cabin",
+                "templateMapId": 5,
+                "entryX": 5,
+                "entryY": 5,
+                "maxObjects": 20
+            },
+            {
+                "tier": 2,
+                "name": "Expanded Farmhouse",
+                "templateMapId": 6,
+                "entryX": 5,
+                "entryY": 7,
+                "maxObjects": 40
+            },
+            {
+                "tier": 3,
+                "name": "Grand Homestead",
+                "templateMapId": 7,
+                "entryX": 5,
+                "entryY": 9,
+                "maxObjects": 70
+            }
+        ]
+    }
+}

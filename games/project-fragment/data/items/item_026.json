@@ -1,0 +1,14 @@
+{
+    "id": 26,
+    "name": "Archive Index",
+    "description": "Customization Mod: +15% XP from kills when socketed.",
+    "type": "MATERIAL",
+    "iconId": 49,
+    "price": 420,
+    "stackable": true,
+    "maxStack": 20,
+    "gem": {
+        "xpPercent": 15
+    },
+    "schemaVersion": 1
+}

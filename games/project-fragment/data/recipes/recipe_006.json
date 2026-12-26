@@ -1,0 +1,24 @@
+{
+    "id": 6,
+    "name": "Bastion Circuit",
+    "stationType": "ANYWHERE",
+    "levelReq": 5,
+    "ingredients": [
+        {
+            "itemId": 2,
+            "amount": 6
+        },
+        {
+            "itemId": 4,
+            "amount": 3
+        },
+        {
+            "itemId": 5,
+            "amount": 1
+        }
+    ],
+    "outputItemId": 23,
+    "outputAmount": 1,
+    "xpReward": 90,
+    "schemaVersion": 1
+}

@@ -1,0 +1,35 @@
+{
+    "id": 11,
+    "name": "Rogue Signal",
+    "summary": "Hunt down Rogue Divers ambushing Hard or Haunted Gates and recover 2 Rogue Tags.",
+    "levelReq": 6,
+    "prerequisiteQuestIds": [
+        3
+    ],
+    "startText": "Signal Watcher Lyre flagged hostile Rogue Divers hijacking Hard and Haunted Portals. Open a Hard (fracture/rift) or Haunted Gate, defeat two Rogue Divers for their Rogue Tags, and report back.",
+    "inProgressText": "Defeat Rogue Divers inside Hard, Volatile, or Haunted Portals to collect 2 Rogue Tags, then return to Dispatcher Halle.",
+    "completionText": "Two Rogue Tags. You can also turn extra Rogue Tags in to Signal Watcher Lyre for Customization Mods. Keep Revive Shards handy — Hard sectors hit much harder.",
+    "objectives": [
+        {
+            "type": "COLLECT_ITEM",
+            "targetId": 79,
+            "requiredCount": 2,
+            "description": "Recover Rogue Tags from Rogue Divers"
+        }
+    ],
+    "reward": {
+        "xp": 280,
+        "currencyAmount": 360,
+        "items": [
+            {
+                "itemId": 88,
+                "amount": 2
+            },
+            {
+                "itemId": 22,
+                "amount": 1
+            }
+        ]
+    },
+    "schemaVersion": 1
+}

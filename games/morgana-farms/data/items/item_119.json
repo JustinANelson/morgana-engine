@@ -1,0 +1,12 @@
+{
+    "id": 119,
+    "name": "Potted Fern",
+    "description": "A Whisperwood fern in a clay pot. Place inside your house.",
+    "type": "CONSUMABLE",
+    "iconId": 119,
+    "price": 95,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 20,
+    "placesObject": "furn_plant"
+}

@@ -1,0 +1,19 @@
+{
+  "id": 4,
+  "name": "EMP Pulse",
+  "description": "Heavy damage to every machine within 4 tiles of you, and stuns them for 2.5 seconds.",
+  "iconId": 19,
+  "targetType": "AOE_SELF_CENTERED",
+  "costs": {
+    "en": 18
+  },
+  "cooldownTicks": 240,
+  "rangeTiles": 4,
+  "basePower": 180,
+  "scales": true,
+  "statusEffectType": "STUN",
+  "statusDurationTicks": 75,
+  "animationId": 3,
+  "schemaVersion": 1,
+  "aoeRadiusTiles": 4
+}

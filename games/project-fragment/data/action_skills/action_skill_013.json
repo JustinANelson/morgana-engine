@@ -1,0 +1,54 @@
+{
+    "id": 13,
+    "name": "Sunder",
+    "shortName": "Sunder",
+    "description": "An overhead blow that cracks armour: the target takes more damage for a while. Opens a Link.",
+    "iconId": 15,
+    "startupTicks": 7,
+    "activeTicks": 3,
+    "recoveryTicks": 10,
+    "costs": {
+        "stamina": 16
+    },
+    "cooldownTicks": 36,
+    "animationId": 14,
+    "effect": "shockwave",
+    "soundId": "combat_hit",
+    "armor": [
+        {
+            "fromTick": 1,
+            "toTick": 9,
+            "type": "SUPER_ARMOR"
+        }
+    ],
+    "moves": [
+        {
+            "fromTick": 4,
+            "toTick": 7,
+            "forwardPixels": 16
+        }
+    ],
+    "hitboxes": [
+        {
+            "fromTick": 7,
+            "toTick": 9,
+            "shape": "RECT",
+            "forwardPixels": 26,
+            "lengthPixels": 52,
+            "widthPixels": 36,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 290,
+                "reaction": "KNOCKDOWN",
+                "reactionTicks": 16,
+                "knockbackPixels": 36,
+                "knockbackRadial": true,
+                "hitStopTicks": 4,
+                "statusEffectType": "STAT_DEBUFF",
+                "statusMagnitude": 30,
+                "statusDurationTicks": 120
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

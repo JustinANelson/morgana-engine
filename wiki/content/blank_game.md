@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: "Blank Game and the Seeded World"
-description: "The games/blank scaffold, which is also what an empty server data directory is seeded with (the repository also ships the reference roguelike)."
+description: "The games/blank scaffold, which is also what an empty server data directory is seeded with (the repository also ships three showcase demo games)."
 tags: [content, seed, scaffold]
 code: ["server-persistence/src/main/kotlin/com/morgana/persistence/GameScaffolder.kt", "games/blank/game.json", "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt", "server-app/build.gradle.kts"]
 symbols: ["GameScaffolder", "scaffold", "seedIfEmpty", "DEFAULT_NAME", "seedWorld", "newGame"]

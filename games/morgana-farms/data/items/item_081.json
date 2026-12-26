@@ -1,0 +1,11 @@
+{
+    "id": 81,
+    "name": "Hay",
+    "description": "Winter feed. Put it in a coop or barn; each animal eats one a day when there is no grass.",
+    "type": "MATERIAL",
+    "iconId": 81,
+    "price": 15,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

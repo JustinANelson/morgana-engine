@@ -1,0 +1,77 @@
+{
+    "id": 2,
+    "name": "Breaker",
+    "description": "Greatsword: slow swings that no hit interrupts, Sunder to crack armour, Brace to block and counter.",
+    "spriteIds": [
+        111,
+        2,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119
+    ],
+    "baseAttributes": {
+        "str": 16,
+        "agi": 8,
+        "int": 6,
+        "vit": 14
+    },
+    "statPointsPerLevel": 0,
+    "autoStatGrowthPerLevel": {
+        "str": 3,
+        "agi": 1,
+        "int": 1,
+        "vit": 3
+    },
+    "startMapId": 14,
+    "startX": 3,
+    "startY": 7,
+    "startingItems": [
+        {
+            "itemId": 35,
+            "amount": 1
+        },
+        {
+            "itemId": 60,
+            "amount": 1
+        },
+        {
+            "itemId": 65,
+            "amount": 1
+        },
+        {
+            "itemId": 10,
+            "amount": 1
+        },
+        {
+            "itemId": 13,
+            "amount": 1
+        },
+        {
+            "itemId": 81,
+            "amount": 2
+        },
+        {
+            "itemId": 82,
+            "amount": 1
+        },
+        {
+            "itemId": 83,
+            "amount": 2
+        },
+        {
+            "itemId": 88,
+            "amount": 2
+        }
+    ],
+    "autoEquipStartingItems": true,
+    "startingSpellIds": [
+        4
+    ],
+    "abilityTerminology": "SKILLS",
+    "schemaVersion": 1
+}

@@ -1,0 +1,11 @@
+{
+    "id": 24,
+    "name": "Tomato Seeds",
+    "description": "[Summer] Sow on tilled soil in Summer. Ripe in about 10 days, sooner if watered. Keeps producing every 4 days after the first harvest.",
+    "type": "MATERIAL",
+    "iconId": 24,
+    "price": 55,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

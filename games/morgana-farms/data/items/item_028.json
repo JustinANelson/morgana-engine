@@ -1,0 +1,11 @@
+{
+    "id": 28,
+    "name": "Pumpkin Seeds",
+    "description": "[Fall] Sow on tilled soil in Fall. Ripe in about 13 days, sooner if watered.",
+    "type": "MATERIAL",
+    "iconId": 28,
+    "price": 105,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

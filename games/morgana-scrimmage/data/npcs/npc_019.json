@@ -1,0 +1,21 @@
+{
+  "id": 19,
+  "name": "Extraction Beacon",
+  "title": "Return to Hub",
+  "spriteId": 12,
+  "behavior": "FRIENDLY_ROAM",
+  "level": 1,
+  "moveSpeedTicks": 0,
+  "vitals": {
+    "hp": 100
+  },
+  "aura": {
+    "style": "glyph_rings",
+    "colorHex": "#38BDF8",
+    "radiusPixels": 34,
+    "rings": 2,
+    "glyphsPerRing": 8,
+    "turnMillis": 5000
+  },
+  "schemaVersion": 1
+}

@@ -1,0 +1,20 @@
+{
+    "id": 67,
+    "name": "Ember Charm",
+    "description": "Warm core talisman. Teaches Ember Pulse (25 uses).",
+    "type": "AMULET",
+    "equipSlot": "ACCESSORY",
+    "iconId": 29,
+    "price": 160,
+    "levelReq": 1,
+    "armorDefense": 2,
+    "attributeBonuses": {
+        "str": 2,
+        "int": 2
+    },
+    "grantedActionSkillIds": [
+        37
+    ],
+    "skillLearnUses": 25,
+    "schemaVersion": 1
+}

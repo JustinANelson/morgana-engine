@@ -1,0 +1,11 @@
+{
+    "id": 30,
+    "name": "Yam Seeds",
+    "description": "[Fall] Sow on tilled soil in Fall. Ripe in about 10 days, sooner if watered.",
+    "type": "MATERIAL",
+    "iconId": 30,
+    "price": 65,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

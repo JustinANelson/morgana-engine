@@ -1,0 +1,317 @@
+{
+  "schemaVersion": 1,
+  "id": 2,
+  "name": "Sector 1: Breached Hangar",
+  "revision": 1,
+  "width": 5,
+  "height": 5,
+  "tileSize": 32,
+  "moral": "INSTANCED_DUNGEON",
+  "bgmTrackId": "battle",
+  "ambientTrackId": "ambient_scifi_hum",
+  "weather": "NONE",
+  "weatherIntensity": 0.0,
+  "ambientLightHex": "#9fb8d4",
+  "isIndoors": true,
+  "instanced": true,
+  "instanceOwner": "PARTY",
+  "neighbors": {
+    "northMapId": 0,
+    "southMapId": 0,
+    "eastMapId": 0,
+    "westMapId": 0
+  },
+  "tiles": {
+    "palette": [
+      {
+        "tilesetId": 1,
+        "srcTileX": 0,
+        "srcTileY": 0
+      }
+    ],
+    "layers": {
+      "GROUND": [
+        "1,1,1,1,1",
+        "1,1,1,1,1",
+        "1,1,1,1,1",
+        "1,1,1,1,1",
+        "1,1,1,1,1"
+      ]
+    }
+  },
+  "npcSpawns": [],
+  "eventIds": [],
+  "worldX": null,
+  "worldY": null,
+  "generator": {
+    "width": 46,
+    "height": 36,
+    "algorithm": "BSP_DUNGEON",
+    "corridorWidth": 3,
+    "caveFillPercent": 45,
+    "roomsMin": 6,
+    "roomsMax": 9,
+    "roomSizeMin": 6,
+    "roomSizeMax": 10,
+    "floorTile": {
+      "tilesetId": 1,
+      "srcTileX": 0,
+      "srcTileY": 0,
+      "autotileMode": "NONE",
+      "animationFrames": 1,
+      "animationSpeedMs": 250,
+      "roofGroupId": 0,
+      "animationFrameStep": 1
+    },
+    "wallTile": {
+      "tilesetId": 1,
+      "srcTileX": 3,
+      "srcTileY": 0,
+      "autotileMode": "NONE",
+      "animationFrames": 1,
+      "animationSpeedMs": 250,
+      "roofGroupId": 0,
+      "animationFrameStep": 1
+    },
+    "wallFaceTile": {
+      "tilesetId": 1,
+      "srcTileX": 4,
+      "srcTileY": 0,
+      "autotileMode": "NONE",
+      "animationFrames": 1,
+      "animationSpeedMs": 250,
+      "roofGroupId": 0,
+      "animationFrameStep": 1
+    },
+    "floorVariants": [
+      {
+        "tile": {
+          "tilesetId": 1,
+          "srcTileX": 0,
+          "srcTileY": 0,
+          "autotileMode": "NONE",
+          "animationFrames": 1,
+          "animationSpeedMs": 250,
+          "roofGroupId": 0,
+          "animationFrameStep": 1
+        },
+        "weight": 70
+      },
+      {
+        "tile": {
+          "tilesetId": 1,
+          "srcTileX": 1,
+          "srcTileY": 0,
+          "autotileMode": "NONE",
+          "animationFrames": 1,
+          "animationSpeedMs": 250,
+          "roofGroupId": 0,
+          "animationFrameStep": 1
+        },
+        "weight": 20
+      },
+      {
+        "tile": {
+          "tilesetId": 1,
+          "srcTileX": 0,
+          "srcTileY": 2,
+          "autotileMode": "NONE",
+          "animationFrames": 1,
+          "animationSpeedMs": 250,
+          "roofGroupId": 0,
+          "animationFrameStep": 1
+        },
+        "weight": 10
+      }
+    ],
+    "decorations": [
+      {
+        "tile": {
+          "tilesetId": 1,
+          "srcTileX": 2,
+          "srcTileY": 0,
+          "autotileMode": "NONE",
+          "animationFrames": 1,
+          "animationSpeedMs": 250,
+          "roofGroupId": 0,
+          "animationFrameStep": 1
+        },
+        "weight": 35
+      },
+      {
+        "tile": {
+          "tilesetId": 1,
+          "srcTileX": 7,
+          "srcTileY": 0,
+          "autotileMode": "NONE",
+          "animationFrames": 1,
+          "animationSpeedMs": 250,
+          "roofGroupId": 0,
+          "animationFrameStep": 1
+        },
+        "weight": 25
+      }
+    ],
+    "decorationChanceBp": 320,
+    "stairsTile": {
+      "tilesetId": 1,
+      "srcTileX": 5,
+      "srcTileY": 0,
+      "autotileMode": "NONE",
+      "animationFrames": 1,
+      "animationSpeedMs": 250,
+      "roofGroupId": 0,
+      "animationFrameStep": 1
+    },
+    "monsters": [
+      {
+        "npcId": 10,
+        "weight": 35
+      },
+      {
+        "npcId": 11,
+        "weight": 25
+      },
+      {
+        "npcId": 12,
+        "weight": 20
+      },
+      {
+        "npcId": 13,
+        "weight": 20
+      },
+      {
+        "npcId": 18,
+        "weight": 15
+      }
+    ],
+    "monstersPerRoomMin": 2,
+    "monstersPerRoomMax": 4,
+    "loot": [
+      {
+        "itemId": 1,
+        "minAmount": 14,
+        "maxAmount": 32,
+        "weight": 40
+      },
+      {
+        "itemId": 3,
+        "minAmount": 1,
+        "maxAmount": 2,
+        "weight": 20
+      },
+      {
+        "itemId": 4,
+        "minAmount": 1,
+        "maxAmount": 2,
+        "weight": 15
+      },
+      {
+        "itemId": 2,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "weight": 15
+      },
+      {
+        "itemId": 8,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "weight": 3
+      },
+      {
+        "itemId": 9,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "weight": 3
+      },
+      {
+        "itemId": 10,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "weight": 3
+      },
+      {
+        "itemId": 11,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "weight": 1
+      },
+      {
+        "itemId": 12,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "weight": 1
+      },
+      {
+        "itemId": 13,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "weight": 1
+      },
+      {
+        "itemId": 14,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "weight": 1
+      }
+    ],
+    "lootMin": 6,
+    "lootMax": 10,
+    "itemLevel": 2,
+    "features": [
+      {
+        "npcId": 7,
+        "weight": 50
+      },
+      {
+        "npcId": 8,
+        "weight": 50
+      }
+    ],
+    "featuresMin": 1,
+    "featuresMax": 2,
+    "bossNpcId": 14,
+    "nextMapId": 3,
+    "exitMapId": 1,
+    "exitX": 17,
+    "exitY": 6,
+    "fixedSeed": 0
+  },
+  "scaling": {
+    "hpPercentPerMember": 45,
+    "attackPercentPerMember": 12,
+    "xpPercentPerMember": 20,
+    "maxMembers": 4,
+    "levelFollowsMembers": true,
+    "percentPerLevel": 8,
+    "maxLevelShift": 10,
+    "tiers": [
+      {
+        "name": "Normal",
+        "hpPercent": 100,
+        "attackPercent": 100,
+        "xpPercent": 100,
+        "dropRatePercent": 100,
+        "minLevel": 1
+      },
+      {
+        "name": "Hard",
+        "hpPercent": 150,
+        "attackPercent": 125,
+        "xpPercent": 150,
+        "dropRatePercent": 150,
+        "minLevel": 2
+      },
+      {
+        "name": "Nightmare",
+        "hpPercent": 220,
+        "attackPercent": 160,
+        "xpPercent": 200,
+        "dropRatePercent": 220,
+        "minLevel": 4
+      }
+    ],
+    "tierVariable": "dungeon_tier",
+    "percentPerDepth": 20
+  }
+}

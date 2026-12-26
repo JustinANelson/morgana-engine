@@ -1,0 +1,27 @@
+{
+    "id": 41,
+    "name": "Hew",
+    "shortName": "Hew",
+    "description": "A short, heavy chop. Press again to chain.",
+    "iconId": 3,
+    "startupTicks": 4,
+    "activeTicks": 3,
+    "recoveryTicks": 8,
+    "cancelFromTick": 7,
+    "soundId": "combat_swing",
+    "hitboxes": [
+        {
+            "fromTick": 4,
+            "toTick": 6,
+            "shape": "ARC",
+            "radiusPixels": 56,
+            "arcDegrees": 140,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 80,
+                "hitStopTicks": 2
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

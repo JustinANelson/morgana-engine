@@ -1,0 +1,32 @@
+{
+    "id": 53,
+    "name": "Phase Mantle",
+    "description": "Shimmering cloak that bends light around the wearer.",
+    "type": "ARMOR",
+    "equipSlot": "ARMOR",
+    "iconId": 22,
+    "price": 480,
+    "levelReq": 1,
+    "armorDefense": 18,
+    "classReqIds": [
+        1,
+        3
+    ],
+    "attributeBonuses": {
+        "int": 5,
+        "agi": 3
+    },
+    "vitalMaxBonuses": {
+        "mp": 50
+    },
+    "schemaVersion": 1,
+    "nextTierItemId": 54,
+    "upgradeCost": {
+        "materials": {
+            "5": 4,
+            "6": 2,
+            "7": 1
+        },
+        "gold": 1000
+    }
+}

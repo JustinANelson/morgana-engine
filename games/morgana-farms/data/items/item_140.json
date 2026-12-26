@@ -1,0 +1,11 @@
+{
+    "id": 140,
+    "name": "Quartz Crystal",
+    "description": "Clear mineral crystal humming softly in the dark.",
+    "type": "MATERIAL",
+    "iconId": 140,
+    "price": 110,
+    "stackable": true,
+    "maxStack": 999,
+    "schemaVersion": 2
+}

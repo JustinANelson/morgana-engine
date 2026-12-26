@@ -1,0 +1,51 @@
+{
+    "id": 2,
+    "name": "Greatsword",
+    "description": "Heavy Swing combo, Sunder, Shoulder Charge and Brace (counter with Counter Cleave).",
+    "slot": "MAIN",
+    "classIds": [
+        2
+    ],
+    "inputBufferTicks": 6,
+    "skillIds": [
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+    ],
+    "entries": [
+        {
+            "input": "LMB",
+            "skillId": 11
+        },
+        {
+            "input": "RMB",
+            "skillId": 13
+        },
+        {
+            "input": "Q",
+            "skillId": 15
+        },
+        {
+            "input": "SPACE",
+            "skillId": 14
+        }
+    ],
+    "edges": [
+        {
+            "fromSkillId": 11,
+            "input": "LMB",
+            "toSkillId": 12,
+            "windowTicks": 14
+        },
+        {
+            "fromSkillId": 15,
+            "input": "LMB",
+            "toSkillId": 16,
+            "windowTicks": 16
+        }
+    ],
+    "schemaVersion": 2
+}

@@ -1,0 +1,48 @@
+{
+    "id": 45,
+    "name": "Rockfall Leap",
+    "shortName": "Leap",
+    "description": "Jump at a foe and land axe-first; everything under you is knocked flat. Opens a Link.",
+    "iconId": 39,
+    "startupTicks": 6,
+    "activeTicks": 3,
+    "recoveryTicks": 9,
+    "costs": {
+        "stamina": 14
+    },
+    "cooldownTicks": 30,
+    "animationId": 6,
+    "soundId": "combat_hit",
+    "armor": [
+        {
+            "fromTick": 1,
+            "toTick": 5,
+            "type": "INVULNERABLE"
+        }
+    ],
+    "moves": [
+        {
+            "fromTick": 1,
+            "toTick": 6,
+            "forwardPixels": 56
+        }
+    ],
+    "hitboxes": [
+        {
+            "fromTick": 6,
+            "toTick": 8,
+            "shape": "CIRCLE",
+            "radiusPixels": 54,
+            "hit": {
+                "damageKind": "MELEE",
+                "damagePercent": 215,
+                "reaction": "KNOCKDOWN",
+                "reactionTicks": 18,
+                "knockbackPixels": 16,
+                "knockbackRadial": true,
+                "hitStopTicks": 3
+            }
+        }
+    ],
+    "schemaVersion": 2
+}

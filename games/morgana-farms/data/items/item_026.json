@@ -1,0 +1,11 @@
+{
+    "id": 26,
+    "name": "Melon Seeds",
+    "description": "[Summer] Sow on tilled soil in Summer. Ripe in about 12 days, sooner if watered.",
+    "type": "MATERIAL",
+    "iconId": 26,
+    "price": 90,
+    "schemaVersion": 2,
+    "stackable": true,
+    "maxStack": 999
+}

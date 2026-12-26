@@ -1,0 +1,13 @@
+{
+  "id": 12,
+  "name": "Recon Visor",
+  "description": "Helmet for aim: Reflex raises critical chance, dodge and shot damage. Any class can wear it.",
+  "type": "HELMET",
+  "iconId": 12,
+  "price": 80,
+  "armorDefense": 3,
+  "attributeBonuses": {
+    "dex": 3
+  },
+  "schemaVersion": 1
+}

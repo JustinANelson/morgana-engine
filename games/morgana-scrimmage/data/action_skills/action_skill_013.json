@@ -1,0 +1,40 @@
+{
+  "id": 13,
+  "name": "Piercing Railshot",
+  "shortName": "Rail",
+  "description": "A heavy slug that goes through every machine in line. A critical hit with any shot arms Hyper Rail Lance.",
+  "iconId": 17,
+  "startupTicks": 2,
+  "activeTicks": 1,
+  "recoveryTicks": 6,
+  "cooldownTicks": 60,
+  "costs": {
+    "en": 6
+  },
+  "soundId": "plasma_1",
+  "effect": "bolt",
+  "hitboxes": [
+    {
+      "fromTick": 2,
+      "toTick": 2,
+      "shape": "CIRCLE",
+      "forwardPixels": 16,
+      "radiusPixels": 16,
+      "hit": {
+        "damageKind": "RANGED",
+        "damagePercent": 400,
+        "critBonusBp": 1200
+      },
+      "projectile": {
+        "spriteId": 3,
+        "speedPixelsPerTick": 28,
+        "rangePixels": 440,
+        "pierce": true,
+        "freeAngle": true,
+        "angleOffsetDegrees": 0
+      }
+    }
+  ],
+  "schemaVersion": 2,
+  "cancelFromTick": 3
+}
