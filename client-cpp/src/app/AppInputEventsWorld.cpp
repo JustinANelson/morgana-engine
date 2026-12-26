@@ -49,20 +49,8 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                         for (std::size_t ri = 0; ri < touchMenuRows.size(); ++ri) {
                             const auto& row = touchMenuRows[ri];
                             if (row.isHeader || !row.enabled || !drawer.rowRects[ri].contains(fx, fy)) continue;
-                            if (row.id == "bag") toggleInventory();
-                            else if (row.id == "skills") toggleSkills();
-                            else if (row.id == "quests") toggleQuests();
-                            else if (row.id == "char") toggleCharacter();
-                            else if (row.id == "hud") runHudButton(row.hudButtonIndex);
-                            else if (row.id == "chat") { chatOpen = true; chatDraft.clear(); }
-                            else if (row.id == "map") toggleWorldMap();
-                            else if (row.id == "social") toggleSocial();
-                            else if (row.id == "market") toggleMarket();
-                            else if (row.id == "zoom") { zoomSetting = core::WorldZoom::nextSetting(zoomSetting); savePersistedSettings(); }
-                            else if (row.id == "settings") toggleSettings();
-                            else if (row.id == "mute") toggleMute();
-                            else if (row.id == "unstuck") triggerUnstuck();
-                            else if (row.id == "logout") logout();
+                            if (row.id == "chat") { chatOpen = true; chatDraft.clear(); }
+                            else activateControllerMenuRow(row);
                             if (row.id != "zoom" && row.id != "mute") touchState.menuOpen = false;
                             consumedByTouchUi = true;
                             break;

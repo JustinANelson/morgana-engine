@@ -75,6 +75,7 @@ I verified that no entry is near a rounding tie, and that `(3*base + 1)/2` equal
 | `base` | Default base value for a new character when its class does not set one. |
 | `floor` | Minimum **effective** value (today every effective stat is floored at 1 after equipment and status modifiers). |
 | `cap` (optional) | Maximum effective value. Default: an engine hard cap of 1,000,000, which keeps all arithmetic in range. |
+| `description` | One or two sentences on what the attribute does, shown in the Character window when the player selects it. Optional. |
 | `allocatable` | The player may spend stat points on it (`AllocateStatPoint` adds 1 to the base value per request, as today). |
 
 **Effective value** of an attribute = `base + equipment bonuses + status modifiers`, then clamped to `floor` and `cap`.
@@ -226,7 +227,7 @@ while it is full). Pips draw at most 60.
 touch buttons; one with an `enableWhen` glows while it holds). A button whose `enableWhen` does not hold is drawn dimmed.
 
 **Sources**: `level`, `xp`, `points`, `name`, `map`, `position`, `ping`, `fps`, `combat`, `town`, `vital:<id>`,
-`attribute:<id>`, `var:<name>`, `switch:<name>`, `text:<name>`, `item:<item id>` (how many are carried), `clock:<part>` (the game clock, needs a `clock` section: `date` "Spring 3", `season`, `day` of the season, `year`, `time` "07:30", `hour`, `phase` Night/Dawn/Day/Dusk, `light` 0-1000, `night` 1 at night; text parts compare by number: `season` 1 for the first, `time` minutes since midnight). With `clock.dayNight` the C++ client lights outdoor maps from the clock instead of the player's Day/Night setting. `showWhen` and
+`attribute:<id>`, `var:<name>`, `switch:<name>`, `text:<name>`, `item:<item id>` (how many are carried), `spell:<spell id>` (1 when the character knows that spell, so one button list can serve every class), `clock:<part>` (the game clock, needs a `clock` section: `date` "Spring 3", `season`, `day` of the season, `year`, `time` "07:30", `hour`, `phase` Night/Dawn/Day/Dusk, `light` 0-1000, `night` 1 at night; text parts compare by number: `season` 1 for the first, `time` minutes since midnight). With `clock.dayNight` the C++ client lights outdoor maps from the clock instead of the player's Day/Night setting. `showWhen` and
 `enableWhen` are conditions: a source alone holds while it is above zero (or on, or non-empty text); a source compared
 with a whole number holds while the comparison does (`var:link>=100`, `vital:mp<10`, `level==5`; operators `>=`, `<=`,
 `==`, `!=`, `>`, `<`). `combat` is 1 on a map meant for fighting (any `moral` but
@@ -266,7 +267,7 @@ new game never inherits another game's commands, words or screens.
 | `combat`, `spells`, `hotbar`, `minimap`, `chat`, `party` | `true` | `false` removes that part: attack and skill buttons, the Skills window, quick slots, minimap, chat, the Social window |
 | `skin` | `classic` | Look of the panels: `classic`, `terminal`, `cozy`, or `tactical`. The character screen uses it too |
 | `camera`, `cameraYawDeg`, `cameraLock` | `flat`, `0`, `false` | Starting camera; locked, the player cannot tilt or turn it by any control |
-| `zoom` | `auto` | Starting zoom: `auto`, `fit`, `half`, `1x`, `2x`, `3x` |
+| `zoom` | `auto` | Starting zoom: `auto`, `fit`, `half`, `0.75x`, `1x`, `1.5x`, `2x`, `2.5x`, `3x` |
 | `fightOn`, `fightRangeTiles` | `wilds`, `8` | Where combat controls show: `wilds` (maps that are not a safe zone), `near_enemies` (also within the range of a monster), `everywhere`, `never`. It only shows or hides controls; the map's `moral` still sets the rules |
 | `chatOn`, `tapToWalkOn` | `everywhere`, `town` | `everywhere`, `town`, `wilds` or `never` |
 | `minimapSightTiles`, `minimapRevealVariable` | `0`, none | Away from town, hide what is farther than this (0 shows all) until the character variable holds the map's id |
@@ -278,7 +279,7 @@ new game never inherits another game's commands, words or screens.
 | `twinStickAim` | `false` | Enables right-stick gamepad aiming and auto-fire on right-stick deflection. The character faces its aim (stick, touch or mouse pointer) while it walks another way, so give it art for `sprites.directions: 8`. The HUD keeps the middle of the screen clear: tips under the status box, no empty quick slots, and a bar at the top for an NPC with an `encounter`, marked at its phases |
 | `cameraYawFollow`, `cameraYawFollowSpeed` | `none`, `1.8` | Automatic camera yaw following in tilted/steep views: `none`, `move`, `aim`, or `hybrid` (aim while firing, else move), at 0.2–10.0 rad/sec |
 | `buttonLabels` | client's words | `attack`, `target`, `talk`, `open`, `shop`, `loot`, `use`, `dash`, `ultimate`, `locked`, `menu` |
-| `menu` | everything | `hide` (entry ids), `labels` (entries, headings, `settings`, `logout`, `desktop`), `marketOn`. `mute`, `fullscreen` and `touch` keep their on/off words |
+| `menu` | everything | `hide` (entry ids, such as `market`, `map` or `crafting`; Crafting shows only in a game with a recipe that works `ANYWHERE`), `labels` (entries, headings, `settings`, `logout`, `desktop`), `marketOn`. `mute`, `fullscreen` and `touch` keep their on/off words |
 | `commandWheel` | none | A round button that opens up to 6 slash commands, with a key, a condition (`showWhen`) and a badge |
 | `desktop` | none | Browser client only: a computer desktop over the game with mail, news, a board, objectives and settings |
 

@@ -234,12 +234,12 @@ data class HudCondition(val source: HudSource, val operator: String, val value: 
  * `position`, `ping`, `fps`, `combat` (1 on a map for fighting: not a safe zone, or one with monsters), `town` (its
  * opposite). Named kinds: `vital:<id>` (current and maximum), `attribute:<id>`, `var:<name>` (a character
  * variable, set by events or Lua), `switch:<name>`, `text:<name>` (a character string variable), `item:<id>` (how many the
- * bag holds), `clock:<part>` (the game clock, [CLOCK_PARTS]; needs a `clock` section).
+ * bag holds), `spell:<id>` (1 when the character knows that spell), `clock:<part>` (the game clock, [CLOCK_PARTS]; needs a `clock` section).
  */
 data class HudSource(val kind: String, val name: String) {
     companion object {
         val PLAIN: List<String> = listOf("level", "xp", "points", "name", "map", "position", "ping", "fps", "combat", "town")
-        val NAMED: List<String> = listOf("vital", "attribute", "var", "switch", "text", "item", "clock")
+        val NAMED: List<String> = listOf("vital", "attribute", "var", "switch", "text", "item", "spell", "clock")
 
         /**
          * `clock:` parts: `date` ("Spring 3"), `season` (its name; as a number 1 for the first), `day` (of the season, from 1),
@@ -255,7 +255,7 @@ data class HudSource(val kind: String, val name: String) {
             return when {
                 kind in PLAIN && ':' !in text -> HudSource(kind, "")
                 kind in NAMED && name.isNotBlank() -> when {
-                    kind == "item" && name.toIntOrNull() == null -> null
+                    (kind == "item" || kind == "spell") && name.toIntOrNull() == null -> null
                     kind == "clock" && name !in CLOCK_PARTS -> null
                     else -> HudSource(kind, name)
                 }

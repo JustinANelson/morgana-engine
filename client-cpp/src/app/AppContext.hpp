@@ -533,7 +533,7 @@ struct AppContext : morgana::app::TwinStickHudState {
     int lastAudioRegionTileX = -999;
     int lastAudioRegionTileY = -999;
     /** The desktop button dock, by Menu entry. */
-    static constexpr const char* kDockEntries[7] = {"items", "status", "quests", "skills", "map", "social", "settings"};
+    static constexpr const char* kDockEntries[8] = {"items", "status", "quests", "skills", "crafting", "map", "social", "settings"};
     static constexpr const char* kQuickChatPresets[6] = {
         N_("Hello!"), N_("Thanks!"), N_("Follow me"), N_("Help!"), N_("Ready!"), N_("Wait a sec")
     };
@@ -789,7 +789,7 @@ struct AppContext : morgana::app::TwinStickHudState {
     void tickRenderPluginGate(TickFrame& tf); void tickRenderPluginRich(TickFrame& tf);
     void renderPluginCanvas(TickFrame& tf);
     bool handlePluginCanvasPointer(TickFrame& tf, int phase, float mx, float my);
-    void tickRenderBars(TickFrame& tf);
+    void tickRenderBars(TickFrame& tf); void tickRenderAbilities(TickFrame& tf); bool tapSkillRow(const TickFrame& tf, float mx, float my);
     void tickRenderTouchUi(TickFrame& tf);
     void tickRenderOverlays(TickFrame& tf);
     void tickRenderEditors(TickFrame& tf);

@@ -83,6 +83,8 @@ class HudDefinitionTest {
         assertNotNull(HudSource.parse("var:ammo"))
         assertNull(HudSource.parse("level:3"))
         assertNull(HudSource.parse("var:"))
+        assertNotNull(HudSource.parse("spell:4"))
+        assertNull(HudSource.parse("spell:mend"))
         assertNotNull(HudAction.parse("command:/boon take 2"))
         assertNotNull(HudAction.parse("hotbar:10"))
         assertNull(HudAction.parse("command:boon"))

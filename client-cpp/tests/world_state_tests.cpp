@@ -379,6 +379,11 @@ void testWorldStateAndGameplayPackets() {
 
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_skill_cooldown", "skillId": 8, "durationTicks": 60})"), 2000);
     assert(ws.skillCooldownUntilMs.at(8) == 5000);
+    ws.tickRateHz = 30; // cooldowns are counted in the game's own ticks
+    ws.apply(protocol::decodeServerJson(R"({"pkt": "s_skill_cooldown", "skillId": 8, "durationTicks": 60})"), 2000);
+    ws.apply(protocol::decodeServerJson(R"({"pkt": "s_spell_cooldown", "spellId": 9, "durationTicks": 90})"), 2000);
+    assert(ws.skillCooldownUntilMs.at(8) == 4000 && ws.spellCooldownUntilMs.at(9) == 5000);
+    ws.tickRateHz = 20;
 
     ws.apply(protocol::decodeServerJson(R"({
         "pkt": "s_map_snapshot",

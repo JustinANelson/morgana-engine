@@ -144,12 +144,12 @@ object OnboardingDefaults {
         val ghost = game.ghost?.takeIf { it.enabled }
         add(
             if (ghost != null) {
-                val auto = if (ghost.autoReleaseTicks > 0) " You are sent home on your own after about ${ghost.autoReleaseTicks / 20} seconds." else ""
+                val auto = if (ghost.autoReleaseTicks > 0) " You are sent home on your own after about ${ghost.autoReleaseTicks / game.tickRateHz} seconds." else ""
                 TipDefinition(
                     "death", TipTrigger.DEATH, "You died",
                     "You are a ghost now. You can walk, but you cannot fight, cast, use items or trade. A healer who can revive " +
                         "will bring you back where you stand, or type /release to return home with full health.$auto" +
-                        if (ghost.selfReviveAfterTicks > 0) " After ${ghost.selfReviveAfterTicks / 20} seconds you can also type /revive to get up where you fell." else ""
+                        if (ghost.selfReviveAfterTicks > 0) " After ${ghost.selfReviveAfterTicks / game.tickRateHz} seconds you can also type /revive to get up where you fell." else ""
                 )
             } else {
                 TipDefinition(

@@ -19,6 +19,10 @@ struct TwinStickHudState {
 
     float centreHudBottom = 0.0f; // below the boss bar and zone banner (0: neither is shown)
     float questCardBottom = 0.0f; // last frame's
+    // The attribute and the skill or ability whose explanation the Status and Skills windows show.
+    std::string selectedAttrId;
+    int selectedSkillRow = 0;
+
     float bossHpTrail = 0.0f;
     std::string bossTrailId;
 

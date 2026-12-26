@@ -238,6 +238,7 @@
       right: max(10px, env(safe-area-inset-right, 0px));
     }
     #top-bar.desktop-mode #quests-btn,
+    #top-bar.desktop-mode #craft-btn,
     #top-bar.desktop-mode #skills-btn,
     #top-bar.desktop-mode #chat-btn,
     #top-bar.desktop-mode #btn-bag,
@@ -1584,6 +1585,7 @@
       <button id="skills-btn" type="button" aria-label="Assign skill slots">Skills</button>
       <button id="char-btn" type="button" aria-label="Toggle character sheet">Status</button>
       <button id="quests-btn" type="button" aria-label="Toggle quest log">Quests</button>
+      <button id="craft-btn" type="button" aria-label="Toggle crafting">Crafting</button>
       <div class="menu-head" id="menu-head-world">World</div>
       <div id="game-menu"></div>
       <button id="social-btn" type="button" aria-label="Toggle social window">Party &amp; Social</button>
@@ -1717,6 +1719,7 @@
     const charBtn = document.getElementById('char-btn');
     const skillsBtn = document.getElementById('skills-btn');
     const questsBtn = document.getElementById('quests-btn');
+    const craftBtn = document.getElementById('craft-btn');
     const mapBtn = document.getElementById('map-btn');
     const socialBtn = document.getElementById('social-btn');
     const marketBtn = document.getElementById('market-btn');
@@ -2057,13 +2060,13 @@
     // knows no game: with nothing sent it shows plain words and none of the extras.
     let gameUi = {};
     const menuEntries = {
-      items: 'btn-bag', skills: 'skills-btn', status: 'char-btn', quests: 'quests-btn', social: 'social-btn',
+      items: 'btn-bag', skills: 'skills-btn', status: 'char-btn', quests: 'quests-btn', crafting: 'craft-btn', social: 'social-btn',
       market: 'market-btn', map: 'map-btn', chat: 'chat-btn', zoom: 'btn-zoom', mute: 'mute-btn', fullscreen: 'fs-btn',
       touch: 'touch-toggle', unstuck: 'unstuck-btn',
     };
     const menuWords = {
       heading_character: ['menu-head-char', 'Character'], heading_world: ['menu-head-world', 'World'], heading_system: ['menu-head-sys', 'System'],
-      items: ['btn-bag', 'Items'], skills: ['skills-btn', 'Skills'], status: ['char-btn', 'Status'], quests: ['quests-btn', 'Quests'],
+      items: ['btn-bag', 'Items'], skills: ['skills-btn', 'Skills'], status: ['char-btn', 'Status'], quests: ['quests-btn', 'Quests'], crafting: ['craft-btn', 'Crafting'],
       social: ['social-btn', 'Party & Social'], market: ['market-btn', 'Market'], map: ['map-btn', 'Map'], chat: ['chat-btn', 'Chat'],
       zoom: ['btn-zoom', 'Zoom'], unstuck: ['unstuck-btn', 'Unstuck'], desktop: ['desktop-btn-label', 'Desktop'],
       settings: ['opts-btn', 'Settings'], logout: ['logout-btn', 'Log Out'],
@@ -2228,6 +2231,8 @@
             btnPot2.style.display = 'none';
           }
         }
+        if (btnZoom && data.zoom) btnZoom.textContent = `${gameUi.menu?.zoom || 'Zoom'}: ${data.zoom}`;
+        charBtn.textContent = (gameUi.menu?.status || 'Status') + (data.points > 0 ? ` (+${data.points})` : '');
         wheelAllowed = !!data.wheel;
         if (btnCmd) {
           btnCmd.style.display = data.wheel ? 'flex' : 'none';
@@ -2303,6 +2308,10 @@
     });
     questsBtn.addEventListener('click', () => {
       wasmMod?._morgana_toggle_quests?.();
+      closeDrawer();
+    });
+    craftBtn.addEventListener('click', () => {
+      wasmMod?._morgana_toggle_crafting?.();
       closeDrawer();
     });
     mapBtn.addEventListener('click', () => {

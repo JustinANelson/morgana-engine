@@ -45,6 +45,11 @@ static void addItem(std::unordered_map<int, ItemSummary>& catalog, const nlohman
             if (v.is_number_integer()) item.vitalMaxBonuses[k] = v.get<int>();
         }
     }
+    if (j.contains("restore") && j["restore"].is_object()) {
+        for (const auto& [k, v] : j["restore"].items()) {
+            if (v.is_number_integer() && v.get<int>() > 0) item.restores.emplace_back(k, v.get<int>());
+        }
+    }
     item.unique = j.value("unique", false);
     item.boundOnPickup = j.value("boundOnPickup", false);
     if (j.contains("fixedAffixes") && j["fixedAffixes"].is_array()) {
@@ -90,6 +95,12 @@ static void addSpell(std::unordered_map<int, SpellSummary>& catalog, const nlohm
     spell.name = j.value("name", "");
     spell.iconId = j.value("iconId", 0);
     spell.mpCost = j.value("mpCost", 0);
+    spell.description = j.value("description", "");
+    if (j.contains("costs") && j["costs"].is_object()) {
+        for (const auto& [vital, amount] : j["costs"].items()) {
+            if (amount.is_number_integer() && amount.get<int>() > 0) spell.costs.emplace_back(vital, amount.get<int>());
+        }
+    }
     if (spell.id > 0) {
         catalog[spell.id] = std::move(spell);
     }
@@ -171,6 +182,7 @@ static void addActionSkill(std::unordered_map<int, ActionSkillSummary>& catalog,
     s.id = j.value("id", 0);
     s.name = j.value("name", "");
     s.shortName = j.value("shortName", "");
+    s.description = j.value("description", "");
     s.iconId = j.value("iconId", 0);
     s.levelReq = j.value("levelReq", 1);
     s.weaponProficiencyLevelReq = j.value("weaponProficiencyLevelReq", 0);
@@ -277,6 +289,10 @@ static void addFromWire(std::unordered_map<int, Summary>& catalog, const nlohman
     }
 }
 
+static void addClassName(std::unordered_map<int, std::string>& catalog, const nlohmann::json& j) {
+    if (const int id = j.value("id", 0); id > 0) catalog[id] = j.value("name", "");
+}
+
 ContentCatalog loadContentCatalog(const std::string& gameDir) {
     ContentCatalog out;
     addFromFiles<ItemSummary>(out.items, gameDir, "items", addItem);
@@ -289,6 +305,7 @@ ContentCatalog loadContentCatalog(const std::string& gameDir) {
     addFromFiles<ActionSkillSummary>(out.actionSkills, gameDir, "action_skills", addActionSkill);
     addFromFiles<WeaponSetSummary>(out.weaponSets, gameDir, "weapon_sets", addWeaponSet);
     addFromFiles<NpcSummary>(out.npcs, gameDir, "npcs", addNpc);
+    addFromFiles<std::string>(out.classNames, gameDir, "classes", addClassName);
 
     auto loadRawNormalized = [&](std::unordered_map<int, nlohmann::json>& dst, const char* folder) {
         const std::filesystem::path dir = std::filesystem::path(gameDir) / "data" / folder;
@@ -328,6 +345,7 @@ ContentCatalog parseContentCatalog(const nlohmann::json& catalog) {
     addFromWire<ActionSkillSummary>(out.actionSkills, catalog, "actionSkills", addActionSkill);
     addFromWire<WeaponSetSummary>(out.weaponSets, catalog, "weaponSets", addWeaponSet);
     addFromWire<NpcSummary>(out.npcs, catalog, "npcs", addNpc);
+    addFromWire<std::string>(out.classNames, catalog, "classes", addClassName);
 
     auto loadWireNormalized = [&](std::unordered_map<int, nlohmann::json>& dst, const char* key) {
         if (!catalog.contains(key) || !catalog[key].is_array()) return;

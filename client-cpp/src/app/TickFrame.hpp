@@ -228,6 +228,10 @@ struct TickFrame {
     float setH = 0.0f;
     SDL_FRect setRect{};
     SDL_FRect setCloseRect{};
+    ui::SettingsLayout setLayout{};
+    int craftPageSize = 5;
+    /** Where the abilities (known spells) of the Skills window start, from its top. */
+    float skAbilityY = 0.0f;
     float ctlW = 0.0f;
     float ctlH = 0.0f;
     SDL_FRect controlsRect{};
@@ -310,3 +314,10 @@ struct TickFrame {
     float dpiScaleY = 0.0f;
     DeferredHoverTip hoverTip{};
 };
+
+#include "app/AppItemText.hpp"
+
+namespace morgana::app {
+/** Presses the Settings button `item` (see ui::SettingsLayout). */
+void activateSetting(AppContext& ctx, int item);
+}

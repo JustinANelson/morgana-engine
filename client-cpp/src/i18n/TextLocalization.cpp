@@ -82,7 +82,7 @@ void localizeCatalog(world::ContentCatalog& c, Localizer& loc) {
     if (loc.language().empty()) return;
     for (auto& [id, v] : c.items) { content(v.name, loc); content(v.description, loc); }
     for (auto& [id, v] : c.shops) content(v.name, loc);
-    for (auto& [id, v] : c.spells) content(v.name, loc);
+    for (auto& [id, v] : c.spells) { content(v.name, loc); content(v.description, loc); }
     for (auto& [id, v] : c.quests) {
         content(v.name, loc);
         content(v.summary, loc);
@@ -91,7 +91,8 @@ void localizeCatalog(world::ContentCatalog& c, Localizer& loc) {
     for (auto& [id, v] : c.recipes) content(v.name, loc);
     for (auto& [id, v] : c.resources) content(v.name, loc);
     for (auto& [id, v] : c.animations) content(v.name, loc);
-    for (auto& [id, v] : c.actionSkills) { content(v.name, loc); content(v.shortName, loc); }
+    for (auto& [id, v] : c.actionSkills) { content(v.name, loc); content(v.shortName, loc); content(v.description, loc); }
+    for (auto& [id, v] : c.classNames) content(v, loc);
     for (auto& [id, v] : c.weaponSets) content(v.name, loc);
     for (auto& [id, v] : c.npcs) { content(v.name, loc); content(v.title, loc); }
 }
@@ -109,7 +110,8 @@ void localizeAppearance(protocol::CharacterAppearanceCatalog& a, Localizer& loc)
 void localizeGameMetadata(world::GameMetadata& g, Localizer& loc) {
     if (loc.language().empty()) return;
     content(g.name, loc);
-    for (auto& a : g.attributes) { content(a.name, loc); content(a.shortName, loc); }
+    for (auto& a : g.attributes) { content(a.name, loc); content(a.shortName, loc); content(a.description, loc); }
+    for (auto& r : g.rarities) content(r.name, loc);
     for (auto& v : g.vitals) { content(v.name, loc); content(v.shortName, loc); }
     for (auto& s : g.equipmentSlots) content(s.label, loc);
     for (auto& p : g.equipmentPassives) {

@@ -131,7 +131,9 @@ void testClientSettingsRoundTrip() {
     // Clamping, omitted login fields, and malformed JSON fallback
     const auto clamped = core::parseClientSettings(R"({"bgmVolume": 2.5, "sfxVolume": -1.0, "uiScale": 3.0, "games": {"g": {"zoom": 99, "cameraTilt": 7, "autoPotionThresholdPercent": 80}}})");
     assert(clamped.bgmVolume == 1.0f && clamped.sfxVolume == 0.0f && clamped.uiScale == 1.5f);
-    assert(clamped.games.at("g").zoom == 3 && clamped.games.at("g").cameraTilt == 2 && clamped.games.at("g").autoPotionThresholdPercent == 50);
+    // 99 is no zoom step, so the game goes back to Auto; the steps between the whole ones are kept.
+    assert(core::parseClientSettings(R"({"games": {"g": {"zoom": 150}}})").games.at("g").zoom == 150);
+    assert(clamped.games.at("g").zoom == 0 && clamped.games.at("g").cameraTilt == 2 && clamped.games.at("g").autoPotionThresholdPercent == 50);
     assert(clamped.lastServer.empty() && clamped.lastUseTls == false && clamped.lastUsername.empty());
 
     const auto fallback = core::parseClientSettings("{not valid json");

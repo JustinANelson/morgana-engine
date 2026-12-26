@@ -150,6 +150,8 @@ void AppContext::tickRenderBars(TickFrame& tf) {
                 }
             }
 
+            if (skillsOpen) tickRenderAbilities(tf);
+
             // Text Input Prompt Modal (s_text_input)
             if (worldState.activeTextInput.has_value()) {
                 const auto& ti = *worldState.activeTextInput;

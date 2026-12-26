@@ -99,6 +99,11 @@ EMSCRIPTEN_KEEPALIVE void morgana_toggle_quests() {
     gApp->toggleQuests();
 }
 
+EMSCRIPTEN_KEEPALIVE void morgana_toggle_crafting() {
+    if (!gApp) return;
+    gApp->toggleCrafting();
+}
+
 EMSCRIPTEN_KEEPALIVE int morgana_toggle_mute() {
     if (!gApp) return 0;
     return gApp->toggleMute() ? 1 : 0;
@@ -152,6 +157,7 @@ EMSCRIPTEN_KEEPALIVE void morgana_send_chat(const char* text) {
 EMSCRIPTEN_KEEPALIVE void morgana_cycle_zoom() {
     if (!gApp) return;
     gApp->zoomSetting = core::WorldZoom::nextSetting(gApp->zoomSetting);
+    gApp->savePersistedSettings();
 }
 
 EMSCRIPTEN_KEEPALIVE void morgana_toggle_night() {

@@ -5,6 +5,7 @@
 void AppContext::toggleCrafting() {
     if (screen != ClientScreen::IN_WORLD) return;
     if (worldState.activeCraftingStation.empty()) {
+        if (!menuEntryShown("crafting")) return;
         worldState.activeCraftingStation = "ANYWHERE";
         craftScrollOffset = 0;
     } else {
@@ -140,6 +141,10 @@ std::vector<ui::TouchMenuRow> AppContext::buildMenuRows(bool controller) const {
     entry("skills", "skills", tr("Skills"));
     entry("quests", "quests", tr("Quests"));
     entry("char", "status", tr("Status"));
+    if (worldState.unspentStatPoints > 0 && rows.back().id == "char") {
+        rows.back().label += " (+" + std::to_string(worldState.unspentStatPoints) + ")";
+    }
+    entry("craft", "crafting", tr("Crafting"));
     if (!game.hud.empty()) {
         const auto hudSt = customHudState();
         for (int bi : ui::menuButtons(game.hud, hudSt)) {
@@ -158,6 +163,7 @@ std::vector<ui::TouchMenuRow> AppContext::buildMenuRows(bool controller) const {
     entry("market", "market", tr("Market"));
     rows.push_back({"hdr_sys", game.ui.menuLabel("heading_system", tr("System")), false, true, false, -1});
     entry("zoom", "zoom", tr("Zoom"));
+    if (rows.back().id == "zoom") rows.back().label += ": " + core::WorldZoom::label(zoomSetting);
     if (controller) {
         const std::string glyphName = gamepadMapping.glyphOverride == 1 ? tr("Xbox")
             : gamepadMapping.glyphOverride == 2 ? "PS"
@@ -190,6 +196,7 @@ void AppContext::activateControllerMenuRow(const ui::TouchMenuRow& row) {
     else if (row.id == "skills") toggleSkills();
     else if (row.id == "quests") toggleQuests();
     else if (row.id == "char") toggleCharacter();
+    else if (row.id == "craft") toggleCrafting();
     else if (row.id == "hud") runHudButton(row.hudButtonIndex);
     else if (row.id == "cmds") { quickChatOpen = true; quickChatTab = 0; quickChatIdx = 0; }
     else if (row.id == "chat") { quickChatOpen = true; quickChatTab = 1; quickChatIdx = 0; }

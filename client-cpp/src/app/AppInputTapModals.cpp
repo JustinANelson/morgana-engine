@@ -50,87 +50,20 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                     settingsOpen = false;
                     return true;
                 }
-                const SDL_FRect bgmMinus{setRect.x + 170.0f, setRect.y + 52.0f, 28.0f, 24.0f};
-                const SDL_FRect bgmPlus{setRect.x + 280.0f, setRect.y + 52.0f, 28.0f, 24.0f};
-                const SDL_FRect sfxMinus{setRect.x + 170.0f, setRect.y + 88.0f, 28.0f, 24.0f};
-                const SDL_FRect sfxPlus{setRect.x + 280.0f, setRect.y + 88.0f, 28.0f, 24.0f};
-                const SDL_FRect muteBtnR{setRect.x + 16.0f, setRect.y + 124.0f, 146.0f, 28.0f};
-                const SDL_FRect mmBtnR{setRect.x + 176.0f, setRect.y + 124.0f, 146.0f, 28.0f};
-                const SDL_FRect nightBtnR{setRect.x + 16.0f, setRect.y + 158.0f, 146.0f, 28.0f};
-                const SDL_FRect zoomBtnR{setRect.x + 176.0f, setRect.y + 158.0f, 146.0f, 28.0f};
-                const SDL_FRect chatFadeBtnR{setRect.x + 16.0f, setRect.y + 192.0f, 146.0f, 28.0f};
-                const SDL_FRect autoLootBtnR{setRect.x + 176.0f, setRect.y + 192.0f, 146.0f, 28.0f};
-                const SDL_FRect shakeBtnR{setRect.x + 16.0f, setRect.y + 226.0f, 146.0f, 28.0f};
-                const SDL_FRect rumbleBtnR{setRect.x + 176.0f, setRect.y + 226.0f, 146.0f, 28.0f};
-                const SDL_FRect safeBtnR{setRect.x + 16.0f, setRect.y + 260.0f, 146.0f, 28.0f};
-                const SDL_FRect appBtnR{setRect.x + 176.0f, setRect.y + 260.0f, 146.0f, 28.0f};
-                const SDL_FRect autoPotBtnR{setRect.x + 16.0f, setRect.y + 298.0f, 146.0f, 28.0f};
-                const SDL_FRect cbBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 28.0f};
-                const SDL_FRect camBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 146.0f, 28.0f};
-                const SDL_FRect crtBtnR{setRect.x + 176.0f, setRect.y + 336.0f, 146.0f, 28.0f};
-                const SDL_FRect redMotionBtnR{setRect.x + 16.0f, setRect.y + 374.0f, 146.0f, 28.0f};
-                const SDL_FRect hcBtnR{setRect.x + 176.0f, setRect.y + 374.0f, 146.0f, 28.0f};
-                const SDL_FRect captionsBtnR{setRect.x + 16.0f, setRect.y + 412.0f, 146.0f, 28.0f};
-                const SDL_FRect controlsBtnR{setRect.x + 176.0f, setRect.y + 412.0f, 146.0f, 28.0f};
-                const SDL_FRect languageBtnR{setRect.x + 16.0f, setRect.y + 450.0f, 306.0f, 28.0f};
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 488.0f, 306.0f, 30.0f};
-                if (pointInRect(mx, my, languageBtnR)) { cycleLanguage(); return true; }
-                if (pointInRect(mx, my, camBtnR)) {
-                    cycleCameraTilt();
-                    return true;
-                }
-                if (pointInRect(mx, my, crtBtnR)) { crtOverlay = !crtOverlay; savePersistedSettings(); return true; }
-                if (pointInRect(mx, my, redMotionBtnR)) {
-                    reducedMotion = !reducedMotion;
-                    if (reducedMotion) {
-                        shakeIntensity = 0.0f;
-                        hitStopRemainingSec = 0.0f;
-                        screenFlashAlpha = 0.0f;
-                        glitchBurstStartMs = 0;
-                    }
+                const auto& lay = tf.setLayout;
+                auto hit = [&](const ui::SettingsRect& r) { return pointInRect(mx, my, SDL_FRect{r.x, r.y, r.w, r.h}); };
+                for (int v = 0; v < 2 && audioEngine; ++v) {
+                    const auto n = static_cast<std::size_t>(v);
+                    const float step = hit(lay.minus[n]) ? -0.1f : (hit(lay.plus[n]) ? 0.1f : 0.0f);
+                    if (step == 0.0f) continue;
+                    if (v == 0) audioEngine->setBgmVolume(audioEngine->bgmVolume() + step);
+                    else audioEngine->setSfxVolume(audioEngine->sfxVolume() + step);
                     savePersistedSettings();
                     return true;
                 }
-                if (pointInRect(mx, my, hcBtnR)) {
-                    highContrast = !highContrast;
-                    render::ui::setHighContrast(highContrast);
-                    savePersistedSettings();
-                    return true;
+                for (int i = ui::SettingsLayout::kFirstButton; i < ui::SettingsLayout::kItems; ++i) {
+                    if (hit(lay.items[static_cast<std::size_t>(i)])) { app::activateSetting(*this, i); return true; }
                 }
-                if (pointInRect(mx, my, captionsBtnR)) {
-                    soundCaptions = !soundCaptions;
-                    if (!soundCaptions) activeCaptions.clear();
-                    savePersistedSettings();
-                    return true;
-                }
-                if (pointInRect(mx, my, controlsBtnR)) {
-                    controlsOpen = true;
-                    settingsOpen = false;
-                    listeningAction.reset();
-                    focusedControlRow = 0;
-                    return true;
-                }
-                if (audioEngine && pointInRect(mx, my, bgmMinus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() - 0.1f); savePersistedSettings(); return true; }
-                if (audioEngine && pointInRect(mx, my, bgmPlus)) { audioEngine->setBgmVolume(audioEngine->bgmVolume() + 0.1f); savePersistedSettings(); return true; }
-                if (audioEngine && pointInRect(mx, my, sfxMinus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() - 0.1f); savePersistedSettings(); return true; }
-                if (audioEngine && pointInRect(mx, my, sfxPlus)) { audioEngine->setSfxVolume(audioEngine->sfxVolume() + 0.1f); savePersistedSettings(); return true; }
-                if (pointInRect(mx, my, muteBtnR)) { toggleMute(); return true; }
-                if (pointInRect(mx, my, mmBtnR)) { minimapVisible = !minimapVisible; savePersistedSettings(); return true; }
-                if (pointInRect(mx, my, nightBtnR)) { nightMode = !nightMode; daylight = nightMode ? 0.35f : 1.0f; return true; }
-                if (pointInRect(mx, my, zoomBtnR)) { zoomSetting = core::WorldZoom::nextSetting(zoomSetting); savePersistedSettings(); return true; }
-                if (pointInRect(mx, my, chatFadeBtnR)) { ephemeralChat = !ephemeralChat; savePersistedSettings(); return true; }
-                if (pointInRect(mx, my, autoLootBtnR)) { autoLootEnabled = !autoLootEnabled; savePersistedSettings(); return true; }
-                if (pointInRect(mx, my, shakeBtnR)) { screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; savePersistedSettings(); return true; }
-                if (pointInRect(mx, my, rumbleBtnR)) { rumbleEnabled = !rumbleEnabled; savePersistedSettings(); return true; }
-                if (pointInRect(mx, my, safeBtnR)) { tvSafeArea = !tvSafeArea; savePersistedSettings(); return true; }
-                if (pointInRect(mx, my, autoPotBtnR)) {
-                    autoPotionThresholdPercent = (autoPotionThresholdPercent == 0) ? 35 : (autoPotionThresholdPercent == 35 ? 50 : 0);
-                    savePersistedSettings();
-                    return true;
-                }
-                if (pointInRect(mx, my, cbBtnR)) { colorblindPalette = !colorblindPalette; savePersistedSettings(); return true; }
-                if (appearanceCatalog.has_value() && pointInRect(mx, my, appBtnR)) { toggleAppearance(); return true; }
-                if (pointInRect(mx, my, logoutBtnR)) { logout(); return true; }
             }
             if (controlsOpen) {
                 if (pointInRect(mx, my, controlsCloseRect) || !pointInRect(mx, my, controlsRect)) {
@@ -277,7 +210,7 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                 }
                 const auto recipes = filteredRecipes();
                 const int total = static_cast<int>(recipes.size());
-                const int pageSize = 5;
+                const int pageSize = tf.craftPageSize;
                 if (pointInRect(mx, my, craftPrevRect) && craftScrollOffset > 0) {
                     craftScrollOffset = std::max(0, craftScrollOffset - pageSize);
                     return true;
@@ -305,6 +238,13 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                     toggleCharacter();
                     return true;
                 }
+                for (int i = 0; i < std::min(6, static_cast<int>(game.attributes.size())); ++i) {
+                    const SDL_FRect nameR{charRect.x + 8.0f, charRect.y + 42.0f + static_cast<float>(i) * 24.0f, 112.0f, 24.0f};
+                    if (!pointInRect(mx, my, nameR)) continue;
+                    selectedAttrId = game.attributes[static_cast<std::size_t>(i)].id;
+                    selectedEquipSlot.clear();
+                    return true;
+                }
                 if (worldState.unspentStatPoints > 0 && online && ws.isConnected()) {
                     const int attrCount = std::min(6, static_cast<int>(game.attributes.size()));
                     for (int i = 0; i < attrCount; ++i) {
@@ -326,6 +266,7 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                     const SDL_FRect slotRect{eqX + static_cast<float>(col) * 48.0f, eqY + static_cast<float>(row) * 48.0f, 44.0f, 44.0f};
                     if (pointInRect(mx, my, slotRect)) {
                         selectedEquipSlot = eqSlots[static_cast<std::size_t>(i)].id;
+                        selectedAttrId.clear();
                         return true;
                     }
                 }
@@ -415,7 +356,7 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                         composeTargetSlot = -1;
                         ws.sendText(protocol::encodeClientJson(protocol::UseInventorySlotPacket{selectedInvSlot}));
                         return true;
-                    } else if (!invActionSplit && pointInRect(mx, my, invComposeRect)) {
+                    } else if (!invActionSplit && game.gearComposition && pointInRect(mx, my, invComposeRect)) {
                         composeTargetSlot = (composeTargetSlot == selectedInvSlot) ? -1 : selectedInvSlot;
                         return true;
                     } else if (shopOpen && pointInRect(mx, my, invSellRect) && online && ws.isConnected()) {
@@ -461,9 +402,9 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                 constexpr float btnW = 54.0f;
                 constexpr float btnH = 26.0f;
                 constexpr float btnGap = 5.0f;
-                int visIndices[7];
+                int visIndices[8];
                 int visCount = 0;
-                for (int bi = 0; bi < 7; ++bi) {
+                for (int bi = 0; bi < 8; ++bi) {
                     if (menuEntryShown(kDockEntries[bi])) visIndices[visCount++] = bi;
                 }
                 if (visCount > 0) {
@@ -478,9 +419,10 @@ bool AppContext::tickHandleWorldTapRest(TickFrame& tf, float mx, float my, bool 
                                 case 1: toggleCharacter(); break;
                                 case 2: toggleQuests(); break;
                                 case 3: toggleSkills(); break;
-                                case 4: toggleWorldMap(); break;
-                                case 5: toggleSocial(); break;
-                                case 6: toggleSettings(); break;
+                                case 4: toggleCrafting(); break;
+                                case 5: toggleWorldMap(); break;
+                                case 6: toggleSocial(); break;
+                                case 7: toggleSettings(); break;
                                 default: break;
                             }
                             return true;

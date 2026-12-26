@@ -250,6 +250,10 @@ public:
     std::vector<protocol::SwarmEntityDto> swarmEntities;
     /** Active game simulation tick rate (20, 30 or 60 TPS), synced from `game.tickRateHz`. */
     int tickRateHz = 20;
+    /** `ticks` of the game's simulation in milliseconds (0 for a negative count). */
+    std::uint64_t ticksToMs(int ticks) const {
+        return static_cast<std::uint64_t>(ticks > 0 ? ticks : 0) * 1000ULL / static_cast<std::uint64_t>(tickRateHz > 0 ? tickRateHz : 20);
+    }
     int localCastingSpellId = 0;
     int localCastTotalTicks = 0;
     long long localCastFinishTick = 0;

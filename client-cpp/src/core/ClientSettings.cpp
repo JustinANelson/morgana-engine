@@ -20,7 +20,7 @@ static nlohmann::json gamePrefsJson(const GamePrefs& g) {
         {"autoGatherEnabled", g.autoGatherEnabled},
         {"autoPotionThresholdPercent", normalizeAutoPotThreshold(g.autoPotionThresholdPercent)}
     };
-    if (g.zoom) j["zoom"] = std::clamp(*g.zoom, WorldZoom::SETTING_MIN, WorldZoom::MAX);
+    if (g.zoom) j["zoom"] = WorldZoom::normalize(*g.zoom);
     if (g.cameraTilt) j["cameraTilt"] = std::clamp(*g.cameraTilt, 0, 2);
     return j;
 }
@@ -32,7 +32,7 @@ static GamePrefs parseGamePrefs(const nlohmann::json& j) {
     g.autoLootEnabled = j.value("autoLootEnabled", g.autoLootEnabled);
     g.autoGatherEnabled = j.value("autoGatherEnabled", g.autoGatherEnabled);
     g.autoPotionThresholdPercent = normalizeAutoPotThreshold(j.value("autoPotionThresholdPercent", 0));
-    if (j.contains("zoom")) g.zoom = std::clamp(j["zoom"].get<int>(), WorldZoom::SETTING_MIN, WorldZoom::MAX);
+    if (j.contains("zoom")) g.zoom = WorldZoom::normalize(j["zoom"].get<int>());
     if (j.contains("cameraTilt")) g.cameraTilt = std::clamp(j["cameraTilt"].get<int>(), 0, 2);
     return g;
 }

@@ -324,84 +324,23 @@ void AppContext::tickHandleWorldGamepad(TickFrame& tf, Uint8 btn) {
                 if (!isSettingValid(focusedSettingIdx)) focusedSettingIdx = 10;
                 focusedSettingIdx = std::clamp(focusedSettingIdx, 0, numSettings - 1);
                 if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP) {
-                    do { focusedSettingIdx = (focusedSettingIdx + numSettings - 1) % numSettings; } while (!isSettingValid(focusedSettingIdx));
+                    const int next = tf.setLayout.neighbour(focusedSettingIdx, 0, -1);
+                    focusedSettingIdx = next == focusedSettingIdx ? numSettings - 1 : (isSettingValid(next) ? next : next - 1);
                 } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
-                    do { focusedSettingIdx = (focusedSettingIdx + 1) % numSettings; } while (!isSettingValid(focusedSettingIdx));
+                    const int next = tf.setLayout.neighbour(focusedSettingIdx, 0, 1);
+                    focusedSettingIdx = next == focusedSettingIdx ? 0 : (isSettingValid(next) ? next : next - 1);
                 } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT || btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
                     if ((focusedSettingIdx == 0 || focusedSettingIdx == 1) && audioEngine) {
                         const float delta = (btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) ? 0.1f : -0.1f;
                         if (focusedSettingIdx == 0) audioEngine->setBgmVolume(audioEngine->bgmVolume() + delta);
                         else audioEngine->setSfxVolume(audioEngine->sfxVolume() + delta);
                         savePersistedSettings();
-                    } else if (focusedSettingIdx >= 2 && focusedSettingIdx <= 19) {
-                        const int flipped = focusedSettingIdx ^ 1;
-                        if (isSettingValid(flipped)) focusedSettingIdx = flipped;
+                    } else {
+                        const int next = tf.setLayout.neighbour(focusedSettingIdx, btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT ? 1 : -1, 0);
+                        if (isSettingValid(next)) focusedSettingIdx = next;
                     }
                 } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) {
-                    switch (focusedSettingIdx) {
-                        case 2: toggleMute(); break;
-                        case 3: minimapVisible = !minimapVisible; savePersistedSettings(); break;
-                        case 4: nightMode = !nightMode; daylight = nightMode ? 0.35f : 1.0f; break;
-                        case 5: zoomSetting = core::WorldZoom::nextSetting(zoomSetting); savePersistedSettings(); break;
-                        case 6: ephemeralChat = !ephemeralChat; savePersistedSettings(); break;
-                        case 7: autoLootEnabled = !autoLootEnabled; savePersistedSettings(); break;
-                        case 8: screenShakeEnabled = !screenShakeEnabled; if (!screenShakeEnabled) shakeIntensity = 0.0f; savePersistedSettings(); break;
-                        case 9: rumbleEnabled = !rumbleEnabled; savePersistedSettings(); triggerRumble(22000, 22000, 90); break;
-                        case 10: tvSafeArea = !tvSafeArea; savePersistedSettings(); break;
-                        case 11:
-                            if (hasApp) {
-                                appearanceOpen = true;
-                                settingsOpen = false;
-                                focusedAppearanceRow = 0;
-                            }
-                            break;
-                        case 12:
-                            autoPotionThresholdPercent = (autoPotionThresholdPercent == 0) ? 35 : (autoPotionThresholdPercent == 35 ? 50 : 0);
-                            savePersistedSettings();
-                            break;
-                        case 13: colorblindPalette = !colorblindPalette; savePersistedSettings(); break;
-                        case 14:
-                            cycleCameraTilt();
-                            break;
-                        case 15:
-                            crtOverlay = !crtOverlay;
-                            savePersistedSettings();
-                            break;
-                        case 16:
-                            reducedMotion = !reducedMotion;
-                            if (reducedMotion) {
-                                shakeIntensity = 0.0f;
-                                hitStopRemainingSec = 0.0f;
-                                screenFlashAlpha = 0.0f;
-                                glitchBurstStartMs = 0;
-                            }
-                            savePersistedSettings();
-                            break;
-                        case 17:
-                            highContrast = !highContrast;
-                            render::ui::setHighContrast(highContrast);
-                            savePersistedSettings();
-                            break;
-                        case 18:
-                            soundCaptions = !soundCaptions;
-                            if (!soundCaptions) activeCaptions.clear();
-                            savePersistedSettings();
-                            break;
-                        case 19:
-                            controlsOpen = true;
-                            settingsOpen = false;
-                            listeningAction.reset();
-                            focusedControlRow = 0;
-                            break;
-                        case 20:
-                            cycleLanguage();
-                            break;
-                        case 21:
-                            settingsOpen = false;
-                            logout();
-                            break;
-                        default: break;
-                    }
+                    app::activateSetting(*this, focusedSettingIdx);
                 } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
                     settingsOpen = false;
                 } else if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {

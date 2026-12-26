@@ -1,4 +1,5 @@
 #include "world/UiRules.hpp"
+#include "world/MapData.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -27,8 +28,11 @@ void words(const nlohmann::json& j, const char* key, std::map<std::string, std::
 int zoomSetting(const std::string& name) {
     if (name == "fit") return -2;
     if (name == "half") return -1;
+    if (name == "0.75x") return 75;
     if (name == "1x") return 1;
+    if (name == "1.5x") return 150;
     if (name == "2x") return 2;
+    if (name == "2.5x") return 250;
     if (name == "3x") return 3;
     return 0;
 }
@@ -159,4 +163,21 @@ void forEachDesktopText(nlohmann::json& desktop, const std::function<void(std::s
     walk(desktop, false);
 }
 
+
+void parseGearDisplay(const nlohmann::json& j, GameMetadata& out) {
+    if (j.contains("loot") && j["loot"].is_object() && j["loot"].contains("rarities") && j["loot"]["rarities"].is_array()) {
+        for (const auto& jr : j["loot"]["rarities"]) {
+            RarityDef r;
+            r.id = jr.value("id", "");
+            r.name = jr.value("name", r.id);
+            r.colorHex = jr.value("color", "");
+            r.plain = jr.value("unlabeled", false) || out.rarities.empty();
+            if (!r.id.empty()) out.rarities.push_back(std::move(r));
+        }
+    }
+    if (j.contains("gearUpgrade") && j["gearUpgrade"].is_object()) {
+        const auto& gu = j["gearUpgrade"];
+        out.gearComposition = gu.value("enabled", true) && gu.contains("composition") && gu["composition"].is_object();
+    }
+}
 } // namespace morgana::world

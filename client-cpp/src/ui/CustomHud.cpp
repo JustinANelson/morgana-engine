@@ -141,10 +141,11 @@ long long sourceValue(const std::string& source, const HudSourceState& s) {
         if (arg == "night") return c.phase == "NIGHT" ? 1 : 0;
         return 0;
     }
-    if (kind == "item") {
-        if (!s.itemCount) return 0;
+    if (kind == "item" || kind == "spell") {
         try {
-            return s.itemCount(std::stoi(arg));
+            const int id = std::stoi(arg);
+            if (kind == "spell") return s.knowsSpell && s.knowsSpell(id) ? 1 : 0;
+            return s.itemCount ? s.itemCount(id) : 0;
         } catch (...) {
             return 0;
         }
@@ -234,6 +235,7 @@ std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& s
             const auto& b = def.buttons[static_cast<std::size_t>(i)];
             if (b.panel != panel.id || !conditionHolds(b.showWhen, state)) continue;
             if (touch && b.menu) continue; // a Menu row on touch screens
+            if (!state.shownElsewhere.empty() && b.id == state.shownElsewhere) continue;
             const float side = std::min(b.width, b.height);
             const bool round = b.shape == "round";
             layout.widgets.push_back(HudWidget{HudWidgetKind::BUTTON, i, 0, 0, round ? side : b.width, round ? side : b.height, conditionHolds(b.enableWhen, state)});

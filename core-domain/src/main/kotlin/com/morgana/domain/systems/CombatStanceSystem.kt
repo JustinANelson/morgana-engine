@@ -146,7 +146,7 @@ object CombatStanceSystem : CombatArbiter, CombatObserver, TickParticipant, Chat
                 val arming = player.copy(stanceArmsAtTick = now + rules.armTicks)
                 sim.players[player.id] = arming
                 out.add(WorldSimulationEvent.CharacterUpdated(arming))
-                say("The PvP stance arms in ${rules.armTicks / 20} seconds. Taking a hit cancels it.", "WARNING")
+                say("The PvP stance arms in ${rules.armTicks / sim.game.definition.tickRateHz} seconds. Taking a hit cancels it.", "WARNING")
             }
             return true
         }

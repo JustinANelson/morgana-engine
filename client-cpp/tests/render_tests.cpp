@@ -485,7 +485,7 @@ void testWorldFx() {
 
     // Tips name this client's keys, or the touch button that does the same; an unknown action reads as words.
     assert(ui::fillTipText("Press {key:INTERACT} to till, {key:INVENTORY} for your bag.", false) == "Press E to till, I for your bag.");
-    assert(ui::fillTipText("Press {key:INTERACT} to till, {key:INVENTORY} for your bag.", true) == "Press USE to till, Menu > Bag for your bag.");
+    assert(ui::fillTipText("Press {key:INTERACT} to till, {key:INVENTORY} for your bag.", true) == "Press USE to till, Menu > Items for your bag.");
     assert(ui::fillTipText("{key:DANCE_NOW} and {abilities} {key:", false) == "the dance now key and skills {key:");
     assert(ui::tipSeconds("", "") == 5.5f && ui::tipSeconds("", "x") > 5.5f && ui::tipSeconds("T", std::string(600, 'x')) == 20.0f);
 }

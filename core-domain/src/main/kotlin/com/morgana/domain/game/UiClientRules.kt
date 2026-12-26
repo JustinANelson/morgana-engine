@@ -21,7 +21,7 @@ object UiMapArea {
 /** The values of [UiProfile.zoom]: how close the camera starts until the player picks another zoom. */
 object UiZoom {
     const val AUTO = "auto"
-    val ALL = listOf(AUTO, "fit", "half", "1x", "2x", "3x")
+    val ALL = listOf(AUTO, "fit", "half", "0.75x", "1x", "1.5x", "2x", "2.5x", "3x")
 }
 
 /** The keys of [UiProfile.buttonLabels]: the built-in action buttons a game may word its own way. */
@@ -41,7 +41,7 @@ data class UiMenu(
 ) {
     companion object {
         val ENTRIES = listOf(
-            "items", "skills", "status", "quests", "social", "market", "map", "chat", "commands", "zoom", "mute",
+            "items", "skills", "status", "quests", "crafting", "social", "market", "map", "chat", "commands", "zoom", "mute",
             "fullscreen", "touch", "unstuck"
         )
         val HEADINGS = listOf("heading_character", "heading_world", "heading_system")

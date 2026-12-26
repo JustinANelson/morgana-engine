@@ -223,6 +223,10 @@ void testCustomHud() {
     assert(ui::sourceValue("var:missing", st) == 0);
     assert(ui::sourceValue("vital:hp", st) == 80);
     assert(ui::sourceValue("item:42", st) == 3);
+    assert(ui::sourceValue("spell:4", st) == 0);
+    st.knowsSpell = [](int id) { return id == 4; };
+    assert(ui::sourceValue("spell:4", st) == 1 && ui::sourceValue("spell:5", st) == 0);
+    assert(ui::conditionHolds("spell:4", st) && !ui::conditionHolds("spell:x", st));
     assert(ui::sourceText("switch:c_on", st) == "Off");
     assert(ui::conditionHolds("", st));
     assert(ui::conditionHolds("var:static", st));
@@ -303,6 +307,13 @@ void testCustomHud() {
     assert(ui::unitFramePanelsHeight(framed, fl, spot) == 12.0f * 2 + 2.0f * 2);
     st.variables["link"] = 40;
     assert(!ui::layoutHud(framed, st, 800.0f, 400.0f, true, spot)[2].widgets[0].enabled);
+    // A button that a window shows right now is left out of its own panel, so it is not on screen twice.
+    std::size_t before = 0, after = 0;
+    for (const auto& p : ui::layoutHud(framed, st, 800.0f, 400.0f, true, spot)) before += p.widgets.size();
+    ui::HudSourceState elsewhere = st;
+    elsewhere.shownElsewhere = framed.buttons.front().id;
+    for (const auto& p : ui::layoutHud(framed, elsewhere, 800.0f, 400.0f, true, spot)) after += p.widgets.size();
+    assert(after + 1 == before);
 
     // A game definition's hud reaches GameMetadata; a char sync carries the variables the readouts read.
     const auto meta = world::parseGameMetadata(nlohmann::json::parse(R"({"id":"g","hud":{"panels":[{"id":"p"}],"buttons":[{"id":"b","panel":"p","label":"B","action":"open:menu"}]}})"));
@@ -316,6 +327,51 @@ void testCustomHud() {
     const auto gearSync = protocol::decodeServerJson(R"({"pkt":"s_char_sync","character":{"id":"c1","name":"A","learnedItemSkillIds":[31,32]}})");
     const auto& gs = std::get<protocol::CharacterSyncPacket>(gearSync);
     assert(gs.learnedItemSkillIds.size() == 2 && gs.learnedItemSkillIds[1] == 32);
+}
+
+void testSettingsLayout() {
+    const std::pair<float, float> screens[] = {{1280, 720}, {1920, 1080}, {844, 390}, {390, 844}, {667, 375}, {960, 540}, {740, 360}};
+    for (const auto& [sw, sh] : screens) {
+        const auto lay = ui::layoutSettings(sw, sh);
+        assert(lay.window.x >= 0.0f && lay.window.y >= 0.0f && lay.window.x + lay.window.w <= sw && lay.window.y + lay.window.h <= sh);
+        for (std::size_t i = 0; i < lay.items.size(); ++i) {
+            const auto& a = lay.items[i];
+            assert(a.w >= 120.0f && a.h >= 20.0f);
+            assert(a.x >= lay.window.x && a.x + a.w <= lay.window.x + lay.window.w);
+            assert(a.y >= lay.window.y + 40.0f && a.y + a.h <= lay.window.y + lay.window.h);
+            for (std::size_t k = i + 1; k < lay.items.size(); ++k) {
+                const auto& b = lay.items[k];
+                assert(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+            }
+        }
+    }
+    const auto tall = ui::layoutSettings(1280.0f, 720.0f);
+    assert(tall.columns == 2 && tall.neighbour(2, 1, 0) == 3 && tall.neighbour(3, 1, 0) == 3 && tall.neighbour(2, 0, 1) == 4);
+    const auto phone = ui::layoutSettings(844.0f, 390.0f);
+    assert(phone.columns == 4 && phone.neighbour(2, 0, 1) == 6 && phone.neighbour(0, 1, 0) == 1);
+    // Every item can be reached with a controller going down and across.
+    for (const auto& lay : {tall, phone}) {
+        std::vector<int> seen{0};
+        for (std::size_t i = 0; i < seen.size(); ++i) {
+            for (const auto& [dx, dy] : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}}) {
+                const int n = lay.neighbour(seen[i], dx, dy);
+                if (std::find(seen.begin(), seen.end(), n) == seen.end()) seen.push_back(n);
+            }
+        }
+        assert(static_cast<int>(seen.size()) == ui::SettingsLayout::kItems);
+    }
+}
+
+void testItemAndSkillText() {
+    const auto cat = world::parseContentCatalog(nlohmann::json::parse(R"({
+        "items": [{"id": 3, "name": "Stim", "type": "CONSUMABLE", "restore": {"hp": 75, "en": 0}}],
+        "spells": [{"id": 1, "name": "Mend", "description": "Heals.", "costs": {"en": 16}}],
+        "actionSkills": [{"id": 7, "name": "Burst", "description": "Three shots."}],
+        "classes": [{"id": 2, "name": "Recon"}]
+    })"));
+    assert(cat.items.at(3).restores.size() == 1 && cat.items.at(3).restores[0].second == 75);
+    assert(cat.spells.at(1).description == "Heals." && cat.spells.at(1).costs[0] == (std::pair<std::string, int>{"en", 16}));
+    assert(cat.actionSkills.at(7).description == "Three shots." && cat.classNames.at(2) == "Recon");
 }
 
 void testHudLabelsPartyAndLoot() {

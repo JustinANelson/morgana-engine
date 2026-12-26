@@ -392,7 +392,9 @@ data class AttributeDefinition(
     /** Maximum effective value; null means [GameDefinition.ATTRIBUTE_HARD_CAP]. */
     val cap: Int? = null,
     /** Whether the player may spend stat points on it. */
-    val allocatable: Boolean = false
+    val allocatable: Boolean = false,
+    /** What raising it does, in the player's words: shown in the character window. Blank shows nothing. */
+    val description: String = ""
 ) {
     val effectiveCap: Int get() = cap ?: GameDefinition.ATTRIBUTE_HARD_CAP
 }

@@ -35,7 +35,7 @@ void AppContext::tickRenderModalsA(TickFrame& tf) {
 
                 if (worldState.quests.empty()) {
                     SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                    drawScaledDebugText(renderer, questRect.x + 14.0f, questRect.y + 46.0f, 1.0f, tr("No active or completed quests."));
+                    drawScaledDebugText(renderer, questRect.x + 14.0f, questRect.y + 46.0f, 1.0f, tr("No quests yet. Talk to people marked with ! to get one."));
                 } else {
                     std::vector<const protocol::PlayerQuestState*> qList;
                     for (const auto& [_, qs] : worldState.quests) qList.push_back(&qs);
@@ -120,7 +120,7 @@ void AppContext::tickRenderModalsA(TickFrame& tf) {
 
                 const auto recipes = filteredRecipes();
                 const int total = static_cast<int>(recipes.size());
-                const int pageSize = 5;
+                const int pageSize = tf.craftPageSize;
                 for (int row = 0; row < pageSize; ++row) {
                     const int idx = craftScrollOffset + row;
                     if (idx >= total) break;
@@ -140,23 +140,47 @@ void AppContext::tickRenderModalsA(TickFrame& tf) {
                         }
                     }
                     SDL_SetRenderDrawColor(renderer, 236, 242, 255, 255);
+                    const float nameEnd = craftRect.x + 56.0f + measureUiText(rec->name);
                     drawScaledDebugText(renderer, craftRect.x + 56.0f, ry + 8.0f, 1.0f, rec->name);
-                    std::ostringstream ingSs;
-                    for (std::size_t k = 0; k < rec->ingredients.size() && k < 2; ++k) {
-                        if (k > 0) ingSs << ", ";
-                        const auto& ing = rec->ingredients[k];
+                    const bool levelOk = worldState.localLevel >= rec->levelReq;
+                    bool canCraft = levelOk;
+                    if (rec->levelReq > 1) {
+                        SDL_SetRenderDrawColor(renderer, levelOk ? 150 : 255, levelOk ? 215 : 120, levelOk ? 165 : 120, 255);
+                        drawScaledDebugText(renderer, nameEnd + 8.0f, ry + 8.0f, 0.9f, trf("Lv {levelReq}", {{"levelReq", std::to_string(rec->levelReq)}}));
+                    }
+                    if (auto cit = itemCatalog.find(rec->outputItemId); cit != itemCatalog.end() && !classReqSatisfied(cit->second)) {
+                        const float lvW = rec->levelReq > 1 ? measureUiText(trf("Lv {levelReq}", {{"levelReq", std::to_string(rec->levelReq)}})) * 0.9f + 8.0f : 0.0f;
+                        SDL_SetRenderDrawColor(renderer, 255, 130, 120, 255);
+                        drawScaledDebugText(renderer, nameEnd + 8.0f + lvW, ry + 8.0f, 0.9f, tr("Not for your class"));
+                    }
+                    float ingX = craftRect.x + 56.0f;
+                    const float ingEnd = craftRect.x + craftRect.w - 82.0f;
+                    for (const auto& ing : rec->ingredients) {
                         const int have = worldState.countItem(ing.itemId);
+                        if (have < ing.amount) canCraft = false;
                         const auto iit = itemCatalog.find(ing.itemId);
                         const std::string iname = (iit != itemCatalog.end()) ? iit->second.name : ("#" + std::to_string(ing.itemId));
-                        ingSs << iname << " " << have << "/" << ing.amount;
+                        const std::string part = iname + " " + std::to_string(have) + "/" + std::to_string(ing.amount);
+                        const float pw = measureUiText(part) * 0.9f;
+                        if (ingX > craftRect.x + 56.0f && ingX + pw > ingEnd) {
+                            SDL_SetRenderDrawColor(renderer, 175, 196, 226, 255);
+                            drawScaledDebugText(renderer, ingX, ry + 25.0f, 0.9f, "...");
+                            ingX += 4000.0f;
+                        } else if (ingX < ingEnd) {
+                            if (have >= ing.amount) SDL_SetRenderDrawColor(renderer, 165, 220, 180, 255);
+                            else SDL_SetRenderDrawColor(renderer, 255, 140, 130, 255);
+                            drawScaledDebugText(renderer, ingX, ry + 25.0f, 0.9f, part);
+                        }
+                        ingX += pw + 10.0f;
                     }
-                    SDL_SetRenderDrawColor(renderer, 175, 196, 226, 255);
-                    drawScaledDebugText(renderer, craftRect.x + 56.0f, ry + 24.0f, 1.0f, ingSs.str());
+                    if (auto oit = itemCatalog.find(rec->outputItemId); oit != itemCatalog.end() && (!touchControlsVisible || tf.longPressTipReady) && pointInRect(tf.tipAnchorX, tf.tipAnchorY, craftRowR)) {
+                        tf_populateItemTip(tf, oit->second, nullptr, 0, true);
+                    }
 
                     const SDL_FRect craftBtn{craftRect.x + craftRect.w - 76.0f, ry + 8.0f, 62.0f, 28.0f};
-                    drawPanel(renderer, craftBtn, 40, 108, 72, 245);
-                    SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                    drawScaledDebugText(renderer, craftBtn.x + 12.0f, craftBtn.y + 10.0f, 1.0f, tr("Craft"));
+                    drawPanel(renderer, craftBtn, canCraft ? 40 : 44, canCraft ? 108 : 50, canCraft ? 72 : 62, 245);
+                    SDL_SetRenderDrawColor(renderer, canCraft ? 240 : 150, canCraft ? 255 : 160, canCraft ? 245 : 175, 255);
+                    drawScaledDebugText(renderer, craftBtn.x + (craftBtn.w - measureUiText(tr("Craft"))) * 0.5f, craftBtn.y + 9.0f, 1.0f, tr("Craft"));
                 }
                 if (craftScrollOffset > 0) {
                     drawPanel(renderer, craftPrevRect, 34, 48, 74, 235);
@@ -226,30 +250,30 @@ void AppContext::tickRenderModalsA(TickFrame& tf) {
 
                 const int bgmPct = audioEngine ? static_cast<int>(std::round(audioEngine->bgmVolume() * 100.0f)) : 0;
                 const int sfxPct = audioEngine ? static_cast<int>(std::round(audioEngine->sfxVolume() * 100.0f)) : 0;
-                auto drawVolRow = [&](float y, const std::string& lbl, int pct) {
+                const auto& lay = tf.setLayout;
+                auto settingRect = [&](int i) { const auto& r = lay.items[static_cast<std::size_t>(i)]; return SDL_FRect{r.x, r.y, r.w, r.h}; };
+                for (int v = 0; v < 2; ++v) {
+                    const auto n = static_cast<std::size_t>(v);
+                    const SDL_FRect row = settingRect(v);
+                    const SDL_FRect minusR{lay.minus[n].x, lay.minus[n].y, lay.minus[n].w, lay.minus[n].h};
+                    const SDL_FRect plusR{lay.plus[n].x, lay.plus[n].y, lay.plus[n].w, lay.plus[n].h};
+                    const float ty = row.y + (row.h - 12.0f) * 0.5f;
                     SDL_SetRenderDrawColor(renderer, 215, 228, 248, 255);
-                    drawScaledDebugText(renderer, setRect.x + 16.0f, y + 4.0f, 1.0f, lbl);
-                    drawPanel(renderer, SDL_FRect{setRect.x + 170.0f, y, 28.0f, 24.0f}, 34, 48, 74, 235);
+                    drawScaledDebugText(renderer, row.x, ty, 1.0f, v == 0 ? tr("Music Volume") : tr("SFX Volume"));
+                    drawPanel(renderer, minusR, 34, 48, 74, 235);
+                    drawPanel(renderer, plusR, 34, 48, 74, 235);
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-                    drawScaledDebugText(renderer, setRect.x + 180.0f, y + 6.0f, 1.0f, "-");
+                    drawScaledDebugText(renderer, minusR.x + 13.0f, ty, 1.0f, "-");
+                    drawScaledDebugText(renderer, plusR.x + 12.0f, ty, 1.0f, "+");
+                    const std::string pct = std::to_string(v == 0 ? bgmPct : sfxPct) + "%";
                     SDL_SetRenderDrawColor(renderer, 240, 215, 115, 255);
-                    drawScaledDebugText(renderer, setRect.x + 216.0f, y + 5.0f, 1.0f, std::to_string(pct) + "%");
-                    drawPanel(renderer, SDL_FRect{setRect.x + 280.0f, y, 28.0f, 24.0f}, 34, 48, 74, 235);
-                    SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-                    drawScaledDebugText(renderer, setRect.x + 289.0f, y + 6.0f, 1.0f, "+");
-                };
-                drawVolRow(setRect.y + 52.0f, tr("Music Volume"), bgmPct);
-                drawVolRow(setRect.y + 88.0f, tr("SFX Volume"), sfxPct);
-
-                const SDL_FRect muteBtnR{setRect.x + 16.0f, setRect.y + 124.0f, 146.0f, 28.0f};
-                const SDL_FRect mmBtnR{setRect.x + 176.0f, setRect.y + 124.0f, 146.0f, 28.0f};
-                const SDL_FRect nightBtnR{setRect.x + 16.0f, setRect.y + 158.0f, 146.0f, 28.0f};
-                const SDL_FRect zoomBtnR{setRect.x + 176.0f, setRect.y + 158.0f, 146.0f, 28.0f};
-                const SDL_FRect chatFadeBtnR{setRect.x + 16.0f, setRect.y + 192.0f, 146.0f, 28.0f};
-                const SDL_FRect autoLootBtnR{setRect.x + 176.0f, setRect.y + 192.0f, 146.0f, 28.0f};
-                const SDL_FRect shakeBtnR{setRect.x + 16.0f, setRect.y + 226.0f, 146.0f, 28.0f};
-                const SDL_FRect rumbleBtnR{setRect.x + 176.0f, setRect.y + 226.0f, 146.0f, 28.0f};
-                const SDL_FRect safeBtnR{setRect.x + 16.0f, setRect.y + 260.0f, 146.0f, 28.0f};
+                    drawScaledDebugText(renderer, (minusR.x + minusR.w + plusR.x - measureUiText(pct)) * 0.5f, ty, 1.0f, pct);
+                    if (gamepadActive && focusedSettingIdx == v) {
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
+                        const SDL_FRect rowFocus{row.x - 5.0f, row.y - 2.0f, row.w + 10.0f, row.h + 4.0f};
+                        SDL_RenderRect(renderer, &rowFocus);
+                    }
+                }
                 auto drawToggleBtn = [&](const SDL_FRect& r, const std::string& txt, int focusIdx) {
                     drawPanel(renderer, r, 34, 48, 74, 235);
                     if (gamepadActive && focusedSettingIdx == focusIdx) {
@@ -257,63 +281,48 @@ void AppContext::tickRenderModalsA(TickFrame& tf) {
                         SDL_RenderRect(renderer, &r);
                     }
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
-                    drawScaledDebugText(renderer, r.x + 12.0f, r.y + 8.0f, 1.0f, txt);
+                    drawScaledDebugText(renderer, r.x + 12.0f, r.y + (r.h - 12.0f) * 0.5f, 1.0f, txt);
                 };
-                if (gamepadActive && (focusedSettingIdx == 0 || focusedSettingIdx == 1)) {
-                    const float fy = (focusedSettingIdx == 0) ? (setRect.y + 50.0f) : (setRect.y + 86.0f);
-                    SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
-                    const SDL_FRect rowFocus{setRect.x + 10.0f, fy, setRect.w - 20.0f, 28.0f};
-                    SDL_RenderRect(renderer, &rowFocus);
-                }
-                drawToggleBtn(muteBtnR, (audioEngine && audioEngine->isMuted()) ? tr("Audio: Muted") : tr("Audio: On"), 2);
-                drawToggleBtn(mmBtnR, minimapVisible ? tr("Minimap: On") : tr("Minimap: Off"), 3);
-                drawToggleBtn(nightBtnR, nightMode ? tr("Time: Night") : tr("Time: Day"), 4);
-                drawToggleBtn(zoomBtnR, trf("Zoom: {core}", {{"core", core::WorldZoom::label(zoomSetting == 0 ? core::WorldZoom::resolve(zoomSetting, sw, sh, density) : zoomSetting)}}), 5);
-                drawToggleBtn(chatFadeBtnR, ephemeralChat ? tr("Chat: Fade") : tr("Chat: Always"), 6);
-                drawToggleBtn(autoLootBtnR, autoLootEnabled ? tr("AutoLoot: On") : tr("AutoLoot: Off"), 7);
-                drawToggleBtn(shakeBtnR, screenShakeEnabled ? tr("Shake: On") : tr("Shake: Off"), 8);
-                drawToggleBtn(rumbleBtnR, rumbleEnabled ? tr("Rumble: On") : tr("Rumble: Off"), 9);
-                drawToggleBtn(safeBtnR, tvSafeArea ? tr("SafeArea: On") : tr("SafeArea: Off"), 10);
+                drawToggleBtn(settingRect(2), (audioEngine && audioEngine->isMuted()) ? tr("Audio: Muted") : tr("Audio: On"), 2);
+                drawToggleBtn(settingRect(3), minimapVisible ? tr("Minimap: On") : tr("Minimap: Off"), 3);
+                drawToggleBtn(settingRect(4), nightMode ? tr("Time: Night") : tr("Time: Day"), 4);
+                drawToggleBtn(settingRect(5), trf("Zoom: {core}", {{"core", core::WorldZoom::label(zoomSetting == 0 ? core::WorldZoom::resolve(zoomSetting, sw, sh, density) : zoomSetting)}}), 5);
+                drawToggleBtn(settingRect(6), ephemeralChat ? tr("Chat: Fade") : tr("Chat: Always"), 6);
+                drawToggleBtn(settingRect(7), autoLootEnabled ? tr("AutoLoot: On") : tr("AutoLoot: Off"), 7);
+                drawToggleBtn(settingRect(8), screenShakeEnabled ? tr("Shake: On") : tr("Shake: Off"), 8);
+                drawToggleBtn(settingRect(9), rumbleEnabled ? tr("Rumble: On") : tr("Rumble: Off"), 9);
+                drawToggleBtn(settingRect(10), tvSafeArea ? tr("TV Border: On") : tr("TV Border: Off"), 10);
 
                 if (appearanceCatalog.has_value()) {
-                    const SDL_FRect appBtnR{setRect.x + 176.0f, setRect.y + 260.0f, 146.0f, 28.0f};
+                    const SDL_FRect appBtnR = settingRect(11);
                     drawPanel(renderer, appBtnR, 40, 108, 72, 245);
                     if (gamepadActive && focusedSettingIdx == 11) {
                         SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
                         SDL_RenderRect(renderer, &appBtnR);
                     }
                     SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                    drawScaledDebugText(renderer, appBtnR.x + 14.0f, appBtnR.y + 8.0f, 1.0f, tr("Appearance [G]"));
+                    drawScaledDebugText(renderer, appBtnR.x + 12.0f, appBtnR.y + (appBtnR.h - 12.0f) * 0.5f, 1.0f, touchControlsVisible ? tr("Appearance") : tr("Appearance [G]"));
                 }
-                const SDL_FRect autoPotBtnR{setRect.x + 16.0f, setRect.y + 298.0f, 146.0f, 28.0f};
                 const std::string autoPotTxt = (autoPotionThresholdPercent > 0)
-                    ? (trf("AutoPot: {autoPotionThresholdPercent}%", {{"autoPotionThresholdPercent", std::to_string(autoPotionThresholdPercent)}}))
-                    : tr("AutoPot: Off");
-                drawToggleBtn(autoPotBtnR, autoPotTxt, 12);
-                const SDL_FRect cbBtnR{setRect.x + 176.0f, setRect.y + 298.0f, 146.0f, 28.0f};
-                drawToggleBtn(cbBtnR, colorblindPalette ? tr("CB Mode: On") : tr("CB Mode: Off"), 13);
-                const SDL_FRect camBtnR{setRect.x + 16.0f, setRect.y + 336.0f, 146.0f, 28.0f};
-                drawToggleBtn(camBtnR, cameraTilt == 0 ? tr("Camera: Flat") : (cameraTilt == 1 ? tr("Camera: Tilted") : tr("Camera: Steep")), 14);
-                const SDL_FRect crtBtnR{setRect.x + 176.0f, setRect.y + 336.0f, 146.0f, 28.0f};
-                drawToggleBtn(crtBtnR, crtOverlay ? tr("CRT: On") : tr("CRT: Off"), 15);
-                const SDL_FRect redMotionBtnR{setRect.x + 16.0f, setRect.y + 374.0f, 146.0f, 28.0f};
-                drawToggleBtn(redMotionBtnR, reducedMotion ? tr("RedMotion: On") : tr("RedMotion: Off"), 16);
-                const SDL_FRect hcBtnR{setRect.x + 176.0f, setRect.y + 374.0f, 146.0f, 28.0f};
-                drawToggleBtn(hcBtnR, highContrast ? tr("Contrast: High") : tr("Contrast: Std"), 17);
-                const SDL_FRect captionsBtnR{setRect.x + 16.0f, setRect.y + 412.0f, 146.0f, 28.0f};
-                drawToggleBtn(captionsBtnR, soundCaptions ? tr("Captions: On") : tr("Captions: Off"), 18);
-                const SDL_FRect controlsBtnR{setRect.x + 176.0f, setRect.y + 412.0f, 146.0f, 28.0f};
-                drawToggleBtn(controlsBtnR, tr("Controls..."), 19);
-                const SDL_FRect languageBtnR{setRect.x + 16.0f, setRect.y + 450.0f, 306.0f, 28.0f};
-                drawToggleBtn(languageBtnR, trf("Language: {language}", {{"language", currentLanguageName()}}), 20);
-                const SDL_FRect logoutBtnR{setRect.x + 16.0f, setRect.y + 488.0f, 306.0f, 30.0f};
+                    ? (trf("Auto-heal: {autoPotionThresholdPercent}%", {{"autoPotionThresholdPercent", std::to_string(autoPotionThresholdPercent)}}))
+                    : tr("Auto-heal: Off");
+                drawToggleBtn(settingRect(12), autoPotTxt, 12);
+                drawToggleBtn(settingRect(13), colorblindPalette ? tr("Colorblind: On") : tr("Colorblind: Off"), 13);
+                drawToggleBtn(settingRect(14), cameraTilt == 0 ? tr("Camera: Flat") : (cameraTilt == 1 ? tr("Camera: Tilted") : tr("Camera: Steep")), 14);
+                drawToggleBtn(settingRect(15), crtOverlay ? tr("CRT Lines: On") : tr("CRT Lines: Off"), 15);
+                drawToggleBtn(settingRect(16), reducedMotion ? tr("Less Motion: On") : tr("Less Motion: Off"), 16);
+                drawToggleBtn(settingRect(17), highContrast ? tr("Contrast: High") : tr("Contrast: Std"), 17);
+                drawToggleBtn(settingRect(18), soundCaptions ? tr("Captions: On") : tr("Captions: Off"), 18);
+                drawToggleBtn(settingRect(19), tr("Controls..."), 19);
+                drawToggleBtn(settingRect(20), trf("Language: {language}", {{"language", currentLanguageName()}}), 20);
+                const SDL_FRect logoutBtnR = settingRect(21);
                 drawPanel(renderer, logoutBtnR, 128, 38, 46, 245);
                 if (gamepadActive && focusedSettingIdx == 21) {
                     SDL_SetRenderDrawColor(renderer, 250, 212, 102, 245);
                     SDL_RenderRect(renderer, &logoutBtnR);
                 }
                 SDL_SetRenderDrawColor(renderer, 255, 232, 232, 255);
-                drawScaledDebugText(renderer, logoutBtnR.x + 124.0f, logoutBtnR.y + 9.0f, 1.0f, tr("Log Out"));
+                drawScaledDebugText(renderer, logoutBtnR.x + (logoutBtnR.w - measureUiText(tr("Log Out"))) * 0.5f, logoutBtnR.y + (logoutBtnR.h - 12.0f) * 0.5f, 1.0f, tr("Log Out"));
             }
 
             // Controller Mapping Panel

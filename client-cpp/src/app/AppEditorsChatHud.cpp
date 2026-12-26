@@ -336,6 +336,7 @@ ui::HudSourceState AppContext::customHudState() const {
     if (const auto* lp = worldState.localPlayer()) s.name = lp->name;
     s.map = map.name;
     s.combat = fightingAllowed();
+    if (worldState.localIsGhost) s.shownElsewhere = game.ui.ghostReturnButton;
     s.position = std::to_string(static_cast<int>(std::floor(localTileX + 0.5f))) + ", " +
         std::to_string(static_cast<int>(std::floor(localTileY + 0.5f)));
     for (const auto& [id, v] : worldState.vitals) s.vitals[id] = ui::HudSourceState::Vital{v.cur, v.max};
@@ -343,6 +344,9 @@ ui::HudSourceState AppContext::customHudState() const {
     s.variables = worldState.variables;
     s.switches = worldState.switches;
     s.stringVariables = worldState.stringVariables;
+    s.knowsSpell = [this](int spellId) {
+        return std::find(worldState.knownSpellIds.begin(), worldState.knownSpellIds.end(), spellId) != worldState.knownSpellIds.end();
+    };
     s.itemCount = [this](int itemId) {
         int n = 0;
         for (const auto& slot : worldState.inventorySlots) {

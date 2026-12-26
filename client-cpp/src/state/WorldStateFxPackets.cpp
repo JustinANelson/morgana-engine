@@ -9,7 +9,7 @@ void WorldState::applyFxAndSocialPacket(const protocol::ServerPacket& pkt, std::
     std::visit([&](const auto& msg) {
         using T = std::decay_t<decltype(msg)>;
         if constexpr (std::is_same_v<T, protocol::SpellCooldownPacket>) {
-            spellCooldownUntilMs[msg.spellId] = nowMs + static_cast<std::uint64_t>(std::max(0, msg.durationTicks)) * 50ULL;
+            spellCooldownUntilMs[msg.spellId] = nowMs + ticksToMs(msg.durationTicks);
         } else if constexpr (std::is_same_v<T, protocol::PlaySoundPacket>) {
             if (!msg.soundId.empty()) pendingSounds.push_back(PendingSoundCue{msg.soundId, false, 0, 0});
         } else if constexpr (std::is_same_v<T, protocol::PlayMusicPacket>) {

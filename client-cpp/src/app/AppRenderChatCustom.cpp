@@ -214,7 +214,13 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                         } else {
                             const auto& b = game.hud.buttons[static_cast<std::size_t>(w.index)];
                             if (!ui::parseColor(b.color, cr, cg, cb, ca)) { cr = 46; cg = 58; cb = 92; }
-                            const float dim = w.enabled ? 1.0f : 0.45f;
+                            // A button that casts a spell counts its cooldown down, like the skill buttons.
+                            int coolSec = 0;
+                            if (b.action.rfind("spell:", 0) == 0) {
+                                const auto cd = worldState.spellCooldownUntilMs.find(std::atoi(b.action.c_str() + 6));
+                                if (cd != worldState.spellCooldownUntilMs.end() && cd->second > nowMs) coolSec = static_cast<int>((cd->second - nowMs + 999ULL) / 1000ULL);
+                            }
+                            const float dim = w.enabled && coolSec == 0 ? 1.0f : 0.45f;
                             const SDL_FRect br{w.x, w.y, w.w, w.h};
                             if (b.shape == "round") {
                                 // A disc like the page's touch buttons; one that has just become usable glows.
@@ -229,7 +235,10 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                                 const float lw = (gUiFont && gUiFont->isLoaded()) ? gUiFont->measureWidth(b.label, 0.82f) : static_cast<float>(b.label.size()) * 8.0f * 0.82f;
                                 SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(245 * dim), static_cast<Uint8>(248 * dim), static_cast<Uint8>(255 * dim), 255);
                                 drawScaledDebugText(renderer, cxB - lw * 0.5f, cyB - 5.0f, 0.82f, b.label);
-                                if (!b.badge.empty()) {
+                                if (coolSec > 0) {
+                                    SDL_SetRenderDrawColor(renderer, 255, 226, 140, 255);
+                                    drawScaledDebugText(renderer, cxB - measureUiText(std::to_string(coolSec)) * 0.5f, br.y + br.h - 14.0f, 1.0f, std::to_string(coolSec));
+                                } else if (!b.badge.empty()) {
                                     const std::string badge = ui::sourceText(b.badge, hudState);
                                     SDL_SetRenderDrawColor(renderer, 255, 226, 140, 255);
                                     drawScaledDebugText(renderer, cxB - static_cast<float>(badge.size()) * 3.0f, br.y + br.h - 12.0f, 0.8f, badge);
@@ -258,7 +267,11 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                             const float lw = (gUiFont && gUiFont->isLoaded()) ? gUiFont->measureWidth(b.label) : static_cast<float>(b.label.size()) * 8.0f;
                             SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(245 * dim), static_cast<Uint8>(248 * dim), static_cast<Uint8>(255 * dim), 255);
                             drawScaledDebugText(renderer, br.x + std::max(2.0f, (br.w - lw) * 0.5f), labelY, 1.0f, b.label);
-                            if (!b.badge.empty()) {
+                            if (coolSec > 0) {
+                                const std::string left = std::to_string(coolSec);
+                                SDL_SetRenderDrawColor(renderer, 255, 226, 140, 255);
+                                drawScaledDebugText(renderer, br.x + br.w - 4.0f - measureUiText(left), br.y + 2.0f, 1.0f, left);
+                            } else if (!b.badge.empty()) {
                                 const std::string badge = ui::sourceText(b.badge, hudState);
                                 SDL_SetRenderDrawColor(renderer, 255, 226, 140, 255);
                                 drawScaledDebugText(renderer, br.x + br.w - 4.0f - static_cast<float>(badge.size()) * 7.0f, br.y + 2.0f, 0.85f, badge);
@@ -283,7 +296,7 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                             if ((!touchControlsVisible || longPressTipReady) && pointInRect(tipAnchorX, tipAnchorY, br)) {
                                 hoverTip.active = true;
                                 hoverTip.title = b.label + (b.key.empty() ? "" : (" [" + b.key + "]"));
-                                hoverTip.subtitle = w.enabled ? tr("Ready") : (b.enableWhen.empty() ? tr("Locked") : (trf("Requires {enableWhen}", {{"enableWhen", b.enableWhen}})));
+                                hoverTip.subtitle = coolSec > 0 ? trf("Ready in {seconds}s", {{"seconds", std::to_string(coolSec)}}) : w.enabled ? tr("Ready") : (b.enableWhen.empty() ? tr("Locked") : (trf("Requires {enableWhen}", {{"enableWhen", b.enableWhen}})));
                                 hoverTip.lines.clear();
                                 tf_wrapTipLines(tf, b.tooltip.empty() ? b.action : b.tooltip, hoverTip.lines, 210, 224, 245);
                             }
@@ -308,16 +321,16 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                 constexpr float btnW = 54.0f;
                 constexpr float btnH = 26.0f;
                 constexpr float btnGap = 5.0f;
-                int visIndices[7];
+                int visIndices[8];
                 int visCount = 0;
-                for (int bi = 0; bi < 7; ++bi) {
+                for (int bi = 0; bi < 8; ++bi) {
                     if (menuEntryShown(kDockEntries[bi])) visIndices[visCount++] = bi;
                 }
                 if (visCount > 0) {
                     const float barStartX = static_cast<float>(sw) - 12.0f - safePadX - (static_cast<float>(visCount) * btnW + static_cast<float>(visCount - 1) * btnGap);
                     const float barY = 10.0f + safePadY;
-                    const std::string labels[7] = {tr("Bag"), tr("Char"), tr("Quests"), tr("Skills"), tr("Map"), tr("Social"), tr("Opts")};
-                    const bool activeFlags[7] = {inventoryOpen, characterOpen, questsOpen, skillsOpen, worldMapOpen, socialOpen, settingsOpen};
+                    const std::string labels[8] = {tr("Bag"), tr("Char"), tr("Quests"), tr("Skills"), tr("Craft"), tr("Map"), tr("Social"), tr("Opts")};
+                    const bool activeFlags[8] = {inventoryOpen, characterOpen, questsOpen, skillsOpen, craftOpen, worldMapOpen, socialOpen, settingsOpen};
                     for (int slot = 0; slot < visCount; ++slot) {
                         const int bi = visIndices[slot];
                         const SDL_FRect bRect{barStartX + static_cast<float>(slot) * (btnW + btnGap), barY, btnW, btnH};
@@ -338,12 +351,13 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                             SDL_RenderFillRect(renderer, &pip);
                         }
                         if (!modalOpen && pointInRect(lastMouseX, lastMouseY, bRect)) {
-                            static const char* kMenuTitles[7] = {N_("Bag [I]"), N_("Character [P]"), N_("Quests [J]"), N_("Skills [U]"), N_("World Map [M]"), N_("Social [L]"), N_("Settings [O]")};
-                            static const char* kMenuTips[7] = {
+                            static const char* kMenuTitles[8] = {N_("Bag [I]"), N_("Character [P]"), N_("Quests [J]"), N_("Skills [U]"), N_("Crafting [K]"), N_("World Map [M]"), N_("Social [L]"), N_("Settings [O]")};
+                            static const char* kMenuTips[8] = {
                                 N_("View items, consumables, and equipment."),
                                 N_("Inspect attributes, allocate stat points, and view equipped gear."),
                                 N_("Track active quests and objectives."),
                                 N_("Inspect class skills and weapon arts."),
+                                N_("Make gear and supplies from the materials in your bag."),
                                 N_("View the world map overview."),
                                 N_("View party roster, friends, and guild."),
                                 N_("Camera, CRT scanlines, audio, and display options.")

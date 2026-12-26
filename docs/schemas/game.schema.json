@@ -664,6 +664,9 @@
                 },
                 "allocatable": {
                     "type": "boolean"
+                },
+                "description": {
+                    "type": "string"
                 }
             },
             "required": [

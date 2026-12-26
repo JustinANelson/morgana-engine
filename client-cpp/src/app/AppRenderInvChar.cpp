@@ -23,14 +23,14 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
             // Right-side Inventory Panel
             if (inventoryOpen) {
                 drawWindowPanel(renderer, invRect, 248);
-                drawModalHeader(renderer, invRect, tr("Inventory"), invCloseRect);
+                drawModalHeader(renderer, invRect, totalInvPages > 1 ? tr("Bag") : tr("Inventory"), invCloseRect);
                 if (totalInvPages > 1) {
                     drawPanel(renderer, invPrevPageRect, 28, 40, 62, 235);
                     SDL_SetRenderDrawColor(renderer, 200, 230, 255, 255);
                     drawScaledDebugText(renderer, invPrevPageRect.x + 6.0f, invPrevPageRect.y + 8.0f, 1.0f, "<");
                     const std::string pgTxt = std::to_string(invPage + 1) + "/" + std::to_string(totalInvPages);
                     SDL_SetRenderDrawColor(renderer, 175, 215, 240, 255);
-                    drawScaledDebugText(renderer, invPrevPageRect.x + 22.0f, invRect.y + 15.0f, 0.9f, pgTxt);
+                    drawScaledDebugText(renderer, (invPrevPageRect.x + invPrevPageRect.w + invNextPageRect.x - measureUiText(pgTxt) * 0.9f) * 0.5f, invRect.y + 15.0f, 0.9f, pgTxt);
                     drawPanel(renderer, invNextPageRect, 28, 40, 62, 235);
                     SDL_SetRenderDrawColor(renderer, 200, 230, 255, 255);
                     drawScaledDebugText(renderer, invNextPageRect.x + 6.0f, invNextPageRect.y + 8.0f, 1.0f, ">");
@@ -95,14 +95,8 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                             SDL_SetRenderDrawColor(renderer, 195, 58, 64, 220);
                             const SDL_FRect rb{slotRect.x + 2.0f, slotRect.y + 2.0f, slotRect.w - 4.0f, slotRect.h - 4.0f};
                             SDL_RenderRect(renderer, &rb);
-                        } else if (!slot.rarity.empty() && slot.rarity != "common" && slot.rarity != "normal") {
-                            Uint8 rr = 209, rg = 213, rb = 219;
-                            if (slot.rarity == "magic" || slot.rarity == "refined") { rr = 96; rg = 165; rb = 250; }
-                            else if (slot.rarity == "rare" || slot.rarity == "super") { rr = 250; rg = 204; rb = 21; }
-                            else if (slot.rarity == "relic" || slot.rarity == "legendary") { rr = 251; rg = 146; rb = 60; }
-                            else if (slot.rarity == "unique" || slot.rarity == "epic") { rr = 192; rg = 132; rb = 252; }
-                            else if (slot.rarity == "elite") { rr = 239; rg = 68; rb = 68; }
-                            SDL_SetRenderDrawColor(renderer, rr, rg, rb, 210);
+                        } else if (const auto rs = itemtext::rarityStyle(*this, slot.rarity); !rs.plain) {
+                            SDL_SetRenderDrawColor(renderer, rs.r, rs.g, rs.b, 210);
                             const SDL_FRect rRect{slotRect.x + 2.0f, slotRect.y + 2.0f, slotRect.w - 4.0f, slotRect.h - 4.0f};
                             SDL_RenderRect(renderer, &rRect);
                         }
@@ -156,7 +150,7 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                         drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + invRect.h - 66.0f, 1.0f, clipChars(itemName + why, 32));
                     } else {
                         SDL_SetRenderDrawColor(renderer, 235, 242, 255, 255);
-                        drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + invRect.h - 66.0f, 1.0f, itemName + " (" + std::to_string(price) + "g)");
+                        drawScaledDebugText(renderer, invRect.x + 14.0f, invRect.y + invRect.h - 66.0f, 1.0f, clipChars(itemName, 26) + (price > 0 ? "  " + std::to_string(price) + " " + currencyName : ""));
                         if (it != itemCatalog.end() && isEquippableItem(it->second)) {
                             bool cmpOk = false;
                             const int dScore = equipScoreDelta(it->second, slot, cmpOk);
@@ -176,13 +170,15 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                             }
                         }
                     }
-                    drawPanel(renderer, invUseRect, 40, 108, 72, 245);
-                    SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
-                    if (gamepadActive) {
-                        const auto gl = core::glyphLabelsFor(effectiveGlyphFamily());
-                        drawScaledDebugText(renderer, invUseRect.x + 6.0f, invUseRect.y + 12.0f, 0.88f, trf("{south}:Use", {{"south", std::string(gl.south)}}));
+                    const std::string useWord = it != itemCatalog.end() ? itemtext::actionLabel(it->second) : tr("Use");
+                    if (!useWord.empty()) {
+                        drawPanel(renderer, invUseRect, lockedSel ? 44 : 40, lockedSel ? 50 : 108, lockedSel ? 62 : 72, 245);
+                        SDL_SetRenderDrawColor(renderer, lockedSel ? 150 : 240, lockedSel ? 160 : 255, lockedSel ? 175 : 245, 255);
+                        const std::string word = gamepadActive ? std::string(core::glyphLabelsFor(effectiveGlyphFamily()).south) + ": " + useWord : useWord;
+                        drawScaledDebugText(renderer, invUseRect.x + (invUseRect.w - measureUiText(word)) * 0.5f, invUseRect.y + 12.0f, 1.0f, word);
                     } else {
-                        drawScaledDebugText(renderer, invUseRect.x + (invUseRect.w - measureUiText(tr("Use/Eq"))) * 0.5f, invUseRect.y + 12.0f, 1.0f, tr("Use/Eq"));
+                        SDL_SetRenderDrawColor(renderer, 175, 192, 218, 255);
+                        drawScaledDebugText(renderer, invUseRect.x + 2.0f, invUseRect.y + 14.0f, 0.9f, clipChars(it != itemCatalog.end() ? itemtext::kindLabel(it->second) : "", 12));
                     }
                     if (shopOpen || bankOpen || guildBankOpen) {
                         const bool dep = (bankOpen || guildBankOpen);
@@ -194,7 +190,7 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                         } else {
                             drawScaledDebugText(renderer, invSellRect.x + (dep ? 10.0f : 20.0f), invSellRect.y + 12.0f, 1.0f, dep ? tr("Deposit") : tr("Sell"));
                         }
-                    } else {
+                    } else if (game.gearComposition) {
                         const bool picking = (composeTargetSlot == selectedInvSlot);
                         drawPanel(renderer, invComposeRect, picking ? 148 : 56, picking ? 106 : 78, picking ? 34 : 134, 245);
                         SDL_SetRenderDrawColor(renderer, 255, 248, 220, 255);
@@ -232,7 +228,11 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                     const float ry = charRect.y + 44.0f + static_cast<float>(i) * 24.0f;
                     const int val = worldState.attributes.contains(ad.id) ? worldState.attributes.at(ad.id) : ad.base;
                     SDL_SetRenderDrawColor(renderer, 215, 228, 248, 255);
-                    drawScaledDebugText(renderer, charRect.x + 14.0f, ry + 4.0f, 1.0f, ad.shortName + ": " + std::to_string(val));
+                    drawScaledDebugText(renderer, charRect.x + 14.0f, ry + 4.0f, 1.0f, (measureUiText(ad.name + ": " + std::to_string(val)) <= 106.0f ? ad.name : ad.shortName) + ": " + std::to_string(val));
+                    if (selectedAttrId == ad.id) {
+                        SDL_SetRenderDrawColor(renderer, 250, 212, 102, 160);
+                        SDL_RenderLine(renderer, charRect.x + 14.0f, ry + 18.0f, charRect.x + 116.0f, ry + 18.0f);
+                    }
                     if (ad.allocatable && worldState.unspentStatPoints > 0) {
                         const SDL_FRect plusBtn{charRect.x + 122.0f, ry - 2.0f, 28.0f, 20.0f};
                         drawPanel(renderer, plusBtn, 40, 108, 72, 245);
@@ -249,8 +249,9 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                         hoverTip.title = ad.name + " (" + ad.shortName + ")";
                         hoverTip.subtitle = trf("Current: {val} (Base {base})", {{"val", std::to_string(val)}, {"base", std::to_string(ad.base)}});
                         hoverTip.lines.clear();
-                        std::string attrTip = tr("Character attribute.");
-                        if (ad.id == "str") attrTip = tr("Increases melee Attack Power and Max HP.");
+                        std::string attrTip = ad.description.empty() ? tr("Character attribute.") : ad.description;
+                        if (!ad.description.empty()) {}
+                        else if (ad.id == "str") attrTip = tr("Increases melee Attack Power and Max HP.");
                         else if (ad.id == "agi") attrTip = tr("Increases Crit Chance, Dodge Chance, and Max Stamina.");
                         else if (ad.id == "int") attrTip = tr("Increases Spell Power, Max MP, and MP Regen.");
                         else if (ad.id == "vit") attrTip = tr("Increases Defense, Max HP, and HP Regen.");
@@ -259,7 +260,7 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                 }
                 const float ptsY = charRect.y + 48.0f + static_cast<float>(attrCount) * 24.0f;
                 SDL_SetRenderDrawColor(renderer, 150, 225, 175, 255);
-                drawScaledDebugText(renderer, charRect.x + 14.0f, ptsY, 1.0f, trf("Pts: {unspentStatPoints}", {{"unspentStatPoints", std::to_string(worldState.unspentStatPoints)}}));
+                drawScaledDebugText(renderer, charRect.x + 14.0f, ptsY, 1.0f, trf("Points: {unspentStatPoints}", {{"unspentStatPoints", std::to_string(worldState.unspentStatPoints)}}));
                 {
                     const long long xpCur = worldState.localXp;
                     const long long xpNext = std::max(1LL, worldState.localXpToNext);
@@ -308,6 +309,35 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                     }
                 }
 
+                {
+                    // What the selected attribute does, or what the selected worn item gives.
+                    std::string info;
+                    if (const auto eqIt = worldState.equipped.find(selectedEquipSlot); !selectedEquipSlot.empty() && eqIt != worldState.equipped.end()) {
+                        if (const auto itemIt = itemCatalog.find(eqIt->second.itemId); itemIt != itemCatalog.end()) {
+                            info = itemtext::shortFact(*this, itemIt->second);
+                            for (const auto& [ak, av] : itemIt->second.attributeBonuses) if (av != 0) info += ", " + std::string(av > 0 ? "+" : "") + std::to_string(av) + " " + itemtext::attributeName(*this, ak);
+                            for (const auto& [vk, vv] : itemIt->second.vitalMaxBonuses) if (vv != 0) info += ", " + std::string(vv > 0 ? "+" : "") + std::to_string(vv) + " " + itemtext::vitalName(*this, vk);
+                            info += ". " + itemIt->second.description;
+                        }
+                    } else {
+                        for (const auto& ad : game.attributes) if (ad.id == selectedAttrId && !ad.description.empty()) info = ad.name + ": " + ad.description;
+                        const bool described = std::any_of(game.attributes.begin(), game.attributes.end(), [](const auto& ad) { return !ad.description.empty(); });
+                        if (info.empty() && selectedEquipSlot.empty() && described) {
+                            info = worldState.unspentStatPoints > 0
+                                ? tr("You have points to spend: press + beside an attribute. Select an attribute to see what it does.")
+                                : tr("Select an attribute or a worn item to see what it does.");
+                        }
+                    }
+                    const float infoY = std::max(charRect.y + 42.0f + static_cast<float>((eqCount + 2) / 3) * 48.0f, ptsY + 48.0f) + 2.0f;
+                    const bool afkShown = worldState.offlineTrainingReport.has_value() || worldState.localAfkTraining;
+                    const float room = charRect.y + charRect.h - (afkShown ? 74.0f : 46.0f) - infoY;
+                    const auto lines = itemtext::wrap(info, 46, static_cast<std::size_t>(std::max(0.0f, room / 13.0f)));
+                    SDL_SetRenderDrawColor(renderer, 200, 215, 238, 255);
+                    for (std::size_t li = 0; li < lines.size(); ++li) {
+                        drawScaledDebugText(renderer, charRect.x + 14.0f, infoY + static_cast<float>(li) * 13.0f, 0.9f, lines[li]);
+                    }
+                }
+
                 if (!selectedEquipSlot.empty()) {
                     auto eqIt = worldState.equipped.find(selectedEquipSlot);
                     if (eqIt != worldState.equipped.end()) {
@@ -320,7 +350,7 @@ void AppContext::tickRenderInvChar(TickFrame& tf) {
                         drawScaledDebugText(renderer, charUnequipRect.x + 16.0f, charUnequipRect.y + 10.0f, 1.0f, tr("Unequip"));
                     } else {
                         SDL_SetRenderDrawColor(renderer, 150, 168, 196, 255);
-                        drawScaledDebugText(renderer, charRect.x + 14.0f, charRect.y + charRect.h - 32.0f, 1.0f, trf("{selectedEquipSlot}: (empty)", {{"selectedEquipSlot", selectedEquipSlot}}));
+                        drawScaledDebugText(renderer, charRect.x + 14.0f, charRect.y + charRect.h - 32.0f, 1.0f, trf("{selectedEquipSlot}: (empty)", {{"selectedEquipSlot", [&] { for (const auto& es : eqSlots) if (es.id == selectedEquipSlot) return es.label; return selectedEquipSlot; }()}}));
                     }
                 }
                 if (worldState.offlineTrainingReport.has_value() || worldState.localAfkTraining) {

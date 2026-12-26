@@ -458,7 +458,7 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
             tIn.contextAction = touchCtx;
             if (game.actionCombat) {
                 for (int s = 0; s < 5; ++s) {
-                    tIn.skillVisible[static_cast<std::size_t>(s)] = (s < 4) || (touchBarSlots[static_cast<std::size_t>(s)].skillId > 0);
+                    tIn.skillVisible[static_cast<std::size_t>(s)] = (s < 4 && !game.ui.twinStickAim) || (touchBarSlots[static_cast<std::size_t>(s)].skillId > 0);
                 }
             }
             tIn.hasPotion = game.ui.hotbar && resolveQuickSlot(0, nowMs).iconId > 0;
@@ -475,22 +475,27 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         }
 #endif
 
+        // A window is never taller than the screen, and never starts or ends off it.
+        const float screenH = static_cast<float>(sh);
+        auto fitH = [&](float want) { return std::min(want, screenH - 16.0f); };
+        auto fitY = [&](float y, float h) { return std::clamp(y, 8.0f, std::max(8.0f, screenH - h - 8.0f)); };
+
         wMapW = std::min(660.0f, static_cast<float>(sw) - 24.0f);
         wMapH = std::min(420.0f, static_cast<float>(sh) - 24.0f);
         wMapRect = SDL_FRect{(static_cast<float>(sw) - wMapW) * 0.5f, (static_cast<float>(sh) - wMapH) * 0.5f, wMapW, wMapH};
         wMapCloseRect = SDL_FRect{wMapRect.x + wMapRect.w - closeW - 8.0f, wMapRect.y + 6.0f, closeW, closeH};
 
         socW = std::min(460.0f, static_cast<float>(sw) - 24.0f);
-        socH = 360.0f;
+        socH = fitH(360.0f);
         socialRect = SDL_FRect{(static_cast<float>(sw) - socW) * 0.5f, (static_cast<float>(sh) - socH) * 0.5f, socW, socH};
         socialCloseRect = SDL_FRect{socialRect.x + socialRect.w - closeW - 8.0f, socialRect.y + 6.0f, closeW, closeH};
 
         tradeW = std::min(440.0f, static_cast<float>(sw) - 24.0f);
-        tradeH = 320.0f;
+        tradeH = fitH(320.0f);
         tradeRect = SDL_FRect{(static_cast<float>(sw) - tradeW) * 0.5f, (static_cast<float>(sh) - tradeH) * 0.5f, tradeW, tradeH};
 
         mktW = std::min(480.0f, static_cast<float>(sw) - 24.0f);
-        mktH = 360.0f;
+        mktH = fitH(360.0f);
         marketRect = SDL_FRect{(static_cast<float>(sw) - mktW) * 0.5f, (static_cast<float>(sh) - mktH) * 0.5f, mktW, mktH};
         marketCloseRect = SDL_FRect{marketRect.x + marketRect.w - closeW - 8.0f, marketRect.y + 6.0f, closeW, closeH};
         marketRefreshRect = SDL_FRect{marketCloseRect.x - 80.0f, marketRect.y + 6.0f, 74.0f, closeH};
@@ -498,7 +503,7 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         marketNextRect = SDL_FRect{marketRect.x + 98.0f, marketRect.y + marketRect.h - 44.0f, 74.0f, 38.0f};
 
         stlW = std::min(420.0f, static_cast<float>(sw) - 24.0f);
-        stlH = 320.0f;
+        stlH = fitH(320.0f);
         stallRect = SDL_FRect{(static_cast<float>(sw) - stlW) * 0.5f, (static_cast<float>(sh) - stlH) * 0.5f, stlW, stlH};
         stallCloseRect = SDL_FRect{stallRect.x + stallRect.w - closeW - 8.0f, stallRect.y + 6.0f, closeW, closeH};
 
@@ -562,14 +567,24 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         hasPassives = !game.equipmentPassives.empty();
         skW = std::min(500.0f, static_cast<float>(sw) - 24.0f);
         desiredSkH = 210.0f + (hasUltimates ? 104.0f : 0.0f) + (hasPassives ? 126.0f : 0.0f);
-        skH = std::min(desiredSkH, static_cast<float>(sh) - (touchControlsVisible ? 84.0f : 24.0f));
-        skY = std::clamp((static_cast<float>(sh) - skH) * 0.5f, touchControlsVisible ? 74.0f : 12.0f, std::max(12.0f, static_cast<float>(sh) - skH - 12.0f));
+        {
+            // Below the weapon's skills (and ultimates and passives, where the game has them): what the character can cast,
+            // and what the selected entry does.
+            const auto* wset = activeWeaponSet();
+            const int kitRows = std::max(1, wset ? (std::min(6, static_cast<int>(wset->entries.size())) + 1) / 2 : 1);
+            const int abilityRows = (std::min(6, static_cast<int>(worldState.knownSpellIds.size())) + 1) / 2;
+            tf.skAbilityY = (hasUltimates || hasPassives) ? desiredSkH - 8.0f : 64.0f + static_cast<float>(kitRows) * 44.0f;
+            desiredSkH = tf.skAbilityY + (abilityRows > 0 ? 20.0f + static_cast<float>(abilityRows) * 44.0f : 0.0f) + 62.0f;
+        }
+        skH = std::min(desiredSkH, screenH - 24.0f);
+        skY = std::max(12.0f, (screenH - skH) * 0.5f);
         skillsRect = SDL_FRect{(static_cast<float>(sw) - skW) * 0.5f, skY, skW, skH};
         skillsCloseRect = SDL_FRect{skillsRect.x + skillsRect.w - closeW - 8.0f, skillsRect.y + 6.0f, closeW, closeH};
 
-        setW = std::min(340.0f, static_cast<float>(sw) - 24.0f);
-        setH = std::min(534.0f, static_cast<float>(sh) - 16.0f);
-        setRect = SDL_FRect{(static_cast<float>(sw) - setW) * 0.5f, std::max(8.0f, (static_cast<float>(sh) - setH) * 0.5f), setW, setH};
+        tf.setLayout = ui::layoutSettings(static_cast<float>(sw), screenH);
+        setW = tf.setLayout.window.w;
+        setH = tf.setLayout.window.h;
+        setRect = SDL_FRect{tf.setLayout.window.x, tf.setLayout.window.y, setW, setH};
         setCloseRect = SDL_FRect{setRect.x + setRect.w - closeW - 8.0f, setRect.y + 6.0f, closeW, closeH};
 
         ctlW = std::min(560.0f, static_cast<float>(sw) - 24.0f);
@@ -583,25 +598,26 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         appCloseRect = SDL_FRect{appRect.x + appRect.w - closeW - 8.0f, appRect.y + 6.0f, closeW, closeH};
 
         bankW = std::min(290.0f, static_cast<float>(sw) - 20.0f);
-        bankH = 330.0f;
-        bankRect = SDL_FRect{std::max(12.0f, (static_cast<float>(sw) - bankW) * 0.5f - (inventoryOpen && sw > 720 ? 155.0f : 0.0f)), 58.0f, bankW, bankH};
+        bankH = fitH(330.0f);
+        bankRect = SDL_FRect{std::max(12.0f, (static_cast<float>(sw) - bankW) * 0.5f - (inventoryOpen && sw > 720 ? 155.0f : 0.0f)), fitY(58.0f, bankH), bankW, bankH};
         bankCloseRect = SDL_FRect{bankRect.x + bankRect.w - closeW - 8.0f, bankRect.y + 6.0f, closeW, closeH};
         bankBagRect = SDL_FRect{bankCloseRect.x - 56.0f, bankRect.y + 6.0f, 50.0f, closeH};
         bankWithdrawRect = SDL_FRect{bankRect.x + 12.0f, bankRect.y + bankRect.h - 46.0f, 128.0f, 40.0f};
 
         craftW = std::min(390.0f, static_cast<float>(sw) - 24.0f);
-        craftH = 340.0f;
-        craftRect = SDL_FRect{std::max(12.0f, (static_cast<float>(sw) - craftW) * 0.5f), 58.0f, craftW, craftH};
+        craftH = fitH(340.0f);
+        tf.craftPageSize = std::clamp(static_cast<int>((craftH - 92.0f) / 48.0f), 2, 5);
+        craftRect = SDL_FRect{std::max(12.0f, (static_cast<float>(sw) - craftW) * 0.5f), fitY(58.0f, craftH), craftW, craftH};
         craftCloseRect = SDL_FRect{craftRect.x + craftRect.w - closeW - 8.0f, craftRect.y + 6.0f, closeW, closeH};
         craftPrevRect = SDL_FRect{craftRect.x + 14.0f, craftRect.y + craftRect.h - 44.0f, 74.0f, 38.0f};
         craftNextRect = SDL_FRect{craftRect.x + 96.0f, craftRect.y + craftRect.h - 44.0f, 74.0f, 38.0f};
 
         questW = std::min(340.0f, static_cast<float>(sw) - 24.0f);
-        questH = 300.0f;
+        questH = fitH(300.0f);
         questX = portraitModal ? ((static_cast<float>(sw) - questW) * 0.5f) : 12.0f;
         questY = portraitModal
             ? std::clamp((static_cast<float>(sh) - questH) * 0.5f, 16.0f, std::max(16.0f, static_cast<float>(sh) - questH - 16.0f))
-            : 128.0f;
+            : fitY(128.0f, questH);
         questRect = SDL_FRect{questX, questY, questW, questH};
         questCloseRect = SDL_FRect{questRect.x + questRect.w - closeW - 8.0f, questRect.y + 6.0f, closeW, closeH};
 

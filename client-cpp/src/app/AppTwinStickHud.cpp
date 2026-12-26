@@ -153,7 +153,7 @@ void AppContext::renderTwinStickStatusHud(TickFrame& tf) {
         const float ptsW = ptsTxt.empty() ? 0.0f : (measureUiText(ptsTxt) * 0.85f + 14.0f);
         const float nameX = lvBg.x + lvBg.w + 7.0f;
         const float nameMaxW = w - (nameX - x) - rightW - ptsW - 8.0f;
-        std::string head = tf.heroName + (worldState.localIsGhost ? tr(" [GHOST]") : "");
+        std::string head = tf.heroName; // the GHOST mark is under the box
         while (head.size() > 3 && measureUiText(head) > nameMaxW) i18n::utf8::popBack(head);
         SDL_SetRenderDrawColor(renderer, worldState.localIsGhost ? 175 : 241, worldState.localIsGhost ? 185 : 245, worldState.localIsGhost ? 198 : 249, 255);
         drawScaledDebugText(renderer, nameX, y + 6.0f, 0.95f, head);
@@ -251,7 +251,7 @@ void AppContext::renderTwinStickStatusHud(TickFrame& tf) {
     const float ptsW = ptsTxt.empty() ? 0.0f : (measureUiText(ptsTxt) + 8.0f);
     const float nameX = lvBg.x + lvBg.w + 7.0f;
     const float nameMaxW = w - (nameX - x) - rightW - ptsW - 8.0f;
-    std::string head = tf.heroName + (worldState.localIsGhost ? tr(" [GHOST]") : "");
+    std::string head = tf.heroName; // the GHOST mark is under the box
     while (head.size() > 3 && measureUiText(head) > nameMaxW) i18n::utf8::popBack(head);
     SDL_SetRenderDrawColor(renderer, worldState.localIsGhost ? 175 : 224, worldState.localIsGhost ? 205 : 244, 255, 255);
     drawScaledDebugText(renderer, nameX, y + 6.0f, 0.95f, head);

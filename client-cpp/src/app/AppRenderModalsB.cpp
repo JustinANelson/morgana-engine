@@ -187,7 +187,7 @@ void AppContext::tickRenderModalsB(TickFrame& tf) {
                 if (socialTab == 0) {
                     if (!worldState.party.has_value()) {
                         SDL_SetRenderDrawColor(renderer, 165, 182, 210, 255);
-                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, tr("Not in a party."));
+                        drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 84.0f, 1.0f, targetName.empty() ? tr("Not in a party. Select a player near you, then press Invite.") : tr("Not in a party."));
                         if (!targetName.empty()) {
                             SDL_SetRenderDrawColor(renderer, 150, 225, 180, 255);
                             drawScaledDebugText(renderer, socialRect.x + 16.0f, socialRect.y + 108.0f, 1.0f, trf("Selected target: {targetName}", {{"targetName", targetName}}));
@@ -225,7 +225,7 @@ void AppContext::tickRenderModalsB(TickFrame& tf) {
                     }
                     SDL_SetRenderDrawColor(renderer, 235, 244, 255, 255);
                     drawScaledDebugText(renderer, xpBtn.x + 14.0f, xpBtn.y + 8.0f, 1.0f, tr("XP Share"));
-                    drawScaledDebugText(renderer, invBtn.x + 12.0f, invBtn.y + 8.0f, 1.0f, tr("Invite Tgt"));
+                    drawScaledDebugText(renderer, invBtn.x + 12.0f, invBtn.y + 8.0f, 1.0f, tr("Invite"));
                     drawScaledDebugText(renderer, accBtn.x + 20.0f, accBtn.y + 8.0f, 1.0f, tr("Accept"));
                     drawScaledDebugText(renderer, lveBtn.x + 18.0f, lveBtn.y + 8.0f, 1.0f, tr("Leave"));
                 } else if (socialTab == 1) {

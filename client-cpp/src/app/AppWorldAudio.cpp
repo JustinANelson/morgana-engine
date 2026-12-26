@@ -147,7 +147,7 @@ void AppContext::toggleAppearance() {
 }
 
 void AppContext::toggleWorldMap() {
-    if (screen != ClientScreen::IN_WORLD) return;
+    if (screen != ClientScreen::IN_WORLD || (!worldMapOpen && !game.ui.menuShows("map"))) return;
     worldMapOpen = !worldMapOpen;
     if (audioEngine) audioEngine->playUiClick();
     if (worldMapOpen && online && ws.isConnected()) {
@@ -197,7 +197,7 @@ render::AuraStyle AppContext::npcAura(int npcId) const {
 }
 
 void AppContext::toggleMarket() {
-    if (screen != ClientScreen::IN_WORLD) return;
+    if (screen != ClientScreen::IN_WORLD || (!marketOpen && !menuEntryShown("market"))) return;
     marketOpen = !marketOpen;
     marketScrollOffset = 0;
     if (marketOpen && online && ws.isConnected()) {

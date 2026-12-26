@@ -78,6 +78,32 @@ class BuildSystemsAndAffixesTest {
     }
 
     @Test
+    fun `a boon that raises an attribute raises the vitals it feeds, by script or by command`() {
+        val def = MorganaClassic.definition.copy(
+            boons = listOf(BoonDefinition("tough", "Tough", "More life", maxStacks = 3, attributeBonuses = mapOf("vit" to 4)))
+        )
+        val sim = WorldSimulation(SeededRandomSource(7L), game = CompiledGame.compile(def))
+        sim.registerMap(MapDefinition(id = 1, name = "Hub", width = 10, height = 10, moral = MapMoral.SAFE_ZONE))
+        sim.spawnOrUpdatePlayer(
+            CharacterState(id = "h1", accountId = "a1", name = "Hero", level = 5, classId = 1, position = WorldPosition.fromTile(1, 5, 5, Direction.UP))
+                .recalculateVitals(CompiledGame.compile(def), emptyMap(), refill = true)
+        )
+        fun hp() = sim.players["h1"]!!.vitals.getValue("hp")
+        val base = hp()
+
+        sim.applyScriptEffect(com.morgana.domain.script.ScriptEffect.SetPlayerVariable("h1", "boon:tough", 1))
+        assertEquals(base.max + 48, hp().max, "4 Vitality at 12 health each")
+        assertEquals(hp().max, hp().cur, "the health gained is there at once")
+
+        sim.executeAdminSlashCommand("h1", "/boon offer")
+        sim.executeAdminSlashCommand("h1", "/boon pick 1")
+        assertEquals(base.max + 96, hp().max)
+
+        sim.applyScriptEffect(com.morgana.domain.script.ScriptEffect.SetPlayerVariable("h1", "boon:tough", 0))
+        assertEquals(base, hp(), "losing the boon takes the health back")
+    }
+
+    @Test
     fun `skill tree enforces prerequisites, spends points, grants spells, and boosts attributes`() {
         val def = MorganaClassic.definition.copy(
             skillTree = SkillTreeDefinition(

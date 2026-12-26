@@ -116,7 +116,7 @@ void AppContext::tickHandleWorldGamepadRest(TickFrame& tf, Uint8 btn) {
             } else if (craftOpen) {
                 const auto recipes = filteredRecipes();
                 const int total = static_cast<int>(recipes.size());
-                const int pageSize = 5;
+                const int pageSize = tf.craftPageSize;
                 if (total > 0) focusedCraftRow = std::clamp(focusedCraftRow, 0, total - 1);
                 else focusedCraftRow = 0;
                 if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP && total > 0) {

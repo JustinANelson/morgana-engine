@@ -623,7 +623,7 @@ bool AppContext::tickHandleWorldTap(TickFrame& tf, float mx, float my, bool from
                         }
                     }
                 }
-                if (pointInRect(mx, my, skillsRect)) return true;
+                if (tapSkillRow(tf, mx, my) || pointInRect(mx, my, skillsRect)) return true;
             }
     return tickHandleWorldTapRest(tf, mx, my, fromMouse);
 }

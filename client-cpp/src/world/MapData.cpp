@@ -150,9 +150,11 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
             a.shortName = ja.value("short", a.id);
             a.base = ja.value("base", 10);
             a.allocatable = ja.value("allocatable", true);
+            a.description = ja.value("description", "");
             if (!a.id.empty()) out.attributes.push_back(std::move(a));
         }
     }
+    parseGearDisplay(j, out);
     if (j.contains("vitals") && j["vitals"].is_array()) {
         for (const auto& jv : j["vitals"]) {
             VitalDef v;

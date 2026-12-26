@@ -52,6 +52,17 @@ struct AttributeDef {
     std::string shortName;
     int base = 10;
     bool allocatable = true;
+    /** What raising it does, in the player's words; empty when the game does not say. */
+    std::string description;
+};
+
+/** One quality level of `loot.rarities`: how it is worded and coloured. */
+struct RarityDef {
+    std::string id;
+    std::string name;
+    std::string colorHex;
+    /** The plain level (`unlabeled`, or the first of the list): shown without a colour. */
+    bool plain = false;
 };
 
 struct VitalDef {
@@ -99,6 +110,10 @@ struct GameMetadata {
     std::optional<protocol::CharacterAppearanceCatalog> appearance;
     std::vector<AttributeDef> attributes;
     std::vector<VitalDef> vitals;
+    /** `loot.rarities`, lowest first; empty for a game without loot rules. */
+    std::vector<RarityDef> rarities;
+    /** Gear can be fed to gear (`gearUpgrade.composition`): the bag then offers Compose. */
+    bool gearComposition = false;
     std::vector<EquipmentSlotDef> equipmentSlots;
     std::vector<EquipmentPassiveCategorySummary> equipmentPassives;
     /** The game's own panels, readouts and buttons (`hud`); empty when the game has none. */
@@ -289,6 +304,8 @@ struct ItemSummary {
     std::vector<int> grantedActionSkillIds;
     std::unordered_map<std::string, int> attributeBonuses;
     std::unordered_map<std::string, int> vitalMaxBonuses;
+    /** Vitals given back when used (`restore`), by vital id. */
+    std::vector<std::pair<std::string, int>> restores;
     /** A named boss unique: no sockets or gems, fixed quality. */
     bool unique = false;
     bool boundOnPickup = false;
@@ -318,6 +335,9 @@ struct SpellSummary {
     std::string name;
     int iconId = 0;
     int mpCost = 0;
+    std::string description;
+    /** What a cast spends, by vital id. */
+    std::vector<std::pair<std::string, int>> costs;
 };
 
 struct QuestObjectiveSummary {
@@ -368,6 +388,7 @@ struct ActionSkillSummary {
     int id = 0;
     std::string name;
     std::string shortName;
+    std::string description;
     int iconId = 0;
     int levelReq = 1;
     int weaponProficiencyLevelReq = 0;
@@ -430,6 +451,8 @@ struct ContentCatalog {
     std::unordered_map<int, ActionSkillSummary> actionSkills;
     std::unordered_map<int, WeaponSetSummary> weaponSets;
     std::unordered_map<int, NpcSummary> npcs;
+    /** Class names by class id. */
+    std::unordered_map<int, std::string> classNames;
     /** Raw EventDefinition JSON objects normalized to use "pkt" as command discriminator. */
     std::unordered_map<int, nlohmann::json> events;
     /** Raw CommonEventDefinition JSON objects normalized to use "pkt" as command discriminator. */
@@ -456,6 +479,8 @@ nlohmann::json rewriteCommandDiscriminator(const nlohmann::json& j, const std::s
 
 // Parsers for what the server sends; the same shapes as the game's JSON files.
 GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition);
+/** The game's own quality levels and whether its gear can be composed (in UiRules.cpp). */
+void parseGearDisplay(const nlohmann::json& gameDefinition, GameMetadata& out);
 SpriteProfile parseSpriteProfile(const nlohmann::json& sprites);
 /** Reads a map in its wire form (palette and runs) or either file form. Throws on a malformed map. */
 MapDefinition parseMapDefinition(const nlohmann::json& map);

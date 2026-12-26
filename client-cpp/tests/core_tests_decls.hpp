@@ -20,6 +20,7 @@
 #include "state/ClientWatchdog.hpp"
 #include "state/WorldState.hpp"
 #include "ui/CustomHud.hpp"
+#include "ui/SettingsLayout.hpp"
 #include "ui/TipText.hpp"
 #include "ui/NameLabels.hpp"
 #include "ui/GateWindowText.hpp"
@@ -57,6 +58,8 @@ void testGateWindowText();
 void testPluginWindowLayout();
 void testHudMenuButtons();
 void testCustomHud();
+void testSettingsLayout();
+void testItemAndSkillText();
 void testTrevenaDataLoad();
 void testWorldStateAndGameplayPackets();
 void testServerContent();

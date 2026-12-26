@@ -1,12 +1,30 @@
 #include "core/WorldZoom.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace morgana::core {
 
+namespace {
+/** Every fixed zoom, widest first. */
+constexpr std::array kLadder = {
+    WorldZoom::FIT, WorldZoom::HALF, WorldZoom::THREE_QUARTERS, 1, WorldZoom::ONE_AND_HALF, 2, WorldZoom::TWO_AND_HALF, 3
+};
+constexpr int kOneIdx = 3;
+
+int ladderIndex(int setting) {
+    const auto it = std::find(kLadder.begin(), kLadder.end(), setting);
+    return it == kLadder.end() ? -1 : static_cast<int>(it - kLadder.begin());
+}
+} // namespace
+
+int WorldZoom::normalize(int setting) {
+    return ladderIndex(setting) >= 0 ? setting : 0;
+}
+
 int WorldZoom::resolve(int setting, int screenWidth, int screenHeight, float density) {
-    if (setting == FIT || setting == HALF || (setting >= MIN && setting <= MAX)) return setting;
+    if (ladderIndex(setting) >= 0) return setting;
     return autoScale(screenWidth, screenHeight, density);
 }
 
@@ -29,6 +47,7 @@ float WorldZoom::resolveScale(
         return 0.35f;
     }
     if (resolved == HALF) return 0.5f;
+    if (resolved > MAX) return static_cast<float>(resolved) / 100.0f;
     return static_cast<float>(resolved);
 }
 
@@ -56,23 +75,16 @@ float WorldZoom::snap(float value, float scale) {
 }
 
 int WorldZoom::step(int current, int delta) {
-    static constexpr int kLadder[] = {FIT, HALF, 1, 2, 3};
-    int idx = 2; // default 1x
-    for (int i = 0; i < 5; ++i) {
-        if (kLadder[i] == current) {
-            idx = i;
-            break;
-        }
-    }
-    return kLadder[std::clamp(idx + delta, 0, 4)];
+    const int found = ladderIndex(current);
+    const int idx = (found >= 0 ? found : kOneIdx) + delta;
+    return kLadder[static_cast<std::size_t>(std::clamp(idx, 0, static_cast<int>(kLadder.size()) - 1))];
 }
 
 int WorldZoom::nextSetting(int setting) {
-    if (setting == 0) return 1;
-    if (setting >= 1 && setting < MAX) return setting + 1;
-    if (setting == MAX) return HALF;
-    if (setting == HALF) return FIT;
-    return 0;
+    const int idx = ladderIndex(setting);
+    if (idx < 0) return 1;
+    if (idx == kOneIdx - 1) return 0;
+    return kLadder[(static_cast<std::size_t>(idx) + 1) % kLadder.size()];
 }
 
 int WorldZoom::pinchDelta(float startDistance, float distance) {
@@ -86,6 +98,9 @@ int WorldZoom::pinchDelta(float startDistance, float distance) {
 std::string WorldZoom::label(int setting) {
     if (setting == FIT) return "Fit";
     if (setting == HALF) return "0.5x";
+    if (setting == THREE_QUARTERS) return "0.75x";
+    if (setting == ONE_AND_HALF) return "1.5x";
+    if (setting == TWO_AND_HALF) return "2.5x";
     if (setting >= MIN && setting <= MAX) return std::to_string(setting) + "x";
     return "Auto";
 }

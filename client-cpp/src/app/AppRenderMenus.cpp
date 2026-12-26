@@ -250,18 +250,27 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
                     const float tx = prevR.x + prevR.w + (valueW - measureUiText(shown)) * 0.5f;
                     drawScaledDebugText(renderer, tx, textY, 1.0f, shown);
                 }
-                if (!compactForm) {
-                    if (!charList.classes.empty()) {
-                        const int cIdx = std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1);
-                        const std::string& desc = charList.classes[static_cast<std::size_t>(cIdx)].description;
-                        if (!desc.empty()) {
-                            const std::string shownDesc = desc.size() > 54 ? (clipChars(desc, 51) + "...") : desc;
-                            SDL_SetRenderDrawColor(renderer, 185, 206, 235, 255);
-                            drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 76.0f + kCreateRows * createRowH - 4.0f, 1.0f, shownDesc);
-                        }
+                // What the class is about, in as many lines as fit between the rows and the button (or the panel's end).
+                float infoY = 0.0f;
+                for (int row = 0; row < kCreateRows; ++row) {
+                    if (!createRowText(row).first.empty()) infoY = std::max(infoY, createRowY(row) + createBtnH + 12.0f);
+                }
+                float infoEnd = rightRect.y + rightRect.h - 6.0f;
+                if (createBtnRect.y > infoY && createBtnRect.x < rightRect.x + rightRect.w) infoEnd = std::min(infoEnd, createBtnRect.y - 4.0f);
+                if (!compactForm) infoEnd -= 18.0f; // the key hint
+                if (!charList.classes.empty()) {
+                    const int cIdx = std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1);
+                    SDL_SetRenderDrawColor(renderer, 185, 206, 235, 255);
+                    for (const auto& line : ui::wrapText(i18n::localizer().localizeContent(charList.classes[static_cast<std::size_t>(cIdx)].description),
+                                                         rightRect.w - 32.0f, [&](const std::string& t) { return measureUiText(t); })) {
+                        if (infoY + 14.0f > infoEnd) break;
+                        drawScaledDebugText(renderer, rightRect.x + 16.0f, infoY, 1.0f, line);
+                        infoY += 16.0f;
                     }
+                }
+                if (!compactForm) {
                     SDL_SetRenderDrawColor(renderer, 130, 145, 170, 255);
-                    drawScaledDebugText(renderer, rightRect.x + 16.0f, rightRect.y + 76.0f + kCreateRows * createRowH + 14.0f, 1.0f,
+                    drawScaledDebugText(renderer, rightRect.x + 16.0f, std::max(infoY + 2.0f, rightRect.y + 76.0f + kCreateRows * createRowH + 14.0f), 1.0f,
                         charList.characters.empty() ? tr("Enter: create") : tr("Enter: create   Esc: back"));
                 }
 

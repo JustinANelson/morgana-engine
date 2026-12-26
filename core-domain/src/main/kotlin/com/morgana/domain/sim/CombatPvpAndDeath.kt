@@ -248,7 +248,7 @@ internal fun WorldSimulation.handlePlayerDeath(
         )
         out.add(WorldSimulationEvent.PlayerDied(player.id, oldMapId))
         val selfRevive = if ((ghostCfg?.selfReviveAfterTicks ?: 0) > 0) {
-            " Type /revive after ${ghostCfg!!.selfReviveAfterTicks / 20} seconds to get back up where you fell,"
+            " Type /revive after ${ghostCfg!!.selfReviveAfterTicks / game.definition.tickRateHz} seconds to get back up where you fell."
         } else ""
         out.add(tellPlayer(ghost, "You have died.$wearNotice$selfRevive Find a healer to revive you, or type /release to return to town.", "WARN"))
         return ghost
@@ -290,7 +290,7 @@ internal fun WorldSimulation.selfReviveImpl(characterId: String): List<WorldSimu
     val cfg = game.definition.ghost?.takeIf { it.enabled && it.selfReviveAfterTicks > 0 }
         ?: return listOf(tellPlayer(ghost, "You need a healer, or /release to go home.", "WARN"))
     val left = cfg.selfReviveAfterTicks - (currentTick - ghost.ghostSinceTick)
-    if (left > 0) return listOf(tellPlayer(ghost, "You can get up in ${(left + 19) / 20} seconds.", "INFO"))
+    if (left > 0) return listOf(tellPlayer(ghost, "You can get up in ${(left + game.definition.tickRateHz - 1) / game.definition.tickRateHz} seconds.", "INFO"))
     val out = mutableListOf<WorldSimulationEvent>()
     reviveGhost(ghost, cfg.selfRevivePercent, out)
     return out

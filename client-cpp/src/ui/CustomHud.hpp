@@ -76,6 +76,8 @@ HudDef parseHud(const nlohmann::json& hud);
 
 /** What the sources read from: the local character, filled in each frame by main.cpp. */
 struct HudSourceState {
+    /** Id of a button a window shows right now (the fallen player's way back up); its panel leaves it out. */
+    std::string shownElsewhere;
     int level = 1;
     long long xp = 0;
     long long xpToNext = 0;
@@ -93,6 +95,7 @@ struct HudSourceState {
     std::unordered_map<std::string, bool> switches;
     std::unordered_map<std::string, std::string> stringVariables;
     std::function<int(int itemId)> itemCount;
+    std::function<bool(int spellId)> knowsSpell;
     /** The game clock now, for `clock:` sources; `hasClock` false (no `clock` section, or no server tick yet) reads them as 0 / empty. */
     bool hasClock = false;
     world::ClockTime clock;

@@ -557,7 +557,7 @@ void AppContext::tickNetwork(TickFrame& tf) {
                 }
             }
             nlohmann::json hiddenEntries = nlohmann::json::array();
-            for (const char* id : {"items", "skills", "status", "quests", "social", "market", "map", "chat", "zoom", "mute", "fullscreen", "touch", "unstuck"}) {
+            for (const char* id : {"items", "skills", "status", "quests", "crafting", "social", "market", "map", "chat", "zoom", "mute", "fullscreen", "touch", "unstuck"}) {
                 if (!menuEntryShown(id)) hiddenEntries.push_back(id);
             }
             int unreadMail = 0;
@@ -575,6 +575,8 @@ void AppContext::tickNetwork(TickFrame& tf) {
                    << "\"unreadMail\":" << unreadMail << ","
                    << "\"wheel\":" << (commandWheelShown() ? 1 : 0) << ","
                    << "\"wheelBadge\":" << nlohmann::json(commandWheelBadge()).dump() << ","
+                   << "\"zoom\":" << nlohmann::json(core::WorldZoom::label(zoomSetting)).dump() << ","
+                   << "\"points\":" << worldState.unspentStatPoints << ","
                    << "\"hidden\":" << hiddenEntries.dump() << ","
                    << "\"menu\":" << menuRows.dump() << "}";
             const std::string skJson = fullSs.str();

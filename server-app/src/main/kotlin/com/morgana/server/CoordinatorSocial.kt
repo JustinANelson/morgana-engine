@@ -91,7 +91,7 @@ internal fun MorganaWorldCoordinator.handlePartyAction(charId: String, packet: C
             val updatedLeader = player.copy(partyId = partyId)
             setPlayerState(updatedLeader)
             simulation.pendingPartyInvites[target.id] = partyId
-            sessionByCharacterId[target.id]?.let { sendSystemMessage(it, "${player.name} invited you to a party. Open Party (P) and press Accept.") }
+            sessionByCharacterId[target.id]?.let { sendSystemMessage(it, "${player.name} invited you to a party. Open Party & Social in the menu and press Accept.") }
             sessionByCharacterId[charId]?.let { sendSystemMessage(it, "Invitation sent to ${target.name}.") }
             sessionByCharacterId[player.id]?.send(ServerPacket.PartyUpdated(party))
         }

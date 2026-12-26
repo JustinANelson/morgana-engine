@@ -79,7 +79,7 @@ void AppContext::renderBossBar(TickFrame& tf) {
         w = std::min(420.0f, sw - 24.0f);
         x = (sw - w) * 0.5f;
         const SDL_FRect mm = minimapBoxRect(tf.sw, tf.sh);
-        y = std::max(tf.hudTop + tf.unitFrameH, minimapShown() ? mm.y + mm.h + 22.0f : 0.0f);
+        y = std::max(tf.hudTop + tf.unitFrameH, minimapShown() ? mm.y + mm.h + (portraitTouchLayout(tf.sw, tf.sh) ? 70.0f : 44.0f) : 0.0f);
         if (questCardBottom < static_cast<float>(tf.sh) * 0.5f) y = std::max(y, questCardBottom);
         y += 8.0f;
     }

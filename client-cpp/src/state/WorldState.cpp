@@ -602,7 +602,7 @@ bool WorldState::apply(const protocol::ServerPacket& pkt, std::uint64_t nowMs) {
         } else if constexpr (std::is_same_v<T, protocol::ExplorationUpdatePacket>) {
             if (msg.mapId > 0) exploredMapIds.insert(msg.mapId);
         } else if constexpr (std::is_same_v<T, protocol::ActionSkillCooldownPacket>) {
-            const std::uint64_t untilMs = nowMs + static_cast<std::uint64_t>(std::max(0, msg.durationTicks)) * 50ULL;
+            const std::uint64_t untilMs = nowMs + ticksToMs(msg.durationTicks);
             skillCooldownUntilMs[msg.skillId] = untilMs;
             actionPrediction.reconcileServerCooldown(msg.skillId, untilMs, nowMs);
         } else if constexpr (std::is_same_v<T, protocol::SeamViewPacket>) {

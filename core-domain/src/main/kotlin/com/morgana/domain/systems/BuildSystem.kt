@@ -10,6 +10,7 @@ import com.morgana.domain.sim.WorldSimulation
 import com.morgana.domain.sim.WorldSimulationEvent
 import com.morgana.domain.sim.tellPlayer
 import com.morgana.domain.sim.warningNotice
+import com.morgana.domain.sim.withBuildVitals
 
 /**
  * Roguelike Boons / Relics system (`OptionalModule.BOONS`):
@@ -78,7 +79,7 @@ object BoonSystem : GameSystem, ChatCommandHandler {
                     return true
                 }
                 sim.pendingBoonOffers.remove(player.id)
-                val updated = player.copy(variables = player.variables + ("${BuildBonuses.BOON_VAR_PREFIX}${boon.id}" to (cur + 1)))
+                val updated = sim.withBuildVitals(player, player.copy(variables = player.variables + ("${BuildBonuses.BOON_VAR_PREFIX}${boon.id}" to (cur + 1))))
                 sim.players[player.id] = updated
                 out.add(WorldSimulationEvent.CharacterUpdated(updated))
                 out.add(sim.tellPlayer(updated, "Acquired boon: ${boon.name} (${cur + 1}/${boon.maxStacks}).", "INFO"))
@@ -95,7 +96,7 @@ object BoonSystem : GameSystem, ChatCommandHandler {
         if (runOnlyKeys.isEmpty()) return
         val player = sim.players[characterId] ?: return
         if (player.variables.keys.none { it in runOnlyKeys }) return
-        val cleaned = player.copy(variables = player.variables.filterKeys { it !in runOnlyKeys })
+        val cleaned = sim.withBuildVitals(player, player.copy(variables = player.variables.filterKeys { it !in runOnlyKeys }))
         sim.players[characterId] = cleaned
         out.add(WorldSimulationEvent.CharacterUpdated(cleaned))
     }
@@ -161,9 +162,12 @@ object SkillTreeSystem : GameSystem, ChatCommandHandler {
                 } else {
                     player.knownSpellIds
                 }
-                val updated = player.copy(
-                    variables = player.variables + ("${BuildBonuses.SKILL_VAR_PREFIX}${node.id}" to newRank),
-                    knownSpellIds = newSpells
+                val updated = sim.withBuildVitals(
+                    player,
+                    player.copy(
+                        variables = player.variables + ("${BuildBonuses.SKILL_VAR_PREFIX}${node.id}" to newRank),
+                        knownSpellIds = newSpells
+                    )
                 )
                 sim.players[player.id] = updated
                 out.add(WorldSimulationEvent.CharacterUpdated(updated))

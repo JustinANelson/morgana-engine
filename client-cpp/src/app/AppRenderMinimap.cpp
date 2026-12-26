@@ -1,5 +1,8 @@
 #include "app/TickFrame.hpp"
 
+/** Narrower than this, an open window reaches under the minimap (a phone held upright), so the minimap steps aside. */
+static constexpr int kNarrowScreen = 640;
+
 void AppContext::tickRenderMinimap(TickFrame& tf) {
     auto& nowMs = tf.nowMs; (void)nowMs;
     auto& sw = tf.sw; (void)sw;
@@ -13,7 +16,7 @@ void AppContext::tickRenderMinimap(TickFrame& tf) {
     auto& hudTop = tf.hudTop; (void)hudTop;
 
             // Top-right Seamless Player-Centered Minimap
-            if (minimapShown() && !inventoryOpen && map.width > 0 && map.height > 0) {
+            if (minimapShown() && !inventoryOpen && !(modalOpen && sw < kNarrowScreen) && map.width > 0 && map.height > 0) {
                 if (SDL_Texture* activeMm = ensureMinimapFor(map)) {
                     const SDL_FRect mmBox = minimapBoxRect(sw, sh);
                     const bool isTacticalMm = (render::ui::skinMode() == render::ui::SkinMode::Tactical);

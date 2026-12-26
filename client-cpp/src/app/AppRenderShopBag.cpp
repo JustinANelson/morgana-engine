@@ -50,16 +50,8 @@ void AppContext::tickRenderShopBag(TickFrame& tf) {
                 SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
                 drawScaledDebugText(renderer, shopRect.x + shopRect.w - 14.0f - measureUiText(balText) * 0.9f, shopRect.y + 42.0f, 0.9f, balText);
 
-                auto compactStats = [](const world::ItemSummary* def) -> std::string {
-                    if (!def) return "";
-                    std::string s;
-                    if (def->attackDamage > 0) s += trf("ATK +{attackDamage}", {{"attackDamage", std::to_string(def->attackDamage)}});
-                    if (def->armorDefense > 0) {
-                        if (!s.empty()) s += " ";
-                        s += trf("DEF +{armorDefense}", {{"armorDefense", std::to_string(def->armorDefense)}});
-                    }
-                    if (s.empty() && !def->type.empty()) s = def->type;
-                    return s;
+                auto compactStats = [this](const world::ItemSummary* def) -> std::string {
+                    return def ? itemtext::shortFact(*this, *def) : "";
                 };
 
                 int total = 0;
@@ -97,9 +89,7 @@ void AppContext::tickRenderShopBag(TickFrame& tf) {
                                 }
                             }
                             Uint8 nr = 236, ng = 242, nb = 255;
-                            if (se.slot.rarity == "magic" || se.slot.rarity == "uncommon") { nr = 96; ng = 185; nb = 255; }
-                            else if (se.slot.rarity == "rare") { nr = 250; ng = 212; nb = 102; }
-                            else if (se.slot.rarity == "relic" || se.slot.rarity == "epic" || se.slot.rarity == "legendary") { nr = 245; ng = 158; nb = 11; }
+                            if (const auto rs = itemtext::rarityStyle(*this, se.slot.rarity); !rs.plain) { nr = rs.r; ng = rs.g; nb = rs.b; }
                             std::string label = (se.def ? se.def->name : (trf("Item #{itemId}", {{"itemId", std::to_string(se.slot.itemId)}})));
                             if (se.slot.plus > 0) label += " +" + std::to_string(se.slot.plus);
                             if (se.slot.amount > 1) label += " (x" + std::to_string(se.slot.amount) + ")";
@@ -121,7 +111,7 @@ void AppContext::tickRenderShopBag(TickFrame& tf) {
                             drawPanel(renderer, sellBtn, se.bound ? 48 : 138, se.bound ? 52 : 98, se.bound ? 62 : 30, 245);
                             SDL_SetRenderDrawColor(renderer, se.bound ? 145 : 255, se.bound ? 155 : 246, se.bound ? 170 : 215, 255);
                             drawScaledDebugText(renderer, sellBtn.x + 14.0f, sellBtn.y + 10.0f, 1.0f, tr("Sell"));
-                            if (!touchControlsVisible && se.def && pointInRect(lastMouseX, lastMouseY, shopRowR)) {
+                            if ((!touchControlsVisible || tf.longPressTipReady) && se.def && pointInRect(tf.tipAnchorX, tf.tipAnchorY, shopRowR)) {
                                 tf_populateItemTip(tf, *se.def, &se.slot, se.unitPayout, true);
                             }
                         }
@@ -165,7 +155,7 @@ void AppContext::tickRenderShopBag(TickFrame& tf) {
                         drawPanel(renderer, buyBtn, 40, 108, 72, 245);
                         SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
                         drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, tr("Buy"));
-                        if (!touchControlsVisible && iit != itemCatalog.end() && pointInRect(lastMouseX, lastMouseY, shopRowR)) {
+                        if ((!touchControlsVisible || tf.longPressTipReady) && iit != itemCatalog.end() && pointInRect(tf.tipAnchorX, tf.tipAnchorY, shopRowR)) {
                             tf_populateItemTip(tf, iit->second, &be.stack, be.price, true);
                         }
                     }
@@ -236,16 +226,28 @@ void AppContext::tickRenderShopBag(TickFrame& tf) {
                         }
                         SDL_SetRenderDrawColor(renderer, 240, 200, 82, 255);
                         drawScaledDebugText(renderer, shopRect.x + 52.0f, ry + 21.0f, 0.84f, priceStr);
+                        const float priceEnd = shopRect.x + 52.0f + measureUiText(priceStr) * 0.84f + 8.0f;
+                        if (iit != itemCatalog.end()) {
+                            const bool locked = isEquippableItem(iit->second) && !canLocalEquip(iit->second);
+                            std::string fact = itemtext::shortFact(*this, iit->second);
+                            if (locked) {
+                                fact = !classReqSatisfied(iit->second) ? tr("Not for your class")
+                                    : trf("Req Lv.{levelReq}", {{"levelReq", std::to_string(iit->second.levelReq)}});
+                                isUpgrade = false;
+                            }
+                            SDL_SetRenderDrawColor(renderer, locked ? 255 : 165, locked ? 130 : 190, locked ? 130 : 225, 255);
+                            drawScaledDebugText(renderer, priceEnd + (isUpgrade ? 30.0f : 0.0f), ry + 21.0f, 0.84f, fact);
+                        }
                         if (isUpgrade) {
                             SDL_SetRenderDrawColor(renderer, 120, 245, 145, 255);
-                            drawScaledDebugText(renderer, shopRect.x + 52.0f + measureUiText(priceStr) * 0.84f + 8.0f, ry + 21.0f, 0.84f, tr("[UP]"));
+                            drawScaledDebugText(renderer, priceEnd, ry + 21.0f, 0.84f, tr("[UP]"));
                         }
 
                         const SDL_FRect buyBtn{shopRect.x + shopRect.w - 76.0f, ry + 4.0f, 60.0f, 28.0f};
                         drawPanel(renderer, buyBtn, 40, 108, 72, 245);
                         SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
                         drawScaledDebugText(renderer, buyBtn.x + 18.0f, buyBtn.y + 10.0f, 1.0f, tr("Buy"));
-                        if (!touchControlsVisible && iit != itemCatalog.end() && pointInRect(lastMouseX, lastMouseY, shopRowR)) {
+                        if ((!touchControlsVisible || tf.longPressTipReady) && iit != itemCatalog.end() && pointInRect(tf.tipAnchorX, tf.tipAnchorY, shopRowR)) {
                             tf_populateItemTip(tf, iit->second, nullptr, cost, true);
                         }
                     }

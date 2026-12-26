@@ -63,16 +63,8 @@ void AppContext::tickRenderShop(TickFrame& tf) {
 
                         struct StatLine { std::string text; Uint8 r; Uint8 g; Uint8 b; };
                         std::vector<StatLine> statLines;
-                        if (!tipSlot.rarity.empty() && tipSlot.rarity != "normal" && tipSlot.rarity != "common") {
-                            std::string rLabel = tipSlot.rarity;
-                            rLabel[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(rLabel[0])));
-                            Uint8 rr = 229, rg = 231, rb = 235;
-                            if (tipSlot.rarity == "refined" || tipSlot.rarity == "magic") { rr = 96; rg = 165; rb = 250; }
-                            else if (tipSlot.rarity == "rare" || tipSlot.rarity == "super" || tipSlot.rarity == "legendary") { rr = 250; rg = 204; rb = 21; }
-                            else if (tipSlot.rarity == "relic") { rr = 251; rg = 146; rb = 60; }
-                            else if (tipSlot.rarity == "unique" || tipSlot.rarity == "epic") { rr = 192; rg = 132; rb = 252; }
-                            else if (tipSlot.rarity == "elite") { rr = 239; rg = 68; rb = 68; }
-                            statLines.push_back({trf("Quality: {rLabel}", {{"rLabel", rLabel}}), rr, rg, rb});
+                        if (const auto rs = itemtext::rarityStyle(*this, tipSlot.rarity); !rs.plain) {
+                            statLines.push_back({trf("Quality: {rLabel}", {{"rLabel", rs.label}}), rs.r, rs.g, rs.b});
                         }
                         if (tipSlot.compositionPoints > 0) {
                             statLines.push_back({trf("Comp: {compositionPoints} pts", {{"compositionPoints", std::to_string(tipSlot.compositionPoints)}}), 140, 235, 255});
@@ -134,17 +126,13 @@ void AppContext::tickRenderShop(TickFrame& tf) {
                             }
                             statLines.push_back({s, sr, sg, sb});
                         }
-                        auto upperId = [](std::string s) {
-                            for (char& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-                            return s;
-                        };
                         for (const auto& [ak, av] : def.attributeBonuses) {
                             if (av == 0) continue;
-                            statLines.push_back({(av > 0 ? "+" : "") + std::to_string(av) + " " + upperId(ak), 150, 220, 255});
+                            statLines.push_back({(av > 0 ? "+" : "") + std::to_string(av) + " " + itemtext::attributeName(*this, ak), 150, 220, 255});
                         }
                         for (const auto& [vk, vv] : def.vitalMaxBonuses) {
                             if (vv == 0) continue;
-                            statLines.push_back({trf("{vv}{vv2} Max {vk}", {{"vv", (vv > 0 ? "+" : "")}, {"vv2", std::to_string(vv)}, {"vk", upperId(vk)}}), 150, 240, 195});
+                            statLines.push_back({trf("{vv}{vv2} Max {vk}", {{"vv", (vv > 0 ? "+" : "")}, {"vv2", std::to_string(vv)}, {"vk", itemtext::vitalName(*this, vk)}}), 150, 240, 195});
                         }
                         if (def.unique) statLines.push_back({tr("Boss Unique (no sockets)"), 251, 146, 60});
                         auto formatAffix = [&](const std::string& stat, const std::string& statId, int value) -> std::string {
@@ -154,8 +142,8 @@ void AppContext::tickRenderShop(TickFrame& tf) {
                             if (stat == "DODGE_CHANCE_BP") return sign + pctBp(value) + "% Dodge";
                             if (stat == "LIFE_LEECH_PERCENT") return sign + std::to_string(value) + "% Life Leech";
                             if (stat == "MAGIC_FIND_PERCENT") return sign + std::to_string(value) + "% Magic Find";
-                            if (stat == "ATTRIBUTE") return sign + std::to_string(value) + " " + upperId(statId);
-                            if (stat == "VITAL_MAX") return trf("{sign}{value} Max {statId}", {{"sign", sign}, {"value", std::to_string(value)}, {"statId", upperId(statId)}});
+                            if (stat == "ATTRIBUTE") return sign + std::to_string(value) + " " + itemtext::attributeName(*this, statId);
+                            if (stat == "VITAL_MAX") return trf("{sign}{value} Max {statId}", {{"sign", sign}, {"value", std::to_string(value)}, {"statId", itemtext::vitalName(*this, statId)}});
                             if (stat == "ATTACK_DAMAGE") return trf("{sign}{value} ATK", {{"sign", sign}, {"value", std::to_string(value)}});
                             if (stat == "ARMOR_DEFENSE") return trf("{sign}{value} DEF", {{"sign", sign}, {"value", std::to_string(value)}});
                             return "";
@@ -169,19 +157,10 @@ void AppContext::tickRenderShop(TickFrame& tf) {
                             if (!line.empty()) statLines.push_back({line, 125, 211, 252});
                         }
 
-                        std::vector<std::string> descLines;
-                        if (!def.description.empty()) {
-                            std::size_t pos = 0;
-                            while (pos < def.description.size() && descLines.size() < 3) {
-                                std::size_t end = std::min(def.description.size(), pos + 32);
-                                if (end < def.description.size()) {
-                                    const std::size_t sp = def.description.rfind(' ', end);
-                                    if (sp != std::string::npos && sp > pos) end = sp;
-                                }
-                                descLines.push_back(def.description.substr(pos, end - pos));
-                                pos = (end < def.description.size() && def.description[end] == ' ') ? (end + 1) : end;
-                            }
+                        for (const auto& hint : itemtext::useHints(*this, def)) {
+                            for (auto& ln : itemtext::wrap(hint, 34, 3)) statLines.push_back({std::move(ln), 250, 222, 150});
                         }
+                        const std::vector<std::string> descLines = itemtext::wrap(def.description, 34, 6);
                         const float tipW = 236.0f;
                         const float tipH = 54.0f + static_cast<float>(statLines.size() + descLines.size()) * 14.0f;
                         const float tipX = std::max(10.0f, invRect.x - tipW - 8.0f);
@@ -191,7 +170,7 @@ void AppContext::tickRenderShop(TickFrame& tf) {
                         drawScaledDebugText(renderer, tipX + 10.0f, tipY + 10.0f, 1.0f, tipTitle);
                         SDL_SetRenderDrawColor(renderer, 155, 185, 225, 255);
                         drawScaledDebugText(renderer, tipX + 10.0f, tipY + 26.0f, 1.0f,
-                                            (def.type.empty() ? tr("Item") : def.type) + "  |  " + std::to_string(def.price) + " " + currencyName);
+                                            itemtext::kindLabel(def) + "  |  " + std::to_string(def.price) + " " + currencyName);
                         float dy = tipY + 42.0f;
                         for (const auto& sl : statLines) {
                             SDL_SetRenderDrawColor(renderer, sl.r, sl.g, sl.b, 255);

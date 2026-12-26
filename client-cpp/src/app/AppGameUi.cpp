@@ -16,6 +16,7 @@ void AppContext::updateEnemyNear(std::uint64_t nowMs) {
 
 bool AppContext::fightingAllowed() const {
     if (game.ui.sceneMode == "ui_only") return false;
+    if (worldState.localIsGhost) return false; // a fallen player cannot fight; the buttons would cover the way back up
     return game.ui.combat && world::areaAllows(game.ui.fightOn, onCombatMap(), enemyNearUntilMs > 0);
 }
 
@@ -31,6 +32,12 @@ bool AppContext::minimapShown() const {
 bool AppContext::menuEntryShown(const std::string& id) const {
     if (!game.ui.menuShows(id)) return false;
     if (id == "map") return !worldState.worldMapOverview.empty();
+    if (id == "crafting") {
+        // Recipes made at a station are found there; the menu lists only what can be made anywhere.
+        return std::any_of(recipeCatalog.begin(), recipeCatalog.end(), [](const auto& r) {
+            return r.second.stationType.empty() || r.second.stationType == "ANYWHERE";
+        });
+    }
     if (id == "market") return world::areaAllows(game.ui.marketOn, onCombatMap());
     if (id == "chat") return chatAllowedHere();
     return true;

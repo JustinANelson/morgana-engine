@@ -237,15 +237,10 @@ void AppContext::tf_populateItemTip(TickFrame& tf, const world::ItemSummary& def
                 hoverTip.lines.clear();
                 hoverTip.title = def.name + (inst && inst->plus > 0 ? (" +" + std::to_string(inst->plus)) : "");
                 const int showPrice = (priceOverride > 0) ? priceOverride : def.price;
-                hoverTip.subtitle = (def.type.empty() ? tr("Item") : def.type) + "  |  " + std::to_string(showPrice) + " " + currencyName;
-                if (inst && !inst->rarity.empty() && inst->rarity != "normal" && inst->rarity != "common") {
-                    std::string rLabel = inst->rarity;
-                    rLabel[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(rLabel[0])));
-                    Uint8 rr = 229, rg = 231, rb = 235;
-                    if (inst->rarity == "refined" || inst->rarity == "magic") { rr = 96; rg = 165; rb = 250; }
-                    else if (inst->rarity == "rare" || inst->rarity == "super" || inst->rarity == "legendary") { rr = 250; rg = 204; rb = 21; }
-                    else if (inst->rarity == "relic") { rr = 251; rg = 146; rb = 60; }
-                    hoverTip.lines.push_back({trf("Quality: {rLabel}", {{"rLabel", rLabel}}), rr, rg, rb});
+                hoverTip.subtitle = itemtext::kindLabel(def) + "  |  " + std::to_string(showPrice) + " " + currencyName;
+                if (inst) {
+                    const auto rs = itemtext::rarityStyle(*this, inst->rarity);
+                    if (!rs.plain) hoverTip.lines.push_back({trf("Quality: {rLabel}", {{"rLabel", rs.label}}), rs.r, rs.g, rs.b});
                 }
                 if (inst && !inst->sockets.empty()) {
                     std::string sNames;
@@ -336,15 +331,11 @@ void AppContext::tf_populateItemTip(TickFrame& tf, const world::ItemSummary& def
                     }
                     hoverTip.lines.push_back({s, sr, sg, sb});
                 }
-                auto upStr = [](std::string s) {
-                    for (char& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-                    return s;
-                };
                 for (const auto& [ak, av] : def.attributeBonuses) {
-                    if (av != 0) hoverTip.lines.push_back({(av > 0 ? "+" : "") + std::to_string(av) + " " + upStr(ak), 150, 220, 255});
+                    if (av != 0) hoverTip.lines.push_back({(av > 0 ? "+" : "") + std::to_string(av) + " " + itemtext::attributeName(*this, ak), 150, 220, 255});
                 }
                 for (const auto& [vk, vv] : def.vitalMaxBonuses) {
-                    if (vv != 0) hoverTip.lines.push_back({trf("{vv}{vv2} Max {vk}", {{"vv", (vv > 0 ? "+" : "")}, {"vv2", std::to_string(vv)}, {"vk", upStr(vk)}}), 150, 240, 195});
+                    if (vv != 0) hoverTip.lines.push_back({trf("{vv}{vv2} Max {vk}", {{"vv", (vv > 0 ? "+" : "")}, {"vv2", std::to_string(vv)}, {"vk", itemtext::vitalName(*this, vk)}}), 150, 240, 195});
                 }
                 auto fmtAffix = [&](const std::string& stat, const std::string& statId, int value) -> std::string {
                     const std::string sign = value > 0 ? "+" : "";
@@ -353,8 +344,8 @@ void AppContext::tf_populateItemTip(TickFrame& tf, const world::ItemSummary& def
                     if (stat == "DODGE_CHANCE_BP") return sign + pctBp(value) + "% Dodge";
                     if (stat == "LIFE_LEECH_PERCENT") return sign + std::to_string(value) + "% Life Leech";
                     if (stat == "MAGIC_FIND_PERCENT") return sign + std::to_string(value) + "% Magic Find";
-                    if (stat == "ATTRIBUTE") return sign + std::to_string(value) + " " + upStr(statId);
-                    if (stat == "VITAL_MAX") return trf("{sign}{value} Max {statId}", {{"sign", sign}, {"value", std::to_string(value)}, {"statId", upStr(statId)}});
+                    if (stat == "ATTRIBUTE") return sign + std::to_string(value) + " " + itemtext::attributeName(*this, statId);
+                    if (stat == "VITAL_MAX") return trf("{sign}{value} Max {statId}", {{"sign", sign}, {"value", std::to_string(value)}, {"statId", itemtext::vitalName(*this, statId)}});
                     return "";
                 };
                 for (const auto& fa : def.fixedAffixes) {
@@ -367,6 +358,11 @@ void AppContext::tf_populateItemTip(TickFrame& tf, const world::ItemSummary& def
                         if (!ln.empty()) hoverTip.lines.push_back({ln, 125, 211, 252});
                     }
                 }
-                if (!def.description.empty()) tf_wrapTipLines(tf, def.description, hoverTip.lines, 200, 215, 238);
+                if (def.levelReq > 1) {
+                    const bool ok = worldState.localLevel >= def.levelReq;
+                    hoverTip.lines.push_back({trf("Req Lv.{levelReq}", {{"levelReq", std::to_string(def.levelReq)}}), ok ? Uint8(165) : Uint8(255), ok ? Uint8(220) : Uint8(115), ok ? Uint8(175) : Uint8(115)});
+                }
+                for (const auto& hint : itemtext::useHints(*this, def)) tf_wrapTipLines(tf, hint, hoverTip.lines, 250, 222, 150);
+                if (!def.description.empty()) tf_wrapTipLines(tf, def.description, hoverTip.lines, 200, 215, 238, 34, 6);
             
 }
