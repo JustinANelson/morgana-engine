@@ -82,6 +82,9 @@ public:
 
     std::optional<ClipboardStamp> clipboard;
 
+    bool savePending = false;
+    std::string lastSaveError;
+
     void load(const world::MapDefinition& map);
     void markSaved();
     bool revert();

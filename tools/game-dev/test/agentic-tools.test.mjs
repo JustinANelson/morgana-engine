@@ -95,6 +95,8 @@ test('unified morgana-dev MCP exposes both offline and live tools', async () => 
   const list = await handleUnifiedMcp({ id: 1, method: 'tools/list' });
   const names = new Set(list.result.tools.map((t) => t.name));
   assert.ok(names.has('patch_map'));
+  assert.ok(names.has('patch_map_file'));
+  assert.equal(names.size, list.result.tools.length);
   assert.ok(names.has('apply_bundle'));
   assert.ok(names.has('fuzz_game'));
   assert.ok(names.has('create_snapshot'));

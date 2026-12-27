@@ -3,21 +3,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkGame } from './check.mjs';
+import { COLLECTIONS } from './lib/game-data.mjs';
 
-const COLLECTION_PREFIX = {
-  maps: { token: 'map', filePrefix: 'map' },
-  classes: { token: 'class', filePrefix: 'class' },
-  items: { token: 'item', filePrefix: 'item' },
-  npcs: { token: 'npc', filePrefix: 'npc' },
-  events: { token: 'event', filePrefix: 'event' },
-  common_events: { token: 'common_event', filePrefix: 'common_event' },
-  quests: { token: 'quest', filePrefix: 'quest' },
-  shops: { token: 'shop', filePrefix: 'shop' },
-  recipes: { token: 'recipe', filePrefix: 'recipe' },
-  spells: { token: 'spell', filePrefix: 'spell' },
-  resources: { token: 'resource', filePrefix: 'resource' },
-  animations: { token: 'anim', filePrefix: 'anim' },
+const TOKEN_OVERRIDES = {
+  animations: 'anim',
 };
+
+const COLLECTION_PREFIX = Object.fromEntries(
+  COLLECTIONS.map((c) => [
+    c.dir,
+    {
+      token: TOKEN_OVERRIDES[c.dir] || c.prefix,
+      filePrefix: c.prefix,
+    },
+  ])
+);
 
 /** Bundle keys that are not content collections. */
 const META_KEYS = new Set(['name', 'description', 'tests']);

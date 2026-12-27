@@ -151,6 +151,29 @@ void AppContext::tickNetwork(TickFrame& tf) {
                     } else if (std::holds_alternative<protocol::ChatBroadcastPacket>(pkt)) {
                         const auto& cb = std::get<protocol::ChatBroadcastPacket>(pkt);
                         std::cout << "[chat] " << cb.senderName << ": " << cb.message << "\n";
+                        if (cb.message.rfind("Save rejected", 0) == 0) {
+                            if (mapEditor.savePending) {
+                                mapEditor.savePending = false;
+                                mapEditor.lastSaveError = cb.message;
+                            }
+                            if (eventEditor.savePending) {
+                                eventEditor.savePending = false;
+                                eventEditor.lastSaveError = cb.message;
+                            }
+                            if (contentEditor.savePending) {
+                                contentEditor.savePending = false;
+                                contentEditor.lastSaveError = cb.message;
+                            }
+                        } else if (cb.message.rfind("Game rules saved to", 0) == 0 && contentEditor.savePending &&
+                                   contentEditor.kind() == editor::ContentKind::GAME_RULES) {
+                            rawGameDefinition = contentEditor.draft();
+                            objectSprites.load(rawGameDefinition);
+                            contentEditor.markSaved();
+                        } else if (cb.message.rfind("Systems saved to", 0) == 0 && contentEditor.savePending &&
+                                   contentEditor.kind() == editor::ContentKind::MODULES) {
+                            rawGameDefinition["disabledModules"] = contentEditor.draft().value("disabled", nlohmann::json::array());
+                            contentEditor.markSaved();
+                        }
                     }
 
                     const bool isInteractionResponse =

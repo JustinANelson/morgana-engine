@@ -272,24 +272,51 @@ void testContentFormSession() {
     cs.markSaved();
     assert(!cs.isDirty());
 
-    // 3. Class & Action Skill payload keys match Packets.kt
+    // 3. Class & Action Skill payload keys & authoritative file prefixes match Kotlin
     cs.createNew(editor::ContentKind::CLASS, 4);
     assert(cs.buildSavePacket()["pkt"] == "c_admin_save_class");
     assert(cs.buildSavePacket().contains("classDefinition"));
+    assert(cs.formatDiskPath("/game") == "/game/data/classes/class_004.json");
+
+    cs.createNew(editor::ContentKind::ANIMATION, 3);
+    assert(cs.formatDiskPath("/game") == "/game/data/animations/anim_003.json");
 
     cs.createNew(editor::ContentKind::ACTION_SKILL, 8);
     assert(cs.buildSavePacket()["pkt"] == "c_admin_save_action_skill");
     assert(cs.buildSavePacket().contains("skill"));
+    assert(cs.formatDiskPath("/game") == "/game/data/action_skills/action_skill_008.json");
+    assert(cs.draft().contains("startupTicks") && cs.draft().contains("activeTicks") && cs.draft().contains("recoveryTicks"));
+
+    // 3b. Default enum values match authoritative Kotlin enums
+    cs.createNew(editor::ContentKind::NPC, 1);
+    assert(cs.draft().value("behavior", "") == "PASSIVE");
+    cs.createNew(editor::ContentKind::SPELL, 1);
+    assert(cs.draft().value("targetType", "") == "SINGLE_TARGET");
+    assert(cs.draft().contains("castTimeTicks") && cs.draft().contains("basePower") && cs.draft().contains("costs"));
+    cs.createNew(editor::ContentKind::RESOURCE, 1);
+    assert(cs.draft().value("category", "") == "TREE");
+    assert(cs.draft().value("requiredTool", "") == "HATCHET");
+    assert(cs.draft().contains("intactSpriteId") && cs.draft().contains("depletedSpriteId") && cs.draft().contains("minYield"));
 
     // 4. Game Rules singleton
     cs.createNew(editor::ContentKind::GAME_RULES, 0);
-    assert(cs.setField("maxLevel", 120));
+    assert(cs.setField("tileArtSize", 16));
     const auto gamePkt = cs.buildSavePacket();
     assert(gamePkt["pkt"] == "c_admin_save_game");
-    assert(gamePkt["game"]["maxLevel"] == 120);
+    assert(gamePkt["game"]["tileArtSize"] == 16);
     assert(cs.formatDiskPath("/game") == "/game/game.json");
 
-    // 5. Modules toggles
+    // 5. Modules toggles cover authoritative OptionalModule keys
+    const auto& modKeys = editor::builtinModuleKeys();
+    assert(modKeys.size() == 46);
+    bool sawSubTile = false, sawFarming = false, sawKinematic = false;
+    for (const char* k : modKeys) {
+        if (std::string(k) == "subTileMovement") sawSubTile = true;
+        if (std::string(k) == "farming") sawFarming = true;
+        if (std::string(k) == "kinematicPhysics") sawKinematic = true;
+    }
+    assert(sawSubTile && sawFarming && sawKinematic);
+
     cs.loadModules({"arena", "housing"});
     assert(!cs.isDirty());
     assert(cs.isModuleDisabled("arena") && !cs.isModuleDisabled("guilds"));

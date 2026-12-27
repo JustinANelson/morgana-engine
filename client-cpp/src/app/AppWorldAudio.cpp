@@ -566,8 +566,26 @@ void AppContext::applyContent(const protocol::ServerPacket& pkt) {
         serverTickEstimate.observe(snapshot->serverTick, SDL_GetTicks());
     } else if (const auto* updated = std::get_if<protocol::MapDefinitionUpdatedPacket>(&pkt)) {
         keepMap(updated->map);
+        if (mapEditor.savePending && mapEditor.hasDraft() && updated->map.value("id", -1) == mapEditor.draft().id) {
+            mapEditor.markSaved();
+            map = mapEditor.draft();
+            clearMinimap();
+        }
     } else if (const auto* content = std::get_if<protocol::ContentCatalogUpdatedPacket>(&pkt)) {
         setCatalog(world::parseContentCatalog(content->catalog));
+        if (eventEditor.savePending) eventEditor.markSaved();
+        if (contentEditor.savePending) {
+            const auto kind = contentEditor.kind();
+            if (kind == editor::ContentKind::GAME_RULES) {
+                rawGameDefinition = contentEditor.draft();
+                objectSprites.load(rawGameDefinition);
+            } else if (kind == editor::ContentKind::MODULES) {
+                rawGameDefinition["disabledModules"] = contentEditor.draft().value("disabled", nlohmann::json::array());
+            } else {
+                tileStandees.load(contentCatalog.rawByFolder["tilesets"]);
+            }
+            contentEditor.markSaved();
+        }
     } else if (const auto* art = std::get_if<protocol::GameArtUpdatedPacket>(&pkt)) {
         applyArtUpdate(*art);
     } else if (const auto* tiles = std::get_if<protocol::MapTilesChangedPacket>(&pkt)) {

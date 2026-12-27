@@ -16,7 +16,10 @@ export const COLLECTIONS = [
   { dir: 'animations', prefix: 'anim' },
   { dir: 'action_skills', prefix: 'action_skill' },
   { dir: 'weapon_sets', prefix: 'weapon_set' },
+  { dir: 'tilesets', prefix: 'tileset' },
 ];
+
+export const COLLECTION_BY_DIR = Object.fromEntries(COLLECTIONS.map((c) => [c.dir, c]));
 
 export const LUA_CAPABILITY_MAP = {
   damage_player: 'damage',

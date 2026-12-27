@@ -27,8 +27,8 @@ const OFFLINE_TOOLS = [
     run: async (a) => checkGame(a.gameDir),
   },
   {
-    name: 'patch_map',
-    description: 'Apply non-destructive spatial ops (paint_region, carve_path, place_prop, link_warp_pair, place_npc, clear_rect) to a map JSON.',
+    name: 'patch_map_file',
+    description: 'Apply non-destructive offline spatial ops (paint_region, carve_path, place_prop, link_warp_pair, place_npc, clear_rect) directly to a map JSON file.',
     inputSchema: { type: 'object', properties: { mapPath: { type: 'string' }, ops: { type: 'array' }, dryRun: { type: 'boolean' } }, required: ['mapPath', 'ops'] },
     run: async (a) => patchMapFile(a.mapPath, a.ops, { dryRun: Boolean(a.dryRun) }),
   },
@@ -110,7 +110,7 @@ export async function handleUnifiedMcp(msg, api = makeApi(resolveConfig())) {
             protocolVersion: SUPPORTED.includes(asked) ? asked : SUPPORTED[0],
             capabilities: { tools: { listChanged: false } },
             serverInfo: { name: 'morgana-dev', version: '1.0.0' },
-            instructions: 'Unified Morgana Engine MCP server: offline authoring, spatial map patching, transactional bundles, art/audio QA, local RD Flow 64 pixel art generation with an Aseprite hand-off (pixel_*), static softlock fuzzing, live admin/time-travel control, and headless bot playtesting.',
+            instructions: 'Unified Morgana Engine MCP server: offline authoring, offline file map patching (patch_map_file), live validated M7 map patching (patch_map), transactional bundles, static softlock fuzzing, headless rendering, live admin/time-travel control, and headless bot playtesting.',
           },
         };
       }

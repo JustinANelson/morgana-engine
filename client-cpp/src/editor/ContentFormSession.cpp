@@ -17,8 +17,8 @@ const std::vector<ContentKindMeta>& allContentKinds() {
         {ContentKind::RECIPE,       "Recipes",       "recipes",       "recipes",       "recipe_",       "c_admin_save_recipe",       "recipe",          false},
         {ContentKind::RESOURCE,     "Resources",     "resources",     "resources",     "resource_",     "c_admin_save_resource",     "resource",        false},
         {ContentKind::CLASS,        "Classes",       "classes",       "classes",       "class_",        "c_admin_save_class",        "classDefinition", false},
-        {ContentKind::ANIMATION,    "Animations",    "animations",    "animations",    "animation_",    "c_admin_save_animation",    "animation",       false},
-        {ContentKind::ACTION_SKILL, "Action Skills", "action_skills", "actionSkills",  "skill_",        "c_admin_save_action_skill", "skill",           false},
+        {ContentKind::ANIMATION,    "Animations",    "animations",    "animations",    "anim_",         "c_admin_save_animation",    "animation",       false},
+        {ContentKind::ACTION_SKILL, "Action Skills", "action_skills", "actionSkills",  "action_skill_", "c_admin_save_action_skill", "skill",           false},
         {ContentKind::WEAPON_SET,   "Weapon Sets",   "weapon_sets",   "weaponSets",    "weapon_set_",   "c_admin_save_weapon_set",   "weaponSet",       false},
         {ContentKind::TILESET,      "Tilesets",      "tilesets",      "tilesets",      "tileset_",      "c_admin_save_tileset",      "tileset",         false},
         {ContentKind::GAME_RULES,   "Game Rules",    "",              "",              "game",          "c_admin_save_game",         "game",            true},
@@ -37,9 +37,16 @@ const ContentKindMeta& contentKindMeta(ContentKind kind) {
 
 const std::vector<const char*>& builtinModuleKeys() {
     static const std::vector<const char*> kModules = {
-        "combat", "quests", "shops", "crafting", "gathering",
-        "guilds", "parties", "trading", "banking", "arena",
-        "dungeons", "chat", "events", "day_night", "weather", "housing"
+        "parties", "guilds", "trading", "crafting", "projectiles",
+        "subTileMovement", "softSeams", "instancing", "rolePlayChat", "friends",
+        "exploration", "ignore", "market", "mail", "rebirth",
+        "promotion", "arena", "guildWar", "guildBank", "guildDonations",
+        "pets", "companions", "stalls", "durability", "gearUpgrades",
+        "respec", "threat", "bossEncounters", "luaPlugins", "runLifecycle",
+        "boons", "skillTrees", "worldState", "territory", "farming",
+        "npcSchedules", "worldFlags", "relationships", "combatStance", "scheduler",
+        "zLevels", "grapple", "bounties", "housing", "turnEngine",
+        "kinematicPhysics"
     };
     return kModules;
 }
@@ -48,7 +55,7 @@ const std::vector<FieldSpec>& fieldsForKind(ContentKind kind) {
     static const std::vector<FieldSpec> kItemFields = {
         {"name", "Name", FieldType::STRING, {}, 0, 0.0f, false, "New Item"},
         {"description", "Description", FieldType::MULTILINE, {}, 0, 0.0f, false, ""},
-        {"type", "Type", FieldType::ENUM, {"WEAPON", "ARMOR", "CONSUMABLE", "MATERIAL", "CURRENCY", "KEY_ITEM", "GEM", "TOOL", "MOUNT", "PET"}, 0, 0.0f, false, "MATERIAL"},
+        {"type", "Type", FieldType::ENUM, {"WEAPON", "SHIELD", "HELMET", "ARMOR", "BOOTS", "RING", "AMULET", "TOOL", "AMMO", "CONSUMABLE", "SPELL_SCROLL", "KEY", "CURRENCY", "MATERIAL", "QUEST"}, 0, 0.0f, false, "MATERIAL"},
         {"iconId", "Icon ID", FieldType::INT, {}, 1},
         {"price", "Price", FieldType::INT, {}, 10},
         {"levelReq", "Level Req", FieldType::INT, {}, 1},
@@ -58,26 +65,32 @@ const std::vector<FieldSpec>& fieldsForKind(ContentKind kind) {
         {"armorDefense", "Armor Defense", FieldType::INT, {}, 0},
         {"attackSpeedTicks", "Atk Speed Ticks", FieldType::INT, {}, 12},
         {"rangeTiles", "Range Tiles", FieldType::INT, {}, 1},
-        {"weaponStyle", "Weapon Style", FieldType::ENUM, {"MELEE", "RANGED", "MAGIC"}, 0, 0.0f, false, "MELEE"},
-        {"paperdollSlot", "Paperdoll Slot", FieldType::ENUM, {"NONE", "MAIN_HAND", "OFF_HAND", "HEAD", "BODY", "LEGS", "BOOTS", "GLOVES", "CLOAK", "RING", "AMULET"}, 0, 0.0f, false, "NONE"},
+        {"weaponStyle", "Weapon Style", FieldType::ENUM, {"MELEE", "RANGED_BOW", "MAGIC_STAFF"}, 0, 0.0f, false, "MELEE"},
+        {"weaponType", "Weapon Type", FieldType::STRING, {}, 0, 0.0f, false, ""},
+        {"twoHanded", "Two Handed", FieldType::BOOL, {}, 0, 0.0f, false},
+        {"toolType", "Tool Type", FieldType::ENUM, {"NONE", "HATCHET", "PICKAXE", "FISHING_ROD"}, 0, 0.0f, false, "NONE"},
+        {"equipSlot", "Equip Slot", FieldType::STRING, {}, 0, 0.0f, false, ""},
+        {"projectileSpriteId", "Projectile Sprite", FieldType::INT, {}, 0},
+        {"requiredAmmoItemId", "Required Ammo ID", FieldType::INT, {}, 0},
+        {"paperdollSlot", "Paperdoll Slot", FieldType::ENUM, {"BODY", "EYES", "HAIR", "FEET", "LEGS", "TORSO", "BACK", "HEAD", "MAIN_HAND", "OFF_HAND", "ACCESSORY", "HANDS", "TOOL", "MOUNT"}, 0, 0.0f, false, "MAIN_HAND"},
         {"paperdollSpriteId", "Paperdoll Sprite", FieldType::INT, {}, 0},
         {"paperdollTintHex", "Tint Hex", FieldType::STRING, {}, 0, 0.0f, false, ""},
         {"teachSpellId", "Teach Spell ID", FieldType::INT, {}, 0},
         {"nextTierItemId", "Next Tier Item ID", FieldType::INT, {}, 0},
         {"sockets", "Sockets", FieldType::INT, {}, 0},
         {"boundOnPickup", "Bound On Pickup", FieldType::BOOL, {}, 0, 0.0f, false},
-        {"rollAffixes", "Roll Affixes", FieldType::BOOL, {}, 0, 0.0f, false},
+        {"rollAffixes", "Roll Affixes", FieldType::BOOL, {}, 0, 0.0f, true},
     };
 
     static const std::vector<FieldSpec> kNpcFields = {
         {"name", "Name", FieldType::STRING, {}, 0, 0.0f, false, "New NPC"},
         {"title", "Title", FieldType::STRING, {}, 0, 0.0f, false, ""},
         {"spriteId", "Sprite ID", FieldType::INT, {}, 1},
-        {"behavior", "Behavior", FieldType::ENUM, {"FRIENDLY", "PASSIVE", "HOSTILE", "QUEST_GIVER", "MERCHANT", "BANKER", "GUARD"}, 0, 0.0f, false, "HOSTILE"},
+        {"behavior", "Behavior", FieldType::ENUM, {"PASSIVE", "ATTACK_ON_SIGHT", "GUARD", "SHOPKEEPER", "BANKER", "GUILD_BANKER", "QUEST_GIVER", "FRIENDLY_ROAM"}, 0, 0.0f, false, "PASSIVE"},
         {"level", "Level", FieldType::INT, {}, 1},
-        {"attackDamage", "Attack Damage", FieldType::INT, {}, 5},
-        {"attackSpeedTicks", "Atk Speed Ticks", FieldType::INT, {}, 20},
-        {"moveSpeedTicks", "Move Speed Ticks", FieldType::INT, {}, 14},
+        {"attackDamage", "Attack Damage", FieldType::INT, {}, 6},
+        {"attackSpeedTicks", "Atk Speed Ticks", FieldType::INT, {}, 16},
+        {"moveSpeedTicks", "Move Speed Ticks", FieldType::INT, {}, 10},
         {"aggroRangeTiles", "Aggro Range", FieldType::INT, {}, 5},
         {"leashRangeTiles", "Leash Range", FieldType::INT, {}, 10},
         {"xpReward", "XP Reward", FieldType::INT, {}, 25},
@@ -85,20 +98,31 @@ const std::vector<FieldSpec>& fieldsForKind(ContentKind kind) {
         {"eventId", "Event ID", FieldType::INT, {}, 0},
         {"chatGreeting", "Chat Greeting", FieldType::STRING, {}, 0, 0.0f, false, ""},
         {"animationId", "Animation ID", FieldType::INT, {}, 0},
+        {"visibleVariable", "Visible Variable", FieldType::STRING, {}, 0, 0.0f, false, ""},
+        {"footprintWidth", "Footprint W", FieldType::INT, {}, 1},
+        {"footprintHeight", "Footprint H", FieldType::INT, {}, 1},
     };
 
     static const std::vector<FieldSpec> kSpellFields = {
         {"name", "Name", FieldType::STRING, {}, 0, 0.0f, false, "New Spell"},
         {"description", "Description", FieldType::MULTILINE, {}, 0, 0.0f, false, ""},
         {"iconId", "Icon ID", FieldType::INT, {}, 1},
-        {"mpCost", "MP Cost", FieldType::INT, {}, 10},
+        {"targetType", "Target Type", FieldType::ENUM, {"SELF", "SINGLE_TARGET", "DIRECTIONAL_PROJECTILE", "AOE_SELF_CENTERED", "AOE_TARGET_CENTERED", "GROUND_AOE", "WARP"}, 0, 0.0f, false, "SINGLE_TARGET"},
+        {"levelReq", "Level Req", FieldType::INT, {}, 1},
+        {"scales", "Scales w/ Stats", FieldType::BOOL, {}, 0, 0.0f, true},
+        {"castTimeTicks", "Cast Time Ticks", FieldType::INT, {}, 0},
         {"cooldownTicks", "Cooldown Ticks", FieldType::INT, {}, 40},
-        {"castTicks", "Cast Ticks", FieldType::INT, {}, 0},
-        {"rangeTiles", "Range Tiles", FieldType::INT, {}, 5},
-        {"power", "Power", FieldType::INT, {}, 20},
-        {"targetType", "Target Type", FieldType::ENUM, {"ENEMY", "SELF", "ALLY", "AOE_ENEMY", "AOE_ALLY"}, 0, 0.0f, false, "ENEMY"},
-        {"animationId", "Animation ID", FieldType::INT, {}, 0},
-        {"soundId", "Sound ID", FieldType::STRING, {}, 0, 0.0f, false, ""},
+        {"rangeTiles", "Range Tiles", FieldType::INT, {}, 6},
+        {"aoeRadiusTiles", "AoE Radius", FieldType::INT, {}, 0},
+        {"basePower", "Base Power", FieldType::INT, {}, 15},
+        {"isHealing", "Is Healing", FieldType::BOOL, {}, 0, 0.0f, false},
+        {"projectileSpriteId", "Projectile Sprite", FieldType::INT, {}, 0},
+        {"pierce", "Pierce", FieldType::BOOL, {}, 0, 0.0f, false},
+        {"allyTargetable", "Ally Targetable", FieldType::BOOL, {}, 0, 0.0f, false},
+        {"groupTarget", "Group Target", FieldType::BOOL, {}, 0, 0.0f, false},
+        {"cleanses", "Cleanses", FieldType::BOOL, {}, 0, 0.0f, false},
+        {"revivePercent", "Revive %", FieldType::INT, {}, 0},
+        {"animationId", "Animation ID", FieldType::INT, {}, 1},
     };
 
     static const std::vector<FieldSpec> kQuestFields = {
@@ -116,29 +140,38 @@ const std::vector<FieldSpec>& fieldsForKind(ContentKind kind) {
         {"name", "Name", FieldType::STRING, {}, 0, 0.0f, false, "New Shop"},
         {"buyRatePercent", "Buy Rate %", FieldType::INT, {}, 100},
         {"sellRatePercent", "Sell Rate %", FieldType::INT, {}, 50},
-        {"currencyItemId", "Currency Item ID", FieldType::INT, {}, 5},
+        {"currencyItemId", "Currency Item ID", FieldType::INT, {}, 1},
     };
 
     static const std::vector<FieldSpec> kRecipeFields = {
         {"name", "Name", FieldType::STRING, {}, 0, 0.0f, false, "New Recipe"},
-        {"stationType", "Station Type", FieldType::ENUM, {"ANYWHERE", "ANVIL", "ALCHEMY_TABLE", "COOKING_FIRE", "LOOM", "WORKBENCH"}, 0, 0.0f, false, "ANVIL"},
+        {"stationType", "Station Type", FieldType::ENUM, {"ANYWHERE", "ANVIL", "ALCHEMY_TABLE", "COOKING_FIRE", "WORKBENCH"}, 0, 0.0f, false, "ANVIL"},
         {"levelReq", "Level Req", FieldType::INT, {}, 1},
         {"outputItemId", "Output Item ID", FieldType::INT, {}, 1},
         {"outputAmount", "Output Amount", FieldType::INT, {}, 1},
-        {"craftTicks", "Craft Ticks", FieldType::INT, {}, 20},
+        {"xpReward", "XP Reward", FieldType::INT, {}, 20},
+        {"professionId", "Profession ID", FieldType::STRING, {}, 0, 0.0f, false, ""},
+        {"branchId", "Branch ID", FieldType::STRING, {}, 0, 0.0f, false, ""},
+        {"requiredProfessionLevel", "Req Prof Level", FieldType::INT, {}, 0},
+        {"bonusEligible", "Bonus Eligible", FieldType::BOOL, {}, 0, 0.0f, true},
     };
 
     static const std::vector<FieldSpec> kResourceFields = {
         {"name", "Name", FieldType::STRING, {}, 0, 0.0f, false, "New Resource"},
-        {"category", "Category", FieldType::ENUM, {"TREE", "ORE", "HERB", "FISH", "CRYSTAL", "OTHER"}, 0, 0.0f, false, "ORE"},
-        {"spriteId", "Sprite ID", FieldType::INT, {}, 1},
-        {"requiredToolType", "Required Tool", FieldType::ENUM, {"NONE", "AXE", "PICKAXE", "FISHING_ROD", "SICKLE"}, 0, 0.0f, false, "NONE"},
-        {"levelReq", "Level Req", FieldType::INT, {}, 1},
-        {"maxHealth", "Max Health", FieldType::INT, {}, 3},
-        {"respawnTicks", "Respawn Ticks", FieldType::INT, {}, 200},
+        {"category", "Category", FieldType::ENUM, {"TREE", "ORE_VEIN", "FISHING_SPOT", "HERB_PATCH"}, 0, 0.0f, false, "TREE"},
+        {"intactSpriteId", "Intact Sprite ID", FieldType::INT, {}, 1},
+        {"depletedSpriteId", "Depleted Sprite ID", FieldType::INT, {}, 2},
+        {"requiredTool", "Required Tool", FieldType::ENUM, {"NONE", "HATCHET", "PICKAXE", "FISHING_ROD"}, 0, 0.0f, false, "HATCHET"},
         {"rewardItemId", "Reward Item ID", FieldType::INT, {}, 1},
-        {"rewardAmount", "Reward Amount", FieldType::INT, {}, 1},
+        {"minYield", "Min Yield", FieldType::INT, {}, 1},
+        {"maxYield", "Max Yield", FieldType::INT, {}, 2},
+        {"maxHealth", "Max Health", FieldType::INT, {}, 3},
+        {"respawnTicks", "Respawn Ticks", FieldType::INT, {}, 160},
         {"xpReward", "XP Reward", FieldType::INT, {}, 15},
+        {"animationId", "Animation ID", FieldType::INT, {}, 0},
+        {"swingText", "Swing Text", FieldType::STRING, {}, 0, 0.0f, false, "Chop!"},
+        {"successMessage", "Success Message", FieldType::STRING, {}, 0, 0.0f, false, "You harvest resources!"},
+        {"emptyMessage", "Empty Message", FieldType::STRING, {}, 0, 0.0f, false, "There is nothing left to harvest right now."},
     };
 
     static const std::vector<FieldSpec> kClassFields = {
@@ -146,16 +179,16 @@ const std::vector<FieldSpec>& fieldsForKind(ContentKind kind) {
         {"description", "Description", FieldType::MULTILINE, {}, 0, 0.0f, false, ""},
         {"statPointsPerLevel", "Stat Pts / Level", FieldType::INT, {}, 3},
         {"startMapId", "Start Map ID", FieldType::INT, {}, 1},
-        {"startX", "Start X", FieldType::INT, {}, 10},
-        {"startY", "Start Y", FieldType::INT, {}, 10},
-        {"autoEquipStartingItems", "Auto-Equip Start", FieldType::BOOL, {}, 0, 0.0f, true},
-        {"abilityTerminology", "Ability Term", FieldType::ENUM, {"SPELLS", "SKILLS", "TECHNIQUES", "ABILITIES"}, 0, 0.0f, false, "SPELLS"},
+        {"startX", "Start X", FieldType::INT, {}, 12},
+        {"startY", "Start Y", FieldType::INT, {}, 9},
+        {"autoEquipStartingItems", "Auto-Equip Start", FieldType::BOOL, {}, 0, 0.0f, false},
+        {"abilityTerminology", "Ability Term", FieldType::ENUM, {"SPELLS", "SKILLS"}, 0, 0.0f, false, "SPELLS"},
     };
 
     static const std::vector<FieldSpec> kAnimationFields = {
         {"name", "Name", FieldType::STRING, {}, 0, 0.0f, false, "New Animation"},
         {"spriteSheetId", "Sprite Sheet ID", FieldType::INT, {}, 1},
-        {"frameCount", "Frame Count", FieldType::INT, {}, 4},
+        {"frameCount", "Frame Count", FieldType::INT, {}, 5},
         {"frameDurationMs", "Frame Duration ms", FieldType::INT, {}, 80},
         {"soundId", "Sound ID", FieldType::STRING, {}, 0, 0.0f, false, ""},
         {"renderAboveEntities", "Above Entities", FieldType::BOOL, {}, 0, 0.0f, true},
@@ -163,36 +196,38 @@ const std::vector<FieldSpec>& fieldsForKind(ContentKind kind) {
 
     static const std::vector<FieldSpec> kActionSkillFields = {
         {"name", "Name", FieldType::STRING, {}, 0, 0.0f, false, "New Skill"},
+        {"shortName", "Short Name", FieldType::STRING, {}, 0, 0.0f, false, ""},
         {"description", "Description", FieldType::MULTILINE, {}, 0, 0.0f, false, ""},
         {"iconId", "Icon ID", FieldType::INT, {}, 1},
         {"levelReq", "Level Req", FieldType::INT, {}, 1},
-        {"cooldownMs", "Cooldown ms", FieldType::INT, {}, 1500},
-        {"mpCost", "MP Cost", FieldType::INT, {}, 0},
-        {"damageMultiplier", "Damage Mult", FieldType::FLOAT, {}, 0, 1.0f},
-        {"groundTarget", "Ground Target", FieldType::BOOL, {}, 0, 0.0f, false},
-        {"radiusPixels", "Radius px", FieldType::FLOAT, {}, 0, 96.0f},
-        {"maxRangePixels", "Max Range px", FieldType::FLOAT, {}, 0, 280.0f},
-        {"animationId", "Animation ID", FieldType::INT, {}, 0},
+        {"weaponProficiencyLevelReq", "Prof Level Req", FieldType::INT, {}, 0},
+        {"ultimateStyle", "Ultimate Style", FieldType::STRING, {}, 0, 0.0f, false, ""},
+        {"startupTicks", "Startup Ticks", FieldType::INT, {}, 2},
+        {"activeTicks", "Active Ticks", FieldType::INT, {}, 2},
+        {"recoveryTicks", "Recovery Ticks", FieldType::INT, {}, 6},
+        {"cooldownTicks", "Cooldown Ticks", FieldType::INT, {}, 0},
+        {"aimLock", "Aim Lock", FieldType::BOOL, {}, 0, 0.0f, true},
     };
 
     static const std::vector<FieldSpec> kWeaponSetFields = {
         {"name", "Name", FieldType::STRING, {}, 0, 0.0f, false, "New Weapon Set"},
+        {"description", "Description", FieldType::MULTILINE, {}, 0, 0.0f, false, ""},
+        {"slot", "Slot", FieldType::ENUM, {"MAIN", "SUB", "AWAKENING"}, 0, 0.0f, false, "MAIN"},
+        {"levelReq", "Level Req", FieldType::INT, {}, 1},
+        {"inputBufferTicks", "Input Buffer Ticks", FieldType::INT, {}, 6},
     };
 
     static const std::vector<FieldSpec> kTilesetFields = {
         {"name", "Name", FieldType::STRING, {}, 0, 0.0f, false, "New Tileset"},
-        {"tileSize", "Tile Size", FieldType::INT, {}, 32},
-        {"columns", "Columns", FieldType::INT, {}, 8},
-        {"rows", "Rows", FieldType::INT, {}, 8},
+        {"defaultMaterial", "Default Material", FieldType::STRING, {}, 0, 0.0f, false, ""},
     };
 
     static const std::vector<FieldSpec> kGameRulesFields = {
         {"id", "Game ID", FieldType::STRING, {}, 0, 0.0f, false, "game"},
         {"name", "Game Name", FieldType::STRING, {}, 0, 0.0f, false, "Morgana Game"},
-        {"maxLevel", "Max Level", FieldType::INT, {}, 100},
-        {"startingCurrency", "Starting Currency", FieldType::INT, {}, 0},
-        {"deathDropItems", "Drop Items on Death", FieldType::BOOL, {}, 0, 0.0f, false},
-        {"pvpEnabled", "PvP Enabled", FieldType::BOOL, {}, 0, 0.0f, false},
+        {"description", "Description", FieldType::MULTILINE, {}, 0, 0.0f, false, ""},
+        {"tileArtSize", "Tile Art Size", FieldType::INT, {}, 32},
+        {"inventorySlots", "Inventory Slots", FieldType::INT, {}, 30},
     };
 
     static const std::vector<FieldSpec> kEmptyFields;
@@ -244,6 +279,12 @@ nlohmann::json ContentFormSession::makeDefaultDocument(ContentKind kind, int id)
     }
     if (kind == ContentKind::SHOP) doc["entries"] = nlohmann::json::array();
     if (kind == ContentKind::RECIPE) doc["ingredients"] = nlohmann::json::array();
+    if (kind == ContentKind::SPELL) doc["costs"] = nlohmann::json::object();
+    if (kind == ContentKind::ACTION_SKILL) doc["costs"] = nlohmann::json::object();
+    if (kind == ContentKind::TILESET) {
+        doc["tiles"] = nlohmann::json::array();
+        doc["autotiles"] = nlohmann::json::array();
+    }
     if (kind == ContentKind::QUEST) {
         doc["objectives"] = nlohmann::json::array();
         doc["reward"] = {{"xp", 50}, {"currencyAmount", 25}, {"items", nlohmann::json::array()}, {"teachSpellId", 0}};
@@ -258,6 +299,12 @@ nlohmann::json ContentFormSession::makeDefaultDocument(ContentKind kind, int id)
         doc["startingItems"] = nlohmann::json::array();
         doc["startingSpellIds"] = nlohmann::json::array();
     }
+    if (kind == ContentKind::GAME_RULES) {
+        doc["schemaVersion"] = 2;
+        doc["vitals"] = nlohmann::json::array({{{"id", "hp"}, {"name", "Health"}, {"shortName", "HP"}, {"colorHex", "#dc2626"}, {"role", "LIFE"}}});
+        doc["progression"] = nlohmann::json::object();
+        doc["combat"] = nlohmann::json::object();
+    }
     if (!contentKindMeta(kind).isSingleton) {
         doc["schemaVersion"] = 2;
     }
@@ -268,6 +315,8 @@ void ContentFormSession::load(ContentKind kind, const nlohmann::json& doc) {
     kind_ = kind;
     draft_ = world::rewriteCommandDiscriminator(doc, "_type", "pkt");
     saved_ = draft_;
+    savePending = false;
+    lastSaveError.clear();
     undoStack_.clear();
     redoStack_.clear();
 }
@@ -288,6 +337,8 @@ void ContentFormSession::loadModules(const std::vector<std::string>& disabledMod
 void ContentFormSession::clear() {
     draft_.reset();
     saved_.reset();
+    savePending = false;
+    lastSaveError.clear();
     undoStack_.clear();
     redoStack_.clear();
 }
@@ -296,6 +347,8 @@ void ContentFormSession::markSaved() {
     if (draft_.has_value()) {
         saved_ = draft_;
     }
+    savePending = false;
+    lastSaveError.clear();
 }
 
 bool ContentFormSession::revert() {

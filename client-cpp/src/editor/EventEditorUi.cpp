@@ -140,11 +140,14 @@ EventEditorActions EventEditorUi::render(
     }
 
     // Header action bar
-    ImGui::BeginDisabled(!online);
-    if (ImGui::Button("Save Server")) actions.saveServer = true;
+    ImGui::BeginDisabled(!online || session.savePending);
+    if (ImGui::Button(session.savePending ? "Saving..." : "Save Server")) actions.saveServer = true;
     ImGui::SameLine();
     if (ImGui::Button("Test Run")) actions.testRun = true;
     ImGui::EndDisabled();
+    if (!session.lastSaveError.empty()) {
+        ImGui::TextColored(ImVec4(1.0f, 0.38f, 0.38f, 1.0f), "%s", session.lastSaveError.c_str());
+    }
     ImGui::SameLine();
     if (ImGui::Button("Save Local")) actions.saveLocal = true;
     ImGui::SameLine();

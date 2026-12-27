@@ -100,6 +100,9 @@ public:
     bool isModuleDisabled(const std::string& moduleKey) const;
     bool setModuleDisabled(const std::string& moduleKey, bool disabled);
 
+    bool savePending = false;
+    std::string lastSaveError;
+
     nlohmann::json buildSavePacket() const;
     nlohmann::json toDiskJson() const;
     std::string formatDiskPath(const std::string& gameDir) const;

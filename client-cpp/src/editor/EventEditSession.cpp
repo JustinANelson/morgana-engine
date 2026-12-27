@@ -59,6 +59,8 @@ void EventEditSession::loadEvent(const nlohmann::json& ev) {
         (*draft_)["pages"] = nlohmann::json::array({makeDefaultPage(0)});
     }
     saved_ = draft_;
+    savePending = false;
+    lastSaveError.clear();
     undoStack_.clear();
     redoStack_.clear();
 }
@@ -71,6 +73,8 @@ void EventEditSession::loadCommonEvent(const nlohmann::json& ce) {
         (*draft_)["commands"] = nlohmann::json::array();
     }
     saved_ = draft_;
+    savePending = false;
+    lastSaveError.clear();
     undoStack_.clear();
     redoStack_.clear();
 }
@@ -90,6 +94,8 @@ void EventEditSession::clear() {
     activePageIndex_ = 0;
     draft_.reset();
     saved_.reset();
+    savePending = false;
+    lastSaveError.clear();
     undoStack_.clear();
     redoStack_.clear();
 }
@@ -98,6 +104,8 @@ void EventEditSession::markSaved() {
     if (draft_.has_value()) {
         saved_ = draft_;
     }
+    savePending = false;
+    lastSaveError.clear();
 }
 
 bool EventEditSession::revert() {

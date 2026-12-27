@@ -161,9 +161,12 @@ ContentEditorActions ContentEditorUi::render(
     }
 
     // Header bar
-    ImGui::BeginDisabled(!online);
-    if (ImGui::Button("Save Server")) actions.saveServer = true;
+    ImGui::BeginDisabled(!online || session.savePending);
+    if (ImGui::Button(session.savePending ? "Saving..." : "Save Server")) actions.saveServer = true;
     ImGui::EndDisabled();
+    if (!session.lastSaveError.empty()) {
+        ImGui::TextColored(ImVec4(1.0f, 0.38f, 0.38f, 1.0f), "%s", session.lastSaveError.c_str());
+    }
     ImGui::SameLine();
     ImGui::BeginDisabled(activeKind_ == ContentKind::MODULES);
     if (ImGui::Button("Save Local")) actions.saveLocal = true;

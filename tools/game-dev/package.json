@@ -8,6 +8,6 @@
     "morgana-game": "cli.mjs"
   },
   "scripts": {
-    "test": "node --test test/game-dev.test.mjs"
+    "test": "node --test test/*.test.mjs"
   }
 }

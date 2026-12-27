@@ -23,16 +23,15 @@ void AppContext::submitLogin() {
 }
 
 void AppContext::saveEditedMapToServer() {
-    if (!mapEditor.hasDraft() || !online || !ws.isConnected()) return;
+    if (!mapEditor.hasDraft() || !online || !ws.isConnected() || mapEditor.savePending) return;
     nlohmann::json pkt{
         {"pkt", "c_admin_save_map"},
         {"map", world::serializeMapDefinition(mapEditor.draft(), "pkt")}
     };
+    mapEditor.savePending = true;
+    mapEditor.lastSaveError.clear();
     ws.sendText(pkt.dump());
-    mapEditor.markSaved();
-    map = mapEditor.draft();
-    clearMinimap();
-    clientLog.info("Sent c_admin_save_map for map " + std::to_string(map.id));
+    clientLog.info("Sent c_admin_save_map for map " + std::to_string(mapEditor.draft().id));
 }
 
 void AppContext::saveEditedMapLocal() {
@@ -78,16 +77,12 @@ void AppContext::createNewCommonEvent() {
 }
 
 void AppContext::saveEditedEventToServer() {
-    if (!eventEditor.hasDraft() || !online || !ws.isConnected()) return;
+    if (!eventEditor.hasDraft() || !online || !ws.isConnected() || eventEditor.savePending) return;
     const auto pkt = eventEditor.buildSavePacket();
+    eventEditor.savePending = true;
+    eventEditor.lastSaveError.clear();
     ws.sendText(pkt.dump());
-    const int id = eventEditor.draftId();
-    if (id > 0) {
-        if (eventEditor.isCommonEvent()) contentCatalog.commonEvents[id] = eventEditor.draft();
-        else contentCatalog.events[id] = eventEditor.draft();
-    }
-    eventEditor.markSaved();
-    clientLog.info(std::string("Sent ") + pkt.value("pkt", "") + " for id " + std::to_string(id));
+    clientLog.info(std::string("Sent ") + pkt.value("pkt", "") + " for id " + std::to_string(eventEditor.draftId()));
 }
 
 void AppContext::saveEditedEventLocal() {
@@ -189,21 +184,11 @@ void AppContext::duplicateContentRecord() {
 }
 
 void AppContext::saveEditedContentToServer() {
-    if (!contentEditor.hasDraft() || !online || !ws.isConnected()) return;
+    if (!contentEditor.hasDraft() || !online || !ws.isConnected() || contentEditor.savePending) return;
     const auto pkt = contentEditor.buildSavePacket();
+    contentEditor.savePending = true;
+    contentEditor.lastSaveError.clear();
     ws.sendText(pkt.dump());
-    const auto kind = contentEditor.kind();
-    const auto& meta = editor::contentKindMeta(kind);
-    if (kind == editor::ContentKind::GAME_RULES) {
-        rawGameDefinition = contentEditor.draft();
-        objectSprites.load(rawGameDefinition);
-    } else if (kind == editor::ContentKind::MODULES) {
-        rawGameDefinition["disabledModules"] = contentEditor.draft().value("disabled", nlohmann::json::array());
-    } else if (contentEditor.draftId() > 0) {
-        contentCatalog.rawByFolder[meta.folderKey][contentEditor.draftId()] = contentEditor.draft();
-        tileStandees.load(contentCatalog.rawByFolder["tilesets"]);
-    }
-    contentEditor.markSaved();
     clientLog.info(std::string("Sent ") + pkt.value("pkt", "") + " for id " + std::to_string(contentEditor.draftId()));
 }
 

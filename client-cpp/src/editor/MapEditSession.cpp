@@ -11,6 +11,8 @@ namespace morgana::editor {
 void MapEditSession::load(const world::MapDefinition& map) {
     draft_ = map;
     saved_ = map;
+    savePending = false;
+    lastSaveError.clear();
     strokeStart_.reset();
     undoStack_.clear();
     redoStack_.clear();
@@ -22,11 +24,15 @@ void MapEditSession::markSaved() {
     if (draft_.has_value()) {
         saved_ = draft_;
     }
+    savePending = false;
+    lastSaveError.clear();
 }
 
 bool MapEditSession::revert() {
     if (!saved_.has_value()) return false;
     draft_ = saved_;
+    savePending = false;
+    lastSaveError.clear();
     strokeStart_.reset();
     undoStack_.clear();
     redoStack_.clear();

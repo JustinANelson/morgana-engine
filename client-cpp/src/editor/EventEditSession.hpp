@@ -108,6 +108,9 @@ public:
     /** Returns human-readable validation issues (empty when the event is valid). */
     std::vector<std::string> validate() const;
 
+    bool savePending = false;
+    std::string lastSaveError;
+
     // Wire & disk serialization
     nlohmann::json buildSavePacket() const;
     nlohmann::json buildTestPacket() const;
