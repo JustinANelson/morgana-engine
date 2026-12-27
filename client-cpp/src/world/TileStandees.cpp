@@ -30,9 +30,30 @@ void TileStandees::load(const std::unordered_map<int, nlohmann::json>& tilesetDo
                     if (v.is_object()) s.turns.push_back(TileRef{intOr(v, "tilesetId", 0), intOr(v, "x", 0), intOr(v, "y", 0)});
                 }
             }
+            s.frames = std::clamp(intOr(t, "animationFrames", 1), 1, 32);
+            s.speedMs = std::clamp(intOr(t, "animationSpeedMs", 250), 16, 60000);
+            s.frameStep = std::clamp(intOr(t, "animationFrameStep", s.widthTiles), 1, 64);
+            const auto spread = t.find("animationSpread");
+            s.spread = spread != t.end() && spread->is_boolean() && spread->get<bool>();
             byTile_[key(id, intOr(t, "x", 0), intOr(t, "y", 0))] = s;
         }
     }
+}
+
+std::uint64_t TileStandee::startMs(int tileX, int tileY) const {
+    if (!spread || frames <= 1) return 0;
+    std::uint32_t h = static_cast<std::uint32_t>(tileX) * 73856093u ^ static_cast<std::uint32_t>(tileY) * 19349663u;
+    h = (h ^ (h >> 13)) * 1274126177u; // neighbours must land far apart
+    return (h >> 8) % (static_cast<std::uint64_t>(frames) * static_cast<std::uint64_t>(speedMs));
+}
+
+TileRef TileStandee::animated(TileRef tile) const {
+    if (tile.animationFrames <= 1 && frames > 1) {
+        tile.animationFrames = frames;
+        tile.animationSpeedMs = speedMs;
+        tile.animationFrameStep = frameStep;
+    }
+    return tile;
 }
 
 int TileStandee::viewAt(float yawRad) const {

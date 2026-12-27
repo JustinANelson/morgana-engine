@@ -259,6 +259,7 @@ private:
         float camY = 0.0f;   // back-to-front key, the same as the characters'
         float alpha = 1.0f;
         int tileX = 0, tileY = 0;
+        std::uint64_t clockMs = 0; // the time its animation shows
     };
     const std::vector<StandeeCell>& standeeCellsOf(const world::MapDefinition& map);
     /** Where a standee on flat screen point ([flatX], [flatY]) is drawn, with the camera [proj] (null = flat). */

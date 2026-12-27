@@ -354,6 +354,13 @@ internal fun ContentValidator.Collector.tileset(t: com.morgana.domain.map.Tilese
         p.moveCost?.let { if (it !in 1..16) error(col, t.id, "$at/moveCost", "out_of_range", "moveCost must be 1..16 (got $it)") }
         val maxBase = com.morgana.domain.map.TileProperties.MAX_STANDEE_BASE_PX
         p.standeeBasePx?.let { if (it !in 0..maxBase) error(col, t.id, "$at/standeeBasePx", "out_of_range", "standeeBasePx must be 0..$maxBase (got $it)") }
+        val moves = (p.animationFrames ?: 1) > 1
+        if (p.standeeBasePx != null && moves && (p.animationFrameStep ?: p.width) < p.width) {
+            error(col, t.id, "$at/animationFrameStep", "overlapping_frames", "The frames of a standee ${p.width} tiles wide must be at least that far apart (got ${p.animationFrameStep})")
+        }
+        if (p.animationSpread && (p.standeeBasePx == null || !moves)) {
+            warn(col, t.id, "$at/animationSpread", "no_effect", "animationSpread needs standeeBasePx and animationFrames above 1 on the same entry")
+        }
         if (p.standeeTurns.isNotEmpty()) {
             val maxTurns = com.morgana.domain.map.TileProperties.MAX_STANDEE_TURNS
             if (p.standeeBasePx == null) error(col, t.id, "$at/standeeTurns", "not_a_standee", "standeeTurns needs standeeBasePx on the same entry")

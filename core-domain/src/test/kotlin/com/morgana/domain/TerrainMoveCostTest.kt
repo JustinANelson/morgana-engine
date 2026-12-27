@@ -112,6 +112,23 @@ class TerrainMoveCostTest {
     }
 
     @Test
+    fun `an animated standee keeps its frames apart and may spread its copies`() {
+        val mill = TileProperties(x = 0, y = 0, width = 6, height = 7, standeeBasePx = 9, animationFrames = 8, animationSpeedMs = 150, animationFrameStep = 6)
+        assertFalse(mill.toString().contains("animationSpread"))
+        assertTrue(mill.copy(animationSpread = true).toString().contains("animationSpread=true"))
+        fun report(entry: TileProperties) = ContentValidator.validate(
+            ContentCatalog(tilesets = mapOf(1 to TilesetDefinition(id = 1, name = "Mills", tiles = listOf(entry)))), MorganaClassic.definition
+        )
+        for (ok in listOf(mill, mill.copy(animationSpread = true), mill.copy(animationFrameStep = null), mill.copy(animationFrames = 1, animationFrameStep = 1))) {
+            assertTrue(report(ok).errors.isEmpty(), "$ok")
+        }
+        assertEquals(listOf("overlapping_frames" to "/tiles/0/animationFrameStep"), report(mill.copy(animationFrameStep = 5)).errors.map { it.code to it.pointer })
+        for (idle in listOf(mill.copy(animationSpread = true, standeeBasePx = null), mill.copy(animationSpread = true, animationFrames = 1))) {
+            assertTrue(report(idle).warnings.any { it.code == "no_effect" && it.pointer == "/tiles/0/animationSpread" })
+        }
+    }
+
+    @Test
     fun `TilesetCatalog moveCost applies tag overrides`() {
         val catalog = TilesetCatalog(
             listOf(

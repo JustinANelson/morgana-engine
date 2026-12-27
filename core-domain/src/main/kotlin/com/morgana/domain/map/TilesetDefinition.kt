@@ -74,7 +74,10 @@ data class TileProperties(
     val material: String? = null,
     /** The tile lies flat on the ground (floor, water, path): it never casts a shadow or roots a standing prop. */
     val flat: Boolean? = null,
-    /** Animation given to the tile when it is painted (see [TileAnimation]); the frames are the tiles to its right. */
+    /**
+     * Animation given to the tile when it is painted (see [TileAnimation]); the frames are the tiles to its right. World
+     * objects and standees, from whichever side they are seen, animate by it without being painted.
+     */
     val animationFrames: Int? = null,
     val animationSpeedMs: Int? = null,
     val animationFrameStep: Int? = null,
@@ -93,14 +96,19 @@ data class TileProperties(
      * N + 1 equal steps: this entry is the view at the game's opening angle (`ui.cameraYawDeg`), then these in order as
      * the camera turns clockwise. Each names the top-left tile of another standee entry. Empty: the same from every side.
      */
-    val standeeTurns: List<StandeeView> = emptyList()
+    val standeeTurns: List<StandeeView> = emptyList(),
+    /**
+     * For a standee that animates: each copy starts its loop at a moment of its own (worked out from its cell), so a row
+     * of mills does not turn as one. Off, all copies show the same frame.
+     */
+    val animationSpread: Boolean = false
 ) {
-    /** Leaves [moveCost], [standeeBasePx] and [standeeTurns] out while they are not set so older content fingerprints do not change. */
+    /** Leaves [moveCost], [standeeBasePx], [standeeTurns] and [animationSpread] out while they are not set so older content fingerprints do not change. */
     override fun toString(): String =
         "TileProperties(x=$x, y=$y, width=$width, height=$height, blocks=$blocks, material=$material, flat=$flat, " +
             "animationFrames=$animationFrames, animationSpeedMs=$animationSpeedMs, animationFrameStep=$animationFrameStep, tags=$tags" +
             (if (moveCost == null) "" else ", moveCost=$moveCost") + (if (standeeBasePx == null) "" else ", standeeBasePx=$standeeBasePx") +
-            (if (standeeTurns.isEmpty()) "" else ", standeeTurns=$standeeTurns") + ")"
+            (if (standeeTurns.isEmpty()) "" else ", standeeTurns=$standeeTurns") + (if (animationSpread) ", animationSpread=true" else "") + ")"
 
     companion object {
         /** Largest [standeeBasePx]. */

@@ -60,7 +60,8 @@ A **tileset document**, `data/tilesets/tileset_<id>.json`, says what the tiles o
 | `blocks` | Painting the tile also makes the cell solid, in the F1 editor and for maps drawn in Tiled. |
 | `material` | The footstep sound `footstep_<material>`. |
 | `flat` | Floors, water and paths: no shadow, nothing stands on them. |
-| `animationFrames`, `animationSpeedMs`, `animationFrameStep` | The tile is placed animated; the frames are the tiles to its right. |
+| `animationFrames`, `animationSpeedMs`, `animationFrameStep` | The tile is placed animated; the frames are the tiles to its right. Buildings and other world objects move by it too. |
+| `animationSpread` | Each copy of an animated upright picture (`standeeBasePx`) starts at its own moment. |
 | `tags` | Your own labels, for Lua rules (step 6) and tools. |
 
 You can also edit this in the game: `F1`, then the **Tilesets** panel, where each rectangle is one line such as `0,2 8x1 blocks tags=wall`. Full reference: [tileset documents](../wiki/content/tilesets.md).

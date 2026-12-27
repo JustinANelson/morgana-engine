@@ -18,6 +18,18 @@ struct TileStandee {
     /** The same thing from other sides (`standeeTurns`), at equal steps as the camera turns clockwise. */
     std::vector<TileRef> turns;
 
+    /** The entry's animation: [frames] pictures side by side, [frameStep] tiles apart, each shown for [speedMs]. 1 frame: still. */
+    int frames = 1;
+    int speedMs = 250;
+    int frameStep = 1;
+    /** Each copy starts its loop at a moment of its own (`animationSpread`), so a row of mills does not turn as one. */
+    bool spread = false;
+
+    /** How far into its loop the copy on cell ([tileX], [tileY]) starts, in milliseconds; 0 without [spread]. */
+    std::uint64_t startMs(int tileX, int tileY) const;
+    /** [tile] with this entry's animation, unless it was placed with one of its own. */
+    TileRef animated(TileRef tile) const;
+
     /** Which view faces a camera turned [yawRad] away from the game's opening angle: 0 this one, k > 0 `turns[k - 1]`. */
     int viewAt(float yawRad) const;
 };

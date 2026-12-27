@@ -207,6 +207,7 @@ void AppContext::saveEditedContentLocal() {
         } else if (contentEditor.draftId() > 0) {
             contentCatalog.rawByFolder[meta.folderKey][contentEditor.draftId()] = contentEditor.draft();
             tileStandees.load(contentCatalog.rawByFolder["tilesets"]);
+            objectSprites.loadTilesets(contentCatalog.rawByFolder["tilesets"]);
         }
         contentEditor.markSaved();
         clientLog.info("Saved local content to " + outPath);

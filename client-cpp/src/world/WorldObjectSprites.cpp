@@ -95,6 +95,38 @@ void WorldObjectSprites::load(const nlohmann::json& def) {
     }
 }
 
+void WorldObjectSprites::loadTilesets(const std::unordered_map<int, nlohmann::json>& tilesetDocs) {
+    animatedRects_.clear();
+    for (const auto& [id, doc] : tilesetDocs) {
+        if (!doc.is_object() || !doc.contains("tiles") || !doc["tiles"].is_array()) continue;
+        for (const auto& t : doc["tiles"]) {
+            if (!t.is_object() || t.contains("standeeBasePx")) continue; // TileStandees has these
+            AnimatedRect r;
+            r.frames = std::clamp(intField(t, "animationFrames"), 0, 32);
+            r.speedMs = std::clamp(intField(t, "animationSpeedMs"), 0, 60000);
+            r.frameStep = std::clamp(intField(t, "animationFrameStep"), 0, 64);
+            if (r.frames == 0 && r.speedMs == 0 && r.frameStep == 0) continue;
+            r.x = intField(t, "x");
+            r.y = intField(t, "y");
+            r.width = std::max(1, intField(t, "width"));
+            r.height = std::max(1, intField(t, "height"));
+            animatedRects_[id].push_back(r);
+        }
+    }
+}
+
+TileRef WorldObjectSprites::animated(TileRef tile) const {
+    const auto it = animatedRects_.find(tile.tilesetId);
+    if (it == animatedRects_.end()) return tile;
+    for (const auto& r : it->second) {
+        if (tile.srcTileX < r.x || tile.srcTileY < r.y || tile.srcTileX >= r.x + r.width || tile.srcTileY >= r.y + r.height) continue;
+        if (r.frames > 0) tile.animationFrames = r.frames;
+        if (r.speedMs > 0) tile.animationSpeedMs = r.speedMs;
+        if (r.frameStep > 0) tile.animationFrameStep = r.frameStep;
+    }
+    return tile;
+}
+
 int WorldObjectSprites::claimRadiusOf(const protocol::WorldObject& obj) const {
     const auto it = claimRadii_.find(obj.kind);
     if (it == claimRadii_.end() || it->second.empty()) return 0;
@@ -167,7 +199,7 @@ WorldObjectLook WorldObjectSprites::lookOf(const protocol::WorldObject& obj, lon
             if (const auto l = kl->second.find(id); l != kl->second.end()) base = l->second;
         }
     }
-    if (base) look.layers.push_back(*base);
+    if (base) look.layers.push_back(animated(*base));
     if (soilKind_.empty() || obj.kind != soilKind_) return look;
 
     if (const auto watered = longOf(obj.data, "wateredUntil")) look.watered = *watered > tick;
@@ -178,14 +210,14 @@ WorldObjectLook WorldObjectSprites::lookOf(const protocol::WorldObject& obj, lon
 
     const auto witherAt = longOf(obj.data, "witherAt");
     if (witherAt && tick >= *witherAt && crop->second.withered) {
-        look.layers.push_back(*crop->second.withered);
+        look.layers.push_back(animated(*crop->second.withered));
         return look;
     }
     const int stage = std::min(stageAt(obj.data, tick), static_cast<int>(crop->second.stages.size()) - 1);
     if (crop->second.stages.size() > 1 && stage >= static_cast<int>(crop->second.stages.size()) - 1) {
         look.ready = true;
     }
-    if (const auto& t = crop->second.stages[static_cast<size_t>(stage)]) look.layers.push_back(*t);
+    if (const auto& t = crop->second.stages[static_cast<size_t>(stage)]) look.layers.push_back(animated(*t));
     return look;
 }
 

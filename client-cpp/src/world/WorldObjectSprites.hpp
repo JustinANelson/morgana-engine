@@ -56,6 +56,12 @@ class WorldObjectSprites {
 public:
     void load(const nlohmann::json& gameDefinition);
 
+    /**
+     * Reads the animations of the tileset documents (ContentCatalog::rawByFolder["tilesets"]): an object whose sprite is an
+     * animated tile moves without a setting of its own. Kept over [load].
+     */
+    void loadTilesets(const std::unordered_map<int, nlohmann::json>& tilesetDocs);
+
     /** The look of [obj] at world tick [tick] (the server's `effectiveWorldTick`); no layers means "draw the placeholder box". */
     WorldObjectLook lookOf(const protocol::WorldObject& obj, long long tick) const;
 
@@ -73,6 +79,16 @@ public:
     int claimRadiusOf(const protocol::WorldObject& obj) const;
 
 private:
+    /** [tile] with the animation its tileset document gives it. */
+    TileRef animated(TileRef tile) const;
+
+    /** A rectangle of a sheet with an animation, in document order: later ones win. */
+    struct AnimatedRect {
+        int x = 0, y = 0, width = 1, height = 1;
+        int frames = 0, speedMs = 0, frameStep = 0; // 0: not set by this entry
+    };
+    std::unordered_map<int, std::vector<AnimatedRect>> animatedRects_;
+
     struct Crop {
         std::vector<std::optional<TileRef>> stages;
         std::optional<TileRef> withered;

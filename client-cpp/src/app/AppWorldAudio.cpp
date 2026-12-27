@@ -217,6 +217,7 @@ void AppContext::setCatalog(world::ContentCatalog catalog) {
     // The editors read contentCatalog as sent; only the copies the game shows are translated.
     contentCatalog = catalog;
     tileStandees.load(contentCatalog.rawByFolder["tilesets"]);
+    objectSprites.loadTilesets(contentCatalog.rawByFolder["tilesets"]);
     i18n::localizeCatalog(catalog);
     itemCatalog = std::move(catalog.items);
     shopCatalog = std::move(catalog.shops);
@@ -583,6 +584,7 @@ void AppContext::applyContent(const protocol::ServerPacket& pkt) {
                 rawGameDefinition["disabledModules"] = contentEditor.draft().value("disabled", nlohmann::json::array());
             } else {
                 tileStandees.load(contentCatalog.rawByFolder["tilesets"]);
+                objectSprites.loadTilesets(contentCatalog.rawByFolder["tilesets"]);
             }
             contentEditor.markSaved();
         }

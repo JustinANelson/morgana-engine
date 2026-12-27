@@ -87,11 +87,12 @@ void MapRenderer::prepareStandees(const FlatRenderCtx& ctx) {
         const float fx = (cx * ts - ctx.camX) * scale;
         const float fy = (cy * ts - ctx.camY) * scale;
         StandeeDraw d;
-        d.tile = tile;
+        d.tile = s->animated(tile);
         d.dst = standeeRect(ctx.proj, *s, fx, fy, ts, scale);
         d.camY = ctx.proj ? ctx.proj->cameraYAt(fx, fy) : fy;
         d.tileX = static_cast<int>(std::floor(cx));
         d.tileY = static_cast<int>(std::floor(cy));
+        d.clockMs = extras.reducedMotion ? 0 : ctx.nowMs + s->startMs(d.tileX, d.tileY);
         d.src = SDL_FRect{0.0f, 0.0f, static_cast<float>(s->widthTiles) * ts, static_cast<float>(s->heightTiles) * ts};
         if (d.dst.x > screenW || d.dst.y > screenH || d.dst.x + d.dst.w < 0.0f || d.dst.y + d.dst.h < 0.0f) return;
         d.dst.x += swayPx * scale;
@@ -153,7 +154,7 @@ void MapRenderer::drawStandeesUntil(const FlatRenderCtx& ctx, float untilCamY, c
 
 void MapRenderer::drawStandee(SDL_Renderer* renderer, const StandeeDraw& d, float ts, std::uint64_t nowMs) {
     SDL_FRect at{};
-    SDL_Texture* tex = sheetSource(d.tile, ts, nowMs, at);
+    SDL_Texture* tex = sheetSource(d.tile, ts, d.clockMs, at);
     if (!tex) return;
     const SDL_FRect src{at.x, at.y, d.src.w, d.src.h};
     if (d.alpha < 1.0f) SDL_SetTextureAlphaModFloat(tex, d.alpha);

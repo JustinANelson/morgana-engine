@@ -143,6 +143,9 @@
                     "items": {
                         "$ref": "#/$defs/com.morgana.domain.map.StandeeView"
                     }
+                },
+                "animationSpread": {
+                    "type": "boolean"
                 }
             },
             "required": [
