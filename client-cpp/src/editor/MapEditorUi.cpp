@@ -45,7 +45,17 @@ bool MapEditorUi::init(SDL_Window* window, SDL_Renderer* renderer) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
+#ifdef __EMSCRIPTEN__
     io.IniFilename = nullptr;
+#else
+    if (char* pref = SDL_GetPrefPath("MorganaEngine", "Client")) {
+        iniPath_ = std::string(pref) + "morgana_editor_imgui.ini";
+        io.IniFilename = iniPath_.c_str();
+        SDL_free(pref);
+    } else {
+        io.IniFilename = nullptr;
+    }
+#endif
     applyMorganaEditorTheme();
 
     if (!ImGui_ImplSDL3_InitForSDLRenderer(window, renderer)) {
@@ -162,6 +172,7 @@ EditorActions MapEditorUi::renderPanels(
     ContentFormSession& contentSession,
     bool& showContentEditor,
     const world::ContentCatalog& catalog,
+    const world::GameMetadata& gameMeta,
     assets::AssetStore& assets,
     bool online
 ) {
@@ -377,7 +388,13 @@ EditorActions MapEditorUi::renderPanels(
             showContentEditor = !showContentEditor;
         }
         ImGui::SameLine();
-        if (ImGui::Button("Close (F1)")) actions.closeEditor = true;
+        if (ImGui::Button("Close (F1)")) {
+            if (session.isDirty() || eventSession.isDirty() || contentSession.isDirty()) {
+                confirmClosePending_ = true;
+            } else {
+                actions.closeEditor = true;
+            }
+        }
         ImGui::SameLine();
         if (ImGui::Button("Reset Layout")) resetLayoutPending_ = true;
     }
@@ -512,7 +529,35 @@ EditorActions MapEditorUi::renderPanels(
         actions.eventActions = eventUi_.render(&showEventEditor, eventSession, catalog, map.id, online);
     }
     if (showContentEditor) {
-        actions.contentActions = contentUi_.render(&showContentEditor, contentSession, catalog, online);
+        actions.contentActions = contentUi_.render(&showContentEditor, contentSession, catalog, gameMeta, assets, online);
+    }
+
+    if (confirmClosePending_) {
+        ImGui::OpenPopup("Unsaved Editor Changes");
+        confirmClosePending_ = false;
+    }
+    if (ImGui::BeginPopupModal("Unsaved Editor Changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted("You have unsaved changes in:");
+        if (session.isDirty()) ImGui::BulletText("Map Editor (%s)", map.name.c_str());
+        if (eventSession.isDirty()) ImGui::BulletText("Event Editor (#%d)", eventSession.draftId());
+        if (contentSession.isDirty()) ImGui::BulletText("Content Editor (%s #%d)", contentKindMeta(contentSession.kind()).displayName, contentSession.draftId());
+        ImGui::Separator();
+        ImGui::BeginDisabled(!online);
+        if (ImGui::Button("Save All & Close")) {
+            actions.saveAllAndClose = true;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Discard & Close")) {
+            actions.discardAndClose = true;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Keep Editing")) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
 
     resetLayoutPending_ = false;

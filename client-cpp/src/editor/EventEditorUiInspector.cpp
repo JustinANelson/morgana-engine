@@ -223,9 +223,7 @@ void EventEditorUi::renderSelectedCommandInspector(
         modified |= editJsonInt("Fade (ms)", edited, "fadeMs", 1200);
         modified |= editJsonBool("Restore Default", edited, "restoreDefault", false);
     } else if (pkt == "play_animation") {
-        modified |= editJsonInt("Animation ID", edited, "animationId", 1);
-        const auto it = catalog.animations.find(edited.value("animationId", 0));
-        if (it != catalog.animations.end()) ImGui::TextDisabled("Animation: %s", it->second.name.c_str());
+        modified |= catalogPickerCombo("Animation ID", edited, "animationId", catalog.animations, 1);
     } else if (pkt == "give_item" || pkt == "take_item") {
         modified |= catalogPickerCombo("Item ID", edited, "itemId", catalog.items, 1);
         modified |= editJsonInt("Amount", edited, "amount", 1);
@@ -242,10 +240,25 @@ void EventEditorUi::renderSelectedCommandInspector(
         modified |= enumCombo("Station", edited, "stationType", kStations, "ANVIL");
     } else if (pkt == "warp_player") {
         modified |= editJsonInt("Map ID", edited, "mapId", 1);
+        auto mapFolder = catalog.rawByFolder.find("maps");
+        if (mapFolder != catalog.rawByFolder.end() && !mapFolder->second.empty()) {
+            const int curMap = edited.value("mapId", 1);
+            std::string preview = "#" + std::to_string(curMap);
+            if (auto it = mapFolder->second.find(curMap); it != mapFolder->second.end()) {
+                preview += " " + it->second.value("name", "");
+            }
+            if (ImGui::BeginCombo("Pick Map", preview.c_str())) {
+                for (const auto& [mid, mobj] : mapFolder->second) {
+                    const std::string lbl = "#" + std::to_string(mid) + " " + mobj.value("name", "");
+                    if (ImGui::Selectable(lbl.c_str(), mid == curMap)) { edited["mapId"] = mid; modified = true; }
+                }
+                ImGui::EndCombo();
+            }
+        }
         modified |= editJsonInt("Tile X", edited, "tileX", 10);
         modified |= editJsonInt("Tile Y", edited, "tileY", 10);
     } else if (pkt == "move_npc") {
-        modified |= editJsonInt("NPC ID", edited, "npcId", 1);
+        modified |= catalogPickerCombo("NPC ID", edited, "npcId", catalog.npcs, 1);
         static constexpr const char* kDirs[4] = {"UP", "DOWN", "LEFT", "RIGHT"};
         modified |= enumCombo("Direction", edited, "direction", kDirs, "DOWN");
         modified |= editJsonInt("Steps", edited, "steps", 1);
@@ -275,9 +288,19 @@ void EventEditorUi::renderSelectedCommandInspector(
         modified |= editJsonInt("Ticks (20/sec)", edited, "ticks", 20);
     } else if (pkt == "run_common_event") {
         modified |= editJsonInt("Common Event ID", edited, "commonEventId", 1);
-        const auto it = catalog.commonEvents.find(edited.value("commonEventId", 0));
-        if (it != catalog.commonEvents.end()) {
-            ImGui::TextDisabled("Common Event: %s", it->second.value("name", "").c_str());
+        if (!catalog.commonEvents.empty()) {
+            const int curCe = edited.value("commonEventId", 1);
+            std::string preview = "#" + std::to_string(curCe);
+            if (auto it = catalog.commonEvents.find(curCe); it != catalog.commonEvents.end()) {
+                preview += " " + it->second.value("name", "");
+            }
+            if (ImGui::BeginCombo("Pick Common Event", preview.c_str())) {
+                for (const auto& [cid, cobj] : catalog.commonEvents) {
+                    const std::string lbl = "#" + std::to_string(cid) + " " + cobj.value("name", "");
+                    if (ImGui::Selectable(lbl.c_str(), cid == curCe)) { edited["commonEventId"] = cid; modified = true; }
+                }
+                ImGui::EndCombo();
+            }
         }
     } else if (pkt == "upgrade_gear") {
         static constexpr const char* kKinds[5] = {"ADD_SOCKET", "SOCKET_GEM", "UPGRADE_LEVEL", "UPGRADE_QUALITY", "ENHANCE"};

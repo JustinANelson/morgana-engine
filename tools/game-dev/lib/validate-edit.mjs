@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LUA_CAPABILITY_MAP, extractLuaInfo, findGameRoot } from './game-data.mjs';
+import { loadEngineSchema, validateAgainstSchema } from './schema-validate.mjs';
 
 /**
  * Fast (<20ms) single-file validator for PostToolUse hooks when editing inside a Morgana game folder.
@@ -17,8 +18,14 @@ export function validateGameEdit(targetPath) {
 
   if (rel === 'game.json') {
     try {
-      JSON.parse(fs.readFileSync(resolved, 'utf8'));
-      notices.push('[game-guard] Validated game.json syntax. Note: game.json changes require a server restart (not hot-reloaded).');
+      const doc = JSON.parse(fs.readFileSync(resolved, 'utf8'));
+      const schema = loadEngineSchema('game');
+      const schemaErrors = schema ? validateAgainstSchema(doc, schema) : [];
+      if (schemaErrors.length > 0) {
+        notices.push(`[game-guard] game.json schema error(s): ${schemaErrors.slice(0, 3).join('; ')} (Note: structural changes require a server restart.)`);
+      } else {
+        notices.push('[game-guard] Validated game.json syntax and schema. Note: structural changes require a server restart (not hot-reloaded).');
+      }
     } catch (err) {
       notices.push(`[game-guard] INVALID JSON in game.json: ${err.message}`);
     }
@@ -31,6 +38,14 @@ export function validateGameEdit(targetPath) {
       const m = path.basename(resolved).match(/^[a-z_]+_(\d+)\.json$/);
       if (m && Number(doc?.id) !== Number(m[1])) {
         notices.push(`[game-guard] ${rel}: doc.id (${doc?.id}) does not match filename id (${Number(m[1])}).`);
+      }
+      const col = rel.split('/')[1];
+      const schema = col ? loadEngineSchema(col) : null;
+      if (schema) {
+        const schemaErrors = validateAgainstSchema(doc, schema);
+        if (schemaErrors.length > 0) {
+          notices.push(`[game-guard] ${rel} schema error(s): ${schemaErrors.slice(0, 3).join('; ')}`);
+        }
       }
     } catch (err) {
       notices.push(`[game-guard] INVALID JSON in ${rel}: ${err.message}`);

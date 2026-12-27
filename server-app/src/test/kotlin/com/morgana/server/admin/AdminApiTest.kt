@@ -262,6 +262,10 @@ class AdminApiTest {
     @Test
     fun `content is read and written only at collection and id addresses`() {
         assertEquals(200, call("GET", "/api/content").status)
+        assertEquals(200, call("GET", "/app-studio-schema.js", auth = null).status)
+        val fullResp = call("GET", "/api/content?collection=items&full=true")
+        assertEquals(200, fullResp.status)
+        assertTrue(fullResp.text().startsWith("[") && fullResp.text().endsWith("]"))
         assertEquals("{\"id\":1}", call("GET", "/api/content/items/1").text())
         assertEquals(404, call("GET", "/api/content/items/2").status)
         assertEquals(200, call("PUT", "/api/content/items/1", """{"id":1}""").status)

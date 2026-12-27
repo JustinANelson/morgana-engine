@@ -194,7 +194,17 @@ class AdminApi(
                 if (r.amount !in 1..MAX_GIVE) throw IllegalArgumentException("amount must be 1 to $MAX_GIVE")
                 result(backend.give(name(r.name), r.itemId, r.amount, ACTOR))
             }
-            "/api/content" -> needs("GET") ?: ok(ListSerializer(AdminContentEntry.serializer()), backend.contentList(query["collection"]?.takeIf { it.isNotBlank() }))
+            "/api/content" -> needs("GET") ?: run {
+                val col = query["collection"]?.takeIf { it.isNotBlank() }
+                val entries = backend.contentList(col)
+                if (query["full"] == "true" && col != null) {
+                    val docs = entries.mapNotNull { entry -> backend.contentGet(entry.collection, entry.id)?.trim()?.takeIf { it.startsWith("{") } }
+                    val payload = "[" + docs.joinToString(",") + "]"
+                    AdminResponse(200, "application/json; charset=utf-8", payload.toByteArray(StandardCharsets.UTF_8), SECURITY_HEADERS)
+                } else {
+                    ok(ListSerializer(AdminContentEntry.serializer()), entries)
+                }
+            }
             "/api/inspect/player" -> needs("GET") ?: run {
                 val player = backend.inspectPlayer(name(query["name"].orEmpty()))
                     ?: return error(404, "Player not found or offline.")
@@ -527,6 +537,7 @@ class AdminApi(
         private val PANEL_FILES = mapOf(
             "/" to ("index.html" to "text/html; charset=utf-8"),
             "/index.html" to ("index.html" to "text/html; charset=utf-8"),
+            "/app-studio-schema.js" to ("app-studio-schema.js" to "text/javascript; charset=utf-8"),
             "/app-studio.js" to ("app-studio.js" to "text/javascript; charset=utf-8"),
             "/app-world.js" to ("app-world.js" to "text/javascript; charset=utf-8"),
             "/app.js" to ("app.js" to "text/javascript; charset=utf-8"),

@@ -22,7 +22,7 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
         if (editorMode && screen == ClientScreen::IN_WORLD) {
             const auto ea = editorUi.renderPanels(
                 renderer, mapEditor, eventEditor, showEventEditor,
-                contentEditor, showContentEditor, contentCatalog, *assets, online && ws.isConnected()
+                contentEditor, showContentEditor, contentCatalog, game, *assets, online && ws.isConnected()
             );
             SDL_SetRenderScale(renderer, dpiScaleX, dpiScaleY);
             if (ea.draftModified && mapEditor.hasDraft()) {
@@ -31,6 +31,25 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
             }
             if (ea.saveServer) saveEditedMapToServer();
             if (ea.saveLocal) saveEditedMapLocal();
+            if (ea.saveAllAndClose) {
+                if (mapEditor.isDirty()) saveEditedMapToServer();
+                if (eventEditor.isDirty()) saveEditedEventToServer();
+                if (contentEditor.isDirty()) saveEditedContentToServer();
+                editorMode = false;
+                editorStrokeActive = false;
+                mapEditor.cancelRect();
+            }
+            if (ea.discardAndClose) {
+                if (mapEditor.revert()) {
+                    map = mapEditor.draft();
+                    clearMinimap();
+                }
+                eventEditor.revert();
+                contentEditor.revert();
+                editorMode = false;
+                editorStrokeActive = false;
+                mapEditor.cancelRect();
+            }
             if (ea.revert && mapEditor.revert()) {
                 map = mapEditor.draft();
                 clearMinimap();

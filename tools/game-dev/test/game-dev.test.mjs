@@ -26,6 +26,9 @@ function makeTempGame() {
       id: 'test-game',
       name: 'Test Game',
       capabilities: ['message'],
+      vitals: [{ id: 'hp', name: 'Health', short: 'HP', color: '#dc2626', max: '100', role: 'life' }],
+      progression: {},
+      combat: {},
     }, null, 2),
     'utf8'
   );

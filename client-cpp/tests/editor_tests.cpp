@@ -326,6 +326,19 @@ void testContentFormSession() {
     assert(modPkt["pkt"] == "c_admin_set_modules");
     assert(modPkt["disabled"].size() == 2);
     assert(cs.revert() && !cs.isDirty() && cs.isModuleDisabled("arena") && !cs.isModuleDisabled("guilds"));
+
+    // 6. Dynamic attribute/vital maps preserve custom keys and undo cleanly
+    cs.load(editor::ContentKind::ITEM, {
+        {"id", 10}, {"name", "Ancient Ring"}, {"type", "RING"},
+        {"attributeBonuses", {{"str", 2}, {"custom_luck", 5}}}
+    });
+    cs.pushUndoSnapshot();
+    cs.draftMut()["attributeBonuses"]["vit"] = 3;
+    assert(cs.draft()["attributeBonuses"]["custom_luck"] == 5);
+    assert(cs.draft()["attributeBonuses"]["vit"] == 3);
+    assert(cs.undo());
+    assert(!cs.draft()["attributeBonuses"].contains("vit"));
+    assert(cs.draft()["attributeBonuses"]["custom_luck"] == 5);
 }
 
 void testMapEditorNewTools() {

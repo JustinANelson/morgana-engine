@@ -1,5 +1,6 @@
 #pragma once
 
+#include "assets/AssetStore.hpp"
 #include "editor/ContentFormSession.hpp"
 #include "world/MapData.hpp"
 
@@ -29,13 +30,16 @@ public:
         bool* pOpen,
         ContentFormSession& session,
         const world::ContentCatalog& catalog,
+        const world::GameMetadata& gameMeta,
+        assets::AssetStore& assets,
         bool online
     );
 
     void clearRawCache();
 
 private:
-    void renderArraySubEditors(ContentFormSession& session);
+    void renderDynamicGameMaps(ContentFormSession& session, const world::GameMetadata& gameMeta);
+    void renderArraySubEditors(ContentFormSession& session, const world::ContentCatalog& catalog);
     void renderModulesEditor(ContentFormSession& session);
 
     ContentKind activeKind_ = ContentKind::ITEM;

@@ -1,4 +1,5 @@
 #include "editor/ContentEditorUi.hpp"
+#include "editor/EditorPickers.hpp"
 
 #include <imgui.h>
 
@@ -51,6 +52,8 @@ ContentEditorActions ContentEditorUi::render(
     bool* pOpen,
     ContentFormSession& session,
     const world::ContentCatalog& catalog,
+    const world::GameMetadata& gameMeta,
+    assets::AssetStore& assets,
     bool online
 ) {
     ContentEditorActions actions;
@@ -205,58 +208,79 @@ ContentEditorActions ContentEditorUi::render(
         const auto& d = session.draft();
         for (const auto& f : fieldsForKind(activeKind_)) {
             ImGui::PushID(f.key);
-            switch (f.type) {
-                case FieldType::STRING: {
-                    std::string v = (d.contains(f.key) && d[f.key].is_string()) ? d[f.key].get<std::string>() : std::string(f.defaultStr ? f.defaultStr : "");
-                    if (inputTextStd(f.label, v, 256)) {
-                        session.setField(f.key, v);
-                    }
-                    break;
+            const std::string fk(f.key);
+            if (f.type == FieldType::INT && fk == "iconId") {
+                nlohmann::json copy = d;
+                if (pickers::iconPickerField(f.label, copy, f.key, assets, catalog, f.defaultInt)) {
+                    session.setField(f.key, copy[f.key]);
                 }
-                case FieldType::MULTILINE: {
-                    std::string v = (d.contains(f.key) && d[f.key].is_string()) ? d[f.key].get<std::string>() : std::string(f.defaultStr ? f.defaultStr : "");
-                    if (inputTextStd(f.label, v, 1024, true, ImVec2(0.0f, 54.0f))) {
-                        session.setField(f.key, v);
-                    }
-                    break;
+            } else if (f.type == FieldType::INT && (fk == "shopId" || fk == "eventId" || fk == "animationId" ||
+                       fk == "outputItemId" || fk == "rewardItemId" || fk == "currencyItemId" ||
+                       fk == "teachSpellId" || fk == "nextTierItemId" || fk == "requiredAmmoItemId")) {
+                const char* folder =
+                    fk == "shopId" ? "shops" :
+                    fk == "eventId" ? "events" :
+                    fk == "animationId" ? "animations" :
+                    fk == "teachSpellId" ? "spells" : "items";
+                nlohmann::json copy = d;
+                if (pickers::folderCatalogCombo(f.label, copy, f.key, catalog, folder, true, f.defaultInt)) {
+                    session.setField(f.key, copy[f.key]);
                 }
-                case FieldType::INT: {
-                    int v = (d.contains(f.key) && d[f.key].is_number_integer()) ? d[f.key].get<int>() : f.defaultInt;
-                    if (ImGui::InputInt(f.label, &v)) {
-                        session.setField(f.key, v);
+            } else {
+                switch (f.type) {
+                    case FieldType::STRING: {
+                        std::string v = (d.contains(f.key) && d[f.key].is_string()) ? d[f.key].get<std::string>() : std::string(f.defaultStr ? f.defaultStr : "");
+                        if (inputTextStd(f.label, v, 256)) {
+                            session.setField(f.key, v);
+                        }
+                        break;
                     }
-                    break;
-                }
-                case FieldType::FLOAT: {
-                    float v = (d.contains(f.key) && d[f.key].is_number()) ? d[f.key].get<float>() : f.defaultFloat;
-                    if (ImGui::InputFloat(f.label, &v, 0.1f, 1.0f, "%.2f")) {
-                        session.setField(f.key, v);
+                    case FieldType::MULTILINE: {
+                        std::string v = (d.contains(f.key) && d[f.key].is_string()) ? d[f.key].get<std::string>() : std::string(f.defaultStr ? f.defaultStr : "");
+                        if (inputTextStd(f.label, v, 1024, true, ImVec2(0.0f, 54.0f))) {
+                            session.setField(f.key, v);
+                        }
+                        break;
                     }
-                    break;
-                }
-                case FieldType::BOOL: {
-                    bool v = (d.contains(f.key) && d[f.key].is_boolean()) ? d[f.key].get<bool>() : f.defaultBool;
-                    if (ImGui::Checkbox(f.label, &v)) {
-                        session.setField(f.key, v);
+                    case FieldType::INT: {
+                        int v = (d.contains(f.key) && d[f.key].is_number_integer()) ? d[f.key].get<int>() : f.defaultInt;
+                        if (ImGui::InputInt(f.label, &v)) {
+                            session.setField(f.key, v);
+                        }
+                        break;
                     }
-                    break;
-                }
-                case FieldType::ENUM: {
-                    const std::string cur = (d.contains(f.key) && d[f.key].is_string()) ? d[f.key].get<std::string>() : std::string(f.defaultStr ? f.defaultStr : "");
-                    int idx = 0;
-                    for (int i = 0; i < static_cast<int>(f.enumOptions.size()); ++i) {
-                        if (cur == f.enumOptions[static_cast<std::size_t>(i)]) { idx = i; break; }
+                    case FieldType::FLOAT: {
+                        float v = (d.contains(f.key) && d[f.key].is_number()) ? d[f.key].get<float>() : f.defaultFloat;
+                        if (ImGui::InputFloat(f.label, &v, 0.1f, 1.0f, "%.2f")) {
+                            session.setField(f.key, v);
+                        }
+                        break;
                     }
-                    if (!f.enumOptions.empty() && ImGui::Combo(f.label, &idx, f.enumOptions.data(), static_cast<int>(f.enumOptions.size()))) {
-                        session.setField(f.key, std::string(f.enumOptions[static_cast<std::size_t>(idx)]));
+                    case FieldType::BOOL: {
+                        bool v = (d.contains(f.key) && d[f.key].is_boolean()) ? d[f.key].get<bool>() : f.defaultBool;
+                        if (ImGui::Checkbox(f.label, &v)) {
+                            session.setField(f.key, v);
+                        }
+                        break;
                     }
-                    break;
+                    case FieldType::ENUM: {
+                        const std::string cur = (d.contains(f.key) && d[f.key].is_string()) ? d[f.key].get<std::string>() : std::string(f.defaultStr ? f.defaultStr : "");
+                        int idx = 0;
+                        for (int i = 0; i < static_cast<int>(f.enumOptions.size()); ++i) {
+                            if (cur == f.enumOptions[static_cast<std::size_t>(i)]) { idx = i; break; }
+                        }
+                        if (!f.enumOptions.empty() && ImGui::Combo(f.label, &idx, f.enumOptions.data(), static_cast<int>(f.enumOptions.size()))) {
+                            session.setField(f.key, std::string(f.enumOptions[static_cast<std::size_t>(idx)]));
+                        }
+                        break;
+                    }
                 }
             }
             ImGui::PopID();
         }
 
-        renderArraySubEditors(session);
+        renderDynamicGameMaps(session, gameMeta);
+        renderArraySubEditors(session, catalog);
     }
 
     ImGui::Separator();
@@ -298,9 +322,65 @@ ContentEditorActions ContentEditorUi::render(
     return actions;
 }
 
-void ContentEditorUi::renderArraySubEditors(ContentFormSession& session) {
+void ContentEditorUi::renderDynamicGameMaps(ContentFormSession& session, const world::GameMetadata& gameMeta) {
     auto& d = session.draftMut();
-    if (activeKind_ == ContentKind::SHOP) {
+    std::vector<std::pair<std::string, std::string>> attrKeys;
+    for (const auto& a : gameMeta.attributes) {
+        attrKeys.emplace_back(a.id, a.name.empty() ? a.id : a.name);
+    }
+    std::vector<std::pair<std::string, std::string>> vitalKeys;
+    for (const auto& v : gameMeta.vitals) {
+        vitalKeys.emplace_back(v.id, v.name.empty() ? v.id : v.name);
+    }
+
+    if (activeKind_ == ContentKind::ITEM) {
+        pickers::dynamicIntMapEditor("Attribute Requirements", d, "attributeReq", attrKeys, session);
+        pickers::dynamicIntMapEditor("Attribute Bonuses", d, "attributeBonuses", attrKeys, session);
+        pickers::dynamicIntMapEditor("Vital Max Bonuses", d, "vitalMaxBonuses", vitalKeys, session);
+        pickers::dynamicIntMapEditor("Restore On Use", d, "restore", vitalKeys, session);
+    } else if (activeKind_ == ContentKind::NPC) {
+        pickers::dynamicIntMapEditor("NPC Attributes", d, "attributes", attrKeys, session);
+        pickers::dynamicIntMapEditor("NPC Vitals", d, "vitals", vitalKeys, session);
+    } else if (activeKind_ == ContentKind::SPELL || activeKind_ == ContentKind::ACTION_SKILL) {
+        pickers::dynamicIntMapEditor("Vital Costs", d, "costs", vitalKeys, session);
+    } else if (activeKind_ == ContentKind::CLASS) {
+        pickers::dynamicIntMapEditor("Base Attributes", d, "baseAttributes", attrKeys, session);
+    }
+}
+
+void ContentEditorUi::renderArraySubEditors(ContentFormSession& session, const world::ContentCatalog& catalog) {
+    auto& d = session.draftMut();
+    if (activeKind_ == ContentKind::NPC) {
+        if (ImGui::CollapsingHeader("Loot Drops", ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (!d.contains("drops") || !d["drops"].is_array()) d["drops"] = nlohmann::json::array();
+            auto& drops = d["drops"];
+            int removeIdx = -1;
+            for (int i = 0; i < static_cast<int>(drops.size()); ++i) {
+                ImGui::PushID(i);
+                auto& dr = drops[static_cast<std::size_t>(i)];
+                if (pickers::folderCatalogCombo("Item", dr, "itemId", catalog, "items", false, 1)) session.pushUndoSnapshot();
+                int minA = dr.value("minAmount", 1);
+                int maxA = dr.value("maxAmount", 1);
+                int bps = dr.value("chanceBasisPoints", 5000);
+                ImGui::SetNextItemWidth(60.0f);
+                if (ImGui::InputInt("Min", &minA)) { session.pushUndoSnapshot(); dr["minAmount"] = std::max(1, minA); }
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(60.0f);
+                if (ImGui::InputInt("Max", &maxA)) { session.pushUndoSnapshot(); dr["maxAmount"] = std::max(1, maxA); }
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(75.0f);
+                if (ImGui::InputInt("Bps", &bps)) { session.pushUndoSnapshot(); dr["chanceBasisPoints"] = std::clamp(bps, 0, 10000); }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("X")) removeIdx = i;
+                ImGui::PopID();
+            }
+            if (removeIdx >= 0) { session.pushUndoSnapshot(); drops.erase(drops.begin() + removeIdx); }
+            if (ImGui::SmallButton("+ Add Drop")) {
+                session.pushUndoSnapshot();
+                drops.push_back({{"itemId", 1}, {"minAmount", 1}, {"maxAmount", 1}, {"chanceBasisPoints", 5000}});
+            }
+        }
+    } else if (activeKind_ == ContentKind::SHOP) {
         if (ImGui::CollapsingHeader("Shop Entries", ImGuiTreeNodeFlags_DefaultOpen)) {
             if (!d.contains("entries") || !d["entries"].is_array()) d["entries"] = nlohmann::json::array();
             auto& entries = d["entries"];

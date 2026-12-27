@@ -158,6 +158,7 @@ set(MORGANA_CLIENT_SOURCES
     src/audio/stb_vorbis_impl.c
     src/audio/AudioEngine.cpp
     src/editor/ContentEditorUi.cpp
+    src/editor/EditorPickers.cpp
     src/editor/EventEditorUi.cpp
     src/editor/EventEditorUiInspector.cpp
     src/editor/MapEditorUi.cpp

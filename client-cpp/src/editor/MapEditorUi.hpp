@@ -18,6 +18,8 @@ namespace morgana::editor {
 struct EditorActions {
     bool saveServer = false;
     bool saveLocal = false;
+    bool saveAllAndClose = false;
+    bool discardAndClose = false;
     bool revert = false;
     bool closeEditor = false;
     bool draftModified = false;
@@ -46,9 +48,12 @@ public:
         ContentFormSession& contentSession,
         bool& showContentEditor,
         const world::ContentCatalog& catalog,
+        const world::GameMetadata& gameMeta,
         assets::AssetStore& assets,
         bool online
     );
+
+    void requestClose() { confirmClosePending_ = true; }
 
     /**
      * The fonts for the current language (the same chain the game UI uses, then system fonts for its script).
@@ -68,6 +73,8 @@ private:
     std::vector<std::string> fontFallbacks_;
     std::string fontLanguage_;
     bool resetLayoutPending_ = false;
+    bool confirmClosePending_ = false;
+    std::string iniPath_;
     float tilesetZoom_ = 1.0f;
     bool tsDragging_ = false;
     int tsDragStartX_ = 0;

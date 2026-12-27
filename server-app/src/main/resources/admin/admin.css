@@ -96,6 +96,13 @@ canvas { width: 100%; height: 140px; display: block; background: var(--bg); bord
 .studio-json-inline { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; padding: 6px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface, #161b26); color: inherit; resize: vertical; }
 .studio-json-inline.invalid { border-color: var(--danger); }
 .studio-details { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px; }
+.studio-dirty { color: var(--accent); font-weight: 600; }
+.studio-label-wrap { display: flex; flex-direction: column; gap: 2px; }
+.studio-field-hint { font-size: 11px; color: var(--muted); opacity: 0.85; }
+.studio-repeater { display: flex; flex-direction: column; gap: 6px; }
+.studio-repeater-rows { display: flex; flex-direction: column; gap: 6px; }
+.studio-repeater-row { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; background: var(--panel); }
+.studio-repeater-head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 .studio-details > summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bottom: 6px; }
 .studio-mode-group { display: inline-flex; gap: 4px; }
 .studio-mode-group .active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }

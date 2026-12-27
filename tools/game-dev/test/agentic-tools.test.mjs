@@ -52,17 +52,17 @@ test('applyContentBundle allocates symbolic IDs, resolves refs, and rolls back o
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-bundle-'));
   try {
     fs.mkdirSync(path.join(tmp, 'data', 'items'), { recursive: true });
-    fs.writeFileSync(path.join(tmp, 'game.json'), JSON.stringify({ id: 'test', name: 'Test' }));
+    fs.writeFileSync(path.join(tmp, 'game.json'), JSON.stringify({ id: 'test', name: 'Test', vitals: [{ id: 'hp', name: 'Health', short: 'HP', color: '#dc2626', max: '100', role: 'life' }], progression: {}, combat: {} }));
     fs.writeFileSync(path.join(tmp, 'data', 'items', 'item_001.json'), JSON.stringify({ id: 1, name: 'Seed' }));
 
     const okRes = applyContentBundle(tmp, {
       items: { loaf: { name: 'Warm Loaf', type: 'CONSUMABLE' } },
-      shops: { bakery: { name: 'Bakery', items: [{ itemId: '$item:loaf', price: 12 }] } },
+      shops: { bakery: { name: 'Bakery', entries: [{ itemId: '$item:loaf', priceOverride: 12 }] } },
     });
     assert.equal(okRes.ok, true);
     assert.equal(okRes.allocated['$item:loaf'], 2);
     const shopDoc = JSON.parse(fs.readFileSync(path.join(tmp, 'data', 'shops', 'shop_001.json'), 'utf8'));
-    assert.equal(shopDoc.items[0].itemId, 2);
+    assert.equal(shopDoc.entries[0].itemId, 2);
 
     // Trigger rollback via broken NPC reference
     const badRes = applyContentBundle(tmp, {
@@ -108,7 +108,11 @@ test('bundles carry scenario tests, write an undo record, and roll back when a l
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-bundle-tests-'));
   try {
     fs.mkdirSync(path.join(tmp, 'data', 'items'), { recursive: true });
-    fs.writeFileSync(path.join(tmp, 'game.json'), JSON.stringify({ id: 'test', name: 'Test' }));
+    fs.writeFileSync(path.join(tmp, 'game.json'), JSON.stringify({
+      id: 'test', name: 'Test',
+      vitals: [{ id: 'hp', name: 'Health', short: 'HP', color: '#dc2626', max: '100', role: 'life' }],
+      progression: {}, combat: {},
+    }));
     const bundle = {
       name: 'mill quest',
       items: { flour: { name: 'Flour' } },

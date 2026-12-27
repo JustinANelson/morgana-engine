@@ -1,5 +1,20 @@
 import { COLLECTIONS, LUA_CAPABILITY_MAP, extractLuaInfo, loadGame } from './lib/game-data.mjs';
 import { extractEngineLuaApi, lintLuaScript } from './lua-tools.mjs';
+import { loadEngineSchema, validateAgainstSchema } from './lib/schema-validate.mjs';
+
+function scanEventCommands(cmds, onCmd) {
+  if (!Array.isArray(cmds)) return;
+  for (const c of cmds) {
+    if (!c || typeof c !== 'object') continue;
+    onCmd(c);
+    if (Array.isArray(c.choices)) {
+      for (const ch of c.choices) scanEventCommands(ch?.commands, onCmd);
+    }
+    if (Array.isArray(c.then)) scanEventCommands(c.then, onCmd);
+    if (Array.isArray(c.otherwise)) scanEventCommands(c.otherwise, onCmd);
+    if (Array.isArray(c.commands)) scanEventCommands(c.commands, onCmd);
+  }
+}
 
 function scanMapAttributes(mapDoc, onAttr) {
   const visit = (attr, x, y) => {
@@ -39,10 +54,19 @@ export function checkGame(gameDir) {
   if (!gj.id) warnings.push('game.json: missing "id"');
   if (!gj.name) warnings.push('game.json: missing "name"');
 
-  // Index documents by collection -> id -> doc
+  // Schema-validate game.json when docs/schemas/game.schema.json is present
+  const gameSchema = loadEngineSchema('game');
+  if (gameSchema) {
+    for (const err of validateAgainstSchema(gj, gameSchema).slice(0, 12)) {
+      errors.push(`game.json${err}`);
+    }
+  }
+
+  // Index documents by collection -> id -> doc and schema-validate each document
   const byId = {};
   for (const col of COLLECTIONS) {
     const map = new Map();
+    const colSchema = loadEngineSchema(col.dir);
     for (const entry of game.collections[col.dir] || []) {
       const id = Number(entry.doc?.id ?? 0);
       if (entry.fileId !== null && id !== entry.fileId) {
@@ -50,6 +74,11 @@ export function checkGame(gameDir) {
       }
       if (!entry.doc?.name || !String(entry.doc.name).trim()) {
         warnings.push(`data/${col.dir}/${entry.file}: missing or empty "name"`);
+      }
+      if (colSchema) {
+        for (const err of validateAgainstSchema(entry.doc, colSchema).slice(0, 8)) {
+          errors.push(`data/${col.dir}/${entry.file}${err}`);
+        }
       }
       if (id > 0) map.set(id, entry);
     }
@@ -167,6 +196,107 @@ export function checkGame(gameDir) {
         if (tid > 0 && !game.assets.tilesets.ids.has(tid)) {
           warnings.push(`${tag}: assets/tilesets/${tid}.png not found`);
         }
+      }
+    }
+  }
+
+  // Quests cross-refs
+  for (const entry of game.collections.quests || []) {
+    const q = entry.doc;
+    const tag = `data/quests/${entry.file}`;
+    for (const obj of q.objectives || []) {
+      const tId = Number(obj?.targetId || 0);
+      if (tId <= 0) continue;
+      if (obj.type === 'KILL_NPC' && !byId.npcs.has(tId)) errors.push(`${tag}: objective references unknown npcId ${tId}`);
+      if (obj.type === 'TALK_TO_NPC' && !byId.npcs.has(tId)) errors.push(`${tag}: objective references unknown npcId ${tId}`);
+      if (obj.type === 'COLLECT_ITEM' && !byId.items.has(tId)) errors.push(`${tag}: objective references unknown itemId ${tId}`);
+      if (obj.type === 'HARVEST_RESOURCE' && !byId.resources.has(tId)) errors.push(`${tag}: objective references unknown resourceId ${tId}`);
+      if (obj.type === 'CRAFT_RECIPE' && !byId.recipes.has(tId)) errors.push(`${tag}: objective references unknown recipeId ${tId}`);
+      if (obj.type === 'VISIT_MAP' && !byId.maps.has(tId)) warnings.push(`${tag}: objective references missing mapId ${tId}`);
+    }
+    for (const rew of q.reward?.items || []) {
+      if (Number(rew?.itemId || 0) > 0 && !byId.items.has(Number(rew.itemId))) {
+        errors.push(`${tag}: reward references unknown itemId ${rew.itemId}`);
+      }
+    }
+    if (Number(q.reward?.teachSpellId || 0) > 0 && !byId.spells.has(Number(q.reward.teachSpellId))) {
+      errors.push(`${tag}: reward references unknown teachSpellId ${q.reward.teachSpellId}`);
+    }
+  }
+
+  // Spells cross-refs
+  for (const entry of game.collections.spells || []) {
+    const s = entry.doc;
+    const tag = `data/spells/${entry.file}`;
+    if (Number(s.animationId || 0) > 0 && byId.animations.size > 0 && !byId.animations.has(Number(s.animationId))) {
+      warnings.push(`${tag}: references unknown animationId ${s.animationId}`);
+    }
+  }
+
+  // Resources cross-refs
+  for (const entry of game.collections.resources || []) {
+    const r = entry.doc;
+    const tag = `data/resources/${entry.file}`;
+    if (Number(r.rewardItemId || 0) > 0 && !byId.items.has(Number(r.rewardItemId))) {
+      errors.push(`${tag}: unknown rewardItemId ${r.rewardItemId}`);
+    }
+    for (const drop of r.bonusDrops || []) {
+      if (Number(drop?.itemId || 0) > 0 && !byId.items.has(Number(drop.itemId))) {
+        errors.push(`${tag}: bonusDrop references unknown itemId ${drop.itemId}`);
+      }
+    }
+  }
+
+  // Classes cross-refs
+  for (const entry of game.collections.classes || []) {
+    const c = entry.doc;
+    const tag = `data/classes/${entry.file}`;
+    if (Number(c.startMapId || 0) > 0 && byId.maps.size > 0 && !byId.maps.has(Number(c.startMapId))) {
+      errors.push(`${tag}: unknown startMapId ${c.startMapId}`);
+    }
+    for (const st of c.startingItems || []) {
+      const iid = Number(st?.itemId ?? st ?? 0);
+      if (iid > 0 && !byId.items.has(iid)) errors.push(`${tag}: startingItems references unknown itemId ${iid}`);
+    }
+    for (const spId of c.startingSpellIds || []) {
+      if (Number(spId) > 0 && !byId.spells.has(Number(spId))) errors.push(`${tag}: startingSpellIds references unknown spellId ${spId}`);
+    }
+  }
+
+  // Events & Common Events command cross-refs
+  const checkCmdRefs = (tag, c) => {
+    const t = c._type || c.pkt;
+    if ((t === 'give_item' || t === 'take_item') && Number(c.itemId || 0) > 0 && !byId.items.has(Number(c.itemId))) {
+      errors.push(`${tag}: ${t} references unknown itemId ${c.itemId}`);
+    } else if ((t === 'start_quest' || t === 'complete_quest') && Number(c.questId || 0) > 0 && !byId.quests.has(Number(c.questId))) {
+      errors.push(`${tag}: ${t} references unknown questId ${c.questId}`);
+    } else if (t === 'open_shop' && Number(c.shopId || 0) > 0 && !byId.shops.has(Number(c.shopId))) {
+      errors.push(`${tag}: open_shop references unknown shopId ${c.shopId}`);
+    } else if (t === 'teach_spell' && Number(c.spellId || 0) > 0 && !byId.spells.has(Number(c.spellId))) {
+      errors.push(`${tag}: teach_spell references unknown spellId ${c.spellId}`);
+    } else if (t === 'warp_player' && Number(c.mapId || 0) > 0 && byId.maps.size > 0 && !byId.maps.has(Number(c.mapId))) {
+      warnings.push(`${tag}: warp_player references missing mapId ${c.mapId}`);
+    } else if (t === 'run_common_event' && Number(c.commonEventId || 0) > 0 && !byId.common_events.has(Number(c.commonEventId))) {
+      errors.push(`${tag}: run_common_event references unknown commonEventId ${c.commonEventId}`);
+    }
+  };
+  for (const entry of game.collections.events || []) {
+    const tag = `data/events/${entry.file}`;
+    for (const page of entry.doc?.pages || []) {
+      scanEventCommands(page?.commands, (c) => checkCmdRefs(tag, c));
+    }
+  }
+  for (const entry of game.collections.common_events || []) {
+    scanEventCommands(entry.doc?.commands, (c) => checkCmdRefs(`data/common_events/${entry.file}`, c));
+  }
+
+  // Farming crops cross-refs
+  for (const crop of gj.farming?.crops || []) {
+    const cid = crop?.id || '?';
+    for (const key of ['seedItemId', 'produceItemId', 'silverProduceItemId', 'goldProduceItemId']) {
+      const iid = Number(crop?.[key] || 0);
+      if (iid > 0 && !byId.items.has(iid)) {
+        errors.push(`game.json: farming crop "${cid}" ${key} references unknown itemId ${iid}`);
       }
     }
   }

@@ -218,31 +218,46 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                     debugBounds = !debugBounds;
                 }
                 if (ev.key.key == SDLK_F1 && !chatOpen && !worldState.activeTextInput.has_value()) {
-                    editorMode = !editorMode;
-                    editorStrokeActive = false;
-                    mapEditor.cancelRect();
-                    if (editorMode && (!mapEditor.hasDraft() || mapEditor.draft().id != map.id)) {
-                        mapEditor.load(map);
+                    if (editorMode && (mapEditor.isDirty() || eventEditor.isDirty() || contentEditor.isDirty())) {
+                        editorUi.requestClose();
+                    } else {
+                        editorMode = !editorMode;
+                        editorStrokeActive = false;
+                        mapEditor.cancelRect();
+                        if (editorMode && (!mapEditor.hasDraft() || mapEditor.draft().id != map.id)) {
+                            mapEditor.load(map);
+                        }
                     }
                 } else if (editorMode && (ev.key.mod & SDL_KMOD_CTRL)) {
-                    const bool undoEvent = showEventEditor && eventEditor.hasDraft() &&
-                        (mapEditor.tool == editor::MapEditorTool::EVENT || editorUi.wantCaptureKeyboard());
+                    const bool targetContent = showContentEditor && contentEditor.hasDraft() && contentEditor.isDirty();
+                    const bool targetEvent = !targetContent && showEventEditor && eventEditor.hasDraft() &&
+                        (eventEditor.isDirty() || mapEditor.tool == editor::MapEditorTool::EVENT);
                     if (ev.key.key == SDLK_Z) {
-                        if (undoEvent) {
+                        if (showContentEditor && contentEditor.hasDraft() && contentEditor.canUndo() && editorUi.wantCaptureKeyboard()) {
+                            contentEditor.undo();
+                            editorUi.contentEditorUi().clearRawCache();
+                        } else if (targetEvent && eventEditor.canUndo()) {
                             eventEditor.undo();
+                            editorUi.eventEditorUi().clearSelection();
                         } else if (mapEditor.undo()) {
                             map = mapEditor.draft();
                             clearMinimap();
                         }
                     } else if (ev.key.key == SDLK_Y) {
-                        if (undoEvent) {
+                        if (showContentEditor && contentEditor.hasDraft() && contentEditor.canRedo() && editorUi.wantCaptureKeyboard()) {
+                            contentEditor.redo();
+                            editorUi.contentEditorUi().clearRawCache();
+                        } else if (targetEvent && eventEditor.canRedo()) {
                             eventEditor.redo();
+                            editorUi.eventEditorUi().clearSelection();
                         } else if (mapEditor.redo()) {
                             map = mapEditor.draft();
                             clearMinimap();
                         }
                     } else if (ev.key.key == SDLK_S) {
-                        saveEditedMapToServer();
+                        if (targetContent) saveEditedContentToServer();
+                        else if (targetEvent) saveEditedEventToServer();
+                        else saveEditedMapToServer();
                     }
                 } else if (editorMode && editorUi.wantCaptureKeyboard()) {
                     // ImGui input field owns the keyboard.

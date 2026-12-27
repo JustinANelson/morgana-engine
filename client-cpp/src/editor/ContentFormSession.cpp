@@ -301,7 +301,7 @@ nlohmann::json ContentFormSession::makeDefaultDocument(ContentKind kind, int id)
     }
     if (kind == ContentKind::GAME_RULES) {
         doc["schemaVersion"] = 2;
-        doc["vitals"] = nlohmann::json::array({{{"id", "hp"}, {"name", "Health"}, {"shortName", "HP"}, {"colorHex", "#dc2626"}, {"role", "LIFE"}}});
+        doc["vitals"] = nlohmann::json::array({{{"id", "hp"}, {"name", "Health"}, {"short", "HP"}, {"color", "#dc2626"}, {"role", "life"}, {"max", "100"}}});
         doc["progression"] = nlohmann::json::object();
         doc["combat"] = nlohmann::json::object();
     }
