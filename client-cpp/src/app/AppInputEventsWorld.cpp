@@ -11,7 +11,6 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
     auto& touchCtx = tf.touchCtx; (void)touchCtx;
     auto& touchLayout = tf.touchLayout; (void)touchLayout;
     auto& touchMenuRows = tf.touchMenuRows; (void)touchMenuRows;
-    auto& isForgeUi = tf.isForgeUi; (void)isForgeUi;
             if (ev.type == SDL_EVENT_FINGER_DOWN) {
                 touchSeen = true;
                 for (auto it = fingerLastMs.begin(); it != fingerLastMs.end();) {
@@ -27,9 +26,6 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                 hasMousePos = true;
                 lastMouseX = fx;
                 lastMouseY = fy;
-                if (handlePluginCanvasPointer(tf, 0, fx, fy)) {
-                    return;
-                }
                 touchHoldActive = true;
                 touchHoldStartMs = nowMs;
                 touchHoldX = fx;
@@ -131,9 +127,6 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                 const float fy = ev.tfinger.y * static_cast<float>(sh);
                 lastMouseX = fx;
                 lastMouseY = fy;
-                if (handlePluginCanvasPointer(tf, 1, fx, fy)) {
-                    return;
-                }
                 const std::int64_t fid = static_cast<std::int64_t>(ev.tfinger.fingerID);
                 if (touchState.joyActive && fid == touchState.joyFingerId) {
                     touchState.updateJoystick(fx, fy);
@@ -170,9 +163,6 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                     }
                 }
             } else if (ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED) {
-                const float upFx = ev.tfinger.x * static_cast<float>(sw);
-                const float upFy = ev.tfinger.y * static_cast<float>(sh);
-                handlePluginCanvasPointer(tf, 2, upFx, upFy);
                 touchHoldActive = false;
                 const std::int64_t fid = static_cast<std::int64_t>(ev.tfinger.fingerID);
                 if (touchState.joyActive && fid == touchState.joyFingerId) {
@@ -306,16 +296,6 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                         worldState.textInputDraft.clear();
                         if (online && ws.isConnected()) {
                             ws.sendText(protocol::encodeClientJson(protocol::SubmitTextInputPacket{eid, val, false}));
-                        }
-                    }
-                } else if (worldState.activePluginWindow.has_value() && isForgeUi) {
-                    if (ev.key.key == SDLK_ESCAPE) {
-                        const std::string wid = worldState.activePluginWindow->id;
-                        worldState.activePluginWindow.reset();
-                        worldState.pluginInputValues.clear();
-                        forgeStep = 0;
-                        if (online && ws.isConnected()) {
-                            ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
                         }
                     }
                 } else if (worldState.activePluginWindow.has_value()) {

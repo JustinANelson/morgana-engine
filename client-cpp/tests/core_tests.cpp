@@ -249,7 +249,6 @@ int main() {
     testItemAndSkillText();
     testHudMenuButtons();
     testPluginWindowLayout();
-    testGateWindowText();
     testTiltProjection();
     testStandingProps();
     testZLayering();
@@ -293,11 +292,9 @@ int main() {
     testWave2TilesetAndRegistry();
     testWave3NoCodeCommandsAndWizard();
     testLocalWorldCatalog();
-    testRetainedCanvas();
     testMultiTileAndEightDir();
     testTickRateSupport();
     testKinematicPhysics();
-    testGridProjection();
     testLightingAndShadows();
     testBulletPatterns();
     testWallRoofsJoinOverFaces();

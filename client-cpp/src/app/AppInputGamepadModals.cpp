@@ -3,8 +3,6 @@
 void AppContext::tickHandleWorldGamepadRest(TickFrame& tf, Uint8 btn) {
     const bool rtHeld = gamepad && isCoreButtonHeld(gamepad, gamepadMapping.buttonFor(core::GamepadAction::SKILL_MOD), gamepadMapping.triggerThreshold);
     (void)rtHeld;
-    auto& gateLayout = tf.gateLayout; (void)gateLayout;
-    auto& forgeLayout = tf.forgeLayout; (void)forgeLayout;
     auto& nowMs = tf.nowMs; (void)nowMs;
     auto& pw = tf.pw; (void)pw;
     auto& shopOpen = tf.shopOpen; (void)shopOpen;
@@ -14,8 +12,6 @@ void AppContext::tickHandleWorldGamepadRest(TickFrame& tf, Uint8 btn) {
     auto& craftOpen = tf.craftOpen; (void)craftOpen;
     auto& modalOpen = tf.modalOpen; (void)modalOpen;
     auto& plugLayout = tf.plugLayout; (void)plugLayout;
-    auto& isGateUi = tf.isGateUi; (void)isGateUi;
-    auto& isForgeUi = tf.isForgeUi; (void)isForgeUi;
     auto buildSellableEntries = [&](int shopCurrencyId, int sellRatePercent) -> std::vector<ShopSellEntry> { return tf_buildSellableEntries(tf, shopCurrencyId, sellRatePercent); };
     auto filteredRecipes = [&]() -> std::vector<const world::RecipeSummary*> { return tf_filteredRecipes(tf); };
             if (shopOpen) {
@@ -220,191 +216,6 @@ void AppContext::tickHandleWorldGamepadRest(TickFrame& tf, Uint8 btn) {
                     sendQuickChatRow(quickChatIdx);
                 } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
                     quickChatOpen = false;
-                }
-            } else if (worldState.activePluginWindow.has_value() && isGateUi) {
-                const auto& pw = *worldState.activePluginWindow;
-                enum class GateFocusKind { WORD, QUICK, FOOTER };
-                struct GateFocusItem { GateFocusKind kind; int index; };
-                std::vector<GateFocusItem> items;
-                items.reserve(gateLayout.wordIndices.size() + 4 + gateLayout.footerBtns.size());
-                for (std::size_t wi = 0; wi < gateLayout.wordIndices.size(); ++wi) {
-                    items.push_back({GateFocusKind::WORD, static_cast<int>(wi)});
-                }
-                for (int qrIdx : {gateLayout.questRowIdx, gateLayout.bookmarkRowIdx, gateLayout.eventRowIdx, gateLayout.recentRowIdx}) {
-                    if (qrIdx >= 0) items.push_back({GateFocusKind::QUICK, qrIdx});
-                }
-                for (std::size_t bi = 0; bi < gateLayout.footerBtns.size(); ++bi) {
-                    items.push_back({GateFocusKind::FOOTER, static_cast<int>(bi)});
-                }
-                const int total = static_cast<int>(items.size());
-                if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
-                    const int dir = (btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) ? 1 : 2;
-                    gateActivePart = (gateActivePart + dir) % 3;
-                    gateWordScroll = 0.0f;
-                    focusedPluginButton = 0;
-                } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_UP || btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT) && total > 0) {
-                    focusedPluginButton = (focusedPluginButton + total - 1) % total;
-                } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN || btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) && total > 0) {
-                    focusedPluginButton = (focusedPluginButton + 1) % total;
-                } else if (btn == SDL_GAMEPAD_BUTTON_WEST) {
-                    for (std::size_t bi = 0; bi < gateLayout.footerBtns.size(); ++bi) {
-                        const auto& b = pw.buttons[bi];
-                        if (b.id == "open" && b.enabled) {
-                            sendPluginAction(pw.id, b.id);
-                            break;
-                        }
-                    }
-                } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && total > 0) {
-                    const auto& it = items[static_cast<std::size_t>(std::clamp(focusedPluginButton, 0, total - 1))];
-                    if (it.kind == GateFocusKind::WORD) {
-                        const int rowIdx = gateLayout.wordIndices[static_cast<std::size_t>(it.index)];
-                        const auto& row = pw.rows[static_cast<std::size_t>(rowIdx)];
-                        if (!row.action.empty()) {
-                            sendPluginAction(pw.id, row.action);
-                            for (int step = 1; step <= 2; ++step) {
-                                const int nextP = (gateActivePart + step) % 3;
-                                if (gateLayout.partWords[nextP].empty()) {
-                                    gateActivePart = nextP;
-                                    gateWordScroll = 0.0f;
-                                    focusedPluginButton = 0;
-                                    break;
-                                }
-                            }
-                        }
-                    } else if (it.kind == GateFocusKind::QUICK) {
-                        const auto& row = pw.rows[static_cast<std::size_t>(it.index)];
-                        if (!row.action.empty()) sendPluginAction(pw.id, row.action);
-                    } else {
-                        const auto& b = pw.buttons[static_cast<std::size_t>(it.index)];
-                        if (b.enabled) sendPluginAction(pw.id, b.id);
-                    }
-                } else if (btn == SDL_GAMEPAD_BUTTON_EAST || btn == SDL_GAMEPAD_BUTTON_START) {
-                    const std::string wid = pw.id;
-                    worldState.activePluginWindow.reset();
-                    worldState.pluginInputValues.clear();
-                    focusedPluginButton = 0;
-                    if (online && ws.isConnected()) {
-                        ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
-                    }
-                }
-                if (total > 0 && gateLayout.scrollable) {
-                    const auto& it = items[static_cast<std::size_t>(std::clamp(focusedPluginButton, 0, total - 1))];
-                    if (it.kind == GateFocusKind::WORD) {
-                        const auto& wr = gateLayout.wordRects[static_cast<std::size_t>(it.index)];
-                        if (wr.y < gateLayout.wordClip.y) {
-                            gateWordScroll = std::max(0.0f, gateWordScroll - (gateLayout.wordClip.y - wr.y) - 6.0f);
-                        } else if (wr.y + wr.h > gateLayout.wordClip.y + gateLayout.wordClip.h) {
-                            gateWordScroll = std::min(gateLayout.maxScroll, gateWordScroll + (wr.y + wr.h - (gateLayout.wordClip.y + gateLayout.wordClip.h)) + 6.0f);
-                        }
-                    }
-                }
-            } else if (worldState.activePluginWindow.has_value() && isForgeUi) {
-                const auto& pw = *worldState.activePluginWindow;
-                std::vector<int> navGearIndices;
-                for (std::size_t gi = 0; gi < forgeLayout.gearIndices.size(); ++gi) {
-                    const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.gearIndices[gi])];
-                    if (!row.action.empty() && row.action != "g:NONE") navGearIndices.push_back(static_cast<int>(gi));
-                }
-                const int gearCount = static_cast<int>(navGearIndices.size());
-                const int typeCount = static_cast<int>(forgeLayout.typeIndices.size());
-                const int btnCount = static_cast<int>(forgeLayout.footerBtns.size());
-                forgeStep = std::clamp(forgeStep, 0, 2);
-                if (gearCount > 0) forgeGearIdx = std::clamp(forgeGearIdx, 0, gearCount - 1); else forgeGearIdx = 0;
-                if (typeCount > 0) forgeTypeIdx = std::clamp(forgeTypeIdx, 0, typeCount - 1); else forgeTypeIdx = 0;
-                if (btnCount > 0) forgeBtnIdx = std::clamp(forgeBtnIdx, 0, btnCount - 1); else forgeBtnIdx = 0;
-
-                auto syncForgeGearScroll = [&]() {
-                    if (!forgeLayout.scrollable || gearCount <= 0) return;
-                    const int gi = navGearIndices[static_cast<std::size_t>(forgeGearIdx)];
-                    const auto& gr = forgeLayout.gearRects[static_cast<std::size_t>(gi)];
-                    if (gr.y < forgeLayout.gearClip.y) {
-                        forgeGearScroll = std::max(0.0f, forgeGearScroll - (forgeLayout.gearClip.y - gr.y) - 6.0f);
-                    } else if (gr.y + gr.h > forgeLayout.gearClip.y + forgeLayout.gearClip.h) {
-                        forgeGearScroll = std::min(forgeLayout.maxScroll, forgeGearScroll + (gr.y + gr.h - (forgeLayout.gearClip.y + forgeLayout.gearClip.h)) + 6.0f);
-                    }
-                };
-                auto syncTypeToPicked = [&]() {
-                    for (int ti = 0; ti < typeCount; ++ti) {
-                        const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.typeIndices[static_cast<std::size_t>(ti)])];
-                        if (row.label.rfind("> ", 0) == 0) { forgeTypeIdx = ti; return; }
-                    }
-                    forgeTypeIdx = 0;
-                };
-                auto closeForge = [&]() {
-                    const std::string wid = pw.id;
-                    worldState.activePluginWindow.reset();
-                    worldState.pluginInputValues.clear();
-                    focusedPluginButton = 0;
-                    forgeStep = 0;
-                    if (online && ws.isConnected()) {
-                        ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
-                    }
-                };
-
-                if (btn == SDL_GAMEPAD_BUTTON_START) {
-                    closeForge();
-                } else if (forgeStep == 0) {
-                    if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP && gearCount > 0) {
-                        forgeGearIdx = (forgeGearIdx + gearCount - 1) % gearCount;
-                        syncForgeGearScroll();
-                    } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN && gearCount > 0) {
-                        forgeGearIdx = (forgeGearIdx + 1) % gearCount;
-                        syncForgeGearScroll();
-                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) && typeCount > 0) {
-                        forgeStep = 1;
-                        syncTypeToPicked();
-                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && gearCount > 0) {
-                        if (pw.lines.size() >= 4) {
-                            worldState.pluginInputValues["gear_key"] = pw.lines[2];
-                            worldState.pluginInputValues["utype"] = pw.lines[3];
-                        }
-                        const int gi = navGearIndices[static_cast<std::size_t>(forgeGearIdx)];
-                        const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.gearIndices[static_cast<std::size_t>(gi)])];
-                        if (!row.action.empty() && row.action != "g:NONE") sendPluginAction(pw.id, row.action);
-                        if (typeCount > 0) {
-                            forgeStep = 1;
-                            syncTypeToPicked();
-                        }
-                    } else if (btn == SDL_GAMEPAD_BUTTON_EAST) {
-                        closeForge();
-                    }
-                } else if (forgeStep == 1) {
-                    if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP && typeCount > 0) {
-                        forgeTypeIdx = (forgeTypeIdx + typeCount - 1) % typeCount;
-                    } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN && typeCount > 0) {
-                        forgeTypeIdx = (forgeTypeIdx + 1) % typeCount;
-                    } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT || btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_EAST) {
-                        forgeStep = 0;
-                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || btn == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) && btnCount > 0) {
-                        forgeStep = 2;
-                        forgeBtnIdx = 0;
-                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && typeCount > 0) {
-                        if (pw.lines.size() >= 4) {
-                            worldState.pluginInputValues["gear_key"] = pw.lines[2];
-                            worldState.pluginInputValues["utype"] = pw.lines[3];
-                        }
-                        const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.typeIndices[static_cast<std::size_t>(forgeTypeIdx)])];
-                        if (!row.action.empty()) sendPluginAction(pw.id, row.action);
-                        if (btnCount > 0) {
-                            forgeStep = 2;
-                            forgeBtnIdx = 0;
-                        }
-                    }
-                } else {
-                    if ((btn == SDL_GAMEPAD_BUTTON_DPAD_LEFT || btn == SDL_GAMEPAD_BUTTON_DPAD_UP) && btnCount > 0) {
-                        forgeBtnIdx = (forgeBtnIdx + btnCount - 1) % btnCount;
-                    } else if ((btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) && btnCount > 0) {
-                        forgeBtnIdx = (forgeBtnIdx + 1) % btnCount;
-                    } else if (btn == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || btn == SDL_GAMEPAD_BUTTON_EAST) {
-                        forgeStep = (typeCount > 0) ? 1 : 0;
-                    } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH && btnCount > 0) {
-                        if (pw.lines.size() >= 4) {
-                            worldState.pluginInputValues["gear_key"] = pw.lines[2];
-                            worldState.pluginInputValues["utype"] = pw.lines[3];
-                        }
-                        const auto& b = pw.buttons[static_cast<std::size_t>(forgeBtnIdx)];
-                        if (b.enabled) sendPluginAction(pw.id, b.id);
-                    }
                 }
             } else if (worldState.activePluginWindow.has_value()) {
                 const auto& pw = *worldState.activePluginWindow;

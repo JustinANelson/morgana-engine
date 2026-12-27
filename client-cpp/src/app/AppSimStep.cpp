@@ -2,8 +2,6 @@
 #include "core/CameraYawFollow.hpp"
 
 void AppContext::tickSimStep(TickFrame& tf) {
-    auto& gateLayout = tf.gateLayout; (void)gateLayout;
-    auto& forgeLayout = tf.forgeLayout; (void)forgeLayout;
     auto& nowMs = tf.nowMs; (void)nowMs;
     auto& dt = tf.dt; (void)dt;
     auto& pw = tf.pw; (void)pw;
@@ -14,8 +12,6 @@ void AppContext::tickSimStep(TickFrame& tf) {
     auto& anyTouchModalOpen = tf.anyTouchModalOpen; (void)anyTouchModalOpen;
     auto& touchCombatMap = tf.touchCombatMap; (void)touchCombatMap;
     auto& plugLayout = tf.plugLayout; (void)plugLayout;
-    auto& isGateUi = tf.isGateUi; (void)isGateUi;
-    auto& isForgeUi = tf.isForgeUi; (void)isForgeUi;
     auto& density = tf.density; (void)density;
     auto& dpiScaleX = tf.dpiScaleX; (void)dpiScaleX;
     auto& dpiScaleY = tf.dpiScaleY; (void)dpiScaleY;
@@ -83,11 +79,7 @@ void AppContext::tickSimStep(TickFrame& tf) {
                     const float ry = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTY)) / 32767.0f;
                     if (std::abs(ry) > gamepadMapping.stickDeadzone) {
                         const float delta = ry * 340.0f * dt;
-                        if (isGateUi && gateLayout.scrollable) {
-                            gateWordScroll = std::clamp(gateWordScroll + delta, 0.0f, gateLayout.maxScroll);
-                        } else if (isForgeUi && forgeLayout.scrollable) {
-                            forgeGearScroll = std::clamp(forgeGearScroll + delta, 0.0f, forgeLayout.maxScroll);
-                        } else if (plugLayout.scrollable) {
+                        if (plugLayout.scrollable) {
                             pluginScroll = std::clamp(pluginScroll + delta, 0.0f, plugLayout.maxScroll);
                         }
                     }

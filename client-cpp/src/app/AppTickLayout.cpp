@@ -1,8 +1,6 @@
 #include "app/TickFrame.hpp"
 
 void AppContext::tickComputeLayout(TickFrame& tf) {
-    auto& gateLayout = tf.gateLayout; (void)gateLayout;
-    auto& forgeLayout = tf.forgeLayout; (void)forgeLayout;
     auto& nowMs = tf.nowMs; (void)nowMs;
     auto& rawSw = tf.rawSw; (void)rawSw;
     auto& rawSh = tf.rawSh; (void)rawSh;
@@ -150,8 +148,6 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
     auto& textInH = tf.textInH; (void)textInH;
     auto& textInRect = tf.textInRect; (void)textInRect;
     auto& plugLayout = tf.plugLayout; (void)plugLayout;
-    auto& isGateUi = tf.isGateUi; (void)isGateUi;
-    auto& isForgeUi = tf.isForgeUi; (void)isForgeUi;
     auto& plugRect = tf.plugRect; (void)plugRect;
     auto& trW = tf.trW; (void)trW;
     auto& trH = tf.trH; (void)trH;
@@ -194,8 +190,6 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
     auto& questY = tf.questY; (void)questY;
     auto& questRect = tf.questRect; (void)questRect;
     auto& questCloseRect = tf.questCloseRect; (void)questCloseRect;
-    auto layoutGateUi = [&](const protocol::PluginWindowDto& pw) -> GateUiLayout { return tf_layoutGateUi(tf, pw); };
-    auto layoutForgeUi = [&](const protocol::PluginWindowDto& pw) -> ForgeUiLayout { return tf_layoutForgeUi(tf, pw); };
         rawSw = 1280; rawSh = 720;
         SDL_GetWindowSize(window, &rawSw, &rawSh);
 #ifdef __EMSCRIPTEN__
@@ -514,17 +508,6 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
 
 
 
-        isGateUi = worldState.activePluginWindow.has_value() &&
-            (worldState.activePluginWindow->id == "gate" || worldState.activePluginWindow->id == "script:gate");
-        isForgeUi = worldState.activePluginWindow.has_value() &&
-            (worldState.activePluginWindow->id == "forge" || worldState.activePluginWindow->id == "script:forge");
-        if (isForgeUi && !prevForgeUiOpen) {
-            forgeStep = 0;
-            forgeGearIdx = 0;
-            forgeTypeIdx = 0;
-            forgeBtnIdx = 0;
-        }
-        prevForgeUiOpen = isForgeUi;
         if (worldState.activePluginWindow.has_value()) {
             const auto& pwin = *worldState.activePluginWindow;
             if (worldState.pluginWindowSerial != pluginWindowSeen) {
@@ -532,24 +515,13 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
                 const std::string key = pwin.id + "\n" + pwin.title;
                 if (key != pluginViewKey) {
                     pluginScroll = 0.0f;
-                    gateWordScroll = 0.0f;
-                    forgeGearScroll = 0.0f;
-                    gateActivePart = 0;
                     focusedPluginButton = 0;
                 }
                 pluginViewKey = key;
                 activePluginInputIdx = 0;
             }
-            if (isGateUi) {
-                gateLayout = layoutGateUi(pwin);
-                gateWordScroll = std::clamp(gateWordScroll, 0.0f, gateLayout.maxScroll);
-            } else if (isForgeUi) {
-                forgeLayout = layoutForgeUi(pwin);
-                forgeGearScroll = std::clamp(forgeGearScroll, 0.0f, forgeLayout.maxScroll);
-            } else {
-                plugLayout = ui::layoutPluginWindow(pwin, static_cast<float>(sw), static_cast<float>(sh), pluginScroll, measureUiText);
-                pluginScroll = plugLayout.scroll;
-            }
+            plugLayout = ui::layoutPluginWindow(pwin, static_cast<float>(sw), static_cast<float>(sh), pluginScroll, measureUiText);
+            pluginScroll = plugLayout.scroll;
         } else {
             pluginViewKey.clear();
         }

@@ -17,7 +17,9 @@ void AppContext::tick() {
         tickRenderMinimap(tf);
         tickRenderModalsA(tf);
         tickRenderModalsB(tf);
-        tickRenderPluginGate(tf);
+        if (worldState.activePluginWindow.has_value()) {
+            tickRenderPluginRich(tf);
+        }
         tickRenderBars(tf);
         tickRenderTouchUi(tf);
     }

@@ -131,7 +131,6 @@ void MapRenderer::renderFlat(
         }
     };
     if (stages & kStageGround) {
-        if (!proj && standingMap_ == nullptr) drawParallaxLayers(renderer, map, camX, camY, screenWidth, screenHeight, nowMs, false);
         renderFlatGround(ctx);
     }
     if (stages & kStageEntities) {
@@ -143,7 +142,6 @@ void MapRenderer::renderFlat(
         } else {
             renderFlatEntities(ctx, 0, (standingMap_ == nullptr && (stages & kStageOverlay)) ? 0 : 99, false);
         }
-        renderSwarmEntities(ctx);
     }
     if (!(stages & kStageOverlay)) return;
     if (standingMap_ == nullptr) {
@@ -153,7 +151,6 @@ void MapRenderer::renderFlat(
     }
     renderFlatOverlayFx(ctx);
     renderFlatLighting(ctx);
-    if (!proj && standingMap_ == nullptr) drawParallaxLayers(renderer, map, camX, camY, screenWidth, screenHeight, nowMs, true);
 }
 
 } // namespace morgana::render

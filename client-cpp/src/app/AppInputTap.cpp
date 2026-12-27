@@ -1,8 +1,6 @@
 #include "app/TickFrame.hpp"
 
 bool AppContext::tickHandleWorldTap(TickFrame& tf, float mx, float my, bool fromMouse) {
-    auto& gateLayout = tf.gateLayout; (void)gateLayout;
-    auto& forgeLayout = tf.forgeLayout; (void)forgeLayout;
     auto& pw = tf.pw; (void)pw;
     auto& btnY = tf.btnY; (void)btnY;
     auto& dlgChoiceCount = tf.dlgChoiceCount; (void)dlgChoiceCount;
@@ -32,8 +30,6 @@ bool AppContext::tickHandleWorldTap(TickFrame& tf, float mx, float my, bool from
     auto& stallCloseRect = tf.stallCloseRect; (void)stallCloseRect;
     auto& textInRect = tf.textInRect; (void)textInRect;
     auto& plugLayout = tf.plugLayout; (void)plugLayout;
-    auto& isGateUi = tf.isGateUi; (void)isGateUi;
-    auto& isForgeUi = tf.isForgeUi; (void)isForgeUi;
     auto& plugRect = tf.plugRect; (void)plugRect;
     auto& skillsRect = tf.skillsRect; (void)skillsRect;
     auto& skillsCloseRect = tf.skillsCloseRect; (void)skillsCloseRect;
@@ -65,147 +61,6 @@ bool AppContext::tickHandleWorldTap(TickFrame& tf, float mx, float my, bool from
                     }
                 }
                 return true;
-            }
-            if (worldState.activePluginWindow.has_value() && isGateUi) {
-                const auto& pw = *worldState.activePluginWindow;
-                if (pointInRect(mx, my, gateLayout.close)) {
-                    const std::string wid = pw.id;
-                    worldState.activePluginWindow.reset();
-                    worldState.pluginInputValues.clear();
-                    if (online && ws.isConnected()) {
-                        ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
-                    }
-                    return true;
-                }
-                for (int p = 0; p < 3; ++p) {
-                    if (pointInRect(mx, my, gateLayout.partTabs[p])) {
-                        gateActivePart = p;
-                        gateWordScroll = 0.0f;
-#ifdef __EMSCRIPTEN__
-                        EM_ASM({ window.__morganaPlayTone?.('gate_lock'); });
-#endif
-                        return true;
-                    }
-                }
-                if (gateLayout.scrollable && pointInRect(mx, my, gateLayout.wordScrollUp)) {
-                    gateWordScroll = std::max(0.0f, gateWordScroll - 84.0f);
-                    return true;
-                }
-                if (gateLayout.scrollable && pointInRect(mx, my, gateLayout.wordScrollDn)) {
-                    gateWordScroll = std::min(gateLayout.maxScroll, gateWordScroll + 84.0f);
-                    return true;
-                }
-                if (online && ws.isConnected()) {
-                    for (std::size_t wi = 0; wi < gateLayout.wordRects.size(); ++wi) {
-                        if (pointInRect(mx, my, gateLayout.wordRects[wi]) && pointInRect(mx, my, gateLayout.wordClip)) {
-                            const auto& row = pw.rows[static_cast<std::size_t>(gateLayout.wordIndices[wi])];
-                            if (!row.action.empty()) {
-                                sendPluginAction(pw.id, row.action);
-#ifdef __EMSCRIPTEN__
-                                EM_ASM({ window.__morganaPlayTone?.('gate_lock'); });
-#endif
-                                // Auto-advance to the next empty Part slot for smooth 3-tap gate entry.
-                                for (int step = 1; step <= 2; ++step) {
-                                    const int nextP = (gateActivePart + step) % 3;
-                                    if (gateLayout.partWords[nextP].empty()) {
-                                        gateActivePart = nextP;
-                                        gateWordScroll = 0.0f;
-                                        break;
-                                    }
-                                }
-                            }
-                            return true;
-                        }
-                    }
-                    if (gateLayout.questRowIdx >= 0 && pointInRect(mx, my, gateLayout.questRow)) {
-                        sendPluginAction(pw.id, pw.rows[static_cast<std::size_t>(gateLayout.questRowIdx)].action);
-#ifdef __EMSCRIPTEN__
-                        EM_ASM({ window.__morganaPlayTone?.('gate_warp'); });
-#endif
-                        return true;
-                    }
-                    if (gateLayout.bookmarkRowIdx >= 0 && pointInRect(mx, my, gateLayout.bookmarkRow)) {
-                        sendPluginAction(pw.id, pw.rows[static_cast<std::size_t>(gateLayout.bookmarkRowIdx)].action);
-#ifdef __EMSCRIPTEN__
-                        EM_ASM({ window.__morganaPlayTone?.('gate_warp'); });
-#endif
-                        return true;
-                    }
-                    if (gateLayout.eventRowIdx >= 0 && pointInRect(mx, my, gateLayout.eventRow)) {
-                        sendPluginAction(pw.id, pw.rows[static_cast<std::size_t>(gateLayout.eventRowIdx)].action);
-#ifdef __EMSCRIPTEN__
-                        EM_ASM({ window.__morganaPlayTone?.('gate_warp'); });
-#endif
-                        return true;
-                    }
-                    if (gateLayout.recentRowIdx >= 0 && pointInRect(mx, my, gateLayout.recentRow)) {
-                        sendPluginAction(pw.id, pw.rows[static_cast<std::size_t>(gateLayout.recentRowIdx)].action);
-#ifdef __EMSCRIPTEN__
-                        EM_ASM({ window.__morganaPlayTone?.('gate_warp'); });
-#endif
-                        return true;
-                    }
-                    for (std::size_t bi = 0; bi < gateLayout.footerBtns.size(); ++bi) {
-                        const auto& btn = pw.buttons[bi];
-                        if (btn.enabled && pointInRect(mx, my, gateLayout.footerBtns[bi])) {
-                            sendPluginAction(pw.id, btn.id);
-#ifdef __EMSCRIPTEN__
-                            if (btn.id == "open") EM_ASM({ window.__morganaPlayTone?.('gate_warp'); });
-                            else EM_ASM({ window.__morganaPlayTone?.('gate_lock'); });
-#endif
-                            return true;
-                        }
-                    }
-                }
-                if (pointInRect(mx, my, gateLayout.win)) return true;
-            }
-            if (worldState.activePluginWindow.has_value() && isForgeUi) {
-                const auto& pw = *worldState.activePluginWindow;
-                if (pw.lines.size() >= 4) {
-                    worldState.pluginInputValues["gear_key"] = pw.lines[2];
-                    worldState.pluginInputValues["utype"] = pw.lines[3];
-                }
-                if (pointInRect(mx, my, forgeLayout.close)) {
-                    const std::string wid = pw.id;
-                    worldState.activePluginWindow.reset();
-                    worldState.pluginInputValues.clear();
-                    if (online && ws.isConnected()) {
-                        ws.sendText(protocol::encodeClientJson(protocol::PluginWindowClosedPacket{wid}));
-                    }
-                    return true;
-                }
-                if (forgeLayout.scrollable && pointInRect(mx, my, forgeLayout.gearScrollUp)) {
-                    forgeGearScroll = std::max(0.0f, forgeGearScroll - 84.0f);
-                    return true;
-                }
-                if (forgeLayout.scrollable && pointInRect(mx, my, forgeLayout.gearScrollDn)) {
-                    forgeGearScroll = std::min(forgeLayout.maxScroll, forgeGearScroll + 84.0f);
-                    return true;
-                }
-                if (online && ws.isConnected()) {
-                    for (std::size_t gi = 0; gi < forgeLayout.gearRects.size(); ++gi) {
-                        if (pointInRect(mx, my, forgeLayout.gearRects[gi]) && pointInRect(mx, my, forgeLayout.gearClip)) {
-                            const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.gearIndices[gi])];
-                            if (!row.action.empty() && row.action != "g:NONE") sendPluginAction(pw.id, row.action);
-                            return true;
-                        }
-                    }
-                    for (std::size_t ti = 0; ti < forgeLayout.typeRects.size(); ++ti) {
-                        if (pointInRect(mx, my, forgeLayout.typeRects[ti])) {
-                            const auto& row = pw.rows[static_cast<std::size_t>(forgeLayout.typeIndices[ti])];
-                            if (!row.action.empty()) sendPluginAction(pw.id, row.action);
-                            return true;
-                        }
-                    }
-                    for (std::size_t bi = 0; bi < forgeLayout.footerBtns.size(); ++bi) {
-                        const auto& btn = pw.buttons[bi];
-                        if (btn.enabled && pointInRect(mx, my, forgeLayout.footerBtns[bi])) {
-                            sendPluginAction(pw.id, btn.id);
-                            return true;
-                        }
-                    }
-                }
-                if (pointInRect(mx, my, forgeLayout.win)) return true;
             }
             if (worldState.activePluginWindow.has_value()) {
                 const auto& pw = *worldState.activePluginWindow;

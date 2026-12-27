@@ -119,15 +119,12 @@ add_library(morgana_core STATIC
     src/ui/CardInk.cpp
     src/ui/CustomHud.cpp
     src/ui/NameLabels.cpp
-    src/ui/GateWindowText.cpp
     src/ui/PluginWindowLayout.cpp
-    src/ui/RetainedCanvas.cpp
     src/ui/TouchControlsLayout.cpp
     src/ui/SettingsLayout.cpp
     src/ui/TipText.cpp
     src/ui/UiTelemetry.cpp
     src/world/MapData.cpp
-    src/world/MapParallax.cpp
     src/world/UiRules.cpp
     src/world/MapSerialize.cpp
     src/world/ContentCatalog.cpp
@@ -184,9 +181,6 @@ set(MORGANA_CLIENT_SOURCES
     src/render/MapRendererFlatEntityUi.cpp
     src/render/MapRendererFlatFx.cpp
     src/render/MapRendererFlatLighting.cpp
-    src/render/MapRendererParallax.cpp
-    src/render/MapRendererProjected.cpp
-    src/render/MapRendererSwarm.cpp
     src/render/MapRendererStandees.cpp
     src/render/WorldFxDraw.cpp
     src/render/UiSkin.cpp
@@ -215,8 +209,6 @@ set(MORGANA_CLIENT_SOURCES
     src/app/AppRenderModalsA.cpp
     src/app/AppRenderModalsB.cpp
     src/app/AppRenderOverlays.cpp
-    src/app/AppRenderPluginCanvas.cpp
-    src/app/AppRenderPluginGate.cpp
     src/app/AppRenderPluginRich.cpp
     src/app/AppRenderShop.cpp
     src/app/AppRenderShopBag.cpp
@@ -319,10 +311,8 @@ elseif(NOT ANDROID AND NOT IOS)
         tests/ui_rules_tests.cpp
         tests/i18n_tests.cpp
         tests/local_host_tests.cpp
-        tests/retained_canvas_tests.cpp
         tests/tick_rate_tests.cpp
         tests/kinematic_physics_tests.cpp
-        tests/grid_projection_tests.cpp
         tests/lighting_shadow_tests.cpp
         tests/bullet_pattern_tests.cpp
         tests/wall_roof_tests.cpp

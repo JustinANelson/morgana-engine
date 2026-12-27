@@ -9,31 +9,6 @@ struct ShopSellEntry {
     int unitPayout = 0;
     bool bound = false;
 };
-struct GateUiLayout {
-    SDL_FRect win{}, close{}, partTabs[3]{}, wordPanel{}, wordClip{}, wordScrollUp{}, wordScrollDn{}, statusPanel{}, questRow{}, bookmarkRow{}, eventRow{}, recentRow{};
-    std::vector<SDL_FRect> footerBtns;
-    std::vector<SDL_FRect> wordRects;
-    std::vector<int> wordIndices;
-    std::string partWords[3];
-    int partPickedRow[3] = {-1, -1, -1};
-    int questRowIdx = -1;
-    int bookmarkRowIdx = -1;
-    int eventRowIdx = -1;
-    int recentRowIdx = -1;
-    ui::GateWindowText text;  // the script's Theme/Shape/Danger/Depth/Party lines, for the STATUS panel
-    std::string helperText;
-    float maxScroll = 0.0f;
-    bool scrollable = false;
-};
-struct ForgeUiLayout {
-    SDL_FRect win{}, close{};
-    SDL_FRect gearPanel{}, typePanel{}, matPanel{};
-    SDL_FRect gearClip{}, gearScrollUp{}, gearScrollDn{};
-    std::vector<SDL_FRect> gearRects, typeRects, matRects, footerBtns;
-    std::vector<int> gearIndices, typeIndices, matIndices;
-    float maxScroll = 0.0f;
-    bool scrollable = false;
-};
 struct HoverTipLine { std::string text; Uint8 r; Uint8 g; Uint8 b; };
 struct DeferredHoverTip {
     bool active = false;
@@ -52,8 +27,6 @@ inline constexpr float kDockGap = 6.0f;
 inline constexpr float kDockGroupGap = 16.0f;
 
 struct TickFrame {
-    GateUiLayout gateLayout{};
-    ForgeUiLayout forgeLayout{};
     bool consumedByTouchUi = false;
     float barW = 0.0f;
     const state::PlayerEntity* lp = nullptr;
@@ -211,8 +184,6 @@ struct TickFrame {
     float textInH = 0.0f;
     SDL_FRect textInRect{};
     ui::PluginWindowLayout plugLayout{};
-    bool isGateUi = false;
-    bool isForgeUi = false;
     SDL_FRect plugRect{};
     float trW = 0.0f;
     float trH = 0.0f;

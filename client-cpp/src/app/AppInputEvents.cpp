@@ -2,8 +2,6 @@
 #include "app/AppTacticsUi.hpp"
 
 void AppContext::tickPollEvents(TickFrame& tf) {
-    auto& gateLayout = tf.gateLayout; (void)gateLayout;
-    auto& forgeLayout = tf.forgeLayout; (void)forgeLayout;
     auto& nowMs = tf.nowMs; (void)nowMs;
     auto& pw = tf.pw; (void)pw;
     auto& sw = tf.sw; (void)sw;
@@ -15,8 +13,6 @@ void AppContext::tickPollEvents(TickFrame& tf) {
     auto& invRect = tf.invRect; (void)invRect;
     auto& modalOpen = tf.modalOpen; (void)modalOpen;
     auto& plugLayout = tf.plugLayout; (void)plugLayout;
-    auto& isGateUi = tf.isGateUi; (void)isGateUi;
-    auto& isForgeUi = tf.isForgeUi; (void)isForgeUi;
     auto& density = tf.density; (void)density;
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
@@ -291,9 +287,7 @@ void AppContext::tickPollEvents(TickFrame& tf) {
                 hasMousePos = true;
                 lastMouseX = lx;
                 lastMouseY = ly;
-                if (handlePluginCanvasPointer(tf, 1, lx, ly)) {
-                    // Dragging a retained canvas node consumes pointer motion.
-                } else if (!editorMode && cameraTilt != 0 && !game.cameraLock) {
+                if (!editorMode && cameraTilt != 0 && !game.cameraLock) {
                     if (actionCamEnabled && !modalOpen) {
                         cameraYawTargetRad += ev.motion.xrel * 0.0045f;
                         if (std::abs(ev.motion.xrel) > 2.0f) lockOnCamEnabled = false;
@@ -409,13 +403,7 @@ void AppContext::tickPollEvents(TickFrame& tf) {
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID && !editorMode) {
                 lmbAttackHeld = false;
             } else if (ev.type == SDL_EVENT_MOUSE_WHEEL && worldState.activePluginWindow.has_value()) {
-                if (isGateUi) {
-                    gateWordScroll = std::clamp(gateWordScroll - ev.wheel.y * 42.0f, 0.0f, gateLayout.maxScroll);
-                } else if (isForgeUi) {
-                    forgeGearScroll = std::clamp(forgeGearScroll - ev.wheel.y * 42.0f, 0.0f, forgeLayout.maxScroll);
-                } else {
-                    pluginScroll = std::clamp(pluginScroll - ev.wheel.y * ui::kPwScrollStep, 0.0f, plugLayout.maxScroll);
-                }
+                pluginScroll = std::clamp(pluginScroll - ev.wheel.y * ui::kPwScrollStep, 0.0f, plugLayout.maxScroll);
             } else if (ev.type == SDL_EVENT_MOUSE_WHEEL && chatExpanded) {
                 const int maxLines = touchControlsVisible ? 8 : 12;
                 const int maxOff = std::max(0, static_cast<int>(worldState.chatLog.size()) - maxLines);
@@ -430,21 +418,14 @@ void AppContext::tickPollEvents(TickFrame& tf) {
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
                 const float lx = ev.button.x * mouseToLogicalX;
                 const float ly = ev.button.y * mouseToLogicalY;
-                if (handlePluginCanvasPointer(tf, 0, lx, ly)) {
-                    // Retained canvas node captured pointer down.
-                } else {
-                    tickHandleWorldTap(tf, lx, ly, true);
-                    if (touchControlsVisible) {
-                        touchHoldActive = true;
-                        touchHoldStartMs = nowMs;
-                        touchHoldX = lx;
-                        touchHoldY = ly;
-                    }
+                tickHandleWorldTap(tf, lx, ly, true);
+                if (touchControlsVisible) {
+                    touchHoldActive = true;
+                    touchHoldStartMs = nowMs;
+                    touchHoldX = lx;
+                    touchHoldY = ly;
                 }
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT && ev.button.which != SDL_TOUCH_MOUSEID) {
-                const float lx = ev.button.x * mouseToLogicalX;
-                const float ly = ev.button.y * mouseToLogicalY;
-                handlePluginCanvasPointer(tf, 2, lx, ly);
                 touchHoldActive = false;
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_RIGHT && ev.button.which != SDL_TOUCH_MOUSEID) {
                 const float lx = ev.button.x * mouseToLogicalX;

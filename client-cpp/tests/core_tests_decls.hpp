@@ -24,7 +24,6 @@
 #include "ui/SettingsLayout.hpp"
 #include "ui/TipText.hpp"
 #include "ui/NameLabels.hpp"
-#include "ui/GateWindowText.hpp"
 #include "ui/PluginWindowLayout.hpp"
 #include "ui/TouchControlsLayout.hpp"
 #include "ui/UiTelemetry.hpp"
@@ -56,7 +55,6 @@ void testNameLabelFade();
 void testGrade();
 void testWorldFx();
 void testAtmosphere();
-void testGateWindowText();
 void testPluginWindowLayout();
 void testHudMenuButtons();
 void testCustomHud();
@@ -101,11 +99,9 @@ void testWave1EditorImprovements();
 void testWave2TilesetAndRegistry();
 void testWave3NoCodeCommandsAndWizard();
 void testLocalWorldCatalog();
-void testRetainedCanvas();
 void testMultiTileAndEightDir();
 void testTickRateSupport();
 void testKinematicPhysics();
-void testGridProjection();
 void testLightingAndShadows();
 void testBulletPatterns();
 void testWallRoofsJoinOverFaces();

@@ -549,16 +549,9 @@ void testAtmosphere() {
     })"));
     assert(losMeta.losFogEnabled && losMeta.losVisionRadius == 12 && losMeta.losHideEntities && !losMeta.losShroudMemory && !losMeta.losSafeZonesFullVision);
 
-    // Phase 4: CameraFxState (rail, free-pan clamp, fade/tint/letterbox/clear), parallax & ui.cameraMode, packets.
+    // Phase 4: CameraFxState (rail, free-pan clamp, fade/tint/letterbox/clear) & ui.cameraMode, packets.
     const auto camUi = world::parseUiRules(nlohmann::json::parse(R"({"cameraMode":"free_pan","freePanSpeedTilesPerSec":18.5})"));
     assert(camUi.cameraMode == "free_pan" && std::abs(camUi.freePanSpeedTilesPerSec - 18.5f) < 0.01f);
-
-    std::vector<world::MapParallaxLayer> px;
-    world::parseParallaxLayers(nlohmann::json::parse(R"({"parallax":[
-        {"asset":"sky.png","scrollX":0.2,"scrollY":0.1,"driftX":8.0,"alpha":0.7,"above":false,"repeatX":true,"repeatY":false},
-        {"asset":"","scrollX":0.5}
-    ]})"), px);
-    assert(px.size() == 1 && px[0].asset == "sky.png" && !px[0].repeatY && std::abs(px[0].alpha - 0.7f) < 0.01f);
 
     state::CameraFxState cfx;
     float pShake = 0.0f, pFlash = 0.0f; std::uint8_t fr = 0, fg = 0, fb = 0;

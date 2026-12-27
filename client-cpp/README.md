@@ -56,7 +56,7 @@ Without `--connect` it views a local game folder.
 ## Features
 - **Presentation**: multi-skin UI (`default`, `cozy`, `tactical` in `render/UiSkin`), outlined nameplates, target reticle, decluttered HUD and a native desktop HUD bar, modal
   dimming, animated live-world backdrop on the title screen, canopy translucency, ground shadows, particles, camera shake and look-ahead,
-  2D additive lighting with map-authored point lights, optional `SDL_GPU` shadow-casting lightmap / bloom / water reflections, 2:1 diamond isometric & hex projections, 2.5D tilted standing walls/props, tall grass & shallow water, parallax layers, storm lightning, ambient motes, color-coded minimap, zoom steps (`Auto`/0.75x/1x/1.5x/2x/2.5x/3x).
+  2D additive lighting with map-authored point lights, optional `SDL_GPU` shadow-casting lightmap / bloom / water reflections, 2.5D tilted standing walls/props, tall grass & shallow water, storm lightning, ambient motes, color-coded minimap, zoom steps (`Auto`/0.75x/1x/1.5x/2x/2.5x/3x).
 - **Local Worlds & Localization**: desktop **Local Worlds** tab to create, delete, host, and join saved realms with one click; full UTF-8 localization (`i18n/`) with CLDR plurals, pseudo-localization (`qps`), dynamic script font fallback, and server-delivered language packs.
 - **Seamless world**: entities on neighbouring maps (the server's `s_seam_view`) are interpolated like local ones (`WorldState::seamMotion`),
   so monsters and players walk smoothly across map borders.

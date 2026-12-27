@@ -7,8 +7,6 @@
 
 struct TickFrame;
 struct ShopSellEntry;
-struct GateUiLayout;
-struct ForgeUiLayout;
 struct HoverTipLine;
 struct DeferredHoverTip;
 
@@ -159,18 +157,9 @@ struct AppContext : morgana::app::TwinStickHudState {
     int marketScrollOffset = 0;
     int selectedGuildBankSlot = -1;
     int activePluginInputIdx = 0;
-    ui::RetainedCanvasState retainedCanvas;
     float pluginScroll = 0.0f;              // how far the plugin window's text area is scrolled
     std::uint64_t pluginWindowSeen = 0;     // the WorldState::pluginWindowSerial the scroll belongs to
     std::string pluginViewKey;              // id + title of that window: a refresh of the same view keeps the scroll
-    int gateActivePart = 0;                 // 3-part Gate Terminal active keyword slot (0=Theme, 1=Shape, 2=Danger)
-    float gateWordScroll = 0.0f;            // scroll offset for the active part's word list
-    float forgeGearScroll = 0.0f;           // scroll offset for the Forge Held Equipment list
-    int forgeStep = 0;                      // 0=Equipment, 1=Upgrade Type, 2=Footer buttons (Enhance)
-    int forgeGearIdx = 0;
-    int forgeTypeIdx = 0;
-    int forgeBtnIdx = 0;
-    bool prevForgeUiOpen = false;
     bool minimapVisible = true;
     bool touchControlsVisible = false;
     ui::TouchControlState touchState;
@@ -608,8 +597,6 @@ struct AppContext : morgana::app::TwinStickHudState {
     SDL_FRect tf_dockSlotRect(TickFrame& tf, int i) const;
     SDL_FRect tf_hotbarSlotRect(TickFrame& tf, int idx) const;
     std::pair<std::string, int> tf_dockSkill(TickFrame& tf, int i) const;
-    GateUiLayout tf_layoutGateUi(TickFrame& tf, const protocol::PluginWindowDto& pw) const;
-    ForgeUiLayout tf_layoutForgeUi(TickFrame& tf, const protocol::PluginWindowDto& pw) const;
     std::vector<const world::RecipeSummary*> tf_filteredRecipes(TickFrame& tf) const;
     void tf_wrapTipLines(TickFrame& tf, const std::string& text, std::vector<HoverTipLine>& out, Uint8 r, Uint8 g, Uint8 b, std::size_t maxChars = 34, int maxLines = 4) const;
     void tf_populateItemTip(TickFrame& tf, const world::ItemSummary& def, const protocol::InventorySlot* inst, int priceOverride = 0, bool compareEquipped = false) const;
@@ -651,9 +638,7 @@ struct AppContext : morgana::app::TwinStickHudState {
     void tickRenderModalsA(TickFrame& tf);
     void tickRenderModalsB(TickFrame& tf);
     void tickRenderTradeStall(TickFrame& tf);
-    void tickRenderPluginGate(TickFrame& tf); void tickRenderPluginRich(TickFrame& tf);
-    void renderPluginCanvas(TickFrame& tf);
-    bool handlePluginCanvasPointer(TickFrame& tf, int phase, float mx, float my);
+    void tickRenderPluginRich(TickFrame& tf);
     void tickRenderBars(TickFrame& tf); void tickRenderAbilities(TickFrame& tf); bool tapSkillRow(const TickFrame& tf, float mx, float my);
     void tickRenderTouchUi(TickFrame& tf);
     void tickRenderOverlays(TickFrame& tf);

@@ -23,12 +23,6 @@ void MapRenderer::render(
     tileGlowHalo_ = !extras.lowQuality;
     standees_ = extras.standees;
     lastTilted_ = false;
-    lastProjection_ = MapProjection::ORTHOGONAL;
-    if (screenWidth > 0 && screenHeight > 0 && (map.projection == "isometric" || map.projection == "hex")) {
-        renderProjected(renderer, map, spriteProfile, parseMapProjection(map.projection), camCenterTileX, camCenterTileY,
-                        entities, screenWidth, screenHeight, zoomScale, nowMs, daylight, extras);
-        return;
-    }
     if (tilt <= 0.001f || screenWidth <= 0 || screenHeight <= 0) {
         renderFlat(renderer, map, spriteProfile, camCenterTileX, camCenterTileY, entities, screenWidth, screenHeight, zoomScale,
                    nowMs, daylight, extras, kStageAll, nullptr, true, nullptr, nullptr);
@@ -477,14 +471,6 @@ bool MapRenderer::tiltedScreenToWorld(float sx, float sy, float& worldX, float& 
 }
 
 bool MapRenderer::worldToScreen(float worldX, float worldY, float& outSx, float& outSy, float& outScale) const {
-    if (lastProjection_ != MapProjection::ORTHOGONAL) {
-        const float ts = std::max(1.0f, lastProjTileSize_);
-        const ProjectedPt pt = tileToProjected(worldX / ts, worldY / ts, ts, lastProjection_);
-        outSx = (pt.x - lastProjCamX_) * lastProjScale_;
-        outSy = (pt.y - lastProjCamY_) * lastProjScale_;
-        outScale = lastProjScale_;
-        return outScale > 0.05f;
-    }
     if (lastTilted_) {
         const float fx = (worldX - lastCamX_) * lastScale_;
         const float fy = (worldY - lastCamY_) * lastScale_;
