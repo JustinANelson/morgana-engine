@@ -144,6 +144,10 @@ struct GameMetadata {
     int defaultCameraTilt = 0;
     /** Default camera yaw in radians (`ui.cameraYawDeg`), applied when camera is tilted/steep. */
     float defaultCameraYawRad = 0.0f;
+    /** Lens of the tilted camera (`ui.cameraPerspective`, percent): 1 strong perspective, 0 none. */
+    float cameraPerspective = 1.0f;
+    /** Colour beyond the edge of outdoor maps in the tilted view (`ui.backdropHex`); empty for none. */
+    std::string backdropHex;
     /** When true (`ui.cameraLock`), locks camera tilt and yaw to the game's defaults. */
     bool cameraLock = false;
     /** Optional 2D shadowcast line-of-sight fog of war (`exploration` in game.json). */

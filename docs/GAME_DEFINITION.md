@@ -268,8 +268,10 @@ new game never inherits another game's commands, words or screens.
 | Field | Default | Meaning |
 |---|---|---|
 | `combat`, `spells`, `hotbar`, `minimap`, `chat`, `party` | `true` | `false` removes that part: attack and skill buttons, the Skills window, quick slots, minimap, chat, the Social window |
-| `skin` | `classic` | Look of the panels: `classic`, `terminal`, `cozy`, or `tactical`. The character screen uses it too |
+| `skin` | `classic` | Look of the panels: `classic`, `terminal`, `cozy`, or `tactical`. `cozy` is light: cream cards with brown words, and HUD buttons that have an `icon` show it large on a card. The character screen uses it too |
 | `camera`, `cameraYawDeg`, `cameraLock` | `flat`, `0`, `false` | Starting camera; locked, the player cannot tilt or turn it by any control |
+| `cameraPerspective` | `100` | How much the tilted views shrink with distance, in percent: 100 is a wide lens, 0 keeps parallel lines parallel like an isometric picture. Use a low value with standees ([tilesets](../wiki/content/tilesets.md)) |
+| `backdropHex` | empty | `#RRGGBB` shown beyond the edge of outdoor maps in the tilted views (a meadow green, a sea blue); empty shows sky and empty space |
 | `zoom` | `auto` | Starting zoom: `auto`, `fit`, `half`, `0.75x`, `1x`, `1.5x`, `2x`, `2.5x`, `3x` |
 | `fightOn`, `fightRangeTiles` | `wilds`, `8` | Where combat controls show: `wilds` (maps that are not a safe zone), `near_enemies` (also within the range of a monster), `everywhere`, `never`. It only shows or hides controls; the map's `moral` still sets the rules |
 | `chatOn`, `tapToWalkOn` | `everywhere`, `town` | `everywhere`, `town`, `wilds` or `never` |

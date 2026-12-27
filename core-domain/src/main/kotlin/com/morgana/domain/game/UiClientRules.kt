@@ -164,6 +164,8 @@ internal fun validateUiProfile(ui: UiProfile, hud: HudDefinition?, error: (Strin
     if (!ui.cameraYawDeg.isFinite() || ui.cameraYawDeg < -180.0 || ui.cameraYawDeg > 180.0) {
         error("/ui/cameraYawDeg", "must be between -180 and 180 degrees (got ${ui.cameraYawDeg})")
     }
+    if (ui.cameraPerspective !in 0..100) error("/ui/cameraPerspective", "must be 0 (none) to 100 percent (got ${ui.cameraPerspective})")
+    if (ui.backdropHex.isNotEmpty() && !UI_COLOUR.matches(ui.backdropHex)) error("/ui/backdropHex", "'${ui.backdropHex}' must be a colour like #7fc257")
     oneOf("/ui/cameraYawFollow", ui.cameraYawFollow, UiCameraYawFollow.ALL)
     if (!ui.cameraYawFollowSpeed.isFinite() || ui.cameraYawFollowSpeed !in 0.2f..10.0f) {
         error("/ui/cameraYawFollowSpeed", "must be between 0.2 and 10.0 (got ${ui.cameraYawFollowSpeed})")

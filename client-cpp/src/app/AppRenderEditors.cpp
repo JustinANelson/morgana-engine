@@ -229,4 +229,5 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
             running = false;
         }
         SDL_RenderPresent(renderer);
+        render::ui::beginSurfaces();
 }

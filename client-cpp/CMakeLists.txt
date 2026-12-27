@@ -113,6 +113,7 @@ add_library(morgana_core STATIC
     src/state/WorldState.cpp
     src/state/WorldStateFxPackets.cpp
     src/state/WorldStateUpdate.cpp
+    src/ui/CardInk.cpp
     src/ui/CustomHud.cpp
     src/ui/NameLabels.cpp
     src/ui/GateWindowText.cpp
@@ -128,6 +129,7 @@ add_library(morgana_core STATIC
     src/world/MapSerialize.cpp
     src/world/ContentCatalog.cpp
     src/world/WorldObjectSprites.cpp
+    src/world/TileStandees.cpp
     src/world/GameClock.cpp
     src/render/VisibilityFog.cpp
 )
@@ -178,8 +180,10 @@ set(MORGANA_CLIENT_SOURCES
     src/render/MapRendererParallax.cpp
     src/render/MapRendererProjected.cpp
     src/render/MapRendererSwarm.cpp
+    src/render/MapRendererStandees.cpp
     src/render/WorldFxDraw.cpp
     src/render/UiSkin.cpp
+    src/render/UiSkinCozy.cpp
     src/app/AppCharSelect.cpp
     src/app/AppCombatSkills.cpp
     src/app/AppDebugMinimap.cpp

@@ -467,12 +467,15 @@ void testWorldObjectSprites() {
     // UI metadata: cozy skin, cameraYawDeg, and cameraLock.
     const auto cozyMeta = world::parseGameMetadata(nlohmann::json::parse(R"({
         "name": "Cozy Test",
-        "ui": {"skin": "cozy", "camera": "tilted", "cameraYawDeg": 30, "cameraLock": true}
+        "ui": {"skin": "cozy", "camera": "tilted", "cameraYawDeg": 30, "cameraLock": true, "cameraPerspective": 15, "backdropHex": "#7FC257"}
     })"));
     assert(cozyMeta.uiSkin == "cozy");
     assert(cozyMeta.defaultCameraTilt == 1);
     assert(std::abs(cozyMeta.defaultCameraYawRad - (30.0f * 0.017453292519943295f)) < 0.001f);
     assert(cozyMeta.cameraLock);
+    assert(std::abs(cozyMeta.cameraPerspective - 0.15f) < 0.001f && cozyMeta.backdropHex == "#7FC257");
+    const auto plainMeta = world::parseGameMetadata(nlohmann::json::parse(R"({"name": "Plain", "ui": {"camera": "steep"}})"));
+    assert(plainMeta.cameraPerspective == 1.0f && plainMeta.backdropHex.empty());
 
     // Toast deduplication: identical repeated notices refresh instead of stacking.
     state::WorldState ws;
@@ -741,4 +744,54 @@ void testAudioCuesAndEditorCommands() {
     auto ambCmd = editor::makeDefaultCommand("play_ambient");
     assert(ambCmd["pkt"] == "play_ambient");
     assert(editor::describeCommand(ambCmd).find("birdsong") != std::string::npos);
+}
+
+void testTileStandees() {
+    world::TileStandees none;
+    const world::TileRef tree{7, 4, 2};
+    assert(none.empty() && none.find(tree) == nullptr);
+
+    std::unordered_map<int, nlohmann::json> docs;
+    docs[7] = nlohmann::json::parse(R"({"id": 7, "tiles": [
+        {"x": 4, "y": 2, "width": 3, "height": 5, "standeeBasePx": 12},
+        {"x": 0, "y": 0, "standeeBasePx": 0},
+        {"x": 1, "y": 0, "blocks": true},
+        {"standeeBasePx": 3, "x": 9}
+    ]})");
+    docs[8] = nlohmann::json::parse(R"({"id": 8})");
+    world::TileStandees s;
+    s.load(docs);
+    const auto* t = s.find(tree);
+    assert(t && t->widthTiles == 3 && t->heightTiles == 5 && t->basePx == 12);
+    assert(s.find(world::TileRef{7, 5, 2}) == nullptr); // only the picture's top-left tile stands for it
+    assert(s.find(world::TileRef{7, 1, 0}) == nullptr && s.find(world::TileRef{8, 4, 2}) == nullptr);
+    assert(s.find(world::TileRef{7, 0, 0})->basePx == 0);
+    assert(s.find(world::TileRef{7, 9, 0})->basePx == 3); // the server leaves out fields at their default (y 0, 1 x 1)
+    assert(s.version() == 1);
+
+    // The standing-tile rules never see a standee: its blocked cell is not a footprint and not wall.
+    world::MapDefinition m;
+    m.width = 3; m.height = 1; m.tileSize = 32;
+    m.cells.resize(3);
+    for (auto& c : m.cells) c.layers[static_cast<int>(world::MapLayer::GROUND)] = world::TileRef{1, 0, 0};
+    m.cells[0].layers[static_cast<int>(world::MapLayer::MASK_2)] = tree;
+    m.cells[0].blocked = true;
+    m.cells[2].layers[static_cast<int>(world::MapLayer::MASK_1)] = world::TileRef{1, 3, 3};
+    m.cells[2].blocked = true;
+    const auto rest = s.withoutStandees(m);
+    const auto sp = render::StandingProps::compute(rest);
+    assert(!rest.cells[0].blocked && sp.flagsAt(0, 0) == 0);
+    assert(rest.cells[0].layers[static_cast<int>(world::MapLayer::GROUND)].has_value());
+    assert(sp.flagsAt(2, 0) & render::StandingProps::kMaskStands);
+}
+
+void testCozyInk() {
+    namespace card = render::ui;
+    card::beginSurfaces();
+    card::noteSurface(0, 0, 100, 100, true);
+    card::noteSurface(10, 10, 20, 20, false); // a coloured button on the card: the newest surface counts
+    assert(card::onLightSurface(50, 50) && !card::onLightSurface(15, 15) && !card::onLightSurface(200, 5));
+    std::uint8_t r = 240, g = 244, b = 255;
+    card::inkFor(r, g, b);
+    assert(r < 100 && r > b); // white words become brown ink
 }

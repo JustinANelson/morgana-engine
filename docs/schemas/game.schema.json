@@ -1109,6 +1109,12 @@
                 "cameraYawDeg": {
                     "type": "number"
                 },
+                "cameraPerspective": {
+                    "type": "integer"
+                },
+                "backdropHex": {
+                    "type": "string"
+                },
                 "cameraLock": {
                     "type": "boolean"
                 },

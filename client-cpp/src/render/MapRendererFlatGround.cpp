@@ -311,7 +311,8 @@ void MapRenderer::renderFlatGround(const FlatRenderCtx& ctx) {
                 for (size_t li = 0; li < look.layers.size(); ++li) {
                     SDL_FRect src{};
                     SDL_Texture* tex = tileSource(look.layers[li], ts, nowMs, src);
-                    if (!tex) continue;
+                    // A standee is drawn upright among the characters instead (prepareStandees).
+                    if (!tex) { drawn = drawn || (standees_ && standees_->find(look.layers[li])); continue; }
                     if (wt > 1 || ht > 1) {
                         src.w *= static_cast<float>(wt);
                         src.h *= static_cast<float>(ht);

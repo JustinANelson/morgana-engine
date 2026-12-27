@@ -201,6 +201,7 @@ void AppContext::saveEditedContentToServer() {
         rawGameDefinition["disabledModules"] = contentEditor.draft().value("disabled", nlohmann::json::array());
     } else if (contentEditor.draftId() > 0) {
         contentCatalog.rawByFolder[meta.folderKey][contentEditor.draftId()] = contentEditor.draft();
+        tileStandees.load(contentCatalog.rawByFolder["tilesets"]);
     }
     contentEditor.markSaved();
     clientLog.info(std::string("Sent ") + pkt.value("pkt", "") + " for id " + std::to_string(contentEditor.draftId()));
@@ -220,6 +221,7 @@ void AppContext::saveEditedContentLocal() {
         objectSprites.load(rawGameDefinition);
         } else if (contentEditor.draftId() > 0) {
             contentCatalog.rawByFolder[meta.folderKey][contentEditor.draftId()] = contentEditor.draft();
+            tileStandees.load(contentCatalog.rawByFolder["tilesets"]);
         }
         contentEditor.markSaved();
         clientLog.info("Saved local content to " + outPath);

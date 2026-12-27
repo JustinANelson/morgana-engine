@@ -75,6 +75,21 @@ class TerrainMoveCostTest {
     }
 
     @Test
+    fun `standeeBasePx is left out of toString while null and validated to 0 to 1024`() {
+        assertFalse(TileProperties(x = 0, y = 0).toString().contains("standeeBasePx"))
+        val tree = TileProperties(x = 0, y = 0, width = 3, height = 5, standeeBasePx = 0)
+        assertTrue(tree.toString().contains("standeeBasePx=0"))
+        fun report(vararg tiles: TileProperties) = ContentValidator.validate(
+            ContentCatalog(tilesets = mapOf(1 to TilesetDefinition(id = 1, name = "Trees", tiles = tiles.toList()))), MorganaClassic.definition
+        )
+        val ok = report(tree, tree.copy(x = 3, standeeBasePx = 1024))
+        assertTrue(ok.errors.isEmpty())
+        assertTrue(ok.warnings.none { it.code == "empty_entry" })
+        val bad = report(tree.copy(standeeBasePx = -1), tree.copy(standeeBasePx = 1025))
+        assertEquals(listOf("/tiles/0/standeeBasePx", "/tiles/1/standeeBasePx"), bad.errors.filter { it.code == "out_of_range" }.map { it.pointer })
+    }
+
+    @Test
     fun `TilesetCatalog moveCost applies tag overrides`() {
         val catalog = TilesetCatalog(
             listOf(

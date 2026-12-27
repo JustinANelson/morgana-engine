@@ -81,13 +81,24 @@ data class TileProperties(
     /** Free labels for scripts and tools (`door`, `tree`, `farmable`, ...). */
     val tags: List<String> = emptyList(),
     /** Optional pathfinding movement cost (`1..16`; `null` leaves it unset / default `1`). */
-    val moveCost: Int? = null
+    val moveCost: Int? = null,
+    /**
+     * Makes the whole rectangle one upright picture that faces the camera (a tree, a house, a crop). A map or a world
+     * object places only its top-left tile; the picture then stands on the centre of that cell, its ground point this
+     * many pixels above the rectangle's bottom edge (`0..1024`). `null` = ordinary tiles.
+     */
+    val standeeBasePx: Int? = null
 ) {
-    /** Leaves [moveCost] out while it is null so content fingerprints from before it existed do not change. */
+    /** Leaves [moveCost] and [standeeBasePx] out while they are null so older content fingerprints do not change. */
     override fun toString(): String =
         "TileProperties(x=$x, y=$y, width=$width, height=$height, blocks=$blocks, material=$material, flat=$flat, " +
             "animationFrames=$animationFrames, animationSpeedMs=$animationSpeedMs, animationFrameStep=$animationFrameStep, tags=$tags" +
-            (if (moveCost == null) "" else ", moveCost=$moveCost") + ")"
+            (if (moveCost == null) "" else ", moveCost=$moveCost") + (if (standeeBasePx == null) "" else ", standeeBasePx=$standeeBasePx") + ")"
+
+    companion object {
+        /** Largest [standeeBasePx]. */
+        const val MAX_STANDEE_BASE_PX = 1024
+    }
 }
 
 /** The merged properties of one tile. */

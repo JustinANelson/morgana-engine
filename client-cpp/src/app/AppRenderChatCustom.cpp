@@ -214,6 +214,8 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                         } else {
                             const auto& b = game.hud.buttons[static_cast<std::size_t>(w.index)];
                             if (!ui::parseColor(b.color, cr, cg, cb, ca)) { cr = 46; cg = 58; cb = 92; }
+                            const bool iconCard = b.icon > 0 && render::ui::skinMode() == render::ui::SkinMode::Cozy;
+                            if (iconCard && b.color.empty()) cr = cg = cb = 40;
                             // A button that casts a spell counts its cooldown down, like the skill buttons.
                             int coolSec = 0;
                             if (b.action.rfind("spell:", 0) == 0) {
@@ -222,7 +224,7 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                             }
                             const float dim = w.enabled && coolSec == 0 ? 1.0f : 0.45f;
                             const SDL_FRect br{w.x, w.y, w.w, w.h};
-                            if (b.shape == "round") {
+                            if (b.shape == "round" && !iconCard) {
                                 // A disc like the page's touch buttons; one that has just become usable glows.
                                 const float rad = std::min(br.w, br.h) * 0.5f;
                                 const float cxB = br.x + br.w * 0.5f, cyB = br.y + br.h * 0.5f;
@@ -256,17 +258,18 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                             float labelY = br.y + (br.h - 12.0f) * 0.5f;
                             if (b.icon > 0) {
                                 if (SDL_Texture* ico = assets->getIcon(b.icon)) {
-                                    const float isz = std::min(24.0f, br.h - 18.0f);
+                                    const float isz = iconCard ? std::min(br.w - 10.0f, br.h - 20.0f) : std::min(24.0f, br.h - 18.0f);
                                     if (isz >= 12.0f) {
-                                        const SDL_FRect icoR{br.x + (br.w - isz) * 0.5f, br.y + 3.0f, isz, isz};
+                                        const SDL_FRect icoR{br.x + (br.w - isz) * 0.5f, br.y + (iconCard ? 4.0f : 3.0f), isz, isz};
                                         SDL_RenderTexture(renderer, ico, nullptr, &icoR);
                                         labelY = icoR.y + isz + 1.0f;
                                     }
                                 }
                             }
                             const float lw = (gUiFont && gUiFont->isLoaded()) ? gUiFont->measureWidth(b.label) : static_cast<float>(b.label.size()) * 8.0f;
+                            const float labelScale = iconCard && lw > br.w - 6.0f ? std::max(0.7f, (br.w - 6.0f) / lw) : 1.0f;
                             SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(245 * dim), static_cast<Uint8>(248 * dim), static_cast<Uint8>(255 * dim), 255);
-                            drawScaledDebugText(renderer, br.x + std::max(2.0f, (br.w - lw) * 0.5f), labelY, 1.0f, b.label);
+                            drawScaledDebugText(renderer, br.x + std::max(2.0f, (br.w - lw * labelScale) * 0.5f), labelY, labelScale, b.label);
                             if (coolSec > 0) {
                                 const std::string left = std::to_string(coolSec);
                                 SDL_SetRenderDrawColor(renderer, 255, 226, 140, 255);

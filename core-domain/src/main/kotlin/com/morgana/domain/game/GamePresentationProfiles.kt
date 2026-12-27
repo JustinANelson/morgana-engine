@@ -38,6 +38,13 @@ data class UiProfile(
      */
     val cameraYawDeg: Double = 0.0,
     /**
+     * How strongly the tilted views shrink with distance, in percent (`0..100`): 100 is a wide lens, 0 has no perspective,
+     * so parallel lines stay parallel as in an isometric picture (best with standees drawn from a fixed angle).
+     */
+    val cameraPerspective: Int = 100,
+    /** Colour (`#RRGGBB`) shown beyond the edge of outdoor maps in the tilted views; empty shows the sky and empty space. */
+    val backdropHex: String = "",
+    /**
      * When true, locks the camera tilt and yaw to [camera] and [cameraYawDeg], disabling player camera drag/rotation
      * and the Settings camera-tilt toggle.
      */

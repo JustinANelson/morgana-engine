@@ -216,6 +216,7 @@ void AppContext::requestTradeWithTarget() {
 void AppContext::setCatalog(world::ContentCatalog catalog) {
     // The editors read contentCatalog as sent; only the copies the game shows are translated.
     contentCatalog = catalog;
+    tileStandees.load(contentCatalog.rawByFolder["tilesets"]);
     i18n::localizeCatalog(catalog);
     itemCatalog = std::move(catalog.items);
     shopCatalog = std::move(catalog.shops);

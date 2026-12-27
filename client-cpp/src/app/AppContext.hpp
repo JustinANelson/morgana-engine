@@ -19,6 +19,7 @@ struct AppContext : morgana::app::TwinStickHudState {
     world::GameMetadata game;
     nlohmann::json rawGameDefinition = nlohmann::json::object();
     world::WorldObjectSprites objectSprites;
+    world::TileStandees tileStandees;
     world::ServerTickEstimate serverTickEstimate;
     world::MapDefinition map;
     std::unordered_map<int, world::ItemSummary> itemCatalog;

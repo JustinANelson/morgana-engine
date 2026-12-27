@@ -15,6 +15,7 @@
 #include "render/VisibilityFog.hpp"
 #include "state/WorldState.hpp"
 #include "world/MapData.hpp"
+#include "world/TileStandees.hpp"
 #include "world/WorldObjectSprites.hpp"
 
 #include <SDL3/SDL.h>
@@ -96,6 +97,10 @@ struct RenderWorldExtras {
     int focusZLevel = 0;
     /** Camera tilt, 0 (flat, top-down) to 1 (strong): the ground is drawn as a plane leaning away, characters stay upright. */
     float tilt = 0.0f;
+    /** How strongly the tilted view shrinks with distance: 1 a wide lens, 0 none (parallel lines stay parallel, like an isometric picture). */
+    float perspective = 1.0f;
+    /** Colour behind an outdoor map's edge in the tilted view (`#RRGGBB`); null or empty shows the sky and empty space. */
+    const std::string* backdropHex = nullptr;
     /** Camera yaw in radians around the focus (0 = North at top). */
     float cameraYawRad = 0.0f;
     /** Phones: the tilted view's off-screen pictures are kept smaller (less far ground is drawn) to save fill rate. */
@@ -107,6 +112,8 @@ struct RenderWorldExtras {
     bool reducedMotion = false;
     /** How world objects look (kind sprites, crop stages); null draws every object as a placeholder box. */
     const world::WorldObjectSprites* objectSprites = nullptr;
+    /** Tileset pictures that stand up facing the camera (`standeeBasePx`); null for none. */
+    const world::TileStandees* standees = nullptr;
     /** The server's world tick now, for crop stages. */
     long long worldTick = 0;
     /** Optional callout label (e.g. "[G] REWRITE") shown over weakened corrupted entities; empty disables it. */
@@ -265,7 +272,28 @@ private:
     );
 
     /** The tile [tile] shows at [nowMs]: its texture and source rectangle; null when its tileset is missing. */
+    SDL_Texture* sheetSource(const world::TileRef& tile, float ts, std::uint64_t nowMs, SDL_FRect& src);
+    /** [sheetSource] for a tile that is drawn in its cell; null for a standee, which [drawStandee] draws whole. */
     SDL_Texture* tileSource(const world::TileRef& tile, float ts, std::uint64_t nowMs, SDL_FRect& src);
+
+    /** Standees (tileset pictures facing the camera, [world::TileStandees]) placed on maps and by world objects. */
+    struct StandeeCell { int x; int y; world::TileRef tile; };
+    struct StandeeDraw {
+        world::TileRef tile;
+        SDL_FRect src{};     // its size on the sheet (the position comes from the tile's animation)
+        SDL_FRect dst{};
+        float camY = 0.0f;   // back-to-front key, the same as the characters'
+        float alpha = 1.0f;
+        int tileX = 0, tileY = 0;
+    };
+    const std::vector<StandeeCell>& standeeCellsOf(const world::MapDefinition& map);
+    /** Where a standee on flat screen point ([flatX], [flatY]) is drawn, with the camera [proj] (null = flat). */
+    static SDL_FRect standeeRect(const TiltProjection* proj, const world::TileStandee& s, float flatX, float flatY, float ts, float scale);
+    /** Collects this frame's standees back to front, and steps the fade of those that hide your character. */
+    void prepareStandees(const FlatRenderCtx& ctx);
+    /** Draws the prepared standees up to [untilCamY]; [before] draws the other upright things up to a depth. */
+    void drawStandeesUntil(const FlatRenderCtx& ctx, float untilCamY, const std::function<void(float)>& before);
+    void drawStandee(SDL_Renderer* renderer, const StandeeDraw& d, float ts, std::uint64_t nowMs);
 
     /**
      * Tilted camera: the standing tiles of [map] (see [StandingProps]) in view, drawn as upright cards. The ones whose
@@ -383,6 +411,14 @@ private:
     std::optional<world::TileRef> standingWallTopTile_;
     std::optional<world::TileRef> standingWallFaceTile_;
     std::optional<world::TileRef> standingWallFaceBaseTile_;
+    const world::TileStandees* standees_ = nullptr; // this frame's
+    struct StandeeCells { int revision = -1; const void* cellsPtr = nullptr; int version = -1; std::vector<StandeeCell> cells; };
+    std::unordered_map<int, StandeeCells> standeeCells_; // by map id
+    std::vector<StandeeDraw> standeeDraws_;
+    std::size_t nextStandee_ = 0;
+    std::unordered_map<std::uint64_t, float> standeeFade_; // see-through ones by cell: alpha
+    std::uint64_t standeeFadeMs_ = 0;
+    int standingStandees_ = -1; // the standees version [standing_] was worked out with
     int standingMapId_ = -1;
     int standingRevision_ = -1;
     const void* standingCells_ = nullptr;

@@ -21,6 +21,7 @@ void MapRenderer::render(
 ) {
     const float tilt = std::clamp(extras.tilt, 0.0f, 1.0f);
     tileGlowHalo_ = !extras.lowQuality;
+    standees_ = extras.standees;
     lastTilted_ = false;
     lastProjection_ = MapProjection::ORTHOGONAL;
     if (screenWidth > 0 && screenHeight > 0 && (map.projection == "isometric" || map.projection == "hex")) {
@@ -38,7 +39,7 @@ void MapRenderer::render(
     const float W = static_cast<float>(screenWidth);
     const float H = static_cast<float>(screenHeight);
     TiltProjection proj;
-    proj.t = 0.85f * tilt;
+    proj.t = 0.85f * tilt * std::clamp(extras.perspective, 0.0f, 1.0f);
     proj.c = 1.0f - 0.30f * tilt;
     proj.screenH = H;
     proj.screenPivotX = W * 0.5f;
@@ -80,8 +81,10 @@ void MapRenderer::render(
 
     // Which tiles stand up; recomputed when the map, its revision or its cell storage changes.
     if (standingMapId_ != map.id || standingRevision_ != map.revision || standingCells_ != map.cells.data() ||
+        standingStandees_ != (standees_ ? standees_->version() : -1) ||
         standing_.width != map.width || standing_.height != map.height) {
-        standing_ = StandingProps::compute(map);
+        const bool hasStandees = standees_ && !standees_->empty();
+        standing_ = StandingProps::compute(hasStandees ? standees_->withoutStandees(map) : map);
         standingWallTopTile_.reset();
         standingWallFaceTile_.reset();
         standingWallFaceBaseTile_.reset();
@@ -202,6 +205,7 @@ void MapRenderer::render(
         standingMapId_ = map.id;
         standingRevision_ = map.revision;
         standingCells_ = map.cells.data();
+        standingStandees_ = standees_ ? standees_->version() : -1;
     }
     standingMap_ = &map;
 
@@ -245,6 +249,13 @@ void MapRenderer::render(
     if (skyBottom > 0.0f) {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         gradient(0.0f, skyBottom + 1.0f, fcol(atmo.skyTop, 1.0f), fcol(atmo.skyHorizon, 1.0f));
+    }
+    if (extras.backdropHex && !extras.backdropHex->empty() && !map.indoors && !map.island) {
+        Uint8 br = 0, bg = 0, bb = 0;
+        parseHexRgb(*extras.backdropHex, br, bg, bb);
+        const SDL_FColor fill = fcol(Rgb{static_cast<float>(br), static_cast<float>(bg), static_cast<float>(bb)}, 1.0f);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        gradient(std::max(0.0f, skyBottom), H, fill, fill);
     }
     if (map.island) {
         // Open sky below the horizon as well (the island floats), deepening downward, and islets drifting far off.

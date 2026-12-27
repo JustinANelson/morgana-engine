@@ -231,17 +231,23 @@ inline float measureUiText(const std::string& text) {
 
 inline void drawScaledDebugText(SDL_Renderer* renderer, float x, float y, float scale, const std::string& text) {
     if (text.empty()) return;
+    Uint8 r = 255, g = 255, b = 255, a = 255;
+    SDL_GetRenderDrawColor(renderer, &r, &g, &b, &a);
+    const bool onCard = render::ui::skinMode() == render::ui::SkinMode::Cozy && render::ui::onLightSurface(x + 2.0f, y + 5.0f * scale);
+    if (onCard) render::ui::inkFor(r, g, b);
     if (gUiFont && gUiFont->isLoaded()) {
-        Uint8 r = 255, g = 255, b = 255, a = 255;
-        SDL_GetRenderDrawColor(renderer, &r, &g, &b, &a);
-        gUiFont->drawText(renderer, x, y, text, r, g, b, a, scale, true);
+        gUiFont->drawText(renderer, x, y, text, r, g, b, a, scale, !onCard);
         return;
     }
     float prevScaleX = 1.0f, prevScaleY = 1.0f;
     SDL_GetRenderScale(renderer, &prevScaleX, &prevScaleY);
+    Uint8 pr = 255, pg = 255, pb = 255, pa = 255;
+    SDL_GetRenderDrawColor(renderer, &pr, &pg, &pb, &pa);
+    SDL_SetRenderDrawColor(renderer, r, g, b, a);
     SDL_SetRenderScale(renderer, prevScaleX * scale, prevScaleY * scale);
     SDL_RenderDebugText(renderer, x / scale, y / scale, text.c_str());
     SDL_SetRenderScale(renderer, prevScaleX, prevScaleY);
+    SDL_SetRenderDrawColor(renderer, pr, pg, pb, pa);
 }
 
 inline void drawPanel(SDL_Renderer* renderer, const SDL_FRect& r, Uint8 bgR, Uint8 bgG, Uint8 bgB, Uint8 bgA) {
@@ -251,7 +257,8 @@ inline void drawPanel(SDL_Renderer* renderer, const SDL_FRect& r, Uint8 bgR, Uin
 inline void drawWindowPanel(SDL_Renderer* renderer, const SDL_FRect& r, Uint8 bgA = 248) {
     drawPanel(renderer, r, 12, 16, 26, bgA);
     const auto sm = render::ui::skinMode();
-    if (r.w >= 24.0f && sm != render::ui::SkinMode::Terminal && sm != render::ui::SkinMode::Tactical) {
+    if (r.w >= 24.0f && sm != render::ui::SkinMode::Terminal && sm != render::ui::SkinMode::Tactical &&
+        sm != render::ui::SkinMode::Cozy) {
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer, 92, 214, 236, 220);
         SDL_RenderLine(renderer, r.x + 6.0f, r.y + 1.0f, r.x + r.w - 6.0f, r.y + 1.0f);
@@ -287,6 +294,15 @@ inline void drawModalHeader(SDL_Renderer* renderer, const SDL_FRect& winR, const
         SDL_SetRenderDrawColor(renderer, 255, 224, 224, 255);
         const float cw = measureUiText(tr("Close"));
         drawScaledDebugText(renderer, closeR.x + (closeR.w - cw) * 0.5f, closeR.y + (closeR.h - 10.0f) * 0.5f, 1.0f, tr("Close"));
+    } else if (sm == render::ui::SkinMode::Cozy) {
+        const SDL_FRect hdr{winR.x + 4.0f, winR.y + 4.0f, std::max(0.0f, winR.w - 8.0f), 32.0f};
+        render::ui::drawRoundedRect(renderer, hdr, 10.0f, SDL_FColor{1.0f, 0.90f, 0.62f, 1.0f}, SDL_FColor{0.99f, 0.82f, 0.47f, 1.0f});
+        render::ui::noteSurface(hdr, true);
+        SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+        drawScaledDebugText(renderer, winR.x + 16.0f, winR.y + 13.0f, 1.1f, title);
+        drawPanel(renderer, closeR, 205, 74, 58, 255);
+        SDL_SetRenderDrawColor(renderer, 255, 250, 240, 255);
+        drawScaledDebugText(renderer, closeR.x + (closeR.w - measureUiText(tr("Close"))) * 0.5f, closeR.y + (closeR.h - 12.0f) * 0.5f, 1.0f, tr("Close"));
     } else {
         SDL_SetRenderDrawColor(renderer, 238, 244, 255, 255);
         drawScaledDebugText(renderer, winR.x + 14.0f, winR.y + 14.0f, 1.0f, title);

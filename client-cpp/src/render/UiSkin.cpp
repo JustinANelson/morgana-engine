@@ -238,56 +238,7 @@ void drawFantasyPanel(
     }
 
     if (g_skinMode == SkinMode::Cozy) {
-        // Warm chestnut-wood & honey-bevel storybook card (rich cozy warmth with crisp light-text contrast).
-        SDL_SetRenderDrawColor(renderer, 36, 20, 8, scaleAlpha(115, aScale));
-        SDL_FRect shadow{r.x + 2.0f, r.y + 4.0f, r.w, r.h};
-        SDL_RenderFillRect(renderer, &shadow);
-
-        const Uint8 fillR = g_highContrast ? 54 : static_cast<Uint8>(std::clamp(static_cast<int>(bgR) / 3 + 78, 72, 118));
-        const Uint8 fillG = g_highContrast ? 34 : static_cast<Uint8>(std::clamp(static_cast<int>(bgG) / 3 + 50, 48, 82));
-        const Uint8 fillB = g_highContrast ? 18 : static_cast<Uint8>(std::clamp(static_cast<int>(bgB) / 3 + 28, 28, 50));
-        SDL_SetRenderDrawColor(renderer, fillR, fillG, fillB, g_highContrast ? scaleAlpha(252, aScale) : scaleAlpha(bgA, 0.94f));
-        SDL_RenderFillRect(renderer, &r);
-
-        if (r.h >= 12.0f) {
-            const float sheenH = std::min(18.0f, r.h * 0.34f);
-            SDL_SetRenderDrawColor(renderer, 255, 242, 206, scaleAlpha(34, aScale));
-            SDL_FRect sheen{r.x + 2.0f, r.y + 2.0f, std::max(0.0f, r.w - 4.0f), sheenH};
-            SDL_RenderFillRect(renderer, &sheen);
-
-            const float shadeH = std::min(10.0f, r.h * 0.20f);
-            SDL_SetRenderDrawColor(renderer, 42, 22, 8, scaleAlpha(48, aScale));
-            SDL_FRect shade{r.x + 2.0f, r.y + r.h - shadeH - 2.0f, std::max(0.0f, r.w - 4.0f), shadeH};
-            SDL_RenderFillRect(renderer, &shade);
-        }
-
-        // Rich walnut outer border + warm cream-gold bevel inner border.
-        SDL_SetRenderDrawColor(renderer, 62, 36, 16, scaleAlpha(252, aScale));
-        SDL_RenderRect(renderer, &r);
-        if (r.w >= 6.0f && r.h >= 6.0f) {
-            const float ix0 = r.x + 1.0f;
-            const float iy0 = r.y + 1.0f;
-            const float ix1 = r.x + r.w - 2.0f;
-            const float iy1 = r.y + r.h - 2.0f;
-            SDL_SetRenderDrawColor(renderer, 246, 214, 148, scaleAlpha(242, aScale));
-            SDL_RenderLine(renderer, ix0, iy0, ix1, iy0);
-            SDL_RenderLine(renderer, ix0, iy0, ix0, iy1);
-            SDL_SetRenderDrawColor(renderer, 156, 108, 56, scaleAlpha(235, aScale));
-            SDL_RenderLine(renderer, ix0, iy1, ix1, iy1);
-            SDL_RenderLine(renderer, ix1, iy0, ix1, iy1);
-        }
-        if (ornate && r.w >= 36.0f && r.h >= 24.0f) {
-            const Uint8 pipA = scaleAlpha(238, aScale);
-            SDL_SetRenderDrawColor(renderer, 255, 234, 168, pipA);
-            for (const SDL_FRect pip : {
-                SDL_FRect{r.x + 3.0f, r.y + 3.0f, 3.0f, 3.0f},
-                SDL_FRect{r.x + r.w - 6.0f, r.y + 3.0f, 3.0f, 3.0f},
-                SDL_FRect{r.x + 3.0f, r.y + r.h - 6.0f, 3.0f, 3.0f},
-                SDL_FRect{r.x + r.w - 6.0f, r.y + r.h - 6.0f, 3.0f, 3.0f}
-            }) {
-                SDL_RenderFillRect(renderer, &pip);
-            }
-        }
+        drawCozyPanel(renderer, r, bgR, bgG, bgB, g_highContrast ? 255 : bgA, g_highContrast);
         return;
     }
 
@@ -365,8 +316,13 @@ void drawStyledBar(
     const float clampedTrail = std::clamp(trailRatio, 0.0f, 1.0f);
     const float aScale = std::clamp(static_cast<float>(a) / 255.0f, 0.0f, 1.0f);
 
-    // Recessed dark trough
-    SDL_SetRenderDrawColor(renderer, 14, 17, 25, scaleAlpha(240, aScale));
+    // Recessed dark trough (warm brown in the cozy skin; words on a bar stay light)
+    if (g_skinMode == SkinMode::Cozy) {
+        noteSurface(r, false);
+        SDL_SetRenderDrawColor(renderer, 124, 92, 66, scaleAlpha(235, aScale));
+    } else {
+        SDL_SetRenderDrawColor(renderer, 14, 17, 25, scaleAlpha(240, aScale));
+    }
     SDL_RenderFillRect(renderer, &r);
 
     // Top inner shadow inside trough
@@ -445,7 +401,7 @@ void drawStyledBar(
         SDL_SetRenderDrawColor(renderer, 52, 210, 238, scaleAlpha(220, aScale));
         SDL_RenderRect(renderer, &r);
     } else if (g_skinMode == SkinMode::Cozy) {
-        SDL_SetRenderDrawColor(renderer, 236, 188, 102, scaleAlpha(230, aScale));
+        SDL_SetRenderDrawColor(renderer, 255, 244, 220, scaleAlpha(235, aScale));
         SDL_RenderRect(renderer, &r);
     } else {
         SDL_SetRenderDrawColor(renderer, 118, 96, 60, scaleAlpha(210, aScale));
@@ -489,16 +445,13 @@ void drawPortraitFrame(SDL_Renderer* renderer, const SDL_FRect& r) {
     }
 
     if (g_skinMode == SkinMode::Cozy) {
-        // Glossy sky-blue & warm gold storybook portrait badge.
-        SDL_SetRenderDrawColor(renderer, 58, 36, 16, 250);
+        // A cream frame with a warm rim, like the cards.
+        SDL_SetRenderDrawColor(renderer, 206, 168, 120, 250);
         SDL_RenderRect(renderer, &r);
-        SDL_FRect inner1{r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f};
-        SDL_SetRenderDrawColor(renderer, 112, 206, 250, 245);
-        SDL_RenderRect(renderer, &inner1);
-        if (r.w >= 8.0f && r.h >= 8.0f) {
-            SDL_FRect inner2{r.x + 2.0f, r.y + 2.0f, r.w - 4.0f, r.h - 4.0f};
-            SDL_SetRenderDrawColor(renderer, 244, 202, 112, 235);
-            SDL_RenderRect(renderer, &inner2);
+        for (float k = 1.0f; k <= 2.0f && r.w > k * 2.0f && r.h > k * 2.0f; k += 1.0f) {
+            const SDL_FRect inner{r.x + k, r.y + k, r.w - k * 2.0f, r.h - k * 2.0f};
+            SDL_SetRenderDrawColor(renderer, 255, 250, 238, 250);
+            SDL_RenderRect(renderer, &inner);
         }
         return;
     }
@@ -637,6 +590,8 @@ void drawDisc(SDL_Renderer* renderer, float cx, float cy, float radius, Uint8 r,
         cb = static_cast<Uint8>(std::clamp(40.0f * 0.60f + static_cast<float>(b) * 0.40f, 0.0f, 255.0f));
         ca = static_cast<Uint8>(std::clamp(static_cast<float>(a) * 0.86f, 0.0f, 255.0f));
     }
+    const float rim = g_skinMode == SkinMode::Cozy ? 0.84f : 0.55f;
+    if (g_skinMode == SkinMode::Cozy) noteSurface(SDL_FRect{cx - radius, cy - radius, radius * 2.0f, radius * 2.0f}, false);
     SDL_Vertex verts[kDiscSegments + 2];
     int idx[kDiscSegments * 3];
     // Centre lighter, rim darker: a small radial gradient like the page's touch buttons.
@@ -645,7 +600,7 @@ void drawDisc(SDL_Renderer* renderer, float cx, float cy, float radius, Uint8 r,
     for (int i = 0; i <= kDiscSegments; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(kDiscSegments) * 6.2831853f;
         verts[i + 1] = SDL_Vertex{SDL_FPoint{cx + std::cos(t) * radius, cy + std::sin(t) * radius},
-                                  fcolor(static_cast<Uint8>(cr * 0.55f), static_cast<Uint8>(cg * 0.55f), static_cast<Uint8>(cb * 0.55f), ca), SDL_FPoint{0, 0}};
+                                  fcolor(static_cast<Uint8>(cr * rim), static_cast<Uint8>(cg * rim), static_cast<Uint8>(cb * rim), ca), SDL_FPoint{0, 0}};
     }
     for (int i = 0; i < kDiscSegments; ++i) {
         idx[i * 3] = 0;

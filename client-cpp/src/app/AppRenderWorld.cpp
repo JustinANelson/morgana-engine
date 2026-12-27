@@ -240,12 +240,15 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             isFitOverview = (zoomSetting == core::WorldZoom::FIT);
             extras.tilt = isFitOverview ? 0.0f : (cameraTilt == 0 ? 0.0f : cameraTiltCurrent);
             extras.cameraYawRad = isFitOverview ? 0.0f : (cameraTilt == 0 ? 0.0f : cameraYawRad);
+            extras.perspective = game.cameraPerspective;
+            extras.backdropHex = &game.backdropHex;
             extras.lowQuality = touchSeen;
             extras.nameRangeTiles = game.nameRangeTiles;
             extras.colorblindPalette = colorblindPalette;
             extras.highContrast = highContrast;
             extras.reducedMotion = reducedMotion;
             extras.objectSprites = &objectSprites;
+            extras.standees = &tileStandees;
             extras.worldTick = serverTickEstimate.at(nowMs);
             for (const auto& [mid, md] : mapCache.all()) {
                 if (md.moral == "SAFE_ZONE") safeZoneMapIds.insert(mid);

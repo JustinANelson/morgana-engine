@@ -251,6 +251,10 @@ void MapRenderer::drawTileGlow(SDL_Renderer* renderer, const world::TileRef& til
 }
 
 SDL_Texture* MapRenderer::tileSource(const world::TileRef& tile, float ts, std::uint64_t nowMs, SDL_FRect& src) {
+    return standees_ && standees_->find(tile) ? nullptr : sheetSource(tile, ts, nowMs, src);
+}
+
+SDL_Texture* MapRenderer::sheetSource(const world::TileRef& tile, float ts, std::uint64_t nowMs, SDL_FRect& src) {
     SDL_Texture* tex = assets_.getTileset(tile.tilesetId);
     if (!tex) return nullptr;
     int srcX = tile.srcTileX;

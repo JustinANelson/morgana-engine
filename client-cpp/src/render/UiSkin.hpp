@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/CardInk.hpp"
+
 #include <SDL3/SDL.h>
 
 namespace morgana::render::ui {
@@ -24,6 +26,15 @@ void drawFantasyPanel(
     Uint8 bgA,
     bool ornate = true
 );
+
+// The cozy skin's light cards (UiSkinCozy.cpp); ui/CardInk.hpp keeps words on them readable.
+
+/** Records a painted area as light (words on it become ink) or not. */
+inline void noteSurface(const SDL_FRect& r, bool light) { noteSurface(r.x, r.y, r.w, r.h, light); }
+/** A filled rectangle with round corners, shaded from [top] to [bottom]. */
+void drawRoundedRect(SDL_Renderer* renderer, const SDL_FRect& r, float radius, const SDL_FColor& top, const SDL_FColor& bottom);
+/** The cozy panel: a cream card with a warm rim, or a bright button when the colour asked for is clearly a colour. [strong]: a dark rim (high contrast). */
+void drawCozyPanel(SDL_Renderer* renderer, const SDL_FRect& r, Uint8 bgR, Uint8 bgG, Uint8 bgB, Uint8 bgA, bool strong);
 
 /**
  * Draws a recessed vital/progress bar with optional trailing damage-drain fill,

@@ -19,6 +19,7 @@
 #include "state/ActionPrediction.hpp"
 #include "state/ClientWatchdog.hpp"
 #include "state/WorldState.hpp"
+#include "ui/CardInk.hpp"
 #include "ui/CustomHud.hpp"
 #include "ui/SettingsLayout.hpp"
 #include "ui/TipText.hpp"
@@ -28,6 +29,7 @@
 #include "ui/TouchControlsLayout.hpp"
 #include "ui/UiTelemetry.hpp"
 #include "world/MapData.hpp"
+#include "world/TileStandees.hpp"
 #include "world/WorldObjectSprites.hpp"
 
 #undef NDEBUG
@@ -81,6 +83,8 @@ void testHudLabelsPartyAndLoot();
 void testTouchControlsLayout();
 void testClientWatchdog();
 void testWorldObjectSprites();
+void testTileStandees();
+void testCozyInk();
 void testMultiGameNeutrality();
 void testMirroredAdminAndUtilityPackets();
 void testGamepadMapping();

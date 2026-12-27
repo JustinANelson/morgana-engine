@@ -1,4 +1,5 @@
 #include "render/MapRenderer.hpp"
+#include "render/UiSkin.hpp"
 #include "render/MapRendererHelpers.hpp"
 
 namespace morgana::render {
@@ -71,9 +72,11 @@ void MapRenderer::renderFlatEntityUi(
                 if (iconTex) {
                     const float bgSz = 18.0f * scale;
                     const float icSz = 20.0f * scale;
-                    SDL_SetRenderDrawColor(renderer, 12, 16, 24, 150);
-                    SDL_FRect bgR{gx - bgSz * 0.5f, gy - bgSz * 0.5f, bgSz, bgSz};
-                    SDL_RenderFillRect(renderer, &bgR);
+                    if (ui::skinMode() != ui::SkinMode::Cozy) { // the cozy look has no dark plate behind a dropped item
+                        SDL_SetRenderDrawColor(renderer, 12, 16, 24, 150);
+                        SDL_FRect bgR{gx - bgSz * 0.5f, gy - bgSz * 0.5f, bgSz, bgSz};
+                        SDL_RenderFillRect(renderer, &bgR);
+                    }
                     SDL_FRect icR{gx - icSz * 0.5f, gy - icSz * 0.5f, icSz, icSz};
                     SDL_RenderTexture(renderer, iconTex, nullptr, &icR);
                 } else {

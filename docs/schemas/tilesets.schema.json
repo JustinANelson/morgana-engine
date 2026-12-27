@@ -127,6 +127,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "standeeBasePx": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [

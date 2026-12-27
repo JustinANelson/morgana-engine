@@ -158,6 +158,17 @@ void MapRenderer::renderProjected(
         if (!opt.has_value()) return;
         SDL_FRect src{};
         SDL_Texture* tex = tileSource(*opt, ts, nowMs, src);
+        if (const auto* s = tex || !standees_ ? nullptr : standees_->find(*opt)) {
+            const ProjectedPt mid = tileToProjected(static_cast<float>(tx) + 0.5f, static_cast<float>(ty) + 0.5f, ts, mode);
+            StandeeDraw d;
+            d.tile = *opt;
+            d.src = SDL_FRect{0.0f, 0.0f, static_cast<float>(s->widthTiles) * ts, static_cast<float>(s->heightTiles) * ts};
+            d.dst = standeeRect(nullptr, *s, (mid.x - camX) * scale, (mid.y - camY) * scale - elevationLiftPx(cell->elevation, ts, scale), ts, scale);
+            d.tileX = tx;
+            d.tileY = ty;
+            drawStandee(renderer, d, ts, nowMs);
+            return;
+        }
         if (!tex) return;
         float tw = 0.0f, th = 0.0f;
         SDL_GetTextureSize(tex, &tw, &th);

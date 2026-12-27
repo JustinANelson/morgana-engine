@@ -115,6 +115,8 @@ GameMetadata parseGameMetadata(const nlohmann::json& gameDefinition) {
         out.defaultCameraTilt = cam == "tilted" ? 1 : (cam == "steep" ? 2 : 0);
         const float yawDeg = std::clamp(j["ui"].value("cameraYawDeg", 0.0f), -180.0f, 180.0f);
         out.defaultCameraYawRad = yawDeg * 0.017453292519943295f;
+        out.cameraPerspective = static_cast<float>(std::clamp(j["ui"].value("cameraPerspective", 100), 0, 100)) / 100.0f;
+        out.backdropHex = j["ui"].value("backdropHex", std::string());
         out.cameraLock = j["ui"].value("cameraLock", false);
         out.mapTransition = j["ui"].value("mapTransition", std::string("none"));
         out.nameRangeTiles = std::clamp(j["ui"].value("nameRangeTiles", 0), 0, 64);

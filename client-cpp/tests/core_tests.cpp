@@ -277,6 +277,8 @@ int main() {
     testClientWatchdog();
     testMapSavePreservesAttributesAndMetadata();
     testWorldObjectSprites();
+    testTileStandees();
+    testCozyInk();
     testMultiGameNeutrality();
     testMirroredAdminAndUtilityPackets();
     testGamepadMapping();

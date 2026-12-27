@@ -168,6 +168,17 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
             return camXA > camXB;
         });
     }
+    // Everything upright up to a depth: standing tiles, grass and, between them, standees.
+    const std::function<void(float)> cardsUntil = [&](float untilCamY) {
+        if (!withCards) return;
+        drawStandingCards(renderer, map, *proj, cards, nextCard, untilCamY, camX, camY, scale, nowMs, extras);
+        if (minZ == 0) flushTiltedGrassUntil(untilCamY);
+    };
+    if (minZ == 0) prepareStandees(ctx);
+    auto uprightUntil = [&](float untilCamY) {
+        if (minZ == 0) drawStandeesUntil(ctx, untilCamY, cardsUntil);
+        else cardsUntil(untilCamY);
+    };
     for (const SortedEnt& se : sorted) {
         const RenderEntity* e = se.e;
         const float entFootW = static_cast<float>(std::max(1, e->footprintWidth));
@@ -177,11 +188,11 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
         SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
         if (withCards) {
             const float entCamY = proj->cameraYAt((centerTileX * ts - camX) * scale, (bottomTileY * ts - camY) * scale);
-            drawStandingCards(renderer, map, *proj, cards, nextCard, entCamY, camX, camY, scale, nowMs, extras);
-            if (minZ == 0) flushTiltedGrassUntil(entCamY);
+            uprightUntil(entCamY);
         } else if (minZ == 0) {
             SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
             flushFlatGrassUntil(static_cast<int>(std::floor(bottomTileY)));
+            uprightUntil((bottomTileY * ts - camY) * scale);
         }
         float footX = centerTileX * ts - camX;
         float footY = bottomTileY * ts - camY;
@@ -686,12 +697,8 @@ void MapRenderer::renderFlatEntities(const FlatRenderCtx& ctx, int minZ, int max
         }
     }
     SDL_SetRenderScale(renderer, baseScaleX, baseScaleY);
-    if (withCards) {
-        drawStandingCards(renderer, map, *proj, cards, nextCard, std::numeric_limits<float>::max(), camX, camY, scale, nowMs, extras);
-        if (minZ == 0) flushTiltedGrassUntil(std::numeric_limits<float>::max());
-    } else if (minZ == 0) {
-        flushFlatGrassUntil(y1 + 1);
-    }
+    if (!withCards && minZ == 0) flushFlatGrassUntil(y1 + 1);
+    uprightUntil(std::numeric_limits<float>::max());
     renderFlatEntityUi(ctx, names, overlays, baseScaleX, baseScaleY);
 }
 
