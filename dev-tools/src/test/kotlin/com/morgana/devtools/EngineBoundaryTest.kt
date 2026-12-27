@@ -18,7 +18,7 @@ class EngineBoundaryTest {
     private val repoRoot: Path = Paths.get("..").toAbsolutePath().normalize()
 
     private val engineModules = listOf(
-        "core-domain", "shared-protocol", "server-persistence", "server-app", "map-builder",
+        "core-domain", "shared-protocol", "server-persistence", "server-app",
         "script-luak", "plugin-example"
     )
 

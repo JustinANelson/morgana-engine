@@ -57,7 +57,7 @@ node tools/game-dev/cli.mjs patch-manifest build/export/white-river --out build/
 node tools/game-dev/cli.mjs export games/white-river --out build/export/white-river --target native --zip [--allow-partial]
 ```
 
-> Procedural pixel art, music, SFX, illustration, atlas packing, sheet import, PNG optimization, Aseprite sync, art/audio QA, and pixel-studio tools have moved to the standalone **AssetForge** toolkit.
+> Procedural pixel art, music, SFX, illustration, atlas packing, sheet import, PNG optimization, Aseprite sync, and art/audio QA tools have moved to the standalone **AssetForge** toolkit.
 
 ## Automatic `PostToolUse` Validation
 

@@ -1,10 +1,26 @@
 package com.morgana.server.gui
 
 import com.morgana.persistence.TlsMode
+import com.morgana.server.MorganaServerRuntime
+import com.morgana.server.admin.AdminBackend
 import java.nio.file.Path
 
 /**
- * Static runtime metadata displayed by the optional server GUI.
+ * Lifecycle bridge for controlling the dedicated server from the Admin Workbench
+ * without closing the operator interface.
+ */
+interface ServerLifecycle {
+    fun isRunning(): Boolean
+    fun currentInfo(): ServerGuiInfo
+    fun currentBackend(): AdminBackend?
+    fun saveWorld(): Boolean
+    fun startServer(): ServerGuiInfo
+    fun stopServer()
+    fun exitApplication()
+}
+
+/**
+ * Static runtime metadata displayed by the Admin Workbench and server lifecycle bridge.
  */
 data class ServerGuiInfo(
     val gameName: String,
@@ -16,6 +32,21 @@ data class ServerGuiInfo(
     val dataDir: Path,
     val devLogin: Boolean
 )
+
+/** Builds a [ServerGuiInfo] snapshot from a running [MorganaServerRuntime]. */
+fun serverGuiInfoFromRuntime(runtime: MorganaServerRuntime, adminPortOverride: Int? = null): ServerGuiInfo {
+    val coordinator = runtime.coordinator
+    return ServerGuiInfo(
+        gameName = coordinator.simulation.game.definition.name,
+        tcpPort = runtime.port,
+        webSocketPort = runtime.webSocketPort,
+        adminPort = adminPortOverride ?: runtime.adminPort,
+        tlsMode = runtime.tlsMode,
+        gameDir = coordinator.dataStore.gameDir,
+        dataDir = coordinator.dataStore.rootDir,
+        devLogin = coordinator.devTickets != null
+    )
+}
 
 /** Formats [seconds] as `Xd Xh Xm Xs` (omitting leading zero units). */
 fun formatUptime(seconds: Long): String {

@@ -27,7 +27,6 @@ include(
     ":server-persistence",
     ":server-app",
     ":game-tests",
-    ":map-builder",
     ":script-luak",
     ":plugin-example",
     ":dev-tools",

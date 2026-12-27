@@ -18,7 +18,7 @@ A map is still the unit of content, simulation and hot reload. The option adds *
 ```json
 "worldLayout": { "enabled": true, "neighborMarginTiles": 40, "seamViewTiles": 28 }
 ```
-and each map that takes part names where its top left tile sits (`MapDefinition.worldX` / `worldY`; the map-builder recipe takes the same two fields). Maps without a position, instanced maps, and every game without `worldLayout` behave exactly as before (the per-map `neighbors` links and warps). `softSeams` should stay on: it is what carries the sprites and the camera across.
+and each map that takes part names where its top left tile sits (`MapDefinition.worldX` / `worldY`). Maps without a position, instanced maps, and every game without `worldLayout` behave exactly as before (the per-map `neighbors` links and warps). `softSeams` should stay on: it is what carries the sprites and the camera across.
 
 ## What it does
 * **Walking across.** Stepping off a placed map looks up the map at that world tile (`WorldLayout.crossing`). The player arrives on it with the same sub-tile pixel position (grid steps land on the tile), in one tick, with no warp and no loss of facing. Maps of any size can meet at any offset, along any edge or at a corner; the world's edge, a blocked far tile or a monster on it stops the step.

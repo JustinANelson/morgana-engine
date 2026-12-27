@@ -36,7 +36,7 @@ flowchart TD
     Protocol --> Domain
 ```
 
-`:dev-tools` depends on no other project module. `:script-luak` implements the `:core-domain` scripting port using the vendored Luak runtime. The C++ client has no Gradle dependency: it speaks the `:shared-protocol` JSON wire format over the server's WebSocket port and mirrors the packets in `client-cpp/src/protocol`. The libGDX client modules (`:client-core`, `:client-desktop`, `:client-android`, `:client-web`, `:client-net-netty`) were retired on 2026-12-06. Procedural art and audio generation (`:artgen`, `:game-art`, `tools/pixel-studio/`, and the audio/image generators in `tools/game-dev/`) were removed on 2026-12-21 and live in the standalone **AssetForge** toolkit.
+`:dev-tools` depends on no other project module. `:script-luak` implements the `:core-domain` scripting port using the vendored Luak runtime. The C++ client has no Gradle dependency: it speaks the `:shared-protocol` JSON wire format over the server's WebSocket port and mirrors the packets in `client-cpp/src/protocol`. The libGDX client modules (`:client-core`, `:client-desktop`, `:client-android`, `:client-web`, `:client-net-netty`) were retired on 2026-12-06. Procedural art and audio generation (`:artgen`, `:game-art`, and the audio/image generators in `tools/game-dev/`) were removed on 2026-12-21 and live in the standalone **AssetForge** toolkit.
 
 ---
 

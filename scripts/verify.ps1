@@ -78,7 +78,6 @@ try {
                 "script-luak",
                 "server-persistence",
                 "server-app",
-                "map-builder",
                 "game-tests",
                 "dev-tools",
                 "plugin-example",

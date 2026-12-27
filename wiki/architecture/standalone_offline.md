@@ -11,7 +11,6 @@ code:
   - "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt"
   - "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt"
   - "server-persistence/src/main/kotlin/com/morgana/persistence/MorganaRepositories.kt"
-  - "docs/STANDALONE_OFFLINE_EVALUATION.md"
 symbols:
   - "LocalServerHost"
   - "resolveServerLaunchPlan"
@@ -24,7 +23,7 @@ stale_after: 2027-06-25T00:00:00-05:00
 
 # Standalone Offline and Single-Player Packaging Evaluation
 
-Full planning snapshot: `docs/STANDALONE_OFFLINE_EVALUATION.md` (recorded 2026-12-25, commit `cdc1b591`). No engine code changes were made as part of this evaluation.
+Recorded 2026-12-25 (commit `cdc1b591`). The standalone one-off evaluation memo was pruned from `docs/` on 2026-12-27; this wiki page preserves the summary. No engine code changes were made as part of this evaluation.
 
 ## Why Packaging the Server Is Required
 
@@ -68,4 +67,4 @@ Both recommended models keep dedicated server development intact:
 2. **Stage 2 (Android, if needed):** Option C (in-process ART coordinator inside the APK).
 3. **Stage 3 (iOS / offline Web / single binary):** Option D (KMP `:server-engine` behind `ITransport`, keeping data + Lua plugins per [ADR 0018](/decisions/0018_core_systems_plugins_templates_terminology.md)).
 
-See `docs/STANDALONE_OFFLINE_EVALUATION.md` for the full file-by-file JVM portability audit and caveats.
+See the notes above for the JVM portability summary and caveats.

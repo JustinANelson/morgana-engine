@@ -3,13 +3,15 @@ type: Playbook
 title: "AI-Assisted Mapping"
 description: "How a person or an LLM builds an organic, varied map: noise for the land, a picture and a text summary to read it, then placement of camps and landmarks on what the land made."
 tags: [playbook, maps, tooling, llm]
-code: ["map-builder/src/main/kotlin/com/morgana/mapbuilder/MapCompiler.kt", "map-builder/src/main/kotlin/com/morgana/mapbuilder/MapCompilerTerrain.kt", "map-builder/src/main/kotlin/com/morgana/mapbuilder/NoiseField.kt", "map-builder/src/main/kotlin/com/morgana/mapbuilder/MapRecipe.kt", "map-builder/src/main/kotlin/com/morgana/mapbuilder/MapAnalysis.kt"]
-symbols: ["NoiseOp", "TerraceOp", "PathOp", "MapAnalysis", "NoiseField"]
+code: []
+symbols: []
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-26T12:00:00Z }
 stale_after: 2027-05-25T00:00:00Z
 ---
 
 # AI-Assisted Mapping
+
+> **Note (2026-12-27):** The standalone `:map-builder` recipe compiler referenced below was removed to reduce tooling duplication. For AI-assisted mapping, use `node tools/game-dev/cli.mjs patch-map` (or MCP `patch_map_file` / live `patch_map`), `render-view`, Tiled `.tmj` round-trip, and the Browser Studio Atlas.
 
 Hand-placed shapes (`rect`, `ellipse`, `wall`) give boxes, and an LLM given only those writes boxes. The split that works:
 

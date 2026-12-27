@@ -3,7 +3,7 @@ type: Concept
 title: "Agent Control (admin API for LLMs and scripts)"
 description: "How an LLM or script makes accounts and characters, logs in without a password, and changes the live world through the admin API, the morgana-ctl CLI and its MCP server."
 tags: [security, admin, tooling, mcp]
-code: ["server-app/src/main/kotlin/com/morgana/server/admin/AdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt", "tools/morgana-ctl/tools.mjs", "tools/morgana-ctl/mcp.mjs", "tools/morgana-ctl/cli.mjs", "core-domain/src/main/kotlin/com/morgana/domain/map/MapSummary.kt"]
+code: ["server-app/src/main/kotlin/com/morgana/server/admin/AdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt", "tools/morgana-ctl/tools.mjs", "tools/morgana-ctl/mcp.mjs", "tools/morgana-ctl/cli.mjs", "core-domain/src/main/kotlin/com/morgana/domain/map/MapSummary.kt"]
 symbols: ["adminCreateAccount", "adminSetAccess", "adminCreateCharacter", "adminMintTicket", "adminWarp", "adminGive", "adminContentPut", "adminInspectPlayer", "adminInspectMap", "MapSummarizer", "MapSummary", "adminRecentErrors", "adminGameJsonGet", "adminGameJsonPut", "MAX_CONTENT_BODY", "--agent", "--admin-port", "provision_tester", "put_content", "inspect_player", "inspect_map", "recent_errors", "get_game_json", "put_game_json", "resolveConfig"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-25T18:00:00Z }
 stale_after: 2027-05-24T00:00:00Z

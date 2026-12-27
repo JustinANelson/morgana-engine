@@ -1,12 +1,9 @@
 # Build a co-op roguelike in the F1 editor
 
-> **Note (2026-12-06):** this walkthrough was written for the retired libGDX desktop client (Local Worlds, New Realm Wizard, embedded server). The native C++ client connects to a running server instead: start one with `gradlew :server-app:run --args="--game games/blank --web"` and connect with `client-cpp`'s `morgana_client --connect 127.0.0.1:7002`; the `F1` editors work the same way. The walkthrough will be rewritten (see `wiki/issues/libgdx_retirement_leftovers.md`).
-
 This guide takes you from an empty realm to a hub-and-dungeon roguelike (classes, loot, generated floors, bosses, difficulty
-tiers, revives) using only the in-game `F1` editors. No Kotlin, no Lua, no hand-edited JSON. The finished example is
-**Ashen Keep** (`games/roguelike`): pick it in the New Realm Wizard to look at and take apart everything described here.
+tiers, revives) using only the in-game `F1` editors (or the Browser Studio at `http://127.0.0.1:7003/studio/`). No Kotlin, no Lua, no hand-edited JSON.
 
-**What you need**: the Morgana SDK (or this repository) and Java 17 or newer. New to the editors? Do
+**What you need**: Java 17 or newer (for the authoritative server) and the native C++20 + SDL3 client (`client-cpp/build/morgana_client.exe`). New to the editors? Do
 [Make your first game in 15 minutes](GETTING_STARTED.md) first; this guide assumes you know how to paint a map and save an
 NPC.
 
@@ -14,12 +11,12 @@ How to read this guide: **bold** is a panel, button or field; *italic* is someth
 
 ## 0. Start the realm and open the editors
 
-1. **Start the desktop client**—from the **repository root** run `.\gradlew.bat :client-desktop:run` (macOS/Linux: `./gradlew :client-desktop:run`), or from an **extracted SDK zip** (built into `build/distributables/` via `.\gradlew.bat distributables`) run `bin\morgana-client.bat` (`bin/morgana-client` on macOS/Linux). Open **Local Worlds**, press **New Realm Wizard...**, name it, pick *Blank Game* (or *Ashen Keep* to start from the finished game) and create it.
-2. Select the realm and press **Play**. The first account made on this computer is the realm's **Owner**. Only the Owner may
+1. **Start a realm and connect**:
+   - **Local Worlds (desktop C++ client)**: launch `client-cpp\build\morgana_client.exe`, open **Local Worlds**, create a world from a preset (e.g. *Roguelike*), and press **Host & Play**.
+   - **Dedicated server**: run `.\gradlew.bat :server-app:run --args="--game games/blank --web --admin-port 7003"` (or `bin\morgana-server.bat --web` from the SDK zip), then connect with `client-cpp\build\morgana_client.exe --connect 127.0.0.1:7002`.
+2. The first account made on this computer is the realm's **Owner**. Only the Owner may
    change the game's rules (step 1); mappers may edit everything else.
-3. Press `F1`. Panels are in the **Editors** menu in three groups: **Map** (Tileset, Layers, Attributes, Maps, Map
-   properties, Dungeon), **Content** (Game rules, Classes, Items, NPCs, Spells, Shops, Resources, Recipes, Quests,
-   Animations, Events, Common events, Systems, Action skills, Weapon sets) and **Tools** (Admin tools, Art, Help, Settings). Floating panels can be docked.
+3. Press `F1` to open the in-game editors (Map, Content, Events, Art Studio, and Settings). You can also edit content and rules live in the Browser Studio (`http://127.0.0.1:7003/studio/`).
 
 Save buttons send the change to the running server, which checks it and writes it to the game's folder. A problem list under
 each form says exactly what is wrong; **Save** stays grey until it is fixed. Everything you save is a plain JSON file in

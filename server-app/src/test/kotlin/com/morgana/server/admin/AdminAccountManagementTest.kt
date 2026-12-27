@@ -10,6 +10,12 @@ import com.morgana.protocol.ServerPacket
 import com.morgana.server.ClientSession
 import com.morgana.server.MorganaWorldCoordinator
 import com.morgana.server.OwnerPolicy
+import com.morgana.server.adminCreateAccount
+import com.morgana.server.adminCreateCharacter
+import com.morgana.server.adminDeleteAccount
+import com.morgana.server.adminDeleteCharacter
+import com.morgana.server.adminPlayers
+import com.morgana.server.adminResetPassword
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull

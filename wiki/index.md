@@ -20,7 +20,6 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [Module: client-web](/architecture/client_web.md) - The browser client: client-core compiled to JavaScript by gdx-teavm, talking to the server over WebSocket.
 * [Module: core-domain](/architecture/core_domain.md) - The pure Kotlin rules engine: models, the 20 TPS simulation, and content validation.
 * [Module: dev-tools](/architecture/dev_tools.md) - Repository tooling that keeps the wiki healthy: lint, index generation, and change-impact lookup.
-* [Module: map-builder](/architecture/map_builder.md) - Tooling, not engine: compiles map recipes (JSON terrain, paths, walls, props, warps and enemy camps) into map documents using the tile index a tileset export wrote.
 * [Module Graph and Dependency Rules](/architecture/module_graph.md) - The Gradle module layout, who may depend on whom, and why the boundaries exist.
 * [Module: server-app](/architecture/server_app.md) - The dedicated authoritative server: Netty transport, coordinator, tick loop, owner policy, hot reload, and CLI tools.
 * [Module: server-persistence](/architecture/server_persistence.md) - JSON document collections, repositories, content loader, schema exporter, Tiled converter, and the game scaffolder.
@@ -202,4 +201,3 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [F1 Editors Cannot Author Everything a Game Needs](/issues/f1_editor_authoring_gaps.md) - Parts of a game that exist only as JSON today: game.json, classes, floor recipes and scaling, action skills and weapon sets, server.json modules. A full roguelike (or any game) still needs a text editor for these.
 * [ServerNoticeAndCooldownTest Fails Intermittently Under Load](/issues/flaky_cooldown_notice_test.md) - client-core's ServerNoticeAndCooldownTest ('the server's exact cooldown replaces the estimate') failed twice in a full gradlew check run alongside heavy tasks and passed on every rerun, so it looks timing-sensitive.
 * [Gameplay Numbers Still Hard-Coded in the Engine](/issues/hardcoded_gameplay_constants.md) - Constants in core-domain that a game designer might want to change but that still need a code change: the action-combat combo grace, social list limits and a few internal timings. Most of the first audit is fixed.
-* [Leftovers of the libGDX client retirement](/issues/libgdx_retirement_leftovers.md) - Launchers, release script, SDK packaging and some docs still point at the removed libGDX client modules.

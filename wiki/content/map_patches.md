@@ -3,7 +3,7 @@ type: Concept
 title: "Map Patches"
 description: "Small, reviewable map edits (roadmap M7): a MapPatch of steps previewed, applied and undone through the content validator and the playability lint, live or on files."
 tags: [content, maps, tooling, mcp, ai]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/map/MapPatch.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/admin/AdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt", "tools/morgana-ctl/tools.mjs"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/map/MapPatch.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/admin/AdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt", "tools/morgana-ctl/tools.mjs"]
 symbols: ["MapPatch", "MapPatchOp", "MapPatcher", "MapPatchResult", "adminMapPatch", "adminMapPatchUndo", "mapPatchCommand", "patch_map", "undo_map_patch"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-20T12:00:00-05:00 }
 stale_after: 2027-06-20T00:00:00-05:00

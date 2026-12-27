@@ -14,7 +14,6 @@ stale_after: 2027-05-06T00:00:00Z
 ```
 client-cpp (CMake, C++20 + SDL3) ==WebSocket/JSON==> server-app   (no Gradle dependency; speaks the shared-protocol wire format)
 shared-protocol --> core-domain
-map-builder --> core-domain, server-persistence  (tooling; no engine module depends on it)
 script-luak --> luak-core-jvm (vendored in third-party/)
 server-app --> server-persistence --> core-domain
 server-app --> shared-protocol, core-domain, script-luak
@@ -28,7 +27,6 @@ dev-tools  (standalone: snakeyaml only)
 | `shared-protocol` | core-domain (`api`), serialization json + cbor |
 | `server-persistence` | core-domain (`api`), serialization json |
 | `server-app` | core-domain, shared-protocol, server-persistence, Netty, coroutines, SLF4J, Logback (runtime) |
-| `map-builder` | core-domain + server-persistence; compiles map recipes into map files ([map-builder](/architecture/map_builder.md)) |
 | `game-tests` | Tests of the bundled games' content (test-only module; engine tests never depend on a game) |
 | `script-luak` | the only module that may depend on Luak (vendored, checksum-pinned); today only smoke tests, the script host and its `ScriptRuntime` port arrive in phase 2 |
 | `client-cpp` | Not a Gradle module: a CMake project (SDL3, Dear ImGui) that talks to the server over WebSocket with the JSON wire format ([client-cpp](/architecture/client_cpp.md)) |
@@ -42,4 +40,4 @@ dev-tools  (standalone: snakeyaml only)
 - Persistence is behind the `DocumentCollection` port ([persistence layout](/server/persistence_layout.md)).
 - Adding a module requires: an entry in `settings.gradle.kts`, a row here, and a module page in this section.
 
-The libGDX client modules (`client-core`, `client-desktop`, `client-android`, `client-web`, `client-net-netty`) were removed on 2026-12-06; the C++ client shares no code with the Kotlin modules, so protocol changes must be mirrored in `client-cpp/src/protocol` ([add a packet](/playbooks/add_packet.md)). Procedural art and audio generation (`:artgen`, `:game-art`, `tools/pixel-studio/`, and the audio/image generators in `tools/game-dev/`) were removed on 2026-12-21 and moved to the standalone **AssetForge** toolkit.
+The libGDX client modules (`client-core`, `client-desktop`, `client-android`, `client-web`, `client-net-netty`) were removed on 2026-12-06; the C++ client shares no code with the Kotlin modules, so protocol changes must be mirrored in `client-cpp/src/protocol` ([add a packet](/playbooks/add_packet.md)). Procedural art and audio generation (`:artgen`, `:game-art`, and the audio/image generators in `tools/game-dev/`) were removed on 2026-12-21 and moved to the standalone **AssetForge** toolkit. The standalone `:map-builder` module was removed on 2026-12-27 in favor of `F1`, Browser Studio Atlas, Tiled round-trip, and `patch-map`.

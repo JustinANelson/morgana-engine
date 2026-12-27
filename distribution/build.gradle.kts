@@ -1,8 +1,9 @@
-// Assembles the Morgana ORPG SDK: a self-contained folder (and zip) other developers unpack and run with only Java 17+.
+// Assembles the Morgana ORPG Server & CLI SDK: a self-contained folder (and zip) other developers unpack and run with only Java 17+.
+// Native desktop/mobile and WebAssembly clients are built separately from client-cpp/.
 //   .\gradlew.bat :distribution:sdk      -> distribution/build/sdk/morgana-sdk-<version>/
 //   .\gradlew.bat :distribution:sdkZip   -> distribution/build/distributions/morgana-sdk-<version>.zip
-// Layout: bin/ (launchers for Windows and macOS/Linux), lib/ (every jar), web/ (the browser client, served by morgana-server --web),
-// games/ (every game folder), docs/, licenses/, README.md.
+// Layout: bin/ (server and CLI launchers for Windows and macOS/Linux), lib/ (every jar),
+// games/ (reference starter games), docs/, licenses/, README.md.
 
 import org.apache.tools.ant.filters.FixCrLfFilter
 import org.apache.tools.ant.filters.ReplaceTokens

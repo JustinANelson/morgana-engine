@@ -1,14 +1,10 @@
 # Make your first game in 15 minutes
 
-> **Note (2026-12-06):** this walkthrough was written for the retired libGDX desktop client (Local Worlds, New Realm Wizard, embedded server). The native C++ client connects to a running server instead: start one with `gradlew :server-app:run --args="--game games/blank --web"` and connect with `client-cpp`'s `morgana_client --connect 127.0.0.1:7002`; the `F1` editors work the same way. The walkthrough will be rewritten (see `wiki/issues/libgdx_retirement_leftovers.md`).
-
 *Building a dungeon crawler? After this guide, read [Build a co-op roguelike in the F1 editor](BUILD_A_ROGUELIKE_IN_F1.md). Making a game with your own tile art? Read [Make a tile-based game](MAKE_A_TILE_GAME.md).*
 
 You will build a tiny online game without writing any code: a village, a gardener called Mara who asks for help, a few pests to chase out of her garden, and a charm as the reward. When you finish you will have a game you can play, edit and share with friends.
 
-**What you need**: the Morgana SDK (or this repository) and Java 17 or newer. That is all. Everything below happens inside the game client's own editors.
-
-**Stuck, or want to see the result first?** The finished game is in `games/tutorial-village`. In **New Realm Wizard...** pick *Tutorial Village* instead of *Blank Game* and you can look at, play and take apart exactly what this guide builds.
+**What you need**: Java 17 or newer (for the server) and the native C++20 + SDL3 client (`client-cpp/build/morgana_client.exe` on Windows, or built from `client-cpp/` with CMake/Ninja). You can author content either inside the client's `F1` editors or in the Browser Studio (`http://127.0.0.1:7003/studio/`).
 
 How to read this guide: **bold** is a button, panel or field you can see on the screen; *italic* is something you choose or type; `code` is a key or a command.
 
@@ -24,14 +20,10 @@ How to read this guide: **bold** is a button, panel or field you can see on the 
 
 ## Step 1: Create your realm and walk into it (2 min)
 
-1. **Start the desktop client** *(Java 17 is downloaded automatically on first run if not installed)*:
-   - **From this Git repository**: open a terminal in the **repository root** (the folder containing `morgana.bat` and `README.md`) and run `.\morgana.bat` (macOS and Linux: `./morgana.sh`).
-   - **From a standalone SDK zip**: unzip `morgana-sdk-<version>.zip` (if you built it yourself with `.\morgana.bat distributables`, the zip is in `build/distributables/`), open the extracted folder, and run `bin\morgana-client.bat` (macOS and Linux: `bin/morgana-client`).
-2. Open the **Local Worlds** tab.
-3. Press **New Realm Wizard...**.
-4. Type a name, *Greenhollow*, and pick *Blank Game* as the starting point. Press **Next**.
-5. Leave the features as they are for now (you can switch any of them off later) and press **Next**, then **Create Realm**.
-6. Select your new realm in the list and press **Play**. The client starts a server for it in the background and signs you in. Make an account when asked.
+Choose either the desktop client's **Local Worlds** tab or a standalone server:
+
+- **Local Worlds (desktop C++ client)**: launch `client-cpp\build\morgana_client.exe`, open **Local Worlds**, choose *Blank Game* (or another preset), create a world, and click **Host & Play**. The client launches the server for you (`--exit-on-stdin-eof`) and signs you in.
+- **Dedicated server + client**: start the server from the repository root with `.\gradlew.bat :server-app:run --args="--game games/blank --web --admin-port 7003"` (or `.\morgana.bat`), then connect with `client-cpp\build\morgana_client.exe --connect 127.0.0.1:7002`. To also use the Browser Studio, open `http://127.0.0.1:7003/studio/`.
 
 The first account made on your computer becomes the realm's **Owner**, which is what lets you edit the world while you are standing in it.
 

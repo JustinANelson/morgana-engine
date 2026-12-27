@@ -95,7 +95,7 @@ Four ways, all ending in the same `data/maps/map_<id>.json`. Use whichever suits
 ```
 Every sheet stays its own Tiled tileset; flipped and rotated tiles, animation and attributes travel both ways; tiles marked `blocks` become solid in a map drawn only in Tiled. The import validates before it saves and refuses a file that is older than the map on disk. See [Tiled conversion](../wiki/content/tiled_conversion.md).
 
-**From recipes.** `map-builder` compiles a short JSON recipe (terrain, paths, walls, props, warps, monster camps) into a map, using the tile names `tilegen` wrote. Good for many similar maps. See [map-builder](../wiki/architecture/map_builder.md).
+**From Tiled or patches.** Paint maps in the `F1` map editor, Browser Studio Atlas (`/studio/`), Tiled (`.tmj` round-trip via `:server-app:tiledImport` / `tiledExport`), or non-destructive spatial patches (`node tools/game-dev/cli.mjs patch-map`).
 
 **As text.** A map file keeps its tiles as a palette and one line of numbers per map row, so it is small, diffs well and can be written by hand or by any script:
 ```json

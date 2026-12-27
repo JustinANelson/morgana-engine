@@ -1,8 +1,6 @@
 # Distributing the Browser Client to itch.io
 
-> **Note (2026-12-06):** the TeaVM `:client-web` module was retired. The browser client is now the C++ client built with Emscripten: `client-cpp\scripts\build-itch.ps1` produces `client-cpp/dist/trevena-web-itch.zip` (pass `-GameDir` for another game) for `butler push`. The page itself is the same for every game: it offers the worlds listed in `client-cpp/web/servers.json` (`name`, `host` as host:port, `tls`; `local: true` entries only on a localhost page) plus "Other server...", says whether the chosen one answers, and the game you connect to sets the page title and the HUD skin (`ui.skin`). `-GameDir` only picks what "Play Offline" runs. A refused or lost sign-in returns to the form with the server's reason. The server-side sections (HTTPS/WSS, ports) below still apply.
-
-This guide originally covered building, testing, and publishing the `:client-web` TeaVM browser client to itch.io (`https://<your-user>.itch.io/morgana-realms-client`), and exposing a local Morgana server over HTTPS/WSS so browser players can connect.
+The browser client is the native C++20 + SDL3 client compiled to WebAssembly with Emscripten via `client-cpp\scripts\build-itch.ps1`. It offers the worlds listed in `client-cpp/web/servers.json` (`name`, `host` as `host:port`, `tls`; `local: true` entries only on a localhost page) plus "Other server...". The connected game sets the page title and HUD skin (`ui.skin`). Pass `-GameDir` to pick which game "Play Offline" preloads.
 
 ---
 
@@ -29,16 +27,12 @@ In the itch.io **Edit game** page for `morgana-realms-client`:
 
 ## 2. Build & Verify Locally
 
-1. Run the verification gate and package the release zip:
+1. Run the verification gate and package the Emscripten release zip:
    ```powershell
-   .\gradlew.bat check :client-web:dist
+   .\gradlew.bat check
+   .\client-cpp\scripts\build-itch.ps1 -GameDir games/blank
    ```
-   This builds the minified TeaVM webapp (`client-web/build/dist/js/release/webapp`) and packages it into:
-   ```text
-   client-web/build/dist/morgana-realms-client-html.zip
-   ```
-   - `index.html`, `app.js`, `assets/`, and `scripts/` sit at the root of the zip.
-   - `WEB-INF/` is excluded; `assets/.keep` is kept because the TeaVM asset preloader requests it.
+   This builds the WebAssembly client bundle and packages it under `client-cpp/dist/` (e.g. `client-cpp/dist/trevena-web-itch.zip` or the name printed by `build-itch.ps1`).
 2. *(Optional)* Test the zip locally before uploading: unzip it to a temporary folder and serve it from any local static HTTP server (opening `index.html` directly from `file://` will not work).
 
 ---
@@ -49,7 +43,7 @@ Commit and push your changes first so the `--userversion` tag matches a real com
 
 ```powershell
 $sha = git rev-parse --short HEAD
-butler push client-web/build/dist/morgana-realms-client-html.zip <your-user>/morgana-realms-client:html --userversion "0.1.0-$sha"
+butler push client-cpp/dist/<bundle>.zip <your-user>/morgana-realms-client:html --userversion "0.1.0-$sha"
 ```
 
 Check the upload/build status:

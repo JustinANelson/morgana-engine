@@ -8,9 +8,9 @@ import com.morgana.server.admin.AdminHttpServer
 import com.morgana.server.admin.AdminToken
 import com.morgana.server.admin.CoordinatorAdminBackend
 import com.morgana.server.gui.ServerGuiInfo
-import com.morgana.server.gui.ServerGuiWindow
 import com.morgana.server.gui.ServerLifecycle
 import com.morgana.server.gui.ServerLogBuffer
+import com.morgana.server.gui.serverGuiInfoFromRuntime
 import org.slf4j.LoggerFactory
 import java.net.BindException
 import java.nio.file.Path
@@ -127,8 +127,8 @@ internal fun parseServerArgs(
  *   --admin-port <n>       Turn the admin REST API on at this loopback port (token in <data dir>/admin-token.txt); see `tools/morgana-ctl`.
  *   --agent                For an LLM or script driving the server: --dev-login plus --admin-port 7003. Never on a public server.
  *   --dev-login            Accept one-time login tickets from the `dev-ticket` tool (automation; also MORGANA_DEV_LOGIN=1). Off by default.
- *   --gui                  Open a slim native Swing operator window (Console, live Status, Start/Stop/Restart, and Open Workbench).
- *                          Starts the local Admin Workbench on loopback port 7003 (or a free loopback port if busy) when unset.
+ *   --gui                  Start the local Admin Workbench on loopback port 7003 (or a free loopback port if busy) when unset.
+ *                          (Backward-compatible alias; the legacy native Swing window was removed.)
  *   --exit-on-stdin-eof    Gracefully save and stop when stdin closes (used when hosted by a parent desktop client).
  *
  * Plugin jars in `<data dir>/plugins/` are loaded at start (trusted code; see `PluginManager`).
@@ -178,9 +178,8 @@ fun main(args: Array<String>) {
         var activeRuntime: MorganaServerRuntime? = initialRuntime
         var activeBackend: AdminBackend? = CoordinatorAdminBackend(initialRuntime.coordinator)
         var supervisorAdminPort: Int? = null
-        var activeInfo: ServerGuiInfo = ServerGuiWindow.infoFromRuntime(initialRuntime)
+        var activeInfo: ServerGuiInfo = serverGuiInfoFromRuntime(initialRuntime)
         var adminServer: AdminHttpServer? = null
-        var guiWindow: ServerGuiWindow? = null
 
         val lifecycle = object : ServerLifecycle {
             override fun isRunning(): Boolean = synchronized(lifecycleLock) { activeRuntime != null }
@@ -200,7 +199,7 @@ fun main(args: Array<String>) {
                 val started = startRuntime(startAdminServer = false)
                 activeRuntime = started
                 activeBackend = CoordinatorAdminBackend(started.coordinator)
-                activeInfo = ServerGuiWindow.infoFromRuntime(started, adminPortOverride = supervisorAdminPort)
+                activeInfo = serverGuiInfoFromRuntime(started, adminPortOverride = supervisorAdminPort)
                 activeInfo
             }
 
@@ -213,7 +212,6 @@ fun main(args: Array<String>) {
 
             override fun exitApplication() {
                 if (!exited.compareAndSet(false, true)) return
-                runCatching { guiWindow?.close() }
                 synchronized(lifecycleLock) {
                     val rt = activeRuntime
                     activeRuntime = null
@@ -252,11 +250,14 @@ fun main(args: Array<String>) {
         }
         synchronized(lifecycleLock) {
             supervisorAdminPort = adminServer.boundPort
-            activeInfo = ServerGuiWindow.infoFromRuntime(initialRuntime, adminPortOverride = supervisorAdminPort)
+            activeInfo = serverGuiInfoFromRuntime(initialRuntime, adminPortOverride = supervisorAdminPort)
         }
 
         if (opts.gui) {
-            guiWindow = ServerGuiWindow.launch(lifecycle, logBuffer)
+            LoggerFactory.getLogger("AdminPanel").info(
+                "Admin Workbench is available at http://127.0.0.1:{}/studio/ (the legacy Swing --gui window has been removed).",
+                adminServer.boundPort
+            )
         }
         Runtime.getRuntime().addShutdownHook(Thread { lifecycle.exitApplication() })
         if (opts.exitOnStdinEof) {

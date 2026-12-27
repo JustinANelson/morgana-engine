@@ -14,7 +14,7 @@ stale_after: 2027-06-06T00:00:00-05:00
 A CMake project (not a Gradle module) holding the native client. It replaced the libGDX client (`:client-core`, `:client-desktop`,
 `:client-android`, `:client-web`, `:client-net-netty`), which was removed on 2026-12-06; the wiki pages for those modules and the
 `client/` pages that describe libGDX classes are kept as history (see [ADR 0003](/decisions/0003_kotlin_libgdx_shared_client.md)).
-User-facing build and usage notes live in `client-cpp/README.md`. What the retirement left unfinished (launchers, SDK, local hosting) is tracked in [libGDX retirement leftovers](/issues/libgdx_retirement_leftovers.md).
+User-facing build and usage notes live in `client-cpp/README.md`. The libGDX retirement leftovers (launchers, docs, SDK notes, Local Worlds host) were resolved on 2026-12-27.
 
 ## Shape
 - C++20, SDL3 (window, input, gamepads, audio device), Dear ImGui (the `F1` editor), stb_vorbis (Ogg). Dependencies are fetched by CMake.

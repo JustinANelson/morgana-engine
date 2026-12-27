@@ -4,6 +4,10 @@ import com.morgana.persistence.GameScaffolder
 import com.morgana.persistence.MorganaDataStore
 import com.morgana.server.MorganaWorldCoordinator
 import com.morgana.server.OwnerPolicy
+import com.morgana.server.adminInspectMap
+import com.morgana.server.adminMapPatch
+import com.morgana.server.adminMapPatchUndo
+import com.morgana.server.adminPlayability
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull

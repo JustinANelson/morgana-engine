@@ -3,7 +3,7 @@ type: Concept
 title: "Playability Lint"
 description: "Static pass/fail check (roadmap M5) that a whole game can be played: reachability, warp landings, dead ends, quest targets, seams, spawns and choke points."
 tags: [content, validation, tooling, mcp, ai]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/validation/PlayabilityLint.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt", "server-app/src/main/kotlin/com/morgana/server/admin/AdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "tools/morgana-ctl/tools.mjs"]
+code: ["core-domain/src/main/kotlin/com/morgana/domain/validation/PlayabilityLint.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt", "server-app/src/main/kotlin/com/morgana/server/admin/AdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAdminApi.kt", "tools/morgana-ctl/tools.mjs"]
 symbols: ["PlayabilityLint", "PlayabilityReport", "PlayabilityIssue", "PlayabilityOptions", "playabilityLint", "playability_lint", "adminPlayability"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-20T12:00:00-05:00 }
 stale_after: 2027-06-20T00:00:00-05:00
