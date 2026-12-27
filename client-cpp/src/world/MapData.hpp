@@ -144,6 +144,8 @@ struct GameMetadata {
     int defaultCameraTilt = 0;
     /** Default camera yaw in radians (`ui.cameraYawDeg`), applied when camera is tilted/steep. */
     float defaultCameraYawRad = 0.0f;
+    /** The turned camera settles on multiples of this from the opening yaw (`ui.cameraYawSnapDeg`, radians); 0 never. */
+    float cameraYawSnapRad = 0.0f;
     /** Lens of the tilted camera (`ui.cameraPerspective`, percent): 1 strong perspective, 0 none. */
     float cameraPerspective = 1.0f;
     /** Colour beyond the edge of outdoor maps in the tilted view (`ui.backdropHex`); empty for none. */

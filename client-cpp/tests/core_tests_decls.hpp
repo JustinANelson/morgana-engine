@@ -105,3 +105,5 @@ void testGridProjection();
 void testLightingAndShadows();
 void testBulletPatterns();
 void testWallRoofsJoinOverFaces();
+void testStandeeTurns();
+void testChatLiftedOverPanels();

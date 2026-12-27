@@ -137,9 +137,35 @@
                             "type": "null"
                         }
                     ]
+                },
+                "standeeTurns": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/com.morgana.domain.map.StandeeView"
+                    }
                 }
             },
             "required": [
+                "x",
+                "y"
+            ],
+            "additionalProperties": false
+        },
+        "com.morgana.domain.map.StandeeView": {
+            "type": "object",
+            "properties": {
+                "tilesetId": {
+                    "type": "integer"
+                },
+                "x": {
+                    "type": "integer"
+                },
+                "y": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "tilesetId",
                 "x",
                 "y"
             ],

@@ -104,6 +104,8 @@ struct RenderWorldExtras {
     const std::string* backdropHex = nullptr;
     /** Camera yaw in radians around the focus (0 = North at top). */
     float cameraYawRad = 0.0f;
+    /** The game's opening yaw (`ui.cameraYawDeg`), which standees' first pictures are drawn for. */
+    float cameraOpenYawRad = 0.0f;
     /** Phones: the tilted view's off-screen pictures are kept smaller (less far ground is drawn) to save fill rate. */
     bool lowQuality = false;
     /** Names of others shown within this many tiles of the focus (game.json `ui.nameRangeTiles`); 0 = every name. */

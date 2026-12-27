@@ -71,6 +71,7 @@ int main(int argc, char* argv[]) {
     int cameraXOverride = -1;
     int cameraYOverride = -1;
     float tiltOverride = -1.0f;
+    std::optional<float> yawOverrideRad;
     bool headless = false;
     bool preferGpu = false;
 
@@ -126,6 +127,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--camera-x" && i + 1 < argc) cameraXOverride = std::atoi(argv[++i]);
         else if (arg == "--camera-y" && i + 1 < argc) cameraYOverride = std::atoi(argv[++i]);
         else if (arg == "--tilt" && i + 1 < argc) tiltOverride = static_cast<float>(std::atof(argv[++i]));
+        else if (arg == "--yaw" && i + 1 < argc) yawOverrideRad = static_cast<float>(std::atof(argv[++i])) * 0.017453292519943295f; // degrees
         else if (arg == "--lang" && i + 1 < argc) langOverride = argv[++i];
         else if (arg == "--headless") headless = true;
         else if (arg == "--gpu") preferGpu = true;
@@ -197,6 +199,7 @@ int main(int argc, char* argv[]) {
     if (!weatherOverride.empty()) ctx->map.weather = weatherOverride;
     if (cameraXOverride >= 0) ctx->localTileX = cameraXOverride;
     if (cameraYOverride >= 0) ctx->localTileY = cameraYOverride;
+    ctx->yawOverrideRad = yawOverrideRad;
     if (tiltOverride >= 0.0f) {
         ctx->cameraTiltCurrent = tiltOverride;
         ctx->cameraTiltDragTarget = tiltOverride;

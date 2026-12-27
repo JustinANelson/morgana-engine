@@ -240,7 +240,7 @@ the client also puts its touch combat buttons (attack, target, skills) and deskt
 **Actions**: `command:/...` (a slash command, normally one a script registered with `register.command`);
 `do:` `attack`, `interact`, `pickup`, `jump`, `run`, `potion`, `target`, `stance`, `more`; `open:` `menu`, `character`,
 `inventory`, `spells`, `quests`, `crafting`, `party`, `guild`, `friends`, `mail`, `market`, `mastery`, `bestiary`, `pets`,
-`minimap`, `world_map`, `settings`, `controls`, `chat`; `spell:<id>`; `item:<id>`; `hotbar:1` to `hotbar:10`; `input:`
+`minimap`, `world_map`, `settings`, `controls`, `chat` (while a button with `open:chat` is on screen, the touch layout's own Chat button is not drawn); `spell:<id>`; `item:<id>`; `hotbar:1` to `hotbar:10`; `input:`
 `LMB`, `RMB`, `SPACE`, `Q`, `TAB`, `F` (action combat).
 
 **Keys**: `A`-`Z`, `0`-`9`, `F2`-`F12`, `SPACE`, `TAB`, `ENTER`, `BACKSPACE`, `INSERT`, `DELETE`, `HOME`, `END`, `PAGE_UP`,
@@ -270,6 +270,7 @@ new game never inherits another game's commands, words or screens.
 | `combat`, `spells`, `hotbar`, `minimap`, `chat`, `party` | `true` | `false` removes that part: attack and skill buttons, the Skills window, quick slots, minimap, chat, the Social window |
 | `skin` | `classic` | Look of the panels: `classic`, `terminal`, `cozy`, or `tactical`. `cozy` is light: cream cards with brown words, and HUD buttons that have an `icon` show it large on a card. The character screen uses it too |
 | `camera`, `cameraYawDeg`, `cameraLock` | `flat`, `0`, `false` | Starting camera; locked, the player cannot tilt or turn it by any control |
+| `cameraYawSnapDeg` | `0` | After the player turns a tilted camera and lets go, it settles on the nearest multiple of this many degrees (0 to 180) from `cameraYawDeg`; 0 leaves it where it is. Use the step of the tilesets' `standeeTurns` ([tilesets](../wiki/content/tilesets.md)), for example 45 with eight views |
 | `cameraPerspective` | `100` | How much the tilted views shrink with distance, in percent: 100 is a wide lens, 0 keeps parallel lines parallel like an isometric picture. Use a low value with standees ([tilesets](../wiki/content/tilesets.md)) |
 | `backdropHex` | empty | `#RRGGBB` shown beyond the edge of outdoor maps in the tilted views (a meadow green, a sea blue); empty shows sky and empty space |
 | `zoom` | `auto` | Starting zoom: `auto`, `fit`, `half`, `0.75x`, `1x`, `1.5x`, `2x`, `2.5x`, `3x` |

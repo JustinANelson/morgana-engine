@@ -23,6 +23,7 @@ class UiClientRulesTest {
         assertEquals(UiMapArea.EVERYWHERE, ui.chatOn)
         assertEquals(0, ui.minimapSightTiles)
         assertEquals(100, ui.cameraPerspective)
+        assertEquals(0.0, ui.cameraYawSnapDeg)
         assertEquals("", ui.backdropHex)
         assertTrue(ui.menu.hide.isEmpty() && ui.menu.labels.isEmpty() && ui.buttonLabels.isEmpty())
     }
@@ -34,6 +35,8 @@ class UiClientRulesTest {
         assertEquals(listOf("/ui/tapToWalkOn"), pointers(UiProfile(tapToWalkOn = "x")))
         assertEquals(listOf("/ui/zoom"), pointers(UiProfile(zoom = "9x")))
         assertEquals(listOf("/ui/cameraPerspective"), pointers(UiProfile(cameraPerspective = 101)))
+        assertEquals(listOf("/ui/cameraYawSnapDeg"), pointers(UiProfile(cameraYawSnapDeg = 181.0)))
+        assertEquals(emptyList<String>(), pointers(UiProfile(cameraYawSnapDeg = 45.0)))
         assertEquals(listOf("/ui/backdropHex"), pointers(UiProfile(backdropHex = "green")))
         assertEquals(emptyList<String>(), pointers(UiProfile(cameraPerspective = 0, backdropHex = "#7FC257")))
         assertEquals(listOf("/ui/fightRangeTiles"), pointers(UiProfile(fightRangeTiles = 0)))

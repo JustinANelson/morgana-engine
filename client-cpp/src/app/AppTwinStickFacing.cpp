@@ -10,6 +10,25 @@ void AppContext::faceMouseAim(float mouseWx, float mouseWy) {
     faceToward(mouseWx / ts - 0.5f, mouseWy / ts - 0.5f);
 }
 
+// Once the player lets go of a turned camera it settles on the game's nearest step (`ui.cameraYawSnapDeg`).
+void AppContext::settleCameraYaw(float dt) {
+    constexpr float kLetGoSeconds = 0.18f;
+    if (yawOverrideRad.has_value()) {
+        cameraYawTargetRad = *yawOverrideRad;
+        return;
+    }
+    const bool held = rmbCamDragging || mmbCamDragging || touchCamActive || actionCamEnabled || lockOnCamEnabled;
+    if (held || cameraYawTargetRad != cameraYawRestRad || game.ui.cameraYawFollow != "none") {
+        cameraYawRestRad = cameraYawTargetRad;
+        cameraYawRestS = 0.0f;
+        return;
+    }
+    cameraYawRestS += dt;
+    if (cameraYawRestS < kLetGoSeconds) return;
+    cameraYawTargetRad = core::snappedYaw(cameraYawTargetRad, game.defaultCameraYawRad, game.cameraYawSnapRad);
+    cameraYawRestRad = cameraYawTargetRad;
+}
+
 // A walking step in this direction: it turns the character only when no aim holds the facing.
 void AppContext::faceStep(protocol::Direction step, std::uint64_t nowMs) {
     lastStepDir = step;

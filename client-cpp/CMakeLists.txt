@@ -320,6 +320,7 @@ elseif(NOT ANDROID AND NOT IOS)
         tests/lighting_shadow_tests.cpp
         tests/bullet_pattern_tests.cpp
         tests/wall_roof_tests.cpp
+        tests/standee_turn_tests.cpp
     )
     target_link_libraries(morgana_core_tests PRIVATE morgana_core)
     add_test(NAME morgana_core_tests COMMAND morgana_core_tests)

@@ -159,6 +159,7 @@ void AppContext::tickSimStep(TickFrame& tf) {
                 } else {
                     cameraTiltCurrent += (goalTilt - cameraTiltCurrent) * std::clamp(dt * (cameraTiltDragging ? 18.0f : 10.0f), 0.0f, 1.0f);
                 }
+                settleCameraYaw(dt);
                 cameraYawRad += (cameraYawTargetRad - cameraYawRad) * std::clamp(dt * 14.0f, 0.0f, 1.0f);
                 constexpr float kTwoPi = 6.28318530718f;
                 if (std::abs(cameraYawRad) > kTwoPi && std::abs(cameraYawTargetRad) > kTwoPi) {

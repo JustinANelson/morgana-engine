@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <unordered_map>
+#include <vector>
 
 namespace morgana::world {
 
@@ -14,6 +15,11 @@ struct TileStandee {
     int widthTiles = 1;
     int heightTiles = 1;
     int basePx = 0;
+    /** The same thing from other sides (`standeeTurns`), at equal steps as the camera turns clockwise. */
+    std::vector<TileRef> turns;
+
+    /** Which view faces a camera turned [yawRad] away from the game's opening angle: 0 this one, k > 0 `turns[k - 1]`. */
+    int viewAt(float yawRad) const;
 };
 
 /**
@@ -32,6 +38,8 @@ public:
         const auto it = byTile_.find(key(tile.tilesetId, tile.srcTileX, tile.srcTileY));
         return it == byTile_.end() ? nullptr : &it->second;
     }
+    /** The tile to draw for [tile] with the camera turned [yawRad] from the opening angle: itself, or one of its turns. */
+    TileRef facing(const TileRef& tile, float yawRad) const;
     bool empty() const { return byTile_.empty(); }
     /** Changes with every [load], so what was worked out from the old ones can be dropped. */
     int version() const { return version_; }

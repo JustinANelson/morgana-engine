@@ -42,6 +42,12 @@ data class UiProfile(
      * so parallel lines stay parallel as in an isometric picture (best with standees drawn from a fixed angle).
      */
     val cameraPerspective: Int = 100,
+    /**
+     * When the player lets go after turning a tilted camera, it settles on the nearest multiple of this many degrees from
+     * [cameraYawDeg] (`0..180`; 0: it stays where it is). Use the step of the tilesets' `standeeTurns`, so that at rest
+     * every picture is seen from exactly its own side.
+     */
+    val cameraYawSnapDeg: Double = 0.0,
     /** Colour (`#RRGGBB`) shown beyond the edge of outdoor maps in the tilted views; empty shows the sky and empty space. */
     val backdropHex: String = "",
     /**

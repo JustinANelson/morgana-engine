@@ -221,6 +221,8 @@ struct AppContext : morgana::app::TwinStickHudState {
     float cameraYawRad = 0.0f;
     float cameraYawTargetRad = 0.0f;
     bool cameraYawCustomized = false;
+    float cameraYawRestRad = 0.0f; // the last target [settleCameraYaw] saw, and for how long it has not moved
+    float cameraYawRestS = 0.0f;
     bool autoWalkActive = false;
     bool autoWalkInteract = false;
     int autoWalkMapId = -1;
@@ -336,6 +338,7 @@ struct AppContext : morgana::app::TwinStickHudState {
     int cameraXOverride = -1;
     int cameraYOverride = -1;
     float tiltOverride = -1.0f;
+    std::optional<float> yawOverrideRad; // --yaw: holds the tilted camera at this angle
     bool headless = false;
     mutable morgana::ui::UiTelemetryRecorder uiTelemetry;
     bool captureWritten = false;
@@ -409,6 +412,7 @@ struct AppContext : morgana::app::TwinStickHudState {
     void cancelAutoWalk();
     void faceToward(float targetTileX, float targetTileY);
     void faceMouseAim(float mouseWx, float mouseWy);
+    void settleCameraYaw(float dt);
     void faceStep(protocol::Direction step, std::uint64_t nowMs);
     void applyArrowAim(const bool* keys, std::uint64_t nowMs, bool canFireNow, bool& hasAutoYawAimStick, float& autoYawAimStickX, float& autoYawAimStickY);
     void sendIdleFacing(std::uint64_t nowMs);
@@ -579,6 +583,8 @@ struct AppContext : morgana::app::TwinStickHudState {
     QuickSlotInfo resolveQuickSlot(int slotIndex, std::uint64_t nowMs) const;
     void activateHotbarSlot(int index, std::uint64_t nowMs);
     ui::HudSourceState customHudState() const;
+    /** Whether a button of the game's own HUD that does [action] is on screen (its built-in twin then steps aside). */
+    bool hudShowsAction(const std::string& action) const;
     float sceneDaylight(std::uint64_t nowMs) const;
     void runHudAction(const std::string& action, std::uint64_t nowMs);
     bool handleChatTap(float mx, float my);

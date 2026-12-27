@@ -42,6 +42,11 @@ struct AutoYawInput {
     float moveInputY = 0.0f;
 };
 
+/** The multiple of [stepRad] from [openRad] nearest to [yawRad]; [yawRad] itself when there is no step. */
+inline float snappedYaw(float yawRad, float openRad, float stepRad) {
+    return stepRad > 0.0001f ? openRad + std::round((yawRad - openRad) / stepRad) * stepRad : yawRad;
+}
+
 /**
  * Computes the incremental camera yaw delta (radians) for automatic camera yaw following in tilted/steep views.
  * Modes: `none`, `move`, `aim`, or `hybrid` (aim while firing/aiming, otherwise follow movement).

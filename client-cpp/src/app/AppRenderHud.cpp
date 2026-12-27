@@ -517,6 +517,7 @@ void AppContext::tickRenderHud(TickFrame& tf) {
                                             chatHdrH + static_cast<float>(chatLines) * 16.0f + chatFooterH);
             chatX = touchControlsVisible ? ((static_cast<float>(sw) - chatBoxW) * 0.5f) : chatPadLeft;
             chatY = std::max(84.0f, static_cast<float>(sh) - chatBoxH - chatBottomInset);
+            if (touchControlsVisible) chatY = std::max(84.0f, ui::liftedOverPanels(customHudLayout, chatX, chatY, chatBoxW, chatBoxH, static_cast<float>(sh)));
             showChatPanel = chatAllowed && !modalOpen && (chatLines > 0 || chatOpen || chatExpanded) && !(characterOpen && touchControlsVisible && !chatOpen && !chatExpanded);
 
 }

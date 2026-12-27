@@ -1,6 +1,7 @@
 #include "world/TileStandees.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace morgana::world {
 
@@ -23,10 +24,30 @@ void TileStandees::load(const std::unordered_map<int, nlohmann::json>& tilesetDo
             if (!t.is_object()) continue;
             const int base = intOr(t, "standeeBasePx", -1);
             if (base < 0) continue;
-            const TileStandee s{std::clamp(intOr(t, "width", 1), 1, 256), std::clamp(intOr(t, "height", 1), 1, 256), base};
+            TileStandee s{std::clamp(intOr(t, "width", 1), 1, 256), std::clamp(intOr(t, "height", 1), 1, 256), base, {}};
+            if (const auto turns = t.find("standeeTurns"); turns != t.end() && turns->is_array()) {
+                for (const auto& v : *turns) {
+                    if (v.is_object()) s.turns.push_back(TileRef{intOr(v, "tilesetId", 0), intOr(v, "x", 0), intOr(v, "y", 0)});
+                }
+            }
             byTile_[key(id, intOr(t, "x", 0), intOr(t, "y", 0))] = s;
         }
     }
+}
+
+int TileStandee::viewAt(float yawRad) const {
+    const int views = static_cast<int>(turns.size()) + 1;
+    if (views == 1) return 0;
+    const int step = static_cast<int>(std::lround(yawRad * static_cast<float>(views) / 6.28318530718f)) % views;
+    return step < 0 ? step + views : step;
+}
+
+TileRef TileStandees::facing(const TileRef& tile, float yawRad) const {
+    const TileStandee* s = find(tile);
+    const int view = s ? s->viewAt(yawRad) : 0;
+    if (view == 0) return tile;
+    const TileRef& turned = s->turns[static_cast<std::size_t>(view - 1)];
+    return find(turned) ? turned : tile;
 }
 
 MapDefinition TileStandees::withoutStandees(const MapDefinition& map) const {

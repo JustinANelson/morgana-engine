@@ -5,6 +5,7 @@ import com.morgana.domain.game.MorganaClassic
 import com.morgana.domain.map.MapCell
 import com.morgana.domain.map.MapDefinition
 import com.morgana.domain.map.MapLayer
+import com.morgana.domain.map.StandeeView
 import com.morgana.domain.map.TilePlacement
 import com.morgana.domain.map.TileProperties
 import com.morgana.domain.map.TilesetCatalog
@@ -87,6 +88,27 @@ class TerrainMoveCostTest {
         assertTrue(ok.warnings.none { it.code == "empty_entry" })
         val bad = report(tree.copy(standeeBasePx = -1), tree.copy(standeeBasePx = 1025))
         assertEquals(listOf("/tiles/0/standeeBasePx", "/tiles/1/standeeBasePx"), bad.errors.filter { it.code == "out_of_range" }.map { it.pointer })
+    }
+
+    @Test
+    fun `standeeTurns are left out of toString while empty and must name standee entries`() {
+        val side = StandeeView(2, 4, 0)
+        val house = TileProperties(x = 0, y = 0, width = 3, height = 4, standeeBasePx = 8)
+        assertFalse(house.toString().contains("standeeTurns"))
+        assertTrue(house.copy(standeeTurns = listOf(side)).toString().contains("standeeTurns"))
+        fun errors(entry: TileProperties) = ContentValidator.validate(
+            ContentCatalog(tilesets = mapOf(
+                1 to TilesetDefinition(id = 1, name = "Houses", tiles = listOf(entry)),
+                2 to TilesetDefinition(id = 2, name = "Sides", tiles = listOf(house.copy(x = 4), TileProperties(x = 9, y = 9, blocks = true)))
+            )), MorganaClassic.definition
+        ).errors.map { it.code to it.pointer }
+        assertEquals(emptyList<Pair<String, String>>(), errors(house.copy(standeeTurns = listOf(side))))
+        assertEquals(
+            listOf("missing_reference" to "/tiles/0/standeeTurns/1", "missing_reference" to "/tiles/0/standeeTurns/2"),
+            errors(house.copy(standeeTurns = listOf(side, StandeeView(2, 9, 9), StandeeView(3, 0, 0))))
+        )
+        assertEquals(listOf("not_a_standee" to "/tiles/0/standeeTurns"), errors(house.copy(standeeBasePx = null, standeeTurns = listOf(side))))
+        assertEquals(listOf("out_of_range" to "/tiles/0/standeeTurns"), errors(house.copy(standeeTurns = List(32) { side })))
     }
 
     @Test

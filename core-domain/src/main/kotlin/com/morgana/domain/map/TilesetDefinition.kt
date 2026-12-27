@@ -87,19 +87,32 @@ data class TileProperties(
      * object places only its top-left tile; the picture then stands on the centre of that cell, its ground point this
      * many pixels above the rectangle's bottom edge (`0..1024`). `null` = ordinary tiles.
      */
-    val standeeBasePx: Int? = null
+    val standeeBasePx: Int? = null,
+    /**
+     * The same thing seen from other sides, for a camera the player can turn. With N pictures here the camera's circle has
+     * N + 1 equal steps: this entry is the view at the game's opening angle (`ui.cameraYawDeg`), then these in order as
+     * the camera turns clockwise. Each names the top-left tile of another standee entry. Empty: the same from every side.
+     */
+    val standeeTurns: List<StandeeView> = emptyList()
 ) {
-    /** Leaves [moveCost] and [standeeBasePx] out while they are null so older content fingerprints do not change. */
+    /** Leaves [moveCost], [standeeBasePx] and [standeeTurns] out while they are not set so older content fingerprints do not change. */
     override fun toString(): String =
         "TileProperties(x=$x, y=$y, width=$width, height=$height, blocks=$blocks, material=$material, flat=$flat, " +
             "animationFrames=$animationFrames, animationSpeedMs=$animationSpeedMs, animationFrameStep=$animationFrameStep, tags=$tags" +
-            (if (moveCost == null) "" else ", moveCost=$moveCost") + (if (standeeBasePx == null) "" else ", standeeBasePx=$standeeBasePx") + ")"
+            (if (moveCost == null) "" else ", moveCost=$moveCost") + (if (standeeBasePx == null) "" else ", standeeBasePx=$standeeBasePx") +
+            (if (standeeTurns.isEmpty()) "" else ", standeeTurns=$standeeTurns") + ")"
 
     companion object {
         /** Largest [standeeBasePx]. */
         const val MAX_STANDEE_BASE_PX = 1024
+        /** Most [standeeTurns] of one entry (a view every 11.25 degrees). */
+        const val MAX_STANDEE_TURNS = 31
     }
 }
+
+/** A picture on a tileset sheet: the top-left tile of a standee entry (see [TileProperties.standeeTurns]). */
+@Serializable
+data class StandeeView(val tilesetId: Int, val x: Int, val y: Int)
 
 /** The merged properties of one tile. */
 data class ResolvedTileProperties(

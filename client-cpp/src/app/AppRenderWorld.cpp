@@ -240,6 +240,7 @@ void AppContext::tickRenderWorld(TickFrame& tf) {
             isFitOverview = (zoomSetting == core::WorldZoom::FIT);
             extras.tilt = isFitOverview ? 0.0f : (cameraTilt == 0 ? 0.0f : cameraTiltCurrent);
             extras.cameraYawRad = isFitOverview ? 0.0f : (cameraTilt == 0 ? 0.0f : cameraYawRad);
+            extras.cameraOpenYawRad = game.defaultCameraYawRad;
             extras.perspective = game.cameraPerspective;
             extras.backdropHex = &game.backdropHex;
             extras.lowQuality = touchSeen;

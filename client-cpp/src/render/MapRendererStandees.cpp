@@ -78,8 +78,10 @@ void MapRenderer::prepareStandees(const FlatRenderCtx& ctx) {
     const float step = (1.0f - kPropFadeAlpha) * dt / kPropFadeMs;
 
     // [cx], [cy]: the ground point in tiles of the current map.
-    const auto add = [&](const world::TileRef& tile, float cx, float cy, float swayPx) {
+    const float turnedRad = extras.cameraYawRad - extras.cameraOpenYawRad;
+    const auto add = [&](const world::TileRef& placed, float cx, float cy, float swayPx) {
         if (cx < viewX0 || cx > viewX1 || cy < viewY0 || cy > viewY1) return;
+        const world::TileRef tile = standees_->facing(placed, turnedRad);
         const world::TileStandee* s = standees_->find(tile);
         if (!s) return;
         const float fx = (cx * ts - ctx.camX) * scale;

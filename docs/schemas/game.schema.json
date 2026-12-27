@@ -1112,6 +1112,9 @@
                 "cameraPerspective": {
                     "type": "integer"
                 },
+                "cameraYawSnapDeg": {
+                    "type": "number"
+                },
                 "backdropHex": {
                     "type": "string"
                 },

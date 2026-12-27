@@ -102,7 +102,7 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                     SDL_SetRenderDrawColor(renderer, 140, 158, 188, static_cast<Uint8>(255.0f * boxAlphaF));
                     drawScaledDebugText(renderer, chatX + 8.0f, chatY + chatHdrH + 6.0f + static_cast<float>(chatLines) * 16.0f, 1.0f, tr("[Enter: Chat | E: Use | I: Bag | Ctrl: Atk]"));
                 }
-            } else if (chatAllowed && !modalOpen && touchControlsVisible && !characterOpen) {
+            } else if (chatAllowed && !modalOpen && touchControlsVisible && !characterOpen && !hudShowsAction("open:chat")) {
                 if (portraitTouchLayout(sw, sh)) {
                     const SDL_FRect mmBox = minimapBoxRect(sw, sh);
                     const float padR = std::max(kHudMargin, lastSafeRight + 4.0f);
@@ -117,6 +117,7 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                     SDL_SetRenderDrawColor(renderer, 103, 232, 249, 235);
                     drawScaledDebugText(renderer, lastChatBoxRect.x + 22.0f, lastChatBoxRect.y + 12.0f, 1.0f, tr("Chat"));
                 }
+                chatExpandBtnRect = lastChatBoxRect; // a tap anywhere on it opens the log
             }
 
 

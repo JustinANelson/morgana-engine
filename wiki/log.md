@@ -2,6 +2,8 @@
 
 ## 2026-12-27
 
+* **Feature** - **Houses that stay put when the camera turns** (`core-domain`, `client-cpp`, `docs/`, `wiki/`): a standee was one picture that always faced the camera, so a house seemed to turn with it. Tileset entries can now name the same thing seen from other sides (`standeeTurns`, [tilesets](/content/tilesets.md)), and `ui.cameraYawSnapDeg` (0 to 180, default 0 = never) settles the camera on those angles when the player lets go. Both are off by default. New client test option `--yaw`. Tests: `testStandeeTurns`, `TerrainMoveCostTest`, `UiClientRulesTest`.
+* **Fix** - **The touch Chat button did nothing** (`client-cpp/src/app/AppRenderChatCustom.cpp`, `AppEditorsChatHud.cpp`): taps were only checked against the "+" of the open chat box, which the small button does not have. It opens the chat log now, so does a HUD button with `open:chat` on touch, and such a button replaces the built-in one. The log also rises over a game's own buttons at the bottom edge (`ui::liftedOverPanels`, `testChatLiftedOverPanels`).
 * **Fix** - **Rims across the roofs of raised walls** (`client-cpp/src/render/WallRoofs.*`, `MapRendererStanding.cpp`, `MapRendererTilted.cpp`): with the camera tilted, a wall top above a wall face kept the south rim it has on the flat map, so a stray edge ran across the roof wherever a wall ended at a side (cells with wall on all four sides were already handled). Roof tiles are now chosen by the shape they join with the face cells included ([rendering](/client/rendering.md)). Test: `testWallRoofsJoinOverFaces`.
 
 ## 2026-12-26

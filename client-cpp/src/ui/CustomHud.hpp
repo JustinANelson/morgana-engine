@@ -2,6 +2,7 @@
 
 #include "world/GameClock.hpp"
 
+#include <algorithm>
 #include <nlohmann/json.hpp>
 
 #include <functional>
@@ -133,6 +134,20 @@ struct HudPanelLayout {
     float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
     std::vector<HudWidget> widgets;
 };
+
+/**
+ * The top of a `w` x `h` box wanted at (`x`, `y`) once it is lifted over the panels it would cover. Only panels in the
+ * lower half of the screen push it up: it is meant for boxes that sit at the bottom edge, such as the chat log.
+ */
+inline float liftedOverPanels(const std::vector<HudPanelLayout>& panels, float x, float y, float w, float h, float screenH) {
+    constexpr float kGap = 6.0f;
+    float top = y;
+    for (const auto& p : panels) {
+        if (p.y < screenH * 0.5f || p.x >= x + w || p.x + p.w <= x || p.y >= y + h || p.y + p.h <= y) continue;
+        top = std::min(top, p.y - kGap - h);
+    }
+    return top;
+}
 
 /**
  * Places every visible panel on a `screenW` x `screenH` interface. A panel lists its readouts, then its buttons, each in

@@ -415,9 +415,23 @@ void AppContext::runHudAction(const std::string& action, std::uint64_t nowMs) {
         else if (arg == "market") toggleMarket();
         else if (arg == "party" || arg == "guild" || arg == "friends") toggleSocial();
         else if (arg == "spells" || arg == "mastery") toggleSkills();
-        else if (arg == "chat") { if (chatAllowedHere()) { chatOpen = true; chatDraft.clear(); } }
+        else if (arg == "chat") {
+            if (!chatAllowedHere()) return;
+            // On touch the log opens first; its Say button brings up the keyboard.
+            if (touchControlsVisible) { chatExpanded = !chatExpanded; chatScrollOffset = 0; }
+            else { chatOpen = true; chatDraft.clear(); }
+        }
         else std::cerr << "[hud] action not supported yet: " << action << "\n";
     }
+}
+
+bool AppContext::hudShowsAction(const std::string& action) const {
+    for (const auto& pl : customHudLayout) {
+        for (const auto& w : pl.widgets) {
+            if (w.kind == ui::HudWidgetKind::BUTTON && game.hud.buttons[static_cast<std::size_t>(w.index)].action == action) return true;
+        }
+    }
+    return false;
 }
 
 bool AppContext::handleChatTap(float mx, float my) {
