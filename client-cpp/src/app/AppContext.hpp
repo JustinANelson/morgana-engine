@@ -409,6 +409,7 @@ struct AppContext : morgana::app::TwinStickHudState {
     void faceToward(float targetTileX, float targetTileY);
     void faceMouseAim(float mouseWx, float mouseWy);
     void faceStep(protocol::Direction step, std::uint64_t nowMs);
+    void applyArrowAim(const bool* keys, std::uint64_t nowMs, bool canFireNow, bool& hasAutoYawAimStick, float& autoYawAimStickX, float& autoYawAimStickY);
     void sendIdleFacing(std::uint64_t nowMs);
     void faceStepForInteract();
     void beginCameraTiltDrag();

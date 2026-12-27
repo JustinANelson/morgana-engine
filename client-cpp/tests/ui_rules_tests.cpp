@@ -145,6 +145,15 @@ void testAimHoldsFacing() {
     assert(s.holdsFacing(1000) && s.holdsFacing(1300) && !s.holdsFacing(1400));
 }
 
+void testArrowAimVector() {
+    assert(!core::computeArrowAimVector(false, false, false, false).active);
+    assert(!core::computeArrowAimVector(true, true, false, false).active);
+    const auto r = core::computeArrowAimVector(false, true, false, false);
+    assert(r.active && approx(r.x, 1.0f) && approx(r.y, 0.0f));
+    const auto ul = core::computeArrowAimVector(true, false, true, false);
+    assert(ul.active && approx(ul.x, -0.70710678f) && approx(ul.y, -0.70710678f));
+}
+
 void testSkillAimAssist() {
     const core::AimPoint me{0.0f, 0.0f};
     // Pointed right: the enemy that way is hit at its own distance, not one behind or out of reach.
@@ -203,6 +212,7 @@ void testUiRules() {
     testGearTotals();
     testReadoutNames();
     testAimHoldsFacing();
+    testArrowAimVector();
     testPlainDefaults();
     testAreas();
     testGameWording();

@@ -58,6 +58,8 @@
       display: block;
       width: 100% !important;
       height: 100% !important;
+      max-width: 100% !important;
+      max-height: 100% !important;
       outline: none;
       touch-action: none;
       user-select: none;
@@ -500,26 +502,31 @@
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 8px;
     }
-    @media (max-width: 600px) {
+    @media (max-width: 640px) {
       .os-shell { flex-direction: column; }
       .os-dock {
         width: 100%;
         flex-direction: row;
-        overflow-x: auto;
+        flex-wrap: wrap;
+        overflow-x: visible;
         border-right: none;
         border-bottom: 1px solid rgba(56, 232, 255, 0.35);
         padding: 6px;
         gap: 6px;
       }
       .os-dock button {
-        flex: 0 0 auto;
+        flex: 1 1 auto;
+        text-align: center;
         white-space: nowrap;
-        min-height: 38px;
-        padding: 6px 10px;
+        min-height: 36px;
+        padding: 6px 8px;
+        font-size: 0.68rem;
       }
       .os-main { padding: 8px; }
       .os-window { height: 100%; }
       .os-mail-row { grid-template-columns: 96px 1fr auto; font-size: 0.76rem; }
+      #menu-drawer button { min-height: 36px; padding: 5px 10px; font-size: 0.78rem; }
+      #menu-drawer { overscroll-behavior: contain; }
     }
     #game-menu { display: contents; }
     @media (max-height: 560px) {
@@ -1693,7 +1700,7 @@
         </div>
 
         <div class="hint">
-          Desktop: WASD / Arrows walk, E use, Ctrl / LMB attack, 1-4 / RMB skills, Tab target, M map, Z zoom.<br />
+          Desktop: WASD walk, E use, Ctrl / LMB attack, 1-4 / RMB skills, Tab target, M map, Z zoom. Twin-stick: WASD move, Arrows or Mouse aim &amp; shoot.<br />
           Phone: joystick on the left, actions on the right. The USE button talks, opens, gathers and interacts.
         </div>
       </div>
@@ -2776,8 +2783,8 @@
         const vv = window.visualViewport;
         const activeTag = document.activeElement?.tagName;
         const editingText = (activeTag === 'INPUT' || activeTag === 'TEXTAREA');
-        const w = Math.max(1, Math.round(editingText && vv ? vv.width : window.innerWidth));
-        const h = Math.max(1, Math.round(editingText && vv ? vv.height : window.innerHeight));
+        const w = Math.max(1, Math.floor(editingText && vv ? vv.width : window.innerWidth));
+        const h = Math.max(1, Math.floor(editingText && vv ? vv.height : window.innerHeight));
         const ox = (editingText && vv) ? Math.round(vv.offsetLeft) : 0;
         const oy = (editingText && vv) ? Math.round(vv.offsetTop) : 0;
         const rootStyle = document.documentElement.style;
@@ -2785,6 +2792,10 @@
         rootStyle.setProperty('--app-h', `${h}px`);
         rootStyle.setProperty('--app-ox', `${ox}px`);
         rootStyle.setProperty('--app-oy', `${oy}px`);
+        if (canvas) {
+          canvas.style.width = `${w}px`;
+          canvas.style.height = `${h}px`;
+        }
         if (oy !== 0 && !editingText) {
           window.scrollTo(0, 0);
         }

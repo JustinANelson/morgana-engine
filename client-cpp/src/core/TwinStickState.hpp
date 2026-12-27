@@ -43,4 +43,18 @@ struct TwinStickState {
     }
 };
 
+struct ArrowAimVector {
+    float x = 0.0f;
+    float y = 0.0f;
+    bool active = false;
+};
+
+inline ArrowAimVector computeArrowAimVector(bool left, bool right, bool up, bool down) {
+    float x = (right ? 1.0f : 0.0f) - (left ? 1.0f : 0.0f);
+    float y = (down ? 1.0f : 0.0f) - (up ? 1.0f : 0.0f);
+    const float len = std::hypot(x, y);
+    if (len < 0.5f) return {};
+    return {x / len, y / len, true};
+}
+
 } // namespace morgana::core

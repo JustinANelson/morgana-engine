@@ -139,7 +139,24 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
             rule();
             SDL_RenderLine(renderer, panelX + 24.0f, panelY + 46.0f, panelX + panelW - 24.0f, panelY + 46.0f);
             SDL_SetRenderDrawColor(renderer, 235, 240, 250, 255);
-            drawScaledDebugText(renderer, panelX + 24.0f, panelY + 18.0f, 2.0f, game.name.empty() ? tr("Character Select") : trf("{game} - Character Select", {{"game", game.name}}));
+            {
+                std::string csTitle = game.name.empty() ? tr("Character Select") : trf("{game} - Character Select", {{"game", game.name}});
+                const float maxTitleW = std::max(80.0f, panelW - 132.0f);
+                float tScale = 2.0f;
+                const float baseW = measureUiText(csTitle);
+                if (baseW * 2.0f > maxTitleW) tScale = (baseW * 1.4f <= maxTitleW) ? 1.4f : 1.0f;
+                if (measureUiText(csTitle) * tScale > maxTitleW) {
+                    while (csTitle.size() > 6 && measureUiText(csTitle + "...") * tScale > maxTitleW) {
+                        i18n::utf8::popBack(csTitle);
+                    }
+                    csTitle += "...";
+                }
+                const float titleY = panelY + (46.0f - 10.0f * tScale) * 0.5f;
+                drawScaledDebugText(renderer, panelX + 24.0f, titleY, tScale, csTitle);
+            }
+            drawPanel(renderer, tf.charSelectBackBtnRect, 45, 64, 96, 245);
+            SDL_SetRenderDrawColor(renderer, 230, 240, 255, 255);
+            centred(tf.charSelectBackBtnRect, tr("Back"));
             SDL_SetRenderDrawColor(renderer, 155, 175, 205, 255);
             drawScaledDebugText(
                 renderer,
@@ -208,9 +225,10 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
                 }
                 drawPanel(renderer, nameBoxRect, 12, 15, 24, 255);
                 const bool caretOn = nameFocused && ((SDL_GetTicks() / 500) % 2 == 0);
-                if (newCharName.empty() && !nameFocused) {
+                if (newCharName.empty()) {
                     SDL_SetRenderDrawColor(renderer, 130, 145, 170, 255);
-                    drawScaledDebugText(renderer, nameBoxRect.x + 8.0f, nameBoxRect.y + 11.0f, 1.0f, tr("Click here to type a name"));
+                    drawScaledDebugText(renderer, nameBoxRect.x + 8.0f, nameBoxRect.y + 11.0f, 1.0f,
+                        (caretOn ? "_" : "") + tr("Character name..."));
                 } else {
                     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
                     drawScaledDebugText(renderer, nameBoxRect.x + 8.0f, nameBoxRect.y + 11.0f, 1.0f, newCharName + (caretOn ? "_" : ""));
@@ -255,14 +273,18 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
                 for (int row = 0; row < kCreateRows; ++row) {
                     if (!createRowText(row).first.empty()) infoY = std::max(infoY, createRowY(row) + createBtnH + 12.0f);
                 }
-                float infoEnd = rightRect.y + rightRect.h - 6.0f;
+                float infoEnd = rightRect.y + rightRect.h - (compactForm ? 10.0f : 24.0f);
                 if (createBtnRect.y > infoY && createBtnRect.x < rightRect.x + rightRect.w) infoEnd = std::min(infoEnd, createBtnRect.y - 4.0f);
-                if (!compactForm) infoEnd -= 18.0f; // the key hint
+                float descWrapW = rightRect.w - 32.0f;
+                const SDL_FRect previewDst = createPreviewRect(static_cast<float>(game.sprites.cellWidth), static_cast<float>(game.sprites.cellHeight));
+                if (previewDst.y + previewDst.h > infoY && previewDst.x > rightRect.x + 120.0f && previewDst.y < infoEnd) {
+                    descWrapW = std::max(120.0f, previewDst.x - rightRect.x - 24.0f);
+                }
                 if (!charList.classes.empty()) {
                     const int cIdx = std::clamp(selectedClassIdx, 0, static_cast<int>(charList.classes.size()) - 1);
                     SDL_SetRenderDrawColor(renderer, 185, 206, 235, 255);
                     for (const auto& line : ui::wrapText(i18n::localizer().localizeContent(charList.classes[static_cast<std::size_t>(cIdx)].description),
-                                                         rightRect.w - 32.0f, [&](const std::string& t) { return measureUiText(t); })) {
+                                                         descWrapW, [&](const std::string& t) { return measureUiText(t); })) {
                         if (infoY + 14.0f > infoEnd) break;
                         drawScaledDebugText(renderer, rightRect.x + 16.0f, infoY, 1.0f, line);
                         infoY += 16.0f;
@@ -270,7 +292,8 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
                 }
                 if (!compactForm) {
                     SDL_SetRenderDrawColor(renderer, 130, 145, 170, 255);
-                    drawScaledDebugText(renderer, rightRect.x + 16.0f, std::max(infoY + 2.0f, rightRect.y + 76.0f + kCreateRows * createRowH + 14.0f), 1.0f,
+                    const float hintY = std::min(rightRect.y + rightRect.h - 18.0f, std::max(infoY + 2.0f, rightRect.y + 76.0f + kCreateRows * createRowH + 10.0f));
+                    drawScaledDebugText(renderer, rightRect.x + 16.0f, hintY, 1.0f,
                         charList.characters.empty() ? tr("Enter: create") : tr("Enter: create   Esc: back"));
                 }
 
@@ -299,10 +322,10 @@ void AppContext::tickRenderMenus(TickFrame& tf) {
             const float besideW = previewBeside ? static_cast<float>(game.sprites.cellWidth) * 1.5f + 12.0f : 0.0f;
             auto selectPreviewRect = [&](float cellW, float cellH) {
                 if (previewBeside) {
-                    const float scale = 1.5f;
+                    const float scale = std::clamp(std::floor(std::max(1.0f, rightRect.h - 24.0f) / std::max(1.0f, cellH) * 2.0f) * 0.5f, 1.0f, 1.5f);
                     return SDL_FRect{rightRect.x + rightRect.w - cellW * scale - 10.0f, rightRect.y + rightRect.h - cellH * scale - 14.0f, cellW * scale, cellH * scale};
                 }
-                const float scale = std::clamp(std::floor(previewRoom / cellH * 2.0f) * 0.5f, 1.5f, 3.0f);
+                const float scale = std::clamp(std::floor(previewRoom / cellH * 2.0f) * 0.5f, 1.0f, 3.0f);
                 const float w = cellW * scale, h = cellH * scale;
                 return SDL_FRect{rightRect.x + (rightRect.w - w) * 0.5f, rightRect.y + rightRect.h - h - 10.0f, w, h};
             };

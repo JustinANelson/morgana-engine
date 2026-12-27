@@ -38,12 +38,18 @@ SDL_FRect AppContext::tf_createPreviewRect(TickFrame& tf, float cellW, float cel
     auto& createOptionsRight = tf.createOptionsRight; (void)createOptionsRight;
 
             const float right = rightRect.x + rightRect.w - 12.0f;
-            const float scale = compactForm ? 1.5f : 2.0f;
+            float scale = compactForm ? 1.5f : 2.0f;
+            const float topY = rightRect.y + (compactForm ? 34.0f : 76.0f);
+            const float maxH = std::max(cellH, (rightRect.y + rightRect.h - 24.0f) - topY);
+            if (cellH * scale > maxH) scale = std::max(1.0f, std::floor((maxH / std::max(1.0f, cellH)) * 2.0f) * 0.5f);
             if (createOptionsRight + 8.0f + cellW * scale <= right) {
                 const float x = std::max(createOptionsRight + 8.0f, right - cellW * scale - 4.0f);
-                return SDL_FRect{x, rightRect.y + (compactForm ? 34.0f : 76.0f), cellW * scale, cellH * scale};
+                return SDL_FRect{x, topY, cellW * scale, cellH * scale};
             }
-            return SDL_FRect{right - cellW, rightRect.y + 4.0f, cellW, cellH};
+            const float smallScale = std::min(1.0f, 56.0f / std::max(1.0f, cellH));
+            const float w = cellW * smallScale;
+            const float h = cellH * smallScale;
+            return SDL_FRect{right - w, rightRect.y + 8.0f, w, h};
         
 }
 

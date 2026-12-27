@@ -1,4 +1,5 @@
 #include "app/AppContext.hpp"
+#include "core/CameraYawFollow.hpp"
 
 // Where a twin-stick character faces: at the aim while there is one, else where it walks.
 
@@ -13,6 +14,28 @@ void AppContext::faceMouseAim(float mouseWx, float mouseWy) {
 void AppContext::faceStep(protocol::Direction step, std::uint64_t nowMs) {
     lastStepDir = step;
     if (!game.ui.twinStickAim || !twinStick.holdsFacing(nowMs)) localDir = step;
+}
+
+// Twin-stick desktop aiming: arrow keys produce an 8-direction aim & auto-fire vector.
+void AppContext::applyArrowAim(const bool* keys, std::uint64_t nowMs, bool canFireNow, bool& hasAutoYawAimStick, float& autoYawAimStickX, float& autoYawAimStickY) {
+    const auto arrow = core::computeArrowAimVector(
+        keys[SDL_SCANCODE_LEFT], keys[SDL_SCANCODE_RIGHT], keys[SDL_SCANCODE_UP], keys[SDL_SCANCODE_DOWN]
+    );
+    if (!arrow.active) return;
+    const float ts = static_cast<float>(std::max(1, map.tileSize));
+    const auto aimDir = core::rotateStickByCameraYaw(arrow.x, arrow.y, cameraTilt != 0 ? cameraYawRad : 0.0f);
+    const float aimWx = (localTileX + 0.5f) * ts + aimDir.x * ts * 4.5f;
+    const float aimWy = (localTileY + 0.5f) * ts + aimDir.y * ts * 4.5f;
+    rightStickAimActive = true;
+    rightStickAimWx = aimWx;
+    rightStickAimWy = aimWy;
+    twinStick.recordAimDirection(aimDir.x, aimDir.y, aimWx, aimWy, nowMs);
+    hasAutoYawAimStick = true;
+    autoYawAimStickX = arrow.x;
+    autoYawAimStickY = arrow.y;
+    faceToward(localTileX + aimDir.x, localTileY + aimDir.y);
+    twinStick.firing = true;
+    if (canFireNow) triggerAttack(nowMs, &aimWx, &aimWy);
 }
 
 // Steps carry the facing with them; a character that turns on the spot has to say so, or others see it look away.

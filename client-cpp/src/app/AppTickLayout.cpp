@@ -270,6 +270,7 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         panelH = std::min((createForm ? 520.0f : 440.0f) + extraRowH, static_cast<float>(sh) - 24.0f);
         panelX = std::max(12.0f, (static_cast<float>(sw) - panelW) * 0.5f);
         panelY = std::max(12.0f, (static_cast<float>(sh) - panelH) * 0.5f);
+        tf.charSelectBackBtnRect = SDL_FRect{panelX + panelW - 96.0f, panelY + 10.0f, 72.0f, 28.0f};
         innerH = std::max(160.0f, panelH - 150.0f - extraRowH);
         // The creation form needs about 340 px of height for one column of options. On a short screen (a phone
         // held sideways) it hides the character list and puts the options in two columns instead; on a narrow one
@@ -295,7 +296,7 @@ void AppContext::tickComputeLayout(TickFrame& tf) {
         if (narrowSelect) createBtnRect.w = std::min(180.0f, panelX + panelW - 24.0f - createBtnRect.x);
         // The creation form (inside rightRect): a name box, then rows of "Label  <  value  >" (class, then the look).
         nameBoxRect = SDL_FRect{rightRect.x + 16.0f, rightRect.y + 34.0f, std::min(300.0f, rightW - 32.0f), 30.0f};
-        if (createForm && narrowSelect) nameBoxRect.w = rightW - 32.0f - static_cast<float>(game.sprites.cellWidth); // the preview stands beside it
+        if (createForm && narrowSelect) nameBoxRect.w = std::max(120.0f, rightW - 32.0f - std::min(56.0f, static_cast<float>(game.sprites.cellWidth)) - 12.0f); // the preview stands beside it
         createRowsPerCol = compactForm && !narrowSelect ? (kCreateRows + 1) / 2 : kCreateRows;
         createRowH = compactForm
             ? std::clamp((innerH - 80.0f) / static_cast<float>(createRowsPerCol), 22.0f, 30.0f)

@@ -49,6 +49,18 @@ void AppContext::tickHandleCharSelectTap(TickFrame& tf, float mx, float my) {
     auto& randomizeBtnRect = tf.randomizeBtnRect; (void)randomizeBtnRect;
     auto createPrevRect = [&](int row) -> SDL_FRect { return tf_createPrevRect(tf, row); };
     auto createNextRect = [&](int row) -> SDL_FRect { return tf_createNextRect(tf, row); };
+            if (pointInRect(mx, my, tf.charSelectBackBtnRect)) {
+                blurNameBox();
+                ws.disconnect();
+                online = false;
+                statusBanner.clear();
+                screen = ClientScreen::LOGIN;
+                loginFocus = 2;
+#ifdef __EMSCRIPTEN__
+                EM_ASM({ window.__morganaOnLogout?.(); });
+#endif
+                return;
+            }
             if (creatingChar) {
                 if (pointInRect(mx, my, nameBoxRect)) {
                     focusNameBox(nameBoxRect);

@@ -87,6 +87,7 @@ struct TickFrame {
     float statusBoxH = 0.0f;
     SDL_FRect statusBoxRect{};
     SDL_FRect statusBackBtnRect{};
+    SDL_FRect charSelectBackBtnRect{};
     float panelW = 0.0f;
     bool createForm = false;
     float panelH = 0.0f;

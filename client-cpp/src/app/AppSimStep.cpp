@@ -102,10 +102,11 @@ void AppContext::tickSimStep(TickFrame& tf) {
             const bool* keys = SDL_GetKeyboardState(nullptr);
             float dx = 0.0f, dy = 0.0f;
             if (!modalOpen && !chatOpen && !worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value()) {
-                if (keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT]) dx -= 1.0f;
-                if (keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT]) dx += 1.0f;
-                if (keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP]) dy -= 1.0f;
-                if (keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]) dy += 1.0f;
+                const bool arrowsMove = !game.ui.twinStickAim;
+                if (keys[SDL_SCANCODE_A] || (arrowsMove && keys[SDL_SCANCODE_LEFT])) dx -= 1.0f;
+                if (keys[SDL_SCANCODE_D] || (arrowsMove && keys[SDL_SCANCODE_RIGHT])) dx += 1.0f;
+                if (keys[SDL_SCANCODE_W] || (arrowsMove && keys[SDL_SCANCODE_UP])) dy -= 1.0f;
+                if (keys[SDL_SCANCODE_S] || (arrowsMove && keys[SDL_SCANCODE_DOWN])) dy += 1.0f;
                 if (cameraTilt != 0 && !game.cameraLock) {
                     if (keys[SDL_SCANCODE_LEFTBRACKET]) { cameraYawCustomized = true; cameraYawTargetRad -= 2.2f * dt; }
                     if (keys[SDL_SCANCODE_RIGHTBRACKET]) { cameraYawCustomized = true; cameraYawTargetRad += 2.2f * dt; }
@@ -235,6 +236,10 @@ void AppContext::tickSimStep(TickFrame& tf) {
                 if (twinStickMode && canFireNow) {
                     triggerAttack(nowMs, &aimWx, &aimWy);
                 }
+            }
+            if (twinStickMode && !hasAutoYawAimStick && !modalOpen && !chatOpen &&
+                !worldState.activeTextInput.has_value() && !worldState.activePluginWindow.has_value()) {
+                applyArrowAim(keys, nowMs, canFireNow, hasAutoYawAimStick, autoYawAimStickX, autoYawAimStickY);
             }
             worldState.actionPrediction.prune(nowMs);
 
