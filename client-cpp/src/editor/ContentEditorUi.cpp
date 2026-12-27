@@ -215,6 +215,11 @@ ContentEditorActions ContentEditorUi::render(
                 if (pickers::iconPickerField(f.label, copy, f.key, assets, catalog, f.defaultInt)) {
                     session.setField(f.key, copy[f.key]);
                 }
+            } else if (f.type == FieldType::INT && (fk == "spriteId" || fk == "intactSpriteId" || fk == "depletedSpriteId")) {
+                nlohmann::json copy = d;
+                if (pickers::spritePickerField(f.label, copy, f.key, assets, catalog, f.defaultInt)) {
+                    session.setField(f.key, copy[f.key]);
+                }
             } else if (f.type == FieldType::INT && (fk == "shopId" || fk == "eventId" || fk == "animationId" ||
                        fk == "outputItemId" || fk == "rewardItemId" || fk == "currencyItemId" ||
                        fk == "teachSpellId" || fk == "nextTierItemId" || fk == "requiredAmmoItemId")) {

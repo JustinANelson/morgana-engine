@@ -425,6 +425,10 @@ EditorActions MapEditorUi::renderPanels(
             showContentEditor = !showContentEditor;
         }
         ImGui::SameLine();
+        if (ImGui::Button(showArtStudio_ ? "Art: On" : "Art: Off")) {
+            showArtStudio_ = !showArtStudio_;
+        }
+        ImGui::SameLine();
         if (ImGui::Button("Close (F1)")) {
             if (session.isDirty() || eventSession.isDirty() || contentSession.isDirty()) {
                 confirmClosePending_ = true;
@@ -447,6 +451,15 @@ EditorActions MapEditorUi::renderPanels(
             session.tilesetId = std::clamp(tsId, 1, 9999);
         }
         ImGui::SliderFloat("Zoom", &tilesetZoom_, 0.5f, 2.0f, "%.2fx");
+        ImGui::SetNextItemWidth(75.0f);
+        if (ImGui::InputInt("Anim Frames", &session.brushAnimFrames)) {
+            session.brushAnimFrames = std::clamp(session.brushAnimFrames, 1, 16);
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(75.0f);
+        if (ImGui::InputInt("ms", &session.brushAnimSpeedMs)) {
+            session.brushAnimSpeedMs = std::clamp(session.brushAnimSpeedMs, 50, 2000);
+        }
         ImGui::Text("Stamp: (%d, %d) %dx%d", session.brushX, session.brushY, session.brushWidth, session.brushHeight);
 
         if (SDL_Texture* tex = assets.getTileset(session.tilesetId)) {
@@ -508,6 +521,9 @@ EditorActions MapEditorUi::renderPanels(
     }
     if (showContentEditor) {
         actions.contentActions = contentUi_.render(&showContentEditor, contentSession, catalog, gameMeta, assets, online);
+    }
+    if (showArtStudio_) {
+        actions.artImport = artUi_.render(&showArtStudio_, catalog, assets, online);
     }
 
     if (confirmClosePending_) {

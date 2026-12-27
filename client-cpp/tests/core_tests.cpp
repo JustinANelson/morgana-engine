@@ -290,6 +290,7 @@ int main() {
     testShallowWater();
     testPhase3EditorTools();
     testWave1EditorImprovements();
+    testWave2TilesetAndRegistry();
     testLocalWorldCatalog();
     testRetainedCanvas();
     testMultiTileAndEightDir();

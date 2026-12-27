@@ -20,6 +20,15 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
         if (audioEngine) audioEngine->update();
         drawAssetProgress();
         if (editorMode && screen == ClientScreen::IN_WORLD) {
+            if (auto tsIt = contentCatalog.rawByFolder.find("tilesets"); tsIt != contentCatalog.rawByFolder.end()) {
+                static std::size_t sLoadedTsHash = 0;
+                const std::size_t h = tsIt->second.size() * 131u + static_cast<std::size_t>(map.id);
+                if (h != sLoadedTsHash || !editorTilesetRules.hasAutotiles()) {
+                    editorTilesetRules.load(tsIt->second);
+                    sLoadedTsHash = h;
+                }
+            }
+            mapEditor.tilesetRules = &editorTilesetRules;
             const auto ea = editorUi.renderPanels(
                 renderer, mapEditor, eventEditor, showEventEditor,
                 contentEditor, showContentEditor, contentCatalog, game, *assets, online && ws.isConnected()
@@ -133,6 +142,16 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
             if (ea.contentActions.saveServer) saveEditedContentToServer();
             if (ea.contentActions.saveLocal) saveEditedContentLocal();
             if (ea.contentActions.revert) contentEditor.revert();
+            if (ea.artImport.has_value() && online && ws.isConnected()) {
+                nlohmann::json pkt{
+                    {"pkt", "c_admin_import_art"},
+                    {"kind", ea.artImport->kind},
+                    {"assetId", ea.artImport->assetId},
+                    {"pngBase64", ea.artImport->pngBase64}
+                };
+                ws.sendText(pkt.dump());
+                clientLog.info("Sent c_admin_import_art for " + ea.artImport->kind + " #" + std::to_string(ea.artImport->assetId));
+            }
         }
         if (screenFlashAlpha > 0.005f) {
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);

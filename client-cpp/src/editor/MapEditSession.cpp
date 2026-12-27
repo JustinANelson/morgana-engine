@@ -1,4 +1,5 @@
 #include "editor/MapEditSession.hpp"
+#include "editor/TilesetRules.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -215,6 +216,7 @@ bool MapEditSession::fillRect(int x0, int y0, int x1, int y1, bool erase) {
             if (erase) {
                 if (cell->layers[static_cast<std::size_t>(lIdx)].has_value()) {
                     cell->layers[static_cast<std::size_t>(lIdx)].reset();
+                    if (tilesetRules) tilesetRules->applyOnErase(*draft_, layer, tx, ty);
                     changed = true;
                 }
             } else {
@@ -224,8 +226,12 @@ bool MapEditSession::fillRect(int x0, int y0, int x1, int y1, bool erase) {
                 ref.tilesetId = tilesetId;
                 ref.srcTileX = brushX + ox;
                 ref.srcTileY = brushY + oy;
+                ref.animationFrames = std::clamp(brushAnimFrames, 1, 16);
+                ref.animationSpeedMs = std::clamp(brushAnimSpeedMs, 50, 2000);
+                ref.animationFrameStep = (ref.animationFrames > 1 ? std::max(1, brushWidth) : 1);
                 if (cell->layers[static_cast<std::size_t>(lIdx)] != ref) {
                     cell->layers[static_cast<std::size_t>(lIdx)] = ref;
+                    if (tilesetRules) tilesetRules->applyOnPaint(*draft_, layer, tx, ty, brushAnimFrames > 1);
                     changed = true;
                 }
             }
@@ -248,8 +254,12 @@ bool MapEditSession::paintAt(int x, int y) {
             ref.tilesetId = tilesetId;
             ref.srcTileX = brushX + dx;
             ref.srcTileY = brushY + dy;
+            ref.animationFrames = std::clamp(brushAnimFrames, 1, 16);
+            ref.animationSpeedMs = std::clamp(brushAnimSpeedMs, 50, 2000);
+            ref.animationFrameStep = (ref.animationFrames > 1 ? std::max(1, brushWidth) : 1);
             if (cell->layers[static_cast<std::size_t>(lIdx)] != ref) {
                 cell->layers[static_cast<std::size_t>(lIdx)] = ref;
+                if (tilesetRules) tilesetRules->applyOnPaint(*draft_, layer, x + dx, y + dy, brushAnimFrames > 1);
                 changed = true;
             }
         }
@@ -262,6 +272,7 @@ bool MapEditSession::eraseAt(int x, int y) {
     auto* cell = draft_->cellAtMut(x, y);
     if (!cell || !cell->layers[static_cast<std::size_t>(lIdx)].has_value()) return false;
     cell->layers[static_cast<std::size_t>(lIdx)].reset();
+    if (tilesetRules) tilesetRules->applyOnErase(*draft_, layer, x, y);
     return true;
 }
 
@@ -275,6 +286,9 @@ bool MapEditSession::floodFillAt(int x, int y) {
     replacement.tilesetId = tilesetId;
     replacement.srcTileX = brushX;
     replacement.srcTileY = brushY;
+    replacement.animationFrames = std::clamp(brushAnimFrames, 1, 16);
+    replacement.animationSpeedMs = std::clamp(brushAnimSpeedMs, 50, 2000);
+    replacement.animationFrameStep = (replacement.animationFrames > 1 ? std::max(1, brushWidth) : 1);
     if (target.has_value() && *target == replacement) return false;
 
     const int w = draft_->width;
@@ -291,6 +305,7 @@ bool MapEditSession::floodFillAt(int x, int y) {
         auto* cell = draft_->cellAtMut(cx, cy);
         if (!cell) continue;
         cell->layers[static_cast<std::size_t>(lIdx)] = replacement;
+        if (tilesetRules) tilesetRules->applyOnPaint(*draft_, layer, cx, cy, brushAnimFrames > 1);
         changed = true;
 
         constexpr int kDx[4] = {-1, 1, 0, 0};
@@ -318,12 +333,16 @@ void MapEditSession::pickAt(int x, int y) {
     if (cell->layers[static_cast<std::size_t>(lIdx)].has_value()) {
         const auto& ref = *cell->layers[static_cast<std::size_t>(lIdx)];
         selectTile(ref.tilesetId, ref.srcTileX, ref.srcTileY);
+        brushAnimFrames = std::clamp(ref.animationFrames, 1, 16);
+        brushAnimSpeedMs = std::clamp(ref.animationSpeedMs, 50, 2000);
         return;
     }
     for (int li = 4; li >= 0; --li) {
         if (cell->layers[static_cast<std::size_t>(li)].has_value()) {
             const auto& ref = *cell->layers[static_cast<std::size_t>(li)];
             selectTile(ref.tilesetId, ref.srcTileX, ref.srcTileY);
+            brushAnimFrames = std::clamp(ref.animationFrames, 1, 16);
+            brushAnimSpeedMs = std::clamp(ref.animationSpeedMs, 50, 2000);
             return;
         }
     }

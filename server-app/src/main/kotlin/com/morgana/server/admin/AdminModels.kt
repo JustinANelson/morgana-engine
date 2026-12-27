@@ -273,3 +273,30 @@ data class AdminModulesResponse(
 /** Request body for `PUT /api/modules`. */
 @Serializable
 data class SetModulesRequest(val disabled: List<String> = emptyList())
+
+/** One game art/audio file reported by `GET /api/assets`. */
+@Serializable
+data class AdminAssetEntry(
+    val path: String,
+    val kind: String,
+    val sizeBytes: Long,
+    val sha256: String
+)
+
+/** Asset manifest listing and scan errors returned by `GET /api/assets`. */
+@Serializable
+data class AdminAssetListResponse(
+    val assets: List<AdminAssetEntry> = emptyList(),
+    val errors: List<String> = emptyList()
+)
+
+/** Request body for `POST /api/assets/upload`. */
+@Serializable
+data class AssetUploadRequest(
+    val kind: String = "",
+    val assetId: Int = 0,
+    val pngBase64: String = ""
+)
+
+/** Binary response returned by [AdminBackend.assetFile]. */
+class AdminBinaryResponse(val contentType: String, val bytes: ByteArray)

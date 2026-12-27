@@ -1,6 +1,7 @@
 #pragma once
 
 #include "assets/AssetStore.hpp"
+#include "editor/ArtStudioUi.hpp"
 #include "editor/ContentEditorUi.hpp"
 #include "editor/ContentFormSession.hpp"
 #include "editor/EventEditSession.hpp"
@@ -27,6 +28,7 @@ struct EditorActions {
     bool pasteAtHover = false;
     int switchMapId = 0;
     bool createNewMap = false;
+    std::optional<ArtImportRequest> artImport;
     EventEditorActions eventActions;
     ContentEditorActions contentActions;
 };
@@ -86,6 +88,8 @@ private:
     EventEditorUi eventUi_;
     ContentEditorUi contentUi_;
     MapPropertiesUi propsUi_;
+    ArtStudioUi artUi_;
+    bool showArtStudio_ = false;
 };
 
 } // namespace morgana::editor

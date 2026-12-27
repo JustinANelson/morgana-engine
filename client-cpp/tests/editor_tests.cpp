@@ -1,6 +1,7 @@
 #include "core_tests_decls.hpp"
 #include "editor/ContentSubEditors.hpp"
 #include "editor/MapPropertiesUi.hpp"
+#include "editor/TilesetRules.hpp"
 
 void testMapEditSession() {
     world::MapDefinition base;
@@ -661,4 +662,97 @@ void testWave1EditorImprovements() {
     for (const char* key : keys) {
         assert(!modSession.isModuleDisabled(key));
     }
+}
+
+void testWave2TilesetAndRegistry() {
+    // 1. TilesetRules property resolution & auto-blocking / unblocking
+    std::unordered_map<int, nlohmann::json> tsDocs;
+    tsDocs[1] = {
+        {"id", 1},
+        {"defaultMaterial", "grass"},
+        {"tiles", nlohmann::json::array({
+            {{"x", 0}, {"y", 0}, {"width", 4}, {"height", 2}, {"flat", true}},
+            {{"x", 2}, {"y", 0}, {"blocks", true}, {"material", "stone"}, {"tags", nlohmann::json::array({"wall"})}},
+            {{"x", 3}, {"y", 0}, {"animationFrames", 3}, {"animationSpeedMs", 150}}
+        })},
+        {"autotiles", nlohmann::json::array({
+            {{"name", "path"}, {"layout", "CARDINAL_16"}, {"x", 0}, {"y", 4}, {"columns", 4}, {"edgesJoin", false}}
+        })}
+    };
+
+    editor::TilesetRules rules;
+    rules.load(tsDocs);
+    assert(rules.hasAutotiles());
+
+    const auto wallProps = rules.resolve(1, 2, 0);
+    assert(wallProps.hasBlocks && wallProps.blocks);
+    assert(wallProps.hasFlat && wallProps.flat);
+    assert(wallProps.material == "stone");
+    assert(wallProps.tags.size() == 1 && wallProps.tags[0] == "wall");
+
+    world::MapDefinition m;
+    m.id = 1;
+    m.width = 5;
+    m.height = 5;
+    m.cells.resize(25);
+
+    editor::MapEditSession ed;
+    ed.load(m);
+    ed.tilesetRules = &rules;
+
+    // Painting a blocking tile auto-blocks cell; erasing clears auto-block
+    ed.selectTile(1, 2, 0);
+    assert(ed.apply(1, 1));
+    assert(ed.draft().cellAt(1, 1)->blocked);
+    ed.tool = editor::MapEditorTool::ERASER;
+    assert(ed.apply(1, 1));
+    assert(!ed.draft().cellAt(1, 1)->blocked);
+
+    // Painting CARDINAL_16 autotiles stitches horizontal neighbors
+    ed.tool = editor::MapEditorTool::BRUSH;
+    ed.selectTile(1, 0, 4); // mask 0 piece
+    assert(ed.apply(2, 2));
+    assert(ed.apply(3, 2));
+    // Left tile (2,2) has E neighbor (mask 2 -> x=2, y=4); right tile (3,2) has W neighbor (mask 8 -> x=0, y=6)
+    assert(ed.draft().cellAt(2, 2)->layers[0]->srcTileX == 2);
+    assert(ed.draft().cellAt(2, 2)->layers[0]->srcTileY == 4);
+    assert(ed.draft().cellAt(3, 2)->layers[0]->srcTileX == 0);
+    assert(ed.draft().cellAt(3, 2)->layers[0]->srcTileY == 6);
+
+    // Animated brush + eyedropper round-trip
+    ed.selectTile(1, 3, 0);
+    ed.brushAnimFrames = 4;
+    ed.brushAnimSpeedMs = 120;
+    assert(ed.apply(0, 0));
+    assert(ed.draft().cellAt(0, 0)->layers[0]->animationFrames == 4);
+    assert(ed.draft().cellAt(0, 0)->layers[0]->animationSpeedMs == 120);
+    ed.brushAnimFrames = 1;
+    ed.brushAnimSpeedMs = 250;
+    ed.tool = editor::MapEditorTool::EYEDROPPER;
+    ed.apply(0, 0);
+    assert(ed.brushAnimFrames == 4 && ed.brushAnimSpeedMs == 120);
+
+    // 2. Switch & Variable registry across nested event branches and common events
+    world::ContentCatalog cat;
+    cat.events[1] = {
+        {"id", 1},
+        {"pages", nlohmann::json::array({
+            {
+                {"condition", {{"requiredSwitchId", "page_flag"}, {"variableId", "page_var"}}},
+                {"commands", nlohmann::json::array({
+                    {{"pkt", "set_switch"}, {"switchId", "door_open"}},
+                    {{"pkt", "if"}, {"condition", {{"type", "VARIABLE"}, {"key", "gold_spent"}}},
+                     {"then", nlohmann::json::array({{{"pkt", "set_variable"}, {"variableId", "nested_var"}}})},
+                     {"otherwise", nlohmann::json::array()}}
+                })}
+            }
+        })}
+    };
+    cat.commonEvents[2] = {
+        {"id", 2},
+        {"commands", nlohmann::json::array({{{"pkt", "set_switch"}, {"switchId", "ce_flag"}}})}
+    };
+    const auto reg = editor::collectSwitchesAndVariables(cat);
+    assert(reg.switches.size() == 3);
+    assert(reg.variables.size() == 3);
 }

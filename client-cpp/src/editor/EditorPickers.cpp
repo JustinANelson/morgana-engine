@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <set>
+#include <unordered_map>
 
 namespace morgana::editor::pickers {
 
@@ -189,6 +190,89 @@ bool dynamicIntMapEditor(
     }
     if (extraCount > 0) {
         ImGui::TextDisabled("(+%d custom key(s) preserved in JSON)", extraCount);
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+bool spritePickerField(
+    const char* label,
+    nlohmann::json& doc,
+    const char* key,
+    assets::AssetStore& assets,
+    const world::ContentCatalog& catalog,
+    int defaultVal
+) {
+    static std::unordered_map<int, SDL_Texture*> sSpriteThumbs;
+    auto thumbFor = [&](int id) -> SDL_Texture* {
+        if (id <= 0) return nullptr;
+        auto it = sSpriteThumbs.find(id);
+        if (it != sSpriteThumbs.end()) return it->second;
+        if (sSpriteThumbs.size() >= 64) {
+            for (auto& [_, tex] : sSpriteThumbs) if (tex) SDL_DestroyTexture(tex);
+            sSpriteThumbs.clear();
+        }
+        const auto* sheet = assets.getSpriteSheet(id);
+        if (!sheet || sheet->width <= 0 || sheet->height <= 0) { sSpriteThumbs[id] = nullptr; return nullptr; }
+        const int cw = std::min(64, sheet->width);
+        const int ch = std::min(64, sheet->height);
+        render::RgbaBuffer cell(cw, ch);
+        for (int y = 0; y < ch; ++y) {
+            std::memcpy(
+                cell.pixels.data() + static_cast<std::size_t>(y * cw),
+                sheet->pixels.data() + static_cast<std::size_t>(y * sheet->width),
+                static_cast<std::size_t>(cw) * sizeof(std::uint32_t)
+            );
+        }
+        SDL_Texture* tex = assets.createNearestTexture(cell);
+        sSpriteThumbs[id] = tex;
+        return tex;
+    };
+
+    bool changed = false;
+    int val = (doc.contains(key) && doc[key].is_number_integer()) ? doc[key].get<int>() : defaultVal;
+    ImGui::PushID(key);
+    if (SDL_Texture* tex = thumbFor(val)) {
+        ImGui::Image(reinterpret_cast<ImTextureID>(tex), ImVec2(26.0f, 26.0f));
+        ImGui::SameLine();
+    }
+    ImGui::SetNextItemWidth(95.0f);
+    if (ImGui::InputInt(label, &val)) {
+        val = std::max(0, val);
+        doc[key] = val;
+        changed = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Pick...")) {
+        ImGui::OpenPopup("##SpriteGridPopup");
+    }
+    if (ImGui::BeginPopup("##SpriteGridPopup")) {
+        ImGui::TextDisabled("Select Sprite (0 = None)");
+        if (ImGui::SmallButton("0 (None)")) {
+            doc[key] = 0;
+            changed = true;
+            ImGui::CloseCurrentPopup();
+        }
+        std::set<int> ids;
+        for (int i = 1; i <= 48; ++i) ids.insert(i);
+        for (const auto& [_, npc] : catalog.npcs) if (npc.spriteId > 0) ids.insert(npc.spriteId);
+        int col = 0;
+        for (int cid : ids) {
+            SDL_Texture* t = thumbFor(cid);
+            if (!t) continue;
+            if (col > 0 && col % 5 != 0) ImGui::SameLine();
+            ImGui::PushID(cid);
+            if (ImGui::ImageButton("##spr", reinterpret_cast<ImTextureID>(t), ImVec2(36.0f, 36.0f))) {
+                doc[key] = cid;
+                changed = true;
+                ImGui::CloseCurrentPopup();
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sprite #%d", cid);
+            ImGui::PopID();
+            ++col;
+        }
+        if (col == 0) ImGui::TextDisabled("No sprite PNGs loaded.");
+        ImGui::EndPopup();
     }
     ImGui::PopID();
     return changed;

@@ -98,6 +98,7 @@ void testTallGrass();
 void testShallowWater();
 void testPhase3EditorTools();
 void testWave1EditorImprovements();
+void testWave2TilesetAndRegistry();
 void testLocalWorldCatalog();
 void testRetainedCanvas();
 void testMultiTileAndEightDir();

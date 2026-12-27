@@ -25,6 +25,13 @@ nlohmann::json makeDefaultCommand(const std::string& pktType);
 /** Human-readable one-line summary of an EventCommand JSON object. */
 std::string describeCommand(const nlohmann::json& cmd);
 
+/** All switch and variable names referenced across events and common events. */
+struct SwitchVarRegistry {
+    std::vector<std::string> switches;
+    std::vector<std::string> variables;
+};
+SwitchVarRegistry collectSwitchesAndVariables(const world::ContentCatalog& catalog);
+
 /**
  * Segment along a nested command branch inside an EventPage or CommonEvent:
  * - branchKey == "then" or "otherwise": Conditional branches

@@ -1,6 +1,8 @@
 #include "editor/EventEditSession.hpp"
 #include "world/MapData.hpp"
 
+#include <set>
+
 #include <algorithm>
 #include <sstream>
 
@@ -635,6 +637,76 @@ nlohmann::json EventEditSession::buildTestPacket() const {
 nlohmann::json EventEditSession::toDiskJson() const {
     if (!draft_.has_value()) return nlohmann::json::object();
     return world::rewriteCommandDiscriminator(*draft_, "pkt", "_type");
+}
+
+namespace {
+void collectKeysFromCmds(const nlohmann::json& cmds, std::set<std::string>& switches, std::set<std::string>& vars) {
+    if (!cmds.is_array()) return;
+    for (const auto& c : cmds) {
+        if (!c.is_object()) continue;
+        if (c.contains("switchId") && c["switchId"].is_string() && !c["switchId"].get<std::string>().empty()) {
+            switches.insert(c["switchId"].get<std::string>());
+        }
+        if (c.contains("variableId") && c["variableId"].is_string() && !c["variableId"].get<std::string>().empty()) {
+            vars.insert(c["variableId"].get<std::string>());
+        }
+        if (c.contains("condition") && c["condition"].is_object()) {
+            const auto& cond = c["condition"];
+            const std::string t = cond.value("type", "");
+            const std::string key = cond.value("key", "");
+            if (!key.empty()) {
+                if (t == "SWITCH") switches.insert(key);
+                else if (t == "VARIABLE") vars.insert(key);
+            }
+        }
+        if (c.contains("extraConditions") && c["extraConditions"].is_array()) {
+            for (const auto& ec : c["extraConditions"]) {
+                if (!ec.is_object()) continue;
+                const std::string t = ec.value("type", "");
+                const std::string key = ec.value("key", "");
+                if (!key.empty()) {
+                    if (t == "SWITCH") switches.insert(key);
+                    else if (t == "VARIABLE") vars.insert(key);
+                }
+            }
+        }
+        if (c.contains("then")) collectKeysFromCmds(c["then"], switches, vars);
+        if (c.contains("otherwise")) collectKeysFromCmds(c["otherwise"], switches, vars);
+        if (c.contains("commands")) collectKeysFromCmds(c["commands"], switches, vars);
+        if (c.contains("choices") && c["choices"].is_array()) {
+            for (const auto& ch : c["choices"]) {
+                if (ch.is_object() && ch.contains("commands")) collectKeysFromCmds(ch["commands"], switches, vars);
+            }
+        }
+    }
+}
+} // namespace
+
+SwitchVarRegistry collectSwitchesAndVariables(const world::ContentCatalog& catalog) {
+    std::set<std::string> sw, va;
+    for (const auto& [_, ev] : catalog.events) {
+        if (!ev.contains("pages") || !ev["pages"].is_array()) continue;
+        for (const auto& p : ev["pages"]) {
+            if (!p.is_object()) continue;
+            if (p.contains("condition") && p["condition"].is_object()) {
+                const auto& c = p["condition"];
+                if (c.contains("requiredSwitchId") && c["requiredSwitchId"].is_string() && !c["requiredSwitchId"].get<std::string>().empty()) {
+                    sw.insert(c["requiredSwitchId"].get<std::string>());
+                }
+                if (c.contains("variableId") && c["variableId"].is_string() && !c["variableId"].get<std::string>().empty()) {
+                    va.insert(c["variableId"].get<std::string>());
+                }
+            }
+            if (p.contains("commands")) collectKeysFromCmds(p["commands"], sw, va);
+        }
+    }
+    for (const auto& [_, ce] : catalog.commonEvents) {
+        if (ce.contains("commands")) collectKeysFromCmds(ce["commands"], sw, va);
+    }
+    return SwitchVarRegistry{
+        std::vector<std::string>(sw.begin(), sw.end()),
+        std::vector<std::string>(va.begin(), va.end())
+    };
 }
 
 } // namespace morgana::editor

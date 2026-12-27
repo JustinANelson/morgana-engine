@@ -265,14 +265,44 @@ void EventEditorUi::renderSelectedCommandInspector(
         modified |= editJsonBool("Face Only", edited, "faceOnly", false);
     } else if (pkt == "set_switch") {
         modified |= editJsonString("Switch ID", edited, "switchId", "flag_1");
+        const auto reg = collectSwitchesAndVariables(catalog);
+        if (!reg.switches.empty()) {
+            ImGui::SameLine();
+            if (ImGui::BeginCombo("##PickSw", "Pick")) {
+                for (const auto& k : reg.switches) {
+                    if (ImGui::Selectable(k.c_str(), edited.value("switchId", "") == k)) { edited["switchId"] = k; modified = true; }
+                }
+                ImGui::EndCombo();
+            }
+        }
         modified |= editJsonBool("Value", edited, "value", true);
         modified |= enumCombo("Scope", edited, "scope", kScopes, "PLAYER");
     } else if (pkt == "set_variable") {
         modified |= editJsonString("Variable ID", edited, "variableId", "var_1");
+        const auto reg = collectSwitchesAndVariables(catalog);
+        if (!reg.variables.empty()) {
+            ImGui::SameLine();
+            if (ImGui::BeginCombo("##PickVarSet", "Pick")) {
+                for (const auto& k : reg.variables) {
+                    if (ImGui::Selectable(k.c_str(), edited.value("variableId", "") == k)) { edited["variableId"] = k; modified = true; }
+                }
+                ImGui::EndCombo();
+            }
+        }
         modified |= editJsonInt("Value", edited, "value", 0);
         modified |= enumCombo("Scope", edited, "scope", kScopes, "PLAYER");
     } else if (pkt == "add_variable") {
         modified |= editJsonString("Variable ID", edited, "variableId", "var_1");
+        const auto reg = collectSwitchesAndVariables(catalog);
+        if (!reg.variables.empty()) {
+            ImGui::SameLine();
+            if (ImGui::BeginCombo("##PickVarAdd", "Pick")) {
+                for (const auto& k : reg.variables) {
+                    if (ImGui::Selectable(k.c_str(), edited.value("variableId", "") == k)) { edited["variableId"] = k; modified = true; }
+                }
+                ImGui::EndCombo();
+            }
+        }
         modified |= editJsonInt("Delta", edited, "delta", 1);
         modified |= enumCombo("Scope", edited, "scope", kScopes, "PLAYER");
     } else if (pkt == "if") {

@@ -358,7 +358,22 @@ async function studio() {
           }));
         }
         if (currentCollection === 'weapon_sets') children.push(renderWeaponSetGraph(parsed));
-        if (currentCollection === 'game.json') children.push(renderHudPreviewBox(parsed));
+        if (currentCollection === 'game.json') {
+          const onVisualUpdate = (updated) => {
+            pushUndo(editor.value);
+            editor.value = JSON.stringify(updated, null, 2);
+            updateDirtyUi();
+            syncModeVisibility();
+          };
+          children.push(typeof renderInteractiveHudDesigner === 'function' ? renderInteractiveHudDesigner(parsed, onVisualUpdate) : renderHudPreviewBox(parsed));
+          if (typeof renderFormulaCurvePanel === 'function') {
+            children.push(renderFormulaCurvePanel(parsed, (updated) => {
+              pushUndo(editor.value);
+              editor.value = JSON.stringify(updated, null, 2);
+              updateDirtyUi();
+            }));
+          }
+        }
         children.push(renderSchemaForm(currentSchema, rootRef, parsed, (updated) => {
           pushUndo(editor.value);
           editor.value = JSON.stringify(updated, null, 2);
@@ -395,6 +410,9 @@ async function studio() {
     currentCollection = col;
     currentId = null;
     currentSchema = await fetchSchema(col);
+    if ((col === 'events' || col === 'common_events') && typeof refreshSwitchVarRegistry === 'function') {
+      refreshSwitchVarRegistry().catch(() => {});
+    }
     if (col === 'game.json') {
       docList.replaceChildren(el('p', { class: 'muted', text: 'Editing root game.json rules.' }));
       await loadDoc(0);

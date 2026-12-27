@@ -10,6 +10,8 @@
 
 namespace morgana::editor {
 
+class TilesetRules;
+
 enum class MapEditorTool {
     BRUSH = 0,
     ERASER,
@@ -49,6 +51,9 @@ public:
     int brushY = 0;
     int brushWidth = 1;
     int brushHeight = 1;
+    int brushAnimFrames = 1;
+    int brushAnimSpeedMs = 250;
+    const TilesetRules* tilesetRules = nullptr;
 
     bool showGrid = true;
     bool showBlocks = false;

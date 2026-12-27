@@ -50,6 +50,16 @@ class AdminApiTest {
             genreTitles = mapOf("rpg" to "Online RPG")
         )
         override fun modulesPut(disabled: List<String>, actor: String): AdminResult { calls += "modulesPut ${disabled.joinToString(",")}|$actor"; return AdminResult(true, "saved modules") }
+        override fun assetsList() = AdminAssetListResponse(
+            assets = listOf(AdminAssetEntry("icons/1.png", "ICON", 128L, "abc123")),
+            errors = emptyList()
+        )
+        override fun assetFile(path: String): AdminBinaryResponse? =
+            if (path == "icons/1.png") AdminBinaryResponse("image/png", byteArrayOf(1, 2, 3, 4)) else null
+        override fun assetUploadPng(kind: String, assetId: Int, pngBase64: String, actor: String): AdminResult {
+            calls += "assetUpload $kind/$assetId|${pngBase64.length}|$actor"
+            return AdminResult(true, "uploaded")
+        }
         override fun profile() = AdminProfileReport(
             tickCount = 42L,
             sections = listOf(AdminProfileSection("system:combat", 42L, 12.5, 18.0, 25.0, 11.0)),
@@ -455,5 +465,24 @@ class AdminApiTest {
         assertEquals(200, call("PUT", "/api/modules", """{"disabled":["guilds","mail"]}""").status)
         assertTrue("modulesPut guilds,mail|web-admin" in backend.calls)
         assertEquals(405, call("POST", "/api/modules").status)
+    }
+
+    @Test
+    fun `assets endpoints serve list, binary files, reject traversal, and allow large uploads`() {
+        assertEquals("content of app-studio-visuals.js", call("GET", "/app-studio-visuals.js", auth = null).text())
+        assertEquals(401, call("GET", "/api/assets", auth = null).status)
+        assertTrue(call("GET", "/api/assets").text().contains("\"icons/1.png\""))
+
+        val fileResp = call("GET", "/api/assets/icons/1.png")
+        assertEquals(200, fileResp.status)
+        assertEquals("image/png", fileResp.contentType)
+        assertEquals(4, fileResp.body.size)
+        assertEquals(404, call("GET", "/api/assets/icons/999.png").status)
+        assertEquals(400, call("GET", "/api/assets/../secret.txt").status)
+        assertEquals(405, call("POST", "/api/assets/icons/1.png").status)
+
+        val bigB64 = "A".repeat(20_000)
+        assertEquals(200, call("POST", "/api/assets/upload", """{"kind":"ICON","assetId":2,"pngBase64":"$bigB64"}""").status)
+        assertTrue("assetUpload ICON/2|20000|web-admin" in backend.calls)
     }
 }

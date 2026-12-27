@@ -133,7 +133,7 @@ async function signIn(token) {
 
 // ----- tabs
 
-const views = { overview, console: consoleView, players, reports, sanctions, audit, studio, world, health, systems, profiler, tools };
+const views = { overview, console: consoleView, players, reports, sanctions, audit, studio, assets: assetsView, world, health, systems, profiler, tools };
 
 function show(tab) {
   const leavingConsole = state.tab === 'console' && tab !== 'console';

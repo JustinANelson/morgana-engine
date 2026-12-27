@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/AppHelpers.hpp"
+#include "editor/TilesetRules.hpp"
 #include "core/TwinStickState.hpp"
 #include "app/TwinStickHudState.hpp"
 
@@ -318,6 +319,7 @@ struct AppContext : morgana::app::TwinStickHudState {
     int editorHoverTileX = -1;
     int editorHoverTileY = -1;
     editor::MapEditSession mapEditor;
+    editor::TilesetRules editorTilesetRules;
     editor::EventEditSession eventEditor;
     bool showEventEditor = false;
     editor::ContentFormSession contentEditor;

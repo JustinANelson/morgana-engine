@@ -87,7 +87,7 @@ class AdminApi(
             recordFailure(remote)
             return error(401, "A valid token is required.")
         }
-        if (body.length > if (path.startsWith("/api/content/") || path == "/api/game-json" || path == "/api/maps/patch") MAX_CONTENT_BODY else MAX_BODY) return error(413, "Request too large.")
+        if (body.length > if (path.startsWith("/api/content/") || path == "/api/game-json" || path == "/api/maps/patch" || path == "/api/assets/upload") MAX_CONTENT_BODY else MAX_BODY) return error(413, "Request too large.")
         return try {
             route(verb, path, query, body)
         } catch (_: ServerStoppedException) {
@@ -238,6 +238,11 @@ class AdminApi(
                 "PUT" -> result(backend.modulesPut(parse(SetModulesRequest.serializer(), body).disabled, ACTOR))
                 else -> error(405, "Use GET or PUT for /api/modules")
             }
+            "/api/assets" -> needs("GET") ?: ok(AdminAssetListResponse.serializer(), backend.assetsList())
+            "/api/assets/upload" -> needs("POST") ?: run {
+                val r = parse(AssetUploadRequest.serializer(), body)
+                result(backend.assetUploadPng(r.kind.trim(), r.assetId, r.pngBase64.trim(), ACTOR))
+            }
             "/api/world/state" -> needs("GET") ?: ok(AdminWorldState.serializer(), backend.worldState())
             "/api/world/flag" -> needs("POST") ?: run {
                 val r = parse(WorldFlagRequest.serializer(), body)
@@ -306,6 +311,15 @@ class AdminApi(
                     if (!name.matches(Regex("[a-z0-9_.-]{1,40}"))) throw IllegalArgumentException("Invalid schema name.")
                     val raw = backend.schemaGet(name) ?: return error(404, "Unknown schema '$name'.")
                     AdminResponse(200, "application/json; charset=utf-8", raw.toByteArray(Charsets.UTF_8), SECURITY_HEADERS)
+                }
+                path.startsWith("/api/assets/") -> {
+                    if (verb != "GET") return error(405, "Use GET for $path")
+                    val rel = path.removePrefix("/api/assets/")
+                    if (rel.contains("..") || !rel.matches(Regex("[a-zA-Z0-9_./-]{1,120}"))) {
+                        throw IllegalArgumentException("Invalid asset path.")
+                    }
+                    val bin = backend.assetFile(rel) ?: return error(404, "Asset '$rel' not found.")
+                    AdminResponse(200, bin.contentType, bin.bytes, SECURITY_HEADERS)
                 }
                 path.startsWith("/api/content/") -> content(verb, path.removePrefix("/api/content/"), body, backend)
                 else -> error(404, "Not found")
@@ -531,7 +545,7 @@ class AdminApi(
         private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
         /** Nothing in the panel may load from, or send to, anywhere but this server. */
-        private const val PANEL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        private const val PANEL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
         private val SECURITY_HEADERS = mapOf(
             "Cache-Control" to "no-store",
@@ -544,6 +558,7 @@ class AdminApi(
             "/" to ("index.html" to "text/html; charset=utf-8"),
             "/index.html" to ("index.html" to "text/html; charset=utf-8"),
             "/app-studio-schema.js" to ("app-studio-schema.js" to "text/javascript; charset=utf-8"),
+            "/app-studio-visuals.js" to ("app-studio-visuals.js" to "text/javascript; charset=utf-8"),
             "/app-studio.js" to ("app-studio.js" to "text/javascript; charset=utf-8"),
             "/app-world.js" to ("app-world.js" to "text/javascript; charset=utf-8"),
             "/app-workbench-tools.js" to ("app-workbench-tools.js" to "text/javascript; charset=utf-8"),

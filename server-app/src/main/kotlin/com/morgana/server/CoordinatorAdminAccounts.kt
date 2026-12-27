@@ -11,10 +11,17 @@ import com.morgana.domain.sim.SystemTags
 import com.morgana.domain.validation.ContentCollection
 import com.morgana.persistence.AccountRepository
 import com.morgana.persistence.ServerConfig
+import com.morgana.protocol.Base64Codec
 import com.morgana.protocol.ChatChannel
+import com.morgana.protocol.ProtocolCapabilities
 import com.morgana.protocol.ServerPacket
+import com.morgana.protocol.realms.AssetKind
+import com.morgana.server.admin.AdminAssetEntry
+import com.morgana.server.admin.AdminAssetListResponse
+import com.morgana.server.admin.AdminBinaryResponse
 import com.morgana.server.admin.AdminModuleDescriptor
 import com.morgana.server.admin.AdminModulesResponse
+import com.morgana.server.assets.GameAssets
 import java.util.UUID
 
 internal fun MorganaWorldCoordinator.adminPlayersImpl(): List<AdminPlayer> = simulation.players.values.filter { sessionByCharacterId.containsKey(it.id) }
@@ -340,6 +347,71 @@ internal fun MorganaWorldCoordinator.adminModulesPutImpl(disabled: List<String>,
     val summary = if (disabledSet.isEmpty()) "all on." else "off: ${disabledSet.sorted().joinToString()}."
     moderation.audit(actor, "modules_set", "server.json", summary.take(200))
     return AdminResult(true, "Systems saved to ${ServerConfig.FILE_NAME}: $summary")
+}
+
+internal fun MorganaWorldCoordinator.adminAssetsListImpl(): AdminAssetListResponse {
+    val entries = gameAssets.manifest.assets.values
+        .sortedBy { it.path }
+        .map { AdminAssetEntry(it.path, it.kind.name, it.sizeBytes, it.sha256) }
+    return AdminAssetListResponse(assets = entries, errors = gameAssets.errors)
+}
+
+internal fun MorganaWorldCoordinator.adminAssetFileImpl(path: String): AdminBinaryResponse? {
+    val file = gameAssets.fileFor(path) ?: return null
+    if (!java.nio.file.Files.isRegularFile(file)) return null
+    val lower = path.lowercase()
+    val contentType = when {
+        lower.endsWith(".png") -> "image/png"
+        lower.endsWith(".ogg") -> "audio/ogg"
+        lower.endsWith(".wav") -> "audio/wav"
+        lower.endsWith(".json") -> "application/json; charset=utf-8"
+        else -> "application/octet-stream"
+    }
+    return AdminBinaryResponse(contentType, java.nio.file.Files.readAllBytes(file))
+}
+
+internal fun MorganaWorldCoordinator.adminAssetUploadPngImpl(kind: String, assetId: Int, pngBase64: String, actor: String): AdminResult {
+    if (assetId <= 0) return AdminResult(false, "assetId must be positive.")
+    val assetKind = when (kind.uppercase()) {
+        "TILESET", "TILESETS" -> AssetKind.TILESET
+        "SPRITE", "SPRITES" -> AssetKind.SPRITE
+        "ICON", "ICONS" -> AssetKind.ICON
+        "PAPERDOLL", "PAPERDOLLS" -> AssetKind.PAPERDOLL
+        "PROJECTILE", "PROJECTILES" -> AssetKind.PROJECTILE
+        "ANIMATION", "ANIMATIONS" -> AssetKind.ANIMATION
+        else -> return AdminResult(false, "Unsupported asset kind '$kind'.")
+    }
+    val bytes = Base64Codec.decodeOrNull(pngBase64)
+        ?: return AdminResult(false, "Art import rejected: invalid PNG payload encoding.")
+    return when (val outcome = GameAssets.importPng(
+        gameDir = dataStore.gameDir,
+        gameId = simulation.game.definition.id,
+        kind = assetKind,
+        assetId = assetId.toString(),
+        bytes = bytes,
+        sprites = simulation.game.definition.sprites,
+        tileArtSize = simulation.game.definition.tileArtSize
+    )) {
+        is GameAssets.ImportOutcome.Rejected -> AdminResult(false, "Art import rejected: ${outcome.reason}")
+        is GameAssets.ImportOutcome.Accepted -> {
+            gameAssets = outcome.updated
+            recorder?.markGap("live Art import ${outcome.entry.path}")
+            for (target in sessionByCharacterId.values) {
+                val artV2 = clientCapabilitiesBySession[target.sessionId]?.contains(ProtocolCapabilities.ART_V2) == true
+                if (artV2 || outcome.entry.kind == AssetKind.TILESET || outcome.entry.kind == AssetKind.SPRITE) {
+                    target.send(
+                        ServerPacket.GameArtUpdated(
+                            entry = outcome.entry,
+                            manifest = outcome.updated.manifestFor(artV2),
+                            pngBase64 = pngBase64
+                        )
+                    )
+                }
+            }
+            moderation.audit(actor, "asset_upload", outcome.entry.path, "${bytes.size} bytes")
+            AdminResult(true, "Uploaded assets/${outcome.entry.path}.")
+        }
+    }
 }
 
 /** Finds a player by character name, online or not. */

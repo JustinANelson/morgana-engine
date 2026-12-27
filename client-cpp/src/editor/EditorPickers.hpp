@@ -25,6 +25,19 @@ bool iconPickerField(
 );
 
 /**
+ * Draws an integer input paired with an idle-frame sprite thumbnail and a popup grid picker
+ * backed by loaded sprite sheets (IDs 1..48 plus any IDs referenced in `catalog.npcs`).
+ */
+bool spritePickerField(
+    const char* label,
+    nlohmann::json& doc,
+    const char* key,
+    assets::AssetStore& assets,
+    const world::ContentCatalog& catalog,
+    int defaultVal = 1
+);
+
+/**
  * Draws an integer input paired with a searchable "#id Name" combo backed by
  * `catalog.rawByFolder[folderKey]`. Includes a "0 = None" option when `allowZero` is true.
  */

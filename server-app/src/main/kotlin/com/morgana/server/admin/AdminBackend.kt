@@ -59,6 +59,15 @@ interface AdminBackend {
     /** Persists disabled built-in module keys to `server.json` and applies them live. */
     fun modulesPut(disabled: List<String>, actor: String): AdminResult = AdminResult(false, "Module configuration is not supported.")
 
+    /** Lists validated game art/audio assets and any scan errors. */
+    fun assetsList(): AdminAssetListResponse = AdminAssetListResponse()
+
+    /** Reads a validated game asset file by manifest-relative path (e.g. `icons/1.png`). */
+    fun assetFile(path: String): AdminBinaryResponse? = null
+
+    /** Validates, writes, and live-broadcasts an uploaded PNG asset. */
+    fun assetUploadPng(kind: String, assetId: Int, pngBase64: String, actor: String): AdminResult = AdminResult(false, "Asset upload is not supported.")
+
     fun inspectPlayer(name: String): AdminPlayerDetail? = null
     fun inspectMap(mapId: Int, summary: Boolean = false, ascii: Boolean = false): AdminMapDetail? = null
     fun recentErrors(limit: Int): List<AdminErrorEntry> = emptyList()

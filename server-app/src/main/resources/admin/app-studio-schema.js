@@ -229,6 +229,8 @@ function renderSchemaForm(rootSchema, schemaNode, value, onChange, fieldName = '
     const attrs = { type: 'text', class: 'studio-input', value: value == null ? '' : String(value) };
     if (typeof node.minLength === 'number') attrs.minlength = String(node.minLength);
     if (typeof node.maxLength === 'number') attrs.maxlength = String(node.maxLength);
+    if (/switch/i.test(fieldName)) attrs.list = 'dl-switches';
+    else if (/variable/i.test(fieldName)) attrs.list = 'dl-variables';
     const inp = el('input', attrs);
     inp.addEventListener('input', () => onChange(inp.value));
     return inp;
