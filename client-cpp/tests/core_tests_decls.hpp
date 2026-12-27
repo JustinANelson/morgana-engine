@@ -97,6 +97,7 @@ void testAudioCuesAndEditorCommands();
 void testTallGrass();
 void testShallowWater();
 void testPhase3EditorTools();
+void testWave1EditorImprovements();
 void testLocalWorldCatalog();
 void testRetainedCanvas();
 void testMultiTileAndEightDir();

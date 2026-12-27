@@ -250,3 +250,26 @@ data class AdminLifecycleStatus(
     val adminPort: Int? = null,
     val devLogin: Boolean = false
 )
+
+/** One optional gameplay system exposed by `GET /api/modules`. */
+@Serializable
+data class AdminModuleDescriptor(
+    val id: String,
+    val displayName: String,
+    val description: String = "",
+    val enabled: Boolean = true,
+    val builtIn: Boolean = true,
+    val tags: List<String> = emptyList(),
+    val requires: List<String> = emptyList()
+)
+
+/** Full list of optional systems and genre titles returned by `GET /api/modules`. */
+@Serializable
+data class AdminModulesResponse(
+    val modules: List<AdminModuleDescriptor> = emptyList(),
+    val genreTitles: Map<String, String> = emptyMap()
+)
+
+/** Request body for `PUT /api/modules`. */
+@Serializable
+data class SetModulesRequest(val disabled: List<String> = emptyList())

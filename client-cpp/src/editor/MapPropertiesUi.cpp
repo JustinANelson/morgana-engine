@@ -72,13 +72,12 @@ MapPropertiesResult MapPropertiesUi::render(
         res.draftModified = true;
     }
 
-    constexpr const char* kWeathers[4] = {"NONE", "RAIN", "STORM", "SNOW"};
     int wIdx = 0;
-    for (int i = 0; i < 4; ++i) {
-        if (map.weather == kWeathers[i]) { wIdx = i; break; }
+    for (int i = 0; i < static_cast<int>(kMapWeatherTypes.size()); ++i) {
+        if (map.weather == kMapWeatherTypes[static_cast<std::size_t>(i)]) { wIdx = i; break; }
     }
-    if (ImGui::Combo("Weather", &wIdx, kWeathers, 4)) {
-        map.weather = kWeathers[wIdx];
+    if (ImGui::Combo("Weather", &wIdx, kMapWeatherTypes.data(), static_cast<int>(kMapWeatherTypes.size()))) {
+        map.weather = kMapWeatherTypes[static_cast<std::size_t>(wIdx)];
         res.draftModified = true;
     }
     if (ImGui::SliderFloat("Weather Int.", &map.weatherIntensity, 0.0f, 1.0f, "%.2f")) {
@@ -146,8 +145,12 @@ MapPropertiesResult MapPropertiesUi::render(
     }
 
     auto mapIt = catalog.rawByFolder.find("maps");
-    if (mapIt != catalog.rawByFolder.end() && !mapIt->second.empty()) {
-        if (ImGui::CollapsingHeader(("Map Switcher (" + std::to_string(mapIt->second.size()) + ")").c_str())) {
+    const std::size_t mapCount = (mapIt != catalog.rawByFolder.end()) ? mapIt->second.size() : 0;
+    if (ImGui::CollapsingHeader(("Map Switcher (" + std::to_string(mapCount) + ")").c_str())) {
+        if (ImGui::Button("+ New Map")) {
+            res.createNewMap = true;
+        }
+        if (mapIt != catalog.rawByFolder.end() && !mapIt->second.empty()) {
             std::vector<std::pair<int, std::string>> sorted;
             for (const auto& [mid, obj] : mapIt->second) {
                 sorted.emplace_back(mid, obj.value("name", "Map"));

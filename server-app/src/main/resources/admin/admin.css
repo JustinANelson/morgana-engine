@@ -128,6 +128,15 @@ canvas { width: 100%; height: 140px; display: block; background: var(--bg); bord
 .inspector-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 .flag-pill.flag-on { border-color: var(--ok); color: var(--ok); font-weight: 600; }
 .flag-pill.flag-off { opacity: 0.75; }
+.sev-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); }
+.sev-error { color: var(--danger); border-color: var(--danger); background: rgba(217, 96, 76, 0.12); }
+.sev-warning { color: #e6b85c; border-color: #e6b85c; background: rgba(230, 184, 92, 0.12); }
+.sev-info { color: var(--muted); }
+.module-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.module-item { display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; background: var(--bg); }
+.module-head { display: flex; align-items: center; gap: 6px; }
+.module-head input { width: auto; min-height: 0; }
+.module-warn { font-size: 11px; color: #e6b85c; font-weight: 600; }
 .event-tree-branch { margin-left: 16px; border-left: 2px solid var(--line); padding-left: 8px; }
 .event-node { font-size: 12px; padding: 2px 6px; margin: 2px 0; border-radius: 4px; background: var(--panel-2); }
 .event-node-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }

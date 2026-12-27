@@ -233,6 +233,11 @@ class AdminApi(
                 else -> error(405, "Use GET or PUT for /api/game-json")
             }
             "/api/schemas" -> needs("GET") ?: ok(ListSerializer(String.serializer()), backend.schemaList())
+            "/api/modules" -> when (verb) {
+                "GET" -> ok(AdminModulesResponse.serializer(), backend.modulesGet())
+                "PUT" -> result(backend.modulesPut(parse(SetModulesRequest.serializer(), body).disabled, ACTOR))
+                else -> error(405, "Use GET or PUT for /api/modules")
+            }
             "/api/world/state" -> needs("GET") ?: ok(AdminWorldState.serializer(), backend.worldState())
             "/api/world/flag" -> needs("POST") ?: run {
                 val r = parse(WorldFlagRequest.serializer(), body)
@@ -453,7 +458,8 @@ class AdminApi(
                 if (body.isBlank()) throw IllegalArgumentException("a JSON document is required")
                 result(backend.contentPut(parts[0], id, body, ACTOR))
             }
-            else -> error(405, "Use GET or PUT for /api/content/${parts[0]}/$id")
+            "DELETE" -> result(backend.contentDelete(parts[0], id, ACTOR))
+            else -> error(405, "Use GET, PUT or DELETE for /api/content/${parts[0]}/$id")
         }
     }
 
@@ -540,6 +546,7 @@ class AdminApi(
             "/app-studio-schema.js" to ("app-studio-schema.js" to "text/javascript; charset=utf-8"),
             "/app-studio.js" to ("app-studio.js" to "text/javascript; charset=utf-8"),
             "/app-world.js" to ("app-world.js" to "text/javascript; charset=utf-8"),
+            "/app-workbench-tools.js" to ("app-workbench-tools.js" to "text/javascript; charset=utf-8"),
             "/app.js" to ("app.js" to "text/javascript; charset=utf-8"),
             "/admin.css" to ("admin.css" to "text/css; charset=utf-8")
         )

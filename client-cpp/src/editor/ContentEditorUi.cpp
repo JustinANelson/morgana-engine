@@ -1,4 +1,5 @@
 #include "editor/ContentEditorUi.hpp"
+#include "editor/ContentSubEditors.hpp"
 #include "editor/EditorPickers.hpp"
 
 #include <imgui.h>
@@ -197,7 +198,7 @@ ContentEditorActions ContentEditorUi::render(
     ImGui::Separator();
 
     if (activeKind_ == ContentKind::MODULES) {
-        renderModulesEditor(session);
+        renderGroupedModulesEditor(session, customModuleKey_);
     } else {
         if (!meta.isSingleton) {
             ImGui::Text("%s #%d", meta.displayName, session.draftId());
@@ -280,7 +281,7 @@ ContentEditorActions ContentEditorUi::render(
         }
 
         renderDynamicGameMaps(session, gameMeta);
-        renderArraySubEditors(session, catalog);
+        renderContentArraySubEditors(session, catalog);
     }
 
     ImGui::Separator();
@@ -345,196 +346,6 @@ void ContentEditorUi::renderDynamicGameMaps(ContentFormSession& session, const w
         pickers::dynamicIntMapEditor("Vital Costs", d, "costs", vitalKeys, session);
     } else if (activeKind_ == ContentKind::CLASS) {
         pickers::dynamicIntMapEditor("Base Attributes", d, "baseAttributes", attrKeys, session);
-    }
-}
-
-void ContentEditorUi::renderArraySubEditors(ContentFormSession& session, const world::ContentCatalog& catalog) {
-    auto& d = session.draftMut();
-    if (activeKind_ == ContentKind::NPC) {
-        if (ImGui::CollapsingHeader("Loot Drops", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (!d.contains("drops") || !d["drops"].is_array()) d["drops"] = nlohmann::json::array();
-            auto& drops = d["drops"];
-            int removeIdx = -1;
-            for (int i = 0; i < static_cast<int>(drops.size()); ++i) {
-                ImGui::PushID(i);
-                auto& dr = drops[static_cast<std::size_t>(i)];
-                if (pickers::folderCatalogCombo("Item", dr, "itemId", catalog, "items", false, 1)) session.pushUndoSnapshot();
-                int minA = dr.value("minAmount", 1);
-                int maxA = dr.value("maxAmount", 1);
-                int bps = dr.value("chanceBasisPoints", 5000);
-                ImGui::SetNextItemWidth(60.0f);
-                if (ImGui::InputInt("Min", &minA)) { session.pushUndoSnapshot(); dr["minAmount"] = std::max(1, minA); }
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth(60.0f);
-                if (ImGui::InputInt("Max", &maxA)) { session.pushUndoSnapshot(); dr["maxAmount"] = std::max(1, maxA); }
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth(75.0f);
-                if (ImGui::InputInt("Bps", &bps)) { session.pushUndoSnapshot(); dr["chanceBasisPoints"] = std::clamp(bps, 0, 10000); }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("X")) removeIdx = i;
-                ImGui::PopID();
-            }
-            if (removeIdx >= 0) { session.pushUndoSnapshot(); drops.erase(drops.begin() + removeIdx); }
-            if (ImGui::SmallButton("+ Add Drop")) {
-                session.pushUndoSnapshot();
-                drops.push_back({{"itemId", 1}, {"minAmount", 1}, {"maxAmount", 1}, {"chanceBasisPoints", 5000}});
-            }
-        }
-    } else if (activeKind_ == ContentKind::SHOP) {
-        if (ImGui::CollapsingHeader("Shop Entries", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (!d.contains("entries") || !d["entries"].is_array()) d["entries"] = nlohmann::json::array();
-            auto& entries = d["entries"];
-            int removeIdx = -1;
-            for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
-                ImGui::PushID(i);
-                auto& e = entries[static_cast<std::size_t>(i)];
-                int itemId = e.value("itemId", 1);
-                int amount = e.value("amount", 1);
-                int priceOv = e.value("priceOverride", 0);
-                ImGui::SetNextItemWidth(70.0f);
-                if (ImGui::InputInt("Item", &itemId)) { session.pushUndoSnapshot(); e["itemId"] = itemId; }
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth(65.0f);
-                if (ImGui::InputInt("Amt", &amount)) { session.pushUndoSnapshot(); e["amount"] = std::max(1, amount); }
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth(75.0f);
-                if (ImGui::InputInt("Price", &priceOv)) { session.pushUndoSnapshot(); e["priceOverride"] = std::max(0, priceOv); }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("X")) removeIdx = i;
-                ImGui::PopID();
-            }
-            if (removeIdx >= 0) {
-                session.pushUndoSnapshot();
-                entries.erase(entries.begin() + removeIdx);
-            }
-            if (ImGui::SmallButton("+ Add Entry")) {
-                session.pushUndoSnapshot();
-                entries.push_back({{"itemId", 1}, {"amount", 1}, {"currencyItemId", d.value("currencyItemId", 5)}, {"priceOverride", 0}});
-            }
-        }
-    } else if (activeKind_ == ContentKind::RECIPE) {
-        if (ImGui::CollapsingHeader("Recipe Ingredients", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (!d.contains("ingredients") || !d["ingredients"].is_array()) d["ingredients"] = nlohmann::json::array();
-            auto& ings = d["ingredients"];
-            int removeIdx = -1;
-            for (int i = 0; i < static_cast<int>(ings.size()); ++i) {
-                ImGui::PushID(i);
-                auto& ing = ings[static_cast<std::size_t>(i)];
-                int itemId = ing.value("itemId", 1);
-                int amount = ing.value("amount", 1);
-                ImGui::SetNextItemWidth(85.0f);
-                if (ImGui::InputInt("Item ID", &itemId)) { session.pushUndoSnapshot(); ing["itemId"] = itemId; }
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth(75.0f);
-                if (ImGui::InputInt("Amt", &amount)) { session.pushUndoSnapshot(); ing["amount"] = std::max(1, amount); }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("X")) removeIdx = i;
-                ImGui::PopID();
-            }
-            if (removeIdx >= 0) {
-                session.pushUndoSnapshot();
-                ings.erase(ings.begin() + removeIdx);
-            }
-            if (ImGui::SmallButton("+ Add Ingredient")) {
-                session.pushUndoSnapshot();
-                ings.push_back({{"itemId", 1}, {"amount", 1}});
-            }
-        }
-    } else if (activeKind_ == ContentKind::QUEST) {
-        if (ImGui::CollapsingHeader("Quest Objectives", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (!d.contains("objectives") || !d["objectives"].is_array()) d["objectives"] = nlohmann::json::array();
-            auto& objs = d["objectives"];
-            static constexpr const char* kObjTypes[6] = {"KILL_NPC", "COLLECT_ITEM", "TALK_TO_NPC", "HARVEST_RESOURCE", "CRAFT_RECIPE", "VISIT_MAP"};
-            int removeIdx = -1;
-            for (int i = 0; i < static_cast<int>(objs.size()); ++i) {
-                ImGui::PushID(i);
-                auto& o = objs[static_cast<std::size_t>(i)];
-                const std::string curT = o.value("type", "KILL_NPC");
-                int tIdx = 0;
-                for (int k = 0; k < 6; ++k) if (curT == kObjTypes[k]) { tIdx = k; break; }
-                ImGui::SetNextItemWidth(130.0f);
-                if (ImGui::Combo("##ObjType", &tIdx, kObjTypes, 6)) {
-                    session.pushUndoSnapshot();
-                    o["type"] = kObjTypes[tIdx];
-                }
-                ImGui::SameLine();
-                int targetId = o.value("targetId", 1);
-                ImGui::SetNextItemWidth(70.0f);
-                if (ImGui::InputInt("Id", &targetId)) { session.pushUndoSnapshot(); o["targetId"] = targetId; }
-                ImGui::SameLine();
-                int req = o.value("requiredCount", 1);
-                ImGui::SetNextItemWidth(65.0f);
-                if (ImGui::InputInt("Cnt", &req)) { session.pushUndoSnapshot(); o["requiredCount"] = std::max(1, req); }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("X")) removeIdx = i;
-                std::string desc = o.value("description", "");
-                if (inputTextStd("Desc", desc, 192)) { session.pushUndoSnapshot(); o["description"] = desc; }
-                ImGui::Separator();
-                ImGui::PopID();
-            }
-            if (removeIdx >= 0) {
-                session.pushUndoSnapshot();
-                objs.erase(objs.begin() + removeIdx);
-            }
-            if (ImGui::SmallButton("+ Add Objective")) {
-                session.pushUndoSnapshot();
-                objs.push_back({{"type", "KILL_NPC"}, {"targetId", 1}, {"requiredCount", 1}, {"description", ""}});
-            }
-        }
-    } else if (activeKind_ == ContentKind::WEAPON_SET) {
-        if (ImGui::CollapsingHeader("Weapon Set Bindings", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (!d.contains("entries") || !d["entries"].is_array()) d["entries"] = nlohmann::json::array();
-            auto& entries = d["entries"];
-            static constexpr const char* kInputs[6] = {"LMB", "RMB", "Q", "E", "R", "SPACE"};
-            int removeIdx = -1;
-            for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
-                ImGui::PushID(i);
-                auto& e = entries[static_cast<std::size_t>(i)];
-                const std::string curIn = e.value("input", "LMB");
-                int inIdx = 0;
-                for (int k = 0; k < 6; ++k) if (curIn == kInputs[k]) { inIdx = k; break; }
-                ImGui::SetNextItemWidth(90.0f);
-                if (ImGui::Combo("Input", &inIdx, kInputs, 6)) {
-                    session.pushUndoSnapshot();
-                    e["input"] = kInputs[inIdx];
-                }
-                ImGui::SameLine();
-                int skillId = e.value("skillId", 1);
-                ImGui::SetNextItemWidth(85.0f);
-                if (ImGui::InputInt("Skill ID", &skillId)) { session.pushUndoSnapshot(); e["skillId"] = skillId; }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("X")) removeIdx = i;
-                ImGui::PopID();
-            }
-            if (removeIdx >= 0) {
-                session.pushUndoSnapshot();
-                entries.erase(entries.begin() + removeIdx);
-            }
-            if (ImGui::SmallButton("+ Add Binding")) {
-                session.pushUndoSnapshot();
-                entries.push_back({{"input", "LMB"}, {"skillId", 1}});
-            }
-        }
-    }
-}
-
-void ContentEditorUi::renderModulesEditor(ContentFormSession& session) {
-    ImGui::Text("Optional Server Modules (checked = enabled):");
-    ImGui::Separator();
-    const auto& keys = builtinModuleKeys();
-    for (std::size_t i = 0; i < keys.size(); ++i) {
-        if (i % 3 != 0) ImGui::SameLine();
-        bool enabled = !session.isModuleDisabled(keys[i]);
-        if (ImGui::Checkbox(keys[i], &enabled)) {
-            session.setModuleDisabled(keys[i], !enabled);
-        }
-    }
-    ImGui::Separator();
-    inputTextStd("Custom Disable Key", customModuleKey_, 64);
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Disable") && !customModuleKey_.empty()) {
-        session.setModuleDisabled(customModuleKey_, true);
-        customModuleKey_.clear();
     }
 }
 

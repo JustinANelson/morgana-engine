@@ -95,6 +95,7 @@ add_library(morgana_core STATIC
     src/editor/EventCommandCatalog.cpp
     src/editor/EventEditSession.cpp
     src/editor/MapEditSession.cpp
+    src/editor/ModuleCatalog.cpp
     src/i18n/Localization.cpp
     src/i18n/TextLocalization.cpp
     src/i18n/Utf8.cpp
@@ -158,6 +159,7 @@ set(MORGANA_CLIENT_SOURCES
     src/audio/stb_vorbis_impl.c
     src/audio/AudioEngine.cpp
     src/editor/ContentEditorUi.cpp
+    src/editor/ContentSubEditors.cpp
     src/editor/EditorPickers.cpp
     src/editor/EventEditorUi.cpp
     src/editor/EventEditorUiInspector.cpp

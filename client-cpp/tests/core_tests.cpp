@@ -289,6 +289,7 @@ int main() {
     testTallGrass();
     testShallowWater();
     testPhase3EditorTools();
+    testWave1EditorImprovements();
     testLocalWorldCatalog();
     testRetainedCanvas();
     testMultiTileAndEightDir();

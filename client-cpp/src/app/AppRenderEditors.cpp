@@ -47,6 +47,29 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
                     clearMinimap();
                 }
             }
+            if (ea.createNewMap) {
+                int nextId = std::max(1, map.id);
+                if (auto it = contentCatalog.rawByFolder.find("maps"); it != contentCatalog.rawByFolder.end()) {
+                    for (const auto& [mid, _] : it->second) nextId = std::max(nextId, mid);
+                }
+                ++nextId;
+                world::MapDefinition newMap;
+                newMap.id = nextId;
+                newMap.name = "Map " + std::to_string(nextId);
+                newMap.width = 20;
+                newMap.height = 20;
+                newMap.tileSize = 32;
+                newMap.moral = "SAFE_ZONE";
+                newMap.weather = "NONE";
+                newMap.ambientLightHex = "#FFFFFF";
+                newMap.cells.resize(static_cast<std::size_t>(newMap.width * newMap.height));
+                for (auto& cell : newMap.cells) {
+                    cell.layers[0] = world::TileRef{1, 0, 0};
+                }
+                mapEditor.load(newMap);
+                map = mapEditor.draft();
+                clearMinimap();
+            }
             if (ea.saveServer) saveEditedMapToServer();
             if (ea.saveLocal) saveEditedMapLocal();
             if (ea.saveAllAndClose) {

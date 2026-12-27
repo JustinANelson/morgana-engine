@@ -50,6 +50,15 @@ interface AdminBackend {
     /** Validates [json] as a document, writes it, hot-reloads it, and puts the old file back if the reload refuses it. */
     fun contentPut(collection: String, id: Int, json: String, actor: String): AdminResult
 
+    /** Deletes a content document if removing it leaves the world valid; otherwise restores the file. */
+    fun contentDelete(collection: String, id: Int, actor: String): AdminResult = AdminResult(false, "Content deletion is not supported.")
+
+    /** Lists built-in optional modules, their enabled state, and genre titles. */
+    fun modulesGet(): AdminModulesResponse = AdminModulesResponse()
+
+    /** Persists disabled built-in module keys to `server.json` and applies them live. */
+    fun modulesPut(disabled: List<String>, actor: String): AdminResult = AdminResult(false, "Module configuration is not supported.")
+
     fun inspectPlayer(name: String): AdminPlayerDetail? = null
     fun inspectMap(mapId: Int, summary: Boolean = false, ascii: Boolean = false): AdminMapDetail? = null
     fun recentErrors(limit: Int): List<AdminErrorEntry> = emptyList()

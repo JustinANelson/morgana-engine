@@ -133,7 +133,7 @@ async function signIn(token) {
 
 // ----- tabs
 
-const views = { overview, console: consoleView, players, reports, sanctions, audit, studio, world, profiler, tools };
+const views = { overview, console: consoleView, players, reports, sanctions, audit, studio, world, health, systems, profiler, tools };
 
 function show(tab) {
   const leavingConsole = state.tab === 'console' && tab !== 'console';
@@ -231,6 +231,15 @@ function buildLifecycleCard(lc) {
         el('button', { class: 'small lifecycle-btn', text: 'Restart', onclick: () => runLifecycleAction('Restarting server...', '/api/lifecycle/restart', 'Save and restart the game server? Connected players will be disconnected.') }),
         el('button', { class: 'small danger lifecycle-btn', text: 'Stop Server', onclick: () => runLifecycleAction('Stopping server...', '/api/lifecycle/stop', 'Save and stop the game server? Connected players will be disconnected.') })
       );
+      if (lc.webSocketPort > 0) {
+        actions.push(el('a', {
+          class: 'small ghost',
+          target: '_blank',
+          rel: 'noopener',
+          href: 'http://' + window.location.hostname + ':' + lc.webSocketPort + '/wiki/',
+          text: 'Game Wiki ↗',
+        }));
+      }
     } else {
       actions.push(
         el('button', { class: 'small primary lifecycle-btn', text: 'Start Server', onclick: () => runLifecycleAction('Starting server...', '/api/lifecycle/start') })

@@ -251,9 +251,10 @@ async function profiler() {
 
 async function tools() {
   state.editing = true; // keep typed text when the page refreshes
-  const [worldState, worldText] = await Promise.all([
+  const [worldState, worldText, extraCards] = await Promise.all([
     api('/api/world/state').catch(() => null),
     api('/api/world/text').catch(() => ({})),
+    typeof renderSnapshotsAndAtmosphereCards === 'function' ? renderSnapshotsAndAtmosphereCards(tools) : Promise.resolve([]),
   ]);
 
   const message = el('input', { id: 'announce', type: 'text', maxlength: '300', placeholder: 'Server restarting in five minutes', autocomplete: 'off' });
@@ -360,5 +361,5 @@ async function tools() {
     } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
   });
 
-  render(worldCard, wtCard, ticketForm, announce, reload);
+  render(worldCard, ...(extraCards || []), wtCard, ticketForm, announce, reload);
 }

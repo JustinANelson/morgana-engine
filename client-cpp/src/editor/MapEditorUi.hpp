@@ -26,6 +26,7 @@ struct EditorActions {
     bool draftModified = false;
     bool pasteAtHover = false;
     int switchMapId = 0;
+    bool createNewMap = false;
     EventEditorActions eventActions;
     ContentEditorActions contentActions;
 };

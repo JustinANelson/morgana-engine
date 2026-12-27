@@ -39,8 +39,6 @@ public:
 
 private:
     void renderDynamicGameMaps(ContentFormSession& session, const world::GameMetadata& gameMeta);
-    void renderArraySubEditors(ContentFormSession& session, const world::ContentCatalog& catalog);
-    void renderModulesEditor(ContentFormSession& session);
 
     ContentKind activeKind_ = ContentKind::ITEM;
     std::string filterText_;

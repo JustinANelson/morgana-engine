@@ -6,10 +6,15 @@ import com.morgana.server.admin.AdminPlayer
 import com.morgana.server.admin.AdminResult
 import com.morgana.server.moderation.ModerationService
 import com.morgana.server.moderation.SanctionKind
+import com.morgana.domain.sim.OptionalModule
+import com.morgana.domain.sim.SystemTags
 import com.morgana.domain.validation.ContentCollection
 import com.morgana.persistence.AccountRepository
+import com.morgana.persistence.ServerConfig
 import com.morgana.protocol.ChatChannel
 import com.morgana.protocol.ServerPacket
+import com.morgana.server.admin.AdminModuleDescriptor
+import com.morgana.server.admin.AdminModulesResponse
 import java.util.UUID
 
 internal fun MorganaWorldCoordinator.adminPlayersImpl(): List<AdminPlayer> = simulation.players.values.filter { sessionByCharacterId.containsKey(it.id) }
@@ -281,6 +286,60 @@ internal fun MorganaWorldCoordinator.adminContentPutImpl(collection: String, id:
     }
     moderation.audit(actor, "content_put", "${col.directoryName}/$id", result.summary.take(200))
     return AdminResult(true, "Saved ${col.directoryName}/${col.fileStem(id)}.json. ${result.summary}")
+}
+
+/**
+ * Deletes one content document and reloads the world to check for dangling references.
+ * If removing the file causes validation errors or fails to apply, the file is restored and reloaded.
+ */
+internal fun MorganaWorldCoordinator.adminContentDeleteImpl(collection: String, id: Int, actor: String): AdminResult {
+    val col = collectionNamed(collection) ?: return AdminResult(false, "Unknown collection '$collection'. Known: ${ContentCollection.values().joinToString { it.directoryName }}.")
+    val file = contentFile(col, id)
+    if (!java.nio.file.Files.isRegularFile(file)) return AdminResult(false, "No such document ${col.directoryName}/$id.")
+    val previous = java.nio.file.Files.readAllBytes(file)
+    java.nio.file.Files.delete(file)
+    val result = reloadContent()
+    if (!result.applied || result.report.errors.isNotEmpty()) {
+        java.nio.file.Files.write(file, previous)
+        reloadContent()
+        val why = result.report.errors.take(5).joinToString("; ") { "${it.pointer} [${it.code}] ${it.message}" }.ifBlank { result.summary }
+        moderation.audit(actor, "content_delete_rejected", "${col.directoryName}/$id", why.take(200))
+        return AdminResult(false, "Cannot delete (referenced or invalid after removal): $why")
+    }
+    moderation.audit(actor, "content_delete", "${col.directoryName}/$id", result.summary.take(200))
+    return AdminResult(true, "Deleted ${col.directoryName}/${col.fileStem(id)}.json. ${result.summary}")
+}
+
+internal fun MorganaWorldCoordinator.adminModulesGetImpl(): AdminModulesResponse {
+    val list = OptionalModule.entries.map { m ->
+        AdminModuleDescriptor(
+            id = m.configKey,
+            displayName = m.displayName,
+            description = m.description,
+            enabled = simulation.modules.isEnabled(m),
+            builtIn = true,
+            tags = m.tags.toList(),
+            requires = m.requires.toList()
+        )
+    }
+    return AdminModulesResponse(modules = list, genreTitles = SystemTags.TITLES)
+}
+
+internal fun MorganaWorldCoordinator.adminModulesPutImpl(disabled: List<String>, actor: String): AdminResult {
+    val unknown = disabled.filter { OptionalModule.fromConfigKey(it) == null }
+    if (unknown.isNotEmpty()) {
+        return AdminResult(false, "Unknown module(s): ${unknown.joinToString()}.")
+    }
+    val disabledSet = disabled.toSet()
+    val current = ServerConfig.load(dataStore.rootDir)
+    val builtIn = OptionalModule.entries.associate { it.configKey to (it.configKey !in disabledSet) }
+    val updated = current.copy(modules = current.modules.filterKeys { OptionalModule.fromConfigKey(it) == null } + builtIn)
+    ServerConfig.save(dataStore.rootDir, updated)
+    simulation.modules = updated.moduleFlags()
+    recorder?.markGap("optional systems changed")
+    val summary = if (disabledSet.isEmpty()) "all on." else "off: ${disabledSet.sorted().joinToString()}."
+    moderation.audit(actor, "modules_set", "server.json", summary.take(200))
+    return AdminResult(true, "Systems saved to ${ServerConfig.FILE_NAME}: $summary")
 }
 
 /** Finds a player by character name, online or not. */

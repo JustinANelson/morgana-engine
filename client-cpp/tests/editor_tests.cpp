@@ -1,4 +1,6 @@
 #include "core_tests_decls.hpp"
+#include "editor/ContentSubEditors.hpp"
+#include "editor/MapPropertiesUi.hpp"
 
 void testMapEditSession() {
     world::MapDefinition base;
@@ -611,4 +613,52 @@ void testPhase3EditorTools() {
     bool foundUnknown = false;
     for (const auto& s : issues) if (s.find("unknown itemId 999") != std::string::npos) foundUnknown = true;
     assert(foundUnknown);
+}
+
+void testWave1EditorImprovements() {
+    // Weather enum matches maps.schema.json (no legacy "STORM")
+    assert(editor::kMapWeatherTypes.size() == 5);
+    bool hasStorm = false;
+    bool hasFog = false;
+    bool hasAsh = false;
+    for (const char* w : editor::kMapWeatherTypes) {
+        std::string ws(w);
+        if (ws == "STORM") hasStorm = true;
+        if (ws == "FOG") hasFog = true;
+        if (ws == "ASH") hasAsh = true;
+    }
+    assert(!hasStorm && hasFog && hasAsh);
+
+    // ModuleCatalog covers every builtinModuleKeys() entry with displayName and description
+    const auto& keys = editor::builtinModuleKeys();
+    const auto& infos = editor::allModuleInfos();
+    assert(infos.size() == keys.size());
+    for (const char* key : keys) {
+        bool found = false;
+        for (const auto& info : infos) {
+            if (std::string(info.key) == key) {
+                found = true;
+                assert(info.displayName && *info.displayName);
+                assert(info.description && *info.description);
+                assert(info.group && *info.group);
+                break;
+            }
+        }
+        assert(found);
+    }
+
+    // Genre presets toggle modules accurately and "all" enables all 46
+    editor::ContentFormSession modSession;
+    modSession.loadModules({});
+    editor::applyModuleGenrePreset(modSession, "roguelike");
+    assert(!modSession.isModuleDisabled("instancing"));
+    assert(!modSession.isModuleDisabled("runLifecycle"));
+    assert(!modSession.isModuleDisabled("boons"));
+    assert(modSession.isModuleDisabled("farming"));
+    assert(modSession.isModuleDisabled("guilds"));
+
+    editor::applyModuleGenrePreset(modSession, "all");
+    for (const char* key : keys) {
+        assert(!modSession.isModuleDisabled(key));
+    }
 }

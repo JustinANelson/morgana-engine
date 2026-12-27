@@ -44,6 +44,12 @@ class AdminApiTest {
         override fun contentList(collection: String?) = listOf(AdminContentEntry("items", 1, "items/item_001.json"))
         override fun contentGet(collection: String, id: Int): String? = if (id == 1) "{\"id\":1}" else null
         override fun contentPut(collection: String, id: Int, json: String, actor: String): AdminResult { calls += "put $collection/$id ${json.length}"; return AdminResult(true, "saved") }
+        override fun contentDelete(collection: String, id: Int, actor: String): AdminResult { calls += "delete $collection/$id|$actor"; return AdminResult(true, "deleted") }
+        override fun modulesGet() = AdminModulesResponse(
+            modules = listOf(AdminModuleDescriptor("guilds", "Guilds", "Player guilds", enabled = true, tags = listOf("rpg"))),
+            genreTitles = mapOf("rpg" to "Online RPG")
+        )
+        override fun modulesPut(disabled: List<String>, actor: String): AdminResult { calls += "modulesPut ${disabled.joinToString(",")}|$actor"; return AdminResult(true, "saved modules") }
         override fun profile() = AdminProfileReport(
             tickCount = 42L,
             sections = listOf(AdminProfileSection("system:combat", 42L, 12.5, 18.0, 25.0, 11.0)),
@@ -274,7 +280,7 @@ class AdminApiTest {
             assertEquals(400, call("GET", bad).status, bad)
         }
         assertEquals(400, call("PUT", "/api/content/items/1", " ").status)
-        assertEquals(405, call("DELETE", "/api/content/items/1").status)
+        assertEquals(405, call("POST", "/api/content/items/1").status)
     }
 
     @Test
@@ -433,5 +439,21 @@ class AdminApiTest {
 
         // Without logBuffer attached, GET /api/logs reports available:false.
         assertTrue(call("GET", "/api/logs").text().contains("\"available\":false"))
+    }
+
+    @Test
+    fun `content delete, modules endpoints, and workbench tools script work`() {
+        assertEquals("content of app-workbench-tools.js", call("GET", "/app-workbench-tools.js", auth = null).text())
+        assertEquals(200, call("DELETE", "/api/content/items/1").status)
+        assertTrue("delete items/1|web-admin" in backend.calls)
+        assertEquals(405, call("POST", "/api/content/items/1").status)
+
+        val mods = call("GET", "/api/modules")
+        assertEquals(200, mods.status)
+        assertTrue(mods.text().contains("\"guilds\""))
+        assertTrue(mods.text().contains("\"Online RPG\""))
+        assertEquals(200, call("PUT", "/api/modules", """{"disabled":["guilds","mail"]}""").status)
+        assertTrue("modulesPut guilds,mail|web-admin" in backend.calls)
+        assertEquals(405, call("POST", "/api/modules").status)
     }
 }

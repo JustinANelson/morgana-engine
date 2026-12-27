@@ -496,10 +496,24 @@ async function studio() {
     },
   });
 
+  const deleteBtn = el('button', {
+    class: 'small danger', text: 'Delete',
+    onclick: async () => {
+      if (currentCollection === 'game.json' || !currentId || !docs.some((d) => d.id === currentId)) return;
+      if (!window.confirm('Delete ' + currentCollection + ' #' + currentId + ' permanently? References will be checked before removing.')) return;
+      try {
+        const res = await api('/api/content/' + encodeURIComponent(currentCollection) + '/' + currentId, 'DELETE');
+        delete CATALOG_CACHE[currentCollection];
+        banner(res.message || 'Deleted.', 'ok');
+        await loadCollection(currentCollection);
+      } catch (e) { if (e.message !== 'unauthorized') banner(e.message, 'error'); }
+    },
+  });
+
   render(el('div', { class: 'card' },
     el('h2', { text: 'No-Code Content Studio' }),
     el('p', { class: 'muted', text: 'Schema-driven forms with array repeaters, balance tables (CSV), undo/redo, dirty guards, templates, and live hot-reload.' }),
-    el('div', { class: 'actions' }, selectCol, modeGroup, undoBtn, redoBtn, newBtn, dupBtn, tplSel, saveBtn, targetLabel),
+    el('div', { class: 'actions' }, selectCol, modeGroup, undoBtn, redoBtn, newBtn, dupBtn, deleteBtn, tplSel, saveBtn, targetLabel),
     studioGrid
   ));
   const jump = state.studioJump;

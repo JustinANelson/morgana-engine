@@ -501,6 +501,7 @@ EditorActions MapEditorUi::renderPanels(
     const auto propRes = propsUi_.render(session, catalog, dispW, dispH, resetLayoutPending_);
     if (propRes.draftModified) actions.draftModified = true;
     if (propRes.switchMapId > 0) actions.switchMapId = propRes.switchMapId;
+    if (propRes.createNewMap) actions.createNewMap = true;
 
     if (showEventEditor) {
         actions.eventActions = eventUi_.render(&showEventEditor, eventSession, catalog, map.id, online);

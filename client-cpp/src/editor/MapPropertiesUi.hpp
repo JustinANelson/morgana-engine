@@ -3,11 +3,16 @@
 #include "editor/MapEditSession.hpp"
 #include "world/MapData.hpp"
 
+#include <array>
+
 namespace morgana::editor {
+
+inline constexpr std::array<const char*, 5> kMapWeatherTypes = {"NONE", "RAIN", "SNOW", "FOG", "ASH"};
 
 struct MapPropertiesResult {
     bool draftModified = false;
     int switchMapId = 0;
+    bool createNewMap = false;
 };
 
 /**
