@@ -219,7 +219,7 @@ internal class ActionCombatValidation(
             if (e.windowTicks < 1) {
                 error(col, id, "$p/windowTicks", "out_of_range", "windowTicks must be >= 1 (got ${e.windowTicks})")
             } else if (from != null) {
-                val longest = (from.totalTicks - from.effectiveCancelFromTick).coerceAtLeast(0) + L.MAX_COMBO_GRACE_TICKS
+                val longest = (from.totalTicks - from.effectiveCancelFromTick).coerceAtLeast(0) + game.gameplayTuning.actionComboGraceTicks
                 if (e.windowTicks > longest) {
                     error(col, id, "$p/windowTicks", "window_too_long",
                         "'${from.name}' can be cancelled from tick ${from.effectiveCancelFromTick} of ${from.totalTicks}, so a window may be at most $longest ticks (got ${e.windowTicks})")

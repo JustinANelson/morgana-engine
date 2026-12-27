@@ -15,10 +15,10 @@ Mandate 12 in `AGENTS.md`: a value a game designer could want to differ belongs 
 
 | Constant | Where | Value | Why a game would change it |
 | :--- | :--- | :-: | :--- |
-| `ActionCombatRules.COMBO_GRACE` | `combat/ActionCombatRules.kt` | 20 | Combo window. Left alone on purpose: action-skill validation checks chains against `ActionCombatLimits.MAX_COMBO_GRACE_TICKS`, so making it tunable means the validator needs the game's value too |
 | `LAST_SEEN_STAMP_TICKS`, `TICKS_PER_HOUR` | `sim/CombatSystem.kt` | 200, 72000 | Internal timing; probably fine as constants |
-| `MAX_FRIENDS`, `MAX_IGNORED`, mailbox size | `social/`, `mail/` | | Limits; same treatment if a game wants them |
 | Melee/ranged/spell formulas | `game.json` `combat` | | Already data |
+
+**Fixed 2026-12-27** (in `game.json` `tuning`): action-combat combo grace (`actionComboGraceTicks`, default 20, 0..60; also read by `ActionCombatValidation`), friends list cap (`maxFriends`, default 100, 1..1000), ignore list cap (`maxIgnored`, default 100, 1..1000), and mailbox capacity (`maxMailboxSize`, default 50, 1..500).
 
 **Fixed 2026-12-15** (in `game.json` `tuning`): gathering sweet-spot window (`gatherSweetSpotTicks`, default 6), power bonus (`gatherSweetSpotPowerBonus`, default 1), and XP multiplier (`gatherSweetSpotXpPercent`, default 150).
 

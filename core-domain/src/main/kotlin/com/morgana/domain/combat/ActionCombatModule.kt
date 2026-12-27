@@ -484,7 +484,7 @@ class ActionCombatModule(private val base: CombatModule = RealtimeCombatModule()
                 st = handleInput(sim, live, st, buffered, bufAim, fromBuffer = true, out) ?: st
             }
         }
-        if (st.skillId == skill.id && t > length + ActionCombatRules.COMBO_GRACE) st = st.copy(skillId = 0, hit = false)
+        if (st.skillId == skill.id && t > length + sim.game.definition.gameplayTuning.actionComboGraceTicks) st = st.copy(skillId = 0, hit = false)
         finish(sim, charId, st)
     }
 

@@ -13,10 +13,10 @@ object FriendRules {
     }
 
     /** [friends] with [friendName] added, or why that is not allowed. [selfName] is the player's own name. */
-    fun add(friends: Set<String>, selfName: String, friendName: String): Change = when {
+    fun add(friends: Set<String>, selfName: String, friendName: String, maxFriends: Int = MAX_FRIENDS): Change = when {
         friendName.equals(selfName, ignoreCase = true) -> Change.Refused("You cannot add yourself as a friend.")
         friends.any { it.equals(friendName, ignoreCase = true) } -> Change.Refused("$friendName is already on your friends list.")
-        friends.size >= MAX_FRIENDS -> Change.Refused("Your friends list is full ($MAX_FRIENDS).")
+        friends.size >= maxFriends -> Change.Refused("Your friends list is full ($maxFriends).")
         else -> Change.Updated(friends + friendName)
     }
 

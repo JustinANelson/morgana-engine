@@ -329,7 +329,7 @@ internal fun MorganaWorldCoordinator.changeIgnore(charId: String, name: String, 
         when {
             target == null -> IgnoreRules.Change.Refused("No character named \"$typed\" exists.")
             target.accessLevel.rank > 0 -> IgnoreRules.Change.Refused("Staff cannot be ignored. Use Report if someone is bothering you.")
-            else -> IgnoreRules.add(player.ignoredNames, player.name, target.name)
+            else -> IgnoreRules.add(player.ignoredNames, player.name, target.name, simulation.game.definition.gameplayTuning.maxIgnored)
         }
     } else IgnoreRules.remove(player.ignoredNames, typed)
     when (change) {
@@ -417,7 +417,7 @@ internal fun MorganaWorldCoordinator.handleFriendAction(charId: String, packet: 
             val target = simulation.players.values.firstOrNull { it.name.equals(typed, ignoreCase = true) }
                 ?: dataStore.characters.findByName(typed)
             if (target == null) FriendRules.Change.Refused("No character named \"$typed\" exists.")
-            else FriendRules.add(player.friendNames, player.name, target.name)
+            else FriendRules.add(player.friendNames, player.name, target.name, simulation.game.definition.gameplayTuning.maxFriends)
         }
         else -> FriendRules.remove(player.friendNames, typed)
     }

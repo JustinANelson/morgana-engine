@@ -12,10 +12,10 @@ object IgnoreRules {
         data class Refused(val reason: String) : Change
     }
 
-    fun add(ignored: Set<String>, selfName: String, name: String): Change = when {
+    fun add(ignored: Set<String>, selfName: String, name: String, maxIgnored: Int = MAX_IGNORED): Change = when {
         name.equals(selfName, ignoreCase = true) -> Change.Refused("You cannot ignore yourself.")
         contains(ignored, name) -> Change.Refused("You already ignore $name.")
-        ignored.size >= MAX_IGNORED -> Change.Refused("Your ignore list is full ($MAX_IGNORED).")
+        ignored.size >= maxIgnored -> Change.Refused("Your ignore list is full ($maxIgnored).")
         else -> Change.Updated(ignored + name)
     }
 

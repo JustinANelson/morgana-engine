@@ -242,4 +242,43 @@ class TuningTest {
         val badXp = MorganaClassic.definition.copy(tuning = GameplayTuning(gatherSweetSpotXpPercent = 50))
         assertTrue(GameDefinitionValidator.validate(badXp).any { it.toString().contains("gatherSweetSpotXpPercent") })
     }
+
+    @Test
+    fun `combo grace and social or mail limits default to legacy values and validate bounds`() {
+        val defaults = MorganaClassic.definition.gameplayTuning
+        assertEquals(ActionCombatRules.COMBO_GRACE, defaults.actionComboGraceTicks)
+        assertEquals(com.morgana.domain.social.FriendRules.MAX_FRIENDS, defaults.maxFriends)
+        assertEquals(com.morgana.domain.social.IgnoreRules.MAX_IGNORED, defaults.maxIgnored)
+        assertEquals(com.morgana.domain.mail.MailRules.MAX_INBOX, defaults.maxMailboxSize)
+
+        fun pointers(t: GameplayTuning) = GameDefinitionValidator.validate(MorganaClassic.definition.copy(tuning = t)).map { it.pointer }
+        assertTrue("/tuning/actionComboGraceTicks" in pointers(GameplayTuning(actionComboGraceTicks = 61)))
+        assertTrue("/tuning/maxFriends" in pointers(GameplayTuning(maxFriends = 0)))
+        assertTrue("/tuning/maxIgnored" in pointers(GameplayTuning(maxIgnored = 1001)))
+        assertTrue("/tuning/maxMailboxSize" in pointers(GameplayTuning(maxMailboxSize = 501)))
+
+        val friendRefused = com.morgana.domain.social.FriendRules.add(setOf("A", "B"), "Self", "C", maxFriends = 2)
+        assertTrue(friendRefused is com.morgana.domain.social.FriendRules.Change.Refused && friendRefused.reason.contains("(2)"))
+        val ignoreRefused = com.morgana.domain.social.IgnoreRules.add(setOf("A"), "Self", "B", maxIgnored = 1)
+        assertTrue(ignoreRefused is com.morgana.domain.social.IgnoreRules.Change.Refused && ignoreRefused.reason.contains("(1)"))
+        val mail = com.morgana.domain.entity.MailMessageDocument("m1", "Sender", "r", "Sub", "Body", sentAtTick = 0L)
+        assertFalse(com.morgana.domain.mail.MailRules.hasRoom(listOf(mail), maxInbox = 1))
+        assertTrue(com.morgana.domain.mail.MailRules.hasRoom(listOf(mail), maxInbox = 2))
+
+        val skill = com.morgana.domain.content.ActionSkillDefinition(id = 1, name = "Cut", startupTicks = 2, activeTicks = 2, recoveryTicks = 2)
+        val skill2 = skill.copy(id = 2, name = "Finisher")
+        val set = com.morgana.domain.content.WeaponSetDefinition(
+            id = 1, name = "Blade", skillIds = listOf(1, 2),
+            entries = listOf(com.morgana.domain.content.ComboEntry("LMB", 1)),
+            edges = listOf(com.morgana.domain.content.ComboEdge(1, "LMB", 2, windowTicks = 30))
+        )
+        val cat = com.morgana.domain.validation.ContentCatalog(
+            actionSkills = mapOf(1 to skill, 2 to skill2),
+            weaponSets = mapOf(1 to set)
+        )
+        val customGraceIssues = com.morgana.domain.validation.ContentValidator.validate(
+            cat, MorganaClassic.definition.copy(tuning = GameplayTuning(actionComboGraceTicks = 30))
+        ).issues
+        assertTrue(customGraceIssues.none { it.code == "window_too_long" }, customGraceIssues.toString())
+    }
 }

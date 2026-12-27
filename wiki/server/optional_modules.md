@@ -55,6 +55,9 @@ These are installed through the [kernel seams](/systems/system_seams.md) (each i
 | `combatStance` | Combat stance | stances stop applying: whoever the PK mode and safe zones allow can fight, `/stance` says there are no stances; stored stances are kept ([combat stance](/systems/combat_stance.md)) |
 | `worldState` | World state | nothing can be placed: `placeWorldObject` refuses, items that place objects do nothing, `/object` is skipped; objects already saved are kept and still block walking ([world state](/systems/world_state.md)) |
 | `scheduler` | Scheduler | no schedule or booked window is ever raised; `/schedule` is skipped; the wall clock is still recorded ([scheduler](/systems/scheduler.md)) |
+| `swarm` | Swarm & horde engine | no swarm entities spawn, clear or tick; `SwarmSystem` is skipped |
+| `masteryTraining` | Mastery & offline training | action-combat hits do not advance weapon/skill/equipment mastery; skill mastery multiplier stays at 100%; offline/AFK training actions and ticks do nothing |
+| `lifeskillMastery` | Lifeskill mastery | gathering and crafting lifeskill mastery perks, progression and specialization commands are disabled |
 | `luaPlugins` | Lua plugins | every plugin hook is silent (a kill switch for all of a game's Lua extensions) |
 
 Each row also carries genre `tags` and `requires` (`guildWar` and `guildBank` need `guilds`; the F1 Systems panel warns when a required system is off).

@@ -36,7 +36,7 @@ object MailRules {
         if (amount <= 0) null else bag.removeFromSlot(slotIndex, amount)
 
     /** Whether [recipientMail] (the recipient's letters) has room for one more. */
-    fun hasRoom(recipientMail: Collection<MailMessageDocument>): Boolean = recipientMail.size < MAX_INBOX
+    fun hasRoom(recipientMail: Collection<MailMessageDocument>, maxInbox: Int = MAX_INBOX): Boolean = recipientMail.size < maxInbox
 
     /** The result of taking a letter's attachment into a bag. */
     sealed interface Claim {

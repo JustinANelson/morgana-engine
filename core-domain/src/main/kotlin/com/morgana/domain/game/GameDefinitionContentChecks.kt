@@ -190,6 +190,10 @@ internal fun GameDefinitionValidator.checkTuning(definition: GameDefinition, err
     range("maxGuildMembers", t.maxGuildMembers, 1, GameplayTuning.MAX_GUILD_MEMBERS)
     range("maxPartySize", t.maxPartySize, 0, GameplayTuning.MAX_PARTY_SIZE)
     range("actionTargetRadiusPixels", t.actionTargetRadiusPixels, 0, GameplayTuning.MAX_TARGET_RADIUS_PIXELS)
+    range("actionComboGraceTicks", t.actionComboGraceTicks, 0, GameplayTuning.MAX_ACTION_COMBO_GRACE_TICKS)
+    range("maxFriends", t.maxFriends, 1, GameplayTuning.MAX_FRIENDS_LIMIT)
+    range("maxIgnored", t.maxIgnored, 1, GameplayTuning.MAX_IGNORED_LIMIT)
+    range("maxMailboxSize", t.maxMailboxSize, 1, GameplayTuning.MAX_MAILBOX_SIZE_LIMIT)
 }
 
 internal fun GameDefinitionValidator.checkSchedules(definition: GameDefinition, error: (String, String) -> Unit) {

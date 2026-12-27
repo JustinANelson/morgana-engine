@@ -312,7 +312,7 @@ internal fun MorganaWorldCoordinator.handleSendMail(charId: String, packet: Clie
         sendSystemMessage(session, "${recipient.name} is not accepting letters from you.")
         return
     }
-    if (!MailRules.hasRoom(dataStore.social.mailFor(recipient.id))) {
+    if (!MailRules.hasRoom(dataStore.social.mailFor(recipient.id), simulation.game.definition.gameplayTuning.maxMailboxSize)) {
         sendSystemMessage(session, "${recipient.name}'s mailbox is full.")
         return
     }

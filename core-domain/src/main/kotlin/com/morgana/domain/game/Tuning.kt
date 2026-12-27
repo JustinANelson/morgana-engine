@@ -53,7 +53,15 @@ data class GameplayTuning(
     /** Extra harvest power applied on a sweet-spot swing. */
     val gatherSweetSpotPowerBonus: Int = DEFAULT_GATHER_SWEET_SPOT_POWER_BONUS,
     /** XP percentage awarded when a resource node is felled on a sweet-spot swing (150 = 1.5x). */
-    val gatherSweetSpotXpPercent: Int = DEFAULT_GATHER_SWEET_SPOT_XP_PERCENT
+    val gatherSweetSpotXpPercent: Int = DEFAULT_GATHER_SWEET_SPOT_XP_PERCENT,
+    /** Ticks after an action-combat skill ends that its combo chain stays alive (0..60). */
+    val actionComboGraceTicks: Int = DEFAULT_ACTION_COMBO_GRACE_TICKS,
+    /** Most friends a character's friends list may hold (1..1000). */
+    val maxFriends: Int = DEFAULT_MAX_FRIENDS,
+    /** Most names a character's ignore list may hold (1..1000). */
+    val maxIgnored: Int = DEFAULT_MAX_IGNORED,
+    /** Most letters a character's mailbox may hold (1..500). */
+    val maxMailboxSize: Int = DEFAULT_MAX_MAILBOX_SIZE
 ) {
     companion object {
         const val DEFAULT_HARVEST_COOLDOWN_TICKS = 10
@@ -64,6 +72,10 @@ data class GameplayTuning(
         const val DEFAULT_GATHER_SWEET_SPOT_TICKS = 6
         const val DEFAULT_GATHER_SWEET_SPOT_POWER_BONUS = 1
         const val DEFAULT_GATHER_SWEET_SPOT_XP_PERCENT = 150
+        const val DEFAULT_ACTION_COMBO_GRACE_TICKS = 20
+        const val DEFAULT_MAX_FRIENDS = 100
+        const val DEFAULT_MAX_IGNORED = 100
+        const val DEFAULT_MAX_MAILBOX_SIZE = 50
 
         const val MAX_HARVEST_COOLDOWN_TICKS = 1_200
         const val MAX_RANGE_TILES = 50
@@ -75,5 +87,9 @@ data class GameplayTuning(
         const val MAX_GATHER_SWEET_SPOT_TICKS = 120
         const val MAX_GATHER_SWEET_SPOT_POWER_BONUS = 100
         const val MAX_GATHER_SWEET_SPOT_XP_PERCENT = 500
+        const val MAX_ACTION_COMBO_GRACE_TICKS = 60
+        const val MAX_FRIENDS_LIMIT = 1_000
+        const val MAX_IGNORED_LIMIT = 1_000
+        const val MAX_MAILBOX_SIZE_LIMIT = 500
     }
 }
