@@ -1,4 +1,5 @@
 #include "host/LocalWorldCatalog.hpp"
+#include "editor/ContentSubEditors.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -463,6 +464,64 @@ bool touchWorldLastPlayed(const fs::path& dataDir, std::int64_t nowMillis) {
     if (!readJsonFile(metaPath, meta)) return false;
     meta["lastPlayedAtMillis"] = nowMillis;
     return writeJsonFile(metaPath, meta);
+}
+
+bool applyGenreModulesToWorld(const fs::path& dataDir, const std::string& genreTag, std::string& outError) {
+    if (genreTag.empty() || genreTag == "all") return true;
+    std::error_code ec;
+    fs::create_directories(dataDir, ec);
+    const fs::path cfgPath = dataDir / "server.json";
+    nlohmann::json cfg = nlohmann::json::object();
+    if (fs::is_regular_file(cfgPath, ec)) {
+        readJsonFile(cfgPath, cfg);
+        if (!cfg.is_object()) cfg = nlohmann::json::object();
+    }
+    if (!cfg.contains("schemaVersion")) cfg["schemaVersion"] = 1;
+    nlohmann::json modules = (cfg.contains("modules") && cfg["modules"].is_object())
+        ? cfg["modules"]
+        : nlohmann::json::object();
+    for (const auto& info : editor::allModuleInfos()) {
+        std::string_view csv(info.tagsCsv ? info.tagsCsv : "");
+        bool tagged = false;
+        std::size_t pos = 0;
+        while (pos <= csv.size()) {
+            const auto comma = csv.find(',', pos);
+            const auto tok = (comma == std::string_view::npos) ? csv.substr(pos) : csv.substr(pos, comma - pos);
+            if (tok == genreTag) { tagged = true; break; }
+            if (comma == std::string_view::npos) break;
+            pos = comma + 1;
+        }
+        modules[info.key] = tagged;
+    }
+    cfg["modules"] = std::move(modules);
+    if (!writeJsonFile(cfgPath, cfg)) {
+        outError = "Failed to write server.json.";
+        return false;
+    }
+    return true;
+}
+
+bool renameLocalWorld(const fs::path& workspaceRoot, const std::string& slug, const std::string& newName, std::string& outError) {
+    if (!isSafeSlug(slug)) {
+        outError = "Cannot rename this world identifier.";
+        return false;
+    }
+    if (newName.empty() || newName.size() > 48) {
+        outError = "World name must be 1 to 48 characters.";
+        return false;
+    }
+    const fs::path metaPath = workspaceRoot / "worlds" / slug / "world.meta.json";
+    nlohmann::json meta;
+    if (!readJsonFile(metaPath, meta)) {
+        outError = "World metadata not found.";
+        return false;
+    }
+    meta["name"] = newName;
+    if (!writeJsonFile(metaPath, meta)) {
+        outError = "Failed to save world metadata.";
+        return false;
+    }
+    return true;
 }
 
 } // namespace morgana::host

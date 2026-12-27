@@ -684,6 +684,8 @@ internal fun WorldSimulation.runEventSteps(
                     writeVariable(characterId, player, k, next, s, out)
                 }
             }
+            is EventCommand.FloatingText, is EventCommand.DamagePlayer, is EventCommand.ConsumeVital, is EventCommand.SetTile, is EventCommand.RestoreTile ->
+                executeExtraEventCommand(characterId, player, cmd, out)
             is EventCommand.InvokeKotlinHook -> {
                 val worldView = asScriptWorldView()
                 val snapshot = worldView.getPlayer(characterId)

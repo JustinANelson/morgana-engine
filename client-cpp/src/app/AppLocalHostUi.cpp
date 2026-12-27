@@ -34,6 +34,9 @@ struct LocalTabLayout {
     SDL_FRect nameBox{};
     SDL_FRect tplPrevBtn{};
     SDL_FRect tplNextBtn{};
+    SDL_FRect genrePrevBtn{};
+    SDL_FRect genreNextBtn{};
+    SDL_FRect openFolderBtn{};
     SDL_FRect createPlayBtn{};
     SDL_FRect cancelCreateBtn{};
     int visibleRows = 0;
@@ -68,6 +71,10 @@ LocalTabLayout computeLocalTabLayout(const TickFrame& tf) {
     const float tplY = L.detailPane.y + 114.0f;
     L.tplPrevBtn = SDL_FRect{dx, tplY, 30.0f, 28.0f};
     L.tplNextBtn = SDL_FRect{dx + dw - 30.0f, tplY, 30.0f, 28.0f};
+    const float genY = tplY + 52.0f;
+    L.genrePrevBtn = SDL_FRect{dx, genY, 30.0f, 28.0f};
+    L.genreNextBtn = SDL_FRect{dx + dw - 30.0f, genY, 30.0f, 28.0f};
+    L.openFolderBtn = SDL_FRect{dx, btnY - 72.0f, dw, 28.0f};
     L.createPlayBtn = SDL_FRect{dx, btnY, std::max(90.0f, dw * 0.62f - 4.0f), 34.0f};
     L.cancelCreateBtn = SDL_FRect{dx + dw * 0.62f + 4.0f, btnY, std::max(60.0f, dw * 0.38f - 4.0f), 34.0f};
     return L;
@@ -305,6 +312,17 @@ void AppContext::renderLocalWorldsTab(TickFrame& tf) {
         const float midW = L.tplNextBtn.x - (L.tplPrevBtn.x + L.tplPrevBtn.w);
         drawScaledDebugText(renderer, L.tplPrevBtn.x + L.tplPrevBtn.w + (midW - measureUiText(tplName)) * 0.5f, L.tplPrevBtn.y + 7.0f, 1.0f, tplName);
 
+        SDL_SetRenderDrawColor(renderer, 175, 195, 225, 255);
+        drawScaledDebugText(renderer, dx, L.genrePrevBtn.y - 16.0f, 1.0f, tr("Genre Preset"));
+        const std::string genreLabels[6] = {tr("All Systems"), tr("Online RPG"), tr("Roguelike"), tr("Farming"), tr("Action"), tr("Role-play")};
+        const std::string genLbl = genreLabels[std::clamp(localHostUi.genreIdx, 0, 5)];
+        drawPanel(renderer, L.genrePrevBtn, 36, 52, 82, 240);
+        drawPanel(renderer, L.genreNextBtn, 36, 52, 82, 240);
+        SDL_SetRenderDrawColor(renderer, 240, 246, 255, 255);
+        drawScaledDebugText(renderer, L.genrePrevBtn.x + 10.0f, L.genrePrevBtn.y + 7.0f, 1.0f, "<");
+        drawScaledDebugText(renderer, L.genreNextBtn.x + 10.0f, L.genreNextBtn.y + 7.0f, 1.0f, ">");
+        drawScaledDebugText(renderer, L.genrePrevBtn.x + L.genrePrevBtn.w + (midW - measureUiText(genLbl)) * 0.5f, L.genrePrevBtn.y + 7.0f, 1.0f, genLbl);
+
         drawPanel(renderer, L.createPlayBtn, 40, 118, 76, 245);
         SDL_SetRenderDrawColor(renderer, 240, 255, 245, 255);
         const std::string cpLbl = tr("Create & Play");
@@ -334,6 +352,11 @@ void AppContext::renderLocalWorldsTab(TickFrame& tf) {
             const std::string stopLbl = tr("Stop Server");
             drawScaledDebugText(renderer, L.stopBtn.x + (L.stopBtn.w - measureUiText(stopLbl)) * 0.5f, L.stopBtn.y + 8.0f, 1.0f, stopLbl);
         }
+
+        drawPanel(renderer, L.openFolderBtn, 36, 48, 74, 245);
+        SDL_SetRenderDrawColor(renderer, 224, 236, 252, 255);
+        const std::string foldLbl = tr("Open Folder");
+        drawScaledDebugText(renderer, L.openFolderBtn.x + (L.openFolderBtn.w - measureUiText(foldLbl)) * 0.5f, L.openFolderBtn.y + 7.0f, 1.0f, foldLbl);
 
         if (e.kind == host::LocalEntryKind::SAVED_WORLD && !e.isDefault) {
             const bool confirming = (localHostUi.confirmDeleteId == e.id);
@@ -387,6 +410,14 @@ void AppContext::handleLocalWorldsTap(TickFrame& tf, float mx, float my) {
             localHostUi.templateIdx = (localHostUi.templateIdx + 1) % n;
             return;
         }
+        if (pointInRect(mx, my, L.genrePrevBtn)) {
+            localHostUi.genreIdx = (localHostUi.genreIdx + 5) % 6;
+            return;
+        }
+        if (pointInRect(mx, my, L.genreNextBtn)) {
+            localHostUi.genreIdx = (localHostUi.genreIdx + 1) % 6;
+            return;
+        }
         if (pointInRect(mx, my, L.cancelCreateBtn)) {
             localHostUi.creatingWorld = false;
             return;
@@ -407,6 +438,9 @@ void AppContext::handleLocalWorldsTap(TickFrame& tf, float mx, float my) {
                 statusBanner = created.error;
                 return;
             }
+            static constexpr const char* kGenreTags[6] = {"all", "rpg", "roguelike", "farming", "action", "roleplay"};
+            std::string genreErr;
+            host::applyGenreModulesToWorld(created.entry.dataDir, kGenreTags[std::clamp(localHostUi.genreIdx, 0, 5)], genreErr);
             localHostUi.creatingWorld = false;
             localHostUi.newWorldName.clear();
             refreshLocalWorlds();
@@ -444,6 +478,11 @@ void AppContext::handleLocalWorldsTap(TickFrame& tf, float mx, float my) {
 
     if (localHostUi.entries.empty()) return;
     const auto e = localHostUi.entries[static_cast<std::size_t>(std::clamp(localHostUi.selectedIdx, 0, static_cast<int>(localHostUi.entries.size()) - 1))];
+
+    if (pointInRect(mx, my, L.openFolderBtn) && !e.dataDir.empty()) {
+        SDL_OpenURL(("file://" + e.dataDir.generic_string()).c_str());
+        return;
+    }
 
     if (e.kind == host::LocalEntryKind::SAVED_WORLD && !e.isDefault && pointInRect(mx, my, L.deleteBtn)) {
         if (localHostUi.confirmDeleteId == e.id) {

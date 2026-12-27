@@ -291,6 +291,7 @@ int main() {
     testPhase3EditorTools();
     testWave1EditorImprovements();
     testWave2TilesetAndRegistry();
+    testWave3NoCodeCommandsAndWizard();
     testLocalWorldCatalog();
     testRetainedCanvas();
     testMultiTileAndEightDir();

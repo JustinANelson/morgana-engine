@@ -470,6 +470,7 @@ class AdminApiTest {
     @Test
     fun `assets endpoints serve list, binary files, reject traversal, and allow large uploads`() {
         assertEquals("content of app-studio-visuals.js", call("GET", "/app-studio-visuals.js", auth = null).text())
+        assertEquals("content of app-world-atlas.js", call("GET", "/app-world-atlas.js", auth = null).text())
         assertEquals(401, call("GET", "/api/assets", auth = null).status)
         assertTrue(call("GET", "/api/assets").text().contains("\"icons/1.png\""))
 

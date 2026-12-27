@@ -551,6 +551,7 @@ internal fun WorldSimulation.useInventorySlotImpl(characterId: String, slotIndex
         players[characterId] = player
         out.add(WorldSimulationEvent.CharacterUpdated(player))
         out.add(WorldSimulationEvent.ItemUsed(characterId, itemDef.id, slotIndex))
+        fireCommonEvents(characterId, com.morgana.domain.event.CommonEventTrigger.ON_USE_ITEM, out) { it == itemDef.id.toString() }
         return out
     }
 
@@ -651,6 +652,7 @@ internal fun WorldSimulation.useInventorySlotImpl(characterId: String, slotIndex
         }
         out.add(WorldSimulationEvent.CharacterUpdated(player))
         out.add(WorldSimulationEvent.ItemUsed(characterId, itemDef.id, slotIndex))
+        fireCommonEvents(characterId, com.morgana.domain.event.CommonEventTrigger.ON_USE_ITEM, out) { it == itemDef.id.toString() }
         return out
     }
 
@@ -665,6 +667,7 @@ internal fun WorldSimulation.useInventorySlotImpl(characterId: String, slotIndex
             players[characterId] = player
             out.add(WorldSimulationEvent.CharacterUpdated(player))
             out.add(WorldSimulationEvent.ItemUsed(characterId, itemDef.id, slotIndex))
+            fireCommonEvents(characterId, com.morgana.domain.event.CommonEventTrigger.ON_USE_ITEM, out) { it == itemDef.id.toString() }
             if (spell != null) {
                 out.add(tellPlayer(player, "Learned ${spell.name}!", "GOOD"))
             }

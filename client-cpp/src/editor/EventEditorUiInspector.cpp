@@ -381,6 +381,28 @@ void EventEditorUi::renderSelectedCommandInspector(
         modified |= editJsonInt("Team Size (0=default)", edited, "size", 0);
     } else if (pkt == "kotlin_hook") {
         modified |= editJsonString("Hook ID", edited, "hookId", "custom_hook");
+    } else if (pkt == "floating_text") {
+        modified |= editJsonString("Text", edited, "text", "Alert!");
+        modified |= editJsonString("Category", edited, "category", "INFO");
+    } else if (pkt == "damage_player") {
+        modified |= editJsonInt("Damage Amount", edited, "amount", 10);
+        modified |= editJsonString("Source", edited, "source", "Hazard");
+    } else if (pkt == "consume_vital") {
+        modified |= editJsonString("Vital ID", edited, "vitalId", "mp");
+        modified |= editJsonInt("Amount", edited, "amount", 10);
+    } else if (pkt == "set_tile") {
+        modified |= editJsonInt("Map ID (0=cur)", edited, "mapId", 0);
+        modified |= editJsonInt("Tile X", edited, "x", 0);
+        modified |= editJsonInt("Tile Y", edited, "y", 0);
+        static constexpr const char* kLayers[5] = {"GROUND", "MASK_1", "MASK_2", "FRINGE_1", "FRINGE_2"};
+        modified |= enumCombo("Layer", edited, "layer", kLayers, "MASK_1");
+        modified |= editJsonInt("Tileset ID", edited, "tilesetId", 1);
+        modified |= editJsonInt("Src X", edited, "srcX", 0);
+        modified |= editJsonInt("Src Y", edited, "srcY", 0);
+    } else if (pkt == "restore_tile") {
+        modified |= editJsonInt("Map ID (0=cur)", edited, "mapId", 0);
+        modified |= editJsonInt("Tile X", edited, "x", 0);
+        modified |= editJsonInt("Tile Y", edited, "y", 0);
     } else if (pkt == "open_bank" || pkt == "heal_player" || pkt == "break_loop" || pkt == "stop" ||
                pkt == "promote" || pkt == "guild_contributions" || pkt == "loop") {
         ImGui::TextDisabled("No additional scalar fields for '%s'.", pkt.c_str());

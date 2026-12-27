@@ -103,4 +103,15 @@ bool deleteLocalWorld(
 /** Updates `lastPlayedAtMillis` inside `<dataDir>/world.meta.json` when present. */
 bool touchWorldLastPlayed(const std::filesystem::path& dataDir, std::int64_t nowMillis);
 
+/** Applies a genre starter module preset (`all`, `rpg`, `roguelike`, `farming`, `action`, `roleplay`) to `<dataDir>/server.json`. */
+bool applyGenreModulesToWorld(const std::filesystem::path& dataDir, const std::string& genreTag, std::string& outError);
+
+/** Safely updates the display `name` inside `worlds/<slug>/world.meta.json`. */
+bool renameLocalWorld(
+    const std::filesystem::path& workspaceRoot,
+    const std::string& slug,
+    const std::string& newName,
+    std::string& outError
+);
+
 } // namespace morgana::host

@@ -529,10 +529,15 @@ internal fun WorldSimulation.movePlayerImpl(
     }
 
     // 5. Tell the systems that listen for steps (Lua `register.on_enter_tile`), unless an event has since moved the player off this map.
-    if (tileEntryObservers.isNotEmpty()) {
-        val now = players[characterId]
-        if (now != null && now.position.mapId == oldMapId && now.position.tileCoord != player.position.tileCoord) {
-            for (observer in tileEntryObservers) observer.onEnterTile(this, now, out)
+    val afterStep = players[characterId]
+    if (afterStep != null && afterStep.position.mapId == oldMapId && afterStep.position.tileCoord != player.position.tileCoord) {
+        for (observer in tileEntryObservers) observer.onEnterTile(this, afterStep, out)
+        if (commonEvents.values.any { it.trigger == com.morgana.domain.event.CommonEventTrigger.ON_ENTER_TILE }) {
+            val cell = maps[afterStep.position.mapId]?.getCell(afterStep.position.tileCoord)
+            val tags = cell?.layers?.values?.flatMap { tilesets[it.tilesetId]?.propertiesAt(it.srcTileX, it.srcTileY)?.tags.orEmpty() }?.toSet().orEmpty()
+            fireCommonEvents(afterStep.id, com.morgana.domain.event.CommonEventTrigger.ON_ENTER_TILE, out) { f ->
+                f == afterStep.position.mapId.toString() || f in tags
+            }
         }
     }
 

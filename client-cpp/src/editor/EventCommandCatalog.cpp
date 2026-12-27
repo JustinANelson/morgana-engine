@@ -10,6 +10,7 @@ const std::vector<CommandCatalogEntry>& eventCommandCatalog() {
         {"dialogue",          "Show Dialogue",        "Dialogue & UI"},
         {"message",           "Chat Message",         "Dialogue & UI"},
         {"show_picture",      "Show Picture",         "Dialogue & UI"},
+        {"floating_text",     "Floating Text",        "Dialogue & UI"},
         {"text_input",        "Text Input",           "Dialogue & UI"},
         {"play_sound",        "Play Sound",           "Dialogue & UI"},
         {"play_music",        "Play Music",           "Dialogue & UI"},
@@ -20,6 +21,8 @@ const std::vector<CommandCatalogEntry>& eventCommandCatalog() {
         {"take_item",         "Take Item",            "Items & Rewards"},
         {"give_xp",           "Give XP",              "Items & Rewards"},
         {"teach_spell",       "Teach Spell",          "Items & Rewards"},
+        {"damage_player",     "Damage Player",        "Items & Rewards"},
+        {"consume_vital",     "Consume Vital",        "Items & Rewards"},
 
         {"start_quest",       "Start Quest",          "Quests & Services"},
         {"complete_quest",    "Complete Quest",       "Quests & Services"},
@@ -29,6 +32,8 @@ const std::vector<CommandCatalogEntry>& eventCommandCatalog() {
         {"heal_player",       "Heal Player Full",     "Quests & Services"},
         {"warp_player",       "Warp Player",          "Quests & Services"},
         {"move_npc",          "Move NPC",             "Quests & Services"},
+        {"set_tile",          "Set Tile",             "Quests & Services"},
+        {"restore_tile",      "Restore Tile",         "Quests & Services"},
 
         {"set_switch",        "Set Switch",           "State & Flow"},
         {"set_variable",      "Set Variable",         "State & Flow"},
@@ -165,6 +170,27 @@ nlohmann::json makeDefaultCommand(const std::string& pktType) {
     } else if (pktType == "kotlin_hook") {
         c["hookId"] = "custom_hook";
         c["payload"] = nlohmann::json::object();
+    } else if (pktType == "floating_text") {
+        c["text"] = "Alert!";
+        c["category"] = "INFO";
+    } else if (pktType == "damage_player") {
+        c["amount"] = 10;
+        c["source"] = "Hazard";
+    } else if (pktType == "consume_vital") {
+        c["vitalId"] = "mp";
+        c["amount"] = 10;
+    } else if (pktType == "set_tile") {
+        c["mapId"] = 0;
+        c["x"] = 0;
+        c["y"] = 0;
+        c["layer"] = "MASK_1";
+        c["tilesetId"] = 1;
+        c["srcX"] = 0;
+        c["srcY"] = 0;
+    } else if (pktType == "restore_tile") {
+        c["mapId"] = 0;
+        c["x"] = 0;
+        c["y"] = 0;
     }
     return c;
 }
@@ -237,6 +263,16 @@ std::string describeCommand(const nlohmann::json& cmd) {
         os << "NPC #" << cmd.value("npcId", 1) << " " << cmd.value("direction", "DOWN") << " x" << cmd.value("steps", 1);
     } else if (pkt == "kotlin_hook") {
         os << cmd.value("hookId", "");
+    } else if (pkt == "floating_text") {
+        os << "\"" << truncatePreview(cmd.value("text", ""), 34) << "\"";
+    } else if (pkt == "damage_player") {
+        os << "-" << cmd.value("amount", 0) << " (" << cmd.value("source", "Hazard") << ")";
+    } else if (pkt == "consume_vital") {
+        os << "-" << cmd.value("amount", 0) << " " << cmd.value("vitalId", "mp");
+    } else if (pkt == "set_tile") {
+        os << "(" << cmd.value("x", 0) << "," << cmd.value("y", 0) << ") " << cmd.value("layer", "MASK_1");
+    } else if (pkt == "restore_tile") {
+        os << "(" << cmd.value("x", 0) << "," << cmd.value("y", 0) << ")";
     } else {
         os << pkt;
     }

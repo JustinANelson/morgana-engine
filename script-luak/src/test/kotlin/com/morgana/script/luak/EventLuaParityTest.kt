@@ -29,7 +29,9 @@ class EventLuaParityTest {
         "arena_queue" to "arena_queue", "teach_spell" to "teach_spell", "run_common_event" to "run_common_event", "wait" to "wait_ticks",
         "play_sound" to "play_sound", "play_music" to "play_music", "play_ambient" to "play_ambient", "show_picture" to "show_picture",
         "screen_effect" to "screen_effect", "camera_control" to "camera_control",
-        "move_npc" to "move_npc", "text_input" to "text_input"
+        "move_npc" to "move_npc", "text_input" to "text_input",
+        "floating_text" to "floating_text", "damage_player" to "damage_player",
+        "consume_vital" to "consume_vital", "set_tile" to "set_tile", "restore_tile" to "restore_tile"
     )
 
     /** Commands that only make sense inside an event (Lua has its own control flow; self switches belong to one event instance). */
@@ -44,10 +46,10 @@ class EventLuaParityTest {
 
     /** Lua effects with no event command of their own: an event runs them through `kotlin_hook` and `register.event_command`. */
     private val luaOnlyEffects = setOf(
-        "add_friendship", "advance_turn", "broadcast", "cancel_schedule", "clear_swarm", "clear_tile_highlights", "close_window", "consume_vital", "damage_npc", "damage_object", "damage_player",
-        "despawn_npcs", "end_turns", "ensure_home", "enter_home", "floating_text", "give_gift", "grapple", "heal_npc", "heal_object", "invite_to_home",
-        "leave_home", "npc_say", "open_window", "place_object", "remove_npc", "remove_object", "reset_map", "restore_tile", "schedule_once",
-        "send_mail", "send_message", "set_companions", "set_flag", "set_home_access", "set_object_data", "set_run_seed", "set_state", "set_tile",
+        "add_friendship", "advance_turn", "broadcast", "cancel_schedule", "clear_swarm", "clear_tile_highlights", "close_window", "damage_npc", "damage_object",
+        "despawn_npcs", "end_turns", "ensure_home", "enter_home", "give_gift", "grapple", "heal_npc", "heal_object", "invite_to_home",
+        "leave_home", "npc_say", "open_window", "place_object", "remove_npc", "remove_object", "reset_map", "schedule_once",
+        "send_mail", "send_message", "set_companions", "set_flag", "set_home_access", "set_object_data", "set_run_seed", "set_state",
         "physics_impulse", "set_tile_attribute", "set_tile_highlights", "set_world_text", "skill_effect", "spawn_bullet_pattern", "spawn_npc", "spawn_projectile", "spawn_swarm", "start_turns", "stun_npc", "uninvite_from_home", "upgrade_home",
         "water_soil", "run_command"
     )

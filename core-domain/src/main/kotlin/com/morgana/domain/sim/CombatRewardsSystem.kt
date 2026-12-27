@@ -288,6 +288,9 @@ internal fun WorldSimulation.handleNpcKilled(
         for (p in fighters - unsaved.toSet()) out.add(tellPlayer(p, "You are saved to ${npcDef.name}: no rewards this time.", "WARNING"))
     }
     out.add(WorldSimulationEvent.NpcKilled(npc.instanceId, npc.npcId, npc.mapId, killer?.id))
+    if (killer != null) {
+        fireCommonEvents(killer.id, CommonEventTrigger.ON_KILL_NPC, out) { it == npcDef.id.toString() }
+    }
 
     return deadNpc
 }

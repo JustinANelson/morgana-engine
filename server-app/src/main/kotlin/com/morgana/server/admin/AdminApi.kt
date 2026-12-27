@@ -561,6 +561,7 @@ class AdminApi(
             "/app-studio-visuals.js" to ("app-studio-visuals.js" to "text/javascript; charset=utf-8"),
             "/app-studio.js" to ("app-studio.js" to "text/javascript; charset=utf-8"),
             "/app-world.js" to ("app-world.js" to "text/javascript; charset=utf-8"),
+            "/app-world-atlas.js" to ("app-world-atlas.js" to "text/javascript; charset=utf-8"),
             "/app-workbench-tools.js" to ("app-workbench-tools.js" to "text/javascript; charset=utf-8"),
             "/app.js" to ("app.js" to "text/javascript; charset=utf-8"),
             "/admin.css" to ("admin.css" to "text/css; charset=utf-8")

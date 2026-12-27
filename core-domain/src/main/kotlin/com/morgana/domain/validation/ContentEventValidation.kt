@@ -200,6 +200,12 @@ internal fun ContentValidator.Collector.commands(col: ContentCollection, id: Int
                     if (!wp.zoom.isFinite() || wp.zoom !in 0f..6f) error(col, id, "$p/rail/$wi/zoom", "out_of_range", "waypoint zoom must be 0..6")
                 }
             }
+            is EventCommand.DamagePlayer ->
+                if (cmd.amount < 0) error(col, id, "$p/amount", "out_of_range", "damage_player amount must be 0 or more")
+            is EventCommand.ConsumeVital ->
+                if (cmd.amount < 0) error(col, id, "$p/amount", "out_of_range", "consume_vital amount must be 0 or more")
+            is EventCommand.SetTile ->
+                if (cmd.tilesetId < 0) error(col, id, "$p/tilesetId", "out_of_range", "set_tile tilesetId must be 0 or more")
             else -> {}
         }
     }

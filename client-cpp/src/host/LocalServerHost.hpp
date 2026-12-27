@@ -30,6 +30,7 @@ struct LocalHostUiState {
     bool nameFocused = false;
     std::string newWorldName;
     int templateIdx = 0;
+    int genreIdx = 0;
     std::string confirmDeleteId;
 };
 

@@ -158,6 +158,7 @@ internal fun WorldSimulation.completeQuestIfEligible(
         )
     }
     grantXpToCharacter(characterId, qDef.reward.xp, out)
+    fireCommonEvents(characterId, CommonEventTrigger.ON_QUEST_COMPLETE, out) { it == questId.toString() }
 }
 
 /** Maximum nesting of map-entry events (an autorun page that warps into another autorun map). */
@@ -199,11 +200,16 @@ private fun commonEventRuntimeId(commonEventId: Int): Int = -commonEventId
 internal fun WorldSimulation.fireCommonEvents(
     characterId: String,
     trigger: CommonEventTrigger,
-    out: MutableList<WorldSimulationEvent>
+    out: MutableList<WorldSimulationEvent>,
+    filterMatch: ((String) -> Boolean)? = null
 ) {
     if (trigger == CommonEventTrigger.MANUAL || commonEventDepth >= MAX_COMMON_EVENT_DEPTH) return
     val matching = commonEvents.values
-        .filter { it.trigger == trigger && it.commands.isNotEmpty() }
+        .filter {
+            it.trigger == trigger &&
+                it.commands.isNotEmpty() &&
+                (it.triggerFilter.isBlank() || (filterMatch?.invoke(it.triggerFilter.trim()) == true))
+        }
         .sortedBy { it.id }
     if (matching.isEmpty()) return
     commonEventDepth++
@@ -214,6 +220,65 @@ internal fun WorldSimulation.fireCommonEvents(
         }
     } finally {
         commonEventDepth--
+    }
+}
+
+internal fun WorldSimulation.executeExtraEventCommand(
+    characterId: String,
+    player: CharacterState,
+    cmd: EventCommand,
+    out: MutableList<WorldSimulationEvent>
+) {
+    when (cmd) {
+        is EventCommand.FloatingText -> {
+            out.add(
+                WorldSimulationEvent.FloatingTextEmitted(
+                    mapId = player.position.mapId,
+                    tileX = player.position.tileX,
+                    tileY = player.position.tileY,
+                    text = formatEventText(player, cmd.text),
+                    category = cmd.category.ifBlank { "INFO" },
+                    colorHex = "#F8FAFC"
+                )
+            )
+        }
+        is EventCommand.DamagePlayer -> {
+            val dmg = cmd.amount.coerceAtLeast(0)
+            if (dmg <= 0) return
+            val lifeId = game.lifeVitalId
+            val cur = player.vitals[lifeId] ?: return
+            val updated = player.copy(vitals = player.vitals + (lifeId to cur.copy(cur = (cur.cur - dmg).coerceAtLeast(0))))
+            players[characterId] = updated
+            out.add(WorldSimulationEvent.CharacterUpdated(updated))
+            out.add(WorldSimulationEvent.FloatingTextEmitted(updated.position.mapId, updated.position.tileX, updated.position.tileY, "-$dmg", "DAMAGE", "#EF4444"))
+            if (!updated.isAlive(lifeId)) {
+                val afterDeath = handlePlayerDeath(updated, maps[updated.position.mapId], out)
+                players[characterId] = afterDeath
+                out.add(WorldSimulationEvent.CharacterUpdated(afterDeath))
+            }
+        }
+        is EventCommand.ConsumeVital -> {
+            val amt = cmd.amount.coerceAtLeast(0)
+            val cur = player.vitals[cmd.vitalId] ?: return
+            val updated = player.copy(vitals = player.vitals + (cmd.vitalId to cur.copy(cur = (cur.cur - amt).coerceAtLeast(0))))
+            players[characterId] = updated
+            out.add(WorldSimulationEvent.CharacterUpdated(updated))
+        }
+        is EventCommand.SetTile -> {
+            val targetMapId = if (cmd.mapId > 0) cmd.mapId else player.position.mapId
+            val map = maps[targetMapId] ?: return
+            if (!map.isInBounds(cmd.x, cmd.y)) return
+            val layer = com.morgana.domain.map.MapLayer.entries.firstOrNull { it.name.equals(cmd.layer, ignoreCase = true) }
+                ?: com.morgana.domain.map.MapLayer.MASK_1
+            val oldCell = map.getCell(cmd.x, cmd.y) ?: return
+            val placement = com.morgana.domain.map.TilePlacement(cmd.tilesetId, cmd.srcX, cmd.srcY)
+            setTileCell(targetMapId, cmd.x, cmd.y, oldCell.copy(layers = oldCell.layers + (layer to placement)), out)
+        }
+        is EventCommand.RestoreTile -> {
+            val targetMapId = if (cmd.mapId > 0) cmd.mapId else player.position.mapId
+            restoreTile(targetMapId, cmd.x, cmd.y, out)
+        }
+        else -> {}
     }
 }
 

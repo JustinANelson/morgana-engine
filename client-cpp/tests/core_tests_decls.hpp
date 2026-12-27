@@ -99,6 +99,7 @@ void testShallowWater();
 void testPhase3EditorTools();
 void testWave1EditorImprovements();
 void testWave2TilesetAndRegistry();
+void testWave3NoCodeCommandsAndWizard();
 void testLocalWorldCatalog();
 void testRetainedCanvas();
 void testMultiTileAndEightDir();

@@ -123,3 +123,40 @@ void testLocalWorldCatalog() {
     std::error_code ec;
     fs::remove_all(root, ec);
 }
+
+void testWave3NoCodeCommandsAndWizard() {
+    // 1. New EventCommands exist in catalog, makeDefaultCommand, and describeCommand
+    const auto& cat = editor::eventCommandCatalog();
+    for (const char* pkt : {"floating_text", "damage_player", "consume_vital", "set_tile", "restore_tile"}) {
+        bool found = false;
+        for (const auto& entry : cat) {
+            if (std::string(entry.pktType) == pkt) { found = true; break; }
+        }
+        assert(found);
+        const auto def = editor::makeDefaultCommand(pkt);
+        assert(def.value("pkt", "") == pkt);
+        assert(!editor::describeCommand(def).empty());
+    }
+
+    // 2. Desktop Local Worlds genre starter + renameLocalWorld in temp dir
+    const auto tmpRoot = makeTempDir("wave3");
+    const auto worldDir = tmpRoot / "worlds" / "my-dungeon";
+    writeFile(worldDir / "world.meta.json", R"({"name":"Old Name"})");
+    std::string err;
+    assert(host::applyGenreModulesToWorld(worldDir, "roguelike", err));
+    {
+        std::ifstream in(worldDir / "server.json");
+        nlohmann::json cfg = nlohmann::json::parse(in);
+        assert(cfg["modules"]["instancing"] == true);
+        assert(cfg["modules"]["boons"] == true);
+        assert(cfg["modules"]["farming"] == false);
+    }
+    assert(host::renameLocalWorld(tmpRoot, "my-dungeon", "Lanternfall", err));
+    {
+        std::ifstream in(worldDir / "world.meta.json");
+        nlohmann::json meta = nlohmann::json::parse(in);
+        assert(meta["name"] == "Lanternfall");
+    }
+    std::error_code ec;
+    std::filesystem::remove_all(tmpRoot, ec);
+}

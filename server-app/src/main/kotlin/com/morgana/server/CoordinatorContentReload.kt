@@ -38,8 +38,19 @@ internal fun MorganaWorldCoordinator.handleSaveGame(session: ClientSession, char
     val tmp = file.resolveSibling("${GameDefinitionLoader.FILE_NAME}.tmp")
     java.nio.file.Files.writeString(tmp, GameDefinitionLoader.encode(game))
     java.nio.file.Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-    recorder?.markGap("game rules saved")
-    sendSystemMessage(session, "Game rules saved to ${GameDefinitionLoader.FILE_NAME}. They take effect after the server restarts.")
+    if (isLiveSwappableGameChange(simulation.game.definition, game)) {
+        val compiled = GameDefinitionLoader.compile(file, GameDefinitionLoader.encode(game))
+        recorder?.markGap("game rules hot-reloaded")
+        simulation.hotSwapGameRules(compiled)
+        gameJsonChanged = false
+        publishReloadStatus()
+        sendSystemMessage(session, "Game rules saved to ${GameDefinitionLoader.FILE_NAME} and applied live.")
+    } else {
+        recorder?.markGap("game rules saved")
+        gameJsonChanged = game != simulation.game.definition
+        publishReloadStatus()
+        sendSystemMessage(session, "Game rules saved to ${GameDefinitionLoader.FILE_NAME}. They take effect after the server restarts.")
+    }
 }
 
 /**

@@ -27,8 +27,16 @@
                         "MANUAL",
                         "ON_TIMER",
                         "ON_LOGIN",
-                        "ON_LEVEL_UP"
+                        "ON_LEVEL_UP",
+                        "ON_ENTER_TILE",
+                        "ON_KILL_NPC",
+                        "ON_USE_ITEM",
+                        "ON_DEATH",
+                        "ON_QUEST_COMPLETE"
                     ]
+                },
+                "triggerFilter": {
+                    "type": "string"
                 },
                 "intervalTicks": {
                     "type": "integer"
@@ -219,6 +227,62 @@
                     },
                     "required": [
                         "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "consume_vital"
+                        },
+                        "vitalId": {
+                            "type": "string"
+                        },
+                        "amount": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "_type"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "damage_player"
+                        },
+                        "amount": {
+                            "type": "integer"
+                        },
+                        "source": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "_type",
+                        "amount"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "floating_text"
+                        },
+                        "text": {
+                            "type": "string"
+                        },
+                        "category": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "_type",
+                        "text"
                     ],
                     "additionalProperties": false
                 },
@@ -590,6 +654,29 @@
                     "type": "object",
                     "properties": {
                         "_type": {
+                            "const": "restore_tile"
+                        },
+                        "mapId": {
+                            "type": "integer"
+                        },
+                        "x": {
+                            "type": "integer"
+                        },
+                        "y": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "_type",
+                        "x",
+                        "y"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
                             "const": "run_common_event"
                         },
                         "commonEventId": {
@@ -703,6 +790,41 @@
                         "_type",
                         "switchId",
                         "value"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "_type": {
+                            "const": "set_tile"
+                        },
+                        "mapId": {
+                            "type": "integer"
+                        },
+                        "x": {
+                            "type": "integer"
+                        },
+                        "y": {
+                            "type": "integer"
+                        },
+                        "layer": {
+                            "type": "string"
+                        },
+                        "tilesetId": {
+                            "type": "integer"
+                        },
+                        "srcX": {
+                            "type": "integer"
+                        },
+                        "srcY": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "_type",
+                        "x",
+                        "y"
                     ],
                     "additionalProperties": false
                 },

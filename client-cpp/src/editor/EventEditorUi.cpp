@@ -343,19 +343,30 @@ EventEditorActions EventEditorUi::render(
             session.pushUndoSnapshot();
             d["description"] = descVal;
         }
-        static constexpr const char* kCeTriggers[4] = {"MANUAL", "ON_TIMER", "ON_LOGIN", "ON_LEVEL_UP"};
+        static constexpr const char* kCeTriggers[9] = {
+            "MANUAL", "ON_TIMER", "ON_LOGIN", "ON_LEVEL_UP",
+            "ON_ENTER_TILE", "ON_KILL_NPC", "ON_USE_ITEM", "ON_DEATH", "ON_QUEST_COMPLETE"
+        };
         nlohmann::json dCopy = d;
         if (enumCombo("Trigger", dCopy, "trigger", kCeTriggers, "MANUAL")) {
             session.pushUndoSnapshot();
             d["trigger"] = dCopy["trigger"];
         }
-        if (d.value("trigger", "MANUAL") == "ON_TIMER") {
+        const std::string ceTrig = d.value("trigger", "MANUAL");
+        if (ceTrig == "ON_TIMER") {
             ImGui::SameLine();
             ImGui::SetNextItemWidth(100.0f);
             int ticks = d.value("intervalTicks", 200);
             if (ImGui::InputInt("Ticks", &ticks)) {
                 session.pushUndoSnapshot();
                 d["intervalTicks"] = std::max(1, ticks);
+            }
+        } else if (ceTrig == "ON_ENTER_TILE" || ceTrig == "ON_KILL_NPC" ||
+                   ceTrig == "ON_USE_ITEM" || ceTrig == "ON_QUEST_COMPLETE") {
+            std::string filt = d.value("triggerFilter", "");
+            if (inputTextStd("Filter (ID/tag)", filt, 64)) {
+                session.pushUndoSnapshot();
+                d["triggerFilter"] = filt;
             }
         }
     }

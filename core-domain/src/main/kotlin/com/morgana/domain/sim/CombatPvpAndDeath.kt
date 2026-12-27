@@ -260,7 +260,9 @@ internal fun WorldSimulation.handlePlayerDeath(
     )
     out.add(WorldSimulationEvent.PlayerDied(player.id, oldMapId))
     out.add(WorldSimulationEvent.PlayerMoved(respawned, oldMapId, respawned.position.mapId))
-    return respawned
+    players[respawned.id] = respawned
+    fireCommonEvents(respawned.id, CommonEventTrigger.ON_DEATH, out)
+    return players[respawned.id] ?: respawned
 }
 
 /** [player] standing at the given tile of [destMap] with full vitals and no spell, effects or ghost state (a respawn). */

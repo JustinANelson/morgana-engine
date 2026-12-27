@@ -172,7 +172,17 @@ enum class CommonEventTrigger {
     /** Runs once when a player enters the simulation on login. */
     ON_LOGIN,
     /** Runs whenever a player gains one or more levels. */
-    ON_LEVEL_UP
+    ON_LEVEL_UP,
+    /** Runs when a player steps onto a tile (optional [CommonEventDefinition.triggerFilter]: map ID or tileset tag). */
+    ON_ENTER_TILE,
+    /** Runs when a player kills an NPC (optional [CommonEventDefinition.triggerFilter]: NPC ID). */
+    ON_KILL_NPC,
+    /** Runs when a player uses a consumable or scroll item (optional [CommonEventDefinition.triggerFilter]: item ID). */
+    ON_USE_ITEM,
+    /** Runs after a player dies and respawns. */
+    ON_DEATH,
+    /** Runs after a player completes a quest (optional [CommonEventDefinition.triggerFilter]: quest ID). */
+    ON_QUEST_COMPLETE
 }
 
 /**
@@ -374,6 +384,12 @@ sealed interface EventCommand {
     data class PlayAnimation(
         val animationId: Int
     ) : EventCommand
+
+    @Serializable @SerialName("floating_text") data class FloatingText(val text: String, val category: String = "INFO") : EventCommand
+    @Serializable @SerialName("damage_player") data class DamagePlayer(val amount: Int, val source: String = "Hazard") : EventCommand
+    @Serializable @SerialName("consume_vital") data class ConsumeVital(val vitalId: String = "mp", val amount: Int = 10) : EventCommand
+    @Serializable @SerialName("set_tile") data class SetTile(val mapId: Int = 0, val x: Int, val y: Int, val layer: String = "MASK_1", val tilesetId: Int = 1, val srcX: Int = 0, val srcY: Int = 0) : EventCommand
+    @Serializable @SerialName("restore_tile") data class RestoreTile(val mapId: Int = 0, val x: Int, val y: Int) : EventCommand
 
     @Serializable
     @SerialName("kotlin_hook")
@@ -724,6 +740,7 @@ data class CommonEventDefinition(
     val description: String = "",
     val commands: List<EventCommand> = emptyList(),
     val trigger: CommonEventTrigger = CommonEventTrigger.MANUAL,
+    val triggerFilter: String = "",
     val intervalTicks: Int = 200,
     /** On-disk document schema version; see [ContentSchema]. */
     val schemaVersion: Int = ContentSchema.CURRENT_VERSION
