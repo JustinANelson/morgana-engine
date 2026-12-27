@@ -39,19 +39,11 @@ node tools/game-dev/cli.mjs economy games/white-river
 node tools/game-dev/cli.mjs graph games/white-river --out build/deps.mmd
 node tools/game-dev/cli.mjs world-map games/white-river --out build/world-map.html
 
-# Network latency/jitter proxy, 4-bit autotiler, LDtk importer, i18n, save inspector
-node tools/game-dev/cli.mjs net-sim --listen 7199 --target 127.0.0.1:7002 --latency 100 --jitter 25
-node tools/game-dev/cli.mjs autotile map_001.json --rules autotiles.json --write
-node tools/game-dev/cli.mjs import-ldtk world.ldtk --out games/my-game/data/maps
+# i18n, reference/orphan finder, balance curve sim, and dialogue decompiler
 node tools/game-dev/cli.mjs i18n extract games/white-river --out build/strings.json
-node tools/game-dev/cli.mjs save-inspect server-data
-
-# Multi-client co-op launcher, reference/orphan finder, balance curve sim, dialogue decompiler, patch manifest
-node tools/game-dev/cli.mjs multi-client --count 2 --admin http://127.0.0.1:7003 --data server-data --connect 127.0.0.1:7002
 node tools/game-dev/cli.mjs refs games/white-river --orphans
 node tools/game-dev/cli.mjs balance-sim games/white-river --max-level 10
 node tools/game-dev/cli.mjs dialogue-decompile games/white-river/data/events/event_001.json
-node tools/game-dev/cli.mjs patch-manifest build/export/white-river --out build/patch-manifest.json
 
 # Export a validated standalone game bundle (server-only, native client, or wasm; --allow-partial skips missing runtimes)
 node tools/game-dev/cli.mjs export games/white-river --out build/export/white-river --target native --zip [--allow-partial]

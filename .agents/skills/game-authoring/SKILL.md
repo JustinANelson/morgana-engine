@@ -26,7 +26,7 @@ node tools/game-dev/cli.mjs check <game-dir>
 ## 4. Visual Map & Multi-Viewport HUD Self-Verification
 - After editing a map, render it with overlays and inspect the PNG directly:
   ```powershell
-  python tools/map-tools/render_map.py <game-dir>/data/maps/map_001.json --blocked --spawns --grid --out build/map_check.png
+  node tools/game-dev/cli.mjs render-view <game-dir> --map 1 --out build/map_check.png
   ```
 - After editing `game.json` HUD/UI or `client-cpp/`, screenshot both desktop (`1280x720`) and mobile (`390x844`) views:
   ```powershell

@@ -229,7 +229,7 @@ This game runs on **Morgana Engine** at \`${normEngine}\`. Read \`${normEngine}/
 - Fast semantic check (IDs, warps, cross-refs, Lua capabilities):
   \`node "${normEngine}/tools/game-dev/cli.mjs" check ${gameArg}\`
 - Render a map PNG for visual inspection:
-  \`python "${normEngine}/tools/map-tools/render_map.py" ${gameArg === '.' ? 'data/maps/map_001.json' : `${gameArg}/data/maps/map_001.json`} --blocked --spawns --grid --out build/map_001.png\`
+  \`node "${normEngine}/tools/game-dev/cli.mjs" render-view ${gameArg} --map 1 --out build/map_001.png\`
 - Run declarative playtests:
   \`node "${normEngine}/tools/morgana-ctl/playtest.mjs" playtests/smoke.json --game ${gameArg}\`
 - Launch / validate via \`./play.ps1 check|index|server|client|play|edit\` (or \`-Action server -Gui\`). On Windows, run \`start-server-gui.bat\` or \`start-server.bat\` directly so the server runs independently in its own window.

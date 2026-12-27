@@ -457,7 +457,7 @@ function cmdLinkGame(positionals, flags, fallbackEngineRoot) {
     `## Game Authoring Tools\n\n` +
     `- Generate/refresh \`GAME_INDEX.md\` (next free IDs, entity tables, Lua hooks/vars): \`node "${normEngine}/tools/game-dev/cli.mjs" index . --write\`\n` +
     `- Fast semantic check (IDs, warps, cross-refs, Lua capabilities): \`node "${normEngine}/tools/game-dev/cli.mjs" check .\`\n` +
-    `- Render a map PNG for visual inspection: \`python "${normEngine}/tools/map-tools/render_map.py" data/maps/map_001.json --blocked --spawns --grid\`\n` +
+    `- Render a map PNG for visual inspection: \`node "${normEngine}/tools/game-dev/cli.mjs" render-view . --map 1 --out build/map_001.png\`\n` +
     `- Run declarative playtests: \`node "${normEngine}/tools/morgana-ctl/playtest.mjs" playtests/<scenario>.json\`\n`;
 
   const starterConventions =

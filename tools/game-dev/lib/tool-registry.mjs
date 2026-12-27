@@ -16,8 +16,6 @@ import { inspectGameAssets } from '../assets.mjs';
 import { checkI18nLocale, extractI18nStrings } from '../i18n.mjs';
 import { createGame } from '../create.mjs';
 import { exportGame } from '../export.mjs';
-import { applyAutotileRules } from '../autotile.mjs';
-import { importLdtkWorld } from '../ldtk-import.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -157,17 +155,5 @@ export const OFFLINE_TOOLS = [
     description: 'Export a validated game bundle (server-only, native, or wasm). Fails fast if requested binaries are missing unless allowPartial is true.',
     inputSchema: { type: 'object', properties: { gameDir: { type: 'string' }, outDir: { type: 'string' }, target: { type: 'string' }, zip: { type: 'boolean' }, force: { type: 'boolean' }, allowPartial: { type: 'boolean' } }, required: ['gameDir', 'outDir'] },
     run: async (a) => exportGame(a.gameDir, a.outDir, { target: a.target, zip: a.zip, force: a.force, allowPartial: a.allowPartial }),
-  },
-  {
-    name: 'autotile_map',
-    description: 'Apply 4-bit neighbor bitmask autotile rules to a map JSON file.',
-    inputSchema: { type: 'object', properties: { mapPath: { type: 'string' }, rulesPath: { type: 'string' }, layer: { type: 'integer' }, write: { type: 'boolean' } }, required: ['mapPath', 'rulesPath'] },
-    run: async (a) => applyAutotileRules(a.mapPath, a.rulesPath, { layer: a.layer, write: Boolean(a.write) }),
-  },
-  {
-    name: 'import_ldtk',
-    description: 'Convert LDtk levels into Morgana map JSON files without overwriting existing files.',
-    inputSchema: { type: 'object', properties: { ldtkPath: { type: 'string' }, outDir: { type: 'string' }, firstId: { type: 'integer' }, force: { type: 'boolean' } }, required: ['ldtkPath', 'outDir'] },
-    run: async (a) => importLdtkWorld(a.ldtkPath, a.outDir, { firstId: a.firstId, force: Boolean(a.force) }),
   },
 ];

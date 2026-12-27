@@ -37,18 +37,12 @@ Usage:
   node tools/game-dev/cli.mjs dialogue <file-or-dir> --out <events-dir> [--force]
   node tools/game-dev/cli.mjs watch <game-dir> [--admin <url>] [--token <tok>] [--data <server-data>] [--dialogues <dir>]
   node tools/game-dev/cli.mjs economy <game-dir> [--json]
-  node tools/game-dev/cli.mjs net-sim --listen <port> --target <host:port> [--latency <ms>] [--jitter <ms>] [--drop <0..1>]
   node tools/game-dev/cli.mjs graph <game-dir> [--out <file.mmd>] [--json]
   node tools/game-dev/cli.mjs world-map <game-dir> --out <file.html>
-  node tools/game-dev/cli.mjs autotile <map.json> --rules <autotiles.json> [--layer <n>] [--write]
-  node tools/game-dev/cli.mjs import-ldtk <world.ldtk> --out <maps-dir> [--first-id <n>] [--force]
   node tools/game-dev/cli.mjs i18n (extract <game-dir> [--out <file.json|file.csv>] | check <game-dir> --locale <file.json>)
-  node tools/game-dev/cli.mjs save-inspect <server-data-dir> [--diff <other-dir>] [--json]
-  node tools/game-dev/cli.mjs multi-client --count <n> [--admin <url>] [--data <server-data>] [--client <exe>] [--connect <host:port>] [--dry-run]
   node tools/game-dev/cli.mjs refs <game-dir> (--type <item|npc|map|tileset> --id <n> | --orphans) [--json]
   node tools/game-dev/cli.mjs balance-sim <game-dir> [--max-level <n>] [--json]
   node tools/game-dev/cli.mjs dialogue-decompile <event.json> [--out <file.dlg>]
-  node tools/game-dev/cli.mjs patch-manifest <dir> --out <manifest.json> [--diff <old-manifest.json>]
   node tools/game-dev/cli.mjs export <game-dir> --out <dir> [--target native|wasm|server-only] [--zip] [--force]
 Note: procedural art, audio, and asset-processing tools live in the standalone AssetForge toolkit.`);
 }

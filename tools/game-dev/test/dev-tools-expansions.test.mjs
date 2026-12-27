@@ -1,24 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
 import { runWatchPass } from '../watch.mjs';
 import { auditEconomy } from '../economy.mjs';
 import { inspectGameAssets } from '../assets.mjs';
-import { startNetSim } from '../net-sim.mjs';
 import { analyzeDependencies, buildWorldMapHtml, formatMermaidGraph } from '../dep-graph.mjs';
-import { applyAutotileRules } from '../autotile.mjs';
-import { importLdtkWorld } from '../ldtk-import.mjs';
 import { checkI18nLocale, extractI18nStrings, writeI18nOutput } from '../i18n.mjs';
-import { inspectSaveData } from '../save-inspect.mjs';
-import { planMultiClientLaunches } from '../multi-client.mjs';
 import { findOrphanAssets, findReferences } from '../refs.mjs';
 import { simulateBalanceCurves } from '../balance-sim.mjs';
 import { decompileDialogue, parseDialogue } from '../dlg-compile.mjs';
-import { buildPatchManifest, diffPatchManifests } from '../patch-manifest.mjs';
 import { createGame } from '../create.mjs';
 
 function makeTempDir(prefix) {
@@ -107,31 +100,6 @@ test('assets: generates interactive sprite workbench HTML with animation control
   }
 });
 
-test('net-sim: proxies TCP traffic with synthetic latency', async () => {
-  const echoServer = net.createServer((sock) => sock.pipe(sock));
-  await new Promise((res) => echoServer.listen(0, '127.0.0.1', res));
-  const echoPort = echoServer.address().port;
-  const proxy = await startNetSim({ listenPort: 0, targetPort: echoPort, latencyMs: 10, jitterMs: 0 });
-  try {
-    const echoed = await new Promise((resolve, reject) => {
-      const client = net.connect({ host: '127.0.0.1', port: proxy.port }, () => {
-        client.write('ping-morgana');
-      });
-      client.on('data', (chunk) => {
-        client.destroy();
-        resolve(chunk.toString('utf8'));
-      });
-      client.on('error', reject);
-    });
-    assert.equal(echoed, 'ping-morgana');
-    assert.equal(proxy.stats.connections, 1);
-    assert.ok(proxy.stats.bytesUp > 0);
-  } finally {
-    await proxy.close();
-    await new Promise((res) => echoServer.close(res));
-  }
-});
-
 test('dep-graph & world-map: tracks writers/readers and builds SVG world map', () => {
   const tmp = makeTempDir('morgana-dep-');
   try {
@@ -156,70 +124,7 @@ test('dep-graph & world-map: tracks writers/readers and builds SVG world map', (
   }
 });
 
-test('autotile: computes 4-bit neighbor bitmask and updates map tiles', () => {
-  const tmp = makeTempDir('morgana-auto-');
-  try {
-    const mapPath = path.join(tmp, 'map.json');
-    const rulesPath = path.join(tmp, 'rules.json');
-    fs.writeFileSync(mapPath, JSON.stringify({
-      id: 1, name: 'Test', width: 3, height: 3,
-      tiles: {
-        layers: [{
-          tiles: [
-            0, 1, 0,
-            1, 1, 1,
-            0, 1, 0,
-          ],
-        }],
-      },
-    }));
-    fs.writeFileSync(rulesPath, JSON.stringify({
-      rules: [{ name: 'path', matchTiles: [1], maskMap: { '15': 99 } }],
-    }));
-    const res = applyAutotileRules(mapPath, rulesPath, { write: true });
-    assert.equal(res.changedTiles, 1);
-    assert.equal(res.mapDoc.tiles.layers[0].tiles[4], 99);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
-test('ldtk-import: converts LDtk levels to Morgana maps without overwriting', () => {
-  const tmp = makeTempDir('morgana-ldtk-');
-  try {
-    const ldtkPath = path.join(tmp, 'world.ldtk');
-    const outDir = path.join(tmp, 'maps');
-    fs.writeFileSync(ldtkPath, JSON.stringify({
-      defaultGridSize: 32,
-      levels: [{
-        identifier: 'Meadow',
-        pxWid: 64,
-        pxHei: 64,
-        layerInstances: [{
-          __identifier: 'Collisions',
-          __gridSize: 32,
-          intGridCsv: [1, 0, 0, 0],
-          gridTiles: [{ px: [0, 0], t: 4 }],
-          entityInstances: [{ __identifier: 'Npc', px: [32, 32], fieldInstances: [{ __identifier: 'npcId', __value: 2 }] }],
-        }],
-      }],
-    }));
-    const first = importLdtkWorld(ldtkPath, outDir, { firstId: 5 });
-    assert.equal(first.imported.length, 1);
-    const map5 = JSON.parse(fs.readFileSync(path.join(outDir, 'map_005.json'), 'utf8'));
-    assert.equal(map5.id, 5);
-    assert.equal(map5.width, 2);
-    assert.equal(map5.npcSpawns[0].npcId, 2);
-    assert.equal(map5.tiles.attributes[0]._type, 'blocked');
-
-    const second = importLdtkWorld(ldtkPath, outDir, { firstId: 5 });
-    assert.equal(second.skipped.length, 1);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
-test('i18n & save-inspect: extract/check strings and diff saves', () => {
+test('i18n: extract/check strings', () => {
   const tmp = makeTempDir('morgana-misc-');
   try {
     const { gameDir } = createGame({ name: 'I18n Test', genre: 'rpg', targetDir: path.join(tmp, 'g'), flat: true, agents: false });
@@ -229,26 +134,12 @@ test('i18n & save-inspect: extract/check strings and diff saves', () => {
     writeI18nOutput(strings, outJson);
     const chkOk = checkI18nLocale(gameDir, outJson);
     assert.equal(chkOk.ok, true);
-
-    const saveA = path.join(tmp, 'saveA');
-    const saveB = path.join(tmp, 'saveB');
-    fs.mkdirSync(path.join(saveA, 'accounts'), { recursive: true });
-    fs.mkdirSync(path.join(saveB, 'accounts'), { recursive: true });
-    fs.writeFileSync(path.join(saveA, 'accounts/a.json'), '{"v":1}');
-    fs.writeFileSync(path.join(saveB, 'accounts/a.json'), '{"v":2}');
-    const info = inspectSaveData(saveA, { diffDir: saveB });
-    assert.equal(info.accounts, 1);
-    assert.deepEqual(info.diff.changed, ['accounts/a.json']);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test('multi-client, refs, balance-sim, dialogue-decompile & patch-manifest', () => {
-  const plans = planMultiClientLaunches(2, { connect: '127.0.0.1:7102' });
-  assert.equal(plans.length, 2);
-  assert.equal(plans[1].username, 'CoopTester2');
-
+test('refs, balance-sim & dialogue-decompile', () => {
   const tmp = makeTempDir('morgana-top5-');
   try {
     const { gameDir } = createGame({ name: 'Top5 Test', genre: 'rpg', targetDir: path.join(tmp, 'g'), flat: true, agents: false });
@@ -266,19 +157,6 @@ test('multi-client, refs, balance-sim, dialogue-decompile & patch-manifest', () 
     const dec = decompileDialogue(ev);
     assert.match(dec, /@id 7/);
     assert.match(dec, /!give_xp 25/);
-
-    const dirA = path.join(tmp, 'a');
-    const dirB = path.join(tmp, 'b');
-    fs.mkdirSync(dirA, { recursive: true });
-    fs.mkdirSync(dirB, { recursive: true });
-    fs.writeFileSync(path.join(dirA, 'f1.txt'), 'one');
-    fs.writeFileSync(path.join(dirB, 'f1.txt'), 'two');
-    fs.writeFileSync(path.join(dirB, 'f2.txt'), 'added');
-    const mA = buildPatchManifest(dirA);
-    const mB = buildPatchManifest(dirB);
-    const diff = diffPatchManifests(mA, mB);
-    assert.deepEqual(diff.changed, ['f1.txt']);
-    assert.deepEqual(diff.added, ['f2.txt']);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

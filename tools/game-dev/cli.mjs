@@ -17,16 +17,10 @@ import { runEventScenario } from './scenario-test.mjs';
 import { makeApi, resolveConfig } from '../morgana-ctl/tools.mjs';
 import { startWatcher } from './watch.mjs';
 import { auditEconomy } from './economy.mjs';
-import { startNetSim } from './net-sim.mjs';
 import { analyzeDependencies, buildWorldMapHtml, formatMermaidGraph } from './dep-graph.mjs';
-import { applyAutotileRules } from './autotile.mjs';
-import { importLdtkWorld } from './ldtk-import.mjs';
 import { checkI18nLocale, extractI18nStrings, writeI18nOutput } from './i18n.mjs';
-import { inspectSaveData } from './save-inspect.mjs';
-import { launchMultiClient } from './multi-client.mjs';
 import { findOrphanAssets, findReferences } from './refs.mjs';
 import { simulateBalanceCurves } from './balance-sim.mjs';
-import { buildPatchManifest, diffPatchManifests } from './patch-manifest.mjs';
 
 import { parseArgs, printUsage } from './lib/cli-usage.mjs';
 
@@ -69,49 +63,6 @@ async function main() {
     return;
   }
 
-  if (cmd === 'net-sim') {
-    const target = String(flags.target || '');
-    const [tHost, tPortStr] = target.includes(':') ? target.split(':') : ['127.0.0.1', target];
-    const sim = await startNetSim({
-      listenPort: Number(flags.listen || 7199),
-      targetHost: tHost || '127.0.0.1',
-      targetPort: Number(tPortStr),
-      latencyMs: Number(flags.latency || 80),
-      jitterMs: Number(flags.jitter || 20),
-      dropRate: Number(flags.drop || 0),
-    });
-    console.log(`net-sim listening on ${sim.host}:${sim.port} -> ${tHost}:${tPortStr} (latency=${flags.latency || 80}ms, jitter=${flags.jitter || 20}ms, drop=${flags.drop || 0})`);
-    await new Promise(() => {}); // Keep running until Ctrl+C
-  }
-
-  if (cmd === 'autotile') {
-    const mapPath = positionals[1];
-    if (!mapPath || typeof flags.rules !== 'string') throw new Error('Usage: autotile <map.json> --rules <autotiles.json> [--layer <n>] [--write]');
-    const res = applyAutotileRules(mapPath, flags.rules, { layer: flags.layer, write: Boolean(flags.write) });
-    console.log(`autotile (${res.mapPath}): ${res.changedTiles} tile(s) updated${res.wrote ? ' (written)' : ' (dry-run, pass --write to save)'}`);
-    return;
-  }
-
-  if (cmd === 'import-ldtk') {
-    const ldtkPath = positionals[1];
-    if (!ldtkPath || typeof flags.out !== 'string') throw new Error('Usage: import-ldtk <world.ldtk> --out <maps-dir> [--first-id <n>] [--force]');
-    const res = importLdtkWorld(ldtkPath, flags.out, { firstId: flags['first-id'], force: Boolean(flags.force) });
-    console.log(`import-ldtk -> ${res.outDir}: ${res.imported.length} imported, ${res.skipped.length} skipped`);
-    return;
-  }
-
-  if (cmd === 'save-inspect') {
-    const dataDir = positionals[1];
-    if (!dataDir) throw new Error('Usage: save-inspect <server-data-dir> [--diff <other-dir>] [--json]');
-    const res = inspectSaveData(dataDir, { diffDir: flags.diff });
-    if (flags.json) console.log(JSON.stringify(res, null, 2));
-    else {
-      console.log(`save-inspect (${res.dataDir}): ${res.totalFiles} file(s), ${res.totalBytes} B, ${res.accounts} account(s), ${res.characters} character(s), ${res.sqliteFiles.length} sqlite db(s)`);
-      if (res.diff) console.log(`  diff vs ${res.diff.otherDir}: +${res.diff.added.length} -${res.diff.removed.length} ~${res.diff.changed.length}`);
-    }
-    return;
-  }
-
   if (cmd === 'i18n') {
     const sub = positionals[1];
     const gDir = path.resolve(positionals[2] || '.');
@@ -148,34 +99,6 @@ async function main() {
     } else {
       process.stdout.write(dlg);
     }
-    return;
-  }
-
-  if (cmd === 'patch-manifest') {
-    const dir = positionals[1];
-    if (!dir) throw new Error('Usage: patch-manifest <dir> --out <manifest.json> [--diff <old-manifest.json>]');
-    const manifest = buildPatchManifest(dir, { outPath: typeof flags.out === 'string' ? flags.out : undefined });
-    if (typeof flags.diff === 'string') {
-      const oldM = JSON.parse(fs.readFileSync(path.resolve(flags.diff), 'utf8'));
-      const d = diffPatchManifests(oldM, manifest);
-      console.log(`patch-manifest diff: +${d.added.length} ~${d.changed.length} -${d.removed.length} (${d.downloadBytes} B to download)`);
-    } else {
-      console.log(`patch-manifest: ${manifest.fileCount} file(s), ${manifest.totalBytes} B`);
-    }
-    return;
-  }
-
-  if (cmd === 'multi-client') {
-    const res = await launchMultiClient(flags.count || 2, {
-      adminUrl: typeof flags.admin === 'string' ? flags.admin : undefined,
-      token: typeof flags.token === 'string' ? flags.token : undefined,
-      dataDir: typeof flags.data === 'string' ? flags.data : undefined,
-      clientExe: typeof flags.client === 'string' ? flags.client : undefined,
-      connect: typeof flags.connect === 'string' ? flags.connect : undefined,
-      dryRun: Boolean(flags['dry-run']),
-    });
-    console.log(`multi-client${res.dryRun ? ' (dry-run)' : ''}: ${res.launched.length} client(s)`);
-    for (const c of res.launched) console.log(`  ${c.username} -> ${c.connect}${c.pid ? ` (pid=${c.pid})` : ''}`);
     return;
   }
 
