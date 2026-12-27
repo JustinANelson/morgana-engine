@@ -46,7 +46,7 @@ const std::vector<const char*>& builtinModuleKeys() {
         "boons", "skillTrees", "worldState", "territory", "farming",
         "npcSchedules", "worldFlags", "relationships", "combatStance", "scheduler",
         "zLevels", "grapple", "bounties", "housing", "turnEngine",
-        "kinematicPhysics"
+        "kinematicPhysics", "swarm", "masteryTraining", "lifeskillMastery"
     };
     return kModules;
 }

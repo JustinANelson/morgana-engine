@@ -12,8 +12,10 @@ import com.morgana.domain.game.LifeskillMasteryConfig
  *
  * Kept in its own file so `InventorySystem`, `EconomySystem`, and `WorldSimulation` stay clean.
  */
-internal fun WorldSimulation.lifeskillConfig(): LifeskillMasteryConfig? =
-    game.definition.lifeskillMastery?.takeIf { it.enabled && it.lifeskills.isNotEmpty() }
+internal fun WorldSimulation.lifeskillConfig(): LifeskillMasteryConfig? {
+    if (!systemOn(OptionalModule.LIFESKILL_MASTERY.configKey)) return null
+    return game.definition.lifeskillMastery?.takeIf { it.enabled && it.lifeskills.isNotEmpty() }
+}
 
 internal fun WorldSimulation.resolveLifeskillForResource(resDef: ResourceDefinition): LifeskillDefinition? {
     val cfg = lifeskillConfig() ?: return null

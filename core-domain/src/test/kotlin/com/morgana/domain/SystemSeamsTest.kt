@@ -57,6 +57,9 @@ import com.morgana.domain.systems.CombatStanceSystem
 import com.morgana.domain.systems.GrappleSystem
 import com.morgana.domain.systems.TurnSystem
 import com.morgana.domain.systems.PhysicsSystem
+import com.morgana.domain.systems.SwarmSystem
+import com.morgana.domain.systems.TrainingSystem
+import com.morgana.domain.systems.LifeskillSystem
 import com.morgana.domain.systems.TerritorySystem
 import com.morgana.domain.systems.FarmingSystem
 import com.morgana.domain.systems.HousingSystem
@@ -99,11 +102,11 @@ class SystemSeamsTest {
         assertEquals(
             listOf(
                 RebirthSystem, PromotionSystem, ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem, StallSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem,
-                ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, HousingSystem, NpcScheduleSystem, RelationshipSystem, WorldFlagSystem, CombatStanceSystem, GrappleSystem, BountySystem, TurnSystem, PhysicsSystem, ScriptedWarps, InstancingSystem, ScriptedSystem
+                ThreatSystem, BossEncounterSystem, RunLifecycleSystem, BoonSystem, SkillTreeSystem, SchedulerSystem, WorldStateSystem, TerritorySystem, FarmingSystem, HousingSystem, NpcScheduleSystem, RelationshipSystem, WorldFlagSystem, CombatStanceSystem, GrappleSystem, BountySystem, TurnSystem, PhysicsSystem, SwarmSystem, TrainingSystem, LifeskillSystem, ScriptedWarps, InstancingSystem, ScriptedSystem
             ),
-            s.systems.take(32)
+            s.systems.take(35)
         )
-        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.systems.drop(32)))
+        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.systems.drop(35)))
         assertEquals(listOf(ScriptedWarps, InstancingSystem), s.warpRouters)
         assertEquals(listOf(RebirthSystem, PromotionSystem, ScriptedSystem), s.requirementGates)
         assertEquals(listOf(RebirthSystem, PromotionSystem, ArenaSystem, DurabilitySystem, GearUpgradeSystem, RespecSystem, GuildDonationSystem), s.eventCommandHandlers)
@@ -117,8 +120,8 @@ class SystemSeamsTest {
         assertEquals(listOf(TerritorySystem), s.worldObjectDamageGates)
         assertEquals(listOf(TerritorySystem), s.stanceForcers)
         assertEquals(listOf(ArenaSystem, GuildWarSystem, RunLifecycleSystem, TerritorySystem, CombatStanceSystem, ScriptedSystem), s.combatArbiters)
-        assertEquals(listOf(ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem, RunLifecycleSystem, WorldStateSystem, FarmingSystem, NpcScheduleSystem, WorldFlagSystem, CombatStanceSystem, TurnSystem, PhysicsSystem), s.tickParticipants.take(12))
-        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.tickParticipants.drop(12)))
+        assertEquals(listOf(ArenaSystem, GuildWarSystem, PetSystem, CompanionSystem, RunLifecycleSystem, WorldStateSystem, FarmingSystem, NpcScheduleSystem, WorldFlagSystem, CombatStanceSystem, TurnSystem, PhysicsSystem, SwarmSystem, TrainingSystem), s.tickParticipants.take(14))
+        assertEquals(listOf("ScriptedTicks", "ScriptedTicks"), names(s.tickParticipants.drop(14)))
         assertEquals(listOf(ScriptedSystem), s.worldObjectTickHandlers)
         assertEquals(listOf(PetSystem, RunLifecycleSystem, ScriptedSystem), s.killObservers)
         assertEquals(listOf(PetSystem, WorldStateSystem, FarmingSystem, ScriptedSystem), s.itemUseHandlers)

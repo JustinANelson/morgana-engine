@@ -197,4 +197,18 @@ class MasteryAndTrainingTest {
         sim.toggleAfkTraining("hero", true)
         assertTrue(sim.players.getValue("hero").trainingState.afkActive)
     }
+
+    @Test
+    fun `disabling masteryTraining module gates mastery hits and training actions`() {
+        val sim = testSim()
+        sim.spawnOrUpdatePlayer(testHero())
+        sim.modules = com.morgana.domain.sim.ModuleFlags(disabled = setOf(com.morgana.domain.sim.OptionalModule.MASTERY_TRAINING))
+        val out = mutableListOf<WorldSimulationEvent>()
+        repeat(5) { sim.onActionCombatHitLanded("hero", 1, out) }
+        assertEquals(1, sim.players.getValue("hero").weaponProficiencyLevel("sword"))
+        assertEquals(100L, sim.skillMasteryDamageMultiplierPercent(sim.players.getValue("hero"), 1))
+        assertTrue(sim.setTrainingFocus("hero", TrainingFocusKind.WEAPON, "sword").isEmpty())
+        assertTrue(sim.fuelOfflineTraining("hero", slotIndex = 0, amount = 1).isEmpty())
+        assertTrue(sim.toggleAfkTraining("hero", true).isEmpty())
+    }
 }

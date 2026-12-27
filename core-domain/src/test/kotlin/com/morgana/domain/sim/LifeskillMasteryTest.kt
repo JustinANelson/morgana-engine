@@ -173,4 +173,12 @@ class LifeskillMasteryTest {
         sim.useInventorySlot("p1", chestSlot)
         assertEquals(40, sim.players["p1"]!!.bank.maxSlots)
     }
+
+    @Test
+    fun `disabling lifeskillMastery module disables lifeskill config and actions`() {
+        val sim = testSim()
+        sim.modules = ModuleFlags(disabled = setOf(OptionalModule.LIFESKILL_MASTERY))
+        assertEquals(null, sim.lifeskillConfig())
+        assertTrue(sim.unlockLifeskillBranch("p1", "prospector").isEmpty())
+    }
 }

@@ -125,9 +125,8 @@ internal fun WorldSimulation.stepTickImpl(deltaMs: Int = 50): List<WorldSimulati
         tickNpcs(out)
         tickHealthOrbs(out)
     }
-    profile("swarms") { tickSwarms(out) }
 
-    // 6b. Systems that run after the monsters (the Guild War starts and ends on schedule)
+    // 6b. Systems that run after the monsters (the Guild War starts and ends on schedule, swarms tick)
     tickSystems(TickStage.AFTER_NPCS, out)
 
     // 7. Resume timed event waits whose delay has elapsed
@@ -137,11 +136,8 @@ internal fun WorldSimulation.stepTickImpl(deltaMs: Int = 50): List<WorldSimulati
     profile("commonEvents") { tickTimedCommonEvents(out) }
     profile("extendedEvents") { tickExtendedMapEvents(out) }
 
-    // 8b. Systems that run after events (arena fights are paired and run, pets follow their owners and help in fights)
+    // 8b. Systems that run after events (arena fights, pets, online AFK mastery training)
     tickSystems(TickStage.AFTER_EVENTS, out)
-
-    // 8b. Online AFK mastery training (daily-capped, no offline food consumed)
-    profile("afkTraining") { tickOnlineAfkTraining(out) }
 
     // 9. Close instances that have stood empty long enough
     profile("instances") { tickInstances(out) }

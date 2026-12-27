@@ -73,6 +73,9 @@ const std::vector<ModuleInfo>& allModuleInfos() {
         {"housing",          "Housing",                  "Farming & Life Sim", "Per-owner persisted interior instances with access policies, upgrades and furniture.",                    "farming,rpg,roleplay",          "worldState,instancing"},
         {"turnEngine",       "Turn & phase engine",      "Strategy",           "Deterministic turn order, named phases, and action gating per map.",                                    "strategy,rpg,roguelike",        ""},
         {"kinematicPhysics", "2D Kinematic Physics",     "Action",             "Side-view platformer (gravity, coyote time, ladders) and belt-scroller Z-altitude physics.",            "action",                        ""},
+        {"swarm",            "Swarm & horde engine",     "Action",             "Lightweight high-density horde enemies with steering, separation and contact damage.",                "action,roguelike",              ""},
+        {"masteryTraining",  "Mastery & offline training","Online RPG",        "Weapon proficiency, action-skill mastery, equipment passives and AFK/offline training.",                "rpg,action",                    ""},
+        {"lifeskillMastery", "Lifeskill mastery",        "Farming & Life Sim", "Three-tier gathering and crafting specialization with yield and power perks.",                          "rpg,farming,survival",          ""},
     };
     return kInfos;
 }

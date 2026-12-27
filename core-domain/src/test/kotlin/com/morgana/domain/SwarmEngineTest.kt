@@ -122,4 +122,12 @@ class SwarmEngineTest {
         }
         assertEquals(StateHasher.hash(s1), StateHasher.hash(s2))
     }
+
+    @Test
+    fun `disabling swarm module stops spawning and clearing`() {
+        val sim = swarmSim()
+        sim.modules = com.morgana.domain.sim.ModuleFlags(disabled = setOf(com.morgana.domain.sim.OptionalModule.SWARM))
+        assertTrue(sim.spawnSwarm(1, "bat", 1, 2f, 2f, count = 3).isEmpty())
+        assertEquals(0, sim.clearSwarm(1))
+    }
 }

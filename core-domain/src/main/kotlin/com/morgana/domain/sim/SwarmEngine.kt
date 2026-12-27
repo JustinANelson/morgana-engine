@@ -53,6 +53,7 @@ fun WorldSimulation.spawnSwarm(
     radiusTiles: Float = 0.35f,
     out: MutableList<WorldSimulationEvent> = mutableListOf()
 ): List<SwarmEntity> {
+    if (!systemOn(OptionalModule.SWARM.configKey)) return emptyList()
     val rules = game.definition.swarm ?: SwarmRulesDefinition(enabled = true)
     if (game.definition.swarm != null && !rules.enabled) return emptyList()
     val map = maps[mapId] ?: return emptyList()
@@ -98,6 +99,7 @@ fun WorldSimulation.clearSwarm(
     kind: String? = null,
     out: MutableList<WorldSimulationEvent> = mutableListOf()
 ): Int {
+    if (!systemOn(OptionalModule.SWARM.configKey)) return 0
     val list = mapSwarms[mapId] ?: return 0
     val filter = kind?.takeIf { it.isNotBlank() }
     val before = list.size

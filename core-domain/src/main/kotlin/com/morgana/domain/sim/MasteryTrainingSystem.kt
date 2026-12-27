@@ -11,6 +11,7 @@ private const val MILLIS_PER_DAY = 86_400_000L
 
 /** Damage multiplier percent for an action skill's mastery level (`100` = base). */
 fun WorldSimulation.skillMasteryDamageMultiplierPercent(player: CharacterState, skillId: Int): Long {
+    if (!systemOn(OptionalModule.MASTERY_TRAINING.configKey)) return 100L
     val cfg = game.definition.skillMastery ?: return 100L
     if (!cfg.enabled || skillId <= 0) return 100L
     val lv = player.skillMasteryLevel(skillId).coerceAtMost(cfg.maxLevel)
@@ -28,6 +29,7 @@ internal fun WorldSimulation.onActionCombatHitLanded(
     out: MutableList<WorldSimulationEvent>,
     target: MapNpcInstance? = null
 ) {
+    if (!systemOn(OptionalModule.MASTERY_TRAINING.configKey)) return
     val player = players[characterId] ?: return
     val guildPct = guildLevelPerks(player)?.masteryPercent ?: 0
     val dealt = if (target != null) {
@@ -318,6 +320,7 @@ fun WorldSimulation.setTrainingFocus(
     focusId: String
 ): List<WorldSimulationEvent> {
     val out = mutableListOf<WorldSimulationEvent>()
+    if (!systemOn(OptionalModule.MASTERY_TRAINING.configKey)) return out
     val cfg = game.definition.training?.takeIf { it.enabled } ?: return out
     val player = players[characterId] ?: return out
     val kind = focusKind.trim().uppercase()
@@ -362,6 +365,7 @@ fun WorldSimulation.fuelOfflineTraining(
     amount: Int = 1
 ): List<WorldSimulationEvent> {
     val out = mutableListOf<WorldSimulationEvent>()
+    if (!systemOn(OptionalModule.MASTERY_TRAINING.configKey)) return out
     if (game.definition.training?.enabled != true) return out
     val player = players[characterId] ?: return out
     val requested = amount.coerceAtLeast(1)
@@ -422,6 +426,7 @@ fun WorldSimulation.fuelOfflineTraining(
 /** Clears all loaded offline training rations and unlocks the food tier so another tier can be loaded. */
 fun WorldSimulation.clearOfflineTrainingFuel(characterId: String): List<WorldSimulationEvent> {
     val out = mutableListOf<WorldSimulationEvent>()
+    if (!systemOn(OptionalModule.MASTERY_TRAINING.configKey)) return out
     if (game.definition.training?.enabled != true) return out
     val player = players[characterId] ?: return out
     val st = player.trainingState
@@ -438,6 +443,7 @@ fun WorldSimulation.clearOfflineTrainingFuel(characterId: String): List<WorldSim
 /** Toggles online AFK training mode (uses daily budget without consuming offline food). */
 fun WorldSimulation.toggleAfkTraining(characterId: String, active: Boolean): List<WorldSimulationEvent> {
     val out = mutableListOf<WorldSimulationEvent>()
+    if (!systemOn(OptionalModule.MASTERY_TRAINING.configKey)) return out
     val cfg = game.definition.training?.takeIf { it.enabled } ?: return out
     val player = players[characterId] ?: return out
     val dayIndex = if (wallClockMillis > 0L) wallClockMillis / MILLIS_PER_DAY else player.trainingState.afkDayIndex
@@ -479,6 +485,7 @@ internal fun WorldSimulation.resolveOfflineTrainingOnLogin(
     character: CharacterState,
     out: MutableList<WorldSimulationEvent>
 ): CharacterState {
+    if (!systemOn(OptionalModule.MASTERY_TRAINING.configKey)) return character
     val cfg = game.definition.training?.takeIf { it.enabled } ?: return character
     val nowMs = wallClockMillis
     var st = character.trainingState.copy(afkActive = false)
@@ -553,6 +560,7 @@ internal fun WorldSimulation.stampTrainingLogout(character: CharacterState): Cha
 
 /** Runs on every simulation tick: grants online AFK training progress without consuming offline food. */
 internal fun WorldSimulation.tickOnlineAfkTraining(out: MutableList<WorldSimulationEvent>) {
+    if (!systemOn(OptionalModule.MASTERY_TRAINING.configKey)) return
     val cfg = game.definition.training?.takeIf { it.enabled } ?: return
     val interval = cfg.onlineAfkIntervalTicks.coerceAtLeast(20)
     if (currentTick == 0L || currentTick % interval.toLong() != 0L) return

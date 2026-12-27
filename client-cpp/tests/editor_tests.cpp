@@ -311,7 +311,7 @@ void testContentFormSession() {
 
     // 5. Modules toggles cover authoritative OptionalModule keys
     const auto& modKeys = editor::builtinModuleKeys();
-    assert(modKeys.size() == 46);
+    assert(modKeys.size() == 49);
     bool sawSubTile = false, sawFarming = false, sawKinematic = false;
     for (const char* k : modKeys) {
         if (std::string(k) == "subTileMovement") sawSubTile = true;
@@ -648,7 +648,7 @@ void testWave1EditorImprovements() {
         assert(found);
     }
 
-    // Genre presets toggle modules accurately and "all" enables all 46
+    // Genre presets toggle modules accurately and "all" enables every built-in module
     editor::ContentFormSession modSession;
     modSession.loadModules({});
     editor::applyModuleGenrePreset(modSession, "roguelike");
