@@ -75,6 +75,9 @@ section { padding: 96px 0; }
 .game.lead { grid-template-columns: 8fr 4fr; gap: 40px; align-items: end; margin: 48px 0 64px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
 
+.phone { display: grid; place-items: center; aspect-ratio: 16 / 9; background: #c9d6d4; }
+.phone img { width: 92%; border: solid #10181b; border-width: 7px 16px; border-radius: 22px; }
+
 .dark { background: var(--deeper); color: var(--on-deep); }
 .dark .lede, .dark dd { color: var(--on-deep-soft); }
 .shot { margin: 44px 0 40px; }
@@ -189,10 +192,10 @@ footer a { color: var(--on-deep); }
         </div>
       </article>
       <article class="game">
-        <img src="img/scrimmage-reactor.webp" srcset="img/scrimmage-reactor-800.webp 800w, img/scrimmage-reactor.webp 1600w" sizes="(max-width: 860px) 96vw, 600px" width="1600" height="900" loading="lazy" alt="A mech chains lightning between drones in a dark reactor sector">
+        <div class="phone"><img src="img/scrimmage-phone.webp" srcset="img/scrimmage-phone-800.webp 844w, img/scrimmage-phone.webp 1688w" sizes="(max-width: 860px) 90vw, 560px" width="1688" height="780" loading="lazy" alt="Morgana Scrimmage in a phone browser, with a movement stick, an aim stick and ability buttons around a firefight"></div>
         <div>
           <h3>Morgana Scrimmage</h3>
-          <p>A twin-stick shooter with RPG classes. Clear generated sectors, beat the boss and go deeper, or fight other players in the arena.</p>
+          <p>A twin-stick shooter with RPG classes. Clear generated sectors, beat the boss and go deeper, or fight other players in the arena. Shown here in a phone browser.</p>
           <nav aria-label="Morgana Scrimmage">
             <a href="play/?connect=morgana-scrimmage-production.up.railway.app:443">Play</a>
             <a href="https://morgana-scrimmage-production.up.railway.app/wiki/">Game wiki</a>
