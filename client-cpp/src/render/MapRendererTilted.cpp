@@ -151,6 +151,9 @@ void MapRenderer::render(
             if (!standingWallFaceBaseTile_.has_value()) {
                 standingWallFaceBaseTile_ = fallbackBaseFace.has_value() ? fallbackBaseFace : standingWallFaceTile_;
             }
+            wallRoofs_ = WallRoofs::learn(map, [&](int wx, int wy) {
+                return (standing_.flagsAt(wx, wy) & (StandingProps::kWallTop | StandingProps::kWallFace)) != 0;
+            }, [&](int wx, int wy) { return isFaceTexturedWallCell(map, wx, wy); });
         }
         // Props: standing prop cards that touch and stand on the same row (one house, one tree) fade together.
         propId_.assign(static_cast<std::size_t>(standing_.width) * static_cast<std::size_t>(standing_.height), -1);

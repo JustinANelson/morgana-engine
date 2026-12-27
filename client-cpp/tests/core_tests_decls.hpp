@@ -104,3 +104,4 @@ void testKinematicPhysics();
 void testGridProjection();
 void testLightingAndShadows();
 void testBulletPatterns();
+void testWallRoofsJoinOverFaces();

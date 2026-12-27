@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-27
+
+* **Fix** - **Rims across the roofs of raised walls** (`client-cpp/src/render/WallRoofs.*`, `MapRendererStanding.cpp`, `MapRendererTilted.cpp`): with the camera tilted, a wall top above a wall face kept the south rim it has on the flat map, so a stray edge ran across the roof wherever a wall ended at a side (cells with wall on all four sides were already handled). Roof tiles are now chosen by the shape they join with the face cells included ([rendering](/client/rendering.md)). Test: `testWallRoofsJoinOverFaces`.
+
 ## 2026-12-26
 
 * **Fix** - **Playtests of a game in its own repository** (`tools/morgana-ctl/`): `playtest.mjs --game game` was always looked up from the engine folder, so a standalone game's playtests started a server on a folder that did not exist and failed with "No such class. Known classes: .". The game is now looked for from the current folder first, then from the engine's, and a folder without `game.json` is an error that names both places. Test: `ctl.test.mjs`.

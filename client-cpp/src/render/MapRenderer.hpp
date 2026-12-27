@@ -11,6 +11,7 @@
 #include "render/GridProjection.hpp"
 #include "render/PaperdollComposer.hpp"
 #include "render/StandingProps.hpp"
+#include "render/WallRoofs.hpp"
 #include "render/TiltProjection.hpp"
 #include "render/VisibilityFog.hpp"
 #include "state/WorldState.hpp"
@@ -411,6 +412,8 @@ private:
     std::optional<world::TileRef> standingWallTopTile_;
     std::optional<world::TileRef> standingWallFaceTile_;
     std::optional<world::TileRef> standingWallFaceBaseTile_;
+    WallRoofs wallRoofs_; // of the same map and revision as [standing_]
+    bool isFaceTexturedWallCell(const world::MapDefinition& map, int wx, int wy) const;
     const world::TileStandees* standees_ = nullptr; // this frame's
     struct StandeeCells { int revision = -1; const void* cellsPtr = nullptr; int version = -1; std::vector<StandeeCell> cells; };
     std::unordered_map<int, StandeeCells> standeeCells_; // by map id

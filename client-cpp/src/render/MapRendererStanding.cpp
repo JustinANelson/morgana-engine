@@ -5,6 +5,18 @@ namespace morgana::render {
 
 using namespace detail;
 
+bool MapRenderer::isFaceTexturedWallCell(const world::MapDefinition& map, int wx, int wy) const {
+    const std::uint8_t wf = standing_.flagsAt(wx, wy);
+    if (wf & StandingProps::kWallFace) return true;
+    if (!(wf & StandingProps::kWallTop)) return false;
+    if (!standingWallFaceTile_.has_value() || !standingWallTopTile_.has_value()) return false;
+    if (standingWallFaceTile_->tilesetId == standingWallTopTile_->tilesetId) return false;
+    const auto* wc = map.cellAt(wx, wy);
+    if (!wc) return false;
+    const auto& wg = wc->layers[static_cast<int>(world::MapLayer::GROUND)];
+    return wg.has_value() && wg->tilesetId == standingWallFaceTile_->tilesetId;
+}
+
 void MapRenderer::drawStandingCards(
     SDL_Renderer* renderer, const world::MapDefinition& map, const TiltProjection& proj,
     const std::vector<StandingCard>& cards, std::size_t& next, float untilCamY,
@@ -32,21 +44,7 @@ void MapRenderer::drawStandingCards(
     const auto isWallAt = [&](int wx, int wy) -> bool {
         return (standing_.flagsAt(wx, wy) & (StandingProps::kWallTop | StandingProps::kWallFace)) != 0;
     };
-    const auto isWallOrOob = [&](int wx, int wy) -> bool {
-        if (wx < 0 || wy < 0 || wx >= map.width || wy >= map.height) return true;
-        return isWallAt(wx, wy);
-    };
-    const auto isFaceTexturedWall = [&](int wx, int wy) -> bool {
-        const std::uint8_t wf = standing_.flagsAt(wx, wy);
-        if (wf & StandingProps::kWallFace) return true;
-        if (!(wf & StandingProps::kWallTop)) return false;
-        if (!standingWallFaceTile_.has_value() || !standingWallTopTile_.has_value()) return false;
-        if (standingWallFaceTile_->tilesetId == standingWallTopTile_->tilesetId) return false;
-        const auto* wc = map.cellAt(wx, wy);
-        if (!wc) return false;
-        const auto& wg = wc->layers[static_cast<int>(world::MapLayer::GROUND)];
-        return wg.has_value() && wg->tilesetId == standingWallFaceTile_->tilesetId;
-    };
+    const auto isFaceTexturedWall = [&](int wx, int wy) { return isFaceTexturedWallCell(map, wx, wy); };
     for (; next < cards.size(); ++next) {
         const StandingCard& c = cards[next];
         const auto* cell = map.cellAt(c.x, c.y);
@@ -170,36 +168,18 @@ void MapRenderer::drawStandingCards(
                 }
             }
 
-            // 2. Lifted roof lid at z = lift over [c.x, c.x+1] x [c.y, c.y+1].
-            std::optional<world::TileRef> lidTile;
-            if (isFaceTexturedWall(c.x, c.y)) {
-                if (!isWallAt(c.x, c.y + 1)) {
-                    const int srcY = c.y - faceRows;
-                    bool unbroken = srcY >= 0 && !isFaceTexturedWall(c.x, srcY) && (srcY == 0 || isWallAt(c.x, srcY - 1));
-                    for (int k = srcY; unbroken && k <= c.y; ++k) {
-                        if (!isWallAt(c.x, k)) unbroken = false;
-                    }
-                    if (unbroken) {
-                        if (const auto* scCell = map.cellAt(c.x, srcY)) {
-                            lidTile = scCell->layers[static_cast<int>(world::MapLayer::GROUND)];
-                        }
-                    }
-                }
-                if (!lidTile.has_value()) lidTile = standingWallTopTile_;
-            } else {
-                const bool cardAllWalls = isWallOrOob(c.x - 1, c.y) && isWallOrOob(c.x + 1, c.y) &&
-                    isWallOrOob(c.x, c.y - 1) && isWallOrOob(c.x, c.y + 1);
-                bool nearFace = false;
-                if (cardAllWalls) {
-                    for (int dy = -1; dy <= 1 && !nearFace; ++dy) {
-                        for (int dx = -1; dx <= 1 && !nearFace; ++dx) {
-                            if ((dx != 0 || dy != 0) && isFaceTexturedWall(c.x + dx, c.y + dy)) nearFace = true;
-                        }
-                    }
-                }
-                lidTile = (cardAllWalls && nearFace && standingWallTopTile_.has_value())
-                    ? standingWallTopTile_
-                    : ownGround;
+            // 2. Lifted roof lid at z = lift over [c.x, c.x+1] x [c.y, c.y+1]. The flat map's tile joins only other wall
+            // tops; the roof also covers the face cells, so a cell beside one takes the tile that joins them too.
+            std::optional<world::TileRef> lidTile = ownGround;
+            const bool faceCell = isFaceTexturedWall(c.x, c.y);
+            const int roofShape = WallRoofs::shapeAt(map, c.x, c.y, isWallAt);
+            if (faceCell || roofShape != WallRoofs::shapeAt(map, c.x, c.y, [&](int wx, int wy) {
+                    return isWallAt(wx, wy) && !isFaceTexturedWall(wx, wy);
+                })) {
+                const auto& like = faceCell ? standingWallTopTile_ : ownGround;
+                const auto joined = like.has_value() ? wallRoofs_.find(like->tilesetId, roofShape) : std::nullopt;
+                if (joined.has_value()) lidTile = joined;
+                else if (faceCell || (roofShape & 85) == 85) lidTile = standingWallTopTile_;
             }
             SDL_FRect lidSrc{};
             SDL_Texture* lidTex = lidTile.has_value() ? tileSource(*lidTile, ts, nowMs, lidSrc) : nullptr;

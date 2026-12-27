@@ -106,6 +106,7 @@ add_library(morgana_core STATIC
     src/render/WorldFx.cpp
     src/render/PaperdollComposer.cpp
     src/render/StandingProps.cpp
+    src/render/WallRoofs.cpp
     src/state/ActionPrediction.cpp
     src/state/ClientWatchdog.cpp
     src/state/CameraFxState.cpp
@@ -318,6 +319,7 @@ elseif(NOT ANDROID AND NOT IOS)
         tests/grid_projection_tests.cpp
         tests/lighting_shadow_tests.cpp
         tests/bullet_pattern_tests.cpp
+        tests/wall_roof_tests.cpp
     )
     target_link_libraries(morgana_core_tests PRIVATE morgana_core)
     add_test(NAME morgana_core_tests COMMAND morgana_core_tests)
