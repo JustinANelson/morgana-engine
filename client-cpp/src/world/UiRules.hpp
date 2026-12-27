@@ -69,6 +69,8 @@ struct UiRules {
     std::string ghostTitle;
     std::string ghostText;
     std::map<std::string, std::string> buttonLabels;
+    /** Item icon ids for the touch context button, by what it does (`talk`, `shop`...). */
+    std::map<std::string, int> buttonIcons;
     std::set<std::string> menuHide;
     std::map<std::string, std::string> menuLabels;
     std::string marketOn = "everywhere";
@@ -79,6 +81,8 @@ struct UiRules {
 
     /** The game's word for a built-in button, else [fallback]. */
     std::string buttonLabel(const std::string& id, const std::string& fallback) const;
+    /** The game's icon for a built-in button; 0 has none. */
+    int buttonIcon(const std::string& id) const;
     std::string menuLabel(const std::string& id, const std::string& fallback) const;
     /** Whether the Menu lists [id], from `menu.hide` and the switches (`party` for social, `spells` for skills...). */
     bool menuShows(const std::string& id) const;

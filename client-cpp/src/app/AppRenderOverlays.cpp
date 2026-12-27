@@ -190,7 +190,26 @@ void AppContext::tickRenderOverlays(TickFrame& tf) {
                     } else if (touchCtx == "loot") {
                         lbl = game.ui.buttonLabel("loot", "LOOT"); fr = 24; fg = 110; fb = 64; rr = 74; rg = 222; rb = 128;
                     }
-                    drawTouchCircleBtn(touchLayout.context, fr, fg, fb, rr, rg, rb, 0, lbl, 0, 0, false, -1, cross, glow);
+                    const int icon = game.ui.buttonIcon(touchCtx == "tgt" ? "target" : touchCtx);
+                    if (render::ui::skinMode() == render::ui::SkinMode::Cozy && !cross) {
+                        // A cream card like the game's HUD buttons, over the same touch area.
+                        const float side = touchLayout.context.r * 1.9f;
+                        const SDL_FRect card{touchLayout.context.cx - side * 0.5f, touchLayout.context.cy - side * 0.5f, side, side};
+                        drawPanel(renderer, card, 40, 40, 40, 240);
+                        float labelY = card.y + (side - 12.0f) * 0.5f;
+                        if (SDL_Texture* art = icon > 0 ? assets->getIcon(icon) : nullptr) {
+                            const float size = side - 22.0f;
+                            const SDL_FRect at{card.x + (side - size) * 0.5f, card.y + 5.0f, size, size};
+                            SDL_RenderTexture(renderer, art, nullptr, &at);
+                            labelY = at.y + size + 1.0f;
+                        }
+                        const float lw = measureUiText(lbl);
+                        const float scale = lw > side - 8.0f ? std::max(0.7f, (side - 8.0f) / lw) : 1.0f;
+                        SDL_SetRenderDrawColor(renderer, 245, 248, 255, 255);
+                        drawScaledDebugText(renderer, card.x + (side - lw * scale) * 0.5f, labelY, scale, lbl);
+                    } else {
+                        drawTouchCircleBtn(touchLayout.context, fr, fg, fb, rr, rg, rb, icon, lbl, 0, 0, false, -1, cross, glow);
+                    }
                 }
 
                 // Quick Potion / Slot 1 & Slot 2 buttons

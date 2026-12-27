@@ -27,6 +27,9 @@ object UiZoom {
 /** The keys of [UiProfile.buttonLabels]: the built-in action buttons a game may word its own way. */
 object UiButtonName {
     val ALL = listOf("attack", "target", "talk", "open", "shop", "loot", "use", "dash", "ultimate", "locked", "menu")
+
+    /** The keys of [UiProfile.buttonIcons]: what the context button by the right thumb can do. */
+    val CONTEXT = listOf("target", "talk", "open", "shop", "loot", "use")
 }
 
 /** The Menu (phone drawer, controller menu and the desktop button dock). */
@@ -183,6 +186,10 @@ internal fun validateUiProfile(ui: UiProfile, hud: HudDefinition?, error: (Strin
     oneOf("/ui/tapToWalkOn", ui.tapToWalkOn, UiMapArea.PLACES)
     if (ui.minimapSightTiles !in 0..64) error("/ui/minimapSightTiles", "must be 0 (everything) to 64 (got ${ui.minimapSightTiles})")
     ui.buttonLabels.keys.forEach { oneOf("/ui/buttonLabels/$it", it, UiButtonName.ALL) }
+    ui.buttonIcons.forEach { (name, icon) ->
+        oneOf("/ui/buttonIcons/$name", name, UiButtonName.CONTEXT)
+        if (icon < 1) error("/ui/buttonIcons/$name", "must be an item icon id, 1 or more (got $icon)")
+    }
     ui.menu.hide.forEach { oneOf("/ui/menu/hide", it, UiMenu.ENTRIES) }
     ui.menu.labels.keys.forEach { oneOf("/ui/menu/labels/$it", it, UiMenu.LABELS) }
     oneOf("/ui/menu/marketOn", ui.menu.marketOn, UiMapArea.PLACES)

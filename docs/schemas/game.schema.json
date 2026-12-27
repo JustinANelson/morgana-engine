@@ -1169,6 +1169,12 @@
                         "type": "string"
                     }
                 },
+                "buttonIcons": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
                 "menu": {
                     "$ref": "#/$defs/com.morgana.domain.game.UiMenu"
                 },

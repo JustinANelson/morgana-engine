@@ -95,6 +95,11 @@ data class UiProfile(
     val ghostText: String = "",
     /** Other words for the built-in action buttons ([UiButtonName]). */
     val buttonLabels: Map<String, String> = emptyMap(),
+    /**
+     * Item icon ids for what the touch layout's one context button can do ([UiButtonName.CONTEXT]). The `cozy` skin draws
+     * the button as an icon card, like the game's HUD buttons; the others put the icon on the disc.
+     */
+    val buttonIcons: Map<String, Int> = emptyMap(),
     val menu: UiMenu = UiMenu(),
     /** Quick commands on one button; null has none. */
     val commandWheel: UiCommandWheel? = null,

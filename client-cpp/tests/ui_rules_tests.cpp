@@ -44,7 +44,7 @@ void testGameWording() {
     const auto ui = world::parseUiRules(nlohmann::json::parse(R"({
         "party": false, "spells": false, "zoom": "2x", "fightOn": "near_enemies", "fightRangeTiles": 99, "chatOn": "town",
         "minimapSightTiles": 9, "minimapRevealVariable": "seen_map",
-        "buttonLabels": {"attack": "HIT"},
+        "buttonLabels": {"attack": "HIT"}, "buttonIcons": {"talk": 907, "shop": "x", "use": -1},
         "menu": {"hide": ["market"], "labels": {"items": "Satchel"}, "marketOn": "town"},
         "commandWheel": {"label": "ORD", "key": "C", "showWhen": "combat", "needsCompanion": true, "badgeVariable": "mode",
             "badges": ["A", "B"], "commands": [{"label": "Hold!", "command": "/hold"}, {"label": "Go", "short": "G", "command": "/go"}, {"label": "x"}]},
@@ -52,6 +52,7 @@ void testGameWording() {
     })"));
     assert(!ui.menuShows("social") && !ui.menuShows("skills") && !ui.menuShows("market") && ui.menuShows("commands"));
     assert(ui.menuLabel("items", "Items") == "Satchel" && ui.buttonLabel("attack", "ATK") == "HIT");
+    assert(ui.buttonIcon("talk") == 907 && ui.buttonIcon("shop") == 0 && ui.buttonIcon("use") == 0);
     assert(ui.defaultZoom == 2 && ui.fightRangeTiles == 32 && ui.marketOn == "town");
     const auto& w = ui.commandWheel;
     assert(w.commands.size() == 2 && w.commands[0].shortLabel == "Hold!" && w.commands[1].shortLabel == "G");

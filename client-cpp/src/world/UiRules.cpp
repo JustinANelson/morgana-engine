@@ -49,6 +49,11 @@ std::string UiCommandWheelDef::badge(int value) const {
     return badges[static_cast<std::size_t>(value)];
 }
 
+int UiRules::buttonIcon(const std::string& id) const {
+    const auto it = buttonIcons.find(id);
+    return it == buttonIcons.end() ? 0 : it->second;
+}
+
 std::string UiRules::buttonLabel(const std::string& id, const std::string& fallback) const {
     return lookup(buttonLabels, id, fallback);
 }
@@ -104,6 +109,11 @@ UiRules parseUiRules(const nlohmann::json& ui) {
     out.ghostText = text(ui, "ghostText");
     out.ghostReturnButton = text(ui, "ghostReturnButton");
     words(ui, "buttonLabels", out.buttonLabels);
+    if (ui.contains("buttonIcons") && ui["buttonIcons"].is_object()) {
+        for (const auto& [k, v] : ui["buttonIcons"].items()) {
+            if (v.is_number_integer() && v.get<int>() > 0) out.buttonIcons[k] = v.get<int>();
+        }
+    }
     if (ui.contains("menu") && ui["menu"].is_object()) {
         const auto& m = ui["menu"];
         if (m.contains("hide") && m["hide"].is_array()) {

@@ -42,6 +42,8 @@ class UiClientRulesTest {
         assertEquals(listOf("/ui/fightRangeTiles"), pointers(UiProfile(fightRangeTiles = 0)))
         assertEquals(listOf("/ui/minimapSightTiles"), pointers(UiProfile(minimapSightTiles = 65)))
         assertEquals(listOf("/ui/buttonLabels/kick"), pointers(UiProfile(buttonLabels = mapOf("kick" to "K"))))
+        assertEquals(listOf("/ui/buttonIcons/attack", "/ui/buttonIcons/talk"), pointers(UiProfile(buttonIcons = mapOf("attack" to 5, "talk" to 0))))
+        assertEquals(emptyList<String>(), pointers(UiProfile(buttonIcons = mapOf("talk" to 907))))
         assertEquals(listOf("/ui/menu/hide"), pointers(UiProfile(menu = UiMenu(hide = setOf("logout")))))
         assertEquals(listOf("/ui/menu/labels/bag"), pointers(UiProfile(menu = UiMenu(labels = mapOf("bag" to "Bag")))))
         assertEquals(listOf("/ui/menu/marketOn"), pointers(UiProfile(menu = UiMenu(marketOn = "shop"))))
