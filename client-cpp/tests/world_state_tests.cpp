@@ -1,35 +1,33 @@
 #include "core_tests_decls.hpp"
 
-void testTrevenaDataLoad() {
-    const std::string trevenaGame = "C:/Users/jnels/Projects/Trevena/game";
-    if (!std::filesystem::exists(trevenaGame + "/game.json")) return;
-    const auto game = world::loadGameMetadata(trevenaGame + "/game.json");
-    assert(game.name == "Trevena");
-    assert(game.appearance.has_value());
-    assert(game.appearance->bodySpriteId == 70);
+#include <fstream>
 
-    const auto map27 = world::loadMapDefinition(trevenaGame + "/data/maps/map_027.json");
-    assert(map27.id == 27);
-    assert(map27.width == 96 && map27.height == 96);
-    assert(map27.tileSize == 32);
+void testBlankGameDataLoad() {
+    std::string blankGame;
+    for (const char* candidate : {"games/blank", "../games/blank", "../../games/blank"}) {
+        if (std::filesystem::exists(std::string(candidate) + "/game.json")) {
+            blankGame = candidate;
+            break;
+        }
+    }
+    assert(!blankGame.empty());
+    const auto game = world::loadGameMetadata(blankGame + "/game.json");
+    assert(game.name == "Blank Game");
+
+    const auto map1 = world::loadMapDefinition(blankGame + "/data/maps/map_001.json");
+    assert(map1.id == 1);
+    assert(map1.width == 20 && map1.height == 20);
+    assert(map1.tileSize == 32);
+    assert(!map1.bgmTrackId.empty());
 
     int groundTiles = 0;
-    int mask1Tiles = 0;
-    int fringe1Tiles = 0;
-    int blockedCells = 0;
-    for (const auto& cell : map27.cells) {
+    for (const auto& cell : map1.cells) {
         if (cell.layers[static_cast<int>(world::MapLayer::GROUND)].has_value()) ++groundTiles;
-        if (cell.layers[static_cast<int>(world::MapLayer::MASK_1)].has_value()) ++mask1Tiles;
-        if (cell.layers[static_cast<int>(world::MapLayer::FRINGE_1)].has_value()) ++fringe1Tiles;
-        if (cell.blocked) ++blockedCells;
     }
-    assert(groundTiles > 1000);
-    assert(mask1Tiles > 0);
-    assert(fringe1Tiles > 0);
-    assert(blockedCells > 0);
+    assert(groundTiles > 0);
 
-    const auto items = world::loadContentCatalog(trevenaGame).items;
-    assert(!items.empty());
+    const auto items = world::loadContentCatalog(blankGame).items;
+    assert(items.contains(1));
     assert(items.at(1).iconId > 0);
     assert(!items.at(1).name.empty());
 }
@@ -139,7 +137,7 @@ void testWorldStateAndGameplayPackets() {
         "windowType": "DIALOGUE",
         "eventId": 9,
         "speakerName": "Elder",
-        "dialogueText": "Welcome to Trevena.",
+        "dialogueText": "Welcome to the town.",
         "choiceLabels": ["Thanks", "Bye"]
     })"), 25);
     assert(ws.activeDialogue.has_value() && ws.activeDialogue->eventId == 9);
@@ -200,18 +198,19 @@ void testWorldStateAndGameplayPackets() {
     ws.apply(protocol::decodeServerJson(R"({"pkt": "s_open_ui", "windowType": "SHOP", "shopId": 1})"), 1050);
     assert(ws.activeShopId == 1 && !ws.activeDialogue.has_value());
 
-    const std::string trevenaGame = "C:/Users/jnels/Projects/Trevena/game";
-    if (std::filesystem::exists(trevenaGame + "/data/shops")) {
-        const auto shops = world::loadContentCatalog(trevenaGame).shops;
-        assert(shops.contains(1) && shops.at(1).name == "Trevena Apothecary" && !shops.at(1).entries.empty());
-    }
-    if (std::filesystem::exists(trevenaGame + "/data/quests")) {
-        const auto map27 = world::loadMapDefinition(trevenaGame + "/data/maps/map_027.json");
-        assert(!map27.bgmTrackId.empty());
-        const auto quests = world::loadContentCatalog(trevenaGame).quests;
-        assert(quests.contains(1) && quests.at(1).name == "First Blood" && quests.at(1).objectives.size() == 2);
-        const auto recipes = world::loadContentCatalog(trevenaGame).recipes;
-        assert(recipes.contains(1) && recipes.at(1).stationType == "ANVIL" && !recipes.at(1).ingredients.empty());
+    {
+        const auto d = std::filesystem::temp_directory_path() / "morgana_cat_t1";
+        std::filesystem::remove_all(d);
+        for (auto* p : {"data/shops", "data/quests", "data/recipes", "data/resources", "data/maps", "data/items", "data/animations", "data/npcs", "data/action_skills", "data/weapon_sets"})
+            std::filesystem::create_directories(d / p);
+        std::ofstream(d / "data/shops/shop_001.json") << R"({"id":1,"name":"Town Apothecary","entries":[{"itemId":1,"buyPrice":10}]})";
+        std::ofstream(d / "data/quests/quest_001.json") << R"({"id":1,"name":"First Hunt","objectives":[{"type":"KILL_NPC","targetId":1,"requiredCount":2},{"type":"COLLECT_ITEM","targetId":1,"requiredCount":1}]})";
+        std::ofstream(d / "data/recipes/recipe_001.json") << R"({"id":1,"name":"Iron Blade","stationType":"ANVIL","resultItemId":1,"resultAmount":1,"ingredients":[{"itemId":1,"amount":1}]})";
+        const auto c = world::loadContentCatalog(d.string());
+        assert(c.shops.contains(1) && c.shops.at(1).name == "Town Apothecary" && !c.shops.at(1).entries.empty());
+        assert(c.quests.contains(1) && c.quests.at(1).name == "First Hunt" && c.quests.at(1).objectives.size() == 2);
+        assert(c.recipes.contains(1) && c.recipes.at(1).stationType == "ANVIL" && !c.recipes.at(1).ingredients.empty());
+        std::filesystem::remove_all(d);
     }
 
     // Phase 6: crafting, quests, audio, boss telegraphs, skill FX
@@ -276,9 +275,13 @@ void testWorldStateAndGameplayPackets() {
     ws.stepInterpolation(1.0f);
     assert(ws.toasts.empty());
 
-    if (std::filesystem::exists(trevenaGame + "/data/resources")) {
-        const auto resources = world::loadContentCatalog(trevenaGame).resources;
-        assert(resources.contains(1) && resources.at(1).name == "Softwood Tree");
+    {
+        const auto d = std::filesystem::temp_directory_path() / "morgana_cat_t2";
+        std::filesystem::remove_all(d); std::filesystem::create_directories(d / "data/resources");
+        std::ofstream(d / "data/resources/resource_001.json") << R"({"id":1,"name":"Softwood Tree","category":"TREE","maxHealth":3,"rewardItemId":1})";
+        const auto r = world::loadContentCatalog(d.string()).resources;
+        assert(r.contains(1) && r.at(1).name == "Softwood Tree");
+        std::filesystem::remove_all(d);
     }
 
     // Phase 8: engine/game separation, resume session, animations, generic vitals
@@ -307,15 +310,19 @@ void testWorldStateAndGameplayPackets() {
     ws.stepInterpolation(0.7f);
     assert(ws.activeAnimations.empty());
 
-    if (std::filesystem::exists(trevenaGame + "/game.json")) {
-        const auto gameMeta = world::loadGameMetadata(trevenaGame + "/game.json");
-        assert(!gameMeta.attributes.empty() && !gameMeta.vitals.empty() && !gameMeta.equipmentSlots.empty());
-        assert(world::findFirstMapId(trevenaGame) > 0);
-        const auto items = world::loadContentCatalog(trevenaGame).items;
-        const auto cur = world::resolveCurrencyItem(items);
-        assert(cur.first > 0);
-        const auto anims = world::loadContentCatalog(trevenaGame).animations;
-        assert(anims.contains(1) && anims.at(1).frameCount >= 1);
+    {
+        const auto d = std::filesystem::temp_directory_path() / "morgana_cat_t3";
+        std::filesystem::remove_all(d);
+        for (auto* p : {"data/maps", "data/items", "data/animations"}) std::filesystem::create_directories(d / p);
+        std::ofstream(d / "game.json") << R"({"id":"test_game","name":"Test Game","attributes":[{"id":"str","name":"Strength"}],"vitals":[{"id":"hp","name":"HP"}],"equipmentSlots":[{"id":"WEAPON","name":"Weapon"}]})";
+        std::ofstream(d / "data/maps/map_001.json") << R"({"id":1,"name":"Town","width":4,"height":4,"tileSize":32})";
+        std::ofstream(d / "data/items/item_001.json") << R"({"id":1,"name":"Gold Coin","type":"CURRENCY","iconId":1})";
+        std::ofstream(d / "data/animations/anim_001.json") << R"({"id":1,"name":"Slash","frameCount":4,"frameDurationMs":80})";
+        const auto gm = world::loadGameMetadata((d / "game.json").string());
+        assert(!gm.attributes.empty() && !gm.vitals.empty() && !gm.equipmentSlots.empty() && world::findFirstMapId(d.string()) == 1);
+        const auto c = world::loadContentCatalog(d.string());
+        assert(world::resolveCurrencyItem(c.items).first == 1 && c.animations.contains(1) && c.animations.at(1).frameCount == 4);
+        std::filesystem::remove_all(d);
     }
 
     // Phase 9: world objects, shop buyback, hotbar bind, swap slots, ghost & cast state
@@ -369,7 +376,7 @@ void testWorldStateAndGameplayPackets() {
     ws.apply(protocol::decodeServerJson(R"({
         "pkt": "s_world_map",
         "maps": [{"mapId": 27}],
-        "overview": [{"mapId": 27, "name": "Trevena", "gridX": 0, "gridY": 0, "minLevel": 1, "maxLevel": 5}]
+        "overview": [{"mapId": 27, "name": "Starter Town", "gridX": 0, "gridY": 0, "minLevel": 1, "maxLevel": 5}]
     })"), 1520);
     assert(ws.exploredMapIds.contains(27) && ws.worldMapOverview.size() == 1);
 
@@ -398,13 +405,17 @@ void testWorldStateAndGameplayPackets() {
     })"), 2020);
     assert(ws.seamMaps.size() == 1 && ws.seamMaps[0].npcs.size() == 1);
 
-    if (std::filesystem::exists(trevenaGame + "/data/weapon_sets")) {
-        const auto gameMeta = world::loadGameMetadata(trevenaGame + "/game.json");
-        assert(gameMeta.actionCombat);
-        const auto skills = world::loadContentCatalog(trevenaGame).actionSkills;
-        assert(skills.contains(1) && skills.at(1).iconId > 0);
-        const auto sets = world::loadContentCatalog(trevenaGame).weaponSets;
-        assert(sets.contains(1) && !sets.at(1).entries.empty());
+    {
+        const auto d = std::filesystem::temp_directory_path() / "morgana_cat_t4";
+        std::filesystem::remove_all(d);
+        for (auto* p : {"data/action_skills", "data/weapon_sets"}) std::filesystem::create_directories(d / p);
+        std::ofstream(d / "game.json") << R"({"id":"action_test","name":"Action Test","combat":{"module":"action"}})";
+        std::ofstream(d / "data/action_skills/action_skill_001.json") << R"({"id":1,"name":"Slash","iconId":3,"startupTicks":2,"activeTicks":3,"recoveryTicks":4})";
+        std::ofstream(d / "data/weapon_sets/weapon_set_001.json") << R"({"id":1,"name":"Sword","entries":[{"input":"LMB","skillId":1}]})";
+        assert(world::loadGameMetadata((d / "game.json").string()).actionCombat);
+        const auto c = world::loadContentCatalog(d.string());
+        assert(c.actionSkills.contains(1) && c.actionSkills.at(1).iconId == 3 && c.weaponSets.contains(1) && !c.weaponSets.at(1).entries.empty());
+        std::filesystem::remove_all(d);
     }
 
     // Phase 13: Social & MMO systems (party, guild, friends, ignore, mail)
@@ -576,9 +587,13 @@ void testWorldStateAndGameplayPackets() {
     })");
     assert(!std::get<protocol::NpcUpdatedPacket>(wireNpcDead).npc.alive);
 
-    if (std::filesystem::exists(trevenaGame + "/data/npcs")) {
-        const auto npcs = world::loadContentCatalog(trevenaGame).npcs;
-        assert(npcs.contains(1) && npcs.at(1).name == "Town Guide" && npcs.at(1).spriteId == 2);
+    {
+        const auto d = std::filesystem::temp_directory_path() / "morgana_cat_t5";
+        std::filesystem::remove_all(d); std::filesystem::create_directories(d / "data/npcs");
+        std::ofstream(d / "data/npcs/npc_001.json") << R"({"id":1,"name":"Town Guide","spriteId":2,"behavior":"PASSIVE"})";
+        const auto n = world::loadContentCatalog(d.string()).npcs;
+        assert(n.contains(1) && n.at(1).name == "Town Guide" && n.at(1).spriteId == 2);
+        std::filesystem::remove_all(d);
     }
 
     const auto nbSnapPkt = protocol::decodeServerJson(R"({
@@ -651,103 +666,4 @@ void testServerContent() {
     bool refused = false;
     try { world::parseMapDefinition(broken); } catch (const std::exception&) { refused = true; }
     assert(refused);
-}
-
-void testAssetSync() {
-    assert(assets::sha256Hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-    assert(assets::sha256Hex(std::string(64, 'a')) == "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb");
-    assert(assets::decodeBase64("aGVsbG8=").value() == "hello");
-    assert(assets::resolveAssetBaseUrl("http://{host}:7002/assets", "play.example", 443, true) == "https://play.example/assets");
-    assert(assets::resolveAssetBaseUrl("http://{host}:7002/assets", "127.0.0.1", 7002, false) == "http://127.0.0.1:7002/assets");
-    assert(assets::resolveAssetBaseUrl("https://cdn.example/art", "play.example", 7002, false) == "https://cdn.example/art");
-
-    const std::string icon = "icon-bytes";
-    const std::string tile = "tile-bytes!";
-    nlohmann::json manifest = {{"gameId", "g"}, {"assets", {
-        {"icons/1.png", {{"path", "icons/1.png"}, {"sha256", assets::sha256Hex(icon)}, {"sizeBytes", icon.size()}}},
-        {"tilesets/1.png", {{"path", "tilesets/1.png"}, {"sha256", assets::sha256Hex(tile)}, {"sizeBytes", tile.size()}}},
-        {"bad", {{"path", "../escape.png"}, {"sha256", assets::sha256Hex("x")}, {"sizeBytes", 1}}},
-        {"worse", {{"path", "icons/2.png"}, {"sha256", "../../nothex"}, {"sizeBytes", 1}}}}}};
-    const auto entries = assets::parseManifest(manifest);
-    assert(entries.size() == 2 && entries[0].path == "icons/1.png");
-
-    const auto dir = std::filesystem::temp_directory_path() / "morgana_asset_sync_test";
-    std::filesystem::remove_all(dir);
-    assets::AssetLibrary library;
-    library.setCacheDir(dir.string());
-    library.useServer();
-    library.setManifest(entries);
-    assert(library.resolve("icons/1.png").empty());
-
-    // One batch for both; the server leaves the second out, so it is asked for on its own.
-    assets::AssetSync sync;
-    sync.start(library, entries, "http://x/assets/", true);
-    assert(sync.totalFiles() == 2);
-    assert(sync.nextUrl().value() == "http://x/assets/_batch?p=icons/1.png&p=tilesets/1.png");
-    assert(!sync.nextUrl().has_value());
-    const auto number = [](std::uint32_t v) {
-        std::string s;
-        for (int shift = 24; shift >= 0; shift -= 8) s += static_cast<char>((v >> shift) & 0xFF);
-        return s;
-    };
-    sync.deliver(library, true, "MAB1" + number(2) + number(static_cast<std::uint32_t>(icon.size())) + icon + number(0xFFFFFFFFu));
-    assert(sync.doneFiles() == 1 && sync.busy());
-    assert(sync.nextUrl().value() == "http://x/assets/tilesets/1.png");
-    sync.deliver(library, true, "tampered!!!");  // right length, wrong hash
-    assert(sync.failedFiles() == 1 && !sync.busy());
-    assert(!library.resolve("icons/1.png").empty() && library.resolve("tilesets/1.png").empty());
-
-    // The next visit asks only for what is missing.
-    sync.start(library, entries, "http://x/assets", false);
-    assert(sync.totalFiles() == 1);
-    sync.nextUrl();
-    sync.deliver(library, true, tile);
-    assert(!library.resolve("tilesets/1.png").empty());
-
-    // Another server's manifest does not see these files, and a local folder is used only offline.
-    library.useServer();
-    assert(library.resolve("icons/1.png").empty());
-    library.useLocal("game");
-    assert(library.resolve("icons/1.png") == "game/assets/icons/1.png");
-    std::filesystem::remove_all(dir);
-}
-
-void testCombatJuiceFeedback() {
-    state::WorldState ws;
-    ws.apply(protocol::decodeServerJson(R"({
-        "pkt": "s_map_snapshot",
-        "mapRefs": [{"id": 1, "revision": 1}],
-        "serverTick": 100,
-        "players": [],
-        "npcs": [{"instanceId": "m1", "npcId": 2, "name": "Slime", "spriteId": 3, "tileX": 10, "tileY": 10, "hp": 50, "maxHp": 50, "alive": true}]
-    })"), 0);
-    assert(ws.npcs.at("m1").hitFlashSec == 0.0f);
-    assert(ws.particles.empty());
-
-    // Damaging NPC triggers hit-flash and hit sparks
-    ws.apply(protocol::decodeServerJson(R"({
-        "pkt": "s_npc_sync",
-        "npc": {"instanceId": "m1", "npcId": 2, "name": "Slime", "spriteId": 3, "tileX": 10, "tileY": 10, "hp": 35, "maxHp": 50, "alive": true}
-    })"), 10);
-    assert(ws.npcs.at("m1").hitFlashSec > 0.0f);
-    assert(!ws.particles.empty());
-
-    // Killing NPC spawns death burst and requests hit-stop + shake
-    ws.particles.clear();
-    ws.pendingHitStopSec = 0.0f;
-    ws.pendingShake = 0.0f;
-    ws.apply(protocol::decodeServerJson(R"({
-        "pkt": "s_npc_sync",
-        "npc": {"instanceId": "m1", "npcId": 2, "name": "Slime", "spriteId": 3, "tileX": 10, "tileY": 10, "hp": 0, "maxHp": 50, "alive": false}
-    })"), 20);
-    assert(ws.particles.size() >= 10);
-    assert(ws.pendingHitStopSec > 0.0f);
-    assert(ws.pendingShake > 0.0f);
-
-    // Stepping expires hit-flash and particles cleanly
-    for (int i = 0; i < 20; ++i) {
-        ws.stepInterpolation(0.05f);
-    }
-    assert(ws.npcs.at("m1").hitFlashSec == 0.0f);
-    assert(ws.particles.empty());
 }

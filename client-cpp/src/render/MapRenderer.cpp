@@ -205,10 +205,10 @@ void MapRenderer::drawLayerPass(
             };
             SDL_RenderTexture(renderer, tex, &src, &dst);
             if (faded) SDL_SetTextureAlphaMod(tex, 255);
-            if (layer == world::MapLayer::GROUND && (opt->animationFrames > 1 || isCanalWaterCell(map, tx, ty))) {
+            if (layer == world::MapLayer::GROUND && (opt->animationFrames > 1 || isAnimatedWaterCell(map, tx, ty))) {
                 const float tSec = static_cast<float>(nowMs) * 0.001f;
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
-                // Subtle per-tile specular water glint to break up repeating water/canal tiles
+                // Subtle per-tile specular water glint to break up repeating animated water tiles
                 const unsigned h = static_cast<unsigned>(tx * 73856093) ^ static_cast<unsigned>(ty * 19349663);
                 if ((h % 4u) == 0u) {
                     const float gp = 0.5f + 0.5f * std::sin(tSec * 2.1f + static_cast<float>(h % 31u));

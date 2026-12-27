@@ -1,5 +1,5 @@
 param(
-    [string]$GameDir = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\Trevena\game")).Path,
+    [string]$GameDir = (Resolve-Path (Join-Path $PSScriptRoot "..\..\games\blank")).Path,
     [string]$EmsdkDir = "C:\Users\jnels\tools\emsdk",
     # The worlds the sign-in page offers (name, host:port, tls); copied next to index.html as servers.json.
     [string]$Servers = (Join-Path $PSScriptRoot "..\web\servers.json")
@@ -9,7 +9,9 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $BuildDir = Join-Path $ProjectRoot "build-web"
 $DistDir = Join-Path $ProjectRoot "dist\itch"
-$GameSlug = (Split-Path (Split-Path $GameDir -Parent) -Leaf).ToLowerInvariant() -replace '[^a-z0-9_-]', ''
+$LeafName = Split-Path $GameDir -Leaf
+$RawSlug = if ($LeafName -ieq "game") { Split-Path (Split-Path $GameDir -Parent) -Leaf } else { $LeafName }
+$GameSlug = $RawSlug.ToLowerInvariant() -replace '[^a-z0-9_-]', ''
 if ([string]::IsNullOrWhiteSpace($GameSlug)) { $GameSlug = "game" }
 $ZipPath = Join-Path $ProjectRoot "dist\$GameSlug-web-itch.zip"
 

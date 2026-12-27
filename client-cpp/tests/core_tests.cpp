@@ -257,7 +257,7 @@ int main() {
     testGrade();
     testNameLabelFade();
     testGlowingTiles();
-    testTrevenaDataLoad();
+    testBlankGameDataLoad();
     testWorldStateAndGameplayPackets();
     testCombatJuiceFeedback();
     testWorldObjectFarmParticles();

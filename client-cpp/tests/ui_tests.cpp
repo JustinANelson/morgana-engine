@@ -27,11 +27,6 @@ void testPluginWindowLayout() {
     assert(L.content.y + L.content.h <= L.inputs[0].y);
     assert(!L.tapRows.empty() && L.tapRows.front().action == "open:0");
     for (const auto& tr : L.tapRows) assert(tr.rect.y >= L.content.y && tr.rect.y + tr.rect.h <= L.content.y + L.content.h + 0.5f);
-    assert(ui::extractRankBadge("AREA CLEAR // RANK S") == "S");
-    assert(ui::extractRankBadge("area clear // rank a") == "A");
-    assert(ui::extractRankBadge("AREA CLEAR // RANK B") == "B");
-    assert(ui::extractRankBadge("AREA CLEAR // RANK C") == "C");
-    assert(ui::extractRankBadge("The Board").empty());
     for (const auto& t : L.texts) assert(t.y >= L.content.y && t.x + m(t.text) <= L.content.x + L.content.w + 0.5f);
 
     // Scrolling to the end shows the last thread; asking for too much is clamped.
@@ -117,7 +112,7 @@ void testHudMenuButtons() {
 }
 
 void testCustomHud() {
-    // The format of docs/GAME_DEFINITION.md section 12, as Project Fragment uses it.
+    // The format of docs/GAME_DEFINITION.md section 12, as an action-terminal game uses it.
     const auto def = ui::parseHud(nlohmann::json::parse(R"({
         "hide": ["tips"],
         "panels": [

@@ -60,7 +60,7 @@ void testHudMenuButtons();
 void testCustomHud();
 void testSettingsLayout();
 void testItemAndSkillText();
-void testTrevenaDataLoad();
+void testBlankGameDataLoad();
 void testWorldStateAndGameplayPackets();
 void testServerContent();
 void testAssetSync();

@@ -90,23 +90,6 @@ void AppContext::tickRenderPluginRich(TickFrame& tf) {
         SDL_SetRenderDrawColor(renderer, 250, 224, 148, 255);
         drawScaledDebugText(renderer, plugRect.x + 14.0f, plugRect.y + 13.0f, 1.0f, pw.title);
     }
-    if (isTerm) {
-        const std::string rank = ui::extractRankBadge(pw.title);
-        if (!rank.empty()) {
-            Uint8 br = 148, bg = 163, bb = 184;
-            if (rank == "S") { br = 253; bg = 224; bb = 71; }
-            else if (rank == "A") { br = 56; bg = 214; bb = 248; }
-            else if (rank == "B") { br = 74; bg = 222; bb = 128; }
-            const float bx = (L.closable && L.close.w > 0.0f) ? (L.close.x - 84.0f) : (plugRect.x + plugRect.w - 92.0f);
-            const SDL_FRect badge{bx, plugRect.y + 8.0f, 76.0f, 26.0f};
-            drawPanel(renderer, badge, br / 5, bg / 5, bb / 5, 242);
-            SDL_SetRenderDrawColor(renderer, br, bg, bb, 255);
-            SDL_RenderRect(renderer, &badge);
-            const std::string btxt = trf("RANK {rank}", {{"rank", rank}});
-            const float bw = measureUiText(btxt) * 0.9f;
-            drawScaledDebugText(renderer, badge.x + (badge.w - bw) * 0.5f, badge.y + 6.0f, 0.9f, btxt);
-        }
-    }
 
     const int tabCount = static_cast<int>(L.tabs.size());
     const int cardCount = static_cast<int>(L.cards.size());

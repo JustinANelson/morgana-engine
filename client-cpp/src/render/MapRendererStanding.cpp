@@ -220,35 +220,17 @@ void MapRenderer::drawStandingCards(
             const float a = faded ? 0.45f : 1.0f;
             const int quad[6] = {0, 1, 2, 0, 2, 3};
             const bool isRamp = cell->isZGateway && cell->zGatewayTarget >= 1;
-            const auto isCanalWaterCell = [&](int nx, int ny) {
-                const auto* nc = map.cellAt(nx, ny);
-                if (!nc) return false;
-                const auto& ng = nc->layers[static_cast<int>(world::MapLayer::GROUND)];
-                if (!ng.has_value()) return false;
-                if (ng->animationFrames > 1) return true;
-                if (nc->isZGateway && nc->zGatewayTarget >= 1) return false;
-                for (int dy = -1; dy <= 1; ++dy) {
-                    for (int dx = -1; dx <= 1; ++dx) {
-                        if (dx == 0 && dy == 0) continue;
-                        const auto* ac = map.cellAt(nx + dx, ny + dy);
-                        if (!ac) continue;
-                        const auto& ag = ac->layers[static_cast<int>(world::MapLayer::GROUND)];
-                        if (ag.has_value() && ag->animationFrames > 1 && ag->tilesetId == ng->tilesetId) return true;
-                    }
-                }
-                return false;
-            };
-            const bool isWaterUnder = isCanalWaterCell(c.x, c.y);
-            const bool isCanalBridge = isWaterUnder || (isRamp && (
-                isCanalWaterCell(c.x - 1, c.y) || isCanalWaterCell(c.x + 1, c.y) ||
-                isCanalWaterCell(c.x, c.y - 1) || isCanalWaterCell(c.x, c.y + 1)));
-            const float effectiveLift = isCanalBridge ? (0.32f * ts * scale) : lift;
+            const bool isWaterUnder = isAnimatedWaterCell(map, c.x, c.y);
+            const bool isWaterBridge = isWaterUnder || (isRamp && (
+                isAnimatedWaterCell(map, c.x - 1, c.y) || isAnimatedWaterCell(map, c.x + 1, c.y) ||
+                isAnimatedWaterCell(map, c.x, c.y - 1) || isAnimatedWaterCell(map, c.x, c.y + 1)));
+            const float effectiveLift = isWaterBridge ? (0.32f * ts * scale) : lift;
             const bool isSolidSupport = !isRamp && cell->isBlockedAtZ(0) && !isWaterUnder;
             const auto isSolidDeckAt = [&](int nx, int ny) {
                 if (!(standing_.flagsAt(nx, ny) & StandingProps::kElevatedDeck)) return false;
                 const auto* nc = map.cellAt(nx, ny);
                 if (!nc || !nc->isBlockedAtZ(0) || (nc->isZGateway && nc->zGatewayTarget >= 1)) return false;
-                return !isCanalWaterCell(nx, ny);
+                return !isAnimatedWaterCell(map, nx, ny);
             };
             const auto isLowEntry = [&](int nx, int ny) {
                 const auto* nc = map.cellAt(nx, ny);

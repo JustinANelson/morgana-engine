@@ -2962,7 +2962,7 @@
       launch(args);
     });
 
-    // Web Audio synth cues (boot, enter, mail ping, gate lock/warp)
+    // Web Audio synth cues (boot, enter, mail ping, select)
     window.__morganaPlayTone = (kind) => {
       try {
         if (muteBtn && /unmute/i.test(muteBtn.textContent || '')) return;
@@ -2973,16 +2973,15 @@
         const now = ctx.currentTime;
         const seq = {
           boot: [[440, 0, 0.09], [554.37, 0.07, 0.09], [659.25, 0.14, 0.15]],
-          jackin: [[523.25, 0, 0.07], [659.25, 0.05, 0.07], [783.99, 0.10, 0.08], [1046.5, 0.15, 0.14]],
+          enter: [[523.25, 0, 0.07], [659.25, 0.05, 0.07], [783.99, 0.10, 0.08], [1046.5, 0.15, 0.14]],
           mail: [[880, 0, 0.06], [1174.66, 0.06, 0.11]],
-          gate_lock: [[740, 0, 0.04], [987.77, 0.035, 0.05]],
-          gate_warp: [[330, 0, 0.09], [495, 0.06, 0.09], [740, 0.12, 0.10], [990, 0.17, 0.16]],
+          select: [[740, 0, 0.04], [987.77, 0.035, 0.05]],
         }[kind];
         if (!seq) return;
         seq.forEach(([freq, off, dur]) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
-          osc.type = kind === 'gate_warp' ? 'triangle' : 'sine';
+          osc.type = 'sine';
           osc.frequency.setValueAtTime(freq, now + off);
           gain.gain.setValueAtTime(0.06, now + off);
           gain.gain.exponentialRampToValueAtTime(0.0008, now + off + dur);
@@ -3140,7 +3139,7 @@
             const tEl = document.createElement('span'); tEl.textContent = t.title;
             const nEl = document.createElement('span'); nEl.textContent = `${(t.posts || []).length} posts`;
             row.append(cEl, tEl, nEl);
-            row.addEventListener('click', () => { boardSel = t.id; window.__morganaPlayTone?.('gate_lock'); renderDesktop(); });
+            row.addEventListener('click', () => { boardSel = t.id; window.__morganaPlayTone?.('select'); renderDesktop(); });
             osBody.appendChild(row);
           });
           const active = vis.find((t) => t.id === boardSel);
@@ -3284,7 +3283,7 @@
       function closeDesktop() {
         if (!osEl) return;
         closeDesktopSilent();
-        window.__morganaPlayTone?.('jackin');
+        window.__morganaPlayTone?.('enter');
         const flash = document.createElement('div');
         flash.style.cssText = 'position:fixed;inset:0;z-index:50;pointer-events:none;background:radial-gradient(circle,rgba(103,232,249,0.55),rgba(6,18,36,0.92));transition:opacity 260ms ease-out;opacity:1;';
         document.body.appendChild(flash);

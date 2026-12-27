@@ -455,7 +455,7 @@ void testWorldFx() {
     const auto farm = world::parseGameMetadata(nlohmann::json::parse(R"({"farming": {"tillableMapIds": [2, 5], "tillToolItemIds": [10]}})"));
     assert(farm.hasFarming && farm.tillableMapIds == std::vector<int>({2, 5}) && farm.tillToolItemIds == std::vector<int>({10}));
 
-    // The game clock matches the server's WorldClock: Morgana Farms' one-hour day starting at 06:00, 28-day seasons.
+    // The game clock matches the server's WorldClock: a cozy farming game's one-hour day starting at 06:00, 28-day seasons.
     assert(!game.clock.present);
     const auto timed = world::parseGameMetadata(nlohmann::json::parse(R"({"clock": {"dayLengthTicks": 72000, "daysPerSeason": 28,
         "seasons": ["Spring", "Summer", "Fall", "Winter"], "startTimePermille": 250, "dayNight": true, "dawnStartPermille": 230,

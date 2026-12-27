@@ -496,10 +496,10 @@ void testWorldObjectSprites() {
 }
 
 void testMultiGameNeutrality() {
-    // 1. Project Fragment-style game definition: terminal skin, action combat, no clock/farming, unit_frame touch gauges.
+    // 1. Terminal Action Demo-style game definition: terminal skin, action combat, no clock/farming, unit_frame touch gauges.
     const auto fragmentMeta = world::parseGameMetadata(nlohmann::json::parse(R"({
-        "id": "project_fragment",
-        "name": "Project Fragment",
+        "id": "terminal_action_demo",
+        "name": "Terminal Action Demo",
         "combat": { "module": "action" },
         "clock": null,
         "ui": { "skin": "terminal" },
@@ -533,10 +533,10 @@ void testMultiGameNeutrality() {
         assert(ui::unitFramePanelsHeight(fragmentMeta.hud, fl, spot) > 0.0f);
     }
 
-    // 2. Morgana Farms-style game definition: classic skin, realtime combat, day/night clock, farming, hidden status, almanac + seeds HUD.
+    // 2. Cozy Farming Demo-style game definition: classic skin, realtime combat, day/night clock, farming, hidden status, almanac + seeds HUD.
     const auto farmsMeta = world::parseGameMetadata(nlohmann::json::parse(R"({
-        "id": "morgana_farms",
-        "name": "Morgana Farms",
+        "id": "cozy_farming_demo",
+        "name": "Cozy Farming Demo",
         "combat": { "module": "realtime" },
         "clock": { "dayLengthTicks": 72000, "daysPerSeason": 28, "seasons": ["Spring", "Summer", "Fall", "Winter"], "startTimePermille": 250, "dayNight": true },
         "ui": null,

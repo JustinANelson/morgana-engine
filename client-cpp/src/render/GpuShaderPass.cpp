@@ -237,7 +237,7 @@ void GpuShaderPass::renderWaterReflections(
         const int ty = static_cast<int>(std::floor(e.tileY + 1.0f));
         const auto* cell = map.cellAt(tx, ty);
         if (!cell) continue;
-        const bool isWater = cell->isShallowWater || isCanalWaterCell(map, tx, ty);
+        const bool isWater = cell->isShallowWater || isAnimatedWaterCell(map, tx, ty);
         if (!isWater) continue;
         SDL_Texture* tex = resolveTex(e);
         if (!tex) continue;

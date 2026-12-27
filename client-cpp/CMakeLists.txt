@@ -261,7 +261,7 @@ target_include_directories(morgana_client PRIVATE
     ${stb_SOURCE_DIR}
 )
 target_link_libraries(morgana_client PRIVATE morgana_core imgui_sdl3 SDL3::SDL3-static)
-set(MORGANA_GAME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../Trevena/game" CACHE PATH "Path to game assets directory")
+set(MORGANA_GAME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../games/blank" CACHE PATH "Path to game assets directory")
 
 if(WIN32 AND NOT EMSCRIPTEN)
     target_link_libraries(morgana_client PRIVATE winhttp ws2_32)
@@ -306,6 +306,7 @@ elseif(NOT ANDROID AND NOT IOS)
         tests/render_tests.cpp
         tests/ui_tests.cpp
         tests/world_state_tests.cpp
+        tests/world_state_feedback_tests.cpp
         tests/editor_tests.cpp
         tests/client_misc_tests.cpp
         tests/ui_rules_tests.cpp

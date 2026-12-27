@@ -13,8 +13,8 @@ bool MapRenderer::standingCardRect(
     const bool isElevatedProp = (c.flags & StandingProps::kElevatedProp) != 0;
     const bool isStandingWarp = !isElevatedProp && (c.flags & StandingProps::kWarpStands) != 0;
     const float groundWorld = static_cast<float>(c.anchor + 1) * ts;
-    const bool isCanalBridgeProp = isElevatedProp && isWaterCellForProp(map, c.x, c.y);
-    const float elevOffset = isElevatedProp ? ((isCanalBridgeProp ? 0.32f : kZLevelLiftTiles) * ts * scale) : 0.0f;
+    const bool isWaterBridgeProp = isElevatedProp && isWaterCellForProp(map, c.x, c.y);
+    const float elevOffset = isElevatedProp ? ((isWaterBridgeProp ? 0.32f : kZLevelLiftTiles) * ts * scale) : 0.0f;
     const float bottom = elevOffset + static_cast<float>(c.anchor - c.y) * ts * scale;
     const float cardH = isStandingWarp ? (ts * scale * 1.9f) : (ts * scale);
     const float xPad = isStandingWarp ? (ts * 0.35f) : 0.0f;
@@ -90,10 +90,10 @@ float MapRenderer::surfaceLiftTiles(const world::MapDefinition& map, float fx, f
     if (zLevel >= 2) {
         return static_cast<float>(zLevel) * kZLevelLiftTiles;
     }
-    const bool isCanalBridge = isCanalWaterCell(map, tx, ty) || (isRamp && (
-        isCanalWaterCell(map, tx - 1, ty) || isCanalWaterCell(map, tx + 1, ty) ||
-        isCanalWaterCell(map, tx, ty - 1) || isCanalWaterCell(map, tx, ty + 1)));
-    const float deckLift = isCanalBridge ? 0.32f : kZLevelLiftTiles;
+    const bool isWaterBridge = isAnimatedWaterCell(map, tx, ty) || (isRamp && (
+        isAnimatedWaterCell(map, tx - 1, ty) || isAnimatedWaterCell(map, tx + 1, ty) ||
+        isAnimatedWaterCell(map, tx, ty - 1) || isAnimatedWaterCell(map, tx, ty + 1)));
+    const float deckLift = isWaterBridge ? 0.32f : kZLevelLiftTiles;
     if (!isRamp) {
         return deckLift;
     }

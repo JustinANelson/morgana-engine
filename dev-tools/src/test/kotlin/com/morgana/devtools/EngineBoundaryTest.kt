@@ -71,10 +71,22 @@ class EngineBoundaryTest {
 
     @Test
     fun `client-cpp sources do not name a shipped game`() {
-        val dir = repoRoot.resolve("client-cpp/src")
-        val sources = if (!Files.isDirectory(dir)) emptyList() else Files.walk(dir).use { s ->
-            s.filter { Files.isRegularFile(it) && (it.toString().endsWith(".cpp") || it.toString().endsWith(".hpp")) }.toList()
-        }.map { repoRoot.relativize(it).toString().replace('\\', '/') to Files.readAllLines(it) }
+        val textExts = setOf(".cpp", ".hpp", ".h", ".c", ".ps1", ".sh", ".cmake")
+        val roots = listOf("client-cpp/src", "client-cpp/tests", "client-cpp/scripts")
+        val sources = mutableListOf<Pair<String, List<String>>>()
+        for (rel in roots) {
+            val dir = repoRoot.resolve(rel)
+            if (!Files.isDirectory(dir)) continue
+            Files.walk(dir).use { s ->
+                s.filter { p -> Files.isRegularFile(p) && textExts.any { p.toString().endsWith(it) } }.toList()
+            }.forEach { p ->
+                sources += repoRoot.relativize(p).toString().replace('\\', '/') to Files.readAllLines(p)
+            }
+        }
+        val cmakeLists = repoRoot.resolve("client-cpp/CMakeLists.txt")
+        if (Files.isRegularFile(cmakeLists)) {
+            sources += "client-cpp/CMakeLists.txt" to Files.readAllLines(cmakeLists)
+        }
         val found = filesMatching(sources) { line -> gameNames.any { line.contains(it) } }
         assertOnly(found, knownClientCppGameLeaks, "A shipped game is named in client-cpp")
     }

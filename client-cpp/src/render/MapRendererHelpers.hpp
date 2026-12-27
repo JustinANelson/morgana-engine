@@ -79,8 +79,8 @@ inline bool isWaterCellForProp(const world::MapDefinition& map, int nx, int ny) 
     return false;
 }
 
-/** Whether ([nx], [ny]) is canal water (animated ground, or non-ramp ground beside the same animated tileset). */
-inline bool isCanalWaterCell(const world::MapDefinition& map, int nx, int ny) {
+/** Whether ([nx], [ny]) is animated water (animated ground, or non-ramp ground beside the same animated tileset). */
+inline bool isAnimatedWaterCell(const world::MapDefinition& map, int nx, int ny) {
     const auto* nc = map.cellAt(nx, ny);
     if (!nc) return false;
     const auto& ng = nc->layers[static_cast<int>(world::MapLayer::GROUND)];

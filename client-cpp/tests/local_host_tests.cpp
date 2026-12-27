@@ -151,11 +151,11 @@ void testWave3NoCodeCommandsAndWizard() {
         assert(cfg["modules"]["boons"] == true);
         assert(cfg["modules"]["farming"] == false);
     }
-    assert(host::renameLocalWorld(tmpRoot, "my-dungeon", "Lanternfall", err));
+    assert(host::renameLocalWorld(tmpRoot, "my-dungeon", "Starkeep", err));
     {
         std::ifstream in(worldDir / "world.meta.json");
         nlohmann::json meta = nlohmann::json::parse(in);
-        assert(meta["name"] == "Lanternfall");
+        assert(meta["name"] == "Starkeep");
     }
     std::error_code ec;
     std::filesystem::remove_all(tmpRoot, ec);
