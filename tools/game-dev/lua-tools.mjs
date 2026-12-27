@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { LUA_CAPABILITY_MAP } from './lib/game-data.mjs';
+
 const DEFAULT_ENGINE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 const FALLBACK_REGISTER_HOOKS = [
@@ -27,6 +29,7 @@ export function extractEngineLuaApi(engineRoot = DEFAULT_ENGINE_ROOT) {
 
   const registerHooks = new Set();
   const worldMembers = new Set();
+  const worldDocs = {};
   const forbiddenGlobals = new Set();
   let source = 'fallback';
 
@@ -34,17 +37,30 @@ export function extractEngineLuaApi(engineRoot = DEFAULT_ENGINE_ROOT) {
     const ktFiles = fs.readdirSync(luakDir).filter((f) => f.endsWith('.kt')).sort();
     const combinedSrc = ktFiles.map((f) => fs.readFileSync(path.join(luakDir, f), 'utf8')).join('\n');
     source = 'engine-sources';
-    const runtimeSrc = combinedSrc;
-    const sandboxSrc = combinedSrc;
 
-    for (const m of runtimeSrc.matchAll(/reg\.set\("([a-z0-9_]+)"/g)) {
+    for (const m of combinedSrc.matchAll(/reg\.set\("([a-z0-9_]+)"/g)) {
       registerHooks.add(m[1]);
     }
-    for (const m of sandboxSrc.matchAll(/world\.set\("([a-z0-9_]+)"/g)) {
-      worldMembers.add(m[1]);
+    const lines = combinedSrc.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/world\.set\("([a-z0-9_]+)"/);
+      if (!m) continue;
+      const name = m[1];
+      worldMembers.add(name);
+      // Capture adjacent // comment lines describing the signature.
+      const commentLines = [];
+      for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
+        const t = lines[j].trim();
+        if (t.startsWith('//')) commentLines.unshift(t.slice(2).trim());
+        else if (t === '') continue;
+        else break;
+      }
+      if (commentLines.length > 0 && !worldDocs[name]) {
+        worldDocs[name] = commentLines.join(' ');
+      }
     }
 
-    const forbiddenMatch = sandboxSrc.match(/FORBIDDEN_GLOBALS\s*=\s*listOf\(([\s\S]*?)\)/);
+    const forbiddenMatch = combinedSrc.match(/FORBIDDEN_GLOBALS\s*=\s*listOf\(([\s\S]*?)\)/);
     if (forbiddenMatch) {
       for (const m of forbiddenMatch[1].matchAll(/"([a-z0-9_]+)"/g)) {
         forbiddenGlobals.add(m[1]);
@@ -63,6 +79,7 @@ export function extractEngineLuaApi(engineRoot = DEFAULT_ENGINE_ROOT) {
     source,
     registerHooks: [...registerHooks].sort(),
     worldMembers: [...worldMembers].sort(),
+    worldDocs,
     worldProperties: [...WORLD_PROPERTIES].filter((p) => worldMembers.size === 0 || worldMembers.has(p)).sort(),
     forbiddenGlobals: [...forbiddenGlobals].sort(),
   };
@@ -240,6 +257,10 @@ export function generateLuaTypes(gameDir, opts = {}) {
   ];
 
   for (const member of api.worldMembers) {
+    const doc = api.worldDocs?.[member];
+    const cap = LUA_CAPABILITY_MAP[member];
+    if (doc) lines.push(`--- ${doc}`);
+    if (cap) lines.push(`--- Requires capability: "${cap}" in game.json.`);
     if (member === 'clock') {
       lines.push('---@field clock MorganaClock');
     } else if (member === 'tick' || member === 'now_ms') {

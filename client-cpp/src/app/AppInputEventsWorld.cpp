@@ -258,6 +258,16 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                         if (targetContent) saveEditedContentToServer();
                         else if (targetEvent) saveEditedEventToServer();
                         else saveEditedMapToServer();
+                    } else if (ev.key.key == SDLK_C && !editorUi.wantCaptureKeyboard() && editorHoverTileX >= 0 && editorHoverTileY >= 0) {
+                        mapEditor.copyRect(editorHoverTileX, editorHoverTileY, editorHoverTileX, editorHoverTileY);
+                    } else if (ev.key.key == SDLK_V && !editorUi.wantCaptureKeyboard()) {
+                        const auto* lpP = worldState.localPlayer();
+                        const int px = editorHoverTileX >= 0 ? editorHoverTileX : (lpP ? static_cast<int>(std::lround(lpP->targetX)) : 0);
+                        const int py = editorHoverTileY >= 0 ? editorHoverTileY : (lpP ? static_cast<int>(std::lround(lpP->targetY)) : 0);
+                        if (mapEditor.pasteAt(px, py)) {
+                            map = mapEditor.draft();
+                            clearMinimap();
+                        }
                     }
                 } else if (editorMode && editorUi.wantCaptureKeyboard()) {
                     // ImGui input field owns the keyboard.
@@ -272,6 +282,7 @@ void AppContext::tickHandleEventRest(TickFrame& tf, const SDL_Event& ev) {
                         case SDLK_L: mapEditor.tool = editor::MapEditorTool::LIGHT; break;
                         case SDLK_W: mapEditor.tool = editor::MapEditorTool::WARP; break;
                         case SDLK_N: mapEditor.tool = editor::MapEditorTool::NPC_SPAWN; break;
+                        case SDLK_A: mapEditor.tool = editor::MapEditorTool::ATTRIBUTE; break;
                         case SDLK_1: mapEditor.layer = world::MapLayer::GROUND; break;
                         case SDLK_2: mapEditor.layer = world::MapLayer::MASK_1; break;
                         case SDLK_3: mapEditor.layer = world::MapLayer::MASK_2; break;

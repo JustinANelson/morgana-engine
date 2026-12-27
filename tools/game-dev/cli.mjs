@@ -391,6 +391,7 @@ async function main() {
       target: typeof flags.target === 'string' ? flags.target : 'server-only',
       zip: Boolean(flags.zip),
       force: Boolean(flags.force),
+      allowPartial: Boolean(flags['allow-partial']),
     });
     console.log(`Exported ${res.manifest.gameName} (${res.manifest.target}) -> ${res.outDir}`);
     if (res.zipPath) console.log(`Archive: ${res.zipPath}`);

@@ -162,6 +162,7 @@ set(MORGANA_CLIENT_SOURCES
     src/editor/EventEditorUi.cpp
     src/editor/EventEditorUiInspector.cpp
     src/editor/MapEditorUi.cpp
+    src/editor/MapPropertiesUi.cpp
     src/host/LocalServerHost.cpp
     src/net/HttpFetcher.cpp
     src/net/WebSocketClient.cpp

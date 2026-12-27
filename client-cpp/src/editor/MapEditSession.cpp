@@ -125,6 +125,8 @@ bool MapEditSession::apply(int x, int y, bool secondary) {
             changed = editTallGrassAt(x, y, true);
         } else if (tool == MapEditorTool::SHALLOW_WATER) {
             changed = editShallowWaterAt(x, y, true);
+        } else if (tool == MapEditorTool::ATTRIBUTE) {
+            changed = editAttributeAt(x, y, true);
         } else if (tool != MapEditorTool::EYEDROPPER) {
             changed = eraseAt(x, y);
         }
@@ -162,6 +164,9 @@ bool MapEditSession::apply(int x, int y, bool secondary) {
                 break;
             case MapEditorTool::SHALLOW_WATER:
                 changed = editShallowWaterAt(x, y, false);
+                break;
+            case MapEditorTool::ATTRIBUTE:
+                changed = editAttributeAt(x, y, false);
                 break;
         }
     }
@@ -413,6 +418,84 @@ bool MapEditSession::editTallGrassAt(int x, int y, bool remove) {
     const std::string tip = tallGrassTipColorHex.empty() ? "#74C365" : tallGrassTipColorHex;
     const float sway = std::clamp(tallGrassSway, 0.0f, 2.0f);
     world::setCellTallGrassAttribute(*cell, col, tip, sway, tallGrassSoundId);
+    return true;
+}
+
+bool MapEditSession::editAttributeAt(int x, int y, bool remove) {
+    auto* cell = draft_->cellAtMut(x, y);
+    if (!cell) return false;
+    auto& attrs = cell->attributes;
+    if (remove) {
+        const std::size_t beforeSz = attrs.size();
+        attrs.erase(std::remove_if(attrs.begin(), attrs.end(), [&](const nlohmann::json& a) {
+            return a.is_object() && a.value("_type", "") == attrKind;
+        }), attrs.end());
+        if (attrKind == "warp") cell->isWarp = false;
+        if (attrKind == "blocked") cell->blocked = false;
+        return attrs.size() != beforeSz;
+    }
+    nlohmann::json obj = {{"_type", attrKind}};
+    if (attrKind == "one_way_block" || attrKind == "slide") {
+        obj["direction"] = attrDirection.empty() ? "DOWN" : attrDirection;
+    } else if (attrKind == "item_spawn") {
+        obj["itemId"] = std::max(1, attrTargetId);
+        obj["amount"] = std::max(1, std::abs(attrAmount));
+    } else if (attrKind == "key_door") {
+        obj["requiredItemId"] = std::max(1, attrTargetId);
+    } else if (attrKind == "resource_node") {
+        obj["resourceId"] = std::max(1, attrTargetId);
+    } else if (attrKind == "shop") {
+        obj["shopId"] = std::max(1, attrTargetId);
+    } else if (attrKind == "heal_trap") {
+        obj["vitalType"] = attrVitalType.empty() ? "hp" : attrVitalType;
+        obj["amount"] = attrAmount;
+    } else if (attrKind == "sound_emitter") {
+        obj["soundId"] = attrSoundId;
+    }
+    if (!stackAttribute) {
+        attrs.clear();
+        cell->blocked = false;
+        cell->isWarp = false;
+        cell->isTallGrass = false;
+        cell->isShallowWater = false;
+    } else {
+        attrs.erase(std::remove_if(attrs.begin(), attrs.end(), [&](const nlohmann::json& a) {
+            return a.is_object() && a.value("_type", "") == attrKind;
+        }), attrs.end());
+    }
+    attrs.push_back(std::move(obj));
+    if (attrKind == "blocked") cell->blocked = true;
+    if (attrKind == "warp") cell->isWarp = true;
+    return true;
+}
+
+bool MapEditSession::resize(int newW, int newH) {
+    if (!draft_.has_value()) return false;
+    const int w = std::clamp(newW, 4, 256);
+    const int h = std::clamp(newH, 4, 256);
+    if (w == draft_->width && h == draft_->height) return false;
+    const world::MapDefinition before = *draft_;
+    std::vector<world::MapCell> nextCells(static_cast<std::size_t>(w * h));
+    const int copyW = std::min(draft_->width, w);
+    const int copyH = std::min(draft_->height, h);
+    for (int y = 0; y < copyH; ++y) {
+        for (int x = 0; x < copyW; ++x) {
+            nextCells[static_cast<std::size_t>(y * w + x)] = draft_->cells[static_cast<std::size_t>(y * draft_->width + x)];
+        }
+    }
+    draft_->width = w;
+    draft_->height = h;
+    draft_->cells = std::move(nextCells);
+    draft_->lights.erase(std::remove_if(draft_->lights.begin(), draft_->lights.end(), [&](const world::MapLight& ml) {
+        return ml.tileX < 0.0f || ml.tileY < 0.0f || ml.tileX >= static_cast<float>(w) || ml.tileY >= static_cast<float>(h);
+    }), draft_->lights.end());
+    if (draft_->extraFields.is_object() && draft_->extraFields.contains("npcSpawns") && draft_->extraFields["npcSpawns"].is_array()) {
+        auto& spawns = draft_->extraFields["npcSpawns"];
+        spawns.erase(std::remove_if(spawns.begin(), spawns.end(), [&](const nlohmann::json& s) {
+            return !s.is_object() || s.value("x", -1) < 0 || s.value("y", -1) < 0 || s.value("x", -1) >= w || s.value("y", -1) >= h;
+        }), spawns.end());
+    }
+    recordHistory(before);
     return true;
 }
 

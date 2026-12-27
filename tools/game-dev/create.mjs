@@ -5,6 +5,7 @@ import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { generateGameIndex } from './index.mjs';
 import { checkGame } from './check.mjs';
+import { PRESET_APPLIERS } from './lib/genre-presets.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ENGINE_ROOT = path.resolve(__dirname, '..', '..');
@@ -81,96 +82,6 @@ function copyDirSync(src, dest) {
       fs.copyFileSync(srcPath, destPath);
     }
   }
-}
-
-function applyFarmingPreset(gameDir) {
-  const gjPath = path.join(gameDir, 'game.json');
-  const gj = JSON.parse(fs.readFileSync(gjPath, 'utf8'));
-
-  gj.tags = ['farming', 'cozy', 'life-sim'];
-  gj.combat = { ...(gj.combat || {}), module: 'noop' };
-  gj.clock = {
-    dayLengthTicks: 12000,
-    daysPerSeason: 28,
-    seasons: ['Spring', 'Summer', 'Autumn', 'Winter'],
-    startTimePermille: 350,
-    dayNight: true,
-  };
-  gj.worldObjects = {
-    kinds: [
-      {
-        id: 'soil',
-        name: 'Tilled Soil',
-        blocksMovement: false,
-        maxHp: 10,
-      },
-    ],
-  };
-  gj.farming = {
-    soilKind: 'soil',
-    tillToolItemIds: [2],
-    waterToolItemIds: [3],
-    tillableMapIds: [1],
-    wateredForTicks: 2400,
-    anyoneMayWater: true,
-    crops: [
-      {
-        id: 'turnip',
-        name: 'Turnip',
-        seedItemId: 4,
-        produceItemId: 5,
-        minYield: 1,
-        maxYield: 2,
-        stages: [
-          { name: 'Sprout', durationTicks: 600 },
-          { name: 'Growing', durationTicks: 600 },
-          { name: 'Ripe', durationTicks: 0 },
-        ],
-      },
-    ],
-  };
-
-  fs.writeFileSync(gjPath, JSON.stringify(gj, null, 2) + '\n', 'utf8');
-
-  const itemsDir = path.join(gameDir, 'data', 'items');
-  fs.mkdirSync(itemsDir, { recursive: true });
-  const writeItem = (id, doc) => {
-    const file = `item_${String(id).padStart(3, '0')}.json`;
-    fs.writeFileSync(path.join(itemsDir, file), JSON.stringify({ id, ...doc, schemaVersion: 2 }, null, 2) + '\n', 'utf8');
-  };
-
-  writeItem(2, { name: 'Rusty Hoe', description: 'Tills open ground into soil.', type: 'TOOL', iconId: 1, stackable: false, price: 25, levelReq: 1 });
-  writeItem(3, { name: 'Watering Can', description: 'Waters tilled soil so crops grow.', type: 'TOOL', iconId: 1, stackable: false, price: 25, levelReq: 1 });
-  writeItem(4, { name: 'Turnip Seeds', description: 'Plant in tilled soil. Grows in any season.', type: 'CONSUMABLE', iconId: 1, stackable: true, maxStack: 99, price: 10, levelReq: 1 });
-  writeItem(5, { name: 'Fresh Turnip', description: 'A crisp homegrown turnip.', type: 'MATERIAL', iconId: 1, stackable: true, maxStack: 99, price: 35, levelReq: 1 });
-
-  const classPath = path.join(gameDir, 'data', 'classes', 'class_001.json');
-  if (fs.existsSync(classPath)) {
-    const cls = JSON.parse(fs.readFileSync(classPath, 'utf8'));
-    cls.name = 'Homesteader';
-    cls.description = 'Starts with a hoe, watering can, and turnip seeds.';
-    cls.startingItems = [
-      { itemId: 2, amount: 1 },
-      { itemId: 3, amount: 1 },
-      { itemId: 4, amount: 6 },
-    ];
-    fs.writeFileSync(classPath, JSON.stringify(cls, null, 2) + '\n', 'utf8');
-  }
-}
-
-function applyRoleplayPreset(gameDir) {
-  const gjPath = path.join(gameDir, 'game.json');
-  const gj = JSON.parse(fs.readFileSync(gjPath, 'utf8'));
-  gj.tags = ['roleplay', 'social'];
-  gj.combat = { ...(gj.combat || {}), module: 'noop' };
-  gj.clock = {
-    dayLengthTicks: 12000,
-    daysPerSeason: 28,
-    seasons: ['Spring', 'Summer', 'Autumn', 'Winter'],
-    startTimePermille: 400,
-    dayNight: true,
-  };
-  fs.writeFileSync(gjPath, JSON.stringify(gj, null, 2) + '\n', 'utf8');
 }
 
 function writeLauncherScripts(targetDir, normEngine, gameSubdir, gameName = path.basename(targetDir)) {
@@ -346,6 +257,11 @@ This game runs on **Morgana Engine** at \`${normEngine}\`. Read \`${normEngine}/
         command: 'node',
         args: [`${normEngine}/tools/agent-coord/mcp.mjs`],
       },
+      'morgana-dev': {
+        command: 'node',
+        args: [`${normEngine}/tools/game-dev/mcp.mjs`],
+        env: { MORGANA_DATA_DIR: 'server-data' },
+      },
       'morgana-ctl': {
         command: 'node',
         args: [`${normEngine}/tools/morgana-ctl/mcp.mjs`],
@@ -421,8 +337,8 @@ export function createGame({
   }
   fs.writeFileSync(gjPath, JSON.stringify(gj, null, 2) + '\n', 'utf8');
 
-  if (genre === 'farming') applyFarmingPreset(gameDir);
-  if (genre === 'roleplay') applyRoleplayPreset(gameDir);
+  const applyPreset = PRESET_APPLIERS[genre];
+  if (applyPreset) applyPreset(gameDir);
 
   // CHANGELOG.md inside gameDir
   const changelogPath = path.join(gameDir, 'CHANGELOG.md');

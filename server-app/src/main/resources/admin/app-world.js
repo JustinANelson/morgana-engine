@@ -11,6 +11,7 @@ async function world() {
 
   let currentMapId = maps[0].id;
   let mapDetail = null;
+  let mapStaticDoc = null;
   let selected = null;
   const mapSel = el('select', { id: 'world-map-sel', class: 'workbench-select' },
     maps.map((m) => el('option', { value: String(m.id), text: '#' + m.id + ' ' + (m.name || '') }))
@@ -48,6 +49,32 @@ async function world() {
 
     const pt = (tx, ty) => ({ cx: ox + (tx + 0.5) * scale, cy: oy + (ty + 0.5) * scale });
     const r = Math.max(3, Math.min(8, scale * 0.35));
+
+    // Static terrain overlays (blocked tiles & warps) underneath live entities
+    if (mapStaticDoc?.tiles?.attributes && mapStaticDoc?.tiles?.attributeRows) {
+      const attrs = mapStaticDoc.tiles.attributes;
+      const rows = mapStaticDoc.tiles.attributeRows;
+      for (let ty = 0; ty < Math.min(h, rows.length); ty++) {
+        const cols = String(rows[ty]).split(',');
+        for (let tx = 0; tx < Math.min(w, cols.length); tx++) {
+          const idx = Number(cols[tx] || 0);
+          if (idx <= 0 || idx > attrs.length) continue;
+          const a = attrs[idx - 1];
+          const t = a?._type || a?.type;
+          if (t === 'blocked') {
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+            ctx.fillRect(ox + tx * scale, oy + ty * scale, Math.max(1, scale), Math.max(1, scale));
+          } else if (t === 'warp') {
+            const { cx, cy } = pt(tx, ty);
+            ctx.fillStyle = '#c084fc';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy);
+            ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy);
+            ctx.closePath(); ctx.fill();
+          }
+        }
+      }
+    }
 
     for (const d of mapDetail.drops || []) {
       const { cx, cy } = pt(d.x, d.y);
@@ -102,10 +129,23 @@ async function world() {
     });
 
     const items = hits.length
-      ? hits.map((h) => el('div', { class: 'card' },
-          el('strong', { text: h.kind + ': ' + (h.data.name || h.data.kind || h.data.id || '') }),
-          el('pre', { class: 'muted workbench-pre', text: JSON.stringify(h.data, null, 2) })
-        ))
+      ? hits.map((h) => {
+          const editCol = h.kind === 'NPC' ? 'npcs' : null;
+          const editId = h.data.npcId || h.data.id || 0;
+          const editBtn = editCol && editId > 0
+            ? el('button', {
+                class: 'small', type: 'button', text: 'Edit in Studio',
+                onclick: () => { state.studioJump = { collection: editCol, id: Number(editId) }; show('studio'); },
+              })
+            : '';
+          return el('div', { class: 'card' },
+            el('div', { class: 'actions workbench-mb' },
+              el('strong', { text: h.kind + ': ' + (h.data.name || h.data.kind || h.data.id || '') }),
+              editBtn
+            ),
+            el('pre', { class: 'muted workbench-pre', text: JSON.stringify(h.data, null, 2) })
+          );
+        })
       : [el('p', { class: 'muted', text: 'Empty tile (' + tileX + ', ' + tileY + ').' })];
 
     detailBox.replaceChildren(
@@ -132,6 +172,7 @@ async function world() {
 
   async function loadMap() {
     mapDetail = await api('/api/inspect/map?mapId=' + encodeURIComponent(currentMapId));
+    try { mapStaticDoc = await api('/api/content/maps/' + encodeURIComponent(currentMapId)); } catch { mapStaticDoc = null; }
     statsLabel.textContent = (mapDetail.width + 'x' + mapDetail.height)
       + ' · ' + (mapDetail.players?.length || 0) + ' player(s), '
       + (mapDetail.npcs?.length || 0) + ' NPC(s), '
@@ -147,10 +188,11 @@ async function world() {
   });
 
   const refreshBtn = el('button', { class: 'small', text: 'Refresh', onclick: () => loadMap().catch((e) => banner(e.message, 'error')) });
-  const legend = el('p', { class: 'legend', text: 'Blue circle = Player · Green square = NPC · Amber square = World Object · Gray dot = Drop' });
+  const editMapBtn = el('button', { class: 'small', text: 'Edit Map in Studio', onclick: () => { state.studioJump = { collection: 'maps', id: currentMapId }; show('studio'); } });
+  const legend = el('p', { class: 'legend', text: 'Blue circle = Player · Green square = NPC · Amber square = World Object · Purple diamond = Warp · Slate = Blocked · Gray dot = Drop' });
   const card = el('div', { class: 'card' },
     el('h2', { text: 'Live World Map Inspector' }),
-    el('div', { class: 'actions workbench-mb' }, mapSel, refreshBtn, statsLabel),
+    el('div', { class: 'actions workbench-mb' }, mapSel, refreshBtn, editMapBtn, statsLabel),
     el('div', { class: 'world-layout' }, el('div', {}, canvas, legend), detailBox)
   );
   render(card);

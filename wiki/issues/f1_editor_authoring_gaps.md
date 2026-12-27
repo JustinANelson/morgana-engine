@@ -11,6 +11,8 @@ stale_after: 2027-05-20T00:00:00Z
 
 # F1 Editors Cannot Author Everything a Game Needs
 
+**Updated 2026-12-27:** Phases 1-3 aligned `ContentFormSession.cpp` prefixes/enums/`OptionalModule` keys, replaced optimistic saves with `savePending`/`lastSaveError` server-ack reconciliation, added `EditorPickers` (icon grid, searchable catalog combos, dynamic `game.json` attribute/vital editors), persistent ImGui layout, multi-editor `Ctrl+S`/`Ctrl+Z`/`Ctrl+Y`, unsaved-changes confirmation modal, `MapEditorTool::ATTRIBUTE` (all remaining tile attributes + stacking), `MapEditSession::resize()`, `Ctrl+C`/`Ctrl+V` hover-tile clipboard, `MapPropertiesUi` (`moral`, `indoors`, `instanced`, `neighbors`, resize, map switcher), catalog-aware event validation, and `if` `extraConditions`. Browser Content Studio gained schema-driven Array Repeaters, `tilesets`, dirty guards, undo/redo, CSV Balance Table, interactive event tree + SVG flowcharts, and World Map blocked/warp overlays with "Edit in Studio" jumps.
+
 **Updated 2026-12-17:** the F1 Map Editor (`MapEditSession` / `MapEditorUi` in `client-cpp/src/editor/`) now also includes `Warp` and `NPC` placement tools, per-layer visibility + Solo Layer toggle, `Copy`/`Paste` stamp clipboard, `Clear Layer`, and `Block Border`.
 
 **Updated 2026-12-15:** the loopback admin web panel now includes a **Content Studio** tab (`GET/PUT /api/content/...` and `GET/PUT /api/game-json`) so any collection or `game.json` can be edited, validated, and hot-reloaded from a browser without touching files on disk.

@@ -22,7 +22,8 @@ enum class MapEditorTool {
     WARP,
     NPC_SPAWN,
     TALL_GRASS,
-    SHALLOW_WATER
+    SHALLOW_WATER,
+    ATTRIBUTE
 };
 
 struct ClipboardStamp {
@@ -74,6 +75,15 @@ public:
     float shallowWaterRipple = 1.0f;
     std::string shallowWaterSoundId;
 
+    // Generic TileAttribute brush state (MapEditorTool::ATTRIBUTE)
+    std::string attrKind = "npc_avoid";
+    std::string attrDirection = "DOWN";
+    int attrTargetId = 0;
+    int attrAmount = -10;
+    std::string attrVitalType = "hp";
+    std::string attrSoundId;
+    bool stackAttribute = true;
+
     std::array<bool, 5> layerVisible = {true, true, true, true, true};
     bool soloActiveLayer = false;
     bool isLayerVisible(world::MapLayer l) const {
@@ -120,6 +130,7 @@ public:
     bool pasteAt(int x, int y);
     bool clearActiveLayer();
     bool fillBorderBlocked();
+    bool resize(int newW, int newH);
 
 private:
     bool paintAt(int x, int y);
@@ -132,6 +143,7 @@ private:
     bool editNpcSpawnAt(int x, int y, bool remove);
     bool editTallGrassAt(int x, int y, bool remove);
     bool editShallowWaterAt(int x, int y, bool remove);
+    bool editAttributeAt(int x, int y, bool remove);
     void recordHistory(const world::MapDefinition& before);
 
     std::optional<world::MapDefinition> draft_;

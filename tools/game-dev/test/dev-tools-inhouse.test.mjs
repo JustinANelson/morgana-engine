@@ -116,7 +116,7 @@ Could you water the parsnips?
     const outDir = path.join(tmp, 'events');
     fs.writeFileSync(srcFile, dlg, 'utf8');
     const first = compileDialoguePath(srcFile, outDir);
-    assert.equal(first.compiled.length, 1);
+  assert.equal(first.compiled.length, 1);
     assert.equal(first.skipped.length, 0);
     const outFile = path.join(outDir, 'event_012.json');
     fs.writeFileSync(outFile, '{"custom":true}', 'utf8');
@@ -127,4 +127,36 @@ Could you water the parsnips?
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('dlg-compile & balance-sim: new actions round-trip and integer formula truncates', async () => {
+  const { decompileDialogue } = await import('../dlg-compile.mjs');
+  const { evalIntegerFormula } = await import('../balance-sim.mjs');
+
+  const src = `@id 33
+@name Bard
+== start ==
+!play_music tavern_theme 800
+!play_sound lute
+!wait 15
+!open_crafting ANVIL
+!run_common_event 2
+!teach_spell 4
+!move_npc 1 RIGHT 2
+!show_picture icon:1 40
+!text_input hero_nick Enter a nickname:
+`;
+  const ev = parseDialogue(src, 'bard.dlg');
+  const dec = decompileDialogue(ev);
+  assert.match(dec, /!play_music tavern_theme 800/);
+  assert.match(dec, /!play_sound lute/);
+  assert.match(dec, /!open_crafting ANVIL/);
+  assert.match(dec, /!text_input hero_nick Enter a nickname:/);
+
+  assert.equal(evalIntegerFormula('10 / 3'), 3);
+  assert.equal(evalIntegerFormula('clamp(15, 0, 10)'), 10);
+  assert.equal(evalIntegerFormula('mulDiv(7, 5, 2)'), 17);
+  assert.equal(evalIntegerFormula('isqrt(26)'), 5);
+  assert.equal(evalIntegerFormula('base = 10 + str * 2; crit ? base * 3 / 2 : base', { str: 5, crit: 1 }), 30);
+  assert.throws(() => evalIntegerFormula('process.exit(1)'));
 });

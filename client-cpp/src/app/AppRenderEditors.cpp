@@ -29,6 +29,24 @@ void AppContext::tickRenderEditors(TickFrame& tf) {
                 map = mapEditor.draft();
                 clearMinimap();
             }
+            if (ea.pasteAtHover && mapEditor.hasDraft()) {
+                const auto* lpP = worldState.localPlayer();
+                const int px = editorHoverTileX >= 0 ? editorHoverTileX : (lpP ? static_cast<int>(std::lround(lpP->targetX)) : 0);
+                const int py = editorHoverTileY >= 0 ? editorHoverTileY : (lpP ? static_cast<int>(std::lround(lpP->targetY)) : 0);
+                if (mapEditor.pasteAt(px, py)) {
+                    map = mapEditor.draft();
+                    clearMinimap();
+                }
+            }
+            if (ea.switchMapId > 0) {
+                if (online && ws.isConnected()) {
+                    sendChatMessage("/warp " + std::to_string(ea.switchMapId) + " 5 5");
+                } else if (const auto* cached = mapCache.find(ea.switchMapId)) {
+                    map = *cached;
+                    mapEditor.load(map);
+                    clearMinimap();
+                }
+            }
             if (ea.saveServer) saveEditedMapToServer();
             if (ea.saveLocal) saveEditedMapLocal();
             if (ea.saveAllAndClose) {

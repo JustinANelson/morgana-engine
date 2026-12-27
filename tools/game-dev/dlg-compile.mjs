@@ -129,10 +129,32 @@ function parseAction(text, lineNum) {
       return { _type: 'open_shop', shopId: Number(args[0]) };
     case 'open_bank':
       return { _type: 'open_bank' };
+    case 'open_crafting':
+      return { _type: 'open_crafting', stationType: (args[0] || 'ANYWHERE').toUpperCase() };
     case 'heal':
       return { _type: 'heal_player' };
     case 'warp':
       return { _type: 'warp_player', mapId: Number(args[0]), tileX: Number(args[1]), tileY: Number(args[2]) };
+    case 'move_npc':
+      return { _type: 'move_npc', npcId: Number(args[0]), direction: (args[1] || 'DOWN').toUpperCase(), steps: args[2] !== undefined ? Number(args[2]) : 1, faceOnly: false };
+    case 'play_sound':
+      return { _type: 'play_sound', soundId: args[0] };
+    case 'play_music':
+      return { _type: 'play_music', trackId: args[0], fadeMs: args[1] !== undefined ? Number(args[1]) : 1200, restoreDefault: false };
+    case 'play_ambient':
+      return { _type: 'play_ambient', trackId: args[0], fadeMs: args[1] !== undefined ? Number(args[1]) : 1200, restoreDefault: false };
+    case 'play_animation':
+      return { _type: 'play_animation', animationId: Number(args[0]) };
+    case 'wait':
+      return { _type: 'wait', ticks: Number(args[0] ?? 20) };
+    case 'run_common_event':
+      return { _type: 'run_common_event', commonEventId: Number(args[0]) };
+    case 'teach_spell':
+      return { _type: 'teach_spell', spellId: Number(args[0]) };
+    case 'show_picture':
+      return { _type: 'show_picture', pictureId: args[0], title: '', durationTicks: args[1] !== undefined ? Number(args[1]) : 0 };
+    case 'text_input':
+      return { _type: 'text_input', variableId: args[0], prompt: args.slice(1).join(' ') || 'Enter text:', scope: 'PLAYER', isNumeric: false, defaultValue: '', maxLength: 64 };
     case 'message':
       return { _type: 'message', text: rest };
     case 'hook':
@@ -439,8 +461,19 @@ function decompileCommands(cmds, indent, lines) {
       case 'add_variable': lines.push(`${pad}!add_variable ${cmd.variableId} ${cmd.delta} ${cmd.scope || 'PLAYER'}`); break;
       case 'open_shop': lines.push(`${pad}!open_shop ${cmd.shopId}`); break;
       case 'open_bank': lines.push(`${pad}!open_bank`); break;
+      case 'open_crafting': lines.push(`${pad}!open_crafting ${cmd.stationType || 'ANYWHERE'}`); break;
       case 'heal_player': lines.push(`${pad}!heal`); break;
       case 'warp_player': lines.push(`${pad}!warp ${cmd.mapId} ${cmd.tileX} ${cmd.tileY}`); break;
+      case 'move_npc': lines.push(`${pad}!move_npc ${cmd.npcId} ${cmd.direction || 'DOWN'} ${cmd.steps ?? 1}`); break;
+      case 'play_sound': lines.push(`${pad}!play_sound ${cmd.soundId}`); break;
+      case 'play_music': lines.push(`${pad}!play_music ${cmd.trackId} ${cmd.fadeMs ?? 1200}`); break;
+      case 'play_ambient': lines.push(`${pad}!play_ambient ${cmd.trackId} ${cmd.fadeMs ?? 1200}`); break;
+      case 'play_animation': lines.push(`${pad}!play_animation ${cmd.animationId}`); break;
+      case 'wait': lines.push(`${pad}!wait ${cmd.ticks ?? 20}`); break;
+      case 'run_common_event': lines.push(`${pad}!run_common_event ${cmd.commonEventId}`); break;
+      case 'teach_spell': lines.push(`${pad}!teach_spell ${cmd.spellId}`); break;
+      case 'show_picture': lines.push(`${pad}!show_picture ${cmd.pictureId} ${cmd.durationTicks ?? 0}`); break;
+      case 'text_input': lines.push(`${pad}!text_input ${cmd.variableId} ${cmd.prompt || 'Enter text:'}`); break;
       case 'message': lines.push(`${pad}!message ${cmd.text || ''}`); break;
       case 'kotlin_hook': lines.push(`${pad}!hook ${cmd.hookId}`); break;
       case 'stop': lines.push(`${pad}!stop`); break;

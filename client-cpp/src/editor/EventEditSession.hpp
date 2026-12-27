@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+namespace morgana::world { struct ContentCatalog; }
+
 namespace morgana::editor {
 
 struct CommandCatalogEntry {
@@ -106,7 +108,7 @@ public:
     bool applyTemplate(EventTemplateKind kind, int refId = 1);
 
     /** Returns human-readable validation issues (empty when the event is valid). */
-    std::vector<std::string> validate() const;
+    std::vector<std::string> validate(const world::ContentCatalog* catalog = nullptr) const;
 
     bool savePending = false;
     std::string lastSaveError;

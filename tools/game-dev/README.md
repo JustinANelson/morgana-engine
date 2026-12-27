@@ -53,8 +53,8 @@ node tools/game-dev/cli.mjs balance-sim games/white-river --max-level 10
 node tools/game-dev/cli.mjs dialogue-decompile games/white-river/data/events/event_001.json
 node tools/game-dev/cli.mjs patch-manifest build/export/white-river --out build/patch-manifest.json
 
-# Export a validated standalone game bundle (server-only, native client, or wasm)
-node tools/game-dev/cli.mjs export games/white-river --out build/export/white-river --target native --zip
+# Export a validated standalone game bundle (server-only, native client, or wasm; --allow-partial skips missing runtimes)
+node tools/game-dev/cli.mjs export games/white-river --out build/export/white-river --target native --zip [--allow-partial]
 ```
 
 > Procedural pixel art, music, SFX, illustration, atlas packing, sheet import, PNG optimization, Aseprite sync, art/audio QA, and pixel-studio tools have moved to the standalone **AssetForge** toolkit.

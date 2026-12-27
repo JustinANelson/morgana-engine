@@ -19,9 +19,19 @@ test('exportGame validates, copies game files, and writes MANIFEST.json', () => 
       agents: false,
     });
 
-    const res = exportGame(gameDir, outDir, { target: 'server-only' });
+    // Fails fast when requested server runtime is missing
+    const emptyEngine = path.join(tmp, 'empty-engine');
+    fs.mkdirSync(emptyEngine, { recursive: true });
+    assert.throws(
+      () => exportGame(gameDir, outDir, { target: 'server-only', engineRoot: emptyEngine }),
+      /installDist/
+    );
+
+    // Succeeds when allowPartial is explicitly enabled
+    const res = exportGame(gameDir, outDir, { target: 'server-only', engineRoot: emptyEngine, allowPartial: true });
     assert.equal(res.manifest.gameName, 'Export Demo');
     assert.equal(res.manifest.target, 'server-only');
+    assert.equal(res.manifest.included.server, false);
     assert.ok(res.manifest.copiedFiles > 0);
     assert.ok(fs.existsSync(path.join(outDir, 'game', 'game.json')));
     assert.ok(fs.existsSync(path.join(outDir, 'MANIFEST.json')));

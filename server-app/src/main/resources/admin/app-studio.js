@@ -357,6 +357,7 @@ async function studio() {
             syncModeVisibility();
           }));
         }
+        if (currentCollection === 'weapon_sets') children.push(renderWeaponSetGraph(parsed));
         if (currentCollection === 'game.json') children.push(renderHudPreviewBox(parsed));
         children.push(renderSchemaForm(currentSchema, rootRef, parsed, (updated) => {
           pushUndo(editor.value);
@@ -501,6 +502,15 @@ async function studio() {
     el('div', { class: 'actions' }, selectCol, modeGroup, undoBtn, redoBtn, newBtn, dupBtn, tplSel, saveBtn, targetLabel),
     studioGrid
   ));
+  const jump = state.studioJump;
+  state.studioJump = null;
+  if (jump && jump.collection && STUDIO_COLLECTIONS.includes(jump.collection)) {
+    currentCollection = jump.collection;
+    selectCol.value = currentCollection;
+  }
   await loadCollection(currentCollection);
+  if (jump && jump.id) {
+    try { await loadDoc(jump.id); } catch { /* ignore missing target */ }
+  }
   refreshTemplates();
 }

@@ -193,7 +193,7 @@ EventEditorActions EventEditorUi::render(
     }
 
     {
-        const auto issues = session.validate();
+        const auto issues = session.validate(&catalog);
         if (issues.empty()) {
             ImGui::TextColored(ImVec4(0.45f, 0.90f, 0.55f, 1.0f), "Valid event");
         } else {

@@ -6,6 +6,7 @@
 #include "editor/EventEditSession.hpp"
 #include "editor/EventEditorUi.hpp"
 #include "editor/MapEditSession.hpp"
+#include "editor/MapPropertiesUi.hpp"
 #include "world/MapData.hpp"
 
 #include <SDL3/SDL.h>
@@ -23,6 +24,8 @@ struct EditorActions {
     bool revert = false;
     bool closeEditor = false;
     bool draftModified = false;
+    bool pasteAtHover = false;
+    int switchMapId = 0;
     EventEditorActions eventActions;
     ContentEditorActions contentActions;
 };
@@ -81,6 +84,7 @@ private:
     int tsDragStartY_ = 0;
     EventEditorUi eventUi_;
     ContentEditorUi contentUi_;
+    MapPropertiesUi propsUi_;
 };
 
 } // namespace morgana::editor

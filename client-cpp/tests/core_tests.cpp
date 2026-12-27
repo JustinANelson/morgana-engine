@@ -288,6 +288,7 @@ int main() {
     testAudioCuesAndEditorCommands();
     testTallGrass();
     testShallowWater();
+    testPhase3EditorTools();
     testLocalWorldCatalog();
     testRetainedCanvas();
     testMultiTileAndEightDir();

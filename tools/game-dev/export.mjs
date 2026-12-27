@@ -93,6 +93,20 @@ export function exportGame(gameDir, outDir, opts = {}) {
     }
   }
 
+  const missing = [];
+  if (!included.server) {
+    missing.push('server runtime missing — build with: .\\gradlew.bat :server-app:installDist');
+  }
+  if (target === 'native' && !included.nativeClient) {
+    missing.push('native client missing — build with: cmake --build client-cpp/build');
+  }
+  if (target === 'wasm' && !included.wasmClient) {
+    missing.push('WASM client missing — build with: client-cpp\\scripts\\build-itch.ps1');
+  }
+  if (missing.length > 0 && !opts.allowPartial) {
+    throw new Error(`Export incomplete for target '${target}' (pass --allow-partial to bundle game data only):\n  - ${missing.join('\n  - ')}`);
+  }
+
   // Write launcher helpers
   fs.writeFileSync(
     path.join(absOut, 'play-server.bat'),

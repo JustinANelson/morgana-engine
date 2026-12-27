@@ -271,38 +271,171 @@ function summarizeEventCommand(c) {
   return t;
 }
 
-function renderEventTreePreview(doc) {
-  const pages = Array.isArray(doc?.pages) ? doc.pages : [{ commands: doc?.commands || [] }];
-  const renderCmdList = (cmds, depth) => {
-    const box = el('div', { class: depth > 0 ? 'event-tree-branch' : '' });
+let eventViewMode = 'tree'; // 'tree' | 'svg'
+
+function makeSvgEl(tag, attrs = {}, text = null) {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+  if (text !== null) n.textContent = text;
+  return n;
+}
+
+function renderFlowchartSvg(commands) {
+  const nodes = [];
+  const edges = [];
+  const layout = (cmds, x, y, parentIdx) => {
+    let curY = y;
+    let prev = parentIdx;
     for (const c of cmds || []) {
+      const idx = nodes.length;
       const t = c?._type || c?.pkt || 'cmd';
-      box.appendChild(el('div', { class: 'event-node', text: summarizeEventCommand(c) }));
-      if (t === 'dialogue' && Array.isArray(c.choices)) {
+      const lbl = summarizeEventCommand(c).slice(0, 28);
+      nodes.push({ x, y: curY, label: lbl, kind: t });
+      if (prev >= 0) edges.push([prev, idx]);
+      prev = idx;
+      curY += 52;
+      if (t === 'if') {
+        const yThen = layout(c.then || [], x + 190, curY - 40, idx);
+        const yElse = layout(c.otherwise || [], x + 190, Math.max(curY, yThen + 12), idx);
+        curY = Math.max(curY, yElse);
+      } else if (t === 'dialogue' && Array.isArray(c.choices) && c.choices.length) {
+        let cy = curY - 20;
         for (const ch of c.choices) {
-          box.appendChild(el('div', { class: 'event-node event-choice', text: '* ' + (ch.label || '') }));
-          if (Array.isArray(ch.commands) && ch.commands.length) box.appendChild(renderCmdList(ch.commands, depth + 1));
+          const ci = nodes.length;
+          nodes.push({ x: x + 190, y: cy, label: '* ' + String(ch.label || '').slice(0, 24), kind: 'choice' });
+          edges.push([idx, ci]);
+          cy = Math.max(cy + 46, layout(ch.commands || [], x + 380, cy, ci));
         }
+        curY = Math.max(curY, cy);
+      }
+    }
+    return curY;
+  };
+  layout(commands || [], 12, 16, -1);
+  if (!nodes.length) return el('p', { class: 'muted', text: 'No commands on this page.' });
+  const maxX = Math.max(360, ...nodes.map((n) => n.x + 178));
+  const maxY = Math.max(120, ...nodes.map((n) => n.y + 44));
+  const svg = makeSvgEl('svg', { viewBox: `0 0 ${maxX} ${maxY}`, class: 'event-svg-graph' });
+  for (const [a, b] of edges) {
+    const na = nodes[a], nb = nodes[b];
+    svg.appendChild(makeSvgEl('path', {
+      d: `M ${na.x + 84} ${na.y + 30} L ${na.x + 84} ${nb.y + 15} L ${nb.x} ${nb.y + 15}`,
+      fill: 'none', stroke: '#6b7280', 'stroke-width': 1.5,
+    }));
+  }
+  for (const n of nodes) {
+    const stroke = n.kind === 'if' ? '#f59e0b' : n.kind === 'choice' ? '#38bdf8' : '#7fb069';
+    svg.appendChild(makeSvgEl('rect', { x: n.x, y: n.y, width: 168, height: 30, rx: 5, fill: '#26211d', stroke, 'stroke-width': 1.2 }));
+    svg.appendChild(makeSvgEl('text', { x: n.x + 8, y: n.y + 19, fill: '#ece4da', 'font-size': 11, 'font-family': 'system-ui, sans-serif' }, n.label));
+  }
+  return el('div', { class: 'event-svg-wrap' }, svg);
+}
+
+function renderWeaponSetGraph(doc) {
+  const entries = Array.isArray(doc?.entries) ? doc.entries : [];
+  const edges = Array.isArray(doc?.edges) ? doc.edges : [];
+  if (!entries.length && !edges.length) return el('div');
+  const nodes = entries.map((e, i) => ({ x: 16 + (i % 4) * 165, y: 20 + Math.floor(i / 4) * 58, label: `${e.input || '?'} -> Skill #${e.skillId || 0}`, skillId: e.skillId }));
+  const bySkill = new Map(nodes.map((n, i) => [n.skillId, i]));
+  const maxX = Math.max(420, ...nodes.map((n) => n.x + 155));
+  const maxY = Math.max(96, ...nodes.map((n) => n.y + 44));
+  const svg = makeSvgEl('svg', { viewBox: `0 0 ${maxX} ${maxY}`, class: 'event-svg-graph' });
+  for (const ed of edges) {
+    const a = bySkill.get(ed.fromSkillId), b = bySkill.get(ed.toSkillId);
+    if (a === undefined || b === undefined) continue;
+    const na = nodes[a], nb = nodes[b];
+    svg.appendChild(makeSvgEl('line', { x1: na.x + 70, y1: na.y + 30, x2: nb.x + 70, y2: nb.y, stroke: '#e0a458', 'stroke-width': 1.5 }));
+  }
+  for (const n of nodes) {
+    svg.appendChild(makeSvgEl('rect', { x: n.x, y: n.y, width: 145, height: 30, rx: 5, fill: '#26211d', stroke: '#e0a458', 'stroke-width': 1.2 }));
+    svg.appendChild(makeSvgEl('text', { x: n.x + 8, y: n.y + 19, fill: '#ece4da', 'font-size': 11 }, n.label));
+  }
+  return el('details', { class: 'studio-details workbench-mb', open: true },
+    el('summary', { text: 'Weapon Set Combo Graph (' + entries.length + ' entry/entries, ' + edges.length + ' edge(s))' }),
+    el('div', { class: 'event-svg-wrap' }, svg)
+  );
+}
+
+function renderEventTreePreview(doc, onUpdate) {
+  const pages = Array.isArray(doc?.pages) ? doc.pages : [{ commands: doc?.commands || [] }];
+  const cloneDoc = () => JSON.parse(JSON.stringify(doc));
+  const mutateAndSave = (fn) => {
+    if (typeof onUpdate !== 'function') return;
+    const next = cloneDoc();
+    fn(next);
+    onUpdate(next);
+  };
+
+  const defaultCmd = (t) => {
+    if (t === 'dialogue') return { _type: 'dialogue', speakerName: 'NPC', text: 'Hello!', choices: [] };
+    if (t === 'message') return { _type: 'message', text: 'Notice.' };
+    if (t === 'give_item') return { _type: 'give_item', itemId: 1, amount: 1 };
+    if (t === 'if') return { _type: 'if', condition: { type: 'SWITCH', key: 'flag_1', value: 1, scope: 'PLAYER' }, then: [], otherwise: [] };
+    return { _type: t };
+  };
+
+  const renderCmdList = (cmds, path, depth) => {
+    const box = el('div', { class: depth > 0 ? 'event-tree-branch' : '' });
+    const getList = (root) => {
+      let cur = Array.isArray(root.pages) ? root.pages[path[0]].commands : root.commands;
+      for (let k = 1; k < path.length; k++) {
+        const seg = path[k];
+        if (seg.key === 'choices') cur = cur[seg.idx].choices[seg.ci].commands;
+        else cur = cur[seg.idx][seg.key];
+      }
+      return cur;
+    };
+
+    (cmds || []).forEach((c, idx) => {
+      const t = c?._type || c?.pkt || 'cmd';
+      const ctrl = typeof onUpdate === 'function' ? el('span', { class: 'event-node-actions' },
+        el('button', { class: 'small', type: 'button', text: '^', disabled: idx === 0, onclick: () => mutateAndSave((d) => { const arr = getList(d); [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]]; }) }),
+        el('button', { class: 'small', type: 'button', text: 'v', disabled: idx >= cmds.length - 1, onclick: () => mutateAndSave((d) => { const arr = getList(d); [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]]; }) }),
+        el('button', { class: 'small danger', type: 'button', text: 'X', onclick: () => mutateAndSave((d) => { getList(d).splice(idx, 1); }) })
+      ) : null;
+      box.appendChild(el('div', { class: 'event-node event-node-row' },
+        el('span', { text: (idx + 1) + '. ' + summarizeEventCommand(c) }),
+        ctrl || ''
+      ));
+      if (t === 'dialogue' && Array.isArray(c.choices)) {
+        c.choices.forEach((ch, ci) => {
+          box.appendChild(el('div', { class: 'event-node event-choice', text: '* ' + (ch.label || '') }));
+          box.appendChild(renderCmdList(ch.commands || [], [...path, { idx, key: 'choices', ci }], depth + 1));
+        });
       }
       if (t === 'if') {
-        if (Array.isArray(c.then) && c.then.length) box.appendChild(renderCmdList(c.then, depth + 1));
-        if (Array.isArray(c.otherwise) && c.otherwise.length) {
-          box.appendChild(el('div', { class: 'event-node muted', text: 'ELSE' }));
-          box.appendChild(renderCmdList(c.otherwise, depth + 1));
-        }
+        box.appendChild(el('div', { class: 'event-node muted', text: 'THEN:' }));
+        box.appendChild(renderCmdList(c.then || [], [...path, { idx, key: 'then' }], depth + 1));
+        box.appendChild(el('div', { class: 'event-node muted', text: 'ELSE:' }));
+        box.appendChild(renderCmdList(c.otherwise || [], [...path, { idx, key: 'otherwise' }], depth + 1));
       }
-      if (t === 'loop' && Array.isArray(c.commands) && c.commands.length) {
-        box.appendChild(renderCmdList(c.commands, depth + 1));
+      if (t === 'loop') {
+        box.appendChild(renderCmdList(c.commands || [], [...path, { idx, key: 'commands' }], depth + 1));
       }
+    });
+
+    if (typeof onUpdate === 'function') {
+      box.appendChild(el('div', { class: 'actions workbench-mb' },
+        [['+Dlg', 'dialogue'], ['+Msg', 'message'], ['+Item', 'give_item'], ['+If', 'if']].map(([lbl, kind]) =>
+          el('button', { class: 'small', type: 'button', text: lbl, onclick: () => mutateAndSave((d) => { const arr = getList(d); if (Array.isArray(arr)) arr.push(defaultCmd(kind)); }) })
+        )
+      ));
     }
     return box;
   };
+
+  const toggleBtn = el('div', { class: 'actions workbench-mb' },
+    el('button', { class: 'small' + (eventViewMode === 'tree' ? ' primary' : ''), type: 'button', text: 'Interactive Tree', onclick: () => { eventViewMode = 'tree'; if (onUpdate) onUpdate(doc); } }),
+    el('button', { class: 'small' + (eventViewMode === 'svg' ? ' primary' : ''), type: 'button', text: 'Flowchart (SVG)', onclick: () => { eventViewMode = 'svg'; if (onUpdate) onUpdate(doc); } })
+  );
   const det = el('details', { class: 'studio-details workbench-mb', open: true },
-    el('summary', { text: 'Visual Event Tree (' + pages.length + ' page(s))' })
+    el('summary', { text: 'Visual Event Tree (' + pages.length + ' page(s))' }),
+    toggleBtn
   );
   pages.forEach((p, idx) => {
     det.appendChild(el('div', { class: 'muted', text: 'Page ' + idx + ' (' + (p.trigger || 'MANUAL') + ')' }));
-    det.appendChild(renderCmdList(p.commands || [], 0));
+    if (eventViewMode === 'svg') det.appendChild(renderFlowchartSvg(p.commands || []));
+    else det.appendChild(renderCmdList(p.commands || [], [idx], 0));
   });
   return det;
 }

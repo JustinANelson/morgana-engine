@@ -565,3 +565,50 @@ void testShallowWater() {
     assert(session.redo());
     assert(session.draft().cellAt(2, 1)->isShallowWater);
 }
+
+void testPhase3EditorTools() {
+    world::MapDefinition m;
+    m.id = 5;
+    m.width = 6;
+    m.height = 6;
+    m.cells.resize(36);
+    m.extraFields = {{"npcSpawns", nlohmann::json::array({{{"npcId", 1}, {"x", 5}, {"y", 5}}})}};
+
+    editor::MapEditSession ed;
+    ed.load(m);
+    ed.tool = editor::MapEditorTool::BLOCK_ATTR;
+    assert(ed.apply(2, 2));
+    ed.tool = editor::MapEditorTool::ATTRIBUTE;
+    ed.attrKind = "heal_trap";
+    ed.attrVitalType = "hp";
+    ed.attrAmount = -15;
+    ed.stackAttribute = true;
+    assert(ed.apply(2, 2));
+    assert(ed.draft().cellAt(2, 2)->attributes.size() == 2);
+
+    // Non-stacking replaces existing attributes on the tile
+    ed.attrKind = "npc_avoid";
+    ed.stackAttribute = false;
+    assert(ed.apply(2, 2));
+    assert(ed.draft().cellAt(2, 2)->attributes.size() == 1);
+    assert(ed.draft().cellAt(2, 2)->attributes[0]["_type"] == "npc_avoid");
+
+    // Resize preserves top-left cells and drops out-of-bounds spawns
+    assert(ed.resize(4, 4));
+    assert(ed.draft().width == 4 && ed.draft().height == 4);
+    assert(ed.draft().cellAt(2, 2)->attributes[0]["_type"] == "npc_avoid");
+    assert(ed.draft().extraFields["npcSpawns"].empty());
+    assert(ed.undo());
+    assert(ed.draft().width == 6 && ed.draft().extraFields["npcSpawns"].size() == 1);
+
+    // Catalog-aware EventEditSession::validate()
+    world::ContentCatalog cat;
+    cat.items[1] = world::ItemSummary{1, "Potion", "CONSUMABLE", 1, 10};
+    editor::EventEditSession ev;
+    ev.createNewEvent(1, 1, 0, 0);
+    ev.addCommand({}, {{"pkt", "give_item"}, {"itemId", 999}, {"amount", 1}});
+    const auto issues = ev.validate(&cat);
+    bool foundUnknown = false;
+    for (const auto& s : issues) if (s.find("unknown itemId 999") != std::string::npos) foundUnknown = true;
+    assert(foundUnknown);
+}

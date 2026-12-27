@@ -201,7 +201,7 @@ EditorActions MapEditorUi::renderPanels(
     if (ImGui::Begin(tbTitle.c_str())) {
         ImGui::Text("Tool:");
         struct ToolDef { MapEditorTool t; const char* lbl; const char* tip; };
-        constexpr ToolDef kTools[12] = {
+        constexpr ToolDef kTools[13] = {
             {MapEditorTool::BRUSH, "Brush", "Brush (B)"},
             {MapEditorTool::ERASER, "Eraser", "Eraser (E)"},
             {MapEditorTool::FLOOD_FILL, "Fill", "Flood Fill (G)"},
@@ -213,9 +213,10 @@ EditorActions MapEditorUi::renderPanels(
             {MapEditorTool::WARP, "Warp", "Warp (W)"},
             {MapEditorTool::NPC_SPAWN, "NPC", "NPC Spawn (N)"},
             {MapEditorTool::TALL_GRASS, "Grass", "Tall Grass (Right-click removes)"},
-            {MapEditorTool::SHALLOW_WATER, "Water", "Shallow Water (Right-click removes)"}
+            {MapEditorTool::SHALLOW_WATER, "Water", "Shallow Water (Right-click removes)"},
+            {MapEditorTool::ATTRIBUTE, "Attr", "Tile Attribute Brush (A)"}
         };
-        for (int i = 0; i < 12; ++i) {
+        for (int i = 0; i < 13; ++i) {
             if (i % 4 != 0) ImGui::SameLine();
             const bool active = (session.tool == kTools[i].t);
             if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.68f, 0.52f, 0.22f, 1.0f));
@@ -361,10 +362,46 @@ EditorActions MapEditorUi::renderPanels(
         if (ImGui::Button("Block Border")) {
             if (session.fillBorderBlocked()) actions.draftModified = true;
         }
+        if (session.tool == MapEditorTool::ATTRIBUTE) {
+            ImGui::Separator();
+            ImGui::Text("Attribute Brush (Right-click removes):");
+            static constexpr const char* kAttrKinds[10] = {
+                "one_way_block", "item_spawn", "npc_avoid", "key_door",
+                "resource_node", "shop", "bank", "heal_trap", "slide", "sound_emitter"
+            };
+            int akIdx = 0;
+            for (int i = 0; i < 10; ++i) {
+                if (session.attrKind == kAttrKinds[i]) { akIdx = i; break; }
+            }
+            if (ImGui::Combo("Kind", &akIdx, kAttrKinds, 10)) {
+                session.attrKind = kAttrKinds[akIdx];
+            }
+            ImGui::Checkbox("Stack Attribute", &session.stackAttribute);
+            if (session.attrKind == "one_way_block" || session.attrKind == "slide") {
+                static constexpr const char* kDirs[4] = {"UP", "DOWN", "LEFT", "RIGHT"};
+                int dIdx = 1;
+                for (int i = 0; i < 4; ++i) if (session.attrDirection == kDirs[i]) { dIdx = i; break; }
+                if (ImGui::Combo("Direction", &dIdx, kDirs, 4)) session.attrDirection = kDirs[dIdx];
+            } else if (session.attrKind == "item_spawn" || session.attrKind == "key_door" ||
+                       session.attrKind == "resource_node" || session.attrKind == "shop") {
+                ImGui::InputInt("Target ID", &session.attrTargetId);
+                if (session.attrKind == "item_spawn") ImGui::InputInt("Amount", &session.attrAmount);
+            } else if (session.attrKind == "heal_trap") {
+                char vtBuf[32]{};
+                std::snprintf(vtBuf, sizeof(vtBuf), "%s", session.attrVitalType.c_str());
+                if (ImGui::InputText("Vital", vtBuf, sizeof(vtBuf))) session.attrVitalType = vtBuf;
+                ImGui::InputInt("Amount (+/-)", &session.attrAmount);
+            } else if (session.attrKind == "sound_emitter") {
+                char sBuf[64]{};
+                std::snprintf(sBuf, sizeof(sBuf), "%s", session.attrSoundId.c_str());
+                if (ImGui::InputText("Sound ID", sBuf, sizeof(sBuf))) session.attrSoundId = sBuf;
+            }
+        }
+
         if (session.clipboard.has_value()) {
             ImGui::SameLine();
-            if (ImGui::Button("Paste Stamp")) {
-                if (session.pasteAt(0, 0)) actions.draftModified = true;
+            if (ImGui::Button("Paste Stamp (Ctrl+V)")) {
+                actions.pasteAtHover = true;
             }
         }
 
@@ -460,70 +497,10 @@ EditorActions MapEditorUi::renderPanels(
     }
     ImGui::End();
 
-    // 3. Map Properties & Point Lights
-    ImGui::SetNextWindowPos(ImVec2(std::max(320.0f, dispW - 312.0f), 48.0f), layoutCond);
-    ImGui::SetNextWindowSize(ImVec2(300.0f, std::clamp(dispH * 0.52f, 320.0f, 460.0f)), layoutCond);
-    if (ImGui::Begin("Map Properties & Lights")) {
-        ImGui::Text("Map #%d (%dx%d)", map.id, map.width, map.height);
-        char nameBuf[96]{};
-        std::snprintf(nameBuf, sizeof(nameBuf), "%s", map.name.c_str());
-        if (ImGui::InputText("Name", nameBuf, sizeof(nameBuf))) {
-            map.name = nameBuf;
-            actions.draftModified = true;
-        }
-        char bgmBuf[64]{};
-        std::snprintf(bgmBuf, sizeof(bgmBuf), "%s", map.bgmTrackId.c_str());
-        if (ImGui::InputText("BGM Track", bgmBuf, sizeof(bgmBuf))) {
-            map.bgmTrackId = bgmBuf;
-            actions.draftModified = true;
-        }
-        char ambientBuf[64]{};
-        std::snprintf(ambientBuf, sizeof(ambientBuf), "%s", map.ambientTrackId.c_str());
-        if (ImGui::InputText("Ambient Track", ambientBuf, sizeof(ambientBuf))) {
-            map.ambientTrackId = ambientBuf;
-            actions.draftModified = true;
-        }
-
-        constexpr const char* kWeathers[4] = {"NONE", "RAIN", "STORM", "SNOW"};
-        int wIdx = 0;
-        for (int i = 0; i < 4; ++i) {
-            if (map.weather == kWeathers[i]) { wIdx = i; break; }
-        }
-        if (ImGui::Combo("Weather", &wIdx, kWeathers, 4)) {
-            map.weather = kWeathers[wIdx];
-            actions.draftModified = true;
-        }
-        if (ImGui::SliderFloat("Weather Int.", &map.weatherIntensity, 0.0f, 1.0f, "%.2f")) {
-            actions.draftModified = true;
-        }
-        char ambBuf[16]{};
-        std::snprintf(ambBuf, sizeof(ambBuf), "%s", map.ambientLightHex.c_str());
-        if (ImGui::InputText("Ambient Hex", ambBuf, sizeof(ambBuf))) {
-            map.ambientLightHex = ambBuf;
-            actions.draftModified = true;
-        }
-
-        if (ImGui::CollapsingHeader(("Point Lights (" + std::to_string(map.lights.size()) + ")").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-            int removeIdx = -1;
-            for (int li = 0; li < static_cast<int>(map.lights.size()); ++li) {
-                ImGui::PushID(li);
-                auto& ml = map.lights[static_cast<std::size_t>(li)];
-                ImGui::Text("Light %d (%.0f, %.0f)", li + 1, ml.tileX, ml.tileY);
-                ImGui::SameLine();
-                if (ImGui::SmallButton("Delete")) removeIdx = li;
-                if (ImGui::SliderFloat("Rad", &ml.radiusTiles, 0.5f, 12.0f, "%.1f")) actions.draftModified = true;
-                if (ImGui::SliderFloat("Int", &ml.intensity, 0.0f, 1.5f, "%.2f")) actions.draftModified = true;
-                if (ImGui::Checkbox("Flicker", &ml.flicker)) actions.draftModified = true;
-                ImGui::Separator();
-                ImGui::PopID();
-            }
-            if (removeIdx >= 0) {
-                map.lights.erase(map.lights.begin() + removeIdx);
-                actions.draftModified = true;
-            }
-        }
-    }
-    ImGui::End();
+    // 3. Map Properties, Resize, Neighbors, Point Lights & Map Switcher
+    const auto propRes = propsUi_.render(session, catalog, dispW, dispH, resetLayoutPending_);
+    if (propRes.draftModified) actions.draftModified = true;
+    if (propRes.switchMapId > 0) actions.switchMapId = propRes.switchMapId;
 
     if (showEventEditor) {
         actions.eventActions = eventUi_.render(&showEventEditor, eventSession, catalog, map.id, online);

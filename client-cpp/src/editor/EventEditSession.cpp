@@ -516,7 +516,7 @@ void collectLabels(const nlohmann::json& cmds, std::vector<std::string>& labels)
     }
 }
 
-void validateCmdBranch(const nlohmann::json& cmds, const std::vector<std::string>& labels, const std::string& scope, std::vector<std::string>& out) {
+void validateCmdBranch(const nlohmann::json& cmds, const std::vector<std::string>& labels, const world::ContentCatalog* catalog, const std::string& scope, std::vector<std::string>& out) {
     if (!cmds.is_array()) return;
     for (std::size_t i = 0; i < cmds.size(); ++i) {
         const auto& c = cmds[i];
@@ -530,38 +530,60 @@ void validateCmdBranch(const nlohmann::json& cmds, const std::vector<std::string
                 for (std::size_t ci = 0; ci < c["choices"].size(); ++ci) {
                     const auto& ch = c["choices"][ci];
                     if (ch.is_object() && ch.contains("commands")) {
-                        validateCmdBranch(ch["commands"], labels, tag + " choice " + std::to_string(ci + 1), out);
+                        validateCmdBranch(ch["commands"], labels, catalog, tag + " choice " + std::to_string(ci + 1), out);
                     }
                 }
             }
         } else if (pkt == "give_item" || pkt == "take_item") {
-            if (c.value("itemId", 0) <= 0) out.push_back(tag + ": itemId must be > 0.");
+            const int id = c.value("itemId", 0);
+            if (id <= 0) out.push_back(tag + ": itemId must be > 0.");
+            else if (catalog && !catalog->items.empty() && !catalog->items.contains(id)) {
+                out.push_back(tag + ": unknown itemId " + std::to_string(id) + ".");
+            }
             if (c.value("amount", 0) <= 0) out.push_back(tag + ": amount must be > 0.");
         } else if (pkt == "start_quest" || pkt == "complete_quest") {
-            if (c.value("questId", 0) <= 0) out.push_back(tag + ": questId must be > 0.");
+            const int id = c.value("questId", 0);
+            if (id <= 0) out.push_back(tag + ": questId must be > 0.");
+            else if (catalog && !catalog->quests.empty() && !catalog->quests.contains(id)) {
+                out.push_back(tag + ": unknown questId " + std::to_string(id) + ".");
+            }
         } else if (pkt == "open_shop") {
-            if (c.value("shopId", 0) <= 0) out.push_back(tag + ": shopId must be > 0.");
+            const int id = c.value("shopId", 0);
+            if (id <= 0) out.push_back(tag + ": shopId must be > 0.");
+            else if (catalog && !catalog->shops.empty() && !catalog->shops.contains(id)) {
+                out.push_back(tag + ": unknown shopId " + std::to_string(id) + ".");
+            }
         } else if (pkt == "warp_player") {
             if (c.value("mapId", 0) <= 0) out.push_back(tag + ": mapId must be > 0.");
         } else if (pkt == "teach_spell") {
-            if (c.value("spellId", 0) <= 0) out.push_back(tag + ": spellId must be > 0.");
+            const int id = c.value("spellId", 0);
+            if (id <= 0) out.push_back(tag + ": spellId must be > 0.");
+            else if (catalog && !catalog->spells.empty() && !catalog->spells.contains(id)) {
+                out.push_back(tag + ": unknown spellId " + std::to_string(id) + ".");
+            }
+        } else if (pkt == "run_common_event") {
+            const int id = c.value("commonEventId", 0);
+            if (id <= 0) out.push_back(tag + ": commonEventId must be > 0.");
+            else if (catalog && !catalog->commonEvents.empty() && !catalog->commonEvents.contains(id)) {
+                out.push_back(tag + ": unknown commonEventId " + std::to_string(id) + ".");
+            }
         } else if (pkt == "jump_to_label") {
             const std::string target = c.value("name", "");
             if (target.empty() || std::find(labels.begin(), labels.end(), target) == labels.end()) {
                 out.push_back(tag + ": jump target label '" + target + "' is not defined.");
             }
         } else if (pkt == "if") {
-            if (c.contains("then")) validateCmdBranch(c["then"], labels, tag + " then", out);
-            if (c.contains("otherwise")) validateCmdBranch(c["otherwise"], labels, tag + " otherwise", out);
+            if (c.contains("then")) validateCmdBranch(c["then"], labels, catalog, tag + " then", out);
+            if (c.contains("otherwise")) validateCmdBranch(c["otherwise"], labels, catalog, tag + " otherwise", out);
         } else if (pkt == "loop" && c.contains("commands")) {
-            validateCmdBranch(c["commands"], labels, tag + " loop", out);
+            validateCmdBranch(c["commands"], labels, catalog, tag + " loop", out);
         }
     }
 }
 
 } // namespace
 
-std::vector<std::string> EventEditSession::validate() const {
+std::vector<std::string> EventEditSession::validate(const world::ContentCatalog* catalog) const {
     std::vector<std::string> issues;
     if (!draft_.has_value()) return issues;
 
@@ -570,7 +592,7 @@ std::vector<std::string> EventEditSession::validate() const {
         if (cmds.empty()) issues.push_back("Common Event has no commands.");
         std::vector<std::string> labels;
         collectLabels(cmds, labels);
-        validateCmdBranch(cmds, labels, "Common", issues);
+        validateCmdBranch(cmds, labels, catalog, "Common", issues);
     } else if (draft_->contains("pages") && (*draft_)["pages"].is_array()) {
         const auto& pages = (*draft_)["pages"];
         for (std::size_t pi = 0; pi < pages.size(); ++pi) {
@@ -580,7 +602,7 @@ std::vector<std::string> EventEditSession::validate() const {
             if (cmds.empty()) issues.push_back(pScope + " has no commands.");
             std::vector<std::string> labels;
             collectLabels(cmds, labels);
-            validateCmdBranch(cmds, labels, pScope, issues);
+            validateCmdBranch(cmds, labels, catalog, pScope, issues);
         }
     }
     return issues;

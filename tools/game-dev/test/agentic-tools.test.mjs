@@ -96,6 +96,11 @@ test('unified morgana-dev MCP exposes both offline and live tools', async () => 
   const names = new Set(list.result.tools.map((t) => t.name));
   assert.ok(names.has('patch_map'));
   assert.ok(names.has('patch_map_file'));
+  assert.ok(names.has('economy_audit'));
+  assert.ok(names.has('balance_sim'));
+  assert.ok(names.has('dialogue_compile'));
+  assert.ok(names.has('lua_types'));
+  assert.ok(names.has('export_game'));
   assert.equal(names.size, list.result.tools.length);
   assert.ok(names.has('apply_bundle'));
   assert.ok(names.has('fuzz_game'));

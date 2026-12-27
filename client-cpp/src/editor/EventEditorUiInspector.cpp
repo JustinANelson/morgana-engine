@@ -282,6 +282,31 @@ void EventEditorUi::renderSelectedCommandInspector(
         editEventCondition("MainCond", edited["condition"], modified);
         static constexpr const char* kMatchModes[2] = {"ALL", "ANY"};
         modified |= enumCombo("Match Mode", edited, "matchMode", kMatchModes, "ALL");
+
+        if (!edited.contains("extraConditions") || !edited["extraConditions"].is_array()) {
+            edited["extraConditions"] = nlohmann::json::array();
+        }
+        auto& extras = edited["extraConditions"];
+        int removeCond = -1;
+        for (int ci = 0; ci < static_cast<int>(extras.size()); ++ci) {
+            ImGui::PushID(ci);
+            ImGui::Separator();
+            ImGui::Text("Extra Condition #%d", ci + 1);
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Remove")) removeCond = ci;
+            if (extras[static_cast<std::size_t>(ci)].is_object()) {
+                editEventCondition("ExtraCond", extras[static_cast<std::size_t>(ci)], modified);
+            }
+            ImGui::PopID();
+        }
+        if (removeCond >= 0) {
+            extras.erase(extras.begin() + removeCond);
+            modified = true;
+        }
+        if (ImGui::SmallButton("+ Add Condition")) {
+            extras.push_back(makeDefaultCommand("if")["condition"]);
+            modified = true;
+        }
     } else if (pkt == "label" || pkt == "jump_to_label") {
         modified |= editJsonString("Label Name", edited, "name", "start");
     } else if (pkt == "wait") {
