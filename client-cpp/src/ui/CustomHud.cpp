@@ -229,7 +229,8 @@ long long readoutMax(const HudReadoutDef& r, const HudSourceState& s) {
     return 0;
 }
 
-std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& state, float screenW, float screenH, bool touch, HudUnitFrameSpot unitFrame) {
+std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& state, float screenW, float screenH, bool touch, HudUnitFrameSpot unitFrame,
+                                      const std::vector<HudKeepClear>& keepClear) {
     std::vector<HudPanelLayout> out;
     float unitFrameY = unitFrame.y; // `unit_frame` panels stack down from the status frame
     for (int pi = 0; pi < static_cast<int>(def.panels.size()); ++pi) {
@@ -309,6 +310,14 @@ std::vector<HudPanelLayout> layoutHud(const HudDef& def, const HudSourceState& s
             layout.x = unitFrame.x + panel.x;
             layout.y = unitFrameY + panel.y;
             unitFrameY = layout.y + layout.h + 2.0f;
+        }
+        if (a == "right") {
+            constexpr float kGap = 6.0f;
+            float edge = layout.x + layout.w; // the right edge that is clear of everything in the way
+            for (const auto& k : keepClear) {
+                if (k.y < layout.y + layout.h && k.y + k.h > layout.y && k.x < layout.x + layout.w) edge = std::min(edge, k.x - kGap);
+            }
+            layout.x = edge - layout.w;
         }
         layout.x = std::clamp(layout.x, 0.0f, std::max(0.0f, screenW - layout.w));
         layout.y = std::clamp(layout.y, 0.0f, std::max(0.0f, screenH - layout.h));

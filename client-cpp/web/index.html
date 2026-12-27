@@ -1527,6 +1527,47 @@
       border: 2px solid #94a3b8;
       color: #f8fafc;
     }
+    /* Behind the open Menu: a tap anywhere else closes it. */
+    #menu-backdrop { position: absolute; inset: 0; z-index: 6; display: none; }
+    /* A phone held sideways leaves little room beside the browser's bars: one tap to full screen, left of the minimap. */
+    #fs-quick {
+      position: absolute;
+      top: max(8px, env(safe-area-inset-top, 0px));
+      right: calc(max(10px, env(safe-area-inset-right, 0px)) + 88px);
+      z-index: 6;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(12, 18, 30, 0.86);
+      color: #e6f6ff;
+    }
+    #fs-quick svg { width: 22px; height: 22px; pointer-events: none; }
+    @media (orientation: landscape) and (max-height: 500px) {
+      body.fs-ready.touch-hud:not(.fs-on) #fs-quick { display: flex; }
+    }
+    /* Sideways beside the browser's bars: the Menu takes the whole height, so Settings shows without scrolling. */
+    @media (orientation: landscape) and (max-height: 360px) {
+      #menu-drawer:not(.desktop-mode) { top: max(8px, env(safe-area-inset-top, 0px)); max-height: calc(var(--app-h, 100dvh) - 16px); }
+      #menu-drawer button { min-height: 38px; }
+    }
+    body.skin-cozy #fs-quick, body.skin-cozy #menu-drawer {
+      background: linear-gradient(180deg, #fffaf0, #f4e6cf);
+      border: 2px solid #d3a878;
+      border-radius: 12px;
+      box-shadow: 0 3px 0 rgba(120, 82, 52, 0.45), 0 5px 10px rgba(60, 40, 24, 0.28);
+      color: #54361f;
+    }
+    body.skin-cozy #menu-drawer { padding: 8px; font-family: inherit; }
+    body.skin-cozy #menu-drawer .menu-head { color: #9a6a3c; font-weight: 700; letter-spacing: 0.04em; font-size: 0.74rem; }
+    body.skin-cozy #menu-drawer button { color: #54361f; font-weight: 600; font-size: 0.88rem; border-radius: 8px; background: rgba(211, 168, 120, 0.16); }
+    body.skin-cozy #menu-drawer button::before { content: none; }
+    body.skin-cozy #menu-drawer button:hover, body.skin-cozy #menu-drawer button:active { background: rgba(211, 168, 120, 0.42); border-color: #d3a878; }
+    body.skin-cozy #menu-drawer #logout-btn { background: #c9564a; border-color: #a8433a; color: #fff6ea; }
     /* Cozy: the context button is a cream card, like the icon cards the game draws (its HUD buttons). */
     body.skin-cozy #btn-use:not(.ctx-tgt) {
       background: linear-gradient(180deg, #fffaf0, #f4e6cf);
@@ -1602,6 +1643,8 @@
       <button id="menu-btn" type="button" aria-label="Toggle game menu">Menu</button>
     </div>
 
+    <button id="fs-quick" type="button" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    <div id="menu-backdrop"></div>
     <div id="menu-drawer">
       <div class="menu-head" id="menu-head-char">Character</div>
       <button id="btn-bag" type="button" aria-label="Toggle inventory">Items</button>
@@ -1621,6 +1664,7 @@
       <button id="btn-zoom" type="button" aria-label="Cycle camera zoom">Zoom</button>
       <button id="mute-btn" type="button" aria-label="Toggle audio mute">Mute</button>
       <button id="fs-btn" type="button" aria-label="Toggle fullscreen">Fullscreen</button>
+      <button id="fs-land-btn" type="button" aria-label="Fullscreen, turned sideways" style="display:none">Landscape</button>
       <button id="touch-toggle" type="button" aria-label="Toggle touch controls">Touch</button>
       <button id="unstuck-btn" type="button" aria-label="Teleport to a safe open space in town">Unstuck</button>
       <button id="logout-btn" type="button" aria-label="Log out">Log Out</button>
@@ -2031,10 +2075,8 @@
       topBar.style.display = showTop ? 'flex' : 'none';
       topBar.classList.toggle('desktop-mode', !touchVisible);
       menuDrawer.classList.toggle('desktop-mode', !touchVisible);
-      if (!showTop) {
-        menuOpen = false;
-        menuDrawer.style.display = 'none';
-      }
+      if (!showTop) setMenuOpen(false);
+      document.body.classList.toggle('touch-hud', showTouch);
       touchControls.style.display = showTouch ? 'block' : 'none';
       wasmMod?._morgana_set_touch_visible?.((showTop && touchVisible) ? 1 : 0);
     }
@@ -2217,6 +2259,7 @@
         for (const [id, el] of Object.entries(menuEntries)) {
           document.getElementById(el)?.classList.toggle('game-hidden', hidden.includes(id));
         }
+        for (const el of ['fs-quick', 'fs-land-btn']) document.getElementById(el)?.classList.toggle('game-hidden', hidden.includes('fullscreen'));
         const desk = gameUi.desktop;
         const desktopBadge = document.getElementById('desktop-mail-badge');
         const unread = data.unreadMail || 0;
@@ -2310,14 +2353,20 @@
       requestAnimationFrame(pollLauncherGamepad);
     }
 
-    menuBtn.addEventListener('click', () => {
-      menuOpen = !menuOpen;
-      menuDrawer.style.display = menuOpen ? 'grid' : 'none';
-    });
-    function closeDrawer() {
-      menuOpen = false;
-      menuDrawer.style.display = 'none';
+    const menuBackdrop = document.getElementById('menu-backdrop');
+    let menuOpenedAt = 0;
+    function setMenuOpen(open) {
+      if (open && !menuOpen) menuOpenedAt = performance.now();
+      menuOpen = open;
+      menuDrawer.style.display = open ? 'grid' : 'none';
+      menuBackdrop.style.display = open ? 'block' : 'none';
     }
+    menuBtn.addEventListener('click', () => setMenuOpen(!menuOpen));
+    // The tap that opened it (a button the game drew on the canvas) may still send its click: that one is not "elsewhere".
+    menuBackdrop.addEventListener('click', () => { if (performance.now() - menuOpenedAt > 400) closeDrawer(); });
+    function closeDrawer() { setMenuOpen(false); }
+    // The game's own Menu button (`open:menu` in its HUD).
+    window.__morganaToggleMenu = () => { if (started && inWorld) setMenuOpen(!menuOpen); };
     window.__morganaCloseMenuDrawer = () => closeDrawer();
     touchToggle.addEventListener('click', () => {
       touchVisible = !touchVisible;
@@ -2839,9 +2888,24 @@
     const canRequestFs = !!(appEl.requestFullscreen || appEl.webkitRequestFullscreen);
     const fsEnabled = document.fullscreenEnabled !== false && document.webkitFullscreenEnabled !== false;
     const fsSupported = canRequestFs && fsEnabled;
+    // Turning the game sideways by itself: phones whose browser lets a full-screen page choose (Android; not iPhone).
+    const fsLandBtn = document.getElementById('fs-land-btn');
+    const canTurn = fsSupported && isTouchDevice && typeof screen.orientation?.lock === 'function';
+    const viewportMeta = document.querySelector('meta[name="viewport"]');
     function syncFsLabel() {
       const active = !!(document.fullscreenElement || document.webkitFullscreenElement);
       fsBtn.textContent = active ? 'Exit Fullscreen' : 'Fullscreen';
+      fsLandBtn.style.display = canTurn && !active ? '' : 'none';
+      document.body.classList.toggle('fs-ready', fsSupported);
+      document.body.classList.toggle('fs-on', active);
+      // Full screen reaches under a camera cut-out; let the browser keep the game beside it.
+      viewportMeta.content = viewportMeta.content.replace(/viewport-fit=\w+/, `viewport-fit=${active ? 'auto' : 'cover'}`);
+    }
+    async function enterFullscreen(sideways) {
+      try {
+        await (appEl.requestFullscreen?.() || appEl.webkitRequestFullscreen?.());
+        if (sideways) await screen.orientation.lock('landscape');
+      } catch (e) { console.info('[morgana] fullscreen', e?.message || e); }
     }
     if (!fsSupported) {
       fsBtn.style.display = 'none';
@@ -2849,11 +2913,12 @@
       syncFsLabel();
       fsBtn.addEventListener('click', () => {
         const active = !!(document.fullscreenElement || document.webkitFullscreenElement);
-        const p = active
-          ? (document.exitFullscreen?.() || document.webkitExitFullscreen?.())
-          : (appEl.requestFullscreen?.() || appEl.webkitRequestFullscreen?.());
-        Promise.resolve(p).catch(() => {});
+        if (active) Promise.resolve(document.exitFullscreen?.() || document.webkitExitFullscreen?.()).catch(() => {});
+        else enterFullscreen(false);
+        closeDrawer();
       });
+      fsLandBtn.addEventListener('click', () => { enterFullscreen(true); closeDrawer(); });
+      document.getElementById('fs-quick').addEventListener('click', () => enterFullscreen(canTurn));
     }
     const onFsChange = () => {
       syncFsLabel();

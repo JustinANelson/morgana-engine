@@ -107,3 +107,4 @@ void testBulletPatterns();
 void testWallRoofsJoinOverFaces();
 void testStandeeTurns();
 void testChatLiftedOverPanels();
+void testRightPanelsKeepClear();

@@ -1,7 +1,6 @@
 #include "core_tests_decls.hpp"
 
 #include "core/CameraYawFollow.hpp"
-#include "ui/CustomHud.hpp"
 
 using namespace morgana;
 
@@ -32,15 +31,4 @@ void testStandeeTurns() {
     assert(std::abs(core::snappedYaw(open + 0.5f, open, step) - (open + step)) < 0.0001f);
     assert(std::abs(core::snappedYaw(-3.0f * kQuarter - 0.1f, open, step) + 3.0f * kQuarter) < 0.0001f);
     assert(core::snappedYaw(1.234f, open, 0.0f) == 1.234f);
-}
-
-// The touch chat log rises over the game's own buttons at the bottom edge, and over nothing else.
-void testChatLiftedOverPanels() {
-    std::vector<ui::HudPanelLayout> panels(3);
-    panels[0].x = 130.0f; panels[0].y = 530.0f; panels[0].w = 54.0f; panels[0].h = 56.0f;
-    panels[1].x = 0.0f; panels[1].y = 100.0f; panels[1].w = 360.0f; panels[1].h = 420.0f; // starts in the upper half
-    panels[2].x = 330.0f; panels[2].y = 530.0f; panels[2].w = 30.0f; panels[2].h = 56.0f; // beside the log
-    assert(ui::liftedOverPanels(panels, 80.0f, 500.0f, 200.0f, 90.0f, 598.0f) == 434.0f);
-    assert(ui::liftedOverPanels(panels, 200.0f, 500.0f, 100.0f, 90.0f, 598.0f) == 500.0f);
-    assert(ui::liftedOverPanels({}, 80.0f, 500.0f, 200.0f, 90.0f, 598.0f) == 500.0f);
 }

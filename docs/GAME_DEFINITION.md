@@ -240,7 +240,7 @@ the client also puts its touch combat buttons (attack, target, skills) and deskt
 **Actions**: `command:/...` (a slash command, normally one a script registered with `register.command`);
 `do:` `attack`, `interact`, `pickup`, `jump`, `run`, `potion`, `target`, `stance`, `more`; `open:` `menu`, `character`,
 `inventory`, `spells`, `quests`, `crafting`, `party`, `guild`, `friends`, `mail`, `market`, `mastery`, `bestiary`, `pets`,
-`minimap`, `world_map`, `settings`, `controls`, `chat` (while a button with `open:chat` is on screen, the touch layout's own Chat button is not drawn); `spell:<id>`; `item:<id>`; `hotbar:1` to `hotbar:10`; `input:`
+`minimap`, `world_map`, `settings`, `controls`, `menu` (the phone's Menu drawer; the Settings window in the native desktop client), `chat` (while a button with `open:chat` is on screen, the touch layout's own Chat button is not drawn); `spell:<id>`; `item:<id>`; `hotbar:1` to `hotbar:10`; `input:`
 `LMB`, `RMB`, `SPACE`, `Q`, `TAB`, `F` (action combat).
 
 **Keys**: `A`-`Z`, `0`-`9`, `F2`-`F12`, `SPACE`, `TAB`, `ENTER`, `BACKSPACE`, `INSERT`, `DELETE`, `HOME`, `END`, `PAGE_UP`,

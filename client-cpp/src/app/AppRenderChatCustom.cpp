@@ -135,7 +135,7 @@ void AppContext::tickRenderChatCustom(TickFrame& tf) {
                     touchControlsVisible ? hudLeft : 10.0f,
                     (touchControlsVisible ? hudTop : 10.0f) + unitFrameH + (touchControlsVisible ? 3.0f : 4.0f)
                 };
-                customHudLayout = ui::layoutHud(game.hud, hudState, static_cast<float>(sw), static_cast<float>(sh), touchControlsVisible, frameSpot);
+                customHudLayout = ui::layoutHud(game.hud, hudState, static_cast<float>(sw), static_cast<float>(sh), touchControlsVisible, frameSpot, hudKeepClear(sw, sh));
                 hudUnitFrameExtra = ui::unitFramePanelsHeight(game.hud, customHudLayout, frameSpot);
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
                 for (const auto& pl : customHudLayout) {

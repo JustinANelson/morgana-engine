@@ -161,13 +161,20 @@ struct HudUnitFrameSpot {
     float y = 80.0f;
 };
 
+/** A part of the screen that the client's own touch pieces use. */
+struct HudKeepClear {
+    float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+};
+
 std::vector<HudPanelLayout> layoutHud(
     const HudDef& def,
     const HudSourceState& state,
     float screenW,
     float screenH,
     bool touch,
-    HudUnitFrameSpot unitFrame = {}
+    HudUnitFrameSpot unitFrame = {},
+    /** Panels anchored `right` move left past any of these they would cover (a phone held sideways is short). */
+    const std::vector<HudKeepClear>& keepClear = {}
 );
 
 /** The height `unit_frame` panels take in [layout] below [spot] (0 when there are none), with a gap after them. */

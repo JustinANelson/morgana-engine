@@ -297,6 +297,22 @@ SDL_FRect AppContext::minimapBoxRect(int sw, int sh) const {
     return SDL_FRect{static_cast<float>(sw) - (mmSize + 8.0f) - padR, topY, mmSize + 8.0f, mmSize + 8.0f};
 }
 
+std::vector<ui::HudKeepClear> AppContext::hudKeepClear(int sw, int sh) const {
+    std::vector<ui::HudKeepClear> out;
+    if (!touchControlsVisible) return out;
+    if (minimapShown()) {
+        const SDL_FRect mm = minimapBoxRect(sw, sh);
+        out.push_back({mm.x, mm.y, mm.w, mm.h});
+    }
+    if (!fightingAllowed() && !game.hud.hides("touch_buttons")) {
+        // Kept free while the button is hidden too, so nothing jumps when somebody comes near.
+        constexpr float kCorner = 104.0f;
+        const float right = static_cast<float>(sw) - std::max(0.0f, lastSafeRight - 10.0f), bottom = static_cast<float>(sh) - std::max(0.0f, lastSafeBottom - 14.0f);
+        out.push_back({right - kCorner, bottom - kCorner, kCorner, kCorner});
+    }
+    return out;
+}
+
 SDL_Texture* AppContext::ensureMinimapFor(const world::MapDefinition& m) {
     if (m.width <= 0 || m.height <= 0 || !assets) return nullptr;
     if (auto it = minimapTextures.find(m.id); it != minimapTextures.end() && it->second != nullptr) {

@@ -409,6 +409,7 @@ void AppContext::runHudAction(const std::string& action, std::uint64_t nowMs) {
         if (arg == "inventory") toggleInventory();
         else if (arg == "character") toggleCharacter();
         else if (arg == "quests") toggleQuests();
+        else if (arg == "menu") toggleGameMenu();
         else if (arg == "settings" || arg == "controls") toggleSettings();
         else if (arg == "world_map" || arg == "minimap") toggleWorldMap();
         else if (arg == "crafting") toggleCrafting();
@@ -423,6 +424,17 @@ void AppContext::runHudAction(const std::string& action, std::uint64_t nowMs) {
         }
         else std::cerr << "[hud] action not supported yet: " << action << "\n";
     }
+}
+
+// The Menu a game opens from its own button (`open:menu`): the page's drawer in a browser, the touch drawer in the native
+// client, and the Settings window (which has the rest) where there is no drawer.
+void AppContext::toggleGameMenu() {
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ window.__morganaToggleMenu?.(); });
+#else
+    if (touchControlsVisible) touchState.menuOpen = !touchState.menuOpen;
+    else toggleSettings();
+#endif
 }
 
 bool AppContext::hudShowsAction(const std::string& action) const {

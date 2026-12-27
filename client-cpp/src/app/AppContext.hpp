@@ -503,6 +503,7 @@ struct AppContext : morgana::app::TwinStickHudState {
     static bool isCoreButtonHeld(SDL_Gamepad* pad, core::GamepadButton btn, float triggerThreshold);
     core::GlyphFamily effectiveGlyphFamily() const;
     void toggleSettings();
+    void toggleGameMenu();
     void toggleAppearance();
     void toggleWorldMap();
     void toggleSocial();
@@ -585,6 +586,8 @@ struct AppContext : morgana::app::TwinStickHudState {
     ui::HudSourceState customHudState() const;
     /** Whether a button of the game's own HUD that does [action] is on screen (its built-in twin then steps aside). */
     bool hudShowsAction(const std::string& action) const;
+    /** Where the touch layout's own pieces sit on the right: the minimap, and the Talk button's corner on peaceful maps. */
+    std::vector<ui::HudKeepClear> hudKeepClear(int sw, int sh) const;
     float sceneDaylight(std::uint64_t nowMs) const;
     void runHudAction(const std::string& action, std::uint64_t nowMs);
     bool handleChatTap(float mx, float my);
