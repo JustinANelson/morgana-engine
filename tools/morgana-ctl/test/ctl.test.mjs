@@ -6,7 +6,7 @@ import path from 'node:path';
 import { TOOLS, makeApi, resolveConfig, runTool, inputSchema } from '../tools.mjs';
 import { handle } from '../mcp.mjs';
 import { parseArgs } from '../cli.mjs';
-import { runPlaytestScenario } from '../playtest.mjs';
+import { resolveGameDir, runPlaytestScenario } from '../playtest.mjs';
 
 /** A fake admin API that records requests and answers from a table. */
 function fakeApi(state = {}) {
@@ -187,4 +187,20 @@ test('time-travel, world, weather, clock, snapshot, and lua eval tools call docu
     'GET /api/events/trace?eventId=3&limit=10',
   ]);
   assert.equal(api.calls[10][2].dryRun, true);
+});
+
+test('playtest runner finds a game from the current folder, then the engine folder, and refuses a missing one', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-gamedir-'));
+  try {
+    const [repo, engine] = ['repo', 'engine'].map((n) => path.join(dir, n));
+    for (const g of [path.join(repo, 'game'), path.join(engine, 'games', 'blank')]) {
+      fs.mkdirSync(g, { recursive: true });
+      fs.writeFileSync(path.join(g, 'game.json'), '{}');
+    }
+    assert.equal(resolveGameDir('game', engine, repo), path.join(repo, 'game'));
+    assert.equal(resolveGameDir('games/blank', engine, repo), path.join(engine, 'games', 'blank'));
+    assert.throws(() => resolveGameDir('game', engine, engine), /no game\.json for "game"/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

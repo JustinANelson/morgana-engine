@@ -75,6 +75,14 @@ export async function runPlaytestScenario(scenario, api, env = process.env) {
   return { name: scenario?.name || 'playtest', passed: results.length, results };
 }
 
+/** The game folder called `game`: looked for from the current folder first (a game in its own repo), then from the engine's. */
+export function resolveGameDir(game, root, cwd = process.cwd()) {
+  const tried = [...new Set([path.resolve(cwd, game), path.resolve(root, game)])];
+  const found = tried.find((dir) => fs.existsSync(path.join(dir, 'game.json')));
+  if (!found) throw new Error(`no game.json for "${game}"; looked in ${tried.join(' and ')}`);
+  return found;
+}
+
 function freePort() {
   return new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -144,7 +152,7 @@ async function main() {
     throw new Error(`server-app not installed at ${serverBin}. Run .\\gradlew.bat :server-app:installDist or pass --url / --data.`);
   }
 
-  const gameDir = path.resolve(root, flagVal('--game') || scenario.game || 'games/blank');
+  const gameDir = resolveGameDir(flagVal('--game') || scenario.game || 'games/blank', root);
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-playtest-'));
   const dataDir = path.join(tempRoot, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
