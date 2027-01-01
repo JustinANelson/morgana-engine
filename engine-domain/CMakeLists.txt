@@ -42,6 +42,14 @@ add_library(morgana_domain STATIC
     src/game/GameDefinitionSystemChecks.cpp
     src/game/GameDefinitionTrailingChecks.cpp
     src/onboarding/Onboarding.cpp
+    src/combat/ActionCombatRules.cpp
+    src/validation/ContentValidation.cpp
+    src/validation/ContentEntityValidation.cpp
+    src/validation/ContentEventValidation.cpp
+    src/validation/ContentMapValidation.cpp
+    src/validation/ActionCombatValidation.cpp
+    src/validation/ContentSalvage.cpp
+    src/validation/PlayabilityLint.cpp
 )
 
 target_include_directories(morgana_domain

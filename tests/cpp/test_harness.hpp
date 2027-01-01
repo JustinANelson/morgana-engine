@@ -81,3 +81,4 @@ void runFloorGenTests(morgana::test::TestContext& ctx);
 void runGameRulesTests(morgana::test::TestContext& ctx);
 void runTimeFarmingOnboardingTests(morgana::test::TestContext& ctx);
 void runGameValidatorTests(morgana::test::TestContext& ctx);
+void runCombatValidationTests(morgana::test::TestContext& ctx);

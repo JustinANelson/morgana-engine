@@ -13,6 +13,7 @@ add_executable(morgana_engine_tests
     game_rules_tests.cpp
     time_farming_onboarding_tests.cpp
     game_validator_tests.cpp
+    combat_validation_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -33,6 +34,7 @@ add_executable(morgana_diff_oracle
     diff_oracle_content.cpp
     diff_oracle_map.cpp
     diff_oracle_game.cpp
+    diff_oracle_validation.cpp
 )
 
 target_link_libraries(morgana_diff_oracle
