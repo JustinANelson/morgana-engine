@@ -76,3 +76,5 @@ void runFoundationsTests(morgana::test::TestContext& ctx);
 void runItemTests(morgana::test::TestContext& ctx);
 void runEconomySocialTests(morgana::test::TestContext& ctx);
 void runContentEventTests(morgana::test::TestContext& ctx);
+void runMapTests(morgana::test::TestContext& ctx);
+void runFloorGenTests(morgana::test::TestContext& ctx);

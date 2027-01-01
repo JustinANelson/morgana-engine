@@ -8,6 +8,8 @@ add_executable(morgana_engine_tests
     item_tests.cpp
     economy_social_tests.cpp
     content_event_tests.cpp
+    map_tests.cpp
+    floor_gen_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -26,6 +28,7 @@ add_executable(morgana_diff_oracle
     diff_oracle_spatial.cpp
     diff_oracle_items.cpp
     diff_oracle_content.cpp
+    diff_oracle_map.cpp
 )
 
 target_link_libraries(morgana_diff_oracle

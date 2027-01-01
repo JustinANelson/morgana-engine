@@ -20,6 +20,10 @@ int main() {
     runEconomySocialTests(ctx);
     std::cout << "Running content, action combat, events & runtime entity tests...\n";
     runContentEventTests(ctx);
+    std::cout << "Running map, tileset, autotile, patch & summary tests...\n";
+    runMapTests(ctx);
+    std::cout << "Running procedural floor generation tests...\n";
+    runFloorGenTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

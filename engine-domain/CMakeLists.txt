@@ -19,6 +19,15 @@ add_library(morgana_domain STATIC
     src/content/ActionCombatModels.cpp
     src/event/EventCommand.cpp
     src/entity/RuntimeEntities.cpp
+    src/map/TileModels.cpp
+    src/map/MapExtras.cpp
+    src/map/MapDefinition.cpp
+    src/map/TilesetAndAutotile.cpp
+    src/map/WorldLayoutAndTownGates.cpp
+    src/map/MapPatch.cpp
+    src/map/MapSummary.cpp
+    src/map/QuestGuides.cpp
+    src/map/FloorGeneration.cpp
 )
 
 target_include_directories(morgana_domain
