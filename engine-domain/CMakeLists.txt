@@ -37,6 +37,10 @@ add_library(morgana_domain STATIC
     src/game/GameHudAndUi.cpp
     src/game/GamePresentation.cpp
     src/game/GameDefinition.cpp
+    src/game/GameDefinitionValidator.cpp
+    src/game/GameDefinitionContentChecks.cpp
+    src/game/GameDefinitionSystemChecks.cpp
+    src/game/GameDefinitionTrailingChecks.cpp
     src/onboarding/Onboarding.cpp
 )
 

@@ -12,6 +12,7 @@ add_executable(morgana_engine_tests
     floor_gen_tests.cpp
     game_rules_tests.cpp
     time_farming_onboarding_tests.cpp
+    game_validator_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests

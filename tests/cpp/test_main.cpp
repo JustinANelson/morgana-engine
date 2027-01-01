@@ -28,6 +28,8 @@ int main() {
     runGameRulesTests(ctx);
     std::cout << "Running time, weather, farming, schedule & onboarding tests...\n";
     runTimeFarmingOnboardingTests(ctx);
+    std::cout << "Running GameDefinitionValidator tests...\n";
+    runGameValidatorTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

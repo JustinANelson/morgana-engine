@@ -207,6 +207,7 @@ struct BlankGame {
 
 class CompiledGame {
 public:
+    static CompiledGame compile(const GameDefinition& definition);
     static CompiledGame compileUnchecked(const GameDefinition& definition);
 
     const GameDefinition& definition() const noexcept { return definition_; }

@@ -1,6 +1,10 @@
 #include "morgana/domain/SchemaReflect.hpp"
 #include "morgana/domain/game/GameDefinition.hpp"
+#include "morgana/domain/game/GameDefinitionValidator.hpp"
 #include "morgana/domain/game/GameSchedule.hpp"
+
+#include <algorithm>
+#include <vector>
 #include "morgana/domain/game/GameTimeAndFarming.hpp"
 #include "morgana/domain/game/GameVillagersAndStance.hpp"
 #include "morgana/domain/onboarding/Onboarding.hpp"
@@ -142,4 +146,18 @@ json runGameSlice5aOracle(const json& req) {
     }
 
     return out;
+}
+
+json runGameSlice5bOracle(const json& req) {
+    json results = json::array();
+    for (const auto& defJson : req) {
+        const auto def = schema::fromJson<GameDefinition>(defJson);
+        const auto issues = GameDefinitionValidator::validate(def);
+        std::vector<std::string> ptrs;
+        ptrs.reserve(issues.size());
+        for (const auto& issue : issues) ptrs.push_back(issue.pointer);
+        std::sort(ptrs.begin(), ptrs.end());
+        results.push_back(ptrs);
+    }
+    return results;
 }

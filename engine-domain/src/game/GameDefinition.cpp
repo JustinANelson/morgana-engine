@@ -1,4 +1,5 @@
 #include "morgana/domain/game/GameDefinition.hpp"
+#include "morgana/domain/game/GameDefinitionValidator.hpp"
 
 #include <algorithm>
 #include <array>
@@ -177,6 +178,14 @@ CompiledGame::CompiledGame(GameDefinition def,
       critChance_(std::move(critChance)),
       dodgeChance_(std::move(dodgeChance)),
       damageTaken_(std::move(damageTaken)) {}
+
+CompiledGame CompiledGame::compile(const GameDefinition& definition) {
+    const auto issues = GameDefinitionValidator::validate(definition);
+    if (!issues.empty()) {
+        throw GameDefinitionException(issues);
+    }
+    return compileUnchecked(definition);
+}
 
 CompiledGame CompiledGame::compileUnchecked(const GameDefinition& definition) {
     std::string lifeId;

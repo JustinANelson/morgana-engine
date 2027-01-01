@@ -80,3 +80,4 @@ void runMapTests(morgana::test::TestContext& ctx);
 void runFloorGenTests(morgana::test::TestContext& ctx);
 void runGameRulesTests(morgana::test::TestContext& ctx);
 void runTimeFarmingOnboardingTests(morgana::test::TestContext& ctx);
+void runGameValidatorTests(morgana::test::TestContext& ctx);
