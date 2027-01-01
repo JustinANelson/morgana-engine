@@ -75,3 +75,4 @@ void runSpatialTests(morgana::test::TestContext& ctx);
 void runFoundationsTests(morgana::test::TestContext& ctx);
 void runItemTests(morgana::test::TestContext& ctx);
 void runEconomySocialTests(morgana::test::TestContext& ctx);
+void runContentEventTests(morgana::test::TestContext& ctx);

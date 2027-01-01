@@ -23,6 +23,7 @@ json runItemRollOracle(const json& req);
 json runInventoryOracle(const json& req);
 json runEquipmentOracle(const json& req);
 json runGuildMailMarketOracle(const json& req);
+json runContentSlice3Oracle(const json& req);
 using morgana::domain::fnv1a64Hex;
 using morgana::domain::game::CompiledGameCore;
 using morgana::domain::game::Formula;
@@ -162,6 +163,7 @@ int main(int argc, char** argv) {
     if (req.contains("inventory")) res["inventory"] = runInventoryOracle(req["inventory"]);
     if (req.contains("equipment")) res["equipment"] = runEquipmentOracle(req["equipment"]);
     if (req.contains("guildMailMarket")) res["guildMailMarket"] = runGuildMailMarketOracle(req["guildMailMarket"]);
+    if (req.contains("contentSlice3")) res["contentSlice3"] = runContentSlice3Oracle(req["contentSlice3"]);
     std::cout << res.dump() << "\n";
     return 0;
 }

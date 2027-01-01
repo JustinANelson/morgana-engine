@@ -15,6 +15,10 @@ add_library(morgana_domain STATIC
     src/item/EquipmentLoadout.cpp
     src/mail/MailRules.cpp
     src/market/MarketRules.cpp
+    src/content/WorldContentModels.cpp
+    src/content/ActionCombatModels.cpp
+    src/event/EventCommand.cpp
+    src/entity/RuntimeEntities.cpp
 )
 
 target_include_directories(morgana_domain

@@ -18,6 +18,8 @@ int main() {
     runItemTests(ctx);
     std::cout << "Running economy, social & world-map layout tests...\n";
     runEconomySocialTests(ctx);
+    std::cout << "Running content, action combat, events & runtime entity tests...\n";
+    runContentEventTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

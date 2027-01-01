@@ -149,6 +149,18 @@ struct HasStringValueTraits<T, std::void_t<decltype(StringValueTraits<T>::toStri
     : std::true_type {};
 
 template <typename T>
+struct CustomJsonTraits;
+
+template <typename T, typename = void>
+struct HasCustomJsonTraits : std::false_type {};
+
+template <typename T>
+struct HasCustomJsonTraits<T, std::void_t<decltype(CustomJsonTraits<T>::toJson(std::declval<const T&>())),
+                                          decltype(CustomJsonTraits<T>::fromJson(std::declval<const Json&>())),
+                                          decltype(CustomJsonTraits<T>::emitSchema(std::declval<Json&>(), std::declval<Json&>()))>>
+    : std::true_type {};
+
+template <typename T>
 Json toJson(const T& value);
 
 template <typename T>
@@ -168,6 +180,11 @@ std::string mapKeyToString(const K& key) {
         return std::to_string(key);
     } else if constexpr (HasStringValueTraits<D>::value) {
         return StringValueTraits<D>::toString(key);
+    } else if constexpr (HasEnumTraits<D>::value) {
+        for (const auto& e : EnumTraits<D>::entries()) {
+            if (e.value == key) return std::string(e.name);
+        }
+        throw std::runtime_error("Unknown enum map key in schema::toJson");
     } else {
         static_assert(!sizeof(D), "Unsupported map key type in schema::toJson");
     }
@@ -189,6 +206,11 @@ K mapKeyFromString(const std::string& raw) {
         return val;
     } else if constexpr (HasStringValueTraits<D>::value) {
         return StringValueTraits<D>::fromString(raw);
+    } else if constexpr (HasEnumTraits<D>::value) {
+        for (const auto& e : EnumTraits<D>::entries()) {
+            if (raw == e.name) return e.value;
+        }
+        throw std::runtime_error("Unknown enum map key literal: " + raw);
     } else {
         static_assert(!sizeof(D), "Unsupported map key type in schema::fromJson");
     }
@@ -244,7 +266,9 @@ Json schemaRefFor(Json& defs) {
 template <typename T>
 Json toJson(const T& value) {
     using D = std::decay_t<T>;
-    if constexpr (std::is_same_v<D, bool>) {
+    if constexpr (HasCustomJsonTraits<D>::value) {
+        return CustomJsonTraits<D>::toJson(value);
+    } else if constexpr (std::is_same_v<D, bool>) {
         return Json(value);
     } else if constexpr (std::is_integral_v<D>) {
         return Json(value);
@@ -292,7 +316,9 @@ Json toJson(const T& value) {
 template <typename T>
 T fromJson(const Json& j) {
     using D = std::decay_t<T>;
-    if constexpr (std::is_same_v<D, bool>) {
+    if constexpr (HasCustomJsonTraits<D>::value) {
+        return CustomJsonTraits<D>::fromJson(j);
+    } else if constexpr (std::is_same_v<D, bool>) {
         if (!j.is_boolean()) throw std::runtime_error("Expected boolean");
         return j.get<bool>();
     } else if constexpr (std::is_integral_v<D>) {
@@ -365,7 +391,9 @@ T fromJson(const Json& j) {
 template <typename T>
 void emitSchemaType(const T* /*tag*/, Json& out, Json& defs) {
     using D = std::decay_t<T>;
-    if constexpr (std::is_same_v<D, bool>) {
+    if constexpr (HasCustomJsonTraits<D>::value) {
+        CustomJsonTraits<D>::emitSchema(out, defs);
+    } else if constexpr (std::is_same_v<D, bool>) {
         out = Json{{"type", "boolean"}};
     } else if constexpr (std::is_integral_v<D>) {
         out = Json{{"type", "integer"}};
