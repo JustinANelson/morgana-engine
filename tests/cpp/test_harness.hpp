@@ -73,3 +73,5 @@ void runSchemaTests(morgana::test::TestContext& ctx);
 void runLuaSandboxTests(morgana::test::TestContext& ctx);
 void runSpatialTests(morgana::test::TestContext& ctx);
 void runFoundationsTests(morgana::test::TestContext& ctx);
+void runItemTests(morgana::test::TestContext& ctx);
+void runEconomySocialTests(morgana::test::TestContext& ctx);

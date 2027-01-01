@@ -14,6 +14,10 @@ int main() {
     runSpatialTests(ctx);
     std::cout << "Running foundations tests (access, stats, chat, social, exploration)...\n";
     runFoundationsTests(ctx);
+    std::cout << "Running item, inventory, equipment & paperdoll tests...\n";
+    runItemTests(ctx);
+    std::cout << "Running economy, social & world-map layout tests...\n";
+    runEconomySocialTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

@@ -6,7 +6,15 @@ add_library(morgana_domain STATIC
     src/spatial/GridPathfinder.cpp
     src/chat/RolePlayChat.cpp
     src/social/SocialRules.cpp
+    src/social/GuildRules.cpp
     src/explore/Exploration.cpp
+    src/explore/WorldMapLayout.cpp
+    src/item/PaperdollComposition.cpp
+    src/item/ItemRolls.cpp
+    src/item/ItemAndInventory.cpp
+    src/item/EquipmentLoadout.cpp
+    src/mail/MailRules.cpp
+    src/market/MarketRules.cpp
 )
 
 target_include_directories(morgana_domain

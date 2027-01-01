@@ -19,6 +19,10 @@ json runFlowFieldOracle(const json& req);
 json runVisibilityOracle(const json& req);
 json runExploreOracle(const json& req);
 json runRpChatOracle(const json& req);
+json runItemRollOracle(const json& req);
+json runInventoryOracle(const json& req);
+json runEquipmentOracle(const json& req);
+json runGuildMailMarketOracle(const json& req);
 using morgana::domain::fnv1a64Hex;
 using morgana::domain::game::CompiledGameCore;
 using morgana::domain::game::Formula;
@@ -154,6 +158,10 @@ int main(int argc, char** argv) {
     if (req.contains("visibility")) res["visibility"] = runVisibilityOracle(req["visibility"]);
     if (req.contains("explore")) res["explore"] = runExploreOracle(req["explore"]);
     if (req.contains("rpChat")) res["rpChat"] = runRpChatOracle(req["rpChat"]);
+    if (req.contains("itemRoll")) res["itemRoll"] = runItemRollOracle(req["itemRoll"]);
+    if (req.contains("inventory")) res["inventory"] = runInventoryOracle(req["inventory"]);
+    if (req.contains("equipment")) res["equipment"] = runEquipmentOracle(req["equipment"]);
+    if (req.contains("guildMailMarket")) res["guildMailMarket"] = runGuildMailMarketOracle(req["guildMailMarket"]);
     std::cout << res.dump() << "\n";
     return 0;
 }

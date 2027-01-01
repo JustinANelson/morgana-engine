@@ -5,6 +5,8 @@ add_executable(morgana_engine_tests
     lua_sandbox_tests.cpp
     spatial_tests.cpp
     foundations_tests.cpp
+    item_tests.cpp
+    economy_social_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -21,6 +23,7 @@ target_compile_definitions(morgana_engine_tests
 add_executable(morgana_diff_oracle
     diff_oracle.cpp
     diff_oracle_spatial.cpp
+    diff_oracle_items.cpp
 )
 
 target_link_libraries(morgana_diff_oracle
