@@ -29,6 +29,7 @@ struct AttributeDefinition {
     bool allocatable = true;
 
     int effectiveCap() const noexcept { return cap.value_or(1'000'000); }
+    bool operator==(const AttributeDefinition&) const = default;
 
     static constexpr auto schemaFields() noexcept {
         return std::make_tuple(
@@ -48,6 +49,7 @@ struct RegenDefinition {
 
     int everyTicks = 40;
     std::string amount;
+    bool operator==(const RegenDefinition&) const = default;
 
     static constexpr auto schemaFields() noexcept {
         return std::make_tuple(
@@ -67,6 +69,7 @@ struct VitalDefinition {
     std::optional<VitalRole> role = std::nullopt;
     std::string maxExpr;
     std::optional<RegenDefinition> regen = std::nullopt;
+    bool operator==(const VitalDefinition&) const = default;
 
     static constexpr auto schemaFields() noexcept {
         return std::make_tuple(
@@ -87,6 +90,7 @@ struct ProgressionDefinition {
     int maxLevel = 50;
     std::optional<std::vector<int64_t>> xpTable = std::nullopt;
     std::optional<std::string> xpExpr = std::nullopt;
+    bool operator==(const ProgressionDefinition&) const = default;
 
     static constexpr auto schemaFields() noexcept {
         return std::make_tuple(
@@ -107,6 +111,7 @@ struct CombatDefinition {
     std::string dodgeChanceBp;
     std::string damageTaken = "damage";
     std::string module = "realtime";
+    bool operator==(const CombatDefinition&) const = default;
 
     static constexpr auto schemaFields() noexcept {
         return std::make_tuple(
@@ -137,6 +142,7 @@ struct GameDefinitionCore {
     std::vector<VitalDefinition> vitals;
     ProgressionDefinition progression;
     CombatDefinition combat;
+    bool operator==(const GameDefinitionCore&) const = default;
 
     static constexpr auto schemaFields() noexcept {
         return std::make_tuple(

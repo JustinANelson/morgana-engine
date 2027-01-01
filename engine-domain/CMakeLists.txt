@@ -28,6 +28,16 @@ add_library(morgana_domain STATIC
     src/map/MapSummary.cpp
     src/map/QuestGuides.cpp
     src/map/FloorGeneration.cpp
+    src/game/GameCoreRules.cpp
+    src/game/GameProgressionRules.cpp
+    src/game/GameWorldSystems.cpp
+    src/game/GameVillagersAndStance.cpp
+    src/game/GameTimeAndFarming.cpp
+    src/game/GameSchedule.cpp
+    src/game/GameHudAndUi.cpp
+    src/game/GamePresentation.cpp
+    src/game/GameDefinition.cpp
+    src/onboarding/Onboarding.cpp
 )
 
 target_include_directories(morgana_domain

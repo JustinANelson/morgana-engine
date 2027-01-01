@@ -18,9 +18,10 @@ enum class SpriteState {
     ATTACK,
     CAST,
     HARVEST,
+    JUMP,
     HURT,
     PICKUP,
-    JUMP,
+    RIDE,
 };
 
 } // namespace morgana::domain::game
@@ -85,11 +86,12 @@ struct EnumTraits<morgana::domain::game::SpriteState> {
         const char* name;
         morgana::domain::game::SpriteState value;
     };
-    static constexpr std::array<Entry, 8> entries() noexcept {
+    static constexpr std::array<Entry, 9> entries() noexcept {
         using S = morgana::domain::game::SpriteState;
         return {{
-            {"IDLE", S::IDLE}, {"WALK", S::WALK}, {"ATTACK", S::ATTACK}, {"CAST", S::CAST},
-            {"HARVEST", S::HARVEST}, {"HURT", S::HURT}, {"PICKUP", S::PICKUP}, {"JUMP", S::JUMP},
+            {"idle", S::IDLE}, {"walk", S::WALK}, {"attack", S::ATTACK}, {"cast", S::CAST},
+            {"harvest", S::HARVEST}, {"jump", S::JUMP}, {"hurt", S::HURT}, {"pickup", S::PICKUP},
+            {"ride", S::RIDE},
         }};
     }
 };

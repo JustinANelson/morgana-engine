@@ -10,6 +10,8 @@ add_executable(morgana_engine_tests
     content_event_tests.cpp
     map_tests.cpp
     floor_gen_tests.cpp
+    game_rules_tests.cpp
+    time_farming_onboarding_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -29,6 +31,7 @@ add_executable(morgana_diff_oracle
     diff_oracle_items.cpp
     diff_oracle_content.cpp
     diff_oracle_map.cpp
+    diff_oracle_game.cpp
 )
 
 target_link_libraries(morgana_diff_oracle

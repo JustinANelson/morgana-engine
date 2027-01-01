@@ -24,6 +24,10 @@ int main() {
     runMapTests(ctx);
     std::cout << "Running procedural floor generation tests...\n";
     runFloorGenTests(ctx);
+    std::cout << "Running game rules, presentation, UI & appearance tests...\n";
+    runGameRulesTests(ctx);
+    std::cout << "Running time, weather, farming, schedule & onboarding tests...\n";
+    runTimeFarmingOnboardingTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;
