@@ -1,0 +1,40 @@
+add_executable(morgana_engine_tests
+    test_main.cpp
+    formula_tests.cpp
+    schema_tests.cpp
+    lua_sandbox_tests.cpp
+)
+
+target_link_libraries(morgana_engine_tests
+    PRIVATE
+        morgana_domain
+        morgana_script
+)
+
+target_compile_definitions(morgana_engine_tests
+    PRIVATE
+        MORGANA_REPO_ROOT="${CMAKE_SOURCE_DIR}"
+)
+
+add_executable(morgana_diff_oracle
+    diff_oracle.cpp
+)
+
+target_link_libraries(morgana_diff_oracle
+    PRIVATE
+        morgana_domain
+        morgana_script
+)
+
+foreach(tgt morgana_engine_tests morgana_diff_oracle)
+    if(MSVC)
+        target_compile_options(${tgt} PRIVATE /W4)
+    else()
+        target_compile_options(${tgt} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    if(MINGW)
+        target_link_options(${tgt} PRIVATE -static)
+    endif()
+endforeach()
+
+add_test(NAME morgana_engine_tests COMMAND morgana_engine_tests)

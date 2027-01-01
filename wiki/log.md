@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2027-01-01
+
+* **Decision & Feature** - **Phase 0 C++20 Engine Unification spike** ([ADR 0020](/decisions/0020_cpp20_engine_unification.md), `CMakeLists.txt`, `engine-domain/`, `engine-script/`, `tests/cpp/`, `core-domain/`, `.github/workflows/engine-cpp-ci.yml`): owner approved unifying the engine onto C++20 with official C **Lua 5.5.1**, **Asio + OpenSSL 3** (Phase 4), and **Lua-only plugins** (retiring JVM JAR `PluginManager`), using Strangler-Fig differential verification against Kotlin. Added root `CMakeLists.txt` (`MORGANA_ENABLE_SANITIZERS`, `FetchContent` for `nlohmann/json` `v3.11.3` and `lua/lua` `v5.5.1`), `engine-domain/` (`Fnv1a.hpp`, `SchemaReflect.hpp`, UB-safe `Formula.{hpp,cpp}`, `GameDefinitionCore.{hpp,cpp}` / `BlankGameCore` / `CompiledGameCore`), hardened `engine-script/` (`LuaPatternLimits.hpp`, `LuaSandbox.{hpp,cpp}` with `lua_Alloc` memory cap, uncatchable `LUA_MASKCOUNT` instruction budget, stripped globals, text-only loading, address sanitization, ReDoS bounds), `morgana_engine_tests`, `morgana_diff_oracle`, Kotlin `CppPhase0DifferentialTest`, and `engine-cpp-ci.yml` (Linux ASan+UBSan, Windows Release).
+
 ## 2026-12-27
 
 * **Feature & Fix** - **Buildings that move** (`core-domain`, `client-cpp`, `docs/`, `wiki/`): only painted map tiles animated, so a building a player placed (a world object) could not, and an animated standee froze once the camera turned to another side. Standees, world objects with all their `looks`, and crops now animate by the entry of their tileset document ([tilesets](/content/tilesets.md)). New `animationSpread` starts each copy of a standee at its own moment (default `false`). Validation: `overlapping_frames`, `no_effect`. With reduced motion on, standees stand still. Tests: `testStandeeTurns`, `TerrainMoveCostTest`.

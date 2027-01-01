@@ -68,3 +68,5 @@ Both recommended models keep dedicated server development intact:
 3. **Stage 3 (iOS / offline Web / single binary):** Option D (KMP `:server-engine` behind `ITransport`, keeping data + Lua plugins per [ADR 0018](/decisions/0018_core_systems_plugins_templates_terminology.md)).
 
 See the notes above for the JVM portability summary and caveats.
+
+**Update (2027-01-01):** [ADR 0020](/decisions/0020_cpp20_engine_unification.md) supersedes the staged JVM/KMP packaging path above by committing to migrate the server, deterministic simulation, persistence, and scripting into a unified C++20 engine (with official C Lua 5.5.1), enabling native offline/single-player builds across desktop, mobile, and WebAssembly.

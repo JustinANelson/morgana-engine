@@ -161,6 +161,7 @@ Maintenance knowledge base for Morgana ORPG, written for human and AI contributo
 * [ADR 0017: White River Online and Its Action-Combat Path](/decisions/0017_white_river_online.md) - White River Online is an original sandbox ORPG built as a game folder; action combat arrives as a new CombatModule, prototyped in Lua, and the tick rate stays at 20 TPS.
 * [ADR 0018: Core, Systems, Templates and Plugins](/decisions/0018_core_systems_plugins_templates_terminology.md) - The engine's four layers: Core (every game), Systems (switchable features, grouped by genre tags), Templates (starting games that switch systems) and Plugins (sandboxed Lua that overrides how systems work in one game).
 * [ADR 0019: Farming on World Objects](/decisions/0019_farming_on_world_objects.md) - Revises ADR 0015 step B: crops become a content collection whose growth state lives on one world object per farmed tile, derived from the tick, instead of persisted growing resource nodes.
+* [ADR 0020: Unified C++20 Engine Migration (Lua 5.5.1, Asio/OpenSSL, Lua-Only Plugins)](/decisions/0020_cpp20_engine_unification.md) - Decision to migrate the server, deterministic simulation, persistence, scripting, and CLI from Kotlin/JVM to a unified C++20 CMake workspace using Strangler-Fig differential verification.
 
 ## Playbooks
 

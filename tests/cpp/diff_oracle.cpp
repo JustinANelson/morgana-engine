@@ -1,0 +1,144 @@
+#include "morgana/domain/Fnv1a.hpp"
+#include "morgana/domain/SchemaReflect.hpp"
+#include "morgana/domain/game/Formula.hpp"
+#include "morgana/domain/game/GameDefinitionCore.hpp"
+
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <nlohmann/json.hpp>
+#include <string>
+
+using nlohmann::json;
+using morgana::domain::fnv1a64Hex;
+using morgana::domain::game::CompiledGameCore;
+using morgana::domain::game::Formula;
+using morgana::domain::game::GameDefinitionCore;
+
+namespace {
+
+json runFormulaCase(const json& c) {
+    const std::string expr = c.at("expr").get<std::string>();
+    std::map<std::string, int64_t> env;
+    if (c.contains("env")) {
+        for (auto it = c["env"].begin(); it != c["env"].end(); ++it) {
+            env[it.key()] = it.value().get<int64_t>();
+        }
+    }
+    try {
+        auto f = Formula::parse(expr);
+        const int64_t val = f.evaluate([&](std::string_view k) -> std::optional<int64_t> {
+            auto it = env.find(std::string(k));
+            return it == env.end() ? std::nullopt : std::optional<int64_t>(it->second);
+        });
+        return json{{"ok", true}, {"value", std::to_string(val)}};
+    } catch (const std::exception& e) {
+        return json{{"ok", false}, {"error", e.what()}};
+    }
+}
+
+json runGameCase(const json& c) {
+    auto def = morgana::domain::schema::fromJson<GameDefinitionCore>(c.at("game"));
+    auto compiled = CompiledGameCore::compile(def);
+    json out = json::array();
+    for (const auto& call : c.at("calls")) {
+        const std::string kind = call.at("kind").get<std::string>();
+        auto readAttrs = [](const json& obj) {
+            std::map<std::string, int> m;
+            for (auto it = obj.begin(); it != obj.end(); ++it) {
+                m[it.key()] = it.value().get<int>();
+            }
+            return m;
+        };
+        if (kind == "vitalMax") {
+            const auto v = compiled.vitalMax(
+                call.at("vitalId").get<std::string>(),
+                call.at("level").get<int>(),
+                readAttrs(call.at("attrs")),
+                call.value("bonus", int64_t(0))
+            );
+            out.push_back(std::to_string(v));
+        } else if (kind == "regenAmount") {
+            const auto v = compiled.regenAmount(
+                call.at("vitalId").get<std::string>(),
+                call.at("level").get<int>(),
+                readAttrs(call.at("attrs"))
+            );
+            out.push_back(v.has_value() ? json(std::to_string(*v)) : json(nullptr));
+        } else if (kind == "xpToNext") {
+            const auto v = compiled.xpToNext(call.at("level").get<int>());
+            out.push_back(v.has_value() ? json(std::to_string(*v)) : json(nullptr));
+        } else if (kind == "melee") {
+            const auto v = compiled.meleeDamage(
+                readAttrs(call.at("attacker")),
+                readAttrs(call.at("defender")),
+                call.at("weapon").get<int64_t>(),
+                call.at("armor").get<int64_t>(),
+                call.at("crit").get<bool>()
+            );
+            out.push_back(std::to_string(v));
+        } else if (kind == "ranged") {
+            const auto v = compiled.rangedDamage(
+                readAttrs(call.at("attacker")),
+                readAttrs(call.at("defender")),
+                call.at("weapon").get<int64_t>(),
+                call.at("ammo").get<int64_t>(),
+                call.at("armor").get<int64_t>(),
+                call.at("crit").get<bool>()
+            );
+            out.push_back(std::to_string(v));
+        } else if (kind == "spell") {
+            const auto v = compiled.spellOutput(
+                readAttrs(call.at("attacker")),
+                readAttrs(call.at("defender")),
+                call.at("basePower").get<int64_t>(),
+                call.at("scales").get<bool>(),
+                call.at("heals").get<bool>()
+            );
+            out.push_back(std::to_string(v));
+        } else if (kind == "critBp") {
+            out.push_back(std::to_string(compiled.critChanceBp(readAttrs(call.at("attacker")))));
+        } else if (kind == "dodgeBp") {
+            out.push_back(std::to_string(compiled.dodgeChanceBp(readAttrs(call.at("attacker")), readAttrs(call.at("defender")))));
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    json req;
+    if (argc >= 2) {
+        std::ifstream ifs(argv[1]);
+        if (!ifs) {
+            std::cerr << "Cannot open input file: " << argv[1] << "\n";
+            return 2;
+        }
+        ifs >> req;
+    } else {
+        std::cin >> req;
+    }
+
+    json res = json::object();
+    if (req.contains("formulas")) {
+        json formulas = json::array();
+        for (const auto& c : req["formulas"]) {
+            formulas.push_back(runFormulaCase(c));
+        }
+        res["formulas"] = std::move(formulas);
+    }
+    if (req.contains("hashes")) {
+        json hashes = json::array();
+        for (const auto& s : req["hashes"]) {
+            hashes.push_back(fnv1a64Hex(s.get<std::string>()));
+        }
+        res["hashes"] = std::move(hashes);
+    }
+    if (req.contains("gameTest")) {
+        res["gameTest"] = runGameCase(req["gameTest"]);
+    }
+    std::cout << res.dump() << "\n";
+    return 0;
+}

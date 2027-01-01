@@ -1,0 +1,16 @@
+#include "test_harness.hpp"
+
+#include <iostream>
+
+int main() {
+    morgana::test::TestContext ctx;
+    std::cout << "Running formula tests...\n";
+    runFormulaTests(ctx);
+    std::cout << "Running schema tests...\n";
+    runSchemaTests(ctx);
+    std::cout << "Running Lua 5.5.1 sandbox tests...\n";
+    runLuaSandboxTests(ctx);
+
+    std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
+    return ctx.failed == 0 ? 0 : 1;
+}

@@ -1,0 +1,44 @@
+name: engine-cpp CI
+
+on:
+  push:
+    paths:
+      - 'CMakeLists.txt'
+      - 'engine-domain/**'
+      - 'engine-script/**'
+      - 'tests/cpp/**'
+      - '.github/workflows/engine-cpp-ci.yml'
+  pull_request:
+    paths:
+      - 'CMakeLists.txt'
+      - 'engine-domain/**'
+      - 'engine-script/**'
+      - 'tests/cpp/**'
+      - '.github/workflows/engine-cpp-ci.yml'
+
+jobs:
+  linux-asan-ubsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+      - name: Configure with ASan + UBSan
+        run: cmake -B build/cpp -S . -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMORGANA_ENABLE_SANITIZERS=ON
+      - name: Build
+        run: cmake --build build/cpp
+      - name: Run C++ engine tests
+        run: ctest --test-dir build/cpp --output-on-failure
+
+  windows-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Release
+        run: cmake -B build/cpp -S . -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/cpp --config Release
+      - name: Run C++ engine tests
+        run: ctest --test-dir build/cpp -C Release --output-on-failure
