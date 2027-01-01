@@ -50,6 +50,13 @@ add_library(morgana_domain STATIC
     src/validation/ActionCombatValidation.cpp
     src/validation/ContentSalvage.cpp
     src/validation/PlayabilityLint.cpp
+    src/script/ScriptContentTree.cpp
+    src/script/ScriptWindow.cpp
+    src/script/ScriptTiles.cpp
+    src/script/ScriptEffect.cpp
+    src/script/ScriptCapability.cpp
+    src/script/ScriptRegistry.cpp
+    src/replay/ReplayModels.cpp
 )
 
 target_include_directories(morgana_domain

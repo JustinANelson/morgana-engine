@@ -32,6 +32,8 @@ int main() {
     runGameValidatorTests(ctx);
     std::cout << "Running ActionCombatRules & validation tests...\n";
     runCombatValidationTests(ctx);
+    std::cout << "Running script & replay model tests...\n";
+    runScriptReplayTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;
