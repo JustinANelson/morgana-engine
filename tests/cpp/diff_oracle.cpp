@@ -11,6 +11,14 @@
 #include <string>
 
 using nlohmann::json;
+
+json runRngOracle(const json& req);
+json runPathfindOracle(const json& req);
+json runReachableOracle(const json& req);
+json runFlowFieldOracle(const json& req);
+json runVisibilityOracle(const json& req);
+json runExploreOracle(const json& req);
+json runRpChatOracle(const json& req);
 using morgana::domain::fnv1a64Hex;
 using morgana::domain::game::CompiledGameCore;
 using morgana::domain::game::Formula;
@@ -139,6 +147,13 @@ int main(int argc, char** argv) {
     if (req.contains("gameTest")) {
         res["gameTest"] = runGameCase(req["gameTest"]);
     }
+    if (req.contains("rng")) res["rng"] = runRngOracle(req["rng"]);
+    if (req.contains("pathfind")) res["pathfind"] = runPathfindOracle(req["pathfind"]);
+    if (req.contains("reachable")) res["reachable"] = runReachableOracle(req["reachable"]);
+    if (req.contains("flowField")) res["flowField"] = runFlowFieldOracle(req["flowField"]);
+    if (req.contains("visibility")) res["visibility"] = runVisibilityOracle(req["visibility"]);
+    if (req.contains("explore")) res["explore"] = runExploreOracle(req["explore"]);
+    if (req.contains("rpChat")) res["rpChat"] = runRpChatOracle(req["rpChat"]);
     std::cout << res.dump() << "\n";
     return 0;
 }

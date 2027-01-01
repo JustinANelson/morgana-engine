@@ -10,6 +10,10 @@ int main() {
     runSchemaTests(ctx);
     std::cout << "Running Lua 5.5.1 sandbox tests...\n";
     runLuaSandboxTests(ctx);
+    std::cout << "Running spatial & RNG tests...\n";
+    runSpatialTests(ctx);
+    std::cout << "Running foundations tests (access, stats, chat, social, exploration)...\n";
+    runFoundationsTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

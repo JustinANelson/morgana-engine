@@ -71,3 +71,5 @@ void runTest(TestContext& ctx, const char* name, Fn&& fn) {
 void runFormulaTests(morgana::test::TestContext& ctx);
 void runSchemaTests(morgana::test::TestContext& ctx);
 void runLuaSandboxTests(morgana::test::TestContext& ctx);
+void runSpatialTests(morgana::test::TestContext& ctx);
+void runFoundationsTests(morgana::test::TestContext& ctx);
