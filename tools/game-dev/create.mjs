@@ -103,25 +103,54 @@ $gameDir = Join-Path $repoRoot "${gameSubdir}"
 $dataDir = Join-Path $repoRoot "server-data"
 $gradlew = Join-Path $engine "gradlew.bat"
 
+function Find-NativeBin([string]$name) {
+    foreach ($sub in @("build\\cpp\\engine-server\\$name.exe", "build\\cpp\\engine-server\\Release\\$name.exe")) {
+        $cand = Join-Path $engine $sub
+        if (Test-Path $cand) { return $cand }
+    }
+    return $null
+}
+
 switch ($Action) {
     "check" {
         & node (Join-Path $engine "tools/game-dev/cli.mjs") check $gameDir
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        Push-Location $engine
-        try { & $gradlew :server-app:validateContent "-PcontentArgs=--game \`"$gameDir\`"" } finally { Pop-Location }
+        $cli = Find-NativeBin "morgana_cli"
+        if ($cli) {
+            & $cli validate --game $gameDir
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } else {
+            Push-Location $engine
+            try { & $gradlew :server-app:validateContent "-PcontentArgs=--game \`"$gameDir\`"" } finally { Pop-Location }
+        }
     }
     "index" {
         & node (Join-Path $engine "tools/game-dev/cli.mjs") index $gameDir --write
     }
     "wiki" {
-        Push-Location $engine
-        try { & $gradlew :server-app:gameWiki "-PcontentArgs=--game \`"$gameDir\`"" } finally { Pop-Location }
+        $cli = Find-NativeBin "morgana_cli"
+        if ($cli) {
+            & $cli game-wiki --game $gameDir
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } else {
+            Push-Location $engine
+            try { & $gradlew :server-app:gameWiki "-PcontentArgs=--game \`"$gameDir\`"" } finally { Pop-Location }
+        }
     }
     "server" {
-        $serverArgs = "--game \`"$gameDir\`" --data \`"$dataDir\`" --web --agent"
-        if ($Gui) { $serverArgs += " --gui" }
-        Push-Location $engine
-        try { & $gradlew :server-app:run --args="$serverArgs" } finally { Pop-Location }
+        $srv = Find-NativeBin "morgana_server_app"
+        $webIndex = Join-Path $engine "client-cpp\\dist\\itch\\index.html"
+        if ($srv) {
+            $srvArgs = @("--game", $gameDir, "--data", $dataDir, "--ws-port", "7002", "--agent")
+            if (Test-Path $webIndex) { $srvArgs += "--web" }
+            if ($Gui) { $srvArgs += "--gui" }
+            & $srv @srvArgs
+        } else {
+            $serverArgs = "--game \`"$gameDir\`" --data \`"$dataDir\`" --web --agent"
+            if ($Gui) { $serverArgs += " --gui" }
+            Push-Location $engine
+            try { & $gradlew :server-app:run --args="$serverArgs" } finally { Pop-Location }
+        }
     }
     "client" {
         $exe = Join-Path $engine "client-cpp\\build\\morgana_client.exe"
@@ -159,26 +188,51 @@ GAME_DIR="$REPO_ROOT/${gameSubdir}"
 DATA_DIR="$REPO_ROOT/server-data"
 ACTION="\${1:-play}"
 
+find_native() {
+  for cand in "$ENGINE/build/cpp/engine-server/$1" "$ENGINE/build/cpp/engine-server/Release/$1"; do
+    if [ -x "$cand" ]; then printf '%s' "$cand"; return 0; fi
+  done
+  return 1
+}
+
+run_server() {
+  if SRV="$(find_native morgana_server_app)"; then
+    ARGS=(--game "$GAME_DIR" --data "$DATA_DIR" --ws-port 7002 --agent)
+    if [ -f "$ENGINE/client-cpp/dist/itch/index.html" ]; then ARGS+=(--web); fi
+    exec "$SRV" "\${ARGS[@]}"
+  else
+    (cd "$ENGINE" && ./gradlew :server-app:run --args="--game $GAME_DIR --data $DATA_DIR --web --agent")
+  fi
+}
+
 case "$ACTION" in
   check)
     node "$ENGINE/tools/game-dev/cli.mjs" check "$GAME_DIR"
-    (cd "$ENGINE" && ./gradlew :server-app:validateContent "-PcontentArgs=--game $GAME_DIR")
+    if CLI="$(find_native morgana_cli)"; then
+      "$CLI" validate --game "$GAME_DIR"
+    else
+      (cd "$ENGINE" && ./gradlew :server-app:validateContent "-PcontentArgs=--game $GAME_DIR")
+    fi
     ;;
   index)
     node "$ENGINE/tools/game-dev/cli.mjs" index "$GAME_DIR" --write
     ;;
   wiki)
-    (cd "$ENGINE" && ./gradlew :server-app:gameWiki "-PcontentArgs=--game $GAME_DIR")
+    if CLI="$(find_native morgana_cli)"; then
+      "$CLI" game-wiki --game "$GAME_DIR"
+    else
+      (cd "$ENGINE" && ./gradlew :server-app:gameWiki "-PcontentArgs=--game $GAME_DIR")
+    fi
     ;;
   server)
-    (cd "$ENGINE" && ./gradlew :server-app:run --args="--game $GAME_DIR --data $DATA_DIR --web --agent")
+    run_server
     ;;
   playtest)
     node "$ENGINE/tools/morgana-ctl/playtest.mjs" "\${2:-$REPO_ROOT/playtests/smoke.json}" --game "$GAME_DIR"
     ;;
   *)
     echo "Starting server for $GAME_DIR ..."
-    (cd "$ENGINE" && ./gradlew :server-app:run --args="--game $GAME_DIR --data $DATA_DIR --web --agent")
+    run_server
     ;;
 esac
 `;

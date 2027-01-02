@@ -7,6 +7,7 @@ import { TOOLS, makeApi, resolveConfig, runTool, inputSchema } from '../tools.mj
 import { handle } from '../mcp.mjs';
 import { parseArgs } from '../cli.mjs';
 import { resolveGameDir, runPlaytestScenario } from '../playtest.mjs';
+import { resolveServerBin } from '../server-bin.mjs';
 
 /** A fake admin API that records requests and answers from a table. */
 function fakeApi(state = {}) {
@@ -86,7 +87,7 @@ test('provision_tester creates what is missing, once, and returns a login url', 
   const second = await runTool('provision_tester', { username: 'Bot' }, again, {});
   assert.deepEqual(again.calls.map((c) => c[0] + ' ' + c[1]), ['GET /api/accounts', 'GET /api/characters?account=Bot', 'POST /api/tickets']);
   assert.equal(second.steps.length, 0);
-  assert.equal(second.loginUrl, 'http://127.0.0.1:7002/?connect=127.0.0.1:7002&ticket=dev_abc');
+  assert.equal(second.loginUrl, 'http://127.0.0.1:7002/?connect=127.0.0.1:7002&tls=0&ticket=dev_abc');
 });
 
 test('the MCP server speaks the protocol and reports tool failures as results', async () => {
@@ -200,6 +201,48 @@ test('playtest runner finds a game from the current folder, then the engine fold
     assert.equal(resolveGameDir('game', engine, repo), path.join(repo, 'game'));
     assert.equal(resolveGameDir('games/blank', engine, repo), path.join(engine, 'games', 'blank'));
     assert.throws(() => resolveGameDir('game', engine, engine), /no game\.json for "game"/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('resolveServerBin prefers native morgana_server_app, honors mode and env override, and supports POSIX', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-srvbin-'));
+  try {
+    const touch = (rel) => {
+      const p = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, 'bin');
+      return p;
+    };
+
+    assert.throws(() => resolveServerBin({ root: dir, mode: 'auto', env: {}, platform: 'win32' }), /No server binary found/);
+    assert.throws(() => resolveServerBin({ root: dir, mode: 'bogus', env: {}, platform: 'win32' }), /Unknown --server mode/);
+
+    const jvmWin = touch('server-app/build/install/server-app/bin/server-app.bat');
+    assert.deepEqual(resolveServerBin({ root: dir, mode: 'auto', env: {}, platform: 'win32' }), {
+      path: jvmWin, kind: 'jvm', isBatch: true,
+    });
+    assert.throws(() => resolveServerBin({ root: dir, mode: 'native', env: {}, platform: 'win32' }), /Native morgana_server_app not found/);
+
+    const nativeWin = touch('build/cpp/engine-server/morgana_server_app.exe');
+    assert.deepEqual(resolveServerBin({ root: dir, mode: 'auto', env: {}, platform: 'win32' }), {
+      path: nativeWin, kind: 'native', isBatch: false,
+    });
+    assert.deepEqual(resolveServerBin({ root: dir, mode: 'jvm', env: {}, platform: 'win32' }), {
+      path: jvmWin, kind: 'jvm', isBatch: true,
+    });
+
+    const custom = touch('custom/my-server.exe');
+    assert.deepEqual(resolveServerBin({ root: dir, mode: 'auto', env: { MORGANA_SERVER_BIN: 'custom/my-server.exe' }, platform: 'win32' }), {
+      path: custom, kind: 'custom', isBatch: false,
+    });
+    assert.throws(() => resolveServerBin({ root: dir, env: { MORGANA_SERVER_BIN: 'missing.exe' }, platform: 'win32' }), /MORGANA_SERVER_BIN/);
+
+    const nativePosix = touch('build/cpp/engine-server/morgana_server_app');
+    assert.deepEqual(resolveServerBin({ root: dir, mode: 'auto', env: {}, platform: 'linux' }), {
+      path: nativePosix, kind: 'native', isBatch: false,
+    });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

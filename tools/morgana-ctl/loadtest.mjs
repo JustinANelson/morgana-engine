@@ -9,23 +9,24 @@
 // never touched. Against a running server the bots create accounts named LoadBot0001... that stay in its data folder.
 // Options: --levels 10,25,50  --seconds 40  --mapId 3 --x 20 --y 42 (where the bots stand: a spread of +-3 tiles)  --out report.json
 //          --tick-ms 50 (bot move rate)  --json (print only the JSON)
-import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { killProcessTree, resolveServerBin, spawnServerProcess } from './server-bin.mjs';
 import { makeApi, resolveConfig } from './tools.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 function parse(argv) {
-  const o = { levels: [10, 25, 50], seconds: 40, mapId: 3, x: 20, y: 42, tickMs: 50, version: 4 };
+  const o = { levels: [10, 25, 50], seconds: 40, mapId: 3, x: 20, y: 42, tickMs: 50, version: 4, server: 'auto' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]; const v = argv[i + 1];
     switch (k) {
       case '--spawn': o.spawn = v; i++; break;
+      case '--server': o.server = v; i++; break;
       case '--ws': o.ws = v; i++; break;
       case '--admin': o.admin = v; i++; break;
       case '--data': o.data = v; i++; break;
@@ -53,20 +54,33 @@ async function waitPort(p, ms) {
   throw new Error('port ' + p + ' never opened');
 }
 
-async function startThrowawayServer(gameDir) {
+async function startThrowawayServer(gameDir, serverMode = 'auto') {
   const engine = path.resolve(here, '..', '..');
-  const bin = path.join(engine, 'server-app', 'build', 'install', 'server-app', 'bin', 'server-app.bat');
-  if (!fs.existsSync(bin)) throw new Error('Build the server first: gradlew :server-app:installDist');
+  const server = resolveServerBin({ root: engine, mode: serverMode });
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-load-'));
   fs.cpSync(gameDir, path.join(temp, 'game'), { recursive: true });
   fs.mkdirSync(path.join(temp, 'data'));
   const [tcp, ws, adm] = [await freePort(), await freePort(), await freePort()];
-  const log = fs.openSync(path.join(temp, 'server.log'), 'w');
-  const child = spawn('cmd', ['/c', bin, '--port', String(tcp), '--ws-port', String(ws), '--admin-port', String(adm), '--agent',
-    '--game', path.join(temp, 'game'), '--data', path.join(temp, 'data')], { cwd: engine, stdio: ['ignore', log, log] });
+  const logFd = fs.openSync(path.join(temp, 'server.log'), 'w');
+  const serverArgs = ['--port', String(tcp), '--ws-port', String(ws), '--admin-port', String(adm), '--agent',
+    '--game', path.join(temp, 'game'), '--data', path.join(temp, 'data')];
+  const child = spawnServerProcess(server, serverArgs, {
+    cwd: server.kind === 'native' ? temp : engine,
+    stdio: ['ignore', logFd, logFd],
+  });
   await waitPort(ws, 180000); await waitPort(adm, 60000);
-  return { ws: `127.0.0.1:${ws}`, admin: `http://127.0.0.1:${adm}`, data: path.join(temp, 'data'), temp,
-    stop: () => spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' }) };
+  return {
+    ws: `127.0.0.1:${ws}`,
+    admin: `http://127.0.0.1:${adm}`,
+    data: path.join(temp, 'data'),
+    serverKind: server.kind,
+    serverPath: server.path,
+    temp,
+    stop: () => {
+      killProcessTree(child);
+      try { fs.closeSync(logFd); } catch { /* closed */ }
+    },
+  };
 }
 
 const DIRS = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'UP_LEFT', 'UP_RIGHT', 'DOWN_LEFT', 'DOWN_RIGHT'];
@@ -146,7 +160,12 @@ async function level(api, cfg, count, seconds) {
     await Promise.all(names.slice(i, i + 10).map(async (n, j) => {
       if (!accounts.has(n.toLowerCase())) {
         await api.post('/api/accounts', { username: n, password: '' });
-        await api.post('/api/characters', { account: n, name: n, classId: (i + j) % 2 === 0 ? 1 : 5, spriteId: 0 });
+        const desiredClass = (i + j) % 2 === 0 ? 1 : 5;
+        try {
+          await api.post('/api/characters', { account: n, name: n, classId: desiredClass, spriteId: 0 });
+        } catch {
+          await api.post('/api/characters', { account: n, name: n, classId: 0, spriteId: 0 });
+        }
       }
     }));
   }
@@ -195,7 +214,11 @@ async function main() {
   const cfg = parse(process.argv.slice(2));
   let spawned = null;
   try {
-    if (cfg.spawn) { spawned = await startThrowawayServer(cfg.spawn); cfg.ws = spawned.ws; cfg.admin = spawned.admin; cfg.data = spawned.data; }
+    if (cfg.spawn) {
+      spawned = await startThrowawayServer(cfg.spawn, cfg.server);
+      if (!cfg.json) console.log(`[loadtest] Server (${spawned.serverKind}): ${spawned.serverPath}`);
+      cfg.ws = spawned.ws; cfg.admin = spawned.admin; cfg.data = spawned.data;
+    }
     if (!cfg.ws) throw new Error('Give --spawn <game folder>, or --ws host:port with --admin and --data of a running --agent server');
     const api = makeApi(resolveConfig({ url: cfg.admin, dataDir: cfg.data }));
     const report = [];
@@ -211,6 +234,11 @@ async function main() {
       console.log('\nbots  conn  tick avg/worst ms  KB/s per client  Mbit out  rtt p50/p95');
       for (const r of report) console.log(`${String(r.bots).padStart(4)}  ${String(r.stillConnected).padStart(4)}  ${String(r.server.tickAvgMs).padStart(6)}/${String(r.server.tickWorstMs).padEnd(8)}  ${String(r.perClient.kbPerSecAvg).padStart(14)}  ${String(r.serverEgressMbit).padStart(8)}  ${r.perClient.rttP50}/${r.perClient.rttP95}`);
     }
-  } finally { spawned?.stop(); }
+  } finally {
+    if (spawned) {
+      spawned.stop();
+      fs.rmSync(spawned.temp, { recursive: true, force: true });
+    }
+  }
 }
 main().then(() => process.exit(0), (e) => { console.error(e.message); process.exit(1); });

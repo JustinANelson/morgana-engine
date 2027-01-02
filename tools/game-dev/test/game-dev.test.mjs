@@ -162,6 +162,11 @@ describe('game-dev', () => {
         const playPs1 = fs.readFileSync(path.join(target, 'play.ps1'), 'utf8');
         assert.ok(playPs1.includes('[switch]$Gui'));
         assert.ok(playPs1.includes('--gui'));
+        assert.ok(playPs1.includes('morgana_server_app'));
+        assert.ok(playPs1.includes('morgana_cli'));
+        const playSh = fs.readFileSync(path.join(target, 'play.sh'), 'utf8');
+        assert.ok(playSh.includes('morgana_server_app'));
+        assert.ok(playSh.includes('morgana_cli'));
         const batGui = fs.readFileSync(path.join(target, 'start-server-gui.bat'), 'utf8');
         assert.ok(batGui.includes('-Action server -Gui'));
         const batHeadless = fs.readFileSync(path.join(target, 'start-server.bat'), 'utf8');

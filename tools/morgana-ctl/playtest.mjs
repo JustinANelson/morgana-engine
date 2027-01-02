@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Data-driven JSON playtest runner built on morgana-ctl.
 // Connects to a running --agent server (--url / --data) or spawns a throwaway server on free ports (--game).
-import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { killProcessTree, resolveServerBin, spawnServerProcess } from './server-bin.mjs';
 import { makeApi, resolveConfig, runTool } from './tools.mjs';
 
 function getByPath(obj, dotPath) {
@@ -110,19 +110,11 @@ function waitForPort(port, timeoutMs, label) {
   });
 }
 
-function killTree(child) {
-  if (!child || child.exitCode !== null) return;
-  try {
-    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-    else process.kill(-child.pid, 'SIGKILL');
-  } catch { /* ignore */ }
-}
-
 async function main() {
   const args = process.argv.slice(2);
   const scenarioPath = args.find((a) => !a.startsWith('--'));
   if (!scenarioPath || args.includes('--help')) {
-    console.log('Usage: node tools/morgana-ctl/playtest.mjs <scenario.json> [--game <dir>] [--url <url> --token <tok> | --data <dir>]');
+    console.log('Usage: node tools/morgana-ctl/playtest.mjs <scenario.json> [--game <dir>] [--server auto|native|jvm] [--url <url> --token <tok> | --data <dir>]');
     return;
   }
 
@@ -143,14 +135,11 @@ async function main() {
     return;
   }
 
-  // Spawn a throwaway server-app for the scenario's game
+  // Spawn a throwaway server (preferring native morgana_server_app) for the scenario's game
   const here = path.dirname(fileURLToPath(import.meta.url));
   const root = path.resolve(here, '..', '..');
-  const isWin = process.platform === 'win32';
-  const serverBin = path.join(root, 'server-app', 'build', 'install', 'server-app', 'bin', isWin ? 'server-app.bat' : 'server-app');
-  if (!fs.existsSync(serverBin)) {
-    throw new Error(`server-app not installed at ${serverBin}. Run .\\gradlew.bat :server-app:installDist or pass --url / --data.`);
-  }
+  const server = resolveServerBin({ root, mode: flagVal('--server') || 'auto' });
+  console.log(`[playtest] Server (${server.kind}): ${server.path}`);
 
   const gameDir = resolveGameDir(flagVal('--game') || scenario.game || 'games/blank', root);
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-playtest-'));
@@ -163,18 +152,18 @@ async function main() {
   let proc = null;
 
   try {
-    const args = ['--game', gameDir, '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--dev-login'];
-    const quoteWin = (s) => `"${String(s).replace(/"/g, '""')}"`;
-    proc = isWin
-      ? spawn('cmd.exe', ['/d', '/s', '/c', `"${quoteWin(serverBin)} ${args.map(quoteWin).join(' ')}"`], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsVerbatimArguments: true })
-      : spawn(serverBin, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-    await waitForPort(adminPort, 60_000, 'server-app admin');
+    const serverArgs = ['--game', gameDir, '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--dev-login'];
+    proc = spawnServerProcess(server, serverArgs, {
+      cwd: server.kind === 'native' ? tempRoot : root,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    await waitForPort(adminPort, 60_000, 'server admin');
     const token = fs.readFileSync(path.join(dataDir, 'admin-token.txt'), 'utf8').trim();
     const api = makeApi({ url: `http://127.0.0.1:${adminPort}`, token });
     const summary = await runPlaytestScenario(scenario, api);
     console.log(`[playtest] PASS: ${summary.name} (${summary.passed} steps)`);
   } finally {
-    killTree(proc);
+    killProcessTree(proc);
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
 }

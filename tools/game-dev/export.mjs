@@ -56,14 +56,38 @@ export function exportGame(gameDir, outDir, opts = {}) {
     copiedFiles += copyDirFiltered(path.join(absGame, sub), path.join(outGameDir, sub));
   }
 
-  const included = { server: false, nativeClient: false, wasmClient: false };
+  const included = { server: false, serverKind: null, nativeClient: false, wasmClient: false };
   const engineRoot = opts.engineRoot ? path.resolve(opts.engineRoot) : ENGINE_ROOT;
+  const isWin = process.platform === 'win32';
+  const exeExt = isWin ? '.exe' : '';
 
-  // Server runtime (if installed distribution or shadow/boot jar exists)
+  const findNativeServerBinary = (baseName) => {
+    const fileName = baseName + exeExt;
+    const candidates = [
+      path.join(engineRoot, 'build', 'cpp', 'engine-server', fileName),
+      path.join(engineRoot, 'build', 'cpp', 'engine-server', 'Release', fileName),
+      path.join(engineRoot, 'build', 'cpp', 'engine-server', 'RelWithDebInfo', fileName),
+    ];
+    return candidates.find((p) => fs.existsSync(p)) || null;
+  };
+
+  // Prefer native C++20 server binary over legacy JVM distribution
+  const nativeServer = findNativeServerBinary('morgana_server_app');
   const serverInstall = path.join(engineRoot, 'server-app', 'build', 'install', 'server-app');
-  if (fs.existsSync(serverInstall)) {
+  if (nativeServer) {
+    const outBinDir = path.join(absOut, 'server', 'bin');
+    fs.mkdirSync(outBinDir, { recursive: true });
+    fs.copyFileSync(nativeServer, path.join(outBinDir, path.basename(nativeServer)));
+    const nativeCli = findNativeServerBinary('morgana_cli');
+    if (nativeCli) {
+      fs.copyFileSync(nativeCli, path.join(outBinDir, path.basename(nativeCli)));
+    }
+    included.server = true;
+    included.serverKind = 'native';
+  } else if (fs.existsSync(serverInstall)) {
     copyDirFiltered(serverInstall, path.join(absOut, 'server'));
     included.server = true;
+    included.serverKind = 'jvm';
   }
 
   if (target === 'native') {
@@ -83,7 +107,7 @@ export function exportGame(gameDir, outDir, opts = {}) {
       included.nativeClient = true;
     }
   } else if (target === 'wasm') {
-    for (const candidate of ['build-itch', 'build-web']) {
+    for (const candidate of [path.join('dist', 'itch'), 'build-itch', 'build-web']) {
       const wasmDir = path.join(engineRoot, 'client-cpp', candidate);
       if (fs.existsSync(wasmDir)) {
         copyDirFiltered(wasmDir, path.join(absOut, 'web'));
@@ -95,7 +119,7 @@ export function exportGame(gameDir, outDir, opts = {}) {
 
   const missing = [];
   if (!included.server) {
-    missing.push('server runtime missing — build with: .\\gradlew.bat :server-app:installDist');
+    missing.push('server runtime missing — build native with: cmake --build build/cpp --parallel (or JVM with: .\\gradlew.bat :server-app:installDist)');
   }
   if (target === 'native' && !included.nativeClient) {
     missing.push('native client missing — build with: cmake --build client-cpp/build');
@@ -107,21 +131,19 @@ export function exportGame(gameDir, outDir, opts = {}) {
     throw new Error(`Export incomplete for target '${target}' (pass --allow-partial to bundle game data only):\n  - ${missing.join('\n  - ')}`);
   }
 
-  // Write launcher helpers
-  fs.writeFileSync(
-    path.join(absOut, 'play-server.bat'),
-    included.server
-      ? '@echo off\r\ncd /d "%~dp0"\r\n"server\\bin\\server-app.bat" --game game --web\r\n'
-      : '@echo off\r\necho Build server distribution with: gradlew.bat :server-app:installDist\r\n',
-    'utf8'
-  );
-  fs.writeFileSync(
-    path.join(absOut, 'play-server.sh'),
-    included.server
-      ? '#!/usr/bin/env bash\ncd "$(dirname "$0")"\nexec ./server/bin/server-app --game game --web\n'
-      : '#!/usr/bin/env bash\necho "Build server distribution with: ./gradlew :server-app:installDist"\n',
-    'utf8'
-  );
+  // Write launcher helpers tailored to the bundled server runtime
+  const nativeWebFlag = included.wasmClient ? ' --web web' : '';
+  let batBody = '@echo off\r\necho Build native server with: cmake --build build/cpp --parallel (or JVM with: gradlew.bat :server-app:installDist)\r\n';
+  let shBody = '#!/usr/bin/env bash\necho "Build native server with: cmake --build build/cpp --parallel (or JVM with: ./gradlew :server-app:installDist)"\n';
+  if (included.serverKind === 'native') {
+    batBody = `@echo off\r\ncd /d "%~dp0"\r\n"server\\bin\\morgana_server_app.exe" --game game --ws-port 7002${nativeWebFlag}\r\n`;
+    shBody = `#!/usr/bin/env bash\ncd "$(dirname "$0")"\nexec ./server/bin/morgana_server_app --game game --ws-port 7002${nativeWebFlag}\n`;
+  } else if (included.serverKind === 'jvm') {
+    batBody = '@echo off\r\ncd /d "%~dp0"\r\n"server\\bin\\server-app.bat" --game game --web\r\n';
+    shBody = '#!/usr/bin/env bash\ncd "$(dirname "$0")"\nexec ./server/bin/server-app --game game --web\n';
+  }
+  fs.writeFileSync(path.join(absOut, 'play-server.bat'), batBody, 'utf8');
+  fs.writeFileSync(path.join(absOut, 'play-server.sh'), shBody, 'utf8');
 
   if (target === 'native') {
     fs.writeFileSync(

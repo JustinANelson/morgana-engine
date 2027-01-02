@@ -120,7 +120,7 @@ export const TOOLS = [
       const t = await api.post('/api/tickets', { username, ttlSeconds: a.ttlSeconds || 900 });
       const client = (a.clientUrl || env.MORGANA_CLIENT_URL || 'http://127.0.0.1:7002/');
       const connect = a.connect || '127.0.0.1:7002';
-      const loginUrl = `${client}${client.includes('?') ? '&' : '?'}connect=${connect}${a.tls ? '&tls=1' : ''}&ticket=${t.ticket}`;
+      const loginUrl = `${client}${client.includes('?') ? '&' : '?'}connect=${connect}&tls=${a.tls ? '1' : '0'}&ticket=${t.ticket}`;
       return { username: t.username, steps, ticket: t.ticket, expiresInSeconds: t.expiresInSeconds, loginUrl };
     },
   },
