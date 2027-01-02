@@ -7,6 +7,9 @@ add_library(morgana_protocol STATIC
     src/ServerIdentity.cpp
     src/AssetBundle.cpp
     src/ProtocolDtos.cpp
+    src/ClientPackets.cpp
+    src/ServerPackets.cpp
+    src/PacketCodec.cpp
 )
 
 target_include_directories(morgana_protocol

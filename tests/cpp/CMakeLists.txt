@@ -26,6 +26,7 @@ add_executable(morgana_engine_tests
     script_bindings_tests.cpp
     script_runtime_tests.cpp
     protocol_foundations_tests.cpp
+    protocol_packets_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -60,6 +61,7 @@ add_executable(morgana_diff_oracle
     diff_oracle_script_p2a.cpp
     diff_oracle_script_p2b.cpp
     diff_oracle_proto_3a1.cpp
+    diff_oracle_proto_3a2.cpp
 )
 
 target_link_libraries(morgana_diff_oracle

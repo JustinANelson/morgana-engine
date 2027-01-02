@@ -450,4 +450,113 @@ Json emitJsonSchema(const std::string& title) {
     return doc;
 }
 
+template <typename T>
+Json toJsonOmitDefaults(const T& value) {
+    using D = std::decay_t<T>;
+    if constexpr (HasCustomJsonTraits<D>::value) {
+        return CustomJsonTraits<D>::toJson(value);
+    } else if constexpr (std::is_same_v<D, bool> || std::is_integral_v<D> ||
+                         std::is_floating_point_v<D> || std::is_same_v<D, std::string>) {
+        return Json(value);
+    } else if constexpr (HasStringValueTraits<D>::value) {
+        return Json(StringValueTraits<D>::toString(value));
+    } else if constexpr (IsOptional<D>::value) {
+        if (!value.has_value()) return Json(nullptr);
+        return toJsonOmitDefaults(*value);
+    } else if constexpr (IsVector<D>::value || IsOrderedSet<D>::value) {
+        Json arr = Json::array();
+        for (const auto& item : value) arr.push_back(toJsonOmitDefaults(item));
+        return arr;
+    } else if constexpr (IsOrderedMap<D>::value) {
+        Json obj = Json::object();
+        for (const auto& [k, v] : value) obj[detail::mapKeyToString(k)] = toJsonOmitDefaults(v);
+        return obj;
+    } else if constexpr (IsOrderedStringMap<D>::value) {
+        Json obj = Json::object();
+        for (const auto& [k, v] : value.entries) obj[k] = toJsonOmitDefaults(v);
+        return obj;
+    } else if constexpr (HasEnumTraits<D>::value) {
+        return toJson(value);
+    } else if constexpr (HasSchemaFields<D>::value) {
+        const D defaults{};
+        Json obj = Json::object();
+        detail::forEachField(D::schemaFields(), [&](const auto& f) {
+            const auto& cur = value.*(f.ptr);
+            const auto& def = defaults.*(f.ptr);
+            if (!(cur == def)) {
+                obj[f.name] = toJsonOmitDefaults(cur);
+            }
+        });
+        return obj;
+    } else {
+        static_assert(!sizeof(D), "Unsupported type in schema::toJsonOmitDefaults");
+    }
+}
+
+template <typename T>
+T fromJsonStrict(const Json& j) {
+    using D = std::decay_t<T>;
+    if constexpr (HasCustomJsonTraits<D>::value) {
+        return CustomJsonTraits<D>::fromJson(j);
+    } else if constexpr (std::is_same_v<D, bool> || std::is_integral_v<D> ||
+                         std::is_floating_point_v<D> || std::is_same_v<D, std::string> ||
+                         HasStringValueTraits<D>::value || HasEnumTraits<D>::value) {
+        return fromJson<D>(j);
+    } else if constexpr (IsOptional<D>::value) {
+        if (j.is_null()) return std::nullopt;
+        return fromJsonStrict<typename IsOptional<D>::ValueType>(j);
+    } else if constexpr (IsVector<D>::value) {
+        if (!j.is_array()) throw std::runtime_error("Expected array");
+        D out;
+        out.reserve(j.size());
+        for (const auto& item : j) out.push_back(fromJsonStrict<typename IsVector<D>::ValueType>(item));
+        return out;
+    } else if constexpr (IsOrderedSet<D>::value) {
+        if (!j.is_array()) throw std::runtime_error("Expected array");
+        D out;
+        for (const auto& item : j) out.insert(fromJsonStrict<typename IsOrderedSet<D>::ValueType>(item));
+        return out;
+    } else if constexpr (IsOrderedMap<D>::value) {
+        if (!j.is_object()) throw std::runtime_error("Expected object");
+        D out;
+        for (auto it = j.begin(); it != j.end(); ++it) {
+            out.emplace(detail::mapKeyFromString<typename IsOrderedMap<D>::KeyType>(it.key()),
+                        fromJsonStrict<typename IsOrderedMap<D>::ValueType>(it.value()));
+        }
+        return out;
+    } else if constexpr (IsOrderedStringMap<D>::value) {
+        if (!j.is_object()) throw std::runtime_error("Expected object");
+        D out;
+        for (auto it = j.begin(); it != j.end(); ++it) {
+            out.set(it.key(), fromJsonStrict<typename IsOrderedStringMap<D>::ValueType>(it.value()));
+        }
+        return out;
+    } else if constexpr (HasSchemaFields<D>::value) {
+        if (!j.is_object()) throw std::runtime_error("Expected object");
+        for (auto it = j.begin(); it != j.end(); ++it) {
+            bool known = false;
+            detail::forEachField(D::schemaFields(), [&](const auto& f) {
+                if (it.key() == f.name) known = true;
+            });
+            if (!known) {
+                throw std::runtime_error("Encountered an unknown key '" + it.key() + "'");
+            }
+        }
+        D out{};
+        detail::forEachField(D::schemaFields(), [&](const auto& f) {
+            auto it = j.find(f.name);
+            if (it != j.end()) {
+                using FieldType = std::decay_t<decltype(out.*(f.ptr))>;
+                out.*(f.ptr) = fromJsonStrict<FieldType>(*it);
+            }
+        });
+        if constexpr (HasPostFromJson<D>::value) {
+            out.postFromJson(j);
+        }
+        return out;
+    } else {
+        static_assert(!sizeof(D), "Unsupported type in schema::fromJsonStrict");
+    }
+}
+
 } // namespace morgana::domain::schema
