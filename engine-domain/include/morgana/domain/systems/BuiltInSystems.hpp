@@ -1,5 +1,6 @@
 #pragma once
 
+#include "morgana/domain/script/ScriptVillagers.hpp"
 #include "morgana/domain/sim/SystemSeams.hpp"
 #include "morgana/domain/sim/WorldSimulation.hpp"
 
@@ -53,7 +54,13 @@ std::vector<sim::WorldSimulationEvent> lockAndConfirmTradeImpl(sim::WorldSimulat
 std::string_view guildAreaHolderId(const sim::WorldSimulation& sim);
 bool territoryIsAllowedByOwner(const sim::WorldSimulation& sim, std::string_view ownerId, std::string_view characterId);
 bool worldFlagIsSet(const sim::WorldSimulation& sim, std::string_view id);
+std::optional<bool> worldFlagState(const sim::WorldSimulation& sim, std::string_view id);
 bool worldFlagSet(sim::WorldSimulation& sim, std::string_view id, bool on, std::vector<sim::WorldSimulationEvent>& out);
+std::optional<script::ScriptFriendship> relationshipView(const sim::WorldSimulation& sim, std::string_view characterId, int npcId);
+script::ScriptGiftPreview relationshipPreviewGift(const sim::WorldSimulation& sim, std::string_view characterId, int npcId, int itemId);
+bool relationshipGiveGift(sim::WorldSimulation& sim, std::string_view characterId, int npcId, int itemId, std::vector<sim::WorldSimulationEvent>& out);
+bool relationshipAddPoints(sim::WorldSimulation& sim, std::string_view characterId, int npcId, int delta, std::vector<sim::WorldSimulationEvent>& out);
+std::optional<script::ScriptNpcSchedule> npcScheduleView(const sim::WorldSimulation& sim, int npcId);
 std::optional<std::string> homeOwnerOfMap(const sim::WorldSimulation& sim, int mapId);
 bool housingCanEnter(const sim::WorldSimulation& sim, const entity::CharacterState& visitor, std::string_view ownerId);
 std::optional<entity::OwnedHome> housingEnsureHome(sim::WorldSimulation& sim, std::string_view ownerId, int tier = 1);

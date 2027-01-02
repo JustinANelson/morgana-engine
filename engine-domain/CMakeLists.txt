@@ -95,6 +95,19 @@ add_library(morgana_domain STATIC
     src/systems/DurabilityRespecSystems.cpp
     src/systems/GearUpgradeSystem.cpp
     src/systems/GrappleThreatSystems.cpp
+    src/systems/WorldFlagSystem.cpp
+    src/systems/GuildDonationWarSystems.cpp
+    src/systems/TradeSystem.cpp
+    src/systems/GuildBankSystem.cpp
+    src/systems/StallSystem.cpp
+    src/systems/RelationshipSystem.cpp
+    src/systems/PetSystem.cpp
+    src/systems/TerritorySystem.cpp
+    src/systems/HousingSystem.cpp
+    src/systems/NpcScheduleSystem.cpp
+    src/systems/FarmingSystem.cpp
+    src/systems/WorldObjectBehaviors.cpp
+    src/systems/WorldStateSystem.cpp
     src/sim/WorldSimulation.cpp
     src/sim/WorldSimulationLifecycle.cpp
     src/sim/WorldSimulationWorldState.cpp
