@@ -100,7 +100,7 @@ admin::AdminApi::ResourceFn MorganaServerRuntime::defaultAdminResourceLoader(
     const fs::path cwd = fs::current_path(ec);
     if (!ec) {
         roots.push_back(cwd / "admin");
-        roots.push_back(cwd / "server-app" / "src" / "main" / "resources" / "admin");
+        roots.push_back(cwd / "engine-server" / "admin");
     }
     if (executableDir.has_value() && !executableDir->empty()) {
         roots.push_back(*executableDir / "admin");

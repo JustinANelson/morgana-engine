@@ -39,3 +39,7 @@ jobs:
         run: node --test tools/game-dev/test/game-dev.test.mjs
       - name: Run i18n tool tests
         run: node --test tools/i18n/extract.test.mjs
+      - name: Run repo-check guard and wiki tests
+        run: node --test tools/repo-check/test/repo-check.test.mjs tools/repo-check/test/wiki-tool.test.mjs
+      - name: Lint OKF wiki (zero-JVM)
+        run: node tools/repo-check/wiki-tool.mjs lint

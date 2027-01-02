@@ -1,3 +1,5 @@
+import org.gradle.language.jvm.tasks.ProcessResources
+
 plugins {
     application
 }
@@ -114,6 +116,12 @@ tasks.register<JavaExec>("stressTest") {
     mainClass.set("com.morgana.server.tools.ServerStressToolKt")
     workingDir = rootProject.projectDir
     args = findProperty("stressArgs")?.toString()?.let(::splitQuotedArgs) ?: emptyList()
+}
+
+tasks.named<ProcessResources>("processResources") {
+    from(rootProject.file("engine-server/admin")) {
+        into("admin")
+    }
 }
 
 tasks.named("check") {

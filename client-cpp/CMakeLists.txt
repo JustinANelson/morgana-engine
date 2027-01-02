@@ -154,6 +154,9 @@ target_link_libraries(morgana_core
     PRIVATE
         morgana_protocol
 )
+if(MSVC)
+    target_compile_options(morgana_core PRIVATE /bigobj)
+endif()
 
 set(MORGANA_GIT_SHA "dev")
 find_package(Git QUIET)

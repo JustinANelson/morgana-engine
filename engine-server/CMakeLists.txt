@@ -1,4 +1,4 @@
-set(MORGANA_ADMIN_ASSETS_DIR "${CMAKE_SOURCE_DIR}/server-app/src/main/resources/admin")
+set(MORGANA_ADMIN_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/admin")
 set(MORGANA_EMBEDDED_ADMIN_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedAdminAssets.cpp")
 set(MORGANA_ADMIN_ASSET_FILES
     "${MORGANA_ADMIN_ASSETS_DIR}/admin.css"
@@ -113,7 +113,7 @@ if(WIN32)
 endif()
 
 if(MSVC)
-    target_compile_options(morgana_server PRIVATE /W4)
+    target_compile_options(morgana_server PRIVATE /W4 /bigobj)
 else()
     target_compile_options(morgana_server PRIVATE -Wall -Wextra -Wpedantic)
 endif()

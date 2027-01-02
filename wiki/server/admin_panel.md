@@ -3,7 +3,7 @@ type: Reference
 title: "Admin Web Panel and REST API"
 description: "The operator's web panel and JSON API: how to turn it on, the token, every endpoint, what it can do, the security rules and how it is built."
 tags: [admin, moderation, metrics, http, security]
-code: ["server-app/src/main/kotlin/com/morgana/server/admin/AdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/admin/AdminHttpServer.kt", "server-app/src/main/kotlin/com/morgana/server/admin/AdminToken.kt", "server-app/src/main/kotlin/com/morgana/server/admin/AdminBackend.kt", "server-app/src/main/kotlin/com/morgana/server/admin/CoordinatorAdminBackend.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/resources/admin/app.js", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt"]
+code: ["server-app/src/main/kotlin/com/morgana/server/admin/AdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/admin/AdminHttpServer.kt", "server-app/src/main/kotlin/com/morgana/server/admin/AdminToken.kt", "server-app/src/main/kotlin/com/morgana/server/admin/AdminBackend.kt", "server-app/src/main/kotlin/com/morgana/server/admin/CoordinatorAdminBackend.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "engine-server/admin/app.js", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt"]
 symbols: ["AdminApi", "AdminHttpServer", "AdminToken", "AdminBackend", "CoordinatorAdminBackend", "AdminConfig", "adminStatus", "adminKick", "adminSanction", "recordTick"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-14T16:00:00Z }
 stale_after: 2027-05-13T00:00:00Z

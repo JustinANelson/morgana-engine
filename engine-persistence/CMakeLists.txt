@@ -73,7 +73,7 @@ if(MINGW)
 endif()
 
 if(MSVC)
-    target_compile_options(morgana_persistence PRIVATE /W4)
+    target_compile_options(morgana_persistence PRIVATE /W4 /bigobj)
 else()
     target_compile_options(morgana_persistence PRIVATE -Wall -Wextra -Wpedantic)
 endif()

@@ -46,7 +46,7 @@ if(TARGET morgana_domain)
     )
 
     if(MSVC)
-        target_compile_options(morgana_protocol PRIVATE /W4)
+        target_compile_options(morgana_protocol PRIVATE /W4 /bigobj)
     else()
         target_compile_options(morgana_protocol PRIVATE -Wall -Wextra -Wpedantic)
     endif()

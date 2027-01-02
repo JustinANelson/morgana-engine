@@ -92,7 +92,7 @@ target_link_libraries(morgana_diff_oracle
 
 foreach(tgt morgana_engine_tests morgana_diff_oracle)
     if(MSVC)
-        target_compile_options(${tgt} PRIVATE /W4)
+        target_compile_options(${tgt} PRIVATE /W4 /bigobj)
     else()
         target_compile_options(${tgt} PRIVATE -Wall -Wextra -Wpedantic)
     endif()

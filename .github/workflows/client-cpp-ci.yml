@@ -1,5 +1,9 @@
 name: client-cpp CI
 
+concurrency:
+  group: client-cpp-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     paths:
@@ -42,7 +46,7 @@ jobs:
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build tests and client
         working-directory: client-cpp
-        run: cmake --build build --config Release --target morgana_core_tests morgana_client
+        run: cmake --build build --config Release --parallel --target morgana_core_tests morgana_client
       - name: Run unit tests
         working-directory: client-cpp
         run: ctest --test-dir build -C Release --output-on-failure

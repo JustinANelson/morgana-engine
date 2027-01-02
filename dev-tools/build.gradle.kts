@@ -47,7 +47,9 @@ tasks.test {
                 "tools/**/*.py",
                 "smoke-test/**/*.mjs",
                 "smoke-test/**/*.js",
-                "server-app/src/main/resources/admin/**/*.js",
+                "engine-server/admin/**/*.js",
+                "engine-*/**/*.cpp",
+                "engine-*/**/*.hpp",
             )
             exclude(
                 "**/build/**",

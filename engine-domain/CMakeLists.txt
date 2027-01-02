@@ -135,7 +135,7 @@ target_link_libraries(morgana_domain
 )
 
 if(MSVC)
-    target_compile_options(morgana_domain PRIVATE /W4)
+    target_compile_options(morgana_domain PRIVATE /W4 /bigobj)
 else()
     target_compile_options(morgana_domain PRIVATE -Wall -Wextra -Wpedantic)
 endif()

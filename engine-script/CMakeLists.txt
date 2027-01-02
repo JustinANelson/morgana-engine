@@ -42,7 +42,7 @@ target_link_libraries(morgana_script
 )
 
 if(MSVC)
-    target_compile_options(morgana_script PRIVATE /W4)
+    target_compile_options(morgana_script PRIVATE /W4 /bigobj)
 else()
     target_compile_options(morgana_script PRIVATE -Wall -Wextra -Wpedantic)
 endif()

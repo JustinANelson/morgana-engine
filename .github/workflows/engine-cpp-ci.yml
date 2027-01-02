@@ -1,5 +1,9 @@
 name: engine-cpp CI
 
+concurrency:
+  group: engine-cpp-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     paths:
@@ -9,7 +13,6 @@ on:
       - 'engine-protocol/**'
       - 'engine-persistence/**'
       - 'engine-server/**'
-      - 'server-app/src/main/resources/admin/**'
       - 'tests/cpp/**'
       - '.github/workflows/engine-cpp-ci.yml'
   pull_request:
@@ -20,7 +23,6 @@ on:
       - 'engine-protocol/**'
       - 'engine-persistence/**'
       - 'engine-server/**'
-      - 'server-app/src/main/resources/admin/**'
       - 'tests/cpp/**'
       - '.github/workflows/engine-cpp-ci.yml'
 
@@ -32,11 +34,19 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build
+          sudo apt-get install -y cmake ninja-build ccache
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-asan-${{ hashFiles('CMakeLists.txt', 'engine-*/CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-asan-${{ hashFiles('CMakeLists.txt', 'engine-*/CMakeLists.txt') }}-
+            ccache-asan-
       - name: Configure with ASan + UBSan
-        run: cmake -B build/cpp -S . -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMORGANA_ENABLE_SANITIZERS=ON
+        run: cmake -B build/cpp -S . -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMORGANA_ENABLE_SANITIZERS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
-        run: cmake --build build/cpp
+        run: cmake --build build/cpp --parallel 2
       - name: Run C++ engine tests
         run: ctest --test-dir build/cpp --output-on-failure
       - name: Smoke validate blank game with morgana_cli
@@ -49,11 +59,19 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build
+          sudo apt-get install -y cmake ninja-build ccache
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-tsan-${{ hashFiles('CMakeLists.txt', 'engine-*/CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-tsan-${{ hashFiles('CMakeLists.txt', 'engine-*/CMakeLists.txt') }}-
+            ccache-tsan-
       - name: Configure with ThreadSanitizer
-        run: cmake -B build/cpp-tsan -S . -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMORGANA_ENABLE_TSAN=ON
+        run: cmake -B build/cpp-tsan -S . -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMORGANA_ENABLE_TSAN=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build engine tests
-        run: cmake --build build/cpp-tsan --target morgana_engine_tests
+        run: cmake --build build/cpp-tsan --parallel 2 --target morgana_engine_tests
       - name: Run C++ engine tests under TSan
         run: ctest --test-dir build/cpp-tsan --output-on-failure
 
@@ -86,7 +104,7 @@ jobs:
       - name: Configure Release
         run: cmake -B build/cpp -S . -DCMAKE_BUILD_TYPE=Release
       - name: Build
-        run: cmake --build build/cpp --config Release
+        run: cmake --build build/cpp --config Release --parallel
       - name: Run C++ engine tests
         run: ctest --test-dir build/cpp -C Release --output-on-failure
       - name: Smoke validate blank game with morgana_cli
