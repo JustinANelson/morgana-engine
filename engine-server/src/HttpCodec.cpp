@@ -220,7 +220,7 @@ HttpParseResult parseHttpRequest(std::string_view buffer, size_t maxBodyBytes) {
     }
 
     const size_t bodyStart = hdrEnd + 4;
-    if (buffer.size() < bodyStart + contentLength) {
+    if (buffer.size() - bodyStart < contentLength) {
         return HttpParseResult{HttpParseStatus::Incomplete, {}, 0, {}};
     }
     req.body.assign(buffer.data() + bodyStart, contentLength);

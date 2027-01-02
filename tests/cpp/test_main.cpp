@@ -16,6 +16,7 @@ void runServerServicesTests(morgana::test::TestContext& ctx);
 void runCoordinatorTests(morgana::test::TestContext& ctx);
 void runAdminToolsTests(morgana::test::TestContext& ctx);
 void runNetworkRuntimeTests(morgana::test::TestContext& ctx);
+void runFuzzSecurityTests(morgana::test::TestContext& ctx);
 
 int main() {
     morgana::test::TestContext ctx;
@@ -83,6 +84,8 @@ int main() {
     runAdminToolsTests(ctx);
     std::cout << "Running Slice 4B networking, TLS, HTTP/WS, Runtime & ServerMain tests...\n";
     runNetworkRuntimeTests(ctx);
+    std::cout << "Running Phase 5C fuzz, parser hardening & concurrency stress tests...\n";
+    runFuzzSecurityTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

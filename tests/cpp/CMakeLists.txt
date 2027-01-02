@@ -32,6 +32,7 @@ add_executable(morgana_engine_tests
     coordinator_tests.cpp
     admin_tools_tests.cpp
     network_runtime_tests.cpp
+    fuzz_security_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -101,3 +102,12 @@ foreach(tgt morgana_engine_tests morgana_diff_oracle)
 endforeach()
 
 add_test(NAME morgana_engine_tests COMMAND morgana_engine_tests)
+
+if(MORGANA_ENABLE_FUZZERS)
+    foreach(fuzz_name fuzz_http_codec fuzz_websocket_parser fuzz_packet_codec fuzz_packed_map_and_bundle)
+        add_executable(${fuzz_name} fuzz/${fuzz_name}.cpp)
+        target_link_libraries(${fuzz_name} PRIVATE morgana_server morgana_protocol)
+        target_compile_options(${fuzz_name} PRIVATE -Wall -Wextra -Wpedantic -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer)
+        target_link_options(${fuzz_name} PRIVATE -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer)
+    endforeach()
+endif()

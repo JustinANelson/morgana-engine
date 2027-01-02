@@ -23,7 +23,7 @@ TcpClientSession::TcpClientSession(
     bool gateAdmitted
 ) : server_(server),
     strand_(asio::make_strand(server.io)),
-    stream_(std::make_shared<net::TlsSocketStream>(std::move(socket), server.opts.tls, tlsMode)),
+    stream_(std::make_shared<net::TlsSocketStream>(std::move(socket), strand_, server.opts.tls, tlsMode)),
     idleTimer_(server.io),
     preLoginTimer_(server.io),
     webSocket_(webSocket),

@@ -9,6 +9,7 @@ on:
       - 'engine-protocol/**'
       - 'engine-persistence/**'
       - 'engine-server/**'
+      - 'server-app/src/main/resources/admin/**'
       - 'tests/cpp/**'
       - '.github/workflows/engine-cpp-ci.yml'
   pull_request:
@@ -19,6 +20,7 @@ on:
       - 'engine-protocol/**'
       - 'engine-persistence/**'
       - 'engine-server/**'
+      - 'server-app/src/main/resources/admin/**'
       - 'tests/cpp/**'
       - '.github/workflows/engine-cpp-ci.yml'
 
@@ -37,6 +39,45 @@ jobs:
         run: cmake --build build/cpp
       - name: Run C++ engine tests
         run: ctest --test-dir build/cpp --output-on-failure
+      - name: Smoke validate blank game with morgana_cli
+        run: ./build/cpp/engine-server/morgana_cli validate --game games/blank
+
+  linux-tsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+      - name: Configure with ThreadSanitizer
+        run: cmake -B build/cpp-tsan -S . -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMORGANA_ENABLE_TSAN=ON
+      - name: Build engine tests
+        run: cmake --build build/cpp-tsan --target morgana_engine_tests
+      - name: Run C++ engine tests under TSan
+        run: ctest --test-dir build/cpp-tsan --output-on-failure
+
+  linux-libfuzzer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build
+      - name: Configure libFuzzer targets
+        env:
+          CC: clang
+          CXX: clang++
+        run: cmake -B build/cpp-fuzz -S . -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMORGANA_ENABLE_FUZZERS=ON
+      - name: Build libFuzzer targets
+        run: cmake --build build/cpp-fuzz --target fuzz_http_codec fuzz_websocket_parser fuzz_packet_codec fuzz_packed_map_and_bundle
+      - name: Run short libFuzzer smoke passes
+        run: |
+          for target in fuzz_http_codec fuzz_websocket_parser fuzz_packet_codec fuzz_packed_map_and_bundle; do
+            echo "=== Fuzzing $target ==="
+            "./build/cpp-fuzz/tests/cpp/$target" -max_total_time=10 -max_len=4096
+          done
 
   windows-release:
     runs-on: windows-latest
@@ -48,3 +89,5 @@ jobs:
         run: cmake --build build/cpp --config Release
       - name: Run C++ engine tests
         run: ctest --test-dir build/cpp -C Release --output-on-failure
+      - name: Smoke validate blank game with morgana_cli
+        run: .\build\cpp\engine-server\Release\morgana_cli.exe validate --game games/blank

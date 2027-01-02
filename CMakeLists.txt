@@ -6,10 +6,19 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(MORGANA_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(MORGANA_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
+option(MORGANA_ENABLE_FUZZERS "Build libFuzzer targets (requires Clang)" OFF)
+
+if(MORGANA_ENABLE_SANITIZERS AND MORGANA_ENABLE_TSAN)
+    message(FATAL_ERROR "MORGANA_ENABLE_SANITIZERS and MORGANA_ENABLE_TSAN cannot be enabled simultaneously.")
+endif()
 
 if(MORGANA_ENABLE_SANITIZERS AND NOT MSVC)
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+elseif(MORGANA_ENABLE_TSAN AND NOT MSVC)
+    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=thread -fno-omit-frame-pointer)
 endif()
 
 include(FetchContent)
@@ -42,6 +51,11 @@ FetchContent_Declare(
 )
 
 FetchContent_MakeAvailable(nlohmann_json asio mbedtls)
+
+foreach(mbed_tgt mbedcrypto mbedx509 mbedtls)
+    target_include_directories(${mbed_tgt} PUBLIC "${CMAKE_SOURCE_DIR}/engine-server/mbedtls-config")
+    target_compile_definitions(${mbed_tgt} PUBLIC MBEDTLS_USER_CONFIG_FILE="morgana_mbedtls_user_config.h")
+endforeach()
 
 add_library(asio_standalone INTERFACE)
 target_include_directories(asio_standalone SYSTEM INTERFACE ${asio_SOURCE_DIR}/asio/include)

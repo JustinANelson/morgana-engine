@@ -12,6 +12,8 @@ namespace morgana::protocol {
 
 namespace {
 
+constexpr int kMaxCborDepth = 64;
+
 inline void putByte(std::vector<uint8_t>& out, uint8_t b) {
     out.push_back(b);
 }
@@ -103,7 +105,7 @@ public:
     }
 
     std::vector<uint8_t> run() {
-        value();
+        value(0);
         ws();
         if (i_ != t_.size()) throw std::invalid_argument("trailing characters after JSON value");
         return std::move(out_);
@@ -130,7 +132,8 @@ private:
         ++i_;
     }
 
-    void value() {
+    void value(int depth = 0) {
+        if (depth > kMaxCborDepth) throw std::invalid_argument("maximum nesting depth exceeded");
         ws();
         if (i_ >= t_.size()) throw std::invalid_argument("truncated JSON");
         const char c = t_[i_];
@@ -146,7 +149,7 @@ private:
                     stringToken();
                     ws();
                     expect(':');
-                    value();
+                    value(depth + 1);
                     ws();
                     if (i_ < t_.size() && t_[i_] == ',') {
                         ++i_;
@@ -165,7 +168,7 @@ private:
                 ++i_;
             } else {
                 while (true) {
-                    value();
+                    value(depth + 1);
                     ws();
                     if (i_ < t_.size() && t_[i_] == ',') {
                         ++i_;
@@ -288,7 +291,8 @@ private:
     }
 };
 
-void writeJsonValue(std::vector<uint8_t>& out, const nlohmann::json& el) {
+void writeJsonValue(std::vector<uint8_t>& out, const nlohmann::json& el, int depth = 0) {
+    if (depth > kMaxCborDepth) throw std::invalid_argument("maximum nesting depth exceeded");
     if (el.is_null()) {
         putByte(out, 0xF6u);
     } else if (el.is_boolean()) {
@@ -303,12 +307,12 @@ void writeJsonValue(std::vector<uint8_t>& out, const nlohmann::json& el) {
         putText(out, el.get_ref<const std::string&>());
     } else if (el.is_array()) {
         putHead(out, 4, static_cast<uint64_t>(el.size()));
-        for (const auto& v : el) writeJsonValue(out, v);
+        for (const auto& v : el) writeJsonValue(out, v, depth + 1);
     } else if (el.is_object()) {
         putHead(out, 5, static_cast<uint64_t>(el.size()));
         for (auto it = el.begin(); it != el.end(); ++it) {
             putText(out, it.key());
-            writeJsonValue(out, it.value());
+            writeJsonValue(out, it.value(), depth + 1);
         }
     } else {
         putByte(out, 0xF6u);
@@ -320,7 +324,7 @@ public:
     Reader(const uint8_t* bytes, size_t len) : b_(bytes), len_(len) {}
 
     nlohmann::json run() {
-        auto val = read();
+        auto val = read(0);
         if (pos_ != len_) throw std::invalid_argument("trailing bytes after CBOR value");
         return val;
     }
@@ -377,7 +381,8 @@ private:
         return (h & 0x8000u) ? -v : v;
     }
 
-    nlohmann::json read() {
+    nlohmann::json read(int depth = 0) {
+        if (depth > kMaxCborDepth) throw std::invalid_argument("maximum nesting depth exceeded");
         const uint8_t initial = byte();
         const uint8_t major = initial >> 5;
         const uint8_t info = initial & 0x1Fu;
@@ -405,16 +410,16 @@ private:
         if (info == 31u) {
             if (major == 4u) {
                 nlohmann::json arr = nlohmann::json::array();
-                while (peek() != 0xFFu) arr.push_back(read());
+                while (peek() != 0xFFu) arr.push_back(read(depth + 1));
                 ++pos_;
                 return arr;
             }
             if (major == 5u) {
                 nlohmann::json obj = nlohmann::json::object();
                 while (peek() != 0xFFu) {
-                    const auto key = read();
+                    const auto key = read(depth + 1);
                     if (!key.is_string()) throw std::invalid_argument("CBOR map key is not text");
-                    obj[key.get<std::string>()] = read();
+                    obj[key.get<std::string>()] = read(depth + 1);
                 }
                 ++pos_;
                 return obj;
@@ -428,6 +433,9 @@ private:
             return n;
         }
         if (major == 1u) {
+            if (n > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+                throw std::invalid_argument("CBOR negative integer out of int64 range");
+            }
             return static_cast<int64_t>(-1) - static_cast<int64_t>(n);
         }
         if (major == 3u) {
@@ -436,16 +444,16 @@ private:
         if (major == 4u) {
             const size_t cnt = checkedLen(n);
             nlohmann::json arr = nlohmann::json::array();
-            for (size_t i = 0; i < cnt; ++i) arr.push_back(read());
+            for (size_t i = 0; i < cnt; ++i) arr.push_back(read(depth + 1));
             return arr;
         }
         if (major == 5u) {
             const size_t cnt = checkedLen(n);
             nlohmann::json obj = nlohmann::json::object();
             for (size_t i = 0; i < cnt; ++i) {
-                const auto key = read();
+                const auto key = read(depth + 1);
                 if (!key.is_string()) throw std::invalid_argument("CBOR map key is not text");
-                obj[key.get<std::string>()] = read();
+                obj[key.get<std::string>()] = read(depth + 1);
             }
             return obj;
         }

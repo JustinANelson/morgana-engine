@@ -17,9 +17,11 @@ constexpr size_t kMaxTlsInBuffer = 256 * 1024;
 
 TlsSocketStream::TlsSocketStream(
     asio::ip::tcp::socket socket,
+    asio::strand<asio::io_context::executor_type> strand,
     std::shared_ptr<tls::ServerTls> tls,
     StreamTlsMode mode
 ) : socket_(std::move(socket)),
+    strand_(std::move(strand)),
     tls_(std::move(tls)),
     mode_(mode),
     readScratch_(kIoScratchBytes) {
@@ -87,7 +89,7 @@ void TlsSocketStream::asyncStart(DoneCb cb) {
     asio::async_read(
         socket_,
         asio::buffer(&firstByte_, 1),
-        [self, cb = std::move(cb)](const asio::error_code& ec, size_t n) mutable {
+        asio::bind_executor(strand_, [self, cb = std::move(cb)](const asio::error_code& ec, size_t n) mutable {
             if (ec || n == 0) {
                 cb(ec ? ec : asio::error::eof);
                 return;
@@ -100,7 +102,7 @@ void TlsSocketStream::asyncStart(DoneCb cb) {
                 self->encrypted_ = false;
                 cb({});
             }
-        }
+        })
     );
 }
 
@@ -152,24 +154,47 @@ void TlsSocketStream::stepHandshake(DoneCb cb) {
 }
 
 void TlsSocketStream::flushTlsOut(DoneCb after) {
+    if (flushInFlight_) {
+        flushWaiters_.push_back(std::move(after));
+        return;
+    }
     if (tlsOutBuf_.empty()) {
         after({});
         return;
     }
+    flushInFlight_ = true;
+    flushWaiters_.push_back(std::move(after));
     auto chunk = std::make_shared<std::vector<uint8_t>>(std::move(tlsOutBuf_));
     tlsOutBuf_.clear();
     auto self = shared_from_this();
     asio::async_write(
         socket_,
         asio::buffer(*chunk),
-        [self, chunk, after = std::move(after)](const asio::error_code& ec, size_t) mutable {
-            if (ec) { after(ec); return; }
-            if (!self->tlsOutBuf_.empty()) {
-                self->flushTlsOut(std::move(after));
-            } else {
-                after({});
+        asio::bind_executor(strand_, [self, chunk](const asio::error_code& ec, size_t) mutable {
+            if (ec) {
+                self->flushInFlight_ = false;
+                auto waiters = std::move(self->flushWaiters_);
+                self->flushWaiters_.clear();
+                for (auto& w : waiters) w(ec);
+                return;
             }
-        }
+            if (!self->tlsOutBuf_.empty()) {
+                auto next = std::make_shared<std::vector<uint8_t>>(std::move(self->tlsOutBuf_));
+                self->tlsOutBuf_.clear();
+                self->flushInFlight_ = false;
+                auto waiters = std::move(self->flushWaiters_);
+                self->flushWaiters_.clear();
+                self->tlsOutBuf_ = std::move(*next);
+                self->flushTlsOut([waiters = std::move(waiters)](const asio::error_code& nec) mutable {
+                    for (auto& w : waiters) w(nec);
+                });
+                return;
+            }
+            self->flushInFlight_ = false;
+            auto waiters = std::move(self->flushWaiters_);
+            self->flushWaiters_.clear();
+            for (auto& w : waiters) w({});
+        })
     );
 }
 
@@ -181,11 +206,11 @@ void TlsSocketStream::refillTlsIn(DoneCb after) {
     auto self = shared_from_this();
     socket_.async_read_some(
         asio::buffer(readScratch_),
-        [self, after = std::move(after)](const asio::error_code& ec, size_t n) mutable {
+        asio::bind_executor(strand_, [self, after = std::move(after)](const asio::error_code& ec, size_t n) mutable {
             if (ec) { after(ec); return; }
             self->tlsInBuf_.insert(self->tlsInBuf_.end(), self->readScratch_.data(), self->readScratch_.data() + n);
             after({});
-        }
+        })
     );
 }
 
@@ -198,7 +223,7 @@ void TlsSocketStream::asyncReadSome(uint8_t* dst, size_t maxLen, ReadCb cb) {
             cb({}, n);
             return;
         }
-        socket_.async_read_some(asio::buffer(dst, maxLen), std::move(cb));
+        socket_.async_read_some(asio::buffer(dst, maxLen), asio::bind_executor(strand_, std::move(cb)));
         return;
     }
     doTlsRead(dst, maxLen, std::move(cb));
@@ -249,9 +274,9 @@ void TlsSocketStream::asyncWriteAll(std::vector<uint8_t> data, DoneCb cb) {
     if (!tlsActive_) {
         auto self = shared_from_this();
         asio::async_write(socket_, asio::buffer(*buf),
-                          [self, buf, cb = std::move(cb)](const asio::error_code& ec, size_t) mutable {
+                          asio::bind_executor(strand_, [self, buf, cb = std::move(cb)](const asio::error_code& ec, size_t) mutable {
                               cb(ec);
-                          });
+                          }));
         return;
     }
     doTlsWriteStep(std::move(buf), 0, std::move(cb));

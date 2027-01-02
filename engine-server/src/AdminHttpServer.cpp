@@ -209,10 +209,10 @@ void AdminHttpServer::start() {
 
 void AdminHttpServer::close() {
     if (impl_->closed.exchange(true)) return;
-    asio::error_code ec;
-    impl_->acceptor.close(ec);
     impl_->io.stop();
     if (impl_->ioThread.joinable()) impl_->ioThread.join();
+    asio::error_code ec;
+    impl_->acceptor.close(ec);
     {
         std::lock_guard<std::mutex> lock(impl_->queueMu);
         impl_->stopping = true;

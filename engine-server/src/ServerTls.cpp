@@ -5,6 +5,7 @@
 #include <mbedtls/error.h>
 #include <mbedtls/oid.h>
 #include <mbedtls/rsa.h>
+#include <mbedtls/threading.h>
 #include <psa/crypto.h>
 
 #include <algorithm>
@@ -31,9 +32,38 @@ namespace {
 
 namespace fs = std::filesystem;
 
+#if defined(_WIN32) && defined(MBEDTLS_THREADING_ALT)
+void winMutexInit(mbedtls_threading_mutex_t* mutex) {
+    if (!mutex) return;
+    InitializeCriticalSection(&mutex->cs);
+    mutex->valid = 1;
+}
+
+void winMutexFree(mbedtls_threading_mutex_t* mutex) {
+    if (!mutex || !mutex->valid) return;
+    DeleteCriticalSection(&mutex->cs);
+    mutex->valid = 0;
+}
+
+int winMutexLock(mbedtls_threading_mutex_t* mutex) {
+    if (!mutex || !mutex->valid) return MBEDTLS_ERR_THREADING_BAD_INPUT_DATA;
+    EnterCriticalSection(&mutex->cs);
+    return 0;
+}
+
+int winMutexUnlock(mbedtls_threading_mutex_t* mutex) {
+    if (!mutex || !mutex->valid) return MBEDTLS_ERR_THREADING_BAD_INPUT_DATA;
+    LeaveCriticalSection(&mutex->cs);
+    return 0;
+}
+#endif
+
 void ensurePsaInit() {
     static std::once_flag once;
     std::call_once(once, []() {
+#if defined(_WIN32) && defined(MBEDTLS_THREADING_ALT)
+        mbedtls_threading_set_alt(&winMutexInit, &winMutexFree, &winMutexLock, &winMutexUnlock);
+#endif
         (void)psa_crypto_init();
     });
 }

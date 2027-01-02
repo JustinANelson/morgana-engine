@@ -30,6 +30,7 @@ public:
 
     TlsSocketStream(
         asio::ip::tcp::socket socket,
+        asio::strand<asio::io_context::executor_type> strand,
         std::shared_ptr<tls::ServerTls> tls,
         StreamTlsMode mode
     );
@@ -61,6 +62,7 @@ private:
     static int bioRecv(void* ctx, unsigned char* buf, size_t len);
 
     asio::ip::tcp::socket socket_;
+    asio::strand<asio::io_context::executor_type> strand_;
     std::shared_ptr<tls::ServerTls> tls_;
     StreamTlsMode mode_;
     bool encrypted_ = false;
@@ -70,6 +72,8 @@ private:
     std::unique_ptr<mbedtls_ssl_context> ssl_;
     std::vector<uint8_t> tlsInBuf_;
     std::vector<uint8_t> tlsOutBuf_;
+    bool flushInFlight_ = false;
+    std::vector<DoneCb> flushWaiters_;
     std::vector<uint8_t> plainPrefix_;
     uint8_t firstByte_ = 0;
     std::vector<uint8_t> readScratch_;

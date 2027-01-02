@@ -254,14 +254,14 @@ void MorganaTcpServer::close() {
     if (!impl_->started.load()) return;
     if (impl_->stopping.exchange(true)) return;
     if (impl_->tickThread.joinable()) impl_->tickThread.join();
-    asio::error_code ec;
-    if (impl_->tcpAcceptor.is_open()) impl_->tcpAcceptor.close(ec);
-    if (impl_->wsAcceptor.is_open()) impl_->wsAcceptor.close(ec);
     impl_->io.stop();
     for (auto& t : impl_->ioThreads) {
         if (t.joinable()) t.join();
     }
     impl_->ioThreads.clear();
+    asio::error_code ec;
+    if (impl_->tcpAcceptor.is_open()) impl_->tcpAcceptor.close(ec);
+    if (impl_->wsAcceptor.is_open()) impl_->wsAcceptor.close(ec);
 }
 
 int MorganaTcpServer::boundPort() const noexcept {
