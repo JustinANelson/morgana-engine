@@ -28,6 +28,7 @@ add_executable(morgana_engine_tests
     protocol_foundations_tests.cpp
     protocol_packets_tests.cpp
     persistence_tests.cpp
+    server_services_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -36,6 +37,7 @@ target_link_libraries(morgana_engine_tests
         morgana_script
         morgana_protocol
         morgana_persistence
+        morgana_server
 )
 
 target_compile_definitions(morgana_engine_tests
@@ -65,6 +67,7 @@ add_executable(morgana_diff_oracle
     diff_oracle_proto_3a1.cpp
     diff_oracle_proto_3a2.cpp
     diff_oracle_persist_3b.cpp
+    diff_oracle_server_4a1.cpp
 )
 
 target_link_libraries(morgana_diff_oracle
@@ -73,6 +76,7 @@ target_link_libraries(morgana_diff_oracle
         morgana_script
         morgana_protocol
         morgana_persistence
+        morgana_server
 )
 
 foreach(tgt morgana_engine_tests morgana_diff_oracle)

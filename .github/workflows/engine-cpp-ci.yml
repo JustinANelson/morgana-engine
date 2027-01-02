@@ -8,6 +8,7 @@ on:
       - 'engine-script/**'
       - 'engine-protocol/**'
       - 'engine-persistence/**'
+      - 'engine-server/**'
       - 'tests/cpp/**'
       - '.github/workflows/engine-cpp-ci.yml'
   pull_request:
@@ -17,6 +18,7 @@ on:
       - 'engine-script/**'
       - 'engine-protocol/**'
       - 'engine-persistence/**'
+      - 'engine-server/**'
       - 'tests/cpp/**'
       - '.github/workflows/engine-cpp-ci.yml'
 

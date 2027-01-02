@@ -12,6 +12,7 @@ void runScriptRuntimeTests(morgana::test::TestContext& ctx);
 void runProtocolFoundationsTests(morgana::test::TestContext& ctx);
 void runProtocolPacketsTests(morgana::test::TestContext& ctx);
 void runPersistenceTests(morgana::test::TestContext& ctx);
+void runServerServicesTests(morgana::test::TestContext& ctx);
 
 int main() {
     morgana::test::TestContext ctx;
@@ -71,6 +72,8 @@ int main() {
     runProtocolPacketsTests(ctx);
     std::cout << "Running persistence, SQLite, loaders, Tiled & WorldPack tests...\n";
     runPersistenceTests(ctx);
+    std::cout << "Running server services, gate, moderation, worlds & Lua plugin tests...\n";
+    runServerServicesTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;
