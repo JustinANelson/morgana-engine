@@ -3,8 +3,8 @@ type: Concept
 title: "Owner Policy"
 description: "Who becomes Owner (access rank 4): configured owner names or the first local account, never a magic username."
 tags: [security, access]
-code: ["server-app/src/main/kotlin/com/morgana/server/OwnerPolicy.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt"]
-symbols: ["grantsOwnerOnRegistration", "MORGANA_OWNERS", "owners.txt", "isConfiguredOwner", "grantOwner"]
+code: ["engine-server/include/morgana/server/OwnerPolicy.hpp", "engine-server/src/OwnerPolicy.cpp", "engine-server/include/morgana/server/ContentTool.hpp", "engine-server/src/ContentTool.cpp", "engine-server/src/ContentToolCommands.cpp"]
+symbols: ["grantsOwnerOnRegistration", "MORGANA_OWNERS", "owners.txt", "isConfiguredOwner", "cmdGrantOwner"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

@@ -3,7 +3,7 @@ type: Concept
 title: "World Library and Embedded Host"
 description: "Independent per-world data folders under worlds/, and the desktop client's one-click New World / Play flow."
 tags: [worlds, embedded-server, desktop]
-code: ["server-app/src/main/kotlin/com/morgana/server/worlds/WorldLibrary.kt"]
+code: ["engine-server/include/morgana/server/WorldLibrary.hpp", "engine-server/src/WorldLibrary.cpp"]
 symbols: ["WorldLibrary", "WorldMeta", "slugify"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

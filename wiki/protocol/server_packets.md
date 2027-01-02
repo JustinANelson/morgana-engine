@@ -3,7 +3,7 @@ type: Protocol
 title: "Server Packets (s_*)"
 description: "Every server-to-client packet and when it is sent."
 tags: [protocol, packets]
-code: ["shared-protocol/src/main/kotlin/com/morgana/protocol/Packets.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/ServerPackets.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/ProtocolDtos.kt"]
+code: ["engine-protocol/include/morgana/protocol/ClientPackets.hpp", "engine-protocol/include/morgana/protocol/ServerPackets.hpp", "engine-protocol/src/ServerPackets.cpp", "engine-protocol/include/morgana/protocol/ProtocolDtos.hpp", "engine-protocol/src/ProtocolDtos.cpp"]
 symbols: ["AuthResult", "MapStateSnapshot", "ChatBroadcast", "ContentCatalogUpdated", "MapDefinitionUpdated", "FloatingText"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

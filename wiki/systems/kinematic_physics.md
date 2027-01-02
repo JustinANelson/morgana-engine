@@ -4,9 +4,9 @@ title: "2D Kinematic Physics"
 description: "Deterministic SIDE_VIEW platformer and BELT_Z altitude/juggle physics (PhysicsSystem, OptionalModule.KINEMATIC_PHYSICS)."
 tags: [systems, physics, action]
 code:
-  - "core-domain/src/main/kotlin/com/morgana/domain/game/PhysicsRules.kt"
-  - "core-domain/src/main/kotlin/com/morgana/domain/sim/KinematicPhysics.kt"
-  - "core-domain/src/main/kotlin/com/morgana/domain/systems/PhysicsSystem.kt"
+  - engine-domain/include/morgana/domain/game/GameCoreRules.hpp
+  - engine-domain/src/sim/KinematicPhysics.cpp
+  - engine-domain/src/systems/SimpleBridgeSystems.cpp
 symbols: ["PhysicsMode", "PhysicsDefinition", "KinematicBody", "PhysicsSystem"]
 generated: { by: antigravity, at: 2026-12-24T23:55:00-05:00 }
 stale_after: 2027-06-24T00:00:00Z

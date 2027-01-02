@@ -3,7 +3,7 @@ type: Concept
 title: "Tiled Map Conversion"
 description: "Round-tripping maps through Tiled .tmj with every tileset, tile animation and attribute kept, and the tiledExport / tiledImport commands that run it."
 tags: [content, tiled]
-code: ["server-persistence/src/main/kotlin/com/morgana/persistence/TiledMapConverter.kt", "server-app/src/main/kotlin/com/morgana/server/tools/TiledCommands.kt"]
+code: ["engine-persistence/include/morgana/persistence/TiledMapConverter.hpp", "engine-persistence/src/TiledMapConverter.cpp", "engine-server/include/morgana/server/TiledCommands.hpp", "engine-server/src/TiledCommands.cpp"]
 symbols: ["TiledMapConverter", "exportToTiled", "importFromTiledDetailed", "TilesetGrid", "TiledImportResult", "morganaAttributes", "morganaTileExtras", "morganaTilesetId", "attributeCode", "simpleAttribute", "tiledExportCommand", "tiledImportCommand"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-05T12:00:00Z }
 stale_after: 2027-06-05T00:00:00Z

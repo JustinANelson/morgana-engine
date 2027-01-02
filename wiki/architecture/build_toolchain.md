@@ -3,8 +3,8 @@ type: Reference
 title: "Build and Toolchain Versions"
 description: "Pinned versions of Gradle, Kotlin, JDK, and every major library."
 tags: [gradle, versions]
-code: ["gradle.properties", "build.gradle.kts", "gradle/wrapper/gradle-wrapper.properties"]
-symbols: ["nettyVersion", "jvmToolchain", "gradle-8.14.6", "verifyThirdParty"]
+code: ["CMakeLists.txt", "gradle/wrapper/gradle-wrapper.properties", "engine-server/CMakeLists.txt"]
+symbols: ["asio_standalone", "CMAKE_CXX_STANDARD", "gradle-8.14.6", "FetchContent_Declare"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

@@ -3,8 +3,8 @@ type: Simulation System
 title: "Arena"
 description: "Instanced team fights: the /arena queue, rating-based pairing, countdown, no loss on death, Elo rating changes and rewards."
 tags: [pvp, arena, instancing, matchmaking]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/game/Arena.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/ArenaSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt", "core-domain/src/test/kotlin/com/morgana/domain/ArenaTest.kt"]
-symbols: ["ArenaDefinition", "ArenaSpawn", "ArenaTicket", "ArenaMatch", "arenaQueue", "arenaMatches", "tickArena", "arenaCommand", "eliminateFromArena", "canAttackPlayer", "arenaRating"]
+code: ["engine-domain/include/morgana/domain/game/GameWorldSystems.hpp", "engine-domain/src/systems/ArenaSystem.cpp", "engine-domain/src/sim/CombatSystem.cpp", "engine-domain/include/morgana/domain/sim/WorldSimulation.hpp", "engine-domain/src/sim/WorldSimulation.cpp", "tests/cpp/systems_combat_tests.cpp", "engine-domain/include/morgana/domain/systems/BuiltInSystems.hpp"]
+symbols: ["ArenaDefinition", "ArenaSpawn", "ArenaTicket", "ArenaMatch", "arenaQueue", "arenaMatches", "ArenaSystem", "arenaCommand", "eliminateFromArena", "canAttackPlayer", "arenaRating"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-19T18:00:00Z }
 stale_after: 2027-05-18T00:00:00Z
 ---

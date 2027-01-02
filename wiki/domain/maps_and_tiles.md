@@ -3,7 +3,7 @@ type: Concept
 title: "Maps, Layers, Tile Attributes, and Morals"
 description: "The map data model: size limits, six layers, neighbor links, tile attribute types, and map rulesets."
 tags: [maps, tiles]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/map/MapModels.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/TileTransform.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/MapFileFormat.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/TileAnimation.kt", "core-domain/src/main/kotlin/com/morgana/domain/spatial/SpatialTypes.kt"]
+code: ["engine-domain/include/morgana/domain/map/MapDefinition.hpp", "engine-domain/include/morgana/domain/map/TileModels.hpp", "engine-domain/include/morgana/domain/map/MapExtras.hpp", "engine-persistence/include/morgana/persistence/MapFileFormat.hpp", "engine-persistence/src/MapFileFormat.cpp", "engine-domain/include/morgana/domain/spatial/SpatialTypes.hpp"]
 symbols: ["MapDefinition", "MapCell", "extraAttributes", "TileTransform", "MapFileSerializer", "MapFileTiles", "MapFileMigration", "TileAnimation", "animationFrameStep", "TileAttribute", "MapMoral", "MapLayer", "MapNeighborLinks", "OPEN_PVP", "safeRespawnInPlace"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

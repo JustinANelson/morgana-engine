@@ -3,8 +3,8 @@ type: Simulation System
 title: "Combat stance (SAFE / PvE / PvP)"
 description: "A stance each character chooses: only two PvP-stance characters can hurt each other. Per-map permission, arming and disarming times, forced PvP in a siege window, and a shared 'in combat' record."
 tags: [systems, combat, pvp, territory]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/systems/CombatStanceSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/CombatStance.kt", "core-domain/src/test/kotlin/com/morgana/domain/CombatStanceTest.kt"]
-symbols: ["CombatStanceSystem", "CombatStanceDefinition", "Stance", "StancePermission", "StanceForcer", "effectiveStance", "isInCombat", "ticksSinceCombat"]
+code: ["engine-domain/src/systems/BountyStanceSystems.cpp", "engine-domain/include/morgana/domain/game/GameVillagersAndStance.hpp", "tests/cpp/systems_combat_tests.cpp", "engine-domain/include/morgana/domain/sim/SystemSeams.hpp", "engine-domain/include/morgana/domain/sim/WorldSimulation.hpp"]
+symbols: ["CombatStanceSystem", "CombatStanceDefinition", "Stance", "StancePermission", "StanceForcer", "effectiveStance", "inPvpCombat", "ticksSinceCombat"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-24T23:30:00Z }
 stale_after: 2027-05-23T00:00:00Z
 ---

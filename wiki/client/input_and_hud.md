@@ -3,7 +3,7 @@ type: Concept
 title: "Input and HUD"
 description: "Keyboard/mouse bindings, HUD windows, hotbar, minimap, and touch controls."
 tags: [client, ui]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/game/HudDefinition.kt"]
+code: ["engine-domain/include/morgana/domain/game/GameHudAndUi.hpp"]
 symbols: ["HudDefinition"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

@@ -3,8 +3,8 @@ type: Reference
 title: "Content Collections"
 description: "All fifteen content types: directory, file name, model class, JSON Schema, and reference rules."
 tags: [content, schema]
-code: ["docs/schemas", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ContentSchemaExporter.kt"]
-symbols: ["ContentCollection", "fileStem", "schemaFor", "MapDefinition", "AnimationDefinition", "ACTION_SKILLS", "WEAPON_SETS", "TILESETS", "TilesetDefinition"]
+code: ["docs/schemas", "engine-domain/include/morgana/domain/validation/ContentValidation.hpp", "engine-domain/src/validation/ContentValidation.cpp", "engine-persistence/include/morgana/persistence/ContentSchemaExporter.hpp", "engine-persistence/src/ContentSchemaExporter.cpp"]
+symbols: ["ContentCollection", "schemaFor", "MapDefinition", "AnimationDefinition", "ACTION_SKILLS", "WEAPON_SETS", "TILESETS", "TilesetDefinition"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

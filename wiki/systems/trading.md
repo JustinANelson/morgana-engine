@@ -3,7 +3,7 @@ type: Simulation System
 title: "Player Trading"
 description: "The two-stage lock-and-confirm trade protocol and its safeguards."
 tags: [trading, social]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/systems/TradeSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt"]
+code: ["engine-domain/src/systems/TradeSystem.cpp", "engine-domain/include/morgana/domain/sim/WorldSimulation.hpp", "engine-domain/src/sim/WorldSimulation.cpp"]
 symbols: ["initiateTradeImpl", "addTradeOfferItemImpl", "lockAndConfirmTradeImpl", "TradeSessionState", "boundOnPickup"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

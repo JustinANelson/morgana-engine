@@ -3,7 +3,7 @@ type: Simulation System
 title: "Ignore List"
 description: "A per-character ignore list that hides chat, whispers, mail and invitations from chosen players: IgnoreRules, the ignore module, commands and the window."
 tags: [ignore, chat, social]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/social/IgnoreRules.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAuth.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorSocial.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorCommands.kt"]
+code: ["engine-domain/include/morgana/domain/social/SocialRules.hpp", "engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp", "engine-server/src/CoordinatorAuth.cpp", "engine-server/src/CoordinatorSocial.cpp", "engine-server/src/CoordinatorCommands.cpp"]
 symbols: ["IgnoreRules", "ignoredNames", "isIgnoredBy", "deliverChat", "changeIgnore", "handleIgnoreCommand", "IgnoreAction", "IgnoreList"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-14T21:00:00Z }
 stale_after: 2027-05-13T00:00:00Z

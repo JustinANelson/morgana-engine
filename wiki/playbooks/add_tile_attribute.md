@@ -3,8 +3,8 @@ type: Playbook
 title: "Add a Tile Attribute"
 description: "Steps to introduce a new TileAttribute subtype end to end."
 tags: [playbook, tiles]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/map/MapModels.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/MovementSystem.kt"]
-symbols: ["TileAttribute", "movePlayerImpl", "SerialName"]
+code: ["engine-domain/include/morgana/domain/map/MapDefinition.hpp", "engine-domain/include/morgana/domain/map/TileModels.hpp", "engine-domain/include/morgana/domain/map/MapExtras.hpp", "engine-domain/src/sim/MovementSystem.cpp"]
+symbols: ["TileAttribute", "movePlayerImpl", "CustomJsonTraits"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

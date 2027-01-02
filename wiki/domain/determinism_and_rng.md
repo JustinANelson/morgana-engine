@@ -3,7 +3,7 @@ type: Concept
 title: "Determinism and Seeded Randomness"
 description: "How the simulation stays reproducible: no wall clock, injected RNG, ordered collections."
 tags: [determinism, rng]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/RandomSource.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt"]
+code: ["engine-domain/include/morgana/domain/sim/RandomSource.hpp", "engine-domain/include/morgana/domain/sim/WorldSimulation.hpp", "engine-domain/src/sim/WorldSimulation.cpp"]
 symbols: ["SeededRandomSource", "rollBasisPoints", "nextId", "0xFADE2026L", "XorShift"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

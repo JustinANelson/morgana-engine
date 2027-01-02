@@ -3,7 +3,7 @@ type: Concept
 title: "Tileset Documents"
 description: "Optional data/tilesets/tileset_<id>.json files that say what a sheet's tiles are: blocking, material (footsteps), flat, default animation and tags."
 tags: [content, tiles, tilesets]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/map/TilesetDefinition.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/Autotiling.kt"]
+code: ["engine-domain/include/morgana/domain/map/TilesetAndAutotile.hpp", "engine-domain/src/map/TilesetAndAutotile.cpp"]
 symbols: ["TilesetDefinition", "TileProperties", "ResolvedTileProperties", "TilesetCatalog", "withTileCollision", "AutotileDefinition", "AutotileLayout", "AutotileCell", "Autotiler"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-05T12:00:00Z }
 stale_after: 2027-06-05T00:00:00Z

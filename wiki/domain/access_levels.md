@@ -3,8 +3,8 @@ type: Concept
 title: "Access Levels and Permissions"
 description: "The five access tiers and the permission flags each tier grants."
 tags: [access, security]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/access/AccessLevel.kt"]
-symbols: ["PermissionFlag", "SERVER_MAINTENANCE", "canOpenAdminPanel", "fromRank"]
+code: ["engine-domain/include/morgana/domain/access/AccessLevel.hpp"]
+symbols: ["PermissionFlag", "SERVER_MAINTENANCE", "canOpenAdminPanel", "accessRank"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

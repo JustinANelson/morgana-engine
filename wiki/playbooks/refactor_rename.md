@@ -3,8 +3,8 @@ type: Playbook
 title: "Large Rename or Package Refactor"
 description: "A proven procedure for renaming packages and types across all modules without breaking determinism."
 tags: [playbook, refactor]
-code: ["settings.gradle.kts"]
-symbols: ["rootProject.name"]
+code: ["CMakeLists.txt"]
+symbols: ["project(MorganaEngine"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

@@ -3,8 +3,8 @@ type: Simulation System
 title: "Movement"
 description: "Rules for player movement: modes, validation order, border crossing, and tile attribute effects."
 tags: [movement]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/MovementSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/MovementRules.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/EventSystem.kt", "server-app/src/main/kotlin/com/morgana/server/MoveInputQueue.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt", "core-domain/src/main/kotlin/com/morgana/domain/map/MapModels.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/InstanceSystem.kt"]
-symbols: ["movePlayerImpl", "supportsZLevel", "positionAfterLogin", "preventsMovement", "SUB_TILE", "PLAYER_TOUCH", "MovementRules", "GRID_MIN_STEP_TICKS", "fireMapEntryEvents", "MoveInputQueue", "moveAllowedNow"]
+code: ["engine-domain/src/sim/MovementSystem.cpp", "engine-domain/include/morgana/domain/sim/SimRules.hpp", "engine-domain/src/sim/EventSystem.cpp", "engine-server/include/morgana/server/MoveInputQueue.hpp", "engine-server/src/MoveInputQueue.cpp", "engine-domain/include/morgana/domain/sim/WorldSimulation.hpp", "engine-domain/src/sim/WorldSimulation.cpp", "engine-domain/include/morgana/domain/map/MapDefinition.hpp", "engine-domain/include/morgana/domain/map/TileModels.hpp", "engine-domain/include/morgana/domain/map/MapExtras.hpp", "engine-domain/src/systems/InstancingSystem.cpp", "engine-domain/src/sim/WorldSimulationWorldState.cpp", "engine-domain/include/morgana/domain/event/EventDefinition.hpp"]
+symbols: ["movePlayerImpl", "supportsZLevel", "positionAfterLogin", "preventsMovement", "SUB_TILE", "EventTriggerType", "MovementRules", "kGridMinStepTicks", "fireMapEntryEvents", "MoveInputQueue", "moveAllowedNow"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

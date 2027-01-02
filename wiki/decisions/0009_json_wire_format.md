@@ -4,7 +4,7 @@ title: "ADR 0009: JSON Text Frames on the Wire (CBOR Frames Negotiated)"
 description: "JSON is the wire format; since 2026-12-20 a WebSocket client may ask for the same JSON tree as binary CBOR frames."
 tags: [adr, protocol]
 status: draft
-code: ["shared-protocol/src/main/kotlin/com/morgana/protocol/PacketCodec.kt"]
+code: ["engine-protocol/include/morgana/protocol/PacketCodec.hpp", "engine-protocol/src/PacketCodec.cpp"]
 symbols: ["encodeClientJson", "encodeClientCbor"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

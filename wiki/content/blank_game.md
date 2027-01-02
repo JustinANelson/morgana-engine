@@ -3,8 +3,8 @@ type: Reference
 title: "Blank Game and the Seeded World"
 description: "The games/blank scaffold, which is the only game shipped in morgana-engine and what an empty server data directory is seeded with."
 tags: [content, seed, scaffold]
-code: ["server-persistence/src/main/kotlin/com/morgana/persistence/GameScaffolder.kt", "games/blank/game.json", "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt", "server-app/build.gradle.kts"]
-symbols: ["GameScaffolder", "scaffold", "seedIfEmpty", "DEFAULT_NAME", "seedWorld", "newGame"]
+code: ["engine-persistence/include/morgana/persistence/GameScaffolder.hpp", "engine-persistence/src/GameScaffolder.cpp", "games/blank/game.json", "engine-server/include/morgana/server/ServerMain.hpp", "engine-server/src/ServerMain.cpp", "engine-server/CMakeLists.txt", "engine-server/src/ContentToolCommands.cpp", "engine-server/src/ContentTool.cpp"]
+symbols: ["GameScaffolder", "scaffold", "seedIfEmpty", "kDefaultName", "cmdSeed", "new-game"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-11-13T12:00:00Z }
 stale_after: 2027-05-12T00:00:00Z
 ---

@@ -3,8 +3,8 @@ type: Simulation System
 title: "Pets"
 description: "Companions a player adopts with an item, summons with /pet, who follow across maps, fight for the owner and grow with their XP."
 tags: [pets, companions, combat]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/content/PetTraits.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/PetSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/entity/EntityAndPlayerModels.kt", "core-domain/src/test/kotlin/com/morgana/domain/PetTest.kt"]
-symbols: ["PetTraits", "PetState", "adoptPetNpcId", "adoptPetFromItem", "petCommand", "tickPets", "grantPetXp", "petDamage", "activePetNpcId", "ownerId", "displayName"]
+code: ["engine-domain/include/morgana/domain/content/NpcExtras.hpp", "engine-domain/src/systems/PetSystem.cpp", "engine-domain/include/morgana/domain/entity/RuntimeEntities.hpp", "engine-domain/include/morgana/domain/entity/CharacterSubStates.hpp", "tests/cpp/systems_world_tests.cpp", "engine-domain/include/morgana/domain/systems/BuiltInSystems.hpp"]
+symbols: ["PetTraits", "PetState", "adoptPetNpcId", "PetSystem", "petDamage", "activePetNpcId", "ownerId", "displayName"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-19T20:00:00Z }
 stale_after: 2027-05-18T00:00:00Z
 ---

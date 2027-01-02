@@ -3,7 +3,7 @@ type: Simulation System
 title: "Villagers (schedules and relationships)"
 description: "Townsfolk who keep a daily routine on the clock and walk between maps, and friendship with them earned by a daily talk and gifts they love or hate."
 tags: [systems, farming, npcs, relationships, schedules, lua]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/systems/NpcScheduleSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/RelationshipSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/Villagers.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/SystemSeams.kt", "core-domain/src/test/kotlin/com/morgana/domain/VillagerSystemsTest.kt", "script-luak/src/test/kotlin/com/morgana/script/luak/LuaVillagerTest.kt"]
+code: ["engine-domain/src/systems/NpcScheduleSystem.cpp", "engine-domain/src/systems/RelationshipSystem.cpp", "engine-domain/include/morgana/domain/game/GameVillagersAndStance.hpp", "engine-domain/include/morgana/domain/sim/SystemSeams.hpp", "tests/cpp/systems_world_tests.cpp", "tests/cpp/script_runtime_tests.cpp", "engine-domain/include/morgana/domain/sim/WorldSimulation.hpp"]
 symbols: ["NpcScheduleSystem", "RelationshipSystem", "NpcSchedulesDefinition", "NpcRoutine", "NpcStop", "RelationshipsDefinition", "VillagerDefinition", "GiftTaste", "GiftTastePoints", "Friendship", "NpcInteraction", "runNpcTalk"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-16T12:00:00Z }
 stale_after: 2027-06-16T00:00:00Z

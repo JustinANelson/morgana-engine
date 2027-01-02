@@ -3,7 +3,7 @@ type: Simulation System
 title: "Player Market"
 description: "Fixed-price player listings for the world currency: MarketRules, escrow, the sale tax, payment by mail, expiry and the Market window."
 tags: [market, economy, social]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/market/MarketRules.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAuth.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorEconomyMail.kt"]
+code: ["engine-domain/include/morgana/domain/market/MarketRules.hpp", "engine-domain/src/market/MarketRules.cpp", "engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp", "engine-server/src/CoordinatorAuth.cpp", "engine-server/src/CoordinatorEconomyMail.cpp"]
 symbols: ["MarketRules", "MarketListingDocument", "handleMarketAction", "expireMarketListings", "postMarketMail", "MarketAction", "MarketListings"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-14T18:00:00Z }
 stale_after: 2027-05-13T00:00:00Z

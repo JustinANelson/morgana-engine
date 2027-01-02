@@ -3,8 +3,8 @@ type: Concept
 title: "World Packs"
 description: "Shareable, validated folder or zip exports of a world's content, and the safe import that accepts them."
 tags: [content, packs, sharing]
-code: ["server-persistence/src/main/kotlin/com/morgana/persistence/WorldPack.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt"]
-symbols: ["WorldPack", "WorldPackManifest", "PackImportMode", "WorldPackException", "packExport", "packImport"]
+code: ["engine-persistence/include/morgana/persistence/WorldPack.hpp", "engine-persistence/src/WorldPack.cpp", "engine-server/include/morgana/server/ContentTool.hpp", "engine-server/src/ContentTool.cpp", "engine-server/src/ContentToolCommands.cpp"]
+symbols: ["WorldPack", "WorldPackManifest", "PackImportMode", "WorldPackException", "exportPack", "importPack"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

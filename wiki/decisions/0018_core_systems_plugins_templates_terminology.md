@@ -3,8 +3,8 @@ type: Decision
 title: "ADR 0018: Core, Systems, Templates and Plugins"
 description: "The engine's four layers: Core (every game), Systems (switchable features, grouped by genre tags), Templates (starting games that switch systems) and Plugins (sandboxed Lua that overrides how systems work in one game)."
 tags: [adr, terminology, plugins, templates, systems, genres]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/OptionalModules.kt", "server-app/src/main/kotlin/com/morgana/server/plugins/PluginApi.kt", "server-app/src/main/kotlin/com/morgana/server/worlds/RealmBlueprint.kt"]
-symbols: ["OptionalModule", "MorganaPlugin", "RealmTemplate"]
+code: ["engine-domain/include/morgana/domain/sim/OptionalModules.hpp", "engine-domain/src/sim/OptionalModules.cpp", "engine-server/include/morgana/server/LuaPluginLoader.hpp", "engine-server/include/morgana/server/ServerHooks.hpp", "engine-server/include/morgana/server/RealmBlueprint.hpp", "engine-server/src/RealmBlueprint.cpp"]
+symbols: ["OptionalModule", "LuaPluginLoader", "RealmTemplate"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-21T12:00:00Z }
 stale_after: 2027-05-20T00:00:00Z
 ---

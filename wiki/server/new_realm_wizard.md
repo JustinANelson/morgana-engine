@@ -3,7 +3,7 @@ type: Concept
 title: "New Realm Wizard"
 description: "The guided flow (and matching CLI) for creating a realm: pick a starting template and which optional systems are on."
 tags: [server, client, content]
-code: ["server-app/src/main/kotlin/com/morgana/server/worlds/RealmBlueprint.kt", "server-app/src/main/kotlin/com/morgana/server/worlds/WorldLibrary.kt"]
+code: ["engine-server/include/morgana/server/RealmBlueprint.hpp", "engine-server/src/RealmBlueprint.cpp", "engine-server/include/morgana/server/WorldLibrary.hpp", "engine-server/src/WorldLibrary.cpp"]
 symbols: ["RealmBlueprint", "RealmTemplate", "WorldLibrary"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-08T12:00:00Z }
 stale_after: 2027-05-07T00:00:00Z

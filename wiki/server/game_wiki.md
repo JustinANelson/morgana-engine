@@ -3,8 +3,8 @@ type: Reference
 title: "Game Wiki: a Browsable Wiki Generated from the Data Files"
 description: "A cross-linked wiki of every item, monster, spell, quest, recipe, shop, resource, map and class, with a Balance report, built from game.json and the content JSON; static files or served live at /wiki/."
 tags: [wiki, balance, tooling, server, content]
-code: ["server-app/src/main/kotlin/com/morgana/server/tools/wiki/GameWiki.kt", "server-app/src/main/kotlin/com/morgana/server/tools/wiki/GameWikiPages.kt", "server-app/src/main/kotlin/com/morgana/server/tools/wiki/WikiHtml.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt", "server-app/src/main/kotlin/com/morgana/server/web/WebClientHttpHandler.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "core-domain/src/main/kotlin/com/morgana/domain/explore/WorldMapTerrain.kt"]
-symbols: ["GameWiki", "WikiHtml", "gameWikiCommand", "gameWikiPages", "WikiConfig", "monsterStats", "flagsFor", "WebClientHttpHandler"]
+code: ["engine-server/include/morgana/server/GameWiki.hpp", "engine-server/src/GameWiki.cpp", "engine-server/src/GameWikiPages.cpp", "engine-server/include/morgana/server/WikiHtml.hpp", "engine-server/src/WikiHtml.cpp", "engine-server/include/morgana/server/ContentTool.hpp", "engine-server/src/ContentTool.cpp", "engine-server/include/morgana/server/WebClientHttpHandler.hpp", "engine-server/src/WebClientHttpHandler.cpp", "engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp", "engine-persistence/include/morgana/persistence/ServerConfig.hpp", "engine-persistence/src/ServerConfig.cpp", "engine-domain/include/morgana/domain/explore/WorldMapTerrain.hpp", "engine-domain/src/explore/WorldMapTerrain.cpp", "engine-server/src/ContentToolCommands.cpp"]
+symbols: ["GameWiki", "WikiHtml", "game-wiki", "gameWikiPages", "WikiConfig", "monsterStats", "flagsFor", "WebClientHttpHandler"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-17T18:00:00Z }
 stale_after: 2027-05-16T00:00:00Z
 ---

@@ -3,7 +3,7 @@ type: Decision
 title: "ADR 0006: Decompose WorldSimulation into Extension-Function Systems"
 description: "Why the 2,466-line simulation class became a facade plus per-domain system files."
 tags: [adr, refactor]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim"]
+code: ["engine-domain/include/morgana/domain/sim"]
 symbols: ["movePlayerImpl", "playerAttackImpl", "executeEventCommandsImpl"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

@@ -3,8 +3,8 @@ type: Simulation System
 title: "Tick Loop and System Layout"
 description: "The exact order of work in one simulation tick and how WorldSimulation delegates to system files."
 tags: [simulation, tick]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim"]
-symbols: ["stepTick", "tickProjectiles", "tickPlayers", "tickNpcs", "unlockedDoors", "respawnAtTick"]
+code: ["engine-domain/include/morgana/domain/sim", "engine-domain/src/sim/NpcAiSystem.cpp"]
+symbols: ["stepTick", "tickProjectiles", "tickPlayers", "tickNpcs", "unlockedDoors", "respawn"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

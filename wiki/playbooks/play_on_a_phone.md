@@ -3,8 +3,8 @@ type: Playbook
 title: "Play on a Phone (Browser, Tailscale)"
 description: "Serve the browser client from the game server with --web and play from a phone's browser over Tailscale or a home network: what makes it work and what to check when it does not."
 tags: [web, mobile, tailscale, server, playbook]
-code: ["server-app/src/main/kotlin/com/morgana/server/web/WebClientHttpHandler.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt"]
-symbols: ["WebClientHttpHandler", "findBuilt", "browserAddresses", "WebSocketUpgradeGate", "isBanned"]
+code: ["engine-server/include/morgana/server/WebClientHttpHandler.hpp", "engine-server/src/WebClientHttpHandler.cpp", "engine-server/include/morgana/server/ServerMain.hpp", "engine-server/src/ServerMain.cpp", "engine-server/include/morgana/server/MorganaTcpServer.hpp", "engine-server/src/MorganaTcpServer.cpp", "engine-server/include/morgana/server/MorganaTcpServerInternal.hpp", "engine-server/src/WebSocketCodec.cpp", "engine-server/include/morgana/server/WebSocketCodec.hpp"]
+symbols: ["WebClientHttpHandler", "findBuilt", "browserAddresses", "WebSocketCodec", "isBanned"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-11-13T12:00:00Z }
 stale_after: 2027-05-12T00:00:00Z
 ---

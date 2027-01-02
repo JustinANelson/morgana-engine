@@ -3,7 +3,7 @@ type: Reference
 title: "Instanced Maps"
 description: "How maps marked instanced become private per-party copies: entering, sharing, rejoining, closing, limits, and what counts as content."
 tags: [instancing, maps, roguelike, modules]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/InstanceSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/InstancingSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WarpRouter.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+code: ["engine-domain/src/systems/InstancingSystem.cpp", "engine-domain/src/sim/WorldSimulationWorldState.cpp", "engine-domain/include/morgana/domain/sim/SystemSeams.hpp", "engine-domain/include/morgana/domain/sim/WorldSimulation.hpp", "engine-domain/src/sim/WorldSimulation.cpp", "engine-persistence/include/morgana/persistence/ServerConfig.hpp", "engine-persistence/src/ServerConfig.cpp", "engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp"]
 symbols: ["MapInstances", "MapInstance", "InstanceSettings", "InstancesConfig", "warpedPlayer", "positionAfterLogin", "tickInstances", "contentMapId", "contentMaps", "InstanceClosed", "INSTANCING", "instanceReturn", "InstancingSystem", "WarpRouter", "scaleInstanceMonsters"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-11-13T12:00:00Z }
 stale_after: 2027-05-12T00:00:00Z

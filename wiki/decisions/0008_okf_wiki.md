@@ -3,8 +3,8 @@ type: Decision
 title: "ADR 0008: Maintain the Wiki as an OKF Bundle with Lint"
 description: "Why the project knowledge base uses Open Knowledge Format v0.2 and a code-drift linter."
 tags: [adr, wiki]
-code: ["dev-tools/src/main/kotlin/com/morgana/devtools/wiki/WikiLint.kt", "dev-tools/src/main/kotlin/com/morgana/devtools/wiki/WikiIndex.kt"]
-symbols: ["WikiLint", "okf_version"]
+code: ["tools/repo-check/wiki-tool.mjs", "tools/repo-check/okf.mjs"]
+symbols: ["lintWiki", "okf_version"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

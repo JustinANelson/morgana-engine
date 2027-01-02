@@ -15,12 +15,14 @@ code:
   - client-cpp/src/i18n/Utf8.cpp
   - client-cpp/src/render/FontRenderer.hpp
   - client-cpp/src/render/FontRenderer.cpp
-  - server-app/src/main/kotlin/com/morgana/server/assets/GameAssets.kt
-  - server-app/src/main/kotlin/com/morgana/server/assets/AssetHttpHandler.kt
+  - engine-server/include/morgana/server/GameAssets.hpp
+  - engine-server/src/GameAssets.cpp
+  - engine-server/include/morgana/server/AssetHttpHandler.hpp
+  - engine-server/src/AssetHttpHandler.cpp
   - tools/i18n/extract.mjs
   - tools/i18n/audit.mjs
   - tools/agent-coord/lib/i18n-guard.mjs
-  - dev-tools/src/test/kotlin/com/morgana/devtools/ClientLocalizationTest.kt
+  - tools/repo-check/test/repo-check.test.mjs
 symbols:
   - Localizer
   - Catalog

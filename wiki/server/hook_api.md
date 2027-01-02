@@ -3,7 +3,7 @@ type: Reference
 title: "Kotlin Hook API"
 description: "Typed server plugin callbacks (login, items, spells, kills, deaths, chat, custom events) and where game rules now live."
 tags: [hooks, scripting, plugins]
-code: ["server-app/src/main/kotlin/com/morgana/server/KotlinHookApi.kt"]
+code: ["engine-server/include/morgana/server/ServerHooks.hpp"]
 symbols: ["MorganaServerHook", "PlayerAction", "HookDecision", "EventHookRegistry", "onCustomEventHook", "onItemUsed", "onSpellCast", "onNpcKilled", "onPlayerDeath", "onPlayerChat"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

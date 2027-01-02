@@ -4,7 +4,7 @@ title: "ADR 0001: Deterministic, Pure Domain Core"
 description: "All game rules live in a pure Kotlin module with seeded randomness and tick-based time."
 tags: [adr, determinism]
 status: draft
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt"]
+code: ["engine-domain/include/morgana/domain/sim/WorldSimulation.hpp", "engine-domain/src/sim/WorldSimulation.cpp"]
 symbols: ["WorldSimulation", "RandomSource"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

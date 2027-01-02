@@ -5,12 +5,15 @@ description: "Architectural evaluation of shipping a standalone offline/single-p
 tags: [architecture, standalone, offline, singleplayer, packaging, kmp]
 status: draft
 code:
-  - "client-cpp/src/host/LocalServerHost.hpp"
-  - "client-cpp/src/host/LocalWorldCatalog.hpp"
-  - "client-cpp/src/net/WebSocketClient.hpp"
-  - "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt"
-  - "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt"
-  - "server-persistence/src/main/kotlin/com/morgana/persistence/MorganaRepositories.kt"
+  - client-cpp/src/host/LocalServerHost.hpp
+  - client-cpp/src/host/LocalWorldCatalog.hpp
+  - client-cpp/src/net/WebSocketClient.hpp
+  - engine-server/include/morgana/server/ServerMain.hpp
+  - engine-server/src/ServerMain.cpp
+  - engine-server/include/morgana/server/MorganaTcpServer.hpp
+  - engine-server/src/MorganaTcpServer.cpp
+  - engine-persistence/include/morgana/persistence/MorganaRepositories.hpp
+  - engine-persistence/src/MorganaRepositories.cpp
 symbols:
   - "LocalServerHost"
   - "resolveServerLaunchPlan"

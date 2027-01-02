@@ -3,7 +3,7 @@ type: Decision
 title: "ADR 0017: White River Online and Its Action-Combat Path"
 description: "White River Online is an original sandbox ORPG built as a game folder; action combat arrives as a new CombatModule, prototyped in Lua, and the tick rate stays at 20 TPS."
 tags: [adr, white-river, combat, roadmap, content]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/combat/CombatModule.kt"]
+code: ["engine-domain/include/morgana/domain/combat/CombatModule.hpp", "engine-domain/src/combat/CombatModule.cpp"]
 symbols: ["CombatModule", "LuaCombatModule"]
 generated: { by: claude-code/claude-fable-5-2, at: 2026-11-15T20:00:00Z }
 stale_after: 2027-05-14T00:00:00Z

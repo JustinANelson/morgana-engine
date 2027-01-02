@@ -3,8 +3,8 @@ type: Playbook
 title: "Verification Gate"
 description: "What .\\gradlew.bat check runs, how to force tests to really execute, and how to fix common failures."
 tags: [playbook, quality]
-code: ["dev-tools/build.gradle.kts", "AGENTS.md"]
-symbols: ["wikiLint", "dependsOn"]
+code: ["tools/repo-check/repo-guards.mjs", "AGENTS.md", "tools/repo-check/wiki-tool.mjs"]
+symbols: ["lintWiki", "checkSourceFileSizes"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

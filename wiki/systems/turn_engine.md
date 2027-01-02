@@ -3,7 +3,7 @@ type: Simulation System
 title: "Turn and Phase Engine"
 description: "Deterministic per-map turn order, named phases, off-turn action gating, tile highlight overlays, and multi-unit order hooks (OptionalModule.TURN_ENGINE)."
 tags: [systems, strategy, turns, tactics]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/game/TurnRules.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/TurnSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt", "core-domain/src/test/kotlin/com/morgana/domain/TurnAndTacticsTest.kt", "client-cpp/src/state/TacticsState.hpp", "client-cpp/src/app/AppTacticsUi.cpp"]
+code: ["engine-domain/include/morgana/domain/game/GameCoreRules.hpp", "engine-domain/src/systems/TurnSystem.cpp", "engine-domain/include/morgana/domain/sim/WorldSimulation.hpp", "engine-domain/src/sim/WorldSimulation.cpp", "tests/cpp/systems_runtime_tests.cpp", "client-cpp/src/state/TacticsState.hpp", "client-cpp/src/app/AppTacticsUi.cpp"]
 symbols: ["TurnRulesDefinition", "TurnState", "TileHighlight", "TurnSystem", "TURN_ENGINE", "issueUnitOrder", "TacticsState"]
 generated: { by: antigravity/gemini, at: 2026-12-24T23:50:00Z }
 stale_after: 2027-06-24T00:00:00Z

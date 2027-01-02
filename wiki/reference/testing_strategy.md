@@ -3,8 +3,8 @@ type: Reference
 title: "Testing Strategy"
 description: "Where tests live, what each suite covers, and how to run them reliably."
 tags: [testing]
-code: ["core-domain/src/test", "server-persistence/src/test", "server-app/src/test", "dev-tools/src/test"]
-symbols: ["Phase2WorldSimulationTest", "Phase11ContentReloadTest", "Phase11ContentPipelineTest", "WikiToolingTest", "SecurityHardeningTest", "HardeningRulesTest"]
+code: ["tests/cpp", "tests/cpp/persistence_tests.cpp", "tools/repo-check/test", "tests/cpp/CMakeLists.txt"]
+symbols: ["sim_kernel_tests", "coordinator_tests", "persistence_tests", "lintWiki", "fuzz_security_tests", "sim_foundations_tests"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

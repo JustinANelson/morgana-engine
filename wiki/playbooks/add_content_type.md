@@ -3,8 +3,8 @@ type: Playbook
 title: "Add a New Content Type"
 description: "Every file to touch when adding a content collection (model to editor), in order."
 tags: [playbook, content]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/MorganaRepositories.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ContentLoader.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ContentSchemaExporter.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
-symbols: ["ContentCollection", "ContentCatalog", "serializerFor", "loadIntoSimulation", "buildCatalogDto"]
+code: ["engine-domain/include/morgana/domain/validation/ContentValidation.hpp", "engine-domain/src/validation/ContentValidation.cpp", "engine-persistence/include/morgana/persistence/MorganaRepositories.hpp", "engine-persistence/src/MorganaRepositories.cpp", "engine-persistence/include/morgana/persistence/ContentLoader.hpp", "engine-persistence/src/ContentLoader.cpp", "engine-persistence/include/morgana/persistence/ContentSchemaExporter.hpp", "engine-persistence/src/ContentSchemaExporter.cpp", "engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp", "engine-domain/include/morgana/domain/SchemaReflect.hpp"]
+symbols: ["ContentCollection", "ContentCatalog", "schemaFields", "loadIntoSimulation", "buildCatalogDto"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

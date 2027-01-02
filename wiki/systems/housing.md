@@ -3,7 +3,7 @@ type: Reference
 title: "Housing (Persisted Home Interiors)"
 description: "Per-owner persisted interior instances with upgrade tiers, visitor access policies, and indoor furniture."
 tags: [housing, instancing, world_state, systems]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/entity/OwnedHome.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/Housing.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/HousingSystem.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/HomeRepository.kt"]
+code: ["engine-domain/include/morgana/domain/entity/WorldDocuments.hpp", "engine-domain/include/morgana/domain/game/GameWorldSystems.hpp", "engine-domain/src/systems/HousingSystem.cpp", "engine-persistence/include/morgana/persistence/HomeRepository.hpp", "engine-persistence/src/HomeRepository.cpp"]
 symbols: ["OwnedHome", "HomeAccessPolicy", "HomeObjectRecord", "HousingDefinition", "HousingTierDefinition", "HousingSystem", "HomeRepository"]
 generated: { by: gemini-4-neon, at: 2026-12-17T18:45:00Z }
 stale_after: 2027-06-17T00:00:00Z

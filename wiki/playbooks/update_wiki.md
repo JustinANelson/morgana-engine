@@ -3,8 +3,8 @@ type: Playbook
 title: "Update the Wiki"
 description: "Ingest, query, and lint workflows for keeping the OKF wiki accurate as the code changes."
 tags: [playbook, wiki]
-code: ["dev-tools/src/main/kotlin/com/morgana/devtools/wiki/WikiTool.kt", "docs/WIKI_GUIDE.md"]
-symbols: ["pagesAffectedBy", "wikiImpact"]
+code: ["tools/repo-check/wiki-tool.mjs", "docs/WIKI_GUIDE.md"]
+symbols: ["pagesAffectedBy"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

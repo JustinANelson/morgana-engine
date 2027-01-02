@@ -3,7 +3,7 @@ type: Decision
 title: "ADR 0013: Engine/Game Split with Data-Defined Stats and Lua Scripting (Luak)"
 description: "Direction for opening the engine to other developers: games are directories of data and sandboxed Lua scripts, stats are data-defined, combat is replaceable, and Luak is the Lua runtime."
 tags: [adr, plugins, scripting, architecture]
-code: ["docs/PLUGIN_ARCHITECTURE.md", "core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinition.kt"]
+code: ["docs/PLUGIN_ARCHITECTURE.md", "engine-domain/include/morgana/domain/game/GameDefinition.hpp", "engine-domain/src/game/GameDefinition.cpp"]
 symbols: ["Luak", "GameDefinition"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T22:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

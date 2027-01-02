@@ -3,7 +3,7 @@ type: Decision
 title: "ADR 0011: Security Baseline"
 description: "Salted password hashing, explicit owner bootstrap, protocol versioning, server-side rate limits, and login throttling."
 tags: [adr, security]
-code: ["server-persistence/src/main/kotlin/com/morgana/persistence/PasswordHasher.kt", "server-app/src/main/kotlin/com/morgana/server/OwnerPolicy.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/MovementRules.kt"]
+code: ["engine-persistence/include/morgana/persistence/PasswordHasher.hpp", "engine-persistence/src/PasswordHasher.cpp", "engine-server/include/morgana/server/OwnerPolicy.hpp", "engine-server/src/OwnerPolicy.cpp", "engine-domain/include/morgana/domain/sim/SimRules.hpp"]
 symbols: ["PasswordHasher", "OwnerPolicy", "MovementRules"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

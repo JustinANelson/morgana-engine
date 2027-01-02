@@ -3,8 +3,8 @@ type: Reference
 title: "TLS and Invite Codes"
 description: "Encrypted connections: modes, automatic certificates, fingerprint pinning via invite codes, and how clients decide whom to trust."
 tags: [tls, security, invites]
-code: ["server-app/src/main/kotlin/com/morgana/server/tls/ServerTls.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/tls/ServerIdentity.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/tls/IdentityTrustManager.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt"]
-symbols: ["TlsMode", "TlsConfig", "ServerTls", "SelfSignedCertificates", "TlsSetupException", "InviteCode", "Fingerprint", "IdentityTrustManager", "KnownHostStore", "FileKnownHosts", "OptionalSslHandler", "tlsCommand"]
+code: ["engine-server/include/morgana/server/ServerTls.hpp", "engine-server/src/ServerTls.cpp", "engine-server/include/morgana/server/MorganaTcpServer.hpp", "engine-server/src/MorganaTcpServer.cpp", "engine-persistence/include/morgana/persistence/ServerConfig.hpp", "engine-persistence/src/ServerConfig.cpp", "engine-protocol/include/morgana/protocol/ServerIdentity.hpp", "engine-protocol/src/ServerIdentity.cpp", "engine-server/include/morgana/server/ContentTool.hpp", "engine-server/src/ContentTool.cpp", "engine-server/include/morgana/server/TlsSocketStream.hpp"]
+symbols: ["TlsMode", "TlsConfig", "ServerTls", "SelfSignedCertificates", "TlsSetupException", "InviteCode", "Fingerprint", "IdentityTrustPolicy", "KnownHostStore", "FileKnownHosts", "TlsSocketStream", "tlsCommand"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

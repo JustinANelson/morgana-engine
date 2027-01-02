@@ -3,7 +3,7 @@ type: Module
 title: "Module: server-persistence"
 description: "JSON document collections, repositories, content loader, schema exporter, Tiled converter, and the game scaffolder."
 tags: [module, persistence]
-code: ["server-persistence/src/main/kotlin/com/morgana/persistence"]
+code: ["engine-persistence/include/morgana/persistence"]
 symbols: ["JsonFileDocumentCollection", "ContentLoader", "ContentSchemaExporter", "GameScaffolder", "TiledMapConverter", "PasswordHasher"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

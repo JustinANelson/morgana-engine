@@ -66,7 +66,7 @@ export function checkSourceFileSize(repoRoot, targetPath) {
     return (
       `[source-size-guard] '${relPath}' is ${metrics.lines} lines / ${metrics.bytes} bytes, ` +
       `exceeding the ${label} (${maxLines} lines / ${maxBytes} bytes). ` +
-      `\\.\\gradlew.bat check (SourceFileSizeTest) will fail — split or extract focused modules instead of growing this file.`
+      `node tools/repo-check/repo-guards.mjs will fail — split or extract focused modules instead of growing this file.`
     );
   }
 

@@ -3,7 +3,7 @@ type: Concept
 title: "Character State"
 description: "What a persisted player character contains and which parts are derived."
 tags: [characters, persistence]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/entity/EntityAndPlayerModels.kt"]
+code: ["engine-domain/include/morgana/domain/entity/RuntimeEntities.hpp", "engine-domain/include/morgana/domain/entity/CharacterSubStates.hpp"]
 symbols: ["CharacterState", "AccountDocument", "PartyState", "effectiveAttributes", "lastMoveTick"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

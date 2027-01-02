@@ -3,8 +3,8 @@ type: Module
 title: "Module: server-app"
 description: "The dedicated authoritative server: Netty transport, coordinator, tick loop, owner policy, hot reload, and CLI tools."
 tags: [module, server]
-code: ["server-app/src/main/kotlin/com/morgana/server"]
-symbols: ["MorganaServerRuntime", "MORGANA_CONTENT_WATCH", "MorganaNettyServer", "MorganaWorldCoordinator", "AsyncPersistenceWriter", "ContentWatcher", "EventHookRegistry", "OwnerPolicy"]
+code: ["engine-server/include/morgana/server", "engine-server/src"]
+symbols: ["MorganaServerRuntime", "ContentWatcher", "MorganaTcpServer", "MorganaWorldCoordinator", "AsyncPersistenceWriter", "EventHookRegistry", "OwnerPolicy"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

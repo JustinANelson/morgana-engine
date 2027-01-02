@@ -3,8 +3,8 @@ type: Simulation System
 title: "Deterministic Replay"
 description: "Input-log recorder, replay player, state hashing, JSON codec, and the golden-master test workflow."
 tags: [replay, determinism, testing]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/replay/ReplayModels.kt", "core-domain/src/main/kotlin/com/morgana/domain/replay/ReplayEngine.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ReplayLogCodec.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerRuntime.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt"]
-symbols: ["SimInput", "ReplayLog", "InputRecorder", "ReplayPlayer", "StateHasher", "ReplayLogCodec", "startRecording", "RECORD_REPLAY_ENV", "replayLog", "SetPlayerState", "markGap"]
+code: ["engine-domain/include/morgana/domain/replay/ReplayModels.hpp", "engine-domain/src/replay/ReplayModels.cpp", "engine-domain/include/morgana/domain/replay/ReplayEngine.hpp", "engine-domain/src/replay/ReplayEngine.cpp", "engine-persistence/include/morgana/persistence/ReplayLogCodec.hpp", "engine-persistence/src/ReplayLogCodec.cpp", "engine-server/include/morgana/server/MorganaServerRuntime.hpp", "engine-server/src/MorganaServerRuntime.cpp", "engine-server/include/morgana/server/ContentTool.hpp", "engine-server/src/ContentTool.cpp"]
+symbols: ["SimInput", "ReplayLog", "InputRecorder", "ReplayPlayer", "StateHasher", "ReplayLogCodec", "startRecording", "recordReplayTo", "SetPlayerState", "markGap"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

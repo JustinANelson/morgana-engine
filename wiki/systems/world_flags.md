@@ -3,8 +3,8 @@ type: Simulation System
 title: "World Flags"
 description: "Server-wide flags (world switches declared in game.json) and the map areas that stay hidden, covered or blocked until one is set, so a goal the whole server reaches can open a place for everyone at once."
 tags: [systems, world-flags, maps, events, lua, farming]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/systems/WorldFlagSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/WorldFlags.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt", "core-domain/src/test/kotlin/com/morgana/domain/WorldFlagsTest.kt", "script-luak/src/test/kotlin/com/morgana/script/luak/LuaWorldFlagsTest.kt"]
-symbols: ["WorldFlagSystem", "WorldFlagsDefinition", "WorldFlagDefinition", "WorldFlagArea", "WorldFlagCover", "setWorldFlag", "authoredCell"]
+code: ["engine-domain/src/systems/WorldFlagSystem.cpp", "engine-domain/include/morgana/domain/game/GameWorldSystems.hpp", "engine-domain/include/morgana/domain/sim/WorldSimulation.hpp", "engine-domain/src/sim/WorldSimulation.cpp", "tests/cpp/systems_world_tests.cpp", "tests/cpp/script_runtime_tests.cpp"]
+symbols: ["WorldFlagSystem", "WorldFlagsDefinition", "WorldFlagDefinition", "WorldFlagArea", "WorldFlagCover", "authoredCell"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-16T18:00:00Z }
 stale_after: 2027-06-16T00:00:00Z
 ---

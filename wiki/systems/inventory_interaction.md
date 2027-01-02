@@ -3,8 +3,8 @@ type: Simulation System
 title: "Interaction, Inventory, and Equipment"
 description: "Interact-facing, harvesting, pickup, item use, equipment, dropping, and stat allocation."
 tags: [inventory, items]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/InventorySystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/item/ItemAndInventory.kt", "core-domain/src/main/kotlin/com/morgana/domain/item/PaperdollComposition.kt"]
-symbols: ["playerInteractFacingImpl", "harvestResourceAt", "pickupGroundItemImpl", "useInventorySlotImpl", "allocateStatPointImpl", "DEFAULT_MAX_SLOTS"]
+code: ["engine-domain/src/sim/InventoryInteract.cpp", "engine-domain/src/sim/InventoryItems.cpp", "engine-domain/include/morgana/domain/item/ItemAndInventory.hpp", "engine-domain/src/item/ItemAndInventory.cpp", "engine-domain/include/morgana/domain/item/PaperdollComposition.hpp", "engine-domain/src/item/PaperdollComposition.cpp"]
+symbols: ["playerInteractFacingImpl", "harvestResourceAt", "pickupGroundItemImpl", "useInventorySlotImpl", "allocateStatPointImpl", "kDefaultMaxSlots"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

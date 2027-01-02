@@ -3,7 +3,7 @@ type: Playbook
 title: "Debug a Determinism Problem"
 description: "Checklist when two runs with the same seed and inputs diverge."
 tags: [playbook, determinism]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/RandomSource.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/MorganaRepositories.kt"]
+code: ["engine-domain/include/morgana/domain/sim/RandomSource.hpp", "engine-persistence/include/morgana/persistence/MorganaRepositories.hpp", "engine-persistence/src/MorganaRepositories.cpp"]
 symbols: ["SeededRandomSource", "loadIntoSimulation"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

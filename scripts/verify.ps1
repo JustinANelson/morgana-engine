@@ -66,7 +66,7 @@ try {
         Write-Host ("Changed files detected: " + $changedFiles.Count)
     }
 
-    if (-not $SkipGradle) {
+    if (-not $SkipGradle -and (Test-Path "gradlew.bat")) {
         if ($Scope -eq "full") {
             Invoke-Step -Name "Gradle check" -Action {
                 & .\gradlew.bat check
@@ -129,7 +129,31 @@ try {
         }
     }
 
-    $runCpp = $IncludeCpp -or ($Scope -eq "full") -or ($changedFiles | Where-Object { $_ -like "client-cpp/*" -or $_ -like "shared-protocol/*" })
+    $runRepoCheck = ($Scope -eq "full") -or ($changedFiles | Where-Object { $_ -like "tools/repo-check/*" -or $_ -like "wiki/*" -or $_ -like "engine-*/*" -or $_ -like "client-cpp/*" -or $_ -like "config/*" })
+    if ($runRepoCheck -and (Test-Path "tools/repo-check/repo-guards.mjs")) {
+        Invoke-Step -Name "Node test: tools/repo-check" -Action {
+            & node --test tools/repo-check/test/repo-check.test.mjs tools/repo-check/test/wiki-tool.test.mjs
+            if ($LASTEXITCODE -ne 0) { return }
+            & node tools/repo-check/repo-guards.mjs
+            if ($LASTEXITCODE -ne 0) { return }
+            & node tools/repo-check/wiki-tool.mjs lint
+        }
+    }
+
+    $runEngineCpp = $IncludeCpp -or ($Scope -eq "full") -or ($changedFiles | Where-Object { $_ -like "engine-*/*" -or $_ -like "tests/cpp/*" -or $_ -eq "CMakeLists.txt" })
+    if ($runEngineCpp) {
+        if (Test-Path "build/cpp/CTestTestfile.cmake") {
+            Invoke-Step -Name "Engine C++ build & ctest" -Action {
+                & cmake --build build/cpp --parallel
+                if ($LASTEXITCODE -ne 0) { return }
+                & ctest --test-dir build/cpp --output-on-failure
+            }
+        } else {
+            Write-Host "build/cpp not configured; skipping engine ctest." -ForegroundColor Yellow
+        }
+    }
+
+    $runCpp = $IncludeCpp -or ($Scope -eq "full") -or ($changedFiles | Where-Object { $_ -like "client-cpp/*" -or $_ -like "engine-protocol/*" -or $_ -like "engine-domain/*" -or $_ -like "engine-script/*" -or $_ -like "shared-protocol/*" })
     if ($runCpp) {
         if (Test-Path "client-cpp/build/CTestTestfile.cmake") {
             Invoke-Step -Name "C++ build & ctest" -Action {

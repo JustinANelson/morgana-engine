@@ -3,8 +3,8 @@ type: Concept
 title: "Stats, Vitals, and Combat Formulas"
 description: "Data-defined attributes, vital pools, and the exact integer combat and progression formulas compiled by the engine."
 tags: [stats, balance, game-definition]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/game/GameDefinition.kt", "core-domain/src/testFixtures/kotlin/com/morgana/domain/game/MorganaClassic.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/BlankGame.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/CompiledGame.kt", "core-domain/src/main/kotlin/com/morgana/domain/stats/StatsAndVitals.kt"]
-symbols: ["GameDefinition", "CompiledGame", "MorganaClassic", "BlankGame", "VitalState"]
+code: ["engine-domain/include/morgana/domain/game/GameDefinition.hpp", "engine-domain/src/game/GameDefinition.cpp", "engine-domain/include/morgana/domain/stats/StatsAndVitals.hpp"]
+symbols: ["GameDefinition", "CompiledGame", "BlankGame", "BlankGame", "VitalState"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

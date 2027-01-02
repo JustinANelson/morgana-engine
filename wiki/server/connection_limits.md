@@ -3,7 +3,7 @@ type: Reference
 title: "Connection Limits and IP Bans"
 description: "Per-address connection caps, connection-rate limits, strikes and temporary bans, the pre-login timeout, and operator commands."
 tags: [security, connections, bans, server]
-code: ["server-app/src/main/kotlin/com/morgana/server/ConnectionGate.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorCommands.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerRuntime.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/AddressRange.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt"]
+code: ["engine-server/include/morgana/server/ConnectionGate.hpp", "engine-server/src/ConnectionGate.cpp", "engine-server/include/morgana/server/MorganaTcpServer.hpp", "engine-server/src/MorganaTcpServer.cpp", "engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp", "engine-server/src/CoordinatorCommands.cpp", "engine-server/include/morgana/server/MorganaServerRuntime.hpp", "engine-server/src/MorganaServerRuntime.cpp", "engine-persistence/include/morgana/persistence/AddressRange.hpp", "engine-persistence/src/AddressRange.cpp", "engine-persistence/include/morgana/persistence/ServerConfig.hpp", "engine-persistence/src/ServerConfig.cpp"]
 symbols: ["ConnectionGate", "ConnectionGateSettings", "GateVerdict", "AbuseReporter", "IpBan", "ConnectionsConfig", "AddressRange", "handleIpCommand", "disconnectBanned", "keyOf", "preLoginSeconds"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

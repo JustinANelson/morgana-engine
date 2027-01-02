@@ -3,8 +3,8 @@ type: Decision
 title: "ADR 0010: Rename FADE to Morgana ORPG"
 description: "The product and package rename, what changed, and what was intentionally left alone."
 tags: [adr, naming]
-code: ["settings.gradle.kts", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt"]
-symbols: ["morgana-orpg", "0xFADE2026L"]
+code: ["CMakeLists.txt", "engine-domain/include/morgana/domain/sim/WorldSimulation.hpp", "engine-domain/src/sim/WorldSimulation.cpp", "engine-server/CMakeLists.txt"]
+symbols: ["morgana_server", "0xFADE2026L"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

@@ -3,7 +3,7 @@ type: Simulation System
 title: "Population scaling"
 description: "How fully a map is supplied by the number of players on it: quiet maps refill only part of their monsters and regrow resource nodes more slowly. Opt-in, deterministic, configured in game.json."
 tags: [systems, spawns, resources, performance]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/game/PopulationScaling.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/NpcAiSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/InventorySystem.kt", "core-domain/src/test/kotlin/com/morgana/domain/PopulationScalingTest.kt"]
+code: ["engine-domain/include/morgana/domain/game/GameCoreRules.hpp", "engine-domain/src/sim/NpcAiSystem.cpp", "engine-domain/src/sim/InventoryInteract.cpp", "engine-domain/src/sim/InventoryItems.cpp", "tests/cpp/sim_kernel_tests.cpp"]
 symbols: ["PopulationScalingDefinition", "populationPercent", "slotIsSupplied", "scaledResourceRespawn", "densityPercent"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-24T23:55:00Z }
 stale_after: 2027-05-23T00:00:00Z

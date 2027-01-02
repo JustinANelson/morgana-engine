@@ -3,8 +3,8 @@ type: Playbook
 title: "Build and Try the SDK"
 description: "Package the engine as a self-contained SDK folder and zip for other developers, what is in it, and how to test it as a newcomer would."
 tags: [distribution, sdk, release, playbook]
-code: ["distribution/build.gradle.kts", "distribution/src/bin/launcher.bat", "distribution/src/bin/launcher.sh", "distribution/src/root/README.md", "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt", "server-app/src/main/resources/logback.xml"]
-symbols: ["sdk", "sdkZip", "resolveServerGameDir", "MORGANA_JAVA_OPTS"]
+code: ["tools/package-native-sdk.mjs", "engine-server/include/morgana/server/ServerMain.hpp", "engine-server/src/ServerMain.cpp", "engine-server/include/morgana/server/ServerLogBuffer.hpp"]
+symbols: ["sdk", "packageNativeSdk", "resolveServerGameDir"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-11-13T12:00:00Z }
 stale_after: 2027-05-12T00:00:00Z
 ---

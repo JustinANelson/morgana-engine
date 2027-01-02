@@ -3,8 +3,8 @@ type: Playbook
 title: "Author Content as Files (Humans and Agents)"
 description: "The file-first content authoring loop with validation and hot reload."
 tags: [playbook, content, agents]
-code: ["docs/AGENT_GUIDE.md", "docs/schemas", "server-app/build.gradle.kts"]
-symbols: ["validateContent", "exportContentSchemas"]
+code: ["docs/AGENT_GUIDE.md", "docs/schemas", "engine-server/CMakeLists.txt", "engine-server/src/ContentTool.cpp"]
+symbols: ["validate", "cmdExportSchemas"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

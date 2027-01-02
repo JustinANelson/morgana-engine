@@ -3,7 +3,7 @@ type: Glossary
 title: "Glossary"
 description: "Definitions of the terms used across the Morgana codebase and documentation."
 tags: [glossary]
-code: ["core-domain/src/main/kotlin"]
+code: ["engine-domain/include/morgana/domain"]
 symbols: ["WorldSimulation"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

@@ -3,7 +3,7 @@ type: Decision
 title: "ADR 0005: Data First, GUI Optional"
 description: "Content is plain JSON files authored equally by humans, scripts, agents, and the F1 GUI through one pipeline."
 tags: [adr, content]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt", "AGENTS.md"]
+code: ["engine-domain/include/morgana/domain/validation/ContentValidation.hpp", "engine-domain/src/validation/ContentValidation.cpp", "AGENTS.md"]
 symbols: ["ContentValidator", "Data First, GUI Optional"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

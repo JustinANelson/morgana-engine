@@ -3,8 +3,8 @@ type: Concept
 title: "Persistence Layout on Disk"
 description: "The server-data directory tree, file naming, JSON settings, and atomic write behavior."
 tags: [persistence, files]
-code: ["server-persistence/src/main/kotlin/com/morgana/persistence/DocumentStore.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/MorganaRepositories.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/SqliteStorage.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/StorageMigration.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt"]
-symbols: ["JsonFileDocumentCollection", "InMemoryDocumentCollection", "WorldContentRepository", "StandardCopyOption.REPLACE_EXISTING", "classDiscriminator", "SqliteDocumentCollection", "SqliteDatabase", "IndexedDocumentCollection", "inTransaction", "PlayerDataBackend", "StorageMigration", "PLAYER_DB_FILE"]
+code: ["engine-persistence/include/morgana/persistence/DocumentStore.hpp", "engine-persistence/include/morgana/persistence/MorganaRepositories.hpp", "engine-persistence/src/MorganaRepositories.cpp", "engine-persistence/include/morgana/persistence/SqliteStorage.hpp", "engine-persistence/src/SqliteStorage.cpp", "engine-persistence/include/morgana/persistence/StorageMigration.hpp", "engine-persistence/src/StorageMigration.cpp", "engine-persistence/include/morgana/persistence/ServerConfig.hpp", "engine-persistence/src/ServerConfig.cpp", "engine-domain/include/morgana/domain/replay/ReplayModels.hpp"]
+symbols: ["JsonFileDocumentCollection", "InMemoryDocumentCollection", "WorldContentRepository", "rename", "kDiscriminator", "SqliteDocumentCollection", "SqliteDatabase", "IndexedDocumentCollection", "inTransaction", "PlayerDataBackend", "StorageMigration", "kPlayerDbFile"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

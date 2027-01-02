@@ -3,7 +3,7 @@ type: Module
 title: "Module: core-domain"
 description: "The pure Kotlin rules engine: models, the 20 TPS simulation, and content validation."
 tags: [module, domain]
-code: ["core-domain/src/main/kotlin/com/morgana/domain"]
+code: ["engine-domain/include/morgana/domain"]
 symbols: ["WorldSimulation", "ContentValidator", "SeededRandomSource", "ContentSchema"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

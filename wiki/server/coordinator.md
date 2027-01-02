@@ -3,8 +3,8 @@ type: Concept
 title: "World Coordinator"
 description: "The single synchronized authority: sessions, authentication, packet handling, persistence triggers, and event dispatch."
 tags: [server, coordinator]
-code: ["server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAuth.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorPackets.kt"]
-symbols: ["handleClientPacket", "stepServerTick", "acceptEdit", "reloadContent", "dispatchEvents", "handleAuthentication", "ClientSession", "rejectLogin", "MAX_AUTH_FAILURES", "ownerPolicy"]
+code: ["engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp", "engine-server/src/CoordinatorAuth.cpp", "engine-server/src/CoordinatorPackets.cpp", "engine-server/include/morgana/server/CoordinatorTypes.hpp"]
+symbols: ["handleClientPacket", "stepServerTick", "acceptEdit", "reloadContent", "dispatchEvents", "handleAuthentication", "ClientSession", "rejectLogin", "kMaxAuthFailures", "ownerPolicy"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

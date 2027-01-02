@@ -3,7 +3,7 @@ type: Reference
 title: "Wiki Conventions (OKF)"
 description: "How this OKF v0.2 bundle is structured, the required frontmatter, and what the linter enforces."
 tags: [wiki, okf]
-code: ["dev-tools/src/main/kotlin/com/morgana/devtools/wiki/WikiLint.kt", "dev-tools/src/main/kotlin/com/morgana/devtools/wiki/Okf.kt", "dev-tools/src/main/kotlin/com/morgana/devtools/wiki/WikiIndex.kt"]
+code: ["tools/repo-check/wiki-tool.mjs", "tools/repo-check/okf.mjs"]
 symbols: ["KNOWN_TYPES", "stale_after", "okf_version", "RESERVED_FILES"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

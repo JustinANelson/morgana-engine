@@ -3,8 +3,8 @@ type: Simulation System
 title: "Combat, Status Effects, Death, and Loot"
 description: "Pluggable CombatModule port, RealtimeCombatModule, LuaCombatModule, NoOpCombatModule, generic actions, melee, ranged, spells, projectiles, PvP, status effects, regeneration, death penalties, loot, and XP sharing."
 tags: [combat]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/combat/CombatModule.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/SpellCombatSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatRewardsSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/CombatPvpAndDeath.kt"]
-symbols: ["CombatModule", "RealtimeCombatModule", "LuaCombatModule", "NoOpCombatModule", "CombatActionResult", "playerAttackImpl", "playerCastSpellImpl", "awardPartyOrSoloExperience", "handlePlayerDeath", "applyPvpDamage", "handleNpcKilled", "CRIT_DAMAGE"]
+code: ["engine-domain/include/morgana/domain/combat/CombatModule.hpp", "engine-domain/src/combat/CombatModule.cpp", "engine-domain/src/sim/CombatSystem.cpp", "engine-domain/src/sim/SpellCombatSystem.cpp", "engine-domain/src/sim/CombatRewardsSystem.cpp", "engine-domain/src/sim/CombatPvpAndDeath.cpp", "engine-domain/include/morgana/domain/systems/BuiltInSystems.hpp"]
+symbols: ["CombatModule", "RealtimeCombatModule", "LuaCombatModule", "NoOpCombatModule", "CombatActionResult", "playerAttackImpl", "playerCastSpellImpl", "awardPartyOrSoloExperience", "handlePlayerDeath", "applyPvpDamage", "makeBossEncounterSystem", "CRIT_DAMAGE"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-08T11:15:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

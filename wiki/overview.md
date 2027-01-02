@@ -3,8 +3,8 @@ type: Overview
 title: "Morgana ORPG Overview"
 description: "What Morgana ORPG is, its design pillars, the module map, and where to start reading."
 tags: [overview, onboarding]
-code: ["settings.gradle.kts", "AGENTS.md"]
-symbols: ["rootProject.name"]
+code: ["CMakeLists.txt", "AGENTS.md"]
+symbols: ["project(MorganaEngine"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

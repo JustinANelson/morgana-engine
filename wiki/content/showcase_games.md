@@ -3,8 +3,8 @@ type: Reference
 title: "Showcase Games (morgana-games)"
 description: "The three public showcase demos live in the separate JustinANelson/morgana-games repo: Morgana Farms, Morgana Scrimmage, and Project Fragment."
 tags: [content, showcase, demos, sdk, reference]
-code: ["games/blank/game.json", "game-tests/src/test/kotlin/com/morgana/gametests/ShippedDemosTest.kt", "gradle.properties"]
-symbols: ["ShippedDemosTest", "sdkGames"]
+code: ["games/blank/game.json", "tests/cpp/script_runtime_tests.cpp", "CMakeLists.txt", "tests/cpp/CMakeLists.txt"]
+symbols: ["testBlankGameScriptEndToEnd", "morgana_engine_tests"]
 generated: { by: antigravity/gemini-neon, at: 2026-12-26T17:26:00-05:00 }
 stale_after: 2027-06-26T00:00:00-05:00
 ---

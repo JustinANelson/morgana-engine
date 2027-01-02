@@ -3,8 +3,8 @@ type: Playbook
 title: "Run Locally"
 description: "Start the server and clients, seed data, and find the right ports and directories."
 tags: [playbook, dev]
-code: ["AGENTS.md", "server-app/build.gradle.kts"]
-symbols: ["seedWorld", ":server-app:run"]
+code: ["AGENTS.md", "engine-server/CMakeLists.txt", "engine-server/src/ContentTool.cpp"]
+symbols: ["cmdSeed", ":server-app:run"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

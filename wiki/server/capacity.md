@@ -3,7 +3,7 @@ type: Reference
 title: "Server Capacity (Players per Server)"
 description: "The published players-per-server figure from :server-app:stressTest: how it is measured, the 2026-12-20 results per wire format and cap, and the known limits."
 tags: [performance, scaling, server, networking]
-code: ["server-app/src/main/kotlin/com/morgana/server/tools/ServerStressTool.kt", "server-app/src/main/kotlin/com/morgana/server/AreaOfInterest.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/JsonCbor.kt"]
+code: ["engine-server/include/morgana/server/ServerStressTool.hpp", "engine-server/src/ServerStressTool.cpp", "engine-server/include/morgana/server/AreaOfInterest.hpp", "engine-server/src/AreaOfInterest.cpp", "engine-server/include/morgana/server/MorganaTcpServer.hpp", "engine-server/src/MorganaTcpServer.cpp", "engine-protocol/include/morgana/protocol/JsonCbor.hpp", "engine-protocol/src/JsonCbor.cpp"]
 symbols: ["StressWire", "StressStageResult", "stressCapacityLine", "pickVisible", "transcode"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-20T22:00:00Z }
 stale_after: 2027-03-20T00:00:00Z

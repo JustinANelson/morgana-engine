@@ -3,8 +3,8 @@ type: Known Issue
 title: "Gameplay Numbers Still Hard-Coded in the Engine"
 description: "Constants in core-domain that a game designer might want to change but that still need a code change: the action-combat combo grace, social list limits and a few internal timings. Most of the first audit is fixed."
 tags: [configuration, game-definition, gap, mandate]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/InventorySystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/EconomySystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/item/ItemAndInventory.kt", "core-domain/src/main/kotlin/com/morgana/domain/combat/ActionCombatRules.kt", "core-domain/src/main/kotlin/com/morgana/domain/social/GuildRules.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/WorldClock.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/Tuning.kt", "core-domain/src/main/kotlin/com/morgana/domain/item/GearRules.kt"]
-symbols: ["HARVEST_COOLDOWN_TICKS", "SHOP_RANGE_TILES", "GROUND_PICKUP_RANGE_TILES", "PLUS_WEAPON_DAMAGE", "TARGET_RADIUS", "COMBO_GRACE", "MAX_MEMBERS", "GearRules", "GameplayTuning", "WorldClock"]
+code: ["engine-domain/src/sim/InventoryInteract.cpp", "engine-domain/src/sim/InventoryItems.cpp", "engine-domain/src/sim/EconomySystem.cpp", "engine-domain/include/morgana/domain/item/ItemAndInventory.hpp", "engine-domain/src/item/ItemAndInventory.cpp", "engine-domain/include/morgana/domain/combat/ActionCombatRules.hpp", "engine-domain/src/combat/ActionCombatRules.cpp", "engine-domain/include/morgana/domain/social/GuildRules.hpp", "engine-domain/src/social/GuildRules.cpp", "engine-domain/include/morgana/domain/game/GameTimeAndFarming.hpp", "engine-domain/src/game/GameTimeAndFarming.cpp", "engine-domain/include/morgana/domain/game/GameCoreRules.hpp", "engine-domain/include/morgana/domain/item/GearRules.hpp"]
+symbols: ["harvest", "shop", "pickup", "kDefaultMaxSlots", "kMaxMembers", "actionComboGraceTicks", "maxMembers", "GearRules", "GameplayTuning", "WorldClock"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-24T12:00:00Z }
 stale_after: 2027-05-23T00:00:00Z
 ---

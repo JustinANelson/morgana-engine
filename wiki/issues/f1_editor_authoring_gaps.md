@@ -3,7 +3,7 @@ type: Known Issue
 title: "F1 Editors Cannot Author Everything a Game Needs"
 description: "Parts of a game that exist only as JSON today: game.json, classes, floor recipes and scaling, action skills and weapon sets, server.json modules. A full roguelike (or any game) still needs a text editor for these."
 tags: [f1-editor, content, roguelike, gap]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt"]
+code: ["engine-domain/include/morgana/domain/validation/ContentValidation.hpp", "engine-domain/src/validation/ContentValidation.cpp"]
 symbols: ["ContentCollection", "GameDefinition"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-21T12:00:00Z }
 stale_after: 2027-05-20T00:00:00Z

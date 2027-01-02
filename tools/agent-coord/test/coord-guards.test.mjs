@@ -401,4 +401,46 @@ describe('agent-coord guards and MCP', () => {
       cleanupTemp(otherBase);
     }
   });
+
+  test('C++20-only engine root is recognized and engine-protocol triggers protocol-guard', () => {
+    const { base, repoDir } = makeTempRepo();
+    try {
+      fs.mkdirSync(path.join(repoDir, 'engine-domain', 'include'), { recursive: true });
+      fs.mkdirSync(path.join(repoDir, 'engine-server', 'src'), { recursive: true });
+      fs.mkdirSync(path.join(repoDir, 'engine-protocol', 'include'), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, 'AGENTS.md'), '# Engine\n', 'utf8');
+      const protoFile = path.join(repoDir, 'engine-protocol', 'include', 'PacketCodec.hpp');
+      fs.writeFileSync(protoFile, '#pragma once\n', 'utf8');
+
+      runHook(AGY_HOOK, {
+        hookEventName: 'PreInvocation',
+        conversationId: 'gem-cpp',
+        cwd: repoDir,
+      }, repoDir);
+      runHook(AGY_HOOK, {
+        hookEventName: 'PostToolUse',
+        conversationId: 'gem-cpp',
+        cwd: repoDir,
+        toolCall: { name: 'edit_file', args: { Path: protoFile } },
+      }, repoDir);
+      const preInv = runHook(AGY_HOOK, {
+        hookEventName: 'PreInvocation',
+        conversationId: 'gem-cpp',
+        cwd: repoDir,
+        invocationNum: 1,
+      }, repoDir);
+      const msg = preInv.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+      assert.ok(msg.includes('[protocol-guard]'));
+
+      const stopRes = runHook(AGY_HOOK, {
+        hookEventName: 'Stop',
+        conversationId: 'gem-cpp',
+        cwd: repoDir,
+      }, repoDir);
+      assert.equal(stopRes.decision, 'continue');
+      assert.ok(stopRes.reason.includes('[engine-commit-guard]'));
+    } finally {
+      cleanupTemp(base);
+    }
+  });
 });

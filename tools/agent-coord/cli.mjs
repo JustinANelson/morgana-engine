@@ -452,7 +452,7 @@ function cmdLinkGame(positionals, flags, fallbackEngineRoot) {
     `${marker}\n` +
     `## Morgana Engine Rules\n\n` +
     `This game runs on **Morgana Engine** at \`${normEngine}\`. Read \`${normEngine}/AGENTS.md\` before modifying engine code.\n\n` +
-    `- **Always Verify, Commit, and Push Engine Changes (Mandate #8)**: If a task requires changing Morgana Engine code (\`client-cpp/\`, \`server-app/\`, \`core-domain/\`, \`shared-protocol/\`, \`script-luak/\`, \`tools/\`), you **must** verify (\`.\\\\gradlew.bat check\` and \`ctest\` for \`client-cpp/\`), update \`wiki/log.md\` if behavior changed, and **commit and push** the engine repo to \`origin\` before finishing.\n` +
+    `- **Always Verify, Commit, and Push Engine Changes (Mandate #8)**: If a task requires changing Morgana Engine code (\`engine-*/\`, \`client-cpp/\`, \`tools/\`), you **must** verify (\`ctest\` for \`build/cpp\` and \`client-cpp/build\`, \`node tools/repo-check/repo-guards.mjs\`, and \`node tools/repo-check/wiki-tool.mjs lint\`), update \`wiki/log.md\` if behavior changed, and **commit and push** the engine repo to \`origin\` before finishing.\n` +
     `- **Keep Private Game Files Local (Mandate #11)**: Never commit private game files (\`games/trevana-realms/\`, \`Trevana*\`, \`Trevena*\`, \`Fragment*\`) to the engine repository.\n\n` +
     `## Game Authoring Tools\n\n` +
     `- Generate/refresh \`GAME_INDEX.md\` (next free IDs, entity tables, Lua hooks/vars): \`node "${normEngine}/tools/game-dev/cli.mjs" index . --write\`\n` +

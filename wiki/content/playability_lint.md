@@ -3,8 +3,8 @@ type: Concept
 title: "Playability Lint"
 description: "Static pass/fail check (roadmap M5) that a whole game can be played: reachability, warp landings, dead ends, quest targets, seams, spawns and choke points."
 tags: [content, validation, tooling, mcp, ai]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/validation/PlayabilityLint.kt", "server-app/src/main/kotlin/com/morgana/server/tools/ContentTool.kt", "server-app/src/main/kotlin/com/morgana/server/admin/AdminApi.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAdminApi.kt", "tools/morgana-ctl/tools.mjs"]
-symbols: ["PlayabilityLint", "PlayabilityReport", "PlayabilityIssue", "PlayabilityOptions", "playabilityLint", "playability_lint", "adminPlayability"]
+code: ["engine-domain/src/validation/PlayabilityLint.cpp", "engine-server/include/morgana/server/ContentTool.hpp", "engine-server/src/ContentTool.cpp", "engine-server/include/morgana/server/AdminApi.hpp", "engine-server/src/AdminApi.cpp", "engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp", "engine-server/src/CoordinatorAdminAccounts.cpp", "engine-server/src/CoordinatorAdminContent.cpp", "engine-server/src/CoordinatorAdminWorld.cpp", "tools/morgana-ctl/tools.mjs", "engine-server/src/ContentToolCommands.cpp"]
+symbols: ["PlayabilityLint", "PlayabilityReport", "PlayabilityIssue", "PlayabilityOptions", "playability", "playability_lint", "adminPlayability"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-20T12:00:00-05:00 }
 stale_after: 2027-06-20T00:00:00-05:00
 ---

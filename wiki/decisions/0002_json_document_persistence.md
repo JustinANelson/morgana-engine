@@ -4,7 +4,7 @@ title: "ADR 0002: JSON Document Persistence"
 description: "World and player data are one human-readable JSON file per document behind a storage port."
 tags: [adr, persistence]
 status: draft
-code: ["server-persistence/src/main/kotlin/com/morgana/persistence/DocumentStore.kt"]
+code: ["engine-persistence/include/morgana/persistence/DocumentStore.hpp"]
 symbols: ["DocumentCollection", "JsonFileDocumentCollection"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

@@ -3,8 +3,8 @@ type: Module
 title: "Module: shared-protocol"
 description: "Client/server packet definitions and the JSON/CBOR codec."
 tags: [module, protocol]
-code: ["shared-protocol/src/main/kotlin/com/morgana/protocol"]
-symbols: ["ClientPacket", "ServerPacket", "PacketCodec", "WorldContentCatalogDto", "PROTOCOL_VERSION", "RealmSummary", "AssetManifest"]
+code: ["engine-protocol/include/morgana/protocol"]
+symbols: ["ClientPacket", "ServerPacket", "PacketCodec", "WorldContentCatalogDto", "kProtocolVersion", "RealmSummary", "AssetManifest"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

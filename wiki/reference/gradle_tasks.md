@@ -3,8 +3,8 @@ type: Reference
 title: "Gradle Tasks"
 description: "Every project task a contributor or agent needs, with arguments."
 tags: [gradle, tasks]
-code: ["build.gradle.kts", "server-app/build.gradle.kts", "dev-tools/build.gradle.kts", "script-luak/build.gradle.kts"]
-symbols: ["validateContent", "validateScripts", "exportContentSchemas", "seedWorld", "replayDiff", "wikiLint", "wikiIndex", "wikiImpact", "grantOwner", "verifyThirdParty", "stressTest", "playabilityLint", "mapPatch"]
+code: ["CMakeLists.txt", "engine-server/CMakeLists.txt", "tools/repo-check/repo-guards.mjs", "engine-script/CMakeLists.txt", "tools/repo-check/wiki-tool.mjs", "engine-server/src/ContentToolCommands.cpp", "engine-server/src/ContentTool.cpp"]
+symbols: ["validate", "validate-scripts", "cmdExportSchemas", "cmdSeed", "replay-diff", "lintWiki", "generateWikiIndex", "pagesAffectedBy", "cmdGrantOwner", "FetchContent_Declare", "ServerStressTool", "playability", "map-patch"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

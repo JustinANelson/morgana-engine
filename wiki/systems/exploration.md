@@ -3,7 +3,7 @@ type: Simulation System
 title: "Exploration: Fog of War and the World Map"
 description: "Per-character explored chunks, fog on the minimap, the World Map window and its layout: Exploration, WorldMapLayout, the exploration module and packets."
 tags: [exploration, map, minimap]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/explore/Exploration.kt", "core-domain/src/main/kotlin/com/morgana/domain/explore/WorldMapTerrain.kt", "core-domain/src/main/kotlin/com/morgana/domain/explore/WorldMapLayout.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAuth.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorEconomyMail.kt"]
+code: ["engine-domain/include/morgana/domain/explore/Exploration.hpp", "engine-domain/src/explore/Exploration.cpp", "engine-domain/include/morgana/domain/explore/WorldMapTerrain.hpp", "engine-domain/src/explore/WorldMapTerrain.cpp", "engine-domain/include/morgana/domain/explore/WorldMapLayout.hpp", "engine-domain/src/explore/WorldMapLayout.cpp", "engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp", "engine-server/src/CoordinatorAuth.cpp", "engine-server/src/CoordinatorEconomyMail.cpp"]
 symbols: ["WorldMapTerrain", "WorldMapDetailEntry", "sendWorldMapDetail", "Exploration", "ExploredMap", "ExplorationDocument", "WorldMapLayout", "MapNode", "updateExploration", "announceExplorationOnLogin", "ExploredMapInfo"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-14T23:00:00Z }
 stale_after: 2027-05-13T00:00:00Z

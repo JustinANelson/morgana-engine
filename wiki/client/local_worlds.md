@@ -3,7 +3,7 @@ type: Reference
 title: "Local Worlds (Host Your Own Realm)"
 description: "The desktop hub's Local Worlds tab: the worlds on this machine, what is being hosted, and play, share, stop, rename, delete and open-folder for each."
 tags: [client, ui, realms, hosting]
-code: ["server-app/src/main/kotlin/com/morgana/server/worlds/WorldLibrary.kt", "smoke-test/local-worlds-look.mjs"]
+code: ["engine-server/include/morgana/server/WorldLibrary.hpp", "engine-server/src/WorldLibrary.cpp", "smoke-test/local-worlds-look.mjs"]
 symbols: ["WorldSummary", "WorldLibrary"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-13T09:00:00Z }
 stale_after: 2027-05-12T00:00:00Z

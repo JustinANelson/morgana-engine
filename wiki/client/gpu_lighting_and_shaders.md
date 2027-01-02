@@ -4,9 +4,9 @@ title: "GPU Lighting, Shadows, and Shaders"
 description: "Progressive SDL_GPU backend selection with graceful fallback, 2D raycast shadow-casting lightmap, bloom, and water reflections."
 tags: [client, rendering, lighting, gpu]
 code:
-  - "core-domain/src/main/kotlin/com/morgana/domain/game/GamePresentationProfiles.kt"
-  - "client-cpp/src/render/LightShadow2D.hpp"
-  - "client-cpp/src/render/GpuShaderPass.hpp"
+  - engine-domain/include/morgana/domain/game/GamePresentation.hpp
+  - client-cpp/src/render/LightShadow2D.hpp
+  - client-cpp/src/render/GpuShaderPass.hpp
 symbols: ["LightingProfile", "castLightFan", "GpuShaderPass", "GpuCapabilities"]
 generated: { by: antigravity, at: 2026-12-25T00:25:00-05:00 }
 stale_after: 2027-06-25T00:00:00Z

@@ -3,7 +3,7 @@ type: Playbook
 title: "Make Your Game's Art"
 description: "A creator's guide to giving a game its own tilesets, characters, icons, worn gear, projectiles and effects: file layout, sizes, the export, the art check and the F1 Art panel."
 tags: [playbook, assets, creators, art]
-code: ["server-app/src/main/kotlin/com/morgana/server/assets/GameAssets.kt", "server-app/src/main/kotlin/com/morgana/server/assets/ArtCheck.kt"]
+code: ["engine-server/include/morgana/server/GameAssets.hpp", "engine-server/src/GameAssets.cpp", "engine-server/include/morgana/server/ArtCheck.hpp", "engine-server/src/ArtCheck.cpp"]
 symbols: ["ArtCheck", "ArtReport", "GameAssets"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-12T12:00:00Z }
 stale_after: 2027-05-11T00:00:00Z

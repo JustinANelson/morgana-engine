@@ -4,11 +4,17 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
 export const PROTOCOL_BOUNDARY_PREFIXES = [
+  'engine-protocol/',
   'shared-protocol/',
   'client-cpp/src/protocol/',
 ];
 
 export const ENGINE_CODE_PREFIXES = [
+  'engine-domain/',
+  'engine-script/',
+  'engine-protocol/',
+  'engine-persistence/',
+  'engine-server/',
   'core-domain/',
   'server-app/',
   'server-persistence/',
@@ -34,6 +40,7 @@ export const ENGINE_COMMIT_FILES = new Set([
   'AGENTS.md',
   'CLAUDE.md',
   'GEMINI.md',
+  'CMakeLists.txt',
   'gradle.properties',
   'build.gradle.kts',
   'settings.gradle.kts',
@@ -301,11 +308,14 @@ export function createOrUpdateSession(coordDir, params, nowIso = new Date().toIS
 export function isMorganaEngineRoot(dir) {
   if (!dir) return false;
   try {
-    return (
+    const hasAgents = fs.existsSync(path.join(dir, 'AGENTS.md'));
+    const hasCpp =
+      fs.existsSync(path.join(dir, 'engine-domain')) &&
+      fs.existsSync(path.join(dir, 'engine-server'));
+    const hasJvm =
       fs.existsSync(path.join(dir, 'core-domain')) &&
-      fs.existsSync(path.join(dir, 'server-app')) &&
-      fs.existsSync(path.join(dir, 'AGENTS.md'))
-    );
+      fs.existsSync(path.join(dir, 'server-app'));
+    return hasAgents && (hasCpp || hasJvm);
   } catch {
     return false;
   }
@@ -331,8 +341,8 @@ export function formatEngineRulesNotice(engineRoot) {
   return (
     `[morgana-engine-rules] You are editing Morgana Engine (${normalizePath(engineRoot)}) from outside the engine workspace.\n` +
     `Key Morgana Engine mandates (see ${normalizePath(engineRoot)}/AGENTS.md):\n` +
-    `- Always Verify, Commit, and Push (Mandate #8): run .\\gradlew.bat check (and ctest for client-cpp/, or scripts/verify.ps1 -Scope changed), update wiki/log.md if engine behavior changed, then commit and push to origin before finishing.\n` +
-    `- Mirror wire changes between shared-protocol/ and client-cpp/src/protocol/.\n` +
+    `- Always Verify, Commit, and Push (Mandate #8): run ctest (build/cpp and client-cpp/build), tools/repo-check/, and/or scripts/verify.ps1 -Scope changed, update wiki/log.md if engine behavior changed, then commit and push to origin before finishing.\n` +
+    `- Mirror wire changes between engine-protocol/ (and legacy shared-protocol/) and client-cpp/src/protocol/.\n` +
     `- Never commit private game files (Mandate #11: games/trevana-realms/, Trevana*, Trevena*, Fragment*).`
   );
 }
@@ -345,7 +355,8 @@ export function isProtocolBoundaryPath(relPath) {
 
 export function isSharedProtocolPath(relPath) {
   if (!relPath) return false;
-  return String(relPath).replace(/\\/g, '/').startsWith('shared-protocol/');
+  const norm = String(relPath).replace(/\\/g, '/');
+  return norm.startsWith('engine-protocol/') || norm.startsWith('shared-protocol/');
 }
 
 export function isEngineCodePath(relPath) {

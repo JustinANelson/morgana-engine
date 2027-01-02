@@ -3,8 +3,8 @@ type: Concept
 title: "Server Runtime"
 description: "The single assembly point for a running server, shared by the dedicated server and the desktop embedded server."
 tags: [server, runtime]
-code: ["server-app/src/main/kotlin/com/morgana/server/MorganaServerRuntime.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaServerMain.kt"]
-symbols: ["MorganaServerRuntime", "WATCH_ENV", "watchContent", "MorganaServerRuntime.start"]
+code: ["engine-server/include/morgana/server/MorganaServerRuntime.hpp", "engine-server/src/MorganaServerRuntime.cpp", "engine-server/include/morgana/server/ServerMain.hpp", "engine-server/src/ServerMain.cpp"]
+symbols: ["MorganaServerRuntime", "kWatchEnv", "watchContent", "MorganaServerRuntime::start"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

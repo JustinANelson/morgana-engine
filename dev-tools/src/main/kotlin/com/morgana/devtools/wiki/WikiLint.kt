@@ -213,7 +213,10 @@ class WikiLint(
             "Overview", "Glossary", "Architecture", "Module", "Concept", "Simulation System",
             "Content Type", "Protocol", "Decision", "Playbook", "Reference", "Known Issue"
         )
-        private val TEXT_EXTENSIONS = setOf("kt", "kts", "java", "json", "md", "xml", "properties", "yml", "yaml", "txt", "toml")
+        private val TEXT_EXTENSIONS = setOf(
+            "kt", "kts", "java", "cpp", "hpp", "h", "c", "mjs", "js", "cmake", "lua",
+            "json", "md", "xml", "properties", "yml", "yaml", "txt", "toml", "css", "html"
+        )
         private val SCHEME = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
         private val LINK = Regex("""\[[^\]]*]\(([^)\s]+)(?:\s+"[^"]*")?\)""")
         private val FENCE = Regex("```.*?```", RegexOption.DOT_MATCHES_ALL)

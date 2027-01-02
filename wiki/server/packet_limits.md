@@ -3,7 +3,7 @@ type: Reference
 title: "Packet Flood Limits"
 description: "Per-connection rate budgets, field-length caps, kick rules, and the raw message ceiling that protect the server from floods."
 tags: [security, rate-limits, server]
-code: ["server-app/src/main/kotlin/com/morgana/server/PacketLimits.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaNettyServer.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt"]
+code: ["engine-server/include/morgana/server/PacketLimits.hpp", "engine-server/src/PacketLimits.cpp", "engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp", "engine-server/include/morgana/server/MorganaTcpServer.hpp", "engine-server/src/MorganaTcpServer.cpp", "engine-persistence/include/morgana/persistence/ServerConfig.hpp", "engine-persistence/src/ServerConfig.cpp"]
 symbols: ["PacketLimiter", "PacketClass", "PacketLimitSettings", "LimitDecision", "InputLimits", "RawFloodGuard", "LimitsConfig", "admit", "classify"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

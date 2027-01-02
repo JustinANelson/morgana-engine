@@ -3,7 +3,7 @@ type: Decision
 title: "ADR 0016: Map Instancing for Co-op Roguelike Runs"
 description: "Instanced maps become private per-party copies with reserved map ids, as the first step toward hub-and-dungeon co-op roguelikes."
 tags: [adr, instancing, roguelike, maps, roadmap]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/InstanceSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt", "server-persistence/src/main/kotlin/com/morgana/persistence/ServerConfig.kt"]
+code: ["engine-domain/src/systems/InstancingSystem.cpp", "engine-domain/src/sim/WorldSimulationWorldState.cpp", "engine-domain/include/morgana/domain/sim/WorldSimulation.hpp", "engine-domain/src/sim/WorldSimulation.cpp", "engine-persistence/include/morgana/persistence/ServerConfig.hpp", "engine-persistence/src/ServerConfig.cpp"]
 symbols: ["MapInstances", "MapInstance", "InstanceSettings", "warpedPlayer", "contentMapId", "contentMaps", "instanceReturn"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-11-13T12:00:00Z }
 stale_after: 2027-05-12T00:00:00Z

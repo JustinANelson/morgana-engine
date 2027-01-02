@@ -3,8 +3,8 @@ type: Simulation System
 title: "Territory (claims)"
 description: "Claiming land: only owners build inside a claim, claims keep apart and hold limited pieces, claims can be safe zones opened to attack by timed windows. Built on world state and the scheduler."
 tags: [systems, territory, building, pvp, scheduler]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/systems/TerritorySystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/Territory.kt", "core-domain/src/test/kotlin/com/morgana/domain/TerritoryTest.kt"]
-symbols: ["TerritorySystem", "TerritoryDefinition", "ClaimKindDefinition", "ClaimLevel", "bookWindow", "claimAt", "mayBuildIn", "upgradeClaim"]
+code: ["engine-domain/src/systems/TerritorySystem.cpp", "engine-domain/include/morgana/domain/game/GameWorldSystems.hpp", "tests/cpp/systems_world_tests.cpp", "engine-domain/include/morgana/domain/systems/BuiltInSystems.hpp"]
+symbols: ["TerritorySystem", "TerritoryDefinition", "ClaimKindDefinition", "ClaimLevel", "claimAt", "mayBuildIn"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-24T23:00:00Z }
 stale_after: 2027-05-23T00:00:00Z
 ---

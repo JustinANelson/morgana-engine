@@ -3,7 +3,7 @@ type: Concept
 title: "Simulation Events"
 description: "How the pure simulation reports what happened, and how the server maps events to packets."
 tags: [events, simulation]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/WorldEvents.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt"]
+code: ["engine-domain/include/morgana/domain/sim/WorldEvents.hpp", "engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp"]
 symbols: ["WorldSimulationEvent", "MapHotSwapped", "ContentCatalogHotSwapped", "dispatchEvents"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

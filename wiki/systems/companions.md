@@ -3,8 +3,8 @@ type: Simulation System
 title: "Companions"
 description: "Allies that scripts attach to a character (world.set_companions): they follow across maps and instances and fight beside it, in melee or from range, scaling with its level."
 tags: [companions, pets, combat, scripting, party]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/content/CompanionTraits.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/CompanionSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/PetSystem.kt", "core-domain/src/test/kotlin/com/morgana/domain/CompanionTest.kt"]
-symbols: ["CompanionTraits", "CompanionSystem", "companionNpcIds", "SetCompanions", "tickCompanions", "companionDamage", "stepFollowerToward", "maxCompanions"]
+code: ["engine-domain/include/morgana/domain/content/NpcExtras.hpp", "engine-domain/src/systems/CompanionSystem.cpp", "engine-domain/src/systems/PetSystem.cpp", "tests/cpp/systems_combat_tests.cpp", "engine-domain/include/morgana/domain/game/GameDefinition.hpp", "engine-domain/include/morgana/domain/script/ScriptEffectExtras.hpp", "engine-domain/include/morgana/domain/script/ScriptEffectCore.hpp"]
+symbols: ["CompanionTraits", "CompanionSystem", "companionNpcIds", "SetCompanions", "companionDamage", "maxCompanions"]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-07T12:00:00Z }
 stale_after: 2027-06-07T00:00:00Z
 ---

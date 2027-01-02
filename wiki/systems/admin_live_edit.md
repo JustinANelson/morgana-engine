@@ -3,7 +3,7 @@ type: Simulation System
 title: "Admin Commands and Live Content Edits"
 description: "Slash commands, permission checks, and the applyLive*Edit hot-swap methods."
 tags: [admin, live-edit]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/AdminSystem.kt"]
+code: ["engine-domain/src/sim/AdminSystem.cpp"]
 symbols: ["executeAdminSlashCommandImpl", "applyLiveMapEditImpl", "applyLiveItemEditImpl", "applyLiveAnimationEditImpl", "EDIT_CONTENT", "warpmeto"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

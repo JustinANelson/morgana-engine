@@ -3,8 +3,8 @@ type: Reference
 title: "Security Model"
 description: "Authentication, owner bootstrap, password storage, protocol versioning, rate limits, and the remaining risks."
 tags: [security, reference]
-code: ["server-persistence/src/main/kotlin/com/morgana/persistence/PasswordHasher.kt", "server-app/src/main/kotlin/com/morgana/server/OwnerPolicy.kt", "server-app/src/main/kotlin/com/morgana/server/MorganaWorldCoordinator.kt", "server-app/src/main/kotlin/com/morgana/server/CoordinatorAdminWorld.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/MovementRules.kt"]
-symbols: ["PBKDF2WithHmacSHA256", "MAX_AUTH_FAILURES", "grantsOwnerOnRegistration", "GRID_MIN_STEP_TICKS", "PROTOCOL_VERSION"]
+code: ["engine-persistence/include/morgana/persistence/PasswordHasher.hpp", "engine-persistence/src/PasswordHasher.cpp", "engine-server/include/morgana/server/OwnerPolicy.hpp", "engine-server/src/OwnerPolicy.cpp", "engine-server/include/morgana/server/MorganaWorldCoordinator.hpp", "engine-server/src/MorganaWorldCoordinator.cpp", "engine-server/src/CoordinatorAdminWorld.cpp", "engine-domain/include/morgana/domain/sim/SimRules.hpp", "engine-server/include/morgana/server/CoordinatorTypes.hpp"]
+symbols: ["pbkdf2HmacSha256", "kMaxAuthFailures", "grantsOwnerOnRegistration", "kGridMinStepTicks", "kProtocolVersion"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

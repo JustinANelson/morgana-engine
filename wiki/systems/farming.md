@@ -3,7 +3,7 @@ type: Simulation System
 title: "Farming (soil and crops)"
 description: "Till the ground, sow, water and harvest: soil is a world object, a crop lives in its data, and growth is derived from the tick so crops grow while nobody is near."
 tags: [systems, farming, world-state, territory, replay]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/systems/FarmingSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/CropGrowth.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/Farming.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/SystemSeams.kt", "core-domain/src/test/kotlin/com/morgana/domain/FarmingTest.kt", "client-cpp/src/world/WorldObjectSprites.cpp", "client-cpp/src/world/WorldObjectSprites.hpp"]
+code: ["engine-domain/src/systems/FarmingSystem.cpp", "engine-domain/include/morgana/domain/game/GameTimeAndFarming.hpp", "engine-domain/src/game/GameTimeAndFarming.cpp", "engine-domain/include/morgana/domain/sim/SystemSeams.hpp", "tests/cpp/systems_world_tests.cpp", "client-cpp/src/world/WorldObjectSprites.cpp", "client-cpp/src/world/WorldObjectSprites.hpp"]
 symbols: ["FarmingSystem", "CropGrowth", "FarmingDefinition", "CropDefinition", "CropStage", "OutOfSeason", "TileWorkGate", "GroundInteraction", "tileWorkRefusal", "WorldObjectSprites", "ServerTickEstimate"]
 generated: { by: claude-code, at: 2026-12-14T18:00:00Z }
 stale_after: 2027-06-14T00:00:00Z

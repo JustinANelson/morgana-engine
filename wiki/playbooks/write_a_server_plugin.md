@@ -3,8 +3,8 @@ type: Playbook
 title: "Write a Server Plugin"
 description: "How to build, install, check and manage a Kotlin plugin jar for the dedicated server: manifest, entry class, hooks, modules, lifecycle and limits."
 tags: [playbook, plugins, hooks, modules]
-code: ["plugin-example/src/main/kotlin/com/morgana/example/HelloPlugin.kt", "server-app/src/main/kotlin/com/morgana/server/plugins/PluginStorage.kt", "server-app/src/main/kotlin/com/morgana/server/plugins/PluginApi.kt", "server-app/src/main/kotlin/com/morgana/server/plugins/PluginManifest.kt", "server-app/src/main/kotlin/com/morgana/server/plugins/PluginManager.kt", "core-domain/src/main/kotlin/com/morgana/domain/sim/OptionalModules.kt"]
-symbols: ["PluginStorage", "MorganaPlugin", "PluginContext", "PluginManifest", "PluginManager", "ModuleRegistry", "ModuleFlags"]
+code: ["engine-server/include/morgana/server/LuaPluginLoader.hpp", "engine-server/include/morgana/server/PluginStorage.hpp", "engine-server/src/PluginStorage.cpp", "engine-server/include/morgana/server/ServerHooks.hpp", "engine-server/include/morgana/server/PluginManifest.hpp", "engine-server/src/PluginManifest.cpp", "engine-server/src/LuaPluginLoader.cpp", "engine-domain/include/morgana/domain/sim/OptionalModules.hpp", "engine-domain/src/sim/OptionalModules.cpp"]
+symbols: ["PluginStorage", "LuaPluginLoader", "EventHookRegistry", "PluginManifest", "ModuleRegistry", "ModuleFlags"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-12T18:00:00Z }
 stale_after: 2027-05-11T00:00:00Z
 ---

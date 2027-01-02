@@ -3,8 +3,8 @@ type: Decision
 title: "ADR 0012: TLS with Fingerprint Pinning"
 description: "Why player-hosted worlds use automatic self-signed certificates verified by invite-code fingerprints instead of certificate authorities."
 tags: [adr, security, tls]
-code: ["server-app/src/main/kotlin/com/morgana/server/tls/ServerTls.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/tls/IdentityTrustManager.kt", "shared-protocol/src/main/kotlin/com/morgana/protocol/tls/ServerIdentity.kt"]
-symbols: ["ServerTls", "IdentityTrustManager", "InviteCode"]
+code: ["engine-server/include/morgana/server/ServerTls.hpp", "engine-server/src/ServerTls.cpp", "engine-protocol/include/morgana/protocol/ServerIdentity.hpp", "engine-protocol/src/ServerIdentity.cpp"]
+symbols: ["ServerTls", "IdentityTrustPolicy", "InviteCode"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---

@@ -3,7 +3,7 @@ type: Decision
 title: "ADR 0019: Farming on World Objects"
 description: "Revises ADR 0015 step B: crops become a content collection whose growth state lives on one world object per farmed tile, derived from the tick, instead of persisted growing resource nodes."
 tags: [adr, farming, world-state, roadmap]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/systems/WorldStateSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/entity/WorldObject.kt", "core-domain/src/main/kotlin/com/morgana/domain/systems/TerritorySystem.kt", "client-cpp/src/render/MapRenderer.cpp", "core-domain/src/main/kotlin/com/morgana/domain/systems/FarmingSystem.kt", "core-domain/src/main/kotlin/com/morgana/domain/game/CropGrowth.kt"]
+code: ["engine-domain/src/systems/WorldStateSystem.cpp", "engine-domain/include/morgana/domain/entity/WorldDocuments.hpp", "engine-domain/src/systems/TerritorySystem.cpp", "client-cpp/src/render/MapRenderer.cpp", "engine-domain/src/systems/FarmingSystem.cpp", "engine-domain/include/morgana/domain/game/GameTimeAndFarming.hpp", "engine-domain/src/game/GameTimeAndFarming.cpp"]
 symbols: ["WorldObject", "WorldObjectKind", "WorldStateSystem", "TerritorySystem", "FarmingSystem", "CropGrowth", "TileWorkGate", "GroundInteraction"]
 generated: { by: claude-code, at: 2026-12-14T12:00:00Z }
 stale_after: 2027-06-14T00:00:00Z

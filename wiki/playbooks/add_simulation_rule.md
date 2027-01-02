@@ -3,7 +3,7 @@ type: Playbook
 title: "Add a Simulation Rule"
 description: "How to add gameplay behavior in the right system file while preserving determinism."
 tags: [playbook, simulation]
-code: ["core-domain/src/main/kotlin/com/morgana/domain/sim/WorldSimulation.kt"]
+code: ["engine-domain/include/morgana/domain/sim/WorldSimulation.hpp", "engine-domain/src/sim/WorldSimulation.cpp"]
 symbols: ["stepTick", "nextId", "Impl"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z

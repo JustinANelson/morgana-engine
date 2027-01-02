@@ -3,8 +3,8 @@ type: Reference
 title: "Code and Repository Conventions"
 description: "Naming, style, testing, IDs, units, and commit rules used throughout the project."
 tags: [conventions]
-code: ["AGENTS.md", "core-domain/src/main/kotlin/com/morgana/domain/validation/ContentValidation.kt"]
-symbols: ["Architectural Mandates", "CURRENT_VERSION"]
+code: ["AGENTS.md", "engine-domain/include/morgana/domain/validation/ContentValidation.hpp", "engine-domain/src/validation/ContentValidation.cpp", "engine-domain/include/morgana/domain/content/WorldContentModels.hpp"]
+symbols: ["Architectural Mandates", "kCurrentVersion"]
 generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-07T12:00:00Z }
 stale_after: 2027-05-06T00:00:00Z
 ---
