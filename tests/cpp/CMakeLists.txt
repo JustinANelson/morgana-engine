@@ -15,6 +15,7 @@ add_executable(morgana_engine_tests
     game_validator_tests.cpp
     combat_validation_tests.cpp
     script_replay_tests.cpp
+    sim_foundations_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -37,6 +38,7 @@ add_executable(morgana_diff_oracle
     diff_oracle_game.cpp
     diff_oracle_validation.cpp
     diff_oracle_script.cpp
+    diff_oracle_sim_a.cpp
 )
 
 target_link_libraries(morgana_diff_oracle

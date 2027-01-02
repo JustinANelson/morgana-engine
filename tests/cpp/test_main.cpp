@@ -34,6 +34,8 @@ int main() {
     runCombatValidationTests(ctx);
     std::cout << "Running script & replay model tests...\n";
     runScriptReplayTests(ctx);
+    std::cout << "Running sim modules, rules, events & seams tests...\n";
+    runSimFoundationsTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

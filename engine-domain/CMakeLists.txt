@@ -57,6 +57,8 @@ add_library(morgana_domain STATIC
     src/script/ScriptCapability.cpp
     src/script/ScriptRegistry.cpp
     src/replay/ReplayModels.cpp
+    src/sim/OptionalModules.cpp
+    src/sim/SimRules.cpp
 )
 
 target_include_directories(morgana_domain
