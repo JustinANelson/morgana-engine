@@ -204,7 +204,9 @@ void LuaSandbox::instructionHook(lua_State* L, lua_Debug* /*ar*/) {
         return;
     }
 
-    const int64_t step = std::min<int64_t>(box->instructionsRemaining_, 1000);
+    const int64_t step = box->trackExactInstructions_
+        ? int64_t(1)
+        : std::min<int64_t>(box->instructionsRemaining_, 1000);
     box->instructionsRemaining_ -= step;
     if (box->instructionsRemaining_ <= 0) {
         box->budgetExhausted_ = true;
@@ -213,7 +215,10 @@ void LuaSandbox::instructionHook(lua_State* L, lua_Debug* /*ar*/) {
         return;
     }
 
-    const int nextStep = static_cast<int>(std::min<int64_t>(box->instructionsRemaining_, 1000));
+    const int nextStep = box->trackExactInstructions_
+        ? 1
+        : static_cast<int>(std::min<int64_t>(box->instructionsRemaining_, 1000));
+    box->instructionStep_ = nextStep;
     lua_sethook(L, &LuaSandbox::instructionHook, LUA_MASKCOUNT, std::max(1, nextStep));
 }
 
@@ -337,6 +342,186 @@ void LuaSandbox::bindWorldView(
     bindWorldTable(L_, boundWorld_.get());
 }
 
+void LuaSandbox::setWorldBindingTargets(
+    domain::script::ScriptWorldView* worldView,
+    std::vector<domain::script::ScriptEffect>* effectsOut,
+    int spawnCounter,
+    domain::script::ScriptWorldView** prevWorldViewOut,
+    std::vector<domain::script::ScriptEffect>** prevEffectsOut,
+    int* prevSpawnCounterOut
+) {
+    if (!boundWorld_) {
+        boundWorld_ = std::make_unique<WorldBindingContext>();
+    }
+    if (prevWorldViewOut) *prevWorldViewOut = boundWorld_->worldView;
+    if (prevEffectsOut) *prevEffectsOut = boundWorld_->effectsOut;
+    if (prevSpawnCounterOut) *prevSpawnCounterOut = boundWorld_->spawnCounter;
+    boundWorld_->worldView = worldView;
+    boundWorld_->effectsOut = effectsOut;
+    boundWorld_->spawnCounter = spawnCounter;
+}
+
+void LuaSandbox::armBudget(int64_t instructionBudget, bool trackExact) {
+    budgetExhausted_ = false;
+    oomHit_ = false;
+    trackExactInstructions_ = trackExact;
+    instructionsBudgeted_ = instructionBudget;
+    instructionsRemaining_ = instructionBudget;
+    const int step = trackExact ? 1 : static_cast<int>(std::min<int64_t>(instructionBudget, 1000));
+    instructionStep_ = std::max(1, step);
+    lua_sethook(L_, &LuaSandbox::instructionHook, LUA_MASKCOUNT, static_cast<int>(instructionStep_));
+}
+
+void LuaSandbox::disarmBudget() {
+    lua_sethook(L_, nullptr, 0, 0);
+}
+
+int64_t LuaSandbox::computeInstructionsUsed() const noexcept {
+    if (instructionsBudgeted_ <= 0) return 0;
+    const int64_t rem = std::clamp<int64_t>(instructionsRemaining_, 0, instructionsBudgeted_);
+    return instructionsBudgeted_ - rem;
+}
+
+void LuaSandbox::runGc() {
+    if (L_) {
+        lua_gc(L_, LUA_GCCOLLECT, 0);
+    }
+}
+
+bool LuaSandbox::checkSyntaxOnly(std::string_view code, std::string_view chunkName, std::string& errorOut) {
+    const std::string chunkStr(chunkName);
+    const int loadStatus = luaL_loadbufferx(L_, code.data(), code.size(), chunkStr.c_str(), "t");
+    if (loadStatus != LUA_OK) {
+        errorOut = popErrorString(L_);
+        return false;
+    }
+    lua_pop(L_, 1);
+    errorOut.clear();
+    return true;
+}
+
+LuaCallOutcome LuaSandbox::loadAndRunInEnv(
+    std::string_view code,
+    std::string_view chunkName,
+    int envIdx,
+    int64_t instructionBudget
+) {
+    LuaCallOutcome outcome;
+    if (instructionBudget <= 0) {
+        outcome.status = LuaExecStatus::BudgetExceeded;
+        outcome.error = "script instruction budget exceeded";
+        return outcome;
+    }
+    const int absEnv = lua_absindex(L_, envIdx);
+    const std::string chunkStr(chunkName);
+    const int loadStatus = luaL_loadbufferx(L_, code.data(), code.size(), chunkStr.c_str(), "t");
+    if (loadStatus != LUA_OK) {
+        outcome.status = (loadStatus == LUA_ERRMEM || oomHit_) ? LuaExecStatus::OutOfMemory : LuaExecStatus::SyntaxError;
+        outcome.error = popErrorString(L_);
+        return outcome;
+    }
+    // Bind chunk's _ENV upvalue (upvalue #1) to the module's isolated environment table.
+    lua_pushvalue(L_, absEnv);
+    if (lua_setupvalue(L_, -2, 1) == nullptr) {
+        lua_pop(L_, 1);
+    }
+
+    armBudget(instructionBudget, false);
+    const int callStatus = lua_pcall(L_, 0, 0, 0);
+    disarmBudget();
+    outcome.instructionsUsed = computeInstructionsUsed();
+
+    if (budgetExhausted_) {
+        outcome.status = LuaExecStatus::BudgetExceeded;
+        outcome.error = (callStatus != LUA_OK && lua_gettop(L_) > 0) ? popErrorString(L_) : "script instruction budget exceeded";
+        return outcome;
+    }
+    if (callStatus != LUA_OK) {
+        outcome.status = (callStatus == LUA_ERRMEM || oomHit_) ? LuaExecStatus::OutOfMemory : LuaExecStatus::RuntimeError;
+        outcome.error = popErrorString(L_);
+        return outcome;
+    }
+    return outcome;
+}
+
+LuaCallOutcome LuaSandbox::callFunctionRef(
+    int fnRef,
+    int nargs,
+    int nresults,
+    int64_t instructionBudget,
+    bool trackExactInstructions
+) {
+    LuaCallOutcome outcome;
+    if (instructionBudget <= 0) {
+        if (nargs > 0) lua_pop(L_, nargs);
+        outcome.status = LuaExecStatus::BudgetExceeded;
+        outcome.error = "script instruction budget exceeded";
+        return outcome;
+    }
+    lua_rawgeti(L_, LUA_REGISTRYINDEX, fnRef);
+    lua_insert(L_, -(nargs + 1));
+
+    armBudget(instructionBudget, trackExactInstructions);
+    const int callStatus = lua_pcall(L_, nargs, nresults, 0);
+    disarmBudget();
+    outcome.instructionsUsed = computeInstructionsUsed();
+
+    if (budgetExhausted_) {
+        outcome.status = LuaExecStatus::BudgetExceeded;
+        outcome.error = (callStatus != LUA_OK && lua_gettop(L_) > 0) ? popErrorString(L_) : "script instruction budget exceeded";
+        return outcome;
+    }
+    if (callStatus != LUA_OK) {
+        outcome.status = (callStatus == LUA_ERRMEM || oomHit_) ? LuaExecStatus::OutOfMemory : LuaExecStatus::RuntimeError;
+        outcome.error = popErrorString(L_);
+        return outcome;
+    }
+    return outcome;
+}
+
+LuaCallOutcome LuaSandbox::evalChunkExact(
+    std::string_view code,
+    std::string_view chunkName,
+    int64_t instructionBudget,
+    std::string& returnValueOut
+) {
+    LuaCallOutcome outcome;
+    returnValueOut.clear();
+    if (instructionBudget <= 0) {
+        outcome.status = LuaExecStatus::BudgetExceeded;
+        outcome.error = "script instruction budget exceeded";
+        return outcome;
+    }
+    const std::string chunkStr(chunkName);
+    const int loadStatus = luaL_loadbufferx(L_, code.data(), code.size(), chunkStr.c_str(), "t");
+    if (loadStatus != LUA_OK) {
+        outcome.status = (loadStatus == LUA_ERRMEM || oomHit_) ? LuaExecStatus::OutOfMemory : LuaExecStatus::SyntaxError;
+        outcome.error = popErrorString(L_);
+        return outcome;
+    }
+
+    armBudget(instructionBudget, true);
+    const int callStatus = lua_pcall(L_, 0, 1, 0);
+    disarmBudget();
+    outcome.instructionsUsed = computeInstructionsUsed();
+
+    if (budgetExhausted_) {
+        outcome.status = LuaExecStatus::BudgetExceeded;
+        outcome.error = (callStatus != LUA_OK && lua_gettop(L_) > 0) ? popErrorString(L_) : "script instruction budget exceeded";
+        return outcome;
+    }
+    if (callStatus != LUA_OK) {
+        outcome.status = (callStatus == LUA_ERRMEM || oomHit_) ? LuaExecStatus::OutOfMemory : LuaExecStatus::RuntimeError;
+        outcome.error = popErrorString(L_);
+        return outcome;
+    }
+    if (!lua_isnil(L_, -1) && !lua_isnone(L_, -1)) {
+        returnValueOut = valueToResultString(L_, -1);
+    }
+    lua_pop(L_, 1);
+    return outcome;
+}
+
 LuaExecResult LuaSandbox::execute(std::string_view code, std::string_view chunkName) {
     return executeWithBudget(code, config_.instructionBudget, chunkName);
 }
@@ -354,10 +539,6 @@ LuaExecResult LuaSandbox::executeWithBudget(
         return result;
     }
 
-    budgetExhausted_ = false;
-    oomHit_ = false;
-    instructionsRemaining_ = instructionBudget;
-
     const std::string chunkStr(chunkName);
     // Mode "t" strictly rejects precompiled binary bytecode chunks.
     const int loadStatus = luaL_loadbufferx(L_, code.data(), code.size(), chunkStr.c_str(), "t");
@@ -372,10 +553,9 @@ LuaExecResult LuaSandbox::executeWithBudget(
         return result;
     }
 
-    const int initialStep = static_cast<int>(std::min<int64_t>(instructionsRemaining_, 1000));
-    lua_sethook(L_, &LuaSandbox::instructionHook, LUA_MASKCOUNT, std::max(1, initialStep));
+    armBudget(instructionBudget, false);
     const int callStatus = lua_pcall(L_, 0, 1, 0);
-    lua_sethook(L_, nullptr, 0, 0);
+    disarmBudget();
 
     if (budgetExhausted_) {
         if (callStatus != LUA_OK && lua_gettop(L_) > 0) {

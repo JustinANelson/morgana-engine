@@ -37,6 +37,14 @@ struct LuaExecResult {
     bool ok() const noexcept { return status == LuaExecStatus::Ok; }
 };
 
+struct LuaCallOutcome {
+    LuaExecStatus status = LuaExecStatus::Ok;
+    std::string error;
+    int64_t instructionsUsed = 0;
+
+    bool ok() const noexcept { return status == LuaExecStatus::Ok; }
+};
+
 struct LuaSandboxConfig {
     size_t maxMemoryBytes = 8 * 1024 * 1024;
     int64_t instructionBudget = 100'000;
@@ -75,10 +83,37 @@ public:
         std::vector<domain::script::ScriptEffect>& effectsOut
     );
 
+    // Replaces the active WorldBindingContext target pointers and returns the previous values.
+    // Used by LuaScriptRuntime to isolate nested/re-entrant hook invocations.
+    void setWorldBindingTargets(
+        domain::script::ScriptWorldView* worldView,
+        std::vector<domain::script::ScriptEffect>* effectsOut,
+        int spawnCounter,
+        domain::script::ScriptWorldView** prevWorldViewOut,
+        std::vector<domain::script::ScriptEffect>** prevEffectsOut,
+        int* prevSpawnCounterOut
+    );
+
     LuaExecResult execute(std::string_view code, std::string_view chunkName = "script");
     LuaExecResult executeWithBudget(std::string_view code, int64_t instructionBudget, std::string_view chunkName = "script");
 
+    // Compiles source with text-only mode ("t") without executing it.
+    bool checkSyntaxOnly(std::string_view code, std::string_view chunkName, std::string& errorOut);
+
+    // Compiles source ("t"), binds its _ENV upvalue to stack index envIdx, and executes under budget.
+    LuaCallOutcome loadAndRunInEnv(std::string_view code, std::string_view chunkName, int envIdx, int64_t instructionBudget);
+
+    // Calls a function stored in LUA_REGISTRYINDEX (fnRef) with the top nargs values on the stack.
+    LuaCallOutcome callFunctionRef(int fnRef, int nargs, int nresults, int64_t instructionBudget, bool trackExactInstructions = false);
+
+    // Compiles and evaluates a snippet with exact per-instruction counting.
+    LuaCallOutcome evalChunkExact(std::string_view code, std::string_view chunkName, int64_t instructionBudget, std::string& returnValueOut);
+
+    // Forces a full garbage collection cycle so per-call allocations do not accumulate toward the memory ceiling.
+    void runGc();
+
     lua_State* rawState() const noexcept { return L_; }
+    WorldBindingContext* worldBindingContext() noexcept { return boundWorld_.get(); }
     size_t memoryUsedBytes() const noexcept { return memoryUsed_; }
     size_t maxMemoryBytes() const noexcept { return config_.maxMemoryBytes; }
 
@@ -90,13 +125,19 @@ private:
 
     void installHardening();
     void bindWorld();
+    void armBudget(int64_t instructionBudget, bool trackExact);
+    void disarmBudget();
+    int64_t computeInstructionsUsed() const noexcept;
 
     LuaSandboxConfig config_;
     LuaWorldContext world_;
     std::unique_ptr<WorldBindingContext> boundWorld_;
     lua_State* L_ = nullptr;
     size_t memoryUsed_ = 0;
+    int64_t instructionsBudgeted_ = 0;
     int64_t instructionsRemaining_ = 0;
+    int64_t instructionStep_ = 1000;
+    bool trackExactInstructions_ = false;
     bool budgetExhausted_ = false;
     bool oomHit_ = false;
 };

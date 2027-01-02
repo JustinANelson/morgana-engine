@@ -22,6 +22,11 @@ add_library(morgana_script STATIC
     src/LuaSandboxWorldCore.cpp
     src/LuaSandboxWorldExtended.cpp
     src/LuaSandboxTilesAndSim.cpp
+    src/LuaScriptValidator.cpp
+    src/LuaScriptRuntime.cpp
+    src/LuaScriptExecution.cpp
+    src/LuaScriptRegistrarCore.cpp
+    src/LuaScriptRegistrarHooks.cpp
 )
 
 target_include_directories(morgana_script

@@ -38,6 +38,7 @@ json runSlice9aOracle(const json& req);
 json runSlice9bOracle(const json& req);
 json runSlice9cOracle(const json& req);
 json runPhase2Slice1Oracle(const json& req);
+json runPhase2Slice2Oracle(const json& req);
 using morgana::domain::fnv1a64Hex;
 using morgana::domain::game::CompiledGameCore;
 using morgana::domain::game::Formula;
@@ -192,6 +193,7 @@ int main(int argc, char** argv) {
     if (req.contains("slice9b")) res["slice9b"] = runSlice9bOracle(req["slice9b"]);
     if (req.contains("slice9c")) res["slice9c"] = runSlice9cOracle(req["slice9c"]);
     if (req.contains("phase2a")) res["phase2a"] = runPhase2Slice1Oracle(req["phase2a"]);
+    if (req.contains("phase2b")) res["phase2b"] = runPhase2Slice2Oracle(req["phase2b"]);
     std::cout << res.dump() << "\n";
     return 0;
 }

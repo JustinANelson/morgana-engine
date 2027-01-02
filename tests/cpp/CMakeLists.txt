@@ -24,6 +24,7 @@ add_executable(morgana_engine_tests
     systems_world_tests.cpp
     systems_runtime_tests.cpp
     script_bindings_tests.cpp
+    script_runtime_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -55,6 +56,7 @@ add_executable(morgana_diff_oracle
     diff_oracle_sys_9b.cpp
     diff_oracle_sys_9c.cpp
     diff_oracle_script_p2a.cpp
+    diff_oracle_script_p2b.cpp
 )
 
 target_link_libraries(morgana_diff_oracle
