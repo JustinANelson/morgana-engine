@@ -7,7 +7,10 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(lua55)
 
 file(GLOB LUA55_SOURCES CONFIGURE_DEPENDS "${lua55_SOURCE_DIR}/*.c")
-list(FILTER LUA55_SOURCES EXCLUDE REGEX "/(lua|luac|onelua|ltests)\\.c$")
+# LuaSandbox explicitly opens only base, table, string, math, and utf8.
+# Excluding the un-sandboxed stdlib modules (and linit.c which references them)
+# omits system() (unavailable on iOS), popen(), and dlopen() at compile/link time.
+list(FILTER LUA55_SOURCES EXCLUDE REGEX "/(lua|luac|onelua|ltests|linit|loslib|liolib|loadlib|ldblib|lcorolib)\\.c$")
 
 add_library(lua55_lib STATIC ${LUA55_SOURCES})
 target_include_directories(lua55_lib PUBLIC ${lua55_SOURCE_DIR})
