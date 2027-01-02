@@ -2,6 +2,7 @@
 #include "morgana/domain/sim/CombatOps.hpp"
 #include "morgana/domain/sim/MasteryPhysicsSwarmOps.hpp"
 #include "morgana/domain/sim/ScriptOps.hpp"
+#include "morgana/domain/systems/BuiltInSystems.hpp"
 
 #include "morgana/domain/game/GameProgressionRules.hpp"
 #include "morgana/domain/game/GameTimeAndFarming.hpp"
@@ -28,6 +29,7 @@ WorldSimulation::WorldSimulation(
     wireCombatDelegates(*this);
     wireInventoryEventScriptDelegates(*this);
     wireMasteryPhysicsSwarmDelegates(*this);
+    systems::installBuiltInSystems(*this);
 }
 
 WorldSimulation::WorldSimulation(game::CompiledGame gameIn)

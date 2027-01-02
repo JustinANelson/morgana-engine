@@ -127,15 +127,34 @@ std::vector<sim::WorldSimulationEvent> applySimInput(sim::WorldSimulation& sim, 
             return sim::bankDepositImpl(sim, in.characterId, in.inventorySlotIndex, in.amount);
         } else if constexpr (std::is_same_v<T, BankWithdraw>) {
             return sim::bankWithdrawImpl(sim, in.characterId, in.bankSlotIndex, in.amount);
-        } else if constexpr (std::is_same_v<T, GuildBankDeposit> || std::is_same_v<T, UpgradeGuildBank> ||
-                                   std::is_same_v<T, GuildBankWithdraw> || std::is_same_v<T, SetGuildBankAccess> ||
-                                   std::is_same_v<T, InitiateTrade> || std::is_same_v<T, AddTradeOfferItem> ||
-                                   std::is_same_v<T, ConfirmTrade>) {
-            // Slice 9B systems dispatch through registered handlers / SimExtensionHooks when installed.
-            if constexpr (std::is_same_v<T, EjectFromGuildHall>) {
-                return sim.ejectFromGuildHall(in.characterId);
-            }
-            return {};
+        } else if constexpr (std::is_same_v<T, GuildBankDeposit>) {
+            auto& h = sim::simExtensionHooks();
+            return h.guildBankDeposit ? h.guildBankDeposit(sim, in.characterId, in.inventorySlotIndex, in.amount, in.tab)
+                                      : std::vector<sim::WorldSimulationEvent>{};
+        } else if constexpr (std::is_same_v<T, UpgradeGuildBank>) {
+            auto& h = sim::simExtensionHooks();
+            return h.upgradeGuildBank ? h.upgradeGuildBank(sim, in.characterId)
+                                      : std::vector<sim::WorldSimulationEvent>{};
+        } else if constexpr (std::is_same_v<T, GuildBankWithdraw>) {
+            auto& h = sim::simExtensionHooks();
+            return h.guildBankWithdraw ? h.guildBankWithdraw(sim, in.characterId, in.bankSlotIndex, in.amount)
+                                       : std::vector<sim::WorldSimulationEvent>{};
+        } else if constexpr (std::is_same_v<T, SetGuildBankAccess>) {
+            auto& h = sim::simExtensionHooks();
+            return h.setGuildBankAccess ? h.setGuildBankAccess(sim, in.characterId, in.rank)
+                                        : std::vector<sim::WorldSimulationEvent>{};
+        } else if constexpr (std::is_same_v<T, InitiateTrade>) {
+            auto& h = sim::simExtensionHooks();
+            return h.initiateTrade ? h.initiateTrade(sim, in.initiatorId, in.partnerId)
+                                   : std::vector<sim::WorldSimulationEvent>{};
+        } else if constexpr (std::is_same_v<T, AddTradeOfferItem>) {
+            auto& h = sim::simExtensionHooks();
+            return h.addTradeOfferItem ? h.addTradeOfferItem(sim, in.characterId, in.inventorySlotIndex, in.amount)
+                                       : std::vector<sim::WorldSimulationEvent>{};
+        } else if constexpr (std::is_same_v<T, ConfirmTrade>) {
+            auto& h = sim::simExtensionHooks();
+            return h.lockAndConfirmTrade ? h.lockAndConfirmTrade(sim, in.characterId, in.confirmStage)
+                                         : std::vector<sim::WorldSimulationEvent>{};
         } else if constexpr (std::is_same_v<T, EjectFromGuildHall>) {
             return sim.ejectFromGuildHall(in.characterId);
         } else if constexpr (std::is_same_v<T, CraftRecipe>) {

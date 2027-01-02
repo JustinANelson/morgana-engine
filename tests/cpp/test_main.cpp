@@ -6,6 +6,7 @@ void runSimInventoryEventScriptTests(morgana::test::TestContext& ctx);
 void runSimPhysicsSwarmReplayTests(morgana::test::TestContext& ctx);
 void runSystemsCombatTests(morgana::test::TestContext& ctx);
 void runSystemsWorldTests(morgana::test::TestContext& ctx);
+void runSystemsRuntimeTests(morgana::test::TestContext& ctx);
 
 int main() {
     morgana::test::TestContext ctx;
@@ -53,6 +54,8 @@ int main() {
     runSystemsCombatTests(ctx);
     std::cout << "Running built-in world, guild, social & villager systems tests...\n";
     runSystemsWorldTests(ctx);
+    std::cout << "Running built-in runtime, instancing, scheduler, turn & Lua bridge systems tests...\n";
+    runSystemsRuntimeTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

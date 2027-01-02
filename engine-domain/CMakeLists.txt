@@ -108,6 +108,13 @@ add_library(morgana_domain STATIC
     src/systems/FarmingSystem.cpp
     src/systems/WorldObjectBehaviors.cpp
     src/systems/WorldStateSystem.cpp
+    src/systems/SimpleBridgeSystems.cpp
+    src/systems/InstancingSystem.cpp
+    src/systems/RunLifecycleSystem.cpp
+    src/systems/SchedulerSystem.cpp
+    src/systems/TurnSystem.cpp
+    src/systems/ScriptedSystem.cpp
+    src/systems/BuiltInSystemsInstall.cpp
     src/sim/WorldSimulation.cpp
     src/sim/WorldSimulationLifecycle.cpp
     src/sim/WorldSimulationWorldState.cpp

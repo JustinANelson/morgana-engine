@@ -70,6 +70,15 @@ struct SimExtensionHooks {
     std::function<std::pair<bool, std::optional<std::string>>(WorldSimulation&, std::string_view, int, std::vector<WorldSimulationEvent>&)> upgradeHome;
     std::function<std::optional<std::string>(const WorldSimulation&, int)> homeOwnerOfMap;
 
+    // 9B: Guild bank & trading
+    std::function<std::vector<WorldSimulationEvent>(WorldSimulation&, std::string_view, int, int, int)> guildBankDeposit;
+    std::function<std::vector<WorldSimulationEvent>(WorldSimulation&, std::string_view, int, int)> guildBankWithdraw;
+    std::function<std::vector<WorldSimulationEvent>(WorldSimulation&, std::string_view, std::string_view)> setGuildBankAccess;
+    std::function<std::vector<WorldSimulationEvent>(WorldSimulation&, std::string_view)> upgradeGuildBank;
+    std::function<std::vector<WorldSimulationEvent>(WorldSimulation&, std::string_view, std::string_view)> initiateTrade;
+    std::function<std::vector<WorldSimulationEvent>(WorldSimulation&, std::string_view, int, int)> addTradeOfferItem;
+    std::function<std::vector<WorldSimulationEvent>(WorldSimulation&, std::string_view, bool)> lockAndConfirmTrade;
+
     // 9C: Turn engine
     std::function<void(WorldSimulation&, int, const std::vector<std::string>&, std::string_view, std::vector<WorldSimulationEvent>&)> startTurns;
     std::function<void(WorldSimulation&, int, std::vector<WorldSimulationEvent>&)> advanceTurn;
