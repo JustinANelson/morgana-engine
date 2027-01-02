@@ -11,7 +11,7 @@ stale_after: 2027-07-01T00:00:00Z
 
 # ADR 0020: Unified C++20 Engine Migration
 
-**Status**: Accepted 2027-01-01 (owner). **Phase 1 (`engine-domain/`, 212 files / 59,317 lines) complete**; **Phase 2 (`engine-script/`, full Lua 5.5.1 runtime, validator, bindings & registrars) complete**; **Phase 3 (`engine-protocol/` 25 files / 5,258 lines + `engine-persistence/` 37 files / 4,972 lines) complete**; **Phase 4 Slices 4A1–4A2 (`engine-server/` core services, `MorganaWorldCoordinator`, handlers, `GameAssets`, `ArtCheck`, `ServerHooks`, 62 files / 12,177 lines) complete** alongside the existing Kotlin/Gradle engine (no Kotlin code retired yet).
+**Status**: Accepted 2027-01-01 (owner). **Phase 1 (`engine-domain/`, 212 files / 59,317 lines) complete**; **Phase 2 (`engine-script/`, full Lua 5.5.1 runtime, validator, bindings & registrars) complete**; **Phase 3 (`engine-protocol/` 25 files / 5,258 lines + `engine-persistence/` 37 files / 4,972 lines) complete**; **Phase 4 Slices 4A1–4A3 (`engine-server/` core services, `MorganaWorldCoordinator`, handlers, `GameAssets`, `ArtCheck`, `ServerHooks`, `AdminApi`, `ServerConsoleCommands`, `GameWiki`, `TiledCommands`, `ContentTool`, `ServerStressTool`, 88 files / 20,324 lines) complete** alongside the existing Kotlin/Gradle engine (no Kotlin code retired yet).
 
 ## Context
 

@@ -44,6 +44,7 @@ json runPhase3a2Oracle(const json& req);
 json runPhase3bOracle(const json& req);
 json runPhase4a1Oracle(const json& req);
 json runPhase4a2Oracle(const json& req);
+json runPhase4a3Oracle(const json& req);
 using morgana::domain::fnv1a64Hex;
 using morgana::domain::game::CompiledGameCore;
 using morgana::domain::game::Formula;
@@ -204,6 +205,7 @@ int main(int argc, char** argv) {
     if (req.contains("phase3b")) res["phase3b"] = runPhase3bOracle(req["phase3b"]);
     if (req.contains("phase4a1")) res["phase4a1"] = runPhase4a1Oracle(req["phase4a1"]);
     if (req.contains("phase4a2")) res["phase4a2"] = runPhase4a2Oracle(req["phase4a2"]);
+    if (req.contains("phase4a3")) res["phase4a3"] = runPhase4a3Oracle(req["phase4a3"]);
     std::cout << res.dump() << "\n";
     return 0;
 }

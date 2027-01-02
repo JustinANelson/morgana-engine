@@ -33,6 +33,21 @@ add_library(morgana_server STATIC
     src/CoordinatorEconomyMail.cpp
     src/CoordinatorCommands.cpp
     src/CoordinatorContentReload.cpp
+    src/AdminToken.cpp
+    src/ServerConsoleCommands.cpp
+    src/CoordinatorAdminAccounts.cpp
+    src/CoordinatorAdminContent.cpp
+    src/CoordinatorAdminWorld.cpp
+    src/CoordinatorAdminBackend.cpp
+    src/AdminApi.cpp
+    src/AdminApiRoutes.cpp
+    src/WikiHtml.cpp
+    src/GameWiki.cpp
+    src/GameWikiPages.cpp
+    src/TiledCommands.cpp
+    src/ContentTool.cpp
+    src/ContentToolCommands.cpp
+    src/ServerStressTool.cpp
 )
 
 target_include_directories(morgana_server
@@ -46,6 +61,8 @@ target_link_libraries(morgana_server
         morgana_script
         morgana_protocol
         morgana_persistence
+    PRIVATE
+        miniz
 )
 
 if(WIN32)

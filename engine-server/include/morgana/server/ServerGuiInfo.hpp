@@ -6,6 +6,10 @@
 
 namespace morgana::server {
 
+namespace admin {
+class AdminBackend;
+}
+
 // Exact port of server-app/.../gui/ServerGuiInfo.kt (runtime bridge deferred to Slice 4B).
 struct ServerGuiInfo {
     std::string gameName;
@@ -16,6 +20,18 @@ struct ServerGuiInfo {
     std::string gameDir;
     std::string dataDir;
     bool devLogin = false;
+};
+
+class ServerLifecycle {
+public:
+    virtual ~ServerLifecycle() = default;
+    virtual bool isRunning() const = 0;
+    virtual ServerGuiInfo currentInfo() const = 0;
+    virtual admin::AdminBackend* currentBackend() const = 0;
+    virtual bool saveWorld() = 0;
+    virtual ServerGuiInfo startServer() = 0;
+    virtual void stopServer() = 0;
+    virtual void exitApplication() = 0;
 };
 
 std::string formatUptime(int64_t seconds);

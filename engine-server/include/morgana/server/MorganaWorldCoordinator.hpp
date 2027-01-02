@@ -98,6 +98,12 @@ public:
     MorganaWorldCoordinator(const MorganaWorldCoordinator&) = delete;
     MorganaWorldCoordinator& operator=(const MorganaWorldCoordinator&) = delete;
 
+    struct AppliedMapPatch {
+        std::string id;
+        domain::map::MapPatch undo;
+        std::map<int, int> revisions;
+    };
+
     // Public read accessors
     persistence::MorganaDataStore& dataStore() noexcept { return dataStore_; }
     domain::sim::WorldSimulation& simulation() noexcept { return *sim_; }
@@ -169,6 +175,84 @@ public:
     std::map<std::string, std::vector<uint8_t>> gameWikiPages();
     protocol::WorldContentCatalogDto buildCatalogDto() const;
     void recordAdminError(std::string_view source, std::string_view message);
+
+    // Public admin API entry points (CoordinatorAdminAccounts.cpp, CoordinatorAdminContent.cpp, CoordinatorAdminWorld.cpp)
+    // Note: adminReload intentionally runs outside mu_, matching CoordinatorAdminApi.kt.
+    admin::AdminStatus adminStatus();
+    std::vector<admin::AdminErrorEntry> adminRecentErrors(int limit);
+    admin::AdminWorldState adminWorldState();
+    admin::AdminResult adminSetWorldFlag(const std::string& id, bool value, const std::string& actor);
+    std::map<std::string, std::string> adminWorldText(const std::string& prefix = "");
+    admin::AdminResult adminSetWorldText(const std::string& key, const std::string& value, const std::string& actor);
+    admin::AdminResult adminAdvanceTicks(int ticks, const std::string& actor);
+    std::vector<admin::AdminSnapshotInfo> adminListSnapshots();
+    admin::AdminResult adminCreateSnapshot(const std::string& name, const std::string& actor);
+    admin::AdminResult adminRestoreSnapshot(const std::string& name, const std::string& actor);
+    admin::AdminResult adminSetWeather(int mapId, const std::string& weather, const std::string& actor);
+    admin::AdminResult adminSetClock(
+        std::optional<int64_t> day,
+        const std::optional<std::string>& season,
+        std::optional<int> timeOfDayPermille,
+        const std::string& actor
+    );
+    admin::AdminLuaEvalResult adminEvalLua(const std::string& code, bool dryRun, const std::string& actor);
+    std::optional<std::string> adminGameJsonGet();
+    admin::AdminResult adminGameJsonPut(const std::string& json, const std::string& actor);
+    std::optional<admin::AdminPlayerDetail> adminInspectPlayer(const std::string& name);
+    std::optional<admin::AdminMapDetail> adminInspectMap(int mapId, bool summary = false, bool ascii = false);
+    admin::AdminMapPatchResult adminMapPatch(const std::string& patchJson, bool dryRun, const std::string& actor);
+    admin::AdminMapPatchResult adminMapPatchUndo(const std::string& undoId, bool dryRun, const std::string& actor);
+    domain::validation::PlayabilityReport adminPlayability();
+    std::vector<admin::AdminEventTraceEntry> adminEventTrace(
+        std::optional<int> eventId = std::nullopt,
+        const std::optional<std::string>& player = std::nullopt,
+        int limit = 50
+    );
+    std::vector<admin::AdminMetricSample> adminMetrics();
+    admin::AdminProfileReport adminProfile();
+    admin::AdminResult adminKick(const std::string& name, const std::string& reason, const std::string& actor);
+    admin::AdminResult adminSanction(
+        SanctionKind kind,
+        const std::string& name,
+        int64_t durationMillis,
+        const std::string& reason,
+        const std::string& actor
+    );
+    admin::AdminResult adminLift(SanctionKind kind, const std::string& name, const std::string& actor);
+    admin::AdminResult adminBroadcast(const std::string& message, const std::string& actor);
+    admin::AdminResult adminReload(const std::string& actor);
+    admin::AdminResult adminCreateAccount(const std::string& username, const std::string& password, const std::string& actor);
+    admin::AdminResult adminSetAccess(const std::string& username, const std::string& access, const std::string& actor);
+    std::vector<admin::AdminCharacter> adminCharacters(const std::optional<std::string>& account);
+    admin::AdminResult adminCreateCharacter(
+        const std::string& account,
+        const std::string& name,
+        int classId,
+        int spriteId,
+        const std::string& actor
+    );
+    admin::AdminResult adminDeleteAccount(const std::string& username, const std::string& actor);
+    admin::AdminResult adminResetPassword(const std::string& username, const std::string& newPassword, const std::string& actor);
+    admin::AdminResult adminDeleteCharacter(const std::string& name, const std::string& actor);
+    std::optional<admin::AdminTicket> adminMintTicket(const std::string& username, int64_t ttlSeconds, const std::string& actor);
+    admin::AdminResult adminWarp(const std::string& name, int mapId, int x, int y, const std::string& actor);
+    admin::AdminResult adminGive(const std::string& name, int itemId, int amount, const std::string& actor);
+    std::vector<admin::AdminContentEntry> adminContentList(const std::optional<std::string>& collection);
+    std::optional<std::string> adminContentGet(const std::string& collection, int id);
+    admin::AdminResult adminContentPut(const std::string& collection, int id, const std::string& json, const std::string& actor);
+    admin::AdminResult adminContentDelete(const std::string& collection, int id, const std::string& actor);
+    admin::AdminModulesResponse adminModulesGet();
+    admin::AdminResult adminModulesPut(const std::vector<std::string>& disabled, const std::string& actor);
+    admin::AdminAssetListResponse adminAssetsList();
+    std::optional<admin::AdminBinaryResponse> adminAssetFile(const std::string& path);
+    admin::AdminResult adminAssetUploadPng(
+        const std::string& kind,
+        int assetId,
+        const std::string& pngBase64,
+        const std::string& actor
+    );
+    std::vector<admin::AdminPlayer> adminPlayers();
+    std::vector<admin::AdminAccount> adminAccounts();
 
 private:
     struct ModTarget {
@@ -340,6 +424,18 @@ private:
     bool isLiveSwappableGameChange(const domain::game::GameDefinition& current, const domain::game::GameDefinition& updated) const;
     void handleReloadCommand(ClientSession* session, const std::string& charId);
 
+    // CoordinatorAdminAccounts.cpp & CoordinatorAdminWorld.cpp helpers
+    std::optional<domain::entity::AccountDocument> accountByName(const std::string& name) const;
+    domain::entity::CharacterState* onlinePlayerByName(const std::string& name);
+    static std::optional<domain::validation::ContentCollection> collectionNamed(const std::optional<std::string>& name);
+    std::filesystem::path contentFile(domain::validation::ContentCollection col, int id) const;
+    admin::AdminMapPatchResult applyMapPatch(
+        const domain::map::MapPatch& patch,
+        bool dryRun,
+        const std::string& actor,
+        bool recordUndo
+    );
+
     // Fields
     mutable std::recursive_mutex mu_;
     persistence::MorganaDataStore& dataStore_;
@@ -389,6 +485,9 @@ private:
     int64_t tickMaxMicros_ = 0;
     std::deque<admin::AdminMetricSample> metricSamples_;
     std::deque<admin::AdminErrorEntry> recentAdminErrors_;
+    std::map<std::string, std::pair<domain::sim::WorldSnapshot, int64_t>> simSnapshots_;
+    std::deque<AppliedMapPatch> appliedMapPatches_;
+    int64_t mapPatchCounter_ = 0;
 
     std::optional<ContentReloadResult> lastContentResult_;
     std::vector<domain::validation::RejectedDocument> lastRejected_;

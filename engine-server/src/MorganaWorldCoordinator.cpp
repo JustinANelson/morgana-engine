@@ -1,3 +1,4 @@
+#include "morgana/server/GameWiki.hpp"
 #include "morgana/server/MorganaWorldCoordinator.hpp"
 #include "morgana/domain/item/ItemAndInventory.hpp"
 #include "morgana/domain/map/MapDefinition.hpp"
@@ -140,7 +141,10 @@ MorganaWorldCoordinator::MorganaWorldCoordinator(
         sim_->game.definition().sprites,
         sim_->game.definition().tileArtSize
     ))),
-    wikiBuilder_(std::move(options.wikiBuilder)),
+    wikiBuilder_(options.wikiBuilder ? std::move(options.wikiBuilder)
+        : WikiBuilderFn([](const domain::sim::WorldSimulation& s, const domain::validation::ContentCatalog& c) {
+              return wiki::GameWiki(s.game, c).pages();
+          })),
     seamViews_(*sim_, [this](const domain::entity::CharacterState& ch) { return toPublicSnapshot(ch); }),
     startedAtMillis_(wallClockMillis_()),
     areaOfInterest_(buildAoi(loadCfgSafe(dataStore_.rootDir()))) {

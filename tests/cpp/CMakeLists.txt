@@ -30,6 +30,7 @@ add_executable(morgana_engine_tests
     persistence_tests.cpp
     server_services_tests.cpp
     coordinator_tests.cpp
+    admin_tools_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -70,6 +71,7 @@ add_executable(morgana_diff_oracle
     diff_oracle_persist_3b.cpp
     diff_oracle_server_4a1.cpp
     diff_oracle_server_4a2.cpp
+    diff_oracle_server_4a3.cpp
 )
 
 target_link_libraries(morgana_diff_oracle
