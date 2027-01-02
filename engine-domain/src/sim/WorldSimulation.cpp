@@ -1,5 +1,6 @@
 #include "morgana/domain/sim/WorldSimulation.hpp"
 #include "morgana/domain/sim/CombatOps.hpp"
+#include "morgana/domain/sim/MasteryPhysicsSwarmOps.hpp"
 #include "morgana/domain/sim/ScriptOps.hpp"
 
 #include "morgana/domain/game/GameProgressionRules.hpp"
@@ -26,6 +27,7 @@ WorldSimulation::WorldSimulation(
       worldEpochTicks(epochTicks) {
     wireCombatDelegates(*this);
     wireInventoryEventScriptDelegates(*this);
+    wireMasteryPhysicsSwarmDelegates(*this);
 }
 
 WorldSimulation::WorldSimulation(game::CompiledGame gameIn)

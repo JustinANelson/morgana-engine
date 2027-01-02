@@ -78,6 +78,14 @@ add_library(morgana_domain STATIC
     src/sim/AdminSystem.cpp
     src/sim/ScriptEffects.cpp
     src/sim/WorldSimulationScriptView.cpp
+    src/sim/LifeskillMasterySystem.cpp
+    src/sim/MasteryTrainingSystem.cpp
+    src/sim/TrainingSessionOps.cpp
+    src/sim/KinematicPhysics.cpp
+    src/sim/SwarmEngine.cpp
+    src/validation/ContentCatalogs.cpp
+    src/replay/ReplayEngine.cpp
+    src/replay/ReplayDiff.cpp
     src/sim/WorldSimulation.cpp
     src/sim/WorldSimulationLifecycle.cpp
     src/sim/WorldSimulationWorldState.cpp

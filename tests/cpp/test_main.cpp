@@ -3,6 +3,7 @@
 #include <iostream>
 
 void runSimInventoryEventScriptTests(morgana::test::TestContext& ctx);
+void runSimPhysicsSwarmReplayTests(morgana::test::TestContext& ctx);
 
 int main() {
     morgana::test::TestContext ctx;
@@ -44,6 +45,8 @@ int main() {
     runSimCombatAiTests(ctx);
     std::cout << "Running inventory, economy, events, admin & script view tests...\n";
     runSimInventoryEventScriptTests(ctx);
+    std::cout << "Running lifeskill, training, physics, swarm, catalog & replay tests...\n";
+    runSimPhysicsSwarmReplayTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

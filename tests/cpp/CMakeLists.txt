@@ -19,6 +19,7 @@ add_executable(morgana_engine_tests
     sim_kernel_tests.cpp
     sim_combat_ai_tests.cpp
     sim_inventory_event_script_tests.cpp
+    sim_physics_swarm_replay_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -45,6 +46,7 @@ add_executable(morgana_diff_oracle
     diff_oracle_sim_b.cpp
     diff_oracle_sim_c1.cpp
     diff_oracle_sim_c2.cpp
+    diff_oracle_sim_c3.cpp
 )
 
 target_link_libraries(morgana_diff_oracle
