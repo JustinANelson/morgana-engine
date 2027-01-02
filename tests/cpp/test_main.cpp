@@ -11,6 +11,7 @@ void runScriptBindingsTests(morgana::test::TestContext& ctx);
 void runScriptRuntimeTests(morgana::test::TestContext& ctx);
 void runProtocolFoundationsTests(morgana::test::TestContext& ctx);
 void runProtocolPacketsTests(morgana::test::TestContext& ctx);
+void runPersistenceTests(morgana::test::TestContext& ctx);
 
 int main() {
     morgana::test::TestContext ctx;
@@ -68,6 +69,8 @@ int main() {
     runProtocolFoundationsTests(ctx);
     std::cout << "Running protocol packets & PacketCodec tests...\n";
     runProtocolPacketsTests(ctx);
+    std::cout << "Running persistence, SQLite, loaders, Tiled & WorldPack tests...\n";
+    runPersistenceTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;
