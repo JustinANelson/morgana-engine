@@ -1,13 +1,22 @@
 #include "editor/TilesetRules.hpp"
 
+#include "morgana/domain/map/TilesetAndAutotile.hpp"
+
 #include <algorithm>
-#include <array>
 #include <set>
 
 namespace morgana::editor {
 
 namespace {
-constexpr int kN = 1, kNE = 2, kE = 4, kSE = 8, kS = 16, kSW = 32, kW = 64, kNW = 128;
+using domain::map::Autotiler;
+constexpr int kN = Autotiler::kN;
+constexpr int kNE = Autotiler::kNE;
+constexpr int kE = Autotiler::kE;
+constexpr int kSE = Autotiler::kSE;
+constexpr int kS = Autotiler::kS;
+constexpr int kSW = Autotiler::kSW;
+constexpr int kW = Autotiler::kW;
+constexpr int kNW = Autotiler::kNW;
 
 bool cellHasOnlyBlockedAttr(const world::MapCell& cell) {
     if (cell.attributes.size() != 1) return false;
@@ -26,31 +35,15 @@ bool cellHasAnyBlockingTile(const world::MapCell& cell, const TilesetRules& rule
 } // namespace
 
 int TilesetRules::canonicalBlobMask(int rawMask) {
-    const int m = rawMask & 0xFF;
-    int out = m & (kN | kE | kS | kW);
-    if ((out & (kN | kE)) == (kN | kE) && (m & kNE) != 0) out |= kNE;
-    if ((out & (kE | kS)) == (kE | kS) && (m & kSE) != 0) out |= kSE;
-    if ((out & (kS | kW)) == (kS | kW) && (m & kSW) != 0) out |= kSW;
-    if ((out & (kW | kN)) == (kW | kN) && (m & kNW) != 0) out |= kNW;
-    return out;
+    return Autotiler::canonicalBlob(rawMask);
 }
 
 const std::vector<int>& TilesetRules::blob47Masks() {
-    static const std::vector<int> kMasks = [] {
-        std::set<int> uniq;
-        for (int i = 0; i < 256; ++i) uniq.insert(canonicalBlobMask(i));
-        return std::vector<int>(uniq.begin(), uniq.end());
-    }();
-    return kMasks;
+    return Autotiler::blob47Masks();
 }
 
 const std::vector<int>& TilesetRules::cardinal16Masks() {
-    static const std::vector<int> kMasks = [] {
-        std::vector<int> v(16);
-        for (int i = 0; i < 16; ++i) v[static_cast<std::size_t>(i)] = i;
-        return v;
-    }();
-    return kMasks;
+    return Autotiler::cardinal16Masks();
 }
 
 void TilesetRules::clear() {

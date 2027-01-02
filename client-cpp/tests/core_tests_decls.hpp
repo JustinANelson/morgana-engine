@@ -108,3 +108,4 @@ void testWallRoofsJoinOverFaces();
 void testStandeeTurns();
 void testChatLiftedOverPanels();
 void testRightPanelsKeepClear();
+void testOfflineWorldHost();

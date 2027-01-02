@@ -54,6 +54,12 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(SDL3 nlohmann_json stb imgui)
 
+if(NOT TARGET morgana_domain)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../engine-domain" "${CMAKE_CURRENT_BINARY_DIR}/engine-domain")
+endif()
+if(NOT TARGET morgana_script)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../engine-script" "${CMAKE_CURRENT_BINARY_DIR}/engine-script")
+endif()
 if(NOT TARGET morgana_protocol_wire)
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../engine-protocol" "${CMAKE_CURRENT_BINARY_DIR}/engine-protocol")
 endif()
@@ -101,6 +107,7 @@ add_library(morgana_core STATIC
     src/editor/MapEditSession.cpp
     src/editor/ModuleCatalog.cpp
     src/editor/TilesetRules.cpp
+    src/offline/OfflineWorldHost.cpp
     src/i18n/Localization.cpp
     src/i18n/TextLocalization.cpp
     src/i18n/Utf8.cpp
@@ -138,7 +145,15 @@ add_library(morgana_core STATIC
     src/render/VisibilityFog.cpp
 )
 target_include_directories(morgana_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(morgana_core PUBLIC morgana_protocol_wire nlohmann_json::nlohmann_json)
+target_link_libraries(morgana_core
+    PUBLIC
+        morgana_domain
+        morgana_script
+        morgana_protocol_wire
+        nlohmann_json::nlohmann_json
+    PRIVATE
+        morgana_protocol
+)
 
 set(MORGANA_GIT_SHA "dev")
 find_package(Git QUIET)
@@ -323,6 +338,7 @@ elseif(NOT ANDROID AND NOT IOS)
         tests/wall_roof_tests.cpp
         tests/standee_turn_tests.cpp
         tests/hud_space_tests.cpp
+        tests/offline_sim_tests.cpp
     )
     target_link_libraries(morgana_core_tests PRIVATE morgana_core)
     add_test(NAME morgana_core_tests COMMAND morgana_core_tests)

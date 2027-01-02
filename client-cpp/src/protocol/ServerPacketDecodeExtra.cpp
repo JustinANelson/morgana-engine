@@ -1,6 +1,6 @@
 #include "protocol/ServerPacketParsers.hpp"
 
-namespace morgana::protocol::detail {
+namespace morgana::protocol::inline client_wire::detail {
 
 bool decodeExtraServerPacket(const std::string& pkt, const nlohmann::json& j, ServerPacket& out) {
     if (pkt == "s_open_ui") {
@@ -723,4 +723,4 @@ bool decodeExtraServerPacket(const std::string& pkt, const nlohmann::json& j, Se
     return false;
 }
 
-} // namespace morgana::protocol::detail
+} // namespace morgana::protocol::inline client_wire::detail

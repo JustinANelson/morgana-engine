@@ -2,7 +2,7 @@
 
 #include "protocol/ProtocolDtos.hpp"
 
-namespace morgana::protocol {
+namespace morgana::protocol::inline client_wire {
 
 // ---- Client Packets ----
 
@@ -387,4 +387,4 @@ using ClientPacket = std::variant<
     AdminImportArtPacket
 >;
 
-} // namespace morgana::protocol
+} // namespace morgana::protocol::inline client_wire

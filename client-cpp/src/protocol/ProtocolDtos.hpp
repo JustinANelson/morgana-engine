@@ -11,7 +11,7 @@
 #include <variant>
 #include <vector>
 
-namespace morgana::protocol {
+namespace morgana::protocol::inline client_wire {
 
 inline constexpr int PROTOCOL_VERSION = kProtocolVersion;
 
@@ -526,4 +526,4 @@ inline std::vector<std::string> defaultClientCapabilities() {
     return caps;
 }
 
-} // namespace morgana::protocol
+} // namespace morgana::protocol::inline client_wire

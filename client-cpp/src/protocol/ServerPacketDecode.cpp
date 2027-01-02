@@ -1,7 +1,7 @@
 #include "morgana/protocol/JsonCbor.hpp"
 #include "protocol/ServerPacketParsers.hpp"
 
-namespace morgana::protocol {
+namespace morgana::protocol::inline client_wire {
 
 using namespace detail;
 
@@ -408,4 +408,4 @@ ServerPacket decodeServerJson(const std::string& payload) {
     return UnknownServerPacket{pkt, payload};
 }
 
-} // namespace morgana::protocol
+} // namespace morgana::protocol::inline client_wire

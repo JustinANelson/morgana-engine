@@ -1,58 +1,56 @@
 #include "world/GameClock.hpp"
 
+#include "morgana/domain/game/GameTimeAndFarming.hpp"
+
 #include <algorithm>
-#include <cstdio>
 
 namespace morgana::world {
 
-std::string ClockTime::clockText() const {
-    const int minutes = timeOfDayPermille * 24 * 60 / 1000;
-    char buf[8];
-    std::snprintf(buf, sizeof(buf), "%02d:%02d", minutes / 60, minutes % 60);
-    return buf;
-}
-
 namespace {
 
-const char* phaseAt(const GameClockDef& d, int permille) {
-    if (permille < d.dawnStartPermille) return "NIGHT";
-    if (permille < d.dayStartPermille) return "DAWN";
-    if (permille < d.duskStartPermille) return "DAY";
-    if (permille < d.nightStartPermille) return "DUSK";
+const char* phaseName(domain::game::DayPhase p) noexcept {
+    switch (p) {
+        case domain::game::DayPhase::NIGHT: return "NIGHT";
+        case domain::game::DayPhase::DAWN: return "DAWN";
+        case domain::game::DayPhase::DAY: return "DAY";
+        case domain::game::DayPhase::DUSK: return "DUSK";
+    }
     return "NIGHT";
-}
-
-int lightAt(const GameClockDef& d, int permille) {
-    const int night = d.nightLight;
-    if (permille < d.dawnStartPermille) return night;
-    if (permille < d.dayStartPermille) {
-        return night + (1000 - night) * (permille - d.dawnStartPermille) / std::max(1, d.dayStartPermille - d.dawnStartPermille);
-    }
-    if (permille < d.duskStartPermille) return 1000;
-    if (permille < d.nightStartPermille) {
-        return 1000 - (1000 - night) * (permille - d.duskStartPermille) / std::max(1, d.nightStartPermille - d.duskStartPermille);
-    }
-    return night;
 }
 
 } // namespace
 
+std::string ClockTime::clockText() const {
+    domain::game::ClockTime dt;
+    dt.timeOfDayPermille = timeOfDayPermille;
+    return dt.clockText();
+}
+
 ClockTime GameClock::at(long long tick) const {
+    domain::game::ClockDefinition cd;
+    cd.dayLengthTicks = def.dayLengthTicks;
+    cd.daysPerSeason = def.daysPerSeason;
+    cd.seasons = def.seasons;
+    cd.startTimePermille = def.startTimePermille;
+    cd.dayNight = def.dayNight;
+    cd.dawnStartPermille = def.dawnStartPermille;
+    cd.dayStartPermille = def.dayStartPermille;
+    cd.duskStartPermille = def.duskStartPermille;
+    cd.nightStartPermille = def.nightStartPermille;
+    cd.nightLight = def.nightLight;
+
+    const domain::game::WorldClock wc(std::move(cd));
+    const auto dt = wc.at(static_cast<int64_t>(tick));
+
     ClockTime t;
-    const long long dayLength = def.dayLengthTicks;
-    const long long start = static_cast<long long>(def.startTimePermille) * dayLength / 1000LL;
-    const long long shifted = std::max(0LL, tick) + start;
-    t.day = shifted / dayLength;
-    t.timeOfDayPermille = static_cast<int>((shifted % dayLength) * 1000LL / dayLength);
-    const long long perSeason = def.daysPerSeason;
-    const long long seasons = static_cast<long long>(def.seasons.size());
-    const long long seasonNumber = t.day / perSeason;
-    t.seasonIndex = static_cast<int>(seasonNumber % seasons);
-    t.seasonName = def.seasons[static_cast<std::size_t>(t.seasonIndex)];
-    t.dayOfSeason = static_cast<int>(t.day % perSeason) + 1;
-    t.year = seasonNumber / seasons;
-    t.phase = phaseAt(def, t.timeOfDayPermille);
-    t.light = lightAt(def, t.timeOfDayPermille);
+    t.day = static_cast<long long>(dt.day);
+    t.dayOfSeason = dt.dayOfSeason;
+    t.seasonIndex = dt.seasonIndex;
+    t.seasonName = dt.seasonName;
+    t.year = static_cast<long long>(dt.year);
+    t.timeOfDayPermille = dt.timeOfDayPermille;
+    t.phase = phaseName(dt.phase);
+    t.light = dt.light;
     return t;
 }
 

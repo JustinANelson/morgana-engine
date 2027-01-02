@@ -35,20 +35,6 @@ public:
     bool isVisible(int x, int y) const { return tileState(x, y) == kVisible; }
 
 private:
-    void castLight(
-        int originX,
-        int originY,
-        int radius,
-        int row,
-        double startSlope,
-        double endSlope,
-        int xx,
-        int xy,
-        int yx,
-        int yy,
-        const std::function<bool(int, int)>& isOpaque
-    );
-
     int mapId_ = -1;
     int width_ = 0;
     int height_ = 0;

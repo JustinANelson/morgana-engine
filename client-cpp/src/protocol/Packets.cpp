@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace morgana::protocol {
+namespace morgana::protocol::inline client_wire {
 
 std::string toString(Direction d) {
     switch (d) {
@@ -455,4 +455,4 @@ std::string encodeClientJson(const ClientPacket& packet) {
     return j.dump();
 }
 
-} // namespace morgana::protocol
+} // namespace morgana::protocol::inline client_wire

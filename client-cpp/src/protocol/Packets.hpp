@@ -4,7 +4,7 @@
 #include "protocol/ClientPackets.hpp"
 #include "protocol/ServerPackets.hpp"
 
-namespace morgana::protocol {
+namespace morgana::protocol::inline client_wire {
 
 std::string toString(Direction d);
 Direction directionFromString(const std::string& s);
@@ -25,4 +25,4 @@ void from_json(const nlohmann::json& j, CharacterAppearanceCatalog& out);
 void from_json(const nlohmann::json& j, CharacterAppearanceChoice& out);
 void to_json(nlohmann::json& j, const CharacterAppearanceChoice& in);
 
-} // namespace morgana::protocol
+} // namespace morgana::protocol::inline client_wire

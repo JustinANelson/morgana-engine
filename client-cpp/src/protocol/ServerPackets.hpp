@@ -2,7 +2,7 @@
 
 #include "protocol/ProtocolDtos.hpp"
 
-namespace morgana::protocol {
+namespace morgana::protocol::inline client_wire {
 
 // ---- Server Packets ----
 
@@ -526,4 +526,4 @@ using ServerPacket = std::variant<
     UnknownServerPacket
 >;
 
-} // namespace morgana::protocol
+} // namespace morgana::protocol::inline client_wire

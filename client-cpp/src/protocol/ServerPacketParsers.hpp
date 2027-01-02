@@ -2,7 +2,7 @@
 
 #include "protocol/Packets.hpp"
 
-namespace morgana::protocol::detail {
+namespace morgana::protocol::inline client_wire::detail {
 
 inline WorldPosition parsePos(const nlohmann::json& jp) {
     WorldPosition pos;
@@ -204,4 +204,4 @@ inline WorldObject parseWorldObject(const nlohmann::json& jw) {
 
 bool decodeExtraServerPacket(const std::string& pkt, const nlohmann::json& j, ServerPacket& out);
 
-} // namespace morgana::protocol::detail
+} // namespace morgana::protocol::inline client_wire::detail
