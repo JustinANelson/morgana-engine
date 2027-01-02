@@ -27,4 +27,5 @@ enable_testing()
 
 add_subdirectory(engine-domain)
 add_subdirectory(engine-script)
+add_subdirectory(engine-protocol)
 add_subdirectory(tests/cpp)

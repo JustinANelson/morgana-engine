@@ -229,6 +229,8 @@ Json CustomJsonTraits<map::TileAttribute>::toJson(const map::TileAttribute& valu
 map::TileAttribute CustomJsonTraits<map::TileAttribute>::fromJson(const Json& j) {
     if (!j.is_object()) throw std::runtime_error("Expected object for TileAttribute");
     auto it = j.find(map::TileAttribute::kDiscriminator);
+    if (it == j.end() || !it->is_string()) it = j.find("pkt");
+    if (it == j.end() || !it->is_string()) it = j.find("type");
     if (it == j.end() || !it->is_string()) {
         throw std::runtime_error("Missing or non-string TileAttribute _type discriminator");
     }

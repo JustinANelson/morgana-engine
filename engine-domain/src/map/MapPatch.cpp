@@ -362,6 +362,8 @@ Json CustomJsonTraits<map::MapPatchOp>::toJson(const map::MapPatchOp& value) {
 map::MapPatchOp CustomJsonTraits<map::MapPatchOp>::fromJson(const Json& j) {
     if (!j.is_object()) throw std::runtime_error("Expected object for MapPatchOp");
     auto it = j.find(map::MapPatchOp::kDiscriminator);
+    if (it == j.end() || !it->is_string()) it = j.find("pkt");
+    if (it == j.end() || !it->is_string()) it = j.find("type");
     if (it == j.end() || !it->is_string()) {
         throw std::runtime_error("Missing or non-string MapPatchOp _type discriminator");
     }

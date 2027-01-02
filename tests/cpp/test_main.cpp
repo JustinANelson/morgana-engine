@@ -9,6 +9,7 @@ void runSystemsWorldTests(morgana::test::TestContext& ctx);
 void runSystemsRuntimeTests(morgana::test::TestContext& ctx);
 void runScriptBindingsTests(morgana::test::TestContext& ctx);
 void runScriptRuntimeTests(morgana::test::TestContext& ctx);
+void runProtocolFoundationsTests(morgana::test::TestContext& ctx);
 
 int main() {
     morgana::test::TestContext ctx;
@@ -62,6 +63,8 @@ int main() {
     runScriptBindingsTests(ctx);
     std::cout << "Running Lua 5.5.1 validator, runtime & registrar hook tests...\n";
     runScriptRuntimeTests(ctx);
+    std::cout << "Running protocol foundations, crypto, CBOR, PackedMap, TLS & DTO tests...\n";
+    runProtocolFoundationsTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

@@ -116,6 +116,8 @@ Json CustomJsonTraits<event::EventCommand>::toJson(const event::EventCommand& va
 event::EventCommand CustomJsonTraits<event::EventCommand>::fromJson(const Json& j) {
     if (!j.is_object()) throw std::runtime_error("Expected object for EventCommand");
     auto it = j.find(event::EventCommand::kDiscriminator);
+    if (it == j.end() || !it->is_string()) it = j.find("pkt");
+    if (it == j.end() || !it->is_string()) it = j.find("type");
     if (it == j.end() || !it->is_string()) {
         throw std::runtime_error("Missing or non-string EventCommand _type discriminator");
     }
