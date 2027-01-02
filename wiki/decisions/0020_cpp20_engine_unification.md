@@ -11,7 +11,7 @@ stale_after: 2027-07-01T00:00:00Z
 
 # ADR 0020: Unified C++20 Engine Migration
 
-**Status**: Accepted 2027-01-01 (owner). **Phase 1 (`engine-domain/`, 212 files / 59,317 lines) complete**; **Phase 2 (`engine-script/`, full Lua 5.5.1 runtime, validator, bindings & registrars) complete**; **Phase 3 (`engine-protocol/` 25 files / 5,258 lines + `engine-persistence/` 37 files / 4,972 lines) complete**; **Phase 4 Slices 4A1–4A3 (`engine-server/` core services, `MorganaWorldCoordinator`, handlers, `GameAssets`, `ArtCheck`, `ServerHooks`, `AdminApi`, `ServerConsoleCommands`, `GameWiki`, `TiledCommands`, `ContentTool`, `ServerStressTool`, 88 files / 20,324 lines) complete** alongside the existing Kotlin/Gradle engine (no Kotlin code retired yet).
+**Status**: Accepted 2027-01-01 (owner). **Phase 1 (`engine-domain/`, 212 files / 59,317 lines) complete**; **Phase 2 (`engine-script/`, full Lua 5.5.1 runtime, validator, bindings & registrars) complete**; **Phase 3 (`engine-protocol/` 25 files / 5,258 lines + `engine-persistence/` 37 files / 4,972 lines) complete**; **Phase 4 (`engine-server/` complete — Slices 4A1–4A3 + 4B networking/HTTP/WS/TLS/Runtime/`morgana_server_app`/`morgana_cli`, 113 files / 24,528 lines) complete** alongside the existing Kotlin/Gradle engine (no Kotlin code retired yet).
 
 ## Context
 
@@ -28,8 +28,8 @@ Migrate the engine backend incrementally into a unified C++20 CMake workspace (`
 1. **Scripting — Official C Lua 5.5.1** (vendored via CMake `FetchContent` from `lua/lua` tag `v5.5.1`):
    - 100% compatible with existing Morgana Lua 5.5 scripts and [API reference](../../docs/API_REFERENCE.md).
    - Hardened sandbox (`LuaSandbox`): custom `lua_Alloc` hard memory cap (default 8 MB), `LUA_MASKCOUNT` instruction budget uncatchable by `pcall`, stripped dangerous globals (`io`, `os`, `package`, `require`, `dofile`, `loadfile`, `load`, `loadstring`, `debug`, `collectgarbage`, `math.random`, `math.randomseed`), text-only loading (`"t"`), address-sanitized `tostring`/`error`, and ReDoS-bounded `string.find`/`match`/`gmatch`/`gsub` (`LuaPatternLimits`).
-2. **Server Networking & Crypto (Phase 4) — Standalone Asio + HTTP/WS + OpenSSL 3**:
-   - Replaces Netty and BouncyCastle with a single portable C++20 async loop handling raw TCP, WebSocket (JSON/CBOR), Admin/Studio HTTP, automatic self-signed X.509 TLS certificates, SHA-256 invite fingerprint pinning, and PBKDF2-HMAC-SHA256.
+2. **Server Networking & Crypto (Phase 4) — Standalone Asio + HTTP/WS + Mbed TLS 3.6.5**:
+   - Replaces Netty and BouncyCastle with a single portable C++20 async loop (Standalone Asio `asio-1-32-0`) handling raw TCP, WebSocket (JSON/CBOR + `miniz` RFC 7692 `permessage-deflate`), Admin/Studio HTTP, automatic self-signed X.509v3 TLS 1.3/1.2 certificates (Mbed TLS 3.6.5, Apache-2.0 LTS, zero external system SDK dependency), SHA-256 invite fingerprint pinning, and PBKDF2-HMAC-SHA256.
 3. **Server Plugins — Retire JVM JAR `PluginManager`; standardize on sandboxed Lua 5.5 seams**:
    - Eliminates unportable native `.dll`/`.so` ABI hazards and keeps all gameplay extensions sandboxed, cross-platform, and replay-deterministic (aligning with [ADR 0018](/decisions/0018_core_systems_plugins_templates_terminology.md)).
 4. **Zero-Drift Schemas & Determinism**:

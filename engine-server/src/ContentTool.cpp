@@ -13,6 +13,7 @@
 #include "morgana/server/DevTickets.hpp"
 #include "morgana/server/GameWiki.hpp"
 #include "morgana/server/OwnerPolicy.hpp"
+#include "morgana/server/ServerTls.hpp"
 #include "morgana/server/TiledCommands.hpp"
 
 #include <algorithm>
@@ -250,11 +251,7 @@ int runContentTool(
         const std::string host = optVal(opts, "host");
         const int port = parseInt(optVal(opts, "port", "7001")).value_or(7001);
         if (tlsHandler) return tlsHandler(dataDir, host, port, out, err);
-        const auto cfg = ServerConfig::load(dataDir);
-        const std::string mode = cfg.tls.has_value() ? cfg.tls->mode : "off";
-        out << "TLS mode: " << mode << (cfg.tls.has_value() ? "" : " (no tls section in server.json)") << "\n";
-        out << "Note: certificate inspection requires the OpenSSL networking binary (Slice 4B).\n";
-        return 0;
+        return tls::runTlsCommand(dataDir, host, port, out, err);
     }
     if (cmd == "dev-ticket") {
         const int64_t ttl = parseInt64(optVal(opts, "ttl")).value_or(DevTickets::kDefaultTtlSeconds);

@@ -48,6 +48,17 @@ add_library(morgana_server STATIC
     src/ContentTool.cpp
     src/ContentToolCommands.cpp
     src/ServerStressTool.cpp
+    src/ServerTls.cpp
+    src/HttpCodec.cpp
+    src/WebSocketCodec.cpp
+    src/AssetHttpHandler.cpp
+    src/WebClientHttpHandler.cpp
+    src/TlsSocketStream.cpp
+    src/AdminHttpServer.cpp
+    src/MorganaTcpServer.cpp
+    src/MorganaTcpSession.cpp
+    src/MorganaServerRuntime.cpp
+    src/ServerMain.cpp
 )
 
 target_include_directories(morgana_server
@@ -63,6 +74,10 @@ target_link_libraries(morgana_server
         morgana_persistence
     PRIVATE
         miniz
+        asio_standalone
+        mbedtls
+        mbedx509
+        mbedcrypto
 )
 
 if(WIN32)
@@ -73,4 +88,26 @@ if(MSVC)
     target_compile_options(morgana_server PRIVATE /W4)
 else()
     target_compile_options(morgana_server PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(morgana_server_app src/main_server.cpp)
+target_link_libraries(morgana_server_app PRIVATE morgana_server)
+if(MSVC)
+    target_compile_options(morgana_server_app PRIVATE /W4)
+else()
+    target_compile_options(morgana_server_app PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+if(MINGW)
+    target_link_options(morgana_server_app PRIVATE -static)
+endif()
+
+add_executable(morgana_cli src/main_cli.cpp)
+target_link_libraries(morgana_cli PRIVATE morgana_server)
+if(MSVC)
+    target_compile_options(morgana_cli PRIVATE /W4)
+else()
+    target_compile_options(morgana_cli PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+if(MINGW)
+    target_link_options(morgana_cli PRIVATE -static)
 endif()

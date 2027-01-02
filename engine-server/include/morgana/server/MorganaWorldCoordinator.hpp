@@ -106,6 +106,7 @@ public:
 
     // Public read accessors
     persistence::MorganaDataStore& dataStore() noexcept { return dataStore_; }
+    const persistence::MorganaDataStore& dataStore() const noexcept { return dataStore_; }
     domain::sim::WorldSimulation& simulation() noexcept { return *sim_; }
     const domain::sim::WorldSimulation& simulation() const noexcept { return *sim_; }
     EventHookRegistry& hookRegistry() noexcept { return *hookRegistry_; }

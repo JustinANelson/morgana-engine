@@ -31,6 +31,7 @@ add_executable(morgana_engine_tests
     server_services_tests.cpp
     coordinator_tests.cpp
     admin_tools_tests.cpp
+    network_runtime_tests.cpp
 )
 
 target_link_libraries(morgana_engine_tests
@@ -40,6 +41,10 @@ target_link_libraries(morgana_engine_tests
         morgana_protocol
         morgana_persistence
         morgana_server
+        asio_standalone
+        mbedtls
+        mbedx509
+        mbedcrypto
 )
 
 target_compile_definitions(morgana_engine_tests
@@ -72,6 +77,7 @@ add_executable(morgana_diff_oracle
     diff_oracle_server_4a1.cpp
     diff_oracle_server_4a2.cpp
     diff_oracle_server_4a3.cpp
+    diff_oracle_server_4b.cpp
 )
 
 target_link_libraries(morgana_diff_oracle

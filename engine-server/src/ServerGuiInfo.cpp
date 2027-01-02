@@ -1,8 +1,25 @@
 #include "morgana/server/ServerGuiInfo.hpp"
+#include "morgana/server/MorganaServerRuntime.hpp"
 
 #include <algorithm>
 
 namespace morgana::server {
+
+ServerGuiInfo serverGuiInfoFromRuntime(
+    const MorganaServerRuntime& runtime,
+    std::optional<int> adminPortOverride
+) {
+    ServerGuiInfo info;
+    info.gameName = runtime.coordinator().simulation().game.definition().name;
+    info.tcpPort = runtime.port();
+    info.webSocketPort = runtime.webSocketPort();
+    info.adminPort = adminPortOverride.has_value() ? adminPortOverride : runtime.adminPort();
+    info.tlsMode = std::string(persistence::tlsModeKey(runtime.tlsMode()));
+    info.gameDir = runtime.coordinator().dataStore().gameDir().string();
+    info.dataDir = runtime.coordinator().dataStore().rootDir().string();
+    info.devLogin = runtime.devLoginEnabled();
+    return info;
+}
 
 std::string formatUptime(int64_t seconds) {
     const int64_t safe = std::max<int64_t>(0, seconds);

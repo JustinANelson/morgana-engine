@@ -157,20 +157,20 @@ json encodeServer(const sp::MapStateSnapshot& p, bool omit) {
         for (const auto& [id, m] : p.neighborMaps) nm[std::to_string(id)] = PackedMap::pack(m);
         o["neighborMaps"] = std::move(nm);
     }
-    putF(o, "mapRefs", p.mapRefs, d.mapRefs, omit);
-    putF(o, "neighborOffsets", p.neighborOffsets, d.neighborOffsets, omit);
-    putF(o, "players", p.players, d.players, omit);
-    putF(o, "npcs", p.npcs, d.npcs, omit);
-    putF(o, "groundItems", p.groundItems, d.groundItems, omit);
-    putF(o, "projectiles", p.projectiles, d.projectiles, omit);
-    putF(o, "resources", p.resources, d.resources, omit);
-    putF(o, "worldObjects", p.worldObjects, d.worldObjects, omit);
+    if (!omit || !p.mapRefs.empty()) o["mapRefs"] = schema::toJson(p.mapRefs);
+    if (!omit || !p.neighborOffsets.empty()) o["neighborOffsets"] = schema::toJson(p.neighborOffsets);
+    if (!omit || !p.players.empty()) o["players"] = schema::toJson(p.players);
+    if (!omit || !p.npcs.empty()) o["npcs"] = schema::toJson(p.npcs);
+    if (!omit || !p.groundItems.empty()) o["groundItems"] = schema::toJson(p.groundItems);
+    if (!omit || !p.projectiles.empty()) o["projectiles"] = schema::toJson(p.projectiles);
+    if (!omit || !p.resources.empty()) o["resources"] = schema::toJson(p.resources);
+    if (!omit || !p.worldObjects.empty()) o["worldObjects"] = schema::toJson(p.worldObjects);
     putF(o, "serverTick", p.serverTick, d.serverTick, omit);
     return o;
 }
-json encodeServer(const sp::SeamView& p, bool omit) { sp::SeamView d; json o = {{"pkt", p.kWireType}}; putF(o, "maps", p.maps, d.maps, omit); return o; }
-json encodeServer(const sp::CharacterSync& p, bool omit) { sp::CharacterSync d; json o = {{"pkt", p.kWireType}}; putReq(o, "character", p.character, omit); putF(o, "ackMoveSeq", p.ackMoveSeq, d.ackMoveSeq, omit); putF(o, "xpToNext", p.xpToNext, d.xpToNext, omit); return o; }
-json encodeServer(const sp::PlayerUpdated& p, bool omit) { json o = {{"pkt", p.kWireType}}; putReq(o, "player", p.player, omit); return o; }
+json encodeServer(const sp::SeamView& p, bool omit) { json o = {{"pkt", p.kWireType}}; if (!omit || !p.maps.empty()) o["maps"] = schema::toJson(p.maps); return o; }
+json encodeServer(const sp::CharacterSync& p, bool omit) { sp::CharacterSync d; json o = {{"pkt", p.kWireType}}; o["character"] = schema::toJson(p.character); putF(o, "ackMoveSeq", p.ackMoveSeq, d.ackMoveSeq, omit); putF(o, "xpToNext", p.xpToNext, d.xpToNext, omit); return o; }
+json encodeServer(const sp::PlayerUpdated& p, bool /*omit*/) { json o = {{"pkt", p.kWireType}}; o["player"] = schema::toJson(p.player); return o; }
 json encodeServer(const sp::PlayerLeftMap& p, bool omit) { json o = {{"pkt", p.kWireType}}; putReq(o, "characterId", p.characterId, omit); putReq(o, "mapId", p.mapId, omit); return o; }
 json encodeServer(const sp::SpectateTarget& p, bool omit) { sp::SpectateTarget d; json o = {{"pkt", p.kWireType}}; putF(o, "characterId", p.characterId, d.characterId, omit); return o; }
 json encodeServer(const sp::ScreenEffect& p, bool omit) {
@@ -192,7 +192,7 @@ json encodeServer(const sp::TurnStateUpdate& p, bool omit) {
     putF(o, "ticksRemaining", p.ticksRemaining, d.ticksRemaining, omit); return o;
 }
 json encodeServer(const sp::TileHighlights& p, bool omit) { sp::TileHighlights d; json o = {{"pkt", p.kWireType}}; putReq(o, "mapId", p.mapId, omit); putF(o, "group", p.group, d.group, omit); putF(o, "tiles", p.tiles, d.tiles, omit); return o; }
-json encodeServer(const sp::NpcUpdated& p, bool omit) { json o = {{"pkt", p.kWireType}}; putReq(o, "npc", p.npc, omit); return o; }
+json encodeServer(const sp::NpcUpdated& p, bool /*omit*/) { json o = {{"pkt", p.kWireType}}; o["npc"] = schema::toJson(p.npc); return o; }
 json encodeServer(const sp::NpcMoved& p, bool omit) { json o = encNpcMoved(p, omit); o["pkt"] = p.kWireType; return o; }
 json encodeServer(const sp::PlayerMoved& p, bool omit) { json o = encPlayerMoved(p, omit); o["pkt"] = p.kWireType; return o; }
 json encodeServer(const sp::EntityMoves& p, bool omit) {

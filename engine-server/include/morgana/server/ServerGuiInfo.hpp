@@ -9,8 +9,9 @@ namespace morgana::server {
 namespace admin {
 class AdminBackend;
 }
+class MorganaServerRuntime;
 
-// Exact port of server-app/.../gui/ServerGuiInfo.kt (runtime bridge deferred to Slice 4B).
+// Exact port of server-app/.../gui/ServerGuiInfo.kt.
 struct ServerGuiInfo {
     std::string gameName;
     int tcpPort = 7001;
@@ -33,6 +34,11 @@ public:
     virtual void stopServer() = 0;
     virtual void exitApplication() = 0;
 };
+
+ServerGuiInfo serverGuiInfoFromRuntime(
+    const MorganaServerRuntime& runtime,
+    std::optional<int> adminPortOverride = std::nullopt
+);
 
 std::string formatUptime(int64_t seconds);
 std::string formatPortsSummary(const ServerGuiInfo& info);
