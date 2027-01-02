@@ -4,6 +4,7 @@
 
 void runSimInventoryEventScriptTests(morgana::test::TestContext& ctx);
 void runSimPhysicsSwarmReplayTests(morgana::test::TestContext& ctx);
+void runSystemsCombatTests(morgana::test::TestContext& ctx);
 
 int main() {
     morgana::test::TestContext ctx;
@@ -47,6 +48,8 @@ int main() {
     runSimInventoryEventScriptTests(ctx);
     std::cout << "Running lifeskill, training, physics, swarm, catalog & replay tests...\n";
     runSimPhysicsSwarmReplayTests(ctx);
+    std::cout << "Running built-in combat, progression & encounter systems tests...\n";
+    runSystemsCombatTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

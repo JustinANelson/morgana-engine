@@ -86,6 +86,15 @@ add_library(morgana_domain STATIC
     src/validation/ContentCatalogs.cpp
     src/replay/ReplayEngine.cpp
     src/replay/ReplayDiff.cpp
+    src/systems/RebirthPromotionSystems.cpp
+    src/systems/ArenaSystem.cpp
+    src/systems/BossEncounterSystem.cpp
+    src/systems/BountyStanceSystems.cpp
+    src/systems/BuildSystems.cpp
+    src/systems/CompanionSystem.cpp
+    src/systems/DurabilityRespecSystems.cpp
+    src/systems/GearUpgradeSystem.cpp
+    src/systems/GrappleThreatSystems.cpp
     src/sim/WorldSimulation.cpp
     src/sim/WorldSimulationLifecycle.cpp
     src/sim/WorldSimulationWorldState.cpp
