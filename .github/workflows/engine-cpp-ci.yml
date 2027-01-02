@@ -109,3 +109,37 @@ jobs:
         run: ctest --test-dir build/cpp -C Release --output-on-failure
       - name: Smoke validate blank game with morgana_cli
         run: .\build\cpp\engine-server\Release\morgana_cli.exe validate --game games/blank
+
+  linux-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build ccache
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-linux-release-${{ hashFiles('CMakeLists.txt', 'engine-*/CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-release-${{ hashFiles('CMakeLists.txt', 'engine-*/CMakeLists.txt') }}-
+            ccache-linux-release-
+      - name: Configure Release
+        run: cmake -B build/cpp-rel -S . -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build server & CLI
+        run: cmake --build build/cpp-rel --parallel --target morgana_server_app morgana_cli
+      - name: Smoke validate blank game
+        run: ./build/cpp-rel/engine-server/morgana_cli validate --game games/blank
+      - name: Package Linux server tarball
+        run: |
+          mkdir -p dist/morgana-server-linux-x86_64/bin
+          cp build/cpp-rel/engine-server/morgana_server_app dist/morgana-server-linux-x86_64/bin/
+          cp build/cpp-rel/engine-server/morgana_cli dist/morgana-server-linux-x86_64/bin/
+          strip dist/morgana-server-linux-x86_64/bin/morgana_server_app dist/morgana-server-linux-x86_64/bin/morgana_cli
+          tar -C dist -czf dist/morgana-server-linux-x86_64.tar.gz morgana-server-linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: morgana-server-linux-x86_64
+          path: dist/morgana-server-linux-x86_64.tar.gz
