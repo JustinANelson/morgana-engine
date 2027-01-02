@@ -69,6 +69,15 @@ add_library(morgana_domain STATIC
     src/sim/SpellCombatSystem.cpp
     src/sim/NpcAiActions.cpp
     src/sim/NpcAiSystem.cpp
+    src/sim/InventoryInteract.cpp
+    src/sim/InventoryItems.cpp
+    src/sim/EconomySystem.cpp
+    src/sim/EventSystem.cpp
+    src/sim/EventCommands.cpp
+    src/sim/EventQuestAndTriggers.cpp
+    src/sim/AdminSystem.cpp
+    src/sim/ScriptEffects.cpp
+    src/sim/WorldSimulationScriptView.cpp
     src/sim/WorldSimulation.cpp
     src/sim/WorldSimulationLifecycle.cpp
     src/sim/WorldSimulationWorldState.cpp

@@ -2,6 +2,8 @@
 
 #include <iostream>
 
+void runSimInventoryEventScriptTests(morgana::test::TestContext& ctx);
+
 int main() {
     morgana::test::TestContext ctx;
     std::cout << "Running formula tests...\n";
@@ -40,6 +42,8 @@ int main() {
     runSimKernelTests(ctx);
     std::cout << "Running combat, spells, NPC AI & ActionCombat tests...\n";
     runSimCombatAiTests(ctx);
+    std::cout << "Running inventory, economy, events, admin & script view tests...\n";
+    runSimInventoryEventScriptTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;
