@@ -20,8 +20,8 @@ if ((Test-Path $cmakeBin) -and ($env:PATH -notlike "*$cmakeBin*")) {
     $env:PATH = "$cmakeBin;$env:PATH"
 }
 
-$gradlew = Join-Path $repoRoot "gradlew.bat"
-& $gradlew -p $androidDir assembleDebug
+$gradlew = Join-Path $androidDir "gradlew.bat"
+& $gradlew assembleDebug
 if ($LASTEXITCODE -ne 0) {
     throw "Android APK build failed."
 }

@@ -53,53 +53,14 @@ target_compile_definitions(morgana_engine_tests
         MORGANA_REPO_ROOT="${CMAKE_SOURCE_DIR}"
 )
 
-add_executable(morgana_diff_oracle
-    diff_oracle.cpp
-    diff_oracle_spatial.cpp
-    diff_oracle_items.cpp
-    diff_oracle_content.cpp
-    diff_oracle_map.cpp
-    diff_oracle_game.cpp
-    diff_oracle_validation.cpp
-    diff_oracle_script.cpp
-    diff_oracle_sim_a.cpp
-    diff_oracle_sim_b.cpp
-    diff_oracle_sim_c1.cpp
-    diff_oracle_sim_c2.cpp
-    diff_oracle_sim_c3.cpp
-    diff_oracle_sys_9a.cpp
-    diff_oracle_sys_9b.cpp
-    diff_oracle_sys_9c.cpp
-    diff_oracle_script_p2a.cpp
-    diff_oracle_script_p2b.cpp
-    diff_oracle_proto_3a1.cpp
-    diff_oracle_proto_3a2.cpp
-    diff_oracle_persist_3b.cpp
-    diff_oracle_server_4a1.cpp
-    diff_oracle_server_4a2.cpp
-    diff_oracle_server_4a3.cpp
-    diff_oracle_server_4b.cpp
-)
-
-target_link_libraries(morgana_diff_oracle
-    PRIVATE
-        morgana_domain
-        morgana_script
-        morgana_protocol
-        morgana_persistence
-        morgana_server
-)
-
-foreach(tgt morgana_engine_tests morgana_diff_oracle)
-    if(MSVC)
-        target_compile_options(${tgt} PRIVATE /W4 /bigobj)
-    else()
-        target_compile_options(${tgt} PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    if(MINGW)
-        target_link_options(${tgt} PRIVATE -static)
-    endif()
-endforeach()
+if(MSVC)
+    target_compile_options(morgana_engine_tests PRIVATE /W4 /bigobj)
+else()
+    target_compile_options(morgana_engine_tests PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+if(MINGW)
+    target_link_options(morgana_engine_tests PRIVATE -static)
+endif()
 
 add_test(NAME morgana_engine_tests COMMAND morgana_engine_tests)
 

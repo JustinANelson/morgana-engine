@@ -110,26 +110,15 @@ bool copyDirectoryFiltered(const fs::path& src, const fs::path& dst, std::string
     return true;
 }
 
-std::string quoteGradleArg(const std::string& arg) {
-    const bool needsQuote = arg.empty() || arg.find_first_of(" \t\"") != std::string::npos;
-    if (!needsQuote) return arg;
-    std::string out = "\"";
-    for (char ch : arg) {
-        if (ch == '"' || ch == '\\') out.push_back('\\');
-        out.push_back(ch);
-    }
-    out.push_back('"');
-    return out;
-}
-
 bool isWorkspaceMarkerDir(const fs::path& dir) {
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) return false;
     return fs::is_directory(dir / "games", ec) ||
            fs::is_directory(dir / "worlds", ec) ||
-           fs::is_regular_file(dir / "gradlew.bat", ec) ||
-           fs::is_regular_file(dir / "gradlew", ec) ||
+           fs::is_directory(dir / "server-data", ec) ||
+           fs::is_directory(dir / "engine-server", ec) ||
            fs::is_directory(dir / "server" / "bin", ec) ||
+           fs::is_directory(dir / "build" / "cpp" / "engine-server", ec) ||
            fs::is_regular_file(dir / "morgana_server_app.exe", ec) ||
            fs::is_regular_file(dir / "morgana_server_app", ec);
 }
@@ -317,52 +306,14 @@ ServerLaunchPlan resolveServerLaunchPlan(
             plan.valid = true;
             plan.executable = pathArgString(candidate);
             plan.args = std::move(serverArgs);
-            plan.isGradleFallback = false;
             plan.isNativeServer = true;
             return plan;
         }
     }
 
-    const std::string ext = windows ? ".bat" : "";
-    const std::vector<fs::path> packagedCandidates = {
-        workspaceRoot / "server" / "bin" / ("server-app" + ext),
-        workspaceRoot / "server-app" / "build" / "install" / "server-app" / "bin" / ("server-app" + ext),
-        workspaceRoot / "bin" / ("morgana-server" + ext)
-    };
-
-    for (const auto& candidate : packagedCandidates) {
-        if (fs::is_regular_file(candidate, ec)) {
-            plan.valid = true;
-            plan.executable = pathArgString(candidate);
-            plan.args = std::move(serverArgs);
-            plan.isGradleFallback = false;
-            plan.isNativeServer = false;
-            return plan;
-        }
-    }
-
-    const fs::path gradlew = workspaceRoot / (windows ? "gradlew.bat" : "gradlew");
-    if (fs::is_regular_file(gradlew, ec)) {
-        std::ostringstream joined;
-        for (std::size_t i = 0; i < serverArgs.size(); ++i) {
-            if (i > 0) joined << ' ';
-            joined << quoteGradleArg(serverArgs[i]);
-        }
-        plan.valid = true;
-        plan.executable = pathArgString(gradlew);
-        plan.args = {
-            ":server-app:run",
-            "--console=plain",
-            "--args=" + joined.str()
-        };
-        plan.isGradleFallback = true;
-        plan.isNativeServer = false;
-        return plan;
-    }
-
     plan.valid = false;
-    plan.error = "No server launcher found in " + workspaceRoot.string() +
-                 " (expected morgana_server_app, server/bin/server-app, server-app/build/install/server-app/bin/server-app, or gradlew).";
+    plan.error = "Native morgana_server_app not found in " + workspaceRoot.string() +
+                 " (build with: cmake --build build/cpp --parallel).";
     return plan;
 }
 

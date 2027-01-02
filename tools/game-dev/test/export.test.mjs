@@ -25,7 +25,7 @@ test('exportGame validates, copies game files, and writes MANIFEST.json', () => 
     fs.mkdirSync(emptyEngine, { recursive: true });
     assert.throws(
       () => exportGame(gameDir, outDir, { target: 'server-only', engineRoot: emptyEngine }),
-      /installDist/
+      /cmake --build build\/cpp/
     );
 
     // Succeeds when allowPartial is explicitly enabled
@@ -40,25 +40,15 @@ test('exportGame validates, copies game files, and writes MANIFEST.json', () => 
     assert.ok(fs.existsSync(path.join(outDir, 'play-server.bat')));
     assert.ok(fs.existsSync(path.join(outDir, 'play-server.sh')));
 
-    // JVM fallback when only server-app installDist exists
-    const jvmEngine = path.join(tmp, 'jvm-engine');
-    const jvmBin = path.join(jvmEngine, 'server-app', 'build', 'install', 'server-app', 'bin');
-    fs.mkdirSync(jvmBin, { recursive: true });
-    fs.writeFileSync(path.join(jvmBin, 'server-app.bat'), '@echo off\r\n');
-    const jvmOut = path.join(tmp, 'dist-jvm');
-    const jvmRes = exportGame(gameDir, jvmOut, { target: 'server-only', engineRoot: jvmEngine });
-    assert.equal(jvmRes.manifest.included.server, true);
-    assert.equal(jvmRes.manifest.included.serverKind, 'jvm');
-    assert.ok(fs.readFileSync(path.join(jvmOut, 'play-server.bat'), 'utf8').includes('server-app.bat'));
-
-    // Native C++20 server binary takes precedence over JVM fallback
+    // Native C++20 server binary exports cleanly
+    const nativeEngine = path.join(tmp, 'native-engine');
     const exeExt = process.platform === 'win32' ? '.exe' : '';
-    const nativeDir = path.join(jvmEngine, 'build', 'cpp', 'engine-server');
+    const nativeDir = path.join(nativeEngine, 'build', 'cpp', 'engine-server');
     fs.mkdirSync(nativeDir, { recursive: true });
     fs.writeFileSync(path.join(nativeDir, `morgana_server_app${exeExt}`), 'native-srv');
     fs.writeFileSync(path.join(nativeDir, `morgana_cli${exeExt}`), 'native-cli');
     const natOut = path.join(tmp, 'dist-native');
-    const natRes = exportGame(gameDir, natOut, { target: 'server-only', engineRoot: jvmEngine });
+    const natRes = exportGame(gameDir, natOut, { target: 'server-only', engineRoot: nativeEngine });
     assert.equal(natRes.manifest.included.server, true);
     assert.equal(natRes.manifest.included.serverKind, 'native');
     assert.ok(fs.existsSync(path.join(natOut, 'server', 'bin', `morgana_server_app${exeExt}`)));
@@ -79,7 +69,8 @@ test('packageNativeSdk stages a zero-JVM SDK bundle and optional sibling client'
       /Missing native engine binary/
     );
 
-    fs.writeFileSync(path.join(fakeEngine, 'gradle.properties'), 'sdkGames=blank\n', 'utf8');
+    fs.mkdirSync(path.join(fakeEngine, 'config'), { recursive: true });
+    fs.writeFileSync(path.join(fakeEngine, 'config', 'sdk-games.json'), JSON.stringify({ sdkGames: ['blank'] }), 'utf8');
     const srvDir = path.join(fakeEngine, 'build', 'cpp', 'engine-server');
     fs.mkdirSync(srvDir, { recursive: true });
     fs.writeFileSync(path.join(srvDir, 'morgana_server_app.exe'), 'srv');

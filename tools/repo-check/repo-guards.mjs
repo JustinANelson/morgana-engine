@@ -12,7 +12,6 @@ export const GAME_NAMES = [
 ];
 
 const CPP_MODULES = ['engine-domain', 'engine-script', 'engine-protocol', 'engine-persistence', 'engine-server'];
-const KT_MODULES = ['core-domain', 'shared-protocol', 'server-persistence', 'server-app', 'script-luak', 'plugin-example'];
 const SKIP_DIRS = new Set(['build', 'bin', '.git', '.gradle', '.idea', 'node_modules']);
 
 export function measureSourceText(rawText) {
@@ -129,15 +128,6 @@ export function checkEngineBoundaries(repoRoot) {
     }
   }
 
-  // 3. Remaining Kotlin engine modules must not name shipped games.
-  for (const m of KT_MODULES) {
-    const ktFiles = walkFiles(path.join(rootAbs, m, 'src', 'main'), (n) => n.endsWith('.kt'));
-    for (const fp of ktFiles) {
-      const text = fs.readFileSync(fp, 'utf8');
-      const hit = GAME_NAMES.find((g) => text.includes(g));
-      if (hit) errors.push(`Game name '${hit}' in ${relOf(fp)}`);
-    }
-  }
   return errors;
 }
 

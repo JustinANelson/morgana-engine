@@ -34,7 +34,6 @@ struct ServerLaunchPlan {
     std::filesystem::path logFile;
     int tcpPort = 7001;
     int wsPort = 7002;
-    bool isGradleFallback = false;
     bool isNativeServer = false;
 };
 
@@ -52,7 +51,7 @@ std::string slugifyWorldName(const std::string& raw);
 
 /**
  * Walks up at most 4 parent directories from [startDir] looking for a Morgana workspace root
- * (`games/`, `worlds/`, `gradlew.bat`, `gradlew`, or `server/bin`).
+ * (`games/`, `worlds/`, `server/bin`, or `morgana_server_app`).
  */
 std::filesystem::path detectWorkspaceRoot(const std::filesystem::path& startDir);
 
@@ -65,9 +64,8 @@ std::filesystem::path detectWorkspaceRoot(const std::filesystem::path& startDir)
 std::vector<LocalWorldEntry> scanLocalWorlds(const std::filesystem::path& workspaceRoot);
 
 /**
- * Builds the process launch plan for hosting [entry] locally with `--exit-on-stdin-eof`.
- * Prefers the native C++20 `morgana_server_app` binary, then packaged/installed JVM launchers,
- * before falling back to `./gradlew :server-app:run`.
+ * Builds the process launch plan for hosting [entry] locally with `--exit-on-stdin-eof`
+ * using the native C++20 `morgana_server_app` binary.
  */
 ServerLaunchPlan resolveServerLaunchPlan(
     const std::filesystem::path& workspaceRoot,

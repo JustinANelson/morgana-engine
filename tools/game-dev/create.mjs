@@ -101,7 +101,6 @@ if (-not (Test-Path $engine)) {
 
 $gameDir = Join-Path $repoRoot "${gameSubdir}"
 $dataDir = Join-Path $repoRoot "server-data"
-$gradlew = Join-Path $engine "gradlew.bat"
 
 function Find-NativeBin([string]$name) {
     foreach ($sub in @("build\\cpp\\engine-server\\$name.exe", "build\\cpp\\engine-server\\Release\\$name.exe")) {
@@ -116,41 +115,33 @@ switch ($Action) {
         & node (Join-Path $engine "tools/game-dev/cli.mjs") check $gameDir
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         $cli = Find-NativeBin "morgana_cli"
-        if ($cli) {
-            & $cli validate --game $gameDir
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        } else {
-            Push-Location $engine
-            try { & $gradlew :server-app:validateContent "-PcontentArgs=--game \`"$gameDir\`"" } finally { Pop-Location }
+        if (-not $cli) {
+            throw "morgana_cli not found in '$engine'. Build with: cmake --build build/cpp --parallel"
         }
+        & $cli validate --game $gameDir
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     "index" {
         & node (Join-Path $engine "tools/game-dev/cli.mjs") index $gameDir --write
     }
     "wiki" {
         $cli = Find-NativeBin "morgana_cli"
-        if ($cli) {
-            & $cli game-wiki --game $gameDir
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        } else {
-            Push-Location $engine
-            try { & $gradlew :server-app:gameWiki "-PcontentArgs=--game \`"$gameDir\`"" } finally { Pop-Location }
+        if (-not $cli) {
+            throw "morgana_cli not found in '$engine'. Build with: cmake --build build/cpp --parallel"
         }
+        & $cli game-wiki --game $gameDir
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     "server" {
         $srv = Find-NativeBin "morgana_server_app"
         $webIndex = Join-Path $engine "client-cpp\\dist\\itch\\index.html"
-        if ($srv) {
-            $srvArgs = @("--game", $gameDir, "--data", $dataDir, "--ws-port", "7002", "--agent")
-            if (Test-Path $webIndex) { $srvArgs += "--web" }
-            if ($Gui) { $srvArgs += "--gui" }
-            & $srv @srvArgs
-        } else {
-            $serverArgs = "--game \`"$gameDir\`" --data \`"$dataDir\`" --web --agent"
-            if ($Gui) { $serverArgs += " --gui" }
-            Push-Location $engine
-            try { & $gradlew :server-app:run --args="$serverArgs" } finally { Pop-Location }
+        if (-not $srv) {
+            throw "morgana_server_app not found in '$engine'. Build with: cmake --build build/cpp --parallel"
         }
+        $srvArgs = @("--game", $gameDir, "--data", $dataDir, "--ws-port", "7002", "--agent")
+        if (Test-Path $webIndex) { $srvArgs += "--web" }
+        if ($Gui) { $srvArgs += "--gui" }
+        & $srv @srvArgs
     }
     "client" {
         $exe = Join-Path $engine "client-cpp\\build\\morgana_client.exe"
@@ -201,7 +192,8 @@ run_server() {
     if [ -f "$ENGINE/client-cpp/dist/itch/index.html" ]; then ARGS+=(--web); fi
     exec "$SRV" "\${ARGS[@]}"
   else
-    (cd "$ENGINE" && ./gradlew :server-app:run --args="--game $GAME_DIR --data $DATA_DIR --web --agent")
+    echo "morgana_server_app not found in $ENGINE. Build with: cmake --build build/cpp --parallel" >&2
+    exit 1
   fi
 }
 
@@ -211,7 +203,8 @@ case "$ACTION" in
     if CLI="$(find_native morgana_cli)"; then
       "$CLI" validate --game "$GAME_DIR"
     else
-      (cd "$ENGINE" && ./gradlew :server-app:validateContent "-PcontentArgs=--game $GAME_DIR")
+      echo "morgana_cli not found in $ENGINE. Build with: cmake --build build/cpp --parallel" >&2
+      exit 1
     fi
     ;;
   index)
@@ -221,7 +214,8 @@ case "$ACTION" in
     if CLI="$(find_native morgana_cli)"; then
       "$CLI" game-wiki --game "$GAME_DIR"
     else
-      (cd "$ENGINE" && ./gradlew :server-app:gameWiki "-PcontentArgs=--game $GAME_DIR")
+      echo "morgana_cli not found in $ENGINE. Build with: cmake --build build/cpp --parallel" >&2
+      exit 1
     fi
     ;;
   server)
@@ -273,7 +267,7 @@ function writeAgentIntegration(targetDir, normEngine, gameSubdir) {
 
 This game runs on **Morgana Engine** at \`${normEngine}\`. Read \`${normEngine}/AGENTS.md\` before modifying engine code.
 
-- **Always Verify, Commit, and Push Engine Changes (Mandate #8)**: If a task requires changing Morgana Engine code (\`client-cpp/\`, \`server-app/\`, \`core-domain/\`, \`shared-protocol/\`, \`script-luak/\`, \`tools/\`), you **must** verify (\`.\\\\gradlew.bat check\` and \`ctest\` for \`client-cpp/\`), update \`wiki/log.md\` if behavior changed, and **commit and push** the engine repo to \`origin\` before finishing.
+- **Always Verify, Commit, and Push Engine Changes (Mandate #8)**: If a task requires changing Morgana Engine code (\`engine-domain/\`, \`engine-script/\`, \`engine-protocol/\`, \`engine-persistence/\`, \`engine-server/\`, \`client-cpp/\`, \`tools/\`), you **must** verify (\`ctest\` for \`build/cpp\` and \`client-cpp/build\`, and \`tools/repo-check/\`), update \`wiki/log.md\` if behavior changed, and **commit and push** the engine repo to \`origin\` before finishing.
 - **Keep Game Files Out of Engine Commits (Mandate #11)**: Never commit game-specific files into \`Morgana Engine\`.
 
 ## Game Authoring Tools (No-Code Workflow)

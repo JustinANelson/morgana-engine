@@ -135,28 +135,15 @@ function resolveServerBin() {
     path.join(root, 'build', 'cpp', 'engine-server', nativeExe),
     path.join(root, 'build', 'cpp', 'engine-server', 'Release', nativeExe),
   ];
-  const jvmBin = path.join(root, 'server-app', 'build', 'install', 'server-app', 'bin', isWindows ? 'server-app.bat' : 'server-app');
 
-  if (mode === 'native') {
-    const found = nativeCandidates.find((c) => fs.existsSync(c));
-    if (!found) {
-      throw new Error(`Native morgana_server_app not found (checked: ${nativeCandidates.join(', ')}). Build with: cmake --build build/cpp --parallel`);
-    }
-    return found;
+  if (mode !== 'auto' && mode !== 'native') {
+    throw new Error(`Unknown --server mode '${mode}' (expected auto or native)`);
   }
-  if (mode === 'jvm') {
-    if (!fs.existsSync(jvmBin)) {
-      throw new Error(`server-app not installed at ${jvmBin}. Run: .\\gradlew.bat :server-app:installDist`);
-    }
-    return jvmBin;
+  const found = nativeCandidates.find((c) => fs.existsSync(c));
+  if (!found) {
+    throw new Error(`Native morgana_server_app not found (checked: ${nativeCandidates.join(', ')}). Build with: cmake --build build/cpp --parallel`);
   }
-  const nativeFound = nativeCandidates.find((c) => fs.existsSync(c));
-  if (nativeFound) return nativeFound;
-  if (fs.existsSync(jvmBin)) return jvmBin;
-  throw new Error(
-    `No server binary found (checked: ${[...nativeCandidates, jvmBin].join(', ')}). ` +
-    `Build native with: cmake --build build/cpp --parallel or JVM with: .\\gradlew.bat :server-app:installDist`
-  );
+  return found;
 }
 
 async function main() {
@@ -190,8 +177,8 @@ async function main() {
       isBatch ? ['/c', serverBin, ...serverArgs] : serverArgs,
       { cwd: tempRoot, stdio: ['ignore', 'pipe', 'pipe'], detached: !isWindows }
     );
-    await waitForPort(adminPort, 60_000, 'server-app admin');
-    await waitForPort(wsPort, 30_000, 'server-app ws');
+    await waitForPort(adminPort, 60_000, 'morgana_server_app admin');
+    await waitForPort(wsPort, 30_000, 'morgana_server_app ws');
 
     const adminHtmlResp = await fetch(`http://127.0.0.1:${adminPort}/`);
     if (adminHtmlResp.status !== 200) {

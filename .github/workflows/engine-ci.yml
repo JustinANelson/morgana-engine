@@ -12,18 +12,6 @@ on:
       - '*.md'
 
 jobs:
-  gradle-check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Run Gradle verification gate
-        run: ./gradlew check
-
   node-tools:
     runs-on: ubuntu-latest
     steps:
@@ -41,5 +29,9 @@ jobs:
         run: node --test tools/i18n/extract.test.mjs
       - name: Run repo-check guard and wiki tests
         run: node --test tools/repo-check/test/repo-check.test.mjs tools/repo-check/test/wiki-tool.test.mjs
+      - name: Check source sizes, engine boundaries, and hygiene
+        run: node tools/repo-check/repo-guards.mjs
+      - name: Audit client localization catalogs
+        run: node tools/i18n/extract.mjs --audit
       - name: Lint OKF wiki (zero-JVM)
         run: node tools/repo-check/wiki-tool.mjs lint

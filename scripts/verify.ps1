@@ -1,8 +1,7 @@
 param(
     [ValidateSet("changed", "full")]
     [string]$Scope = "changed",
-    [switch]$IncludeCpp,
-    [switch]$SkipGradle
+    [switch]$IncludeCpp
 )
 
 $ErrorActionPreference = "Continue"
@@ -66,48 +65,6 @@ try {
         Write-Host ("Changed files detected: " + $changedFiles.Count)
     }
 
-    if (-not $SkipGradle -and (Test-Path "gradlew.bat")) {
-        if ($Scope -eq "full") {
-            Invoke-Step -Name "Gradle check" -Action {
-                & .\gradlew.bat check
-            }
-        } else {
-            $gradleModules = @(
-                "core-domain",
-                "shared-protocol",
-                "script-luak",
-                "server-persistence",
-                "server-app",
-                "game-tests",
-                "dev-tools",
-                "plugin-example",
-                "distribution"
-            )
-            $gradleTasks = New-Object System.Collections.Generic.List[string]
-            foreach ($mod in $gradleModules) {
-                if ($changedFiles | Where-Object { $_ -like "$mod/*" }) {
-                    $gradleTasks.Add(":${mod}:test")
-                }
-            }
-            $needsWiki = $false
-            if ($changedFiles | Where-Object { $_ -like "wiki/*" -or $_ -like "core-domain/*" -or $_ -like "server-app/*" -or $_ -like "shared-protocol/*" -or $_ -like "script-luak/*" -or $_ -like "client-cpp/*" -or $_ -like "tools/*" }) {
-                $needsWiki = $true
-            }
-            if ($needsWiki) {
-                $gradleTasks.Add(":dev-tools:wikiLint")
-            }
-
-            if ($gradleTasks.Count -gt 0) {
-                $taskArgs = @($gradleTasks | Select-Object -Unique)
-                Invoke-Step -Name ("Gradle (" + ($taskArgs -join " ") + ")") -Action {
-                    & .\gradlew.bat @taskArgs
-                }
-            } else {
-                Write-Host "No Gradle modules affected; skipping Gradle."
-            }
-        }
-    }
-
     $runAgentCoord = ($Scope -eq "full") -or ($changedFiles | Where-Object { $_ -like "tools/agent-coord/*" -or $_ -like ".agents/*" -or $_ -like ".claude/*" })
     if ($runAgentCoord) {
         Invoke-Step -Name "Node test: tools/agent-coord" -Action {
@@ -126,6 +83,15 @@ try {
     if ($runGameDev) {
         Invoke-Step -Name "Node test: tools/game-dev" -Action {
             & node --test tools/game-dev/test/game-dev.test.mjs
+        }
+    }
+
+    $runI18n = ($Scope -eq "full") -or ($changedFiles | Where-Object { $_ -like "tools/i18n/*" -or $_ -like "client-cpp/assets/lang/*" -or $_ -like "client-cpp/src/*" })
+    if ($runI18n) {
+        Invoke-Step -Name "Node test & audit: tools/i18n" -Action {
+            & node --test tools/i18n/extract.test.mjs
+            if ($LASTEXITCODE -ne 0) { return }
+            & node tools/i18n/extract.mjs --audit
         }
     }
 
@@ -153,11 +119,11 @@ try {
         }
     }
 
-    $runCpp = $IncludeCpp -or ($Scope -eq "full") -or ($changedFiles | Where-Object { $_ -like "client-cpp/*" -or $_ -like "engine-protocol/*" -or $_ -like "engine-domain/*" -or $_ -like "engine-script/*" -or $_ -like "shared-protocol/*" })
+    $runCpp = $IncludeCpp -or ($Scope -eq "full") -or ($changedFiles | Where-Object { $_ -like "client-cpp/*" -or $_ -like "engine-protocol/*" -or $_ -like "engine-domain/*" -or $_ -like "engine-script/*" })
     if ($runCpp) {
         if (Test-Path "client-cpp/build/CTestTestfile.cmake") {
-            Invoke-Step -Name "C++ build & ctest" -Action {
-                & cmake --build client-cpp/build
+            Invoke-Step -Name "C++ client build & ctest" -Action {
+                & cmake --build client-cpp/build --parallel
                 if ($LASTEXITCODE -ne 0) { return }
                 & ctest --test-dir client-cpp/build --output-on-failure
             }

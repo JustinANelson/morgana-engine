@@ -22,45 +22,39 @@ const WORLD_PROPERTIES = new Set(['tick', 'now_ms', 'clock']);
 
 /**
  * Extracts Morgana Engine's Lua API surface (`register.*`, `world.*`, and forbidden globals)
- * directly from `script-luak` Kotlin sources when available, with a built-in fallback.
+ * directly from `engine-script/src` C++20 sources when available, with a built-in fallback.
  */
 export function extractEngineLuaApi(engineRoot = DEFAULT_ENGINE_ROOT) {
-  const luakDir = path.join(engineRoot, 'script-luak/src/main/kotlin/com/morgana/script/luak');
+  const scriptSrcDir = path.join(engineRoot, 'engine-script', 'src');
 
   const registerHooks = new Set();
-  const worldMembers = new Set();
+  const worldMembers = new Set(WORLD_PROPERTIES);
   const worldDocs = {};
   const forbiddenGlobals = new Set();
   let source = 'fallback';
 
-  if (fs.existsSync(luakDir)) {
-    const ktFiles = fs.readdirSync(luakDir).filter((f) => f.endsWith('.kt')).sort();
-    const combinedSrc = ktFiles.map((f) => fs.readFileSync(path.join(luakDir, f), 'utf8')).join('\n');
+  if (fs.existsSync(scriptSrcDir)) {
+    const cppFiles = fs.readdirSync(scriptSrcDir).filter((f) => f.endsWith('.cpp')).sort();
+    const combinedSrc = cppFiles.map((f) => fs.readFileSync(path.join(scriptSrcDir, f), 'utf8')).join('\n');
     source = 'engine-sources';
 
-    for (const m of combinedSrc.matchAll(/reg\.set\("([a-z0-9_]+)"/g)) {
+    for (const m of combinedSrc.matchAll(/setRegFn\([^,]+,\s*[^,]+,\s*"([a-z0-9_]+)"/g)) {
       registerHooks.add(m[1]);
     }
-    const lines = combinedSrc.split(/\r?\n/);
-    for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/world\.set\("([a-z0-9_]+)"/);
-      if (!m) continue;
-      const name = m[1];
-      worldMembers.add(name);
-      // Capture adjacent // comment lines describing the signature.
-      const commentLines = [];
-      for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
-        const t = lines[j].trim();
-        if (t.startsWith('//')) commentLines.unshift(t.slice(2).trim());
-        else if (t === '') continue;
-        else break;
-      }
-      if (commentLines.length > 0 && !worldDocs[name]) {
-        worldDocs[name] = commentLines.join(' ');
+    for (const m of combinedSrc.matchAll(/setWorldFn\([^,]+,\s*[^,]+,\s*"([a-z0-9_]+)"/g)) {
+      worldMembers.add(m[1]);
+    }
+    const convPath = path.join(scriptSrcDir, 'LuaSandboxConverters.cpp');
+    if (fs.existsSync(convPath)) {
+      const convSrc = fs.readFileSync(convPath, 'utf8');
+      const shorthandBlock = convSrc.match(/kShorthands\s*=\s*\{([\s\S]*?)\};/);
+      if (shorthandBlock) {
+        for (const m of shorthandBlock[1].matchAll(/\{\s*"([a-z0-9_]+)",\s*"[a-z0-9_]+",\s*\{/g)) {
+          worldMembers.add(m[1]);
+        }
       }
     }
-
-    const forbiddenMatch = combinedSrc.match(/FORBIDDEN_GLOBALS\s*=\s*listOf\(([\s\S]*?)\)/);
+    const forbiddenMatch = combinedSrc.match(/kForbiddenGlobals\s*=\s*\{([\s\S]*?)\};/);
     if (forbiddenMatch) {
       for (const m of forbiddenMatch[1].matchAll(/"([a-z0-9_]+)"/g)) {
         forbiddenGlobals.add(m[1]);

@@ -40,13 +40,16 @@ function copyDirFiltered(src, dst) {
 }
 
 function readSdkGames(engineRoot) {
-  const propsPath = path.join(engineRoot, 'gradle.properties');
-  if (!fs.existsSync(propsPath)) return ['blank'];
-  const text = fs.readFileSync(propsPath, 'utf8');
-  const match = text.match(/^sdkGames\s*=\s*(.*)$/m);
-  if (!match) return ['blank'];
-  const games = match[1].split(',').map((s) => s.trim()).filter(Boolean);
-  return games.length > 0 ? games : ['blank'];
+  const cfgPath = path.join(engineRoot, 'config', 'sdk-games.json');
+  if (!fs.existsSync(cfgPath)) return ['blank'];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    if (Array.isArray(parsed.sdkGames)) {
+      const games = parsed.sdkGames.map((s) => String(s).trim()).filter(Boolean);
+      if (games.length > 0) return games;
+    }
+  } catch { /* fall back to blank */ }
+  return ['blank'];
 }
 
 function findEngineBinary(engineRoot, baseName, isWin) {

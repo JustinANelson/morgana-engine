@@ -71,9 +71,8 @@ export function exportGame(gameDir, outDir, opts = {}) {
     return candidates.find((p) => fs.existsSync(p)) || null;
   };
 
-  // Prefer native C++20 server binary over legacy JVM distribution
+  // Bundle native C++20 server runtime
   const nativeServer = findNativeServerBinary('morgana_server_app');
-  const serverInstall = path.join(engineRoot, 'server-app', 'build', 'install', 'server-app');
   if (nativeServer) {
     const outBinDir = path.join(absOut, 'server', 'bin');
     fs.mkdirSync(outBinDir, { recursive: true });
@@ -84,10 +83,6 @@ export function exportGame(gameDir, outDir, opts = {}) {
     }
     included.server = true;
     included.serverKind = 'native';
-  } else if (fs.existsSync(serverInstall)) {
-    copyDirFiltered(serverInstall, path.join(absOut, 'server'));
-    included.server = true;
-    included.serverKind = 'jvm';
   }
 
   if (target === 'native') {
@@ -119,7 +114,7 @@ export function exportGame(gameDir, outDir, opts = {}) {
 
   const missing = [];
   if (!included.server) {
-    missing.push('server runtime missing — build native with: cmake --build build/cpp --parallel (or JVM with: .\\gradlew.bat :server-app:installDist)');
+    missing.push('server runtime missing — build native with: cmake --build build/cpp --parallel');
   }
   if (target === 'native' && !included.nativeClient) {
     missing.push('native client missing — build with: cmake --build client-cpp/build');
@@ -133,14 +128,11 @@ export function exportGame(gameDir, outDir, opts = {}) {
 
   // Write launcher helpers tailored to the bundled server runtime
   const nativeWebFlag = included.wasmClient ? ' --web web' : '';
-  let batBody = '@echo off\r\necho Build native server with: cmake --build build/cpp --parallel (or JVM with: gradlew.bat :server-app:installDist)\r\n';
-  let shBody = '#!/usr/bin/env bash\necho "Build native server with: cmake --build build/cpp --parallel (or JVM with: ./gradlew :server-app:installDist)"\n';
+  let batBody = '@echo off\r\necho Build native server with: cmake --build build/cpp --parallel\r\n';
+  let shBody = '#!/usr/bin/env bash\necho "Build native server with: cmake --build build/cpp --parallel"\n';
   if (included.serverKind === 'native') {
     batBody = `@echo off\r\ncd /d "%~dp0"\r\n"server\\bin\\morgana_server_app.exe" --game game --ws-port 7002${nativeWebFlag}\r\n`;
     shBody = `#!/usr/bin/env bash\ncd "$(dirname "$0")"\nexec ./server/bin/morgana_server_app --game game --ws-port 7002${nativeWebFlag}\n`;
-  } else if (included.serverKind === 'jvm') {
-    batBody = '@echo off\r\ncd /d "%~dp0"\r\n"server\\bin\\server-app.bat" --game game --web\r\n';
-    shBody = '#!/usr/bin/env bash\ncd "$(dirname "$0")"\nexec ./server/bin/server-app --game game --web\n';
   }
   fs.writeFileSync(path.join(absOut, 'play-server.bat'), batBody, 'utf8');
   fs.writeFileSync(path.join(absOut, 'play-server.sh'), shBody, 'utf8');

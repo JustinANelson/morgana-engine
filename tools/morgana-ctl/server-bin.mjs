@@ -22,8 +22,8 @@ export function resolveServerBin({
   }
 
   const normalizedMode = String(mode || 'auto').toLowerCase();
-  if (!['auto', 'native', 'jvm'].includes(normalizedMode)) {
-    throw new Error(`Unknown --server mode '${mode}' (expected auto, native, or jvm)`);
+  if (!['auto', 'native'].includes(normalizedMode)) {
+    throw new Error(`Unknown --server mode '${mode}' (expected auto or native)`);
   }
 
   const nativeExe = isWin ? 'morgana_server_app.exe' : 'morgana_server_app';
@@ -32,47 +32,14 @@ export function resolveServerBin({
     path.join(root, 'build', 'cpp', 'engine-server', 'Release', nativeExe),
     path.join(root, 'build', 'cpp', 'engine-server', 'RelWithDebInfo', nativeExe),
   ];
-  const jvmBin = path.join(
-    root,
-    'server-app',
-    'build',
-    'install',
-    'server-app',
-    'bin',
-    isWin ? 'server-app.bat' : 'server-app'
-  );
 
-  if (normalizedMode === 'native') {
-    const found = nativeCandidates.find((c) => fs.existsSync(c));
-    if (!found) {
-      throw new Error(
-        `Native morgana_server_app not found (checked: ${nativeCandidates.join(', ')}). ` +
-        `Build with: cmake --build build/cpp --parallel`
-      );
-    }
+  const found = nativeCandidates.find((c) => fs.existsSync(c));
+  if (found) {
     return { path: found, kind: 'native', isBatch: false };
   }
-
-  if (normalizedMode === 'jvm') {
-    if (!fs.existsSync(jvmBin)) {
-      throw new Error(
-        `server-app not installed at ${jvmBin}. ` +
-        `Run: .\\gradlew.bat :server-app:installDist`
-      );
-    }
-    return { path: jvmBin, kind: 'jvm', isBatch: isBatchPath(jvmBin) };
-  }
-
-  const nativeFound = nativeCandidates.find((c) => fs.existsSync(c));
-  if (nativeFound) {
-    return { path: nativeFound, kind: 'native', isBatch: false };
-  }
-  if (fs.existsSync(jvmBin)) {
-    return { path: jvmBin, kind: 'jvm', isBatch: isBatchPath(jvmBin) };
-  }
   throw new Error(
-    `No server binary found (checked: ${[...nativeCandidates, jvmBin].join(', ')}). ` +
-    `Build native with: cmake --build build/cpp --parallel or JVM with: .\\gradlew.bat :server-app:installDist`
+    `Native morgana_server_app not found (checked: ${nativeCandidates.join(', ')}). ` +
+    `Build with: cmake --build build/cpp --parallel`
   );
 }
 

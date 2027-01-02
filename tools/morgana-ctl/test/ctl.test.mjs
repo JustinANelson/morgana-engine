@@ -206,7 +206,7 @@ test('playtest runner finds a game from the current folder, then the engine fold
   }
 });
 
-test('resolveServerBin prefers native morgana_server_app, honors mode and env override, and supports POSIX', () => {
+test('resolveServerBin locates native morgana_server_app, honors mode and env override, and supports POSIX', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-srvbin-'));
   try {
     const touch = (rel) => {
@@ -216,21 +216,16 @@ test('resolveServerBin prefers native morgana_server_app, honors mode and env ov
       return p;
     };
 
-    assert.throws(() => resolveServerBin({ root: dir, mode: 'auto', env: {}, platform: 'win32' }), /No server binary found/);
+    assert.throws(() => resolveServerBin({ root: dir, mode: 'auto', env: {}, platform: 'win32' }), /Native morgana_server_app not found/);
     assert.throws(() => resolveServerBin({ root: dir, mode: 'bogus', env: {}, platform: 'win32' }), /Unknown --server mode/);
-
-    const jvmWin = touch('server-app/build/install/server-app/bin/server-app.bat');
-    assert.deepEqual(resolveServerBin({ root: dir, mode: 'auto', env: {}, platform: 'win32' }), {
-      path: jvmWin, kind: 'jvm', isBatch: true,
-    });
-    assert.throws(() => resolveServerBin({ root: dir, mode: 'native', env: {}, platform: 'win32' }), /Native morgana_server_app not found/);
+    assert.throws(() => resolveServerBin({ root: dir, mode: 'jvm', env: {}, platform: 'win32' }), /Unknown --server mode/);
 
     const nativeWin = touch('build/cpp/engine-server/morgana_server_app.exe');
     assert.deepEqual(resolveServerBin({ root: dir, mode: 'auto', env: {}, platform: 'win32' }), {
       path: nativeWin, kind: 'native', isBatch: false,
     });
-    assert.deepEqual(resolveServerBin({ root: dir, mode: 'jvm', env: {}, platform: 'win32' }), {
-      path: jvmWin, kind: 'jvm', isBatch: true,
+    assert.deepEqual(resolveServerBin({ root: dir, mode: 'native', env: {}, platform: 'win32' }), {
+      path: nativeWin, kind: 'native', isBatch: false,
     });
 
     const custom = touch('custom/my-server.exe');

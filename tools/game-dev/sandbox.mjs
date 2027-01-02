@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveServerBin, spawnServerProcess } from '../morgana-ctl/server-bin.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
@@ -22,7 +23,7 @@ function freePort() {
 
 /**
  * Copies [gameDir] into an isolated temp directory, allocates 3 free localhost ports, and optionally spawns
- * an --agent --web server-app process. Returns manifest details.
+ * an --agent --web morgana_server_app process. Returns manifest details.
  */
 export async function prepareSandbox(gameDir, { dryRun = false, manifestOut = null } = {}) {
   const absGame = path.resolve(gameDir);
@@ -49,16 +50,10 @@ export async function prepareSandbox(gameDir, { dryRun = false, manifestOut = nu
   };
 
   if (!dryRun) {
-    const isWin = process.platform === 'win32';
-    const bin = path.join(repoRoot, 'server-app', 'build', 'install', 'server-app', 'bin', isWin ? 'server-app.bat' : 'server-app');
-    if (!fs.existsSync(bin)) {
-      throw new Error(`server-app distribution not found at ${bin}. Run .\\gradlew.bat :server-app:installDist first (or pass --dry-run).`);
-    }
+    const resolved = resolveServerBin({ root: repoRoot, mode: 'native' });
     const logFd = fs.openSync(path.join(tempRoot, 'server.log'), 'w');
     const args = ['--game', gameCopyDir, '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--agent', '--web'];
-    const child = isWin
-      ? spawn('cmd', ['/c', bin, ...args], { cwd: repoRoot, stdio: ['ignore', logFd, logFd], detached: true })
-      : spawn(bin, args, { cwd: repoRoot, stdio: ['ignore', logFd, logFd], detached: true });
+    const child = spawnServerProcess(resolved, args, { cwd: repoRoot, stdio: ['ignore', logFd, logFd] });
     child.unref();
     manifest.pid = child.pid;
   }

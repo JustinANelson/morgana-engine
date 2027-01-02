@@ -16,7 +16,7 @@ node tools/game-dev/cli.mjs index games/white-river --write
 node tools/game-dev/cli.mjs check games/white-river
 node tools/game-dev/cli.mjs check games/white-river --json
 
-# Generate LuaLS type stubs (types/morgana.lua + .luarc.json) from script-luak Kotlin sources
+# Generate LuaLS type stubs (types/morgana.lua + .luarc.json) from engine-script C++20 sources
 node tools/game-dev/cli.mjs lua-types games/white-river --write
 
 # Inspect PNG assets, validate tile/cell dimensions, compute sprites.uiHeights, and generate an HTML contact sheet

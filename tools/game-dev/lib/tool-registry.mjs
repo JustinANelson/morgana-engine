@@ -122,7 +122,7 @@ export const OFFLINE_TOOLS = [
   },
   {
     name: 'lua_types',
-    description: 'Generate LuaLS ---@meta type stubs (types/morgana.lua + .luarc.json) from script-luak sources.',
+    description: 'Generate LuaLS ---@meta type stubs (types/morgana.lua + .luarc.json) from engine-script sources.',
     inputSchema: { type: 'object', properties: { gameDir: { type: 'string' }, write: { type: 'boolean' }, force: { type: 'boolean' } }, required: ['gameDir'] },
     run: async (a) => generateLuaTypes(a.gameDir, { write: Boolean(a.write), force: Boolean(a.force) }),
   },

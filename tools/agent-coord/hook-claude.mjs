@@ -301,7 +301,7 @@ function handlePostToolUse(payload, coordDir, ctx) {
   if (isWikiPath(relPath)) wikiTouched = true;
 
   if (isSharedProtocolPath(relPath)) {
-    extraNotices.push('[protocol-guard] You edited engine-protocol/ (or shared-protocol/). Mirror wire changes in client-cpp/src/protocol/ and run ctest.');
+    extraNotices.push('[protocol-guard] You edited engine-protocol/. Mirror wire changes in client-cpp/src/protocol/ and run ctest.');
   }
   if (isEngineRepo && isEngineCommitPath(relPath) && normalizePath(ctx.worktree) !== targetCtx.worktree && !engineRulesInjected) {
     engineRulesInjected = true;
@@ -368,7 +368,7 @@ function handleStop(payload, coordDir, ctx) {
           decision: 'block',
           reason:
             `[engine-commit-guard] You modified Morgana Engine files in ${root} (${preview}). ` +
-            `Per Morgana Engine AGENTS.md Mandate #8, run verification (ctest for build/cpp and client-cpp/build, tools/repo-check/, and .\\gradlew.bat check if present), ` +
+            `Per Morgana Engine AGENTS.md Mandate #8, run verification (ctest for build/cpp and client-cpp/build, and tools/repo-check/), ` +
             `update wiki/log.md if engine behavior changed, then commit and push to origin before finishing.`,
         };
       }

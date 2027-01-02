@@ -342,7 +342,7 @@ export function formatEngineRulesNotice(engineRoot) {
     `[morgana-engine-rules] You are editing Morgana Engine (${normalizePath(engineRoot)}) from outside the engine workspace.\n` +
     `Key Morgana Engine mandates (see ${normalizePath(engineRoot)}/AGENTS.md):\n` +
     `- Always Verify, Commit, and Push (Mandate #8): run ctest (build/cpp and client-cpp/build), tools/repo-check/, and/or scripts/verify.ps1 -Scope changed, update wiki/log.md if engine behavior changed, then commit and push to origin before finishing.\n` +
-    `- Mirror wire changes between engine-protocol/ (and legacy shared-protocol/) and client-cpp/src/protocol/.\n` +
+    `- Mirror wire changes between engine-protocol/ and client-cpp/src/protocol/.\n` +
     `- Never commit private game files (Mandate #11: games/trevana-realms/, Trevana*, Trevena*, Fragment*).`
   );
 }
@@ -452,7 +452,7 @@ export function checkConflict({ selfSession, targetWorktree, targetRelPath, sess
         .join(', ');
       const protoWarn =
         `[agent-coord][PROTOCOL BOUNDARY] '${targetRelPath}' is a shared wire-protocol boundary while ${peerDesc} is active in another worktree. ` +
-        `Mirror changes between shared-protocol/ and client-cpp/src/protocol/, run ctest, and leave a handoff note (cli.mjs note) before merging.`;
+        `Mirror changes between engine-protocol/ and client-cpp/src/protocol/, run ctest, and leave a handoff note (cli.mjs note) before merging.`;
       warning = warning ? `${warning}\n${protoWarn}` : protoWarn;
     }
   }
