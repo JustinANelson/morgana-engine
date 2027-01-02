@@ -85,3 +85,4 @@ void runCombatValidationTests(morgana::test::TestContext& ctx);
 void runScriptReplayTests(morgana::test::TestContext& ctx);
 void runSimFoundationsTests(morgana::test::TestContext& ctx);
 void runSimKernelTests(morgana::test::TestContext& ctx);
+void runSimCombatAiTests(morgana::test::TestContext& ctx);

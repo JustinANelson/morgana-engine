@@ -60,6 +60,15 @@ add_library(morgana_domain STATIC
     src/sim/OptionalModules.cpp
     src/sim/SimRules.cpp
     src/combat/CombatModule.cpp
+    src/combat/ActionCombatModule.cpp
+    src/combat/ActionCombatResolution.cpp
+    src/sim/BulletPatterns.cpp
+    src/sim/CombatPvpAndDeath.cpp
+    src/sim/CombatRewardsSystem.cpp
+    src/sim/CombatSystem.cpp
+    src/sim/SpellCombatSystem.cpp
+    src/sim/NpcAiActions.cpp
+    src/sim/NpcAiSystem.cpp
     src/sim/WorldSimulation.cpp
     src/sim/WorldSimulationLifecycle.cpp
     src/sim/WorldSimulationWorldState.cpp

@@ -1,4 +1,5 @@
 #include "morgana/domain/sim/WorldSimulation.hpp"
+#include "morgana/domain/sim/CombatOps.hpp"
 
 #include "morgana/domain/game/GameProgressionRules.hpp"
 #include "morgana/domain/game/GameTimeAndFarming.hpp"
@@ -21,7 +22,9 @@ WorldSimulation::WorldSimulation(
       game(std::move(gameIn)),
       scripts(scriptsIn ? std::move(scriptsIn) : std::make_unique<script::NoOpScriptRuntime>()),
       combat(combatIn ? std::move(combatIn) : combat::makeDefaultCombatModule(game.definition().combat.module)),
-      worldEpochTicks(epochTicks) {}
+      worldEpochTicks(epochTicks) {
+    wireCombatDelegates(*this);
+}
 
 WorldSimulation::WorldSimulation(game::CompiledGame gameIn)
     : WorldSimulation(std::make_unique<SeededRandomSource>(kDefaultSeed), std::move(gameIn), nullptr, nullptr, 0) {}

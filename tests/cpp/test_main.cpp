@@ -38,6 +38,8 @@ int main() {
     runSimFoundationsTests(ctx);
     std::cout << "Running WorldSimulation core kernel tests...\n";
     runSimKernelTests(ctx);
+    std::cout << "Running combat, spells, NPC AI & ActionCombat tests...\n";
+    runSimCombatAiTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

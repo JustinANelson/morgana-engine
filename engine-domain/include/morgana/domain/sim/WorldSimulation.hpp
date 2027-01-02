@@ -79,6 +79,12 @@ struct KernelSystemDelegates {
     std::function<bool(WorldSimulation&)> hasActivePhysics;
     std::function<bool(WorldSimulation&)> isSideViewPhysics;
     std::function<std::unique_ptr<script::ScriptWorldView>(WorldSimulation&)> makeScriptWorldView;
+    std::function<void(WorldSimulation&, std::string_view, event::QuestObjectiveType, int, int, std::vector<WorldSimulationEvent>&)> advanceQuestProgress;
+    std::function<void(WorldSimulation&, const entity::CharacterState&, spatial::TileCoord, int, std::vector<WorldSimulationEvent>&, int)> harvestResourceAt;
+    std::function<void(WorldSimulation&, std::string_view, int, std::vector<WorldSimulationEvent>&, const entity::MapNpcInstance*)> onActionCombatHitLanded;
+    std::function<bool(WorldSimulation&, const entity::CharacterState&, const entity::WorldObject&, int, std::vector<WorldSimulationEvent>&)> worldObjectStrike;
+    std::function<int(WorldSimulation&, const entity::CharacterState&)> worldObjectPlainHitDamage;
+    std::function<void(WorldSimulation&, std::string_view, const entity::CharacterState&, std::vector<WorldSimulationEvent>&)> onBountyPlayerKilled;
 };
 
 class WorldSimulation {
