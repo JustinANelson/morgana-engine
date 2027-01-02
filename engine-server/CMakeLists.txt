@@ -1,4 +1,32 @@
+set(MORGANA_ADMIN_ASSETS_DIR "${CMAKE_SOURCE_DIR}/server-app/src/main/resources/admin")
+set(MORGANA_EMBEDDED_ADMIN_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedAdminAssets.cpp")
+set(MORGANA_ADMIN_ASSET_FILES
+    "${MORGANA_ADMIN_ASSETS_DIR}/admin.css"
+    "${MORGANA_ADMIN_ASSETS_DIR}/app-studio-schema.js"
+    "${MORGANA_ADMIN_ASSETS_DIR}/app-studio-visuals.js"
+    "${MORGANA_ADMIN_ASSETS_DIR}/app-studio.js"
+    "${MORGANA_ADMIN_ASSETS_DIR}/app-workbench-tools.js"
+    "${MORGANA_ADMIN_ASSETS_DIR}/app-world-atlas.js"
+    "${MORGANA_ADMIN_ASSETS_DIR}/app-world.js"
+    "${MORGANA_ADMIN_ASSETS_DIR}/app.js"
+    "${MORGANA_ADMIN_ASSETS_DIR}/index.html"
+)
+
+add_custom_command(
+    OUTPUT "${MORGANA_EMBEDDED_ADMIN_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+        "-DSOURCE_DIR=${MORGANA_ADMIN_ASSETS_DIR}"
+        "-DOUTPUT_FILE=${MORGANA_EMBEDDED_ADMIN_CPP}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedAdminAssets.cmake"
+    DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedAdminAssets.cmake"
+        ${MORGANA_ADMIN_ASSET_FILES}
+    COMMENT "Embedding Admin Workbench static assets into morgana_server"
+    VERBATIM
+)
+
 add_library(morgana_server STATIC
+    "${MORGANA_EMBEDDED_ADMIN_CPP}"
     src/AreaOfInterest.cpp
     src/SeamViews.cpp
     src/MoveInputQueue.cpp

@@ -3,6 +3,7 @@
 #include "morgana/persistence/ReplayLogCodec.hpp"
 #include "morgana/protocol/ServerIdentity.hpp"
 #include "morgana/server/AdminToken.hpp"
+#include "morgana/server/EmbeddedAdminAssets.hpp"
 #include "morgana/server/GameAssets.hpp"
 #include "morgana/server/LuaPluginLoader.hpp"
 #include "morgana/server/WebClientHttpHandler.hpp"
@@ -117,7 +118,7 @@ admin::AdminApi::ResourceFn MorganaServerRuntime::defaultAdminResourceLoader(
                 return readFileBytes(candidate);
             }
         }
-        return std::nullopt;
+        return admin::embeddedAdminAsset(name);
     };
 }
 

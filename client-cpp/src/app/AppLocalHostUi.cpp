@@ -122,11 +122,21 @@ void AppContext::hostAndPlayEntry(const host::LocalWorldEntry& entry) {
     if (!entry.dataDir.empty()) {
         std::filesystem::create_directories(entry.dataDir, ec);
     }
+    std::filesystem::path clientExeDir;
+    if (const char* base = SDL_GetBasePath()) {
+        clientExeDir = std::filesystem::path(base);
+    }
     const auto plan = host::resolveServerLaunchPlan(
         localHostUi.workspaceRoot,
         entry,
         localHostUi.tcpPort,
-        localHostUi.wsPort
+        localHostUi.wsPort,
+#ifdef _WIN32
+        true,
+#else
+        false,
+#endif
+        clientExeDir
     );
     if (!plan.valid) {
         localHostUi.pendingAutoConnect = false;

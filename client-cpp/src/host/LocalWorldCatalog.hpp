@@ -35,6 +35,7 @@ struct ServerLaunchPlan {
     int tcpPort = 7001;
     int wsPort = 7002;
     bool isGradleFallback = false;
+    bool isNativeServer = false;
 };
 
 struct CreateWorldResult {
@@ -65,7 +66,8 @@ std::vector<LocalWorldEntry> scanLocalWorlds(const std::filesystem::path& worksp
 
 /**
  * Builds the process launch plan for hosting [entry] locally with `--exit-on-stdin-eof`.
- * Prefers packaged/installed server launchers before falling back to `./gradlew :server-app:run`.
+ * Prefers the native C++20 `morgana_server_app` binary, then packaged/installed JVM launchers,
+ * before falling back to `./gradlew :server-app:run`.
  */
 ServerLaunchPlan resolveServerLaunchPlan(
     const std::filesystem::path& workspaceRoot,
@@ -73,10 +75,11 @@ ServerLaunchPlan resolveServerLaunchPlan(
     int tcpPort = 7001,
     int wsPort = 7002,
 #ifdef _WIN32
-    bool windows = true
+    bool windows = true,
 #else
-    bool windows = false
+    bool windows = false,
 #endif
+    const std::filesystem::path& clientExeDir = {}
 );
 
 /**

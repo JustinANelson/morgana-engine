@@ -12,6 +12,7 @@
 #include "morgana/server/AdminToken.hpp"
 #include "morgana/server/AssetHttpHandler.hpp"
 #include "morgana/server/ContentTool.hpp"
+#include "morgana/server/EmbeddedAdminAssets.hpp"
 #include "morgana/server/HttpCodec.hpp"
 #include "morgana/server/MorganaServerRuntime.hpp"
 #include "morgana/server/MorganaTcpServer.hpp"
@@ -253,7 +254,21 @@ void runNetworkRuntimeTests(morgana::test::TestContext& ctx) {
         MORGANA_CHECK_EQ(guiInfo.tcpPort, runtime->port());
         MORGANA_CHECK_EQ(guiInfo.tlsMode, std::string("optional"));
 
-        // 1. Admin HTTP endpoint
+        // 1. Admin HTTP endpoint + embedded Admin Workbench static assets
+        const auto embeddedNames = admin::embeddedAdminAssetNames();
+        MORGANA_CHECK_EQ(static_cast<int>(embeddedNames.size()), 9);
+        for (const auto& [route, entry] : admin::AdminApi::panelFiles()) {
+            const auto assetBytes = admin::embeddedAdminAsset(entry.first);
+            MORGANA_CHECK(assetBytes.has_value() && !assetBytes->empty());
+        }
+        const std::string panelIndex = httpExchange(*runtime->adminPort(), "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        MORGANA_CHECK(panelIndex.find("200 OK") != std::string::npos);
+        MORGANA_CHECK(panelIndex.find("Content-Security-Policy:") != std::string::npos);
+        const std::string panelJs = httpExchange(*runtime->adminPort(), "GET /app.js HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        MORGANA_CHECK(panelJs.find("200 OK") != std::string::npos);
+        const std::string panelCss = httpExchange(*runtime->adminPort(), "GET /admin.css HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        MORGANA_CHECK(panelCss.find("200 OK") != std::string::npos);
+
         const std::string token = admin::AdminToken::loadOrCreate(dataDir);
         const std::string unauth = httpExchange(*runtime->adminPort(), "GET /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
         MORGANA_CHECK(unauth.find("401 ") != std::string::npos);

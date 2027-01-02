@@ -120,16 +120,53 @@ function killTree(child) {
   } catch { /* ignore */ }
 }
 
+function resolveServerBin() {
+  const mode = (argValue('--server') || 'auto').toLowerCase();
+  const explicit = process.env.MORGANA_SERVER_BIN;
+  if (explicit) {
+    const resolved = path.resolve(root, explicit);
+    if (!fs.existsSync(resolved)) {
+      throw new Error(`MORGANA_SERVER_BIN not found at ${resolved}`);
+    }
+    return resolved;
+  }
+  const nativeExe = isWindows ? 'morgana_server_app.exe' : 'morgana_server_app';
+  const nativeCandidates = [
+    path.join(root, 'build', 'cpp', 'engine-server', nativeExe),
+    path.join(root, 'build', 'cpp', 'engine-server', 'Release', nativeExe),
+  ];
+  const jvmBin = path.join(root, 'server-app', 'build', 'install', 'server-app', 'bin', isWindows ? 'server-app.bat' : 'server-app');
+
+  if (mode === 'native') {
+    const found = nativeCandidates.find((c) => fs.existsSync(c));
+    if (!found) {
+      throw new Error(`Native morgana_server_app not found (checked: ${nativeCandidates.join(', ')}). Build with: cmake --build build/cpp --parallel`);
+    }
+    return found;
+  }
+  if (mode === 'jvm') {
+    if (!fs.existsSync(jvmBin)) {
+      throw new Error(`server-app not installed at ${jvmBin}. Run: .\\gradlew.bat :server-app:installDist`);
+    }
+    return jvmBin;
+  }
+  const nativeFound = nativeCandidates.find((c) => fs.existsSync(c));
+  if (nativeFound) return nativeFound;
+  if (fs.existsSync(jvmBin)) return jvmBin;
+  throw new Error(
+    `No server binary found (checked: ${[...nativeCandidates, jvmBin].join(', ')}). ` +
+    `Build native with: cmake --build build/cpp --parallel or JVM with: .\\gradlew.bat :server-app:installDist`
+  );
+}
+
 async function main() {
   const webDir = resolveWebDir();
   const gameArg = argValue('--game') || 'games/blank';
   const chrome = findChrome();
   if (!chrome) throw new Error('No Chrome/Edge binary found; set CHROME_PATH.');
 
-  const serverBin = path.join(root, 'server-app', 'build', 'install', 'server-app', 'bin', isWindows ? 'server-app.bat' : 'server-app');
-  if (!fs.existsSync(serverBin)) {
-    throw new Error(`server-app not installed at ${serverBin}. Run: .\\gradlew.bat :server-app:installDist`);
-  }
+  const serverBin = resolveServerBin();
+  console.log('[wasm-smoke] Server:', serverBin);
 
   fs.mkdirSync(outDir, { recursive: true });
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'morgana-wasm-smoke-'));
@@ -146,15 +183,25 @@ async function main() {
   let browser = null;
 
   try {
+    const serverArgs = ['--game', path.resolve(root, gameArg), '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--dev-login'];
+    const isBatch = isWindows && /\.(bat|cmd)$/i.test(serverBin);
     serverProc = spawn(
-      isWindows ? 'cmd.exe' : serverBin,
-      isWindows
-        ? ['/c', serverBin, '--game', path.resolve(root, gameArg), '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--dev-login']
-        : ['--game', path.resolve(root, gameArg), '--data', dataDir, '--port', String(tcpPort), '--ws-port', String(wsPort), '--admin-port', String(adminPort), '--dev-login'],
-      { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: !isWindows }
+      isBatch ? 'cmd.exe' : serverBin,
+      isBatch ? ['/c', serverBin, ...serverArgs] : serverArgs,
+      { cwd: tempRoot, stdio: ['ignore', 'pipe', 'pipe'], detached: !isWindows }
     );
     await waitForPort(adminPort, 60_000, 'server-app admin');
     await waitForPort(wsPort, 30_000, 'server-app ws');
+
+    const adminHtmlResp = await fetch(`http://127.0.0.1:${adminPort}/`);
+    if (adminHtmlResp.status !== 200) {
+      throw new Error(`Admin Workbench GET / returned HTTP ${adminHtmlResp.status}`);
+    }
+    const adminHtml = await adminHtmlResp.text();
+    if (!/<html/i.test(adminHtml)) {
+      throw new Error('Admin Workbench GET / did not return HTML content');
+    }
+    console.log('[wasm-smoke] Admin Workbench GET / OK (200 HTML,', adminHtml.length, 'bytes)');
 
     const token = fs.readFileSync(path.join(dataDir, 'admin-token.txt'), 'utf8').trim();
     const { makeApi, runTool } = await import('../tools/morgana-ctl/tools.mjs');
@@ -194,18 +241,31 @@ async function main() {
         if (m.type() === 'error') errors.push(`[${vpName}] console.error: ${m.text()}`);
       });
 
-      await page.goto(ticketRes.loginUrl, { waitUntil: 'domcontentloaded' });
+      const loginUrl = /[?&]tls=/.test(ticketRes.loginUrl) ? ticketRes.loginUrl : `${ticketRes.loginUrl}&tls=0`;
+      await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('canvas', { timeout: 30_000 });
-      await page.waitForTimeout(4000);
 
+      const onlineDeadline = Date.now() + 20_000;
+      let playerDetail = null;
+      while (Date.now() < onlineDeadline) {
+        try {
+          playerDetail = await runTool('inspect_player', { name: 'WasmSmoke' }, api);
+          break;
+        } catch {
+          await page.waitForTimeout(500);
+        }
+      }
+      if (!playerDetail) {
+        throw new Error(`[${vpName}] WasmSmoke did not appear online within 20s`);
+      }
+      console.log(`[wasm-smoke] Player online (${vpName}):`, playerDetail.name, 'mapId=', playerDetail.mapId, 'pos=', playerDetail.x, playerDetail.y);
+
+      await page.waitForTimeout(1000);
       const shotPath = path.join(outDir, `wasm-${vpName}.png`);
       await page.screenshot({ path: shotPath });
       console.log(`[wasm-smoke] Screenshot saved (${vpName}):`, shotPath);
       await ctx.close();
     }
-
-    const playerDetail = await runTool('inspect_player', { name: 'WasmSmoke' }, api);
-    console.log('[wasm-smoke] Player online:', playerDetail.name, 'mapId=', playerDetail.mapId, 'pos=', playerDetail.x, playerDetail.y);
 
     if (errors.length > 0) {
       throw new Error(`Browser errors detected:\n${errors.join('\n')}`);

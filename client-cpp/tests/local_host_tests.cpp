@@ -68,10 +68,10 @@ void testLocalWorldCatalog() {
     assert(entries[2].dataDir == root / "worlds" / "local-sample");
     assert(entries[2].gameDir == root / "games" / "sample");
 
-    // 4. resolveServerLaunchPlan prefers packaged launcher over gradlew fallback
+    // 4. resolveServerLaunchPlan prefers native morgana_server_app, then packaged launcher, over gradlew fallback
     writeFile(root / "gradlew.bat", "@echo off\n");
     const auto gradlePlan = resolveServerLaunchPlan(root, entries[2], 7011, 7012, /*windows=*/true);
-    assert(gradlePlan.valid && gradlePlan.isGradleFallback);
+    assert(gradlePlan.valid && gradlePlan.isGradleFallback && !gradlePlan.isNativeServer);
     assert(gradlePlan.tcpPort == 7011 && gradlePlan.wsPort == 7012);
     assert(gradlePlan.args.size() == 3);
     assert(gradlePlan.args[2].find("--exit-on-stdin-eof") != std::string::npos);
@@ -79,7 +79,7 @@ void testLocalWorldCatalog() {
 
     writeFile(root / "server" / "bin" / "server-app.bat", "@echo off\n");
     const auto binPlan = resolveServerLaunchPlan(root, entries[1], 7001, 7002, /*windows=*/true);
-    assert(binPlan.valid && !binPlan.isGradleFallback);
+    assert(binPlan.valid && !binPlan.isGradleFallback && !binPlan.isNativeServer);
     assert(binPlan.executable.find("server-app.bat") != std::string::npos);
     bool hasEofFlag = false;
     bool hasGameFlag = false;
@@ -89,6 +89,46 @@ void testLocalWorldCatalog() {
     }
     assert(hasEofFlag);
     assert(!hasGameFlag); // self-contained saved world needs no --game flag
+
+    // Native C++20 server binary takes precedence over packaged JVM launcher and gradlew
+    writeFile(root / "build" / "cpp" / "engine-server" / "morgana_server_app.exe", "mz");
+    const auto nativeTplPlan = resolveServerLaunchPlan(root, entries[2], 7021, 7022, /*windows=*/true);
+    assert(nativeTplPlan.valid && !nativeTplPlan.isGradleFallback && nativeTplPlan.isNativeServer);
+    assert(nativeTplPlan.executable.find("morgana_server_app.exe") != std::string::npos);
+    bool natPort = false, natWs = false, natData = false, natGame = false, natEof = false;
+    for (const auto& a : nativeTplPlan.args) {
+        if (a == "--port") natPort = true;
+        if (a == "--ws-port") natWs = true;
+        if (a == "--data") natData = true;
+        if (a == "--game") natGame = true;
+        if (a == "--exit-on-stdin-eof") natEof = true;
+    }
+    assert(natPort && natWs && natData && natGame && natEof);
+
+    // Sibling native binary in clientExeDir takes precedence over build/cpp/engine-server/
+    const fs::path siblingDir = root / "dist" / "client";
+    writeFile(siblingDir / "morgana_server_app.exe", "mz");
+    const auto siblingPlan = resolveServerLaunchPlan(root, entries[1], 7031, 7032, /*windows=*/true, siblingDir);
+    assert(siblingPlan.valid && siblingPlan.isNativeServer && !siblingPlan.isGradleFallback);
+    assert(fs::weakly_canonical(fs::path(siblingPlan.executable)) ==
+           fs::weakly_canonical(siblingDir / "morgana_server_app.exe"));
+
+    // POSIX naming resolves morgana_server_app without .exe
+    const fs::path posixSibling = root / "dist" / "posix";
+    writeFile(posixSibling / "morgana_server_app", "#!/bin/sh\n");
+    const auto posixPlan = resolveServerLaunchPlan(root, entries[1], 7041, 7042, /*windows=*/false, posixSibling);
+    assert(posixPlan.valid && posixPlan.isNativeServer && !posixPlan.isGradleFallback);
+    assert(posixPlan.executable.find("morgana_server_app") != std::string::npos);
+    assert(posixPlan.executable.find(".exe") == std::string::npos);
+
+    // detectWorkspaceRoot detects a standalone bundle dir containing morgana_server_app.exe
+    const fs::path standaloneBundle = makeTempDir("standalone");
+    writeFile(standaloneBundle / "morgana_server_app.exe", "mz");
+    const fs::path bundleSub = standaloneBundle / "sub";
+    fs::create_directories(bundleSub);
+    assert(fs::weakly_canonical(detectWorkspaceRoot(bundleSub)) == fs::weakly_canonical(standaloneBundle));
+    std::error_code cleanupEc;
+    fs::remove_all(standaloneBundle, cleanupEc);
 
     // 5. createLocalWorldFromTemplate copies files, creates unique slugs, skips dotfiles
     writeFile(root / "games" / "sample" / "data" / ".hidden.tmp", "skip");

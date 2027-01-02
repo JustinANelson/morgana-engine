@@ -195,7 +195,7 @@ class CppPhase4bDifferentialTest {
             "--ws-port", wsPort.toString(),
             "--admin-port", adminPort.toString(),
             "--exit-on-stdin-eof"
-        ).redirectErrorStream(true).start()
+        ).directory(tmp.toFile()).redirectErrorStream(true).start()
 
         try {
             val http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
@@ -210,6 +210,21 @@ class CppPhase4bDifferentialTest {
                 }
             }
             assertTrue(adminReady, "native server admin port came up returning 401")
+
+            // Verify embedded Admin Workbench assets are served byte-for-byte with no admin/ dir in CWD
+            for ((route, resourceName) in listOf("/" to "index.html", "/app.js" to "app.js", "/admin.css" to "admin.css")) {
+                val assetResp = http.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:$adminPort$route")).GET().build(),
+                    HttpResponse.BodyHandlers.ofByteArray()
+                )
+                assertEquals(200, assetResp.statusCode(), "GET $route")
+                if (route == "/") {
+                    assertTrue(assetResp.headers().firstValue("Content-Security-Policy").isPresent, "CSP header on /")
+                }
+                val expectedBytes = com.morgana.server.admin.AdminApi.classpathResource(resourceName)
+                assertNotNull(expectedBytes, "classpath resource $resourceName")
+                assertTrue(expectedBytes!!.contentEquals(assetResp.body()), "embedded bytes match classpath for $resourceName")
+            }
 
             val token = Files.readString(dataDir.resolve(AdminToken.FILE_NAME)).trim()
             val statusResp = http.send(

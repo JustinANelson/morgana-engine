@@ -2943,9 +2943,10 @@
       const host = serverInput.value.trim();
       const user = userInput.value.trim();
       const pass = passInput.value || 'password';
+      const ticket = (params.get('ticket') || '').trim();
       if (!host) { if (connAdv) connAdv.open = true; serverInput.focus(); return; }
-      if (!user) { userInput.focus(); return; }
-      localStorage.setItem(userKey(), user);
+      if (!user && !ticket) { userInput.focus(); return; }
+      if (user) localStorage.setItem(userKey(), user);
       if (serverPick.value === OTHER) {
         localStorage.setItem('morgana_other_host', host);
         localStorage.setItem('morgana_other_tls', tlsInput.checked ? '1' : '0');
@@ -2956,7 +2957,12 @@
         canvas.focus();
         return;
       }
-      const args = ['--game', '/game', '--connect', host, '--user', user, '--pass', pass];
+      const args = ['--game', '/game', '--connect', host];
+      if (ticket) {
+        args.push('--ticket', ticket);
+      } else {
+        args.push('--user', user, '--pass', pass);
+      }
       if (params.get('char')) args.push('--char', params.get('char'));
       if (tlsInput.checked) args.push('--tls');
       launch(args);

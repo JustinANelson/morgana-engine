@@ -129,7 +129,9 @@ bool isWorkspaceMarkerDir(const fs::path& dir) {
            fs::is_directory(dir / "worlds", ec) ||
            fs::is_regular_file(dir / "gradlew.bat", ec) ||
            fs::is_regular_file(dir / "gradlew", ec) ||
-           fs::is_directory(dir / "server" / "bin", ec);
+           fs::is_directory(dir / "server" / "bin", ec) ||
+           fs::is_regular_file(dir / "morgana_server_app.exe", ec) ||
+           fs::is_regular_file(dir / "morgana_server_app", ec);
 }
 
 std::string pathArgString(const fs::path& p) {
@@ -277,7 +279,8 @@ ServerLaunchPlan resolveServerLaunchPlan(
     const LocalWorldEntry& entry,
     int tcpPort,
     int wsPort,
-    bool windows
+    bool windows,
+    const fs::path& clientExeDir
 ) {
     ServerLaunchPlan plan;
     plan.workingDir = workspaceRoot;
@@ -296,6 +299,30 @@ ServerLaunchPlan resolveServerLaunchPlan(
     }
     serverArgs.push_back("--exit-on-stdin-eof");
 
+    const std::string nativeExe = windows ? "morgana_server_app.exe" : "morgana_server_app";
+    std::vector<fs::path> nativeCandidates;
+    if (!clientExeDir.empty()) {
+        nativeCandidates.push_back(clientExeDir / nativeExe);
+    }
+    nativeCandidates.push_back(workspaceRoot / "bin" / nativeExe);
+    nativeCandidates.push_back(workspaceRoot / "server" / nativeExe);
+    nativeCandidates.push_back(workspaceRoot / "server" / "bin" / nativeExe);
+    nativeCandidates.push_back(workspaceRoot / "build" / "cpp" / "engine-server" / nativeExe);
+    nativeCandidates.push_back(workspaceRoot / "build" / "cpp" / "engine-server" / "Release" / nativeExe);
+    nativeCandidates.push_back(workspaceRoot / "build" / "cpp" / "engine-server" / "RelWithDebInfo" / nativeExe);
+
+    std::error_code ec;
+    for (const auto& candidate : nativeCandidates) {
+        if (fs::is_regular_file(candidate, ec)) {
+            plan.valid = true;
+            plan.executable = pathArgString(candidate);
+            plan.args = std::move(serverArgs);
+            plan.isGradleFallback = false;
+            plan.isNativeServer = true;
+            return plan;
+        }
+    }
+
     const std::string ext = windows ? ".bat" : "";
     const std::vector<fs::path> packagedCandidates = {
         workspaceRoot / "server" / "bin" / ("server-app" + ext),
@@ -303,13 +330,13 @@ ServerLaunchPlan resolveServerLaunchPlan(
         workspaceRoot / "bin" / ("morgana-server" + ext)
     };
 
-    std::error_code ec;
     for (const auto& candidate : packagedCandidates) {
         if (fs::is_regular_file(candidate, ec)) {
             plan.valid = true;
             plan.executable = pathArgString(candidate);
             plan.args = std::move(serverArgs);
             plan.isGradleFallback = false;
+            plan.isNativeServer = false;
             return plan;
         }
     }
@@ -329,12 +356,13 @@ ServerLaunchPlan resolveServerLaunchPlan(
             "--args=" + joined.str()
         };
         plan.isGradleFallback = true;
+        plan.isNativeServer = false;
         return plan;
     }
 
     plan.valid = false;
     plan.error = "No server launcher found in " + workspaceRoot.string() +
-                 " (expected server/bin/server-app, server-app/build/install/server-app/bin/server-app, or gradlew).";
+                 " (expected morgana_server_app, server/bin/server-app, server-app/build/install/server-app/bin/server-app, or gradlew).";
     return plan;
 }
 
