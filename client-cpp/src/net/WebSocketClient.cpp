@@ -101,7 +101,7 @@ bool WebSocketClient::connect(const std::string& host, int port, bool useTls, co
     return true;
 }
 
-void WebSocketClient::disconnect() {
+void WebSocketClient::disconnectPlatform() {
     stopping_.store(true);
     connected_.store(false);
 
@@ -123,7 +123,7 @@ void WebSocketClient::disconnect() {
     }
 }
 
-bool WebSocketClient::sendText(const std::string& text) {
+bool WebSocketClient::sendTextPlatform(const std::string& text) {
     if (!connected_.load() || !websocket_) return false;
     std::lock_guard<std::mutex> lock(sendMutex_);
     const DWORD err = WinHttpWebSocketSend(
@@ -268,7 +268,7 @@ bool WebSocketClient::connect(const std::string& host, int port, bool useTls, co
     return true;
 }
 
-void WebSocketClient::disconnect() {
+void WebSocketClient::disconnectPlatform() {
     stopping_.store(true);
     opening_.store(false);
     connected_.store(false);
@@ -283,7 +283,7 @@ void WebSocketClient::disconnect() {
     }
 }
 
-bool WebSocketClient::sendText(const std::string& text) {
+bool WebSocketClient::sendTextPlatform(const std::string& text) {
     if (emSocket_ <= 0) return false;
     std::lock_guard<std::mutex> lock(sendMutex_);
     if (connected_.load()) {
@@ -428,7 +428,7 @@ bool WebSocketClient::connect(const std::string& host, int port, bool useTls, co
     return true;
 }
 
-void WebSocketClient::disconnect() {
+void WebSocketClient::disconnectPlatform() {
     stopping_.store(true);
     opening_.store(false);
     connected_.store(false);
@@ -448,7 +448,7 @@ void WebSocketClient::disconnect() {
     }
 }
 
-bool WebSocketClient::sendText(const std::string& text) {
+bool WebSocketClient::sendTextPlatform(const std::string& text) {
     std::lock_guard<std::mutex> lock(sendMutex_);
     if (connected_.load()) {
         JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
@@ -512,7 +512,7 @@ bool WebSocketClient::connect(const std::string& host, int port, bool useTls, co
     return true;
 }
 
-void WebSocketClient::disconnect() {
+void WebSocketClient::disconnectPlatform() {
     stopping_.store(true);
     opening_.store(false);
     connected_.store(false);
@@ -526,7 +526,7 @@ void WebSocketClient::disconnect() {
     }
 }
 
-bool WebSocketClient::sendText(const std::string& text) {
+bool WebSocketClient::sendTextPlatform(const std::string& text) {
     if (!nativeHandle_) return false;
     std::lock_guard<std::mutex> lock(sendMutex_);
     if (connected_.load()) {
@@ -581,7 +581,7 @@ bool WebSocketClient::connect(const std::string& host, int port, bool useTls, co
     return connected_.load();
 }
 
-void WebSocketClient::disconnect() {
+void WebSocketClient::disconnectPlatform() {
     stopping_.store(true);
     connected_.store(false);
     if (websocket_) {
@@ -592,7 +592,7 @@ void WebSocketClient::disconnect() {
     }
 }
 
-bool WebSocketClient::sendText(const std::string& text) {
+bool WebSocketClient::sendTextPlatform(const std::string& text) {
     if (!connected_.load() || !websocket_) return false;
     std::lock_guard<std::mutex> lock(sendMutex_);
     auto* ws = static_cast<ix::WebSocket*>(websocket_);
@@ -607,13 +607,53 @@ bool WebSocketClient::connect(const std::string&, int, bool, const std::string&)
     lastError_ = "WebSocketClient not implemented on this platform yet";
     return false;
 }
-void WebSocketClient::disconnect() { connected_.store(false); }
-bool WebSocketClient::sendText(const std::string&) { return false; }
+void WebSocketClient::disconnectPlatform() { connected_.store(false); }
+bool WebSocketClient::sendTextPlatform(const std::string&) { return false; }
 void WebSocketClient::readerLoop() {}
 
 #endif
 
+void WebSocketClient::attachLoopback(LoopbackSendFn onSend, LoopbackPollFn onPoll) {
+    disconnect();
+    lastError_.clear();
+    {
+        std::scoped_lock lock(sendMutex_, queueMutex_);
+        inbox_.clear();
+        loopbackSend_ = std::move(onSend);
+        loopbackPoll_ = std::move(onPoll);
+        loopback_.store(true);
+        connected_.store(true);
+    }
+}
+
+void WebSocketClient::disconnect() {
+    loopback_.store(false);
+    {
+        std::scoped_lock lock(sendMutex_, queueMutex_);
+        loopbackSend_ = nullptr;
+        loopbackPoll_ = nullptr;
+    }
+    disconnectPlatform();
+}
+
+bool WebSocketClient::sendText(const std::string& text) {
+    if (loopback_.load()) {
+        std::lock_guard<std::mutex> lock(sendMutex_);
+        return loopbackSend_ ? loopbackSend_(text) : false;
+    }
+    return sendTextPlatform(text);
+}
+
 void WebSocketClient::pollMessages(std::vector<std::string>& out) {
+    if (loopback_.load()) {
+        LoopbackPollFn pollFn;
+        {
+            std::lock_guard<std::mutex> lock(queueMutex_);
+            pollFn = loopbackPoll_;
+        }
+        if (pollFn) pollFn(out);
+        return;
+    }
     std::lock_guard<std::mutex> lock(queueMutex_);
     while (!inbox_.empty()) {
         out.push_back(std::move(inbox_.front()));

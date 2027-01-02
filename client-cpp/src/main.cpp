@@ -17,6 +17,8 @@ void AppContext::shutdown() {
     audioEngine.reset();
     if (textInputActive && window) SDL_StopTextInput(window);
     ws.disconnect();
+    offlineHost.reset();
+    offlineSessionActive = false;
     if (gamepad) {
         SDL_CloseGamepad(gamepad);
         gamepad = nullptr;
@@ -43,6 +45,7 @@ int main(int argc, char* argv[]) {
     int mapId = 0;
     bool smoke = false;
     bool explicitGameDir = false;
+    bool startOfflinePlay = false;
 #ifdef __EMSCRIPTEN__
     std::string cacheDir = "/cache";
 #else
@@ -89,6 +92,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--ticket" && i + 1 < argc) ticket = argv[++i];
         else if (arg == "--char" && i + 1 < argc) preferredChar = argv[++i];
         else if (arg == "--smoke") smoke = true;
+        else if (arg == "--offline") startOfflinePlay = true;
         else if (arg == "--cache" && i + 1 < argc) cacheDir = argv[++i];
         else if (arg == "--exit-after-frames" && i + 1 < argc) exitAfterFrames = std::atoi(argv[++i]);
         else if (arg == "--screenshot" && i + 1 < argc) screenshotPath = argv[++i];
@@ -180,7 +184,7 @@ int main(int argc, char* argv[]) {
     ctx->touchControlsVisible = true;
     ctx->touchSeen = true;
 #endif
-    if (!connectSpec.empty()) {
+    if (!connectSpec.empty() || startOfflinePlay) {
         ctx->clearGameContent();
     } else if (explicitGameDir) {
         ctx->loadLocalContent(mapId);
@@ -338,6 +342,9 @@ int main(int argc, char* argv[]) {
     ctx->audioEngine->playAmbient(ctx->resolveAmbientTrack());
     ctx->mapRenderer = std::make_unique<render::MapRenderer>(*ctx->assets);
     ctx->editorUi.init(ctx->window, ctx->renderer);
+    if (startOfflinePlay && connectSpec.empty()) {
+        ctx->startOffline();
+    }
 
     ctx->lastMs = SDL_GetTicks();
     gApp = ctx.get();

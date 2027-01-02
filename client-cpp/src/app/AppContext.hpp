@@ -2,6 +2,7 @@
 
 #include "app/AppHelpers.hpp"
 #include "editor/TilesetRules.hpp"
+#include "offline/OfflineWorldHost.hpp"
 #include "core/TwinStickState.hpp"
 #include "app/TwinStickHudState.hpp"
 
@@ -40,6 +41,9 @@ struct AppContext : morgana::app::TwinStickHudState {
     int currencyItemId = 0;
     std::string currencyName = tr("Currency");
     net::WebSocketClient ws;
+    std::unique_ptr<offline::OfflineWorldHost> offlineHost;
+    bool offlineSessionActive = false;
+    float offlineTickAccumSec = 0.0f;
     state::WorldState worldState;
     bool online = false;
     std::string connectHost;

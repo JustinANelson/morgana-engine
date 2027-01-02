@@ -27,6 +27,19 @@ void AppContext::tickNetwork(TickFrame& tf) {
                 watchdog.onPingSent(nowMs);
             }
 
+            if (offlineSessionActive && offlineHost && offlineHost->isLoaded()) {
+                const int hz = std::max(1, game.tickRateHz);
+                const float stepSec = 1.0f / static_cast<float>(hz);
+                const int stepMs = std::max(1, 1000 / hz);
+                offlineTickAccumSec = std::min(offlineTickAccumSec + dt, stepSec * 4.0f);
+                int steps = 0;
+                while (offlineTickAccumSec >= stepSec && steps < 4) {
+                    offlineTickAccumSec -= stepSec;
+                    offlineHost->step(stepMs);
+                    ++steps;
+                }
+            }
+
             inbox.clear();
             ws.pollMessages(inbox);
             for (const auto& raw : inbox) {

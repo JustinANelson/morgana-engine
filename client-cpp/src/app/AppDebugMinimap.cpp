@@ -94,6 +94,8 @@ void AppContext::writeStateDump() const {
         {"windowHeight", sh},
         {"online", online},
         {"connected", ws.isConnected()},
+        {"offlineHost", offlineSessionActive},
+        {"offlineTick", offlineHost ? offlineHost->currentTick() : 0LL},
         {"host", connectHost},
         {"port", connectPort},
         {"gameId", game.id},
@@ -383,7 +385,7 @@ void AppContext::syncWindowTitle() {
     std::string tag;
     if (screen == ClientScreen::LOGIN) {
         tag = tr("[Connect]");
-    } else if (!online) {
+    } else if (!online || offlineSessionActive) {
         tag = tr("[Offline]");
     } else if (screen == ClientScreen::AUTH_FAILED) {
         tag = tr("[Auth Failed]");

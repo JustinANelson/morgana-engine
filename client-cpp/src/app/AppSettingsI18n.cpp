@@ -296,7 +296,7 @@ void AppContext::reloadGameLanguages() {
                 if (!file.empty()) paths.push_back(file);
             }
         }
-    } else if (!online && !gameDir.empty()) {
+    } else if ((!online || offlineSessionActive) && !gameDir.empty()) {
         std::error_code ec;
         const std::filesystem::path dir = std::filesystem::path(gameDir) / "assets" / "lang";
         if (std::filesystem::is_directory(dir, ec)) {

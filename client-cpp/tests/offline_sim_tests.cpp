@@ -250,6 +250,33 @@ void runScriptedSession(
     assert(host.currentTick() == 5);
     assert(host.scriptsHealthy());
     assert(sawLuaTick);
+
+    // Hotbar update emits CharacterSync.
+    bool sawHotbarSync = false;
+    assert(host.sendClientJson(protocol::encodeClientJson(protocol::SetHotbarSlotPacket{0, "ITEM", 42})));
+    for (const auto& jsonStr : host.drainServerJson()) {
+        const auto pkt = protocol::decodeServerJson(jsonStr);
+        if (std::holds_alternative<protocol::CharacterSyncPacket>(pkt)) sawHotbarSync = true;
+        ws.apply(pkt, 300);
+    }
+    assert(sawHotbarSync);
+
+    // Chat echoes back as ChatBroadcast.
+    bool sawChatEcho = false;
+    assert(host.sendClientJson(protocol::encodeClientJson(protocol::SendChatPacket{"MAP", "hello offline"})));
+    for (const auto& jsonStr : host.drainServerJson()) {
+        const auto pkt = protocol::decodeServerJson(jsonStr);
+        if (const auto* chat = std::get_if<protocol::ChatBroadcastPacket>(&pkt)) {
+            if (chat->message == "hello offline") sawChatEcho = true;
+        }
+        ws.apply(pkt, 310);
+    }
+    assert(sawChatEcho);
+
+    // CustomAction and JumpTo dispatch cleanly without crashing.
+    assert(host.sendClientJson(protocol::encodeClientJson(protocol::CustomActionPacket{"scout", {}})));
+    assert(host.sendClientJson(protocol::encodeClientJson(protocol::JumpToPacket{4, 4})));
+    drainInto(320);
 }
 
 } // namespace

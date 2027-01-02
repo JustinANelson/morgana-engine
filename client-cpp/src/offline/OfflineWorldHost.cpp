@@ -338,6 +338,48 @@ struct OfflineWorldHost::Impl {
                         an->mapId, an->tileX, an->tileY, an->animationId, an->soundId, an->casterEntityId, an->spellId
                     });
                 }
+            } else if (const auto* fx = std::get_if<sim::ev::SkillEffect>(&ev)) {
+                if (fx->mapId == activeMapId) {
+                    enqueue(server_pkt::SkillEffect{
+                        fx->mapId, fx->effect, fx->fromX, fx->fromY, fx->toX, fx->toY,
+                        fx->radius, fx->delayTicks, fx->spanTicks, fx->sourceId
+                    });
+                }
+            } else if (const auto* mo = std::get_if<sim::ev::MomentumChanged>(&ev)) {
+                if (mo->characterId == charId) enqueue(server_pkt::Momentum{mo->momentum, mo->empoweredTicks});
+            } else if (const auto* ob = std::get_if<sim::ev::OrbsChanged>(&ev)) {
+                if (ob->mapId == activeMapId) enqueue(server_pkt::HealthOrbsUpdated{ob->mapId, ob->orbs});
+            } else if (const auto* ti = std::get_if<sim::ev::TextInputRequested>(&ev)) {
+                if (ti->characterId == charId) {
+                    enqueue(server_pkt::TextInputPrompt{ti->eventId, ti->prompt, ti->isNumeric, ti->defaultValue, ti->maxLength});
+                }
+            } else if (const auto* sc = std::get_if<sim::ev::SpellCooldownStarted>(&ev)) {
+                if (sc->characterId == charId) enqueue(server_pkt::SpellCooldown{sc->spellId, sc->durationTicks});
+            } else if (const auto* ac = std::get_if<sim::ev::ActionSkillCooldownStarted>(&ev)) {
+                if (ac->characterId == charId) enqueue(server_pkt::ActionSkillCooldown{ac->skillId, ac->durationTicks});
+            } else if (const auto* ts = std::get_if<sim::ev::TurnStateChanged>(&ev)) {
+                if (ts->mapId == activeMapId) {
+                    if (ts->state.has_value()) {
+                        enqueue(server_pkt::TurnStateUpdate{
+                            ts->mapId, true, ts->state->round, ts->state->phase,
+                            ts->state->activeParticipantId, ts->state->ticksRemaining
+                        });
+                    } else {
+                        enqueue(server_pkt::TurnStateUpdate{ts->mapId, false, 1, "", "", 0});
+                    }
+                }
+            } else if (const auto* th = std::get_if<sim::ev::TileHighlightsChanged>(&ev)) {
+                if (th->characterId == charId) enqueue(server_pkt::TileHighlights{th->mapId, th->group, th->tiles});
+            } else if (const auto* se = std::get_if<sim::ev::ScreenEffectTriggered>(&ev)) {
+                if (se->characterId == charId || (se->characterId.empty() && se->mapId == activeMapId)) {
+                    enqueue(server_pkt::ScreenEffect{se->kind, se->colorHex, se->alpha, se->durationTicks, se->intensity, se->hold});
+                }
+            } else if (const auto* cc = std::get_if<sim::ev::CameraCommandIssued>(&ev)) {
+                if (cc->characterId == charId || (cc->characterId.empty() && cc->mapId == activeMapId)) {
+                    enqueue(server_pkt::CameraCommand{
+                        cc->mode, cc->tileX, cc->tileY, cc->targetEntityId, cc->zoom, cc->durationTicks, cc->rail
+                    });
+                }
             }
         }
     }
@@ -568,6 +610,85 @@ bool OfflineWorldHost::sendClientJson(std::string_view jsonPayload) {
     if (const auto* dc = std::get_if<client_pkt::SelectDialogueChoice>(&pkt)) {
         impl_->emitEvents(replay::applySimInput(sim, replay::input::SelectDialogueChoice{cid, dc->eventId, dc->choiceIndex}));
         return true;
+    }
+    if (const auto* ca = std::get_if<client_pkt::CustomAction>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::CustomAction{cid, ca->actionId, ca->params}));
+        return true;
+    }
+    if (const auto* d = std::get_if<client_pkt::DropInventorySlot>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::DropInventorySlot{cid, d->slotIndex, d->amount}));
+        return true;
+    }
+    if (std::holds_alternative<client_pkt::SortInventory>(pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::SortInventory{cid}));
+        return true;
+    }
+    if (const auto* u = std::get_if<client_pkt::UnequipSlot>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::UnequipSlot{cid, u->slot}));
+        return true;
+    }
+    if (const auto* a = std::get_if<client_pkt::AllocateStatPoint>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::AllocateStatPoint{cid, a->attributeId}));
+        return true;
+    }
+    if (const auto* j = std::get_if<client_pkt::JumpTo>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::JumpTo{cid, j->targetX, j->targetY}));
+        return true;
+    }
+    if (const auto* pk = std::get_if<client_pkt::SetPkMode>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::SetPkMode{cid, pk->mode}));
+        return true;
+    }
+    if (const auto* uo = std::get_if<client_pkt::UnitOrder>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::UnitOrder{cid, uo->entityIds, uo->action, uo->tileX, uo->tileY, uo->targetEntityId}));
+        return true;
+    }
+    if (const auto* sb = std::get_if<client_pkt::ShopBuy>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::ShopBuy{cid, sb->shopId, sb->entryIndex, sb->quantity}));
+        return true;
+    }
+    if (const auto* ss = std::get_if<client_pkt::ShopSell>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::ShopSell{cid, ss->shopId, ss->inventorySlotIndex, ss->quantity, ss->slotIndices}));
+        return true;
+    }
+    if (const auto* sbb = std::get_if<client_pkt::ShopBuyback>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::ShopBuyback{cid, sbb->shopId, sbb->entryIndex}));
+        return true;
+    }
+    if (const auto* cr = std::get_if<client_pkt::CraftRecipe>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::CraftRecipe{cid, cr->recipeId}));
+        return true;
+    }
+    if (const auto* mg = std::get_if<client_pkt::MergeGear>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::MergeGear{cid, mg->targetSlotIndex, mg->materialSlotIndex}));
+        return true;
+    }
+    if (const auto* ti = std::get_if<client_pkt::SubmitTextInput>(&pkt)) {
+        impl_->emitEvents(replay::applySimInput(sim, replay::input::SubmitTextInput{cid, ti->eventId, ti->value, ti->cancelled}));
+        return true;
+    }
+    if (const auto* hb = std::get_if<client_pkt::SetHotbarSlot>(&pkt)) {
+        if (auto it = sim.players.find(cid); it != sim.players.end() &&
+            hb->hotbarIndex >= 0 && static_cast<size_t>(hb->hotbarIndex) < it->second.hotbar.size()) {
+            auto& slot = it->second.hotbar[static_cast<size_t>(hb->hotbarIndex)];
+            slot.type = hb->type;
+            slot.targetId = hb->targetId;
+            impl_->enqueueCharacterSync(it->second);
+            return true;
+        }
+        return false;
+    }
+    if (const auto* sw = std::get_if<client_pkt::SwapInventorySlots>(&pkt)) {
+        if (auto it = sim.players.find(cid); it != sim.players.end() &&
+            sw->fromSlot >= 0 && sw->toSlot >= 0 &&
+            static_cast<size_t>(sw->fromSlot) < it->second.inventory.slots.size() &&
+            static_cast<size_t>(sw->toSlot) < it->second.inventory.slots.size()) {
+            std::swap(it->second.inventory.slots[static_cast<size_t>(sw->fromSlot)],
+                      it->second.inventory.slots[static_cast<size_t>(sw->toSlot)]);
+            impl_->enqueueCharacterSync(it->second);
+            return true;
+        }
+        return false;
     }
     if (const auto* ch = std::get_if<client_pkt::SendChat>(&pkt)) {
         if (!ch->message.empty() && ch->message.front() == '/') {

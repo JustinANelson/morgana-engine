@@ -666,6 +666,9 @@ void AppContext::resetSessionUi() {
 
 void AppContext::logout() {
     ws.disconnect();
+    offlineHost.reset();
+    offlineSessionActive = false;
+    offlineTickAccumSec = 0.0f;
     resumeToken.clear();
     sessionResumable = false;
     online = false;
@@ -690,6 +693,9 @@ void AppContext::logout() {
 
 void AppContext::connectOnline(const std::string& spec, bool useTls, const std::string& user, const std::string& pass) {
     ws.disconnect();
+    offlineHost.reset();
+    offlineSessionActive = false;
+    offlineTickAccumSec = 0.0f;
     resumeToken.clear();
     sessionResumable = false;
     charSyncedOnce = false;
@@ -721,6 +727,9 @@ void AppContext::connectOnline(const std::string& spec, bool useTls, const std::
 
 void AppContext::startOffline() {
     ws.disconnect();
+    offlineHost.reset();
+    offlineSessionActive = false;
+    offlineTickAccumSec = 0.0f;
     resumeToken.clear();
     sessionResumable = false;
     online = false;
@@ -731,6 +740,31 @@ void AppContext::startOffline() {
     touchDx = 0.0f;
     touchDy = 0.0f;
     clearGameContent();
+    library.useLocal(gameDir);
+    reloadArt();
+    auto host = std::make_unique<offline::OfflineWorldHost>();
+    const auto res = host->loadGameDir(gameDir, username.empty() ? "Hero" : username);
+    if (res.ok) {
+        offlineHost = std::move(host);
+        offlineSessionActive = true;
+        online = true;
+        offline::OfflineWorldHost* rawHost = offlineHost.get();
+        ws.attachLoopback(
+            [rawHost](std::string_view payload) { return rawHost && rawHost->sendClientJson(payload); },
+            [rawHost](std::vector<std::string>& out) {
+                if (!rawHost) return;
+                auto drained = rawHost->drainServerJson();
+                for (auto& msg : drained) out.push_back(std::move(msg));
+            }
+        );
+        screen = ClientScreen::CONNECTING;
+        statusBanner.clear();
+        std::cout << "[offline] started in-process world (" << gameDir
+                  << ", map=" << res.startMapId
+                  << ", scripts=" << res.loadedScripts << ")\n";
+        return;
+    }
+    std::cerr << "[offline] falling back to static map viewer: " << res.error << "\n";
     loadLocalContent(0);
     screen = ClientScreen::IN_WORLD;
     statusBanner.clear();
