@@ -1,3 +1,4 @@
+#include "morgana/protocol/JsonCbor.hpp"
 #include "protocol/ServerPacketParsers.hpp"
 
 namespace morgana::protocol {
@@ -11,7 +12,9 @@ bool isCborPayload(const std::string& payload) {
 }
 
 nlohmann::json parseServerPayload(const std::string& payload) {
-    if (isCborPayload(payload)) return nlohmann::json::from_cbor(payload);
+    if (isCborPayload(payload)) {
+        return JsonCbor::decode(reinterpret_cast<const uint8_t*>(payload.data()), payload.size());
+    }
     return nlohmann::json::parse(payload);
 }
 

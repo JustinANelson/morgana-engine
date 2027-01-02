@@ -1,7 +1,9 @@
 #include "assets/AssetSync.hpp"
+#include "morgana/protocol/AssetBundle.hpp"
+#include "morgana/protocol/Base64Codec.hpp"
+#include "morgana/protocol/CryptoSha256.hpp"
 
 #include <algorithm>
-#include <array>
 #include <filesystem>
 #include <fstream>
 
@@ -15,127 +17,21 @@ constexpr std::int64_t kBatchBytes = 1024 * 1024;
 constexpr std::size_t kBatchFiles = 64;
 constexpr std::size_t kBatchUrl = 3000;
 
-std::string encodeQueryValue(const std::string& text) {
-    static constexpr char kHex[] = "0123456789ABCDEF";
-    std::string out;
-    for (const unsigned char c : text) {
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-            c == '-' || c == '_' || c == '.' || c == '~' || c == '/') {
-            out += static_cast<char>(c);
-        } else {
-            out += '%';
-            out += kHex[c >> 4];
-            out += kHex[c & 0xF];
-        }
-    }
-    return out;
-}
-
 std::string withoutTrailingSlash(std::string s) {
     while (!s.empty() && s.back() == '/') s.pop_back();
     return s;
 }
 
-/** A "MAB1" bundle of [expected] files; an absent element is one the server left out. Empty result if malformed. */
-std::optional<std::vector<std::optional<std::string_view>>> decodeBundle(std::string_view bytes, std::size_t expected) {
-    std::size_t at = 4;
-    const auto readInt = [&](std::uint32_t& out) {
-        if (bytes.size() - at < 4) return false;
-        out = 0;
-        for (int i = 0; i < 4; ++i) out = (out << 8) | static_cast<unsigned char>(bytes[at++]);
-        return true;
-    };
-    std::uint32_t count = 0;
-    if (bytes.size() < 8 || bytes.substr(0, 4) != "MAB1" || !readInt(count) || count != expected) return std::nullopt;
-    std::vector<std::optional<std::string_view>> files;
-    for (std::size_t i = 0; i < expected; ++i) {
-        std::uint32_t length = 0;
-        if (!readInt(length)) return std::nullopt;
-        if (length == 0xFFFFFFFFu) {
-            files.emplace_back(std::nullopt);
-            continue;
-        }
-        if (length > bytes.size() - at) return std::nullopt;
-        files.emplace_back(bytes.substr(at, length));
-        at += length;
-    }
-    return files;
-}
-
 } // namespace
 
 std::string sha256Hex(std::string_view bytes) {
-    static constexpr std::array<std::uint32_t, 64> k = {
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
-    std::array<std::uint32_t, 8> h = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-                                      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-    std::string data(bytes);
-    data += static_cast<char>(0x80);
-    while (data.size() % 64 != 56) data += '\0';
-    const std::uint64_t bits = static_cast<std::uint64_t>(bytes.size()) * 8;
-    for (int shift = 56; shift >= 0; shift -= 8) data += static_cast<char>((bits >> shift) & 0xFF);
-
-    const auto rotr = [](std::uint32_t x, int n) { return (x >> n) | (x << (32 - n)); };
-    for (std::size_t block = 0; block < data.size(); block += 64) {
-        std::array<std::uint32_t, 64> w{};
-        for (std::size_t i = 0; i < 16; ++i) {
-            for (std::size_t b = 0; b < 4; ++b) {
-                w[i] = (w[i] << 8) | static_cast<unsigned char>(data[block + i * 4 + b]);
-            }
-        }
-        for (std::size_t i = 16; i < 64; ++i) {
-            const std::uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
-            const std::uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
-        }
-        auto v = h;
-        for (std::size_t i = 0; i < 64; ++i) {
-            const std::uint32_t s1 = rotr(v[4], 6) ^ rotr(v[4], 11) ^ rotr(v[4], 25);
-            const std::uint32_t choose = (v[4] & v[5]) ^ (~v[4] & v[6]);
-            const std::uint32_t t1 = v[7] + s1 + choose + k[i] + w[i];
-            const std::uint32_t s0 = rotr(v[0], 2) ^ rotr(v[0], 13) ^ rotr(v[0], 22);
-            const std::uint32_t majority = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
-            v = {t1 + s0 + majority, v[0], v[1], v[2], v[3] + t1, v[4], v[5], v[6]};
-        }
-        for (std::size_t i = 0; i < 8; ++i) h[i] += v[i];
-    }
-    static constexpr char kHex[] = "0123456789abcdef";
-    std::string out;
-    out.reserve(64);
-    for (const std::uint32_t word : h) {
-        for (int shift = 28; shift >= 0; shift -= 4) out += kHex[(word >> shift) & 0xF];
-    }
-    return out;
+    return morgana::protocol::CryptoSha256::sha256Hex(bytes);
 }
 
 std::optional<std::string> decodeBase64(std::string_view text) {
-    std::string out;
-    std::uint32_t buffer = 0;
-    int bits = 0;
-    for (const char c : text) {
-        int value = 0;
-        if (c >= 'A' && c <= 'Z') value = c - 'A';
-        else if (c >= 'a' && c <= 'z') value = c - 'a' + 26;
-        else if (c >= '0' && c <= '9') value = c - '0' + 52;
-        else if (c == '+') value = 62;
-        else if (c == '/') value = 63;
-        else if (c == '=') break;
-        else return std::nullopt;
-        buffer = ((buffer << 6) | static_cast<std::uint32_t>(value)) & 0xFFFFFF;
-        bits += 6;
-        if (bits >= 8) {
-            bits -= 8;
-            out += static_cast<char>((buffer >> bits) & 0xFF);
-        }
-    }
-    return out;
+    const auto decoded = morgana::protocol::Base64Codec::decodeOrNull(text);
+    if (!decoded.has_value()) return std::nullopt;
+    return std::string(decoded->begin(), decoded->end());
 }
 
 std::vector<ManifestEntry> parseManifest(const nlohmann::json& manifest) {
@@ -236,13 +132,14 @@ void AssetSync::start(const AssetLibrary& library, const std::vector<ManifestEnt
     cancel();
     base_ = withoutTrailingSlash(baseUrl);
     std::vector<ManifestEntry> large;
-    Job group{{}, base_ + "/_batch?", true};
+    const std::string batchPrefix = base_ + "/" + std::string(morgana::protocol::realms::AssetBundle::kBatchPath) + "?";
+    Job group{{}, batchPrefix, true};
     std::int64_t groupBytes = 0;
     std::unordered_map<std::string, bool> wanted;  // one download per hash, however many paths share it
     const auto close = [&] {
         if (group.entries.size() == 1) queue_.push_back(single(group.entries.front()));
         else if (!group.entries.empty()) queue_.push_back(group);
-        group = Job{{}, base_ + "/_batch?", true};
+        group = Job{{}, batchPrefix, true};
         groupBytes = 0;
     };
     for (const auto& entry : entries) {
@@ -253,7 +150,7 @@ void AssetSync::start(const AssetLibrary& library, const std::vector<ManifestEnt
             large.push_back(entry);
             continue;
         }
-        const std::string parameter = "p=" + encodeQueryValue(entry.path);
+        const std::string parameter = "p=" + morgana::protocol::realms::AssetBundle::encodeQueryValue(entry.path);
         if (!group.entries.empty() && (group.entries.size() >= kBatchFiles || groupBytes + entry.size > kBatchBytes ||
                                        group.url.size() + 1 + parameter.size() > kBatchUrl)) {
             close();
@@ -299,10 +196,23 @@ void AssetSync::deliver(const AssetLibrary& library, bool ok, std::string_view b
         else ++failed_;
         return;
     }
-    const auto files = ok ? decodeBundle(body, job.entries.size()) : std::nullopt;
+    std::optional<std::vector<std::optional<std::vector<uint8_t>>>> files;
+    if (ok) {
+        try {
+            files = morgana::protocol::realms::AssetBundle::decode(
+                reinterpret_cast<const uint8_t*>(body.data()), body.size(), job.entries.size()
+            );
+        } catch (const std::exception&) {
+            files.reset();
+        }
+    }
     for (std::size_t i = 0; i < job.entries.size(); ++i) {
-        if (files && (*files)[i]) accept(library, job.entries[i], *(*files)[i]);
-        else queue_.push_back(single(job.entries[i]));
+        if (files && (*files)[i].has_value()) {
+            const auto& bytes = *(*files)[i];
+            accept(library, job.entries[i], std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+        } else {
+            queue_.push_back(single(job.entries[i]));
+        }
     }
 }
 

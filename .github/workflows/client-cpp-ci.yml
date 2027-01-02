@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'client-cpp/**'
+      - 'engine-protocol/**'
       - '.github/workflows/client-cpp-ci.yml'
   pull_request:
     paths:
       - 'client-cpp/**'
+      - 'engine-protocol/**'
       - '.github/workflows/client-cpp-ci.yml'
 
 jobs:

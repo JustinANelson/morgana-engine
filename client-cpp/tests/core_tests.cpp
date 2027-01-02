@@ -1,4 +1,8 @@
 #include "core_tests_decls.hpp"
+#include "morgana/protocol/JsonCbor.hpp"
+#include "morgana/protocol/ProtocolCapabilities.hpp"
+
+#include <stdexcept>
 
 void testWorldZoom() {
     assert(core::WorldZoom::pinchDelta(100.0f, 130.0f) == 1);
@@ -90,6 +94,25 @@ void testProtocolPackets() {
         const auto indefPong = protocol::decodeServerJson(indefinite);
         assert(std::holds_alternative<protocol::PongPacket>(indefPong));
         assert(std::get<protocol::PongPacket>(indefPong).serverTick == 99);
+        // Shared engine-protocol wire library: version parity, JsonCbor::transcode, and nesting-depth guard.
+        assert(protocol::PROTOCOL_VERSION == protocol::kProtocolVersion);
+        const auto transcoded = protocol::JsonCbor::transcode(R"({"pkt":"s_pong","clientTimestampMs":12345,"serverTick":99})");
+        const std::string transcodedFrame(transcoded.begin(), transcoded.end());
+        assert(protocol::isCborPayload(transcodedFrame));
+        const auto txPong = protocol::decodeServerJson(transcodedFrame);
+        assert(std::holds_alternative<protocol::PongPacket>(txPong));
+        assert(std::get<protocol::PongPacket>(txPong).serverTick == 99);
+        std::string nestedBomb;
+        nestedBomb.push_back(static_cast<char>(0xBF));
+        nestedBomb.append(500, static_cast<char>(0x9F));
+        nestedBomb.append(501, static_cast<char>(0xFF));
+        bool caughtBomb = false;
+        try {
+            (void)protocol::parseServerPayload(nestedBomb);
+        } catch (const std::invalid_argument&) {
+            caughtBomb = true;
+        }
+        assert(caughtBomb);
         const auto caps = protocol::AuthenticatePacket{}.capabilities;
 #if !defined(__ANDROID__) && !defined(__APPLE__)
         assert(std::find(caps.begin(), caps.end(), "cbor_frames") != caps.end());

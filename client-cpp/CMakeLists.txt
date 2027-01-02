@@ -54,6 +54,10 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(SDL3 nlohmann_json stb imgui)
 
+if(NOT TARGET morgana_protocol_wire)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../engine-protocol" "${CMAKE_CURRENT_BINARY_DIR}/engine-protocol")
+endif()
+
 if(UNIX AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN)
     set(USE_TLS ON CACHE BOOL "" FORCE)
     set(USE_OPEN_SSL ON CACHE BOOL "" FORCE)
@@ -134,7 +138,7 @@ add_library(morgana_core STATIC
     src/render/VisibilityFog.cpp
 )
 target_include_directories(morgana_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(morgana_core PUBLIC nlohmann_json::nlohmann_json)
+target_link_libraries(morgana_core PUBLIC morgana_protocol_wire nlohmann_json::nlohmann_json)
 
 set(MORGANA_GIT_SHA "dev")
 find_package(Git QUIET)

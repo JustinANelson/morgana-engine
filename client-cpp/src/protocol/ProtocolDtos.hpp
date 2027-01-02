@@ -1,5 +1,7 @@
 #pragma once
 
+#include "morgana/protocol/ProtocolCapabilities.hpp"
+
 #include <array>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -11,7 +13,7 @@
 
 namespace morgana::protocol {
 
-inline constexpr int PROTOCOL_VERSION = 4;
+inline constexpr int PROTOCOL_VERSION = kProtocolVersion;
 
 enum class Direction { DOWN, LEFT, RIGHT, UP, UP_LEFT, UP_RIGHT, DOWN_LEFT, DOWN_RIGHT };
 enum class MovementMode { GRID_LOCKED, SUB_TILE };
@@ -506,9 +508,20 @@ struct PluginWindowDto {
 // The server may send binary CBOR frames (the same tree as the JSON, "cbor_frames") to a client that asks for them. Asked for
 // only where the platform socket delivers binary messages; the Android and Apple bridges pass text only.
 inline std::vector<std::string> defaultClientCapabilities() {
-    std::vector<std::string> caps = {"character_select", "map_cache", "tips", "dialogue_flow", "world_objects", "tile_edits", "plugin_ui", "art_v2", "character_art", "soft_seams"};
+    std::vector<std::string> caps = {
+        std::string(ProtocolCapabilities::kCharacterSelect),
+        std::string(ProtocolCapabilities::kMapCache),
+        std::string(ProtocolCapabilities::kTips),
+        std::string(ProtocolCapabilities::kDialogueFlow),
+        std::string(ProtocolCapabilities::kWorldObjects),
+        std::string(ProtocolCapabilities::kTileEdits),
+        std::string(ProtocolCapabilities::kPluginUi),
+        std::string(ProtocolCapabilities::kArtV2),
+        std::string(ProtocolCapabilities::kCharacterArt),
+        std::string(ProtocolCapabilities::kSoftSeams),
+    };
 #if !defined(__ANDROID__) && !defined(__APPLE__)
-    caps.emplace_back("cbor_frames");
+    caps.emplace_back(ProtocolCapabilities::kCborFrames);
 #endif
     return caps;
 }

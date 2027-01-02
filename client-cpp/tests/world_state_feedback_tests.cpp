@@ -4,6 +4,7 @@ void testAssetSync() {
     assert(assets::sha256Hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     assert(assets::sha256Hex(std::string(64, 'a')) == "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb");
     assert(assets::decodeBase64("aGVsbG8=").value() == "hello");
+    assert(!assets::decodeBase64("not!valid").has_value());
     assert(assets::resolveAssetBaseUrl("http://{host}:7002/assets", "play.example", 443, true) == "https://play.example/assets");
     assert(assets::resolveAssetBaseUrl("http://{host}:7002/assets", "127.0.0.1", 7002, false) == "http://127.0.0.1:7002/assets");
     assert(assets::resolveAssetBaseUrl("https://cdn.example/art", "play.example", 7002, false) == "https://cdn.example/art");
