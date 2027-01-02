@@ -3,6 +3,7 @@
 #include "morgana/domain/sim/WorldEvents.hpp"
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -46,5 +47,7 @@ public:
 
     static bool isCombatEnabled(std::string_view moduleId) noexcept;
 };
+
+std::unique_ptr<CombatModule> makeDefaultCombatModule(std::string_view moduleId);
 
 } // namespace morgana::domain::combat

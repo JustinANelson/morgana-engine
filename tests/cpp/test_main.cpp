@@ -36,6 +36,8 @@ int main() {
     runScriptReplayTests(ctx);
     std::cout << "Running sim modules, rules, events & seams tests...\n";
     runSimFoundationsTests(ctx);
+    std::cout << "Running WorldSimulation core kernel tests...\n";
+    runSimKernelTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;

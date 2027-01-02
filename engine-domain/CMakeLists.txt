@@ -59,6 +59,13 @@ add_library(morgana_domain STATIC
     src/replay/ReplayModels.cpp
     src/sim/OptionalModules.cpp
     src/sim/SimRules.cpp
+    src/combat/CombatModule.cpp
+    src/sim/WorldSimulation.cpp
+    src/sim/WorldSimulationLifecycle.cpp
+    src/sim/WorldSimulationWorldState.cpp
+    src/sim/WorldSimulationPathfinding.cpp
+    src/sim/CrossBorder.cpp
+    src/sim/MovementSystem.cpp
 )
 
 target_include_directories(morgana_domain

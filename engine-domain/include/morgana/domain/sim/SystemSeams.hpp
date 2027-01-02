@@ -23,6 +23,11 @@ namespace morgana::domain::sim {
 
 class WorldSimulation;
 
+class SystemObject {
+public:
+    virtual ~SystemObject() = default;
+};
+
 enum class TickStage {
     AFTER_NPCS,
     AFTER_EVENTS
@@ -42,20 +47,20 @@ enum class WorldObjectChange {
     REMOVED
 };
 
-class GameSystem {
+class GameSystem : virtual public SystemObject {
 public:
     virtual ~GameSystem() = default;
     virtual std::string_view key() const noexcept = 0;
 };
 
-class TickParticipant {
+class TickParticipant : virtual public SystemObject {
 public:
     virtual ~TickParticipant() = default;
     virtual TickStage stage() const noexcept = 0;
     virtual void onTick(WorldSimulation& sim, std::vector<WorldSimulationEvent>& out) = 0;
 };
 
-class CombatArbiter {
+class CombatArbiter : virtual public SystemObject {
 public:
     virtual ~CombatArbiter() = default;
     virtual std::optional<bool> mayFight(WorldSimulation& /*sim*/, const entity::CharacterState& /*attacker*/, const entity::CharacterState& /*defender*/) { return std::nullopt; }
@@ -63,38 +68,38 @@ public:
     virtual bool takesHitOnNpc(WorldSimulation& /*sim*/, const entity::CharacterState& /*attacker*/, const entity::MapNpcInstance& /*npc*/, const content::NpcDefinition& /*npcDef*/, int /*damage*/, std::vector<WorldSimulationEvent>& /*out*/) { return false; }
 };
 
-class ChatCommandHandler {
+class ChatCommandHandler : virtual public SystemObject {
 public:
     virtual ~ChatCommandHandler() = default;
     virtual bool handle(WorldSimulation& sim, const entity::CharacterState& player, const std::vector<std::string>& parts, std::vector<WorldSimulationEvent>& out) = 0;
 };
 
-class KillObserver {
+class KillObserver : virtual public SystemObject {
 public:
     virtual ~KillObserver() = default;
     virtual void onKillReward(WorldSimulation& sim, const entity::CharacterState& killer, int64_t xpReward, std::vector<WorldSimulationEvent>& out) = 0;
 };
 
-class BossObserver {
+class BossObserver : virtual public SystemObject {
 public:
     virtual ~BossObserver() = default;
     virtual void onBossPhase(WorldSimulation& sim, const entity::MapNpcInstance& boss, int phaseIndex, std::vector<WorldSimulationEvent>& out) = 0;
     virtual void onBossEnraged(WorldSimulation& sim, const entity::MapNpcInstance& boss, std::vector<WorldSimulationEvent>& out) = 0;
 };
 
-class ActionGate {
+class ActionGate : virtual public SystemObject {
 public:
     virtual ~ActionGate() = default;
     virtual bool blocks(WorldSimulation& sim, std::string_view characterId, PlayerActivity activity) = 0;
 };
 
-class ActivityInterrupter {
+class ActivityInterrupter : virtual public SystemObject {
 public:
     virtual ~ActivityInterrupter() = default;
     virtual void interrupt(WorldSimulation& sim, std::string_view characterId, std::vector<WorldSimulationEvent>& out) = 0;
 };
 
-class CombatObserver {
+class CombatObserver : virtual public SystemObject {
 public:
     virtual ~CombatObserver() = default;
     virtual void afterAttack(WorldSimulation& /*sim*/, std::string_view /*attackerId*/, std::vector<WorldSimulationEvent>& /*out*/) {}
@@ -102,19 +107,19 @@ public:
     virtual void afterSkillHit(WorldSimulation& /*sim*/, std::string_view /*attackerId*/, const script::ScriptSkillHit& /*hit*/, std::vector<WorldSimulationEvent>& /*out*/) {}
 };
 
-class WallClockListener {
+class WallClockListener : virtual public SystemObject {
 public:
     virtual ~WallClockListener() = default;
     virtual void onWallClock(WorldSimulation& sim, int64_t nowMillis, std::vector<WorldSimulationEvent>& out) = 0;
 };
 
-class ScheduleHandler {
+class ScheduleHandler : virtual public SystemObject {
 public:
     virtual ~ScheduleHandler() = default;
     virtual void onSchedule(WorldSimulation& sim, const ScheduleTrigger& trigger, std::vector<WorldSimulationEvent>& out) = 0;
 };
 
-class WorldObjectGate {
+class WorldObjectGate : virtual public SystemObject {
 public:
     virtual ~WorldObjectGate() = default;
     virtual std::optional<std::string> refusal(
@@ -127,13 +132,13 @@ public:
     ) = 0;
 };
 
-class StanceForcer {
+class StanceForcer : virtual public SystemObject {
 public:
     virtual ~StanceForcer() = default;
     virtual bool forcesPvp(WorldSimulation& sim, const entity::CharacterState& player) = 0;
 };
 
-class WorldObjectDamageGate {
+class WorldObjectDamageGate : virtual public SystemObject {
 public:
     virtual ~WorldObjectDamageGate() = default;
     virtual std::optional<std::string> damageRefusal(
@@ -144,13 +149,13 @@ public:
     ) = 0;
 };
 
-class TileEntryObserver {
+class TileEntryObserver : virtual public SystemObject {
 public:
     virtual ~TileEntryObserver() = default;
     virtual void onEnterTile(WorldSimulation& sim, const entity::CharacterState& player, std::vector<WorldSimulationEvent>& out) = 0;
 };
 
-class WorldObjectObserver {
+class WorldObjectObserver : virtual public SystemObject {
 public:
     virtual ~WorldObjectObserver() = default;
     virtual void onWorldObject(
@@ -162,13 +167,13 @@ public:
     ) = 0;
 };
 
-class WorldObjectTickHandler {
+class WorldObjectTickHandler : virtual public SystemObject {
 public:
     virtual ~WorldObjectTickHandler() = default;
     virtual void tickObjects(WorldSimulation& sim, std::vector<WorldSimulationEvent>& out) = 0;
 };
 
-class WorldObjectInteraction {
+class WorldObjectInteraction : virtual public SystemObject {
 public:
     virtual ~WorldObjectInteraction() = default;
     virtual std::optional<std::string> interactionRefusal(
@@ -186,7 +191,7 @@ public:
     ) { return false; }
 };
 
-class TileWorkGate {
+class TileWorkGate : virtual public SystemObject {
 public:
     virtual ~TileWorkGate() = default;
     virtual std::optional<std::string> workRefusal(
@@ -194,7 +199,7 @@ public:
     ) = 0;
 };
 
-class GroundInteraction {
+class GroundInteraction : virtual public SystemObject {
 public:
     virtual ~GroundInteraction() = default;
     virtual bool interactGround(
@@ -202,7 +207,7 @@ public:
     ) = 0;
 };
 
-class NpcInteraction {
+class NpcInteraction : virtual public SystemObject {
 public:
     virtual ~NpcInteraction() = default;
     virtual bool talk(
@@ -214,7 +219,7 @@ public:
     ) = 0;
 };
 
-class ItemUseHandler {
+class ItemUseHandler : virtual public SystemObject {
 public:
     virtual ~ItemUseHandler() = default;
     virtual bool use(
@@ -226,14 +231,14 @@ public:
     ) = 0;
 };
 
-class RequirementGate {
+class RequirementGate : virtual public SystemObject {
 public:
     virtual ~RequirementGate() = default;
     virtual std::optional<std::string> spellRefusal(WorldSimulation& /*sim*/, const entity::CharacterState& /*player*/, const content::SpellDefinition& /*spell*/) { return std::nullopt; }
     virtual std::optional<std::string> itemRefusal(WorldSimulation& /*sim*/, const entity::CharacterState& /*player*/, const item::ItemDefinition& /*item*/) { return std::nullopt; }
 };
 
-class EventCommandHandler {
+class EventCommandHandler : virtual public SystemObject {
 public:
     virtual ~EventCommandHandler() = default;
     virtual bool handle(
@@ -241,7 +246,7 @@ public:
     ) = 0;
 };
 
-class MonsterBehavior {
+class MonsterBehavior : virtual public SystemObject {
 public:
     virtual ~MonsterBehavior() = default;
     virtual void beforeMap(WorldSimulation& /*sim*/, int /*mapId*/, const std::vector<entity::MapNpcInstance>& /*monsters*/, std::vector<WorldSimulationEvent>& /*out*/) {}
@@ -261,7 +266,7 @@ struct WarpRouteRedirect { int mapId = 0; };
 struct WarpRouteRefused {};
 using WarpRoute = std::variant<WarpRouteTo, WarpRouteRedirect, WarpRouteRefused>;
 
-class WarpRouter {
+class WarpRouter : virtual public SystemObject {
 public:
     virtual ~WarpRouter() = default;
     virtual std::optional<WarpRoute> route(

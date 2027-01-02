@@ -211,6 +211,7 @@ public:
     static CompiledGame compileUnchecked(const GameDefinition& definition);
 
     const GameDefinition& definition() const noexcept { return definition_; }
+    CompiledGameCore toCore() const;
     const std::string& lifeVitalId() const noexcept { return lifeVitalId_; }
     const std::vector<std::string>& attributeIds() const noexcept { return attributeIds_; }
     const std::vector<std::string>& vitalIds() const noexcept { return vitalIds_; }

@@ -524,4 +524,35 @@ EquipmentPassiveBonuses EquipmentPassiveBonuses::resolve(
     return out;
 }
 
+CompiledGameCore CompiledGame::toCore() const {
+    GameDefinitionCore core;
+    core.schemaVersion = definition_.schemaVersion;
+    core.engineApi = definition_.engineApi;
+    core.id = definition_.id;
+    core.name = definition_.name;
+    core.description = definition_.description;
+    core.tags = definition_.tags;
+    if (definition_.capabilities.has_value()) {
+        core.capabilities.emplace(definition_.capabilities->begin(), definition_.capabilities->end());
+    }
+    core.attributes.reserve(definition_.attributes.size());
+    for (const auto& a : definition_.attributes) {
+        core.attributes.push_back(AttributeDefinition{
+            a.id, a.name, a.shortName, a.base, a.floor, a.cap, a.allocatable
+        });
+    }
+    core.vitals = definition_.vitals;
+    core.progression = definition_.progression;
+    core.combat = CombatDefinition{
+        definition_.combat.melee,
+        definition_.combat.ranged,
+        definition_.combat.spell,
+        definition_.combat.critChanceBp,
+        definition_.combat.dodgeChanceBp,
+        definition_.combat.damageTaken,
+        definition_.combat.module
+    };
+    return CompiledGameCore::compile(std::move(core));
+}
+
 } // namespace morgana::domain::game
