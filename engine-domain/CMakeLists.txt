@@ -9,6 +9,7 @@ add_library(morgana_domain STATIC
     src/social/GuildRules.cpp
     src/explore/Exploration.cpp
     src/explore/WorldMapLayout.cpp
+    src/explore/WorldMapTerrain.cpp
     src/item/PaperdollComposition.cpp
     src/item/ItemRolls.cpp
     src/item/ItemAndInventory.cpp

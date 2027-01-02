@@ -113,6 +113,7 @@ public:
     int nextArenaMatchId = 1;
     int64_t wallClockMillis = 0;
     int64_t scheduleCursorMillis = 0;
+    const game::ScheduleCalendar* scheduleCalendar = &game::UtcScheduleCalendar::instance();
     int autorunDepth = 0;
     int commonEventDepth = 0;
 

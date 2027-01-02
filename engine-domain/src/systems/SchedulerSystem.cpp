@@ -78,7 +78,7 @@ void collectSchedule(
     int64_t lastFired = 0;
     if (auto lit = sim.scheduleLastFired.find(def.id); lit != sim.scheduleLastFired.end()) lastFired = lit->second;
 
-    const auto& cal = game::UtcScheduleCalendar::instance();
+    const auto& cal = sim.scheduleCalendar ? *sim.scheduleCalendar : game::UtcScheduleCalendar::instance();
     for (const int64_t occ : cal.occurrences(def, lower, now + lookahead)) {
         if (occ <= now) {
             if (occ > cursor && occ > lastFired && now - occ <= grace) {
@@ -194,7 +194,7 @@ public:
                 return true;
             }
             out.push_back(sim.tellPlayer(player, "Upcoming:", "INFO"));
-            const auto& cal = game::UtcScheduleCalendar::instance();
+            const auto& cal = sim.scheduleCalendar ? *sim.scheduleCalendar : game::UtcScheduleCalendar::instance();
             for (const auto& def : defs) {
                 const auto nxt = cal.next(def, now);
                 const std::string line = !nxt.has_value()
@@ -276,8 +276,9 @@ bool schedulerScheduleOnce(
     def.warningsSeconds.erase(std::unique(def.warningsSeconds.begin(), def.warningsSeconds.end()), def.warningsSeconds.end());
     def.warningMessage = std::string(warningMessage);
     def.fireMessage = std::string(fireMessage);
+    const auto& cal = sim.scheduleCalendar ? *sim.scheduleCalendar : game::UtcScheduleCalendar::instance();
     if (!game::ScheduleRules::structureProblems(def).empty() ||
-        !game::UtcScheduleCalendar::instance().problems(def).empty()) {
+        !cal.problems(def).empty()) {
         return false;
     }
     sim.scheduleOneShots[def.id] = game::ScheduledOneShot{std::move(def), data};

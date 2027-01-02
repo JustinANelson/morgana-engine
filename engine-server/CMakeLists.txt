@@ -20,6 +20,19 @@ add_library(morgana_server STATIC
     src/PluginManifest.cpp
     src/PluginStorage.cpp
     src/LuaPluginLoader.cpp
+    src/GameAssets.cpp
+    src/ArtCheck.cpp
+    src/ServerHooks.cpp
+    src/TrainingPacketHandlers.cpp
+    src/MorganaWorldCoordinator.cpp
+    src/CoordinatorAuth.cpp
+    src/CoordinatorBroadcasts.cpp
+    src/CoordinatorEvents.cpp
+    src/CoordinatorPackets.cpp
+    src/CoordinatorSocial.cpp
+    src/CoordinatorEconomyMail.cpp
+    src/CoordinatorCommands.cpp
+    src/CoordinatorContentReload.cpp
 )
 
 target_include_directories(morgana_server

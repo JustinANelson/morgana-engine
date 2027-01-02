@@ -13,6 +13,7 @@ void runProtocolFoundationsTests(morgana::test::TestContext& ctx);
 void runProtocolPacketsTests(morgana::test::TestContext& ctx);
 void runPersistenceTests(morgana::test::TestContext& ctx);
 void runServerServicesTests(morgana::test::TestContext& ctx);
+void runCoordinatorTests(morgana::test::TestContext& ctx);
 
 int main() {
     morgana::test::TestContext ctx;
@@ -74,6 +75,8 @@ int main() {
     runPersistenceTests(ctx);
     std::cout << "Running server services, gate, moderation, worlds & Lua plugin tests...\n";
     runServerServicesTests(ctx);
+    std::cout << "Running MorganaWorldCoordinator, GameAssets, ArtCheck & hooks tests...\n";
+    runCoordinatorTests(ctx);
 
     std::cout << "\nSummary: " << ctx.passed << " passed, " << ctx.failed << " failed\n";
     return ctx.failed == 0 ? 0 : 1;
