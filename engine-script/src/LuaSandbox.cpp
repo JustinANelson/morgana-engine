@@ -1,5 +1,6 @@
 #include "morgana/script/LuaSandbox.hpp"
 #include "morgana/script/LuaPatternLimits.hpp"
+#include "morgana/script/LuaSandboxBindings.hpp"
 
 #include <algorithm>
 #include <array>
@@ -323,9 +324,30 @@ void LuaSandbox::setWorldContext(LuaWorldContext context) {
     lua_pop(L_, 1);
 }
 
+void LuaSandbox::bindWorldView(
+    domain::script::ScriptWorldView& worldView,
+    std::vector<domain::script::ScriptEffect>& effectsOut
+) {
+    if (!boundWorld_) {
+        boundWorld_ = std::make_unique<WorldBindingContext>();
+    }
+    boundWorld_->worldView = &worldView;
+    boundWorld_->effectsOut = &effectsOut;
+    boundWorld_->spawnCounter = 0;
+    bindWorldTable(L_, boundWorld_.get());
+}
+
 LuaExecResult LuaSandbox::execute(std::string_view code, std::string_view chunkName) {
+    return executeWithBudget(code, config_.instructionBudget, chunkName);
+}
+
+LuaExecResult LuaSandbox::executeWithBudget(
+    std::string_view code,
+    int64_t instructionBudget,
+    std::string_view chunkName
+) {
     LuaExecResult result;
-    if (config_.instructionBudget <= 0) {
+    if (instructionBudget <= 0) {
         result.status = LuaExecStatus::BudgetExceeded;
         result.error = "script instruction budget exceeded";
         result.memoryUsedBytes = memoryUsed_;
@@ -334,7 +356,7 @@ LuaExecResult LuaSandbox::execute(std::string_view code, std::string_view chunkN
 
     budgetExhausted_ = false;
     oomHit_ = false;
-    instructionsRemaining_ = config_.instructionBudget;
+    instructionsRemaining_ = instructionBudget;
 
     const std::string chunkStr(chunkName);
     // Mode "t" strictly rejects precompiled binary bytecode chunks.

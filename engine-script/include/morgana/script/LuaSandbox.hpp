@@ -3,13 +3,22 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 struct lua_State;
 struct lua_Debug;
 
+namespace morgana::domain::script {
+class ScriptWorldView;
+struct ScriptEffect;
+}
+
 namespace morgana::script {
+
+struct WorldBindingContext;
 
 enum class LuaExecStatus {
     Ok,
@@ -59,8 +68,17 @@ public:
 
     void setWorldContext(LuaWorldContext context);
 
-    LuaExecResult execute(std::string_view code, std::string_view chunkName = "script");
+    // Binds the full domain ScriptWorldView and effect sink into the Lua global `world` table.
+    // The caller must keep worldView and effectsOut alive while scripts execute against this binding.
+    void bindWorldView(
+        domain::script::ScriptWorldView& worldView,
+        std::vector<domain::script::ScriptEffect>& effectsOut
+    );
 
+    LuaExecResult execute(std::string_view code, std::string_view chunkName = "script");
+    LuaExecResult executeWithBudget(std::string_view code, int64_t instructionBudget, std::string_view chunkName = "script");
+
+    lua_State* rawState() const noexcept { return L_; }
     size_t memoryUsedBytes() const noexcept { return memoryUsed_; }
     size_t maxMemoryBytes() const noexcept { return config_.maxMemoryBytes; }
 
@@ -75,6 +93,7 @@ private:
 
     LuaSandboxConfig config_;
     LuaWorldContext world_;
+    std::unique_ptr<WorldBindingContext> boundWorld_;
     lua_State* L_ = nullptr;
     size_t memoryUsed_ = 0;
     int64_t instructionsRemaining_ = 0;

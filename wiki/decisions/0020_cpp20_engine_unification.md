@@ -3,15 +3,15 @@ type: Decision
 title: "ADR 0020: Unified C++20 Engine Migration (Lua 5.5.1, Asio/OpenSSL, Lua-Only Plugins)"
 description: "Decision to migrate the server, deterministic simulation, persistence, scripting, and CLI from Kotlin/JVM to a unified C++20 CMake workspace using Strangler-Fig differential verification."
 tags: [adr, cpp, architecture, scripting, lua, networking]
-code: ["CMakeLists.txt", "engine-domain/include/morgana/domain/Fnv1a.hpp", "engine-domain/include/morgana/domain/SchemaReflect.hpp", "engine-domain/include/morgana/domain/game/Formula.hpp", "engine-domain/include/morgana/domain/game/GameDefinitionCore.hpp", "engine-script/include/morgana/script/LuaPatternLimits.hpp", "engine-script/include/morgana/script/LuaSandbox.hpp"]
-symbols: ["Formula", "GameDefinitionCore", "CompiledGameCore", "LuaSandbox", "LuaPatternLimits", "fnv1a64Hex"]
+code: ["CMakeLists.txt", "engine-domain/include/morgana/domain/Fnv1a.hpp", "engine-domain/include/morgana/domain/SchemaReflect.hpp", "engine-domain/include/morgana/domain/game/Formula.hpp", "engine-domain/include/morgana/domain/game/GameDefinitionCore.hpp", "engine-script/include/morgana/script/LuaPatternLimits.hpp", "engine-script/include/morgana/script/LuaPatternLiteralCheck.hpp", "engine-script/include/morgana/script/LuaSandbox.hpp", "engine-script/include/morgana/script/LuaSandboxBindings.hpp"]
+symbols: ["Formula", "GameDefinitionCore", "CompiledGameCore", "LuaSandbox", "LuaPatternLimits", "LuaPatternLiteralCheck", "fnv1a64Hex"]
 generated: { by: antigravity/gemini, at: 2027-01-01T21:55:00Z }
 stale_after: 2027-07-01T00:00:00Z
 ---
 
 # ADR 0020: Unified C++20 Engine Migration
 
-**Status**: Accepted 2027-01-01 (owner). Phase 0 foundation spike implemented alongside the existing Kotlin/Gradle engine (no Kotlin code retired yet).
+**Status**: Accepted 2027-01-01 (owner). **Phase 1 (`engine-domain/`, 210 files / 59,323 lines) complete**; **Phase 2 Slice 1 (`engine-script/` pattern literal check, converters, window parser, and full `world.*` bindings) implemented** alongside the existing Kotlin/Gradle engine (no Kotlin code retired yet).
 
 ## Context
 

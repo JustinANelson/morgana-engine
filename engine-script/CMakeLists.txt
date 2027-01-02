@@ -16,7 +16,12 @@ if(NOT MSVC)
 endif()
 
 add_library(morgana_script STATIC
+    src/LuaPatternLiteralCheck.cpp
     src/LuaSandbox.cpp
+    src/LuaSandboxConverters.cpp
+    src/LuaSandboxWorldCore.cpp
+    src/LuaSandboxWorldExtended.cpp
+    src/LuaSandboxTilesAndSim.cpp
 )
 
 target_include_directories(morgana_script
